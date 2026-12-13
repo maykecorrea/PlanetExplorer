@@ -224,5 +224,15 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(loadErr.Success);
             Assert.AreEqual("FAILED TO LOAD GAME", loadErr.Title);
         }
+
+        [Test]
+        public void CampaignCheckpointSlot_IsSyncableAndMarkedAutoCheckpoint()
+        {
+            string cpSlot = PlanetDiscover.Backend.LocalJsonSaveRepository.GetCampaignCheckpointSlotName("CampAlpha_2026");
+            Assert.IsTrue(cpSlot.StartsWith("cp_"));
+            Assert.IsTrue(PlanetDiscover.Backend.VpsSaveSync.IsSyncableSlot(cpSlot), "Auto-checkpoint isolado cp_* deve sincronizar na VPS.");
+            Assert.IsTrue(PlanetDiscover.Backend.VpsSaveSync.IsAutoCheckpointSlot(cpSlot));
+            Assert.IsFalse(PlanetDiscover.Backend.VpsSaveSync.IsAutoCheckpointSlot("save_slot_1"), "Save manual não é auto-checkpoint.");
+        }
     }
 }

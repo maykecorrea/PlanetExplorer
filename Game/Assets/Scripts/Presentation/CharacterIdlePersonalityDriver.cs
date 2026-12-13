@@ -200,6 +200,11 @@ namespace PlanetDiscover.Presentation
             else Weight = Mathf.Clamp01(Weight);
             if (float.IsNaN(_time) || float.IsInfinity(_time) || Mathf.Abs(_time) > 1e6f) _time = 0f;
             if (Personality == null || !EnsureRig()) return;
+            if (Personality.PureClipIdle)
+            {
+                TickPureClipIdle(dt);
+                return;
+            }
             if (Personality.AuthoredPose && _anim != null
                 && string.Equals(_anim.ActiveClipResourceName, Personality.ClipName, StringComparison.OrdinalIgnoreCase))
             {
@@ -230,6 +235,25 @@ namespace PlanetDiscover.Presentation
             _lastHipsRot = _hips.localRotation; _lastHipsPos = _hips.localPosition;
             _lastRHandRot = _rHand.localRotation; _lastLHandRot = _lHand.localRotation;
             _wroteLast = true;
+        }
+
+        /// <summary>
+        /// Idle parado oficial por gênero (<c>Idle_Parado_Masculino</c> / <c>Idle_Parado_Feminino</c>):
+        /// reproduz o clip Humanoid 100% puro sem sobrescrever músculos, braços, punhos ou IK.
+        /// </summary>
+        private void TickPureClipIdle(float dt)
+        {
+            float target = IsIdleNow() ? 1f : 0f;
+            float moveStep = dt / 0.18f;
+            if (float.IsNaN(moveStep) || float.IsInfinity(moveStep)) moveStep = 1f;
+            Weight = Application.isPlaying ? Mathf.MoveTowards(Weight, target, moveStep) : target;
+            _time += dt;
+            if (float.IsNaN(_time) || float.IsInfinity(_time) || Mathf.Abs(_time) > 1e6f) _time = 0f;
+            _wroteLast = false;
+            LastFacingCorrectionDeg = 0f;
+            LastGroundShiftMeters = 0f;
+            RefreshWeapon();
+            RestoreWeapon();
         }
 
         /// <summary>

@@ -26,19 +26,63 @@ namespace PlanetDiscover.Presentation
 
         private static readonly Dictionary<int, WorldLootDropManager> BySceneHandle =
             new Dictionary<int, WorldLootDropManager>();
+        private static readonly List<WorldLootDropManager> ActiveManagers =
+            new List<WorldLootDropManager>(4);
 
         private readonly List<WorldLootDrop3D> _drops = new List<WorldLootDrop3D>(32);
         private Transform _container;
-        private int _sceneHandle = -1;
+        private bool _hasSceneHandle;
+        private int _sceneHandle;
         private int _spawnSeedCounter = 101;
 
         public IReadOnlyList<WorldLootDrop3D> ActiveDrops => _drops;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticRegistry()
+        {
+            BySceneHandle.Clear();
+            ActiveManagers.Clear();
+        }
+
+        /// <summary>
+        /// Unity (especialmente Unity 6) atribui handles NEGATIVOS para cenas carregadas em runtime
+        /// (ex.: -63240, -1074). Apenas <c>!scene.IsValid()</c> (handle 0) é inválido — nunca filtrar por <c>&gt;= 0</c>.
+        /// </summary>
+        public static bool IsValidSceneHandle(bool sceneIsValid, int sceneHandle)
+        {
+            return sceneIsValid && sceneHandle != 0;
+        }
+
+        public static WorldLootDropManager FindForSceneHandle(int handle)
+        {
+            if (handle == 0) return null;
+            return BySceneHandle.TryGetValue(handle, out var mgr) && mgr != null ? mgr : null;
+        }
+
         public static WorldLootDropManager FindForScene(Scene scene)
         {
             if (!scene.IsValid()) return null;
-            if (BySceneHandle.TryGetValue(scene.handle, out var mgr) && mgr != null)
-                return mgr;
+
+            int handle = scene.handle;
+            var cached = FindForSceneHandle(handle);
+            if (cached != null)
+                return cached;
+
+            // Fallback seguro caso o dicionário ainda não tenha o handle indexado
+            for (int i = ActiveManagers.Count - 1; i >= 0; i--)
+            {
+                var candidate = ActiveManagers[i];
+                if (candidate == null)
+                {
+                    ActiveManagers.RemoveAt(i);
+                    continue;
+                }
+                if (candidate.gameObject.scene.handle == handle)
+                {
+                    candidate.RegisterForSceneHandle(handle);
+                    return candidate;
+                }
+            }
             return null;
         }
 
@@ -47,7 +91,8 @@ namespace PlanetDiscover.Presentation
             if (!scene.IsValid())
                 scene = SceneManager.GetActiveScene();
 
-            if (scene.IsValid() && BySceneHandle.TryGetValue(scene.handle, out var existing) && existing != null)
+            var existing = FindForScene(scene);
+            if (existing != null)
                 return existing;
 
             var go = new GameObject("WorldLootDropManager");
@@ -55,11 +100,31 @@ namespace PlanetDiscover.Presentation
                 SceneManager.MoveGameObjectToScene(go, scene);
 
             var mgr = go.AddComponent<WorldLootDropManager>();
-            mgr._sceneHandle = scene.IsValid() ? scene.handle : -1;
             mgr.EnsureContainer();
-            if (mgr._sceneHandle >= 0)
-                BySceneHandle[mgr._sceneHandle] = mgr;
+            Scene boundScene = go.scene.IsValid() ? go.scene : scene;
+            if (boundScene.IsValid())
+                mgr.RegisterForSceneHandle(boundScene.handle);
             return mgr;
+        }
+
+        private void Awake()
+        {
+            if (!ActiveManagers.Contains(this))
+                ActiveManagers.Add(this);
+            if (gameObject.scene.IsValid())
+                RegisterForSceneHandle(gameObject.scene.handle);
+        }
+
+        public void RegisterForSceneHandle(int handle)
+        {
+            if (_hasSceneHandle && _sceneHandle != handle
+                && BySceneHandle.TryGetValue(_sceneHandle, out var prev) && prev == this)
+            {
+                BySceneHandle.Remove(_sceneHandle);
+            }
+            _sceneHandle = handle;
+            _hasSceneHandle = true;
+            BySceneHandle[handle] = this;
         }
 
         private void EnsureContainer()
@@ -72,8 +137,10 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
-            if (_sceneHandle >= 0 && BySceneHandle.TryGetValue(_sceneHandle, out var cur) && cur == this)
+            ActiveManagers.Remove(this);
+            if (_hasSceneHandle && BySceneHandle.TryGetValue(_sceneHandle, out var cur) && cur == this)
                 BySceneHandle.Remove(_sceneHandle);
+            _hasSceneHandle = false;
             _drops.Clear();
         }
 
@@ -254,6 +321,18 @@ namespace PlanetDiscover.Presentation
             return TryCollect(bestHit, session, collectorTransform, onToast);
         }
 
+        public bool TryCollectNearest(
+            Vector3 heroPos,
+            Transform collectorTransform,
+            GameSession session,
+            Action<string> onToast = null,
+            float maxRadiusMeters = WorldLootDropRules.DefaultInteractRadiusMeters)
+        {
+            var nearest = FindNearestCollectible(heroPos, maxRadiusMeters);
+            if (nearest == null) return false;
+            return TryCollect(nearest, session, collectorTransform, onToast);
+        }
+
         public bool TryCollect(
             WorldLootDrop3D drop,
             GameSession session,
@@ -283,17 +362,42 @@ namespace PlanetDiscover.Presentation
             }
 
             // Item 3D no chão
-            bool added = session.Inventory.AddItem(drop.ItemId, drop.Quantity);
+            bool added = session.Inventory.TryAddItemWithReason(drop.ItemId, drop.Quantity, out InventoryRejectReason rejectReason);
             if (!added)
             {
-                string fullMsg = LocalizationCatalog.T(
-                    $"Inventário cheio! {drop.DisplayName} permaneceu no chão.",
-                    $"Inventory full! {drop.DisplayName} remained on the ground.",
-                    session.ActiveLanguage);
-                onToast?.Invoke(fullMsg);
+                string rejectMsg;
+                if (rejectReason == InventoryRejectReason.WeightExceeded)
+                {
+                    rejectMsg = LocalizationCatalog.T(
+                        $"Peso máximo excedido! {drop.DisplayName} permaneceu no chão.",
+                        $"Max weight exceeded! {drop.DisplayName} remained on the ground.",
+                        session.ActiveLanguage);
+                }
+                else if (rejectReason == InventoryRejectReason.InvalidItem)
+                {
+                    Debug.LogWarning($"[WorldLootDropManager] ItemId inválido no drop do chão: '{drop.ItemId}' ({drop.DisplayName}).");
+                    rejectMsg = LocalizationCatalog.T(
+                        $"Item desconhecido ({drop.ItemId}) não pôde ser coletado.",
+                        $"Unknown item ({drop.ItemId}) could not be collected.",
+                        session.ActiveLanguage);
+                }
+                else
+                {
+                    rejectMsg = LocalizationCatalog.T(
+                        $"Inventário cheio! {drop.DisplayName} permaneceu no chão.",
+                        $"Inventory full! {drop.DisplayName} remained on the ground.",
+                        session.ActiveLanguage);
+                }
+                onToast?.Invoke(rejectMsg);
                 return false;
             }
 
+            var collectedDef = ItemCatalog.Get(drop.ItemId);
+            if (collectedDef != null && IsGatherableQuestItem(collectedDef))
+            {
+                bool isMining = IsMiningResourceItem(collectedDef);
+                session.NotifyWorldResourceGathered(isMining, drop.Quantity, fireStateChanged: false);
+            }
             session.NotifyStateChanged();
             SfxBus.RaisePickup();
 
@@ -310,6 +414,27 @@ namespace PlanetDiscover.Presentation
             _drops.Remove(drop);
             drop.BeginCollectFlight(collectorTransform);
             return true;
+        }
+
+        private static bool IsGatherableQuestItem(ItemDefinition def)
+        {
+            if (def == null) return false;
+            if (def.Category == ItemCategory.Ore || def.Category == ItemCategory.Crop || def.Category == ItemCategory.AnimalProduct)
+                return true;
+            string id = def.Id ?? string.Empty;
+            return id.StartsWith("ore_", StringComparison.OrdinalIgnoreCase)
+                || id.StartsWith("res_", StringComparison.OrdinalIgnoreCase)
+                || id.StartsWith("crop_", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsMiningResourceItem(ItemDefinition def)
+        {
+            if (def == null) return false;
+            if (def.Category == ItemCategory.Ore) return true;
+            string id = def.Id ?? string.Empty;
+            return id.StartsWith("ore_", StringComparison.OrdinalIgnoreCase)
+                || id.StartsWith("res_mineral", StringComparison.OrdinalIgnoreCase)
+                || id.StartsWith("res_metal", StringComparison.OrdinalIgnoreCase);
         }
 
         public void ClearAllDrops()

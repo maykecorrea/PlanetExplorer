@@ -109,7 +109,17 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(session.Avatar);
             Assert.IsTrue(session.Avatar.IsConfigured);
             Assert.AreEqual("F04", session.Avatar.BodyPresetId);
-            Assert.GreaterOrEqual(session.PlayerSquad.Count, 2, "PT deve conter Avatar (Slot 1) + Aliado Canônico (Slot 2).");
+
+            // Início 100% SOLO: APENAS o Avatar escolhido pelo jogador na PT (sem Kael, sem Aelira, sem Valerius Korr, sem Aria!)
+            Assert.AreEqual(1, session.PlayerSquad.Count, "Campanha nova deve começar estritamente SOLO com apenas o Avatar escolhido.");
+            Assert.AreEqual(0, session.ReserveSquad.Count);
+            Assert.AreEqual(1, session.Party.Count, "Party FFXI deve iniciar solo (sem party_valerius default).");
+
+            // SyncStoryPartySquadForChapter01 e StartChapter01KharDunCampaign NÃO podem enfiar Kael/Aelira nem Valerius antes dos eventos!
+            session.SyncStoryPartySquadForChapter01();
+            Assert.AreEqual(1, session.PlayerSquad.Count, "SyncStoryPartySquadForChapter01 não pode injetar Valerius Korr nem Kael/Aelira antes dos eventos.");
+            session.StartChapter01KharDunCampaign();
+            Assert.AreEqual(1, session.PlayerSquad.Count, "Início do Capítulo 1 deve permanecer solo até o jogador encontrar os NPCs.");
 
             // Slot PT 1: Avatar Customizado
             var slot1 = session.PlayerSquad[0];
@@ -117,30 +127,49 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("Nyxara", slot1.Name);
             Assert.AreEqual("F04", slot1.BodyPresetId);
             Assert.IsFalse(slot1.IsCanonicalAlly);
+            Assert.IsFalse(slot1.IsSeasonalEventMember);
             Assert.AreEqual(AvatarCustomizationData.StarterClassBioAlquimista, slot1.ArcanaClassId);
-            Assert.AreNotEqual(DestinyCrystalGems.SwordOfDestinyItemId, slot1.EquippedWeaponId,
-                "A Espada do Destino (0/7) pertence ao Protagonista Canônico no Slot PT 2.");
 
-            // Slot PT 2: Protagonista Canônico (Aelira) portando Espada do Destino + Anel Dimensional
-            var slot2 = session.PlayerSquad[1];
-            Assert.AreEqual(AvatarCustomizationData.CanonicalAllyUnitIdAelira, slot2.UnitId);
-            Assert.AreEqual("Aelira", slot2.Name);
-            Assert.IsTrue(slot2.IsCanonicalAlly);
-            Assert.AreEqual(DestinyCrystalGems.SwordOfDestinyItemId, slot2.EquippedWeaponId);
-            Assert.AreEqual("key_anel_dimensional", slot2.EquippedRingId);
-
-            // Codex e diálogos "luminoso" preservam o Herdeiro Canônico de ANU
+            // Codex e diálogos "luminoso" preservam o Herdeiro da Crônica (NPC de eventos)
             Assert.IsNotNull(session.MainStory);
             Assert.AreEqual("Aelira", session.MainStory.ProtagonistCustomName);
             Assert.IsTrue(session.MainStory.ProtagonistIsFemale);
             Assert.IsTrue(session.MainStory.ActiveBearerName.Contains("Aelira"));
 
-            // Valerius Korr entra no Slot PT 3 respeitando limite de até 5 heróis sem expulsar PT1/PT2
-            var valerius = session.EnsureValeriusKorrInPlayerSquad();
-            Assert.IsNotNull(valerius);
-            Assert.LessOrEqual(session.PlayerSquad.Count, GameSession.MaxActivePartySize);
+            // Personagem Principal (Aelira), Lendário (Angelica) e Classe NPC (Vanguarda) entram e saem APENAS por eventos sazonais!
+            var eventAelira = session.JoinSeasonalCanonicalAllyForEvent("evt_eclipse_anu", forceFemale: true);
+            Assert.IsNotNull(eventAelira);
+            Assert.AreEqual(AvatarCustomizationData.CanonicalAllyUnitIdAelira, eventAelira.UnitId);
+            Assert.IsTrue(eventAelira.IsCanonicalAlly);
+            Assert.IsTrue(eventAelira.IsSeasonalEventMember);
+            Assert.AreEqual("evt_eclipse_anu", eventAelira.SeasonalEventId);
+            Assert.AreEqual(DestinyCrystalGems.SwordOfDestinyItemId, eventAelira.EquippedWeaponId);
+            Assert.AreEqual("key_anel_dimensional", eventAelira.EquippedRingId);
+
+            var eventAngelica = session.JoinSeasonalLegendaryForEvent("paladina_solar", "evt_eclipse_anu");
+            var eventVanguarda = session.JoinSeasonalClassNpcForEvent("vanguarda", "Sentinela Orbital", "evt_eclipse_anu");
+            Assert.IsNotNull(eventAngelica);
+            Assert.IsNotNull(eventVanguarda);
+            Assert.AreEqual(4, session.PlayerSquad.Count, "Avatar + 3 aliados sazonais do evento devem estar ativos.");
+
+            // Equipa item do jogador no aliado sazonal e simula TAB para ele antes do evento encerrar
+            eventVanguarda.EquippedGlovesId = "luv_t1_luvas_taticas";
+            Assert.IsTrue(PartyLeaderSwitchRules.TryCycleNextAliveLeader(session.PlayerSquad, out _, out _, out _));
+
+            // Fim do evento: todos os aliados sazonais saem, item volta à bolsa e Avatar volta a liderar solo!
+            int left = session.LeaveSeasonalEventCompanions("evt_eclipse_anu");
+            Assert.AreEqual(3, left);
+            Assert.AreEqual(1, session.PlayerSquad.Count, "Ao encerrar o evento, a PT deve voltar a ter apenas o Avatar.");
             Assert.AreEqual(AvatarCustomizationData.AvatarLeaderUnitId, session.PlayerSquad[0].UnitId);
-            Assert.AreEqual(AvatarCustomizationData.CanonicalAllyUnitIdAelira, session.PlayerSquad[1].UnitId);
+            Assert.GreaterOrEqual(session.Inventory.GetCount("luv_t1_luvas_taticas"), 1,
+                "Equipamento do jogador no aliado sazonal deve retornar com segurança à bolsa ao sair do evento.");
+
+            // Valerius Korr só entra quando realmente recrutado pelo evento narrativo
+            session.Chapter01Trilogy.RecruitValeriusKorrAtEastGate();
+            session.SyncStoryPartySquadForChapter01();
+            Assert.AreEqual(2, session.PlayerSquad.Count);
+            Assert.AreEqual(AvatarCustomizationData.AvatarLeaderUnitId, session.PlayerSquad[0].UnitId);
+            Assert.AreEqual("party_valerius", session.PlayerSquad[1].UnitId);
         }
 
         [Test]
@@ -148,7 +177,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var repo = new LocalJsonSaveRepository();
 
-            // 1. Round-trip Version 5 completo com Avatar Customizado + PT Dupla
+            // 1. Round-trip Version 5 completo com Avatar Customizado Solo (sem Kael nem Valerius não-recrutado!)
             var s5 = new GameSession(9012);
             var custom = new AvatarCustomizationData
             {
@@ -174,10 +203,43 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("Caelum", restored5.Avatar.DisplayName);
             Assert.AreEqual(AvatarCustomizationData.CanonicalAllyKael, restored5.Avatar.CanonicalAllyId);
             Assert.AreEqual(3, restored5.Avatar.PreferredSaveSlot);
-            Assert.GreaterOrEqual(restored5.PlayerSquad.Count, 2);
+            Assert.AreEqual(1, restored5.PlayerSquad.Count, "Save solo restaurado NÃO pode injetar Kael nem Valerius Korr.");
             Assert.AreEqual("Caelum", restored5.PlayerSquad[0].Name);
-            Assert.AreEqual("Kael", restored5.PlayerSquad[1].Name);
-            Assert.IsTrue(restored5.PlayerSquad[1].IsCanonicalAlly);
+
+            // 1b. Auto-cura de save antigo afetado pelo bug (tinha Kael fixo não-sazonal + Valerius não recrutado)
+            s5.PlayerSquad.Add(new CombatUnitState
+            {
+                UnitId = AvatarCustomizationData.CanonicalAllyUnitIdKael,
+                Name = "Kael",
+                IsCanonicalAlly = true,
+                IsSeasonalEventMember = false,
+                IsPlayerTeam = true
+            });
+            s5.PlayerSquad.Add(new CombatUnitState
+            {
+                UnitId = "party_valerius",
+                Name = "Valerius Korr",
+                ArcanaClassId = PartyCompanionIds.ValeriusLegendaryId,
+                IsSeasonalEventMember = false,
+                IsPlayerTeam = true
+            });
+            string buggyJson = repo.SerializeToJson(s5);
+            var autoHealed = new GameSession(2222);
+            repo.DeserializeFromJson(autoHealed, buggyJson);
+            Assert.AreEqual(1, autoHealed.PlayerSquad.Count,
+                "Save afetado pelo bug antigo (Kael fixo + Valerius não recrutado) deve auto-curar para apenas o Avatar escolhido.");
+            Assert.AreEqual("Caelum", autoHealed.PlayerSquad[0].Name);
+
+            // 1c. Aliado sazonal de evento ativo sobrevive intacto ao Save/Load
+            s5.PlayerSquad.RemoveRange(1, s5.PlayerSquad.Count - 1);
+            s5.JoinSeasonalCanonicalAllyForEvent("evt_star_conclave", forceFemale: false);
+            string seasonalJson = repo.SerializeToJson(s5);
+            var restoredSeasonal = new GameSession(3333);
+            repo.DeserializeFromJson(restoredSeasonal, seasonalJson);
+            Assert.AreEqual(2, restoredSeasonal.PlayerSquad.Count, "Aliado sazonal de evento ativo deve persistir no Save/Load.");
+            Assert.AreEqual("Kael", restoredSeasonal.PlayerSquad[1].Name);
+            Assert.IsTrue(restoredSeasonal.PlayerSquad[1].IsSeasonalEventMember);
+            Assert.AreEqual("evt_star_conclave", restoredSeasonal.PlayerSquad[1].SeasonalEventId);
 
             // 2. Migração retrocompatível de save antigo (sem campo Avatar / Version 4)
             var legacySession = new GameSession(3003);
@@ -210,14 +272,28 @@ namespace PlanetDiscover.Tests.EditMode
                 EquippedFeetId = "bot_t1_grevas_campo"
             };
 
+            // Peitoral sem manga + luvas NÃO podem encolher ou escurecer os braços (previne braços pretos/palito).
+            BodyCoverageMask sleevelessMask = AvatarCoverageRules.ComputeCoverageMask(unit);
+            Assert.IsTrue((sleevelessMask & BodyCoverageMask.Torso) != 0);
+            Assert.IsFalse((sleevelessMask & BodyCoverageMask.Arms) != 0, "Peitoral sem manga e luvas não devem encolher/escurecer os braços.");
+            Assert.IsTrue((sleevelessMask & BodyCoverageMask.Hands) != 0);
+            Assert.IsTrue((sleevelessMask & BodyCoverageMask.Legs) != 0);
+            Assert.IsTrue((sleevelessMask & BodyCoverageMask.Feet) != 0);
+            Assert.IsTrue((sleevelessMask & BodyCoverageMask.HideHair) != 0);
+            Assert.IsTrue((sleevelessMask & BodyCoverageMask.HideHead) != 0, "Máscara fechada deve ativar HideHead.");
+
+            // Com slot de Braço/Manga equipado, BodyCoverageMask.Arms passa a ser ativado corretamente
+            unit.EquippedArmId = "brac_t1_mangas_taticas";
             BodyCoverageMask fullMask = AvatarCoverageRules.ComputeCoverageMask(unit);
-            Assert.IsTrue((fullMask & BodyCoverageMask.Torso) != 0);
-            Assert.IsTrue((fullMask & BodyCoverageMask.Arms) != 0);
-            Assert.IsTrue((fullMask & BodyCoverageMask.Hands) != 0);
-            Assert.IsTrue((fullMask & BodyCoverageMask.Legs) != 0);
-            Assert.IsTrue((fullMask & BodyCoverageMask.Feet) != 0);
-            Assert.IsTrue((fullMask & BodyCoverageMask.HideHair) != 0);
-            Assert.IsTrue((fullMask & BodyCoverageMask.HideHead) != 0, "Máscara fechada deve ativar HideHead.");
+            Assert.IsTrue((fullMask & BodyCoverageMask.Arms) != 0, "Slot Arm explícito deve ativar BodyCoverageMask.Arms.");
+
+            // Coroas e diademas abertos preservam cabelo e rosto visíveis (nunca deixam careca)
+            var crownUnit = new CombatUnitState { EquippedHeadpieceId = "elm_t4_coroa_estelar" };
+            Assert.AreEqual(BodyCoverageMask.None, AvatarCoverageRules.ComputeCoverageMask(crownUnit),
+                "Coroa aberta não deve ocultar cabelo nem cabeça.");
+            var diademUnit = new CombatUnitState { EquippedHeadpieceId = "elm_t3_diadema_astral" };
+            Assert.AreEqual(BodyCoverageMask.None, AvatarCoverageRules.ComputeCoverageMask(diademUnit),
+                "Diadema aberta não deve ocultar cabelo nem cabeça.");
 
             // Visor aberto oculta apenas cabelo, mantendo cabeça/rosto visíveis
             var visorUnit = new CombatUnitState { EquippedHeadpieceId = "elm_t1_visor_explorador" };
@@ -228,6 +304,7 @@ namespace PlanetDiscover.Tests.EditMode
             // 5 BlendShapes (Shrink_*)
             Assert.AreEqual(100f, AvatarCoverageRules.GetBlendShapeWeight(fullMask, "Shrink_Torso"), 0.01f);
             Assert.AreEqual(100f, AvatarCoverageRules.GetBlendShapeWeight(fullMask, "Shrink_Arms"), 0.01f);
+            Assert.AreEqual(0f, AvatarCoverageRules.GetBlendShapeWeight(sleevelessMask, "Shrink_Arms"), 0.01f);
             Assert.AreEqual(100f, AvatarCoverageRules.GetBlendShapeWeight(fullMask, "Shrink_Hands"), 0.01f);
             Assert.AreEqual(100f, AvatarCoverageRules.GetBlendShapeWeight(fullMask, "Shrink_Legs"), 0.01f);
             Assert.AreEqual(100f, AvatarCoverageRules.GetBlendShapeWeight(fullMask, "Shrink_Feet"), 0.01f);
@@ -238,6 +315,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(1f, covered.X, 0.01f);
             Assert.AreEqual(1f, covered.Y, 0.01f);
             Assert.AreEqual(1f, covered.Z, 0.01f);
+            Assert.AreEqual(0f, AvatarCoverageRules.GetShaderCoveredZones(sleevelessMask).Y, 0.01f,
+                "Sem armadura de manga, zona dos braços no shader deve permanecer descoberta (0).");
 
             var discard = AvatarCoverageRules.GetShaderDiscardMask(fullMask);
             Assert.AreEqual(1f, discard.X, 0.01f); // HideHair (0.35)
@@ -367,33 +446,32 @@ namespace PlanetDiscover.Tests.EditMode
         public void CustomAvatars14_HaveDistinctNaturalGroundedIdles_WithValidClipsAndUprightPosture()
         {
             var seenSignatures = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
-            var seenClipSpeeds = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             for (int i = 0; i < AvatarPresetCatalog.AllPresets.Length; i++)
             {
-                string presetId = AvatarPresetCatalog.AllPresets[i].PresetId;
+                var preset = AvatarPresetCatalog.AllPresets[i];
+                string presetId = preset.PresetId;
                 string expectedId = "avatar_" + presetId.ToLowerInvariant();
+                string expectedClip = preset.Gender == AvatarGenderArchetype.Female
+                    ? PlanetDiscover.Presentation.CharacterIdlePersonalityCatalog.IdleParadoFeminino
+                    : PlanetDiscover.Presentation.CharacterIdlePersonalityCatalog.IdleParadoMasculino;
+
                 Assert.AreEqual(expectedId, PlanetDiscover.Presentation.CharacterIdlePersonalityCatalog.ResolveId(presetId), presetId);
                 Assert.AreEqual(expectedId, PlanetDiscover.Presentation.CharacterIdlePersonalityCatalog.ResolveId("Avatar_" + presetId), presetId);
 
                 var p = PlanetDiscover.Presentation.CharacterIdlePersonalityCatalog.Get(presetId);
-                Assert.IsNotNull(p, $"Personalidade natural ausente para {presetId}.");
-                Assert.IsFalse(p.AuthoredPose, $"{presetId} deve usar idle natural orgânico sem pose de bracelete/arma.");
+                Assert.IsNotNull(p, $"Personalidade oficial ausente para {presetId}.");
+                Assert.IsTrue(p.PureClipIdle, $"{presetId} deve usar PureClipIdle oficial por gênero.");
+                Assert.IsFalse(p.AuthoredPose, $"{presetId} não deve usar pose autorada legada.");
                 Assert.IsFalse(p.FreeHandHip, $"{presetId} não deve forçar punho rígido na cintura.");
+                Assert.AreEqual(expectedClip, p.ClipName, $"{presetId} deve tocar {expectedClip}.");
                 Assert.AreEqual(0f, p.LevitateMeters, 1e-6f, $"{presetId} deve ficar firmemente plantado no piso.");
                 Assert.GreaterOrEqual(p.BreathPeriod, 3.5f, $"{presetId} respiração natural >= 3.5s.");
-                Assert.IsNotNull(PlanetDiscover.Presentation.HeroAnimationController.LoadClipByResourceName(p.ClipName),
-                    $"{presetId}: clip base ausente '{p.ClipName}'.");
+                var clip = PlanetDiscover.Presentation.HeroAnimationController.LoadClipByResourceName(p.ClipName);
+                Assert.IsNotNull(clip, $"{presetId}: clip oficial ausente '{p.ClipName}'.");
+                Assert.IsTrue(clip.humanMotion && clip.isLooping, $"{presetId}: '{p.ClipName}' deve ser Humanoid em loop.");
 
-                Assert.IsTrue(seenSignatures.Add(p.Signature), $"{presetId} duplicou assinatura de idle.");
-                string clipSpeed = p.ClipName + "@" + p.Speed.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
-                Assert.IsTrue(seenClipSpeeds.Add(clipSpeed), $"{presetId} duplicou clip@velocidade '{clipSpeed}'.");
-
-                foreach (var kv in p.Posture)
-                {
-                    if (kv.Key == "Spine Front-Back" || kv.Key == "Chest Front-Back" || kv.Key == "Head Nod Down-Up" || kv.Key == "Neck Nod Down-Up")
-                        Assert.LessOrEqual(kv.Value, 0.001f, $"{presetId}: coluna ereta e queixo natural ({kv.Key}={kv.Value}).");
-                }
+                Assert.IsTrue(seenSignatures.Add(p.Signature), $"{presetId} duplicou assinatura de fase/idle.");
             }
             Assert.AreEqual(14, seenSignatures.Count);
         }
@@ -1086,6 +1164,256 @@ namespace PlanetDiscover.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(host);
                 PlanetDiscover.Presentation.HudSafeArea.ResetForTests();
                 PlanetDiscover.Presentation.GameCursorTheme.ResetUiPointerForTests();
+            }
+        }
+
+        [Test]
+        public void CustomAvatarIdentity_3DModelAnd2DPortraitCutout_NeverFallBackToAeliraOrKael_AcrossStageHudPartyAndSaveRestore()
+        {
+            CharacterPortraitCatalog.ResetActiveHeroForTests();
+            try
+            {
+                // 1) Todos os 14 presets (M01..M07, F01..F07) precisam ter retrato + recorte transparente (*_cut) carregáveis via CharacterPortraitView e HudPartyFrame
+                for (int i = 0; i < AvatarPresetCatalog.AllPresets.Length; i++)
+                {
+                    var spec = AvatarPresetCatalog.AllPresets[i];
+                    string expectedId = "portrait_" + spec.PresetId;
+                    Assert.AreEqual(expectedId, spec.FallbackPortraitId, $"Preset {spec.PresetId} não pode usar hex morto ou fallback de Aelira/Kael.");
+                    Assert.AreEqual(expectedId, CharacterPortraitCatalog.SanitizePortraitId(expectedId, spec.Gender == AvatarGenderArchetype.Female));
+                    Assert.AreEqual(expectedId, CharacterPortraitCatalog.AssetNameForPortraitId(expectedId));
+
+                    var cut = CharacterPortraitView.LoadCutout(expectedId);
+                    Assert.IsNotNull(cut, $"Faltou recorte transparente (Cutout) para o avatar {spec.PresetId} em Textures/UI/Avatars/Cutout/{expectedId}_cut.");
+                    StringAssert.EndsWith("_cut", cut.name);
+
+                    var preferred = CharacterPortraitView.LoadPreferred(expectedId);
+                    Assert.AreSame(cut, preferred, $"LoadPreferred({expectedId}) deve priorizar o busto recortado (*_cut).");
+
+                    var hudCut = PlanetDiscover.Presentation.Party.HudPartyFrame.LoadCutout(expectedId);
+                    Assert.IsNotNull(hudCut, $"HudPartyFrame.LoadCutout({expectedId}) precisa carregar a silhueta do Avatar escolhido.");
+                }
+
+                // 2) Reproduz exatamente o cenário real de produção: GameSession começa com PlayerSquad[0].BaseLineageId == ProtagonistClassId
+                var session = new GameSession(9911);
+                Assert.AreEqual(ClassSkillBarAndCooldownSystem.ProtagonistClassId, session.PlayerSquad[0].BaseLineageId,
+                    "Pré-condição real: novo GameSession nasce com BaseLineageId = ProtagonistClassId.");
+
+                var chosenAvatar = new AvatarCustomizationData
+                {
+                    IsConfigured = true,
+                    BodyPresetId = "M04",
+                    GenderArchetype = AvatarGenderArchetype.Male,
+                    DisplayName = "CABELO O GRANDE",
+                    ArcanaClassId = AvatarCustomizationData.StarterClassSucateiro,
+                    CanonicalAllyId = AvatarCustomizationData.CanonicalAllyKael,
+                    PreferredSaveSlot = 1
+                };
+                Assert.IsTrue(session.ConfigureNewGameAvatar(chosenAvatar).Ok);
+                Assert.AreEqual(1, session.PlayerSquad.Count, "Novo jogo com Avatar deve iniciar estritamente solo (apenas o Avatar escolhido).");
+
+                // Simula evento trazendo Kael (sazonal) + evento de história recrutando Valerius Korr
+                var pt2Kael = session.JoinSeasonalCanonicalAllyForEvent("evt_verify_identity", forceFemale: false);
+                session.Chapter01Trilogy.RecruitValeriusKorrAtEastGate();
+                session.SyncStoryPartySquadForChapter01();
+
+                var pt1Avatar = session.PlayerSquad[0];
+                var pt3Valerius = session.FindRosterUnit("party_valerius");
+                Assert.IsNotNull(pt2Kael);
+                Assert.IsNotNull(pt3Valerius);
+
+                // 2a) Identidade 3D: PT1 (mesmo mantendo BaseLineageId = ProtagonistClassId) SEMPRE resolve para Avatar_M04 (NUNCA Hero_Female_Base / Hero_Male_Base!)
+                Assert.IsFalse(CharacterActionProfileCatalog.HasDistinctNonAvatarIdentity(pt1Avatar),
+                    "hero_avatar nunca pode ser rejeitado por BaseLineageId == ProtagonistClassId.");
+                Assert.IsTrue(CharacterActionProfileCatalog.IsCustomAvatarUnit(pt1Avatar, session.Avatar, isMainHero: true));
+                CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                    pt1Avatar, session.Avatar, isMainHero: true, isFemaleHero: session.Journey.HeroIsFemale,
+                    out string pt1Model, out _);
+                Assert.AreEqual("Models/Characters/Avatars/Avatar_M04", pt1Model,
+                    "PT1 deve resolver estritamente para o corpo 3D escolhido (Avatar_M04).");
+
+                // PT2 Kael resolve para Hero_Male_Base (próprio), PT3 Valerius para Legendary_02_ValeriusKorr
+                Assert.IsTrue(CharacterActionProfileCatalog.HasDistinctNonAvatarIdentity(pt2Kael));
+                Assert.IsFalse(CharacterActionProfileCatalog.IsCustomAvatarUnit(pt2Kael, session.Avatar, isMainHero: false));
+                CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                    pt2Kael, session.Avatar, isMainHero: false, isFemaleHero: session.Journey.HeroIsFemale,
+                    out string pt2Model, out _);
+                Assert.AreEqual("Models/Characters/Hero_Male_Base", pt2Model);
+
+                CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                    pt3Valerius, session.Avatar, isMainHero: false, isFemaleHero: session.Journey.HeroIsFemale,
+                    out string pt3Model, out _);
+                StringAssert.Contains("ValeriusKorr", pt3Model);
+
+                // 2b) Identidade 2D (Silhueta/Retrato): PT1 = portrait_M04, PT2 = Kael (bb900844), PT3 = Valerius (18b24b36)
+                Assert.AreEqual("portrait_M04", session.HeroPortraitId);
+                Assert.AreEqual("portrait_M04", CharacterPortraitCatalog.ResolveAssetName("hero"));
+                Assert.AreEqual("portrait_M04",
+                    PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(pt1Avatar, session.HeroPortraitId, session.Journey.HeroIsFemale));
+                Assert.AreEqual("char_portrait_" + CharacterPortraitCatalog.DefaultMalePortraitId,
+                    PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(pt2Kael, session.HeroPortraitId, session.Journey.HeroIsFemale));
+                StringAssert.Contains(CharacterPortraitCatalog.ValeriusPortraitId,
+                    PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(pt3Valerius, session.HeroPortraitId, session.Journey.HeroIsFemale));
+
+                // 2c) Equipamentos Modal 3D Stage: ao abrir a ficha em Equipamentos, exibe Avatar_M04 (NUNCA Aelira/Kael!)
+                var host = new GameObject("TestAvatarStageIdentityHost");
+                try
+                {
+                    var uiMgr = host.AddComponent<UIThemeAndPanelManager>();
+                    uiMgr.EnsureInitialized();
+                    var heroStage = host.AddComponent<Hero3DInspectionStage>();
+                    heroStage.EnsureBuilt();
+                    var modal = host.AddComponent<SplitCharacterModalPanel>();
+                    modal.Initialize(uiMgr, heroStage, null, null, pt1Avatar, session.Inventory, session.MedicalBackpack);
+                    modal.SetSession(session);
+                    modal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.Equipment);
+
+                    Assert.AreEqual("Models/Characters/Avatars/Avatar_M04", heroStage.ActiveModelResourcePath,
+                        "Palco 3D de Equipamentos deve renderizar o Avatar escolhido (Avatar_M04), nunca Hero_Female_Base / Hero_Male_Base.");
+
+                    // Selecionar Kael no switcher troca o palco 3D para Hero_Male_Base; voltar para Avatar volta para Avatar_M04
+                    Assert.IsTrue(modal.SelectRosterUnit(pt2Kael));
+                    Assert.AreEqual("Models/Characters/Hero_Male_Base", heroStage.ActiveModelResourcePath);
+                    Assert.IsTrue(modal.SelectRosterUnit(pt1Avatar));
+                    Assert.AreEqual("Models/Characters/Avatars/Avatar_M04", heroStage.ActiveModelResourcePath);
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(host);
+                    PlanetDiscover.Presentation.HudSafeArea.ResetForTests();
+                    PlanetDiscover.Presentation.GameCursorTheme.ResetUiPointerForTests();
+                }
+
+                // 3) Troca de líder via [TAB] alterna retratos: Avatar (M04) -> Kael (bb900844) -> Valerius (18b24b36) -> Avatar (M04)
+                Assert.IsTrue(PartyLeaderSwitchRules.TryCycleNextAliveLeader(session.PlayerSquad, out _, out var ledKael, out _));
+                Assert.AreSame(pt2Kael, ledKael);
+                Assert.AreEqual("char_portrait_" + CharacterPortraitCatalog.DefaultMalePortraitId,
+                    PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(session.PlayerSquad[0], session.HeroPortraitId, session.Journey.HeroIsFemale));
+
+                Assert.IsTrue(PartyLeaderSwitchRules.TryCycleNextAliveLeader(session.PlayerSquad, out _, out var ledVal, out _));
+                Assert.AreSame(pt3Valerius, ledVal);
+                StringAssert.Contains(CharacterPortraitCatalog.ValeriusPortraitId,
+                    PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(session.PlayerSquad[0], session.HeroPortraitId, session.Journey.HeroIsFemale));
+
+                Assert.IsTrue(PartyLeaderSwitchRules.TryCycleNextAliveLeader(session.PlayerSquad, out _, out var backToAvatar, out _));
+                Assert.AreSame(pt1Avatar, backToAvatar);
+                Assert.AreEqual("portrait_M04",
+                    PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(session.PlayerSquad[0], session.HeroPortraitId, session.Journey.HeroIsFemale));
+
+                // 4) Auto-cura de save V5 antigo cujo HeroPortraitId tinha caído no fallback de Aelira (e2557c69)
+                var repo = new LocalJsonSaveRepository();
+                string corruptedJson = repo.SerializeToJson(session)
+                    .Replace("\"HeroPortraitId\": \"portrait_M04\"", "\"HeroPortraitId\": \"e2557c69\"")
+                    .Replace("\"HeroPortraitId\":\"portrait_M04\"", "\"HeroPortraitId\":\"e2557c69\"");
+                var healed = new GameSession(9912);
+                repo.DeserializeFromJson(healed, corruptedJson);
+                Assert.AreEqual("portrait_M04", healed.HeroPortraitId,
+                    "RestoreAvatarCustomization deve curar automaticamente saves antigos com HeroPortraitId preso em Aelira/Kael.");
+                Assert.AreEqual("portrait_M04",
+                    PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(healed.PlayerSquad[0], healed.HeroPortraitId, healed.Journey.HeroIsFemale));
+                CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                    healed.PlayerSquad[0], healed.Avatar, isMainHero: true, isFemaleHero: healed.Journey.HeroIsFemale,
+                    out string healedModel, out _);
+                Assert.AreEqual("Models/Characters/Avatars/Avatar_M04", healedModel);
+            }
+            finally
+            {
+                CharacterPortraitCatalog.ResetActiveHeroForTests();
+            }
+        }
+
+        [Test]
+        public void EquippingModularArmorWeaponsAndBoots_NeverFloatsHeroOffGround_OrDriftsVisualRoot()
+        {
+            foreach (var spec in new[]
+            {
+                ("Models/Characters/Avatars/Avatar_F01", "F01", AvatarGenderArchetype.Female),
+                ("Models/Characters/Avatars/Avatar_M01", "M01", AvatarGenderArchetype.Male)
+            })
+            {
+                var prefab = Resources.Load<GameObject>(spec.Item1);
+                Assert.IsNotNull(prefab, $"Prefab ausente: {spec.Item1}");
+
+                var go = UnityEngine.Object.Instantiate(prefab);
+                try
+                {
+                    go.transform.position = Vector3.zero;
+                    go.transform.rotation = Quaternion.identity;
+                    go.transform.localScale = Vector3.one;
+                    HeroRuntimeSpawnAndLocomotion.PrepareCharacterRenderersAndAnimator(go);
+
+                    float groundY = 0f;
+                    float baseFootOffset = HeroRuntimeSpawnAndLocomotion.ComputeFootOffsetY(go.transform);
+                    go.transform.position = new Vector3(0f, groundY + baseFootOffset, 0f);
+                    Assert.IsTrue(HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds baseBounds));
+
+                    var unit = new CombatUnitState
+                    {
+                        UnitId = AvatarCustomizationData.AvatarLeaderUnitId,
+                        BodyPresetId = spec.Item2,
+                        EquippedHeadpieceId = "elm_t4_coroa_estelar",
+                        EquippedArmorId = "eq_t4_hv_tita_solar",
+                        EquippedGlovesId = "luv_t4_manoplas_ouro_solar",
+                        EquippedLegShinKneeId = "cal_t4_grevas_guardiao",
+                        EquippedFeetId = null,
+                        EquippedWeaponId = "w1m_t1_lamina_titanio",
+                        EquippedShieldOrOffhandId = "esc_t1_broquel_titanio"
+                    };
+
+                    // 1) Equipa armadura Skinned (com localBounds 3x3x3m anti-culling em EquippedMeshesRoot) + espada + escudo
+                    HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(go, unit);
+                    var wpn = go.AddComponent<CharacterWeaponAttachmentController>();
+                    wpn.ApplyLoadoutForUnit(unit, spec.Item2);
+
+                    var assembler = go.GetComponent<ModularAvatarEquipmentAssembler>();
+                    Assert.IsNotNull(assembler);
+                    Assert.GreaterOrEqual(assembler.MountedSlotCount, 3, $"Peças modulares devem montar em {spec.Item2}.");
+
+                    // Todo renderer montado (armadura/socket/arma/escudo) DEVE ser excluído dos bounds físicos do corpo
+                    Assert.IsFalse(HeroRuntimeSpawnAndLocomotion.ShouldExcludeFromCharacterBounds(assembler.BaseBodyRenderer, go.transform));
+                    var eqRenderers = assembler.EquippedRoot.GetComponentsInChildren<Renderer>(true);
+                    Assert.Greater(eqRenderers.Length, 0);
+                    for (int i = 0; i < eqRenderers.Length; i++)
+                        Assert.IsTrue(HeroRuntimeSpawnAndLocomotion.ShouldExcludeFromCharacterBounds(eqRenderers[i], go.transform),
+                            $"Renderer modular '{eqRenderers[i].name}' com localBounds 3x3x3m não pode entrar nos bounds de aterramento.");
+                    if (wpn.RightHandWeapon != null)
+                    {
+                        foreach (var wr in wpn.RightHandWeapon.GetComponentsInChildren<Renderer>(true))
+                            Assert.IsTrue(HeroRuntimeSpawnAndLocomotion.ShouldExcludeFromCharacterBounds(wr, go.transform));
+                    }
+
+                    // Bounds do corpo e altura de aterramento NÃO podem disparar/levitar (+0,6m..+1,5m) após equipar!
+                    Assert.IsTrue(HeroRuntimeSpawnAndLocomotion.TryComputeCharacterBounds(go.transform, out Bounds equippedBounds));
+                    Assert.Less(Mathf.Abs(equippedBounds.size.y - baseBounds.size.y), 0.10f,
+                        $"TryComputeCharacterBounds em {spec.Item2} foi poluído por armadura/arma (base={baseBounds.size.y:F3}m vs equip={equippedBounds.size.y:F3}m).");
+
+                    float afterEquipOffset = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
+                        go.transform, null, baseFootOffset, groundY, 0f);
+                    Assert.Less(Mathf.Abs(afterEquipOffset - baseFootOffset), 0.03f,
+                        $"Equipar armadura/arma em {spec.Item2} fez o herói flutuar! base={baseFootOffset:F3}m -> equip={afterEquipOffset:F3}m.");
+                    Assert.Less(Mathf.Abs(HeroRuntimeSpawnAndLocomotion.ComputeGroundFootDelta(go.transform, groundY)), 0.03f,
+                        $"Pés de {spec.Item2} devem permanecer assentados no piso (delta ~= 0m) após equipar.");
+
+                    // 2) Equipar botas aplica somente a espessura real da sola (~1,2cm..1,5cm), nunca levitação
+                    unit.EquippedFeetId = "bot_t4_passos_estrela";
+                    HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(go, unit);
+                    float withBootsOffset = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
+                        go.transform, null, afterEquipOffset, groundY, 0f);
+                    Assert.Less(Mathf.Abs(withBootsOffset - (baseFootOffset + assembler.ActiveSoleThickness)), 0.03f,
+                        $"Com botas 3D em {spec.Item2}, offset deve subir apenas soleThickness (~{assembler.ActiveSoleThickness:F3}m).");
+
+                    // 3) SetVisualRoot repetido com visualRoot filho separado NÃO pode acumular drift vertical!
+                    var visualChild = new GameObject("VisualRootChild").transform;
+                    visualChild.SetParent(go.transform, false);
+                    visualChild.localPosition = new Vector3(0f, 0.25f, 0f);
+                    for (int pass = 0; pass < 5; pass++)
+                        HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(go, unit, avatar: null, visualRoot: visualChild);
+                    Assert.AreEqual(0.25f + assembler.ActiveSoleThickness, visualChild.localPosition.y, 0.002f,
+                        "Chamadas repetidas de SyncModularAvatarEquipment não podem acumular soleThickness em visualRoot.localPosition.y.");
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(go);
+                }
             }
         }
     }

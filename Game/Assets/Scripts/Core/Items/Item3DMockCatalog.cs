@@ -114,7 +114,7 @@ namespace PlanetDiscover.Core.Items
                             return Item3DMockShape.FoodDish;
                         return Item3DMockShape.PotionFlask;
                     case ItemCategory.Food:
-                        return Item3DMockShape.FoodDish;
+                        return def.IsDrink ? Item3DMockShape.PotionFlask : Item3DMockShape.FoodDish;
                     case ItemCategory.ShipPart:
                         return Item3DMockShape.ShipModule;
                     case ItemCategory.Ore:

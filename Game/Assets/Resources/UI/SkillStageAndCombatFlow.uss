@@ -15,178 +15,294 @@
     bottom: 0;
 }
 
+/* ==================== TEATRO PANORÂMICO AAA DOS ESTÁGIOS DA SKILL (1:1 1440×268 -> 828×154) ==================== */
 #SkillStageTheaterCard {
     position: absolute;
-    bottom: 186px;
+    bottom: 204px;
     left: 50%;
-    width: 620px;
-    min-height: 112px;
-    margin-left: -310px;
-    padding: 12px 18px 12px 16px;
-    flex-direction: row;
-    align-items: center;
-    background-color: rgba(7, 11, 22, 0.88);
-    border-top-width: 1px;
-    border-bottom-width: 1px;
-    border-left-width: 1px;
-    border-right-width: 1px;
-    border-color: rgba(255, 212, 108, 0.55);
-    border-radius: 10px;
-    -unity-background-scale-mode: stretch-to-fill;
-    -unity-slice-left: 46;
-    -unity-slice-right: 46;
-    -unity-slice-top: 38;
-    -unity-slice-bottom: 38;
+    width: 828px;
+    height: 154px;
+    margin-left: -414px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+    overflow: visible;
+    transition-property: scale, opacity;
+    transition-duration: 0.16s, 0.18s;
+    transition-timing-function: ease-out, ease-out;
 }
 
+#SkillStageCardFrameLayer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    -unity-background-scale-mode: stretch-to-fill;
+}
+
+/* Camada viva de brilho interno, varredura especular diagonal e pulso de troca de estágio */
+#SkillStageCardVfxLayer {
+    position: absolute;
+    left: 194px;
+    right: 110px;
+    top: 22px;
+    bottom: 22px;
+    overflow: hidden;
+    border-radius: 6px;
+}
+
+/* Medalhão circular exatamente centrado no soquete esquerdo da moldura (u=0.1677 -> cx=139px, cy=77px) */
 #SkillStageEmblemHost {
-    width: 72px;
-    height: 72px;
-    margin-right: 14px;
-    flex-shrink: 0;
+    position: absolute;
+    left: 91px;
+    top: 29px;
+    width: 96px;
+    height: 96px;
     align-items: center;
     justify-content: center;
+    overflow: visible;
 }
 
 #SkillStageArtThumb {
     position: absolute;
-    left: 6px;
-    top: 6px;
-    width: 60px;
-    height: 60px;
-    border-radius: 30px;
-    opacity: 0.88;
+    left: 17px;
+    top: 17px;
+    width: 62px;
+    height: 62px;
+    border-radius: 31px;
+    overflow: hidden;
+    background-color: rgba(6, 12, 24, 0.94);
+    -unity-background-scale-mode: scale-and-crop;
+    opacity: 0.94;
 }
 
 #SkillStageSigilPainter {
     position: absolute;
-    left: 0;
-    top: 0;
-    width: 72px;
-    height: 72px;
+    left: 6px;
+    top: 6px;
+    width: 84px;
+    height: 84px;
 }
 
+#SkillStageEmblemRing {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 96px;
+    height: 96px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+#SkillStageIndexPill {
+    position: absolute;
+    bottom: -7px;
+    padding: 1px 8px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    color: #FFF4CE;
+    background-color: rgba(8, 14, 28, 0.96);
+    border-width: 1px;
+    border-color: rgba(240, 198, 108, 0.88);
+    border-radius: 7px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
+    margin: 0;
+}
+
+/* Console tático central 100% contido dentro do vidro obsidiana (x=204..710, y=26..128) */
 #SkillStageContentCol {
-    flex-grow: 1;
+    position: absolute;
+    left: 204px;
+    right: 118px;
+    top: 25px;
+    bottom: 25px;
     flex-direction: column;
-    justify-content: center;
+    justify-content: space-between;
+    overflow: hidden;
 }
 
 #SkillStageTopRow {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 3px;
+    min-height: 22px;
 }
 
 #SkillStageTitleLabel {
-    font-size: 14px;
+    font-size: 15px;
     -unity-font-style: bold;
-    color: #FFF7DC;
-    letter-spacing: 0.6px;
+    color: #FFF8E6;
+    letter-spacing: 0.9px;
+    text-shadow: 0 2px 5px rgba(0, 0, 0, 0.96);
     margin: 0;
     padding: 0;
+    flex-shrink: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 #SkillStageArchetypeLabel {
-    font-size: 10px;
+    font-size: 9.5px;
     -unity-font-style: bold;
-    color: #5CF2FF;
-    letter-spacing: 0.8px;
-    padding: 2px 7px;
+    color: #6CF6FF;
+    letter-spacing: 0.9px;
+    padding: 2px 8px;
+    margin: 0 0 0 8px;
     border-radius: 4px;
-    background-color: rgba(24, 58, 86, 0.62);
+    background-color: rgba(10, 24, 44, 0.90);
     border-width: 1px;
-    border-color: rgba(88, 232, 255, 0.45);
+    border-color: rgba(94, 232, 255, 0.62);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 #SkillStageStepCaption {
-    font-size: 12px;
+    font-size: 11.5px;
     -unity-font-style: bold;
-    color: #FFE27A;
-    margin-bottom: 5px;
-    margin-top: 1px;
+    color: #FFE484;
+    letter-spacing: 0.5px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.96);
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #SkillStageStepperCanvas {
-    height: 22px;
+    height: 28px;
     width: 100%;
-    margin-bottom: 5px;
+    margin: 0;
 }
 
 #SkillStageTelemetryRow {
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
+    min-height: 20px;
+    overflow: hidden;
 }
 
 .pd-stage-chip {
-    font-size: 10px;
+    font-size: 9.5px;
     -unity-font-style: bold;
-    color: #D8F4FF;
-    background-color: rgba(14, 24, 44, 0.85);
+    letter-spacing: 0.35px;
+    color: #DEF4FF;
+    background-color: rgba(8, 18, 36, 0.92);
     border-width: 1px;
-    border-color: rgba(100, 210, 255, 0.35);
+    border-color: rgba(86, 206, 255, 0.45);
+    border-left-width: 2.5px;
+    border-left-color: #4CE8FF;
     border-radius: 4px;
-    padding: 2px 6px;
-    margin-right: 5px;
-    margin-top: 2px;
+    padding: 2px 7px;
+    margin: 0 5px 0 0;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+    white-space: nowrap;
+    flex-shrink: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.pd-stage-chip--ground {
+    color: #DDFCE8;
+    border-color: rgba(82, 224, 166, 0.44);
+    border-left-color: #46F2A6;
+}
+
+.pd-stage-chip--env {
+    color: #E2DCFF;
+    border-color: rgba(154, 132, 255, 0.46);
+    border-left-color: #B28CFF;
 }
 
 .pd-stage-chip--temporal {
-    color: #FFE47A;
-    background-color: rgba(46, 22, 74, 0.90);
-    border-color: rgba(255, 216, 88, 0.72);
+    color: #FFE88E;
+    background-color: rgba(44, 20, 74, 0.95);
+    border-color: rgba(255, 214, 92, 0.80);
+    border-left-color: #FFD65C;
 }
 
+/* ==================== WIDGET AAA DE FLUXO DE COMBATE (1:1 640×339 -> 268×142) ==================== */
 #CombatFlowFluidityWidget {
     position: absolute;
-    right: 26px;
-    bottom: 204px;
-    width: 214px;
-    padding: 8px 12px;
+    right: 24px;
+    bottom: 206px;
+    width: 268px;
+    height: 142px;
+    padding: 20px 24px 18px 24px;
     flex-direction: column;
-    background-color: rgba(7, 12, 24, 0.82);
-    border-width: 1px;
-    border-color: rgba(72, 224, 255, 0.48);
-    border-radius: 8px;
+    justify-content: space-between;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+    -unity-background-scale-mode: stretch-to-fill;
 }
 
 #CombatFlowHeaderRow {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 4px;
 }
 
 #CombatFlowRankBadge {
-    font-size: 20px;
+    font-size: 19px;
     -unity-font-style: bold;
-    color: #FFE270;
-    letter-spacing: 1px;
+    color: #FFE47C;
+    letter-spacing: 1.2px;
+    text-shadow: 0 2px 5px rgba(0, 0, 0, 0.96);
+    margin: 0;
+    padding: 0;
 }
 
 #CombatFlowComboLabel {
-    font-size: 12px;
+    font-size: 11.5px;
     -unity-font-style: bold;
-    color: #6CF4FF;
+    letter-spacing: 0.7px;
+    color: #6CF6FF;
+    padding: 2px 7px;
+    background-color: rgba(10, 26, 46, 0.88);
+    border-width: 1px;
+    border-color: rgba(88, 232, 255, 0.55);
+    border-radius: 4px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+    margin: 0;
 }
 
 #CombatFlowBarCanvas {
-    height: 10px;
+    height: 14px;
     width: 100%;
-    margin-bottom: 4px;
+    margin: 2px 0;
 }
 
 #CombatFlowStatusLine {
     font-size: 10px;
     -unity-font-style: bold;
-    color: #D4ECFF;
+    letter-spacing: 0.4px;
+    color: #DCF2FF;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #CombatFlowBufferPill {
     font-size: 10px;
     -unity-font-style: bold;
-    color: #FFE878;
-    margin-top: 3px;
+    letter-spacing: 0.5px;
+    color: #FFE986;
+    background-color: rgba(42, 28, 12, 0.88);
+    border-width: 1px;
+    border-color: rgba(255, 212, 92, 0.65);
+    border-radius: 4px;
+    padding: 1px 6px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.92);
+    margin: 2px 0 0 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }

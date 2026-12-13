@@ -66,4 +66,31 @@ assert.equal(respawn.ok, true);
 assert.equal(respawn.checkpointDiscId, 'disc_02_terra_nova_wilds');
 assert.equal(respawn.restoredState.crystalDust, 1850);
 console.log('Death Respawn Verified:', respawn.message, '| Restored CrystalDust:', respawn.restoredState.crystalDust);
+
+// 6. Isolamento por campanha em Discos de Checkpoint oficiais (Khar-Dûn): outra campanha não pode puxar o checkpoint!
+const kharDunSave = db.saveAtCheckpointDisc({
+  accountId: reg.accountId,
+  planetId: 'planet_khar_dun',
+  campaignId: 'camp_khardun_alpha',
+  playerPos: { x: 0.5, y: 0, z: -0.5 },
+  statePayload: { crystalDust: 3200, characterLevel: 12, classLevel: 15, itemLevel: 40 },
+  packetSequence: 2,
+});
+assert.equal(kharDunSave.ok, true, kharDunSave.error);
+assert.equal(kharDunSave.checkpointDiscId, 'disc_05_khardun_cenario_a');
+assert.equal(kharDunSave.campaignId, 'camp_khardun_alpha');
+
+const crossCampaignRespawn = db.respawnAtLastCheckpoint({
+  accountId: reg.accountId,
+  campaignId: 'camp_khardun_other',
+});
+assert.equal(crossCampaignRespawn.ok, false, 'Outra campanha não pode puxar checkpoint de outro jogo');
+assert.equal(crossCampaignRespawn.code, 'campaign_mismatch');
+
+const sameCampaignRespawn = db.respawnAtLastCheckpoint({
+  accountId: reg.accountId,
+  campaignId: 'camp_khardun_alpha',
+});
+assert.equal(sameCampaignRespawn.ok, true, sameCampaignRespawn.error);
+assert.equal(sameCampaignRespawn.restoredState.crystalDust, 3200);
 console.log('ALL_DATABASE_AND_SECURITY_TESTS_PASSED_100_PERCENT');

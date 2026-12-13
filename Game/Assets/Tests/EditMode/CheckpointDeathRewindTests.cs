@@ -229,6 +229,119 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(LocalizationCatalog.Get("checkpoint.rewind.nosave", GameLanguage.EN).IndexOf("Disc", StringComparison.Ordinal) >= 0);
         }
 
+        [Test]
+        public void NewGame_NeverPullsBossAutoCheckpointOrVaultFromAnotherCampaignOnDeath()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pd_cp_iso_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var repo = new LocalJsonSaveRepository(dir);
+
+                // Campanha A entra na arena do Boss (grava boss_autocheckpoint.json) com 9999 ouro
+                var campA = new GameSession();
+                campA.Clock.SyncWithRealWorldClock = false;
+                campA.ConfigureSaveRepository(repo);
+                campA.ConfigureNewGameHero("AeliraAntiga", true);
+                campA.Inventory.Gold = 9999;
+                Assert.IsTrue(campA.EnterCenarioCBossArenaWithAutoCheckpoint(dir).Ok);
+                string campAId = campA.CampaignId;
+
+                // Campanha B começa um NOVO JOGO na mesma pasta, com 120 ouro, e morre sem tocar em nenhum disco
+                var campB = new GameSession();
+                campB.Clock.SyncWithRealWorldClock = false;
+                campB.ConfigureSaveRepository(repo);
+                campB.ConfigureNewGameAvatar(new PlanetDiscover.Core.Characters.AvatarCustomizationData
+                {
+                    DisplayName = "MaykeNovo",
+                    BodyPresetId = "M04",
+                    IsFemale = false,
+                    ArcanaClassId = PlanetDiscover.Core.Characters.AvatarCustomizationData.StarterClassCavaleiroVazio
+                });
+                campB.Inventory.Gold = 120;
+                Assert.AreNotEqual(campAId, campB.CampaignId, "Nova campanha precisa de CampaignId único.");
+
+                campB.PlayerSquad[0].CurrentHp = 0;
+                campB.PlayerSquad[0].IsDowned = true;
+                Assert.IsTrue(campB.TryRewindToLastCheckpoint(out _));
+
+                Assert.AreEqual(120, campB.Inventory.Gold, "Morte em nova campanha JAMAIS pode puxar boss_autocheckpoint de outro jogo!");
+                Assert.AreEqual("MaykeNovo", campB.PlayerSquad[0].Name, "Herói da nova campanha não pode virar o herói do jogo antigo.");
+                Assert.AreNotEqual("Socket_Checkpoint_BossEntry", campB.LastCheckpointSocketName);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true);
+            }
+        }
+
+        [Test]
+        public void ActivateAndPersistCheckpoint_NeverClobbersAnotherCampaignsOccupiedSlot1()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pd_cp_slot_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var repo = new LocalJsonSaveRepository(dir);
+
+                // Campanha A ocupa o Slot 1
+                var campA = new GameSession();
+                campA.Clock.SyncWithRealWorldClock = false;
+                campA.ConfigureSaveRepository(repo);
+                campA.ConfigureNewGameHero("AeliraSlot1", true);
+                campA.Inventory.Gold = 7777;
+                Assert.IsTrue(campA.SaveToManualSlot(1, "Nave-Mãe", dir).Ok);
+
+                // Campanha B passa por um Disco de Checkpoint -> deve usar Slot 2 (vazio), preservando Slot 1 intacto!
+                var campB = new GameSession();
+                campB.Clock.SyncWithRealWorldClock = false;
+                campB.ConfigureSaveRepository(repo);
+                campB.ConfigureNewGameAvatar(new PlanetDiscover.Core.Characters.AvatarCustomizationData
+                {
+                    DisplayName = "Korrion",
+                    BodyPresetId = "M04",
+                    IsFemale = false,
+                    ArcanaClassId = PlanetDiscover.Core.Characters.AvatarCustomizationData.StarterClassCavaleiroVazio
+                });
+                campB.Inventory.Gold = 350;
+                var cpRes = campB.ActivateAndPersistCheckpoint("Socket_Checkpoint_A", "Khar-Dûn · Entrada", "Scene_KharDun_CenarioA", out int slotB, dir);
+                Assert.IsTrue(cpRes.Ok);
+                Assert.AreEqual(2, slotB, "Deve escolher o 1º slot vazio em vez de sobrescrever o Slot 1 de outra campanha.");
+
+                var summaries = repo.GetAllSlotSummaries();
+                Assert.IsTrue(summaries[0].Exists);
+                Assert.AreEqual("AeliraSlot1", summaries[0].HeroName, "Slot 1 da Campanha A deve permanecer intacto.");
+                Assert.AreEqual(7777, summaries[0].Gold);
+                Assert.IsTrue(summaries[1].Exists);
+                Assert.AreEqual("Korrion", summaries[1].HeroName, "Resumo do slot deve exibir Avatar.DisplayName (nunca 'Aelira').");
+                Assert.AreEqual("M04", summaries[1].AvatarBodyPresetId);
+                Assert.AreEqual("Scene_KharDun_CenarioA", summaries[1].ActiveSceneName);
+
+                // Ocupa slots 3 e 4 com outras campanhas; Campanha E com todos os 4 slots cheios não sobrescreve nenhum!
+                var campC = new GameSession(); campC.Clock.SyncWithRealWorldClock = false; campC.ConfigureSaveRepository(repo); campC.ConfigureNewGameHero("Slot3Hero", false);
+                Assert.IsTrue(campC.SaveToManualSlot(3, "Slot 3", dir).Ok);
+                var campD = new GameSession(); campD.Clock.SyncWithRealWorldClock = false; campD.ConfigureSaveRepository(repo); campD.ConfigureNewGameHero("Slot4Hero", true);
+                Assert.IsTrue(campD.SaveToManualSlot(4, "Slot 4", dir).Ok);
+
+                var campE = new GameSession();
+                campE.Clock.SyncWithRealWorldClock = false;
+                campE.ConfigureSaveRepository(repo);
+                campE.ConfigureNewGameHero("CampE", false);
+                Assert.IsTrue(campE.ActivateAndPersistCheckpoint("Socket_Checkpoint_B", "Khar-Dûn · Sul", "Scene_KharDun_CenarioA", out int slotE, dir).Ok);
+                Assert.AreEqual(0, slotE, "Com os 4 slots pertencendo a outras campanhas, auto-checkpoint não sobrescreve nenhum slot manual.");
+                Assert.IsTrue(repo.Exists(LocalJsonSaveRepository.GetCampaignCheckpointSlotName(campE.CampaignId)), "Deve gravar o auto-checkpoint isolado cp_<campaignId>.");
+                Assert.AreEqual("AeliraSlot1", repo.GetAllSlotSummaries()[0].HeroName, "Slot 1 continua 100% protegido.");
+
+                // DeleteManualSlot apaga o slot e limpa ActiveSaveSlot / LastCheckpointSaveSlot
+                Assert.IsTrue(campB.DeleteManualSlot(2, dir).Ok);
+                Assert.IsFalse(repo.Exists("save_slot_2"));
+                Assert.AreEqual(0, campB.ActiveSaveSlot);
+                Assert.AreEqual(0, campB.LastCheckpointSaveSlot);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true);
+            }
+        }
+
         private static string StripJsonField(string json, string field)
         {
             string key = "\"" + field + "\":";

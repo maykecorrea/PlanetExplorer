@@ -103,7 +103,7 @@ namespace PlanetDiscover.Presentation
         public static readonly Dictionary<HeroMotionState, string> ClipResourceNames = new Dictionary<HeroMotionState, string>
         {
             // Locomocao & Parada
-            { HeroMotionState.IdleOrStop,             "parado" },
+            { HeroMotionState.IdleOrStop,             CharacterIdlePersonalityCatalog.IdleParadoMasculino },
             { HeroMotionState.HeroWalk1,              "ANDARDOHEROI1" },
             { HeroMotionState.SoldierIdle,            "IdleSOLDADOPARADO" },
             { HeroMotionState.MonsterIdle1,           "MONSTROPARADO" },
@@ -151,9 +151,9 @@ namespace PlanetDiscover.Presentation
             { HeroMotionState.VictoryCelebration,     "COMEMORACAO" },
             { HeroMotionState.SwordsmanEndBattle,     "ENDBATLEESPADAXIM" },
 
-            // AFK: permanece estritamente em Idle limpo (sem dança dos personagens!)
-            { HeroMotionState.AfkDanceMale,           "parado" },
-            { HeroMotionState.AfkDanceFemale,         "parado" },
+            // AFK: permanece estritamente em Idle oficial por gênero (sem dança dos personagens!)
+            { HeroMotionState.AfkDanceMale,           CharacterIdlePersonalityCatalog.IdleParadoMasculino },
+            { HeroMotionState.AfkDanceFemale,         CharacterIdlePersonalityCatalog.IdleParadoFeminino },
 
             // Locomoção Avançada, Postura de Arma, Agachar, Pulo & Impactos Direcionais
             { HeroMotionState.SprintForward,          "Running" },
@@ -429,6 +429,8 @@ namespace PlanetDiscover.Presentation
         {
             var set = new HashSet<string>(StringComparer.Ordinal);
             foreach (var kv in ClipResourceNames) set.Add("Animations/Hero/" + kv.Value);
+            set.Add("Animations/Hero/" + CharacterIdlePersonalityCatalog.IdleParadoMasculino);
+            set.Add("Animations/Hero/" + CharacterIdlePersonalityCatalog.IdleParadoFeminino);
             set.Add("Animations/Hero/masculinocorrendo");
             set.Add("Animations/Hero/IdleSOLDADOPARADO");
             var prof = string.IsNullOrEmpty(profileId) ? null : CharacterActionProfileCatalog.GetProfile(profileId);
@@ -614,7 +616,7 @@ namespace PlanetDiscover.Presentation
 
             if (ActiveWeaponPreset != null && !_isMonsterHumanoidLocomotion)
             {
-                OverrideStateClip(HeroMotionState.IdleOrStop, inCombat ? ActiveWeaponPreset.CombatIdleClip : (ActiveProfile?.IdleClip ?? "parado"));
+                OverrideStateClip(HeroMotionState.IdleOrStop, inCombat ? ActiveWeaponPreset.CombatIdleClip : ResolveRelaxedIdleClipName());
                 OverrideStateClip(HeroMotionState.HeroWalk1, inCombat ? ActiveWeaponPreset.WalkForwardClip : (ActiveProfile?.WalkClip ?? "ANDARDOHEROI1"));
                 OverrideStateClip(HeroMotionState.RunForward, inCombat ? ActiveWeaponPreset.RunForwardClip : (ActiveProfile?.RunClip ?? "Running"));
                 OverrideStateClip(HeroMotionState.SprintForward, inCombat ? ActiveWeaponPreset.RunForwardClip : (ActiveProfile?.RunClip ?? "Running"));
@@ -903,11 +905,10 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Idle ereto e natural exclusivo do palco 3D do menu (Ficha / Inventário):
-        /// em pé se olhando/observando ao redor (11s em loop contínuo), sem StanceYaw brigando com os ombros/quadril,
-        /// sem postura curvada de escudo imaginário e com tempo real (UnscaledTime) para jamais travar no menu.
+        /// Idle parado oficial no palco 3D do menu / vitrine (Masculino -> Idle_Parado_Masculino | Feminino -> Idle_Parado_Feminino),
+        /// sem StanceYaw brigando com os ombros/quadril e com tempo real (UnscaledTime) para jamais travar no menu.
         /// </summary>
-        public void PlayMenuShowcaseIdle(string clipResourceName = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1", float initialPoseSeconds = 0.25f,
+        public void PlayMenuShowcaseIdle(string clipResourceName = CharacterIdlePersonalityCatalog.IdleParadoMasculino, float initialPoseSeconds = 0.25f,
             float speed = 1f, float startNormalized = 0f)
         {
             if (IsDead) return;
@@ -915,6 +916,7 @@ namespace PlanetDiscover.Presentation
             if (!_graphInitialized) InitializePlayableGraph();
 
             var clip = LoadClipByResourceName(clipResourceName)
+                       ?? LoadClipByResourceName(CharacterIdlePersonalityCatalog.IdleParadoMasculino)
                        ?? LoadClipByResourceName("Pro_Melee_Axe_Pack_unarmed idle looking ver. 1")
                        ?? LoadClipByResourceName("Pro_Melee_Axe_Pack_unarmed idle")
                        ?? LoadClipByResourceName("IdleSOLDADOPARADO")
@@ -947,14 +949,46 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private string _preferredIdleClipOverride;
         private CharacterIdlePersonalityDriver _idleDriver;
-        /// <summary>Camada do idle único (postura, respiração, olhar, arma segura) — null se o personagem não tem personalidade.</summary>
+        /// <summary>Camada do idle oficial (ou procedural legado) — null se o personagem não tem personalidade.</summary>
         public CharacterIdlePersonalityDriver IdlePersonalityDriver => _idleDriver;
 
         /// <summary>
-        /// Toca o idle ÚNICO do personagem (clip + camada procedural de <see cref="CharacterIdlePersonalityCatalog"/>).
-        /// <paramref name="fullLayer"/> = true no palco 3D e na Nave-Mãe (tronco para frente + IK da arma); em jogo use false.
-        /// Retorna false (e cai no idle limpo do menu) quando o id não tem personalidade.
+        /// Fixa o clip de idle parado preferido por gênero nesta instância (ex.: Avatar feminino com classe inicial masculina
+        /// mantém sempre <c>Idle_Parado_Feminino</c> ao parar de andar ou sair do combate).
+        /// </summary>
+        public void SetPreferredIdleClip(string clipResourceName, bool refreshNow = true)
+        {
+            _preferredIdleClipOverride = string.IsNullOrWhiteSpace(clipResourceName) ? null : clipResourceName.Trim();
+            if (!string.IsNullOrEmpty(_preferredIdleClipOverride) && !IsInCombatStance)
+            {
+                OverrideStateClip(HeroMotionState.IdleOrStop, _preferredIdleClipOverride);
+                OverrideStateClip(HeroMotionState.AfkDanceMale, _preferredIdleClipOverride);
+                OverrideStateClip(HeroMotionState.AfkDanceFemale, _preferredIdleClipOverride);
+                if (refreshNow && _graphInitialized && CurrentState == HeroMotionState.IdleOrStop && _actionOverrideTimer <= 0f && !IsDead)
+                    PlayClipForCurrentState(instant: false, previousState: CurrentState);
+            }
+        }
+
+        private string ResolveRelaxedIdleClipName()
+        {
+            if (!string.IsNullOrEmpty(_preferredIdleClipOverride) && LoadClipByResourceName(_preferredIdleClipOverride) != null)
+                return _preferredIdleClipOverride;
+            if (ActiveProfile != null && !string.IsNullOrEmpty(ActiveProfile.IdleClip))
+            {
+                if (LoadClipByResourceName(ActiveProfile.IdleClip) != null)
+                    return ActiveProfile.IdleClip;
+                if (!string.IsNullOrEmpty(ActiveProfile.IdleClipFallback))
+                    return ActiveProfile.IdleClipFallback;
+            }
+            return CharacterIdlePersonalityCatalog.IdleParadoMasculino;
+        }
+
+        /// <summary>
+        /// Toca o idle parado oficial do personagem (<see cref="CharacterIdlePersonalityCatalog"/>: Masculino ou Feminino).
+        /// <paramref name="fullLayer"/> = true no palco 3D e na Nave-Mãe; em jogo use false.
+        /// Retorna false (e cai no idle limpo compatível com o gênero) quando o id não está no catálogo.
         /// </summary>
         public bool PlayPersonalityIdle(string characterId, float initialPoseSeconds = 0.25f, bool fullLayer = true)
         {
@@ -962,9 +996,10 @@ namespace PlanetDiscover.Presentation
             if (p == null)
             {
                 if (_idleDriver != null) _idleDriver.enabled = false;
-                PlayMenuShowcaseIdle();
+                PlayMenuShowcaseIdle(CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(characterId), initialPoseSeconds);
                 return false;
             }
+            _preferredIdleClipOverride = p.ClipName;
             PlayMenuShowcaseIdle(p.ClipName, initialPoseSeconds, p.Speed, p.StartNormalized);
             EnsureIdlePersonalityDriver(p, fullLayer);
             if (_idleDriver != null) _idleDriver.ApplyNow(0f);
@@ -996,7 +1031,7 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Personaliza todos os movimentos do personagem (idle, postura de combate, caminhada, corrida,
-        /// combo 3-hits, esquiva, bloqueio, conjuração, vitória e dança AFK) usando seu perfil exclusivo!
+        /// combo 3-hits, esquiva, bloqueio, conjuração, vitória e AFK) usando seu perfil exclusivo!
         /// </summary>
         public void ApplyProfile(string profileId, bool combatStance = false)
         {
@@ -1006,10 +1041,7 @@ namespace PlanetDiscover.Presentation
             if (ActiveProfile == null) return;
 
             UseFemaleAfkDance = false;
-            string idleClipName = combatStance ? ActiveProfile.CombatIdleClip : ActiveProfile.IdleClip;
-            // Idle posado à mão (FBX do Blender): se o arquivo não estiver no projeto, vale o idle de antes.
-            if (!combatStance && !string.IsNullOrEmpty(ActiveProfile.IdleClipFallback) && LoadClipByResourceName(idleClipName) == null)
-                idleClipName = ActiveProfile.IdleClipFallback;
+            string idleClipName = combatStance ? ActiveProfile.CombatIdleClip : ResolveRelaxedIdleClipName();
             OverrideStateClip(HeroMotionState.IdleOrStop, idleClipName);
             OverrideStateClip(HeroMotionState.SoldierIdle, ActiveProfile.CombatIdleClip);
             OverrideStateClip(HeroMotionState.HeroWalk1, ActiveProfile.WalkClip);
@@ -1023,15 +1055,14 @@ namespace PlanetDiscover.Presentation
             OverrideStateClip(HeroMotionState.BlockReactLarge, ActiveProfile.BlockClip);
             OverrideStateClip(HeroMotionState.MagicCast1, ActiveProfile.CastDefaultClip);
             OverrideStateClip(HeroMotionState.VictoryCelebration, ActiveProfile.VictoryClip);
-            // Personagens parados permanecem exclusivamente em Idle (dança removida!)
+            // Personagens parados permanecem exclusivamente no Idle oficial por gênero (dança removida!)
             OverrideStateClip(HeroMotionState.AfkDanceMale, idleClipName);
             OverrideStateClip(HeroMotionState.AfkDanceFemale, idleClipName);
             OverrideStateClip(HeroMotionState.ReceiveDamage, ActiveProfile.HitClip);
             OverrideStateClip(HeroMotionState.Dying, ActiveProfile.DeathClip);
             EnsureFastGaitClip();
 
-            // Em jogo: camada leve do idle único (respiração, troca de peso, olhar, pés no chão) só enquanto parado;
-            // não mexe em clip, golpe nem locomoção. O palco 3D/Nave-Mãe trocam para a camada completa via PlayPersonalityIdle.
+            // Em jogo: ativa o driver (em modo PureClipIdle reproduz o clip de gênero 100% puro sem distorção).
             if (Application.isPlaying && !combatStance)
             {
                 var personality = CharacterIdlePersonalityCatalog.Get(profileId);
@@ -2094,8 +2125,12 @@ namespace PlanetDiscover.Presentation
 
         private float MeasureBindPoseHipsHeight()
         {
+            var assembler = GetComponent<PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler>();
             foreach (var smr in GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
+                if (smr == null) continue;
+                if (assembler != null && assembler.IsEquippedRenderer(smr)) continue;
+                if (HeroRuntimeSpawnAndLocomotion.ShouldExcludeFromCharacterBounds(smr, transform)) continue;
                 var mesh = smr.sharedMesh;
                 var bones = smr.bones;
                 if (mesh == null || bones == null) continue;

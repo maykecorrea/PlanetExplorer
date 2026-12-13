@@ -1,0 +1,477 @@
+/* ============================================================================
+ * Planet Discover — SANTUÁRIO DAS CONSTELAÇÕES ARCANAS (ÁRVORE DE SKILLS AAA)
+ * Artes exclusivas em Resources/Textures/UI/SkillTree/:
+ *   - bg_skilltree_abyssal_sanctum.png      (Fundo abissal bem escuro 1600x900)
+ *   - frame_skilltree_branch_cyan.png       (Estandarte alado Linhagem/Base)
+ *   - frame_skilltree_branch_gold.png       (Estandarte solar Arcano Ativo)
+ *   - frame_skill_node_socket_locked.png    (Relicário forjado bloqueado)
+ *   - frame_skill_node_socket_active.png    (Relicário cristal ciano ativo)
+ *   - frame_skill_node_socket_capstone.png  (Relicário coroa soberana/máxima)
+ *   - frame_skill_inspector_console.png     (Console telemetria inferior)
+ *   - btn_skilltree_evolve_cyan.png         (Botão cristalino ciano evoluir)
+ * 100% blindado contra .pd-root Button (11) e .pd-root Label (11)!
+ * ============================================================================ */
+
+#skill_tree_sanctum_root {
+    position: relative;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 10px;
+    background-color: #03060e;
+    border-width: 1.2px;
+    border-color: rgba(84, 174, 232, 0.28);
+}
+
+.pd-st-bg-sanctum {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.94;
+}
+
+.pd-st-bg-vignette {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(2, 4, 11, 0.22);
+}
+
+#skill_tree_sanctum_root #skill_tree_scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 320px;
+    margin-bottom: 6px;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+#skill_tree_dual_canvas {
+    position: relative;
+    flex-direction: row;
+    justify-content: space-around;
+    align-items: stretch;
+    flex-shrink: 0;
+    padding-top: 12px;
+    padding-bottom: 18px;
+    padding-left: 16px;
+    padding-right: 16px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    overflow: visible;
+}
+
+/* ============================================================================
+ * CÂMARAS DUPLAS (LINHAGEM CIANO | ARCANO ATIVO OURO)
+ * ============================================================================ */
+.pd-st-branch-pane {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: column;
+    align-items: center;
+    min-width: 280px;
+    padding-top: 4px;
+    padding-bottom: 12px;
+    padding-left: 10px;
+    padding-right: 10px;
+    border-radius: 12px;
+    background-color: rgba(3, 6, 15, 0.34);
+    border-width: 1px;
+    border-color: rgba(74, 168, 224, 0.16);
+}
+
+.pd-st-branch-pane--gold {
+    background-color: rgba(8, 6, 14, 0.34);
+    border-color: rgba(232, 186, 86, 0.20);
+}
+
+.pd-st-branch-banner {
+    position: relative;
+    width: 96%;
+    max-width: 640px;
+    min-height: 126px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-top: 46px;
+    padding-bottom: 18px;
+    padding-left: 118px;
+    padding-right: 118px;
+    margin-bottom: 10px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+#skill_tree_sanctum_root Label.pd-st-branch-title {
+    font-size: 17px;
+    -unity-font-style: bold;
+    letter-spacing: 2.2px;
+    color: #eaf8ff;
+    -unity-text-align: middle-center;
+    text-shadow: 0 0 12px rgba(72, 224, 255, 0.58);
+    margin-bottom: 2px;
+}
+
+#skill_tree_sanctum_root Label.pd-st-branch-title--gold {
+    color: #ffeaa8;
+    text-shadow: 0 0 12px rgba(246, 198, 84, 0.62);
+}
+
+.pd-st-branch-meta-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+#skill_tree_sanctum_root Label.pd-st-branch-sub {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    color: #a8cce8;
+    margin-right: 8px;
+}
+
+#skill_tree_sanctum_root Label.pd-st-branch-pts {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: #82f0ff;
+    background-color: rgba(6, 18, 36, 0.92);
+    border-width: 1px;
+    border-color: rgba(74, 212, 248, 0.48);
+    border-radius: 999px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    padding-left: 8px;
+    padding-right: 8px;
+}
+
+#skill_tree_sanctum_root Label.pd-st-branch-pts--gold {
+    color: #ffe498;
+    background-color: rgba(34, 24, 8, 0.92);
+    border-color: rgba(244, 196, 86, 0.54);
+}
+
+.pd-st-branch-progress-track {
+    width: 78%;
+    max-width: 310px;
+    height: 4px;
+    margin-top: 5px;
+    border-radius: 999px;
+    background-color: rgba(3, 6, 14, 0.94);
+    border-width: 1px;
+    border-color: rgba(84, 178, 224, 0.30);
+    overflow: hidden;
+}
+
+.pd-st-branch-progress-track--gold {
+    border-color: rgba(242, 196, 92, 0.36);
+}
+
+.pd-st-branch-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background-color: #46e2ff;
+}
+
+.pd-st-branch-progress-fill--gold {
+    background-color: #f6c858;
+}
+
+/* ============================================================================
+ * NÓS DE HABILIDADE — RELICÁRIOS FORJADOS DE CONSTELAÇÃO
+ * ============================================================================ */
+.pd-st-node-wrapper {
+    position: absolute;
+    flex-direction: column;
+    align-items: center;
+    overflow: visible;
+}
+
+.pd-st-node-box {
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+    transition-property: scale;
+    transition-duration: 0.14s;
+}
+
+.pd-st-node-box:hover {
+    scale: 1.045 1.045;
+}
+
+.pd-st-node-socket-frame {
+    position: absolute;
+    left: -12px;
+    top: -12px;
+    right: -12px;
+    bottom: -12px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-st-node-socket-frame--locked {
+    left: -8px;
+    top: -8px;
+    right: -8px;
+    bottom: -8px;
+}
+
+.pd-st-node-socket-frame--capstone {
+    left: -16px;
+    top: -20px;
+    right: -16px;
+    bottom: -15px;
+}
+
+.pd-st-node-rank-pill {
+    margin-top: 10px;
+    padding-left: 9px;
+    padding-right: 9px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    border-radius: 999px;
+    border-width: 1.2px;
+    background-color: rgba(4, 9, 22, 0.96);
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    -unity-text-align: middle-center;
+}
+
+.pd-st-node-nameplate {
+    margin-top: 3px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 5px;
+    background-color: rgba(3, 6, 16, 0.88);
+    border-width: 1px;
+    border-color: rgba(84, 152, 212, 0.22);
+}
+
+.pd-st-node-nameplate--selected {
+    background-color: rgba(24, 18, 6, 0.96);
+    border-color: rgba(248, 206, 98, 0.72);
+}
+
+#skill_tree_sanctum_root Label.pd-st-node-label {
+    font-size: 11.5px;
+    white-space: normal;
+    -unity-text-align: upper-center;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}
+
+#skill_tree_sanctum_root Label.pd-st-prereq-pill {
+    position: absolute;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 7px;
+    padding-right: 7px;
+    border-radius: 999px;
+    border-width: 1.2px;
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    -unity-text-align: middle-center;
+    background-color: rgba(4, 8, 20, 0.96);
+}
+
+#skill_tree_sanctum_root Label.pd-st-ready-orb {
+    position: absolute;
+    right: -4px;
+    top: -4px;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    font-size: 14px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: #031f16;
+    background-color: #46f6b8;
+    border-width: 1.5px;
+    border-color: #d4fff0;
+}
+
+/* ============================================================================
+ * CONSOLE INFERIOR DE TELEMETRIA & EVOLUÇÃO (INSPETOR AAA)
+ * ============================================================================ */
+#skill_tree_inspector {
+    position: relative;
+    flex-direction: row;
+    align-items: stretch;
+    min-height: 214px;
+    flex-shrink: 0;
+    margin-left: 4px;
+    margin-right: 4px;
+    margin-bottom: 4px;
+    padding-top: 28px;
+    padding-bottom: 24px;
+    padding-left: 34px;
+    padding-right: 34px;
+    background-color: rgba(0, 0, 0, 0);
+    overflow: visible;
+}
+
+.pd-st-inspector-bg {
+    position: absolute;
+    left: 2%;
+    top: 9%;
+    right: 2%;
+    bottom: 8%;
+    border-radius: 8px;
+    background-color: rgba(4, 8, 20, 0.95);
+}
+
+.pd-st-inspector-frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-st-insp-icon-wrap {
+    position: relative;
+    width: 156px;
+    height: 156px;
+    flex-shrink: 0;
+    margin-right: 22px;
+    overflow: visible;
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-st-insp-icon-art {
+    position: absolute;
+    left: 5px;
+    top: 5px;
+    right: 5px;
+    bottom: 5px;
+    border-radius: 10px;
+    overflow: hidden;
+    background-color: #050a18;
+    background-size: 100% 100%;
+}
+
+.pd-st-insp-icon-socket {
+    position: absolute;
+    left: -12px;
+    top: -12px;
+    right: -12px;
+    bottom: -12px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+#skill_tree_sanctum_root Label.pd-st-insp-title {
+    font-size: 24px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    color: #ffeaad;
+    text-shadow: 0 0 12px rgba(246, 196, 84, 0.45);
+    margin-right: 10px;
+}
+
+#skill_tree_sanctum_root Label.pd-st-insp-desc {
+    font-size: 16.5px;
+    color: #e4f0ff;
+    white-space: normal;
+    flex-grow: 1;
+    margin-bottom: 10px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+}
+
+.pd-st-insp-divider-col {
+    border-left-width: 1px;
+    border-left-color: rgba(114, 188, 236, 0.24);
+    padding-left: 20px;
+    padding-right: 18px;
+}
+
+.pd-st-insp-jp-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-radius: 9px;
+    border-width: 1.4px;
+}
+
+.pd-st-insp-req-pill {
+    flex-direction: row;
+    align-items: center;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 8px;
+    padding-right: 10px;
+    margin-bottom: 4px;
+    border-radius: 6px;
+    background-color: rgba(8, 16, 34, 0.88);
+    border-width: 1px;
+    border-color: rgba(92, 168, 224, 0.24);
+}
+
+/* Botão AAA Cristalino Ciano (blindado contra .pd-root Button; texto PRETO alto contraste!) */
+#skill_tree_sanctum_root Button#skill_tree_upgrade_btn {
+    height: 60px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 50px;
+    padding-right: 50px;
+    border-width: 0;
+    border-radius: 0;
+    background-color: rgba(0, 0, 0, 0);
+    background-size: 100% 100%;
+    font-size: 15.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    transition-property: scale;
+    transition-duration: 0.14s;
+}
+
+#skill_tree_sanctum_root Button#skill_tree_upgrade_btn:hover {
+    background-color: rgba(0, 0, 0, 0);
+    scale: 1.035 1.035;
+}
+
+#skill_tree_sanctum_root Button#skill_tree_upgrade_btn:active {
+    scale: 0.97 0.97;
+}
+
+#skill_tree_sanctum_root Button#skill_tree_upgrade_btn.pd-st-btn-locked {
+    background-color: rgba(14, 22, 40, 0.92);
+    border-width: 1.4px;
+    border-color: rgba(114, 140, 178, 0.45);
+    border-radius: 8px;
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+#skill_tree_sanctum_root Button#skill_tree_upgrade_btn.pd-st-btn-maxed {
+    background-color: rgba(44, 32, 10, 0.94);
+    border-width: 1.6px;
+    border-color: rgba(246, 200, 88, 0.78);
+    border-radius: 8px;
+    padding-left: 20px;
+    padding-right: 20px;
+}

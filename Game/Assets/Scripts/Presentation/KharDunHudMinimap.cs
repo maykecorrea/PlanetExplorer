@@ -616,24 +616,8 @@ namespace PlanetDiscover.Presentation
             vel.orbitalY = 4.5f;
             vel.orbitalZ = 0f;
             var psr = psGo.GetComponent<ParticleSystemRenderer>();
-            var pMat = new Material(sh) { name = "StarTrekSparkleMat" };
-            var pTint = new Color(0.55f, 0.96f, 1f, 1f);
-            pMat.color = pTint;
-            if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", pTint);
-            if (pMat.HasProperty("_Surface")) pMat.SetFloat("_Surface", 1f);
-            if (pMat.HasProperty("_Blend")) pMat.SetFloat("_Blend", 2f); // Additive
-            if (pMat.HasProperty("_SrcBlend")) pMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            if (pMat.HasProperty("_DstBlend")) pMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
-            if (pMat.HasProperty("_ZWrite")) pMat.SetInt("_ZWrite", 0);
-            pMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            pMat.renderQueue = 3210;
-            var glowTex = HudRightRailStyle.GlowDot != null ? HudRightRailStyle.GlowDot.texture : null;
-            if (glowTex != null)
-            {
-                pMat.mainTexture = glowTex;
-                if (pMat.HasProperty("_BaseMap")) pMat.SetTexture("_BaseMap", glowTex);
-            }
-            psr.sharedMaterial = pMat;
+            psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(2)
+                ?? SkillWorldVfx.MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true);
             psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             psr.receiveShadows = false;
             ps.Play();

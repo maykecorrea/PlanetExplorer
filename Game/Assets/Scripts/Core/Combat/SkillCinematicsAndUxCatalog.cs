@@ -202,6 +202,8 @@ namespace PlanetDiscover.Core.Combat
     {
         public const string StageArtResourceFolder = "Textures/VFX/SkillStages/";
         public const string HudFrameResourcePath = "Textures/UI/SkillStages/ui_frame_skill_stage_hud";
+        public const string HudEmblemRingResourcePath = "Textures/UI/SkillStages/ui_emblem_ring_skill_stage";
+        public const string CombatFlowFrameResourcePath = "Textures/UI/SkillStages/ui_frame_combat_flow_hud";
 
         public static readonly string[] MasterArtKeys =
         {

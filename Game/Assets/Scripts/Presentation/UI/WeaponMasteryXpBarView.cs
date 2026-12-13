@@ -270,7 +270,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (showForgeHint)
                 {
-                    var hint = new Label($"100% ativo nesta {snap.WeaponKindDisplayName} + compartilhado com todas as {plural} · Combate: 10 XP mob = +1 XP arma")
+                    var hint = new Label($"100% ativo nesta {snap.WeaponKindDisplayName} + compartilhado com todas as {plural} · Evolua com Pó de Cristal ou Combate (10 XP mob = +1 XP)")
                     {
                         pickingMode = PickingMode.Ignore
                     };
@@ -283,7 +283,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                var compactFooter = new Label($"Todas as {plural}: +{sharedDmgPct}% ATQ/MAG · +{sharedCritPct:0.#}% Crít/Prec · 10 XP mob = +1 XP")
+                var compactFooter = new Label($"Todas as {plural}: +{sharedDmgPct}% ATQ/MAG · +{sharedCritPct:0.#}% Crít/Prec · Pó de Cristal ou Combate")
                 {
                     pickingMode = PickingMode.Ignore
                 };

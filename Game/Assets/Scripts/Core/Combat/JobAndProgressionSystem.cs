@@ -191,6 +191,7 @@ namespace PlanetDiscover.Core.Combat
         public string FoodId;
         public string Name;
         public bool IsSpecialFood;
+        public bool IsDrink;
         public int RemainingCombats;
         public int RemainingDays;
         public int BuffAtk;
@@ -298,6 +299,10 @@ namespace PlanetDiscover.Core.Combat
         public string Name;
         public string BodyPresetId = "";
         public bool IsCanonicalAlly;
+        /// <summary>Indica membro sazonal/de evento (Personagem Principal, Lendário ou Classe NPC) que entra e sai da PT conforme o evento.</summary>
+        public bool IsSeasonalEventMember;
+        /// <summary>Identificador do evento que vinculou temporariamente este membro à PT (usado para saída automática ao fim do evento).</summary>
+        public string SeasonalEventId = "";
         public bool IsPlayerTeam;
         public string MonsterSpeciesId;
         public TroopOriginKind OriginKind = TroopOriginKind.BiologicalClone;
@@ -319,12 +324,16 @@ namespace PlanetDiscover.Core.Combat
         public float Thirst = 100f;
         public bool SurvivalNeedsInitialized;
         public bool DiedFromStarvationOrDehydration;
+        public float HydrationShieldHours;
+        public float HydrationDrainReduction;
+        public string HydrationSourceName = "";
 
         public float Hunger01 => Math.Max(0f, Math.Min(1f, Hunger / 100f));
         public float Thirst01 => Math.Max(0f, Math.Min(1f, Thirst / 100f));
         public bool IsHungryWarning => Hunger <= 25f;
         public bool IsThirstyWarning => Thirst <= 25f;
         public bool IsStarvingAndDehydrated => Hunger <= 0.01f && Thirst <= 0.01f;
+        public bool HasHydrationShield => HydrationShieldHours > 0.01f && HydrationDrainReduction > 0.001f;
 
         // Sistema de Estudo / Academia (24h, 48h ou 78h conforme o Tier 1..3 sorteado; ganha ★ no nome e habilidade especial)
         public int GraduationStars;
@@ -975,9 +984,9 @@ namespace PlanetDiscover.Core.Combat
         }
 
         public int EffectiveDef => Math.Max(0, BaseDef + BonusFlatDef + StaDelta + SumEquipAndFood(e => e.BonusDef, b => b.BuffDef) + ActiveArmorSetBonuses.BonusDef + SumPotionInt(p => p.BonusDefFlat));
-        public int EffectiveSpeed => Math.Max(1, BaseSpeed + (DexDelta / 2) + SumEquipAndFood(e => e.BonusSpeed, b => b.BuffSpeed) + ActiveArmorSetBonuses.BonusSpeed + SumPotionInt(p => p.BonusSpeedFlat));
+        public int EffectiveSpeed => Math.Max(1, BaseSpeed + (DexDelta / 2) + SumEquipAndFood(e => e.BonusSpeed, b => b.BuffSpeed) + ActiveArmorSetBonuses.BonusSpeed + SumPotionInt(p => p.BonusSpeedFlat) + DrinkAndHydrationSystem.GetHydrationSpeedModifier(this));
         public float BonusCritChance => (DexDelta / 2) * 0.01f + DharmaDelta * 0.005f + ActiveWeaponMasteryCritBonus + SumEquipAndFoodFloat(e => e.BonusCritChance, b => b.BuffCritChance) + ActiveArmorSetBonuses.BonusCritChance + SumPotionFloat(p => p.BonusCritChance);
-        public float BonusHitChance => (DexDelta / 2) * 0.01f + ActiveWeaponMasteryHitBonus + SumEquipAndFoodFloat(e => e.BonusHitChance, b => b.BuffHitChance) + ActiveArmorSetBonuses.BonusHitChance + SumPotionFloat(p => p.BonusHitChance);
+        public float BonusHitChance => (DexDelta / 2) * 0.01f + ActiveWeaponMasteryHitBonus + SumEquipAndFoodFloat(e => e.BonusHitChance, b => b.BuffHitChance) + ActiveArmorSetBonuses.BonusHitChance + SumPotionFloat(p => p.BonusHitChance) + DrinkAndHydrationSystem.GetHydrationHitModifier(this);
         public float PotionCritDamageBonus => SumPotionFloat(p => p.BonusCritDamage);
         public float PotionDamageReduction => Math.Min(0.55f, Math.Max(0f, SumPotionFloat(p => p.DamageReductionPct)));
         public float PotionHasteBonus => Math.Min(0.50f, Math.Max(0f, SumPotionFloat(p => p.BonusHastePct)));

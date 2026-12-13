@@ -216,6 +216,11 @@ namespace PlanetDiscover.Presentation
             if (_heroActor != null)
                 HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, leader, _session.Avatar);
             _heroRig?.WeaponController?.ApplyLoadoutForUnit(leader, _heroRig.ProfileId, _session.WeaponEnchants);
+            if (_heroActor != null && _heroRig != null && _heroJumpOffsetY <= 0.02f)
+            {
+                _heroRig.FootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
+                    _heroActor, _heroRig.AnimatorController, _heroRig.FootOffsetY, _currentFloorY, 0f);
+            }
         }
 
         private void Start()

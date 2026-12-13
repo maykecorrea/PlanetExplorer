@@ -963,6 +963,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (Session.Bestiary != null)
                 Session.Bestiary.RecordKill(speciesId, 1);
+            Session.NotifyWorldEnemyDefeated(1, isBoss: m.Def.IsElite);
 
             // No abate, apenas XP entra imediatamente no feed; SOB e itens entram ao serem coletados do chão!
             if (xp > 0) PlanetDiscover.Presentation.UI.LootFeedOverlay.PresentKill(null, xp, 0);

@@ -871,12 +871,13 @@ namespace PlanetDiscover.Presentation.Vfx
                     {
                         float dx = (x / 63f - 0.5f) * 2f;
                         float dy = (y / 63f - 0.5f) * 2f;
-                        float r = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
-                        float a = Mathf.Pow(r, 2.2f);
-                        _fallbackSoftTex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                        float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                        float r = Mathf.Clamp01(1f - dist);
+                        float a = dist >= 0.96f ? 0f : Mathf.Pow(r, 2.2f);
+                        _fallbackSoftTex.SetPixel(x, y, new Color(a, a, a, a));
                     }
                 }
-                _fallbackSoftTex.Apply();
+                _fallbackSoftTex.Apply(false, false);
             }
 
             if (_arrowHeadMesh == null) _arrowHeadMesh = BuildArrowHeadMesh();

@@ -103,10 +103,47 @@ namespace PlanetDiscover.Presentation.Vfx
         public int LastSparkBurstCount { get; private set; }
         public EnemyBloodArchetype LastTriggeredArchetype { get; private set; }
 
+        private static readonly List<EnemyBloodFluidVfxController> ActiveControllers =
+            new List<EnemyBloodFluidVfxController>(4);
+
+        private bool _hasSceneHandle;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticRegistry()
+        {
+            BySceneHandle.Clear();
+            ActiveControllers.Clear();
+        }
+
+        public static EnemyBloodFluidVfxController FindForSceneHandle(int handle)
+        {
+            if (handle == 0) return null;
+            return BySceneHandle.TryGetValue(handle, out var ctrl) && ctrl != null ? ctrl : null;
+        }
+
         public static EnemyBloodFluidVfxController FindForScene(Scene scene)
         {
             if (!scene.IsValid()) return null;
-            return BySceneHandle.TryGetValue(scene.handle, out var ctrl) && ctrl != null ? ctrl : null;
+            int handle = scene.handle;
+            var cached = FindForSceneHandle(handle);
+            if (cached != null)
+                return cached;
+
+            for (int i = ActiveControllers.Count - 1; i >= 0; i--)
+            {
+                var candidate = ActiveControllers[i];
+                if (candidate == null)
+                {
+                    ActiveControllers.RemoveAt(i);
+                    continue;
+                }
+                if (candidate.gameObject.scene.handle == handle)
+                {
+                    candidate.RegisterForSceneHandle(handle);
+                    return candidate;
+                }
+            }
+            return null;
         }
 
         public static EnemyBloodFluidVfxController EnsureForScene(Scene scene)
@@ -114,7 +151,8 @@ namespace PlanetDiscover.Presentation.Vfx
             if (!scene.IsValid())
                 scene = SceneManager.GetActiveScene();
 
-            if (scene.IsValid() && BySceneHandle.TryGetValue(scene.handle, out var existing) && existing != null)
+            var existing = FindForScene(scene);
+            if (existing != null)
                 return existing;
 
             var go = new GameObject("VfxEnemyBloodFluidController");
@@ -122,11 +160,31 @@ namespace PlanetDiscover.Presentation.Vfx
                 SceneManager.MoveGameObjectToScene(go, scene);
 
             var ctrl = go.AddComponent<EnemyBloodFluidVfxController>();
-            ctrl._sceneHandle = scene.IsValid() ? scene.handle : -1;
             ctrl.EnsureContainer();
-            if (ctrl._sceneHandle >= 0)
-                BySceneHandle[ctrl._sceneHandle] = ctrl;
+            Scene boundScene = go.scene.IsValid() ? go.scene : scene;
+            if (boundScene.IsValid())
+                ctrl.RegisterForSceneHandle(boundScene.handle);
             return ctrl;
+        }
+
+        private void Awake()
+        {
+            if (!ActiveControllers.Contains(this))
+                ActiveControllers.Add(this);
+            if (gameObject.scene.IsValid())
+                RegisterForSceneHandle(gameObject.scene.handle);
+        }
+
+        public void RegisterForSceneHandle(int handle)
+        {
+            if (_hasSceneHandle && _sceneHandle != handle
+                && BySceneHandle.TryGetValue(_sceneHandle, out var prev) && prev == this)
+            {
+                BySceneHandle.Remove(_sceneHandle);
+            }
+            _sceneHandle = handle;
+            _hasSceneHandle = true;
+            BySceneHandle[handle] = this;
         }
 
         private void EnsureContainer()
@@ -139,8 +197,10 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private void OnDestroy()
         {
-            if (_sceneHandle >= 0 && BySceneHandle.TryGetValue(_sceneHandle, out var cur) && cur == this)
+            ActiveControllers.Remove(this);
+            if (_hasSceneHandle && BySceneHandle.TryGetValue(_sceneHandle, out var cur) && cur == this)
                 BySceneHandle.Remove(_sceneHandle);
+            _hasSceneHandle = false;
             _pendingLandings.Clear();
             _activePuddles.Clear();
             _puddlePool.Clear();

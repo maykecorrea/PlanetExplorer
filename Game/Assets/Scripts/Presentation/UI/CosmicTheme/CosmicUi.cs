@@ -211,15 +211,67 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                var star = new Label("✦");
-                star.style.fontSize = size * 0.4f;
-                star.style.color = rc;
-                star.style.unityTextAlign = TextAnchor.MiddleCenter;
-                star.style.flexGrow = 1;
-                img.Add(star);
+                img.style.alignItems = Align.Center;
+                img.style.justifyContent = Justify.Center;
+                img.Add(CosmicOurosIcon(inner * 0.72f));
             }
             slot.Add(img);
             return slot;
+        }
+
+        /// <summary>
+        /// Emblema oficial AAA do Símbolo de Ouros Cósmico (filigrana ouro real + núcleo cristalino ciano)
+        /// usado em cabeçalhos de modais e brasões em vez de caracteres ◈ / ✦ / ◆.
+        /// </summary>
+        public static VisualElement CosmicOurosIcon(float size, string name = null)
+        {
+            var tex = CosmicTheme.LoadIcon(CosmicTheme.IconCosmicOurosEmblem);
+            if (tex != null)
+            {
+                var img = new Image
+                {
+                    name = string.IsNullOrEmpty(name) ? "cosmic_ouros_emblem_icon" : name,
+                    image = tex,
+                    scaleMode = ScaleMode.ScaleToFit,
+                    pickingMode = PickingMode.Ignore
+                };
+                img.style.width = size;
+                img.style.height = size;
+                img.style.flexShrink = 0;
+                return img;
+            }
+
+            var fallback = new Label("◈")
+            {
+                name = string.IsNullOrEmpty(name) ? "cosmic_ouros_emblem_icon" : name,
+                pickingMode = PickingMode.Ignore
+            };
+            fallback.style.fontSize = size * 0.65f;
+            fallback.style.color = CosmicTheme.Gold;
+            fallback.style.unityTextAlign = TextAnchor.MiddleCenter;
+            fallback.style.flexShrink = 0;
+            return fallback;
+        }
+
+        /// <summary>
+        /// Imagem estática oficial da moeda 3D de Soberanos (SOB) — anel facetado de obsidiana,
+        /// circuitos de ouro antigo e núcleo estelar ciano — sem rotação 3D para HUD e cabeçalhos.
+        /// </summary>
+        public static VisualElement SovereignCoin3DIcon(float size = 28f, string name = null)
+        {
+            var tex = CosmicTheme.LoadIcon(CosmicTheme.IconSovereignCoin3D)
+                ?? CosmicTheme.LoadIcon(CosmicTheme.IconSovereigns);
+            var img = new Image
+            {
+                name = string.IsNullOrEmpty(name) ? "sovereign_coin_3d_icon" : name,
+                image = tex,
+                scaleMode = ScaleMode.ScaleToFit,
+                pickingMode = PickingMode.Ignore
+            };
+            img.style.width = size;
+            img.style.height = size;
+            img.style.flexShrink = 0;
+            return img;
         }
 
         public static VisualElement Divider(Color accent, float height = 12f)

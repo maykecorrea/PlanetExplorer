@@ -924,8 +924,10 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (HudCard == null || flightCtrl == null) return;
 
-            // Mantém o card sempre limpo acima do Chat (mesmo quando o Chat estiver expandido!)
-            bool chatOpen = GlobalOnlineChatOverlay.Instance != null && !GlobalOnlineChatOverlay.Instance.IsCollapsed;
+            // Mantém o card sempre limpo acima do Chat quando o Chat estiver aberto na zona inferior esquerda
+            bool chatOpen = GlobalOnlineChatOverlay.Instance != null
+                && !GlobalOnlineChatOverlay.Instance.IsCollapsed
+                && GlobalOnlineChatOverlay.Instance.IsOccupyingDefaultBottomLeft;
             HudCard.EnableInClassList("pd-sp-hud-card--chat-open", chatOpen);
 
             var combat = flightCtrl.CombatState;

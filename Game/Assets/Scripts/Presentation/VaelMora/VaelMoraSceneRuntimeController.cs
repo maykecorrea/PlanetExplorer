@@ -184,6 +184,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                     : GameSettingsManager.GetActiveHeroProfileId();
                 wc.ApplyLoadoutForUnit(unit, profileId, Session.WeaponEnchants);
             }
+            if (_hero != null)
+            {
+                float groundY = _hero.position.y - _heroFoot;
+                _heroFoot = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(_hero, _heroAnim, _heroFoot, groundY, 0f);
+            }
             UpdatePetCompanion(0f, visible: Mode != VmMode.Abyss && Mode != VmMode.DiveTransition);
         }
 
@@ -1447,13 +1452,29 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void TryCollectFocusedVaelMoraLoot()
         {
-            if (_focusLootDrop == null || Session == null) return;
-            WorldLootDropManager.FindForScene(gameObject.scene)?.TryCollect(
-                _focusLootDrop,
-                Session,
-                _hero,
-                msg => _hud?.Toast(msg, 2.8f));
+            if (Session == null) return;
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr == null)
+            {
+                _focusLootDrop = null;
+                return;
+            }
+
+            Vector3 feet = _hero != null ? _hero.position - Vector3.up * _heroFoot : Vector3.zero;
+            var targetDrop = (_focusLootDrop != null && _focusLootDrop.CanCollect)
+                ? _focusLootDrop
+                : lootMgr.FindNearestCollectible(feet, WorldLootDropRules.DefaultInteractRadiusMeters);
+            if (targetDrop != null)
+            {
+                lootMgr.TryCollect(
+                    targetDrop,
+                    Session,
+                    _hero,
+                    msg => _hud?.Toast(msg, 2.8f));
+            }
             _focusLootDrop = null;
+            if (_hero != null)
+                UpdateInteractFocus(feet);
         }
 
         private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
@@ -1610,16 +1631,22 @@ namespace PlanetDiscover.Presentation.VaelMora
                     }
                 }
                 Session.Chapter01Trilogy?.MarkCheckpointActivated(cpId);
-                Session.CurrentSaveLocationLabel = cpLabel;
-                Session.RememberCheckpointSnapshot(cpId);
-
-                int autoSlot = Session.LastCheckpointSaveSlot >= 1 ? Session.LastCheckpointSaveSlot : 1;
-                var saveRes = Session.SaveToManualSlot(autoSlot, cpLabel);
+                string activeSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                var saveRes = Session.ActivateAndPersistCheckpoint(cpId, cpLabel, activeSceneName, out int savedSlot);
                 if (!openSaveSlotsModal && saveRes.Ok)
                 {
-                    _hud?.Toast(LocalizationCatalog.T(
-                        $"✦ Checkpoint ativado e salvo no Slot {autoSlot}! ([F] p/ 4 Slots)",
-                        $"✦ Checkpoint activated & auto-saved to Slot {autoSlot}! ([F] for 4 Slots)", Lang), 3.4f);
+                    if (savedSlot >= 1)
+                    {
+                        _hud?.Toast(LocalizationCatalog.T(
+                            $"✦ Checkpoint ativado e salvo no Slot {savedSlot}! ([F] p/ 4 Slots)",
+                            $"✦ Checkpoint activated & auto-saved to Slot {savedSlot}! ([F] for 4 Slots)", Lang), 3.4f);
+                    }
+                    else
+                    {
+                        _hud?.Toast(LocalizationCatalog.T(
+                            "✦ Checkpoint isolado da campanha salvo! (4 Slots ocupados — [F] p/ gerenciar)",
+                            "✦ Isolated campaign checkpoint saved! (4 Slots full — [F] to manage)", Lang), 3.4f);
+                    }
                 }
                 else
                 {

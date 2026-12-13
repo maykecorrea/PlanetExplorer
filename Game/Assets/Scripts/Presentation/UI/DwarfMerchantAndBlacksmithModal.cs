@@ -5,6 +5,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.Party;
 using UnityEngine;
 using UnityEngine.UIElements;
 using UnityEngine.Video;
@@ -98,6 +99,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _forgeAmbientOverlay;
         private VisualElement _forgeBurstOverlay;
         private VisualElement _forgeWeaponFocalBox;
+        private bool _forgeWeaponFocalHas3D;
         private VisualElement _forgeHoloPlaque;
         private Button _forgeCtaButton;
         private VisualElement _forgeCtaFlameOverlay;
@@ -108,7 +110,11 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _gemHoloPlaque;
 
         private EquipmentSlot _selectedGemSlot = EquipmentSlot.Weapon;
+        private int _selectedGemSocketIndex;
         private string _selectedGemId = "";
+        private int _selectedGemFilterFamily = -1;
+        private GemFamily _selectedCodexGemFamily = GemFamily.Rubi;
+        private bool _gemAltarShowCodex;
         private int _dwarfTalkIndex;
         private string _activeDwarfSpeech;
         private bool _showEnchantGlowGuidePopup;
@@ -159,6 +165,19 @@ namespace PlanetDiscover.Presentation.UI
         public const string ForgeResultCloseBtnFailArtPath = "Textures/UI/Forge/forge_result_btn_close_fail";
         public const string EnchantGlowGuideTextureResourcePath = "Textures/UI/panels/guide_blacksmith_enchant_glow";
         public const string OfficialDwarfPortraitResourcePath = "Textures/UI/panels/npc_dwarf_blacksmith_portrait";
+        public const string HubStyleSheetResourcePath = "UI/DwarfWorkshopHubModal";
+        public const string HubOuterFrameArtPath = "Textures/UI/Forge/frame_dwarf_hub_modal";
+        public const string HubSanctumBackdropArtPath = "Textures/UI/Forge/bg_dwarf_hub_sanctum";
+        public const string HubPortalGoldFrameArtPath = "Textures/UI/Forge/frame_dwarf_portal_gold";
+        public const string HubPortalCyanFrameArtPath = "Textures/UI/Forge/frame_dwarf_portal_cyan";
+        public const string GemWorkshopStyleSheetPath = "UI/GemWorkshopSanctum";
+        public const string GemWorkshopSanctumBgPath = "Textures/UI/Forge/bg_gem_workshop_sanctum";
+        public const string GemWorkshopAltarFramePath = "Textures/UI/Forge/frame_gem_crucible_altar";
+        public const string GemWorkshopSideFramePath = "Textures/UI/Forge/frame_gem_panel_side";
+        public const string GemWorkshopPedestalFramePath = "Textures/UI/Forge/frame_gem_socket_pedestal";
+        public const string GemWorkshopCtaArtPath = "Textures/UI/Forge/btn_gem_fusion_cta";
+        private StyleSheet _hubStyleSheet;
+        private StyleSheet _gemWorkshopStyleSheet;
 
         private static readonly string[] DwarfLiveTalkLines =
         {
@@ -189,6 +208,13 @@ namespace PlanetDiscover.Presentation.UI
         {
             _showEnchantGlowGuidePopup = true;
             if (IsOpen) RebuildView();
+        }
+
+        public void SelectForgeTab(BlacksmithSubTab tab)
+        {
+            _forgeTab = tab;
+            if (IsOpen && _view == DwarfModalView.BlacksmithForge)
+                RebuildView();
         }
 
         public void CloseEnchantGlowGuide(bool markAsSeen = true)
@@ -298,6 +324,7 @@ namespace PlanetDiscover.Presentation.UI
             _forgeAmbientOverlay = null;
             _forgeBurstOverlay = null;
             _forgeWeaponFocalBox = null;
+            _forgeWeaponFocalHas3D = false;
             _forgeHoloPlaque = null;
             _forgeCtaButton = null;
             _forgeCtaFlameOverlay = null;
@@ -469,6 +496,30 @@ namespace PlanetDiscover.Presentation.UI
             _ui.RegisterPanel(ExclusivePanelId.DwarfMerchantAndBlacksmith, _overlay);
         }
 
+        private void EnsureHubStyleSheet()
+        {
+            if (_contentRoot == null) return;
+            if (_hubStyleSheet == null)
+                _hubStyleSheet = Resources.Load<StyleSheet>(HubStyleSheetResourcePath);
+            if (_hubStyleSheet != null && !_contentRoot.styleSheets.Contains(_hubStyleSheet))
+                _contentRoot.styleSheets.Add(_hubStyleSheet);
+        }
+
+        private void EnsureGemWorkshopStyleSheet()
+        {
+            if (_contentRoot == null) return;
+            if (_gemWorkshopStyleSheet == null)
+                _gemWorkshopStyleSheet = Resources.Load<StyleSheet>(GemWorkshopStyleSheetPath);
+            if (_gemWorkshopStyleSheet != null && !_contentRoot.styleSheets.Contains(_gemWorkshopStyleSheet))
+                _contentRoot.styleSheets.Add(_gemWorkshopStyleSheet);
+        }
+
+        private static void ApplyHubFont(VisualElement el, Font font)
+        {
+            if (el == null || font == null) return;
+            el.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(font));
+        }
+
         private void RebuildView()
         {
             if (_contentRoot == null) return;
@@ -480,11 +531,14 @@ namespace PlanetDiscover.Presentation.UI
                 // Modal da Loja Universal (3 colunas) 100% responsivo em qualquer resolução (720p -> 4K) sem cortes
                 _overlay.style.backgroundColor = StyleKeyword.Null;
                 _contentRoot.RemoveFromClassList("pd-panel");
+                _contentRoot.RemoveFromClassList("pd-dh-shell");
                 _contentRoot.AddToClassList(CosmicThemeApplier.SkipClass);
                 _contentRoot.style.width = Length.Percent(96);
                 _contentRoot.style.height = Length.Percent(92);
                 _contentRoot.style.maxWidth = 1580;
                 _contentRoot.style.maxHeight = 900;
+                _contentRoot.style.minWidth = StyleKeyword.Null;
+                _contentRoot.style.minHeight = StyleKeyword.Null;
                 _contentRoot.style.backgroundImage = StyleKeyword.None;
                 _contentRoot.style.backgroundColor = Color.clear;
                 _contentRoot.style.borderTopWidth = 0; _contentRoot.style.borderBottomWidth = 0;
@@ -500,11 +554,14 @@ namespace PlanetDiscover.Presentation.UI
                 // Modal AAA do Ferreiro quase full-screen, 100% sólido/opaco (sem transparência) e protegido contra re-skin no clique
                 _overlay.style.backgroundColor = new Color(0.014f, 0.020f, 0.036f, 1.0f);
                 _contentRoot.RemoveFromClassList("pd-panel");
+                _contentRoot.RemoveFromClassList("pd-dh-shell");
                 _contentRoot.AddToClassList(CosmicThemeApplier.SkipClass);
                 _contentRoot.style.width = Length.Percent(98.5f);
                 _contentRoot.style.height = Length.Percent(96.5f);
                 _contentRoot.style.maxWidth = StyleKeyword.None;
                 _contentRoot.style.maxHeight = StyleKeyword.None;
+                _contentRoot.style.minWidth = StyleKeyword.Null;
+                _contentRoot.style.minHeight = StyleKeyword.Null;
                 _contentRoot.style.backgroundImage = StyleKeyword.None;
                 _contentRoot.style.backgroundColor = new Color(0.032f, 0.044f, 0.068f, 1.0f);
                 _contentRoot.style.borderTopWidth = 2.2f; _contentRoot.style.borderBottomWidth = 2.2f;
@@ -521,74 +578,212 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            _overlay.style.backgroundColor = StyleKeyword.Null;
-            if (!_contentRoot.ClassListContains("pd-panel"))
-                _contentRoot.AddToClassList("pd-panel");
+            // Modal Principal AAA (ChoiceHub): moldura esculpida com astrolábio no topo + santuário da forja + 2 portais
+            EnsureHubStyleSheet();
+            _overlay.style.backgroundColor = new Color(0.010f, 0.018f, 0.042f, 0.78f);
+            _contentRoot.RemoveFromClassList("pd-panel");
+            _contentRoot.AddToClassList(CosmicThemeApplier.SkipClass);
+            if (!_contentRoot.ClassListContains("pd-dh-shell"))
+                _contentRoot.AddToClassList("pd-dh-shell");
 
-            _contentRoot.style.width = Length.Percent(94);
-            _contentRoot.style.height = Length.Percent(88);
-            _contentRoot.style.maxWidth = 1360;
-            _contentRoot.style.maxHeight = 780;
-            _contentRoot.style.paddingLeft = 18; _contentRoot.style.paddingRight = 18;
-            _contentRoot.style.paddingTop = 16; _contentRoot.style.paddingBottom = 16;
-            _ui.ApplyArtIfPresent(_contentRoot, "bg_panel_clean_dark");
+            _contentRoot.style.width = StyleKeyword.Null;
+            _contentRoot.style.height = StyleKeyword.Null;
+            _contentRoot.style.maxWidth = StyleKeyword.Null;
+            _contentRoot.style.maxHeight = StyleKeyword.Null;
+            _contentRoot.style.minWidth = StyleKeyword.Null;
+            _contentRoot.style.minHeight = StyleKeyword.Null;
+            _contentRoot.style.backgroundImage = StyleKeyword.Null;
+            _contentRoot.style.backgroundColor = StyleKeyword.Null;
+            _contentRoot.style.borderTopWidth = StyleKeyword.Null; _contentRoot.style.borderBottomWidth = StyleKeyword.Null;
+            _contentRoot.style.borderLeftWidth = StyleKeyword.Null; _contentRoot.style.borderRightWidth = StyleKeyword.Null;
+            _contentRoot.style.borderTopColor = StyleKeyword.Null; _contentRoot.style.borderBottomColor = StyleKeyword.Null;
+            _contentRoot.style.borderLeftColor = StyleKeyword.Null; _contentRoot.style.borderRightColor = StyleKeyword.Null;
+            _contentRoot.style.borderTopLeftRadius = StyleKeyword.Null; _contentRoot.style.borderTopRightRadius = StyleKeyword.Null;
+            _contentRoot.style.borderBottomLeftRadius = StyleKeyword.Null; _contentRoot.style.borderBottomRightRadius = StyleKeyword.Null;
+            _contentRoot.style.paddingLeft = StyleKeyword.Null; _contentRoot.style.paddingRight = StyleKeyword.Null;
+            _contentRoot.style.paddingTop = StyleKeyword.Null; _contentRoot.style.paddingBottom = StyleKeyword.Null;
+            _contentRoot.style.overflow = StyleKeyword.Null;
+
             BuildChoiceHubView(_contentRoot);
         }
 
         // =========================================================================
-        // 0. MODAL PRINCIPAL: 2 CARDS GRANDES (1º VENDA DE ITENS | 2º FERREIRO)
+        // 0. MODAL PRINCIPAL AAA: EMPÓRIO UNIVERSAL & OFICINA DO FERREIRO
         // =========================================================================
         private void BuildChoiceHubView(VisualElement root)
         {
-            var header = BuildTopHeader("O ANÃO — MERCADOR & FERREIRO DA NAVE", showBackToHub: false);
-            root.Add(header);
+            var titleFont = CosmicNameStyle.DisplayFont;
+            var bodyFont = PartyUiKit.BodyFont;
 
+            // Camada 1: Fundo arquitetônico escuro da Sala de Máquinas & Forja Cósmica
+            var backdropArt = new VisualElement { name = "dwarf_hub_backdrop_art", pickingMode = PickingMode.Ignore };
+            backdropArt.AddToClassList("pd-dh-backdrop-art");
+            var sanctumTex = Resources.Load<Texture2D>(HubSanctumBackdropArtPath);
+            if (sanctumTex != null)
+                backdropArt.style.backgroundImage = new StyleBackground(sanctumTex);
+            root.Add(backdropArt);
+
+            // Camada 2: Véu obsidiana para contraste cristalino da tipografia
+            var backdropScrim = new VisualElement { pickingMode = PickingMode.Ignore };
+            backdropScrim.AddToClassList("pd-dh-backdrop-scrim");
+            root.Add(backdropScrim);
+
+            // Camada 3: Safe-Area interna calibrada abaixo do brasão astrolábio e dentro da moldura
+            var safeContent = new VisualElement { name = "dwarf_hub_root" };
+            safeContent.AddToClassList("pd-dh-safe-content");
+            root.Add(safeContent);
+
+            // ---- Cabeçalho Monumental + Telemetria de Recursos ao Vivo ----
+            var header = new VisualElement();
+            header.AddToClassList("pd-dh-header");
+
+            var titleCol = new VisualElement();
+            titleCol.AddToClassList("pd-dh-title-col");
+
+            var kicker = new Label("SALA DE MÁQUINAS  ·  NAVE-MÃE");
+            kicker.AddToClassList("pd-dh-kicker");
+            ApplyHubFont(kicker, bodyFont);
+            titleCol.Add(kicker);
+
+            var mainTitle = new Label("O ANÃO — MERCADOR & FERREIRO");
+            mainTitle.AddToClassList("pd-dh-title");
+            ApplyHubFont(mainTitle, titleFont);
+            titleCol.Add(mainTitle);
+            header.Add(titleCol);
+
+            var headerRight = new VisualElement();
+            headerRight.AddToClassList("pd-dh-header-right");
+
+            var resStrip = new VisualElement { name = "dwarf_hub_resource_strip" };
+            resStrip.AddToClassList("pd-dh-res-strip");
+            resStrip.Add(BuildHubResourcePill(
+                "Textures/UI/panels/loot_screen_04_icon_sovereign_coins",
+                $"SOB {(_session?.Inventory?.Gold ?? 0):N0}",
+                new Color(1.00f, 0.90f, 0.56f),
+                null,
+                bodyFont));
+            resStrip.Add(BuildHubResourcePill(
+                CosmicTheme.IconCrystalDust,
+                $"Pó {(_session?.CrystalDust ?? 0):N0}",
+                new Color(0.84f, 0.66f, 1.00f),
+                "pd-dh-res-pill--dust",
+                bodyFont));
+            resStrip.Add(BuildHubResourcePill(
+                "Textures/UI/panels/icon_resource_metal",
+                $"Metais {(_session?.ResourceMine?.Metals ?? 0):N0}",
+                new Color(0.76f, 0.89f, 0.98f),
+                "pd-dh-res-pill--metal",
+                bodyFont));
+            resStrip.Add(BuildHubResourcePill(
+                "Textures/UI/panels/icon_resource_mineral",
+                $"Minerais {(_session?.ResourceMine?.Minerals ?? 0):N0}",
+                new Color(0.50f, 0.94f, 1.00f),
+                "pd-dh-res-pill--mineral",
+                bodyFont));
+            headerRight.Add(resStrip);
+
+            var closeBtn = new Button(Close) { name = "btn_dwarf_hub_close", text = "FECHAR [ESC]" };
+            closeBtn.AddToClassList("pd-dh-close-btn");
+            ApplyHubFont(closeBtn, bodyFont);
+            headerRight.Add(closeBtn);
+            header.Add(headerRight);
+            safeContent.Add(header);
+
+            // ---- Divisor Ornamental Ouro-Ciano ----
+            var divider = new VisualElement { pickingMode = PickingMode.Ignore };
+            divider.AddToClassList("pd-dh-divider");
+            var divLineL = new VisualElement { pickingMode = PickingMode.Ignore };
+            divLineL.AddToClassList("pd-dh-divider-line");
+            var divBeamL = new VisualElement { pickingMode = PickingMode.Ignore };
+            divBeamL.AddToClassList("pd-dh-divider-beam");
+            var divGem = new VisualElement { pickingMode = PickingMode.Ignore };
+            divGem.AddToClassList("pd-dh-divider-gem");
+            var divBeamR = new VisualElement { pickingMode = PickingMode.Ignore };
+            divBeamR.AddToClassList("pd-dh-divider-beam");
+            var divLineR = new VisualElement { pickingMode = PickingMode.Ignore };
+            divLineR.AddToClassList("pd-dh-divider-line");
+            divider.Add(divLineL);
+            divider.Add(divBeamL);
+            divider.Add(divGem);
+            divider.Add(divBeamR);
+            divider.Add(divLineR);
+            safeContent.Add(divider);
+
+            // ---- Santuário de Retrato & Diálogo do Anão ----
             bool present = _session?.KoorDwarfMerchant != null && _session.KoorDwarfMerchant.IsPresentInShipEngineRoom;
             bool bitter = present && _session.KoorDwarfMerchant.SurvivedAloneWithoutRescue && !_session.KoorDwarfMerchant.IsRescuedToShipEngineRoom;
             int surchargePct = _session?.KoorDwarfMerchant?.AffinitySurchargePercent ?? 0;
+            int affinityLevel = _session?.KoorDwarfMerchant?.AffinityLevel ?? 1;
 
-            var introRow = new VisualElement();
-            introRow.style.flexDirection = FlexDirection.Row;
-            introRow.style.alignItems = Align.Center;
-            introRow.style.marginBottom = 14;
-            introRow.AddToClassList("pd-card");
+            var npcBanner = new VisualElement { name = "dwarf_hub_npc_banner" };
+            npcBanner.AddToClassList("pd-dh-npc-banner");
+            if (!present || bitter)
+                npcBanner.AddToClassList("pd-dh-npc-banner--bitter");
 
             var portraitTex = Resources.Load<Texture2D>(OfficialDwarfPortraitResourcePath)
                               ?? CharacterPortraitView.LoadForCharacter("koor_dwarf");
             if (portraitTex != null)
             {
                 var pWrap = new VisualElement();
-                pWrap.style.width = 112;
-                pWrap.style.height = 112;
-                pWrap.style.marginRight = 16;
-                pWrap.style.flexShrink = 0;
-                pWrap.style.borderTopWidth = 2; pWrap.style.borderBottomWidth = 2;
-                pWrap.style.borderLeftWidth = 2; pWrap.style.borderRightWidth = 2;
-                pWrap.style.borderTopColor = bitter ? new Color(0.95f, 0.36f, 0.36f) : new Color(0.98f, 0.82f, 0.34f);
-                pWrap.style.borderBottomColor = bitter ? new Color(0.95f, 0.36f, 0.36f) : new Color(0.98f, 0.82f, 0.34f);
-                pWrap.style.borderLeftColor = bitter ? new Color(0.95f, 0.36f, 0.36f) : new Color(0.98f, 0.82f, 0.34f);
-                pWrap.style.borderRightColor = bitter ? new Color(0.95f, 0.36f, 0.36f) : new Color(0.98f, 0.82f, 0.34f);
-                pWrap.style.borderTopLeftRadius = 10; pWrap.style.borderTopRightRadius = 10;
-                pWrap.style.borderBottomLeftRadius = 10; pWrap.style.borderBottomRightRadius = 10;
-                pWrap.style.overflow = Overflow.Hidden;
-                var pImg = new Image { image = portraitTex, scaleMode = ScaleMode.ScaleAndCrop };
-                pImg.style.width = Length.Percent(100);
-                pImg.style.height = Length.Percent(100);
+                pWrap.AddToClassList("pd-dh-portrait-wrap");
+                var pImg = new Image { image = portraitTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+                pImg.AddToClassList("pd-dh-portrait-img");
                 pWrap.Add(pImg);
-                introRow.Add(pWrap);
+                npcBanner.Add(pWrap);
             }
 
             var speechCol = new VisualElement();
-            speechCol.style.flexGrow = 1;
-            string titleText = !present
-                ? "Baía da Oficina Vazia (Conclua Khar-Dûn)"
+            speechCol.AddToClassList("pd-dh-speech-col");
+
+            var topNpcRow = new VisualElement();
+            topNpcRow.AddToClassList("pd-dh-npc-top-row");
+
+            string npcTitleText = !present
+                ? "Baía da Oficina Vazia"
                 : (bitter
-                    ? $"O Anão — Sobrevivente Ressentido (Afinidade Nv. {_session.KoorDwarfMerchant.AffinityLevel} · +{surchargePct}% Mais Caro)"
-                    : "O Anão — Mestre Mercador & Ferreiro (Sala de Máquinas · 0% Juros)");
-            var npcTitle = new Label(titleText);
-            npcTitle.AddToClassList("pd-title");
-            npcTitle.style.fontSize = 18;
-            npcTitle.style.color = (present && !bitter) ? new Color(0.98f, 0.85f, 0.36f) : new Color(0.95f, 0.42f, 0.42f);
+                    ? "O Anão — Sobrevivente Ressentido"
+                    : "O Anão — Mestre Mercador & Ferreiro");
+            var npcTitle = new Label(npcTitleText);
+            npcTitle.AddToClassList("pd-dh-npc-name");
+            ApplyHubFont(npcTitle, bodyFont);
+            topNpcRow.Add(npcTitle);
+
+            if (!present)
+            {
+                var lockChip = new Label("CONCLUA KHAR-DÛN");
+                lockChip.AddToClassList("pd-dh-status-chip");
+                lockChip.AddToClassList("pd-dh-status-chip--warn");
+                ApplyHubFont(lockChip, bodyFont);
+                topNpcRow.Add(lockChip);
+            }
+            else if (bitter)
+            {
+                var warnChip = new Label($"+{surchargePct}% JUROS");
+                warnChip.AddToClassList("pd-dh-status-chip");
+                warnChip.AddToClassList("pd-dh-status-chip--warn");
+                ApplyHubFont(warnChip, bodyFont);
+                topNpcRow.Add(warnChip);
+
+                var affChip = new Label($"AFINIDADE NV. {affinityLevel}");
+                affChip.AddToClassList("pd-dh-status-chip");
+                affChip.AddToClassList("pd-dh-status-chip--gold");
+                ApplyHubFont(affChip, bodyFont);
+                topNpcRow.Add(affChip);
+            }
+            else
+            {
+                var okChip = new Label("0% JUROS · NAVE-MÃE");
+                okChip.AddToClassList("pd-dh-status-chip");
+                ApplyHubFont(okChip, bodyFont);
+                topNpcRow.Add(okChip);
+
+                var affChip = new Label($"AFINIDADE NV. {affinityLevel}");
+                affChip.AddToClassList("pd-dh-status-chip");
+                affChip.AddToClassList("pd-dh-status-chip--gold");
+                ApplyHubFont(affChip, bodyFont);
+                topNpcRow.Add(affChip);
+            }
+            speechCol.Add(topNpcRow);
 
             var missionActive = _session?.Journey != null && _session.Journey.IsDwarfForgeMissionActive;
             var missionStage = missionActive ? _session.Journey.DwarfForgeMission : DwarfForgeMissionStage.Completed;
@@ -606,17 +801,15 @@ namespace PlanetDiscover.Presentation.UI
                 : (!string.IsNullOrEmpty(missionSpeech)
                     ? missionSpeech
                     : (bitter
-                        ? "Você me largou pra morrer naquela caverna depois de derrubar tudo em cima da gente. Sobrevivi pelas minhas próprias mãos — agora paga mais caro em tudo!"
+                        ? "\"Você me largou pra morrer naquela caverna depois de derrubar tudo em cima da gente. Sobrevivi pelas minhas próprias mãos — agora paga mais caro em tudo!\""
                         : DwarfLiveTalkLines[_dwarfTalkIndex % DwarfLiveTalkLines.Length]));
             var speech = new Label(present
                 ? currentLine
                 : "Conclua o Capítulo I em Khar-Dûn para liberar a oficina do Anão na Nave-Mãe.");
-            speech.style.fontSize = 13;
-            speech.style.color = new Color(0.88f, 0.93f, 0.98f);
-            speech.style.whiteSpace = WhiteSpace.Normal;
-            speechCol.Add(npcTitle);
+            speech.AddToClassList("pd-dh-speech-text");
+            ApplyHubFont(speech, bodyFont);
             speechCol.Add(speech);
-            introRow.Add(speechCol);
+            npcBanner.Add(speechCol);
 
             if (present)
             {
@@ -624,72 +817,63 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _dwarfTalkIndex = (_dwarfTalkIndex + 1) % DwarfLiveTalkLines.Length;
                     _activeDwarfSpeech = bitter
-                        ? "Não espera desconto nenhum de mim. Se vira com o preço cheio mais o acréscimo!"
+                        ? "\"Não espera desconto nenhum de mim. Se vira com o preço cheio mais o acréscimo!\""
                         : DwarfLiveTalkLines[_dwarfTalkIndex];
                     OnTradeCompleted?.Invoke();
                     RebuildView();
-                }) { text = "💬 CONVERSAR" };
-                talkBtn.AddToClassList("pd-btn-secondary");
-                talkBtn.style.height = 36;
-                talkBtn.style.marginLeft = 10;
-                talkBtn.style.flexShrink = 0;
-                introRow.Add(talkBtn);
+                })
+                {
+                    name = "btn_dwarf_talk",
+                    text = "✦ CONVERSAR"
+                };
+                talkBtn.AddToClassList("pd-dh-talk-btn");
+                ApplyHubFont(talkBtn, bodyFont);
+                npcBanner.Add(talkBtn);
             }
-            root.Add(introRow);
+            safeContent.Add(npcBanner);
 
+            // ---- Faixa de Missão Ativa (se houver) ----
             if (present && missionActive)
             {
                 bool onShopStep = missionStage != DwarfForgeMissionStage.GoToForgeAndLearn;
-                Color bannerAccent = onShopStep ? new Color(1.00f, 0.84f, 0.30f) : new Color(0.32f, 0.92f, 1.00f);
-                var missionBar = new VisualElement();
-                missionBar.style.flexDirection = FlexDirection.Row;
-                missionBar.style.alignItems = Align.Center;
-                missionBar.style.justifyContent = Justify.SpaceBetween;
-                missionBar.style.flexShrink = 0;
-                missionBar.style.marginBottom = 10;
-                missionBar.style.paddingLeft = 14; missionBar.style.paddingRight = 14;
-                missionBar.style.paddingTop = 8; missionBar.style.paddingBottom = 8;
-                missionBar.style.backgroundColor = new Color(bannerAccent.r * 0.14f, bannerAccent.g * 0.14f, bannerAccent.b * 0.18f, 0.95f);
-                missionBar.style.borderLeftWidth = 4;
-                missionBar.style.borderTopWidth = 1.5f; missionBar.style.borderBottomWidth = 1.5f; missionBar.style.borderRightWidth = 1.5f;
-                missionBar.style.borderLeftColor = bannerAccent;
-                missionBar.style.borderTopColor = new Color(bannerAccent.r, bannerAccent.g, bannerAccent.b, 0.65f);
-                missionBar.style.borderBottomColor = new Color(bannerAccent.r, bannerAccent.g, bannerAccent.b, 0.65f);
-                missionBar.style.borderRightColor = new Color(bannerAccent.r, bannerAccent.g, bannerAccent.b, 0.65f);
-                missionBar.style.borderTopLeftRadius = 8; missionBar.style.borderTopRightRadius = 8;
-                missionBar.style.borderBottomLeftRadius = 8; missionBar.style.borderBottomRightRadius = 8;
+                var missionBar = new VisualElement { name = "dwarf_hub_mission_bar" };
+                missionBar.AddToClassList("pd-dh-mission-bar");
+                if (!onShopStep)
+                    missionBar.AddToClassList("pd-dh-mission-bar--forge");
 
                 var missionLbl = new Label(onShopStep
-                    ? "★ MISSÃO ATIVA (ETAPA 1/2): Clique em '1º · VENDA & COMPRA DE ITENS' para abrir o Shopping de Itens do Anão!"
-                    : "★ MISSÃO ATIVA (ETAPA 2/2): Agora clique em '2º · OFICINA DO FERREIRO' para conhecer a Forja (+0 → +17)!");
-                missionLbl.style.fontSize = 13;
-                missionLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                missionLbl.style.color = bannerAccent;
-                missionLbl.style.whiteSpace = WhiteSpace.Normal;
+                    ? "★ MISSÃO ATIVA (ETAPA 1/2): Abra '1º · VENDA & COMPRA DE ITENS' para conhecer o Empório Universal do Anão."
+                    : "★ MISSÃO ATIVA (ETAPA 2/2): Agora abra '2º · OFICINA DO FERREIRO' para dominar a Forja (+0 → +17).");
+                missionLbl.AddToClassList("pd-dh-mission-text");
+                ApplyHubFont(missionLbl, bodyFont);
                 missionBar.Add(missionLbl);
-                root.Add(missionBar);
+                safeContent.Add(missionBar);
             }
 
-            // 2 Cards Grandes lado a lado
-            var cardsRow = new VisualElement();
-            cardsRow.style.flexDirection = FlexDirection.Row;
-            cardsRow.style.justifyContent = Justify.SpaceAround;
-            cardsRow.style.alignItems = Align.Center;
-            cardsRow.style.flexGrow = 1;
+            // ---- 2 Portais Monumentais Esculpidos lado a lado ----
+            var cardsRow = new VisualElement { name = "dwarf_hub_portals_row" };
+            cardsRow.AddToClassList("pd-dh-portals-row");
 
             string shopMissionBadge = (present && missionActive && missionStage != DwarfForgeMissionStage.GoToForgeAndLearn)
-                ? "★ MISSÃO (1/2) · CLIQUE NO SHOPPING DE ITENS"
+                ? "★ MISSÃO (1/2) · ENTRAR NO EMPÓRIO UNIVERSAL"
                 : null;
             string forgeMissionBadge = (present && missionActive && missionStage == DwarfForgeMissionStage.GoToForgeAndLearn)
                 ? "★ MISSÃO (2/2) · IR PARA A FORJA (+0 → +17)"
                 : null;
 
             cardsRow.Add(BuildBigServiceCard(
-                "1º · VENDA & COMPRA DE ITENS",
-                "Loja Universal (Comprar · Vender 25% · Buy Back +5% · Busca, Filtros, Afinidade & Vender Sucata) · 0% Juros na Nave-Mãe",
-                "Textures/UI/panels/card_npc_merchant_shop",
-                new Color(0.98f, 0.85f, 0.36f),
-                () =>
+                cardName: "portal_card_merchant_shop",
+                ctaName: "btn_enter_merchant_shop",
+                keyBadge: "[1]  ·  EMPÓRIO",
+                topTag: bitter ? $"+{surchargePct}% JUROS" : "0% JUROS NA NAVE",
+                title: "1º · VENDA & COMPRA DE ITENS",
+                subtitle: "Loja Universal de poções, armas, armaduras e recompra instantânea com busca e filtros.",
+                chips: new[] { "Comprar & Vender 25%", "Buy Back +5%", "Vender Sucata", "Afinidade" },
+                ctaText: "✦ ENTRAR NO EMPÓRIO  ▸",
+                texPath: "Textures/UI/panels/card_npc_merchant_shop",
+                frameArtPath: HubPortalGoldFrameArtPath,
+                isCyanTheme: false,
+                onClick: () =>
                 {
                     if (_session?.Journey != null
                         && _session.Journey.IsDwarfForgeMissionActive
@@ -701,14 +885,21 @@ namespace PlanetDiscover.Presentation.UI
                     _view = DwarfModalView.MerchantShop;
                     RebuildView();
                 },
-                shopMissionBadge));
+                missionBadgeText: shopMissionBadge));
 
             cardsRow.Add(BuildBigServiceCard(
-                "2º · OFICINA DO FERREIRO (4 FUNÇÕES)",
-                "Evoluir Armas (+0 → +17 · 6 Runas) · Gemas & Fusão 2→1 · Desmontar em Metais/Minerais · Reparar Casco da Nave-Mãe",
-                "Textures/UI/panels/card_npc_blacksmith_forge",
-                new Color(0.42f, 0.92f, 1.0f),
-                () =>
+                cardName: "portal_card_blacksmith_forge",
+                ctaName: "btn_enter_blacksmith_forge",
+                keyBadge: "[2]  ·  OFICINA",
+                topTag: "FORJA +0 → +17",
+                title: "2º · OFICINA DO FERREIRO",
+                subtitle: "Tempere armas com Pó de Cristal, desbloqueie 6 Runas, funda Gemas 2→1 e desmonte peças.",
+                chips: new[] { "Forja +0 → +17", "6 Runas", "Gemas 2→1", "Desmontar" },
+                ctaText: "◈ ABRIR OFICINA DA FORJA  ▸",
+                texPath: "Textures/UI/panels/card_npc_blacksmith_forge",
+                frameArtPath: HubPortalCyanFrameArtPath,
+                isCyanTheme: true,
+                onClick: () =>
                 {
                     _view = DwarfModalView.BlacksmithForge;
                     _forgeTab = BlacksmithSubTab.EnhanceWeapon;
@@ -719,83 +910,178 @@ namespace PlanetDiscover.Presentation.UI
                         _showEnchantGlowGuidePopup = true;
                     RebuildView();
                 },
-                forgeMissionBadge));
+                missionBadgeText: forgeMissionBadge));
 
-            root.Add(cardsRow);
+            safeContent.Add(cardsRow);
+
+            // ---- Rodapé discreto de atalhos ----
+            var hintLbl = new Label("[1] Empório Universal   ·   [2] Oficina do Ferreiro   ·   [Q / E] Atalho Rápido   ·   [ESC] Fechar");
+            hintLbl.AddToClassList("pd-dh-bottom-hint");
+            ApplyHubFont(hintLbl, bodyFont);
+            safeContent.Add(hintLbl);
+
+            // Camada 4: Moldura externa esculpida com brasão astrolábio sobreposta sem interceptar cliques
+            var outerFrame = new VisualElement { name = "dwarf_hub_outer_frame", pickingMode = PickingMode.Ignore };
+            outerFrame.AddToClassList("pd-dh-outer-frame");
+            var outerFrameTex = Resources.Load<Texture2D>(HubOuterFrameArtPath);
+            if (outerFrameTex != null)
+                outerFrame.style.backgroundImage = new StyleBackground(outerFrameTex);
+            root.Add(outerFrame);
         }
 
-        private VisualElement BuildBigServiceCard(string title, string subtitle, string texPath, Color borderCol, Action onClick, string missionBadgeText = null)
+        private VisualElement BuildHubResourcePill(string iconPath, string text, Color valueColor, string variantClass, Font bodyFont)
         {
-            bool highlighted = !string.IsNullOrEmpty(missionBadgeText);
-            var card = new VisualElement();
-            card.style.width = 430;
-            card.style.height = highlighted ? 452 : 472;
-            float bw = highlighted ? 3f : 2f;
-            card.style.borderTopWidth = bw; card.style.borderBottomWidth = bw;
-            card.style.borderLeftWidth = bw; card.style.borderRightWidth = bw;
-            card.style.borderTopColor = borderCol; card.style.borderBottomColor = borderCol;
-            card.style.borderLeftColor = borderCol; card.style.borderRightColor = borderCol;
-            card.style.borderTopLeftRadius = 10; card.style.borderTopRightRadius = 10;
-            card.style.borderBottomLeftRadius = 10; card.style.borderBottomRightRadius = 10;
-            card.style.backgroundColor = new Color(0.06f, 0.08f, 0.14f, 0.94f);
-            card.style.flexDirection = FlexDirection.Column;
-            card.style.justifyContent = Justify.FlexEnd;
-            card.style.overflow = Overflow.Hidden;
+            var pill = new VisualElement();
+            pill.AddToClassList("pd-dh-res-pill");
+            if (!string.IsNullOrEmpty(variantClass))
+                pill.AddToClassList(variantClass);
 
+            var iconTex = Resources.Load<Texture2D>(iconPath);
+            if (iconTex != null)
+            {
+                var iconWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+                iconWrap.AddToClassList("pd-dh-res-icon");
+                var img = new Image
+                {
+                    image = iconTex,
+                    scaleMode = CosmicTheme.IconHasOpaqueBackground(iconPath) ? ScaleMode.ScaleAndCrop : ScaleMode.ScaleToFit,
+                    pickingMode = PickingMode.Ignore
+                };
+                img.style.width = Length.Percent(100);
+                img.style.height = Length.Percent(100);
+                iconWrap.Add(img);
+                pill.Add(iconWrap);
+            }
+
+            var lbl = new Label(text);
+            lbl.AddToClassList("pd-dh-res-text");
+            lbl.style.color = valueColor;
+            ApplyHubFont(lbl, bodyFont);
+            pill.Add(lbl);
+            return pill;
+        }
+
+        private VisualElement BuildBigServiceCard(
+            string cardName,
+            string ctaName,
+            string keyBadge,
+            string topTag,
+            string title,
+            string subtitle,
+            string[] chips,
+            string ctaText,
+            string texPath,
+            string frameArtPath,
+            bool isCyanTheme,
+            Action onClick,
+            string missionBadgeText = null)
+        {
+            var titleFont = CosmicNameStyle.DisplayFont;
+            var bodyFont = PartyUiKit.BodyFont;
+            bool highlighted = !string.IsNullOrEmpty(missionBadgeText);
+            bool triggered = false;
+            void InvokeOnce()
+            {
+                if (triggered) return;
+                triggered = true;
+                onClick?.Invoke();
+            }
+
+            var card = new VisualElement { name = cardName };
+            card.AddToClassList("pd-dh-portal-card");
+            if (isCyanTheme)
+                card.AddToClassList("pd-dh-portal-card--cyan");
+
+            // Arte principal inserida estritamente dentro do vão interno da moldura do portal
+            var artClip = new VisualElement { pickingMode = PickingMode.Ignore };
+            artClip.AddToClassList("pd-dh-portal-art");
             var tex = Resources.Load<Texture2D>(texPath);
             if (tex != null)
             {
-                var bg = new Image { image = tex, scaleMode = ScaleMode.ScaleAndCrop };
-                bg.style.position = Position.Absolute;
-                bg.style.left = 0; bg.style.top = 0; bg.style.right = 0; bg.style.bottom = 0;
-                card.Add(bg);
+                var bg = new Image { image = tex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+                bg.style.width = Length.Percent(100);
+                bg.style.height = Length.Percent(100);
+                artClip.Add(bg);
             }
+            card.Add(artClip);
+
+            var topVignette = new VisualElement { pickingMode = PickingMode.Ignore };
+            topVignette.AddToClassList("pd-dh-portal-vignette-top");
+            card.Add(topVignette);
+
+            // Moldura esculpida do portal sobre a arte (atrás dos badges e do rodapé interativo para nunca cortar texto)
+            var frameOverlay = new VisualElement { name = cardName + "_frame", pickingMode = PickingMode.Ignore };
+            frameOverlay.AddToClassList("pd-dh-portal-frame");
+            var frameTex = Resources.Load<Texture2D>(frameArtPath);
+            if (frameTex != null)
+                frameOverlay.style.backgroundImage = new StyleBackground(frameTex);
+            card.Add(frameOverlay);
+
+            // Topo do Portal: Badge de Tecla + Selo Temático + Faixa de Missão opcional
+            var topGroup = new VisualElement { pickingMode = PickingMode.Ignore };
+            topGroup.style.flexDirection = FlexDirection.Column;
+            topGroup.style.flexShrink = 0;
+
+            var topBar = new VisualElement { pickingMode = PickingMode.Ignore };
+            topBar.AddToClassList("pd-dh-portal-top");
+
+            var keyLbl = new Label(keyBadge) { pickingMode = PickingMode.Ignore };
+            keyLbl.AddToClassList("pd-dh-portal-keybadge");
+            ApplyHubFont(keyLbl, bodyFont);
+            topBar.Add(keyLbl);
+
+            var tagLbl = new Label(topTag) { pickingMode = PickingMode.Ignore };
+            tagLbl.AddToClassList("pd-dh-portal-tag");
+            ApplyHubFont(tagLbl, bodyFont);
+            topBar.Add(tagLbl);
+            topGroup.Add(topBar);
 
             if (highlighted)
             {
-                var badge = new VisualElement();
-                badge.style.position = Position.Absolute;
-                badge.style.left = 12; badge.style.right = 12; badge.style.top = 12;
-                badge.style.paddingLeft = 12; badge.style.paddingRight = 12;
-                badge.style.paddingTop = 7; badge.style.paddingBottom = 7;
-                badge.style.backgroundColor = new Color(0.04f, 0.06f, 0.12f, 0.94f);
-                badge.style.borderTopWidth = 2; badge.style.borderBottomWidth = 2;
-                badge.style.borderLeftWidth = 2; badge.style.borderRightWidth = 2;
-                badge.style.borderTopColor = borderCol; badge.style.borderBottomColor = borderCol;
-                badge.style.borderLeftColor = borderCol; badge.style.borderRightColor = borderCol;
-                badge.style.borderTopLeftRadius = 8; badge.style.borderTopRightRadius = 8;
-                badge.style.borderBottomLeftRadius = 8; badge.style.borderBottomRightRadius = 8;
+                var ribbon = new Label(missionBadgeText) { pickingMode = PickingMode.Ignore };
+                ribbon.AddToClassList("pd-dh-portal-mission-ribbon");
+                ApplyHubFont(ribbon, bodyFont);
+                topGroup.Add(ribbon);
+            }
+            card.Add(topGroup);
 
-                var badgeLbl = new Label(missionBadgeText);
-                badgeLbl.style.fontSize = 12;
-                badgeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                badgeLbl.style.color = borderCol;
-                badgeLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-                badge.Add(badgeLbl);
-                card.Add(badge);
+            // Rodapé em vidro obsidiana com título Cinzel, descrição, micro-chips e CTA esculpido
+            var footer = new VisualElement();
+            footer.AddToClassList("pd-dh-portal-footer");
+
+            var tLbl = new Label(title) { pickingMode = PickingMode.Ignore };
+            tLbl.AddToClassList("pd-dh-portal-title");
+            ApplyHubFont(tLbl, titleFont);
+            footer.Add(tLbl);
+
+            var sLbl = new Label(subtitle) { pickingMode = PickingMode.Ignore };
+            sLbl.AddToClassList("pd-dh-portal-desc");
+            ApplyHubFont(sLbl, bodyFont);
+            footer.Add(sLbl);
+
+            if (chips != null && chips.Length > 0)
+            {
+                var chipsRow = new VisualElement { pickingMode = PickingMode.Ignore };
+                chipsRow.AddToClassList("pd-dh-chips-row");
+                for (int i = 0; i < chips.Length; i++)
+                {
+                    var chipLbl = new Label(chips[i]) { pickingMode = PickingMode.Ignore };
+                    chipLbl.AddToClassList("pd-dh-feature-chip");
+                    ApplyHubFont(chipLbl, bodyFont);
+                    chipsRow.Add(chipLbl);
+                }
+                footer.Add(chipsRow);
             }
 
-            var footer = new VisualElement();
-            footer.style.backgroundColor = new Color(0.04f, 0.06f, 0.11f, 0.88f);
-            footer.style.paddingLeft = 14; footer.style.paddingRight = 14;
-            footer.style.paddingTop = 12; footer.style.paddingBottom = 12;
-
-            var tLbl = new Label(title);
-            tLbl.style.fontSize = 16;
-            tLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            tLbl.style.color = borderCol;
-
-            var sLbl = new Label(subtitle);
-            sLbl.style.fontSize = 11;
-            sLbl.style.color = new Color(0.86f, 0.92f, 0.98f);
-            sLbl.style.whiteSpace = WhiteSpace.Normal;
-            sLbl.style.marginTop = 4;
-
-            footer.Add(tLbl);
-            footer.Add(sLbl);
+            var ctaBtn = new Button(InvokeOnce) { name = ctaName, text = ctaText };
+            ctaBtn.AddToClassList("pd-dh-portal-cta");
+            ctaBtn.AddToClassList(isCyanTheme ? "pd-dh-portal-cta--cyan" : "pd-dh-portal-cta--gold");
+            ApplyHubFont(ctaBtn, bodyFont);
+            ctaBtn.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
+            footer.Add(ctaBtn);
             card.Add(footer);
 
-            card.RegisterCallback<ClickEvent>(_ => onClick?.Invoke());
+            card.RegisterCallback<ClickEvent>(_ => InvokeOnce());
             return card;
         }
 
@@ -1001,6 +1287,7 @@ namespace PlanetDiscover.Presentation.UI
             resBar.style.paddingLeft = 10; resBar.style.paddingRight = 6;
             resBar.style.paddingTop = 4; resBar.style.paddingBottom = 4;
             SetForgeBorder(resBar, 1.2f, new Color(0.38f, 0.50f, 0.64f, 0.85f), 5f);
+            resBar.Add(BuildResourceBadge(CosmicTheme.IconCrystalDust, $"Pó de Cristal: {(_session?.CrystalDust ?? 0):N0}", new Color(0.76f, 0.48f, 1.0f)));
             resBar.Add(BuildResourceBadge("Textures/UI/panels/loot_screen_04_icon_sovereign_coins", $"SOB: {(_session?.Inventory?.Gold ?? 0):N0}", new Color(0.98f, 0.85f, 0.36f)));
             resBar.Add(BuildResourceBadge("Textures/UI/panels/icon_resource_metal", $"Metais: {(_session?.ResourceMine?.Metals ?? 0):N0}", new Color(0.76f, 0.88f, 0.98f)));
             resBar.Add(BuildResourceBadge("Textures/UI/panels/icon_resource_mineral", $"Minerais: {(_session?.ResourceMine?.Minerals ?? 0):N0}", new Color(0.42f, 0.94f, 1.0f)));
@@ -1099,19 +1386,25 @@ namespace PlanetDiscover.Presentation.UI
                     _forgeWeaponFocalBox.style.scale = new Scale(new Vector3(s, s, 1f));
                     _forgeWeaponFocalBox.style.translate = new Translate(shakeX, 0f, 0f);
 
-                    float rimFlash = Mathf.Clamp01(1f - t * 1.45f);
-                    Color baseRim = GetEnhanceStageAuraColor(_forgeCurrentEnhanceLevel);
-                    Color targetRim = isWeaponSuccess
-                        ? Color.Lerp(baseRim, _forgeFxPalette.Core, rimFlash * 0.85f)
-                        : Color.Lerp(baseRim, new Color(1.00f, 0.28f, 0.36f, 1f), rimFlash * 0.92f);
-                    SetForgeBorder(_forgeWeaponFocalBox, 2.4f + rimFlash * 1.8f, targetRim, 130f);
+                    if (!_forgeWeaponFocalHas3D)
+                    {
+                        float rimFlash = Mathf.Clamp01(1f - t * 1.45f);
+                        Color baseRim = GetEnhanceStageAuraColor(_forgeCurrentEnhanceLevel);
+                        Color targetRim = isWeaponSuccess
+                            ? Color.Lerp(baseRim, _forgeFxPalette.Core, rimFlash * 0.85f)
+                            : Color.Lerp(baseRim, new Color(1.00f, 0.28f, 0.36f, 1f), rimFlash * 0.92f);
+                        SetForgeBorder(_forgeWeaponFocalBox, 2.4f + rimFlash * 1.8f, targetRim, 130f);
+                    }
                 }
                 else
                 {
                     _forgeWeaponFocalBox.style.scale = new Scale(Vector3.one);
                     _forgeWeaponFocalBox.style.translate = new Translate(0f, 0f, 0f);
-                    Color baseRim = GetEnhanceStageAuraColor(_forgeCurrentEnhanceLevel);
-                    SetForgeBorder(_forgeWeaponFocalBox, 2.4f, new Color(baseRim.r, baseRim.g, baseRim.b, 0.90f), 130f);
+                    if (!_forgeWeaponFocalHas3D)
+                    {
+                        Color baseRim = GetEnhanceStageAuraColor(_forgeCurrentEnhanceLevel);
+                        SetForgeBorder(_forgeWeaponFocalBox, 2.4f, new Color(baseRim.r, baseRim.g, baseRim.b, 0.90f), 130f);
+                    }
                 }
             }
 
@@ -1310,16 +1603,19 @@ namespace PlanetDiscover.Presentation.UI
             bool ok = data.IsSuccess;
             bool pt = GameSettingsManager.CurrentLanguage == PlanetDiscover.Core.GameLanguage.BR
                    || GameSettingsManager.CurrentLanguage == PlanetDiscover.Core.GameLanguage.PT;
+            var titleFont = CosmicNameStyle.DisplayFont;
+            var bodyFont = PartyUiKit.BodyFont;
 
-            const float cardW = 660f;
-            const float cardH = 495f;
+            // Dimensões 4:3 (mesma proporção 1024x768 das molduras) com safe-area 100% interna às bordas esculpidas
+            const float cardW = 760f;
+            const float cardH = 570f;
 
             var backdrop = new VisualElement { name = ok ? "enchant_result_modal_success_backdrop" : "enchant_result_modal_fail_backdrop" };
             backdrop.style.position = Position.Absolute;
             backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
             backdrop.style.backgroundColor = ok
-                ? new Color(0.012f, 0.020f, 0.055f, 0.86f)
-                : new Color(0.045f, 0.012f, 0.022f, 0.88f);
+                ? new Color(0.012f, 0.018f, 0.044f, 0.86f)
+                : new Color(0.024f, 0.014f, 0.018f, 0.88f);
             backdrop.style.alignItems = Align.Center;
             backdrop.style.justifyContent = Justify.Center;
             backdrop.RegisterCallback<MouseDownEvent>(evt =>
@@ -1331,7 +1627,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
             });
 
-            // Camada cinematográfica full-screen atrás do card (raios celestiais/ondas no sucesso, fraturas/brasas na falha)
+            // Camada atmosférica sutil atrás do card (sem caixas/retângulos grossos explodindo fora da moldura)
             var bgVfx = new VisualElement { name = "enchant_result_backdrop_vfx", pickingMode = PickingMode.Ignore };
             bgVfx.style.position = Position.Absolute;
             bgVfx.style.left = 0; bgVfx.style.top = 0; bgVfx.style.right = 0; bgVfx.style.bottom = 0;
@@ -1349,7 +1645,7 @@ namespace PlanetDiscover.Presentation.UI
             backdrop.Add(bgVfx);
             _enchantResultBackdropVfx = bgVfx;
 
-            // Card Principal com Arte Personalizada 4:3 (Positivo vs Negativo)
+            // Card Principal com Arte Personalizada 4:3 (safe-area 108px laterais, >106px topo, >82-98px base)
             var card = new VisualElement { name = ok ? "enchant_result_modal_card_success" : "enchant_result_modal_card_fail" };
             card.AddToClassList("pd-enchant-result-card");
             card.AddToClassList(ok ? "pd-enchant-result-card--success" : "pd-enchant-result-card--fail");
@@ -1361,10 +1657,10 @@ namespace PlanetDiscover.Presentation.UI
             card.style.flexDirection = FlexDirection.Column;
             card.style.alignItems = Align.Center;
             card.style.justifyContent = Justify.SpaceBetween;
-            card.style.paddingTop = 52;
-            card.style.paddingBottom = 38;
-            card.style.paddingLeft = 58;
-            card.style.paddingRight = 58;
+            card.style.paddingTop = ok ? 114 : 106;
+            card.style.paddingBottom = ok ? 82 : 98;
+            card.style.paddingLeft = 108;
+            card.style.paddingRight = 108;
 
             var frameTex = Resources.Load<Texture2D>(ok ? ForgeResultModalSuccessArtPath : ForgeResultModalFailArtPath);
             if (frameTex != null)
@@ -1375,7 +1671,7 @@ namespace PlanetDiscover.Presentation.UI
                 card.Add(bgImg);
             }
 
-            // Varredura specular glassmórfica / pulso interno
+            // Reflexo sutil glassmórfico interno
             var cardVfx = new VisualElement { name = "enchant_result_card_vfx", pickingMode = PickingMode.Ignore };
             cardVfx.style.position = Position.Absolute;
             cardVfx.style.left = 0; cardVfx.style.top = 0; cardVfx.style.right = 0; cardVfx.style.bottom = 0;
@@ -1391,63 +1687,91 @@ namespace PlanetDiscover.Presentation.UI
             _enchantResultCardVfx = cardVfx;
             _enchantResultCard = card;
 
-            // Botão Circular Personalizado [✕] no Canto Superior Direito
+            // Botão Circular Discreto [✕] posicionado estritamente dentro da safe-area (sem tocar na gema do canto)
             var closeX = new Button(CloseEnchantResultModal) { name = "btn_enchant_result_close_x", text = "✕" };
             closeX.AddToClassList("pd-enchant-close-x");
             closeX.AddToClassList(ok ? "pd-enchant-close-x--success" : "pd-enchant-close-x--fail");
             closeX.style.position = Position.Absolute;
-            closeX.style.top = 26;
-            closeX.style.right = 26;
+            closeX.style.top = ok ? 96 : 92;
+            closeX.style.right = 98;
+            ApplyHubFont(closeX, bodyFont);
             card.Add(closeX);
 
-            // 1. Cabeçalho (Kicker + Título Nítido)
+            // 1. Cabeçalho Limpo e Elegante (filetes finos + losango discreto + título Cinzel — ZERO pílula oval ou ⚠)
             var header = new VisualElement { pickingMode = PickingMode.Ignore };
             header.style.alignItems = Align.Center;
             header.style.width = Length.Percent(100);
+            header.style.flexShrink = 0;
 
             string kickerTxt = ok
                 ? (data.UnlockedRuneSlot
-                    ? (pt ? "✦  SLOT DE RUNA DESBLOQUEADO  ✦" : "✦  RUNE SLOT UNLOCKED  ✦")
-                    : (pt ? "✦  ENCANTAMENTO BEM-SUCEDIDO  ✦" : "✦  ENCHANTMENT SUCCEEDED  ✦"))
-                : (pt ? "⚠  ENCANTAMENTO FALHOU  ⚠" : "⚠  ENCHANTMENT FAILED  ⚠");
+                    ? (pt ? "SLOT DE RUNA DESBLOQUEADO" : "RUNE SLOT UNLOCKED")
+                    : (pt ? "ENCANTAMENTO CONCLUÍDO" : "ENCHANTMENT SUCCEEDED"))
+                : (pt ? "ENCANTAMENTO FALHOU" : "ENCHANTMENT FAILED");
 
-            var kickerPill = new VisualElement { pickingMode = PickingMode.Ignore };
-            kickerPill.style.paddingLeft = 14; kickerPill.style.paddingRight = 14;
-            kickerPill.style.paddingTop = 3; kickerPill.style.paddingBottom = 3;
-            kickerPill.style.marginBottom = 6;
-            kickerPill.style.backgroundColor = ok
-                ? new Color(0.06f, 0.14f, 0.28f, 0.88f)
-                : new Color(0.24f, 0.05f, 0.08f, 0.90f);
-            SetForgeBorder(kickerPill, 1.2f,
-                ok ? new Color(0.32f, 0.92f, 1.00f, 0.78f) : new Color(1.00f, 0.36f, 0.26f, 0.82f), 99f);
+            Color accentLine = ok
+                ? new Color(0.36f, 0.88f, 1.00f, 0.48f)
+                : new Color(0.94f, 0.42f, 0.36f, 0.48f);
+            Color accentGem = ok
+                ? new Color(1.00f, 0.88f, 0.48f, 0.92f)
+                : new Color(0.98f, 0.48f, 0.36f, 0.92f);
 
-            var kickerLbl = new Label(kickerTxt) { pickingMode = PickingMode.Ignore };
+            var kickerRow = new VisualElement { name = "enchant_result_kicker_row", pickingMode = PickingMode.Ignore };
+            kickerRow.style.flexDirection = FlexDirection.Row;
+            kickerRow.style.alignItems = Align.Center;
+            kickerRow.style.justifyContent = Justify.Center;
+            kickerRow.style.marginBottom = 6;
+
+            var lineL = new VisualElement { pickingMode = PickingMode.Ignore };
+            lineL.style.width = 48; lineL.style.height = 1; lineL.style.backgroundColor = accentLine;
+            var gemL = new VisualElement { pickingMode = PickingMode.Ignore };
+            gemL.style.width = 5; gemL.style.height = 5; gemL.style.marginLeft = 8; gemL.style.marginRight = 10;
+            gemL.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
+            gemL.style.backgroundColor = accentGem;
+
+            var kickerLbl = new Label(kickerTxt) { name = "enchant_result_kicker_label", pickingMode = PickingMode.Ignore };
             kickerLbl.style.fontSize = 10.5f;
             kickerLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            kickerLbl.style.letterSpacing = 1.8f;
-            kickerLbl.style.color = ok ? new Color(0.62f, 0.96f, 1.00f) : new Color(1.00f, 0.68f, 0.56f);
-            kickerPill.Add(kickerLbl);
-            header.Add(kickerPill);
+            kickerLbl.style.letterSpacing = 2.6f;
+            kickerLbl.style.color = ok ? new Color(0.56f, 0.94f, 1.00f) : new Color(0.96f, 0.66f, 0.60f);
+            ApplyHubFont(kickerLbl, bodyFont);
+
+            var gemR = new VisualElement { pickingMode = PickingMode.Ignore };
+            gemR.style.width = 5; gemR.style.height = 5; gemR.style.marginLeft = 10; gemR.style.marginRight = 8;
+            gemR.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
+            gemR.style.backgroundColor = accentGem;
+            var lineR = new VisualElement { pickingMode = PickingMode.Ignore };
+            lineR.style.width = 48; lineR.style.height = 1; lineR.style.backgroundColor = accentLine;
+
+            kickerRow.Add(lineL);
+            kickerRow.Add(gemL);
+            kickerRow.Add(kickerLbl);
+            kickerRow.Add(gemR);
+            kickerRow.Add(lineR);
+            header.Add(kickerRow);
 
             string titleTxt = ok
                 ? (pt ? $"ARMA APRIMORADA  +{data.NewLevel}" : $"WEAPON ENHANCED  +{data.NewLevel}")
                 : (pt ? "FORJA INSTÁVEL" : "UNSTABLE FORGE");
-            var titleLbl = new Label(titleTxt) { pickingMode = PickingMode.Ignore };
-            titleLbl.style.fontSize = 24f;
-            titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            var titleLbl = new Label(titleTxt) { name = "enchant_result_title_label", pickingMode = PickingMode.Ignore };
+            titleLbl.style.fontSize = 22f;
+            titleLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
             titleLbl.style.letterSpacing = 2.0f;
             titleLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-            titleLbl.style.color = ok ? new Color(1.00f, 0.96f, 0.80f) : new Color(1.00f, 0.82f, 0.80f);
+            titleLbl.style.color = ok ? new Color(1.00f, 0.94f, 0.72f) : new Color(1.00f, 0.84f, 0.80f);
+            titleLbl.style.unityTextOutlineWidth = 0.9f;
+            titleLbl.style.unityTextOutlineColor = new Color(0.04f, 0.04f, 0.06f, 1f);
             titleLbl.style.textShadow = new TextShadow
             {
-                offset = new Vector2(0f, 2f),
+                offset = new Vector2(0f, 1f),
                 blurRadius = 10f,
-                color = ok ? new Color(0.18f, 0.78f, 1.00f, 0.70f) : new Color(0.98f, 0.18f, 0.22f, 0.78f)
+                color = ok ? new Color(0.22f, 0.78f, 1.00f, 0.52f) : new Color(0.92f, 0.24f, 0.22f, 0.56f)
             };
+            ApplyHubFont(titleLbl, titleFont);
             header.Add(titleLbl);
             card.Add(header);
 
-            // 2. Centro: Medalhão da Arma + Evolução ou Diagnóstico da Falha
+            // 2. Centro: Medalhão da Arma + Cards de Status + Diagnóstico Limpo (100% dentro da largura útil de 544px)
             var centerWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             centerWrap.style.width = Length.Percent(100);
             centerWrap.style.flexDirection = FlexDirection.Column;
@@ -1460,10 +1784,10 @@ namespace PlanetDiscover.Presentation.UI
             weaponRow.style.alignItems = Align.Center;
             weaponRow.style.justifyContent = Justify.Center;
             weaponRow.style.width = Length.Percent(100);
-            weaponRow.style.marginBottom = 12;
+            weaponRow.style.marginBottom = 14;
 
             var weaponMedal = new VisualElement { pickingMode = PickingMode.Ignore };
-            weaponMedal.style.width = 96; weaponMedal.style.height = 96;
+            weaponMedal.style.width = 84; weaponMedal.style.height = 84;
             weaponMedal.style.marginRight = 16;
             weaponMedal.style.flexShrink = 0;
             weaponMedal.style.paddingLeft = 8; weaponMedal.style.paddingRight = 8;
@@ -1471,10 +1795,10 @@ namespace PlanetDiscover.Presentation.UI
             weaponMedal.style.alignItems = Align.Center;
             weaponMedal.style.justifyContent = Justify.Center;
             weaponMedal.style.backgroundColor = ok
-                ? new Color(0.05f, 0.09f, 0.20f, 0.95f)
-                : new Color(0.16f, 0.05f, 0.08f, 0.95f);
-            SetForgeBorder(weaponMedal, 2.2f,
-                ok ? new Color(1.00f, 0.84f, 0.36f, 0.95f) : new Color(0.98f, 0.30f, 0.26f, 0.92f), 12f);
+                ? new Color(0.04f, 0.08f, 0.18f, 0.92f)
+                : new Color(0.11f, 0.06f, 0.08f, 0.92f);
+            SetForgeBorder(weaponMedal, 1.6f,
+                ok ? new Color(0.98f, 0.82f, 0.36f, 0.82f) : new Color(0.92f, 0.36f, 0.32f, 0.72f), 10f);
 
             var wpnTex = !string.IsNullOrEmpty(data.WeaponId)
                 ? SplitCharacterModalPanel.ResolveItemIconTexture(data.WeaponId)
@@ -1498,9 +1822,11 @@ namespace PlanetDiscover.Presentation.UI
             var wpnNameLbl = new Label(displayWpnName) { pickingMode = PickingMode.Ignore };
             wpnNameLbl.style.fontSize = 15.5f;
             wpnNameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            wpnNameLbl.style.color = Color.white;
+            wpnNameLbl.style.letterSpacing = 0.4f;
+            wpnNameLbl.style.color = new Color(0.98f, 0.96f, 0.92f);
             wpnNameLbl.style.whiteSpace = WhiteSpace.Normal;
             wpnNameLbl.style.marginBottom = 8;
+            ApplyHubFont(wpnNameLbl, bodyFont);
             infoCol.Add(wpnNameLbl);
 
             var chipsRow = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -1515,65 +1841,74 @@ namespace PlanetDiscover.Presentation.UI
                     $"+{data.PrevLevel}  →  +{data.NewLevel}",
                     new Color(1.00f, 0.88f, 0.44f),
                     isFail: false,
-                    marginRight: 8));
+                    marginRight: 10,
+                    bodyFont: bodyFont));
                 chipsRow.Add(BuildEnchantStatChip(
                     pt ? "PODER DA ARMA" : "WEAPON POWER",
                     $"×{data.PrevMultiplier:0.00} → ×{data.NewMultiplier:0.00}" + (pctGain > 0 ? $" (+{pctGain}%)" : ""),
-                    new Color(0.42f, 0.96f, 1.00f),
+                    new Color(0.46f, 0.95f, 1.00f),
                     isFail: false,
-                    marginRight: 0));
+                    marginRight: 0,
+                    bodyFont: bodyFont));
             }
             else
             {
                 chipsRow.Add(BuildEnchantStatChip(
                     pt ? "NÍVEL PRESERVADO" : "LEVEL KEPT",
                     $"+{data.PrevLevel}",
-                    new Color(1.00f, 0.72f, 0.62f),
+                    new Color(1.00f, 0.82f, 0.68f),
                     isFail: true,
-                    marginRight: 8));
+                    marginRight: 10,
+                    bodyFont: bodyFont));
                 chipsRow.Add(BuildEnchantStatChip(
                     pt ? "STATUS" : "STATUS",
                     pt ? "NÃO APRIMORADO" : "NOT ENHANCED",
-                    new Color(1.00f, 0.46f, 0.48f),
+                    new Color(1.00f, 0.56f, 0.54f),
                     isFail: true,
-                    marginRight: 0));
+                    marginRight: 0,
+                    bodyFont: bodyFont));
             }
             infoCol.Add(chipsRow);
             weaponRow.Add(infoCol);
             centerWrap.Add(weaponRow);
 
-            // Caixa limpa de mensagem detalhada (conquista / motivo da falha)
-            var detailBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            // Caixa limpa e discreta de diagnóstico / resultado (obsidiana + filete lateral de cor)
+            var detailBox = new VisualElement { name = "enchant_result_detail_box", pickingMode = PickingMode.Ignore };
             detailBox.style.width = Length.Percent(100);
-            detailBox.style.paddingLeft = 14; detailBox.style.paddingRight = 14;
-            detailBox.style.paddingTop = 9; detailBox.style.paddingBottom = 9;
+            detailBox.style.paddingLeft = 18; detailBox.style.paddingRight = 18;
+            detailBox.style.paddingTop = 11; detailBox.style.paddingBottom = 11;
             detailBox.style.backgroundColor = ok
-                ? new Color(0.04f, 0.10f, 0.22f, 0.84f)
-                : new Color(0.20f, 0.05f, 0.08f, 0.88f);
-            SetForgeBorder(detailBox, 1.2f,
-                ok ? new Color(0.32f, 0.84f, 1.00f, 0.45f) : new Color(0.98f, 0.32f, 0.30f, 0.56f), 8f);
+                ? new Color(0.04f, 0.08f, 0.16f, 0.82f)
+                : new Color(0.11f, 0.05f, 0.07f, 0.84f);
+            SetForgeBorder(detailBox, 1.0f,
+                ok ? new Color(0.32f, 0.84f, 1.00f, 0.28f) : new Color(0.90f, 0.36f, 0.34f, 0.30f), 8f);
+            detailBox.style.borderLeftWidth = 3f;
+            detailBox.style.borderLeftColor = ok
+                ? new Color(0.38f, 0.90f, 1.00f, 0.88f)
+                : new Color(0.96f, 0.40f, 0.34f, 0.88f);
 
             var detailLbl = new Label(string.IsNullOrWhiteSpace(data.DetailMessage)
                 ? (ok ? "Energia cósmica selada com perfeição na lâmina!" : "A forja não conseguiu estabilizar o encantamento.")
                 : data.DetailMessage) { pickingMode = PickingMode.Ignore };
-            detailLbl.style.fontSize = 11.5f;
-            detailLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            detailLbl.style.fontSize = 12f;
+            detailLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
             detailLbl.style.whiteSpace = WhiteSpace.Normal;
             detailLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-            detailLbl.style.color = ok ? new Color(0.84f, 0.96f, 1.00f) : new Color(1.00f, 0.82f, 0.78f);
+            detailLbl.style.color = ok ? new Color(0.86f, 0.96f, 1.00f) : new Color(0.95f, 0.88f, 0.87f);
+            ApplyHubFont(detailLbl, bodyFont);
             detailBox.Add(detailLbl);
             centerWrap.Add(detailBox);
 
             card.Add(centerWrap);
 
-            // 3. Rodapé: Botão Personalizado Esculpido de Fechar (Asas Ouro/Ciano no Sucesso | Ferro/Rubi na Falha)
+            // 3. Rodapé: Botão Esculpido de Fechar proporcional e 100% dentro da cavidade inferior
             var closeBtn = new Button(CloseEnchantResultModal) { name = "btn_enchant_result_close" };
             closeBtn.AddToClassList("pd-enchant-close-btn");
             closeBtn.AddToClassList(ok ? "pd-enchant-close-btn--success" : "pd-enchant-close-btn--fail");
-            closeBtn.style.width = ok ? 292 : 244;
-            closeBtn.style.height = 76;
+            closeBtn.style.width = ok ? 248 : 212;
+            closeBtn.style.height = 56;
             closeBtn.style.flexShrink = 0;
-            closeBtn.style.marginTop = 8;
+            closeBtn.style.marginTop = 10;
             closeBtn.style.position = Position.Relative;
 
             var btnArt = Resources.Load<Texture2D>(ok ? ForgeResultCloseBtnSuccessArtPath : ForgeResultCloseBtnFailArtPath);
@@ -1581,6 +1916,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 closeBtn.style.backgroundImage = new StyleBackground(btnArt);
                 closeBtn.style.unityBackgroundScaleMode = ScaleMode.ScaleToFit;
+                closeBtn.style.backgroundColor = Color.clear;
+                closeBtn.style.borderTopWidth = 0; closeBtn.style.borderBottomWidth = 0;
+                closeBtn.style.borderLeftWidth = 0; closeBtn.style.borderRightWidth = 0;
             }
             else
             {
@@ -1588,20 +1926,19 @@ namespace PlanetDiscover.Presentation.UI
                 closeBtn.AddToClassList(ok ? "pd-tw-btn-gold" : "pd-tw-btn-forge-locked");
             }
 
-            var closeBtnLbl = new Label(ok
-                ? (pt ? "✦  FECHAR  ✦" : "✦  CLOSE  ✦")
-                : (pt ? "✕  FECHAR" : "✕  CLOSE")) { pickingMode = PickingMode.Ignore };
-            closeBtnLbl.style.fontSize = 14.5f;
+            var closeBtnLbl = new Label(pt ? "FECHAR" : "CLOSE") { pickingMode = PickingMode.Ignore };
+            closeBtnLbl.style.fontSize = 13f;
             closeBtnLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            closeBtnLbl.style.letterSpacing = 2.0f;
+            closeBtnLbl.style.letterSpacing = 2.6f;
             closeBtnLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-            closeBtnLbl.style.color = ok ? new Color(1.00f, 0.98f, 0.88f) : new Color(1.00f, 0.88f, 0.84f);
+            closeBtnLbl.style.color = ok ? new Color(1.00f, 0.97f, 0.86f) : new Color(0.98f, 0.90f, 0.88f);
             closeBtnLbl.style.textShadow = new TextShadow
             {
-                offset = new Vector2(0f, 2f),
-                blurRadius = 6f,
-                color = new Color(0f, 0f, 0f, 0.98f)
+                offset = new Vector2(0f, 1f),
+                blurRadius = 5f,
+                color = new Color(0f, 0f, 0f, 0.95f)
             };
+            ApplyHubFont(closeBtnLbl, bodyFont);
             closeBtn.Add(closeBtnLbl);
             card.Add(closeBtn);
 
@@ -1609,7 +1946,7 @@ namespace PlanetDiscover.Presentation.UI
             return backdrop;
         }
 
-        private static VisualElement BuildEnchantStatChip(string caption, string value, Color valueColor, bool isFail, float marginRight)
+        private static VisualElement BuildEnchantStatChip(string caption, string value, Color valueColor, bool isFail, float marginRight, Font bodyFont = null)
         {
             var chip = new VisualElement { pickingMode = PickingMode.Ignore };
             chip.AddToClassList("pd-enchant-stat-chip");
@@ -1617,17 +1954,22 @@ namespace PlanetDiscover.Presentation.UI
             chip.style.marginRight = marginRight;
 
             var capLbl = new Label(caption) { pickingMode = PickingMode.Ignore };
-            capLbl.style.fontSize = 9.5f;
+            capLbl.style.fontSize = 9f;
             capLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            capLbl.style.letterSpacing = 1.1f;
-            capLbl.style.color = isFail ? new Color(0.94f, 0.66f, 0.66f) : new Color(0.68f, 0.84f, 0.96f);
-            capLbl.style.marginBottom = 2;
+            capLbl.style.letterSpacing = 1.2f;
+            capLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            capLbl.style.color = isFail ? new Color(0.88f, 0.68f, 0.66f) : new Color(0.68f, 0.84f, 0.96f);
+            capLbl.style.marginBottom = 3;
+            ApplyHubFont(capLbl, bodyFont);
             chip.Add(capLbl);
 
             var valLbl = new Label(value) { pickingMode = PickingMode.Ignore };
             valLbl.style.fontSize = 13f;
             valLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            valLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            valLbl.style.whiteSpace = WhiteSpace.Normal;
             valLbl.style.color = valueColor;
+            ApplyHubFont(valLbl, bodyFont);
             chip.Add(valLbl);
 
             return chip;
@@ -1657,20 +1999,17 @@ namespace PlanetDiscover.Presentation.UI
                 }
             });
 
+            var titleFont = CosmicNameStyle.DisplayFont;
+            var bodyFont = PartyUiKit.BodyFont;
+
             var card = new VisualElement { name = "dismantle_result_modal_card" };
             card.style.width = 640;
             card.style.maxWidth = Length.Percent(92);
-            card.style.paddingLeft = 26; card.style.paddingRight = 26;
-            card.style.paddingTop = 22; card.style.paddingBottom = 22;
-            card.style.backgroundColor = new Color(0.045f, 0.068f, 0.120f, 0.99f);
-            card.style.borderTopWidth = 2.5f; card.style.borderBottomWidth = 2.5f;
-            card.style.borderLeftWidth = 2f; card.style.borderRightWidth = 2f;
-            card.style.borderTopColor = new Color(1.0f, 0.84f, 0.34f);
-            card.style.borderBottomColor = new Color(0.98f, 0.56f, 0.22f);
-            card.style.borderLeftColor = new Color(0.38f, 0.88f, 1.0f);
-            card.style.borderRightColor = new Color(0.38f, 0.88f, 1.0f);
-            card.style.borderTopLeftRadius = 14; card.style.borderTopRightRadius = 14;
-            card.style.borderBottomLeftRadius = 14; card.style.borderBottomRightRadius = 14;
+            card.style.maxHeight = Length.Percent(90);
+            card.style.paddingLeft = 28; card.style.paddingRight = 28;
+            card.style.paddingTop = 24; card.style.paddingBottom = 24;
+            card.style.backgroundColor = new Color(0.036f, 0.056f, 0.104f, 0.99f);
+            SetForgeBorder(card, 1.8f, new Color(0.92f, 0.76f, 0.36f, 0.78f), 12f);
             card.style.flexDirection = FlexDirection.Column;
             card.style.overflow = Overflow.Hidden;
             _dismantleModalCard = card;
@@ -1708,30 +2047,32 @@ namespace PlanetDiscover.Presentation.UI
 
             var title = new Label(pt ? "DESMONTAGEM CONCLUÍDA" : "DISMANTLE COMPLETE");
             title.style.fontSize = 20;
-            title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.color = new Color(1.0f, 0.88f, 0.42f);
+            title.style.unityFontStyleAndWeight = FontStyle.Normal;
+            title.style.letterSpacing = 1.8f;
+            title.style.color = new Color(1.0f, 0.90f, 0.54f);
             title.style.unityTextAlign = TextAnchor.MiddleCenter;
-            title.style.marginBottom = 14;
+            title.style.marginBottom = 16;
+            ApplyHubFont(title, titleFont);
             card.Add(title);
 
-            // Caixa destacada com DESENHO GRANDE (112x112) do item desmontado + taxa paga
+            // Caixa destacada com DESENHO GRANDE (96x96) do item desmontado + taxa paga
             var itemBox = new VisualElement();
             itemBox.style.flexDirection = FlexDirection.Row;
             itemBox.style.alignItems = Align.Center;
-            itemBox.style.backgroundColor = new Color(0.068f, 0.098f, 0.168f, 0.96f);
-            SetForgeBorder(itemBox, 1.5f, GetDismantleTierColor(data.Tier), 10f);
+            itemBox.style.backgroundColor = new Color(0.056f, 0.084f, 0.146f, 0.96f);
+            SetForgeBorder(itemBox, 1.4f, GetDismantleTierColor(data.Tier), 10f);
             itemBox.style.paddingLeft = 16; itemBox.style.paddingRight = 16;
             itemBox.style.paddingTop = 12; itemBox.style.paddingBottom = 12;
             itemBox.style.marginBottom = 16;
 
             var itemThumb = new VisualElement();
-            itemThumb.style.width = 112; itemThumb.style.height = 112;
-            itemThumb.style.marginRight = 18;
+            itemThumb.style.width = 96; itemThumb.style.height = 96;
+            itemThumb.style.marginRight = 16;
             itemThumb.style.flexShrink = 0;
             itemThumb.style.backgroundColor = new Color(0.03f, 0.045f, 0.085f, 1f);
             itemThumb.style.paddingLeft = 6; itemThumb.style.paddingRight = 6;
             itemThumb.style.paddingTop = 6; itemThumb.style.paddingBottom = 6;
-            SetForgeBorder(itemThumb, 1.8f, GetDismantleTierColor(data.Tier), 10f);
+            SetForgeBorder(itemThumb, 1.6f, GetDismantleTierColor(data.Tier), 10f);
             var itemTex = SplitCharacterModalPanel.ResolveItemIconTexture(data.ItemId);
             if (itemTex != null)
             {
@@ -1753,18 +2094,21 @@ namespace PlanetDiscover.Presentation.UI
             var dismantledTag = new Label(pt
                 ? $"ITEM DESMONTADO  ·  TIER {data.Tier}  ·  ×{qtyDone}"
                 : $"DISMANTLED ITEM  ·  TIER {data.Tier}  ·  ×{qtyDone}");
-            dismantledTag.style.fontSize = 11f;
+            dismantledTag.style.fontSize = 10.5f;
             dismantledTag.style.unityFontStyleAndWeight = FontStyle.Bold;
-            dismantledTag.style.color = new Color(0.98f, 0.62f, 0.36f);
+            dismantledTag.style.letterSpacing = 1.0f;
+            dismantledTag.style.color = new Color(0.98f, 0.68f, 0.42f);
             dismantledTag.style.marginBottom = 4;
+            ApplyHubFont(dismantledTag, bodyFont);
             itemTextCol.Add(dismantledTag);
 
             var itemNameLbl = new Label(displayItemName);
-            itemNameLbl.style.fontSize = 17f;
+            itemNameLbl.style.fontSize = 16f;
             itemNameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             itemNameLbl.style.color = Color.white;
             itemNameLbl.style.whiteSpace = WhiteSpace.Normal;
             itemNameLbl.style.marginBottom = 8;
+            ApplyHubFont(itemNameLbl, bodyFont);
             itemTextCol.Add(itemNameLbl);
 
             var feeRow = new VisualElement();
@@ -1774,15 +2118,18 @@ namespace PlanetDiscover.Presentation.UI
             if (sovTex != null)
             {
                 var sovImg = new Image { image = sovTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                sovImg.style.width = 22; sovImg.style.height = 22; sovImg.style.marginRight = 8;
+                sovImg.style.width = 20; sovImg.style.height = 20; sovImg.style.marginRight = 8; sovImg.style.flexShrink = 0;
                 feeRow.Add(sovImg);
             }
             var feeLbl = new Label(pt
                 ? $"Taxa paga: -{data.SovereignFee:N0} SOB  (Saldo: {data.NewSovereignsTotal:N0})"
                 : $"Fee paid: -{data.SovereignFee:N0} SOB  (Balance: {data.NewSovereignsTotal:N0})");
-            feeLbl.style.fontSize = 13f;
+            feeLbl.style.fontSize = 12.5f;
             feeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             feeLbl.style.color = new Color(0.98f, 0.84f, 0.42f);
+            feeLbl.style.whiteSpace = WhiteSpace.Normal;
+            feeLbl.style.flexShrink = 1;
+            ApplyHubFont(feeLbl, bodyFont);
             feeRow.Add(feeLbl);
             itemTextCol.Add(feeRow);
 
@@ -1906,32 +2253,34 @@ namespace PlanetDiscover.Presentation.UI
             backdrop.style.alignItems = Align.Center;
             backdrop.style.justifyContent = Justify.Center;
 
+            var titleFont = CosmicNameStyle.DisplayFont;
+            var bodyFont = PartyUiKit.BodyFont;
+
             var card = new VisualElement();
             bool isMissionActive = _session?.Journey != null
                 && _session.Journey.Chapter02Completed
                 && _session.Journey.DwarfForgeMission == DwarfForgeMissionStage.GoToForgeAndLearn;
 
-            card.style.width = 980;
+            card.style.width = 940;
+            card.style.maxWidth = Length.Percent(94);
+            card.style.maxHeight = Length.Percent(92);
+            card.style.overflow = Overflow.Hidden;
             card.style.paddingLeft = 24; card.style.paddingRight = 24;
             card.style.paddingTop = 18; card.style.paddingBottom = 18;
-            card.style.backgroundColor = new Color(0.05f, 0.08f, 0.14f, 0.98f);
-            card.style.borderTopWidth = 2; card.style.borderBottomWidth = 2;
-            card.style.borderLeftWidth = 2; card.style.borderRightWidth = 2;
-            card.style.borderTopColor = new Color(0.98f, 0.82f, 0.34f);
-            card.style.borderBottomColor = new Color(0.98f, 0.82f, 0.34f);
-            card.style.borderLeftColor = new Color(0.42f, 0.90f, 1.0f);
-            card.style.borderRightColor = new Color(0.42f, 0.90f, 1.0f);
-            card.style.borderTopLeftRadius = 12; card.style.borderTopRightRadius = 12;
-            card.style.borderBottomLeftRadius = 12; card.style.borderBottomRightRadius = 12;
+            card.style.backgroundColor = new Color(0.036f, 0.056f, 0.104f, 0.99f);
+            SetForgeBorder(card, 1.8f, new Color(0.92f, 0.76f, 0.36f, 0.78f), 12f);
 
             var title = new Label(isMissionActive
                 ? "MISSÃO DA FORJA — MAESTRIA & OFICINA DO FERREIRO (+0 → +17)"
                 : "COMO FUNCIONA A MAESTRIA & FORJA DE ARMAS (+0 → +17)");
             title.style.fontSize = 18;
-            title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.color = new Color(1.0f, 0.88f, 0.40f);
+            title.style.unityFontStyleAndWeight = FontStyle.Normal;
+            title.style.letterSpacing = 1.4f;
+            title.style.color = new Color(1.0f, 0.90f, 0.54f);
             title.style.unityTextAlign = TextAnchor.MiddleCenter;
-            title.style.marginBottom = 4;
+            title.style.whiteSpace = WhiteSpace.Normal;
+            title.style.marginBottom = 6;
+            ApplyHubFont(title, titleFont);
             card.Add(title);
 
             var quote = new Label("\"Cada arma tem seu tipo e sua Maestria! Abatendo monstros sua arma sobe até +17 (10 XP de mob = 1 XP), fortalecendo aquela arma 100% e compartilhando a Maestria com todas do mesmo tipo!\" — O Anão Ferreiro");
@@ -1940,6 +2289,7 @@ namespace PlanetDiscover.Presentation.UI
             quote.style.unityTextAlign = TextAnchor.MiddleCenter;
             quote.style.whiteSpace = WhiteSpace.Normal;
             quote.style.marginBottom = 10;
+            ApplyHubFont(quote, bodyFont);
             card.Add(quote);
 
             // 4 Passos Práticos: Como Funciona a Maestria & Forja (+0 -> +17)
@@ -1958,8 +2308,8 @@ namespace PlanetDiscover.Presentation.UI
                 "Espadas, Machados, Cajados, Arcos e cada tipo têm Maestria própria! Vale 100% na arma equipada e compartilha bônus de ATQ/MAG, Crítico e Precisão com TODAS as outras armas daquele tipo.",
                 new Color(0.32f, 0.88f, 1.00f)));
             howGrid.Add(BuildForgeRuleStepCard(
-                "3. FORJA, SACRIFÍCIO LEVE & 6 RUNAS",
-                "Sacrificar armas da mesma Tier dá apenas um pequeno reforço simbólico de XP. Nos marcos +2, +4, +6, +8, +10 e +11 você libera até 6 espaços de Runa e acende a aura 3D da lâmina!",
+                "3. PÓ DE CRISTAL, FORJA & 6 RUNAS",
+                "Use Pó de Cristal diretamente para subir o nível das armas (+0 → +17) ou como catalisador na bigorna (junto a SOB, Metais e Minerais). Nos marcos +2, +4, +6, +8, +10 e +11 você libera até 6 espaços de Runa e acende a aura 3D da lâmina!",
                 new Color(0.72f, 0.54f, 1.00f)));
             howGrid.Add(BuildForgeRuleStepCard(
                 "4. GEMAS (2→1) & DESMONTAR SOBRAS",
@@ -1969,7 +2319,8 @@ namespace PlanetDiscover.Presentation.UI
 
             // Banner 16:9 da Arte Oficial do Anão explicando as 4 espadas (Preta -> Meio Colorida -> Colorida -> Divina!)
             var artFrame = new VisualElement();
-            artFrame.style.height = 220;
+            artFrame.style.height = 176;
+            artFrame.style.flexShrink = 1;
             artFrame.style.backgroundColor = new Color(0.03f, 0.04f, 0.08f, 0.95f);
             artFrame.style.borderTopWidth = 1; artFrame.style.borderBottomWidth = 1;
             artFrame.style.borderLeftWidth = 1; artFrame.style.borderRightWidth = 1;
@@ -2175,13 +2526,18 @@ namespace PlanetDiscover.Presentation.UI
             invCard.style.paddingTop = 8; invCard.style.paddingBottom = 10;
             SetForgeBorder(invCard, 1.4f, cardBorderCol, 6f);
 
+            var forgeTitleFont = CosmicNameStyle.DisplayFont;
+            var forgeBodyFont = PartyUiKit.BodyFont;
+
             var invHdr = new Label("INVENTÁRIO DO JOGADOR");
             invHdr.style.flexShrink = 0;
-            invHdr.style.fontSize = 12.5f;
-            invHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
-            invHdr.style.color = new Color(0.92f, 0.94f, 0.98f);
+            invHdr.style.fontSize = 13.5f;
+            invHdr.style.unityFontStyleAndWeight = FontStyle.Normal;
+            invHdr.style.letterSpacing = 1.2f;
+            invHdr.style.color = new Color(1.00f, 0.91f, 0.62f);
             invHdr.style.unityTextAlign = TextAnchor.MiddleCenter;
             invHdr.style.marginBottom = 8;
+            ApplyHubFont(invHdr, forgeTitleFont);
             invCard.Add(invHdr);
 
             var invScroll = new ScrollView(ScrollViewMode.Vertical);
@@ -2204,18 +2560,18 @@ namespace PlanetDiscover.Presentation.UI
                 int lv = !string.IsNullOrEmpty(wId) ? (_session?.WeaponEnchants?.GetEnhanceLevel(wId) ?? 0) : 0;
 
                 var slot = new VisualElement();
-                slot.style.width = 74;
-                slot.style.height = 74;
+                slot.style.width = 84;
+                slot.style.height = 84;
                 slot.style.marginRight = 6;
                 slot.style.marginBottom = 6;
-                slot.style.backgroundColor = !string.IsNullOrEmpty(wId) ? Color.black : new Color(0.032f, 0.044f, 0.074f, 1.0f);
+                slot.style.backgroundColor = !string.IsNullOrEmpty(wId) ? new Color(0.025f, 0.036f, 0.064f, 1.0f) : new Color(0.032f, 0.044f, 0.074f, 1.0f);
                 slot.style.alignItems = Align.Center;
                 slot.style.justifyContent = Justify.Center;
                 slot.style.position = Position.Relative;
                 slot.style.overflow = Overflow.Hidden;
-                slot.style.paddingLeft = 4; slot.style.paddingRight = 4;
-                slot.style.paddingTop = 4; slot.style.paddingBottom = 4;
-                SetForgeBorder(slot, isSel ? 2.4f : 1.2f, isSel ? cyanAccent : new Color(0.24f, 0.34f, 0.46f, 0.85f), 6f);
+                slot.style.paddingLeft = 5; slot.style.paddingRight = 5;
+                slot.style.paddingTop = 5; slot.style.paddingBottom = 5;
+                SetForgeBorder(slot, isSel ? 2.4f : 1.2f, isSel ? cyanAccent : new Color(0.24f, 0.34f, 0.46f, 0.85f), 8f);
 
                 if (!string.IsNullOrEmpty(wId))
                 {
@@ -2527,44 +2883,69 @@ namespace PlanetDiscover.Presentation.UI
             altarStage.Add(ambientOverlay);
             _forgeAmbientOverlay = ambientOverlay;
 
-            // Vitrine central ampliada (260x260) centralizada exatamente no centro geométrico do Anel Dourado (50% X, 42.5% Y)!
+            // Vitrine central limpa e ampliada (380x380 transparente sem textos/botões/barra, centrada em 50% X, 42.5% Y!)
             VisualElement forge3DViewport = null;
             if (!string.IsNullOrEmpty(_selectedForgeWeaponId))
             {
                 var forgeOpts = Item3DViewportOptions.CreateDefault(ForgeFocal3DOwnerKey, stageAuraColor);
                 forgeOpts.LightingPreset = Item3DLightingPreset.ForgeWarm;
                 forgeOpts.Interactive = true;
-                forgeOpts.ShowCompactToolbar = true;
+                forgeOpts.ShowCompactToolbar = false;
+                forgeOpts.ShowBadge = false;
+                forgeOpts.ShowStudioBackdrop = false;
+                forgeOpts.FillViewportCrop = true;
                 forgeOpts.CircularClip = true;
                 forge3DViewport = Item3DViewportFactory.TryCreateInteractive3DViewport(_selectedForgeWeaponId, forgeOpts);
             }
             bool forgeHas3D = forge3DViewport != null;
 
+            const float forgeFocal3DSize = 380f;
             var weaponFocalBox = new VisualElement { pickingMode = forgeHas3D ? PickingMode.Position : PickingMode.Ignore };
             weaponFocalBox.name = "BlacksmithWeaponFocalCircle";
             weaponFocalBox.AddToClassList("pd-upgrade-focal-ring");
-            weaponFocalBox.style.position = Position.Absolute;
-            weaponFocalBox.style.left = Length.Percent(50);
-            weaponFocalBox.style.top = Length.Percent(42.5f);
-            weaponFocalBox.style.marginLeft = -focalDiameter * 0.5f;
-            weaponFocalBox.style.marginTop = -focalDiameter * 0.5f;
-            weaponFocalBox.style.width = focalDiameter;
-            weaponFocalBox.style.height = focalDiameter;
-            weaponFocalBox.style.overflow = Overflow.Hidden;
-            weaponFocalBox.style.backgroundColor = new Color(0.012f, 0.018f, 0.034f, 0.62f);
             weaponFocalBox.style.alignItems = Align.Center;
             weaponFocalBox.style.justifyContent = Justify.Center;
-            weaponFocalBox.style.paddingLeft = forgeHas3D ? 4 : 14; weaponFocalBox.style.paddingRight = forgeHas3D ? 4 : 14;
-            weaponFocalBox.style.paddingTop = forgeHas3D ? 4 : 14; weaponFocalBox.style.paddingBottom = forgeHas3D ? 4 : 14;
-            SetForgeBorder(weaponFocalBox, 2.4f, new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.90f), focalDiameter * 0.5f);
+            weaponFocalBox.style.overflow = Overflow.Hidden;
 
             if (forgeHas3D)
             {
+                // Host absoluto com bottom=15% -> centro vertical exato em (100% - 15%)/2 = 42.5% (centro do Anel Dourado em 720p..4K!)
+                var focalCenterHost = new VisualElement { name = "BlacksmithWeaponFocalHost", pickingMode = PickingMode.Ignore };
+                focalCenterHost.style.position = Position.Absolute;
+                focalCenterHost.style.left = 0;
+                focalCenterHost.style.right = 0;
+                focalCenterHost.style.top = 0;
+                focalCenterHost.style.bottom = Length.Percent(15f);
+                focalCenterHost.style.alignItems = Align.Center;
+                focalCenterHost.style.justifyContent = Justify.Center;
+
+                weaponFocalBox.style.width = forgeFocal3DSize;
+                weaponFocalBox.style.height = forgeFocal3DSize;
+                weaponFocalBox.style.maxWidth = Length.Percent(92f);
+                weaponFocalBox.style.maxHeight = Length.Percent(100f);
+                weaponFocalBox.style.backgroundColor = Color.clear;
+                weaponFocalBox.style.paddingLeft = 0; weaponFocalBox.style.paddingRight = 0;
+                weaponFocalBox.style.paddingTop = 0; weaponFocalBox.style.paddingBottom = 0;
                 weaponFocalBox.Add(forge3DViewport);
+
+                focalCenterHost.Add(weaponFocalBox);
+                altarStage.Add(focalCenterHost);
             }
             else
             {
                 Item3DInspectionStage.ReleaseOwnerIfExists(ForgeFocal3DOwnerKey);
+                weaponFocalBox.style.position = Position.Absolute;
+                weaponFocalBox.style.left = Length.Percent(50);
+                weaponFocalBox.style.top = Length.Percent(42.5f);
+                weaponFocalBox.style.marginLeft = -focalDiameter * 0.5f;
+                weaponFocalBox.style.marginTop = -focalDiameter * 0.5f;
+                weaponFocalBox.style.width = focalDiameter;
+                weaponFocalBox.style.height = focalDiameter;
+                weaponFocalBox.style.backgroundColor = new Color(0.012f, 0.018f, 0.034f, 0.62f);
+                weaponFocalBox.style.paddingLeft = 14; weaponFocalBox.style.paddingRight = 14;
+                weaponFocalBox.style.paddingTop = 14; weaponFocalBox.style.paddingBottom = 14;
+                SetForgeBorder(weaponFocalBox, 2.4f, new Color(stageAuraColor.r, stageAuraColor.g, stageAuraColor.b, 0.90f), focalDiameter * 0.5f);
+
                 if (wpnPreviewTex != null)
                 {
                     var wImg = new Image { image = wpnPreviewTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
@@ -2572,9 +2953,10 @@ namespace PlanetDiscover.Presentation.UI
                     wImg.style.height = Length.Percent(100);
                     weaponFocalBox.Add(wImg);
                 }
+                altarStage.Add(weaponFocalBox);
             }
-            altarStage.Add(weaponFocalBox);
             _forgeWeaponFocalBox = weaponFocalBox;
+            _forgeWeaponFocalHas3D = forgeHas3D;
 
             // Camada VFX Next-Gen de 6 fases ao executar Upgrade / Sacrifício / Erro
             var burstOverlay = new VisualElement { name = "BlacksmithUpgradeNextGenVfxLayer", pickingMode = PickingMode.Ignore };
@@ -2661,21 +3043,24 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // Botão Principal Inferior do Centro: FORJAR UPGRADE (+N) — Button real com estilo Tailwind next-gen + brilho especular
+            int curDust = _session?.CrystalDust ?? 0;
             long curSov = _session?.Inventory?.Gold ?? 0;
             int curMet = _session?.ResourceMine?.Metals ?? 0;
             int curMin = _session?.ResourceMine?.Minerals ?? 0;
             bool hasReqXp = cost != null && curXp >= cost.XpRequired;
+            bool hasReqDust = cost != null && curDust >= cost.CrystalDustCost;
             bool hasReqSov = cost != null && curSov >= cost.SovereignCost;
             bool hasReqMet = cost != null && curMet >= cost.MetalCost;
             bool hasReqMin = cost != null && curMin >= cost.MineralCost;
-            bool canForgeNow = cost != null && hasReqXp && hasReqSov && hasReqMet && hasReqMin;
+            bool canForgeNow = cost != null && hasReqXp && hasReqDust && hasReqSov && hasReqMet && hasReqMin;
             _forgeReadyToForge = canForgeNow;
 
             string missingHint = "";
             if (cost != null && !canForgeNow)
             {
-                var missing = new List<string>(4);
+                var missing = new List<string>(5);
                 if (!hasReqXp) missing.Add($"XP ({curXp:N0}/{cost.XpRequired:N0})");
+                if (!hasReqDust) missing.Add("Pó de Cristal");
                 if (!hasReqSov) missing.Add("SOB");
                 if (!hasReqMet) missing.Add("Metais");
                 if (!hasReqMin) missing.Add("Minerais");
@@ -2698,6 +3083,7 @@ namespace PlanetDiscover.Presentation.UI
             forgeCta.AddToClassList(canForgeNow ? "pd-tw-btn-forge" : "pd-tw-btn-forge-locked");
             forgeCta.style.width = Length.Percent(100);
             forgeCta.style.height = Length.Percent(100);
+            forgeCta.style.backgroundColor = new Color(0.015f, 0.018f, 0.025f, 1.0f);
             forgeCta.style.marginTop = 0;
             forgeCta.style.marginBottom = 0;
             forgeCta.style.marginLeft = 0;
@@ -2715,7 +3101,7 @@ namespace PlanetDiscover.Presentation.UI
             forgeCta.RegisterCallback<MouseEnterEvent>(_ => _forgeCtaHovered = true);
             forgeCta.RegisterCallback<MouseLeaveEvent>(_ => _forgeCtaHovered = false);
 
-            // Camada Interna: núcleo cósmico escuro de alto contraste (mantém o texto ultra-nítido) + brasa nas bordas + varredura
+            // Camada Interna: fundo preto puro sólido + filete fino na borda (zero ruído atrás do texto)
             var ctaSheen = new VisualElement { name = "btn_forge_upgrade_sheen", pickingMode = PickingMode.Ignore };
             ctaSheen.style.position = Position.Absolute;
             ctaSheen.style.left = 0; ctaSheen.style.right = 0;
@@ -2750,7 +3136,7 @@ namespace PlanetDiscover.Presentation.UI
             _forgeCtaButton = forgeCta;
             _forgeCtaSheenOverlay = ctaSheen;
 
-            // Texto principal bem nítido e destacado exatamente no centro
+            // Texto principal bem nítido e destacado sobre o fundo preto puro
             var forgeCtaTitle = new Label(cost != null ? $"FORJAR UPGRADE (+{cost.TargetLevel})" : $"ARMA NO NÍVEL MÁXIMO (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})");
             forgeCtaTitle.pickingMode = PickingMode.Ignore;
             forgeCtaTitle.style.fontSize = 18.5f;
@@ -2758,33 +3144,36 @@ namespace PlanetDiscover.Presentation.UI
             forgeCtaTitle.style.letterSpacing = 1.6f;
             forgeCtaTitle.style.unityTextAlign = TextAnchor.MiddleCenter;
             forgeCtaTitle.style.color = canForgeNow
-                ? new Color(1.00f, 0.99f, 0.94f, 1f)
-                : new Color(0.97f, 0.96f, 1.00f, 1f);
+                ? new Color(1.00f, 0.94f, 0.70f, 1f)
+                : new Color(1.00f, 1.00f, 1.00f, 1f);
             forgeCtaTitle.style.textShadow = new TextShadow
-            {
-                offset = new Vector2(0f, 2f),
-                blurRadius = 6f,
-                color = new Color(0f, 0f, 0f, 0.98f)
-            };
-            forgeCta.Add(forgeCtaTitle);
-
-            // Texto inferior pequeno e limpo (custo / requisito)
-            var forgeCtaSub = new Label(cost != null
-                ? $"{cost.SovereignCost:N0} SOB · {cost.MetalCost:N0} Metais · {cost.MineralCost:N0} Minerais{missingHint}"
-                : "Maestria Suprema (+17) e todos os 6 slots de Runa liberados!");
-            forgeCtaSub.pickingMode = PickingMode.Ignore;
-            forgeCtaSub.style.fontSize = 9.5f;
-            forgeCtaSub.style.marginTop = 2f;
-            forgeCtaSub.style.unityTextAlign = TextAnchor.MiddleCenter;
-            forgeCtaSub.style.color = canForgeNow
-                ? new Color(1.00f, 0.90f, 0.64f, 0.94f)
-                : new Color(1.00f, 0.72f, 0.64f, 0.92f);
-            forgeCtaSub.style.textShadow = new TextShadow
             {
                 offset = new Vector2(0f, 1f),
                 blurRadius = 4f,
+                color = new Color(0f, 0f, 0f, 0.98f)
+            };
+            ApplyHubFont(forgeCtaTitle, forgeBodyFont);
+            forgeCta.Add(forgeCtaTitle);
+
+            // Texto inferior limpo e bem legível (custo / requisito)
+            var forgeCtaSub = new Label(cost != null
+                ? $"{cost.CrystalDustCost:N0} Pó de Cristal · {cost.SovereignCost:N0} SOB · {cost.MetalCost:N0} Metais · {cost.MineralCost:N0} Minerais{missingHint}"
+                : "Maestria Suprema (+17) e todos os 6 slots de Runa liberados!");
+            forgeCtaSub.pickingMode = PickingMode.Ignore;
+            forgeCtaSub.style.fontSize = 11f;
+            forgeCtaSub.style.unityFontStyleAndWeight = FontStyle.Bold;
+            forgeCtaSub.style.marginTop = 3f;
+            forgeCtaSub.style.unityTextAlign = TextAnchor.MiddleCenter;
+            forgeCtaSub.style.color = canForgeNow
+                ? new Color(0.98f, 0.92f, 0.72f, 1.0f)
+                : new Color(0.94f, 0.80f, 0.76f, 1.0f);
+            forgeCtaSub.style.textShadow = new TextShadow
+            {
+                offset = new Vector2(0f, 1f),
+                blurRadius = 3f,
                 color = new Color(0f, 0f, 0f, 0.96f)
             };
+            ApplyHubFont(forgeCtaSub, forgeBodyFont);
             forgeCta.Add(forgeCtaSub);
 
             forgeCtaShell.Add(forgeCta);
@@ -2828,12 +3217,12 @@ namespace PlanetDiscover.Presentation.UI
             columns.Add(centerCol);
 
             // =========================================================================
-            // COLUNA 3 (DIREITA — 24%, compacta): SACRIFÍCIO LEVE & RECURSOS + BOTÃO SACRIFICAR (+XP)
+            // COLUNA 3 (DIREITA — 26%): SACRIFÍCIO LEVE & RECURSOS + BOTÃO SACRIFICAR (+XP)
             // =========================================================================
             var rightCol = new VisualElement();
-            rightCol.style.width = Length.Percent(24);
-            rightCol.style.minWidth = 240;
-            rightCol.style.maxWidth = 350;
+            rightCol.style.width = Length.Percent(26);
+            rightCol.style.minWidth = 280;
+            rightCol.style.maxWidth = 390;
             rightCol.style.flexShrink = 0;
             rightCol.style.minHeight = 0;
             rightCol.style.flexDirection = FlexDirection.Column;
@@ -2843,18 +3232,45 @@ namespace PlanetDiscover.Presentation.UI
             fodderCard.style.flexShrink = 1;
             fodderCard.style.minHeight = 0;
             fodderCard.style.backgroundColor = cardBgCol;
-            fodderCard.style.paddingLeft = 10; fodderCard.style.paddingRight = 10;
-            fodderCard.style.paddingTop = 8; fodderCard.style.paddingBottom = 10;
-            SetForgeBorder(fodderCard, 1.4f, cardBorderCol, 6f);
+            fodderCard.style.paddingLeft = 14; fodderCard.style.paddingRight = 14;
+            fodderCard.style.paddingTop = 12; fodderCard.style.paddingBottom = 12;
+            SetForgeBorder(fodderCard, 1.4f, cardBorderCol, 8f);
 
-            var fodHdr = new Label($"SACRIFÍCIO LEVE & RECURSOS (T{reqTier})");
-            fodHdr.style.flexShrink = 0;
-            fodHdr.style.fontSize = 12f;
-            fodHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
-            fodHdr.style.color = new Color(0.92f, 0.94f, 0.98f);
-            fodHdr.style.unityTextAlign = TextAnchor.MiddleCenter;
-            fodHdr.style.marginBottom = 8;
-            fodderCard.Add(fodHdr);
+            var fodHdrRow = new VisualElement();
+            fodHdrRow.style.flexDirection = FlexDirection.Row;
+            fodHdrRow.style.alignItems = Align.Center;
+            fodHdrRow.style.justifyContent = Justify.Center;
+            fodHdrRow.style.flexShrink = 0;
+            fodHdrRow.style.marginBottom = 8;
+
+            var fodHdr = new Label("SACRIFÍCIO & RECURSOS");
+            fodHdr.style.fontSize = 13.5f;
+            fodHdr.style.unityFontStyleAndWeight = FontStyle.Normal;
+            fodHdr.style.letterSpacing = 1.2f;
+            fodHdr.style.color = new Color(1.00f, 0.91f, 0.62f);
+            fodHdr.style.marginRight = 8;
+            ApplyHubFont(fodHdr, forgeTitleFont);
+            fodHdrRow.Add(fodHdr);
+
+            var tierPill = new Label($"TIER {reqTier}");
+            tierPill.style.fontSize = 10f;
+            tierPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+            tierPill.style.letterSpacing = 1.0f;
+            tierPill.style.color = new Color(0.62f, 0.94f, 1.00f);
+            tierPill.style.backgroundColor = new Color(0.06f, 0.16f, 0.28f, 0.96f);
+            tierPill.style.paddingLeft = 7; tierPill.style.paddingRight = 7;
+            tierPill.style.paddingTop = 2; tierPill.style.paddingBottom = 2;
+            SetForgeBorder(tierPill, 1f, new Color(0.36f, 0.86f, 1.00f, 0.56f), 5f);
+            ApplyHubFont(tierPill, forgeBodyFont);
+            fodHdrRow.Add(tierPill);
+            fodderCard.Add(fodHdrRow);
+
+            var fodDivider = new VisualElement { pickingMode = PickingMode.Ignore };
+            fodDivider.style.height = 1;
+            fodDivider.style.flexShrink = 0;
+            fodDivider.style.marginBottom = 10;
+            fodDivider.style.backgroundColor = new Color(0.92f, 0.78f, 0.42f, 0.28f);
+            fodderCard.Add(fodDivider);
 
             var fodScroll = new ScrollView(ScrollViewMode.Vertical);
             fodScroll.style.flexGrow = 1;
@@ -2873,20 +3289,21 @@ namespace PlanetDiscover.Presentation.UI
                     var fRow = new VisualElement();
                     fRow.style.flexDirection = FlexDirection.Row;
                     fRow.style.alignItems = Align.Center;
-                    fRow.style.paddingLeft = 8; fRow.style.paddingRight = 8;
-                    fRow.style.paddingTop = 7; fRow.style.paddingBottom = 7;
-                    fRow.style.marginBottom = 6;
-                    fRow.style.backgroundColor = selFod ? new Color(0.065f, 0.17f, 0.24f, 1.0f) : new Color(0.036f, 0.050f, 0.082f, 1.0f);
-                    SetForgeBorder(fRow, selFod ? 2.0f : 1.1f, selFod ? cyanAccent : new Color(0.28f, 0.38f, 0.50f, 0.80f), 6f);
+                    fRow.style.paddingLeft = 10; fRow.style.paddingRight = 10;
+                    fRow.style.paddingTop = 9; fRow.style.paddingBottom = 9;
+                    fRow.style.marginBottom = 8;
+                    fRow.style.backgroundColor = selFod ? new Color(0.068f, 0.165f, 0.245f, 1.0f) : new Color(0.032f, 0.048f, 0.084f, 1.0f);
+                    SetForgeBorder(fRow, selFod ? 2.0f : 1.1f, selFod ? cyanAccent : new Color(0.28f, 0.38f, 0.50f, 0.72f), 8f);
 
                     var fThumb = new VisualElement { pickingMode = PickingMode.Ignore };
-                    fThumb.style.width = 64; fThumb.style.height = 64;
+                    fThumb.style.width = 76; fThumb.style.height = 76;
                     fThumb.style.flexShrink = 0;
-                    fThumb.style.marginRight = 10;
-                    fThumb.style.backgroundColor = Color.black;
-                    fThumb.style.paddingLeft = 3; fThumb.style.paddingRight = 3;
-                    fThumb.style.paddingTop = 3; fThumb.style.paddingBottom = 3;
-                    SetForgeBorder(fThumb, 1.6f, selFod ? cyanAccent : new Color(0.45f, 0.40f, 0.30f), 5f);
+                    fThumb.style.marginRight = 12;
+                    fThumb.style.backgroundColor = new Color(0.020f, 0.030f, 0.055f, 1.0f);
+                    fThumb.style.paddingLeft = 4; fThumb.style.paddingRight = 4;
+                    fThumb.style.paddingTop = 4; fThumb.style.paddingBottom = 4;
+                    fThumb.style.overflow = Overflow.Hidden;
+                    SetForgeBorder(fThumb, 1.6f, selFod ? cyanAccent : new Color(0.56f, 0.48f, 0.30f, 0.78f), 8f);
                     var fTex = SplitCharacterModalPanel.ResolveItemIconTexture(fid);
                     if (fTex != null)
                     {
@@ -2897,25 +3314,33 @@ namespace PlanetDiscover.Presentation.UI
                     fRow.Add(fThumb);
 
                     var fInfo = new VisualElement { pickingMode = PickingMode.Ignore };
-                    fInfo.style.flexGrow = 1; fInfo.style.minWidth = 0;
+                    fInfo.style.flexGrow = 1; fInfo.style.minWidth = 0; fInfo.style.marginRight = 8;
                     var fName = new Label(fDef?.Name ?? fid);
-                    fName.style.fontSize = 12f;
+                    fName.style.fontSize = 13.5f;
                     fName.style.unityFontStyleAndWeight = FontStyle.Bold;
-                    fName.style.color = selFod ? new Color(0.62f, 0.94f, 1.0f) : new Color(0.92f, 0.94f, 0.98f);
+                    fName.style.color = selFod ? new Color(0.68f, 0.96f, 1.0f) : new Color(0.94f, 0.96f, 1.00f);
                     fName.style.whiteSpace = WhiteSpace.Normal;
-                    var fSub = new Label($"Sacrifício leve: +{xpEach:N0} XP");
-                    fSub.style.fontSize = 10.5f;
-                    fSub.style.color = new Color(0.82f, 0.86f, 0.90f);
+                    fName.style.marginBottom = 4;
+                    ApplyHubFont(fName, forgeBodyFont);
+
+                    var fSub = new Label($"Sacrifício leve  ·  +{xpEach:N0} XP");
+                    fSub.style.fontSize = 11.5f;
+                    fSub.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    fSub.style.color = new Color(0.46f, 0.90f, 1.00f);
+                    fSub.style.whiteSpace = WhiteSpace.Normal;
+                    ApplyHubFont(fSub, forgeBodyFont);
+
                     fInfo.Add(fName);
                     fInfo.Add(fSub);
                     fRow.Add(fInfo);
 
-                    var fQty = new Label($"x{qty}");
+                    var fQty = new Label($"×{qty}");
                     fQty.pickingMode = PickingMode.Ignore;
                     fQty.style.flexShrink = 0;
-                    fQty.style.fontSize = 12f;
+                    fQty.style.fontSize = 14f;
                     fQty.style.unityFontStyleAndWeight = FontStyle.Bold;
                     fQty.style.color = goldAccent;
+                    ApplyHubFont(fQty, forgeBodyFont);
                     fRow.Add(fQty);
 
                     string capturedFodId = fid;
@@ -2925,33 +3350,103 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                var emptyFod = new Label($"Nenhuma arma Tier {reqTier} sobrando na bolsa.\n\nAbata monstros com esta arma equipada (10 XP mob = +1 XP de arma) para subir Maestria até +17!");
-                emptyFod.style.fontSize = 11.5f;
-                emptyFod.style.color = new Color(0.68f, 0.74f, 0.82f);
-                emptyFod.style.whiteSpace = WhiteSpace.Normal;
-                emptyFod.style.marginBottom = 10;
-                fodScroll.Add(emptyFod);
+                var emptyCard = new VisualElement { name = "forge_empty_fodder_callout", pickingMode = PickingMode.Ignore };
+                emptyCard.style.paddingLeft = 14; emptyCard.style.paddingRight = 14;
+                emptyCard.style.paddingTop = 12; emptyCard.style.paddingBottom = 12;
+                emptyCard.style.marginBottom = 12;
+                emptyCard.style.backgroundColor = new Color(0.032f, 0.052f, 0.092f, 0.94f);
+                SetForgeBorder(emptyCard, 1.0f, new Color(0.32f, 0.56f, 0.78f, 0.36f), 8f);
+                emptyCard.style.borderLeftWidth = 3f;
+                emptyCard.style.borderLeftColor = new Color(0.38f, 0.88f, 1.00f, 0.84f);
+
+                var emptyTitle = new Label($"Nenhuma arma Tier {reqTier} sobrando");
+                emptyTitle.style.fontSize = 13f;
+                emptyTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
+                emptyTitle.style.color = new Color(0.92f, 0.96f, 1.00f);
+                emptyTitle.style.whiteSpace = WhiteSpace.Normal;
+                emptyTitle.style.marginBottom = 5;
+                ApplyHubFont(emptyTitle, forgeBodyFont);
+
+                var emptyHint = new Label("Abata monstros com esta arma equipada (10 XP mob = +1 XP) para evoluir Maestria até +17.");
+                emptyHint.style.fontSize = 11.5f;
+                emptyHint.style.color = new Color(0.72f, 0.82f, 0.92f);
+                emptyHint.style.whiteSpace = WhiteSpace.Normal;
+                ApplyHubFont(emptyHint, forgeBodyFont);
+
+                emptyCard.Add(emptyTitle);
+                emptyCard.Add(emptyHint);
+                fodScroll.Add(emptyCard);
             }
 
-            // Recursos de Forja logo abaixo na coluna Fodder & Recursos (Metais + Minerais)
+            // Recursos de Forja logo abaixo na coluna Fodder & Recursos (Pó de Cristal + Metais + Minerais)
             if (cost != null)
             {
-                var resTitle = new Label("RECURSOS DO PRÓXIMO NÍVEL");
-                resTitle.style.fontSize = 10f;
-                resTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-                resTitle.style.color = goldAccent;
-                resTitle.style.marginTop = 8;
-                resTitle.style.marginBottom = 5;
-                fodScroll.Add(resTitle);
+                var resHdrRow = new VisualElement { pickingMode = PickingMode.Ignore };
+                resHdrRow.style.flexDirection = FlexDirection.Row;
+                resHdrRow.style.alignItems = Align.Center;
+                resHdrRow.style.marginTop = 6;
+                resHdrRow.style.marginBottom = 10;
 
+                var resGem = new VisualElement { pickingMode = PickingMode.Ignore };
+                resGem.style.width = 6; resGem.style.height = 6; resGem.style.marginRight = 8;
+                resGem.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
+                resGem.style.backgroundColor = goldAccent;
+
+                var resTitle = new Label("RECURSOS DO PRÓXIMO NÍVEL");
+                resTitle.style.fontSize = 11.5f;
+                resTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
+                resTitle.style.letterSpacing = 1.4f;
+                resTitle.style.color = new Color(1.00f, 0.88f, 0.46f);
+                resTitle.style.marginRight = 8;
+                ApplyHubFont(resTitle, forgeBodyFont);
+
+                var resLine = new VisualElement { pickingMode = PickingMode.Ignore };
+                resLine.style.flexGrow = 1; resLine.style.height = 1;
+                resLine.style.backgroundColor = new Color(0.96f, 0.82f, 0.38f, 0.34f);
+
+                resHdrRow.Add(resGem);
+                resHdrRow.Add(resTitle);
+                resHdrRow.Add(resLine);
+                fodScroll.Add(resHdrRow);
+
+                int haveDust = _session?.CrystalDust ?? 0;
                 int haveMetals = _session?.ResourceMine?.Metals ?? 0;
                 int haveMinerals = _session?.ResourceMine?.Minerals ?? 0;
-                fodScroll.Add(BuildForgeResourceRequirementRow("Textures/UI/panels/icon_resource_metal", "Metais", haveMetals, cost.MetalCost));
-                fodScroll.Add(BuildForgeResourceRequirementRow("Textures/UI/panels/icon_resource_mineral", "Minerais", haveMinerals, cost.MineralCost));
+                fodScroll.Add(BuildForgeResourceRequirementRow(CosmicTheme.IconCrystalDust, "Pó de Cristal", haveDust, cost.CrystalDustCost, forgeBodyFont));
+                fodScroll.Add(BuildForgeResourceRequirementRow("Textures/UI/panels/icon_resource_metal", "Metais", haveMetals, cost.MetalCost, forgeBodyFont));
+                fodScroll.Add(BuildForgeResourceRequirementRow("Textures/UI/panels/icon_resource_mineral", "Minerais", haveMinerals, cost.MineralCost, forgeBodyFont));
             }
 
             fodderCard.Add(fodScroll);
             rightCol.Add(fodderCard);
+
+            // Botão Direto de Evolução com Pó de Cristal (sobe +1 nível diretamente consumindo Pó de Cristal)
+            int directDustCost = (_session != null && !string.IsNullOrEmpty(_selectedForgeWeaponId) && cost != null)
+                ? BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(_session.WeaponEnchants, _selectedForgeWeaponId)
+                : 0;
+            bool canDirectDustLevelUp = cost != null && directDustCost > 0 && curDust >= directDustCost;
+            var dustLevelCta = new Button(() => ExecuteForgeCrystalDustLevelUp())
+            {
+                name = "btn_forge_crystal_levelup",
+                text = cost == null
+                    ? $"NÍVEL MÁXIMO (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})"
+                    : (canDirectDustLevelUp
+                        ? $"EVOLUIR (+{cost.TargetLevel}) · {directDustCost:N0} PÓ DE CRISTAL"
+                        : $"PÓ DE CRISTAL (+{cost.TargetLevel}) · {curDust:N0}/{directDustCost:N0}")
+            };
+            dustLevelCta.AddToClassList("pd-tw-btn");
+            dustLevelCta.AddToClassList("pd-tw-btn-cyan");
+            dustLevelCta.style.flexShrink = 0;
+            dustLevelCta.style.height = 46;
+            dustLevelCta.style.marginTop = 8;
+            dustLevelCta.style.fontSize = 12f;
+            dustLevelCta.style.backgroundColor = canDirectDustLevelUp
+                ? new Color(0.30f, 0.14f, 0.52f, 1.0f)
+                : new Color(0.12f, 0.08f, 0.20f, 1.0f);
+            SetForgeBorder(dustLevelCta, canDirectDustLevelUp ? 1.8f : 1.1f,
+                canDirectDustLevelUp ? CosmicTheme.Hex(0xC27BFF) : new Color(0.45f, 0.34f, 0.58f, 0.78f), 6f);
+            dustLevelCta.SetEnabled(cost != null);
+            rightCol.Add(dustLevelCta);
 
             // Botão Inferior Direito: SACRIFICAR (+XP) — Button real com estilo Tailwind rubi suave
             bool canSacrifice = !string.IsNullOrEmpty(_selectedFodderWeaponId) && !string.IsNullOrEmpty(_selectedForgeWeaponId) && cost != null;
@@ -2986,15 +3481,96 @@ namespace PlanetDiscover.Presentation.UI
             sacCta.AddToClassList("pd-tw-btn");
             sacCta.AddToClassList("pd-tw-btn-crimson");
             sacCta.style.flexShrink = 0;
-            sacCta.style.height = 60;
-            sacCta.style.marginTop = 8;
-            sacCta.style.fontSize = 14.5f;
+            sacCta.style.height = 48;
+            sacCta.style.marginTop = 6;
+            sacCta.style.fontSize = 13.5f;
             sacCta.SetEnabled(canSacrifice);
             rightCol.Add(sacCta);
             columns.Add(rightCol);
 
             root.Add(columns);
             ApplyForgeVfxVisualState();
+        }
+
+        public BlacksmithUpgradeResult ExecuteForgeCrystalDustLevelUp()
+        {
+            if (_session == null || string.IsNullOrEmpty(_selectedForgeWeaponId))
+            {
+                _forgeStatusMessage = "Selecione uma arma válida para evoluir com Pó de Cristal.";
+                _forgeStatusIsSuccess = false;
+                _forgeStatusWeaponId = _selectedForgeWeaponId;
+                _feedback?.ShowToast(_forgeStatusMessage, CombatFeedbackStyle.NormalDamage, 2.5f);
+                RebuildView();
+                return null;
+            }
+
+            int prevLv = _session.WeaponEnchants?.GetEnhanceLevel(_selectedForgeWeaponId) ?? 0;
+            float prevMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(prevLv);
+            var targetDef = ItemCatalog.Get(_selectedForgeWeaponId);
+
+            var res = _session.TryLevelUpWeaponWithCrystalDust(_selectedForgeWeaponId);
+            _forgeStatusMessage = res?.Message ?? "Não foi possível evoluir a arma com Pó de Cristal.";
+            _forgeStatusIsSuccess = res != null && res.Ok;
+            _forgeStatusWeaponId = _selectedForgeWeaponId;
+
+            _feedback?.ShowToast(_forgeStatusMessage, _forgeStatusIsSuccess ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.5f);
+            OnForgeActionPerformed?.Invoke(_forgeStatusIsSuccess);
+
+            string weaponLabel = targetDef != null ? targetDef.Name : _selectedForgeWeaponId;
+
+            if (_forgeStatusIsSuccess)
+            {
+                int newLv = _session.WeaponEnchants?.GetEnhanceLevel(_selectedForgeWeaponId) ?? (prevLv + 1);
+                float newMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(newLv);
+                bool unlockedRune = newLv == 2 || newLv == 4 || newLv == 6 || newLv == 8 || newLv == 10 || newLv == 11;
+                string kicker = unlockedRune ? "✦  SLOT DE RUNA DESBLOQUEADO  ✦" : "✦  EVOLUÇÃO COM PÓ DE CRISTAL  ✦";
+                string title = $"+{newLv} EVOLUÍDO";
+                string sub = $"{weaponLabel}  ·  Dano ×{prevMult:0.00} → ×{newMult:0.00}";
+
+                TriggerForgeNextGenVfx(
+                    ForgeNextGenFxKind.WeaponUpgradeSuccess,
+                    2.15f,
+                    NextGenUpgradeCssVfx.GetWeaponEnhancePalette(newLv),
+                    newLv,
+                    kicker,
+                    title,
+                    sub);
+
+                _enchantResultModal = new EnchantResultModalData
+                {
+                    IsSuccess = true,
+                    WeaponId = _selectedForgeWeaponId,
+                    WeaponName = weaponLabel,
+                    PrevLevel = prevLv,
+                    NewLevel = newLv,
+                    PrevMultiplier = prevMult,
+                    NewMultiplier = newMult,
+                    UnlockedRuneSlot = unlockedRune,
+                    DetailMessage = _forgeStatusMessage
+                };
+                _enchantResultElapsed = 0f;
+
+                TryPlayForgeEnchantVideo();
+                var renderer = FindFirstObjectByType<PlanetSurfaceRenderer>();
+                renderer?.RefreshLiveHeroEquipment(_session);
+                var shipCtrl = FindFirstObjectByType<MotherShipInteriorRuntimeController>();
+                shipCtrl?.gameObject.SendMessage("RefreshLiveHeroEquipment", _session, SendMessageOptions.DontRequireReceiver);
+                OnWeaponEnhanced?.Invoke(_session);
+            }
+            else
+            {
+                TriggerForgeNextGenVfx(
+                    ForgeNextGenFxKind.WeaponUpgradeFail,
+                    0.68f,
+                    NextGenUpgradeCssVfx.GetWeaponEnhancePalette(prevLv),
+                    prevLv,
+                    "",
+                    "",
+                    "");
+            }
+
+            RebuildView();
+            return res;
         }
 
         public BlacksmithUpgradeResult ExecuteForgeEnhance()
@@ -3112,43 +3688,112 @@ namespace PlanetDiscover.Presentation.UI
             return l;
         }
 
-        private static VisualElement BuildForgeResourceRequirementRow(string iconPath, string name, int have, int need)
+        private static VisualElement BuildForgeResourceRequirementRow(string iconPath, string name, int have, int need, Font bodyFont = null)
         {
-            var row = new VisualElement();
+            bool ok = have >= need;
+            int missing = Math.Max(0, need - have);
+            float ratio = need > 0 ? Mathf.Clamp01(have / (float)need) : 1f;
+            Color accentCol = ok
+                ? new Color(0.32f, 0.94f, 0.62f, 1.0f)
+                : new Color(0.98f, 0.42f, 0.42f, 1.0f);
+
+            var row = new VisualElement { name = "forge_resource_req_card" };
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.Center;
-            row.style.paddingLeft = 8; row.style.paddingRight = 8;
-            row.style.paddingTop = 5; row.style.paddingBottom = 5;
-            row.style.marginBottom = 4;
-            row.style.backgroundColor = new Color(0.036f, 0.050f, 0.080f, 1.0f);
-            SetForgeBorder(row, 1f, new Color(0.26f, 0.36f, 0.48f, 0.78f), 5f);
+            row.style.paddingLeft = 10; row.style.paddingRight = 14;
+            row.style.paddingTop = 10; row.style.paddingBottom = 10;
+            row.style.marginBottom = 8;
+            row.style.backgroundColor = ok
+                ? new Color(0.032f, 0.068f, 0.088f, 0.96f)
+                : new Color(0.072f, 0.038f, 0.056f, 0.96f);
+            SetForgeBorder(row, 1.1f, new Color(accentCol.r, accentCol.g, accentCol.b, 0.36f), 9f);
+            row.style.borderLeftWidth = 3.2f;
+            row.style.borderLeftColor = accentCol;
 
-            var box = new VisualElement();
-            box.style.width = 36; box.style.height = 36;
-            box.style.marginRight = 8; box.style.flexShrink = 0;
-            box.style.backgroundColor = Color.black;
-            box.style.paddingLeft = 2; box.style.paddingRight = 2;
-            box.style.paddingTop = 2; box.style.paddingBottom = 2;
+            var box = new VisualElement { name = "forge_resource_req_icon_box", pickingMode = PickingMode.Ignore };
+            box.style.width = 68; box.style.height = 68;
+            box.style.marginRight = 14; box.style.flexShrink = 0;
+            box.style.backgroundColor = new Color(0.020f, 0.030f, 0.052f, 1.0f);
+            box.style.paddingLeft = 4; box.style.paddingRight = 4;
+            box.style.paddingTop = 4; box.style.paddingBottom = 4;
+            box.style.overflow = Overflow.Hidden;
+            SetForgeBorder(box, 1.4f, new Color(accentCol.r, accentCol.g, accentCol.b, 0.56f), 8f);
             var tex = Resources.Load<Texture2D>(iconPath);
             if (tex != null)
             {
-                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit };
+                var img = new Image
+                {
+                    image = tex,
+                    scaleMode = CosmicTheme.IconHasOpaqueBackground(iconPath) ? ScaleMode.ScaleAndCrop : ScaleMode.ScaleToFit,
+                    pickingMode = PickingMode.Ignore
+                };
                 img.style.width = Length.Percent(100); img.style.height = Length.Percent(100);
                 box.Add(img);
             }
             row.Add(box);
 
-            var lbl = new Label(name);
-            lbl.style.flexGrow = 1;
-            lbl.style.fontSize = 11.5f;
-            lbl.style.color = new Color(0.86f, 0.90f, 0.96f);
-            row.Add(lbl);
+            var infoCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            infoCol.style.flexGrow = 1;
+            infoCol.style.minWidth = 0;
+            infoCol.style.flexDirection = FlexDirection.Column;
+            infoCol.style.justifyContent = Justify.Center;
 
-            var cnt = new Label($"{have:N0} / {need:N0}");
-            cnt.style.fontSize = 11.5f;
+            var topLine = new VisualElement { pickingMode = PickingMode.Ignore };
+            topLine.style.flexDirection = FlexDirection.Row;
+            topLine.style.alignItems = Align.Center;
+            topLine.style.justifyContent = Justify.SpaceBetween;
+            topLine.style.marginBottom = 4;
+
+            var lbl = new Label(name) { pickingMode = PickingMode.Ignore };
+            lbl.style.fontSize = 14.5f;
+            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            lbl.style.color = new Color(0.95f, 0.97f, 1.00f);
+            lbl.style.flexShrink = 1;
+            lbl.style.marginRight = 6;
+            ApplyHubFont(lbl, bodyFont);
+            topLine.Add(lbl);
+
+            var badge = new Label(ok ? "OK" : $"FALTA {missing:N0}") { pickingMode = PickingMode.Ignore };
+            badge.style.fontSize = 9.5f;
+            badge.style.unityFontStyleAndWeight = FontStyle.Bold;
+            badge.style.letterSpacing = 0.8f;
+            badge.style.flexShrink = 0;
+            badge.style.color = ok ? new Color(0.72f, 1.00f, 0.84f) : new Color(1.00f, 0.80f, 0.78f);
+            badge.style.backgroundColor = ok
+                ? new Color(0.06f, 0.26f, 0.18f, 0.94f)
+                : new Color(0.32f, 0.08f, 0.10f, 0.94f);
+            badge.style.paddingLeft = 7; badge.style.paddingRight = 7;
+            badge.style.paddingTop = 2; badge.style.paddingBottom = 2;
+            SetForgeBorder(badge, 1f, new Color(accentCol.r, accentCol.g, accentCol.b, 0.52f), 5f);
+            ApplyHubFont(badge, bodyFont);
+            topLine.Add(badge);
+            infoCol.Add(topLine);
+
+            var cnt = new Label($"{have:N0} / {need:N0}") { pickingMode = PickingMode.Ignore };
+            cnt.style.fontSize = 16f;
             cnt.style.unityFontStyleAndWeight = FontStyle.Bold;
-            cnt.style.color = have >= need ? new Color(0.42f, 0.96f, 0.64f) : new Color(0.98f, 0.44f, 0.44f);
-            row.Add(cnt);
+            cnt.style.letterSpacing = 0.5f;
+            cnt.style.color = accentCol;
+            cnt.style.marginBottom = 6;
+            ApplyHubFont(cnt, bodyFont);
+            infoCol.Add(cnt);
+
+            var barTrack = new VisualElement { pickingMode = PickingMode.Ignore };
+            barTrack.style.height = 5;
+            barTrack.style.width = Length.Percent(100);
+            barTrack.style.backgroundColor = new Color(0.08f, 0.12f, 0.20f, 0.96f);
+            barTrack.style.borderTopLeftRadius = 3; barTrack.style.borderTopRightRadius = 3;
+            barTrack.style.borderBottomLeftRadius = 3; barTrack.style.borderBottomRightRadius = 3;
+            barTrack.style.overflow = Overflow.Hidden;
+
+            var barFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            barFill.style.height = Length.Percent(100);
+            barFill.style.width = Length.Percent(ratio * 100f);
+            barFill.style.backgroundColor = accentCol;
+            barTrack.Add(barFill);
+            infoCol.Add(barTrack);
+
+            row.Add(infoCol);
             return row;
         }
 
@@ -3666,262 +4311,140 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // 3. SUB-ABA DO FERREIRO: OFICINA DE GEMAS & RUNAS (ENGASTAR + FUSÃO 2→1)
+        // 3. SUB-ABA DO FERREIRO: SANTUÁRIO AAA DE GEMAS & RUNAS (ENGASTAR + FUSÃO 2→1)
         // =========================================================================
+        private readonly struct GemVaultEntry
+        {
+            public readonly string GemId;
+            public readonly GemFamily Family;
+            public readonly int Tier;
+            public readonly int Quantity;
+            public readonly ItemDefinition Def;
+
+            public GemVaultEntry(string gemId, GemFamily family, int tier, int quantity, ItemDefinition def)
+            {
+                GemId = gemId;
+                Family = family;
+                Tier = tier;
+                Quantity = quantity;
+                Def = def;
+            }
+        }
+
         private void BuildGemWorkshopSubView(VisualElement root)
         {
-            var split = new VisualElement();
-            split.style.flexDirection = FlexDirection.Row;
-            split.style.flexGrow = 1;
-            split.style.flexShrink = 1;
-            split.style.minHeight = 0;
+            EnsureGemWorkshopStyleSheet();
 
+            var titleFont = CosmicNameStyle.DisplayFont;
+            var bodyFont = PartyUiKit.BodyFont;
             var inv = _session?.Inventory;
             var squad = _session?.PlayerSquad;
             if (squad != null && squad.Count > 0)
                 _selectedGemUnitIndex = Mathf.Clamp(_selectedGemUnitIndex, 0, squad.Count - 1);
             var unit = (squad != null && squad.Count > 0) ? squad[_selectedGemUnitIndex] : null;
 
-            // ESQUERDA: Herói + Slots de Equipamento + Engaste/Remoção de Gemas
-            var left = new VisualElement();
-            left.style.width = Length.Percent(48);
-            left.style.marginRight = 10;
-            left.style.backgroundColor = new Color(0.05f, 0.07f, 0.13f, 0.88f);
-            left.style.paddingLeft = 12; left.style.paddingRight = 12;
-            left.style.paddingTop = 10; left.style.paddingBottom = 10;
-
-            var lHdr = new Label("ENGASTAR GEMAS NOS EQUIPAMENTOS DO GRUPO");
-            lHdr.style.fontSize = 12;
-            lHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
-            lHdr.style.color = new Color(0.98f, 0.85f, 0.36f);
-            lHdr.style.marginBottom = 6;
-            left.Add(lHdr);
-
-            // Seletor de Herói do Grupo
-            if (squad != null && squad.Count > 0)
+            // Coleta todas as gemas da mochila com quantidade total real (sem duplicatas de pilha)
+            var ownedGems = CollectOwnedGemVaultEntries(inv);
+            if (ownedGems.Count > 0)
             {
-                var heroRow = new VisualElement();
-                heroRow.style.flexDirection = FlexDirection.Row;
-                heroRow.style.flexWrap = Wrap.Wrap;
-                heroRow.style.marginBottom = 6;
-                for (int i = 0; i < squad.Count; i++)
-                {
-                    if (squad[i] == null) continue;
-                    int capIdx = i;
-                    heroRow.Add(BuildMiniTab($"{squad[i].Name} (Nv.{squad[i].Level})", i == _selectedGemUnitIndex, null, () =>
-                    {
-                        _selectedGemUnitIndex = capIdx;
-                        RebuildView();
-                    }));
-                }
-                left.Add(heroRow);
+                bool selValid = !string.IsNullOrEmpty(_selectedGemId)
+                                && ownedGems.Exists(e => string.Equals(e.GemId, _selectedGemId, StringComparison.OrdinalIgnoreCase));
+                if (!selValid)
+                    _selectedGemId = ownedGems[0].GemId;
+            }
+            else
+            {
+                _selectedGemId = "";
             }
 
-            // Seletor de Slot equipado
-            EquipmentSlot[] gemSlots =
-            {
-                EquipmentSlot.Weapon, EquipmentSlot.Shield, EquipmentSlot.Armor,
-                EquipmentSlot.Headpiece, EquipmentSlot.Gloves, EquipmentSlot.LegShinKnee,
-                EquipmentSlot.Feet, EquipmentSlot.Ring, EquipmentSlot.Ring2, EquipmentSlot.Necklace
-            };
+            // Garante que _selectedGemSlot aponte para um equipamento válido do herói (preferindo peça com socket aberto)
+            EnsureValidSelectedGemSlot(unit);
 
-            var slotScroll = new ScrollView(ScrollViewMode.Vertical);
-            slotScroll.style.flexGrow = 1;
-            var runeTex = Resources.Load<Texture2D>("Textures/UI/panels/icon_rune_socket_slot");
+            var sanctumRoot = new VisualElement { name = "gem_workshop_root" };
+            sanctumRoot.AddToClassList("pd-gw-root");
 
-            if (unit != null)
-            {
-                foreach (var sl in gemSlots)
-                {
-                    string eqId = EquipmentManager.GetEquippedItemId(unit, sl);
-                    if (string.IsNullOrEmpty(eqId)) continue;
-                    var eqDef = ItemCatalog.Get(eqId);
-                    int unlocked = GemSocketManager.GetUnlockedSlotCount(unit, sl);
+            // Camada 0: Fundo arquitetônico do Santuário de Lapidação + Véu Obsidiana
+            var bgArt = new VisualElement { name = "gem_workshop_backdrop_art", pickingMode = PickingMode.Ignore };
+            bgArt.AddToClassList("pd-gw-backdrop-art");
+            var sanctumBgTex = Resources.Load<Texture2D>(GemWorkshopSanctumBgPath);
+            if (sanctumBgTex != null)
+                bgArt.style.backgroundImage = new StyleBackground(sanctumBgTex);
+            sanctumRoot.Add(bgArt);
 
-                    var card = new VisualElement();
-                    card.style.backgroundColor = sl == _selectedGemSlot
-                        ? new Color(0.11f, 0.18f, 0.28f, 0.94f)
-                        : new Color(0.07f, 0.09f, 0.16f, 0.90f);
-                    card.style.paddingLeft = 8; card.style.paddingRight = 8;
-                    card.style.paddingTop = 6; card.style.paddingBottom = 6;
-                    card.style.marginBottom = 5;
-                    card.style.borderLeftWidth = 3;
-                    card.style.borderLeftColor = unlocked > 0 ? new Color(0.42f, 0.94f, 1.0f) : new Color(0.35f, 0.40f, 0.50f);
+            var bgScrim = new VisualElement { pickingMode = PickingMode.Ignore };
+            bgScrim.AddToClassList("pd-gw-backdrop-scrim");
+            sanctumRoot.Add(bgScrim);
 
-                    var title = new Label($"{eqDef?.Name ?? eqId}  ({unlocked} socket{(unlocked == 1 ? "" : "s")} aberto{(unlocked == 1 ? "" : "s")})");
-                    title.style.fontSize = 11;
-                    title.style.unityFontStyleAndWeight = FontStyle.Bold;
-                    title.style.color = Color.white;
-                    card.Add(title);
+            var sideFrameTex = Resources.Load<Texture2D>(GemWorkshopSideFramePath);
+            var altarFrameTex = Resources.Load<Texture2D>(GemWorkshopAltarFramePath);
 
-                    var socketsRow = new VisualElement();
-                    socketsRow.style.flexDirection = FlexDirection.Row;
-                    socketsRow.style.flexWrap = Wrap.Wrap;
-                    socketsRow.style.marginTop = 4;
+            // Grade Monumental de 3 Colunas
+            var columns = new VisualElement();
+            columns.AddToClassList("pd-gw-columns");
 
-                    if (unlocked <= 0)
-                    {
-                        var noSock = new Label("Sem sockets de gema despertos nesta peça.");
-                        noSock.style.fontSize = 10;
-                        noSock.style.color = new Color(0.62f, 0.68f, 0.78f);
-                        socketsRow.Add(noSock);
-                    }
-                    else
-                    {
-                        for (int sIdx = 0; sIdx < unlocked; sIdx++)
-                        {
-                            int capSock = sIdx;
-                            var capSlot = sl;
-                            string sockGemId = GemSocketManager.GetSocketedGemId(unit, sl, sIdx);
-                            bool hasGem = !string.IsNullOrEmpty(sockGemId);
+            // ---- COLUNA ESQUERDA: GRUPO & EQUIPAMENTOS COM SOCKETS ----
+            var leftCol = new VisualElement { name = "gem_workshop_equipment_col" };
+            leftCol.AddToClassList("pd-gw-col-left");
+            var leftScrim = new VisualElement { pickingMode = PickingMode.Ignore };
+            leftScrim.AddToClassList("pd-gw-side-scrim");
+            leftCol.Add(leftScrim);
 
-                            var sockBtn = new Button(() =>
-                            {
-                                _selectedGemSlot = capSlot;
-                                if (hasGem)
-                                {
-                                    bool ok = GemSocketManager.UnsocketGem(unit, capSlot, capSock, inv, out string msg);
-                                    _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
-                                    if (ok) OnForgeActionPerformed?.Invoke(false);
-                                }
-                                else if (!string.IsNullOrEmpty(_selectedGemId))
-                                {
-                                    bool ok = GemSocketManager.SocketGem(unit, capSlot, capSock, _selectedGemId, inv, out string msg);
-                                    _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
-                                    if (ok) OnForgeActionPerformed?.Invoke(true);
-                                }
-                                else
-                                {
-                                    _feedback?.ShowToast("Selecione uma gema na lista à direita para engastar neste socket.", CombatFeedbackStyle.NormalDamage, 1.8f);
-                                }
-                                RebuildView();
-                            });
-                            sockBtn.style.flexDirection = FlexDirection.Row;
-                            sockBtn.style.alignItems = Align.Center;
-                            sockBtn.style.height = 30;
-                            sockBtn.style.marginRight = 5;
-                            sockBtn.style.marginBottom = 3;
-                            sockBtn.AddToClassList(hasGem ? "pd-btn-gold" : "pd-btn-secondary");
+            var leftSafe = new VisualElement();
+            leftSafe.AddToClassList("pd-gw-side-safe");
+            leftCol.Add(leftSafe);
 
-                            var gTex = hasGem ? SplitCharacterModalPanel.ResolveItemIconTexture(sockGemId) : runeTex;
-                            if (gTex != null)
-                            {
-                                var gImg = new Image { image = gTex, scaleMode = ScaleMode.ScaleToFit };
-                                gImg.style.width = 20; gImg.style.height = 20; gImg.style.marginRight = 4;
-                                sockBtn.Add(gImg);
-                            }
-                            var sLbl = new Label(hasGem ? $"{ItemCatalog.Get(sockGemId)?.Name ?? sockGemId} (Remover)" : $"Socket {sIdx + 1}: +Engastar");
-                            sLbl.style.fontSize = 9.5f;
-                            sockBtn.Add(sLbl);
-                            socketsRow.Add(sockBtn);
-                        }
-                    }
+            BuildGemWorkshopLeftEquipmentColumn(leftSafe, squad, unit, inv, titleFont, bodyFont);
 
-                    card.Add(socketsRow);
-                    slotScroll.Add(card);
-                }
-            }
-            left.Add(slotScroll);
-            split.Add(left);
+            var leftFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+            leftFrame.AddToClassList("pd-gw-side-frame");
+            if (sideFrameTex != null)
+                leftFrame.style.backgroundImage = new StyleBackground(sideFrameTex);
+            leftCol.Add(leftFrame);
+            columns.Add(leftCol);
 
-            // DIREITA: Gemas na Bolsa (Selecionar para Engastar + Combinar 2→1 na Bigorna!)
-            var right = new VisualElement();
-            right.style.flexGrow = 1;
-            right.style.backgroundColor = new Color(0.05f, 0.07f, 0.13f, 0.88f);
-            right.style.paddingLeft = 12; right.style.paddingRight = 12;
-            right.style.paddingTop = 10; right.style.paddingBottom = 10;
+            // ---- COLUNA CENTRAL: ALTAR DE LAPIDAÇÃO, PEDESTAL & FUSÃO 2→1 (OU CÓDICE 6 GEMAS) ----
+            var centerCol = new VisualElement { name = "gem_workshop_crucible_col" };
+            centerCol.AddToClassList("pd-gw-col-center");
+            var altarScrim = new VisualElement { pickingMode = PickingMode.Ignore };
+            altarScrim.AddToClassList("pd-gw-altar-scrim");
+            centerCol.Add(altarScrim);
 
-            var rHdr = new Label("GEMAS NA MOCHILA — SELECIONE PARA ENGASTAR OU FUNDA 2 → 1");
-            rHdr.style.fontSize = 12;
-            rHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
-            rHdr.style.color = new Color(0.42f, 0.94f, 1.0f);
-            rHdr.style.marginBottom = 6;
-            right.Add(rHdr);
+            var altarSafe = new VisualElement();
+            altarSafe.AddToClassList("pd-gw-altar-safe");
+            centerCol.Add(altarSafe);
 
-            var gemScroll = new ScrollView(ScrollViewMode.Vertical);
-            gemScroll.style.flexGrow = 1;
-            bool anyGem = false;
-            if (inv?.Stacks != null)
-            {
-                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var st in inv.Stacks)
-                {
-                    if (st == null || st.Quantity <= 0 || !GemSocketManager.TryParseGemId(st.ItemId, out _, out int tier)) continue;
-                    if (!seen.Add(st.ItemId)) continue;
-                    anyGem = true;
-                    if (string.IsNullOrEmpty(_selectedGemId)) _selectedGemId = st.ItemId;
+            BuildGemWorkshopCenterCrucibleColumn(altarSafe, unit, inv, ownedGems, titleFont, bodyFont);
 
-                    var def = ItemCatalog.Get(st.ItemId);
-                    string capGemId = st.ItemId;
-                    bool isSel = string.Equals(_selectedGemId, capGemId, StringComparison.OrdinalIgnoreCase);
-                    bool canFuse = st.Quantity >= GemSocketManager.FusionRequiredCount && tier < GemSocketCatalog.TierCount;
-                    int fuseCost = canFuse ? GemSocketManager.GetFusionSovereignCost(tier) : 0;
-                    int fuseChance = canFuse ? GemSocketManager.GetFusionSuccessChancePercent(tier) : 0;
+            var altarFrame = new VisualElement { name = "gem_workshop_altar_frame", pickingMode = PickingMode.Ignore };
+            altarFrame.AddToClassList("pd-gw-altar-frame");
+            if (altarFrameTex != null)
+                altarFrame.style.backgroundImage = new StyleBackground(altarFrameTex);
+            centerCol.Add(altarFrame);
+            columns.Add(centerCol);
 
-                    string sub = (def != null ? GemSocketManager.BuildGemShortBonusText(def) : "")
-                                 + (canFuse ? $"  ·  Fusão 2→1: {fuseChance}% ({fuseCost:N0} SOB)" : "");
+            // ---- COLUNA DIREITA: COFRE DE GEMAS DA MOCHILA & TABELA DE FUSÃO ----
+            var rightCol = new VisualElement { name = "gem_workshop_bag_col" };
+            rightCol.AddToClassList("pd-gw-col-right");
+            var rightScrim = new VisualElement { pickingMode = PickingMode.Ignore };
+            rightScrim.AddToClassList("pd-gw-side-scrim");
+            rightCol.Add(rightScrim);
 
-                    gemScroll.Add(BuildItemRow(
-                        capGemId,
-                        $"{def?.Name ?? capGemId} x{st.Quantity}",
-                        sub,
-                        isSel ? new Color(0.98f, 0.85f, 0.36f) : new Color(0.42f, 0.85f, 1.0f),
-                        canFuse ? $"FUNDIR 2→1 ({fuseChance}%)" : (isSel ? "SELECIONADA" : "SELECIONAR"),
-                        onRowClick: () => { _selectedGemId = capGemId; RebuildView(); },
-                        onActionClick: () =>
-                        {
-                            if (canFuse)
-                            {
-                                var outcome = GemSocketManager.TryFuseTwoGems(capGemId, inv, out string upgradedId, out string msg);
-                                bool ok = outcome == GemFusionOutcome.Succeeded;
-                                if (ok && !string.IsNullOrEmpty(upgradedId))
-                                {
-                                    _selectedGemId = upgradedId;
-                                    var upDef = ItemCatalog.Get(upgradedId);
-                                    TriggerForgeNextGenVfx(
-                                        ForgeNextGenFxKind.GemFusionSuccess,
-                                        1.95f,
-                                        NextGenUpgradeCssVfx.GetGemFusionPalette(),
-                                        tier + 1,
-                                        "✦  FUSÃO CRISTALINA 2 → 1  ✦",
-                                        upDef != null ? upDef.Name.ToUpperInvariant() : "GEMA APRIMORADA",
-                                        $"Tier {tier} → Tier {tier + 1}  ·  {(upDef != null ? GemSocketManager.BuildGemShortBonusText(upDef) : "Poder ampliado")}");
-                                }
-                                else
-                                {
-                                    TriggerForgeNextGenVfx(
-                                        ForgeNextGenFxKind.GemFusionFail,
-                                        0.68f,
-                                        NextGenUpgradeCssVfx.GetGemFusionPalette(),
-                                        tier,
-                                        "",
-                                        "",
-                                        "");
-                                }
-                                _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.4f);
-                                OnForgeActionPerformed?.Invoke(ok);
-                            }
-                            else
-                            {
-                                _selectedGemId = capGemId;
-                            }
-                            RebuildView();
-                        }));
-                }
-            }
-            if (!anyGem)
-            {
-                var none = new Label("Nenhuma Gema na bolsa ainda. Abra Baús do Tesouro ou derrote Chefes para obter Gemas T1–T6!");
-                none.style.fontSize = 12;
-                none.style.color = new Color(0.68f, 0.75f, 0.84f);
-                none.style.whiteSpace = WhiteSpace.Normal;
-                gemScroll.Add(none);
-            }
-            right.Add(gemScroll);
-            split.Add(right);
+            var rightSafe = new VisualElement();
+            rightSafe.AddToClassList("pd-gw-side-safe");
+            rightCol.Add(rightSafe);
 
-            split.style.position = Position.Relative;
-            split.style.overflow = Overflow.Hidden;
+            BuildGemWorkshopRightVaultColumn(rightSafe, inv, ownedGems, titleFont, bodyFont);
+
+            var rightFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+            rightFrame.AddToClassList("pd-gw-side-frame");
+            if (sideFrameTex != null)
+                rightFrame.style.backgroundImage = new StyleBackground(sideFrameTex);
+            rightCol.Add(rightFrame);
+            columns.Add(rightCol);
+
+            sanctumRoot.Add(columns);
+
+            // Camada de VFX de Fusão Cristalina centrada sobre o Pedestal do Altar
             var gemBurst = new VisualElement { name = "GemWorkshopUpgradeVfxLayer", pickingMode = PickingMode.Ignore };
             gemBurst.style.position = Position.Absolute;
             gemBurst.style.left = 0; gemBurst.style.right = 0;
@@ -3937,14 +4460,14 @@ namespace PlanetDiscover.Presentation.UI
                 NextGenUpgradeCssVfx.PaintUpgradeBurst(
                     ctx.painter2D,
                     r,
-                    new Vector2(r.width * 0.72f, r.height * 0.45f),
-                    Mathf.Min(r.width, r.height) * 0.22f,
+                    new Vector2(r.width * 0.52f, r.height * 0.40f),
+                    Mathf.Min(r.width, r.height) * 0.24f,
                     t,
                     _forgeFxPalette,
                     _forgeFxKind == ForgeNextGenFxKind.GemFusionSuccess,
-                    1.05f);
+                    1.08f);
             };
-            split.Add(gemBurst);
+            sanctumRoot.Add(gemBurst);
             _gemBurstOverlay = gemBurst;
 
             if (_forgeFxKind == ForgeNextGenFxKind.GemFusionSuccess && !string.IsNullOrEmpty(_forgeFxTitle))
@@ -3955,13 +4478,1399 @@ namespace PlanetDiscover.Presentation.UI
                     _forgeFxTitle,
                     _forgeFxSubtitle,
                     _forgeFxPalette);
-                gemPlaque.style.top = 20;
-                split.Add(gemPlaque);
+                gemPlaque.style.top = 18;
+                sanctumRoot.Add(gemPlaque);
                 _gemHoloPlaque = gemPlaque;
             }
 
-            root.Add(split);
+            root.Add(sanctumRoot);
             ApplyForgeVfxVisualState();
+        }
+
+        private static List<GemVaultEntry> CollectOwnedGemVaultEntries(InventorySystem inv)
+        {
+            var list = new List<GemVaultEntry>();
+            if (inv?.Stacks == null) return list;
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < inv.Stacks.Count; i++)
+            {
+                var st = inv.Stacks[i];
+                if (st == null || st.Quantity <= 0 || !GemSocketManager.TryParseGemId(st.ItemId, out var family, out int tier))
+                    continue;
+                if (!seen.Add(st.ItemId)) continue;
+                int totalQty = inv.GetCount(st.ItemId);
+                if (totalQty <= 0) continue;
+                list.Add(new GemVaultEntry(st.ItemId, family, tier, totalQty, ItemCatalog.Get(st.ItemId)));
+            }
+
+            list.Sort((a, b) =>
+            {
+                int tierCmp = b.Tier.CompareTo(a.Tier);
+                if (tierCmp != 0) return tierCmp;
+                int famCmp = ((int)a.Family).CompareTo((int)b.Family);
+                if (famCmp != 0) return famCmp;
+                return string.Compare(a.GemId, b.GemId, StringComparison.OrdinalIgnoreCase);
+            });
+            return list;
+        }
+
+        private void EnsureValidSelectedGemSlot(CombatUnitState unit)
+        {
+            if (unit == null) return;
+            string currentEq = EquipmentManager.GetEquippedItemId(unit, _selectedGemSlot);
+            if (!string.IsNullOrEmpty(currentEq) && GemSocketManager.GetMaxPossibleSlotCount(unit, _selectedGemSlot) > 0)
+            {
+                int unlockedCur = GemSocketManager.GetUnlockedSlotCount(unit, _selectedGemSlot);
+                _selectedGemSocketIndex = unlockedCur > 0 ? Mathf.Clamp(_selectedGemSocketIndex, 0, unlockedCur - 1) : 0;
+                return;
+            }
+
+            EquipmentSlot fallback = EquipmentSlot.None;
+            for (int i = 0; i < GemSocketRules.SocketableSlots.Length; i++)
+            {
+                var sl = GemSocketRules.SocketableSlots[i];
+                if (string.IsNullOrEmpty(EquipmentManager.GetEquippedItemId(unit, sl))) continue;
+                if (fallback == EquipmentSlot.None) fallback = sl;
+                if (GemSocketManager.GetUnlockedSlotCount(unit, sl) > 0)
+                {
+                    _selectedGemSlot = sl;
+                    _selectedGemSocketIndex = FindFirstPreferredSocketIndex(unit, sl);
+                    return;
+                }
+            }
+
+            if (fallback != EquipmentSlot.None)
+            {
+                _selectedGemSlot = fallback;
+                _selectedGemSocketIndex = 0;
+            }
+        }
+
+        private static int FindFirstPreferredSocketIndex(CombatUnitState unit, EquipmentSlot slot)
+        {
+            int unlocked = GemSocketManager.GetUnlockedSlotCount(unit, slot);
+            for (int i = 0; i < unlocked; i++)
+            {
+                if (string.IsNullOrEmpty(GemSocketManager.GetSocketedGemId(unit, slot, i)))
+                    return i;
+            }
+            return 0;
+        }
+
+        private void BuildGemWorkshopLeftEquipmentColumn(
+            VisualElement safe,
+            List<CombatUnitState> squad,
+            CombatUnitState unit,
+            InventorySystem inv,
+            Font titleFont,
+            Font bodyFont)
+        {
+            var bonusTotals = unit != null ? GemSocketRules.AggregateActiveGemBonuses(unit) : new GemBonusTotals();
+            string activeBadge = bonusTotals.Count == 1 ? "1 GEMA ATIVA" : $"{bonusTotals.Count} GEMAS ATIVAS";
+            safe.Add(BuildGemWorkshopColumnHeader("ENGASTE & RUNAS DO GRUPO", "EQUIPAMENTOS", activeBadge, centered: false, titleFont, bodyFont));
+            safe.Add(BuildGemWorkshopDivider());
+
+            // Seletor de Heróis com Retratos Reais
+            if (squad != null && squad.Count > 0)
+            {
+                var heroBar = new VisualElement { name = "gem_workshop_hero_bar" };
+                heroBar.AddToClassList("pd-gw-hero-bar");
+                for (int i = 0; i < squad.Count; i++)
+                {
+                    var hero = squad[i];
+                    if (hero == null) continue;
+                    int capIdx = i;
+                    bool isActive = i == _selectedGemUnitIndex;
+                    int heroGemCount = GemSocketRules.AggregateActiveGemBonuses(hero).Count;
+
+                    var pill = new Button(() =>
+                    {
+                        _selectedGemUnitIndex = capIdx;
+                        _selectedGemSocketIndex = 0;
+                        RebuildView();
+                    });
+                    pill.AddToClassList("pd-gw-hero-pill");
+                    if (isActive) pill.AddToClassList("pd-gw-hero-pill--active");
+
+                    var avatarBox = new VisualElement { pickingMode = PickingMode.Ignore };
+                    avatarBox.AddToClassList("pd-gw-hero-avatar-box");
+                    var pTex = ResolveGemWorkshopHeroPortrait(hero);
+                    if (pTex != null)
+                    {
+                        var pImg = new Image { image = pTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+                        pImg.AddToClassList("pd-gw-hero-avatar-img");
+                        avatarBox.Add(pImg);
+                    }
+                    pill.Add(avatarBox);
+
+                    var meta = new VisualElement { pickingMode = PickingMode.Ignore };
+                    meta.AddToClassList("pd-gw-hero-meta");
+
+                    var nameLbl = new Label(hero.Name ?? "Herói") { pickingMode = PickingMode.Ignore };
+                    nameLbl.AddToClassList("pd-gw-hero-name");
+                    ApplyHubFont(nameLbl, bodyFont);
+                    meta.Add(nameLbl);
+
+                    var subLbl = new Label($"Nv.{hero.Level} · {heroGemCount} gema{(heroGemCount == 1 ? "" : "s")}") { pickingMode = PickingMode.Ignore };
+                    subLbl.AddToClassList("pd-gw-hero-sub");
+                    ApplyHubFont(subLbl, bodyFont);
+                    meta.Add(subLbl);
+
+                    pill.Add(meta);
+                    heroBar.Add(pill);
+                }
+                safe.Add(heroBar);
+            }
+
+            // Telemetria de Bônus Totais de Gemas do Herói Selecionado
+            var bonusStrip = new VisualElement();
+            bonusStrip.AddToClassList("pd-gw-bonus-strip");
+            var bTitle = new Label($"✦ BÔNUS ATIVO DE GEMAS — {(unit?.Name ?? "HERÓI").ToUpperInvariant()}");
+            bTitle.AddToClassList("pd-gw-bonus-strip-title");
+            ApplyHubFont(bTitle, bodyFont);
+            bonusStrip.Add(bTitle);
+
+            var bVals = new Label(BuildGemWorkshopBonusSummaryText(bonusTotals));
+            bVals.AddToClassList("pd-gw-bonus-strip-values");
+            ApplyHubFont(bVals, bodyFont);
+            bonusStrip.Add(bVals);
+            safe.Add(bonusStrip);
+
+            // Lista Rolável de Equipamentos com Miniaturas 54x54 e Sockets de Alto Contraste
+            var slotScroll = new ScrollView(ScrollViewMode.Vertical);
+            slotScroll.AddToClassList("pd-gw-scroll");
+            var runeTex = Resources.Load<Texture2D>("Textures/UI/panels/icon_rune_socket_slot");
+
+            if (unit != null)
+            {
+                var equippedEntries = new List<(EquipmentSlot Slot, string ItemId, int Unlocked, int MaxSockets)>();
+                for (int i = 0; i < GemSocketRules.SocketableSlots.Length; i++)
+                {
+                    var sl = GemSocketRules.SocketableSlots[i];
+                    string eqId = EquipmentManager.GetEquippedItemId(unit, sl);
+                    if (string.IsNullOrEmpty(eqId)) continue;
+                    equippedEntries.Add((sl, eqId, GemSocketManager.GetUnlockedSlotCount(unit, sl), GemSocketManager.GetMaxPossibleSlotCount(unit, sl)));
+                }
+
+                // Peças com sockets despertos vêm primeiro, mantendo ordem natural dos slots
+                equippedEntries.Sort((a, b) =>
+                {
+                    bool aHas = a.Unlocked > 0;
+                    bool bHas = b.Unlocked > 0;
+                    if (aHas != bHas) return bHas.CompareTo(aHas);
+                    return 0;
+                });
+
+                foreach (var entry in equippedEntries)
+                {
+                    slotScroll.Add(BuildGemWorkshopEquipmentCard(unit, entry.Slot, entry.ItemId, inv, runeTex, bodyFont));
+                }
+
+                // Folga inferior para o dock minimizado do chat nunca cobrir o último equipamento
+                var bottomSpacer = new VisualElement { pickingMode = PickingMode.Ignore };
+                bottomSpacer.style.height = 28;
+                slotScroll.Add(bottomSpacer);
+            }
+
+            safe.Add(slotScroll);
+        }
+
+        private VisualElement BuildGemWorkshopEquipmentCard(
+            CombatUnitState unit,
+            EquipmentSlot slot,
+            string eqId,
+            InventorySystem inv,
+            Texture2D runeTex,
+            Font bodyFont)
+        {
+            var eqDef = ItemCatalog.Get(eqId);
+            var socketViews = GemSocketRules.GetSocketViews(unit, slot);
+            int unlocked = GemSocketManager.GetUnlockedSlotCount(unit, slot);
+            int filledCount = GemSocketManager.CountSocketedGems(unit, slot);
+            bool isSelected = slot == _selectedGemSlot;
+
+            var card = new VisualElement();
+            card.AddToClassList("pd-gw-equip-card");
+            if (isSelected) card.AddToClassList("pd-gw-equip-card--selected");
+            if (unlocked <= 0) card.AddToClassList("pd-gw-equip-card--locked");
+
+            // Cabeçalho da Peça (Miniatura 54x54 + Nome + Slot + Contador de Sockets)
+            var topRow = new VisualElement();
+            topRow.AddToClassList("pd-gw-equip-top");
+            topRow.RegisterCallback<ClickEvent>(_ =>
+            {
+                _selectedGemSlot = slot;
+                _selectedGemSocketIndex = FindFirstPreferredSocketIndex(unit, slot);
+                RebuildView();
+            });
+
+            var iconFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+            iconFrame.AddToClassList("pd-gw-equip-icon-frame");
+            if (eqDef != null)
+            {
+                Color tierCol = GetGemTierAccentColor((int)eqDef.RarityTier);
+                iconFrame.style.borderTopColor = tierCol;
+                iconFrame.style.borderBottomColor = tierCol;
+                iconFrame.style.borderLeftColor = tierCol;
+                iconFrame.style.borderRightColor = tierCol;
+            }
+            var eqTex = SplitCharacterModalPanel.ResolveItemIconTexture(eqId);
+            if (eqTex != null)
+            {
+                var eqImg = new Image { image = eqTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                eqImg.AddToClassList("pd-gw-equip-icon-img");
+                iconFrame.Add(eqImg);
+            }
+            topRow.Add(iconFrame);
+
+            var infoCol = new VisualElement { pickingMode = PickingMode.Ignore };
+            infoCol.AddToClassList("pd-gw-equip-info");
+
+            var nameLbl = new Label(eqDef?.Name ?? eqId) { pickingMode = PickingMode.Ignore };
+            nameLbl.AddToClassList("pd-gw-equip-name");
+            ApplyHubFont(nameLbl, bodyFont);
+            infoCol.Add(nameLbl);
+
+            var metaRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            metaRow.AddToClassList("pd-gw-equip-meta-row");
+
+            var slotTag = new Label(GetEquipmentSlotShortLabel(slot)) { pickingMode = PickingMode.Ignore };
+            slotTag.AddToClassList("pd-gw-slot-tag");
+            ApplyHubFont(slotTag, bodyFont);
+            metaRow.Add(slotTag);
+
+            var sockTag = new Label(unlocked > 0 ? $"{filledCount}/{unlocked} SOCKETS" : "SEM SOCKETS") { pickingMode = PickingMode.Ignore };
+            sockTag.AddToClassList("pd-gw-socket-count-tag");
+            if (unlocked <= 0) sockTag.AddToClassList("pd-gw-socket-count-tag--none");
+            ApplyHubFont(sockTag, bodyFont);
+            metaRow.Add(sockTag);
+
+            infoCol.Add(metaRow);
+            topRow.Add(infoCol);
+            card.Add(topRow);
+
+            // Linha de Sockets Interativos (Alto Contraste + Ícones Reais das Gemas)
+            var socketsRow = new VisualElement();
+            socketsRow.AddToClassList("pd-gw-sockets-row");
+
+            if (socketViews.Count == 0)
+            {
+                var lockedChip = new Label("Sem sockets de gema despertos nesta peça.");
+                lockedChip.AddToClassList("pd-gw-socket-locked-chip");
+                ApplyHubFont(lockedChip, bodyFont);
+                socketsRow.Add(lockedChip);
+            }
+            else
+            {
+                bool hasSelectedBagGem = !string.IsNullOrEmpty(_selectedGemId) && inv != null && inv.GetCount(_selectedGemId) > 0;
+                for (int i = 0; i < socketViews.Count; i++)
+                {
+                    var sv = socketViews[i];
+                    if (!sv.Unlocked)
+                    {
+                        string lockTxt = sv.UnlockLevel > 0 ? $"Socket {sv.DisplayNumber} · Nv.{sv.UnlockLevel}" : $"Socket {sv.DisplayNumber} · Bloqueado";
+                        var lockChip = new Label(lockTxt);
+                        lockChip.AddToClassList("pd-gw-socket-locked-chip");
+                        ApplyHubFont(lockChip, bodyFont);
+                        socketsRow.Add(lockChip);
+                        continue;
+                    }
+
+                    int capSock = sv.Index;
+                    var capSlot = slot;
+                    string sockGemId = sv.GemItemId;
+                    bool hasGem = !string.IsNullOrEmpty(sockGemId);
+
+                    var sockBtn = new Button(() =>
+                    {
+                        _selectedGemSlot = capSlot;
+                        _selectedGemSocketIndex = capSock;
+                        if (hasGem)
+                        {
+                            bool ok = GemSocketManager.UnsocketGem(unit, capSlot, capSock, inv, out string msg);
+                            if (ok)
+                            {
+                                _selectedGemId = sockGemId;
+                                _gemAltarShowCodex = false;
+                                OnForgeActionPerformed?.Invoke(false);
+                            }
+                            _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
+                        }
+                        else if (!string.IsNullOrEmpty(_selectedGemId) && inv != null && inv.GetCount(_selectedGemId) > 0)
+                        {
+                            bool ok = GemSocketManager.SocketGem(unit, capSlot, capSock, _selectedGemId, inv, out string msg);
+                            _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
+                            if (ok) OnForgeActionPerformed?.Invoke(true);
+                        }
+                        else
+                        {
+                            _feedback?.ShowToast("Selecione uma gema no Cofre à direita para engastar neste socket.", CombatFeedbackStyle.NormalDamage, 1.9f);
+                        }
+                        RebuildView();
+                    })
+                    {
+                        name = $"gem_socket_btn_{slot}_{sv.Index}"
+                    };
+
+                    sockBtn.AddToClassList("pd-gw-socket-btn");
+                    if (hasGem)
+                    {
+                        sockBtn.AddToClassList("pd-gw-socket-btn--filled");
+                        if (GemSocketManager.TryParseGemId(sockGemId, out var gFam, out _))
+                        {
+                            Color famCol = GetGemFamilyAccentColor(gFam);
+                            sockBtn.style.borderLeftWidth = 3f;
+                            sockBtn.style.borderLeftColor = famCol;
+                        }
+                    }
+                    else
+                    {
+                        sockBtn.AddToClassList(hasSelectedBagGem ? "pd-gw-socket-btn--ready" : "pd-gw-socket-btn--empty");
+                    }
+
+                    var gTex = hasGem ? SplitCharacterModalPanel.ResolveItemIconTexture(sockGemId) : runeTex;
+                    if (gTex != null)
+                    {
+                        var gImg = new Image { image = gTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                        gImg.AddToClassList("pd-gw-socket-icon");
+                        sockBtn.Add(gImg);
+                    }
+
+                    string labelTxt = hasGem
+                        ? (ItemCatalog.Get(sockGemId)?.Name ?? sockGemId)
+                        : (hasSelectedBagGem ? $"Socket {sv.DisplayNumber} · + ENGASTAR" : $"Socket {sv.DisplayNumber} · Livre");
+
+                    var sLbl = new Label(labelTxt) { pickingMode = PickingMode.Ignore };
+                    sLbl.AddToClassList("pd-gw-socket-text");
+                    if (!hasGem) sLbl.AddToClassList("pd-gw-socket-text--empty");
+                    // Cor explícita de alto contraste (impede texto escuro sobre fundo escuro)
+                    sLbl.style.color = hasGem ? new Color(1.00f, 0.965f, 0.870f, 1f) : new Color(0.76f, 0.94f, 1.00f, 1f);
+                    ApplyHubFont(sLbl, bodyFont);
+                    sockBtn.Add(sLbl);
+
+                    if (hasGem)
+                    {
+                        var rmChip = new Label("✕ REMOVER") { pickingMode = PickingMode.Ignore };
+                        rmChip.AddToClassList("pd-gw-socket-remove-chip");
+                        ApplyHubFont(rmChip, bodyFont);
+                        sockBtn.Add(rmChip);
+                    }
+
+                    socketsRow.Add(sockBtn);
+                }
+            }
+
+            card.Add(socketsRow);
+            return card;
+        }
+
+        private void BuildGemWorkshopCenterCrucibleColumn(
+            VisualElement altarSafe,
+            CombatUnitState unit,
+            InventorySystem inv,
+            List<GemVaultEntry> ownedGems,
+            Font titleFont,
+            Font bodyFont)
+        {
+            bool hasOwnedSelected = ownedGems.Count > 0 && !string.IsNullOrEmpty(_selectedGemId);
+            bool showCodex = !hasOwnedSelected || _gemAltarShowCodex;
+
+            altarSafe.Add(BuildGemWorkshopColumnHeader(
+                showCodex ? "ENCICLOPÉDIA DE LAPIDAÇÃO" : "ALTAR DE LAPIDAÇÃO & FUSÃO",
+                showCodex ? "CÓDICE DAS GEMAS" : "CRISOL DAS GEMAS",
+                countChip: null,
+                centered: true,
+                titleFont,
+                bodyFont));
+            altarSafe.Add(BuildGemWorkshopDivider());
+
+            // Alternador rápido Altar <-> Códice quando o jogador possui gemas no cofre
+            if (hasOwnedSelected)
+            {
+                var modeBar = new VisualElement();
+                modeBar.AddToClassList("pd-gw-altar-mode-bar");
+
+                var altarModeBtn = new Button(() => { _gemAltarShowCodex = false; RebuildView(); }) { text = "◈ CRISOL & FUSÃO 2→1" };
+                altarModeBtn.AddToClassList("pd-gw-mode-btn");
+                if (!showCodex) altarModeBtn.AddToClassList("pd-gw-mode-btn--active");
+                ApplyHubFont(altarModeBtn, bodyFont);
+                modeBar.Add(altarModeBtn);
+
+                var codexModeBtn = new Button(() => { _gemAltarShowCodex = true; RebuildView(); }) { text = "✦ CÓDICE (6 FAMÍLIAS)" };
+                codexModeBtn.AddToClassList("pd-gw-mode-btn");
+                if (showCodex) codexModeBtn.AddToClassList("pd-gw-mode-btn--active");
+                ApplyHubFont(codexModeBtn, bodyFont);
+                modeBar.Add(codexModeBtn);
+
+                altarSafe.Add(modeBar);
+            }
+
+            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.AddToClassList("pd-gw-altar-scroll");
+
+            if (showCodex)
+            {
+                BuildGemWorkshopCodexView(scroll, titleFont, bodyFont);
+                altarSafe.Add(scroll);
+                return;
+            }
+
+            // ---- MODO ATIVO DO CRISOL: VITRINE DA GEMA + ENGASTE RÁPIDO + FUSÃO 2 → 1 ----
+            var selEntry = ownedGems.Find(e => string.Equals(e.GemId, _selectedGemId, StringComparison.OrdinalIgnoreCase));
+            var def = selEntry.Def ?? ItemCatalog.Get(_selectedGemId);
+            GemSocketManager.TryParseGemId(_selectedGemId, out var family, out int tier);
+            Color famColor = GetGemFamilyAccentColor(family);
+            var pedestalTex = Resources.Load<Texture2D>(GemWorkshopPedestalFramePath);
+            var ctaArtTex = Resources.Load<Texture2D>(GemWorkshopCtaArtPath);
+
+            // 1. Pedestal Celestial + Nome + Badges + Atributos
+            var stage = new VisualElement();
+            stage.AddToClassList("pd-gw-pedestal-stage");
+
+            var pedWrap = new VisualElement();
+            pedWrap.AddToClassList("pd-gw-pedestal-wrap");
+
+            var aura = new VisualElement { pickingMode = PickingMode.Ignore };
+            aura.AddToClassList("pd-gw-pedestal-aura");
+            aura.style.backgroundColor = new Color(famColor.r, famColor.g, famColor.b, 0.22f);
+            aura.style.borderTopColor = new Color(famColor.r, famColor.g, famColor.b, 0.56f);
+            aura.style.borderBottomColor = new Color(famColor.r, famColor.g, famColor.b, 0.56f);
+            aura.style.borderLeftColor = new Color(famColor.r, famColor.g, famColor.b, 0.56f);
+            aura.style.borderRightColor = new Color(famColor.r, famColor.g, famColor.b, 0.56f);
+            pedWrap.Add(aura);
+
+            var gemTex = SplitCharacterModalPanel.ResolveItemIconTexture(_selectedGemId);
+            if (gemTex != null)
+            {
+                var gemImg = new Image { image = gemTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                gemImg.AddToClassList("pd-gw-pedestal-gem");
+                pedWrap.Add(gemImg);
+            }
+
+            var pedFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+            pedFrame.AddToClassList("pd-gw-pedestal-frame");
+            if (pedestalTex != null)
+                pedFrame.style.backgroundImage = new StyleBackground(pedestalTex);
+            pedWrap.Add(pedFrame);
+            stage.Add(pedWrap);
+
+            var focalName = new Label(def?.Name ?? _selectedGemId);
+            focalName.AddToClassList("pd-gw-focal-name");
+            ApplyHubFont(focalName, titleFont);
+            stage.Add(focalName);
+
+            var chipsRow = new VisualElement();
+            chipsRow.AddToClassList("pd-gw-focal-chips");
+
+            var tierChip = new Label($"TIER {tier} · {GetGemRarityLabel(tier)}");
+            tierChip.AddToClassList("pd-gw-tier-chip");
+            tierChip.style.borderTopColor = famColor; tierChip.style.borderBottomColor = famColor;
+            tierChip.style.borderLeftColor = famColor; tierChip.style.borderRightColor = famColor;
+            ApplyHubFont(tierChip, bodyFont);
+            chipsRow.Add(tierChip);
+
+            var qtyChip = new Label($"NA MOCHILA: ×{selEntry.Quantity}");
+            qtyChip.AddToClassList("pd-gw-qty-chip");
+            ApplyHubFont(qtyChip, bodyFont);
+            chipsRow.Add(qtyChip);
+            stage.Add(chipsRow);
+
+            var statPills = new VisualElement();
+            statPills.AddToClassList("pd-gw-stat-pills");
+            foreach (string token in SplitGemBonusTokens(def))
+            {
+                var p = new Label(token);
+                p.AddToClassList("pd-gw-stat-pill");
+                ApplyHubFont(p, bodyFont);
+                statPills.Add(p);
+            }
+            stage.Add(statPills);
+            scroll.Add(stage);
+
+            // 2. Cartão de Engaste Direto no Equipamento Selecionado + Prévia Real de Atributos
+            if (unit != null)
+            {
+                string targetEqId = EquipmentManager.GetEquippedItemId(unit, _selectedGemSlot);
+                var targetEqDef = !string.IsNullOrEmpty(targetEqId) ? ItemCatalog.Get(targetEqId) : null;
+                int targetUnlocked = GemSocketManager.GetUnlockedSlotCount(unit, _selectedGemSlot);
+                int targetSocketIdx = targetUnlocked > 0 ? Mathf.Clamp(_selectedGemSocketIndex, 0, targetUnlocked - 1) : 0;
+
+                var sockBox = new VisualElement();
+                sockBox.AddToClassList("pd-gw-altar-box");
+
+                var sockHdr = new Label("◈ ENGASTE DIRETO NO EQUIPAMENTO");
+                sockHdr.AddToClassList("pd-gw-altar-box-title");
+                ApplyHubFont(sockHdr, bodyFont);
+                sockBox.Add(sockHdr);
+
+                if (targetEqDef != null && targetUnlocked > 0)
+                {
+                    string existingInTarget = GemSocketManager.GetSocketedGemId(unit, _selectedGemSlot, targetSocketIdx);
+                    bool willReplace = !string.IsNullOrEmpty(existingInTarget);
+                    bool sameAlready = willReplace && string.Equals(existingInTarget, _selectedGemId, StringComparison.OrdinalIgnoreCase);
+
+                    var tgtRow = new VisualElement();
+                    tgtRow.AddToClassList("pd-gw-altar-target-row");
+                    var tgtLbl = new Label($"Alvo: {unit.Name} · {targetEqDef.Name} (Socket {targetSocketIdx + 1})");
+                    tgtLbl.AddToClassList("pd-gw-altar-target-label");
+                    ApplyHubFont(tgtLbl, bodyFont);
+                    tgtRow.Add(tgtLbl);
+                    sockBox.Add(tgtRow);
+
+                    var deltas = GemSocketRules.PreviewChange(unit, _selectedGemSlot, targetSocketIdx, _selectedGemId);
+                    var deltaRow = new VisualElement();
+                    deltaRow.AddToClassList("pd-gw-delta-row");
+                    int shownDeltas = 0;
+                    for (int i = 0; i < deltas.Count; i++)
+                    {
+                        var dl = deltas[i];
+                        if (!dl.HasChange) continue;
+                        string sign = dl.Delta > 0f ? "+" : "";
+                        string valStr = dl.IsPercent ? $"{sign}{dl.Delta:0.#}%" : $"{sign}{Mathf.RoundToInt(dl.Delta)}";
+                        var dPill = new Label($"{dl.Label} {valStr}");
+                        dPill.AddToClassList("pd-gw-delta-pill");
+                        if (dl.Delta < 0f)
+                        {
+                            dPill.style.backgroundColor = new Color(0.28f, 0.10f, 0.12f, 0.95f);
+                            dPill.style.borderTopColor = new Color(1f, 0.45f, 0.42f, 0.72f);
+                            dPill.style.borderBottomColor = new Color(1f, 0.45f, 0.42f, 0.72f);
+                            dPill.style.borderLeftColor = new Color(1f, 0.45f, 0.42f, 0.72f);
+                            dPill.style.borderRightColor = new Color(1f, 0.45f, 0.42f, 0.72f);
+                            dPill.style.color = new Color(1f, 0.76f, 0.74f, 1f);
+                        }
+                        ApplyHubFont(dPill, bodyFont);
+                        deltaRow.Add(dPill);
+                        shownDeltas++;
+                    }
+                    if (shownDeltas > 0) sockBox.Add(deltaRow);
+
+                    string capGem = _selectedGemId;
+                    var capSlot = _selectedGemSlot;
+                    int capIdx = targetSocketIdx;
+                    var quickSocketBtn = new Button(() =>
+                    {
+                        bool ok = GemSocketManager.SocketGem(unit, capSlot, capIdx, capGem, inv, out string msg);
+                        _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
+                        if (ok) OnForgeActionPerformed?.Invoke(true);
+                        RebuildView();
+                    })
+                    {
+                        name = "btn_gem_quick_socket_cta",
+                        text = sameAlready
+                            ? "GEMA IDÊNTICA JÁ ENGASTADA NESTE SOCKET"
+                            : (willReplace ? $"◈ SUBSTITUIR NO SOCKET {targetSocketIdx + 1}" : $"◈ ENGASTAR NO SOCKET {targetSocketIdx + 1}")
+                    };
+                    quickSocketBtn.AddToClassList("pd-gw-action-btn");
+                    if (sameAlready) quickSocketBtn.AddToClassList("pd-gw-action-btn--disabled");
+                    ApplyHubFont(quickSocketBtn, bodyFont);
+                    sockBox.Add(quickSocketBtn);
+                }
+                else
+                {
+                    var hintLbl = new Label("Selecione à esquerda uma peça equipada com socket desperto para engastar esta gema.");
+                    hintLbl.AddToClassList("pd-gw-altar-target-label");
+                    ApplyHubFont(hintLbl, bodyFont);
+                    sockBox.Add(hintLbl);
+                }
+
+                scroll.Add(sockBox);
+            }
+
+            // 3. Crisol de Fusão Cristalina 2 → 1 (Soberanos OU Pó de Cristal)
+            var fusionBox = new VisualElement();
+            fusionBox.AddToClassList("pd-gw-altar-box");
+            fusionBox.AddToClassList("pd-gw-altar-box--fusion");
+
+            var fHdr = new Label("✦ CRISOL DE FUSÃO CRISTALINA (2 → 1)");
+            fHdr.AddToClassList("pd-gw-altar-box-title");
+            fHdr.AddToClassList("pd-gw-altar-box-title--violet");
+            ApplyHubFont(fHdr, bodyFont);
+            fusionBox.Add(fHdr);
+
+            if (tier >= GemSocketCatalog.TierCount)
+            {
+                var apexLbl = new Label("✦ ÁPICE CÓSMICO ATINGIDO — TIER 6 (CÓSMICA DE ANU) MÁXIMO ✦");
+                apexLbl.AddToClassList("pd-gw-fusion-rule-note");
+                apexLbl.style.color = new Color(1.00f, 0.90f, 0.54f, 1f);
+                apexLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                ApplyHubFont(apexLbl, bodyFont);
+                fusionBox.Add(apexLbl);
+            }
+            else
+            {
+                string nextGemId = GemSocketCatalog.BuildGemId(family, tier + 1);
+                var nextDef = ItemCatalog.Get(nextGemId);
+                int sobCost = GemSocketManager.GetFusionSovereignCost(tier);
+                int dustCost = GemSocketManager.GetFusionDustCost(tier);
+                int chancePct = GemSocketManager.GetFusionSuccessChancePercent(tier);
+                bool hasTwo = selEntry.Quantity >= GemSocketManager.FusionRequiredCount;
+                bool hasSob = (inv?.Gold ?? 0) >= sobCost;
+                bool hasDust = (_session?.CrystalDust ?? 0) >= dustCost;
+
+                // Diagrama Visual [2x T(N)] ▸ [1x T(N+1)]
+                var diagram = new VisualElement();
+                diagram.AddToClassList("pd-gw-fusion-diagram");
+
+                diagram.Add(BuildGemFusionDiagramNode(
+                    _selectedGemId,
+                    $"×{selEntry.Quantity}/2",
+                    $"2× Tier {tier}",
+                    isResult: false,
+                    bodyFont));
+
+                var arrow = new Label("▸") { pickingMode = PickingMode.Ignore };
+                arrow.AddToClassList("pd-gw-fusion-arrow");
+                diagram.Add(arrow);
+
+                diagram.Add(BuildGemFusionDiagramNode(
+                    nextGemId,
+                    $"T{tier + 1}",
+                    nextDef != null ? GemSocketManager.BuildGemShortBonusText(nextDef) : $"Tier {tier + 1}",
+                    isResult: true,
+                    bodyFont));
+
+                fusionBox.Add(diagram);
+
+                // Barra de Probabilidade Real
+                Color chanceCol = GetGemFusionChanceColor(chancePct);
+                var chanceRow = new VisualElement();
+                chanceRow.AddToClassList("pd-gw-chance-row");
+                var cLbl = new Label($"PROBABILIDADE REAL (T{tier} → T{tier + 1})");
+                cLbl.AddToClassList("pd-gw-chance-label");
+                ApplyHubFont(cLbl, bodyFont);
+                var cVal = new Label($"{chancePct}%");
+                cVal.AddToClassList("pd-gw-chance-value");
+                cVal.style.color = chanceCol;
+                ApplyHubFont(cVal, bodyFont);
+                chanceRow.Add(cLbl);
+                chanceRow.Add(cVal);
+                fusionBox.Add(chanceRow);
+
+                var track = new VisualElement();
+                track.AddToClassList("pd-gw-chance-track");
+                var fill = new VisualElement();
+                fill.AddToClassList("pd-gw-chance-fill");
+                fill.style.width = Length.Percent(chancePct);
+                fill.style.backgroundColor = chanceCol;
+                track.Add(fill);
+                fusionBox.Add(track);
+
+                var ruleNote = new Label("Regra da Bigorna: em falha preserva 1 gema e consome 1 gema + taxa.");
+                ruleNote.AddToClassList("pd-gw-fusion-rule-note");
+                ApplyHubFont(ruleNote, bodyFont);
+                fusionBox.Add(ruleNote);
+
+                // Botão Primário Esculpido: Fundir com Soberanos
+                string capSourceId = _selectedGemId;
+                int capTier = tier;
+                var fuseSobBtn = new Button(() => ExecuteGemWorkshopFusion(capSourceId, capTier, useCrystalDust: false, inv))
+                {
+                    name = "btn_gem_fuse_cta"
+                };
+                fuseSobBtn.AddToClassList("pd-gw-cta-sculpted");
+                if (!hasTwo || !hasSob) fuseSobBtn.AddToClassList("pd-gw-cta-sculpted--locked");
+                fuseSobBtn.style.backgroundColor = Color.clear;
+                fuseSobBtn.style.borderTopWidth = 0; fuseSobBtn.style.borderBottomWidth = 0;
+                fuseSobBtn.style.borderLeftWidth = 0; fuseSobBtn.style.borderRightWidth = 0;
+                if (ctaArtTex != null)
+                    fuseSobBtn.style.backgroundImage = new StyleBackground(ctaArtTex);
+
+                var ctaTitle = new Label($"✦ FUNDIR 2 → 1  ·  {sobCost:N0} SOB") { pickingMode = PickingMode.Ignore };
+                ctaTitle.AddToClassList("pd-gw-cta-title");
+                ApplyHubFont(ctaTitle, bodyFont);
+                fuseSobBtn.Add(ctaTitle);
+
+                string subReason = !hasTwo
+                    ? $"PRECISA DE 2× GEMAS IGUAIS (ATUAL: {selEntry.Quantity})"
+                    : (!hasSob ? $"SOB INSUFICIENTE ({(inv?.Gold ?? 0):N0} / {sobCost:N0})" : $"CHANCE {chancePct}% · RESULTA EM TIER {tier + 1}");
+                var ctaSub = new Label(subReason) { pickingMode = PickingMode.Ignore };
+                ctaSub.AddToClassList("pd-gw-cta-sub");
+                ApplyHubFont(ctaSub, bodyFont);
+                fuseSobBtn.Add(ctaSub);
+                fusionBox.Add(fuseSobBtn);
+
+                // Botão Alternativo: Fundir com Pó de Cristal (lógica oficial do GemSocketManager!)
+                var fuseDustBtn = new Button(() => ExecuteGemWorkshopFusion(capSourceId, capTier, useCrystalDust: true, inv))
+                {
+                    name = "btn_gem_fuse_dust_cta",
+                    text = $"◈ FUNDIR COM {dustCost:N0} PÓ DE CRISTAL  ({chancePct}%)"
+                };
+                fuseDustBtn.AddToClassList("pd-gw-action-btn");
+                fuseDustBtn.AddToClassList("pd-gw-action-btn--dust");
+                if (!hasTwo || !hasDust) fuseDustBtn.AddToClassList("pd-gw-action-btn--disabled");
+                ApplyHubFont(fuseDustBtn, bodyFont);
+                fusionBox.Add(fuseDustBtn);
+            }
+
+            scroll.Add(fusionBox);
+            altarSafe.Add(scroll);
+        }
+
+        private void BuildGemWorkshopCodexView(VisualElement container, Font titleFont, Font bodyFont)
+        {
+            var fam = _selectedCodexGemFamily;
+            Color famColor = GetGemFamilyAccentColor(fam);
+            string previewId = GemSocketCatalog.BuildGemId(fam, GemSocketCatalog.TierCount);
+            var t6Def = ItemCatalog.Get(previewId);
+            var t1Def = ItemCatalog.Get(GemSocketCatalog.BuildGemId(fam, 1));
+            var pedestalTex = Resources.Load<Texture2D>(GemWorkshopPedestalFramePath);
+
+            // Pedestal Focal da Família Selecionada no Códice
+            var stage = new VisualElement();
+            stage.AddToClassList("pd-gw-pedestal-stage");
+
+            var pedWrap = new VisualElement();
+            pedWrap.AddToClassList("pd-gw-pedestal-wrap");
+            pedWrap.style.width = 122;
+            pedWrap.style.height = 122;
+
+            var aura = new VisualElement { pickingMode = PickingMode.Ignore };
+            aura.AddToClassList("pd-gw-pedestal-aura");
+            aura.style.backgroundColor = new Color(famColor.r, famColor.g, famColor.b, 0.24f);
+            aura.style.borderTopColor = new Color(famColor.r, famColor.g, famColor.b, 0.58f);
+            aura.style.borderBottomColor = new Color(famColor.r, famColor.g, famColor.b, 0.58f);
+            aura.style.borderLeftColor = new Color(famColor.r, famColor.g, famColor.b, 0.58f);
+            aura.style.borderRightColor = new Color(famColor.r, famColor.g, famColor.b, 0.58f);
+            pedWrap.Add(aura);
+
+            var previewTex = SplitCharacterModalPanel.ResolveItemIconTexture(previewId);
+            if (previewTex != null)
+            {
+                var pImg = new Image { image = previewTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                pImg.style.width = 72; pImg.style.height = 72;
+                pedWrap.Add(pImg);
+            }
+
+            var pedFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+            pedFrame.AddToClassList("pd-gw-pedestal-frame");
+            if (pedestalTex != null)
+                pedFrame.style.backgroundImage = new StyleBackground(pedestalTex);
+            pedWrap.Add(pedFrame);
+            stage.Add(pedWrap);
+
+            var famTitle = new Label($"FAMÍLIA {GemSocketCatalog.GetFamilyDisplayName(fam).ToUpperInvariant()} — T1 A T6");
+            famTitle.AddToClassList("pd-gw-focal-name");
+            ApplyHubFont(famTitle, titleFont);
+            stage.Add(famTitle);
+
+            var roleChips = new VisualElement();
+            roleChips.AddToClassList("pd-gw-focal-chips");
+            var rChip = new Label(GetGemFamilyRoleSummary(fam));
+            rChip.AddToClassList("pd-gw-tier-chip");
+            rChip.style.borderTopColor = famColor; rChip.style.borderBottomColor = famColor;
+            rChip.style.borderLeftColor = famColor; rChip.style.borderRightColor = famColor;
+            ApplyHubFont(rChip, bodyFont);
+            roleChips.Add(rChip);
+            stage.Add(roleChips);
+            container.Add(stage);
+
+            // Grade Interativa das 6 Famílias Oficiais (2 colunas × 3 linhas)
+            var codexGrid = new VisualElement { name = "gem_workshop_codex_grid" };
+            codexGrid.AddToClassList("pd-gw-codex-grid");
+
+            for (int f = 0; f < GemSocketCatalog.FamilyCount; f++)
+            {
+                var capFam = (GemFamily)f;
+                bool active = capFam == fam;
+                string famT6Id = GemSocketCatalog.BuildGemId(capFam, GemSocketCatalog.TierCount);
+                Color accent = GetGemFamilyAccentColor(capFam);
+
+                var cBtn = new Button(() =>
+                {
+                    _selectedCodexGemFamily = capFam;
+                    RebuildView();
+                })
+                {
+                    name = $"gem_codex_family_{GemSocketCatalog.GetFamilySlug(capFam)}"
+                };
+                cBtn.AddToClassList("pd-gw-codex-card");
+                if (active) cBtn.AddToClassList("pd-gw-codex-card--active");
+                cBtn.style.borderLeftWidth = 3f;
+                cBtn.style.borderLeftColor = accent;
+
+                var cTex = SplitCharacterModalPanel.ResolveItemIconTexture(famT6Id);
+                if (cTex != null)
+                {
+                    var cImg = new Image { image = cTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                    cImg.AddToClassList("pd-gw-codex-icon");
+                    cBtn.Add(cImg);
+                }
+
+                var cMeta = new VisualElement { pickingMode = PickingMode.Ignore };
+                cMeta.AddToClassList("pd-gw-codex-meta");
+
+                var cName = new Label(GemSocketCatalog.GetFamilyDisplayName(capFam).ToUpperInvariant()) { pickingMode = PickingMode.Ignore };
+                cName.AddToClassList("pd-gw-codex-name");
+                ApplyHubFont(cName, bodyFont);
+                cMeta.Add(cName);
+
+                var cRole = new Label(GetGemFamilyRoleSummary(capFam)) { pickingMode = PickingMode.Ignore };
+                cRole.AddToClassList("pd-gw-codex-role");
+                ApplyHubFont(cRole, bodyFont);
+                cMeta.Add(cRole);
+
+                cBtn.Add(cMeta);
+                codexGrid.Add(cBtn);
+            }
+            container.Add(codexGrid);
+
+            // Escala Visual T1 → T6 da Família Selecionada
+            var progBox = new VisualElement();
+            progBox.AddToClassList("pd-gw-altar-box");
+
+            var progTitle = new Label($"✦ EVOLUÇÃO {GemSocketCatalog.GetFamilyDisplayName(fam).ToUpperInvariant()} (T1 BRUTA → T6 CÓSMICA DE ANU)");
+            progTitle.AddToClassList("pd-gw-altar-box-title");
+            ApplyHubFont(progTitle, bodyFont);
+            progBox.Add(progTitle);
+
+            var tierStrip = new VisualElement();
+            tierStrip.AddToClassList("pd-gw-codex-tier-strip");
+            for (int t = 1; t <= GemSocketCatalog.TierCount; t++)
+            {
+                string tid = GemSocketCatalog.BuildGemId(fam, t);
+                var pip = new VisualElement();
+                pip.AddToClassList("pd-gw-codex-tier-pip");
+                var tTex = SplitCharacterModalPanel.ResolveItemIconTexture(tid);
+                if (tTex != null)
+                {
+                    var tImg = new Image { image = tTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                    tImg.AddToClassList("pd-gw-codex-tier-icon");
+                    pip.Add(tImg);
+                }
+                var tLbl = new Label($"T{t}");
+                tLbl.AddToClassList("pd-gw-codex-tier-lbl");
+                ApplyHubFont(tLbl, bodyFont);
+                pip.Add(tLbl);
+                tierStrip.Add(pip);
+            }
+            progBox.Add(tierStrip);
+
+            var compareLbl = new Label($"T1: {(t1Def != null ? GemSocketManager.BuildGemShortBonusText(t1Def) : "")}   ·   T6: {(t6Def != null ? GemSocketManager.BuildGemShortBonusText(t6Def) : "")}");
+            compareLbl.AddToClassList("pd-gw-fusion-rule-note");
+            compareLbl.style.marginTop = 6;
+            compareLbl.style.marginBottom = 0;
+            compareLbl.style.color = new Color(0.78f, 0.92f, 1.00f, 1f);
+            ApplyHubFont(compareLbl, bodyFont);
+            progBox.Add(compareLbl);
+
+            container.Add(progBox);
+        }
+
+        private void BuildGemWorkshopRightVaultColumn(
+            VisualElement rightSafe,
+            InventorySystem inv,
+            List<GemVaultEntry> ownedGems,
+            Font titleFont,
+            Font bodyFont)
+        {
+            int totalGemUnits = 0;
+            for (int i = 0; i < ownedGems.Count; i++) totalGemUnits += ownedGems[i].Quantity;
+
+            rightSafe.Add(BuildGemWorkshopColumnHeader(
+                "MOCHILA CRISTALINA",
+                "COFRE DE GEMAS",
+                $"{totalGemUnits} GEMAS",
+                centered: false,
+                titleFont,
+                bodyFont));
+            rightSafe.Add(BuildGemWorkshopDivider());
+
+            // Barra de Filtro por Família quando houver gemas
+            if (ownedGems.Count > 0)
+            {
+                var filterBar = new VisualElement();
+                filterBar.AddToClassList("pd-gw-filter-bar");
+
+                filterBar.Add(BuildGemFilterChip("TODAS", -1, bodyFont));
+                filterBar.Add(BuildGemFilterChip("RUBI", (int)GemFamily.Rubi, bodyFont));
+                filterBar.Add(BuildGemFilterChip("SAFIRA", (int)GemFamily.Safira, bodyFont));
+                filterBar.Add(BuildGemFilterChip("ESMER.", (int)GemFamily.Esmeralda, bodyFont));
+                filterBar.Add(BuildGemFilterChip("DIAM.", (int)GemFamily.Diamante, bodyFont));
+                filterBar.Add(BuildGemFilterChip("AMET.", (int)GemFamily.Ametista, bodyFont));
+                filterBar.Add(BuildGemFilterChip("OPALA", (int)GemFamily.Opala, bodyFont));
+                rightSafe.Add(filterBar);
+            }
+
+            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.AddToClassList("pd-gw-scroll");
+
+            if (ownedGems.Count > 0)
+            {
+                int shown = 0;
+                for (int i = 0; i < ownedGems.Count; i++)
+                {
+                    var entry = ownedGems[i];
+                    if (_selectedGemFilterFamily >= 0 && (int)entry.Family != _selectedGemFilterFamily)
+                        continue;
+                    shown++;
+
+                    string capGemId = entry.GemId;
+                    bool isSel = string.Equals(_selectedGemId, capGemId, StringComparison.OrdinalIgnoreCase);
+                    bool canFuse = entry.Quantity >= GemSocketManager.FusionRequiredCount && entry.Tier < GemSocketCatalog.TierCount;
+                    int fuseChance = canFuse ? GemSocketManager.GetFusionSuccessChancePercent(entry.Tier) : 0;
+                    Color famCol = GetGemFamilyAccentColor(entry.Family);
+
+                    var card = new Button(() =>
+                    {
+                        _selectedGemId = capGemId;
+                        _gemAltarShowCodex = false;
+                        RebuildView();
+                    })
+                    {
+                        name = $"gem_vault_card_{capGemId}"
+                    };
+                    card.AddToClassList("pd-gw-gem-card");
+                    if (isSel) card.AddToClassList("pd-gw-gem-card--selected");
+                    card.style.borderLeftColor = famCol;
+
+                    var iconFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+                    iconFrame.AddToClassList("pd-gw-gem-icon-frame");
+                    iconFrame.style.borderTopColor = famCol; iconFrame.style.borderBottomColor = famCol;
+                    iconFrame.style.borderLeftColor = famCol; iconFrame.style.borderRightColor = famCol;
+
+                    var gTex = SplitCharacterModalPanel.ResolveItemIconTexture(capGemId);
+                    if (gTex != null)
+                    {
+                        var gImg = new Image { image = gTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                        gImg.AddToClassList("pd-gw-gem-icon-img");
+                        iconFrame.Add(gImg);
+                    }
+
+                    var tTag = new Label($"T{entry.Tier}") { pickingMode = PickingMode.Ignore };
+                    tTag.AddToClassList("pd-gw-gem-tier-tag");
+                    ApplyHubFont(tTag, bodyFont);
+                    iconFrame.Add(tTag);
+
+                    var qTag = new Label($"×{entry.Quantity}") { pickingMode = PickingMode.Ignore };
+                    qTag.AddToClassList("pd-gw-gem-qty-tag");
+                    ApplyHubFont(qTag, bodyFont);
+                    iconFrame.Add(qTag);
+
+                    card.Add(iconFrame);
+
+                    var info = new VisualElement { pickingMode = PickingMode.Ignore };
+                    info.AddToClassList("pd-gw-gem-info");
+
+                    var gName = new Label(entry.Def?.Name ?? capGemId) { pickingMode = PickingMode.Ignore };
+                    gName.AddToClassList("pd-gw-gem-name");
+                    ApplyHubFont(gName, bodyFont);
+                    info.Add(gName);
+
+                    var gBonus = new Label(entry.Def != null ? GemSocketManager.BuildGemShortBonusText(entry.Def) : "") { pickingMode = PickingMode.Ignore };
+                    gBonus.AddToClassList("pd-gw-gem-bonus");
+                    ApplyHubFont(gBonus, bodyFont);
+                    info.Add(gBonus);
+
+                    if (canFuse)
+                    {
+                        var fuseTag = new Label($"✦ PRONTA P/ FUSÃO 2→1 ({fuseChance}%)") { pickingMode = PickingMode.Ignore };
+                        fuseTag.AddToClassList("pd-gw-gem-fuse-ready");
+                        ApplyHubFont(fuseTag, bodyFont);
+                        info.Add(fuseTag);
+                    }
+
+                    card.Add(info);
+                    scroll.Add(card);
+                }
+
+                if (shown == 0)
+                {
+                    var noMatch = new Label("Nenhuma gema desta família na mochila. Clique em TODAS para ver seu cofre.");
+                    noMatch.AddToClassList("pd-gw-tip-box");
+                    ApplyHubFont(noMatch, bodyFont);
+                    scroll.Add(noMatch);
+                }
+            }
+            else
+            {
+                // Estado Cofre Vazio AAA: Emblema Esculpido + Tabela Oficial de Fusão 2→1 + Dica de Remoção Gratuita
+                var emptyBox = new VisualElement();
+                emptyBox.AddToClassList("pd-gw-empty-vault");
+
+                var emb = new VisualElement();
+                emb.AddToClassList("pd-gw-empty-emblem");
+                var runeTex = Resources.Load<Texture2D>("Textures/UI/panels/icon_rune_socket_slot");
+                if (runeTex != null)
+                {
+                    var rImg = new Image { image = runeTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                    rImg.style.width = 40; rImg.style.height = 40; rImg.style.opacity = 0.85f;
+                    emb.Add(rImg);
+                }
+                var pedTex = Resources.Load<Texture2D>(GemWorkshopPedestalFramePath);
+                if (pedTex != null)
+                {
+                    var pf = new VisualElement { pickingMode = PickingMode.Ignore };
+                    pf.AddToClassList("pd-gw-pedestal-frame");
+                    pf.style.backgroundImage = new StyleBackground(pedTex);
+                    emb.Add(pf);
+                }
+                emptyBox.Add(emb);
+
+                var eTitle = new Label("COFRE SEM GEMAS SOLTAS");
+                eTitle.AddToClassList("pd-gw-empty-title");
+                ApplyHubFont(eTitle, bodyFont);
+                emptyBox.Add(eTitle);
+
+                var eDesc = new Label("Derrote Chefes, abra Baús do Tesouro ou remova uma gema engastada para lapidar e fundir aqui.");
+                eDesc.AddToClassList("pd-gw-empty-desc");
+                ApplyHubFont(eDesc, bodyFont);
+                emptyBox.Add(eDesc);
+                scroll.Add(emptyBox);
+            }
+
+            // Tabela Oficial de Taxas & Custos de Fusão 2 → 1 (sempre útil e elimina espaço morto!)
+            var ratesBox = new VisualElement();
+            ratesBox.AddToClassList("pd-gw-rates-box");
+            var rTitle = new Label("✦ TABELA OFICIAL DE FUSÃO 2 → 1");
+            rTitle.AddToClassList("pd-gw-altar-box-title");
+            ApplyHubFont(rTitle, bodyFont);
+            ratesBox.Add(rTitle);
+
+            for (int t = 1; t < GemSocketCatalog.TierCount; t++)
+            {
+                int pct = GemSocketManager.GetFusionSuccessChancePercent(t);
+                int sob = GemSocketManager.GetFusionSovereignCost(t);
+                int dust = GemSocketManager.GetFusionDustCost(t);
+
+                var row = new VisualElement();
+                row.AddToClassList("pd-gw-rates-row");
+
+                var tLbl = new Label($"T{t} → T{t + 1}");
+                tLbl.AddToClassList("pd-gw-rates-tier");
+                ApplyHubFont(tLbl, bodyFont);
+
+                var costLbl = new Label($"{sob:N0} SOB · {dust} Pó");
+                costLbl.AddToClassList("pd-gw-rates-cost");
+                ApplyHubFont(costLbl, bodyFont);
+
+                var pctLbl = new Label($"{pct}%");
+                pctLbl.AddToClassList("pd-gw-rates-pct");
+                pctLbl.style.color = GetGemFusionChanceColor(pct);
+                ApplyHubFont(pctLbl, bodyFont);
+
+                row.Add(tLbl);
+                row.Add(costLbl);
+                row.Add(pctLbl);
+                ratesBox.Add(row);
+            }
+            scroll.Add(ratesBox);
+
+            var tipLbl = new Label("Dica: clicar em uma gema já engastada à esquerda devolve-a intacta para o Cofre sem nenhum custo.");
+            tipLbl.AddToClassList("pd-gw-tip-box");
+            ApplyHubFont(tipLbl, bodyFont);
+            scroll.Add(tipLbl);
+
+            rightSafe.Add(scroll);
+        }
+
+        private void ExecuteGemWorkshopFusion(string sourceGemId, int tier, bool useCrystalDust, InventorySystem inv)
+        {
+            string upgradedId;
+            string msg;
+            GemFusionOutcome outcome;
+
+            if (useCrystalDust)
+            {
+                int dust = _session != null ? _session.CrystalDust : 0;
+                outcome = GemSocketManager.TryFuseTwoGemsWithDust(sourceGemId, inv, ref dust, out upgradedId, out msg);
+                if (_session != null) _session.CrystalDust = dust;
+            }
+            else
+            {
+                outcome = GemSocketManager.TryFuseTwoGems(sourceGemId, inv, out upgradedId, out msg);
+            }
+
+            bool ok = outcome == GemFusionOutcome.Succeeded;
+            if (ok && !string.IsNullOrEmpty(upgradedId))
+            {
+                _selectedGemId = upgradedId;
+                _gemAltarShowCodex = false;
+                var upDef = ItemCatalog.Get(upgradedId);
+                TriggerForgeNextGenVfx(
+                    ForgeNextGenFxKind.GemFusionSuccess,
+                    1.95f,
+                    NextGenUpgradeCssVfx.GetGemFusionPalette(),
+                    tier + 1,
+                    "✦  FUSÃO CRISTALINA 2 → 1  ✦",
+                    upDef != null ? upDef.Name.ToUpperInvariant() : "GEMA APRIMORADA",
+                    $"Tier {tier} → Tier {tier + 1}  ·  {(upDef != null ? GemSocketManager.BuildGemShortBonusText(upDef) : "Poder ampliado")}");
+            }
+            else if (outcome == GemFusionOutcome.Failed)
+            {
+                TriggerForgeNextGenVfx(
+                    ForgeNextGenFxKind.GemFusionFail,
+                    0.68f,
+                    NextGenUpgradeCssVfx.GetGemFusionPalette(),
+                    tier,
+                    "",
+                    "",
+                    "");
+            }
+
+            _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.4f);
+            if (outcome != GemFusionOutcome.Invalid)
+                OnForgeActionPerformed?.Invoke(ok);
+            RebuildView();
+        }
+
+        private VisualElement BuildGemWorkshopColumnHeader(
+            string kicker,
+            string title,
+            string countChip,
+            bool centered,
+            Font titleFont,
+            Font bodyFont)
+        {
+            var head = new VisualElement();
+            head.AddToClassList("pd-gw-col-head");
+            if (centered) head.AddToClassList("pd-gw-col-head--center");
+
+            var stack = new VisualElement();
+            stack.AddToClassList("pd-gw-col-title-stack");
+            if (centered) stack.style.alignItems = Align.Center;
+
+            var kLbl = new Label(kicker);
+            kLbl.AddToClassList("pd-gw-kicker");
+            if (centered) kLbl.AddToClassList("pd-gw-kicker--gold");
+            ApplyHubFont(kLbl, bodyFont);
+            stack.Add(kLbl);
+
+            var tLbl = new Label(title);
+            tLbl.AddToClassList("pd-gw-col-title");
+            if (centered) tLbl.AddToClassList("pd-gw-col-title--altar");
+            ApplyHubFont(tLbl, titleFont);
+            stack.Add(tLbl);
+            head.Add(stack);
+
+            if (!centered && !string.IsNullOrEmpty(countChip))
+            {
+                var chip = new Label(countChip);
+                chip.AddToClassList("pd-gw-count-chip");
+                ApplyHubFont(chip, bodyFont);
+                head.Add(chip);
+            }
+
+            return head;
+        }
+
+        private static VisualElement BuildGemWorkshopDivider()
+        {
+            var div = new VisualElement { pickingMode = PickingMode.Ignore };
+            div.AddToClassList("pd-gw-divider");
+
+            var l1 = new VisualElement(); l1.AddToClassList("pd-gw-divider-line");
+            var b1 = new VisualElement(); b1.AddToClassList("pd-gw-divider-beam");
+            var gem = new VisualElement(); gem.AddToClassList("pd-gw-divider-gem");
+            var b2 = new VisualElement(); b2.AddToClassList("pd-gw-divider-beam");
+            var l2 = new VisualElement(); l2.AddToClassList("pd-gw-divider-line");
+
+            div.Add(l1); div.Add(b1); div.Add(gem); div.Add(b2); div.Add(l2);
+            return div;
+        }
+
+        private Button BuildGemFilterChip(string text, int familyIndex, Font bodyFont)
+        {
+            bool active = _selectedGemFilterFamily == familyIndex;
+            var btn = new Button(() =>
+            {
+                _selectedGemFilterFamily = familyIndex;
+                RebuildView();
+            })
+            {
+                text = text
+            };
+            btn.AddToClassList("pd-gw-filter-chip");
+            if (active) btn.AddToClassList("pd-gw-filter-chip--active");
+            ApplyHubFont(btn, bodyFont);
+            return btn;
+        }
+
+        private static VisualElement BuildGemFusionDiagramNode(
+            string gemId,
+            string cornerBadge,
+            string caption,
+            bool isResult,
+            Font bodyFont)
+        {
+            var node = new VisualElement();
+            node.AddToClassList("pd-gw-fusion-node");
+
+            var box = new VisualElement();
+            box.AddToClassList("pd-gw-fusion-icon-box");
+            if (isResult) box.AddToClassList("pd-gw-fusion-icon-box--result");
+
+            var tex = SplitCharacterModalPanel.ResolveItemIconTexture(gemId);
+            if (tex != null)
+            {
+                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                img.AddToClassList("pd-gw-fusion-icon");
+                box.Add(img);
+            }
+
+            var bdg = new Label(cornerBadge) { pickingMode = PickingMode.Ignore };
+            bdg.AddToClassList("pd-gw-fusion-badge");
+            ApplyHubFont(bdg, bodyFont);
+            box.Add(bdg);
+            node.Add(box);
+
+            var cap = new Label(caption);
+            cap.AddToClassList("pd-gw-fusion-node-caption");
+            ApplyHubFont(cap, bodyFont);
+            node.Add(cap);
+
+            return node;
+        }
+
+        private Texture2D ResolveGemWorkshopHeroPortrait(CombatUnitState unit)
+        {
+            if (unit == null) return null;
+            bool isFemale = _session?.Journey != null && _session.Journey.HeroIsFemale;
+            string pid = _session != null ? _session.HeroPortraitId : string.Empty;
+            string resolvedKey = PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(unit, pid, isFemale);
+            if (!string.IsNullOrWhiteSpace(resolvedKey))
+            {
+                var tex = CharacterPortraitView.LoadPreferred(resolvedKey);
+                if (tex != null) return tex;
+            }
+            string key = !string.IsNullOrEmpty(unit.BaseLineageId) ? unit.BaseLineageId : unit.UnitId;
+            return CharacterPortraitView.LoadForDialogueSpeaker(key, unit.Name, fallbackToHero: false)
+                   ?? CharacterPortraitView.LoadPreferred(key)
+                   ?? CharacterPortraitView.LoadPreferred(unit.Name);
+        }
+
+        private static string BuildGemWorkshopBonusSummaryText(GemBonusTotals t)
+        {
+            if (t == null || t.Count <= 0)
+                return "Nenhuma gema engastada neste herói ainda. Selecione uma gema no Cofre ou explore o Códice ao centro.";
+
+            var parts = new List<string>();
+            if (t.Atk > 0) parts.Add($"+{t.Atk} ATK");
+            if (t.Mag > 0) parts.Add($"+{t.Mag} MAG");
+            if (t.Def > 0) parts.Add($"+{t.Def} DEF");
+            if (t.MDef > 0) parts.Add($"+{t.MDef} MDEF");
+            if (t.Str > 0) parts.Add($"+{t.Str} STR");
+            if (t.Int > 0) parts.Add($"+{t.Int} INT");
+            if (t.Dex > 0) parts.Add($"+{t.Dex} DEX");
+            if (t.Sta > 0) parts.Add($"+{t.Sta} STA");
+            if (t.Speed > 0) parts.Add($"+{t.Speed} SPD");
+            if (t.MaxHp > 0) parts.Add($"+{t.MaxHp} HP");
+            if (t.MaxMp > 0) parts.Add($"+{t.MaxMp} MP");
+            if (t.Crit > 0f) parts.Add($"+{Mathf.RoundToInt(t.Crit * 100f)}% Crít");
+            if (t.Hit > 0f) parts.Add($"+{Mathf.RoundToInt(t.Hit * 100f)}% Prec");
+            if (t.AttackSpeed > 0f) parts.Add($"+{Mathf.RoundToInt(t.AttackSpeed * 100f)}% ASPD");
+            if (t.ElementalResist > 0f) parts.Add($"+{Mathf.RoundToInt(t.ElementalResist * 100f)}% ResElem");
+            if (t.DebuffResist > 0f) parts.Add($"+{Mathf.RoundToInt(t.DebuffResist * 100f)}% ResDebuff");
+            return parts.Count > 0 ? string.Join("  ·  ", parts) : $"{t.Count} gema(s) ativa(s)";
+        }
+
+        private static List<string> SplitGemBonusTokens(ItemDefinition def)
+        {
+            var tokens = new List<string>();
+            if (def == null) return tokens;
+            if (def.BonusAtk > 0) tokens.Add($"+{def.BonusAtk} ATK");
+            if (def.BonusMag > 0) tokens.Add($"+{def.BonusMag} MAG");
+            if (def.BonusDef > 0) tokens.Add($"+{def.BonusDef} DEF");
+            if (def.BonusMDef > 0) tokens.Add($"+{def.BonusMDef} MDEF");
+            if (def.BonusStr > 0) tokens.Add($"+{def.BonusStr} STR");
+            if (def.BonusInt > 0) tokens.Add($"+{def.BonusInt} INT");
+            if (def.BonusDex > 0) tokens.Add($"+{def.BonusDex} DEX");
+            if (def.BonusSta > 0) tokens.Add($"+{def.BonusSta} STA");
+            if (def.BonusSpeed > 0) tokens.Add($"+{def.BonusSpeed} SPD");
+            if (def.BonusMaxHp > 0) tokens.Add($"+{def.BonusMaxHp} HP");
+            if (def.BonusMaxMp > 0) tokens.Add($"+{def.BonusMaxMp} MP");
+            if (def.BonusCritChance > 0f) tokens.Add($"+{Mathf.RoundToInt(def.BonusCritChance * 100f)}% Crítico");
+            if (def.BonusHitChance > 0f) tokens.Add($"+{Mathf.RoundToInt(def.BonusHitChance * 100f)}% Precisão");
+            if (def.BonusAttackSpeedPercent > 0f) tokens.Add($"+{Mathf.RoundToInt(def.BonusAttackSpeedPercent * 100f)}% Vel.Atq");
+            if (def.BonusElementalResistPercent > 0f) tokens.Add($"+{Mathf.RoundToInt(def.BonusElementalResistPercent * 100f)}% Res.Elem");
+            if (def.BonusDebuffResistPercent > 0f) tokens.Add($"+{Mathf.RoundToInt(def.BonusDebuffResistPercent * 100f)}% Res.Debuff");
+            return tokens;
+        }
+
+        private static Color GetGemFamilyAccentColor(GemFamily family)
+        {
+            switch (family)
+            {
+                case GemFamily.Rubi: return new Color(0.98f, 0.36f, 0.42f, 1f);
+                case GemFamily.Safira: return new Color(0.32f, 0.72f, 1.00f, 1f);
+                case GemFamily.Esmeralda: return new Color(0.30f, 0.92f, 0.56f, 1f);
+                case GemFamily.Diamante: return new Color(0.82f, 0.94f, 1.00f, 1f);
+                case GemFamily.Ametista: return new Color(0.76f, 0.46f, 1.00f, 1f);
+                case GemFamily.Opala: return new Color(0.98f, 0.84f, 0.44f, 1f);
+                default: return new Color(0.45f, 0.90f, 1.00f, 1f);
+            }
+        }
+
+        private static Color GetGemTierAccentColor(int tier)
+        {
+            switch (tier)
+            {
+                case 2: return new Color(0.36f, 0.78f, 1.00f, 0.88f);
+                case 3: return new Color(0.76f, 0.46f, 1.00f, 0.90f);
+                case 4: return new Color(0.98f, 0.78f, 0.34f, 0.94f);
+                case 5: return new Color(1.00f, 0.52f, 0.32f, 0.96f);
+                case 6: return new Color(0.48f, 0.96f, 1.00f, 1.00f);
+                default: return new Color(0.72f, 0.64f, 0.44f, 0.65f);
+            }
+        }
+
+        private static Color GetGemFusionChanceColor(int pct)
+        {
+            if (pct >= 65) return new Color(0.44f, 0.95f, 0.64f, 1f);
+            if (pct >= 45) return new Color(0.98f, 0.85f, 0.42f, 1f);
+            if (pct >= 20) return new Color(1.00f, 0.58f, 0.32f, 1f);
+            return new Color(1.00f, 0.40f, 0.44f, 1f);
+        }
+
+        private static string GetGemFamilyRoleSummary(GemFamily family)
+        {
+            switch (family)
+            {
+                case GemFamily.Rubi: return "ATK · STR · Crítico%";
+                case GemFamily.Safira: return "MAG · INT · MP Máx";
+                case GemFamily.Esmeralda: return "SPD · DEX · ASPD · Precisão";
+                case GemFamily.Diamante: return "DEF · MDEF · HP · STA";
+                case GemFamily.Ametista: return "Res.Elem · Res.Debuff · MAG";
+                case GemFamily.Opala: return "Híbrida Cósmica Completa";
+                default: return "Atributos Cósmicos";
+            }
+        }
+
+        private static string GetGemRarityLabel(int tier)
+        {
+            switch (tier)
+            {
+                case 1: return "NORMAL";
+                case 2: return "RARO";
+                case 3: return "ÉPICO";
+                case 4: return "LENDÁRIO";
+                case 5: return "ULTRA LENDÁRIO";
+                case 6: return "ÚNICA DE ANU";
+                default: return "COMUM";
+            }
+        }
+
+        private static string GetEquipmentSlotShortLabel(EquipmentSlot slot)
+        {
+            switch (slot)
+            {
+                case EquipmentSlot.Weapon: return "ARMA";
+                case EquipmentSlot.Shield: return "ESCUDO";
+                case EquipmentSlot.Armor: return "ARMADURA";
+                case EquipmentSlot.Shoulder: return "OMBREIRA";
+                case EquipmentSlot.Forearm: return "ANTEBRAÇO";
+                case EquipmentSlot.Arm: return "BRAÇADEIRA";
+                case EquipmentSlot.LegShinKnee: return "PERNAS";
+                case EquipmentSlot.Feet: return "BOTAS";
+                case EquipmentSlot.Headpiece: return "ELMO";
+                case EquipmentSlot.Necklace: return "COLAR";
+                case EquipmentSlot.Ring: return "ANEL I";
+                case EquipmentSlot.Ring2: return "ANEL II";
+                case EquipmentSlot.Gloves: return "LUVAS";
+                case EquipmentSlot.HiddenWeapon: return "ARMA OCULTA";
+                case EquipmentSlot.Pet: return "COMPANHEIRO";
+                default: return "EQUIP.";
+            }
         }
 
         private List<string> CollectPlayerWeaponIds()
@@ -4074,34 +5983,47 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement BuildItemRow(string itemId, string nameText, string subText, Color borderCol, string actionLabel, Action onRowClick, Action onActionClick)
         {
+            var bodyFont = PartyUiKit.BodyFont;
             var row = new VisualElement();
             row.AddToClassList("pd-attr-row");
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.Center;
-            row.style.marginBottom = 4;
+            row.style.paddingLeft = 10; row.style.paddingRight = 10;
+            row.style.paddingTop = 8; row.style.paddingBottom = 8;
+            row.style.marginBottom = 6;
             row.style.borderLeftWidth = 3;
             row.style.borderLeftColor = borderCol;
 
             var tex = SplitCharacterModalPanel.ResolveItemIconTexture(itemId);
-            var thumb = new VisualElement();
-            thumb.style.width = 34; thumb.style.height = 34;
-            thumb.style.marginRight = 8; thumb.style.flexShrink = 0;
+            var thumb = new VisualElement { pickingMode = PickingMode.Ignore };
+            thumb.style.width = 58; thumb.style.height = 58;
+            thumb.style.marginRight = 12; thumb.style.flexShrink = 0;
+            thumb.style.paddingLeft = 4; thumb.style.paddingRight = 4;
+            thumb.style.paddingTop = 4; thumb.style.paddingBottom = 4;
+            thumb.style.backgroundColor = new Color(0.022f, 0.032f, 0.056f, 1.0f);
+            thumb.style.overflow = Overflow.Hidden;
+            SetForgeBorder(thumb, 1.2f, new Color(borderCol.r, borderCol.g, borderCol.b, 0.56f), 7f);
             if (tex != null)
             {
-                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit };
+                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
                 img.style.width = Length.Percent(100); img.style.height = Length.Percent(100);
                 thumb.Add(img);
             }
             row.Add(thumb);
 
-            var info = new VisualElement();
-            info.style.flexGrow = 1; info.style.flexShrink = 1;
-            var nLbl = new Label(nameText);
-            nLbl.style.fontSize = 11; nLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            var info = new VisualElement { pickingMode = PickingMode.Ignore };
+            info.style.flexGrow = 1; info.style.flexShrink = 1; info.style.minWidth = 0; info.style.marginRight = 8;
+            var nLbl = new Label(nameText) { pickingMode = PickingMode.Ignore };
+            nLbl.style.fontSize = 13.5f; nLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             nLbl.style.color = new Color(0.95f, 0.97f, 1.0f);
-            var sLbl = new Label(subText);
-            sLbl.style.fontSize = 9.5f; sLbl.style.color = new Color(0.74f, 0.84f, 0.92f);
+            nLbl.style.whiteSpace = WhiteSpace.Normal;
+            nLbl.style.marginBottom = 3;
+            ApplyHubFont(nLbl, bodyFont);
+
+            var sLbl = new Label(subText) { pickingMode = PickingMode.Ignore };
+            sLbl.style.fontSize = 11.5f; sLbl.style.color = new Color(0.76f, 0.86f, 0.94f);
             sLbl.style.whiteSpace = WhiteSpace.Normal;
+            ApplyHubFont(sLbl, bodyFont);
             info.Add(nLbl); info.Add(sLbl);
             row.Add(info);
 

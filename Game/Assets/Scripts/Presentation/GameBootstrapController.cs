@@ -86,6 +86,7 @@ namespace PlanetDiscover.Presentation
         private float _heroDodgeTimer;
         private Vector3 _heroDodgeDir;
         private float _lastStrideSpeedMult = 1.0f;
+        private int _lootCollectedFrame = -1;
 
         private static readonly string[] SeedCycle = { "seed_turnip", "seed_moonwheat", "seed_solarpepper", "seed_crystalberry" };
 
@@ -680,13 +681,15 @@ namespace PlanetDiscover.Presentation
                 var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
                 if (lootMgr != null)
                 {
-                    lootMgr.TickSobAutoMagnet(heroLightFocus, null, Session, ShowPlanetLootToast);
+                    Transform heroCollectTr = _surfaceRenderer != null && _surfaceRenderer.LiveHeroObject != null
+                        ? _surfaceRenderer.LiveHeroObject.transform
+                        : null;
+                    lootMgr.TickSobAutoMagnet(heroLightFocus, heroCollectTr, Session, ShowPlanetLootToast);
                     if (!PlanetDiscover.Presentation.Input.UIInputBlocker.AreConfirmKeysBlocked
-                        && PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.Interact))
+                        && DesktopInputRouter.WasInteractOrConfirmPressed())
                     {
-                        var nearDrop = lootMgr.FindNearestCollectible(heroLightFocus, WorldLootDropRules.DefaultInteractRadiusMeters);
-                        if (nearDrop != null)
-                            lootMgr.TryCollect(nearDrop, Session, null, ShowPlanetLootToast);
+                        if (lootMgr.TryCollectNearest(heroLightFocus, heroCollectTr, Session, ShowPlanetLootToast))
+                            _lootCollectedFrame = Time.frameCount;
                     }
                 }
             }
@@ -903,7 +906,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 // Exploração MMORPG limpa (sem ferramentas de blocos/quadrados estilo Minecraft nas teclas 1-6!)
-                if (GameInputBindings.WasPressed(GameInputAction.Interact))
+                if (_lootCollectedFrame != Time.frameCount && GameInputBindings.WasPressed(GameInputAction.Interact))
                 {
                     TryOpenNearbyTreasureChest();
                     InteractWithNearbyBuilding();
@@ -2492,6 +2495,8 @@ namespace PlanetDiscover.Presentation
         {
             if (account == null || Session == null) return;
 
+            Session.ResetCampaignIdentityForNewGame();
+            KharDunSceneRuntimeController.SharedPhase1Session = null;
             SaveRepo = userRepo ?? new LocalJsonSaveRepository();
             Session.ConfigureSaveRepository(SaveRepo);
             Session.ActiveAccountId = account.AccountId;
@@ -2546,9 +2551,26 @@ namespace PlanetDiscover.Presentation
             _hud?.RefreshAll();
         }
 
+        private int ResolveInitialManualSlotForNewCampaign()
+        {
+            string cid = Session != null ? Session.EnsureCampaignId() : string.Empty;
+            int preferred = Session?.Avatar != null && Session.Avatar.PreferredSaveSlot >= 1 && Session.Avatar.PreferredSaveSlot <= LocalJsonSaveRepository.TotalManualSaveSlots
+                ? Session.Avatar.PreferredSaveSlot
+                : 0;
+
+            if (SaveRepo == null)
+                return preferred >= 1 ? preferred : 1;
+
+            if (preferred >= 1 && SaveRepo.IsManualSlotOwnedByOrEmpty(preferred, cid))
+                return preferred;
+
+            int emptySlot = SaveRepo.FindFirstEmptyManualSlot();
+            return emptySlot >= 1 ? emptySlot : 0; // 0 = todos os 4 slots ocupados por outras campanhas → não sobrescreve!
+        }
+
         /// <summary>
         /// Etapa 3 → 4 da Jornada Limpa: conclui o Prólogo, grava o progresso inicial no BD do usuário
-        /// e carrega DIRETAMENTE a cena oficial da Fase 1 (`Scene_KharDun_CenarioA`), nunca caindo na Base Nova!
+        /// (em slot vazio ou próprio da campanha, nunca destruindo outro save!) e carrega DIRETAMENTE a cena oficial da Fase 1.
         /// </summary>
         public void CompletePrologueAndStartChapter01()
         {
@@ -2557,9 +2579,28 @@ namespace PlanetDiscover.Presentation
             _surfaceRenderer?.SetWorldVisible(false);
             BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
 
-            int initialSlot = Session?.Avatar != null && Session.Avatar.PreferredSaveSlot >= 1 && Session.Avatar.PreferredSaveSlot <= 4
-                ? Session.Avatar.PreferredSaveSlot
-                : 1;
+            int initialSlot = ResolveInitialManualSlotForNewCampaign();
+
+            Action persistInitialChapter01 = () =>
+            {
+                var res = Session.CompletePrologueAndLaunchChapter01();
+                if (!res.Ok) Session.Log(res.Message);
+                Session.CurrentSaveSceneName = KharDunSceneRuntimeController.SceneNameA;
+                const string initialLabel = "Fase 1 — Khar-Dûn (Cratera da Nave)";
+                if (SaveRepo != null)
+                {
+                    if (initialSlot >= 1)
+                    {
+                        Session.BindActiveSaveSlot(initialSlot);
+                        SaveRepo.SaveToSlot(Session, initialSlot, initialLabel);
+                    }
+                    else
+                    {
+                        SaveRepo.SaveCampaignAutoCheckpoint(Session, initialLabel);
+                    }
+                }
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+            };
 
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(KharDunSceneRuntimeController.SceneNameA))
             {
@@ -2567,28 +2608,13 @@ namespace PlanetDiscover.Presentation
                     KharDunSceneRuntimeController.SceneNameA,
                     "chapter01_khardun_surface",
                     Session,
-                    beforeLoad: () =>
-                    {
-                        var res = Session.CompletePrologueAndLaunchChapter01();
-                        if (!res.Ok) Session.Log(res.Message);
-                        if (SaveRepo != null)
-                            SaveRepo.SaveToSlot(Session, initialSlot, "Fase 1 — Khar-Dûn (Cratera da Nave)");
-                        KharDunSceneRuntimeController.SharedPhase1Session = Session;
-                    });
+                    beforeLoad: persistInitialChapter01);
                 return;
             }
 
             Action launchCh01 = () =>
             {
-                var res = Session.CompletePrologueAndLaunchChapter01();
-                if (!res.Ok) Session.Log(res.Message);
-
-                // Persiste imediatamente o início da Fase 1 no BD vinculado ao login do jogador
-                if (SaveRepo != null)
-                    SaveRepo.SaveToSlot(Session, 1, "Fase 1 — Khar-Dûn (Cratera da Nave)");
-
-                // Compartilha a sessão com a cena oficial AAA da Fase 1
-                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                persistInitialChapter01();
 
                 // Fallback EditMode / cena única
                 _isTransitioningOutOfFrontend = false;
@@ -2609,8 +2635,105 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
+        /// Resolve a cena exata de destino para uma sessão recém-carregada (usado tanto por Continuar quanto pelo Modal de 4 Slots).
+        /// Prioriza <see cref="GameSession.CurrentSaveSceneName"/> (v6+) e recua para a heurística de jornada para saves legados.
+        /// </summary>
+        public static bool ResolveTargetSceneForSession(GameSession session, out string targetScene, out string loadingMapId)
+        {
+            targetScene = null;
+            loadingMapId = "mothership_hub";
+            if (session == null) return false;
+
+            string explicitScene = (session.CurrentSaveSceneName ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(explicitScene))
+            {
+                if (string.Equals(explicitScene, KharDunSceneRuntimeController.SceneNameA, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = KharDunSceneRuntimeController.SceneNameA;
+                    loadingMapId = "chapter01_khardun_surface";
+                    return true;
+                }
+                if (string.Equals(explicitScene, KharDunSceneRuntimeController.SceneNameB, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = KharDunSceneRuntimeController.SceneNameB;
+                    loadingMapId = "chapter01_khardun_cavern";
+                    return true;
+                }
+                if (string.Equals(explicitScene, KharDunSceneRuntimeController.SceneNameC, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = KharDunSceneRuntimeController.SceneNameC;
+                    loadingMapId = "chapter01_khardun_cenarioC";
+                    return true;
+                }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.VaelMora.VaelMoraIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.OpenStoryGate(session.Journey != null && session.Journey.Chapter01Completed);
+                    targetScene = PlanetDiscover.Core.VaelMora.VaelMoraIds.SceneName;
+                    loadingMapId = PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId;
+                    return true;
+                }
+                if (string.Equals(explicitScene, "Scene_MotherShip_Base", StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = "Scene_MotherShip_Base";
+                    loadingMapId = "mothership_hub";
+                    return true;
+                }
+                if (Application.CanStreamedLevelBeLoaded(explicitScene))
+                {
+                    targetScene = explicitScene;
+                    loadingMapId = "mothership_hub";
+                    return true;
+                }
+            }
+
+            bool savedInPhase1 = (session.Journey != null && session.Journey.CurrentStage == PlayerJourneyStage.Chapter01_KharDun)
+                                 || session.IsInChapter01KharDun;
+            if (savedInPhase1)
+            {
+                targetScene = KharDunSceneRuntimeController.SceneNameA;
+                loadingMapId = "chapter01_khardun_surface";
+                if (session.Chapter01Trilogy != null)
+                {
+                    if (session.Chapter01Trilogy.CenarioBHiddenPortalActive)
+                    {
+                        targetScene = KharDunSceneRuntimeController.SceneNameC;
+                        loadingMapId = "chapter01_khardun_cenarioC";
+                    }
+                    else if (session.Chapter01Trilogy.CenarioBCaveUnlocked)
+                    {
+                        targetScene = KharDunSceneRuntimeController.SceneNameB;
+                        loadingMapId = "chapter01_khardun_cavern";
+                    }
+                }
+                return true;
+            }
+
+            bool savedInVaelMora = !string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                                   && session.CurrentSaveLocationLabel.IndexOf("Vael-Mora", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (savedInVaelMora)
+            {
+                PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.OpenStoryGate(session.Journey != null && session.Journey.Chapter01Completed);
+                targetScene = PlanetDiscover.Core.VaelMora.VaelMoraIds.SceneName;
+                loadingMapId = PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId;
+                return true;
+            }
+
+            bool savedInMotherShip = (session.Journey != null && session.Journey.CurrentStage == PlayerJourneyStage.MotherShipHub)
+                                     || session.IsInsideMotherShip
+                                     || !session.CanAccessPlanetaryBase(DevModeController.IsDevModeEnabled);
+            if (savedInMotherShip)
+            {
+                targetScene = "Scene_MotherShip_Base";
+                loadingMapId = "mothership_hub";
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Continua a última jornada salva no BD exclusivo do login atual (ou abre Criação de Herói caso não exista save).
-        /// Roteia exatamente para a etapa salva: Fase 1 (Khar-Dûn A/B/C), Nave-Mãe ou Base Planetária (somente se conquistada!).
+        /// Roteia exatamente para a etapa salva: Fase 1 (Khar-Dûn A/B/C), Vael-Mora, Nave-Mãe ou Base Planetária.
         /// </summary>
         public void ContinueSavedJourney()
         {
@@ -2649,7 +2772,9 @@ namespace PlanetDiscover.Presentation
             if (!loaded && SaveRepo != null && SaveRepo.Exists("save_slot_1"))
             {
                 loadedSlotIndex = 1;
-                loaded = SaveRepo.Load(Session, "save_slot_1");
+                var fallbackRes = Session.LoadFromManualSlot(1);
+                loaded = fallbackRes != null && fallbackRes.Ok;
+                loadMessage = fallbackRes?.Message;
             }
 
             if (!loaded)
@@ -2689,57 +2814,13 @@ namespace PlanetDiscover.Presentation
 
         private void RouteAfterContinueLoaded()
         {
-            // Roteamento exato conforme a linha do tempo salva no BD da conta!
-            bool savedInPhase1 = (Session.Journey != null && Session.Journey.CurrentStage == PlayerJourneyStage.Chapter01_KharDun)
-                                 || Session.IsInChapter01KharDun;
-            if (savedInPhase1)
-            {
-                KharDunSceneRuntimeController.SharedPhase1Session = Session;
-                string targetScene = KharDunSceneRuntimeController.SceneNameA;
-                string loadingMapId = "chapter01_khardun_surface";
-                if (Session.Chapter01Trilogy != null)
-                {
-                    if (Session.Chapter01Trilogy.CenarioBHiddenPortalActive)
-                    {
-                        targetScene = KharDunSceneRuntimeController.SceneNameC;
-                        loadingMapId = "chapter01_khardun_cenarioC";
-                    }
-                    else if (Session.Chapter01Trilogy.CenarioBCaveUnlocked)
-                    {
-                        targetScene = KharDunSceneRuntimeController.SceneNameB;
-                        loadingMapId = "chapter01_khardun_cavern";
-                    }
-                }
-                if (Application.isPlaying && Application.CanStreamedLevelBeLoaded(targetScene))
-                {
-                    AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
-                    MapTransitionLoadingController.TransitionToScene(targetScene, loadingMapId, Session);
-                    return;
-                }
-            }
-
-            bool savedInVaelMora = !string.IsNullOrWhiteSpace(Session.CurrentSaveLocationLabel)
-                                   && Session.CurrentSaveLocationLabel.IndexOf("Vael-Mora", StringComparison.OrdinalIgnoreCase) >= 0;
-            if (savedInVaelMora && Application.isPlaying && Application.CanStreamedLevelBeLoaded(PlanetDiscover.Core.VaelMora.VaelMoraIds.SceneName))
-            {
-                PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.OpenStoryGate(Session.Journey != null && Session.Journey.Chapter01Completed);
-                KharDunSceneRuntimeController.SharedPhase1Session = Session;
-                AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
-                MapTransitionLoadingController.TransitionToScene(
-                    PlanetDiscover.Core.VaelMora.VaelMoraIds.SceneName,
-                    PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId,
-                    Session);
-                return;
-            }
-
-            bool savedInMotherShip = (Session.Journey != null && Session.Journey.CurrentStage == PlayerJourneyStage.MotherShipHub)
-                                     || Session.IsInsideMotherShip
-                                     || !Session.CanAccessPlanetaryBase(DevModeController.IsDevModeEnabled);
-            if (savedInMotherShip && Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))
+            if (ResolveTargetSceneForSession(Session, out string targetScene, out string loadingMapId)
+                && Application.isPlaying
+                && Application.CanStreamedLevelBeLoaded(targetScene))
             {
                 KharDunSceneRuntimeController.SharedPhase1Session = Session;
                 AudioManager?.PlayBgm(GameBgmTrack.None, immediate: true);
-                MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", Session);
+                MapTransitionLoadingController.TransitionToScene(targetScene, loadingMapId, Session);
                 return;
             }
 
@@ -3430,6 +3511,7 @@ namespace PlanetDiscover.Presentation
                 && Application.CanStreamedLevelBeLoaded(MotherShipInteriorRuntimeController.VaelMoraSceneName))
             {
                 PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.OpenStoryGate(true);
+                Session?.NotifyWorldPlanetVisited(planetId);
                 Session.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
                 KharDunSceneRuntimeController.SharedPhase1Session = Session;
                 if (!MapTransitionLoadingController.TransitionToScene(

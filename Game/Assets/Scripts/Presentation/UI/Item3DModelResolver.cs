@@ -75,6 +75,66 @@ namespace PlanetDiscover.Presentation.UI
 
         public static bool HasReal3DAsset(ItemDefinition def) => TryResolve(def, out var r) && r.HasRealAsset;
 
+        /// <summary>
+        /// Política oficial de vitrine 3D na UI (Hover Tooltip, Menu de Contexto, Loja, Forja, Tela Cheia):
+        /// SOMENTE Armas (incluindo Escudo e Arma Oculta), Armaduras em geral (Peitoral, Cabeça, Ombro,
+        /// Braço, Antebraço, Luvas, Pernas/Caneleiras e Botas) e Pets possuem visualização 3D na UI.
+        ///
+        /// Itens comuns, Anéis, Colares, Acessórios/Relíquias, Poções, Comidas, Sementes, Minérios,
+        /// Materiais, Mochilas e Peças de Nave usam exclusivamente sua arte 2D nítida na UI
+        /// (enquanto drops físicos no mundo continuam com 3D via <see cref="InstantiateItemVisual"/>).
+        /// </summary>
+        public static bool IsEligibleForUi3DPreview(ItemDefinition def)
+        {
+            if (def == null) return false;
+            if (def.Category != ItemCategory.Equipment) return false;
+
+            switch (def.EquipSlot)
+            {
+                case EquipmentSlot.Weapon:
+                case EquipmentSlot.Shield:
+                case EquipmentSlot.HiddenWeapon:
+                case EquipmentSlot.Armor:
+                case EquipmentSlot.Headpiece:
+                case EquipmentSlot.Shoulder:
+                case EquipmentSlot.Arm:
+                case EquipmentSlot.Forearm:
+                case EquipmentSlot.Gloves:
+                case EquipmentSlot.LegShinKnee:
+                case EquipmentSlot.Feet:
+                case EquipmentSlot.Pet:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        public static bool IsEligibleForUi3DPreview(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId)) return false;
+            var def = ItemCatalog.Get(itemId);
+            if (def != null) return IsEligibleForUi3DPreview(def);
+
+            string id = itemId.Trim().ToLowerInvariant();
+            return id.StartsWith("pet_", StringComparison.Ordinal)
+                || id.StartsWith("w1m_", StringComparison.Ordinal)
+                || id.StartsWith("w2m_", StringComparison.Ordinal)
+                || id.StartsWith("w1l_", StringComparison.Ordinal)
+                || id.StartsWith("w2l_", StringComparison.Ordinal)
+                || id.StartsWith("esc_", StringComparison.Ordinal)
+                || id.StartsWith("arm_", StringComparison.Ordinal)
+                || id.StartsWith("elm_", StringComparison.Ordinal)
+                || id.StartsWith("luv_", StringComparison.Ordinal)
+                || id.StartsWith("cal_", StringComparison.Ordinal)
+                || id.StartsWith("bot_", StringComparison.Ordinal);
+        }
+
+        public static bool HasUi3DPreview(ItemDefinition def) =>
+            IsEligibleForUi3DPreview(def) && TryResolve(def, out _);
+
+        public static bool HasUi3DPreview(string itemId) =>
+            IsEligibleForUi3DPreview(itemId) && TryResolve(itemId, out _);
+
         public static bool TryResolve(string itemId, out ResolvedItem3DModel resolved)
         {
             resolved = default;

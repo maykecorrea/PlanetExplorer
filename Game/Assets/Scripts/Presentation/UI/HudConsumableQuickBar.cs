@@ -278,6 +278,7 @@ namespace PlanetDiscover.Presentation.UI
                     (ConsumableAndFoodRules.UseMedicalItem("pot_mana", hero, _session.MedicalBackpack, _session.Inventory, false, out _)
                      || ConsumableAndFoodRules.UseMedicalItem("pot_mana_rare", hero, _session.MedicalBackpack, _session.Inventory, false, out _)))
                 {
+                    _session.NotifyWorldPotionUsed(1);
                     _consumedFrame = Time.frameCount;
                     PotionLiquidAuraController.PlayPotionDrinkSfxOncePerFrame();
                     Refresh();
@@ -317,6 +318,7 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 ok = ConsumableAndFoodRules.UseMedicalItem(id, hero, _session.MedicalBackpack, _session.Inventory, false, out msg);
+                if (ok) _session.NotifyWorldPotionUsed(1);
             }
 
             _consumedFrame = Time.frameCount;

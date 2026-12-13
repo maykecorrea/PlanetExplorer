@@ -310,12 +310,18 @@ namespace PlanetDiscover.Presentation
             var shape = _bladeParticles.shape;
             shape.shapeType = ParticleSystemShapeType.Box;
             shape.scale = new Vector3(bladeWidth * 1.3f, bladeLen * 0.82f, bladeWidth * 1.3f);
+            var colLife = _bladeParticles.colorOverLifetime;
+            colLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.9f, 0.2f), new GradientAlphaKey(0f, 1f) });
+            colLife.color = new ParticleSystem.MinMaxGradient(grad);
             var psr = pGo.GetComponent<ParticleSystemRenderer>();
             psr.shadowCastingMode = ShadowCastingMode.Off;
             psr.receiveShadows = false;
-            var pMat = new Material(GetMoteShader());
-            pMat.mainTexture = GetSoftMoteTexture();
-            psr.sharedMaterial = pMat;
+            psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(0)
+                ?? SkillWorldVfx.MaterialFor(GetSoftMoteTexture(), additive: true);
 
             SetEnhanceLevel(initialEnhanceLevel);
         }
@@ -480,17 +486,28 @@ namespace PlanetDiscover.Presentation
         private static Texture2D GetSoftMoteTexture()
         {
             if (_softMoteTex != null) return _softMoteTex;
-            const int sz = 32;
-            _softMoteTex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
-            for (int y = 0; y < sz; y++)
-            for (int x = 0; x < sz; x++)
+            const int sz = 64;
+            _softMoteTex = new Texture2D(sz, sz, TextureFormat.RGBA32, false)
             {
-                float nx = (x / (float)(sz - 1)) * 2f - 1f;
-                float ny = (y / (float)(sz - 1)) * 2f - 1f;
-                float a = Mathf.Clamp01(1f - Mathf.Sqrt(nx * nx + ny * ny));
-                _softMoteTex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a));
+                name = "WeaponBladeSoftMotePremult",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color[sz * sz];
+            for (int y = 0; y < sz; y++)
+            {
+                float ny = ((y + 0.5f) / sz) * 2f - 1f;
+                for (int x = 0; x < sz; x++)
+                {
+                    float nx = ((x + 0.5f) / sz) * 2f - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float a = r >= 0.96f ? 0f : Mathf.Clamp01(1f - r);
+                    float v = a * a;
+                    px[y * sz + x] = new Color(v, v, v, v);
+                }
             }
-            _softMoteTex.Apply();
+            _softMoteTex.SetPixels(px);
+            _softMoteTex.Apply(false, false);
             return _softMoteTex;
         }
 

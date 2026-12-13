@@ -439,6 +439,11 @@ namespace PlanetDiscover.Presentation
                 HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, leader, s.Avatar);
             if (_heroRig.WeaponController != null)
                 _heroRig.WeaponController.ApplyLoadoutForUnit(leader, _heroRig.ProfileId, s.WeaponEnchants);
+            if (_heroActor != null && _heroJumpOffsetY <= 0.02f)
+            {
+                _heroRig.FootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
+                    _heroActor, _heroRig.AnimatorController, _heroRig.FootOffsetY, _currentFloorY, 0f);
+            }
         }
 
         public void SyncDwarfWorkshopVisibility()
@@ -1662,7 +1667,8 @@ namespace PlanetDiscover.Presentation
             // Checkpoint não cura (HP/MP só descansando nas cabines/quarto, com cura ou poção). Caído levanta com 1 HP (disco de checkpoint),
             // o descanso de verdade é no Quarto do Capitão / Cabines.
             PlanetDiscover.Core.Items.ConsumableAndFoodRules.ReviveDownedAtRestPoint(_session.PlayerSquad, isCampOrShip: false);
-            _session.RememberCheckpointSnapshot(); // disco de checkpoint da nave grava o ponto de rewind
+            _session.CurrentSaveSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            _session.RememberCheckpointSnapshot("Socket_L2_ShipCheckpoint"); // disco de checkpoint da nave grava o ponto de rewind
             EnsureUiHostAndModals();
             _checkpointBanner?.ShowBanner("Check Point — Nave-Mãe");
             _saveSlotsPanel.Open(_session, _session.CurrentSaveLocationLabel, onClosed: () =>
@@ -3056,7 +3062,11 @@ namespace PlanetDiscover.Presentation
             var compactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
                 ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             compactHud.Initialize(cGo.transform, _session, font, showSkillSlots: true);
-            _questTrackerCard = HudQuestTrackerCard.Build(cGo.transform, font);
+            _questTrackerCard = HudQuestTrackerCard.Build(
+                cGo.transform,
+                font,
+                onOpenJournal: () => GameplayUiRuntime.Ensure(gameObject, _session)?.ToggleJournal(_session, ""),
+                onClaimFeedback: ShowToast);
             _questTrackerCard?.Refresh(_session);
             LootFeedOverlay.Ensure();
             LootFeedOverlay.ConfigureRightColumn(480f, LootFeedLayout.DefaultBottomReserve);

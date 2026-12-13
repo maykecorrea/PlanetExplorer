@@ -282,6 +282,41 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(PlanetDiscover.Core.Story.PartnerAiMode.Passive, session.GetPartnerAiSettings(valerius.UnitId).Mode);
                 Assert.AreEqual(PlanetDiscover.Core.Story.PartnerAiMode.Passive, session.GetPartnerAiSettings(aurelia.UnitId).Mode);
 
+                // Central Tática de Formações rolável + 4 mapas oficiais + Vantagens & Desvantagens + 5 pins
+                Assert.IsNotNull(panel.Q("party_page_scroll"), "Aba GRUPO deve ter página rolável principal.");
+                Assert.IsNotNull(panel.Q("party_formation_tactical_section"), "Seção tática de formações abaixo da dobra deve existir.");
+                Assert.IsNotNull(panel.Q("party_formation_map_stage"), "Mapa holotático de posicionamento deve existir.");
+                Assert.IsNotNull(panel.Q("party_formation_advantages_box"), "Quadro de Vantagens deve existir.");
+                Assert.IsNotNull(panel.Q("party_formation_disadvantages_box"), "Quadro de Desvantagens deve existir.");
+                Assert.IsNotNull(panel.Q("party_reserve_section"), "Seção de Reserva abaixo das formações deve existir.");
+                for (int p = 0; p < PlanetDiscover.Core.Story.PartyFormationLayoutRules.MaxFormationSlots; p++)
+                    Assert.IsNotNull(panel.Q($"party_map_pin_{p}"), $"Pin {p} do mapa tático deve existir.");
+
+                // Verifica seleção visual ativa dos botões (blindada contra .pd-root Button)
+                modal.SelectPartyFormationMember(1, aurelia.UnitId);
+                var passiveBtn = panel.Q<Button>("btn_party_ai_mode_Passive");
+                Assert.IsNotNull(passiveBtn);
+                Assert.IsTrue(passiveBtn.ClassListContains("pd-party-ai-chip--active"), "Botão selecionado de IA deve ter classe ativa.");
+                StringAssert.StartsWith("✦ ", passiveBtn.text, "Botão selecionado deve ter marcador visual ✦.");
+
+                var activeFormCard = panel.Q<Button>("btn_party_formation_StarDiamond");
+                Assert.IsNotNull(activeFormCard);
+                Assert.IsTrue(activeFormCard.ClassListContains("pd-party-form-card--active"), "Card da formação ativa deve estar visualmente selecionado.");
+
+                // Reserva: ao colocar Valerius em reserva, ele SOME do palco 3D e nunca duplica na reserva!
+                Assert.IsTrue(session.SetUnitActiveInParty(valerius.UnitId, false).Ok);
+                modal.Open(CharacterModalTab.Party);
+                Assert.AreEqual(2, stage.OccupiedSlotCount, "Personagem colocado em Reserva deve sumir imediatamente do palco 3D.");
+                Assert.AreEqual(1, session.ReserveSquad.Count, "Reserva deve conter exatamente 1 entrada sem duplicatas.");
+                Assert.IsFalse(session.IsUnitActiveInParty(valerius.UnitId));
+                Assert.IsNotNull(panel.Q($"party_reserve_card_{valerius.UnitId}"), "Card do herói em Reserva deve aparecer na seção inferior.");
+
+                // Reativar traz de volta para o palco 3D sem deixar cópia na reserva
+                Assert.IsTrue(session.SetUnitActiveInParty(valerius.UnitId, true).Ok);
+                modal.Open(CharacterModalTab.Party);
+                Assert.AreEqual(3, stage.OccupiedSlotCount, "Reativar deve devolver o personagem ao palco 3D.");
+                Assert.AreEqual(0, session.ReserveSquad.Count, "Reserva deve ficar vazia após reativar o único aliado.");
+
                 modal.Close();
                 Assert.IsFalse(stage.IsStageVisible, "Fechar a ficha deve ocultar a câmera 3D da formação.");
             }
@@ -295,6 +330,35 @@ namespace PlanetDiscover.Tests.EditMode
                 PlanetDiscover.Presentation.HudSafeArea.ResetForTests();
                 PlanetDiscover.Presentation.GameCursorTheme.ResetUiPointerForTests();
             }
+        }
+
+        [Test]
+        public void PartyFormation_AllFourMapsAndTacticalProfiles_AndReserveDeduplicationWorkCleanly()
+        {
+            // 1) Todas as 4 artes de mapa tático existem em Resources e cada formação tem vantagens/desvantagens e 5 pins
+            foreach (PlanetDiscover.Core.Story.PartyFormationKind form in System.Enum.GetValues(typeof(PlanetDiscover.Core.Story.PartyFormationKind)))
+            {
+                var profile = PlanetDiscover.Core.Story.PartyFormationLayoutRules.GetTacticalProfile(form);
+                Assert.IsNotNull(profile, $"Perfil tático de {form} não pode ser nulo.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(profile.MapTextureResource), $"Mapa tático {profile.MapTextureResource} deve existir em Resources.");
+                Assert.GreaterOrEqual(profile.AdvantagesPt.Length, 2, $"{form} deve listar vantagens.");
+                Assert.GreaterOrEqual(profile.DisadvantagesPt.Length, 2, $"{form} deve listar desvantagens.");
+                Assert.AreEqual(5, profile.SlotMapX.Length);
+                Assert.AreEqual(5, profile.SlotMapY.Length);
+            }
+
+            // 2) Deduplicação blindada contra saves antigos com múltiplos clones no PlayerSquad / ReserveSquad
+            var session = new GameSession(9202);
+            var allyA = new CombatUnitState { UnitId = "party_valerius", Name = "Valerius Korr", Level = 5, IsPlayerTeam = true, BaseMaxHp = 180, CurrentHp = 180 };
+            var allyDup1 = new CombatUnitState { UnitId = "party_valerius", Name = "Valerius Korr", Level = 5, IsPlayerTeam = true, BaseMaxHp = 180, CurrentHp = 180 };
+            var allyDup2 = new CombatUnitState { UnitId = "party_valerius", Name = "Valerius Korr", Level = 5, IsPlayerTeam = true, BaseMaxHp = 180, CurrentHp = 180 };
+            session.PlayerSquad.Add(allyA);
+            session.PlayerSquad.Add(allyDup1);
+            session.ReserveSquad.Add(allyDup2);
+
+            Assert.IsTrue(session.SetUnitActiveInParty("party_valerius", false).Ok);
+            Assert.IsFalse(session.IsUnitActiveInParty("party_valerius"), "Todas as cópias devem sair do grupo ativo.");
+            Assert.AreEqual(1, session.ReserveSquad.FindAll(u => u != null && u.UnitId == "party_valerius").Count, "Reserva nunca pode duplicar o mesmo personagem.");
         }
     }
 }

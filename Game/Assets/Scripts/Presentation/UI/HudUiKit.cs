@@ -27,6 +27,8 @@ namespace PlanetDiscover.Presentation.UI
         public const string TexCosmicExpBar = "Textures/UI/hud_header/hud_cosmic_exp_bar_frame";
         public const string TexPanelMain = "Textures/UI/panels/frame_panel_main";
         public const string TexDeityGold = "Textures/UI/panels/frame_deity_gold";
+        public const string TexChroniclesTrackerFrame = "Textures/UI/HUD/hud_frame_chronicles_tracker";
+        public const string TexChroniclesHeaderBar = "Textures/UI/HUD/hud_header_chronicles_bar";
         public const string TexCardSlot = "Textures/UI/panels/frame_card_slot";
         public const string TexBanner = "Textures/UI/panels/banner_checkpoint_saved";
         public const string TexRuneSocket = "Textures/UI/panels/icon_rune_socket_slot";

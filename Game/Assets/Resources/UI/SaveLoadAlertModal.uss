@@ -78,15 +78,17 @@
     background-repeat: no-repeat;
 }
 
-/* Janela central do alerta AAA */
+/* Janela central do alerta AAA (Safe-Area medida 19.7% topo / 19.6% base / 8.1% laterais) */
 .pd-sl-window {
     position: relative;
-    width: 724px;
-    min-height: 438px;
+    width: 86%;
+    max-width: 780px;
+    min-width: 520px;
+    min-height: 500px;
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: 58px 56px 46px 56px;
+    padding: 98px 74px 92px 74px;
     overflow: visible;
     scale: 1 1;
     opacity: 1;
@@ -107,14 +109,14 @@
     transition-timing-function: ease-in, ease-in;
 }
 
-/* Fundo interno de vidro obsidiana escuro */
+/* Fundo interno de vidro obsidiana contido 100% dentro da moldura (sem vazar nos cantos) */
 .pd-sl-bg {
     position: absolute;
-    left: 20px;
-    top: 22px;
-    right: 20px;
-    bottom: 22px;
-    border-radius: 18px;
+    left: 6.6%;
+    top: 13.2%;
+    right: 6.6%;
+    bottom: 13.2%;
+    border-radius: 12px;
     background-color: rgba(6, 11, 24, 0.97);
     border-width: 1.5px;
     border-color: rgba(92, 232, 212, 0.36);
@@ -135,13 +137,13 @@
     border-color: rgba(255, 102, 86, 0.50);
 }
 
-/* Moldura metálica AAA esculpida (sobreposta sem bloquear cliques) */
+/* Moldura metálica AAA esculpida 1:1 com a janela (sobreposta sem bloquear cliques) */
 .pd-sl-frame-art {
     position: absolute;
-    left: -14px;
-    top: -16px;
-    right: -14px;
-    bottom: -16px;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
     background-size: 100% 100%;
     background-position: center;
     background-repeat: no-repeat;
@@ -158,13 +160,13 @@
 
 /* Cabeçalho: Kicker + Brasão Flutuante */
 .pd-sl-kicker {
-    font-size: 10.5px;
+    font-size: 10px;
     -unity-font-style: bold;
-    letter-spacing: 3px;
+    letter-spacing: 2.6px;
     color: #6df6d0;
     text-shadow: 0 0 12px rgba(64, 244, 196, 0.65);
     -unity-text-align: middle-center;
-    margin-bottom: 10px;
+    margin-bottom: 6px;
 }
 
 .pd-sl-window--load-ok .pd-sl-kicker {
@@ -179,19 +181,19 @@
 
 .pd-sl-crest-wrap {
     position: relative;
-    width: 108px;
-    height: 108px;
+    width: 86px;
+    height: 86px;
     justify-content: center;
     align-items: center;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 
 .pd-sl-crest-aura {
     position: absolute;
-    left: -24px;
-    top: -24px;
-    right: -24px;
-    bottom: -24px;
+    left: -18px;
+    top: -18px;
+    right: -18px;
+    bottom: -18px;
     background-color: rgba(0, 0, 0, 0);
     border-width: 0;
     background-size: contain;
@@ -200,8 +202,8 @@
 }
 
 .pd-sl-crest-icon {
-    width: 104px;
-    height: 104px;
+    width: 82px;
+    height: 82px;
     background-size: contain;
     background-position: center;
     background-repeat: no-repeat;
@@ -210,14 +212,14 @@
 /* Título principal personalizado */
 .pd-sl-title {
     -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    font-size: 27px;
-    letter-spacing: 2px;
+    font-size: 23px;
+    letter-spacing: 1.8px;
     color: #f4fffa;
     -unity-text-align: middle-center;
     -unity-text-outline-width: 1.1px;
     -unity-text-outline-color: #040a10;
     text-shadow: 0 0 18px rgba(72, 245, 200, 0.62);
-    margin-bottom: 8px;
+    margin-bottom: 6px;
     white-space: normal;
 }
 

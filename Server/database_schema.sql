@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS activation_keys_vault (
 
 CREATE TABLE IF NOT EXISTS checkpoint_disc_saves (
     save_id                     VARCHAR(64) PRIMARY KEY,
-    account_id                  VARCHAR(64) UNIQUE NOT NULL REFERENCES accounts(account_id),
+    account_id                  VARCHAR(64) UNIQUE NOT NULL REFERENCES accounts(id),
+    campaign_id                 VARCHAR(64),            -- Isola checkpoint por campanha (impede puxar checkpoint de outro jogo)
     checkpoint_disc_id          VARCHAR(64) NOT NULL,
     checkpoint_disc_name        VARCHAR(128) NOT NULL,
     planet_id                   VARCHAR(64) NOT NULL,
@@ -48,6 +49,39 @@ CREATE TABLE IF NOT EXISTS checkpoint_disc_saves (
     encrypted_state_envelope    TEXT NOT NULL,          -- Snapshot completo em AES-256 + HMAC-SHA256
     state_hmac_signature        VARCHAR(128) NOT NULL,
     saved_at_utc                TIMESTAMP NOT NULL
+);
+
+-- Slots de save da VPS (SQLite WAL em Server/account_store.mjs) + isolamento por CampaignId
+CREATE TABLE IF NOT EXISTS saves (
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    slot                        TEXT NOT NULL,          -- save_slot_1..4 | cp_<campaignId> | boss_autocheckpoint | checkpoint_slot_1
+    data                        TEXT NOT NULL,          -- JSON cifrado (ENC1/CHK1) + manifesto de gemas
+    version                     INTEGER NOT NULL,
+    size_bytes                  INTEGER NOT NULL,
+    updated_at                  TEXT NOT NULL,
+    campaign_id                 TEXT,                   -- ID único da campanha (impede sobrescrita/carregamento cruzado)
+    hero_name                   TEXT,
+    hero_level                  INTEGER,
+    location_label              TEXT,
+    scene_name                  TEXT,
+    slot_kind                   TEXT DEFAULT 'manual',  -- manual | campaign_checkpoint | boss_autocheckpoint | disc_checkpoint
+    content_sha256              TEXT,
+    client_saved_at             TEXT,
+    PRIMARY KEY (account_id, slot)
+);
+
+CREATE TABLE IF NOT EXISTS checkpoint_history (
+    id                          INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id                  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    campaign_id                 TEXT NOT NULL DEFAULT '',
+    slot                        TEXT NOT NULL,
+    version                     INTEGER NOT NULL,
+    location_label              TEXT NOT NULL DEFAULT '',
+    scene_name                  TEXT NOT NULL DEFAULT '',
+    hero_name                   TEXT NOT NULL DEFAULT '',
+    hero_level                  INTEGER NOT NULL DEFAULT 1,
+    content_sha256              TEXT NOT NULL DEFAULT '',
+    created_at                  TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS player_progression_ffxi (

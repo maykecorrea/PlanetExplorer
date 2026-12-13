@@ -1,0 +1,409 @@
+/* ============================================================================
+ * PLANET DISCOVER — AAA FUTURISTIC ITEM TOOLTIP & 3D STUDIO SHOWCASE (USS)
+ * ============================================================================
+ * Folha de estilo oficial do Tooltip de Item, Menu de Contexto e Vitrine 3D.
+ * Compatível 100% com Unity 6000.3 UI Toolkit (transições suaves, text-shadow,
+ * tipografia espacial, cartões de status em vidro obsidiana e controles 3D).
+ */
+
+/* ── Container Principal do Hover Tooltip ── */
+.pd-item-tooltip {
+    flex-direction: row;
+    align-items: stretch;
+    padding: 14px 16px;
+    transition-property: opacity, scale;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pd-item-tooltip--3d {
+    padding: 14px 16px;
+}
+
+.pd-item-tooltip--2d {
+    padding: 13px 15px;
+}
+
+/* ── Coluna Esquerda: Informações, Veredito, Matriz de Status e Passiva ── */
+.pd-tip-body {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    justify-content: flex-start;
+}
+
+.pd-tip-header {
+    flex-direction: column;
+    margin-bottom: 8px;
+}
+
+.pd-tip-title-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+}
+
+.pd-tip-title {
+    font-size: 16.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.35px;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+    text-shadow: 0 1px 6px rgba(0, 185, 255, 0.38);
+}
+
+.pd-tip-title--compact {
+    font-size: 15px;
+}
+
+.pd-tip-rarity-pill {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    border-width: 1px;
+    background-color: rgba(8, 20, 38, 0.88);
+    margin-left: 6px;
+    flex-shrink: 0;
+}
+
+.pd-tip-meta {
+    font-size: 11px;
+    color: rgba(164, 198, 224, 0.94);
+    letter-spacing: 0.25px;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-tip-tags-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 4px;
+}
+
+.pd-tip-micro-chip {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.45px;
+    color: rgba(140, 226, 255, 0.96);
+    background-color: rgba(10, 28, 52, 0.84);
+    border-width: 1px;
+    border-color: rgba(74, 196, 245, 0.34);
+    border-radius: 4px;
+    padding: 1px 6px;
+    margin-right: 5px;
+    margin-top: 2px;
+}
+
+.pd-tip-micro-chip--gold {
+    color: rgba(255, 222, 128, 0.98);
+    background-color: rgba(38, 28, 10, 0.86);
+    border-color: rgba(242, 196, 86, 0.48);
+}
+
+/* ── Faixa de Equipado Atual & Veredito Tático ── */
+.pd-tip-equipped-line {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: rgba(240, 214, 142, 0.96);
+    letter-spacing: 0.2px;
+    white-space: normal;
+    margin-bottom: 5px;
+    padding: 0;
+}
+
+.pd-tip-verdict-banner {
+    flex-direction: row;
+    align-items: center;
+    min-height: 30px;
+    flex-shrink: 0;
+    align-self: stretch;
+    padding: 5px 10px 8px 11px;
+    margin-bottom: 8px;
+    border-radius: 5px;
+}
+
+.pd-tip-verdict-label {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    white-space: normal;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+/* ── Matriz Futurista de Atributos em 2 Colunas (Vidro Obsidiana) ── */
+.pd-tip-stat-grid {
+    flex-direction: row;
+    align-items: flex-start;
+    margin-bottom: 6px;
+}
+
+.pd-tip-stat-col {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+}
+
+.pd-tip-stat-col--left {
+    padding-right: 5px;
+}
+
+.pd-tip-stat-col--right {
+    padding-left: 5px;
+}
+
+.pd-tip-stat-cell {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    background-color: rgba(8, 19, 36, 0.78);
+    border-width: 1px;
+    border-color: rgba(66, 172, 224, 0.18);
+    border-left-width: 2.5px;
+    border-left-color: rgba(82, 186, 232, 0.56);
+    border-radius: 5px;
+    padding: 3px 7px;
+    margin-bottom: 4px;
+}
+
+.pd-tip-stat-cell--upgrade {
+    background-color: rgba(7, 30, 24, 0.76);
+    border-color: rgba(58, 236, 146, 0.24);
+    border-left-color: rgba(62, 246, 144, 0.92);
+}
+
+.pd-tip-stat-cell--downgrade {
+    background-color: rgba(34, 10, 18, 0.74);
+    border-color: rgba(255, 88, 108, 0.24);
+    border-left-color: rgba(255, 92, 112, 0.90);
+}
+
+.pd-tip-stat-val {
+    font-size: 12px;
+    color: rgba(232, 242, 252, 0.98);
+    margin: 0;
+    padding: 0;
+    margin-right: 5px;
+}
+
+.pd-tip-stat-val--bold {
+    -unity-font-style: bold;
+}
+
+.pd-tip-stat-delta {
+    font-size: 11px;
+    -unity-font-style: bold;
+    border-radius: 3px;
+    padding: 1px 4px;
+    margin: 0;
+}
+
+.pd-tip-stat-delta--up {
+    color: rgba(64, 248, 148, 1);
+    background-color: rgba(14, 62, 38, 0.72);
+}
+
+.pd-tip-stat-delta--down {
+    color: rgba(255, 102, 118, 1);
+    background-color: rgba(66, 14, 24, 0.72);
+}
+
+.pd-tip-stat-delta--neutral {
+    color: rgba(132, 194, 228, 0.92);
+    background-color: rgba(14, 34, 56, 0.55);
+}
+
+/* ── Cartão de Passiva / Descrição Dourada ── */
+.pd-tip-passive-card {
+    background-color: rgba(22, 18, 8, 0.66);
+    border-width: 1px;
+    border-color: rgba(242, 198, 86, 0.30);
+    border-left-width: 2.5px;
+    border-left-color: rgba(252, 212, 98, 0.88);
+    border-radius: 6px;
+    padding: 6px 9px;
+    margin-top: 3px;
+}
+
+.pd-tip-passive-text {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: rgba(250, 218, 116, 0.98);
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+/* ── Cartão de Conjunto de Armadura ── */
+.pd-tip-set-card {
+    flex-direction: column;
+    background-color: rgba(10, 18, 34, 0.74);
+    border-width: 1px;
+    border-color: rgba(240, 196, 86, 0.32);
+    border-radius: 6px;
+    padding: 6px 8px;
+    margin-top: 6px;
+}
+
+/* ── Cartão de Efeitos para Itens Comuns / Consumíveis / Joias ── */
+.pd-tip-effect-card {
+    flex-direction: column;
+    background-color: rgba(8, 18, 34, 0.72);
+    border-width: 1px;
+    border-color: rgba(68, 186, 238, 0.22);
+    border-radius: 6px;
+    padding: 7px 9px;
+    margin-top: 4px;
+    margin-bottom: 6px;
+}
+
+.pd-tip-hint-strip {
+    background-color: rgba(8, 22, 42, 0.78);
+    border-width: 1px;
+    border-color: rgba(66, 206, 250, 0.30);
+    border-radius: 5px;
+    padding: 4px 8px;
+    margin-top: 4px;
+}
+
+/* ── Coluna Direita: Vitrine 3D Widescreen ou Vitrine 2D Limpa ── */
+.pd-tip-art-col {
+    flex-shrink: 0;
+    margin-left: 14px;
+}
+
+.pd-tip-art-frame {
+    flex-grow: 1;
+    background-color: rgb(4, 8, 18);
+    border-width: 1.5px;
+    border-radius: 9px;
+    overflow: hidden;
+    justify-content: center;
+    align-items: stretch;
+}
+
+/* ── Viewport 3D Holográfico & Controles de Estúdio ── */
+.pd-3d-viewport-root {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+}
+
+.pd-3d-badge {
+    position: absolute;
+    flex-direction: row;
+    align-items: center;
+    padding: 2px 8px 2px 6px;
+    background-color: rgba(6, 14, 26, 0.86);
+    border-width: 1px;
+    border-radius: 5px;
+}
+
+.pd-3d-badge-dot {
+    width: 5px;
+    height: 5px;
+    margin-right: 5px;
+    border-radius: 3px;
+}
+
+.pd-3d-badge-label {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-3d-studio-tag {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    font-size: 8.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: rgba(132, 206, 238, 0.68);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-3d-passive-bar {
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 5px;
+    padding: 3px 8px;
+    background-color: rgba(5, 11, 22, 0.86);
+    border-width: 1px;
+    border-radius: 5px;
+}
+
+.pd-3d-passive-label {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.45px;
+    -unity-text-align: middle-center;
+    color: rgba(196, 234, 255, 0.96);
+    white-space: nowrap;
+    margin: 0;
+    padding: 0;
+}
+
+.pd-3d-toolbar {
+    position: absolute;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-3d-chip-btn {
+    height: 21px;
+    min-width: 24px;
+    padding: 0 7px;
+    margin: 0 2px;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.4px;
+    color: rgba(232, 245, 255, 0.96);
+    background-color: rgba(8, 16, 30, 0.88);
+    border-width: 1px;
+    border-color: rgba(94, 178, 226, 0.48);
+    border-radius: 5px;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-3d-chip-btn:hover {
+    background-color: rgba(18, 52, 82, 0.96);
+    border-color: rgba(86, 236, 255, 0.94);
+    scale: 1.05 1.05;
+}
+
+.pd-3d-chip-btn:active {
+    scale: 0.96 0.96;
+}
+
+.pd-3d-chip-btn--active {
+    background-color: rgba(16, 74, 102, 0.95);
+    border-color: rgba(86, 244, 255, 0.98);
+    color: rgba(180, 252, 255, 1);
+}

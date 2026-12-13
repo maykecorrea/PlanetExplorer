@@ -308,9 +308,9 @@ namespace PlanetDiscover.Presentation
         public bool HasZeroGDreads;
 
         // Movimentos personalizados (reaproveitando os padrões onde faz sentido + postura própria por herói/classe!)
-        public string IdleClip = "parado";
-        /// <summary>Idle usado quando <see cref="IdleClip"/> não existe no projeto (ex.: pose autorada ainda não importada).</summary>
-        public string IdleClipFallback;
+        public string IdleClip = CharacterIdlePersonalityCatalog.IdleParadoMasculino;
+        /// <summary>Idle usado quando <see cref="IdleClip"/> não existe no projeto.</summary>
+        public string IdleClipFallback = CharacterIdlePersonalityCatalog.Parado;
         public string CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle";
         public string WalkClip = "ANDARDOHEROI1";
         public string RunClip = "Running";
@@ -323,7 +323,7 @@ namespace PlanetDiscover.Presentation
         public string BlockClip = "Standing Block React Large";
         public string CastDefaultClip = "magic cast 1";
         public string VictoryClip = "COMEMORACAO";
-        public string AfkClip = "parado";
+        public string AfkClip = CharacterIdlePersonalityCatalog.IdleParadoMasculino;
         public string HitClip = "recebendodano";
         public string DeathClip = "Dying";
 
@@ -462,13 +462,17 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
-        private static bool HasDistinctNonAvatarIdentity(CombatUnitState unit)
+        public static bool HasDistinctNonAvatarIdentity(CombatUnitState unit)
         {
             if (unit == null) return false;
             if (IsCanonicalAllyUnit(unit, out _)) return true;
-            if (!string.IsNullOrWhiteSpace(unit.BaseLineageId)) return true;
-            if (!string.IsNullOrWhiteSpace(SkillTreeSystem.ResolveUniqueLegendaryIdFromUnit(unit))) return true;
             string uid = (unit.UnitId ?? string.Empty).Trim();
+            if (string.Equals(uid, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!string.IsNullOrWhiteSpace(unit.BaseLineageId)
+                && !ClassSkillBarAndCooldownSystem.IsProtagonistClassName(unit.BaseLineageId))
+                return true;
+            if (!string.IsNullOrWhiteSpace(SkillTreeSystem.ResolveUniqueLegendaryIdFromUnit(unit))) return true;
             if (uid.StartsWith("party_", StringComparison.OrdinalIgnoreCase)
                 || uid.StartsWith("leg_", StringComparison.OrdinalIgnoreCase)
                 || uid.StartsWith("clone_", StringComparison.OrdinalIgnoreCase)
@@ -485,7 +489,7 @@ namespace PlanetDiscover.Presentation
             if (unit == null || HasDistinctNonAvatarIdentity(unit)) return false;
             if (string.Equals(unit.UnitId, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase))
                 return true;
-            if (sessionAvatar != null && sessionAvatar.IsConfigured && isMainHero)
+            if (sessionAvatar != null && sessionAvatar.IsConfigured && (isMainHero || !string.IsNullOrWhiteSpace(unit.BodyPresetId)))
                 return true;
             return false;
         }
@@ -629,7 +633,22 @@ namespace PlanetDiscover.Presentation
             RegisterAllUniqueSkillChoreographies();
         }
 
-        private static void AddProfile(CharacterMotionProfile p) => _profiles[p.ProfileId] = p;
+        private static void AddProfile(CharacterMotionProfile p)
+        {
+            if (p != null && !string.IsNullOrEmpty(p.ProfileId))
+            {
+                string genderIdle = CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(p.ProfileId);
+                if (string.IsNullOrEmpty(p.IdleClipFallback))
+                {
+                    p.IdleClipFallback = !string.IsNullOrEmpty(p.IdleClip) && !p.IdleClip.StartsWith("Idle_Authored_", StringComparison.OrdinalIgnoreCase)
+                        ? p.IdleClip
+                        : CharacterIdlePersonalityCatalog.Parado;
+                }
+                p.IdleClip = genderIdle;
+                p.AfkClip = genderIdle;
+            }
+            _profiles[p.ProfileId] = p;
+        }
 
         private static void AddSkill(string id, string clip, MagicArtEffectPattern vfx, Color c1, Color c2,
             float speed = 1.0f, float delay = 0.35f, float scale = 1.0f, float punch = 0.12f, string secondClip = null)

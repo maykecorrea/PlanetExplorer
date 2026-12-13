@@ -134,12 +134,16 @@ namespace PlanetDiscover.Backend
         public event Action<List<DialogueTurn>> OnDwarfShipGratitudeDialogueTriggered;
         public event Action<CenarioCDilemmaChoice, string> OnCenarioCDilemmaResolved;
         public event Action<string> OnCenarioCDilemmaTimedOutDeath;
+        public string CampaignId { get; private set; } = Guid.NewGuid().ToString("N");
+        public int ActiveSaveSlot { get; private set; }
+        public string CurrentSaveSceneName { get; set; } = "";
         public string CurrentSaveLocationLabel { get; set; } = "Khar-Dûn";
         public string LastCheckpointSocketName { get; set; }
         public int LastCheckpointSaveSlot { get; private set; }
         /// <summary>Vitals explícitos do último JSON carregado (Version 4+). Pode ser nulo em saves antigos.</summary>
         public List<PartyVitalSnapshot> LastLoadedPartyVitals { get; set; }
         private string _lastCheckpointPlainJson;
+        private bool _allowCampaignDiskAutoCheckpointRewind;
         // Posição de mundo exata do instante do checkpoint (o JSON só guarda o tile inteiro HeroMapTile)
         private float _lastCheckpointWorldX, _lastCheckpointWorldZ;
         public bool HasCheckpointRewindSnapshot => !string.IsNullOrEmpty(_lastCheckpointPlainJson);
@@ -150,6 +154,47 @@ namespace PlanetDiscover.Backend
         public string ActiveAccountId { get; set; } = "DEFAULT_ACC";
         public string ActiveCheckpointSlot { get; set; } = "checkpoint_slot_1";
         private LocalJsonSaveRepository _saveRepository;
+
+        public string EnsureCampaignId()
+        {
+            if (string.IsNullOrWhiteSpace(CampaignId))
+                CampaignId = Guid.NewGuid().ToString("N");
+            return CampaignId;
+        }
+
+        public void BindActiveSaveSlot(int slotIndex)
+        {
+            if (slotIndex >= 1 && slotIndex <= LocalJsonSaveRepository.TotalManualSaveSlots)
+                ActiveSaveSlot = slotIndex;
+        }
+
+        public void RestoreCampaignIdentity(string campaignId, int activeSaveSlot, string sceneName)
+        {
+            CampaignId = string.IsNullOrWhiteSpace(campaignId) ? Guid.NewGuid().ToString("N") : campaignId.Trim();
+            if (activeSaveSlot >= 1 && activeSaveSlot <= LocalJsonSaveRepository.TotalManualSaveSlots)
+                ActiveSaveSlot = activeSaveSlot;
+            if (!string.IsNullOrWhiteSpace(sceneName))
+                CurrentSaveSceneName = sceneName.Trim();
+        }
+
+        /// <summary>
+        /// Isola completamente uma nova campanha ou troca de conta: gera novo CampaignId e descarta
+        /// qualquer snapshot/checkpoint em memória de jogos anteriores!
+        /// </summary>
+        public void ResetCampaignIdentityForNewGame()
+        {
+            CampaignId = Guid.NewGuid().ToString("N");
+            ActiveSaveSlot = 0;
+            LastCheckpointSaveSlot = 0;
+            LastCheckpointSocketName = "";
+            CurrentSaveSceneName = "";
+            _lastCheckpointPlainJson = null;
+            _allowCampaignDiskAutoCheckpointRewind = false;
+            _lastCheckpointWorldX = 0f;
+            _lastCheckpointWorldZ = 0f;
+            LastLoadedPartyVitals = null;
+            CheckpointVault?.ResetTransientCheckpointState();
+        }
 
         public const int MaxActivePartySize = 5;
         public List<CombatUnitState> PlayerSquad { get; } = new List<CombatUnitState>();
@@ -315,7 +360,10 @@ namespace PlanetDiscover.Backend
             Inventory.AddItem("pot_xp_boost", 1);
             Inventory.AddItem("pot_crystal_luck", 1);
             Inventory.AddItem("drink_purified_water", 2);
+            Inventory.AddItem("drink_electrolyte_flask", 1);
+            Inventory.AddItem("drink_cosmic_espresso", 1);
             Inventory.AddItem("food_travel_ration", 2);
+            Inventory.AddItem("food_reactor_biscuit", 1);
             Inventory.AddItem("res_metals", 10);
             Inventory.AddItem("res_organic", 10);
             Inventory.AddItem("res_minerals", 10);
@@ -501,17 +549,103 @@ namespace PlanetDiscover.Backend
         {
             if (string.IsNullOrEmpty(unitId))
                 return PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
-            var active = PlayerSquad?.Find(x => x != null && x.UnitId == unitId);
+            var active = PlayerSquad?.Find(x => x != null && string.Equals(x.UnitId, unitId, StringComparison.OrdinalIgnoreCase));
             if (active != null) return active;
-            return ReserveSquad?.Find(x => x != null && x.UnitId == unitId);
+            return ReserveSquad?.Find(x => x != null && string.Equals(x.UnitId, unitId, StringComparison.OrdinalIgnoreCase));
         }
 
         public bool IsUnitActiveInParty(string unitId) =>
-            !string.IsNullOrEmpty(unitId) && PlayerSquad != null && PlayerSquad.Exists(x => x != null && x.UnitId == unitId);
+            !string.IsNullOrEmpty(unitId) && PlayerSquad != null
+            && PlayerSquad.Exists(x => x != null && string.Equals(x.UnitId, unitId, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// Higieniza o elenco ativo (<see cref="PlayerSquad"/>) e a Reserva (<see cref="ReserveSquad"/>):
+        /// - Remove entradas nulas e duplicatas por <c>UnitId</c> (garantindo que um herói nunca fique em Ativo e Reserva ao mesmo tempo);
+        /// - Quando o jogador já possui um Avatar Customizado (<c>hero_avatar</c>), remove clones fantasmas legados do protagonista
+        ///   antigo (<c>hero_captain</c>/<c>hero_lead</c>/<c>hero_main</c>) que sobraram de saves antigos.
+        /// </summary>
+        public void SanitizePartyAndReserveRoster()
+        {
+            if (PlayerSquad == null) PlayerSquad = new List<CombatUnitState>();
+            if (ReserveSquad == null) ReserveSquad = new List<CombatUnitState>();
+
+            bool hasConfiguredAvatarLeader = Avatar != null && Avatar.IsConfigured
+                && PlayerSquad.Exists(u => u != null && string.Equals(u.UnitId, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase));
+
+            static bool IsGhostLegacyProtagonistClone(CombatUnitState u)
+            {
+                if (u == null || u.IsSeasonalEventMember) return false;
+                string uid = (u.UnitId ?? string.Empty).Trim();
+                if (string.Equals(uid, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase))
+                    return false;
+                if (string.Equals(uid, "hero_captain", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(uid, "hero_lead", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(uid, "hero_main", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(uid, "hero_01", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(uid, "hero", StringComparison.OrdinalIgnoreCase))
+                    return true;
+                // Kael/Aelira legado sem flag sazonal duplicado fora do slot de Avatar
+                if (PartyLeaderSwitchRules.IsCanonicalAllyUnit(u, out _))
+                    return true;
+                return false;
+            }
+
+            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenRefs = new HashSet<CombatUnitState>();
+
+            // 1. Limpa PlayerSquad preservando a ordem e garantindo unicidade por UnitId
+            for (int i = 0; i < PlayerSquad.Count; )
+            {
+                var u = PlayerSquad[i];
+                if (u == null || seenRefs.Contains(u))
+                {
+                    PlayerSquad.RemoveAt(i);
+                    continue;
+                }
+                if (hasConfiguredAvatarLeader && i > 0 && IsGhostLegacyProtagonistClone(u))
+                {
+                    PlayerSquad.RemoveAt(i);
+                    continue;
+                }
+                string id = (u.UnitId ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(id) && !seenIds.Add(id))
+                {
+                    PlayerSquad.RemoveAt(i);
+                    continue;
+                }
+                seenRefs.Add(u);
+                i++;
+            }
+
+            // 2. Limpa ReserveSquad: nunca repete quem já está ativo, nem duplica UnitId ou clones fantasmas
+            for (int i = 0; i < ReserveSquad.Count; )
+            {
+                var u = ReserveSquad[i];
+                if (u == null || seenRefs.Contains(u))
+                {
+                    ReserveSquad.RemoveAt(i);
+                    continue;
+                }
+                if (hasConfiguredAvatarLeader && IsGhostLegacyProtagonistClone(u))
+                {
+                    ReserveSquad.RemoveAt(i);
+                    continue;
+                }
+                string id = (u.UnitId ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(id) && !seenIds.Add(id))
+                {
+                    ReserveSquad.RemoveAt(i);
+                    continue;
+                }
+                seenRefs.Add(u);
+                i++;
+            }
+        }
 
         public ActionResult AddRecruitToRoster(CombatUnitState recruit)
         {
             if (recruit == null) return ActionResult.Fail("Personagem inválido.");
+            SanitizePartyAndReserveRoster();
             if (FindRosterUnit(recruit.UnitId) != null)
                 return ActionResult.Success($"{recruit.Name} já faz parte do seu elenco.");
 
@@ -532,6 +666,8 @@ namespace PlanetDiscover.Backend
             if (string.IsNullOrEmpty(unitId))
                 return ActionResult.Fail("Personagem inválido.");
 
+            SanitizePartyAndReserveRoster();
+
             if (makeActive)
             {
                 if (IsUnitActiveInParty(unitId))
@@ -544,24 +680,27 @@ namespace PlanetDiscover.Backend
                         ActiveLanguage));
                 }
 
-                var reserveUnit = ReserveSquad.Find(x => x != null && x.UnitId == unitId);
+                var reserveUnit = ReserveSquad.Find(x => x != null && string.Equals(x.UnitId, unitId, StringComparison.OrdinalIgnoreCase));
                 if (reserveUnit == null) return ActionResult.Fail("Personagem não encontrado na reserva.");
-                ReserveSquad.Remove(reserveUnit);
-                PlayerSquad.Add(reserveUnit);
+                ReserveSquad.RemoveAll(x => x == null || ReferenceEquals(x, reserveUnit) || string.Equals(x.UnitId, unitId, StringComparison.OrdinalIgnoreCase));
+                if (!PlayerSquad.Exists(x => x != null && string.Equals(x.UnitId, unitId, StringComparison.OrdinalIgnoreCase)))
+                    PlayerSquad.Add(reserveUnit);
+                SanitizePartyAndReserveRoster();
                 RecalculateInventoryMaxWeight();
                 string msgOn = LocalizationCatalog.T(
-                    $"{reserveUnit.DisplayNameWithStars} ativado no grupo ({PlayerSquad.Count}/{MaxActivePartySize}).",
-                    $"{reserveUnit.DisplayNameWithStars} activated in party ({PlayerSquad.Count}/{MaxActivePartySize}).",
+                    $"{reserveUnit.DisplayNameWithStars} ativado na formação ({PlayerSquad.Count}/{MaxActivePartySize}).",
+                    $"{reserveUnit.DisplayNameWithStars} activated in formation ({PlayerSquad.Count}/{MaxActivePartySize}).",
                     ActiveLanguage);
                 Log(msgOn);
                 OnStateChanged?.Invoke();
                 return ActionResult.Success(msgOn);
             }
 
-            var activeUnit = PlayerSquad.Find(x => x != null && x.UnitId == unitId);
-            if (activeUnit == null)
+            int activeIdx = PlayerSquad.FindIndex(x => x != null && string.Equals(x.UnitId, unitId, StringComparison.OrdinalIgnoreCase));
+            if (activeIdx < 0)
                 return ActionResult.Success("Personagem já está na reserva (OFF).");
-            if (PlayerSquad.Count <= 1 || ReferenceEquals(activeUnit, PlayerSquad[0]))
+            var activeUnit = PlayerSquad[activeIdx];
+            if (PlayerSquad.Count <= 1 || activeIdx == 0 || ReferenceEquals(activeUnit, PlayerSquad[0]))
             {
                 return ActionResult.Fail(LocalizationCatalog.T(
                     "O protagonista (líder) sempre permanece ativo no grupo!",
@@ -578,13 +717,21 @@ namespace PlanetDiscover.Backend
                     ActiveLanguage));
             }
 
-            PlayerSquad.Remove(activeUnit);
-            if (!ReserveSquad.Contains(activeUnit))
-                ReserveSquad.Add(activeUnit);
+            // Remove TODAS as ocorrências desse UnitId da lista ativa (protegendo sempre o Líder no índice 0)
+            for (int i = PlayerSquad.Count - 1; i >= 1; i--)
+            {
+                var cand = PlayerSquad[i];
+                if (cand == null || ReferenceEquals(cand, activeUnit) || string.Equals(cand.UnitId, unitId, StringComparison.OrdinalIgnoreCase))
+                    PlayerSquad.RemoveAt(i);
+            }
+            // Remove eventuais duplicatas antigas desse UnitId na Reserva antes de adicionar a instância atual
+            ReserveSquad.RemoveAll(x => x == null || ReferenceEquals(x, activeUnit) || string.Equals(x.UnitId, unitId, StringComparison.OrdinalIgnoreCase));
+            ReserveSquad.Add(activeUnit);
+            SanitizePartyAndReserveRoster();
             RecalculateInventoryMaxWeight();
             string msgOff = LocalizationCatalog.T(
-                $"{activeUnit.DisplayNameWithStars} movido para a Reserva (OFF). Ativos: {PlayerSquad.Count}/{MaxActivePartySize}.",
-                $"{activeUnit.DisplayNameWithStars} moved to Reserve (OFF). Active: {PlayerSquad.Count}/{MaxActivePartySize}.",
+                $"{activeUnit.DisplayNameWithStars} movido para a Reserva (OFF) e removido da formação. Ativos: {PlayerSquad.Count}/{MaxActivePartySize}.",
+                $"{activeUnit.DisplayNameWithStars} moved to Reserve (OFF) and removed from formation. Active: {PlayerSquad.Count}/{MaxActivePartySize}.",
                 ActiveLanguage);
             Log(msgOff);
             OnStateChanged?.Invoke();
@@ -599,6 +746,9 @@ namespace PlanetDiscover.Backend
                 return Chapter01Trilogy != null ? Chapter01Trilogy.PartyFormation : PartyFormationKind.VanguardWedge;
             }
         }
+
+        public PartyFormationTacticalProfile ActivePartyFormationProfile =>
+            PartyFormationLayoutRules.GetTacticalProfile(ActivePartyFormation);
 
         public PartnerAiSettings GetPartnerAiSettings(string unitOrMemberId)
         {
@@ -646,13 +796,16 @@ namespace PlanetDiscover.Backend
         public void RestoreReserveSquad(List<CombatUnitState> reserve)
         {
             ReserveSquad.Clear();
-            if (reserve == null) return;
-            for (int i = 0; i < reserve.Count; i++)
+            if (reserve != null)
             {
-                var u = reserve[i];
-                if (u != null && !IsUnitActiveInParty(u.UnitId))
-                    ReserveSquad.Add(u);
+                for (int i = 0; i < reserve.Count; i++)
+                {
+                    var u = reserve[i];
+                    if (u != null && !IsUnitActiveInParty(u.UnitId))
+                        ReserveSquad.Add(u);
+                }
             }
+            SanitizePartyAndReserveRoster();
         }
 
         public ActionResult ConfigureUnitAutoLevelUp(string unitId, bool enabled, AutoLevelUpDestinyMode destiny, bool applyImmediately = true)
@@ -683,11 +836,18 @@ namespace PlanetDiscover.Backend
             }
 
             RecalculateInventoryMaxWeight();
-            if (_saveRepository != null && LastCheckpointSaveSlot >= 1)
-                _saveRepository.SaveToSlot(this, LastCheckpointSaveSlot, CurrentSaveLocationLabel);
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
+        }
+
+        private void TryAutoPersistActiveCampaignSlot()
+        {
+            if (_saveRepository == null) return;
+            int targetSlot = ActiveSaveSlot >= 1 ? ActiveSaveSlot : LastCheckpointSaveSlot;
+            if (targetSlot >= 1 && _saveRepository.IsManualSlotOwnedByOrEmpty(targetSlot, EnsureCampaignId()))
+                _saveRepository.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel);
         }
 
         public void RecalculateInventoryMaxWeight()
@@ -752,8 +912,7 @@ namespace PlanetDiscover.Backend
             if (!ok) return ActionResult.Fail(msg);
 
             RecalculateInventoryMaxWeight();
-            if (_saveRepository != null && LastCheckpointSaveSlot >= 1)
-                _saveRepository.SaveToSlot(this, LastCheckpointSaveSlot, CurrentSaveLocationLabel);
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -768,8 +927,7 @@ namespace PlanetDiscover.Backend
             if (!ok) return ActionResult.Fail(msg);
 
             RecalculateInventoryMaxWeight();
-            if (_saveRepository != null && LastCheckpointSaveSlot >= 1)
-                _saveRepository.SaveToSlot(this, LastCheckpointSaveSlot, CurrentSaveLocationLabel);
+            TryAutoPersistActiveCampaignSlot();
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -818,6 +976,7 @@ namespace PlanetDiscover.Backend
                 return false;
             }
 
+            CheckpointVault.BindLastActivatedCampaignId(EnsureCampaignId());
             if (_saveRepository != null)
                 _saveRepository.WriteCheckpointEnvelope(ActiveCheckpointSlot, encryptedEnvelope);
 
@@ -833,6 +992,7 @@ namespace PlanetDiscover.Backend
         public void ClearCheckpointSnapshot()
         {
             _lastCheckpointPlainJson = null;
+            _allowCampaignDiskAutoCheckpointRewind = false;
             LastCheckpointSaveSlot = 0;
         }
 
@@ -845,14 +1005,22 @@ namespace PlanetDiscover.Backend
                 LastCheckpointSocketName = socketName;
             var repo = _saveRepository ?? new LocalJsonSaveRepository("__memory__");
             _lastCheckpointPlainJson = repo.SerializeToJson(this);
+            _allowCampaignDiskAutoCheckpointRewind = true;
             _lastCheckpointWorldX = HeroWorldX;
             _lastCheckpointWorldZ = HeroWorldZ;
         }
 
+        private bool IsInActiveCenarioCBossFlow =>
+            CenarioCBossDilemma != null &&
+            (CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.BossFightActive
+             || CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.CollapseSlowMoDilemma
+             || CenarioCBossDilemma.Phase == CenarioCBossSequencePhase.EvacuationCountdown25s);
+
         /// <summary>
         /// Morte: rebobina tudo o que aconteceu depois do último checkpoint (estilo Areias do Tempo).
-        /// Recarrega o snapshot salvo (grupo, inventário, ouro, XP, missões, baús, encontros, posição).
-        /// Sem snapshot, recua para HP/MP cheios no ponto seguro (comportamento antigo).
+        /// Recarrega SOMENTE o snapshot/checkpoint pertencente a ESTA campanha (<see cref="CampaignId"/>) —
+        /// nunca puxa checkpoint ou boss_autocheckpoint de outro jogo/save!
+        /// Sem snapshot, recua para HP/MP cheios no ponto seguro.
         /// </summary>
         public bool TryRewindToLastCheckpoint(out string status)
         {
@@ -867,6 +1035,7 @@ namespace PlanetDiscover.Backend
             string label = CurrentSaveLocationLabel;
             CheckpointDiscNode respawnDisc = null;
             CosmicVec3? vaultPos = null;
+            string currentCampaignId = EnsureCampaignId();
 
             if (!string.IsNullOrEmpty(_lastCheckpointPlainJson))
             {
@@ -886,7 +1055,8 @@ namespace PlanetDiscover.Backend
                     out respawnDisc,
                     out var respawnPos,
                     out string restoredJson,
-                    out string vaultStatus);
+                    out string vaultStatus,
+                    expectedCampaignId: currentCampaignId);
                 bool vaultTampered = !vaultOk && !string.IsNullOrEmpty(CheckpointVault.LastEncryptedCheckpointEnvelope);
 
                 if (vaultOk && !string.IsNullOrEmpty(restoredJson))
@@ -896,7 +1066,7 @@ namespace PlanetDiscover.Backend
                     vaultPos = respawnPos;
                     label = respawnDisc != null ? respawnDisc.DiscName : "Checkpoint";
                 }
-                else if (LastCheckpointSaveSlot >= 1 && serializer.LoadFromSlot(this, LastCheckpointSaveSlot))
+                else if (LastCheckpointSaveSlot >= 1 && serializer.TryLoadManualSlotIfMatchesCampaign(this, LastCheckpointSaveSlot, currentCampaignId))
                 {
                     restored = true;
                     RememberCheckpointSnapshot();
@@ -904,7 +1074,14 @@ namespace PlanetDiscover.Backend
                         ? $"Slot {LastCheckpointSaveSlot}"
                         : CurrentSaveLocationLabel;
                 }
-                else if (serializer.HasBossEntryAutoCheckpoint() && serializer.LoadBossEntryAutoCheckpoint(this))
+                else if (_allowCampaignDiskAutoCheckpointRewind && serializer.TryLoadCampaignAutoCheckpoint(this))
+                {
+                    restored = true;
+                    RememberCheckpointSnapshot();
+                    label = string.IsNullOrWhiteSpace(CurrentSaveLocationLabel) ? "Checkpoint" : CurrentSaveLocationLabel;
+                }
+                else if (serializer.HasBossEntryAutoCheckpointForCampaign(currentCampaignId, allowLegacyUnbound: IsInActiveCenarioCBossFlow)
+                         && serializer.TryLoadBossEntryAutoCheckpointForCampaign(this, currentCampaignId, allowLegacyUnbound: IsInActiveCenarioCBossFlow))
                 {
                     restored = true;
                     if (string.IsNullOrWhiteSpace(LastCheckpointSocketName))
@@ -1333,6 +1510,9 @@ namespace PlanetDiscover.Backend
             string cleanName = string.IsNullOrWhiteSpace(heroName) ? fallback : heroName.Trim();
             if (cleanName.Length > 24) cleanName = cleanName.Substring(0, 24);
 
+            // Nova campanha: gera novo CampaignId e zera qualquer checkpoint/vault de partidas anteriores!
+            ResetCampaignIdentityForNewGame();
+
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             Journey.HeroCreated = true;
             Journey.HeroName = cleanName;
@@ -1361,8 +1541,12 @@ namespace PlanetDiscover.Backend
                     ? AvatarCustomizationData.DefaultBodyPresetFemale
                     : AvatarCustomizationData.DefaultBodyPresetMale;
                 PlayerSquad[0].IsCanonicalAlly = false;
+                PlayerSquad[0].IsSeasonalEventMember = false;
+                PlayerSquad[0].SeasonalEventId = "";
             }
             RemoveLegacyStarterMockAllyFromSquad();
+            RemoveUnrecruitedAndNonSeasonalCompanionsForNewCampaign();
+            ResetPartyGroupToSoloLeader();
             Avatar = AvatarCustomizationData.CreateLegacyMigrated(
                 cleanName,
                 isFemale,
@@ -1373,7 +1557,9 @@ namespace PlanetDiscover.Backend
                 MainStory.ProtagonistCustomName = cleanName;
                 MainStory.ProtagonistIsFemale = isFemale;
                 MainStory.ActiveBearerName = $"{cleanName} ({ClassSkillBarAndCooldownSystem.BearerHonorific(isFemale)})";
+                MainStory.RecruitedLegendaryIds?.Clear();
             }
+            Chapter01Trilogy = new Chapter01TrilogyProgressState();
 
             CurrentSaveLocationLabel = "Prólogo — Cidadela de ANU";
             Log($"✦ Novo Portador criado: {cleanName} ({(isFemale ? "Princesa de ANU" : "Príncipe de ANU")}). Prólogo iniciado!");
@@ -1382,10 +1568,10 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Criação de Avatar Customizável (14 Corpos M01..M07 / F01..F07 + Separação PT1 Avatar / PT2 Kael ou Aelira):
-        /// - Slot PT 1 (Líder controlado): Avatar do Jogador na Classe G1 escolhida (Sucateiro ou Bio-Alquimista).
-        /// - Slot PT 2 (Aliado Canônico Fixo): Kael ou Aelira portando a Espada do Destino (0/7) e o Anel Dimensional,
-        ///   preservando 100% do Codex, cutscenes e diálogos "luminoso" de Valerius.
+        /// Criação de Avatar Customizável (14 Corpos M01..M07 / F01..F07 — Início 100% Solo):
+        /// - A campanha começa APENAS com o Avatar escolhido pelo jogador na PT (1/5 ativos).
+        /// - Personagens Principais (Kael / Aelira), Heróis Lendários (Valerius Korr, Angelica, etc.) e
+        ///   Personagens de Classes atuam como NPCs e Membros Sazonais que ENTRAM e SAEM da PT conforme eventos.
         /// </summary>
         public ActionResult ConfigureNewGameAvatar(AvatarCustomizationData customization)
         {
@@ -1395,6 +1581,9 @@ namespace PlanetDiscover.Backend
             if (!AvatarCustomizationData.ValidateDisplayName(customization.DisplayName, out string cleanName, out string errKey))
                 return ActionResult.Fail($"Nome de Avatar inválido ({errKey}). Use de 3 a 16 caracteres.");
 
+            // Nova campanha: gera novo CampaignId e descarta qualquer checkpoint/vault de partidas anteriores!
+            ResetCampaignIdentityForNewGame();
+
             var avatar = customization.Clone();
             avatar.DisplayName = cleanName;
             avatar.ArcanaClassId = AvatarCustomizationData.NormalizeStarterClassId(avatar.ArcanaClassId);
@@ -1402,10 +1591,7 @@ namespace PlanetDiscover.Backend
             avatar.IsConfigured = true;
             Avatar = avatar;
 
-            var presetSpec = AvatarPresetCatalog.Get(avatar.BodyPresetId);
-            string portraitId = presetSpec != null
-                ? presetSpec.FallbackPortraitId
-                : CharacterPortraitCatalog.SanitizePortraitId(null, avatar.IsFemale);
+            string portraitId = CharacterPortraitCatalog.AvatarPortraitIdForPreset(avatar.BodyPresetId, avatar.IsFemale);
 
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             Journey.HeroCreated = true;
@@ -1428,41 +1614,58 @@ namespace PlanetDiscover.Backend
             Journey.CurrentStage = PlayerJourneyStage.Prologue;
             IsInsideMotherShip = false;
 
-            RemoveLegacyStarterMockAllyFromSquad();
-
-            // Slot PT 1: Avatar Customizado do Jogador (Líder controlado em todas as cenas)
-            if (PlayerSquad.Count == 0)
-            {
-                PlayerSquad.Add(new CombatUnitState
-                {
-                    UnitId = AvatarCustomizationData.AvatarLeaderUnitId,
-                    IsPlayerTeam = true,
-                    Level = 1
-                });
-            }
-            var leader = PlayerSquad[0];
-            leader.UnitId = AvatarCustomizationData.AvatarLeaderUnitId;
-            leader.Name = avatar.DisplayName;
-            leader.BodyPresetId = avatar.BodyPresetId;
-            leader.IsCanonicalAlly = false;
-            leader.ArcanaClassId = avatar.ArcanaClassId;
-            ApplyStarterClassDefaultsToAvatarUnit(leader, avatar.ArcanaClassId);
-
-            // Slot PT 2: Protagonista Canônico (Kael ou Aelira) portando Espada do Destino (0/7) + Anel Dimensional
-            EnsureCanonicalAllyInSlot2();
-
-            // Preserva 100% do Codex, cutscenes e falas "luminoso" de Valerius vinculadas ao Herdeiro de ANU
+            // Reseta estado de história/recrutamento: campanha nova SEMPRE começa apenas com o Avatar escolhido (1/5)
+            Chapter01Trilogy = new Chapter01TrilogyProgressState();
             if (MainStory != null)
             {
+                MainStory.RecruitedLegendaryIds?.Clear();
                 MainStory.ProtagonistCustomName = avatar.CanonicalAllyId;
                 MainStory.ProtagonistIsFemale = avatar.CanonicalAllyIsFemale;
                 MainStory.ActiveBearerName = $"{avatar.CanonicalAllyId} ({ClassSkillBarAndCooldownSystem.BearerHonorific(avatar.CanonicalAllyIsFemale)})";
             }
+            ResetPartyGroupToSoloLeader();
+
+            // PT inicial 100% solo: APENAS o Avatar Customizado do Jogador (nenhum Kael, Aelira, Valerius ou Aria!)
+            var leader = PlayerSquad.Count > 0 && PlayerSquad[0] != null
+                ? PlayerSquad[0]
+                : new CombatUnitState
+                {
+                    UnitId = AvatarCustomizationData.AvatarLeaderUnitId,
+                    IsPlayerTeam = true,
+                    Level = 1
+                };
+            PlayerSquad.Clear();
+            ReserveSquad.Clear();
+            leader.UnitId = AvatarCustomizationData.AvatarLeaderUnitId;
+            leader.Name = avatar.DisplayName;
+            leader.BodyPresetId = avatar.BodyPresetId;
+            leader.IsCanonicalAlly = false;
+            leader.IsSeasonalEventMember = false;
+            leader.SeasonalEventId = "";
+            leader.IsPlayerTeam = true;
+            leader.Level = 1;
+            leader.ArcanaClassId = avatar.ArcanaClassId;
+            ApplyStarterClassDefaultsToAvatarUnit(leader, avatar.ArcanaClassId);
+            PlayerSquad.Add(leader);
 
             CurrentSaveLocationLabel = "Prólogo — Cidadela de ANU";
-            Log($"✦ Avatar {avatar.DisplayName} ({avatar.BodyPresetId} · {avatar.ArcanaClassId}) unido a {avatar.CanonicalAllyId} (Portador da Espada do Destino 0/7). Prólogo iniciado!");
+            Log($"✦ Avatar {avatar.DisplayName} ({avatar.BodyPresetId} · {avatar.ArcanaClassId}) pronto para iniciar a jornada solo. Personagens principais, lendários e de classes entrarão na PT por eventos!");
             OnStateChanged?.Invoke();
-            return ActionResult.Success($"Avatar {avatar.DisplayName} criado ao lado de {avatar.CanonicalAllyId}!");
+            return ActionResult.Success($"Avatar {avatar.DisplayName} criado! Sua jornada começa solo — aliados entram na PT conforme os eventos.");
+        }
+
+        private void ResetPartyGroupToSoloLeader()
+        {
+            if (Party == null) return;
+            while (Party.Count > 1)
+                Party.TryRemoveLastAlly(out _);
+        }
+
+        private void RemoveUnrecruitedAndNonSeasonalCompanionsForNewCampaign()
+        {
+            if (PlayerSquad != null && PlayerSquad.Count > 1)
+                PlayerSquad.RemoveRange(1, PlayerSquad.Count - 1);
+            ReserveSquad?.Clear();
         }
 
         private static void ApplyStarterClassDefaultsToAvatarUnit(CombatUnitState unit, string starterClassId)
@@ -1480,41 +1683,41 @@ namespace PlanetDiscover.Backend
                 unit.CurrentHp = unit.MaxHp;
                 unit.CurrentMp = unit.MaxMp;
             }
-            // Equipamento inicial G1 do Avatar (a Espada do Destino pertence ao Slot PT 2 Kael/Aelira!)
+            // Equipamento inicial G1 do Avatar
             bool isBio = string.Equals(starterClassId, AvatarCustomizationData.StarterClassBioAlquimista, StringComparison.OrdinalIgnoreCase);
             unit.EquippedWeaponId = isBio ? "w2r_t2_cajado_eter" : "w1m_t1_lamina_titanio";
             unit.EquippedShieldOrOffhandId = isBio ? "" : "esc_t1_broquel_titanio";
             unit.EquippedPetId = StarterPetItemId;
         }
 
-        /// <summary>
-        /// Garante o Protagonista Canônico (Kael ou Aelira) fixo no Slot PT 2 portando a Espada do Destino (0/7)
-        /// e o Anel Dimensional quando a campanha usa o sistema de Avatar Customizado.
-        /// </summary>
-        public CombatUnitState EnsureCanonicalAllyInSlot2()
-        {
-            if (Avatar == null || !Avatar.IsConfigured) return null;
-            string allyUnitId = Avatar.CanonicalAllyUnitId;
-            bool allyFemale = Avatar.CanonicalAllyIsFemale;
-            string allyName = Avatar.CanonicalAllyId;
+        // =========================================================================
+        // SISTEMA DE ALIADOS SAZONAIS / DE EVENTOS NA PT (PRINCIPAIS, LENDÁRIOS E CLASSES)
+        // =========================================================================
 
-            // Remove qualquer instância do aliado oposto (ex.: trocou Kael <-> Aelira antes de iniciar)
+        /// <summary>
+        /// Insere Kael ou Aelira (Personagem Principal da Crônica) como aliado sazonal vinculado a um evento específico.
+        /// Nunca é chamado no início automático da campanha — somente quando um evento de história/sazonal dispara.
+        /// </summary>
+        public CombatUnitState JoinSeasonalCanonicalAllyForEvent(string eventId, bool? forceFemale = null)
+        {
+            string cleanEventId = string.IsNullOrWhiteSpace(eventId) ? "story_canonical_ally" : eventId.Trim();
+            bool allyFemale = forceFemale ?? (Avatar != null && Avatar.CanonicalAllyIsFemale);
+            string allyUnitId = allyFemale
+                ? AvatarCustomizationData.CanonicalAllyUnitIdAelira
+                : AvatarCustomizationData.CanonicalAllyUnitIdKael;
+            string allyName = allyFemale
+                ? AvatarCustomizationData.CanonicalAllyAelira
+                : AvatarCustomizationData.CanonicalAllyKael;
+
+            // Evita duplicar Kael e Aelira ao mesmo tempo caso o evento alterne o herdeiro
             string oppositeId = allyFemale
                 ? AvatarCustomizationData.CanonicalAllyUnitIdKael
                 : AvatarCustomizationData.CanonicalAllyUnitIdAelira;
             PlayerSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase));
+            ReserveSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase));
 
-            CombatUnitState ally = null;
-            int existingIdx = -1;
-            for (int i = 0; i < PlayerSquad.Count; i++)
-            {
-                if (PlayerSquad[i] != null && string.Equals(PlayerSquad[i].UnitId, allyUnitId, StringComparison.OrdinalIgnoreCase))
-                {
-                    ally = PlayerSquad[i];
-                    existingIdx = i;
-                    break;
-                }
-            }
+            CombatUnitState ally = FindRosterUnit(allyUnitId);
+            int targetLv = PlayerSquad.Count > 0 && PlayerSquad[0] != null ? Math.Max(1, PlayerSquad[0].Level) : 1;
 
             if (ally == null)
             {
@@ -1524,8 +1727,10 @@ namespace PlanetDiscover.Backend
                     Name = allyName,
                     BodyPresetId = allyFemale ? AvatarCustomizationData.DefaultBodyPresetFemale : AvatarCustomizationData.DefaultBodyPresetMale,
                     IsCanonicalAlly = true,
+                    IsSeasonalEventMember = true,
+                    SeasonalEventId = cleanEventId,
                     IsPlayerTeam = true,
-                    Level = PlayerSquad.Count > 0 && PlayerSquad[0] != null ? Math.Max(1, PlayerSquad[0].Level) : 1,
+                    Level = targetLv,
                     BaseMaxHp = 135,
                     BaseMaxMp = 55,
                     BaseAtk = 22,
@@ -1539,39 +1744,284 @@ namespace PlanetDiscover.Backend
                 };
                 ally.CurrentHp = ally.MaxHp;
                 ally.CurrentMp = ally.MaxMp;
-                if (PlayerSquad.Count >= 1)
-                    PlayerSquad.Insert(1, ally);
-                else
-                    PlayerSquad.Add(ally);
+                AddEventCompanionToSquadOrReserve(ally);
             }
             else
             {
                 ally.Name = allyName;
                 ally.IsCanonicalAlly = true;
+                ally.IsSeasonalEventMember = true;
+                ally.SeasonalEventId = cleanEventId;
                 if (string.IsNullOrEmpty(ally.EquippedWeaponId))
                     ally.EquippedWeaponId = DestinyCrystalGems.SwordOfDestinyItemId;
                 if (string.IsNullOrEmpty(ally.EquippedRingId))
                     ally.EquippedRingId = "key_anel_dimensional";
-                if (existingIdx > 1 && PlayerSquad.Count > 1)
-                {
-                    PlayerSquad.RemoveAt(existingIdx);
-                    PlayerSquad.Insert(1, ally);
-                }
             }
 
-            if (PlayerSquad.Count > MaxActivePartySize)
-            {
-                var overflow = PlayerSquad[PlayerSquad.Count - 1];
-                PlayerSquad.RemoveAt(PlayerSquad.Count - 1);
-                if (overflow != null && !ReserveSquad.Contains(overflow))
-                    ReserveSquad.Add(overflow);
-            }
-
+            Log($"✦ [Evento: {cleanEventId}] {allyName} juntou-se temporariamente à Party!");
+            OnStateChanged?.Invoke();
             return ally;
         }
 
         /// <summary>
-        /// Restaura os dados de Avatar a partir do save local ou VPS, migrando automaticamente saves antigos (Version &lt; 5).
+        /// Compatibilidade explícita para eventos que convocam Kael/Aelira para a Party.
+        /// Nunca é chamado automaticamente na criação do Avatar ou restauração de save.
+        /// </summary>
+        public CombatUnitState EnsureCanonicalAllyInSlot2()
+        {
+            if (Avatar == null || !Avatar.IsConfigured) return null;
+            return JoinSeasonalCanonicalAllyForEvent("story_canonical_ally", Avatar.CanonicalAllyIsFemale);
+        }
+
+        /// <summary>
+        /// Insere qualquer Herói Lendário (Valerius Korr, Angelica Solis, Dante Ferros, Rhea Voss, etc.)
+        /// como aliado sazonal de evento na PT (entrando e saindo conforme o ciclo do evento).
+        /// </summary>
+        public CombatUnitState JoinSeasonalLegendaryForEvent(string legendaryId, string eventId)
+        {
+            if (string.IsNullOrWhiteSpace(legendaryId)) return null;
+            string cleanEventId = string.IsNullOrWhiteSpace(eventId) ? "seasonal_legendary_event" : eventId.Trim();
+            var leg = AetherChroniclesCatalog.GetLegendary(legendaryId);
+            string unitId = string.Equals(legendaryId, PartyCompanionIds.ValeriusLegendaryId, StringComparison.OrdinalIgnoreCase)
+                ? "party_valerius"
+                : ("party_" + legendaryId.Trim().ToLowerInvariant());
+
+            CombatUnitState existing = FindRosterUnit(unitId);
+            if (existing != null)
+            {
+                existing.IsSeasonalEventMember = true;
+                existing.SeasonalEventId = cleanEventId;
+                OnStateChanged?.Invoke();
+                return existing;
+            }
+
+            int targetLv = PlayerSquad.Count > 0 && PlayerSquad[0] != null ? Math.Max(1, PlayerSquad[0].Level) : 1;
+            var unit = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(targetLv);
+            unit.UnitId = unitId;
+            unit.Name = leg != null && !string.IsNullOrWhiteSpace(leg.Name) ? leg.Name : legendaryId;
+            unit.IsPlayerTeam = true;
+            unit.IsCanonicalAlly = false;
+            unit.IsSeasonalEventMember = true;
+            unit.SeasonalEventId = cleanEventId;
+            unit.BaseLineageId = leg != null ? leg.Id : legendaryId.Trim().ToLowerInvariant();
+            unit.ArcanaClassId = unit.BaseLineageId;
+            AddEventCompanionToSquadOrReserve(unit);
+
+            Log($"✦ [Evento: {cleanEventId}] Herói Lendário {unit.Name} entrou na Party!");
+            OnStateChanged?.Invoke();
+            return unit;
+        }
+
+        /// <summary>
+        /// Insere um Personagem de Classe (ex.: Vanguarda, Cibermonge, Cronomante Estelar) como NPC aliado sazonal de evento.
+        /// </summary>
+        public CombatUnitState JoinSeasonalClassNpcForEvent(string classId, string displayName, string eventId, bool isFemale = false)
+        {
+            if (string.IsNullOrWhiteSpace(classId)) return null;
+            string cleanClass = classId.Trim().ToLowerInvariant();
+            string cleanEventId = string.IsNullOrWhiteSpace(eventId) ? "seasonal_class_event" : eventId.Trim();
+            string unitId = $"party_event_{cleanClass}";
+
+            CombatUnitState existing = FindRosterUnit(unitId);
+            if (existing != null)
+            {
+                existing.IsSeasonalEventMember = true;
+                existing.SeasonalEventId = cleanEventId;
+                OnStateChanged?.Invoke();
+                return existing;
+            }
+
+            var prof = ArcanaProfessionCatalog.GetProfile(cleanClass);
+            int targetLv = PlayerSquad.Count > 0 && PlayerSquad[0] != null ? Math.Max(1, PlayerSquad[0].Level) : 1;
+            var unit = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(targetLv);
+            unit.UnitId = unitId;
+            unit.Name = !string.IsNullOrWhiteSpace(displayName)
+                ? displayName.Trim()
+                : (prof != null && !string.IsNullOrWhiteSpace(prof.RoleTitlePt) ? prof.RoleTitlePt : cleanClass);
+            unit.BodyPresetId = isFemale ? AvatarCustomizationData.DefaultBodyPresetFemale : AvatarCustomizationData.DefaultBodyPresetMale;
+            unit.IsPlayerTeam = true;
+            unit.IsCanonicalAlly = false;
+            unit.IsSeasonalEventMember = true;
+            unit.SeasonalEventId = cleanEventId;
+            unit.BaseLineageId = SkillTreeSystem.CloneSoldierBaseLineageId;
+            unit.ArcanaClassId = cleanClass;
+            if (prof != null)
+            {
+                unit.BaseMaxHp = Math.Max(unit.BaseMaxHp, prof.DefaultMaxHp);
+                unit.BaseMaxMp = Math.Max(unit.BaseMaxMp, prof.DefaultMaxMp);
+                unit.BaseAtk = Math.Max(unit.BaseAtk, prof.DefaultAtk);
+                unit.BaseMag = Math.Max(unit.BaseMag, prof.DefaultMag);
+                unit.BaseDef = Math.Max(unit.BaseDef, prof.DefaultDef);
+                unit.BaseSpeed = Math.Max(unit.BaseSpeed, prof.DefaultSpeed);
+                unit.CurrentHp = unit.MaxHp;
+                unit.CurrentMp = unit.MaxMp;
+            }
+            AddEventCompanionToSquadOrReserve(unit);
+
+            Log($"✦ [Evento: {cleanEventId}] Aliado de Classe {unit.Name} ({cleanClass}) entrou na Party!");
+            OnStateChanged?.Invoke();
+            return unit;
+        }
+
+        private void AddEventCompanionToSquadOrReserve(CombatUnitState companion)
+        {
+            if (companion == null) return;
+            if (PlayerSquad.Count < MaxActivePartySize)
+                PlayerSquad.Add(companion);
+            else if (!ReserveSquad.Contains(companion))
+                ReserveSquad.Add(companion);
+        }
+
+        /// <summary>
+        /// Remove da Party (ativa e reserva) todos os aliados sazonais vinculados ao <paramref name="eventId"/> ao encerrar o evento,
+        /// devolvendo com segurança itens equipados pelo jogador à bolsa e restaurando o Avatar do jogador na liderança se necessário.
+        /// </summary>
+        public int LeaveSeasonalEventCompanions(string eventId)
+        {
+            if (string.IsNullOrWhiteSpace(eventId)) return 0;
+            string cleanEventId = eventId.Trim();
+            int removed = 0;
+
+            for (int i = PlayerSquad.Count - 1; i >= 0; i--)
+            {
+                var u = PlayerSquad[i];
+                if (u != null && u.IsSeasonalEventMember
+                    && !string.Equals(u.UnitId, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(u.SeasonalEventId, cleanEventId, StringComparison.OrdinalIgnoreCase))
+                {
+                    ReturnNonRelicGearToInventoryBeforeLeaving(u);
+                    PlayerSquad.RemoveAt(i);
+                    Party?.TryRemoveMember(u.UnitId, out _);
+                    removed++;
+                }
+            }
+
+            for (int i = ReserveSquad.Count - 1; i >= 0; i--)
+            {
+                var u = ReserveSquad[i];
+                if (u != null && u.IsSeasonalEventMember
+                    && !string.Equals(u.UnitId, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(u.SeasonalEventId, cleanEventId, StringComparison.OrdinalIgnoreCase))
+                {
+                    ReturnNonRelicGearToInventoryBeforeLeaving(u);
+                    ReserveSquad.RemoveAt(i);
+                    Party?.TryRemoveMember(u.UnitId, out _);
+                    removed++;
+                }
+            }
+
+            EnsurePlayerAvatarAtLeaderSlotIfPresent();
+            if (removed > 0)
+            {
+                Log($"✦ [Evento: {cleanEventId}] {removed} aliado(s) sazonal(is) deixaram a Party ao encerrar o evento.");
+                OnStateChanged?.Invoke();
+            }
+            return removed;
+        }
+
+        /// <summary>Remove um aliado específico (sazonal ou convidado) da Party por UnitId, preservando o Avatar do jogador.</summary>
+        public bool LeaveSeasonalCompanionByUnitId(string unitId)
+        {
+            if (string.IsNullOrWhiteSpace(unitId)) return false;
+            if (string.Equals(unitId, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            bool removed = false;
+            for (int i = PlayerSquad.Count - 1; i >= 0; i--)
+            {
+                var u = PlayerSquad[i];
+                if (u != null && string.Equals(u.UnitId, unitId, StringComparison.OrdinalIgnoreCase))
+                {
+                    ReturnNonRelicGearToInventoryBeforeLeaving(u);
+                    PlayerSquad.RemoveAt(i);
+                    Party?.TryRemoveMember(u.UnitId, out _);
+                    removed = true;
+                }
+            }
+            for (int i = ReserveSquad.Count - 1; i >= 0; i--)
+            {
+                var u = ReserveSquad[i];
+                if (u != null && string.Equals(u.UnitId, unitId, StringComparison.OrdinalIgnoreCase))
+                {
+                    ReturnNonRelicGearToInventoryBeforeLeaving(u);
+                    ReserveSquad.RemoveAt(i);
+                    Party?.TryRemoveMember(u.UnitId, out _);
+                    removed = true;
+                }
+            }
+
+            if (removed)
+            {
+                EnsurePlayerAvatarAtLeaderSlotIfPresent();
+                OnStateChanged?.Invoke();
+            }
+            return removed;
+        }
+
+        private void ReturnNonRelicGearToInventoryBeforeLeaving(CombatUnitState departing)
+        {
+            if (departing == null || Inventory == null) return;
+            // Relíquias nativas de NPCs canônicos (ex.: Espada do Destino/Anel Dimensional de Kael/Aelira) pertencem ao NPC, não duplicam na bolsa
+            bool isCanonical = departing.IsCanonicalAlly;
+            string[] slots =
+            {
+                departing.EquippedHeadpieceId,
+                departing.EquippedArmorId,
+                departing.EquippedShoulderId,
+                departing.EquippedArmId,
+                departing.EquippedForearmId,
+                departing.EquippedGlovesId,
+                departing.EquippedLegShinKneeId,
+                departing.EquippedFeetId,
+                departing.EquippedNecklaceId,
+                departing.EquippedRingId,
+                departing.EquippedRing2Id,
+                departing.EquippedWeaponId,
+                departing.EquippedShieldOrOffhandId,
+                departing.EquippedPetId
+            };
+            for (int i = 0; i < slots.Length; i++)
+            {
+                string id = slots[i];
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                if (isCanonical && (string.Equals(id, DestinyCrystalGems.SwordOfDestinyItemId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(id, StarterShieldItemId, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(id, "key_anel_dimensional", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                if (ItemCatalog.Get(id) != null)
+                    Inventory.AddItem(id, 1);
+            }
+        }
+
+        private void EnsurePlayerAvatarAtLeaderSlotIfPresent()
+        {
+            if (PlayerSquad == null || PlayerSquad.Count == 0) return;
+            if (PartyLeaderSwitchRules.IsProtagonistUnit(PlayerSquad[0])) return;
+            for (int i = 1; i < PlayerSquad.Count; i++)
+            {
+                if (PlayerSquad[i] != null && PartyLeaderSwitchRules.IsProtagonistUnit(PlayerSquad[i]))
+                {
+                    var av = PlayerSquad[i];
+                    PlayerSquad.RemoveAt(i);
+                    PlayerSquad.Insert(0, av);
+                    return;
+                }
+            }
+            for (int i = 0; i < ReserveSquad.Count; i++)
+            {
+                if (ReserveSquad[i] != null && PartyLeaderSwitchRules.IsProtagonistUnit(ReserveSquad[i]))
+                {
+                    var av = ReserveSquad[i];
+                    ReserveSquad.RemoveAt(i);
+                    PlayerSquad.Insert(0, av);
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Restaura os dados de Avatar a partir do save local ou VPS, migrando automaticamente saves antigos (Version &lt; 5),
+        /// curando retratos salvos antes da separação Avatar (M01..F07) e limpando Kael/Aelira não-sazonais inseridos em versões anteriores.
         /// </summary>
         public void RestoreAvatarCustomization(AvatarCustomizationData savedAvatar)
         {
@@ -1580,12 +2030,46 @@ namespace PlanetDiscover.Backend
                 Avatar = savedAvatar.Clone();
                 Avatar.Sanitize();
                 Avatar.IsConfigured = true;
-                if (PlayerSquad.Count > 0 && PlayerSquad[0] != null)
+
+                // Encontra explicitamente o Avatar (mesmo se o jogador salvou após trocar de líder via [TAB])
+                CombatUnitState avatarUnit = null;
+                for (int i = 0; i < PlayerSquad.Count; i++)
                 {
-                    PlayerSquad[0].BodyPresetId = Avatar.BodyPresetId;
-                    PlayerSquad[0].IsCanonicalAlly = false;
+                    var u = PlayerSquad[i];
+                    if (u != null && string.Equals(u.UnitId, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        avatarUnit = u;
+                        break;
+                    }
                 }
-                EnsureCanonicalAllyInSlot2();
+                if (avatarUnit == null && PlayerSquad.Count > 0 && PlayerSquad[0] != null
+                    && PartyLeaderSwitchRules.IsProtagonistUnit(PlayerSquad[0]))
+                {
+                    avatarUnit = PlayerSquad[0];
+                    avatarUnit.UnitId = AvatarCustomizationData.AvatarLeaderUnitId;
+                }
+                if (avatarUnit != null)
+                {
+                    avatarUnit.BodyPresetId = Avatar.BodyPresetId;
+                    avatarUnit.IsCanonicalAlly = false;
+                    avatarUnit.IsSeasonalEventMember = false;
+                    avatarUnit.SeasonalEventId = "";
+                }
+
+                // Auto-cura retrato do Avatar caso um save anterior tenha gravado o fallback de Aelira/Kael
+                string expectedAvatarPortrait = CharacterPortraitCatalog.AvatarPortraitIdForPreset(Avatar.BodyPresetId, Avatar.IsFemale);
+                if (Journey == null) Journey = new PlayerJourneyProgressState();
+                Journey.HeroIsFemale = Avatar.IsFemale;
+                if (!CharacterPortraitCatalog.IsAvatarPortraitId(Journey.HeroPortraitId)
+                    || !string.Equals(Journey.HeroPortraitId, expectedAvatarPortrait, StringComparison.OrdinalIgnoreCase))
+                {
+                    Journey.HeroPortraitId = expectedAvatarPortrait;
+                }
+                BindActiveHeroPortrait();
+
+                // Remove Kael/Aelira fixos herdados de saves antigos (agora Kael/Aelira só entram em eventos sazonais!)
+                RemoveNonSeasonalCanonicalAlliesFromSquad();
+                EnsurePlayerAvatarAtLeaderSlotIfPresent();
             }
             else
             {
@@ -1602,8 +2086,30 @@ namespace PlanetDiscover.Backend
             }
         }
 
-        public string HeroPortraitId =>
-            CharacterPortraitCatalog.SanitizePortraitId(Journey != null ? Journey.HeroPortraitId : null, Journey != null && Journey.HeroIsFemale);
+        private void RemoveNonSeasonalCanonicalAlliesFromSquad()
+        {
+            static bool IsNonSeasonalCanonicalAlly(CombatUnitState u) =>
+                u != null
+                && !u.IsSeasonalEventMember
+                && PartyLeaderSwitchRules.IsCanonicalAllyUnit(u, out _);
+
+            PlayerSquad?.RemoveAll(IsNonSeasonalCanonicalAlly);
+            ReserveSquad?.RemoveAll(IsNonSeasonalCanonicalAlly);
+        }
+
+        public string HeroPortraitId
+        {
+            get
+            {
+                if (Avatar != null && Avatar.IsConfigured)
+                {
+                    if (Journey != null && CharacterPortraitCatalog.IsAvatarPortraitId(Journey.HeroPortraitId))
+                        return CharacterPortraitCatalog.SanitizePortraitId(Journey.HeroPortraitId, Avatar.IsFemale);
+                    return CharacterPortraitCatalog.AvatarPortraitIdForPreset(Avatar.BodyPresetId, Avatar.IsFemale);
+                }
+                return CharacterPortraitCatalog.SanitizePortraitId(Journey != null ? Journey.HeroPortraitId : null, Journey != null && Journey.HeroIsFemale);
+            }
+        }
 
         public ActionResult SetHeroPortrait(string portraitId)
         {
@@ -1616,8 +2122,10 @@ namespace PlanetDiscover.Backend
 
         public void BindActiveHeroPortrait()
         {
-            bool female = Journey != null && Journey.HeroIsFemale;
-            string id = Journey != null ? Journey.HeroPortraitId : null;
+            bool female = Avatar != null && Avatar.IsConfigured
+                ? Avatar.IsFemale
+                : (Journey != null && Journey.HeroIsFemale);
+            string id = HeroPortraitId;
             CharacterPortraitCatalog.BindActiveHero(id, female);
         }
 
@@ -2006,18 +2514,26 @@ namespace PlanetDiscover.Backend
             if (!string.IsNullOrEmpty(customDirectory))
                 return new LocalJsonSaveRepository(customDirectory);
             if (_saveRepository == null)
-                _saveRepository = new LocalJsonSaveRepository();
+            {
+                string userDir = LocalAccountDatabaseService.ActiveUserSaveDirectory;
+                _saveRepository = !string.IsNullOrEmpty(userDir)
+                    ? new LocalJsonSaveRepository(userDir)
+                    : new LocalJsonSaveRepository();
+            }
             return _saveRepository;
         }
 
         /// <summary>
         /// Salva o progresso em um dos 4 slots independentes (1..4) sem sobrescrever os demais.
+        /// Vincula <see cref="ActiveSaveSlot"/> à campanha atual sem gravar snapshot de rewind de morte.
         /// </summary>
         public ActionResult SaveToManualSlot(int slotIndex, string locationLabel = null, string customDirectory = null)
         {
             if (slotIndex < 1 || slotIndex > LocalJsonSaveRepository.TotalManualSaveSlots)
                 return ActionResult.Fail($"Slot inválido ({slotIndex}). Escolha entre 1 e {LocalJsonSaveRepository.TotalManualSaveSlots}.");
 
+            EnsureCampaignId();
+            ActiveSaveSlot = slotIndex;
             var repo = EnsureSaveRepository(customDirectory);
             repo.SaveToSlot(this, slotIndex, locationLabel);
             // Save manual/rápido NÃO grava o snapshot de rewind (senão salvar e morrer seria "voltar no tempo" grátis):
@@ -2033,9 +2549,82 @@ namespace PlanetDiscover.Backend
             var repo = EnsureSaveRepository(customDirectory);
             if (!repo.LoadFromSlot(this, slotIndex))
                 return ActionResult.Fail($"Slot {slotIndex} está vazio.");
-            // Carregou outro estado: o snapshot de rewind anterior não pertence mais a esta partida
+            // Carregou outro estado: descarta snapshot/vault de outra partida e vincula o slot ativo a esta campanha
             ClearCheckpointSnapshot();
+            CheckpointVault?.ResetTransientCheckpointState();
+            ActiveSaveSlot = slotIndex;
+            OnStateChanged?.Invoke();
             return ActionResult.Success($"Slot {slotIndex} carregado ({CurrentSaveLocationLabel}).");
+        }
+
+        /// <summary>Apaga um slot manual (1..4) e limpa vínculos ativos se apontavam para esse slot.</summary>
+        public ActionResult DeleteManualSlot(int slotIndex, string customDirectory = null)
+        {
+            if (slotIndex < 1 || slotIndex > LocalJsonSaveRepository.TotalManualSaveSlots)
+                return ActionResult.Fail($"Slot inválido ({slotIndex}). Escolha entre 1 e {LocalJsonSaveRepository.TotalManualSaveSlots}.");
+
+            var repo = EnsureSaveRepository(customDirectory);
+            if (!repo.DeleteSlot(slotIndex))
+                return ActionResult.Fail($"Slot {slotIndex} já está vazio.");
+
+            if (ActiveSaveSlot == slotIndex) ActiveSaveSlot = 0;
+            if (LastCheckpointSaveSlot == slotIndex) LastCheckpointSaveSlot = 0;
+            OnStateChanged?.Invoke();
+            return ActionResult.Success($"Slot {slotIndex} removido com sucesso.");
+        }
+
+        /// <summary>
+        /// Ativa um Disco de Checkpoint 3D e persiste o progresso de forma 100% isolada por campanha:
+        /// 1. Grava snapshot de rewind em memória (<see cref="RememberCheckpointSnapshot"/>).
+        /// 2. Escolhe um slot manual SOMENTE se pertencer a esta campanha ou estiver vazio — NUNCA sobrescreve o save de outro jogo!
+        /// 3. Sempre persiste também o auto-checkpoint dedicado da campanha (<c>cp_&lt;campaignId&gt;</c>) para backup local + VPS.
+        /// </summary>
+        public ActionResult ActivateAndPersistCheckpoint(
+            string socketName,
+            string locationLabel,
+            string sceneName,
+            out int persistedManualSlot,
+            string customDirectory = null)
+        {
+            persistedManualSlot = 0;
+            string campaignId = EnsureCampaignId();
+            if (!string.IsNullOrWhiteSpace(locationLabel))
+                CurrentSaveLocationLabel = locationLabel.Trim();
+            if (!string.IsNullOrWhiteSpace(sceneName))
+                CurrentSaveSceneName = sceneName.Trim();
+            if (!string.IsNullOrWhiteSpace(socketName))
+                LastCheckpointSocketName = socketName.Trim();
+
+            var repo = EnsureSaveRepository(customDirectory);
+
+            int targetSlot = 0;
+            if (ActiveSaveSlot >= 1 && repo.IsManualSlotOwnedByOrEmpty(ActiveSaveSlot, campaignId))
+                targetSlot = ActiveSaveSlot;
+            else
+            {
+                int ownedSlot = repo.FindManualSlotForCampaign(campaignId);
+                if (ownedSlot >= 1)
+                    targetSlot = ownedSlot;
+                else
+                    targetSlot = repo.FindFirstEmptyManualSlot();
+            }
+
+            if (targetSlot >= 1)
+            {
+                ActiveSaveSlot = targetSlot;
+                LastCheckpointSaveSlot = targetSlot;
+                repo.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel);
+                persistedManualSlot = targetSlot;
+            }
+
+            repo.SaveCampaignAutoCheckpoint(this, CurrentSaveLocationLabel);
+            RememberCheckpointSnapshot(socketName);
+            OnStateChanged?.Invoke();
+
+            string msg = persistedManualSlot >= 1
+                ? $"Checkpoint gravado no Slot {persistedManualSlot} ({CurrentSaveLocationLabel})."
+                : $"Checkpoint isolado da campanha gravado ({CurrentSaveLocationLabel}).";
+            return ActionResult.Success(msg);
         }
 
         public SaveSlotSummary[] ListManualSaveSlots(string customDirectory = null)
@@ -2049,6 +2638,7 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public ActionResult EnterCenarioCBossArenaWithAutoCheckpoint(string customDirectory = null)
         {
+            EnsureCampaignId();
             if (CenarioCBossDilemma == null) CenarioCBossDilemma = new KharDunCenarioCBossDilemmaState();
             CenarioCBossDilemma.OnEnterBossArena();
             var repo = EnsureSaveRepository(customDirectory);
@@ -2116,9 +2706,10 @@ namespace PlanetDiscover.Backend
             if (!CenarioCBossDilemma.TickEvacuationEscape(deltaSeconds)) return false;
 
             var repo = EnsureSaveRepository(customDirectory);
-            if (repo.HasBossEntryAutoCheckpoint())
+            string cid = EnsureCampaignId();
+            if (repo.HasBossEntryAutoCheckpointForCampaign(cid, allowLegacyUnbound: true))
             {
-                repo.LoadBossEntryAutoCheckpoint(this);
+                repo.TryLoadBossEntryAutoCheckpointForCampaign(this, cid, allowLegacyUnbound: true);
             }
             CenarioCBossDilemma.ResetToBossEntryCheckpoint();
             string deathMsg = "O tempo de 25 segundos acabou e a caverna desabou! Você morreu e precisa derrotar o Colosso Subterrâneo novamente.";
@@ -2136,9 +2727,10 @@ namespace PlanetDiscover.Backend
             if (!CenarioCBossDilemma.TickSlowMoDecision(unscaledDeltaSeconds)) return false;
 
             var repo = EnsureSaveRepository(customDirectory);
-            if (repo.HasBossEntryAutoCheckpoint())
+            string cid = EnsureCampaignId();
+            if (repo.HasBossEntryAutoCheckpointForCampaign(cid, allowLegacyUnbound: true))
             {
-                repo.LoadBossEntryAutoCheckpoint(this);
+                repo.TryLoadBossEntryAutoCheckpointForCampaign(this, cid, allowLegacyUnbound: true);
             }
             CenarioCBossDilemma.ResetToBossEntryCheckpoint();
             string deathMsg = "Você hesitou por mais de 7 segundos e morreu no desabamento! Retornando ao Checkpoint da entrada do Boss — derrote o Colosso Subterrâneo novamente.";
@@ -2279,7 +2871,10 @@ namespace PlanetDiscover.Backend
             if (KoorDwarfMerchant == null) KoorDwarfMerchant = new KoorDwarfMerchantSystem();
             if (Clock != null) KoorDwarfMerchant.EnsureCuratedStockForCosmicDay(Clock.CosmicCycleDay);
             if (KoorDwarfMerchant.TryBuyItem(Inventory, itemId, quantity, out _, out string msg))
+            {
+                NotifyWorldTradeCompleted(1);
                 return ActionResult.Success(msg);
+            }
             return ActionResult.Fail(msg);
         }
 
@@ -2290,7 +2885,10 @@ namespace PlanetDiscover.Backend
         {
             if (KoorDwarfMerchant == null) KoorDwarfMerchant = new KoorDwarfMerchantSystem();
             if (KoorDwarfMerchant.TrySellItem(Inventory, itemId, quantity, out _, out string msg))
+            {
+                NotifyWorldTradeCompleted(1);
                 return ActionResult.Success(msg);
+            }
             return ActionResult.Fail(msg);
         }
 
@@ -2417,17 +3015,60 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Tenta forjar o próximo nível (+1..+17) da arma no Ferreiro, consumindo Soberanos + Metais + Minerais.
+        /// Usa Pó de Cristal diretamente para subir 1 nível (+0 → +17) de uma arma/escudo,
+        /// sincronizando a Maestria compartilhada do tipo (`WeaponKind`) e os bônus de combate do grupo.
+        /// </summary>
+        public BlacksmithUpgradeResult TryLevelUpWeaponWithCrystalDust(string targetWeaponId)
+        {
+            int dust = CrystalDust;
+            var res = BlacksmithEnchantAndDismantleSystem.LevelUpWeaponWithCrystalDust(
+                WeaponEnchants, ref dust, targetWeaponId);
+            CrystalDust = dust;
+            if (res.Ok)
+            {
+                SyncSquadWeaponMasteryBonuses();
+                NotifyWorldCraftOrCook(1, fireStateChanged: false);
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        /// <summary>
+        /// Infunde uma quantidade de Pó de Cristal como XP na arma (sobe de nível automaticamente quando a barra enche).
+        /// </summary>
+        public BlacksmithUpgradeResult TryInfuseCrystalDustToWeapon(string targetWeaponId, int dustAmount)
+        {
+            int dust = CrystalDust;
+            var res = BlacksmithEnchantAndDismantleSystem.InfuseCrystalDustWeaponXp(
+                WeaponEnchants, ref dust, targetWeaponId, dustAmount);
+            CrystalDust = dust;
+            if (res.Ok)
+            {
+                SyncSquadWeaponMasteryBonuses();
+                NotifyWorldCraftOrCook(1, fireStateChanged: false);
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        /// <summary>
+        /// Tenta forjar o próximo nível (+1..+17) da arma no Ferreiro, consumindo Pó de Cristal + Soberanos + Metais + Minerais.
         /// </summary>
         public BlacksmithUpgradeResult TryEnhanceWeaponAtBlacksmith(string targetWeaponId, double? forcedSuccessRoll = null, double? forcedRegressionRoll = null)
         {
             if (KoorDwarfMerchant == null || !KoorDwarfMerchant.IsPresentInShipEngineRoom)
                 return new BlacksmithUpgradeResult { Ok = false, Outcome = BlacksmithUpgradeOutcomeKind.Invalid, Message = "O Anão Ferreiro não está na Sala de Máquinas da Nave." };
 
+            int dust = CrystalDust;
             var res = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
-                WeaponEnchants, Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals,
+                WeaponEnchants, Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals, ref dust,
                 targetWeaponId, Rng, forcedSuccessRoll, forcedRegressionRoll);
+            CrystalDust = dust;
             SyncSquadWeaponMasteryBonuses();
+            if (res.Ok)
+                NotifyWorldCraftOrCook(1, fireStateChanged: false);
             Log(res.Message);
             OnStateChanged?.Invoke();
             return res;
@@ -2444,6 +3085,7 @@ namespace PlanetDiscover.Backend
             if (BlacksmithEnchantAndDismantleSystem.TryDismantleEquipment(
                 Inventory, ref ResourceMine.Metals, ref ResourceMine.Minerals, itemId, out _, out string msg))
             {
+                NotifyWorldCraftOrCook(1, fireStateChanged: false);
                 Log(msg);
                 OnStateChanged?.Invoke();
                 return ActionResult.Success(msg);
@@ -4076,6 +4718,16 @@ namespace PlanetDiscover.Backend
         {
             var u = PlayerSquad.Find(x => x.UnitId == unitId);
             bool ok = ConsumableAndFoodRules.EatBuffFood(u, foodItemId, Inventory, out string msg);
+            if (!ok) return ActionResult.Fail(msg);
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        public ActionResult DrinkBeverage(string unitId, string drinkItemId)
+        {
+            var u = PlayerSquad.Find(x => x.UnitId == unitId);
+            bool ok = ConsumableAndFoodRules.DrinkBeverage(u, drinkItemId, Inventory, out string msg);
             if (!ok) return ActionResult.Fail(msg);
             Log(msg);
             OnStateChanged?.Invoke();
@@ -5736,17 +6388,18 @@ namespace PlanetDiscover.Backend
             if (PlayerSquad == null || PlayerSquad.Count == 0 || PlayerSquad[0] == null) return;
             var leader = PlayerSquad[0];
 
-            // Quando o Avatar Customizável está ativo, Kael/Aelira (Slot PT 2) porta a Espada do Destino + Anel Dimensional
+            // Quando o Avatar Customizável está ativo, NUNCA força Kael/Aelira na PT (eles são NPCs / aliados sazonais de eventos).
+            // Se Kael/Aelira já estiver na PT por um evento ativo, apenas preserva suas relíquias sem re-inserir ninguém.
             if (Avatar != null && Avatar.IsConfigured)
             {
-                var ally = EnsureCanonicalAllyInSlot2();
-                if (ally != null)
+                var existingCanonicalAlly = PlayerSquad.Find(u => u != null && PartyLeaderSwitchRules.IsCanonicalAllyUnit(u, out _));
+                if (existingCanonicalAlly != null)
                 {
-                    if (string.IsNullOrEmpty(ally.EquippedWeaponId)
+                    if (string.IsNullOrEmpty(existingCanonicalAlly.EquippedWeaponId)
                         && (Inventory == null || Inventory.GetCount(DestinyCrystalGems.SwordOfDestinyItemId) == 0))
-                        ally.EquippedWeaponId = DestinyCrystalGems.SwordOfDestinyItemId;
-                    if (string.IsNullOrEmpty(ally.EquippedRingId))
-                        ally.EquippedRingId = "key_anel_dimensional";
+                        existingCanonicalAlly.EquippedWeaponId = DestinyCrystalGems.SwordOfDestinyItemId;
+                    if (string.IsNullOrEmpty(existingCanonicalAlly.EquippedRingId))
+                        existingCanonicalAlly.EquippedRingId = "key_anel_dimensional";
                 }
                 if (string.IsNullOrEmpty(leader.EquippedPetId) && !HasAnyPetOwnedInSession())
                     leader.EquippedPetId = StarterPetItemId;
@@ -5846,23 +6499,41 @@ namespace PlanetDiscover.Backend
         {
             EnsureProtagonistStarterGear();
 
+            bool inRealCampaign =
+                IsInChapter01KharDun
+                || (Avatar != null && Avatar.IsConfigured)
+                || (Journey != null && (Journey.HeroCreated || Journey.CurrentStage == PlayerJourneyStage.Chapter01_KharDun));
+
+            // Kael/Aelira nunca ficam fixos fora de um evento sazonal ativo
+            if (Avatar != null && Avatar.IsConfigured)
+                RemoveNonSeasonalCanonicalAlliesFromSquad();
+
+            // Valerius Korr SÓ entra na PT quando realmente recrutado pelo evento narrativo
+            // (NUNCA pelo estado default pré-carregado de PartyGroupState que contém party_valerius em new GameSession()!)
             bool valeriusRecruited =
                 (Chapter01Trilogy != null && (Chapter01Trilogy.ValeriusKorrRecruited || Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr)))
-                || (Party != null && Party.Contains("party_valerius"))
                 || (MainStory != null && MainStory.RecruitedLegendaryIds != null
                     && MainStory.RecruitedLegendaryIds.Contains(PartyCompanionIds.ValeriusLegendaryId));
 
             if (valeriusRecruited)
             {
                 EnsureValeriusKorrInPlayerSquad();
+                EnsurePlayerAvatarAtLeaderSlotIfPresent();
+                SanitizePartyAndReserveRoster();
                 return;
             }
 
-            bool inRealCampaign =
-                IsInChapter01KharDun
-                || (Journey != null && (Journey.HeroCreated || Journey.CurrentStage == PlayerJourneyStage.Chapter01_KharDun));
             if (inRealCampaign)
+            {
                 RemoveLegacyStarterMockAllyFromSquad();
+                // Remove Valerius Korr indevido (de saves afetados pelo antigo bug de Party.Contains("party_valerius"))
+                // preservando apenas caso tenha entrado explicitamente como membro sazonal de evento
+                PlayerSquad?.RemoveAll(u => IsValeriusKorrUnit(u) && !u.IsSeasonalEventMember);
+                ReserveSquad?.RemoveAll(u => IsValeriusKorrUnit(u) && !u.IsSeasonalEventMember);
+                ResetPartyGroupToSoloLeader();
+                EnsurePlayerAvatarAtLeaderSlotIfPresent();
+            }
+            SanitizePartyAndReserveRoster();
         }
 
         public CombatUnitState EnsureValeriusKorrInPlayerSquad()
@@ -6029,6 +6700,105 @@ namespace PlanetDiscover.Backend
                 ExperienceSystem.AwardExperience(hero, needed, bonusJp, PlayerSquad);
                 bonusJp = 0;
             }
+        }
+
+        // =========================================================================
+        // RELÉS UNIFICADOS DE PROGRESSO EM MUNDO 3D (HISTÓRIA · SECUNDÁRIAS · DIÁRIAS)
+        // Garantem que ações executadas em cenas 3D (Khar-Dûn, Vael-Mora, Nave-Mãe,
+        // Lojas, Forja, Combate 3D e Coleta Física) alimentem 100% do backend e do HUD!
+        // =========================================================================
+        private void EnsureDailyBoardUpToDate()
+        {
+            if (DailyMissions != null && Clock != null && Galaxy != null)
+                DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed);
+        }
+
+        public void NotifyWorldPotionUsed(int count = 1, bool fireStateChanged = true)
+        {
+            if (count <= 0) return;
+            EnsureDailyBoardUpToDate();
+            SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.UseOrDrinkPotions, count);
+            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.DrinkOrUsePotions, count);
+            if (fireStateChanged) OnStateChanged?.Invoke();
+        }
+
+        public void NotifyWorldTradeCompleted(int count = 1, bool fireStateChanged = true)
+        {
+            if (count <= 0) return;
+            EnsureDailyBoardUpToDate();
+            SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CompleteTrades, count);
+            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CompleteTrade, count);
+            if (fireStateChanged) OnStateChanged?.Invoke();
+        }
+
+        public void NotifyWorldEnemyDefeated(int count = 1, bool isBoss = false, bool fireStateChanged = true)
+        {
+            if (count <= 0) return;
+            EnsureDailyBoardUpToDate();
+            SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.DefeatMonsters, count);
+            SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.WinCombats, 1);
+            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.DefeatMonsters, count);
+            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.WinTacticalBattles, 1);
+            MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.WinTacticalBattles, 1);
+            if (isBoss && MainStory != null)
+            {
+                MainStory.ChapterBossDefeated = true;
+                MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.DefeatChapterBoss, 1);
+            }
+            if (fireStateChanged) OnStateChanged?.Invoke();
+        }
+
+        public void NotifyWorldSkillCast(int count = 1, bool fireStateChanged = true)
+        {
+            if (count <= 0) return;
+            EnsureDailyBoardUpToDate();
+            SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CastSkillsOrMagic, count);
+            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CastMagicOrSkills, count);
+            if (fireStateChanged) OnStateChanged?.Invoke();
+        }
+
+        public void NotifyWorldResourceGathered(bool isMining, int amount = 1, bool fireStateChanged = true)
+        {
+            if (amount <= 0) return;
+            EnsureDailyBoardUpToDate();
+            MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.HarvestOrGather, amount);
+            if (isMining)
+            {
+                SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.MineResources, amount);
+                DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.MineResources, amount);
+            }
+            else
+            {
+                SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.HarvestCrops, amount);
+                DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.HarvestCrops, amount);
+            }
+            if (fireStateChanged) OnStateChanged?.Invoke();
+        }
+
+        public void NotifyWorldCraftOrCook(int count = 1, bool fireStateChanged = true)
+        {
+            if (count <= 0) return;
+            EnsureDailyBoardUpToDate();
+            SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.CraftItemsOrPotions, count);
+            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CraftItemOrPotion, count);
+            if (fireStateChanged) OnStateChanged?.Invoke();
+        }
+
+        public void NotifyWorldPlanetVisited(string planetId, bool fireStateChanged = true)
+        {
+            EnsureDailyBoardUpToDate();
+            bool newlyVisited = !string.IsNullOrWhiteSpace(planetId)
+                                && Story != null
+                                && Story.VisitedPlanetIds != null
+                                && !Story.VisitedPlanetIds.Contains(planetId);
+            if (newlyVisited)
+            {
+                Story.VisitedPlanetIds.Add(planetId);
+                SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.VisitPlanets, 1);
+            }
+            MainStoryChroniclesCatalog.NotifyProgress(MainStory, ChronicleStageObjectiveType.VisitWorldPlanet, 1);
+            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.VisitAnyPlanet, 1);
+            if (fireStateChanged) OnStateChanged?.Invoke();
         }
 
         // =========================================================================
@@ -6315,7 +7085,7 @@ namespace PlanetDiscover.Backend
             DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed);
             PlayerSquad.Clear();
             if (squad != null && squad.Count > 0) PlayerSquad.AddRange(squad);
-            SyncStoryPartySquadForChapter01();
+            SanitizePartyAndReserveRoster();
             SurvivalNeedsSystem.EnsureInitialized(PlayerSquad);
             BindInventoryEvents();
             RecalculateInventoryMaxWeight();

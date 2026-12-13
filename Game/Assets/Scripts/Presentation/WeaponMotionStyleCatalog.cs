@@ -26,7 +26,7 @@ namespace PlanetDiscover.Presentation
         public string DisplayName;
 
         // Posturas & Locomoção 8-Direções
-        public string RelaxedIdleClip = "parado";
+        public string RelaxedIdleClip = CharacterIdlePersonalityCatalog.IdleParadoMasculino;
         public string CombatIdleClip = "Sword_and_Shield_Pack_sword and shield idle";
         public string WalkForwardClip = "ANDARDOHEROI1";
         public string WalkBackClip = "Pro_Melee_Axe_Pack_unarmed walk back";
@@ -452,6 +452,10 @@ namespace PlanetDiscover.Presentation
                 DeathClip = "Dying",
                 VictoryClip = "Pro_Melee_Axe_Pack_standing taunt chest thump"
             };
+
+            // Garante que todos os 8 presets usem o idle parado oficial quando fora de combate
+            foreach (var preset in _presets.Values)
+                preset.RelaxedIdleClip = CharacterIdlePersonalityCatalog.IdleParadoMasculino;
         }
     }
 }

@@ -121,11 +121,13 @@ namespace PlanetDiscover.Core.Items
             add(MakeGear("arm_t5_veste_horizonte", "Armadura do Horizonte de Eventos", "Liga de matéria escura estabilizada que dobra vetores de dano.",
                 EquipmentSlot.Armor, EquipmentRarityTier.UltraLegendary, 9500, 9.5f, 2, 3, 75, 4,
                 atk: 16, mag: 16, def: 84, mdef: 68, hp: 380, mp: 100, str: 8, intel: 8, sta: 14, crit: 0.04f,
+                modelPath: "Models/Equipment/eq_t3_md_horizonte",
                 special: "Absorve 15% do dano mágico em MP.", thumb: "Textures/UI/Items/eq_t5_md_infinito"));
 
             add(MakeGear("arm_t6_regalia_primordial", "Regália Soberana da Borboleta Cósmica", "Armadura Única da linhagem real de ANU; harmoniza matéria e consciência.",
                 EquipmentSlot.Armor, EquipmentRarityTier.Unique, 22000, 8.0f, 2, 3, 90, 5,
                 atk: 26, mag: 26, def: 118, mdef: 96, hp: 560, mp: 160, str: 12, intel: 12, dex: 10, sta: 18, spd: 3, crit: 0.06f,
+                modelPath: "Models/Equipment/eq_t4_lt_supernova",
                 ownerHero: "hero_main", special: "Inicia combate com Protect + Shell e reduz dano crítico recebido em 30%.", thumb: "Textures/UI/Items/eq_t6_md_borboleta"));
         }
 
@@ -145,6 +147,7 @@ namespace PlanetDiscover.Core.Items
             add(MakeGear("bot_t3_botas_antigrav", "Botas Antigravidade Safira", "Anulam o arrasto em rampas e terrenos alagados.",
                 EquipmentSlot.Feet, EquipmentRarityTier.Epic, 980, 2.2f, 2, 2, 35, 2,
                 def: 18, mdef: 14, hp: 70, spd: 3, dex: 6, jump: 1, bothSides: true,
+                modelPath: "Models/Equipment/bot_t2_botas_cineticas",
                 special: "Ignora penalidade de velocidade na água.", thumb: "Textures/UI/Items/bot_t3_botas_antigrav"));
 
             add(MakeGear("bot_t4_passos_estrela", "Botas Passos da Estrela", "Deixam rastro de fótons e ampliam o alcance de salto.",
@@ -199,6 +202,7 @@ namespace PlanetDiscover.Core.Items
             add(MakeGear("elm_t6_cocar_divino_anu", "Cocar Cósmico do 3º Olho de ANU", "Relíquia Única da divindade de ANU com 10 penas de cristal ciano.",
                 EquipmentSlot.Headpiece, EquipmentRarityTier.Unique, 19000, 1.2f, 2, 2, 90, 4,
                 atk: 22, mag: 54, def: 62, mdef: 74, hp: 290, mp: 240, str: 8, intel: 20, dex: 14, sta: 10, hit: 0.18f, crit: 0.12f,
+                modelPath: "Models/Equipment/elm_t4_coroa_estelar",
                 ownerHero: "hero_main", special: "Reduz custo de MP de todas as magias em 25% e concede Visão Verdadeira.", thumb: "Textures/UI/Items/elm_t6_cocar_divino_anu"));
         }
 
@@ -256,6 +260,7 @@ namespace PlanetDiscover.Core.Items
             add(MakeGear("cal_t3_calcas_grav_estavel", "Calças Estabilizadoras Gravitacionais", "Mantêm equilíbrio em terreno elevado e quedas.",
                 EquipmentSlot.LegShinKnee, EquipmentRarityTier.Epic, 1080, 3.8f, 2, 2, 35, 2,
                 def: 25, mdef: 18, hp: 105, mp: 20, sta: 7, dex: 4, spd: 1, bothSides: true,
+                modelPath: "Models/Equipment/cal_t2_grevas_obsidiana",
                 special: "-30% dano de queda de platô.", thumb: "Textures/UI/Items/cal_t3_calcas_grav_estavel"));
 
             add(MakeGear("cal_t4_grevas_guardiao", "Grevas do Guardião Estelar", "Malha hexagonal de ouro solar e titânio safira.",
@@ -380,6 +385,15 @@ namespace PlanetDiscover.Core.Items
                 wKind: WeaponKind.Shield, wCat: WeaponCombatCategory.ShieldOffHand,
                 modelPath: "Models/Weapons/esc_t6_baluarte_eterno",
                 special: "Concede Reflect mágico periódico e reduz em 40% dano em área recebido pelo grupo.", thumb: "Textures/UI/Items/esc_t6_baluarte_eterno"));
+
+            // ESCUDO DE 2 MÃOS 3D REAL (ESCUDO DE PEDRA COM ROSTO HUMANO E RUNAS AZUIS -> esc_2m_t5_monolito_runico.fbx)!
+            add(MakeGear("esc_2m_t5_monolito_runico", "Monólito Rúnico dos Guardiões [2 Mãos]", "Escudo-torre colossal de 2 mãos esculpido em pedra escura com rosto humano ancestral e runas azuis luminosas. Ocupa ambas as mãos para formar uma muralha viva.",
+                EquipmentSlot.Shield, EquipmentRarityTier.UltraLegendary, 10800, 8.6f, 2, 3, 75, 4,
+                atk: 96, mag: 32, def: 138, mdef: 110, hp: 540, mp: 85, str: 16, sta: 24, crit: 0.08f, hit: 0.10f,
+                wKind: WeaponKind.Shield, wCat: WeaponCombatCategory.TwoHandShield, twoHanded: true,
+                modelPath: "Models/Weapons/esc_2m_t5_monolito_runico",
+                special: "Escudo de 2 Mãos: bloqueia 45% do dano frontal, imune a Knockback e cada bloqueio libera pulso rúnico azul em área.",
+                thumb: "Textures/UI/Items/esc_2m_t5_monolito_runico"));
         }
 
         // ==================== 9. ARMAS DE 1 MÃO PERTO ====================

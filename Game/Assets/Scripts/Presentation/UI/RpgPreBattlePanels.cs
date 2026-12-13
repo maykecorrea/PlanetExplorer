@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat.FFXI;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -18,6 +19,7 @@ namespace PlanetDiscover.Presentation.UI
         private UIThemeAndPanelManager _ui;
         private Hero3DInspectionStage _heroStage;
         private CombatFloatingFeedbackController _feedback;
+        private GameSession _session;
         private FFXIProgressionState _progression;
         private WeaponEvolutionState _activeWeapon;
         private int _crystalDust = 1200;
@@ -608,7 +610,10 @@ namespace PlanetDiscover.Presentation.UI
             var btnUpgrade = new Button(() =>
             {
                 int prevTier = _activeWeapon.Tier;
-                bool ok = _activeWeapon.TryUpgradeOneLevel(ref _crystalDust, out _);
+                int availableDust = _session != null ? _session.CrystalDust : _crystalDust;
+                bool ok = _activeWeapon.TryUpgradeOneLevel(ref availableDust, out _);
+                if (_session != null) _session.CrystalDust = availableDust;
+                _crystalDust = availableDust;
                 _weaponUpgradeFxActive = true;
                 _weaponUpgradeFxElapsed = 0f;
                 _weaponUpgradeFxSuccess = ok;
@@ -690,9 +695,17 @@ namespace PlanetDiscover.Presentation.UI
             _ui.RegisterPanel(ExclusivePanelId.EquipmentAndGearSwap, overlay);
         }
 
+        public void BindSession(GameSession session)
+        {
+            _session = session;
+            if (_session != null) _crystalDust = _session.CrystalDust;
+            RefreshWeaponPanel();
+        }
+
         private void RefreshWeaponPanel()
         {
             if (_weaponHeaderLabel == null || _activeWeapon == null) return;
+            int dust = _session != null ? _session.CrystalDust : _crystalDust;
             var def = WeaponTierAndCrystalLootSystem.GetWeaponForOwner(_activeWeapon.OwnerClassOrHeroId);
             string tierText = _activeWeapon.IsLegendaryUniqueTier ? "TIER ÚNICO LENDÁRIO" : $"TIER {_activeWeapon.Tier}/5 · NÍVEL {_activeWeapon.Level}/100";
             _weaponHeaderLabel.text = $"{def?.Name ?? _activeWeapon.WeaponId}  [{tierText}]";
@@ -701,7 +714,7 @@ namespace PlanetDiscover.Presentation.UI
             _weaponTierInfoLabel.text = _activeWeapon.IsLegendaryUniqueTier
                 ? $"Dano Base Efetivo: {dmg} · Arma Lendária de Tier Único (roupa fixa; evolução visual exclusiva de armas)"
                 : $"Dano Base Efetivo: {dmg} · Próximo nível custa {cost} Pó de Cristal (T3 +150%, T4 +250%, T5 +500%)";
-            _crystalDustLabel.text = $"Seu Pó de Cristal disponível: {_crystalDust}";
+            _crystalDustLabel.text = $"Seu Pó de Cristal disponível: {dust:N0}";
         }
 
         private VisualElement CreateModalShell(string titleText, string bgAsset, float width, float height, out VisualElement body)

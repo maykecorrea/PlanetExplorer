@@ -1047,128 +1047,26 @@ namespace PlanetDiscover.Presentation.UI
                 padY,
                 Mathf.Max(24f, auraRect.width - padX * 2f),
                 Mathf.Max(20f, auraRect.height - padY * 2f));
-            float cornerR = Mathf.Min(12f, btn.height * 0.28f);
+            float cornerR = Mathf.Min(10f, btn.height * 0.25f);
+            float pulse = 0.85f + 0.15f * Mathf.Sin(time * 3.2f);
+            float hoverLift = Mathf.Clamp01(hover01) * 0.25f + Mathf.Clamp01(burstBoost) * 0.45f;
 
-            float intensity = (isReady ? 1.0f : 0.78f) + Mathf.Clamp01(hover01) * 0.28f + Mathf.Clamp01(burstBoost) * 0.55f;
-            float pulse = 0.88f + 0.12f * Mathf.Sin(time * 4.4f);
+            // Contorno limpo e discreto estritamente no perímetro externo (zero faixas/chamas cobrindo o interior preto)
+            Color rimColor = isReady
+                ? new Color(1.00f, 0.84f, 0.36f, 1f)
+                : new Color(0.54f, 0.68f, 0.84f, 1f);
+            Color glowColor = isReady
+                ? new Color(0.28f, 0.90f, 1.00f, 1f)
+                : new Color(0.42f, 0.56f, 0.76f, 1f);
 
-            // Paleta Fogo Cósmico + Raios Elétricos
-            Color deepViolet = new Color(0.56f, 0.16f, 0.96f, 1f);
-            Color nebulaMagenta = new Color(0.92f, 0.24f, 0.86f, 1f);
-            Color solarOrange = isReady ? new Color(1.00f, 0.44f, 0.10f, 1f) : new Color(0.96f, 0.36f, 0.16f, 1f);
-            Color starGold = isReady ? new Color(1.00f, 0.88f, 0.42f, 1f) : new Color(0.98f, 0.76f, 0.38f, 1f);
-            Color boltCyan = new Color(0.24f, 0.94f, 1.00f, 1f);
-            Color boltWhite = new Color(0.96f, 0.99f, 1.00f, 1f);
-
-            // 1) CORONA CÓSMICA MULTI-CAMADA (brilho difuso quente/violeta em volta de todo o botão)
-            StrokeRoundedRect(p, ExpandRect(btn, 4.5f), cornerR + 4f, 14f, WithAlpha(deepViolet, 0.24f * intensity * pulse));
-            StrokeRoundedRect(p, ExpandRect(btn, 2.2f), cornerR + 2f, 8.5f, WithAlpha(solarOrange, 0.32f * intensity * pulse));
-            StrokeRoundedRect(p, ExpandRect(btn, 0.6f), cornerR + 0.6f, 3.6f, WithAlpha(starGold, 0.42f * intensity * pulse));
-
-            // 2) LÍNGUAS DE CHAMAS CÓSMICAS VIVAS AO LONGO DO TOPO
-            int topFlames = Mathf.Clamp(Mathf.RoundToInt(btn.width / 22f), 14, 30);
-            for (int i = 0; i < topFlames; i++)
-            {
-                float u = (i + 0.5f) / topFlames;
-                float seed = i * 1.937f + 0.7f;
-                float flicker = 0.5f + 0.5f * Mathf.Sin(time * (6.2f + (i % 5) * 1.15f) + seed * 3.1f);
-                float wave2 = 0.5f + 0.5f * Mathf.Cos(time * (9.5f + (i % 3) * 1.7f) - seed * 2.3f);
-                float edgeMask = Mathf.Sin(u * Mathf.PI); // chamas ligeiramente mais altas no corpo e elegantes nas pontas
-                float heightScale = (0.65f + 0.45f * edgeMask) * (0.62f + 0.58f * flicker) * intensity;
-
-                float bx = Mathf.Lerp(btn.xMin + 10f, btn.xMax - 10f, u);
-                float by = btn.yMin + 2.5f;
-                float sway = Mathf.Sin(time * 5.2f + seed * 2.7f) * (3.6f + 2.2f * wave2);
-                float baseW = Mathf.Lerp(9f, 16f, wave2);
-                float hOuter = Mathf.Clamp(11.5f * heightScale, 5.5f, padY + 4.5f);
-
-                // Camada externa: chama cósmica violeta-magenta
-                Color outerCol = (i % 3 == 0) ? nebulaMagenta : deepViolet;
-                DrawFlameTongue(p, new Vector2(bx, by), new Vector2(0f, -1f), baseW * 1.12f, hOuter, sway * 1.18f,
-                    WithAlpha(outerCol, (0.36f + 0.24f * flicker) * Mathf.Min(1.25f, intensity)));
-
-                // Camada média: fogo solar laranja-plasma
-                DrawFlameTongue(p, new Vector2(bx + sway * 0.14f, by + 0.5f), new Vector2(0f, -1f), baseW * 0.74f, hOuter * 0.78f, sway * 0.85f,
-                    WithAlpha(solarOrange, (0.48f + 0.28f * wave2) * Mathf.Min(1.25f, intensity)));
-
-                // Núcleo incandescente: dourado estelar ou faísca ciano-plasma
-                Color coreCol = (i % 4 == 1) ? boltCyan : starGold;
-                DrawFlameTongue(p, new Vector2(bx + sway * 0.22f, by + 1.0f), new Vector2(0f, -1f), baseW * 0.38f, hOuter * 0.48f, sway * 0.55f,
-                    WithAlpha(coreCol, (0.58f + 0.32f * flicker) * Mathf.Min(1.25f, intensity)));
-            }
-
-            // 3) CHAMAS LATERAIS (ESQUERDA E DIREITA) CURVANDO PARA CIMA
-            const int sideFlames = 5;
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float bx = side < 0 ? btn.xMin + 2f : btn.xMax - 2f;
-                Vector2 dir = new Vector2(side, -0.45f).normalized;
-                for (int i = 0; i < sideFlames; i++)
-                {
-                    float v = (i + 0.5f) / sideFlames;
-                    float seed = i * 2.41f + (side < 0 ? 1.3f : 4.9f);
-                    float flk = 0.5f + 0.5f * Mathf.Sin(time * (7.4f + i * 0.9f) + seed * 3.4f);
-                    float by = Mathf.Lerp(btn.yMin + 8f, btn.yMax - 8f, v);
-                    float len = Mathf.Clamp((8.5f + 6.5f * flk) * intensity, 4.5f, padX + 2.5f);
-                    float sway = -2.8f - 2.4f * flk;
-
-                    DrawFlameTongue(p, new Vector2(bx, by), dir, 8.5f, len, sway, WithAlpha(deepViolet, 0.42f * intensity));
-                    DrawFlameTongue(p, new Vector2(bx, by), dir, 5.4f, len * 0.72f, sway * 0.7f, WithAlpha(solarOrange, 0.55f * intensity));
-                    DrawFlameTongue(p, new Vector2(bx, by), dir, 2.8f, len * 0.45f, sway * 0.4f, WithAlpha(starGold, 0.62f * intensity));
-                }
-            }
-
-            // 4) BRASA E FLUXO DE CALOR NA BASE INFERIOR (chamas mais baixas para envolver o botão por inteiro)
-            int botFlames = Mathf.Clamp(Mathf.RoundToInt(btn.width / 34f), 9, 18);
-            for (int i = 0; i < botFlames; i++)
-            {
-                float u = (i + 0.5f) / botFlames;
-                float seed = i * 2.17f + 9.2f;
-                float flk = 0.5f + 0.5f * Mathf.Sin(time * (5.6f + (i % 4) * 1.1f) + seed * 2.9f);
-                float bx = Mathf.Lerp(btn.xMin + 14f, btn.xMax - 14f, u);
-                float by = btn.yMax - 2f;
-                float len = Mathf.Clamp((6.0f + 5.0f * flk) * intensity, 3.5f, padY + 1.5f);
-                float sway = Mathf.Sin(time * 4.7f + seed) * 3.0f;
-
-                DrawFlameTongue(p, new Vector2(bx, by), new Vector2(0f, 1f), 11f, len, sway, WithAlpha(deepViolet, 0.34f * intensity));
-                DrawFlameTongue(p, new Vector2(bx, by), new Vector2(0f, 1f), 6.5f, len * 0.68f, sway * 0.7f, WithAlpha(solarOrange, 0.46f * intensity));
-            }
-
-            // 5) BRASAS CÓSMICAS FLUTUANTES SUBINDO AO REDOR
-            const int emberCount = 18;
-            for (int i = 0; i < emberCount; i++)
-            {
-                float seed = i * 3.173f + 0.41f;
-                float speed = 0.42f + (i % 5) * 0.13f;
-                float life = (time * speed + seed) % 1f;
-                float alpha = Mathf.Sin(life * Mathf.PI) * 0.90f * Mathf.Min(1.2f, intensity);
-                if (alpha <= 0.02f) continue;
-
-                float ex = Mathf.Lerp(btn.xMin - 4f, btn.xMax + 4f, (seed * 0.6180339f) % 1f)
-                           + Mathf.Sin(time * 3.8f + seed * 4f) * 6.5f;
-                float ey = (btn.yMin + 4f) - life * (padY + 5f);
-                float radius = Mathf.Lerp(2.3f, 0.8f, life);
-                Color eCol = (i % 3 == 0) ? boltCyan : ((i % 3 == 1) ? starGold : nebulaMagenta);
-
-                p.fillColor = WithAlpha(eCol, alpha * 0.42f);
-                p.BeginPath(); p.Arc(new Vector2(ex, ey), radius * 2.1f, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
-
-                p.fillColor = WithAlpha(boltWhite, alpha * 0.92f);
-                p.BeginPath(); p.Arc(new Vector2(ex, ey), radius * 0.75f, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
-            }
-
-            // 6) RAIOS ELÉTRICOS CÓSMICOS PERCORRENDO TODO O PERÍMETRO DO BOTÃO (4 arcos ativos + bifurcações!)
-            int jitterSlice = Mathf.FloorToInt(time * 18f);
-            DrawOrbitingPerimeterLightning(p, btn, cornerR, (time * 0.24f) % 1f, 0.16f, true, jitterSlice + 11, boltCyan, boltWhite, 1.0f * intensity);
-            DrawOrbitingPerimeterLightning(p, btn, cornerR, (time * 0.24f + 0.50f) % 1f, 0.15f, true, jitterSlice + 37, starGold, boltWhite, 0.95f * intensity);
-            DrawOrbitingPerimeterLightning(p, btn, cornerR, (1f - (time * 0.19f + 0.22f) % 1f), 0.14f, false, jitterSlice + 73, nebulaMagenta, boltWhite, 0.88f * intensity);
-            DrawOrbitingPerimeterLightning(p, btn, cornerR, (1f - (time * 0.19f + 0.72f) % 1f), 0.13f, false, jitterSlice + 109, boltCyan, boltWhite, 0.85f * intensity);
+            StrokeRoundedRect(p, ExpandRect(btn, 2.0f), cornerR + 2f, 3.0f,
+                WithAlpha(glowColor, (isReady ? 0.22f : 0.12f) * pulse + hoverLift * 0.25f));
+            StrokeRoundedRect(p, ExpandRect(btn, 0.5f), cornerR + 0.5f, 1.5f,
+                WithAlpha(rimColor, (isReady ? 0.68f : 0.36f) * pulse + hoverLift * 0.30f));
         }
 
         /// <summary>
-        /// Pinta o interior do botão FORJAR UPGRADE com núcleo cósmico escuro de altíssimo contraste
-        /// para o texto central ficar 100% nítido, brasa incandescente nas bordas internas,
-        /// trilhos de energia percorrendo o contorno e varredura especular de sucesso.
+        /// Pinta o interior do botão FORJAR UPGRADE em preto puro sólido para máxima legibilidade do texto.
         /// </summary>
         public static void PaintCosmicFlameButtonInterior(
             Painter2D p,
@@ -1182,67 +1080,20 @@ namespace PlanetDiscover.Presentation.UI
             if (p == null || rect.width < 24f || rect.height < 16f)
                 return;
 
-            float intensity = (isReady ? 1.0f : 0.72f) + Mathf.Clamp01(hover01) * 0.25f;
-            float pulse = 0.88f + 0.12f * Mathf.Sin(time * 4.2f);
-            float cornerR = Mathf.Min(11f, rect.height * 0.26f);
+            float cornerR = Mathf.Min(10f, rect.height * 0.25f);
+            float hover = Mathf.Clamp01(hover01);
 
-            Color violet = new Color(0.54f, 0.16f, 0.96f, 1f);
-            Color orange = isReady ? new Color(1.00f, 0.48f, 0.12f, 1f) : new Color(0.92f, 0.36f, 0.18f, 1f);
-            Color gold = isReady ? new Color(1.00f, 0.88f, 0.44f, 1f) : new Color(0.94f, 0.72f, 0.36f, 1f);
-            Color cyan = new Color(0.24f, 0.94f, 1.00f, 1f);
+            // Fundo preto puro sólido (contraste 100% nítido para o título e custos)
+            Color bg = hover > 0.01f
+                ? Color.Lerp(new Color(0.015f, 0.018f, 0.025f, 1f), new Color(0.045f, 0.052f, 0.070f, 1f), hover)
+                : new Color(0.015f, 0.018f, 0.025f, 1f);
+            FillRoundedRect(p, rect, cornerR, bg);
 
-            // 1) Base profunda de obsidiana cósmica (contraste máximo para o texto central)
-            FillRoundedRect(p, rect, cornerR, isReady
-                ? new Color(0.06f, 0.04f, 0.13f, 0.95f)
-                : new Color(0.055f, 0.045f, 0.11f, 0.96f));
-
-            // 2) Brasa interna emanando das bordas superior, inferior e laterais (sem ofuscar o centro)
-            float edgeH = Mathf.Min(16f, rect.height * 0.28f);
-            float sideW = Mathf.Min(42f, rect.width * 0.14f);
-
-            // Brasa superior (violeta + laranja)
-            FillRect(p, new Rect(0f, 0f, rect.width, edgeH), WithAlpha(violet, 0.22f * intensity * pulse));
-            FillRect(p, new Rect(0f, 0f, rect.width, edgeH * 0.48f), WithAlpha(orange, 0.24f * intensity * pulse));
-
-            // Brasa inferior (laranja + ouro solar)
-            FillRect(p, new Rect(0f, rect.height - edgeH, rect.width, edgeH), WithAlpha(orange, 0.26f * intensity * pulse));
-            FillRect(p, new Rect(0f, rect.height - edgeH * 0.42f, rect.width, edgeH * 0.42f), WithAlpha(gold, 0.24f * intensity * pulse));
-
-            // Brilho lateral nas extremidades esquerda e direita
-            FillRect(p, new Rect(0f, 0f, sideW, rect.height), WithAlpha(violet, 0.18f * intensity));
-            FillRect(p, new Rect(rect.width - sideW, 0f, sideW, rect.height), WithAlpha(violet, 0.18f * intensity));
-            FillRect(p, new Rect(0f, 0f, sideW * 0.38f, rect.height), WithAlpha(cyan, 0.15f * intensity * pulse));
-            FillRect(p, new Rect(rect.width - sideW * 0.38f, 0f, sideW * 0.38f, rect.height), WithAlpha(cyan, 0.15f * intensity * pulse));
-
-            // 3) Placa central escura translúcida protegendo a nitidez absoluta do texto central
-            float textPlatePadX = Mathf.Min(26f, rect.width * 0.08f);
-            Rect centerPlate = new Rect(
-                textPlatePadX,
-                6f,
-                Mathf.Max(40f, rect.width - textPlatePadX * 2f),
-                Mathf.Max(20f, rect.height - 12f));
-            FillRoundedRect(p, centerPlate, 8f, new Color(0.03f, 0.02f, 0.08f, 0.62f));
-
-            // 4) Fio luminoso interno (borda dupla incandescente ouro + ciano)
-            StrokeRoundedRect(p, new Rect(1.5f, 1.5f, rect.width - 3f, rect.height - 3f), cornerR - 1f, 2.2f,
-                WithAlpha(gold, (0.58f + 0.24f * pulse) * Mathf.Min(1.15f, intensity)));
-            StrokeRoundedRect(p, new Rect(3.5f, 3.5f, rect.width - 7f, rect.height - 7f), Mathf.Max(4f, cornerR - 3f), 1.0f,
-                WithAlpha(cyan, 0.34f * intensity * pulse));
-
-            // 5) Varredura especular de sucesso ou brilho cósmico periódico elegante
-            if (fxPhase01 >= 0f && fxPhase01 < 1f)
-            {
-                Color tint = fxTint ?? gold;
-                PaintDiagonalSheen(p, rect, fxPhase01, tint, cyan, Color.white, 1.15f);
-            }
-            else
-            {
-                float cycle = (time * 0.28f) % 1f;
-                if (cycle < 0.32f)
-                {
-                    PaintDiagonalSheen(p, rect, cycle / 0.32f, isReady ? gold : violet, cyan, Color.white, isReady ? 0.44f : 0.24f);
-                }
-            }
+            // Filete fino interno elegante (dourado quando pronto, discreto quando aguardando requisito)
+            Color innerRim = isReady
+                ? new Color(1.00f, 0.86f, 0.42f, 0.72f + hover * 0.24f)
+                : new Color(0.56f, 0.64f, 0.76f, 0.42f + hover * 0.24f);
+            StrokeRoundedRect(p, new Rect(1f, 1f, rect.width - 2f, rect.height - 2f), Mathf.Max(4f, cornerR - 1f), 1.4f, innerRim);
         }
 
         private static void DrawFlameTongue(
@@ -1590,80 +1441,39 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                Color crimson = new Color(0.98f, 0.20f, 0.26f, 1f);
-                Color magma = new Color(1.00f, 0.42f, 0.14f, 1f);
-                Color abyssViolet = new Color(0.66f, 0.18f, 0.92f, 1f);
-                Color sparkWhite = new Color(1.00f, 0.86f, 0.82f, 1f);
-                float pulse = 0.80f + 0.20f * Mathf.Sin(elapsed * 3.8f);
+                Color crimson = new Color(0.92f, 0.22f, 0.28f, 1f);
+                Color magma = new Color(0.98f, 0.44f, 0.18f, 1f);
+                Color sparkWhite = new Color(1.00f, 0.88f, 0.82f, 1f);
 
-                // 1) Onda octogonal de impacto carmesim na abertura
+                // 1) Onda sutil de impacto carmesim na abertura (desaparece rapidamente sem poluir a moldura)
                 if (openT < 1f)
                 {
-                    float alpha = Mathf.Pow(1f - openT, 1.35f);
-                    float rOct = Mathf.Lerp(baseRad * 0.55f, baseRad * 1.38f, easeOut);
-                    DrawRegularPolygon(p, center, rOct, 8, Mathf.PI / 8f, WithAlpha(crimson, alpha * 0.48f), Mathf.Lerp(9f, 2f, openT));
-                    DrawRegularPolygon(p, center, rOct * 0.92f, 8, Mathf.PI / 8f, WithAlpha(magma, alpha * 0.72f), 2.0f);
+                    float alpha = Mathf.Pow(1f - openT, 1.55f);
+                    float rPulse = Mathf.Lerp(baseRad * 0.60f, baseRad * 1.28f, easeOut);
+                    p.lineWidth = Mathf.Lerp(4.0f, 1.0f, openT);
+                    p.strokeColor = WithAlpha(crimson, alpha * 0.34f);
+                    p.BeginPath(); p.Arc(center, rPulse, Angle.Degrees(0f), Angle.Degrees(360f)); p.Stroke();
                 }
 
-                // 2) Corona instável carmesim/violeta pulsando atrás do card
-                Rect cardApprox = new Rect(center.x - cardW * 0.5f, center.y - cardH * 0.5f, cardW, cardH);
-                StrokeRoundedRect(p, ExpandRect(cardApprox, 8f), 20f, 18f, WithAlpha(crimson, 0.18f * pulse));
-                StrokeRoundedRect(p, ExpandRect(cardApprox, 3f), 16f, 7f, WithAlpha(magma, 0.24f * pulse));
-
-                // 3) 4 descargas instáveis estalando nos 4 cantos do modal
-                int slice = Mathf.FloorToInt(elapsed * 14f);
-                Vector2[] corners =
-                {
-                    new Vector2(cardApprox.xMin + 12f, cardApprox.yMin + 12f),
-                    new Vector2(cardApprox.xMax - 12f, cardApprox.yMin + 12f),
-                    new Vector2(cardApprox.xMax - 12f, cardApprox.yMax - 12f),
-                    new Vector2(cardApprox.xMin + 12f, cardApprox.yMax - 12f)
-                };
-                Vector2[] outDirs =
-                {
-                    new Vector2(-1f, -0.85f).normalized,
-                    new Vector2(1f, -0.85f).normalized,
-                    new Vector2(1f, 0.85f).normalized,
-                    new Vector2(-1f, 0.85f).normalized
-                };
-                for (int c = 0; c < 4; c++)
-                {
-                    float activeWave = 0.5f + 0.5f * Mathf.Sin(elapsed * (4.2f + c * 1.1f) + c * 2.1f);
-                    if (activeWave < 0.32f) continue;
-                    float bAlpha = (activeWave - 0.32f) / 0.68f;
-                    Vector2[] pts = new Vector2[6];
-                    Vector2 perp = new Vector2(-outDirs[c].y, outDirs[c].x);
-                    for (int s = 0; s < 6; s++)
-                    {
-                        float k = s / 5f;
-                        float jit = Mathf.Sin(s * 17.3f + slice * 5.7f + c * 9.1f) * 9.5f * Mathf.Sin(k * Mathf.PI);
-                        pts[s] = corners[c] + outDirs[c] * (k * 44f) + perp * jit;
-                    }
-                    Color bCol = (c % 2 == 0) ? crimson : abyssViolet;
-                    StrokePolyline(p, pts, 4.4f, WithAlpha(bCol, 0.28f * bAlpha));
-                    StrokePolyline(p, pts, 1.8f, WithAlpha(magma, 0.78f * bAlpha));
-                    StrokePolyline(p, pts, 0.9f, WithAlpha(sparkWhite, 0.88f * bAlpha));
-                }
-
-                // 4) Brasas pesadas e faíscas carmesim caindo lentamente ao redor do modal
-                const int embers = 24;
+                // 2) Brasas suaves subindo ao redor do modal (limpo, sem caixas/retângulos vermelhos ou raios poluindo os cantos)
+                const int embers = 18;
                 for (int i = 0; i < embers; i++)
                 {
                     float seed = i * 3.1415f + 0.71f;
-                    float life = (elapsed * (0.22f + (i % 4) * 0.055f) + seed) % 1f;
-                    float a = Mathf.Sin(life * Mathf.PI) * 0.78f;
+                    float life = (elapsed * (0.18f + (i % 4) * 0.045f) + seed) % 1f;
+                    float a = Mathf.Sin(life * Mathf.PI) * 0.62f;
                     if (a <= 0.02f) continue;
 
-                    float px = center.x + (((seed * 0.754877f) % 1f) * 2f - 1f) * (cardW * 0.64f)
-                               + Mathf.Sin(elapsed * 1.8f + seed * 2.5f) * 10f;
-                    float py = (center.y - cardH * 0.55f) + life * (cardH * 1.18f);
-                    float rad = Mathf.Lerp(2.8f, 1.0f, life);
-                    Color eCol = (i % 3 == 0) ? abyssViolet : ((i % 3 == 1) ? magma : crimson);
+                    float px = center.x + (((seed * 0.754877f) % 1f) * 2f - 1f) * (cardW * 0.62f)
+                               + Mathf.Sin(elapsed * 1.5f + seed * 2.5f) * 8f;
+                    float py = (center.y + cardH * 0.54f) - life * (cardH * 1.12f);
+                    float rad = Mathf.Lerp(2.2f, 0.9f, life);
+                    Color eCol = (i % 2 == 0) ? magma : crimson;
 
-                    p.fillColor = WithAlpha(eCol, a * 0.45f);
-                    p.BeginPath(); p.Arc(new Vector2(px, py), rad * 2.0f, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
-                    p.fillColor = WithAlpha(sparkWhite, a * 0.85f);
-                    p.BeginPath(); p.Arc(new Vector2(px, py), rad * 0.7f, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
+                    p.fillColor = WithAlpha(eCol, a * 0.38f);
+                    p.BeginPath(); p.Arc(new Vector2(px, py), rad * 1.9f, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
+                    p.fillColor = WithAlpha(sparkWhite, a * 0.75f);
+                    p.BeginPath(); p.Arc(new Vector2(px, py), rad * 0.65f, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
                 }
             }
         }
@@ -1688,26 +1498,25 @@ namespace PlanetDiscover.Presentation.UI
                 // Varredura especular diagonal na entrada e depois periodicamente
                 if (elapsed < 0.72f)
                 {
-                    PaintDiagonalSheen(p, rect, elapsed / 0.72f, gold, cyan, Color.white, 0.65f);
+                    PaintDiagonalSheen(p, rect, elapsed / 0.72f, gold, cyan, Color.white, 0.48f);
                 }
                 else
                 {
-                    float cyc = ((elapsed - 0.72f) * 0.24f) % 1f;
-                    if (cyc < 0.32f)
-                        PaintDiagonalSheen(p, rect, cyc / 0.32f, gold, cyan, Color.white, 0.28f);
+                    float cyc = ((elapsed - 0.72f) * 0.22f) % 1f;
+                    if (cyc < 0.30f)
+                        PaintDiagonalSheen(p, rect, cyc / 0.30f, gold, cyan, Color.white, 0.22f);
                 }
             }
             else
             {
-                Color crimson = new Color(0.98f, 0.20f, 0.26f, 1f);
-                Color magma = new Color(1.00f, 0.44f, 0.16f, 1f);
+                Color crimson = new Color(0.95f, 0.24f, 0.28f, 1f);
+                Color magma = new Color(0.98f, 0.44f, 0.18f, 1f);
 
-                // Flash carmesim de impacto nas bordas ao abrir (0 -> 0.55s)
-                if (elapsed < 0.55f)
+                // Varredura sutil de entrada sem desenhar retângulos grossos sobre a moldura
+                if (elapsed < 0.48f)
                 {
-                    float a = Mathf.Pow(1f - elapsed / 0.55f, 1.6f);
-                    StrokeRoundedRect(p, new Rect(4f, 4f, rect.width - 8f, rect.height - 8f), 12f, 6f, WithAlpha(crimson, a * 0.55f));
-                    PaintDiagonalSheen(p, rect, elapsed / 0.55f, crimson, magma, new Color(1f, 0.82f, 0.78f, 1f), 0.38f * a);
+                    float a = Mathf.Pow(1f - elapsed / 0.48f, 1.6f);
+                    PaintDiagonalSheen(p, rect, elapsed / 0.48f, crimson, magma, new Color(1f, 0.86f, 0.82f, 1f), 0.24f * a);
                 }
             }
         }

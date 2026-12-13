@@ -141,7 +141,7 @@ namespace PlanetDiscover.Presentation.UI
                 y -= HudRightRailStyle.DockSlotSize + pad;
             }
 
-            // Bolsa (H): abre a aba Itens e consumíveis da ficha
+            // Bolsa (I): abre o Inventário da ficha (onde ficam poções, alimentos e consumíveis)
             var bag = HudRightRailStyle.AddImage(_panel, "Bag", HudRightRailStyle.SlotWell, Color.white);
             bag.raycastTarget = true;
             HudRightRailStyle.Place(bag, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, pad), new Vector2(HudRightRailStyle.DockSlotSize, HudRightRailStyle.DockBagHeight));
@@ -155,7 +155,7 @@ namespace PlanetDiscover.Presentation.UI
             bi.raycastTarget = false;
             bi.texture = HudUiKit.LoadTexture(BagIconPath);
             bi.enabled = bi.texture != null;
-            HudRightRailStyle.AddKeycap(bag.transform, "KeyH", _font, ShortKey(GameInputAction.Consumables, "H"), new Vector2(1f, 0.5f), new Vector2(-6f, 0f), 16f);
+            HudRightRailStyle.AddKeycap(bag.transform, "KeyI", _font, ShortKey(GameInputAction.Inventory, "I"), new Vector2(1f, 0.5f), new Vector2(-6f, 0f), 16f);
 
             // Aba neon à esquerda do painel
             _tabImg = HudRightRailStyle.AddImage(_root, "Tab", HudRightRailStyle.Chip, Color.white);
@@ -434,6 +434,7 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 ok = ConsumableAndFoodRules.UseMedicalItem(id, hero, _session.MedicalBackpack, _session.Inventory, false, out msg);
+                if (ok) _session.NotifyWorldPotionUsed(1);
             }
 
             HudConsumableQuickBar.MarkInputConsumedThisFrame();
@@ -459,7 +460,7 @@ namespace PlanetDiscover.Presentation.UI
         private void OpenBag()
         {
             var host = _hostFactory?.Invoke();
-            if (host != null) GameplayShortcutRouter.TryInvokeSafe(host, GameInputAction.Consumables);
+            if (host != null) GameplayShortcutRouter.TryInvokeSafe(host, GameInputAction.Inventory);
         }
 
         private void Update()
@@ -541,6 +542,7 @@ namespace PlanetDiscover.Presentation.UI
                       || ConsumableAndFoodRules.UseMedicalItem("pot_mana_rare", hero, _session.MedicalBackpack, _session.Inventory, false, out msg);
             if (ok)
             {
+                _session.NotifyWorldPotionUsed(1);
                 HudConsumableQuickBar.MarkInputConsumedThisFrame();
                 if (_slots.Length > 1)
                 {

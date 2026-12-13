@@ -46,8 +46,12 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _root;
         private VisualElement _screenVeil;
         private VisualElement _stageCard;
+        private VisualElement _cardFrameLayer;
+        private VisualElement _cardVfxLayer;
         private VisualElement _artThumb;
         private VisualElement _sigilPainter;
+        private VisualElement _emblemRing;
+        private Label _stageIndexPill;
         private VisualElement _stepperCanvas;
         private Label _titleLabel;
         private Label _archetypeLabel;
@@ -70,8 +74,10 @@ namespace PlanetDiscover.Presentation.UI
         private int _lastSeqId = -1;
         private float _animTime;
         private float _cardAlpha;
+        private float _stagePulse01;
 
         public static bool IsActive => _instance != null;
+        internal VisualElement RootVisualElementForTests => _root;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -106,10 +112,24 @@ namespace PlanetDiscover.Presentation.UI
             if (Application.isPlaying) EnsureActive();
         }
 
-        private void BuildUi()
+        internal void BuildUi()
         {
-            _doc = gameObject.AddComponent<UIDocument>();
-            _panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+            // Inicialização blindada (igual WorldInteractPromptView / SaveLoadAlertModal):
+            // clona RuntimePanelSettings + UnityDefaultRuntimeTheme ANTES de ativar o UIDocument
+            // para garantir renderização 100% nítida de fontes e glyphs em Unity 6 UI Toolkit!
+            bool wasActive = gameObject.activeSelf;
+            gameObject.SetActive(false);
+
+            _doc = gameObject.GetComponent<UIDocument>() ?? gameObject.AddComponent<UIDocument>();
+            var sharedPs = Resources.Load<PanelSettings>("UI/RuntimePanelSettings");
+            _panelSettings = sharedPs != null
+                ? Instantiate(sharedPs)
+                : ScriptableObject.CreateInstance<PanelSettings>();
+            if (_panelSettings.themeStyleSheet == null)
+            {
+                var defaultTheme = Resources.Load<ThemeStyleSheet>("UI/UnityDefaultRuntimeTheme");
+                if (defaultTheme != null) _panelSettings.themeStyleSheet = defaultTheme;
+            }
             _panelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
             _panelSettings.referenceResolution = new Vector2Int(1920, 1080);
             _panelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
@@ -117,7 +137,11 @@ namespace PlanetDiscover.Presentation.UI
             _panelSettings.sortingOrder = 9350;
             _doc.panelSettings = _panelSettings;
 
+            if (wasActive)
+                gameObject.SetActive(true);
+
             _root = _doc.rootVisualElement;
+            _root.Clear();
             _root.name = "SkillStageHudRoot";
             _root.pickingMode = PickingMode.Ignore;
 
@@ -129,29 +153,50 @@ namespace PlanetDiscover.Presentation.UI
             _screenVeil.generateVisualContent += PaintScreenAtmosphereVeil;
             _root.Add(_screenVeil);
 
-            // 2. Cartão de Teatro dos 5..7 Estágios da Skill
+            // 2. Cartão Panorâmico AAA de Teatro dos 5..7 Estágios da Skill
             _stageCard = new VisualElement { name = "SkillStageTheaterCard", pickingMode = PickingMode.Ignore };
+
+            _cardFrameLayer = new VisualElement { name = "SkillStageCardFrameLayer", pickingMode = PickingMode.Ignore };
             var frameTex = Resources.Load<Texture2D>(SkillCinematicsAndUxCatalog.HudFrameResourcePath);
             if (frameTex != null)
-                _stageCard.style.backgroundImage = new StyleBackground(frameTex);
+                _cardFrameLayer.style.backgroundImage = new StyleBackground(frameTex);
+            _stageCard.Add(_cardFrameLayer);
+
+            _cardVfxLayer = new VisualElement { name = "SkillStageCardVfxLayer", pickingMode = PickingMode.Ignore };
+            _cardVfxLayer.generateVisualContent += PaintCardVfxOverlay;
+            _stageCard.Add(_cardVfxLayer);
 
             var emblemHost = new VisualElement { name = "SkillStageEmblemHost", pickingMode = PickingMode.Ignore };
             _artThumb = new VisualElement { name = "SkillStageArtThumb", pickingMode = PickingMode.Ignore };
             _sigilPainter = new VisualElement { name = "SkillStageSigilPainter", pickingMode = PickingMode.Ignore };
             _sigilPainter.generateVisualContent += PaintActiveArchetypeSigil;
+
+            _emblemRing = new VisualElement { name = "SkillStageEmblemRing", pickingMode = PickingMode.Ignore };
+            var ringTex = Resources.Load<Texture2D>(SkillCinematicsAndUxCatalog.HudEmblemRingResourcePath);
+            if (ringTex != null)
+                _emblemRing.style.backgroundImage = new StyleBackground(ringTex);
+
+            _stageIndexPill = new Label("1/5") { name = "SkillStageIndexPill", pickingMode = PickingMode.Ignore };
+            ApplyTitleFont(_stageIndexPill);
+
             emblemHost.Add(_artThumb);
             emblemHost.Add(_sigilPainter);
+            emblemHost.Add(_emblemRing);
+            emblemHost.Add(_stageIndexPill);
             _stageCard.Add(emblemHost);
 
             var col = new VisualElement { name = "SkillStageContentCol", pickingMode = PickingMode.Ignore };
             var topRow = new VisualElement { name = "SkillStageTopRow", pickingMode = PickingMode.Ignore };
             _titleLabel = new Label { name = "SkillStageTitleLabel", pickingMode = PickingMode.Ignore };
+            ApplyTitleFont(_titleLabel);
             _archetypeLabel = new Label { name = "SkillStageArchetypeLabel", pickingMode = PickingMode.Ignore };
+            ApplyBodyFont(_archetypeLabel);
             topRow.Add(_titleLabel);
             topRow.Add(_archetypeLabel);
             col.Add(topRow);
 
             _stepCaption = new Label { name = "SkillStageStepCaption", pickingMode = PickingMode.Ignore };
+            ApplyBodyFont(_stepCaption);
             col.Add(_stepCaption);
 
             _stepperCanvas = new VisualElement { name = "SkillStageStepperCanvas", pickingMode = PickingMode.Ignore };
@@ -159,10 +204,10 @@ namespace PlanetDiscover.Presentation.UI
             col.Add(_stepperCanvas);
 
             var teleRow = new VisualElement { name = "SkillStageTelemetryRow", pickingMode = PickingMode.Ignore };
-            _chipWeather = MakeChip(teleRow, false);
-            _chipGround = MakeChip(teleRow, false);
-            _chipEnv = MakeChip(teleRow, false);
-            _chipTemporal = MakeChip(teleRow, true);
+            _chipWeather = MakeChip(teleRow, null);
+            _chipGround = MakeChip(teleRow, "pd-stage-chip--ground");
+            _chipEnv = MakeChip(teleRow, "pd-stage-chip--env");
+            _chipTemporal = MakeChip(teleRow, "pd-stage-chip--temporal");
             col.Add(teleRow);
 
             _stageCard.Add(col);
@@ -170,11 +215,17 @@ namespace PlanetDiscover.Presentation.UI
             _stageCard.style.display = DisplayStyle.None;
             _root.Add(_stageCard);
 
-            // 3. Widget de Fluidez & Fluxo de Combate
+            // 3. Widget AAA de Fluidez & Fluxo de Combate (com moldura obsidiana-ouro dedicada)
             _flowWidget = new VisualElement { name = "CombatFlowFluidityWidget", pickingMode = PickingMode.Ignore };
+            var flowFrameTex = Resources.Load<Texture2D>(SkillCinematicsAndUxCatalog.CombatFlowFrameResourcePath);
+            if (flowFrameTex != null)
+                _flowWidget.style.backgroundImage = new StyleBackground(flowFrameTex);
+
             var fHead = new VisualElement { name = "CombatFlowHeaderRow", pickingMode = PickingMode.Ignore };
-            _flowRankBadge = new Label("RANK D") { name = "CombatFlowRankBadge", pickingMode = PickingMode.Ignore };
+            _flowRankBadge = new Label("FLUXO D") { name = "CombatFlowRankBadge", pickingMode = PickingMode.Ignore };
+            ApplyTitleFont(_flowRankBadge);
             _flowComboLabel = new Label("0 COMBO") { name = "CombatFlowComboLabel", pickingMode = PickingMode.Ignore };
+            ApplyBodyFont(_flowComboLabel);
             fHead.Add(_flowRankBadge);
             fHead.Add(_flowComboLabel);
             _flowWidget.Add(fHead);
@@ -184,18 +235,22 @@ namespace PlanetDiscover.Presentation.UI
             _flowWidget.Add(_flowBarCanvas);
 
             _flowStatusLine = new Label { name = "CombatFlowStatusLine", pickingMode = PickingMode.Ignore };
+            ApplyBodyFont(_flowStatusLine);
             _flowBufferPill = new Label { name = "CombatFlowBufferPill", pickingMode = PickingMode.Ignore };
+            ApplyBodyFont(_flowBufferPill);
             _flowWidget.Add(_flowStatusLine);
             _flowWidget.Add(_flowBufferPill);
             _flowWidget.style.display = DisplayStyle.None;
             _root.Add(_flowWidget);
         }
 
-        private static Label MakeChip(VisualElement parent, bool temporal)
+        private static Label MakeChip(VisualElement parent, string variantClass)
         {
             var l = new Label { pickingMode = PickingMode.Ignore };
             l.AddToClassList("pd-stage-chip");
-            if (temporal) l.AddToClassList("pd-stage-chip--temporal");
+            if (!string.IsNullOrEmpty(variantClass))
+                l.AddToClassList(variantClass);
+            ApplyBodyFont(l);
             parent.Add(l);
             return l;
         }
@@ -208,11 +263,13 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_perfectDodgeFlashTimer > 0f)
                 _perfectDodgeFlashTimer = Mathf.Max(0f, _perfectDodgeFlashTimer - dt);
+            if (_stagePulse01 > 0f)
+                _stagePulse01 = Mathf.Max(0f, _stagePulse01 - dt * 2.35f);
 
             var snap = SkillMultiStageChoreographyDirector.FeaturedSnapshot;
             bool showCard = snap.IsActive && snap.Profile != null;
             float targetAlpha = showCard ? 1f : 0f;
-            _cardAlpha = Mathf.MoveTowards(_cardAlpha, targetAlpha, dt * (showCard ? 6.5f : 3.2f));
+            _cardAlpha = Mathf.MoveTowards(_cardAlpha, targetAlpha, dt * (showCard ? 7.2f : 3.4f));
 
             if (_cardAlpha > 0.01f && snap.Profile != null)
             {
@@ -228,16 +285,26 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _lastSeqId = snap.CastSequenceId;
                     _lastStageIndex = sIdx;
+                    _stagePulse01 = 1f;
 
                     _titleLabel.text = (_useEnglish ? p.DisplayNameEn : p.DisplayNamePt).ToUpperInvariant();
                     _archetypeLabel.text = SkillCinematicsAndUxCatalog.GetUiUxArchetypeNamePt(p.UiUxStyle).ToUpperInvariant();
-                    _archetypeLabel.style.color = snap.PrimaryColor;
-                    _stageCard.style.borderTopColor = snap.PrimaryColor;
-                    _stageCard.style.borderBottomColor = snap.SecondaryColor;
+                    Color brightPrimary = Color.Lerp(snap.PrimaryColor, Color.white, 0.22f);
+                    _archetypeLabel.style.color = brightPrimary;
+                    _archetypeLabel.style.borderTopColor = new Color(snap.PrimaryColor.r, snap.PrimaryColor.g, snap.PrimaryColor.b, 0.78f);
+                    _archetypeLabel.style.borderBottomColor = new Color(snap.PrimaryColor.r, snap.PrimaryColor.g, snap.PrimaryColor.b, 0.78f);
+                    _archetypeLabel.style.borderLeftColor = new Color(snap.PrimaryColor.r, snap.PrimaryColor.g, snap.PrimaryColor.b, 0.78f);
+                    _archetypeLabel.style.borderRightColor = new Color(snap.PrimaryColor.r, snap.PrimaryColor.g, snap.PrimaryColor.b, 0.78f);
+
+                    _stageIndexPill.text = $"{st.StageIndex}/{p.StageCount}";
+                    _stageIndexPill.style.borderTopColor = snap.SecondaryColor;
+                    _stageIndexPill.style.borderBottomColor = snap.SecondaryColor;
+                    _stageIndexPill.style.borderLeftColor = snap.SecondaryColor;
+                    _stageIndexPill.style.borderRightColor = snap.SecondaryColor;
 
                     string stagePrefix = _useEnglish ? $"STAGE {st.StageIndex}/{p.StageCount}" : $"ESTÁGIO {st.StageIndex}/{p.StageCount}";
                     _stepCaption.text = $"{stagePrefix}  ▸  {(_useEnglish ? st.TitleEn : st.TitlePt)}";
-                    _stepCaption.style.color = Color.Lerp(snap.SecondaryColor, Color.white, 0.25f);
+                    _stepCaption.style.color = Color.Lerp(snap.SecondaryColor, Color.white, 0.30f);
 
                     _chipWeather.text = (_useEnglish ? "CLIMATE: " : "CLIMA: ") + (_useEnglish ? p.Weather.LabelEn : p.Weather.LabelPt);
                     _chipGround.text = (_useEnglish ? "GROUND: " : "SOLO: ") + (_useEnglish ? p.Ground.LabelEn : p.Ground.LabelPt);
@@ -256,6 +323,11 @@ namespace PlanetDiscover.Presentation.UI
                     }
                 }
 
+                // Micro-impulso orgânico de escala no medalhão ao trocar de estágio
+                float ringScale = 1.0f + _stagePulse01 * 0.055f;
+                _emblemRing.style.scale = new Scale(new Vector3(ringScale, ringScale, 1f));
+
+                _cardVfxLayer.MarkDirtyRepaint();
                 _sigilPainter.MarkDirtyRepaint();
                 _stepperCanvas.MarkDirtyRepaint();
             }
@@ -307,7 +379,72 @@ namespace PlanetDiscover.Presentation.UI
             _flowBarCanvas.MarkDirtyRepaint();
         }
 
-        // ==================== PAINTER2D: TODOS OS 17 ARQUÉTIPOS CRIATIVOS 100% ÚNICOS ====================
+        // ==================== PAINTER2D AAA: BRILHO DO CARTÃO, 17 ARQUÉTIPOS & STEPPER PLASMA ====================
+
+        private void PaintCardVfxOverlay(MeshGenerationContext ctx)
+        {
+            var snap = SkillMultiStageChoreographyDirector.FeaturedSnapshot;
+            if (!snap.IsActive || snap.Profile == null) return;
+            Rect r = _cardVfxLayer.contentRect;
+            if (r.width < 40f || r.height < 20f) return;
+
+            var p = ctx.painter2D;
+            Color c1 = snap.PrimaryColor;
+            Color c2 = snap.SecondaryColor;
+            float prog = Mathf.Clamp01(snap.TotalProgress01);
+
+            // 1. Brilho ambiente suave no canto esquerdo emanando do medalhão
+            p.fillColor = new Color(c1.r, c1.g, c1.b, 0.08f + _stagePulse01 * 0.10f);
+            DrawFilledCircle(p, new Vector2(8f, r.height * 0.5f), r.height * 0.95f);
+
+            // 2. Trilhos de energia luminosa acompanhando as bordas superior e inferior do vidro
+            float railW = r.width * Mathf.Max(0.12f, prog);
+            p.lineWidth = 2.6f;
+            p.strokeColor = new Color(c1.r, c1.g, c1.b, 0.28f + _stagePulse01 * 0.35f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(4f, 1.5f));
+            p.LineTo(new Vector2(railW, 1.5f));
+            p.MoveTo(new Vector2(4f, r.height - 1.5f));
+            p.LineTo(new Vector2(railW, r.height - 1.5f));
+            p.Stroke();
+
+            p.lineWidth = 1.1f;
+            p.strokeColor = new Color(c2.r, c2.g, c2.b, 0.72f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(4f, 1.5f));
+            p.LineTo(new Vector2(railW, 1.5f));
+            p.Stroke();
+
+            // 3. Varredura especular diagonal contínua (efeito glassmorphism vivo)
+            float sweepT = (_animTime * 0.52f) % 1.65f;
+            if (sweepT < 1.0f)
+            {
+                float sx = Mathf.Lerp(-60f, r.width + 60f, sweepT);
+                p.fillColor = new Color(1f, 1f, 1f, 0.045f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(sx, 0f));
+                p.LineTo(new Vector2(sx + 44f, 0f));
+                p.LineTo(new Vector2(sx + 10f, r.height));
+                p.LineTo(new Vector2(sx - 34f, r.height));
+                p.ClosePath();
+                p.Fill();
+            }
+
+            // 4. Onda cinética de luz quando a skill avança para um novo estágio!
+            if (_stagePulse01 > 0.02f)
+            {
+                float waveX = Mathf.Lerp(0f, r.width + 48f, 1f - _stagePulse01);
+                float alpha = _stagePulse01 * 0.24f;
+                p.fillColor = new Color(c2.r, c2.g, c2.b, alpha);
+                p.BeginPath();
+                p.MoveTo(new Vector2(waveX - 28f, 0f));
+                p.LineTo(new Vector2(waveX + 18f, 0f));
+                p.LineTo(new Vector2(waveX - 8f, r.height));
+                p.LineTo(new Vector2(waveX - 54f, r.height));
+                p.ClosePath();
+                p.Fill();
+            }
+        }
 
         private static float SkillPhaseOffset(string skillId)
         {
@@ -329,20 +466,45 @@ namespace PlanetDiscover.Presentation.UI
 
             var p = ctx.painter2D;
             Vector2 c = r.center;
-            float rad = Mathf.Min(r.width, r.height) * 0.45f;
+            float rad = Mathf.Min(r.width, r.height) * 0.44f;
             Color c1 = snap.PrimaryColor;
             Color c2 = snap.SecondaryColor;
             Color c3 = snap.TertiaryColor;
             float phase = SkillPhaseOffset(snap.Profile.SkillId);
             float spin = _animTime * 1.45f + phase;
-            float prog = snap.TotalProgress01;
+            float prog = Mathf.Clamp01(snap.TotalProgress01);
 
-            // Anel base de progresso radial da skill
-            p.lineWidth = 2.4f;
-            p.strokeColor = new Color(c1.r, c1.g, c1.b, 0.92f);
+            // Aura radial cósmica suave por trás do sigilo (pulsa na troca de estágio)
+            p.fillColor = new Color(c1.r, c1.g, c1.b, 0.14f + _stagePulse01 * 0.20f);
+            DrawFilledCircle(p, c, rad * (0.94f + _stagePulse01 * 0.10f));
+
+            // Trilha escura do anel de progresso radial
+            p.lineWidth = 3.2f;
+            p.strokeColor = new Color(0.06f, 0.12f, 0.22f, 0.72f);
             p.BeginPath();
-            p.Arc(c, rad, -90f, -90f + 360f * Mathf.Max(0.05f, prog));
+            p.Arc(c, rad, 0f, 360f);
             p.Stroke();
+
+            // Anel base de progresso radial da skill em 2 passadas (bloom externo + núcleo incandescente + faísca na ponta)
+            float endDeg = -90f + 360f * Mathf.Max(0.04f, prog);
+            p.lineWidth = 6.2f;
+            p.strokeColor = new Color(c1.r, c1.g, c1.b, 0.28f);
+            p.BeginPath();
+            p.Arc(c, rad, -90f, endDeg);
+            p.Stroke();
+
+            p.lineWidth = 2.6f;
+            p.strokeColor = Color.Lerp(c1, Color.white, 0.25f);
+            p.BeginPath();
+            p.Arc(c, rad, -90f, endDeg);
+            p.Stroke();
+
+            float tipRad = endDeg * Mathf.Deg2Rad;
+            Vector2 tipPt = c + new Vector2(Mathf.Cos(tipRad), Mathf.Sin(tipRad)) * rad;
+            p.fillColor = new Color(c2.r, c2.g, c2.b, 0.48f);
+            DrawFilledCircle(p, tipPt, 5.2f);
+            p.fillColor = Color.white;
+            DrawFilledCircle(p, tipPt, 2.2f);
 
             switch (snap.Profile.UiUxStyle)
             {
@@ -730,44 +892,140 @@ namespace PlanetDiscover.Presentation.UI
             var snap = SkillMultiStageChoreographyDirector.FeaturedSnapshot;
             if (!snap.IsActive || snap.Profile == null) return;
             Rect r = _stepperCanvas.contentRect;
-            if (r.width < 40f || r.height < 8f) return;
+            if (r.width < 48f || r.height < 12f) return;
 
             var p = ctx.painter2D;
             int n = snap.Profile.StageCount;
             float y = r.center.y;
-            float pad = 12f;
-            float span = Mathf.Max(20f, r.width - pad * 2f);
+            float pad = 16f;
+            float span = Mathf.Max(24f, r.width - pad * 2f);
+            float prog = Mathf.Clamp01(snap.TotalProgress01);
+            float fillEndX = pad + span * prog;
 
-            // Trilha de fundo
-            p.lineWidth = 3.0f;
-            p.strokeColor = new Color(0.18f, 0.26f, 0.42f, 0.78f);
+            Color c1 = snap.PrimaryColor;
+            Color c2 = snap.SecondaryColor;
+            Color c3 = snap.TertiaryColor;
+
+            // 1. Canaleta obsidiana chanfrada (recessed plasma trough)
+            float troughH = 7f;
+            float topY = y - troughH * 0.5f;
+            float botY = y + troughH * 0.5f;
+            p.fillColor = new Color(0.03f, 0.06f, 0.12f, 0.96f);
             p.BeginPath();
-            p.MoveTo(new Vector2(pad, y));
-            p.LineTo(new Vector2(pad + span, y));
+            p.MoveTo(new Vector2(pad - 3f, topY));
+            p.LineTo(new Vector2(pad + span + 3f, topY));
+            p.LineTo(new Vector2(pad + span + 3f, botY));
+            p.LineTo(new Vector2(pad - 3f, botY));
+            p.ClosePath();
+            p.Fill();
+
+            // Moldura metálica sutil + marcações de escala ao longo do canal
+            p.lineWidth = 1.0f;
+            p.strokeColor = new Color(0.32f, 0.48f, 0.68f, 0.42f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(pad - 3f, topY));
+            p.LineTo(new Vector2(pad + span + 3f, topY));
+            p.MoveTo(new Vector2(pad - 3f, botY));
+            p.LineTo(new Vector2(pad + span + 3f, botY));
             p.Stroke();
 
-            // Preenchimento vivo de progresso contínuo
-            p.lineWidth = 3.2f;
-            p.strokeColor = snap.PrimaryColor;
-            p.BeginPath();
-            p.MoveTo(new Vector2(pad, y));
-            p.LineTo(new Vector2(pad + span * snap.TotalProgress01, y));
-            p.Stroke();
+            int tickCount = Math.Max(8, (n - 1) * 4);
+            p.lineWidth = 0.8f;
+            p.strokeColor = new Color(0.45f, 0.65f, 0.86f, 0.20f);
+            for (int t = 1; t < tickCount; t++)
+            {
+                float tx = pad + span * (t / (float)tickCount);
+                p.BeginPath();
+                p.MoveTo(new Vector2(tx, topY - 2f));
+                p.LineTo(new Vector2(tx, botY + 2f));
+                p.Stroke();
+            }
 
-            // Nós dos 5..7 estágios moldados conforme o arquétipo UI-UX da skill
+            // 2. Feixe de plasma em 3 passadas (bloom largo + corpo saturado + filamento branco incandescente)
+            if (fillEndX > pad + 1f)
+            {
+                p.lineWidth = 10.5f;
+                p.strokeColor = new Color(c1.r, c1.g, c1.b, 0.24f + _stagePulse01 * 0.16f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(pad, y));
+                p.LineTo(new Vector2(fillEndX, y));
+                p.Stroke();
+
+                p.lineWidth = 4.6f;
+                p.strokeColor = Color.Lerp(c1, c2, 0.30f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(pad, y));
+                p.LineTo(new Vector2(fillEndX, y));
+                p.Stroke();
+
+                p.lineWidth = 1.7f;
+                p.strokeColor = Color.Lerp(c2, Color.white, 0.72f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(pad, y));
+                p.LineTo(new Vector2(fillEndX, y));
+                p.Stroke();
+
+                // Pulso viajante (cometa de energia correndo pelo feixe até a ponta ativa)
+                float pulseU = (_animTime * 1.45f) % 1.0f;
+                float px = Mathf.Lerp(pad, fillEndX, pulseU);
+                float tailX = Mathf.Max(pad, px - 34f);
+                p.lineWidth = 3.2f;
+                p.strokeColor = new Color(1f, 1f, 1f, 0.45f * (1f - pulseU * 0.35f));
+                p.BeginPath();
+                p.MoveTo(new Vector2(tailX, y));
+                p.LineTo(new Vector2(px, y));
+                p.Stroke();
+
+                // Ponta incandescente na frente do feixe
+                p.fillColor = new Color(c2.r, c2.g, c2.b, 0.46f);
+                DrawFilledCircle(p, new Vector2(fillEndX, y), 6.2f);
+                p.fillColor = Color.white;
+                DrawFilledCircle(p, new Vector2(fillEndX, y), 2.3f);
+            }
+
+            // 3. Nós esculpidos dos 5..7 estágios (arquétipo exclusivo + halo + onda de choque na troca de estágio)
             var style = snap.Profile.UiUxStyle;
             for (int i = 0; i < n; i++)
             {
                 float x = pad + (n > 1 ? span * (i / (float)(n - 1)) : span * 0.5f);
                 bool done = i < snap.CurrentStageIndex;
                 bool active = i == snap.CurrentStageIndex;
-                float sz = active ? 7.6f + Mathf.Sin(_animTime * 14f) * 1.2f : (done ? 5.6f : 4.6f);
-                Color fill = active ? snap.SecondaryColor : (done ? snap.PrimaryColor : new Color(0.14f, 0.20f, 0.34f, 0.95f));
-                Color stroke = active ? Color.white : new Color(snap.PrimaryColor.r, snap.PrimaryColor.g, snap.PrimaryColor.b, 0.72f);
+                float pulseSin = Mathf.Sin(_animTime * 11f);
+                float sz = active ? (8.8f + pulseSin * 1.1f + _stagePulse01 * 2.2f) : (done ? 6.4f : 5.4f);
                 Vector2 pt = new Vector2(x, y);
 
+                if (active)
+                {
+                    // Halo energético pulsante
+                    p.fillColor = new Color(c1.r, c1.g, c1.b, 0.24f + _stagePulse01 * 0.26f);
+                    DrawFilledCircle(p, pt, sz * 1.75f);
+
+                    // Onda de choque circular expansiva ao entrar no estágio
+                    if (_stagePulse01 > 0.02f)
+                    {
+                        float ringR = Mathf.Lerp(sz * 1.1f, sz * 2.9f, 1f - _stagePulse01);
+                        p.lineWidth = 2.0f * _stagePulse01;
+                        p.strokeColor = new Color(c2.r, c2.g, c2.b, _stagePulse01 * 0.90f);
+                        p.BeginPath();
+                        p.Arc(pt, ringR, 0f, 360f);
+                        p.Stroke();
+                    }
+                }
+                else if (done)
+                {
+                    p.fillColor = new Color(c1.r, c1.g, c1.b, 0.22f);
+                    DrawFilledCircle(p, pt, sz * 1.45f);
+                }
+
+                Color fill = active
+                    ? Color.Lerp(c2, Color.white, 0.45f)
+                    : (done ? Color.Lerp(c1, c2, 0.25f) : new Color(0.06f, 0.11f, 0.20f, 0.98f));
+                Color stroke = active
+                    ? Color.white
+                    : (done ? Color.Lerp(c2, Color.white, 0.35f) : new Color(c1.r, c1.g, c1.b, 0.62f));
+
                 p.fillColor = fill;
-                p.lineWidth = active ? 1.8f : 1.0f;
+                p.lineWidth = active ? 2.0f : (done ? 1.4f : 1.1f);
                 p.strokeColor = stroke;
 
                 if (style == SkillUiUxStyle.ChronoAstrolabeDial || style == SkillUiUxStyle.VoidSingularityHorizon || style == SkillUiUxStyle.PsionicMindEye)
@@ -777,8 +1035,8 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else if (style == SkillUiUxStyle.NeonSynthEqualizer || style == SkillUiUxStyle.PhaseGlitchHoloGrid || style == SkillUiUxStyle.OrbitalBallisticHud)
                 {
-                    float bw = sz * 0.78f;
-                    float bh = style == SkillUiUxStyle.NeonSynthEqualizer ? sz * (active ? 1.25f : 0.95f) : sz * 0.78f;
+                    float bw = sz * 0.80f;
+                    float bh = style == SkillUiUxStyle.NeonSynthEqualizer ? sz * (active ? 1.20f : 0.95f) : sz * 0.80f;
                     p.BeginPath();
                     p.MoveTo(new Vector2(x - bw, y - bh)); p.LineTo(new Vector2(x + bw, y - bh));
                     p.LineTo(new Vector2(x + bw, y + bh)); p.LineTo(new Vector2(x - bw, y + bh));
@@ -793,8 +1051,8 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else if (style == SkillUiUxStyle.BioAlchemyCentrifuge || style == SkillUiUxStyle.PlasmaReactorOverload || style == SkillUiUxStyle.MothershipBridgeTelemetry)
                 {
-                    DrawFilledPolygon(p, pt, sz * 0.95f, 6, 0f);
-                    DrawPolygon(p, pt, sz * 0.95f, 6, 0f);
+                    DrawFilledPolygon(p, pt, sz * 0.94f, 6, 0f);
+                    DrawPolygon(p, pt, sz * 0.94f, 6, 0f);
                 }
                 else
                 {
@@ -807,6 +1065,23 @@ namespace PlanetDiscover.Presentation.UI
                     p.ClosePath();
                     p.Fill();
                     p.Stroke();
+                }
+
+                // Brilho especular central em cada gema/nó
+                if (active)
+                {
+                    p.fillColor = Color.white;
+                    DrawFilledCircle(p, pt, 2.8f);
+                }
+                else if (done)
+                {
+                    p.fillColor = new Color(1f, 1f, 1f, 0.85f);
+                    DrawFilledCircle(p, pt + new Vector2(-1.0f, -1.2f), 1.6f);
+                }
+                else
+                {
+                    p.fillColor = new Color(c3.r, c3.g, c3.b, 0.35f);
+                    DrawFilledCircle(p, pt, 1.4f);
                 }
             }
         }
@@ -1199,24 +1474,75 @@ namespace PlanetDiscover.Presentation.UI
             Rect r = _flowBarCanvas.contentRect;
             if (r.width < 20f || r.height < 4f) return;
             var p = ctx.painter2D;
-            float fillW = r.width * Mathf.Clamp01(_flowSnapshot.Flow01);
+            float flow01 = Mathf.Clamp01(_flowSnapshot.Flow01);
+            float fillW = r.width * flow01;
 
-            p.fillColor = new Color(0.10f, 0.16f, 0.28f, 0.90f);
+            // Canaleta obsidiana escura com borda metálica
+            p.fillColor = new Color(0.03f, 0.06f, 0.12f, 0.96f);
             p.BeginPath();
-            p.MoveTo(new Vector2(0f, 0f)); p.LineTo(new Vector2(r.width, 0f));
-            p.LineTo(new Vector2(r.width, r.height)); p.LineTo(new Vector2(0f, r.height));
+            p.MoveTo(new Vector2(0f, 1f)); p.LineTo(new Vector2(r.width, 1f));
+            p.LineTo(new Vector2(r.width, r.height - 1f)); p.LineTo(new Vector2(0f, r.height - 1f));
             p.ClosePath(); p.Fill();
 
-            if (fillW > 1f)
+            p.lineWidth = 1.0f;
+            p.strokeColor = new Color(0.32f, 0.62f, 0.84f, 0.50f);
+            p.BeginPath();
+            p.MoveTo(new Vector2(0f, 1f)); p.LineTo(new Vector2(r.width, 1f));
+            p.MoveTo(new Vector2(0f, r.height - 1f)); p.LineTo(new Vector2(r.width, r.height - 1f));
+            p.Stroke();
+
+            if (fillW > 1.5f)
             {
                 Color barCol = _flowSnapshot.PerfectDodgeCounterActive
                     ? new Color(1f, 0.86f, 0.36f, 1f)
-                    : Color.Lerp(new Color(0.24f, 0.88f, 1f, 1f), new Color(1f, 0.82f, 0.32f, 1f), _flowSnapshot.Flow01);
+                    : Color.Lerp(new Color(0.18f, 0.88f, 1f, 1f), new Color(1f, 0.82f, 0.30f, 1f), flow01);
+
+                // Corpo de plasma
                 p.fillColor = barCol;
                 p.BeginPath();
-                p.MoveTo(new Vector2(0f, 0f)); p.LineTo(new Vector2(fillW, 0f));
-                p.LineTo(new Vector2(fillW, r.height)); p.LineTo(new Vector2(0f, r.height));
+                p.MoveTo(new Vector2(1f, 2.2f)); p.LineTo(new Vector2(fillW, 2.2f));
+                p.LineTo(new Vector2(fillW, r.height - 2.2f)); p.LineTo(new Vector2(1f, r.height - 2.2f));
                 p.ClosePath(); p.Fill();
+
+                // Reflexo especular vítreo na metade superior
+                p.fillColor = new Color(1f, 1f, 1f, 0.28f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(1f, 2.2f)); p.LineTo(new Vector2(fillW, 2.2f));
+                p.LineTo(new Vector2(fillW, r.height * 0.48f)); p.LineTo(new Vector2(1f, r.height * 0.48f));
+                p.ClosePath(); p.Fill();
+
+                // Faixas diagonais de energia em movimento
+                float offset = (_animTime * 34f) % 14f;
+                p.lineWidth = 1.6f;
+                p.strokeColor = new Color(1f, 1f, 1f, 0.22f);
+                for (float sx = -10f + offset; sx < fillW; sx += 14f)
+                {
+                    float x0 = Mathf.Max(1f, sx);
+                    float x1 = Mathf.Min(fillW, sx + 5f);
+                    if (x1 > x0)
+                    {
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(x0, r.height - 2.2f));
+                        p.LineTo(new Vector2(x1, 2.2f));
+                        p.Stroke();
+                    }
+                }
+
+                // Ponta incandescente
+                p.fillColor = Color.white;
+                DrawFilledCircle(p, new Vector2(fillW, r.height * 0.5f), 2.4f);
+            }
+
+            // Divisórias de patamar de Rank (D / C / B / A / S / ANU)
+            p.lineWidth = 1.0f;
+            p.strokeColor = new Color(0.02f, 0.04f, 0.08f, 0.72f);
+            for (int seg = 1; seg < 5; seg++)
+            {
+                float x = r.width * (seg / 5f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(x, 1.5f));
+                p.LineTo(new Vector2(x, r.height - 1.5f));
+                p.Stroke();
             }
         }
 
@@ -1255,6 +1581,22 @@ namespace PlanetDiscover.Presentation.UI
             p.LineTo(origin);
             p.LineTo(origin + new Vector2(0f, sy * len));
             p.Stroke();
+        }
+
+        private static void ApplyTitleFont(VisualElement el)
+        {
+            if (el == null) return;
+            var f = CosmicNameStyle.DisplayFont;
+            if (f != null)
+                el.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
+        }
+
+        private static void ApplyBodyFont(VisualElement el)
+        {
+            if (el == null) return;
+            var f = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
+            if (f != null)
+                el.style.unityFontDefinition = new StyleFontDefinition(FontDefinition.FromFont(f));
         }
 
         private Texture2D LoadThumb(string key)

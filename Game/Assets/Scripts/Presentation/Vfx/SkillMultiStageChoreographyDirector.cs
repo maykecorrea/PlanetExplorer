@@ -339,48 +339,60 @@ namespace PlanetDiscover.Presentation.Vfx
             // 1. Atualiza Camada de SOLO (VFX_SkillGroundDynamicLayer)
             if (seq.GroundQuad != null && seq.GroundMr != null)
             {
-                float radius = prof.Ground != null ? prof.Ground.RadiusMeters : 3.6f;
-                float scale = radius * 2.0f * Mathf.Lerp(0.75f, st.GroundScaleMul, Mathf.SmoothStep(0f, 1f, stU));
+                float radius = prof.Ground != null ? prof.Ground.RadiusMeters : 3.4f;
+                float scale = radius * 1.62f * Mathf.Lerp(0.76f, Mathf.Clamp(st.GroundScaleMul, 0.85f, 1.32f), Mathf.SmoothStep(0f, 1f, stU));
                 seq.GroundQuad.transform.localScale = new Vector3(scale, scale, 1f);
 
-                float reveal = u < 0.28f ? Mathf.SmoothStep(0.05f, 1.22f, u / 0.28f) : 1.22f;
+                float reveal = u < 0.28f ? Mathf.SmoothStep(0.05f, 1.18f, u / 0.28f) : 1.18f;
                 float dissolve = u > 0.72f ? Mathf.SmoothStep(0f, 1f, (u - 0.72f) / 0.28f) : 0f;
-                float alpha = u < 0.10f ? (u / 0.10f) : (u > 0.80f ? 1f - (u - 0.80f) / 0.20f : 1f);
+                float alpha = u < 0.10f ? (u / 0.10f) : (u > 0.78f ? 1f - (u - 0.78f) / 0.22f : 1f);
 
                 seq.GroundMpb.SetFloat(PropStageProgress, u);
                 seq.GroundMpb.SetFloat(PropRevealRadius, reveal);
                 seq.GroundMpb.SetFloat(PropDissolveAmount, dissolve);
-                seq.GroundMpb.SetFloat(PropPulseIntensity, 1.15f + st.LightIntensityMul * 0.55f);
-                seq.GroundMpb.SetFloat(PropAlpha, Mathf.Clamp01(alpha));
+                seq.GroundMpb.SetFloat(PropPulseIntensity, 0.86f + Mathf.Clamp(st.LightIntensityMul, 0.5f, 1.8f) * 0.26f);
+                seq.GroundMpb.SetFloat(PropAlpha, Mathf.Clamp01(alpha) * 0.76f);
                 seq.GroundMr.SetPropertyBlock(seq.GroundMpb);
             }
 
-            // 2. Atualiza Camada Aérea da Arte do Estágio Atual (19 artes exclusivas trocando por estágio!)
+            // 2. Atualiza Camada Aérea da Arte do Estágio Atual (alinhada à direção do golpe para cortes/investidas ou halo sutil sobre o selo)
             if (seq.StageArtQuad != null && seq.StageArtMr != null)
             {
-                float pulseIn = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(stU / 0.25f));
-                float pulseOut = stU > 0.72f ? 1f - Mathf.SmoothStep(0f, 1f, (stU - 0.72f) / 0.28f) : 1f;
-                float baseR = (prof.Ground != null ? prof.Ground.RadiusMeters : 3.5f) * 1.45f;
-                float curScale = baseR * st.GroundScaleMul * Mathf.Lerp(0.65f, 1.15f, stU);
-                seq.StageArtQuad.transform.localScale = new Vector3(curScale, curScale, 1f);
-                seq.StageArtQuad.transform.position = seq.TargetPos + Vector3.up * (0.28f + u * 0.85f);
+                float pulseIn = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(stU / 0.22f));
+                float pulseOut = stU > 0.68f ? 1f - Mathf.SmoothStep(0f, 1f, (stU - 0.68f) / 0.32f) : 1f;
+                float baseR = prof.Ground != null ? prof.Ground.RadiusMeters : 3.2f;
+                bool isDirectionalSlash = !string.IsNullOrEmpty(st.StageArtKey)
+                    && (st.StageArtKey.IndexOf("slash", StringComparison.OrdinalIgnoreCase) >= 0
+                        || st.StageArtKey.IndexOf("draconic", StringComparison.OrdinalIgnoreCase) >= 0);
 
-                var cam = Camera.main;
-                if (st.Role == SkillStageRole.AtmosphereShift || st.Role == SkillStageRole.ClimaxRupture)
+                if (isDirectionalSlash)
                 {
-                    if (cam != null)
-                        seq.StageArtQuad.transform.rotation = Quaternion.LookRotation(cam.transform.forward, cam.transform.up);
+                    Vector3 castDir = seq.TargetPos - seq.CasterPos;
+                    castDir.y = 0f;
+                    if (castDir.sqrMagnitude < 0.001f) castDir = Vector3.forward;
+                    else castDir.Normalize();
+                    float yaw = Mathf.Atan2(castDir.x, castDir.z) * Mathf.Rad2Deg;
+                    float curScale = baseR * 0.92f * Mathf.Lerp(0.75f, 1.18f, stU);
+                    seq.StageArtQuad.transform.localScale = new Vector3(curScale, curScale, 1f);
+                    seq.StageArtQuad.transform.position = seq.TargetPos + castDir * Mathf.Lerp(-0.35f, 0.35f, stU) + Vector3.up * 0.78f;
+                    // Inclinação dinâmica de arco de corte alinhada ao eixo do ataque (nunca gira como disco branco no chão!)
+                    seq.StageArtQuad.transform.rotation = Quaternion.Euler(74f, yaw - 90f, 12f * (stU - 0.5f));
+                    seq.StageArtMpb.SetFloat(PropSpinSpeed, 0f);
                 }
                 else
                 {
-                    seq.StageArtQuad.transform.rotation = Quaternion.Euler(90f, seq.Elapsed * 42f, 0f);
+                    float curScale = baseR * 1.18f * Mathf.Clamp(st.GroundScaleMul, 0.85f, 1.25f) * Mathf.Lerp(0.74f, 1.08f, stU);
+                    seq.StageArtQuad.transform.localScale = new Vector3(curScale, curScale, 1f);
+                    seq.StageArtQuad.transform.position = new Vector3(seq.TargetPos.x, seq.GroundY + 0.14f + u * 0.24f, seq.TargetPos.z);
+                    seq.StageArtQuad.transform.rotation = Quaternion.Euler(90f, -seq.Elapsed * 28f, 0f);
+                    seq.StageArtMpb.SetFloat(PropSpinSpeed, -0.45f);
                 }
 
                 seq.StageArtMpb.SetFloat(PropStageProgress, stU);
-                seq.StageArtMpb.SetFloat(PropRevealRadius, 1.22f);
-                seq.StageArtMpb.SetFloat(PropDissolveAmount, stU > 0.65f ? (stU - 0.65f) / 0.35f : 0f);
-                seq.StageArtMpb.SetFloat(PropPulseIntensity, 1.1f + st.LightIntensityMul * 0.5f);
-                seq.StageArtMpb.SetFloat(PropAlpha, pulseIn * pulseOut * 0.88f);
+                seq.StageArtMpb.SetFloat(PropRevealRadius, 1.16f);
+                seq.StageArtMpb.SetFloat(PropDissolveAmount, stU > 0.62f ? (stU - 0.62f) / 0.38f : 0f);
+                seq.StageArtMpb.SetFloat(PropPulseIntensity, 0.82f + Mathf.Clamp(st.LightIntensityMul, 0.5f, 1.8f) * 0.24f);
+                seq.StageArtMpb.SetFloat(PropAlpha, pulseIn * pulseOut * (isDirectionalSlash ? 0.72f : 0.58f));
                 seq.StageArtMr.SetPropertyBlock(seq.StageArtMpb);
             }
 
@@ -715,9 +727,70 @@ namespace PlanetDiscover.Presentation.Vfx
             seq.DistortionMpb = mpb;
         }
 
+        private static Gradient _microWeatherFadeGrad;
+        private static AnimationCurve _microWeatherSizeCurve;
+
+        /// <summary>Mapeia cada modo climático para sua silhueta procedural AAA em VFX_SkillMicroParticle (0..4).</summary>
+        public static int ResolveMicroWeatherShapeMode(SkillWeatherMode mode)
+        {
+            switch (mode)
+            {
+                case SkillWeatherMode.SeismicDustSquall:
+                case SkillWeatherMode.IonizedThunderStorm:
+                    return 1; // Agulhas / faíscas cinéticas e arcos elétricos nítidos
+                case SkillWeatherMode.GlacialFrostFlurry:
+                case SkillWeatherMode.CelestialCrepuscularRays:
+                case SkillWeatherMode.PrismaticAuroraWave:
+                case SkillWeatherMode.ChronoRainFreeze:
+                    return 2; // Estrelas/cristais de 4 pontas cintilantes
+                case SkillWeatherMode.TidalRainDownpour:
+                case SkillWeatherMode.BarometricWindVortex:
+                case SkillWeatherMode.ChronoRainReverseUpward:
+                case SkillWeatherMode.GravityPressureSquall:
+                    return 3; // Filetes aerodinâmicos de chuva/vento/gravidade/tempo invertido
+                case SkillWeatherMode.BioSporeAcidMist:
+                case SkillWeatherMode.AbyssalSkyEclipse:
+                    return 4; // Névoa / esporos orgânicos volumétricos suaves
+                default:
+                    return 0; // Brasas / orbes luminosos suaves (HeatMirageEmbers, SubtleAmbientShift)
+            }
+        }
+
+        public static Material ResolveMicroWeatherMaterial(SkillWeatherMode mode)
+        {
+            return VfxObjectPoolAndLibrary.GetMicroParticleMaterial(ResolveMicroWeatherShapeMode(mode));
+        }
+
+        private static void EnsureMicroWeatherCurves()
+        {
+            if (_microWeatherFadeGrad == null)
+            {
+                _microWeatherFadeGrad = new Gradient();
+                _microWeatherFadeGrad.SetKeys(
+                    new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                    new[]
+                    {
+                        new GradientAlphaKey(0f, 0f),
+                        new GradientAlphaKey(0.88f, 0.16f),
+                        new GradientAlphaKey(0.68f, 0.68f),
+                        new GradientAlphaKey(0f, 1f)
+                    });
+            }
+            if (_microWeatherSizeCurve == null)
+            {
+                _microWeatherSizeCurve = new AnimationCurve(
+                    new Keyframe(0f, 0.35f),
+                    new Keyframe(0.22f, 1.0f),
+                    new Keyframe(0.75f, 0.85f),
+                    new Keyframe(1f, 0.12f));
+            }
+        }
+
         private void SpawnMicroWeatherLayer(ActiveSequence seq)
         {
             if (seq.Profile.Weather == null) return;
+            EnsureMicroWeatherCurves();
+
             ParticleSystem ps = null;
             while (_weatherPsPool.Count > 0 && ps == null)
                 ps = _weatherPsPool.Pop();
@@ -727,51 +800,178 @@ namespace PlanetDiscover.Presentation.Vfx
                 var go = new GameObject("SkillStage_MicroClimate");
                 go.transform.SetParent(transform, false);
                 ps = go.AddComponent<ParticleSystem>();
-                var r = go.GetComponent<ParticleSystemRenderer>();
-                r.sharedMaterial = _microWeatherMat;
-                r.shadowCastingMode = ShadowCastingMode.Off;
-                r.receiveShadows = false;
             }
 
             var w = seq.Profile.Weather;
+            int shapeMode = ResolveMicroWeatherShapeMode(w.Mode);
+            var mat = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(shapeMode) ?? _microWeatherMat;
+
             ps.gameObject.SetActive(true);
-            ps.transform.position = seq.TargetPos + Vector3.up * 2.2f;
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            Vector3 castDir = seq.TargetPos - seq.CasterPos;
+            castDir.y = 0f;
+            if (castDir.sqrMagnitude < 0.001f) castDir = Vector3.forward;
+            else castDir.Normalize();
+
+            float grav = 0.0f;
+            float speedMin = 0.8f, speedMax = 2.0f;
+            float sizeMin = 0.05f, sizeMax = 0.14f;
+            float lifeMin = 0.55f, lifeMax = 1.15f;
+            float rate = 26f;
+            float spawnYOffset = 1.6f;
+            float noiseStrength = 0.35f;
+            bool stretch = false;
+            float lengthScale = 1.85f;
+            float velocityScale = 0.045f;
+            Quaternion emitterRot = Quaternion.Euler(-90f, 0f, 0f);
+            ParticleSystemShapeType shapeType = ParticleSystemShapeType.Sphere;
+
+            switch (w.Mode)
+            {
+                case SkillWeatherMode.SeismicDustSquall:
+                    // Rajada direcional rasa de faíscas cinéticas e poeira luminosa ao longo do eixo do golpe/investida
+                    grav = 0.35f; speedMin = 2.8f; speedMax = 5.4f;
+                    sizeMin = 0.045f; sizeMax = 0.105f; lifeMin = 0.32f; lifeMax = 0.65f;
+                    rate = 30f; spawnYOffset = 0.55f; noiseStrength = 0.45f;
+                    stretch = true; lengthScale = 1.75f; velocityScale = 0.045f;
+                    emitterRot = Quaternion.LookRotation((castDir + Vector3.up * 0.22f).normalized, Vector3.up);
+                    shapeType = ParticleSystemShapeType.Cone;
+                    break;
+                case SkillWeatherMode.HeatMirageEmbers:
+                    grav = -0.55f; speedMin = 1.1f; speedMax = 2.5f;
+                    sizeMin = 0.05f; sizeMax = 0.13f; lifeMin = 0.70f; lifeMax = 1.35f;
+                    rate = 32f; spawnYOffset = 0.45f; noiseStrength = 0.65f;
+                    shapeType = ParticleSystemShapeType.Circle;
+                    break;
+                case SkillWeatherMode.IonizedThunderStorm:
+                    grav = 0.05f; speedMin = 3.2f; speedMax = 6.2f;
+                    sizeMin = 0.045f; sizeMax = 0.11f; lifeMin = 0.24f; lifeMax = 0.48f;
+                    rate = 34f; spawnYOffset = 1.8f; noiseStrength = 1.25f;
+                    stretch = true; lengthScale = 2.1f; velocityScale = 0.05f;
+                    break;
+                case SkillWeatherMode.GlacialFrostFlurry:
+                    grav = 0.14f; speedMin = 0.5f; speedMax = 1.4f;
+                    sizeMin = 0.06f; sizeMax = 0.15f; lifeMin = 0.85f; lifeMax = 1.55f;
+                    rate = 30f; spawnYOffset = 2.8f; noiseStrength = 0.55f;
+                    emitterRot = Quaternion.Euler(90f, 0f, 0f);
+                    shapeType = ParticleSystemShapeType.Circle;
+                    break;
+                case SkillWeatherMode.TidalRainDownpour:
+                    grav = 1.65f; speedMin = 3.6f; speedMax = 5.8f;
+                    sizeMin = 0.04f; sizeMax = 0.085f; lifeMin = 0.45f; lifeMax = 0.75f;
+                    rate = 42f; spawnYOffset = 4.4f; noiseStrength = 0.12f;
+                    stretch = true; lengthScale = 2.4f; velocityScale = 0.06f;
+                    emitterRot = Quaternion.Euler(98f, 12f, 0f);
+                    shapeType = ParticleSystemShapeType.Circle;
+                    break;
+                case SkillWeatherMode.BioSporeAcidMist:
+                case SkillWeatherMode.AbyssalSkyEclipse:
+                    grav = -0.18f; speedMin = 0.4f; speedMax = 1.15f;
+                    sizeMin = 0.18f; sizeMax = 0.42f; lifeMin = 0.90f; lifeMax = 1.65f;
+                    rate = 18f; spawnYOffset = 0.45f; noiseStrength = 0.48f;
+                    shapeType = ParticleSystemShapeType.Circle;
+                    break;
+                case SkillWeatherMode.BarometricWindVortex:
+                    grav = -0.12f; speedMin = 2.6f; speedMax = 4.8f;
+                    sizeMin = 0.045f; sizeMax = 0.10f; lifeMin = 0.40f; lifeMax = 0.78f;
+                    rate = 32f; spawnYOffset = 1.0f; noiseStrength = 0.85f;
+                    stretch = true; lengthScale = 2.0f; velocityScale = 0.05f;
+                    emitterRot = Quaternion.LookRotation(castDir, Vector3.up);
+                    break;
+                case SkillWeatherMode.ChronoRainReverseUpward:
+                    grav = -1.35f; speedMin = 2.2f; speedMax = 4.2f;
+                    sizeMin = 0.045f; sizeMax = 0.095f; lifeMin = 0.65f; lifeMax = 1.15f;
+                    rate = 36f; spawnYOffset = 0.35f; noiseStrength = 0.14f;
+                    stretch = true; lengthScale = 2.3f; velocityScale = 0.055f;
+                    shapeType = ParticleSystemShapeType.Circle;
+                    break;
+                case SkillWeatherMode.ChronoRainFreeze:
+                    grav = 0.0f; speedMin = 0.02f; speedMax = 0.08f;
+                    sizeMin = 0.06f; sizeMax = 0.15f; lifeMin = 1.10f; lifeMax = 1.75f;
+                    rate = 28f; spawnYOffset = 1.85f; noiseStrength = 0.0f;
+                    break;
+                case SkillWeatherMode.GravityPressureSquall:
+                    grav = 2.10f; speedMin = 3.2f; speedMax = 5.4f;
+                    sizeMin = 0.045f; sizeMax = 0.095f; lifeMin = 0.40f; lifeMax = 0.70f;
+                    rate = 36f; spawnYOffset = 4.2f; noiseStrength = 0.15f;
+                    stretch = true; lengthScale = 2.4f; velocityScale = 0.06f;
+                    emitterRot = Quaternion.Euler(90f, 0f, 0f);
+                    shapeType = ParticleSystemShapeType.Circle;
+                    break;
+                case SkillWeatherMode.CelestialCrepuscularRays:
+                case SkillWeatherMode.PrismaticAuroraWave:
+                    grav = -0.22f; speedMin = 0.55f; speedMax = 1.35f;
+                    sizeMin = 0.06f; sizeMax = 0.16f; lifeMin = 0.85f; lifeMax = 1.45f;
+                    rate = 28f; spawnYOffset = 1.25f; noiseStrength = 0.42f;
+                    shapeType = ParticleSystemShapeType.Circle;
+                    break;
+                default: // SubtleAmbientShift
+                    grav = -0.14f; speedMin = 0.45f; speedMax = 1.15f;
+                    sizeMin = 0.05f; sizeMax = 0.12f; lifeMin = 0.70f; lifeMax = 1.25f;
+                    rate = 22f; spawnYOffset = 1.1f; noiseStrength = 0.32f;
+                    break;
+            }
+
+            ps.transform.SetPositionAndRotation(
+                new Vector3(seq.TargetPos.x, seq.GroundY + spawnYOffset, seq.TargetPos.z),
+                emitterRot);
 
             var main = ps.main;
             main.loop = true;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.useUnscaledTime = true; // Continua vivo durante hit-stop e dilatação!
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.85f, 1.55f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.24f);
-            main.startColor = new ParticleSystem.MinMaxGradient(seq.Primary, seq.Secondary);
-            main.maxParticles = 64;
-
-            float grav = 0.2f;
-            float speed = 2.4f;
-            switch (w.Mode)
-            {
-                case SkillWeatherMode.HeatMirageEmbers:        grav = -0.65f; speed = 2.6f; break;
-                case SkillWeatherMode.ChronoRainReverseUpward: grav = -1.20f; speed = 3.2f; break;
-                case SkillWeatherMode.ChronoRainFreeze:        grav = 0.0f;   speed = 0.12f; break;
-                case SkillWeatherMode.GlacialFrostFlurry:      grav = 0.18f;  speed = 1.8f; break;
-                case SkillWeatherMode.TidalRainDownpour:       grav = 1.40f;  speed = 4.2f; break;
-                case SkillWeatherMode.GravityPressureSquall:   grav = 1.80f;  speed = 3.6f; break;
-                case SkillWeatherMode.CelestialCrepuscularRays:grav = -0.25f; speed = 1.2f; break;
-                default:                                       grav = -0.10f; speed = 2.0f; break;
-            }
+            main.startLifetime = new ParticleSystem.MinMaxCurve(lifeMin, lifeMax);
+            main.startSize = new ParticleSystem.MinMaxCurve(sizeMin, sizeMax);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speedMin, speedMax);
             main.gravityModifier = grav;
-            main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.6f, speed * 1.2f);
+            Color cA = new Color(seq.Primary.r, seq.Primary.g, seq.Primary.b, 0.88f);
+            Color cB = new Color(seq.Secondary.r, seq.Secondary.g, seq.Secondary.b, 0.78f);
+            main.startColor = new ParticleSystem.MinMaxGradient(cA, cB);
+            main.maxParticles = 56;
 
             var shape = ps.shape;
             shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 0f;
-            shape.radius = Mathf.Clamp((seq.Profile.Ground != null ? seq.Profile.Ground.RadiusMeters : 4f) * 0.95f, 2.2f, 7.5f);
-            shape.length = 3.2f;
+            shape.shapeType = shapeType;
+            shape.angle = shapeType == ParticleSystemShapeType.Cone ? 28f : 0f;
+            shape.radius = Mathf.Clamp((seq.Profile.Ground != null ? seq.Profile.Ground.RadiusMeters : 3.6f) * 0.75f, 1.4f, 5.2f);
+
+            var colLife = ps.colorOverLifetime;
+            colLife.enabled = true;
+            colLife.color = new ParticleSystem.MinMaxGradient(_microWeatherFadeGrad);
+
+            var sizeLife = ps.sizeOverLifetime;
+            sizeLife.enabled = true;
+            sizeLife.size = new ParticleSystem.MinMaxCurve(1f, _microWeatherSizeCurve);
+
+            var noise = ps.noise;
+            noise.enabled = noiseStrength > 0.01f;
+            if (noise.enabled)
+            {
+                noise.strength = new ParticleSystem.MinMaxCurve(noiseStrength);
+                noise.frequency = 0.85f;
+                noise.scrollSpeed = new ParticleSystem.MinMaxCurve(0.45f);
+                noise.quality = ParticleSystemNoiseQuality.Low;
+            }
 
             var em = ps.emission;
-            em.rateOverTime = 36f;
+            em.enabled = true;
+            em.rateOverTime = VfxQuality.Rate(rate);
+
+            var r = ps.GetComponent<ParticleSystemRenderer>();
+            if (r != null)
+            {
+                r.renderMode = stretch ? ParticleSystemRenderMode.Stretch : ParticleSystemRenderMode.Billboard;
+                if (stretch)
+                {
+                    r.lengthScale = lengthScale;
+                    r.velocityScale = velocityScale;
+                }
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+
             ps.Play();
             seq.MicroWeatherPs = ps;
         }
@@ -915,8 +1115,8 @@ namespace PlanetDiscover.Presentation.Vfx
                 }
             }
             if (_microWeatherMat == null)
-                _microWeatherMat = SkillWorldVfx.MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true)
-                                   ?? new Material(Shader.Find("Sprites/Default"));
+                _microWeatherMat = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(0)
+                                   ?? SkillWorldVfx.MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true);
         }
 
         private static Mesh BuildFacetedCrystalDebrisMesh()

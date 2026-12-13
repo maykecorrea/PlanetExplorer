@@ -1,16 +1,29 @@
 """
-PLANET DISCOVER — 38-Piece 3D Equipment Normalization, Avatar Fitting & Weight Transfer Pipeline.
+PLANET DISCOVER — 38-Piece 3D Equipment Normalization, Anatomical Fitting V2 & Clean Bone-Whitelist Skinning Pipeline.
 
-For each equipment piece in `equipment_38_plan.json`, generates:
-  1. `Game/Assets/Resources/Models/Equipment/<file_key>.fbx`   (centered showcase mesh for UI 3D Viewer & Ground Loot Drops)
-  2. `Game/Assets/Resources/Models/Equipment/<file_key>_M.fbx` (anatomically fitted & skinned onto Avatar_M01 1.82m)
-  3. `Game/Assets/Resources/Models/Equipment/<file_key>_F.fbx` (anatomically fitted & skinned onto Avatar_F01 1.72m)
+Completely re-engineered V2 fitting & rigging logic:
+  - True bare-body anatomical measurements (excludes hair buns/ponytails & outstretched arms so helmets never
+    become 38cm beach balls and chestplates never become 45cm deep boxes).
+  - Proportional, aspect-ratio-preserving scaling for all 5 slots (Headpiece, Armor, LegShinKnee, Feet, Gloves).
+  - Strict per-slot bone-whitelist & analytical rigging:
+      * Headpiece   -> 100% rigid Head (zero neck/shoulder wobble)
+      * Armor       -> Hips / Spine / Spine1 / Spine2 (+ gentle <=0.16 Shoulder cap only); ZERO LeftArm/RightArm,
+                       ZERO Head/Neck, ZERO Thigh contamination on rigid chestplates (eliminates armpit tearing
+                       and collar twisting when arms drop 70 deg into Idle pose!). Skirt/long coats softly blend
+                       UpLeg below Hips with sagittal barrier.
+      * LegShinKnee -> Hips / Spine / LeftUpLeg..LeftFoot / RightUpLeg..RightFoot + strict sagittal barrier +
+                       subtle lower-shin boot-tuck taper.
+      * Feet        -> 100% symmetric L/R boots seated flush at Z=0.000m, analytical Leg/Foot/ToeBase skinning.
+      * Gloves      -> 100% symmetric L/R sleek gauntlets aligned to ForeArm->Hand axis, analytical ForeArm/Hand skinning.
+
+Supports two input modes:
+  1. Default (from raw GLBs in --plan): decimates, exports display `<key>.fbx` + `<key>_M.fbx` + `<key>_F.fbx`.
+  2. Fast refit (`--from-display`): loads clean decimated `Game/Assets/Resources/Models/Equipment/<key>.fbx`
+     and regenerates `<key>_M.fbx` + `<key>_F.fbx` for all 38 items in ~20 seconds while preserving existing `.meta` GUIDs!
 
 Usage:
   blender --background --python BlenderSource/Scripts/process_38_equipment_pack.py -- \
-    --plan <path/to/equipment_38_plan.json> \
-    [--only eq_t4_hv_tita_solar,cal_t4_grevas_guardiao,...] \
-    [--start 0 --end 19]
+    --plan <path/to/equipment_38_plan.json> [--from-display] [--only eq_t1_md_explorador,...]
 """
 
 from __future__ import annotations
@@ -39,6 +52,8 @@ def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     p = argparse.ArgumentParser()
     p.add_argument("--plan", required=True)
+    p.add_argument("--from-display", action="store_true",
+                   help="Load already-decimated <file_key>.fbx display meshes to refit _M and _F rapidly.")
     p.add_argument("--only", default="")
     p.add_argument("--start", type=int, default=0)
     p.add_argument("--end", type=int, default=999)
@@ -65,7 +80,6 @@ def import_and_decimate_glb(glb_path: str, file_key: str, target_tris: int, pres
     obj = bpy.context.view_layer.objects.active
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
-    # Remove imported empties/lights/cameras
     for o in list(bpy.data.objects):
         if o != obj and o.type not in ("ARMATURE", "MESH"):
             bpy.data.objects.remove(o, do_unlink=True)
@@ -73,7 +87,6 @@ def import_and_decimate_glb(glb_path: str, file_key: str, target_tris: int, pres
     obj.name = file_key
     obj.data.name = file_key + "_Mesh"
 
-    # Weld unwelded glTF vertices BEFORE decimation (UVs are stored on face-loops, so seams stay 100% intact!)
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
@@ -84,7 +97,6 @@ def import_and_decimate_glb(glb_path: str, file_key: str, target_tris: int, pres
     bm.free()
     obj.data.update()
 
-    # Decimate high-poly AI meshes cleanly
     orig_tris = sum(max(1, len(p.vertices) - 2) for p in obj.data.polygons)
     if orig_tris > int(target_tris * 1.15):
         mod = obj.modifiers.new("Decimate", "DECIMATE")
@@ -94,7 +106,6 @@ def import_and_decimate_glb(glb_path: str, file_key: str, target_tris: int, pres
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.modifier_apply(modifier=mod.name)
 
-    # Purge any loose/orphan vertices left over after decimation
     bm2 = bmesh.new()
     bm2.from_mesh(obj.data)
     loose_post = [v for v in bm2.verts if not v.link_faces]
@@ -104,13 +115,11 @@ def import_and_decimate_glb(glb_path: str, file_key: str, target_tris: int, pres
     bm2.free()
     obj.data.update()
 
-    # Smooth shading
     obj.data.polygons.foreach_set("use_smooth", [True] * len(obj.data.polygons))
 
     if not preserve_materials:
         wire_external_pbr_material(obj, file_key)
     else:
-        # Preserve multi-materials (e.g. elm_t3_diadema_astral) and boost crystal glow subtly
         for mat in obj.data.materials:
             if mat and mat.use_nodes:
                 bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
@@ -120,6 +129,38 @@ def import_and_decimate_glb(glb_path: str, file_key: str, target_tris: int, pres
                         bsdf.inputs["Emission Color"].default_value = (bc[0], bc[1], bc[2], 1.0)
                         bsdf.inputs["Emission Strength"].default_value = 0.75
 
+    return obj
+
+
+def import_display_fbx(fbx_path: str, file_key: str, preserve_materials: bool) -> bpy.types.Object:
+    bpy.ops.import_scene.fbx(filepath=fbx_path)
+    meshes = [o for o in bpy.data.objects if o.type == "MESH" and len(o.data.vertices) > 0]
+    if not meshes:
+        raise RuntimeError(f"No mesh in display FBX {fbx_path}")
+
+    bpy.ops.object.select_all(action="DESELECT")
+    for m in meshes:
+        wm = m.matrix_world.copy()
+        m.parent = None
+        m.matrix_world = wm
+        m.modifiers.clear()
+        m.vertex_groups.clear()
+        m.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    if len(meshes) > 1:
+        bpy.ops.object.join()
+    obj = bpy.context.view_layer.objects.active
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+    for o in list(bpy.data.objects):
+        if o != obj:
+            bpy.data.objects.remove(o, do_unlink=True)
+
+    obj.name = file_key
+    obj.data.name = file_key + "_Mesh"
+    obj.data.polygons.foreach_set("use_smooth", [True] * len(obj.data.polygons))
+    if not preserve_materials:
+        wire_external_pbr_material(obj, file_key)
     return obj
 
 
@@ -214,7 +255,7 @@ def join_objects(objs: List[bpy.types.Object], name: str) -> bpy.types.Object:
 
 
 def split_by_x_side(obj: bpy.types.Object, keep_positive_x: bool, name: str) -> bpy.types.Object:
-    """Keep only polygons whose centroid X is > 0 (left) or <= 0 (right)."""
+    """Keep only polygons whose centroid X is > mid_x (left) or <= mid_x (right)."""
     dup = duplicate_mesh_obj(obj, name)
     co = get_verts_np(dup)
     mid_x = 0.5 * (float(co[:, 0].min()) + float(co[:, 0].max()))
@@ -230,7 +271,6 @@ def split_by_x_side(obj: bpy.types.Object, keep_positive_x: bool, name: str) -> 
             to_del.append(f)
     if to_del:
         bmesh.ops.delete(bm, geom=to_del, context="FACES")
-    # Remove loose vertices/edges
     loose_v = [v for v in bm.verts if not v.link_faces]
     if loose_v:
         bmesh.ops.delete(bm, geom=loose_v, context="VERTS")
@@ -245,12 +285,10 @@ def build_display_mesh(base_obj: bpy.types.Object, kind: str, file_key: str) -> 
     disp = duplicate_mesh_obj(base_obj, f"{file_key}_Display")
     co = get_verts_np(disp)
 
-    # For single boots -> make a clean side-by-side L+R pair for showcase!
     if kind == "boot_single":
         mn, mx = co.min(axis=0), co.max(axis=0)
         sz = mx - mn
         co -= 0.5 * (mn + mx)
-        # Put original on +X (left boot), mirrored on -X (right boot) with natural spacing
         co[:, 0] += sz[0] * 0.62
         set_verts_np(disp, co)
         other = mirror_x_copy(disp, f"{file_key}_Display_R")
@@ -258,11 +296,8 @@ def build_display_mesh(base_obj: bpy.types.Object, kind: str, file_key: str) -> 
         co = get_verts_np(disp)
 
     elif kind in ("glove_single_down_back", "glove_single_down_palm", "glove_single_up_back"):
-        # Orient cleanly upright (fingers UP, back of hand facing -Y front) and mirror into a crisp showcase pair!
         if kind in ("glove_single_down_back", "glove_single_down_palm"):
-            # Flip fingers up while keeping back-of-hand facing -Y (rot Y 180: X->-X, Z->-Z, Y unchanged!)
             co = np.stack([-co[:, 0], co[:, 1], -co[:, 2]], axis=-1)
-        # Center & place pair side by side
         mn, mx = co.min(axis=0), co.max(axis=0)
         sz = mx - mn
         co -= 0.5 * (mn + mx)
@@ -272,7 +307,6 @@ def build_display_mesh(base_obj: bpy.types.Object, kind: str, file_key: str) -> 
         disp = join_objects([disp, other], f"{file_key}_Display")
         co = get_verts_np(disp)
 
-    # Normalize max dimension to 0.72m and center at origin (0,0,0)
     mn, mx = co.min(axis=0), co.max(axis=0)
     center = 0.5 * (mn + mx)
     span = float(max((mx - mn).max(), 1e-4))
@@ -321,9 +355,131 @@ def bone_pos(arm, short_name: str, tail: bool = False) -> mathutils.Vector:
     return arm.matrix_world @ (b.tail_local if tail else b.head_local)
 
 
-def push_outside_body(piece_obj: bpy.types.Object, body_obj: bpy.types.Object, min_clear: float,
-                      z_min_filter: float = -10.0, z_max_filter: float = 10.0, max_push: float = 0.045) -> int:
-    """Push any armor vertices closer than `min_clear` to `body_obj` gently outward along body surface normal."""
+def get_body_world_verts_and_hair_mask(body_obj: bpy.types.Object) -> Tuple[np.ndarray, np.ndarray]:
+    bv = np.array([body_obj.matrix_world @ v.co for v in body_obj.data.vertices], dtype=np.float64)
+    n = len(bv)
+    hair_mask = np.zeros(n, dtype=bool)
+    if body_obj.data.color_attributes:
+        ca = body_obj.data.color_attributes[0]
+        if ca.domain == "CORNER":
+            a_sum = np.zeros(n, dtype=np.float64)
+            a_cnt = np.zeros(n, dtype=np.float64)
+            for poly in body_obj.data.polygons:
+                for li in poly.loop_indices:
+                    vi = body_obj.data.loops[li].vertex_index
+                    a_sum[vi] += ca.data[li].color[3]
+                    a_cnt[vi] += 1.0
+            alpha = a_sum / np.maximum(1.0, a_cnt)
+        else:
+            alpha = np.array([ca.data[i].color[3] for i in range(n)], dtype=np.float64)
+        hair_mask = np.abs(alpha - 0.35) < 0.14
+    return bv, hair_mask
+
+
+def measure_avatar_anatomy(arm, body_obj: bpy.types.Object, is_female: bool) -> Dict[str, Any]:
+    """
+    Measure TRUE bare-body anatomical landmarks on Avatar_M01 / Avatar_F01, strictly excluding
+    hair buns/ponytails and outstretched T-pose arms.
+    """
+    bv, hair_mask = get_body_world_verts_and_hair_mask(body_obj)
+    hips = bone_pos(arm, "Hips")
+    spine = bone_pos(arm, "Spine")
+    spine1 = bone_pos(arm, "Spine1")
+    spine2 = bone_pos(arm, "Spine2")
+    neck = bone_pos(arm, "Neck")
+    head_base = bone_pos(arm, "Head", tail=False)
+    head_top = bone_pos(arm, "Head", tail=True)
+    l_shoulder = bone_pos(arm, "LeftShoulder")
+    l_arm = bone_pos(arm, "LeftArm")
+    l_elbow = bone_pos(arm, "LeftForeArm")
+    l_wrist = bone_pos(arm, "LeftHand")
+    l_upleg = bone_pos(arm, "LeftUpLeg")
+    l_knee = bone_pos(arm, "LeftLeg")
+    l_foot = bone_pos(arm, "LeftFoot")
+    l_toe = bone_pos(arm, "LeftToeBase")
+
+    # 1. TRUE SKULL (strictly excludes hair bun & back hair!)
+    # Face/cranium sits between head_base.z + 0.02 and head_top.z - 0.01, |x| <= 0.10, y in [-0.145, +0.105]
+    skull_m = (
+        (~hair_mask)
+        & (bv[:, 2] >= head_base.z + 0.025)
+        & (bv[:, 2] <= head_top.z - 0.005)
+        & (np.abs(bv[:, 0]) <= 0.105)
+        & (bv[:, 1] >= -0.145)
+        & (bv[:, 1] <= 0.105)
+    )
+    sv = bv[skull_m] if np.any(skull_m) else bv[(bv[:, 2] >= head_base.z) & (np.abs(bv[:, 0]) <= 0.10)]
+    skull_w = float(np.percentile(sv[:, 0], 98) - np.percentile(sv[:, 0], 2))
+    skull_d = float(np.percentile(sv[:, 1], 98) - np.percentile(sv[:, 1], 2))
+    skull_cy = 0.5 * float(np.percentile(sv[:, 1], 2) + np.percentile(sv[:, 1], 98))
+    skull_h = float(head_top.z - head_base.z)
+
+    # 2. TRUE BARE TORSO (excludes back hair y > 0.115 & excludes arms |x| > LeftArm.x * 0.88!)
+    torso_x_lim = abs(l_arm.x) * 0.88
+    torso_m = (
+        (~hair_mask)
+        & (bv[:, 2] >= hips.z + 0.02)
+        & (bv[:, 2] <= neck.z - 0.02)
+        & (np.abs(bv[:, 0]) <= torso_x_lim)
+        & (bv[:, 1] <= (0.115 if is_female else 0.140))
+    )
+    tv = bv[torso_m]
+    chest_m = torso_m & (bv[:, 2] >= spine1.z) & (bv[:, 2] <= neck.z - 0.04)
+    cv = bv[chest_m] if np.any(chest_m) else tv
+    chest_w = float(np.percentile(cv[:, 0], 97) - np.percentile(cv[:, 0], 3))
+    chest_d = float(np.percentile(cv[:, 1], 97) - np.percentile(cv[:, 1], 3))
+    torso_cy = 0.5 * float(np.percentile(cv[:, 1], 3) + np.percentile(cv[:, 1], 97))
+
+    # 3. TRUE BARE HIPS (pelvis band)
+    hip_m = (bv[:, 2] >= hips.z - 0.09) & (bv[:, 2] <= hips.z + 0.04) & (np.abs(bv[:, 0]) <= 0.24)
+    hv = bv[hip_m]
+    hip_w = float(np.percentile(hv[:, 0], 98) - np.percentile(hv[:, 0], 2))
+    hip_d = float(np.percentile(hv[:, 1], 98) - np.percentile(hv[:, 1], 2))
+    hip_cy = 0.5 * float(np.percentile(hv[:, 1], 2) + np.percentile(hv[:, 1], 98))
+
+    # 4. TRUE LEFT HAND
+    hand_v = bv[bv[:, 0] >= l_wrist.x - 0.015]
+    hand_tip_x = float(hand_v[:, 0].max())
+    hand_cy = float(np.median(hand_v[:, 1]))
+    hand_cz = float(l_wrist.z)
+
+    # 5. TRUE LEFT FOOT (sole to ankle)
+    foot_v = bv[(bv[:, 2] <= 0.14) & (bv[:, 0] > 0.0)]
+    foot_w = float(foot_v[:, 0].max() - foot_v[:, 0].min())
+    foot_l = float(foot_v[:, 1].max() - foot_v[:, 1].min())
+    foot_cx = 0.5 * float(foot_v[:, 0].min() + foot_v[:, 0].max())
+    foot_cy = 0.5 * float(foot_v[:, 1].min() + foot_v[:, 1].max())
+    fdir = l_toe - l_foot
+    foot_yaw = max(-0.18, min(0.18, math.atan2(fdir.x, -fdir.y) * 0.55))
+
+    return {
+        "hips": hips, "spine": spine, "spine1": spine1, "spine2": spine2,
+        "neck": neck, "head_base": head_base, "head_top": head_top,
+        "l_shoulder": l_shoulder, "l_arm": l_arm, "l_elbow": l_elbow, "l_wrist": l_wrist,
+        "l_upleg": l_upleg, "l_knee": l_knee, "l_foot": l_foot, "l_toe": l_toe,
+        "skull_w": skull_w, "skull_d": skull_d, "skull_h": skull_h, "skull_cy": skull_cy,
+        "chest_w": chest_w, "chest_d": chest_d, "torso_cy": torso_cy,
+        "hip_w": hip_w, "hip_d": hip_d, "hip_cy": hip_cy,
+        "hand_tip_x": hand_tip_x, "hand_cy": hand_cy, "hand_cz": hand_cz,
+        "foot_w": foot_w, "foot_l": foot_l, "foot_cx": foot_cx, "foot_cy": foot_cy, "foot_yaw": foot_yaw,
+    }
+
+
+def smooth_push_outside_body(
+    piece_obj: bpy.types.Object,
+    body_obj: bpy.types.Object,
+    min_clear: float,
+    z_min_filter: float,
+    z_max_filter: float,
+    x_abs_max: float = 0.24,
+    y_back_max: float = 0.115,
+    max_push: float = 0.026,
+    smooth_iters: int = 3,
+) -> int:
+    """
+    Gently push any armor vertex closer than `min_clear` to the BARE body surface (ignoring hair/arms)
+    outward along the surface normal, then Laplacian-smooth the displacement field so plates never ripple.
+    """
     deps = bpy.context.evaluated_depsgraph_get()
     body_eval = body_obj.evaluated_get(deps)
     body_inv = body_eval.matrix_world.inverted()
@@ -331,275 +487,336 @@ def push_outside_body(piece_obj: bpy.types.Object, body_obj: bpy.types.Object, m
     body_rot = body_mat.to_3x3()
 
     co = get_verts_np(piece_obj)
+    n = len(co)
+    disp = np.zeros((n, 3), dtype=np.float64)
     pushed = 0
-    for i in range(len(co)):
-        z = co[i, 2]
-        if z < z_min_filter or z > z_max_filter:
+
+    for i in range(n):
+        x, y, z = float(co[i, 0]), float(co[i, 1]), float(co[i, 2])
+        if z < z_min_filter or z > z_max_filter or abs(x) > x_abs_max:
             continue
-        pt = mathutils.Vector((float(co[i, 0]), float(co[i, 1]), float(z)))
+        pt = mathutils.Vector((x, y, z))
         ok, loc, norm, _ = body_eval.closest_point_on_mesh(body_inv @ pt)
         if not ok:
             continue
         loc_w = body_mat @ loc
+        # Ignore hair vertices hanging behind female upper back or arm vertices outside torso
+        if loc_w.y > y_back_max or abs(loc_w.x) > x_abs_max:
+            continue
         norm_w = (body_rot @ norm).normalized()
         diff = pt - loc_w
-        if diff.length > 0.14:
+        if diff.length > 0.11:
             continue
         signed = diff.dot(norm_w)
         if signed < min_clear:
             delta = min(max_push, min_clear - signed)
-            pt_new = pt + norm_w * delta
-            co[i, 0], co[i, 1], co[i, 2] = pt_new.x, pt_new.y, pt_new.z
+            disp[i, 0] = norm_w.x * delta
+            disp[i, 1] = norm_w.y * delta
+            disp[i, 2] = norm_w.z * delta
             pushed += 1
+
     if pushed > 0:
+        # Smooth the displacement field along mesh edges so armor plates stay smooth
+        bm = bmesh.new()
+        bm.from_mesh(piece_obj.data)
+        bm.verts.ensure_lookup_table()
+        nbrs_list = [[e.other_vert(v).index for e in v.link_edges] for v in bm.verts]
+        bm.free()
+        for _ in range(smooth_iters):
+            d_new = disp.copy()
+            for vi, nbrs in enumerate(nbrs_list):
+                if nbrs:
+                    d_new[vi] = 0.60 * disp[vi] + 0.40 * disp[nbrs].mean(axis=0)
+            disp = d_new
+        co += disp
         set_verts_np(piece_obj, co)
     return pushed
 
 
-def fit_chestplate(base_obj: bpy.types.Object, kind: str, arm, body, is_female: bool, name: str) -> bpy.types.Object:
+def fit_chestplate(base_obj: bpy.types.Object, kind: str, arm, body, anat: Dict[str, Any], is_female: bool, name: str) -> bpy.types.Object:
     obj = duplicate_mesh_obj(base_obj, name)
     co = get_verts_np(obj)
 
-    hips = bone_pos(arm, "Hips")
-    neck = bone_pos(arm, "Neck")
-    l_arm = bone_pos(arm, "LeftArm")
-    knee_z = bone_pos(arm, "LeftLeg").z
+    hips = anat["hips"]
+    neck = anat["neck"]
+    l_arm = anat["l_arm"]
+    knee_z = anat["l_knee"].z
 
-    # Measure avatar torso core bounding box
-    bv = np.array([body.matrix_world @ v.co for v in body.data.vertices])
-    tv = bv[(bv[:, 2] >= hips.z) & (bv[:, 2] <= neck.z) & (np.abs(bv[:, 0]) <= abs(l_arm.x) + 0.03)]
-    body_cy = 0.5 * (float(tv[:, 1].min()) + float(tv[:, 1].max())) - (0.014 if is_female else 0.008)
-    body_depth = float(tv[:, 1].max() - tv[:, 1].min())
-    body_shoulder_w = abs(l_arm.x) * 2.0  # ~0.41m M01, ~0.38m F01
-
-    # Target Z range depending on chestplate silhouette
-    z_top = neck.z + (0.072 if not is_female else 0.066)
+    z_top = neck.z + (0.050 if not is_female else 0.042)
     if kind == "chest_long":
-        z_bot = knee_z + 0.04
+        z_bot = knee_z + 0.05
     elif kind == "chest_skirt":
-        z_bot = hips.z - (0.24 if not is_female else 0.22)
+        z_bot = hips.z - (0.21 if not is_female else 0.19)
     else:
-        z_bot = hips.z - (0.055 if not is_female else 0.052)
+        z_bot = hips.z - (0.032 if not is_female else 0.028)
 
-    # Normalize raw chestplate
     mn, mx = co.min(axis=0), co.max(axis=0)
     raw_h = max(1e-4, float(mx[2] - mn[2]))
-    raw_cx = 0.5 * float(np.percentile(co[:, 0], 5) + np.percentile(co[:, 0], 95))
-    raw_cy = 0.5 * float(np.percentile(co[:, 1], 5) + np.percentile(co[:, 1], 95))
-
-    # Measure raw core torso width (mid-chest band 30%..72% height) so wide spikes don't shrink the chest too small!
     z_frac = (co[:, 2] - mn[2]) / raw_h
-    mid_band = (z_frac >= 0.30) & (z_frac <= 0.72)
-    raw_core_w = float(np.percentile(co[mid_band, 0], 96) - np.percentile(co[mid_band, 0], 4)) if np.any(mid_band) else float(mx[0] - mn[0])
-    raw_core_d = float(np.percentile(co[mid_band, 1], 96) - np.percentile(co[mid_band, 1], 4)) if np.any(mid_band) else float(mx[1] - mn[1])
+
+    # Measure core torso (excluding collar wings, outer pauldrons and lower skirts!)
+    if kind == "chest_long":
+        core_band = (z_frac >= 0.48) & (z_frac <= 0.84)
+    elif kind == "chest_skirt":
+        core_band = (z_frac >= 0.36) & (z_frac <= 0.78)
+    else:
+        core_band = (z_frac >= 0.16) & (z_frac <= 0.72)
+
+    cb = co[core_band] if np.any(core_band) else co
+    raw_cx = 0.5 * float(np.percentile(cb[:, 0], 5) + np.percentile(cb[:, 0], 95))
+    raw_cy = 0.5 * float(np.percentile(cb[:, 1], 5) + np.percentile(cb[:, 1], 95))
+    raw_core_w = float(np.percentile(cb[:, 0], 95) - np.percentile(cb[:, 0], 5))
+    raw_core_d = float(np.percentile(cb[:, 1], 95) - np.percentile(cb[:, 1], 5))
 
     target_h = z_top - z_bot
     sz = target_h / raw_h
-    target_core_w = body_shoulder_w * (1.24 if not is_female else 1.24)
-    target_core_d = body_depth * (1.22 if not is_female else 1.30)
 
-    sx = np.clip(target_core_w / max(1e-4, raw_core_w), sz * 0.85, sz * 1.40)
-    sy = np.clip(target_core_d / max(1e-4, raw_core_d), sz * 0.90, sz * 1.52)
+    # Target sleek athletic chestplate width & depth matching TRUE bare torso with solid wall clearance
+    target_core_w = anat["chest_w"] * (1.24 if not is_female else 1.22)
+    target_core_d = anat["chest_d"] * (1.28 if not is_female else 1.25)
+
+    sx = float(np.clip(target_core_w / max(1e-4, raw_core_w), sz * 0.84, sz * 1.20))
+    sy = float(np.clip(target_core_d / max(1e-4, raw_core_d), sz * 0.84, sz * 1.24))
+
+    if kind == "chest_long":
+        sx = float(np.clip(target_core_w / max(1e-4, raw_core_w), sz * 0.95, sz * 1.44))
+        sy = float(np.clip(target_core_d / max(1e-4, raw_core_d), sz * 0.95, sz * 1.44))
+    elif kind == "chest_skirt":
+        sx = float(np.clip(target_core_w / max(1e-4, raw_core_w), sz * 0.88, sz * 1.28))
+        sy = float(np.clip(target_core_d / max(1e-4, raw_core_d), sz * 0.88, sz * 1.30))
 
     co[:, 0] = (co[:, 0] - raw_cx) * sx
-    co[:, 1] = (co[:, 1] - raw_cy) * sy + body_cy
+    co[:, 1] = (co[:, 1] - raw_cy) * sy + anat["torso_cy"]
     co[:, 2] = (co[:, 2] - mn[2]) * sz + z_bot
     set_verts_np(obj, co)
 
-    push_outside_body(
+    smooth_push_outside_body(
         obj, body,
-        min_clear=0.017 if is_female else 0.014,
-        z_min_filter=hips.z - 0.15, z_max_filter=neck.z + 0.05, max_push=0.045
+        min_clear=0.017 if is_female else 0.018,
+        z_min_filter=hips.z - 0.14,
+        z_max_filter=neck.z + 0.01,
+        x_abs_max=abs(l_arm.x) * 0.94,
+        y_back_max=0.125 if is_female else 0.175,
+        max_push=0.038,
+        smooth_iters=3,
     )
     return obj
 
 
-def fit_pants(base_obj: bpy.types.Object, arm, body, is_female: bool, name: str) -> bpy.types.Object:
+def fit_pants(base_obj: bpy.types.Object, arm, body, anat: Dict[str, Any], is_female: bool, name: str) -> bpy.types.Object:
     obj = duplicate_mesh_obj(base_obj, name)
     co = get_verts_np(obj)
 
-    hips = bone_pos(arm, "Hips")
-    l_up = bone_pos(arm, "LeftUpLeg")
-    l_knee = bone_pos(arm, "LeftLeg")
-    l_foot = bone_pos(arm, "LeftFoot")
+    hips = anat["hips"]
+    l_up = anat["l_upleg"]
+    l_knee = anat["l_knee"]
+    l_foot = anat["l_foot"]
 
-    z_top = hips.z + (0.048 if not is_female else 0.045)
-    z_bot = l_foot.z - 0.012
+    z_top = hips.z + (0.062 if not is_female else 0.058)
+    z_bot = l_foot.z + 0.008
 
     mn, mx = co.min(axis=0), co.max(axis=0)
     raw_h = max(1e-4, float(mx[2] - mn[2]))
-    raw_cx = 0.5 * float(mn[0] + mx[0])
-    raw_cy = 0.5 * float(mn[1] + mx[1])
+    z_frac = (co[:, 2] - mn[2]) / raw_h
+    raw_cx = 0.5 * float(np.percentile(co[:, 0], 2) + np.percentile(co[:, 0], 98))
+    raw_cy = 0.5 * float(np.percentile(co[:, 1], 2) + np.percentile(co[:, 1], 98))
 
-    # Scale Z to exact waist-to-ankle height
+    hip_band = (z_frac >= 0.70) & (z_frac <= 0.88)
+    hb = co[hip_band] if np.any(hip_band) else co
+    raw_hip_w = float(np.percentile(hb[:, 0], 96) - np.percentile(hb[:, 0], 4))
+    raw_hip_d = float(np.percentile(hb[:, 1], 96) - np.percentile(hb[:, 1], 4))
+
     sz = (z_top - z_bot) / raw_h
-    bv = np.array([body.matrix_world @ v.co for v in body.data.vertices])
-    hv = bv[(bv[:, 2] >= hips.z - 0.12) & (bv[:, 2] <= hips.z + 0.06)]
-    body_hip_w = float(hv[:, 0].max() - hv[:, 0].min())
-    body_hip_d = float(hv[:, 1].max() - hv[:, 1].min())
-
-    top_mask = co[:, 2] >= (mn[2] + 0.78 * raw_h)
-    raw_hip_w = float(np.percentile(co[top_mask, 0], 96) - np.percentile(co[top_mask, 0], 4)) if np.any(top_mask) else float(mx[0] - mn[0])
-    raw_hip_d = float(np.percentile(co[top_mask, 1], 96) - np.percentile(co[top_mask, 1], 4)) if np.any(top_mask) else float(mx[1] - mn[1])
-
-    sx = np.clip((body_hip_w * 1.12) / max(1e-4, raw_hip_w), sz * 0.82, sz * 1.30)
-    sy = np.clip((body_hip_d * 1.14) / max(1e-4, raw_hip_d), sz * 0.85, sz * 1.38)
+    sx = float(np.clip((anat["hip_w"] * 1.12) / max(1e-4, raw_hip_w), sz * 0.84, sz * 1.12))
+    sy = float(np.clip((anat["hip_d"] * 1.15) / max(1e-4, raw_hip_d), sz * 0.84, sz * 1.15))
 
     co[:, 0] = (co[:, 0] - raw_cx) * sx
-    co[:, 1] = (co[:, 1] - raw_cy) * sy + hips.y
+    co[:, 1] = (co[:, 1] - raw_cy) * sy + anat["hip_cy"]
     co[:, 2] = (co[:, 2] - mn[2]) * sz + z_bot
 
-    # Smoothly shear each leg (below crotch) to follow exact UpLeg -> Knee -> Ankle centerline of Avatar!
-    crotch_z = l_up.z - 0.04
+    crotch_z = l_up.z - 0.045
     below = co[:, 2] < crotch_z
     if np.any(below):
         z_arr = co[:, 2]
         u = np.clip((crotch_z - z_arr) / max(1e-4, crotch_z - l_foot.z), 0.0, 1.0)
-        bot_l = (z_arr < (z_bot + 0.18 * (z_top - z_bot))) & (co[:, 0] > 0.0)
-        bot_r = (z_arr < (z_bot + 0.18 * (z_top - z_bot))) & (co[:, 0] < 0.0)
+        bot_l = (z_arr < (z_bot + 0.16 * (z_top - z_bot))) & (co[:, 0] > 0.0)
+        bot_r = (z_arr < (z_bot + 0.16 * (z_top - z_bot))) & (co[:, 0] < 0.0)
         cur_lx = float(np.median(co[bot_l, 0])) if np.any(bot_l) else l_up.x
         cur_rx = float(np.median(co[bot_r, 0])) if np.any(bot_r) else -l_up.x
-        cur_ly = float(np.median(co[bot_l, 1])) if np.any(bot_l) else hips.y
+        cur_ly = float(np.median(co[bot_l, 1])) if np.any(bot_l) else anat["hip_cy"]
 
-        dx_l = (l_foot.x - cur_lx)
-        dx_r = (-l_foot.x - cur_rx)
-        dy_leg = (l_foot.y - cur_ly)
+        dx_l = l_foot.x - cur_lx
+        dx_r = -l_foot.x - cur_rx
+        dy_leg = l_foot.y - cur_ly
 
-        left_blend = np.clip((co[:, 0] + 0.03) / 0.06, 0.0, 1.0)
-        dx = left_blend * dx_l + (1.0 - left_blend) * dx_r
-        co[:, 0] += dx * u
+        left_blend = np.clip((co[:, 0] + 0.025) / 0.05, 0.0, 1.0)
+        co[:, 0] += (left_blend * dx_l + (1.0 - left_blend) * dx_r) * u
         co[:, 1] += dy_leg * u
 
+        # Gently tuck lower shin/ankle (< 0.25m) radially inward by up to 10% so pants sit neatly INSIDE boots
+        tuck_z = 0.25 if not is_female else 0.23
+        tuck_t = np.clip((tuck_z - z_arr) / max(1e-4, tuck_z - z_bot), 0.0, 1.0)
+        if np.any(tuck_t > 0.0):
+            ax = np.where(co[:, 0] >= 0.0, l_foot.x, -l_foot.x)
+            ay = np.full(len(co), l_foot.y, dtype=np.float64)
+            shrink = 1.0 - 0.10 * tuck_t
+            co[:, 0] = ax + (co[:, 0] - ax) * shrink
+            co[:, 1] = ay + (co[:, 1] - ay) * shrink
+
     set_verts_np(obj, co)
-    push_outside_body(obj, body, min_clear=0.009, z_min_filter=l_foot.z - 0.02, z_max_filter=z_top + 0.02, max_push=0.030)
+    smooth_push_outside_body(
+        obj, body,
+        min_clear=0.013,
+        z_min_filter=l_foot.z + 0.01,
+        z_max_filter=z_top + 0.02,
+        x_abs_max=0.28,
+        y_back_max=0.185,
+        max_push=0.032,
+        smooth_iters=3,
+    )
     return obj
 
 
-def fit_single_boot_to_foot(boot_obj: bpy.types.Object, arm, body, is_left: bool, is_female: bool) -> None:
-    co = get_verts_np(boot_obj)
-    side = "Left" if is_left else "Right"
-    foot = bone_pos(arm, side + "Foot")
-    toe = bone_pos(arm, side + "ToeBase")
-
-    bv = np.array([body.matrix_world @ v.co for v in body.data.vertices])
-    if is_left:
-        fv = bv[(bv[:, 2] <= 0.25) & (bv[:, 0] > 0.0)]
+def fit_boots(base_obj: bpy.types.Object, kind: str, from_display: bool, arm, body, anat: Dict[str, Any], is_female: bool, name: str) -> bpy.types.Object:
+    if from_display or kind != "boot_single":
+        left_b = split_by_x_side(base_obj, keep_positive_x=True, name=name + "_L")
     else:
-        fv = bv[(bv[:, 2] <= 0.25) & (bv[:, 0] < 0.0)]
+        left_b = duplicate_mesh_obj(base_obj, name + "_L")
 
-    target_w = float(fv[:, 0].max() - fv[:, 0].min()) * 1.18
-    target_l = float(fv[:, 1].max() - fv[:, 1].min()) * 1.14
-    target_h = 0.305 if not is_female else 0.285
-
+    co = get_verts_np(left_b)
     mn, mx = co.min(axis=0), co.max(axis=0)
     raw_sz = np.maximum(mx - mn, 1e-4)
-    target_cx = 0.5 * float(fv[:, 0].min() + fv[:, 0].max())
-    target_cy = 0.5 * float(fv[:, 1].min() + fv[:, 1].max())
 
-    fdir = toe - foot
-    yaw = math.atan2(fdir.x, -fdir.y)
-    yaw = max(-0.22, min(0.22, yaw * 0.65))
+    target_w = anat["foot_w"] * 1.18
+    target_l = anat["foot_l"] * 1.12
+    target_h = 0.282 if not is_female else 0.260
 
     sx = target_w / raw_sz[0]
     sy = target_l / raw_sz[1]
     sz = target_h / raw_sz[2]
     s_avg = (sx + sy + sz) / 3.0
-    sx = np.clip(sx, s_avg * 0.80, s_avg * 1.25)
-    sy = np.clip(sy, s_avg * 0.82, s_avg * 1.25)
-    sz = np.clip(sz, s_avg * 0.78, s_avg * 1.25)
+    sx = float(np.clip(sx, s_avg * 0.86, s_avg * 1.14))
+    sy = float(np.clip(sy, s_avg * 0.86, s_avg * 1.14))
+    sz = float(np.clip(sz, s_avg * 0.84, s_avg * 1.16))
 
     cx0 = 0.5 * (mn[0] + mx[0])
     cy0 = 0.5 * (mn[1] + mx[1])
     x = (co[:, 0] - cx0) * sx
     y = (co[:, 1] - cy0) * sy
-    z = (co[:, 2] - mn[2]) * sz - 0.014
+    z = (co[:, 2] - mn[2]) * sz
 
+    yaw = anat["foot_yaw"]
     cy_r, sy_r = math.cos(yaw), math.sin(yaw)
-    rx = x * cy_r - y * sy_r + target_cx
-    ry = x * sy_r + y * cy_r + target_cy
-    co = np.stack([rx, ry, z], axis=-1)
-    set_verts_np(boot_obj, co)
+    rx = x * cy_r - y * sy_r + anat["foot_cx"]
+    ry = x * sy_r + y * cy_r + anat["foot_cy"]
+    set_verts_np(left_b, np.stack([rx, ry, z], axis=-1))
 
-
-def fit_boots(base_obj: bpy.types.Object, kind: str, arm, body, is_female: bool, name: str) -> bpy.types.Object:
-    if kind == "boot_single":
-        left_b = duplicate_mesh_obj(base_obj, name + "_L")
-        right_b = mirror_x_copy(base_obj, name + "_R")
-    else:
-        left_b = split_by_x_side(base_obj, keep_positive_x=True, name=name + "_L")
-        right_b = split_by_x_side(base_obj, keep_positive_x=False, name=name + "_R")
-
-    fit_single_boot_to_foot(left_b, arm, body, is_left=True, is_female=is_female)
-    fit_single_boot_to_foot(right_b, arm, body, is_left=False, is_female=is_female)
-
+    right_b = mirror_x_copy(left_b, name + "_R")
     combined = join_objects([left_b, right_b], name)
-    push_outside_body(combined, body, min_clear=0.008, z_min_filter=0.02, z_max_filter=0.32, max_push=0.025)
+    smooth_push_outside_body(
+        combined, body,
+        min_clear=0.012,
+        z_min_filter=0.015,
+        z_max_filter=target_h + 0.02,
+        x_abs_max=0.30,
+        y_back_max=0.16,
+        max_push=0.028,
+        smooth_iters=2,
+    )
     return combined
 
 
-def fit_headpiece(base_obj: bpy.types.Object, kind: str, arm, body, is_female: bool, name: str) -> bpy.types.Object:
+def fit_headpiece(base_obj: bpy.types.Object, kind: str, arm, body, anat: Dict[str, Any], is_female: bool, name: str) -> bpy.types.Object:
     obj = duplicate_mesh_obj(base_obj, name)
     co = get_verts_np(obj)
 
-    neck = bone_pos(arm, "Neck")
-
-    # Measure cranium bbox strictly around center (|X| < 0.13 so female long hair is excluded!)
-    bv = np.array([body.matrix_world @ v.co for v in body.data.vertices])
-    cv = bv[(bv[:, 2] >= neck.z + 0.03) & (np.abs(bv[:, 0]) <= 0.135)]
-    c_w = float(np.percentile(cv[:, 0], 98) - np.percentile(cv[:, 0], 2))
-    c_d = float(np.percentile(cv[:, 1], 98) - np.percentile(cv[:, 1], 2))
-    c_cy = 0.5 * float(np.percentile(cv[:, 1], 2) + np.percentile(cv[:, 1], 98))
-    c_zmin = float(neck.z + 0.02)
-    c_zmax = float(np.percentile(cv[:, 2], 99.5))
-    c_h = max(0.20, c_zmax - c_zmin)
-
+    head_base = anat["head_base"]
+    skull_cy = anat["skull_cy"]
     mn, mx = co.min(axis=0), co.max(axis=0)
     raw_sz = np.maximum(mx - mn, 1e-4)
-    raw_cx = 0.5 * (mn[0] + mx[0])
-    raw_cy = 0.5 * (mn[1] + mx[1])
+    q10 = np.percentile(co, 10, axis=0)
+    q90 = np.percentile(co, 90, axis=0)
+    core = np.maximum(q90 - q10, 1e-4)
+    raw_cx = 0.5 * float(q10[0] + q90[0])
+    raw_cy = 0.5 * float(q10[1] + q90[1])
 
     if kind == "helm_full":
-        # Full helmet encloses entire head generously (HideHead clips skin underneath in Unity too)
-        target_h = c_h * 1.18
-        sc = target_h / raw_sz[2]
-        sx = np.clip((c_w * 1.32) / raw_sz[0], sc * 0.90, sc * 1.25)
-        sy = np.clip((c_d * 1.26) / raw_sz[1], sc * 0.90, sc * 1.25)
+        # Fitted AAA sci-fi helmet enclosing entire skull/jaw cleanly (~23cm W F / ~25cm W M; NEVER 38cm mascot head and NEVER smaller than face!)
+        target_cw = 0.198 if is_female else 0.214
+        target_cd = 0.228 if is_female else 0.246
+        target_ch = 0.220 if is_female else 0.238
+        sc = float(np.median([target_cw / core[0], target_cd / core[1], target_ch / core[2]]))
+        sx = float(np.clip(target_cw / core[0], sc * 0.92, sc * 1.08))
+        sy = float(np.clip(target_cd / core[1], sc * 0.92, sc * 1.08))
+        sz = float(np.clip(target_ch / core[2], sc * 0.92, sc * 1.08))
+
         co[:, 0] = (co[:, 0] - raw_cx) * sx
-        co[:, 1] = (co[:, 1] - raw_cy) * sy + c_cy - 0.014
-        co[:, 2] = (co[:, 2] - mn[2]) * sc + (c_zmin - 0.018)
+        co[:, 1] = (co[:, 1] - raw_cy) * sy + skull_cy - 0.018
+        co[:, 2] = (co[:, 2] - mn[2]) * sz + (head_base.z - 0.015)
+    elif kind == "crown_multimat":
+        # Diadema Astral has wide decorative side horns and a dipped center gem;
+        # seat its lowest center tip cleanly ABOVE the eyes (glabella / upper forehead),
+        # keeping female slightly wider for curly/voluminous hair and male snug against temples.
+        target_full_w = 0.275 if is_female else 0.255
+        sc = target_full_w / raw_sz[0]
+        raw_cx_all = 0.5 * float(mn[0] + mx[0])
+        raw_cy_all = 0.5 * float(mn[1] + mx[1])
+        co[:, 0] = (co[:, 0] - raw_cx_all) * sc
+        co[:, 1] = (co[:, 1] - raw_cy_all) * sc + skull_cy - (0.020 if is_female else 0.012)
+        forehead_z = head_base.z + (0.205 if is_female else 0.200)
+        co[:, 2] = (co[:, 2] - mn[2]) * sc + forehead_z
     else:
-        # Crown / Diadem sits cleanly on upper forehead / temples
-        target_w = c_w * (1.18 if kind == "crown" else 1.22)
-        sc = target_w / raw_sz[0]
-        co[:, 0] = (co[:, 0] - raw_cx) * sc
-        co[:, 1] = (co[:, 1] - raw_cy) * sc + c_cy - 0.008
-        crown_base_z = c_zmax - (0.095 if not is_female else 0.090)
-        co[:, 2] = (co[:, 2] - mn[2]) * sc + crown_base_z
+        # Crown (Coroa Estelar): seat cleanly ABOVE eyebrows on upper forehead / hairline (NEVER over eyes!)
+        band_mask = co[:, 2] <= (mn[2] + 0.42 * raw_sz[2])
+        bv_crown = co[band_mask] if np.any(band_mask) else co
+        band_w = float(np.percentile(bv_crown[:, 0], 92) - np.percentile(bv_crown[:, 0], 8))
+        band_cx = 0.5 * float(np.percentile(bv_crown[:, 0], 8) + np.percentile(bv_crown[:, 0], 92))
+        band_cy = 0.5 * float(np.percentile(bv_crown[:, 1], 8) + np.percentile(bv_crown[:, 1], 92))
+
+        target_band_w = 0.178 if is_female else 0.192
+        sc = target_band_w / max(1e-4, band_w)
+
+        co[:, 0] = (co[:, 0] - band_cx) * sc
+        co[:, 1] = (co[:, 1] - band_cy) * sc + skull_cy - 0.010
+        forehead_z = head_base.z + (0.188 if is_female else 0.204)
+        co[:, 2] = (co[:, 2] - mn[2]) * sc + forehead_z
 
     set_verts_np(obj, co)
     return obj
 
 
-def orient_glove_to_left_hand_space(co: np.ndarray, kind: str) -> Tuple[np.ndarray, bool]:
+def orient_glove_to_left_hand_space(co: np.ndarray, kind: str, from_display: bool) -> Tuple[np.ndarray, bool]:
     """
-    Transform raw glove coordinates into canonical Left-Hand orientation:
-      +X = cuff -> fingertips
-      +Z = back of hand (up)
-      -Y = thumb side (front)
-    Returns (oriented_co, was_mirrored_det_neg).
+    Transform single glove vertices into canonical Left-Hand T-pose orientation:
+      +X = cuff -> wrist -> fingertips
+      -Y = thumb side (front of avatar in T-pose)
+      +Z = back of hand (up in T-pose)
+    Returns (oriented_co, flipped_winding).
     """
+    if from_display:
+        if kind in ("glove_single_down_back", "glove_single_down_palm", "glove_single_up_back"):
+            return np.stack([co[:, 2], -co[:, 0], -co[:, 1]], axis=-1), False
+        else:
+            lx = -co[:, 1]
+            ly = co[:, 0]
+            lz = co[:, 2]
+            pts_xz = np.stack([lx - lx.mean(), lz - lz.mean()], axis=-1)
+            cov = np.cov(pts_xz.T)
+            vals, vecs = np.linalg.eigh(cov)
+            v = vecs[:, np.argmax(vals)]
+            if v[0] < 0:
+                v = -v
+            ang = math.atan2(v[1], v[0])
+            ca, sa = math.cos(-ang), math.sin(-ang)
+            return np.stack([lx * ca - lz * sa, ly, lx * sa + lz * ca], axis=-1), False
+
     if kind == "glove_single_down_back":
-        # Raw is RIGHT hand: fingers=-Z, back=-Y, thumb=+X -> mirror to LEFT hand (det=-1)
         return np.stack([-co[:, 2], -co[:, 0], -co[:, 1]], axis=-1), True
     elif kind == "glove_single_down_palm":
-        # Visually verified on [36] luv_t4_manoplas_ouro_solar: fingers=-Z, back with wing+sun=-Y, thumb=-X -> LEFT hand directly (det=+1)!
-        # Check det of [tx=-bz, ty=+bx, tz=-by]: Row1=(0,0,-1), Row2=(1,0,0), Row3=(0,-1,0) -> det = (-1)*(0 - 0 + ... wait: -1*(-1 - 0) = +1)!
         return np.stack([-co[:, 2], co[:, 0], -co[:, 1]], axis=-1), False
     elif kind == "glove_single_up_back":
-        # Raw is LEFT hand: fingers=+Z, back=-Y, thumb=+X (det=+1)!
         return np.stack([co[:, 2], -co[:, 0], -co[:, 1]], axis=-1), False
     else:
-        # glove_pair split Left half (X > 0): fingers=-Y, outer pinky=+X, back=+Z (det=+1)
         lx = -co[:, 1]
         ly = co[:, 0]
         lz = co[:, 2]
@@ -611,19 +828,20 @@ def orient_glove_to_left_hand_space(co: np.ndarray, kind: str) -> Tuple[np.ndarr
             v = -v
         ang = math.atan2(v[1], v[0])
         ca, sa = math.cos(-ang), math.sin(-ang)
-        lx2 = lx * ca - lz * sa
-        lz2 = lx * sa + lz * ca
-        return np.stack([lx2, ly, lz2], axis=-1), False
+        return np.stack([lx * ca - lz * sa, ly, lx * sa + lz * ca], axis=-1), False
 
 
-def fit_gloves(base_obj: bpy.types.Object, kind: str, arm, body, is_female: bool, name: str) -> bpy.types.Object:
-    if kind == "glove_pair":
+def fit_gloves(base_obj: bpy.types.Object, kind: str, from_display: bool, arm, body, anat: Dict[str, Any], is_female: bool, name: str) -> bpy.types.Object:
+    if from_display:
+        keep_pos_x = (kind != "glove_single_down_back")
+        left_raw = split_by_x_side(base_obj, keep_positive_x=keep_pos_x, name=name + "_L")
+    elif kind == "glove_pair":
         left_raw = split_by_x_side(base_obj, keep_positive_x=True, name=name + "_L")
     else:
         left_raw = duplicate_mesh_obj(base_obj, name + "_L")
 
     co = get_verts_np(left_raw)
-    co, flipped = orient_glove_to_left_hand_space(co, kind)
+    co, flipped = orient_glove_to_left_hand_space(co, kind, from_display)
     set_verts_np(left_raw, co)
     if flipped:
         bm = bmesh.new()
@@ -633,53 +851,221 @@ def fit_gloves(base_obj: bpy.types.Object, kind: str, arm, body, is_female: bool
         bm.free()
         left_raw.data.update()
 
-    # Measure Avatar Left Forearm/Hand target region centered directly on LeftHand/LeftForeArm axis
-    l_elbow = bone_pos(arm, "LeftForeArm")
-    l_wrist = bone_pos(arm, "LeftHand")
-    bv = np.array([body.matrix_world @ v.co for v in body.data.vertices])
-    x_tip = float(bv[:, 0].max()) + 0.018
-    x_cuff = float(l_elbow.x * 0.45 + l_wrist.x * 0.55)
-    hand_verts = bv[bv[:, 0] >= x_cuff]
-    y_center = 0.5 * float(hand_verts[:, 1].min() + hand_verts[:, 1].max())
-    z_center = float(l_wrist.z) + 0.008  # slightly raised to envelope fingers & wrist cleanly
+    l_elbow = anat["l_elbow"]
+    l_wrist = anat["l_wrist"]
+    x_tip = anat["hand_tip_x"] + 0.010
+    cuff_back = 0.090 if is_female else 0.100
+    x_cuff = float(l_wrist.x - cuff_back)
     target_len = max(0.25, x_tip - x_cuff)
-    target_w = float(hand_verts[:, 1].max() - hand_verts[:, 1].min()) * 1.24
-    target_t = float(hand_verts[:, 2].max() - hand_verts[:, 2].min()) * 1.42
 
     co = get_verts_np(left_raw)
     mn, mx = co.min(axis=0), co.max(axis=0)
-    raw_sz = np.maximum(mx - mn, 1e-4)
+    raw_len = max(1e-4, float(mx[0] - mn[0]))
+    raw_w = max(1e-4, float(np.percentile(co[:, 1], 96) - np.percentile(co[:, 1], 4)))
+    raw_t = max(1e-4, float(np.percentile(co[:, 2], 96) - np.percentile(co[:, 2], 4)))
 
-    sx = target_len / raw_sz[0]
-    sy = np.clip(target_w / raw_sz[1], sx * 0.85, sx * 1.32)
-    sz = np.clip(target_t / raw_sz[2], sx * 0.88, sx * 1.45)
+    # Sleek armored gauntlets with clean wrist/forearm clearance (no cuff clipping, no Hulk mitts)
+    target_w = 0.114 if is_female else 0.128
+    target_t = 0.082 if is_female else 0.092
+
+    sx = target_len / raw_len
+    sy = float(np.clip(target_w / raw_w, sx * 0.84, sx * 1.18))
+    sz = float(np.clip(target_t / raw_t, sx * 0.84, sx * 1.18))
+
+    y_mid = 0.5 * float(np.percentile(co[:, 1], 4) + np.percentile(co[:, 1], 96))
+    z_mid = 0.5 * float(np.percentile(co[:, 2], 4) + np.percentile(co[:, 2], 96))
 
     co[:, 0] = (co[:, 0] - mn[0]) * sx + x_cuff
-    co[:, 1] = (co[:, 1] - 0.5 * (mn[1] + mx[1])) * sy + y_center
-    co[:, 2] = (co[:, 2] - 0.5 * (mn[2] + mx[2])) * sz + z_center
-    arm_slope = (l_wrist.z - l_elbow.z) / max(1e-4, l_wrist.x - l_elbow.x)
-    co[:, 2] += (co[:, 0] - l_wrist.x) * arm_slope
+    co[:, 1] = (co[:, 1] - y_mid) * sy + anat["hand_cy"]
+    co[:, 2] = (co[:, 2] - z_mid) * sz + anat["hand_cz"]
+
+    arm_slope_z = (l_wrist.z - l_elbow.z) / max(1e-4, l_wrist.x - l_elbow.x)
+    co[:, 2] += (co[:, 0] - l_wrist.x) * arm_slope_z
     set_verts_np(left_raw, co)
 
+    # Gently clear forearm skin inside the gauntlet cuff before mirroring
+    smooth_push_outside_body(
+        left_raw, body,
+        min_clear=0.010,
+        z_min_filter=l_wrist.z - 0.12,
+        z_max_filter=l_wrist.z + 0.12,
+        x_abs_max=1.10,
+        y_back_max=0.20,
+        max_push=0.022,
+        smooth_iters=2,
+    )
+
     right_g = mirror_x_copy(left_raw, name + "_R")
-    combined = join_objects([left_raw, right_g], name)
-    return combined
+    return join_objects([left_raw, right_g], name)
 
 
-def transfer_weights_and_bind(piece_obj: bpy.types.Object, arm, body, slot: str) -> None:
+def smooth_and_commit_weights(piece_obj: bpy.types.Object, W: np.ndarray, bnames: List[str], smooth_iters: int = 3) -> None:
+    me = piece_obj.data
+    n = len(me.vertices)
+    nb = len(bnames)
+
+    if smooth_iters > 0:
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bm.verts.ensure_lookup_table()
+        nbrs_list = [[e.other_vert(v).index for e in v.link_edges] for v in bm.verts]
+        bm.free()
+        for _ in range(smooth_iters):
+            W_sm = W.copy()
+            for vi, nbrs in enumerate(nbrs_list):
+                if nbrs:
+                    W_sm[vi] = 0.72 * W[vi] + 0.28 * W[nbrs].mean(axis=0)
+            W = W_sm
+
+    # Limit Total = 4, clean < 0.01, renormalize
+    if nb > 4:
+        part = np.argpartition(-W, 4, axis=1)[:, 4:]
+        rows = np.arange(n)[:, None]
+        W[rows, part] = 0.0
+    W[W < 0.01] = 0.0
+    s = W.sum(axis=1, keepdims=True)
+    zero_rows = np.where(s[:, 0] <= 1e-6)[0]
+    if len(zero_rows) > 0:
+        W[zero_rows, 0] = 1.0
+        s = W.sum(axis=1, keepdims=True)
+    W /= s
+
+    piece_obj.vertex_groups.clear()
+    for bi, bn in enumerate(bnames):
+        col = W[:, bi]
+        nz = np.where(col > 0.0)[0]
+        if len(nz) == 0:
+            continue
+        vg = piece_obj.vertex_groups.new(name=bn)
+        for vi in nz:
+            vg.add([int(vi)], float(col[vi]), "REPLACE")
+
+
+def transfer_weights_and_bind(piece_obj: bpy.types.Object, arm, body, anat: Dict[str, Any], slot: str, kind: str) -> None:
     """
-    Bind `piece_obj` to `arm` matching `AvatarBody`'s exact matrix_local = arm.matrix_world.inverted()
-    so Unity's SkinnedMeshRenderer bindposes match Avatar_M01/F01 100.0% identically!
+    Clean per-slot bone-whitelist & analytical rigging so rigid armor NEVER rips downward when arms
+    lower from T-pose into Idle, collars NEVER twist with the head, and extremities bend cleanly.
     """
     piece_obj.vertex_groups.clear()
+    co = get_verts_np(piece_obj)
+    n = len(co)
+
+    def bname(short: str) -> str:
+        return "mixamorig:" + short if ("mixamorig:" + short) in arm.data.bones else short
 
     if slot == "Headpiece":
-        # Helmets & Crowns follow mixamorig:Head 100% rigidly via skinning (zero axis ambiguity!)
-        head_bone_name = "mixamorig:Head" if "mixamorig:Head" in arm.data.bones else "Head"
-        vg = piece_obj.vertex_groups.new(name=head_bone_name)
-        all_idx = list(range(len(piece_obj.data.vertices)))
-        vg.add(all_idx, 1.0, "REPLACE")
+        vg = piece_obj.vertex_groups.new(name=bname("Head"))
+        vg.add(list(range(n)), 1.0, "REPLACE")
+
+    elif slot == "Armor":
+        # STRICT TORSO-ONLY WHITELIST! ZERO LeftArm/RightArm, ZERO Head/Neck!
+        # Prevents shoulder/armpit collapse when arms drop 70 deg in Idle/Combat!
+        hips_z = anat["hips"].z
+        spine_z = anat["spine"].z
+        spine1_z = anat["spine1"].z
+        spine2_z = anat["spine2"].z
+        neck_z = anat["neck"].z
+        l_arm_x = abs(anat["l_arm"].x)
+
+        bnames = [
+            bname("Spine2"), bname("Spine1"), bname("Spine"), bname("Hips"),
+            bname("LeftShoulder"), bname("RightShoulder"),
+            bname("LeftUpLeg"), bname("RightUpLeg"),
+        ]
+        W = np.zeros((n, len(bnames)), dtype=np.float64)
+        z = co[:, 2]
+        x = co[:, 0]
+
+        # Smooth piecewise-linear spine weighting along Z: Hips -> Spine -> Spine1 -> Spine2
+        def tri_w(val, c, lo, hi):
+            w = np.zeros_like(val)
+            m1 = (val >= lo) & (val <= c)
+            m2 = (val > c) & (val <= hi)
+            w[m1] = (val[m1] - lo) / max(1e-4, c - lo)
+            w[m2] = (hi - val[m2]) / max(1e-4, hi - c)
+            return np.clip(w, 0.0, 1.0)
+
+        w_hips = np.where(z <= hips_z, 1.0, np.clip((spine_z - z) / max(1e-4, spine_z - hips_z), 0.0, 1.0))
+        w_spine = tri_w(z, spine_z, hips_z - 0.02, spine1_z)
+        w_spine1 = tri_w(z, spine1_z, spine_z, spine2_z)
+        w_spine2 = np.where(z >= spine2_z, 1.0, np.clip((z - spine1_z) / max(1e-4, spine2_z - spine1_z), 0.0, 1.0))
+
+        W[:, 0] = w_spine2
+        W[:, 1] = w_spine1
+        W[:, 2] = w_spine
+        W[:, 3] = w_hips
+
+        # Very gentle collarbone follow (<= 0.16) ONLY on outer shoulder caps (never enough to tear!)
+        sh_z = np.clip((z - (spine2_z - 0.02)) / max(1e-4, neck_z - spine2_z), 0.0, 1.0)
+        l_sh = np.clip((x - l_arm_x * 0.78) / 0.09, 0.0, 1.0) * sh_z * 0.16
+        r_sh = np.clip((-x - l_arm_x * 0.78) / 0.09, 0.0, 1.0) * sh_z * 0.16
+        W[:, 4] = l_sh
+        W[:, 5] = r_sh
+        W[:, 0] = np.maximum(0.0, W[:, 0] * (1.0 - l_sh - r_sh))
+
+        # For skirts / long coats hanging below Hips: softly blend UpLeg with strict sagittal barrier
+        if kind in ("chest_skirt", "chest_long"):
+            below_t = np.clip((hips_z - 0.02 - z) / 0.22, 0.0, 1.0)
+            if np.any(below_t > 0.0):
+                leg_w = 0.62 * below_t
+                l_side = np.clip((x - 0.01) / 0.05, 0.0, 1.0)
+                r_side = np.clip((-x - 0.01) / 0.05, 0.0, 1.0)
+                W[:, 6] = leg_w * l_side
+                W[:, 7] = leg_w * r_side
+                rem = np.maximum(0.0, 1.0 - W[:, 6] - W[:, 7])
+                W[:, :6] *= rem[:, None]
+
+        smooth_and_commit_weights(piece_obj, W, bnames, smooth_iters=3)
+
+    elif slot == "Gloves":
+        # 100% ANALYTICAL ForeArm -> Hand blend across wrist (zero stray torso/finger weights!)
+        wrist_x = abs(anat["l_wrist"].x)
+        bnames = [bname("LeftForeArm"), bname("LeftHand"), bname("RightForeArm"), bname("RightHand")]
+        W = np.zeros((n, 4), dtype=np.float64)
+        ax = np.abs(co[:, 0])
+        t = np.clip((ax - (wrist_x - 0.020)) / 0.045, 0.0, 1.0)
+        hand_w = 0.5 - 0.5 * np.cos(t * math.pi)
+        fa_w = 1.0 - hand_w
+        is_left = co[:, 0] >= 0.0
+        W[is_left, 0] = fa_w[is_left]
+        W[is_left, 1] = hand_w[is_left]
+        W[~is_left, 2] = fa_w[~is_left]
+        W[~is_left, 3] = hand_w[~is_left]
+        smooth_and_commit_weights(piece_obj, W, bnames, smooth_iters=1)
+
+    elif slot == "Feet":
+        # 100% ANALYTICAL Leg (shin cuff) -> Foot (ankle/heel) -> ToeBase (forefoot)!
+        foot_z = anat["l_foot"].z
+        toe_y = anat["l_toe"].y
+        bnames = [
+            bname("LeftLeg"), bname("LeftFoot"), bname("LeftToeBase"),
+            bname("RightLeg"), bname("RightFoot"), bname("RightToeBase"),
+        ]
+        W = np.zeros((n, 6), dtype=np.float64)
+        z = co[:, 2]
+        y = co[:, 1]
+        shin_t = np.clip((z - (foot_z + 0.015)) / 0.095, 0.0, 1.0)
+        shin_w = 0.5 - 0.5 * np.cos(shin_t * math.pi)
+        # Toe bend forward of ToeBase (remember -Y is forward in Blender!)
+        toe_t = np.clip(((toe_y + 0.015) - y) / 0.055, 0.0, 1.0) * (1.0 - np.clip((z - 0.09) / 0.04, 0.0, 1.0))
+        toe_w = (0.5 - 0.5 * np.cos(toe_t * math.pi)) * (1.0 - shin_w)
+        foot_w = np.maximum(0.0, 1.0 - shin_w - toe_w)
+        is_left = co[:, 0] >= 0.0
+        W[is_left, 0] = shin_w[is_left]
+        W[is_left, 1] = foot_w[is_left]
+        W[is_left, 2] = toe_w[is_left]
+        W[~is_left, 3] = shin_w[~is_left]
+        W[~is_left, 4] = foot_w[~is_left]
+        W[~is_left, 5] = toe_w[~is_left]
+        smooth_and_commit_weights(piece_obj, W, bnames, smooth_iters=1)
+
     else:
+        # LegShinKnee (Pants): whitelisted DATA_TRANSFER + strict sagittal barrier + 3 smooth passes
+        allowed = {
+            bname("Hips"), bname("Spine"),
+            bname("LeftUpLeg"), bname("LeftLeg"), bname("LeftFoot"),
+            bname("RightUpLeg"), bname("RightLeg"), bname("RightFoot"),
+        }
         for vg in body.vertex_groups:
             piece_obj.vertex_groups.new(name=vg.name)
 
@@ -694,71 +1080,34 @@ def transfer_weights_and_bind(piece_obj: bpy.types.Object, arm, body, slot: str)
         bpy.ops.object.datalayout_transfer(modifier=dt.name)
         bpy.ops.object.modifier_apply(modifier=dt.name)
 
-        # Apply sagittal barrier for bilateral slots (Legs, Boots, Gloves) + Limit 4 + Normalize
-        me = piece_obj.data
-        n = len(me.vertices)
-        bnames = [vg.name for vg in piece_obj.vertex_groups]
-        nb = max(1, len(bnames))
-        W = np.zeros((n, nb), dtype=np.float64)
-        for v in me.vertices:
+        all_bnames = [vg.name for vg in piece_obj.vertex_groups]
+        keep_idx = [i for i, bn in enumerate(all_bnames) if bn in allowed]
+        bnames = [all_bnames[i] for i in keep_idx]
+        idx_map = {old_i: new_i for new_i, old_i in enumerate(keep_idx)}
+        W = np.zeros((n, len(bnames)), dtype=np.float64)
+        for v in piece_obj.data.vertices:
             for g in v.groups:
-                if 0 <= g.group < nb:
-                    W[v.index, g.group] = g.weight
+                if g.group in idx_map:
+                    W[v.index, idx_map[g.group]] = g.weight
 
-        if slot in ("LegShinKnee", "Feet", "Gloves"):
-            co = get_verts_np(piece_obj)
-            left_cols = [i for i, bn in enumerate(bnames) if "Left" in bn]
-            right_cols = [i for i, bn in enumerate(bnames) if "Right" in bn]
-            # Prevent left limb vertices from getting right-limb weights and vice versa!
-            mask_left = co[:, 0] > 0.015
-            mask_right = co[:, 0] < -0.015
-            if right_cols:
-                W[np.ix_(mask_left, right_cols)] = 0.0
-            if left_cols:
-                W[np.ix_(mask_right, left_cols)] = 0.0
+        # Strict sagittal barrier below crotch
+        left_cols = [i for i, bn in enumerate(bnames) if "Left" in bn]
+        right_cols = [i for i, bn in enumerate(bnames) if "Right" in bn]
+        mask_left = co[:, 0] > 0.008
+        mask_right = co[:, 0] < -0.008
+        if right_cols:
+            W[np.ix_(mask_left, right_cols)] = 0.0
+        if left_cols:
+            W[np.ix_(mask_right, left_cols)] = 0.0
 
-        # Smooth 1 iteration via vertex adjacency
-        bm = bmesh.new()
-        bm.from_mesh(me)
-        bm.verts.ensure_lookup_table()
-        W_sm = W.copy()
-        for v in bm.verts:
-            nbrs = [e.other_vert(v).index for e in v.link_edges]
-            if nbrs:
-                W_sm[v.index] = 0.78 * W[v.index] + 0.22 * W[nbrs].mean(axis=0)
-        bm.free()
-        W = W_sm
+        # Ensure Hips is index 0 fallback
+        hips_bn = bname("Hips")
+        if hips_bn in bnames and bnames[0] != hips_bn:
+            hi = bnames.index(hips_bn)
+            bnames[0], bnames[hi] = bnames[hi], bnames[0]
+            W[:, [0, hi]] = W[:, [hi, 0]]
 
-        # Limit Total = 4, Clean = 0.01, Renormalize
-        if nb > 4:
-            part = np.argpartition(-W, 4, axis=1)[:, 4:]
-            rows = np.arange(n)[:, None]
-            W[rows, part] = 0.0
-        W[W < 0.01] = 0.0
-        s = W.sum(axis=1, keepdims=True)
-        # Fallback for any zero-weight vertex: assign to dominant slot bone
-        fallback_bone = {
-            "Armor": "mixamorig:Spine2",
-            "LegShinKnee": "mixamorig:Hips",
-            "Feet": "mixamorig:LeftFoot",
-            "Gloves": "mixamorig:LeftHand",
-        }.get(slot, "mixamorig:Hips")
-        fb_idx = bnames.index(fallback_bone) if fallback_bone in bnames else 0
-        zero_rows = np.where(s[:, 0] <= 1e-6)[0]
-        if len(zero_rows) > 0:
-            W[zero_rows, fb_idx] = 1.0
-            s = W.sum(axis=1, keepdims=True)
-        W /= s
-
-        piece_obj.vertex_groups.clear()
-        for bi, bn in enumerate(bnames):
-            col = W[:, bi]
-            nz = np.where(col > 0.0)[0]
-            if len(nz) == 0:
-                continue
-            vg = piece_obj.vertex_groups.new(name=bn)
-            for vi in nz:
-                vg.add([int(vi)], float(col[vi]), "REPLACE")
+        smooth_and_commit_weights(piece_obj, W, bnames, smooth_iters=3)
 
     # CRITICAL: Match AvatarBody's EXACT parent matrix_local = arm.matrix_world.inverted()
     piece_obj.parent = arm
@@ -794,79 +1143,83 @@ def export_skinned_fbx(piece_obj: bpy.types.Object, arm, out_fbx: str) -> None:
     )
 
 
-def process_one(item: Dict[str, Any]) -> Dict[str, Any]:
+def process_one(item: Dict[str, Any], from_display: bool) -> Dict[str, Any]:
     t0 = time.time()
     fkey = item["file_key"]
     slot = item["slot"]
     kind = item["kind"]
-    glb = item["glb"]
     preserve_mats = (kind == "crown_multimat")
-
-    target_tris = {
-        "Armor": 8200,
-        "LegShinKnee": 7800,
-        "Feet": 3800 if kind == "boot_single" else 7600,
-        "Headpiece": 12000 if preserve_mats else 7200,
-        "Gloves": 3800 if kind.startswith("glove_single") else 7600,
-    }.get(slot, 7500)
+    target_tris = 7500 if slot in ("Armor", "LegShinKnee") else 6800
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    base_obj = import_and_decimate_glb(glb, fkey, target_tris, preserve_mats)
+    display_fbx = os.path.join(OUT_MODEL_DIR, f"{fkey}.fbx")
 
-    # 1) Export centered showcase FBX (<file_key>.fbx)
-    disp = build_display_mesh(base_obj, kind, fkey)
-    out_disp = os.path.join(OUT_MODEL_DIR, f"{fkey}.fbx")
-    export_static_fbx(disp, out_disp)
-    disp_tris = sum(max(1, len(p.vertices) - 2) for p in disp.data.polygons)
-    bpy.data.objects.remove(disp, do_unlink=True)
+    if from_display:
+        base_obj = import_display_fbx(display_fbx, fkey, preserve_mats)
+    else:
+        base_obj = import_and_decimate_glb(item["glb"], fkey, target_tris, preserve_mats)
+        disp = build_display_mesh(base_obj, kind, fkey)
+        export_static_fbx(disp, display_fbx)
+        bpy.data.objects.remove(disp, do_unlink=True)
 
-    # 2) Export Male (_M.fbx) and Female (_F.fbx) fitted & skinned onto Avatar_M01 / Avatar_F01
-    sizes = {"display": os.path.getsize(out_disp)}
-    for tag, avatar_fbx, is_female in (("M", AVATAR_M_FBX, False), ("F", AVATAR_F_FBX, True)):
+    tris = sum(max(1, len(p.vertices) - 2) for p in base_obj.data.polygons)
+    out_info: Dict[str, Any] = {"file_key": fkey, "slot": slot, "kind": kind, "tris": tris}
+
+    for suffix, avatar_fbx, is_female in (("_M", AVATAR_M_FBX, False), ("_F", AVATAR_F_FBX, True)):
         arm, body = load_avatar_reference(avatar_fbx)
-        pname = f"{fkey}_{tag}"
+        anat = measure_avatar_anatomy(arm, body, is_female)
+        piece_name = f"{fkey}{suffix}"
+
         if slot == "Armor":
-            piece = fit_chestplate(base_obj, kind, arm, body, is_female, pname)
+            fitted = fit_chestplate(base_obj, kind, arm, body, anat, is_female, piece_name)
         elif slot == "LegShinKnee":
-            piece = fit_pants(base_obj, arm, body, is_female, pname)
+            fitted = fit_pants(base_obj, arm, body, anat, is_female, piece_name)
         elif slot == "Feet":
-            piece = fit_boots(base_obj, kind, arm, body, is_female, pname)
+            fitted = fit_boots(base_obj, kind, from_display, arm, body, anat, is_female, piece_name)
         elif slot == "Headpiece":
-            piece = fit_headpiece(base_obj, kind, arm, body, is_female, pname)
+            fitted = fit_headpiece(base_obj, kind, arm, body, anat, is_female, piece_name)
         elif slot == "Gloves":
-            piece = fit_gloves(base_obj, kind, arm, body, is_female, pname)
+            fitted = fit_gloves(base_obj, kind, from_display, arm, body, anat, is_female, piece_name)
         else:
-            raise ValueError(f"Unsupported slot {slot}")
+            raise ValueError(f"Unknown slot {slot}")
 
-        transfer_weights_and_bind(piece, arm, body, slot)
-        out_sk = os.path.join(OUT_MODEL_DIR, f"{fkey}_{tag}.fbx")
-        export_skinned_fbx(piece, arm, out_sk)
-        sizes[tag] = os.path.getsize(out_sk)
+        co_out = get_verts_np(fitted)
+        mn, mx = co_out.min(axis=0), co_out.max(axis=0)
+        out_info[f"bbox{suffix}"] = [
+            round(float(mx[0] - mn[0]), 3),
+            round(float(mx[1] - mn[1]), 3),
+            round(float(mx[2] - mn[2]), 3),
+            round(float(mn[2]), 3),
+            round(float(mx[2]), 3),
+        ]
 
-        # Clean up avatar objects before next gender
-        bpy.data.objects.remove(piece, do_unlink=True)
-        bpy.data.objects.remove(body, do_unlink=True)
-        bpy.data.objects.remove(arm, do_unlink=True)
+        transfer_weights_and_bind(fitted, arm, body, anat, slot, kind)
+        out_fbx = os.path.join(OUT_MODEL_DIR, f"{fkey}{suffix}.fbx")
+        export_skinned_fbx(fitted, arm, out_fbx)
 
-    dt = time.time() - t0
-    print(f"[OK] {fkey:30s} ({slot:11s}) tris={disp_tris:5d} sizes={sizes['display']//1024}K/{sizes['M']//1024}K/{sizes['F']//1024}K in {dt:.1f}s", flush=True)
-    return {"id": item["id"], "file_key": fkey, "tris": disp_tris, "sizes": sizes, "sec": round(dt, 1)}
+        for o in (fitted, body, arm):
+            if o.name in bpy.data.objects:
+                bpy.data.objects.remove(o, do_unlink=True)
+
+    out_info["secs"] = round(time.time() - t0, 2)
+    print(f"[OK V2] {fkey:32s} ({slot:11s}) tris={tris:5d} F_whd_z={out_info['bbox_F']} M_whd_z={out_info['bbox_M']} ({out_info['secs']}s)")
+    return out_info
 
 
 def main():
     args = parse_args()
-    with open(args.plan, encoding="utf-8") as f:
+    with open(args.plan, "r", encoding="utf-8") as f:
         plan = json.load(f)
 
-    if args.only:
-        want = set(x.strip() for x in args.only.split(",") if x.strip())
-        selected = [it for it in plan if it["file_key"] in want or it["id"] in want]
-    else:
-        selected = plan[args.start : args.end]
-
-    os.makedirs(OUT_MODEL_DIR, exist_ok=True)
-    for it in selected:
-        process_one(it)
+    only_set = {x.strip() for x in args.only.split(",") if x.strip()}
+    items = [it for it in plan if (not only_set or it["file_key"] in only_set or it["id"] in only_set)]
+    items = items[args.start : args.end]
+    print(f"Processing {len(items)} equipment items (from_display={args.from_display})...")
+    t_all = time.time()
+    results = []
+    for it in items:
+        results.append(process_one(it, args.from_display))
+    print(f"DONE {len(results)} items in {time.time() - t_all:.1f}s")
 
 
 if __name__ == "__main__":

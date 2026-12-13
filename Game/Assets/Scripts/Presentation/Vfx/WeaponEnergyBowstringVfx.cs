@@ -350,17 +350,20 @@ namespace PlanetDiscover.Presentation.Vfx
         {
             if (_sharedGlowTex != null) return _sharedGlowTex;
             const int sz = 32;
-            _sharedGlowTex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            _sharedGlowTex = new Texture2D(sz, sz, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
             for (int y = 0; y < sz; y++)
             for (int x = 0; x < sz; x++)
             {
                 float ny = (y / (float)(sz - 1)) * 2f - 1f;
                 float a = Mathf.Clamp01(1f - Mathf.Abs(ny));
                 a = a * a;
-                _sharedGlowTex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                _sharedGlowTex.SetPixel(x, y, new Color(a, a, a, a));
             }
-            _sharedGlowTex.wrapMode = TextureWrapMode.Clamp;
-            _sharedGlowTex.Apply();
+            _sharedGlowTex.Apply(false, false);
             return _sharedGlowTex;
         }
 

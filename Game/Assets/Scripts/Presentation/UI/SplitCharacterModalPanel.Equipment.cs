@@ -755,11 +755,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                var fallback = new Label("✦") { pickingMode = PickingMode.Ignore };
-                fallback.style.fontSize = 34f;
-                fallback.style.color = active ? CosmicTheme.Gold : CosmicTheme.Cyan;
-                fallback.style.unityFontStyleAndWeight = FontStyle.Bold;
-                artFrame.Add(fallback);
+                artFrame.Add(CosmicUi.CosmicOurosIcon(44f, "equip_gems_shortcut_ouros"));
             }
 
             // Plaqueta de legenda logo abaixo: "GEMAS" (traduzida automaticamente nos 7 idiomas)
@@ -971,6 +967,55 @@ namespace PlanetDiscover.Presentation.UI
                     curInfo.Add(curTag); curInfo.Add(curStats);
                     var curMastery = WeaponMasteryXpBarView.Build(ResolveSession()?.WeaponEnchants, curDef, WeaponMasteryBarSize.Compact);
                     if (curMastery != null) curInfo.Add(curMastery);
+
+                    var equipSess = ResolveSession();
+                    if (equipSess != null && BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(curDef))
+                    {
+                        bool isMaxLv = curEqLv >= BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel;
+                        int dustCost = isMaxLv ? 0 : BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(equipSess.WeaponEnchants, equippedId);
+                        int haveDust = equipSess.CrystalDust;
+                        bool canAffordDust = !isMaxLv && dustCost > 0 && haveDust >= dustCost;
+
+                        string eqCapId = equippedId;
+                        EquipmentSlot eqCapSlot = curDef.EquipSlot;
+                        var lvlUpBtn = new Button(() =>
+                        {
+                            var res = equipSess.TryLevelUpWeaponWithCrystalDust(eqCapId);
+                            if (res.Ok)
+                            {
+                                _feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast, 2.4f);
+                                TriggerPedestalEnergyPulse(eqCapSlot);
+                                _heroStage?.RefreshEquippedLoadout(_unit);
+                                NotifyUnitEquipmentChanged();
+                                RefreshHeaderResourceIndicators();
+                                RebuildLeftContent();
+                            }
+                            else
+                            {
+                                _feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage, 2.2f);
+                            }
+                        })
+                        {
+                            name = "equip_btn_levelup_weapon_dust",
+                            text = isMaxLv
+                                ? $"★ ARMA NO NÍVEL MÁXIMO (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})"
+                                : (canAffordDust
+                                    ? $"✦ EVOLUIR PARA +{curEqLv + 1} · {dustCost:N0} PÓ DE CRISTAL"
+                                    : $"✦ EVOLUIR PARA +{curEqLv + 1} · {haveDust:N0}/{dustCost:N0} PÓ DE CRISTAL")
+                        };
+                        lvlUpBtn.style.marginTop = 6;
+                        lvlUpBtn.style.height = 30;
+                        lvlUpBtn.style.fontSize = 11f;
+                        lvlUpBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                        lvlUpBtn.style.color = canAffordDust ? new Color(0.96f, 0.88f, 1.00f) : new Color(0.76f, 0.68f, 0.84f);
+                        lvlUpBtn.style.backgroundColor = canAffordDust ? new Color(0.28f, 0.12f, 0.48f, 0.94f) : new Color(0.11f, 0.08f, 0.18f, 0.88f);
+                        SetBorderWidth(lvlUpBtn.style, 1.3f);
+                        SetBorderColor(lvlUpBtn.style, canAffordDust ? CosmicTheme.Hex(0xC27BFF) : new Color(0.45f, 0.34f, 0.58f, 0.72f));
+                        SetBorderRadius(lvlUpBtn.style, 6f);
+                        lvlUpBtn.SetEnabled(!isMaxLv);
+                        curInfo.Add(lvlUpBtn);
+                    }
+
                     curBox.Add(curInfo);
                     drawer.Add(curBox);
                 }
@@ -1646,10 +1691,8 @@ namespace PlanetDiscover.Presentation.UI
             wrap.style.paddingLeft = 18;
             wrap.style.paddingRight = 18;
 
-            var glyph = new Label("✦");
-            glyph.style.fontSize = 34;
-            glyph.style.color = CosmicTheme.Gold;
-            glyph.style.marginBottom = 6;
+            var glyph = CosmicUi.CosmicOurosIcon(52f, "equip_gems_empty_ouros");
+            glyph.style.marginBottom = 8;
             wrap.Add(glyph);
 
             var title = new Label(GT("Nenhuma gema ou Cristal do Destino na bolsa", "No gems or Destiny Crystals in your bag"));

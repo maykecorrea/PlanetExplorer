@@ -21,7 +21,7 @@ namespace PlanetDiscover.Backend
         public const string StateFileName = "vps_sync_state.json";
         public const int MaxUploadChars = 8 * 1024 * 1024 - 4096;
         private static readonly Regex SyncableSlotRe =
-            new Regex(@"^(save_slot_[1-9]|boss_autocheckpoint|checkpoint_slot_[0-9]{1,2})$", RegexOptions.CultureInvariant);
+            new Regex(@"^(save_slot_[1-9]|boss_autocheckpoint|checkpoint_slot_[0-9]{1,2}|cp_[a-z0-9_-]{4,48})$", RegexOptions.CultureInvariant);
 
         [Serializable]
         private sealed class SlotState
@@ -35,6 +35,7 @@ namespace PlanetDiscover.Backend
         [Serializable]
         private sealed class StateFile
         {
+            public string accountId;
             public List<SlotState> slots = new List<SlotState>();
         }
 
@@ -69,6 +70,45 @@ namespace PlanetDiscover.Backend
 
         public static bool IsSyncableSlot(string slotName) =>
             !string.IsNullOrEmpty(slotName) && SyncableSlotRe.IsMatch(slotName);
+
+        public static bool IsAutoCheckpointSlot(string slotName) =>
+            !string.IsNullOrEmpty(slotName) &&
+            (slotName.StartsWith("cp_", StringComparison.Ordinal)
+             || slotName.StartsWith("checkpoint_slot_", StringComparison.Ordinal)
+             || string.Equals(slotName, LocalJsonSaveRepository.BossAutoCheckpointSlotName, StringComparison.Ordinal));
+
+        private static string InferSlotKind(string slotName)
+        {
+            if (string.IsNullOrEmpty(slotName)) return "manual";
+            if (slotName.StartsWith("cp_", StringComparison.Ordinal)) return "campaign_checkpoint";
+            if (string.Equals(slotName, LocalJsonSaveRepository.BossAutoCheckpointSlotName, StringComparison.Ordinal)) return "boss_autocheckpoint";
+            if (slotName.StartsWith("checkpoint_slot_", StringComparison.Ordinal)) return "disc_checkpoint";
+            return "manual";
+        }
+
+        private static VpsSaveMetaDto BuildMeta(LocalJsonSaveRepository repo, string slot)
+        {
+            if (repo == null || string.IsNullOrEmpty(slot)) return null;
+            string accId = LocalAccountDatabaseService.ActiveLoggedInAccount?.AccountId ?? "DEFAULT_ACC";
+            if (!repo.TryReadSlotMetadata(slot, out var summary, accId) || summary == null)
+                return null;
+
+            return new VpsSaveMetaDto
+            {
+                campaignId = summary.CampaignId ?? string.Empty,
+                accountId = summary.AccountId ?? string.Empty,
+                heroName = summary.HeroName ?? string.Empty,
+                heroLevel = summary.HeroLevel,
+                locationLabel = summary.LocationLabel ?? string.Empty,
+                sceneName = summary.ActiveSceneName ?? string.Empty,
+                slotKind = InferSlotKind(slot),
+                savedAtIso = summary.SavedAtIso ?? string.Empty
+            };
+        }
+
+        private static bool IsCampaignMismatchConflict(VpsResult<VpsSaveResponseDto> r) =>
+            r != null && r.Status == 409 && r.Body != null &&
+            string.Equals(r.Body.code, "campaign_mismatch", StringComparison.OrdinalIgnoreCase);
 
         public static string HashRaw(string raw)
         {
@@ -113,15 +153,24 @@ namespace PlanetDiscover.Backend
         private void LoadState()
         {
             _state = new StateFile();
+            string activeAccId = LocalAccountDatabaseService.ActiveLoggedInAccount?.AccountId ?? string.Empty;
             try
             {
                 if (File.Exists(StatePath))
                 {
                     var loaded = JsonUtility.FromJson<StateFile>(File.ReadAllText(StatePath));
-                    if (loaded != null && loaded.slots != null) _state = loaded;
+                    if (loaded != null && loaded.slots != null)
+                    {
+                        bool accountSwitched = !string.IsNullOrEmpty(loaded.accountId)
+                            && !string.IsNullOrEmpty(activeAccId)
+                            && !string.Equals(loaded.accountId, activeAccId, StringComparison.Ordinal);
+                        _state = accountSwitched ? new StateFile() : loaded;
+                    }
                 }
             }
             catch { _state = new StateFile(); }
+            if (!string.IsNullOrEmpty(activeAccId))
+                _state.accountId = activeAccId;
         }
 
         private void SaveState()
@@ -213,6 +262,8 @@ namespace PlanetDiscover.Backend
             if (raw.Length > MaxUploadChars) { LastStatus = $"save {slot} grande demais para a nuvem"; done?.Invoke(); return; }
             int baseVersion = forcedBase ?? GetSyncedVersion(slot);
             string hash = HashRaw(raw);
+            var meta = BuildMeta(repo, slot);
+            bool isAutoCp = IsAutoCheckpointSlot(slot);
             _api.PutSaveAsync(token, slot, raw, baseVersion, r =>
             {
                 if (repo != _repo) { done?.Invoke(); return; }
@@ -220,6 +271,11 @@ namespace PlanetDiscover.Backend
                 {
                     SetState(slot, r.Body.version, r.Body.updatedAt, hash);
                     LastStatus = $"{slot} salvo na nuvem (v{r.Body.version})";
+                }
+                else if (IsCampaignMismatchConflict(r))
+                {
+                    // Guardrail da VPS: o slot na nuvem pertence a outra campanha — NUNCA forçar sobrescrita automática!
+                    LastStatus = $"conflito de campanha em {slot} — protegido contra sobrescrita";
                 }
                 else if (r.Status == 409 && retryOnConflict && r.Body != null)
                 {
@@ -239,7 +295,7 @@ namespace PlanetDiscover.Backend
                     LastStatus = $"falha ao enviar {slot} (HTTP {r.Status})";
                 }
                 done?.Invoke();
-            });
+            }, meta, isAutoCp);
         }
 
         private void DeleteRemote(string slot, string token, Action done)
@@ -456,9 +512,11 @@ namespace PlanetDiscover.Backend
                 string raw = _repo.ReadRawSlot(slot);
                 if (raw == null) continue;
                 string hash = HashRaw(raw);
-                var r = _api.PutSaveBlocking(token, slot, raw, GetState(slot)?.version ?? 0, t);
-                if (r.Status == 409 && r.Body != null)
-                    r = _api.PutSaveBlocking(token, slot, raw, r.Body.serverVersion, t);
+                var meta = BuildMeta(_repo, slot);
+                bool isAutoCp = IsAutoCheckpointSlot(slot);
+                var r = _api.PutSaveBlocking(token, slot, raw, GetState(slot)?.version ?? 0, t, meta, isAutoCp);
+                if (r.Status == 409 && r.Body != null && !IsCampaignMismatchConflict(r))
+                    r = _api.PutSaveBlocking(token, slot, raw, r.Body.serverVersion, t, meta, isAutoCp);
                 if (r.Ok && r.Body.ok)
                 {
                     SetState(slot, r.Body.version, r.Body.updatedAt, hash);
@@ -493,15 +551,21 @@ namespace PlanetDiscover.Backend
                 string raw = _repo.ReadRawSlot(slot);
                 if (raw == null) { next(); return; }
                 string hash = HashRaw(raw);
+                var meta = BuildMeta(_repo, slot);
+                bool isAutoCp = IsAutoCheckpointSlot(slot);
                 Action<int> put = null;
                 put = baseVersion => _api.PutSaveAsync(token, slot, raw, baseVersion, r =>
                 {
                     if (gen != _generation) { next(); return; }
-                    if (r.Status == 409 && r.Body != null && baseVersion != r.Body.serverVersion) { put(r.Body.serverVersion); return; }
+                    if (r.Status == 409 && r.Body != null && !IsCampaignMismatchConflict(r) && baseVersion != r.Body.serverVersion)
+                    {
+                        put(r.Body.serverVersion);
+                        return;
+                    }
                     if (r.Ok && r.Body.ok) { SetState(slot, r.Body.version, r.Body.updatedAt, hash); sent++; }
                     else if (r.IsNetworkFailure) queue.Clear();
                     next();
-                });
+                }, meta, isAutoCp);
                 put(GetState(slot)?.version ?? 0);
             };
             next();

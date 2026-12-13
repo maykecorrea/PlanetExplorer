@@ -188,7 +188,7 @@ namespace PlanetDiscover.Presentation
             {
                 var sh = AdditiveParticleShader();
                 if (sh == null) return null;
-                if (tex == null) return MaterialFor(null, false);
+                if (tex == null) tex = AetherMagicArtEffect3DController.GetSoftGlowTexture();
                 int id = tex.GetInstanceID();
                 if (_addMatByTex.TryGetValue(id, out var am) && am != null) return am;
                 am = new Material(sh) { name = "SkillVfxAdd_" + tex.name };
@@ -200,14 +200,43 @@ namespace PlanetDiscover.Presentation
             if (shDef == null) return null;
             if (tex == null)
             {
-                if (_plainMat == null) _plainMat = new Material(shDef) { name = "SkillVfx_Plain" };
+                if (_plainMat == null)
+                {
+                    var softTex = AetherMagicArtEffect3DController.GetSoftGlowTexture();
+                    _plainMat = new Material(shDef) { name = "SkillVfx_SoftFallback", mainTexture = softTex };
+                    ConfigureAlphaBlended(_plainMat, softTex);
+                }
                 return _plainMat;
             }
             int tid = tex.GetInstanceID();
             if (_matByTex.TryGetValue(tid, out var m) && m != null) return m;
             m = new Material(shDef) { name = "SkillVfx_" + tex.name, mainTexture = tex };
+            ConfigureAlphaBlended(m, tex);
             _matByTex[tid] = m;
             return m;
+        }
+
+        private static void ConfigureAlphaBlended(Material m, Texture tex)
+        {
+            if (m == null) return;
+            if (tex != null)
+            {
+                m.mainTexture = tex;
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+                if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", tex);
+            }
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", Color.white);
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f); // Alpha no URP Particles/Unlit
+            if (m.HasProperty("_SrcBlend")) m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            if (m.HasProperty("_ZWrite")) m.SetInt("_ZWrite", 0);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_BLENDMODE_ADD");
+            m.DisableKeyword("_BLENDMODE_ADDITIVE");
+            m.renderQueue = 3000;
         }
 
         private static Texture2D FieldRingTexture()
@@ -379,8 +408,16 @@ namespace PlanetDiscover.Presentation
             r.renderMode = mode;
             r.alignment = ParticleSystemRenderSpace.View; // pool: um uso de chão (Local, VfxGroundAlign) não vaza para o próximo
             if (pooled && r.renderMode == ParticleSystemRenderMode.HorizontalBillboard) ps.transform.rotation = Quaternion.identity;
-            if (mode == ParticleSystemRenderMode.Stretch) { r.velocityScale = 0.06f; r.lengthScale = 2.2f; }
-            r.sharedMaterial = MaterialFor(tex, SkillVfxFlipbooks.IsValid(fb));
+            if (mode == ParticleSystemRenderMode.Stretch) { r.velocityScale = 0.055f; r.lengthScale = 1.75f; }
+            if (tex == null)
+            {
+                r.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(mode == ParticleSystemRenderMode.Stretch ? 1 : 0)
+                    ?? MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true);
+            }
+            else
+            {
+                r.sharedMaterial = MaterialFor(tex, SkillVfxFlipbooks.IsValid(fb));
+            }
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             r.receiveShadows = false;
             if (!loop) main.stopAction = pooled ? ParticleSystemStopAction.Callback : ParticleSystemStopAction.Destroy;
@@ -437,9 +474,9 @@ namespace PlanetDiscover.Presentation
             ConfigureParticles(core, coreTex != null ? coreTex : VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.ImpactStar),
                 coreTex != null ? coreFb : null, Hdr(Color.Lerp(primary, Color.white, 0.35f), 2.4f), 0.55f * scale, 0.10f, 0.14f, 0f, true, 40f, 0, false,
                 0f, ParticleSystemRenderMode.Billboard, false, 1f, false);
-            // 2) Halo largo e suave na cor secundária
+            // 2) Halo largo e suave na cor secundária (shader procedural Mode 0 = orbe luminoso suave, ZERO quadrado!)
             var glow = t.Find("Glow").GetComponent<ParticleSystem>();
-            ConfigureParticles(glow, null, null, new Color(secondary.r, secondary.g, secondary.b, 0.35f), 1.25f * scale, 0.12f, 0.16f, 0f, true, 18f, 0, false,
+            ConfigureParticles(glow, null, null, new Color(secondary.r, secondary.g, secondary.b, 0.42f), 1.15f * scale, 0.12f, 0.16f, 0f, true, 18f, 0, false,
                 0f, ParticleSystemRenderMode.Billboard, false, 1f, false);
             // 3) Rastro texturizado (o pool chega com o rastro limpo)
             var tr = t.Find("Trail").GetComponent<TrailRenderer>();
@@ -455,10 +492,10 @@ namespace PlanetDiscover.Presentation
             tr.colorGradient = _trailGradient; // o TrailRenderer copia o gradiente
             tr.Clear();
             tr.emitting = true;
-            // 4) Brasas soltas no caminho (espaço do mundo, ficam para trás)
+            // 4) Brasas soltas no caminho (espaço do mundo, ficam para trás — shader agulha caso flipbook ausente)
             var sparkTex = SkillVfxFlipbooks.TryLoad("skill_hit_sparks", out var sparkFb);
             var embers = t.Find("Embers").GetComponent<ParticleSystem>();
-            ConfigureParticles(embers, sparkTex, sparkTex != null ? sparkFb : null, Hdr(primary, 2f), 0.09f * scale, 0.25f, 0.45f, 0.8f, true, 55f, 0, true, 0.35f,
+            ConfigureParticles(embers, sparkTex, sparkTex != null ? sparkFb : null, Hdr(primary, 1.6f), 0.09f * scale, 0.25f, 0.45f, 0.8f, true, 55f, 0, true, 0.35f,
                 sparkTex != null ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch, true, 1f, false);
             core.Play(); glow.Play(); embers.Play();
             // 5) Luz pequena colorindo o chão (com teto global de luzes vivas; modo leve = 1)

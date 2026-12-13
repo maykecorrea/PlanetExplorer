@@ -525,6 +525,47 @@ namespace PlanetDiscover.Core.Story
             slotZ = heroZ - fwdZ * keepDistance + rightZ * SideOffsetMeters * sideSign;
         }
 
+        /// <summary>
+        /// Calcula o ponto tático de acompanhamento no mundo 3D refletindo a Formação Ativa escolhida pelo jogador
+        /// (Cunha = flanco diagonal atrás, Arco = lateral aberto envolvente, Falange = guarda fechada ombro a ombro, Losango = escolta 360°).
+        /// </summary>
+        public static void ComputeFormationSlot(
+            float heroX, float heroZ, float fwdX, float fwdZ,
+            float keepDistance, float sideSign,
+            PartyFormationKind formation,
+            out float slotX, out float slotZ)
+        {
+            float len = (float)Math.Sqrt(fwdX * fwdX + fwdZ * fwdZ);
+            if (len < 1e-4f) { fwdX = 0f; fwdZ = 1f; len = 1f; }
+            fwdX /= len; fwdZ /= len;
+            float rightX = fwdZ, rightZ = -fwdX;
+
+            float backFactor;
+            float sideMeters;
+            switch (formation)
+            {
+                case PartyFormationKind.PhalanxLine:
+                    backFactor = 0.25f;
+                    sideMeters = Math.Max(1.45f, keepDistance * 0.62f);
+                    break;
+                case PartyFormationKind.CrescentArc:
+                    backFactor = 0.55f;
+                    sideMeters = Math.Max(1.85f, keepDistance * 0.92f);
+                    break;
+                case PartyFormationKind.StarDiamond:
+                    backFactor = 0.78f;
+                    sideMeters = Math.Max(1.75f, keepDistance * 0.80f);
+                    break;
+                default: // VanguardWedge
+                    backFactor = 1.00f;
+                    sideMeters = SideOffsetMeters;
+                    break;
+            }
+
+            slotX = heroX - fwdX * (keepDistance * backFactor) + rightX * sideMeters * sideSign;
+            slotZ = heroZ - fwdZ * (keepDistance * backFactor) + rightZ * sideMeters * sideSign;
+        }
+
         public static PartnerFollowGait DecideGait(float distToSlot, float distToHero)
         {
             if (distToHero > TeleportBeyondMeters) return PartnerFollowGait.Teleport;
@@ -576,45 +617,275 @@ namespace PlanetDiscover.Core.Story
     }
 
     /// <summary>
-    /// Geometria pura das 4 formações 3D do grupo (palco da aba GRUPO — até 5 espaços ativos).
+    /// Perfil tático completo de uma Formação do Grupo: mapa visual, vantagens, desvantagens,
+    /// coordenadas normalizadas dos 5 pins sobre o mapa e multiplicadores reais aplicados em combate.
+    /// </summary>
+    public sealed class PartyFormationTacticalProfile
+    {
+        public PartyFormationKind Kind;
+        public string TitlePt;
+        public string TitleEn;
+        public string ArchetypeBadgePt;
+        public string ArchetypeBadgeEn;
+        public string TaglinePt;
+        public string TaglineEn;
+        public string IdealForPt;
+        public string IdealForEn;
+        public string MapTextureResource;
+        public string AccentHex;
+        public string ShortSummaryPt;
+        public string ShortSummaryEn;
+
+        public string[] AdvantagesPt;
+        public string[] AdvantagesEn;
+        public string[] DisadvantagesPt;
+        public string[] DisadvantagesEn;
+
+        // Coordenadas normalizadas (0..1) dos 5 espaços exatamente sobre os pads da arte holotática
+        public float[] SlotMapX;
+        public float[] SlotMapY;
+
+        // Multiplicadores reais de gameplay aplicados em combate
+        public float PhysicalDamageMult = 1f;
+        public float MagicalDamageMult = 1f;
+        public float PhysicalDamageTakenMult = 1f;
+        public float MagicDamageTakenMult = 1f;
+        public float CritChanceBonus;
+        public float HealingAndMpMult = 1f;
+        public float MoveAndAttackSpeedMult = 1f;
+        public float RearGuardDamageTakenMult = 1f;
+    }
+
+    /// <summary>
+    /// Geometria pura e regras táticas de combate das 4 formações 3D do grupo (palco da aba GRUPO — até 5 espaços ativos).
     /// A câmera do palco fica em +Z olhando para -Z; Yaw 0° olha direto para a câmera (+Z).
     /// </summary>
     public static class PartyFormationLayoutRules
     {
         public const int MaxFormationSlots = 5;
 
-        public static string FormationTitle(PartyFormationKind kind, bool english = false)
+        public const string MapVanguardWedgeResource = "Textures/UI/party/map_formation_vanguard_wedge";
+        public const string MapCrescentArcResource   = "Textures/UI/party/map_formation_crescent_arc";
+        public const string MapPhalanxLineResource   = "Textures/UI/party/map_formation_phalanx_line";
+        public const string MapStarDiamondResource   = "Textures/UI/party/map_formation_star_diamond";
+
+        private static readonly PartyFormationTacticalProfile VanguardProfile = new PartyFormationTacticalProfile
+        {
+            Kind = PartyFormationKind.VanguardWedge,
+            TitlePt = "Cunha de Vanguarda",
+            TitleEn = "Vanguard Wedge",
+            ArchetypeBadgePt = "ATAQUE PERFURANTE",
+            ArchetypeBadgeEn = "SPEARHEAD ASSAULT",
+            TaglinePt = "Líder na ponta da lança rompendo a defesa inimiga enquanto os flancos aceleram a ofensiva.",
+            TaglineEn = "Leader at the spearhead shattering enemy lines while wingmen press the assault.",
+            IdealForPt = "Chefes agressivos, embates rápidos e equipes focadas em dano físico corpo a corpo.",
+            IdealForEn = "Aggressive bosses, fast clears, and melee-focused physical damage teams.",
+            MapTextureResource = MapVanguardWedgeResource,
+            AccentHex = "#F5C85B",
+            ShortSummaryPt = "+14% Dano Físico · +10% Crítico · -10% Defesa",
+            ShortSummaryEn = "+14% Phys DMG · +10% Crit · -10% Defense",
+            AdvantagesPt = new[]
+            {
+                "+14% de Dano Físico para todo o esquadrão na investida frontal",
+                "+10% de Chance Crítica ao atacar inimigos na linha de frente",
+                "+8% de Velocidade de Avanço e perseguição tática dos aliados"
+            },
+            AdvantagesEn = new[]
+            {
+                "+14% Physical Damage for the entire squad on frontal assault",
+                "+10% Critical Hit Chance when engaging frontline targets",
+                "+8% Advance Speed and faster ally pursuit"
+            },
+            DisadvantagesPt = new[]
+            {
+                "-10% de Defesa Física contra golpes laterais e contra-ataques",
+                "-8% de Resistência Mágica quando cercado por ataques em área"
+            },
+            DisadvantagesEn = new[]
+            {
+                "-10% Physical Defense against flanking strikes and counters",
+                "-8% Magic Resistance when caught in area spells"
+            },
+            SlotMapX = new[] { 0.50f, 0.38f, 0.62f, 0.25f, 0.75f },
+            SlotMapY = new[] { 0.42f, 0.56f, 0.56f, 0.73f, 0.73f },
+            PhysicalDamageMult = 1.14f,
+            MagicalDamageMult = 1.02f,
+            PhysicalDamageTakenMult = 1.10f,
+            MagicDamageTakenMult = 1.08f,
+            CritChanceBonus = 0.10f,
+            HealingAndMpMult = 1.00f,
+            MoveAndAttackSpeedMult = 1.08f,
+            RearGuardDamageTakenMult = 1.00f
+        };
+
+        private static readonly PartyFormationTacticalProfile CrescentProfile = new PartyFormationTacticalProfile
+        {
+            Kind = PartyFormationKind.CrescentArc,
+            TitlePt = "Arco Astral",
+            TitleEn = "Astral Crescent",
+            ArchetypeBadgePt = "FOGO CRUZADO & ARCANA",
+            ArchetypeBadgeEn = "CROSSFIRE & ARCANA",
+            TaglinePt = "Semicírculo envolvente que abre campo de visão total para magos, arqueiros e curandeiros.",
+            TaglineEn = "Sweeping crescent opening full line of sight for casters, rangers, and healers.",
+            IdealForPt = "Combates contra grupos numerosos, composições mágicas/à distância e lutas prolongadas.",
+            IdealForEn = "Multi-enemy encounters, magical/ranged compositions, and sustained fights.",
+            MapTextureResource = MapCrescentArcResource,
+            AccentHex = "#52E4FF",
+            ShortSummaryPt = "+15% Dano Mágico · +12% Curas/MP · -12% Def. Física",
+            ShortSummaryEn = "+15% Magic DMG · +12% Healing/MP · -12% Phys Def",
+            AdvantagesPt = new[]
+            {
+                "+15% de Dano Mágico e elemental em habilidades e disparos à distância",
+                "+12% de eficiência em Curas, Escudos e recuperação de MP em combate",
+                "+10% de dispersão lateral — reduz risco de atingir todo o grupo em um golpe"
+            },
+            AdvantagesEn = new[]
+            {
+                "+15% Magical and elemental damage on spells and ranged attacks",
+                "+12% Healing, barrier efficiency, and MP recovery in battle",
+                "+10% lateral spread — lowers risk of multi-target AoE hits"
+            },
+            DisadvantagesPt = new[]
+            {
+                "-12% de Defesa Física em combate corpo a corpo fechado",
+                "-6% de Dano Físico direto quando inimigos rompem o semicírculo"
+            },
+            DisadvantagesEn = new[]
+            {
+                "-12% Physical Defense in close-quarters melee combat",
+                "-6% direct Physical Damage when enemies breach the crescent"
+            },
+            SlotMapX = new[] { 0.50f, 0.31f, 0.69f, 0.19f, 0.81f },
+            SlotMapY = new[] { 0.72f, 0.64f, 0.64f, 0.49f, 0.49f },
+            PhysicalDamageMult = 0.94f,
+            MagicalDamageMult = 1.15f,
+            PhysicalDamageTakenMult = 1.12f,
+            MagicDamageTakenMult = 0.95f,
+            CritChanceBonus = 0.03f,
+            HealingAndMpMult = 1.12f,
+            MoveAndAttackSpeedMult = 1.02f,
+            RearGuardDamageTakenMult = 0.95f
+        };
+
+        private static readonly PartyFormationTacticalProfile PhalanxProfile = new PartyFormationTacticalProfile
+        {
+            Kind = PartyFormationKind.PhalanxLine,
+            TitlePt = "Falange",
+            TitleEn = "Phalanx Line",
+            ArchetypeBadgePt = "MURALHA BLINDADA",
+            ArchetypeBadgeEn = "ARMORED FORTRESS",
+            TaglinePt = "Linha de escudos unida ombro a ombro criando uma barreira impenetrável contra chefes pesados.",
+            TaglineEn = "Shoulder-to-shoulder shield wall forming an impenetrable fortress against heavy bosses.",
+            IdealForPt = "Chefes colossais, ondas de monstros pesados e proteção de aliados com vida baixa.",
+            IdealForEn = "Colossal bosses, heavy monster waves, and surviving lethal burst damage.",
+            MapTextureResource = MapPhalanxLineResource,
+            AccentHex = "#78C2FF",
+            ShortSummaryPt = "-18% Dano Físico · -14% Dano Mágico · -12% Velocidade",
+            ShortSummaryEn = "-18% Phys Taken · -14% Magic Taken · -12% Speed",
+            AdvantagesPt = new[]
+            {
+                "-18% de Dano Físico recebido por todo o esquadrão na linha blindada",
+                "-14% de Dano Mágico e elemental absorvido pela barreira hexagonal",
+                "Estabilidade máxima: parceiros mantêm guarda colada ao Líder"
+            },
+            AdvantagesEn = new[]
+            {
+                "-18% Physical Damage taken by the entire squad behind the shield wall",
+                "-14% Magical and elemental damage absorbed by the barrier",
+                "Maximum stability: allies hold tight guard beside the Leader"
+            },
+            DisadvantagesPt = new[]
+            {
+                "-12% de Velocidade de Movimento e ritmo de ataques básicos",
+                "-8% de Chance Crítica por priorizar postura defensiva fechada"
+            },
+            DisadvantagesEn = new[]
+            {
+                "-12% Movement Speed and basic attack cadence",
+                "-8% Critical Chance due to compact defensive stance"
+            },
+            SlotMapX = new[] { 0.50f, 0.36f, 0.64f, 0.24f, 0.76f },
+            SlotMapY = new[] { 0.56f, 0.53f, 0.53f, 0.48f, 0.48f },
+            PhysicalDamageMult = 0.96f,
+            MagicalDamageMult = 0.96f,
+            PhysicalDamageTakenMult = 0.82f,
+            MagicDamageTakenMult = 0.86f,
+            CritChanceBonus = -0.08f,
+            HealingAndMpMult = 1.06f,
+            MoveAndAttackSpeedMult = 0.88f,
+            RearGuardDamageTakenMult = 0.85f
+        };
+
+        private static readonly PartyFormationTacticalProfile StarDiamondProfile = new PartyFormationTacticalProfile
+        {
+            Kind = PartyFormationKind.StarDiamond,
+            TitlePt = "Losango Estelar",
+            TitleEn = "Star Diamond",
+            ArchetypeBadgePt = "EQUILÍBRIO 360°",
+            ArchetypeBadgeEn = "360° ANTI-AMBUSH",
+            TaglinePt = "Perímetro estelar completo com cobertura em 360° e santuário seguro para a dupla de retaguarda.",
+            TaglineEn = "Full 360-degree stellar perimeter with a protected sanctuary for the twin rear supports.",
+            IdealForPt = "Exploração de masmorras, emboscadas de todos os lados e grupos híbridos (Tanque + Dano + Cura).",
+            IdealForEn = "Dungeon exploration, multi-directional ambushes, and balanced hybrid parties.",
+            MapTextureResource = MapStarDiamondResource,
+            AccentHex = "#48F0A8",
+            ShortSummaryPt = "+8% Dano Geral · -16% Dano na Retaguarda · -6% Explosão",
+            ShortSummaryEn = "+8% All DMG · -16% Rear Damage Taken · -6% Burst",
+            AdvantagesPt = new[]
+            {
+                "-16% de Dano recebido pelos aliados nos espaços de suporte/retaguarda",
+                "+8% de Dano Físico e Mágico equilibrado contra alvos em qualquer ângulo",
+                "Proteção 360° anti-emboscada com +6% de recuperação vital contínua"
+            },
+            AdvantagesEn = new[]
+            {
+                "-16% Damage taken by allies positioned in the protected rear support slots",
+                "+8% balanced Physical and Magical damage from any direction",
+                "360° anti-ambush coverage with +6% sustained healing boost"
+            },
+            DisadvantagesPt = new[]
+            {
+                "-6% de teto de dano explosivo em comparação à Cunha ou ao Arco Astral",
+                "Menor redução bruta no Líder de frente em comparação à Falange"
+            },
+            DisadvantagesEn = new[]
+            {
+                "-6% peak burst ceiling compared to Wedge or Astral Crescent",
+                "Lower raw frontal damage reduction on the Leader than Phalanx"
+            },
+            SlotMapX = new[] { 0.50f, 0.30f, 0.70f, 0.36f, 0.64f },
+            SlotMapY = new[] { 0.27f, 0.42f, 0.42f, 0.70f, 0.70f },
+            PhysicalDamageMult = 1.08f,
+            MagicalDamageMult = 1.08f,
+            PhysicalDamageTakenMult = 0.94f,
+            MagicDamageTakenMult = 0.94f,
+            CritChanceBonus = 0.04f,
+            HealingAndMpMult = 1.06f,
+            MoveAndAttackSpeedMult = 1.00f,
+            RearGuardDamageTakenMult = 0.84f
+        };
+
+        public static PartyFormationTacticalProfile GetTacticalProfile(PartyFormationKind kind)
         {
             switch (kind)
             {
-                case PartyFormationKind.CrescentArc:   return english ? "Astral Crescent" : "Arco Astral";
-                case PartyFormationKind.PhalanxLine:   return english ? "Phalanx Line" : "Falange";
-                case PartyFormationKind.StarDiamond:   return english ? "Star Diamond" : "Losango Estelar";
-                default:                               return english ? "Vanguard Wedge" : "Cunha de Vanguarda";
+                case PartyFormationKind.CrescentArc: return CrescentProfile;
+                case PartyFormationKind.PhalanxLine: return PhalanxProfile;
+                case PartyFormationKind.StarDiamond: return StarDiamondProfile;
+                default:                             return VanguardProfile;
             }
+        }
+
+        public static string FormationTitle(PartyFormationKind kind, bool english = false)
+        {
+            var p = GetTacticalProfile(kind);
+            return english ? p.TitleEn : p.TitlePt;
         }
 
         public static string FormationSubtitle(PartyFormationKind kind, bool english = false)
         {
-            switch (kind)
-            {
-                case PartyFormationKind.CrescentArc:
-                    return english
-                        ? "Balanced semicircle — wide line of sight and safe spacing for casters."
-                        : "Semicírculo equilibrado — visão ampla e espaço seguro para suporte.";
-                case PartyFormationKind.PhalanxLine:
-                    return english
-                        ? "United frontline — maximum close-quarters pressure across all allies."
-                        : "Frente unida — pressão máxima em combate cerrado com todos os aliados.";
-                case PartyFormationKind.StarDiamond:
-                    return english
-                        ? "Spearhead leader, wide wings and double protected backline."
-                        : "Ponta de lança com flancos abertos e dupla retaguarda protegida.";
-                default:
-                    return english
-                        ? "Leader at the apex flanked by two wingmen and two rear guards."
-                        : "Líder na ponta da cunha com flancos táticos e retaguarda coordenada.";
-            }
+            var p = GetTacticalProfile(kind);
+            return english ? p.TaglineEn : p.TaglinePt;
         }
 
         /// <summary>

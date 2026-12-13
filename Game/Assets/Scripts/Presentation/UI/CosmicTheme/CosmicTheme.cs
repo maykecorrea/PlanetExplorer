@@ -83,6 +83,8 @@ namespace PlanetDiscover.Presentation.UI
         public const string IconOrganic = "Textures/UI/panels/icon_resource_organic";
         public const string IconCrystalDust = "Textures/UI/panels/icon_crystal_dust";
         public const string IconExperience = "Textures/UI/panels/icon_xp";
+        public const string IconCosmicOurosEmblem = "Textures/UI/panels/icon_cosmic_ouros_emblem";
+        public const string IconSovereignCoin3D = "Textures/UI/panels/icon_sovereign_coin_3d";
 
         /// <summary>Ícones com fundo preto opaco (sem alpha): mostrar dentro de medalhão redondo.</summary>
         public static bool IconHasOpaqueBackground(string path) => path == IconCrystalDust;

@@ -334,16 +334,26 @@ namespace PlanetDiscover.Presentation
                     float stop = 1.1f + (e.IsBoss ? 1.2f : 0f); // mesma distância de contato do Passo Dimensional
                     float want = Mathf.Clamp(FlatDist(hp, tp) - stop, 0f, d.RangeMeters);
                     Vector3 end = SkillDeliveryRules.ResolveLineEnd(hp, dir, want, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
-                    ShowLineTelegraph(s.SkillId, new Vector3(hp.x, groundY, hp.z), new Vector3(end.x, groundY, end.z), 0.35f, impact * 0.6f);
+                    ShowLineTelegraph(s.SkillId, new Vector3(hp.x, groundY, hp.z), new Vector3(end.x, groundY, end.z), 0.35f, impact * 0.45f);
                     float startAt = impact * 0.1f, dur = Mathf.Max(0.08f, impact * 0.8f);
                     _scene.HeroInputLockSeconds = Mathf.Max(_scene.HeroInputLockSeconds, startAt + dur);
+                    Vector3 dashTargetPt = tp;
+                    Color dashC1 = spec != null ? spec.PrimaryColor : new Color(1f, 0.72f, 0.30f);
+                    Color dashC2 = spec != null ? spec.SecondaryColor : new Color(0.89f, 0.96f, 1f);
+                    float dashScale = spec != null ? spec.Scale : 1f;
                     _pendingHits.Add(new PendingHit
                     {
                         Timer = startAt,
                         Apply = () =>
                         {
                             if (_heroDeathTimer > 0f) return;
-                            _heroDrive = new HeroDrive { From = HeroPos, To = end, Look = EnemyPos(target), Duration = dur };
+                            Vector3 curPos = HeroPos;
+                            // Dispara a coreografia multi-estágio e propulsão cinética já na arrancada da Investida!
+                            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(slot.SkillId, curPos, dashTargetPt, groundY);
+                            SkillWorldVfx.CastFlash(curPos + Vector3.up * 0.95f, dashC1, dashScale * 0.68f);
+                            SkillWorldVfx.GroundShockwave(new Vector3(curPos.x, groundY + 0.06f, curPos.z), 1.35f * dashScale, dashC1, dashC2, 0.30f);
+                            VfxObjectPoolAndLibrary.SpawnHdrSparkBurst(null, curPos + Vector3.up * 0.85f, dashC1, 14, 5.2f * dashScale, 0.14f);
+                            _heroDrive = new HeroDrive { From = curPos, To = end, Look = EnemyPos(target), Duration = dur };
                         }
                     });
                     float reach = 2.4f + (e.IsBoss ? BossBodyExtra : 0f) + WhiffExtraMeters;

@@ -30,26 +30,28 @@ namespace PlanetDiscover.Presentation.ShipAlive
     /// </summary>
     public static class MotherShipCrewStationCatalog
     {
-        // Tabela de idles (clipes existentes em Resources/Animations/Hero). Trocar pelos idles únicos depois.
+        // Tabela oficial de idle parado por gênero (Masculino -> Idle_Parado_Masculino | Feminino -> Idle_Parado_Feminino).
         public static readonly Dictionary<string, string> IdleClipByMember = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            { "party_valerius",   "Idle_Authored_grao_arquiteto_lamina" },
-            { "party_angelica",   "Pro_Melee_Axe_Pack_unarmed idle" },
-            { "party_kieran",     "Sword_and_Shield_Pack_sword and shield idle (4)" },
-            { "party_rhea",       "Pro_Melee_Axe_Pack_unarmed idle looking ver. 2" },
-            { "party_cibermonge", "Pro_Melee_Axe_Pack_unarmed idle looking ver. 2" },
-            { "party_dante",      "Pro_Melee_Axe_Pack_standing idle looking ver. 2" },
-            { "party_lucien",     "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1" },
-            { "party_nyra",       "Pro_Melee_Axe_Pack_standing idle looking ver. 1" },
-            { "party_selene",     "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1" },
-            { "party_noxian",     "Sword_and_Shield_Pack_sword and shield idle (3)" },
-            { "party_darian",     "Longbow_Locomotion_Pack_standing idle 01" },
-            { "koor_scavenger",   "parado" },
+            { "party_valerius",   CharacterIdlePersonalityCatalog.IdleParadoMasculino },
+            { "party_angelica",   CharacterIdlePersonalityCatalog.IdleParadoFeminino },
+            { "party_kieran",     CharacterIdlePersonalityCatalog.IdleParadoMasculino },
+            { "party_rhea",       CharacterIdlePersonalityCatalog.IdleParadoFeminino },
+            { "party_cibermonge", CharacterIdlePersonalityCatalog.IdleParadoMasculino },
+            { "party_dante",      CharacterIdlePersonalityCatalog.IdleParadoMasculino },
+            { "party_lucien",     CharacterIdlePersonalityCatalog.IdleParadoMasculino },
+            { "party_nyra",       CharacterIdlePersonalityCatalog.IdleParadoFeminino },
+            { "party_selene",     CharacterIdlePersonalityCatalog.IdleParadoFeminino },
+            { "party_noxian",     CharacterIdlePersonalityCatalog.IdleParadoMasculino },
+            { "party_darian",     CharacterIdlePersonalityCatalog.IdleParadoMasculino },
+            { "koor_scavenger",   CharacterIdlePersonalityCatalog.IdleParadoFeminino },
         };
 
         public static string IdleFor(string memberId)
         {
-            return memberId != null && IdleClipByMember.TryGetValue(memberId, out var c) ? c : "Pro_Melee_Axe_Pack_unarmed idle";
+            if (memberId != null && IdleClipByMember.TryGetValue(memberId, out var c))
+                return c;
+            return CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(memberId);
         }
 
         private static CrewStation S(string id, string profile, string name, string model, MotherShipDeckLevel deck,

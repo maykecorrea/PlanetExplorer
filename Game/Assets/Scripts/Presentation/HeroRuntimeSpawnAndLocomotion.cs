@@ -130,7 +130,26 @@ namespace PlanetDiscover.Presentation
                 isFemale = session.Journey.HeroIsFemale;
             string modelPath = GameSettingsManager.GetHeroModelResourcePath();
             string profileId = GameSettingsManager.GetActiveHeroProfileId();
-            if (session != null && session.Avatar != null && session.Avatar.IsConfigured
+            CombatUnitState leader = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0) ? session.PlayerSquad[0] : null;
+            if (string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId) && leader != null)
+            {
+                bool isMainHero = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(leader)
+                    || !CharacterActionProfileCatalog.HasDistinctNonAvatarIdentity(leader);
+                CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                    leader,
+                    session.Avatar,
+                    isMainHero: isMainHero,
+                    isFemaleHero: isFemale,
+                    out string resolvedModel,
+                    out string resolvedProfile);
+                if (!string.IsNullOrWhiteSpace(resolvedModel)) modelPath = resolvedModel;
+                if (!string.IsNullOrWhiteSpace(resolvedProfile)) profileId = resolvedProfile;
+                if (CharacterActionProfileCatalog.IsCustomAvatarUnit(leader, session.Avatar, isMainHero) && session.Avatar != null)
+                    isFemale = session.Avatar.IsFemale;
+                else if (CharacterActionProfileCatalog.IsCanonicalAllyUnit(leader, out bool allyFemale))
+                    isFemale = allyFemale;
+            }
+            else if (session != null && session.Avatar != null && session.Avatar.IsConfigured
                 && string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId))
             {
                 isFemale = session.Avatar.IsFemale;
@@ -155,7 +174,6 @@ namespace PlanetDiscover.Presentation
                 tex = tp.Count;
                 foreach (var p in tp) todo.Add((p, typeof(Texture2D)));
             }
-            CombatUnitState leader = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0) ? session.PlayerSquad[0] : null;
             var cp = HeroAnimationController.PredictClipResourcePaths(profileId, combatStance);
             cp.AddRange(HeroAnimationController.PredictWeaponStyleClipPaths(CharacterWeaponAttachmentController.PredictMotionStyle(leader, profileId)));
             clips = cp.Count;
@@ -229,7 +247,42 @@ namespace PlanetDiscover.Presentation
             string modelPath = GameSettingsManager.GetHeroModelResourcePath();
             string profileId = GameSettingsManager.GetActiveHeroProfileId();
             float targetHeight = isFemale ? DefaultFemaleHeightMeters : DefaultMaleHeightMeters;
-            if (session != null && session.Avatar != null && session.Avatar.IsConfigured
+            CombatUnitState activeLeader = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0) ? session.PlayerSquad[0] : null;
+            if (string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId) && activeLeader != null)
+            {
+                bool isMainHero = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(activeLeader)
+                    || !CharacterActionProfileCatalog.HasDistinctNonAvatarIdentity(activeLeader);
+                CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                    activeLeader,
+                    session.Avatar,
+                    isMainHero: isMainHero,
+                    isFemaleHero: isFemale,
+                    out string resolvedModel,
+                    out string resolvedProfile);
+                if (!string.IsNullOrWhiteSpace(resolvedModel)) modelPath = resolvedModel;
+                if (!string.IsNullOrWhiteSpace(resolvedProfile)) profileId = resolvedProfile;
+                if (CharacterActionProfileCatalog.IsCustomAvatarUnit(activeLeader, session.Avatar, isMainHero))
+                {
+                    string preset = !string.IsNullOrWhiteSpace(activeLeader.BodyPresetId)
+                        ? activeLeader.BodyPresetId
+                        : (session.Avatar != null ? session.Avatar.BodyPresetId : null);
+                    isFemale = !string.IsNullOrEmpty(preset)
+                        ? preset.StartsWith("F", StringComparison.OrdinalIgnoreCase)
+                        : (session.Avatar != null ? session.Avatar.IsFemale : isFemale);
+                    targetHeight = isFemale ? 1.72f : 1.82f;
+                }
+                else if (CharacterActionProfileCatalog.IsCanonicalAllyUnit(activeLeader, out bool allyFemale))
+                {
+                    isFemale = allyFemale;
+                    targetHeight = isFemale ? DefaultFemaleHeightMeters : DefaultMaleHeightMeters;
+                }
+                else if (string.Equals(modelPath, ValeriusModelResourcePath, StringComparison.OrdinalIgnoreCase))
+                {
+                    isFemale = false;
+                    targetHeight = DefaultPartnerHeightMeters;
+                }
+            }
+            else if (session != null && session.Avatar != null && session.Avatar.IsConfigured
                 && string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId))
             {
                 isFemale = session.Avatar.IsFemale;
@@ -328,9 +381,14 @@ namespace PlanetDiscover.Presentation
             animCtrl.ApplyProfile(profileId, combatStance);
             Mark("clips.profile");
             if (sliced) { clk.Before(); yield return null; clk.After(); }
+            bool useCustomAvatarGender = session != null && session.Avatar != null && session.Avatar.IsConfigured
+                && string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId);
+            string preferredIdleClip = useCustomAvatarGender
+                ? CharacterIdlePersonalityCatalog.GetGenderIdleClip(session.Avatar.IsFemale)
+                : CharacterIdlePersonalityCatalog.GetGenderIdleClip(isFemale);
+            animCtrl.SetPreferredIdleClip(preferredIdleClip, refreshNow: !combatStance);
             animCtrl.SetCombatStance(combatStance, playTransitionAnim: false);
-            if (!combatStance && session != null && session.Avatar != null && session.Avatar.IsConfigured
-                && string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId))
+            if (!combatStance && useCustomAvatarGender)
             {
                 if (animCtrl.PlayPersonalityIdle(session.Avatar.BodyPresetId, 0.1f, fullLayer: false))
                     animCtrl.BypassStanceYawCorrection = false;
@@ -423,6 +481,9 @@ namespace PlanetDiscover.Presentation
             anim.LoadAllClipsFromResources();
             if (!string.IsNullOrEmpty(profileId))
                 anim.ApplyProfile(profileId, combatStance: false);
+            string partnerGenderIdle = CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(
+                !string.IsNullOrEmpty(profileId) ? profileId : partnerTransform.name);
+            anim.SetPreferredIdleClip(partnerGenderIdle, refreshNow: true);
             anim.SetCombatStance(false, playTransitionAnim: false);
 
             // Garante a espada equipada na mão direita do parceiro (Valerius Korr = Espada de Lava; demais = loadout do perfil)
@@ -516,7 +577,8 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Garante que SkinnedMeshRenderers atualizem bounds corretamente e Animator não aplique Root Motion indesejado.
+        /// Garante que SkinnedMeshRenderers do corpo base atualizem bounds corretamente e Animator não aplique Root Motion indesejado.
+        /// Preserva <c>updateWhenOffscreen = false</c> das armaduras modulares em <c>EquippedMeshesRoot</c>.
         /// </summary>
         public static void PrepareCharacterRenderersAndAnimator(GameObject go)
         {
@@ -526,7 +588,8 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < skinned.Length; i++)
             {
                 if (skinned[i] == null) continue;
-                skinned[i].updateWhenOffscreen = true;
+                if (!IsUnderTransformNamed(skinned[i].transform, go.transform, PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler.EquippedMeshesRootName))
+                    skinned[i].updateWhenOffscreen = true;
                 skinned[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
                 skinned[i].receiveShadows = true;
                 skinned[i].reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.BlendProbes;
@@ -580,20 +643,22 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Calcula o deslocamento vertical exato entre `root.position.y` e a sola dos pés (`combinedBounds.min.y`).
-        /// Posicionar `root.position.y = floorY + footOffsetY` garante `|bounds.min.y - floorY| < 0.01m`.
+        /// Calcula o deslocamento vertical exato entre `root.position.y` e a sola real dos pés (excluindo caixas anti-culling
+        /// de armaduras modulares, armas, escudos e VFX, com trava anatômica nos ossos Humanoid).
+        /// Posicionar `root.position.y = floorY + footOffsetY` garante pés assentados sem flutuação mesmo ao equipar qualquer item!
         /// </summary>
         public static float ComputeFootOffsetY(Transform root)
         {
             if (root == null) return 0f;
-            if (!TryComputeCharacterBounds(root, out Bounds b)) return 0f;
-            float offset = root.position.y - b.min.y;
+            if (!TryComputeCharacterFootMinY(root, out float soleMinY)) return 0f;
+            float offset = root.position.y - soleMinY;
             return Mathf.Clamp(offset, -1.85f, 2.25f);
         }
 
         /// <summary>
         /// Ajusta suavemente `footOffsetY` em tempo real quando animações Mixamo diferentes (ex.: `parado` vs `Running`)
-        /// apresentam diferença de altura-base do esqueleto retargetado, evitando flutuação (+10cm) ou afundamento no piso!
+        /// apresentam diferença de altura-base do esqueleto retargetado, evitando flutuação (+10cm) ou afundamento no piso,
+        /// mantendo-se 100% imune às caixas anti-culling (3x3x3m) de armaduras modulares, armas e VFX acoplados!
         /// </summary>
         public static float RefineFootOffsetForCurrentPose(
             Transform root,
@@ -603,13 +668,13 @@ namespace PlanetDiscover.Presentation
             float dt)
         {
             if (root == null) return currentFootOffsetY;
-            if (anim != null && (anim.CurrentState == HeroMotionState.Jump || anim.CurrentState == HeroMotionState.RunningJump))
+            if (anim != null && (anim.IsDead || anim.CurrentState == HeroMotionState.Jump || anim.CurrentState == HeroMotionState.RunningJump))
                 return currentFootOffsetY;
 
-            if (!TryComputeCharacterBounds(root, out Bounds b))
+            if (!TryComputeCharacterFootMinY(root, out float soleMinY))
                 return currentFootOffsetY;
 
-            float desiredOffset = Mathf.Clamp(root.position.y - b.min.y, -1.85f, 2.25f);
+            float desiredOffset = Mathf.Clamp(root.position.y - soleMinY, -1.85f, 2.25f);
             float blend = dt > 0f ? Mathf.Clamp01(dt * 18f) : 1f;
             float nextOffset = Mathf.Lerp(currentFootOffsetY, desiredOffset, blend);
             Vector3 p = root.position;
@@ -618,30 +683,188 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Retorna a diferença atual (em metros) entre a base visual do personagem (`bounds.min.y`) e o piso esperado.
+        /// Retorna a diferença atual (em metros) entre a sola real dos pés do personagem e o piso esperado.
         /// Valor ideal: próximo de `0.00m` (`|delta| < 0.03m`).
         /// </summary>
         public static float ComputeGroundFootDelta(Transform root, float expectedGroundY)
         {
-            if (root == null || !TryComputeCharacterBounds(root, out Bounds b)) return 0f;
-            return b.min.y - expectedGroundY;
+            if (root == null || !TryComputeCharacterFootMinY(root, out float soleMinY)) return 0f;
+            return soleMinY - expectedGroundY;
         }
 
         /// <summary>
-        /// Calcula a caixa envoltória combinada de malhas reais do personagem (ignorando partículas/trilhas).
+        /// Determina a altura mundial (<c>Y</c>) real da sola dos pés do personagem.
+        /// Combina <see cref="TryComputeCharacterBounds"/> (somente corpo base, nunca armaduras/armas/VFX) com a guarda
+        /// anatômica dos ossos Humanoid (<c>LeftFoot/RightFoot/LeftToes/RightToes</c>) e considera <c>ActiveSoleThickness</c>
+        /// de botas 3D quando o montador não desloca um visualRoot filho separado.
+        /// </summary>
+        public static bool TryComputeCharacterFootMinY(Transform root, out float soleMinY)
+        {
+            soleMinY = 0f;
+            if (root == null) return false;
+
+            bool hasBounds = TryComputeCharacterBounds(root, out Bounds b);
+            bool hasSkel = TryGetHumanoidFootSoleWorldY(root, out float skelSoleY);
+            if (!hasBounds && !hasSkel) return false;
+
+            if (hasBounds && hasSkel)
+                soleMinY = Mathf.Clamp(b.min.y, skelSoleY - 0.04f, skelSoleY + 0.02f);
+            else if (hasBounds)
+                soleMinY = b.min.y;
+            else
+                soleMinY = skelSoleY;
+
+            var assembler = root.GetComponent<PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler>();
+            if (assembler != null && assembler.ActiveSoleThickness > 0f && !assembler.HasSeparateVisualRootOffset)
+                soleMinY -= assembler.ActiveSoleThickness;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Amostra a altura mundial (<c>Y</c>) real da sola mais baixa a partir dos ossos Humanoid (<c>Toes</c> / <c>Foot</c>),
+        /// imune a AABBs folgados de <c>SkinnedMeshRenderer</c>, armaduras modulares e armas longas.
+        /// </summary>
+        internal static bool TryGetHumanoidFootSoleWorldY(Transform root, out float soleWorldY)
+        {
+            soleWorldY = 0f;
+            if (root == null) return false;
+            var animator = root.GetComponentInChildren<Animator>(true);
+            if (animator == null || animator.avatar == null || !animator.avatar.isHuman || !animator.avatar.isValid)
+                return false;
+
+            var lFoot = animator.GetBoneTransform(HumanBodyBones.LeftFoot);
+            var rFoot = animator.GetBoneTransform(HumanBodyBones.RightFoot);
+            var lToes = animator.GetBoneTransform(HumanBodyBones.LeftToes);
+            var rToes = animator.GetBoneTransform(HumanBodyBones.RightToes);
+            if (lFoot == null && rFoot == null && lToes == null && rToes == null)
+                return false;
+
+            float scaleRef = 1f;
+            var head = animator.GetBoneTransform(HumanBodyBones.Head);
+            if (head != null)
+            {
+                float footAnchorY = float.PositiveInfinity;
+                if (lFoot != null) footAnchorY = Mathf.Min(footAnchorY, lFoot.position.y);
+                if (rFoot != null) footAnchorY = Mathf.Min(footAnchorY, rFoot.position.y);
+                if (footAnchorY < float.PositiveInfinity)
+                {
+                    float span = head.position.y - footAnchorY;
+                    if (span > 0.35f)
+                        scaleRef = Mathf.Clamp(span / 1.55f, 0.35f, 2.25f);
+                }
+            }
+
+            float low = float.PositiveInfinity;
+            float toeMargin = 0.025f * scaleRef;
+            float ankleMargin = 0.085f * scaleRef;
+            if (lToes != null) low = Mathf.Min(low, lToes.position.y - toeMargin);
+            if (rToes != null) low = Mathf.Min(low, rToes.position.y - toeMargin);
+            if (lFoot != null) low = Mathf.Min(low, lFoot.position.y - ankleMargin);
+            if (rFoot != null) low = Mathf.Min(low, rFoot.position.y - ankleMargin);
+
+            if (low >= float.PositiveInfinity) return false;
+            soleWorldY = low;
+            return true;
+        }
+
+        /// <summary>
+        /// Indica se um <see cref="Renderer"/> filho pertence a armadura modular (<c>EquippedMeshesRoot</c>/<c>ModularSocket_*</c>),
+        /// arma/escudo equipado, VFX/aura/sombra ou ramo inativo — devendo ser ignorado nos bounds físicos do corpo.
+        /// </summary>
+        public static bool ShouldExcludeFromCharacterBounds(Renderer r, Transform root)
+        {
+            if (root == null) return r == null || !r.enabled;
+            var assembler = root.GetComponent<PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler>();
+            var weaponCtrl = root.GetComponent<CharacterWeaponAttachmentController>();
+            return ShouldExcludeFromCharacterBounds(r, root, assembler, weaponCtrl);
+        }
+
+        private static bool ShouldExcludeFromCharacterBounds(
+            Renderer r,
+            Transform root,
+            PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler assembler,
+            CharacterWeaponAttachmentController weaponCtrl)
+        {
+            if (r == null || !r.enabled) return true;
+            if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) return true;
+            if (!IsActiveUnderRoot(r.transform, root)) return true;
+
+            if (assembler != null && assembler.IsEquippedRenderer(r)) return true;
+            if (weaponCtrl != null && weaponCtrl.OwnsRenderer(r)) return true;
+
+            for (Transform cur = r.transform; cur != null && cur != root; cur = cur.parent)
+            {
+                string n = cur.name;
+                if (string.IsNullOrEmpty(n)) continue;
+                if (string.Equals(n, PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler.EquippedMeshesRootName, StringComparison.Ordinal)
+                    || n.StartsWith("ModularSocket_", StringComparison.Ordinal)
+                    || n.StartsWith("EquippedWeapon_", StringComparison.Ordinal)
+                    || n.StartsWith("EquippedShield_", StringComparison.Ordinal)
+                    || n.StartsWith("EquippedBow_", StringComparison.Ordinal)
+                    || n.StartsWith("AetherStatusVfx3DRoot", StringComparison.Ordinal)
+                    || n.StartsWith("StatusIcon_", StringComparison.Ordinal)
+                    || n.StartsWith("StatusHeadIcons_", StringComparison.Ordinal)
+                    || n.StartsWith("LevelUpCelestialVfx", StringComparison.Ordinal)
+                    || n.IndexOf("WeaponBladeAura", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("WeaponCombatHiltAura", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("SwingEchoRibbon", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("SwingTrail", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Bowstring", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("StageContactShadowDisc", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("SkillChargeVfx", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("SkillResidueSmoke", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Telegraph", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.IndexOf("Decal", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool IsActiveUnderRoot(Transform tr, Transform root)
+        {
+            if (tr == null) return false;
+            if (root != null && root.gameObject.activeInHierarchy)
+                return tr.gameObject.activeInHierarchy;
+
+            for (Transform cur = tr; cur != null; cur = cur.parent)
+            {
+                if (!cur.gameObject.activeSelf) return false;
+                if (cur == root) return true;
+            }
+            return true;
+        }
+
+        private static bool IsUnderTransformNamed(Transform tr, Transform stopRoot, string targetName)
+        {
+            for (Transform cur = tr; cur != null && cur != stopRoot; cur = cur.parent)
+            {
+                if (string.Equals(cur.name, targetName, StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Calcula a caixa envoltória combinada das malhas reais do corpo do personagem (ignorando armaduras modulares
+        /// com localBounds anti-culling 3x3x3m, armas/escudos equipados, partículas/trilhas, auras/VFX e ramos inativos).
         /// </summary>
         public static bool TryComputeCharacterBounds(Transform root, out Bounds combined)
         {
             combined = default;
             if (root == null) return false;
 
+            var assembler = root.GetComponent<PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler>();
+            var weaponCtrl = root.GetComponent<CharacterWeaponAttachmentController>();
+
             bool hasBounds = false;
             var renderers = root.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
             {
                 var r = renderers[i];
-                if (r == null || !r.enabled) continue;
-                if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) continue;
+                if (ShouldExcludeFromCharacterBounds(r, root, assembler, weaponCtrl)) continue;
 
                 Bounds rb = r.bounds;
                 if (rb.size.sqrMagnitude < 0.00001f) continue;

@@ -1,0 +1,837 @@
+/* ============================================================================
+ * Planet Discover — ABA CLÃ (Organização Galáctica, Facções & Guerras AAA)
+ * Exclusiva da 3ª aba da Ficha (substitui antiga aba ITENS)
+ * Visual DNA: Obsidiana Imperial + Ouro Antigo Escovado + Ciano Aether
+ * 100% Unity UI Toolkit USS válido (sem propriedades web-only)
+ * ============================================================================ */
+
+.pd-clantab-root {
+    position: relative;
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background-color: rgb(4, 8, 18);
+    border-width: 1.5px;
+    border-color: rgba(212, 174, 92, 0.42);
+}
+
+.pd-clantab-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: cover;
+    opacity: 0.44;
+}
+
+.pd-clantab-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(4, 9, 20, 0.72);
+}
+
+.pd-clantab-shell {
+    position: relative;
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+/* ============================================================================
+ * 1. BANNER MONUMENTAL DO CLÃ (CABEÇALHO EXCLUSIVO COM MOLDURA METÁLICA 9-SLICE)
+ * ============================================================================ */
+.pd-clantab-hero-banner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    min-height: 118px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 18px;
+    padding-right: 18px;
+    margin-bottom: 10px;
+    background-color: rgba(7, 13, 28, 0.90);
+    -unity-slice-left: 150;
+    -unity-slice-right: 150;
+    -unity-slice-top: 130;
+    -unity-slice-bottom: 130;
+    -unity-slice-scale: 0.34px;
+    border-radius: 10px;
+}
+
+.pd-clantab-hero-left {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 14px;
+}
+
+.pd-clantab-medallion-wrap {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    margin-right: 16px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-clantab-medallion-crest {
+    width: 68px;
+    height: 68px;
+    background-size: contain;
+}
+
+.pd-clantab-medallion-frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: contain;
+}
+
+.pd-clantab-hero-meta {
+    flex-direction: column;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pd-clantab-eyebrow-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 3px;
+}
+
+.pd-clantab-eyebrow-gem {
+    width: 7px;
+    height: 7px;
+    rotate: 45deg;
+    margin-right: 8px;
+    background-color: rgb(242, 202, 102);
+    border-width: 1px;
+    border-color: rgb(116, 240, 255);
+}
+
+.pd-clantab-eyebrow {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 2.2px;
+    color: rgb(232, 198, 120);
+}
+
+.pd-clantab-title-row {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+}
+
+.pd-clantab-tag-pill {
+    font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: rgb(14, 20, 34);
+    background-color: rgb(242, 204, 104);
+    border-radius: 5px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 8px;
+    padding-right: 8px;
+    margin-right: 10px;
+}
+
+.pd-clantab-title {
+    font-size: 24px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    color: rgb(255, 246, 220);
+    text-shadow: 0 0 12px rgba(242, 202, 102, 0.35);
+    margin-right: 10px;
+}
+
+.pd-clantab-role-pill {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 9px;
+    padding-right: 9px;
+    border-radius: 999px;
+    border-width: 1px;
+    margin-right: 6px;
+}
+
+.pd-clantab-role-pill--leader {
+    color: rgb(255, 232, 152);
+    background-color: rgba(96, 68, 16, 0.85);
+    border-color: rgb(246, 204, 96);
+}
+
+.pd-clantab-role-pill--officer {
+    color: rgb(228, 196, 255);
+    background-color: rgba(68, 30, 118, 0.82);
+    border-color: rgb(188, 134, 255);
+}
+
+.pd-clantab-role-pill--veteran {
+    color: rgb(164, 244, 255);
+    background-color: rgba(14, 64, 90, 0.82);
+    border-color: rgb(82, 224, 255);
+}
+
+.pd-clantab-role-pill--member {
+    color: rgb(198, 218, 238);
+    background-color: rgba(24, 38, 64, 0.82);
+    border-color: rgba(132, 168, 208, 0.50);
+}
+
+.pd-clantab-subtitle {
+    font-size: 12.5px;
+    color: rgba(200, 220, 242, 0.90);
+    white-space: normal;
+    margin-bottom: 6px;
+}
+
+.pd-clantab-xp-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.pd-clantab-xp-track {
+    height: 10px;
+    width: 240px;
+    border-radius: 999px;
+    background-color: rgba(6, 12, 24, 0.95);
+    border-width: 1px;
+    border-color: rgba(102, 214, 255, 0.42);
+    overflow: hidden;
+    margin-right: 10px;
+}
+
+.pd-clantab-xp-fill {
+    height: 100%;
+    background-color: rgb(74, 228, 255);
+    border-radius: 999px;
+}
+
+.pd-clantab-xp-text {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: rgb(156, 234, 255);
+}
+
+.pd-clantab-metrics-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.pd-clantab-metric-chip {
+    flex-direction: row;
+    align-items: center;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-right: 7px;
+    margin-bottom: 3px;
+    border-radius: 6px;
+    background-color: rgba(10, 18, 36, 0.90);
+    border-width: 1px;
+    border-color: rgba(120, 182, 236, 0.28);
+}
+
+.pd-clantab-metric-label {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: rgba(154, 182, 212, 0.85);
+    margin-right: 5px;
+}
+
+.pd-clantab-metric-val {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: rgb(246, 236, 206);
+}
+
+.pd-clantab-metric-val--cyan {
+    color: rgb(104, 240, 255);
+}
+
+.pd-clantab-metric-val--gold {
+    color: rgb(255, 214, 108);
+}
+
+.pd-clantab-metric-val--emerald {
+    color: rgb(96, 248, 174);
+}
+
+.pd-clantab-hero-actions {
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pd-clantab-status-badge {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 10px;
+    border-radius: 999px;
+    margin-bottom: 7px;
+    border-width: 1px;
+    color: rgb(116, 252, 186);
+    background-color: rgba(12, 56, 40, 0.84);
+    border-color: rgba(84, 242, 164, 0.56);
+}
+
+.pd-clantab-status-badge--local {
+    color: rgb(255, 216, 120);
+    background-color: rgba(68, 48, 14, 0.84);
+    border-color: rgba(255, 198, 86, 0.52);
+}
+
+.pd-clantab-hero-btn-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+/* ============================================================================
+ * 2. SUB-NAVEGAÇÃO ESTILIZADA + TOAST DE FEEDBACK
+ * ============================================================================ */
+.pd-clantab-subnav {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    margin-bottom: 10px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 9px;
+    background-color: rgba(7, 13, 28, 0.90);
+    border-width: 1px;
+    border-color: rgba(112, 184, 236, 0.28);
+}
+
+.pd-clantab-subnav-tabs {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+#clan_organization_root Button.pd-clantab-subtab-btn {
+    height: 34px;
+    margin-right: 6px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: rgba(118, 174, 224, 0.26);
+    background-color: rgba(12, 22, 42, 0.84);
+    color: rgb(188, 212, 238);
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+}
+
+#clan_organization_root Button.pd-clantab-subtab-btn:hover {
+    background-color: rgba(22, 38, 70, 0.94);
+    border-color: rgba(110, 228, 255, 0.72);
+    color: rgb(255, 255, 255);
+}
+
+#clan_organization_root Button.pd-clantab-subtab-btn--active {
+    background-color: rgba(58, 42, 14, 0.95);
+    border-color: rgb(246, 206, 102);
+    border-bottom-width: 2.5px;
+    color: rgb(255, 238, 176);
+}
+
+.pd-clantab-toast {
+    display: none;
+    flex-shrink: 0;
+    margin-bottom: 8px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-left-width: 3.5px;
+    border-color: rgba(74, 240, 184, 0.56);
+    border-left-color: rgb(74, 244, 178);
+    background-color: rgba(10, 44, 36, 0.92);
+    color: rgb(212, 255, 236);
+    font-size: 12px;
+    -unity-font-style: bold;
+    white-space: normal;
+}
+
+.pd-clantab-toast--error {
+    border-color: rgba(255, 98, 108, 0.62);
+    border-left-color: rgb(255, 92, 104);
+    background-color: rgba(58, 14, 22, 0.92);
+    color: rgb(255, 214, 218);
+}
+
+/* ============================================================================
+ * 3. ÁREA DE CONTEÚDO (SCROLL LIMPO + PAINÉIS METÁLICOS 9-SLICE + GRID 2 COLUNAS)
+ * ============================================================================ */
+.pd-clantab-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    min-width: 0;
+}
+
+.pd-clantab-two-col {
+    flex-direction: row;
+    align-items: flex-start;
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.pd-clantab-col-left {
+    flex-direction: column;
+    flex-grow: 1.08;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin-right: 12px;
+}
+
+.pd-clantab-col-right {
+    flex-direction: column;
+    flex-grow: 0.92;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+}
+
+.pd-clantab-card {
+    flex-direction: column;
+    margin-bottom: 12px;
+    padding-top: 16px;
+    padding-bottom: 16px;
+    padding-left: 18px;
+    padding-right: 18px;
+    background-color: rgba(7, 13, 28, 0.92);
+    -unity-slice-left: 150;
+    -unity-slice-right: 150;
+    -unity-slice-top: 130;
+    -unity-slice-bottom: 130;
+    -unity-slice-scale: 0.30px;
+    border-radius: 10px;
+}
+
+.pd-clantab-section-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(232, 194, 104, 0.26);
+}
+
+.pd-clantab-section-title {
+    font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    color: rgb(250, 220, 138);
+}
+
+.pd-clantab-section-tag {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    color: rgb(120, 232, 255);
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 4px;
+    background-color: rgba(14, 48, 72, 0.78);
+    border-width: 1px;
+    border-color: rgba(92, 220, 255, 0.36);
+}
+
+.pd-clantab-motd-box {
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 14px;
+    padding-right: 14px;
+    margin-bottom: 10px;
+    border-radius: 6px;
+    border-left-width: 3px;
+    border-left-color: rgb(246, 206, 102);
+    background-color: rgba(14, 22, 42, 0.86);
+}
+
+.pd-clantab-motd-text {
+    font-size: 13px;
+    -unity-font-style: italic;
+    color: rgb(236, 242, 252);
+    white-space: normal;
+}
+
+.pd-clantab-body-text {
+    font-size: 12px;
+    color: rgba(196, 216, 238, 0.90);
+    white-space: normal;
+    margin-bottom: 8px;
+}
+
+.pd-clantab-muted-text {
+    font-size: 11px;
+    color: rgba(146, 174, 204, 0.84);
+    white-space: normal;
+}
+
+/* ============================================================================
+ * 4. BOTÕES, INPUTS, PERKS, ROSTER, DIRETÓRIO, CONFLITO & RANKING
+ * ============================================================================ */
+#clan_organization_root Button.pd-clantab-btn {
+    height: 32px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 13px;
+    padding-right: 13px;
+    margin-right: 6px;
+    margin-bottom: 4px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(108, 214, 255, 0.56);
+    background-color: rgba(14, 46, 74, 0.90);
+    color: rgb(228, 250, 255);
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+}
+
+#clan_organization_root Button.pd-clantab-btn:hover {
+    background-color: rgba(24, 78, 118, 0.98);
+    border-color: rgb(124, 246, 255);
+    color: rgb(255, 255, 255);
+}
+
+#clan_organization_root Button.pd-clantab-btn--gold {
+    border-color: rgb(246, 204, 98);
+    background-color: rgba(84, 58, 16, 0.94);
+    color: rgb(255, 242, 194);
+}
+
+#clan_organization_root Button.pd-clantab-btn--gold:hover {
+    background-color: rgba(118, 82, 22, 0.98);
+    border-color: rgb(255, 228, 140);
+}
+
+#clan_organization_root Button.pd-clantab-btn--emerald {
+    border-color: rgb(74, 242, 168);
+    background-color: rgba(14, 68, 48, 0.92);
+    color: rgb(214, 255, 236);
+}
+
+#clan_organization_root Button.pd-clantab-btn--emerald:hover {
+    background-color: rgba(20, 96, 68, 0.98);
+}
+
+#clan_organization_root Button.pd-clantab-btn--danger {
+    border-color: rgba(255, 98, 108, 0.72);
+    background-color: rgba(74, 18, 26, 0.92);
+    color: rgb(255, 214, 218);
+}
+
+#clan_organization_root Button.pd-clantab-btn--danger:hover {
+    background-color: rgba(112, 24, 36, 0.98);
+    border-color: rgb(255, 134, 142);
+}
+
+#clan_organization_root Button.pd-clantab-btn--small {
+    height: 26px;
+    padding-left: 9px;
+    padding-right: 9px;
+    font-size: 10px;
+}
+
+.pd-clantab-row {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.pd-clantab-input {
+    min-height: 34px;
+    margin-bottom: 8px;
+}
+
+.pd-clantab-input > .unity-base-text-field__input {
+    background-color: rgba(6, 12, 24, 0.96);
+    border-width: 1px;
+    border-color: rgba(114, 188, 242, 0.42);
+    border-radius: 6px;
+    color: rgb(242, 248, 255);
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    font-size: 12.5px;
+}
+
+.pd-clantab-input > .unity-base-text-field__input:focus {
+    border-color: rgb(246, 206, 102);
+}
+
+.pd-clantab-field-label {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    color: rgb(186, 212, 238);
+    margin-bottom: 4px;
+}
+
+/* Cards de Benefícios Passivos */
+.pd-clantab-perk-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-bottom: 7px;
+    border-radius: 7px;
+    background-color: rgba(10, 18, 34, 0.88);
+    border-width: 1px;
+    border-color: rgba(116, 152, 192, 0.22);
+}
+
+.pd-clantab-perk-row--unlocked {
+    background-color: rgba(14, 34, 46, 0.92);
+    border-color: rgba(242, 202, 102, 0.56);
+    border-left-width: 3px;
+    border-left-color: rgb(246, 208, 102);
+}
+
+.pd-clantab-perk-badge {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 9px;
+    padding-right: 9px;
+    border-radius: 5px;
+    margin-left: 10px;
+    flex-shrink: 0;
+    color: rgb(160, 182, 204);
+    background-color: rgba(20, 30, 48, 0.86);
+    border-width: 1px;
+    border-color: rgba(124, 150, 182, 0.30);
+}
+
+.pd-clantab-perk-badge--unlocked {
+    color: rgb(12, 22, 34);
+    background-color: rgb(246, 208, 104);
+    border-color: rgb(255, 234, 168);
+}
+
+/* Linhas de Membro / Atividade / Ranking */
+.pd-clantab-list-item {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-bottom: 7px;
+    border-radius: 8px;
+    background-color: rgba(9, 16, 32, 0.90);
+    border-width: 1px;
+    border-color: rgba(108, 174, 226, 0.26);
+}
+
+.pd-clantab-list-item--highlight {
+    border-color: rgba(246, 206, 102, 0.65);
+    background-color: rgba(26, 24, 20, 0.92);
+}
+
+.pd-clantab-online-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    margin-right: 10px;
+    flex-shrink: 0;
+    background-color: rgb(92, 114, 138);
+}
+
+.pd-clantab-online-dot--on {
+    background-color: rgb(72, 248, 164);
+}
+
+/* Grade de Diretório de Clãs (2 colunas) */
+.pd-clantab-dir-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.pd-clantab-dir-card {
+    width: 49.2%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    padding-top: 13px;
+    padding-bottom: 13px;
+    padding-left: 14px;
+    padding-right: 14px;
+    background-color: rgba(8, 14, 28, 0.92);
+    -unity-slice-left: 150;
+    -unity-slice-right: 150;
+    -unity-slice-top: 130;
+    -unity-slice-bottom: 130;
+    -unity-slice-scale: 0.26px;
+    border-radius: 9px;
+}
+
+.pd-clantab-mini-crest {
+    width: 56px;
+    height: 56px;
+    margin-right: 12px;
+    flex-shrink: 0;
+    background-size: contain;
+}
+
+/* Seletor de Brasão e Cor (Fundar / Editar Clã) */
+#clan_organization_root Button.pd-clantab-emblem-btn {
+    width: 78px;
+    height: 86px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    margin-right: 8px;
+    margin-bottom: 6px;
+    padding: 5px;
+    border-radius: 8px;
+    border-width: 1.5px;
+    border-color: rgba(114, 174, 224, 0.30);
+    background-color: rgba(10, 18, 36, 0.90);
+}
+
+#clan_organization_root Button.pd-clantab-emblem-btn--selected {
+    border-color: rgb(248, 208, 102);
+    background-color: rgba(54, 40, 14, 0.95);
+}
+
+#clan_organization_root Button.pd-clantab-swatch {
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    margin-right: 8px;
+    margin-bottom: 6px;
+    border-width: 2px;
+    border-color: rgba(255, 255, 255, 0.25);
+}
+
+#clan_organization_root Button.pd-clantab-swatch--selected {
+    border-width: 3px;
+    border-color: rgb(255, 255, 255);
+    scale: 1.12 1.12;
+}
+
+/* Prévia Monumental do Estandarte (com frame_clan_banner_header.png em proporção real ~2:1) */
+.pd-clantab-preview-stage {
+    position: relative;
+    min-height: 248px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-top: 26px;
+    padding-bottom: 22px;
+    padding-left: 28px;
+    padding-right: 28px;
+    margin-bottom: 10px;
+    background-size: 100% 100%;
+}
+
+/* Barras de Facção & Placar de Guerra */
+.pd-clantab-bar-track {
+    height: 8px;
+    flex-grow: 1;
+    border-radius: 999px;
+    background-color: rgba(6, 12, 24, 0.94);
+    border-width: 1px;
+    border-color: rgba(120, 176, 226, 0.28);
+    overflow: hidden;
+}
+
+.pd-clantab-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+}
+
+.pd-clantab-rank-medal {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    align-items: center;
+    justify-content: center;
+    margin-right: 10px;
+    flex-shrink: 0;
+    border-width: 1.5px;
+    border-color: rgba(140, 176, 214, 0.40);
+    background-color: rgba(14, 24, 46, 0.92);
+}
+
+.pd-clantab-rank-medal--1 {
+    border-color: rgb(255, 216, 102);
+    background-color: rgba(94, 68, 16, 0.94);
+}
+
+.pd-clantab-rank-medal--2 {
+    border-color: rgb(210, 226, 244);
+    background-color: rgba(48, 60, 80, 0.94);
+}
+
+.pd-clantab-rank-medal--3 {
+    border-color: rgb(228, 146, 86);
+    background-color: rgba(76, 40, 18, 0.94);
+}

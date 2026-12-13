@@ -372,7 +372,12 @@ namespace PlanetDiscover.Presentation
             for (var t = r.transform; t != null; t = t.parent)
             {
                 string n = t.name;
-                if (n.StartsWith("AetherStatusVfx3DRoot", StringComparison.Ordinal) || n.StartsWith("StatusIcon_", StringComparison.Ordinal) ||
+                if (string.Equals(n, PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler.EquippedMeshesRootName, StringComparison.Ordinal) ||
+                    n.StartsWith("ModularSocket_", StringComparison.Ordinal) ||
+                    n.StartsWith("EquippedWeapon_", StringComparison.Ordinal) ||
+                    n.StartsWith("EquippedShield_", StringComparison.Ordinal) ||
+                    n.StartsWith("EquippedBow_", StringComparison.Ordinal) ||
+                    n.StartsWith("AetherStatusVfx3DRoot", StringComparison.Ordinal) || n.StartsWith("StatusIcon_", StringComparison.Ordinal) ||
                     n.IndexOf("Aura", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Vfx", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     n.IndexOf("Shadow", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Telegraph", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     n.IndexOf("Glow", StringComparison.OrdinalIgnoreCase) >= 0 || n.IndexOf("Halo", StringComparison.OrdinalIgnoreCase) >= 0 ||

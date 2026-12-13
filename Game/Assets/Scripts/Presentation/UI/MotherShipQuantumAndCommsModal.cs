@@ -108,7 +108,7 @@ namespace PlanetDiscover.Presentation.UI
             grid.AddToClassList("pd-telemetry-grid");
 
             grid.Add(BuildTelemetryCard("MOTOR WARP", $"Tier {warpTier}", "⚡", null, "pd-telemetry-card--cyan", isGoldValue: false));
-            grid.Add(BuildTelemetryCard("ESCUDO PLANETÁRIO", $"Tier {shieldTier}", "◈", null, "pd-telemetry-card--violet", isGoldValue: false));
+            grid.Add(BuildTelemetryCard("ESCUDO PLANETÁRIO", $"Tier {shieldTier}", "◈", CosmicTheme.LoadIcon(CosmicTheme.IconCosmicOurosEmblem), "pd-telemetry-card--violet", isGoldValue: false));
             grid.Add(BuildTelemetryCard("ÓRBITA ATUAL", string.IsNullOrWhiteSpace(orbitPlanetName) ? "Órbita Segura" : orbitPlanetName, "◎", null, "pd-telemetry-card--emerald", isGoldValue: false));
             grid.Add(BuildTelemetryCard("SOB", $"{sovereigns:N0}", "★", Resources.Load<Texture2D>(SovereignCoinsIconPath), "pd-telemetry-card--gold", isGoldValue: true));
 
@@ -179,11 +179,9 @@ namespace PlanetDiscover.Presentation.UI
             var headerLeft = new VisualElement();
             headerLeft.AddToClassList("pd-ship-header-left");
 
-            var emblem = new VisualElement();
+            var emblem = new VisualElement { pickingMode = PickingMode.Ignore };
             emblem.AddToClassList("pd-ship-emblem");
-            var glyph = new Label(emblemGlyph);
-            glyph.AddToClassList("pd-ship-emblem-glyph");
-            emblem.Add(glyph);
+            emblem.Add(CosmicUi.CosmicOurosIcon(48f, "ship_ouros_emblem"));
             headerLeft.Add(emblem);
 
             var titleCol = new VisualElement();

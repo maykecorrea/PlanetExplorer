@@ -255,8 +255,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
             shape.radius = 850f;
             shape.radiusThickness = 0.12f;
             var psr = starsGo.GetComponent<ParticleSystemRenderer>();
-            var spSh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
-            psr.sharedMaterial = new Material(spSh) { color = Color.white };
+            psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(2)
+                ?? SkillWorldVfx.MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true);
+            psr.shadowCastingMode = ShadowCastingMode.Off;
+            psr.receiveShadows = false;
             ps.Play();
         }
 

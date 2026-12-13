@@ -14,7 +14,8 @@ namespace PlanetDiscover.Core.Items
     {
         All = 0,
         CombatBuff = 1,
-        SpecialBanquet = 2
+        SpecialBanquet = 2,
+        Beverage = 3
     }
 
     /// <summary>
@@ -141,11 +142,11 @@ namespace PlanetDiscover.Core.Items
     /// Compartilhado de forma 100% idêntica entre a Cozinha da Nave-Mãe (Deck 3) e a Cozinha da Base Planetária (Terra Nova).
     ///
     /// Regras oficiais:
-    /// - Reutiliza o catálogo oficial de receitas culinárias de <see cref="CraftingEngine.Recipes"/> (7 pratos de buff + 3 banquetes especiais).
+    /// - Reutiliza o catálogo oficial de receitas culinárias de <see cref="CraftingEngine.Recipes"/> (7 pratos de buff + 3 banquetes especiais + 10 bebidas artesanais/especiais).
     /// - Cada preparo qualitativo (<see cref="CookWithOutcome"/>) pode gerar:
-    ///     1) Falha (prato queimado por instabilidade térmica);
-    ///     2) Sucesso (alimento padrão pronto);
-    ///     3) Grande Sucesso (Obra-Prima — gera a versão de NÍVEL SUPERIOR <c>*_superior</c> com raridade +1, buffs ~+50% e +2 combates).
+    ///     1) Falha (prato queimado / infusão perdida por instabilidade térmica);
+    ///     2) Sucesso (alimento ou bebida padrão pronta);
+    ///     3) Grande Sucesso (Obra-Prima / ★ Reserva — gera a versão de NÍVEL SUPERIOR <c>*_superior</c> com raridade +1, buffs ~+50% e +2 combates).
     /// - A melhoria do Laboratório/Cozinha reduz a chance de falha e amplia a taxa de Grande Sucesso.
     /// - Despensa integrada com taxa logística +35% anti-exploit, incentivando o cultivo gratuito na Base.
     /// </summary>
@@ -157,7 +158,13 @@ namespace PlanetDiscover.Core.Items
         private static readonly string[] PantryIngredientOrder =
         {
             "drink_purified_water",
+            "drink_astral_spring_water",
+            "drink_electrolyte_flask",
+            "drink_solar_nectar",
+            "drink_cosmic_espresso",
+            "food_reactor_biscuit",
             "food_travel_ration",
+            "food_dried_starfruit",
             "crop_turnip",
             "crop_moonwheat",
             "crop_solarpepper",
@@ -194,7 +201,7 @@ namespace PlanetDiscover.Core.Items
             if (_cachedRecipes != null)
                 return _cachedRecipes;
 
-            var list = new List<KitchenRecipeInfo>(12);
+            var list = new List<KitchenRecipeInfo>(24);
             foreach (var r in CraftingEngine.Recipes)
             {
                 if (r == null) continue;
@@ -203,12 +210,15 @@ namespace PlanetDiscover.Core.Items
 
                 var supDef = GetSuperiorDef(def.Id);
                 ResolveRoleTag(def, out string rolePt, out string roleEn);
+                KitchenRecipeCategory cat = (def.IsDrink && def.Id.StartsWith("drink_", StringComparison.Ordinal))
+                    ? KitchenRecipeCategory.Beverage
+                    : (def.IsSpecialFood ? KitchenRecipeCategory.SpecialBanquet : KitchenRecipeCategory.CombatBuff);
                 list.Add(new KitchenRecipeInfo
                 {
                     Recipe = r,
                     ResultDef = def,
                     SuperiorResultDef = supDef,
-                    Category = def.IsSpecialFood ? KitchenRecipeCategory.SpecialBanquet : KitchenRecipeCategory.CombatBuff,
+                    Category = cat,
                     RoleTagPt = rolePt,
                     RoleTagEn = roleEn,
                     BuffSummaryPt = FormatBuffSummary(def, english: false),
@@ -833,10 +843,10 @@ namespace PlanetDiscover.Core.Items
                 var b = unit.ActiveFoodBuffs[i];
                 if (b == null) continue;
                 bool sameFamily = string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), targetFamily, StringComparison.OrdinalIgnoreCase);
-                bool specialConflict = foodDef.IsSpecialFood && b.IsSpecialFood;
+                bool specialConflict = foodDef.IsSpecialFood && b.IsSpecialFood && b.IsDrink == foodDef.IsDrink;
                 if (sameFamily || specialConflict)
                 {
-                    // Permite sobrepor buff normal da mesma comida se estivermos servindo explicitamente a versão Superior ★
+                    // Permite sobrepor buff normal da mesma comida/bebida se estivermos servindo explicitamente a versão Superior ★
                     if (foodDef.IsSuperiorQuality && sameFamily && !ItemCatalog.IsSuperiorFoodId(b.FoodId))
                         continue;
 
@@ -864,7 +874,7 @@ namespace PlanetDiscover.Core.Items
         public static string FormatBuffSummary(ItemDefinition def, bool english = false)
         {
             if (def == null) return "";
-            var parts = new List<string>(8);
+            var parts = new List<string>(10);
             if (def.BuffAtk > 0) parts.Add(english ? $"+{def.BuffAtk} ATK" : $"+{def.BuffAtk} ATQ");
             if (def.BuffMag > 0) parts.Add($"+{def.BuffMag} MAG");
             if (def.BuffDef > 0) parts.Add($"+{def.BuffDef} DEF");
@@ -873,6 +883,7 @@ namespace PlanetDiscover.Core.Items
             if (def.BuffMaxMp > 0) parts.Add(english ? $"+{def.BuffMaxMp} Max MP" : $"+{def.BuffMaxMp} MP Máx");
             if (def.BuffCritChance > 0f) parts.Add(english ? $"+{(int)Math.Round(def.BuffCritChance * 100f)}% Crit" : $"+{(int)Math.Round(def.BuffCritChance * 100f)}% Crít");
             if (def.BuffHitChance > 0f) parts.Add(english ? $"+{(int)Math.Round(def.BuffHitChance * 100f)}% Hit" : $"+{(int)Math.Round(def.BuffHitChance * 100f)}% Acerto");
+            if (def.IsDrink && def.CtBoost > 0.5f) parts.Add($"+{def.CtBoost:0}% CT");
             if (def.HealHp > 0) parts.Add(english ? $"Restores {def.HealHp} HP" : $"Cura {def.HealHp} HP");
             if (def.BuffDurationCombats > 0)
                 parts.Add(english ? $"{def.BuffDurationCombats} combats" : $"{def.BuffDurationCombats} combates");
@@ -882,7 +893,7 @@ namespace PlanetDiscover.Core.Items
         public static string FormatCombatStatsOnly(ItemDefinition def, bool english = false)
         {
             if (def == null) return "";
-            var parts = new List<string>(8);
+            var parts = new List<string>(10);
             if (def.BuffAtk > 0) parts.Add(english ? $"+{def.BuffAtk} ATK" : $"+{def.BuffAtk} ATQ");
             if (def.BuffMag > 0) parts.Add($"+{def.BuffMag} MAG");
             if (def.BuffDef > 0) parts.Add($"+{def.BuffDef} DEF");
@@ -891,6 +902,7 @@ namespace PlanetDiscover.Core.Items
             if (def.BuffMaxMp > 0) parts.Add(english ? $"+{def.BuffMaxMp} Max MP" : $"+{def.BuffMaxMp} MP Máx");
             if (def.BuffCritChance > 0f) parts.Add(english ? $"+{(int)Math.Round(def.BuffCritChance * 100f)}% Crit" : $"+{(int)Math.Round(def.BuffCritChance * 100f)}% Crít");
             if (def.BuffHitChance > 0f) parts.Add(english ? $"+{(int)Math.Round(def.BuffHitChance * 100f)}% Hit" : $"+{(int)Math.Round(def.BuffHitChance * 100f)}% Acerto");
+            if (def.IsDrink && def.CtBoost > 0.5f) parts.Add($"+{def.CtBoost:0}% CT");
             return string.Join(" · ", parts);
         }
 
@@ -898,14 +910,32 @@ namespace PlanetDiscover.Core.Items
         {
             if (def == null) return "";
             SurvivalNeedsSystem.ResolveNutritionValues(def, out float h, out float t);
-            var parts = new List<string>(3);
+            var parts = new List<string>(5);
             if (h > 0f) parts.Add(english ? $"+{Math.Round(h)} Hunger" : $"+{Math.Round(h)} Fome");
             if (t > 0f) parts.Add(english ? $"+{Math.Round(t)} Thirst" : $"+{Math.Round(t)} Sede");
+            if (def.IsDrink)
+            {
+                string drinkExtras = DrinkAndHydrationSystem.FormatDrinkExtrasSummary(def, english);
+                if (!string.IsNullOrEmpty(drinkExtras))
+                    parts.Add(drinkExtras);
+            }
             return string.Join(" · ", parts);
         }
 
         private static void ResolveRoleTag(ItemDefinition def, out string pt, out string en)
         {
+            if (def.IsDrink && def.Id != null && def.Id.StartsWith("drink_", StringComparison.Ordinal))
+            {
+                if (def.IsSpecialFood)
+                {
+                    pt = "ELIXIR REAL · BEBIDA";
+                    en = "ROYAL ELIXIR · DRINK";
+                    return;
+                }
+                pt = DrinkAndHydrationSystem.GetBeverageKindLabel(def.BeverageKind, english: false).ToUpperInvariant();
+                en = DrinkAndHydrationSystem.GetBeverageKindLabel(def.BeverageKind, english: true).ToUpperInvariant();
+                return;
+            }
             if (def.IsSpecialFood)
             {
                 pt = "BANQUETE ESPECIAL";

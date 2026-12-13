@@ -16,12 +16,13 @@ export const PASSWORD_RESET_MAX_ATTEMPTS = 5;
 export const SESSION_REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // 30 dias
 export const SESSION_SHORT_MS = 12 * 60 * 60 * 1000;         // 12 horas
 export const MAX_SAVE_BYTES = 8 * 1024 * 1024;
-export const MAX_SLOTS_PER_ACCOUNT = 16;
+export const MAX_SLOTS_PER_ACCOUNT = 32;
 const MAX_AUTH_BODY = 16 * 1024;
 export const REGISTER_OK_PER_HOUR = 5;
 export const REGISTER_FAIL_PER_HOUR = 30;
 const USERNAME_RE = /^[\p{L}\p{N}_.\- ]{3,24}$/u;
-const SLOT_RE = /^[a-z0-9_]{1,40}$/;
+const SLOT_RE = /^[a-z0-9_-]{1,64}$/;
+const CAMPAIGN_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 // E-mail é a identidade estável da conta (compras/Steam no futuro). Formato simples e seguro.
 const EMAIL_RE = /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 const MAX_EMAIL_LEN = 254;
@@ -36,6 +37,42 @@ export function normalizeEmail(raw) {
 
 export function normalizeUsername(raw) {
   return String(raw ?? '').trim().toLowerCase();
+}
+
+export function normalizeCampaignId(raw) {
+  const clean = String(raw ?? '').trim();
+  if (!clean || !CAMPAIGN_ID_RE.test(clean)) return '';
+  return clean;
+}
+
+function inferSlotKind(slot, providedKind) {
+  const k = String(providedKind ?? '').trim().toLowerCase();
+  if (k === 'manual' || k === 'campaign_checkpoint' || k === 'boss_autocheckpoint' || k === 'disc_checkpoint') return k;
+  if (slot.startsWith('cp_')) return 'campaign_checkpoint';
+  if (slot === 'boss_autocheckpoint') return 'boss_autocheckpoint';
+  if (slot.startsWith('checkpoint_slot_')) return 'disc_checkpoint';
+  return 'manual';
+}
+
+function sanitizeSaveMeta(slot, meta) {
+  const m = meta && typeof meta === 'object' ? meta : {};
+  const campaignId = normalizeCampaignId(m.campaignId);
+  const heroName = String(m.heroName ?? '').trim().slice(0, 48);
+  const rawLv = Number(m.heroLevel);
+  const heroLevel = Number.isFinite(rawLv) && rawLv >= 1 ? Math.min(999, Math.floor(rawLv)) : null;
+  const locationLabel = String(m.locationLabel ?? '').trim().slice(0, 160);
+  const sceneName = String(m.sceneName ?? '').trim().slice(0, 96);
+  const slotKind = inferSlotKind(slot, m.slotKind);
+  const clientSavedAt = String(m.savedAtIso ?? '').trim().slice(0, 48);
+  return {
+    campaignId: campaignId || null,
+    heroName: heroName || null,
+    heroLevel,
+    locationLabel: locationLabel || null,
+    sceneName: sceneName || null,
+    slotKind,
+    clientSavedAt: clientSavedAt || null,
+  };
 }
 
 function sha256Hex(s) {
@@ -140,14 +177,33 @@ export function openAccountDatabase(dbPath) {
 
 /**
  * Migração aditiva (não apaga nada): contas antigas ficam com email/steam_id NULL e
- * continuam entrando pelo usuário. email = identidade estável (único, sem diferenciar
- * maiúsculas); steam_id = SteamID64 vinculado no futuro (único quando preenchido).
+ * continuam entrando pelo usuário; saves antigos recebem colunas de campanha/checkpoint
+ * (campaign_id, hero_name, hero_level, location_label, scene_name, slot_kind, content_sha256, client_saved_at)
+ * + tabela checkpoint_history para auditoria e isolamento estrito entre campanhas.
  */
 export function migrateAccountsSchema(db) {
   const cols = new Set(db.prepare('PRAGMA table_info(accounts)').all().map((c) => c.name));
+  const hasSavesTable = !!db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'saves'").get();
+  const saveCols = hasSavesTable
+    ? new Set(db.prepare('PRAGMA table_info(saves)').all().map((c) => c.name))
+    : new Set();
+
   const tx = db.transaction(() => {
     if (!cols.has('email')) db.exec('ALTER TABLE accounts ADD COLUMN email TEXT');
     if (!cols.has('steam_id')) db.exec('ALTER TABLE accounts ADD COLUMN steam_id TEXT');
+
+    if (hasSavesTable) {
+      if (!saveCols.has('campaign_id')) db.exec('ALTER TABLE saves ADD COLUMN campaign_id TEXT');
+      if (!saveCols.has('hero_name')) db.exec('ALTER TABLE saves ADD COLUMN hero_name TEXT');
+      if (!saveCols.has('hero_level')) db.exec('ALTER TABLE saves ADD COLUMN hero_level INTEGER');
+      if (!saveCols.has('location_label')) db.exec('ALTER TABLE saves ADD COLUMN location_label TEXT');
+      if (!saveCols.has('scene_name')) db.exec('ALTER TABLE saves ADD COLUMN scene_name TEXT');
+      if (!saveCols.has('slot_kind')) db.exec("ALTER TABLE saves ADD COLUMN slot_kind TEXT DEFAULT 'manual'");
+      if (!saveCols.has('content_sha256')) db.exec('ALTER TABLE saves ADD COLUMN content_sha256 TEXT');
+      if (!saveCols.has('client_saved_at')) db.exec('ALTER TABLE saves ADD COLUMN client_saved_at TEXT');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_saves_account_campaign ON saves(account_id, campaign_id) WHERE campaign_id IS NOT NULL;');
+    }
+
     db.exec(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_email ON accounts(email COLLATE NOCASE) WHERE email IS NOT NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_steam_id ON accounts(steam_id) WHERE steam_id IS NOT NULL;
@@ -164,6 +220,20 @@ export function migrateAccountsSchema(db) {
       );
       CREATE INDEX IF NOT EXISTS idx_pwreset_account ON password_resets(account_id);
       CREATE INDEX IF NOT EXISTS idx_pwreset_email ON password_resets(email COLLATE NOCASE);
+      CREATE TABLE IF NOT EXISTS checkpoint_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        campaign_id TEXT NOT NULL DEFAULT '',
+        slot TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        location_label TEXT NOT NULL DEFAULT '',
+        scene_name TEXT NOT NULL DEFAULT '',
+        hero_name TEXT NOT NULL DEFAULT '',
+        hero_level INTEGER NOT NULL DEFAULT 1,
+        content_sha256 TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_cp_history_acc_camp ON checkpoint_history(account_id, campaign_id, id DESC);
     `);
   });
   tx();
@@ -201,13 +271,40 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
     bumpResetAttempts: db.prepare('UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?'),
     markResetUsed: db.prepare('UPDATE password_resets SET used_at = ? WHERE id = ?'),
     purgeExpiredResets: db.prepare('DELETE FROM password_resets WHERE expires_at <= ?'),
-    listSaves: db.prepare('SELECT slot, version, size_bytes, updated_at FROM saves WHERE account_id = ? ORDER BY slot'),
+    listSaves: db.prepare(`SELECT slot, version, size_bytes, updated_at, campaign_id, hero_name, hero_level, location_label, scene_name, slot_kind, client_saved_at
+                           FROM saves WHERE account_id = ? ORDER BY slot`),
+    listSavesByCampaign: db.prepare(`SELECT slot, version, size_bytes, updated_at, campaign_id, hero_name, hero_level, location_label, scene_name, slot_kind, client_saved_at
+                                     FROM saves WHERE account_id = ? AND campaign_id = ? COLLATE NOCASE ORDER BY updated_at DESC, slot`),
     countSaves: db.prepare('SELECT COUNT(*) AS n FROM saves WHERE account_id = ?'),
     getSave: db.prepare('SELECT * FROM saves WHERE account_id = ? AND slot = ?'),
-    insSave: db.prepare(`INSERT INTO saves (account_id, slot, data, version, size_bytes, updated_at) VALUES (?, ?, ?, 1, ?, ?)`),
-    updSave: db.prepare(`UPDATE saves SET data = ?, version = version + 1, size_bytes = ?, updated_at = ?
+    insSave: db.prepare(`INSERT INTO saves (account_id, slot, data, version, size_bytes, updated_at, campaign_id, hero_name, hero_level, location_label, scene_name, slot_kind, content_sha256, client_saved_at)
+                         VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    updSave: db.prepare(`UPDATE saves
+                         SET data = ?, version = version + 1, size_bytes = ?, updated_at = ?,
+                             campaign_id = ?, hero_name = ?, hero_level = ?, location_label = ?,
+                             scene_name = ?, slot_kind = ?, content_sha256 = ?, client_saved_at = ?
                          WHERE account_id = ? AND slot = ? AND version = ?`),
     delSave: db.prepare('DELETE FROM saves WHERE account_id = ? AND slot = ? AND version = ?'),
+    insCheckpointHistory: db.prepare(`INSERT INTO checkpoint_history
+      (account_id, campaign_id, slot, version, location_label, scene_name, hero_name, hero_level, content_sha256, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    trimCheckpointHistory: db.prepare(`DELETE FROM checkpoint_history
+      WHERE account_id = ? AND campaign_id = ? AND id NOT IN (
+        SELECT id FROM checkpoint_history WHERE account_id = ? AND campaign_id = ? ORDER BY id DESC LIMIT 50
+      )`),
+    listCheckpointsAll: db.prepare(`SELECT id, campaign_id, slot, version, location_label, scene_name, hero_name, hero_level, created_at
+                                    FROM checkpoint_history WHERE account_id = ? ORDER BY id DESC LIMIT ?`),
+    listCheckpointsByCampaign: db.prepare(`SELECT id, campaign_id, slot, version, location_label, scene_name, hero_name, hero_level, created_at
+                                           FROM checkpoint_history WHERE account_id = ? AND campaign_id = ? COLLATE NOCASE ORDER BY id DESC LIMIT ?`),
+    resolveCampaignCheckpoints: db.prepare(`SELECT * FROM saves
+                                            WHERE account_id = ? AND campaign_id = ? COLLATE NOCASE
+                                            ORDER BY CASE slot_kind
+                                              WHEN 'campaign_checkpoint' THEN 0
+                                              WHEN 'disc_checkpoint' THEN 1
+                                              WHEN 'boss_autocheckpoint' THEN 2
+                                              ELSE 3 END,
+                                              updated_at DESC
+                                            LIMIT 1`),
   };
 
   const iso = () => now().toISOString();
@@ -378,21 +475,59 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
       return { status: 200, body: { ok: true, deleted: true } };
     },
 
-    listSaves(auth) {
-      const saves = q.listSaves.all(auth.account.id).map((r) => ({
-        slot: r.slot, version: r.version, sizeBytes: r.size_bytes, updatedAt: r.updated_at,
+    listSaves(auth, { campaignId } = {}) {
+      const cleanCampaign = normalizeCampaignId(campaignId);
+      const rows = cleanCampaign
+        ? q.listSavesByCampaign.all(auth.account.id, cleanCampaign)
+        : q.listSaves.all(auth.account.id);
+      const saves = rows.map((r) => ({
+        slot: r.slot,
+        version: r.version,
+        sizeBytes: r.size_bytes,
+        updatedAt: r.updated_at,
+        campaignId: r.campaign_id ?? null,
+        heroName: r.hero_name ?? null,
+        heroLevel: r.hero_level ?? null,
+        locationLabel: r.location_label ?? null,
+        sceneName: r.scene_name ?? null,
+        slotKind: r.slot_kind ?? inferSlotKind(r.slot),
+        clientSavedAt: r.client_saved_at ?? null,
       }));
       return { status: 200, body: { ok: true, saves } };
     },
 
-    getSave(auth, slot) {
+    getSave(auth, slot, { campaignId } = {}) {
       if (!SLOT_RE.test(slot)) return { status: 400, body: { ok: false, error: 'Slot inválido.', code: 'invalid_slot' } };
       const r = q.getSave.get(auth.account.id, slot);
       if (!r) return { status: 404, body: { ok: false, error: 'Save não encontrado.', code: 'not_found' } };
-      return { status: 200, body: { ok: true, slot: r.slot, version: r.version, updatedAt: r.updated_at, data: JSON.parse(r.data) } };
+      const expectedCampaign = normalizeCampaignId(campaignId);
+      if (expectedCampaign && r.campaign_id && r.campaign_id.toLowerCase() !== expectedCampaign.toLowerCase()) {
+        return {
+          status: 409,
+          body: {
+            ok: false,
+            code: 'campaign_mismatch',
+            error: 'Este slot pertence a outra campanha e foi bloqueado para evitar mistura de checkpoints.',
+            serverVersion: r.version,
+            serverUpdatedAt: r.updated_at,
+            serverCampaignId: r.campaign_id,
+          },
+        };
+      }
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          slot: r.slot,
+          version: r.version,
+          updatedAt: r.updated_at,
+          campaignId: r.campaign_id ?? null,
+          data: JSON.parse(r.data),
+        },
+      };
     },
 
-    putSave(auth, slot, { data, baseVersion }) {
+    putSave(auth, slot, { data, baseVersion, meta, autoCheckpoint } = {}) {
       if (!SLOT_RE.test(slot)) return { status: 400, body: { ok: false, error: 'Slot inválido.', code: 'invalid_slot' } };
       if (data === undefined || data === null) return { status: 400, body: { ok: false, error: 'Campo data obrigatório.', code: 'invalid_data' } };
       const base = Number(baseVersion);
@@ -412,35 +547,149 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
       const text = JSON.stringify(data);
       const size = Buffer.byteLength(text, 'utf8');
       if (size > MAX_SAVE_BYTES) return { status: 413, body: { ok: false, error: 'Save grande demais.', code: 'too_large' } };
+      const cleanMeta = sanitizeSaveMeta(slot, meta);
+      const isAutoCp = autoCheckpoint === true
+        || cleanMeta.slotKind === 'campaign_checkpoint'
+        || cleanMeta.slotKind === 'boss_autocheckpoint'
+        || cleanMeta.slotKind === 'disc_checkpoint';
+      const contentHash = sha256Hex(text);
       const t = iso();
+
       const tx = db.transaction(() => {
         const cur = q.getSave.get(auth.account.id, slot);
         if (!cur) {
           if (base !== 0) return { conflict: true, cur: null };
           if (q.countSaves.get(auth.account.id).n >= MAX_SLOTS_PER_ACCOUNT) return { full: true };
-          q.insSave.run(auth.account.id, slot, text, size, t);
-          return { version: 1 };
+          q.insSave.run(
+            auth.account.id, slot, text, size, t,
+            cleanMeta.campaignId, cleanMeta.heroName, cleanMeta.heroLevel,
+            cleanMeta.locationLabel, cleanMeta.sceneName, cleanMeta.slotKind,
+            contentHash, cleanMeta.clientSavedAt,
+          );
+          if (isAutoCp) {
+            const histCamp = cleanMeta.campaignId || '';
+            q.insCheckpointHistory.run(
+              auth.account.id, histCamp, slot, 1,
+              cleanMeta.locationLabel || '', cleanMeta.sceneName || '',
+              cleanMeta.heroName || '', cleanMeta.heroLevel || 1, contentHash, t,
+            );
+            q.trimCheckpointHistory.run(auth.account.id, histCamp, auth.account.id, histCamp);
+          }
+          return { version: 1, campaignId: cleanMeta.campaignId };
         }
+
+        // Guardrail anti-vazamento: auto-checkpoint NUNCA pode sobrescrever um slot pertencente a OUTRA campanha!
+        if (autoCheckpoint === true && cur.campaign_id && cleanMeta.campaignId
+            && cur.campaign_id.toLowerCase() !== cleanMeta.campaignId.toLowerCase()) {
+          return { campaignConflict: true, cur };
+        }
+
         if (cur.version !== base) return { conflict: true, cur };
-        q.updSave.run(text, size, t, auth.account.id, slot, base);
-        return { version: base + 1 };
+
+        const finalCampaignId = cleanMeta.campaignId || cur.campaign_id || null;
+        const finalHeroName = cleanMeta.heroName || cur.hero_name || null;
+        const finalHeroLevel = cleanMeta.heroLevel ?? cur.hero_level ?? null;
+        const finalLocation = cleanMeta.locationLabel || cur.location_label || null;
+        const finalScene = cleanMeta.sceneName || cur.scene_name || null;
+        const finalSlotKind = cleanMeta.slotKind || cur.slot_kind || inferSlotKind(slot);
+        const finalClientSavedAt = cleanMeta.clientSavedAt || cur.client_saved_at || null;
+        const nextVersion = base + 1;
+
+        q.updSave.run(
+          text, size, t,
+          finalCampaignId, finalHeroName, finalHeroLevel,
+          finalLocation, finalScene, finalSlotKind,
+          contentHash, finalClientSavedAt,
+          auth.account.id, slot, base,
+        );
+
+        if (isAutoCp) {
+          const histCamp = finalCampaignId || '';
+          q.insCheckpointHistory.run(
+            auth.account.id, histCamp, slot, nextVersion,
+            finalLocation || '', finalScene || '',
+            finalHeroName || '', finalHeroLevel || 1, contentHash, t,
+          );
+          q.trimCheckpointHistory.run(auth.account.id, histCamp, auth.account.id, histCamp);
+        }
+        return { version: nextVersion, campaignId: finalCampaignId };
       });
       const r = tx();
       if (r.full) return { status: 400, body: { ok: false, error: 'Limite de slots atingido.', code: 'too_many_slots' } };
+      if (r.campaignConflict) {
+        return {
+          status: 409,
+          body: {
+            ok: false,
+            code: 'campaign_mismatch',
+            error: 'Auto-checkpoint bloqueado: este slot pertence a outra campanha.',
+            serverVersion: r.cur ? r.cur.version : 0,
+            serverUpdatedAt: r.cur ? r.cur.updated_at : null,
+            serverCampaignId: r.cur ? r.cur.campaign_id : null,
+          },
+        };
+      }
       if (r.conflict) {
         return {
           status: 409,
           body: {
-            ok: false, code: 'version_conflict', error: 'Save no servidor mudou (conflito de versão).',
-            serverVersion: r.cur ? r.cur.version : 0, serverUpdatedAt: r.cur ? r.cur.updated_at : null,
+            ok: false,
+            code: 'version_conflict',
+            error: 'Save no servidor mudou (conflito de versão).',
+            serverVersion: r.cur ? r.cur.version : 0,
+            serverUpdatedAt: r.cur ? r.cur.updated_at : null,
+            serverCampaignId: r.cur ? r.cur.campaign_id : null,
           },
         };
       }
-      const okBody = { ok: true, slot, version: r.version, updatedAt: t };
+      const okBody = { ok: true, slot, version: r.version, updatedAt: t, campaignId: r.campaignId ?? null };
       if (gemReport && (gemReport.warnings.length || gemReport.errors.length)) {
         okBody.gemWarnings = [...gemReport.errors, ...gemReport.warnings].slice(0, 20);
       }
       return { status: 200, body: okBody };
+    },
+
+    listCheckpoints(auth, { campaignId, limit } = {}) {
+      const cleanCampaign = normalizeCampaignId(campaignId);
+      const parsedLimit = Number(limit);
+      const capped = Number.isFinite(parsedLimit) && parsedLimit >= 1 ? Math.min(50, Math.floor(parsedLimit)) : 25;
+      const rows = cleanCampaign
+        ? q.listCheckpointsByCampaign.all(auth.account.id, cleanCampaign, capped)
+        : q.listCheckpointsAll.all(auth.account.id, capped);
+      const checkpoints = rows.map((r) => ({
+        id: r.id,
+        campaignId: r.campaign_id,
+        slot: r.slot,
+        version: r.version,
+        locationLabel: r.location_label,
+        sceneName: r.scene_name,
+        heroName: r.hero_name,
+        heroLevel: r.hero_level,
+        createdAt: r.created_at,
+      }));
+      return { status: 200, body: { ok: true, checkpoints } };
+    },
+
+    resolveLatestCheckpoint(auth, { campaignId } = {}) {
+      const cleanCampaign = normalizeCampaignId(campaignId);
+      if (!cleanCampaign) {
+        return { status: 400, body: { ok: false, error: 'campaignId obrigatório para resolver checkpoint.', code: 'invalid_campaign' } };
+      }
+      const r = q.resolveCampaignCheckpoints.get(auth.account.id, cleanCampaign);
+      if (!r) {
+        return { status: 404, body: { ok: false, error: 'Nenhum checkpoint encontrado para esta campanha.', code: 'not_found' } };
+      }
+      return {
+        status: 200,
+        body: {
+          ok: true,
+          slot: r.slot,
+          version: r.version,
+          updatedAt: r.updated_at,
+          campaignId: r.campaign_id,
+          data: JSON.parse(r.data),
+        },
+      };
     },
 
     deleteSave(auth, slot, { baseVersion }) {
@@ -735,10 +984,20 @@ export function createAccountHttpHandler(store, { trustProxy = false, limiter = 
         const r = limiter.hit(`del:${auth.account.id}`, 5, 15 * 60 * 1000);
         if (!r.allowed) { limited(res, r); return true; }
         out = await store.deleteAccount(auth, await readJsonBody(req, MAX_AUTH_BODY));
-      } else if (method === 'GET' && pathname === '/api/account/saves') out = store.listSaves(auth);
-      else if (pathname.startsWith('/api/account/saves/')) {
+      } else if (method === 'GET' && pathname === '/api/account/saves') {
+        const query = new URL(req.url, 'http://localhost').searchParams;
+        out = store.listSaves(auth, { campaignId: query.get('campaignId') });
+      } else if (method === 'GET' && pathname === '/api/account/checkpoints') {
+        const query = new URL(req.url, 'http://localhost').searchParams;
+        out = store.listCheckpoints(auth, { campaignId: query.get('campaignId'), limit: query.get('limit') });
+      } else if (method === 'POST' && pathname === '/api/account/saves/resolve-checkpoint') {
+        out = store.resolveLatestCheckpoint(auth, await readJsonBody(req, MAX_AUTH_BODY));
+      } else if (pathname.startsWith('/api/account/saves/')) {
         const slot = decodeURIComponent(pathname.slice('/api/account/saves/'.length));
-        if (method === 'GET') out = store.getSave(auth, slot);
+        if (method === 'GET') {
+          const query = new URL(req.url, 'http://localhost').searchParams;
+          out = store.getSave(auth, slot, { campaignId: query.get('campaignId') });
+        }
         else if (method === 'PUT') out = store.putSave(auth, slot, await readJsonBody(req, MAX_SAVE_BYTES + 64 * 1024));
         else if (method === 'DELETE') out = store.deleteSave(auth, slot, await readJsonBody(req, MAX_AUTH_BODY));
       }

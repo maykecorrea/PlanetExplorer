@@ -599,6 +599,7 @@ namespace PlanetDiscover.Core
             ["Escudo Olho do Observador"] = "Beholder Eye Shield",
             ["Escudo-Torre do Sarcófago Real"] = "Royal Sarcophagus Tower Shield",
             ["Baluarte do Crânio Abissal"] = "Abyssal Horned Skull Bulwark",
+            ["Monólito Rúnico dos Guardiões [2 Mãos]"] = "Guardians' Runic Monolith Shield [2H]",
             // Conjuntos de Armadura Canônicos (T1..T6)
             ["Conjunto do Explorador Orbital"] = "Orbital Explorer Set",
             ["Conjunto da Liga Safira"] = "Sapphire Alloy Set",
@@ -606,6 +607,30 @@ namespace PlanetDiscover.Core
             ["Conjunto Solar de ANU"] = "ANU Solar Set",
             ["Conjunto do Horizonte de Eventos"] = "Event Horizon Set",
             ["Conjunto Primordial de ANU"] = "ANU Primordial Set",
+            // Alimentos de Sobrevivência & Catálogo Completo de 14 Bebidas
+            ["Biscoito Energético de Nave"] = "Ship Energy Biscuit",
+            ["Ração de Viagem Comum"] = "Common Travel Ration",
+            ["Frutas Estelares Secas"] = "Dried Starfruit",
+            ["Água Purificada do Reator"] = "Reactor Purified Water",
+            ["Água Cristalina de Nascente Astral"] = "Astral Spring Crystal Water",
+            ["Cantil de Eletrólitos Estelares"] = "Stellar Electrolyte Flask",
+            ["Néctar Hidratante Solar"] = "Solar Hydrating Nectar",
+            ["Tônico Mineral Criogênico [Raro]"] = "Cryogenic Mineral Tonic [Rare]",
+            ["Suco Gelado de Fruta-Cristal"] = "Chilled Crystalberry Juice",
+            ["Vitamina Cremosa de Leite Galáctico"] = "Creamy Galactic Milkshake",
+            ["Café Espresso de Grãos Cósmicos"] = "Cosmic Bean Espresso",
+            ["Energético de Plasma Solar [Raro]"] = "Solar Plasma Energy Drink [Rare]",
+            ["Infusão Herbal de Trigo Lunar"] = "Moonwheat Herbal Infusion",
+            ["Cerveja Especiada das Forjas de Koor"] = "Koor Forge Spiced Ale",
+            ["Cidra Espumante de Nebulosa [Raro]"] = "Sparkling Nebula Cider [Rare]",
+            ["Infusão de Lótus do Vazio [Especial]"] = "Void Lotus Infusion [Special]",
+            ["Hidromel Real de ANU [Especial]"] = "ANU Royal Mead [Special]",
+            ["BEBIDA"] = "DRINK",
+            ["BEBIDA ESPECIAL"] = "SPECIAL DRINK",
+            ["BANQUETE ESPECIAL"] = "SPECIAL BANQUET",
+            ["Escudo de Hidratação"] = "Hydration Shield",
+            ["Desidratação Crítica"] = "Severe Dehydration",
+            ["Com Sede"] = "Thirsty",
         };
 
         /// <summary>Traduz um nome de item/habilidade do catálogo, inclusive colares de skill.</summary>

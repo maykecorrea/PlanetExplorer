@@ -2595,6 +2595,11 @@ namespace PlanetDiscover.Presentation
                     : GameSettingsManager.GetActiveHeroProfileId();
                 _heroWeapon.ApplyLoadoutForUnit(unit, profileId, Session.WeaponEnchants);
             }
+            if (_heroActor != null && _heroJumpOffsetY <= 0.02f)
+            {
+                _heroFootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
+                    _heroActor, _heroAnim, _heroFootOffsetY, _currentHeroGroundY, 0f);
+            }
             UpdatePetCompanion(0f);
         }
 
@@ -3325,31 +3330,33 @@ namespace PlanetDiscover.Presentation
             _nearestInteractable = null;
             _nearestInteractableName = "";
             var socketsRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
-            if (socketsRoot == null) return;
 
             float bestDist = float.MaxValue;
-            foreach (Transform child in socketsRoot.transform)
+            if (socketsRoot != null)
             {
-                string n = child.name;
-                if (IsNonInteractivePropSocket(n)) continue;
-                if (IsDecorativeSocketWithoutAction(n)) continue;
-                if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
-                if (n.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)
-                    && IsOpenedChestSocket(child, n))
-                    continue;
-                // party: some só depois de entrar E ver o modal (save antigo recrutado pelo toast ainda mostra o modal 1×)
-                if (n == PartyCompanionDirector.ValeriusSocketName && IsValeriusJoinDone()) continue;
-                if ((n == "Socket_FloatingCrystal_Pedestal" || n == "Socket_CrystalPedestal")
-                    && Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBFloatingCrystalCollected)
-                    continue;
-                float radius = ResolveInteractRadiusForSocket(n);
-                float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
-                    new Vector3(child.position.x, 0f, child.position.z));
-                if (d < radius && d < bestDist)
+                foreach (Transform child in socketsRoot.transform)
                 {
-                    bestDist = d;
-                    _nearestInteractable = child.gameObject;
-                    _nearestInteractableName = n;
+                    string n = child.name;
+                    if (IsNonInteractivePropSocket(n)) continue;
+                    if (IsDecorativeSocketWithoutAction(n)) continue;
+                    if (IsCombatSocket(n)) continue; // inimigos: combate em tempo real (clique), não há mais "F para lutar"
+                    if (n.StartsWith("Socket_Chest_", StringComparison.OrdinalIgnoreCase)
+                        && IsOpenedChestSocket(child, n))
+                        continue;
+                    // party: some só depois de entrar E ver o modal (save antigo recrutado pelo toast ainda mostra o modal 1×)
+                    if (n == PartyCompanionDirector.ValeriusSocketName && IsValeriusJoinDone()) continue;
+                    if ((n == "Socket_FloatingCrystal_Pedestal" || n == "Socket_CrystalPedestal")
+                        && Session?.Chapter01Trilogy != null && Session.Chapter01Trilogy.CenarioBFloatingCrystalCollected)
+                        continue;
+                    float radius = ResolveInteractRadiusForSocket(n);
+                    float d = Vector3.Distance(new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
+                        new Vector3(child.position.x, 0f, child.position.z));
+                    if (d < radius && d < bestDist)
+                    {
+                        bestDist = d;
+                        _nearestInteractable = child.gameObject;
+                        _nearestInteractableName = n;
+                    }
                 }
             }
 
@@ -3381,7 +3388,7 @@ namespace PlanetDiscover.Presentation
                     float d = Vector3.Distance(
                         new Vector3(CameraFocusPoint.x, 0f, CameraFocusPoint.z),
                         new Vector3(nearestLoot.transform.position.x, 0f, nearestLoot.transform.position.z));
-                    if (d < bestDist)
+                    if (d <= bestDist)
                     {
                         bestDist = d;
                         _nearestInteractable = nearestLoot.gameObject;
@@ -3517,18 +3524,33 @@ namespace PlanetDiscover.Presentation
 
         private void TryInteractNearest()
         {
-            if (string.IsNullOrEmpty(_nearestInteractableName) || Session == null) return;
-            string n = _nearestInteractableName;
+            if (Session == null) return;
 
             if (_nearestInteractable != null)
             {
                 var lootDrop = _nearestInteractable.GetComponent<WorldLootDrop3D>();
                 if (lootDrop != null)
                 {
-                    WorldLootDropManager.FindForScene(gameObject.scene)?.TryCollect(lootDrop, Session, HeroTransform, ShowToast);
+                    var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+                    if (lootMgr != null)
+                    {
+                        if (lootMgr.TryCollect(lootDrop, Session, HeroTransform, ShowToast))
+                            ScanNearestInteractable();
+                    }
                     return;
                 }
             }
+
+            if (string.IsNullOrEmpty(_nearestInteractableName))
+            {
+                // Fallback defensivo: caso o item tenha caído no mesmo frame após ScanNearestInteractable()
+                var fallbackMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+                if (fallbackMgr != null && fallbackMgr.TryCollectNearest(CameraFocusPoint, HeroTransform, Session, ShowToast))
+                    ScanNearestInteractable();
+                return;
+            }
+
+            string n = _nearestInteractableName;
 
             var prog = Session.Chapter01Trilogy;
 
@@ -4737,22 +4759,32 @@ namespace PlanetDiscover.Presentation
 
             _lastSafeSocketName = sockName;
             _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: false);
-            Session.RememberCheckpointSnapshot(sockName);
 
-            // Salva automaticamente o personagem no slot ativo (padrão Slot 1) sem precisar clicar!
-            int autoSlot = Session.LastCheckpointSaveSlot >= 1
-                ? Session.LastCheckpointSaveSlot
-                : 1;
-            var saveRes = Session.SaveToManualSlot(autoSlot, $"{SceneKind} · {sockName}");
+            // Persiste checkpoint de forma 100% isolada por campanha (nunca sobrescreve Slot 1 de outro jogo!)
+            string activeSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            var saveRes = Session.ActivateAndPersistCheckpoint(
+                sockName,
+                $"{SceneKind} · {sockName}",
+                activeSceneName,
+                out int savedSlot);
 
             if (firstActivation || !openSaveSlotsModal)
                 ShowCheckpointActivatedFeedback();
 
             if (!openSaveSlotsModal && saveRes.Ok)
             {
-                ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
-                    $"✦ Checkpoint ativado e salvo no Slot {autoSlot}! ([F] ou clique p/ 4 Slots)",
-                    $"✦ Checkpoint activated & auto-saved to Slot {autoSlot}! ([F] or click for 4 Slots)"));
+                if (savedSlot >= 1)
+                {
+                    ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                        $"✦ Checkpoint ativado e salvo no Slot {savedSlot}! ([F] ou clique p/ 4 Slots)",
+                        $"✦ Checkpoint activated & auto-saved to Slot {savedSlot}! ([F] or click for 4 Slots)"));
+                }
+                else
+                {
+                    ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                        "✦ Checkpoint isolado da campanha salvo! (4 Slots ocupados — [F] p/ gerenciar)",
+                        "✦ Isolated campaign checkpoint saved! (4 Slots full — [F] to manage)"));
+                }
             }
 
             if (openSaveSlotsModal)
@@ -4861,6 +4893,7 @@ namespace PlanetDiscover.Presentation
                     if (u.IsDowned || u.CurrentHp <= 0) { u.IsDowned = false; u.CurrentHp = 1; }   // checkpoint não cura
                 }
             }
+            Session.CurrentSaveSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
             return Session.SaveToManualSlot(manualSaveSlot1To4, checkpointLabel);
         }
 

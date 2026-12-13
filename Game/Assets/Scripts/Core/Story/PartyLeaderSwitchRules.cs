@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Characters;
 using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.Story
@@ -8,8 +9,9 @@ namespace PlanetDiscover.Core.Story
     /// Regras puras (PlanetDiscover.Core, noEngineReferences) da troca de personagem controlado na Party via [TAB]:
     /// - Rotaciona o próximo membro VIVO da party para o índice 0 (`PlayerSquad[0]`, líder controlado),
     ///   empurrando o anterior para o fim da fila (em 2 personagens: Kael ↔ Valerius; em 3–5: ciclo circular A → B → C → A).
-    /// - Resolve o retrato canônico (cutout / full) de qualquer membro da party (Protagonista, Valerius Korr,
-    ///   demais Heróis Lendários ou Classes Arcanas) para o cartão principal no topo-esquerdo e para a barra lateral.
+    /// - Resolve o retrato canônico (cutout / full) de qualquer membro da party (Avatar Customizado M01..F07,
+    ///   Aliado Canônico Kael/Aelira, Valerius Korr, demais Heróis Lendários ou Classes Arcanas) para o cartão
+    ///   principal no topo-esquerdo e para a barra lateral.
     /// - Calcula a curva parabólica suave do "Espírito da Câmera" voando do personagem anterior até o próximo.
     /// </summary>
     public static class PartyLeaderSwitchRules
@@ -19,13 +21,52 @@ namespace PlanetDiscover.Core.Story
         public const float CameraSpiritZoomDipMeters = 1.45f;
         public const float PossessionArrivalRingDurationSeconds = 0.55f;
 
+        /// <summary>Identifica se a unidade é o Aliado Canônico do Slot PT 2 (Kael ou Aelira).</summary>
+        public static bool IsCanonicalAllyUnit(CombatUnitState unit, out bool allyIsFemale)
+        {
+            allyIsFemale = false;
+            if (unit == null) return false;
+            string uid = (unit.UnitId ?? string.Empty).Trim();
+            bool isKaelId = string.Equals(uid, AvatarCustomizationData.CanonicalAllyUnitIdKael, StringComparison.OrdinalIgnoreCase);
+            bool isAeliraId = string.Equals(uid, AvatarCustomizationData.CanonicalAllyUnitIdAelira, StringComparison.OrdinalIgnoreCase);
+            if (!unit.IsCanonicalAlly && !isKaelId && !isAeliraId)
+                return false;
+
+            if (isAeliraId)
+            {
+                allyIsFemale = true;
+                return true;
+            }
+            if (isKaelId)
+            {
+                allyIsFemale = false;
+                return true;
+            }
+
+            string nm = (unit.Name ?? string.Empty).Trim();
+            if (nm.IndexOf("aelira", StringComparison.OrdinalIgnoreCase) >= 0)
+                allyIsFemale = true;
+            else if (nm.IndexOf("kael", StringComparison.OrdinalIgnoreCase) >= 0)
+                allyIsFemale = false;
+            else if (!string.IsNullOrEmpty(unit.BodyPresetId) && unit.BodyPresetId.StartsWith("F", StringComparison.OrdinalIgnoreCase))
+                allyIsFemale = true;
+            return true;
+        }
+
         /// <summary>
-        /// Determina se a unidade pertence ao protagonista principal (Kael / Aelira), diferenciando-o de
-        /// companheiros Lendários (Valerius Korr, Angelica Solis, Dante Ferros, etc.).
+        /// Determina se a unidade pertence ao protagonista/avatar principal do jogador (Slot PT 1),
+        /// diferenciando-o de Aliados Canônicos (PT 2: Kael/Aelira) e companheiros Lendários (Valerius Korr, Angelica Solis, etc.).
         /// </summary>
         public static bool IsProtagonistUnit(CombatUnitState unit)
         {
             if (unit == null) return false;
+            if (IsCanonicalAllyUnit(unit, out _))
+                return false;
+
+            string uid = (unit.UnitId ?? string.Empty).Trim().ToLowerInvariant();
+            if (uid == AvatarCustomizationData.AvatarLeaderUnitId)
+                return true;
+
             if (!string.IsNullOrWhiteSpace(unit.BaseLineageId))
             {
                 if (ClassSkillBarAndCooldownSystem.IsProtagonistClassName(unit.BaseLineageId))
@@ -35,7 +76,6 @@ namespace PlanetDiscover.Core.Story
                 if (string.Equals(unit.BaseLineageId, SkillTreeSystem.CloneSoldierBaseLineageId, StringComparison.OrdinalIgnoreCase))
                     return false;
             }
-            string uid = (unit.UnitId ?? string.Empty).Trim().ToLowerInvariant();
             if (uid == "hero_lead" || uid == "hero_captain" || uid == "hero_main" || uid == "hero" || uid == "hero_01" || uid == "hero_player" || uid == "party_leader")
                 return true;
             if (uid.StartsWith("party_", StringComparison.Ordinal) || uid.StartsWith("leg_", StringComparison.Ordinal))
@@ -100,16 +140,52 @@ namespace PlanetDiscover.Core.Story
 
         /// <summary>
         /// Resolve a chave de retrato canônica para o cartão principal (topo-esquerdo) ou barra lateral da party,
-        /// garantindo que o Protagonista use o retrato escolhido pelo jogador e companheiros (como Valerius Korr)
-        /// carreguem automaticamente sua foto oficial real.
+        /// garantindo que:
+        /// 1) O Aliado Canônico (PT 2: Kael / Aelira) use SEMPRE seu retrato oficial próprio;
+        /// 2) O Avatar Customizado (PT 1: hero_avatar) use SEMPRE a silhueta/retrato do corpo escolhido (M01..F07);
+        /// 3) Protagonistas legados usem o retrato escolhido em Journey.HeroPortraitId;
+        /// 4) Companheiros Lendários (Valerius Korr, Angelica, etc.) carreguem sua foto oficial real.
         /// </summary>
         public static string ResolvePortraitKeyForUnit(
             CombatUnitState unit,
             string protagonistPortraitId,
             bool heroIsFemale)
         {
-            if (unit == null || IsProtagonistUnit(unit))
+            if (unit == null)
                 return CharacterPortraitCatalog.SanitizePortraitId(protagonistPortraitId, heroIsFemale);
+
+            // 1. Aliado Canônico (Slot PT 2: Kael ou Aelira) — retrato oficial próprio independente do Avatar PT 1
+            if (IsCanonicalAllyUnit(unit, out bool allyFemale))
+            {
+                return "char_portrait_" + (allyFemale
+                    ? CharacterPortraitCatalog.DefaultFemalePortraitId
+                    : CharacterPortraitCatalog.DefaultMalePortraitId);
+            }
+
+            // 2. Avatar Customizado (Slot PT 1: hero_avatar) — SEMPRE usa o retrato do corpo escolhido (M01..F07)
+            if (string.Equals(unit.UnitId, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase))
+            {
+                if (CharacterPortraitCatalog.TryExtractAvatarPresetId(unit.BodyPresetId, out string unitPreset))
+                    return CharacterPortraitCatalog.AvatarPortraitPrefix + unitPreset;
+                if (CharacterPortraitCatalog.TryExtractAvatarPresetId(protagonistPortraitId, out string sessPreset))
+                    return CharacterPortraitCatalog.AvatarPortraitPrefix + sessPreset;
+                return CharacterPortraitCatalog.AvatarPortraitIdForPreset(unit.BodyPresetId, heroIsFemale);
+            }
+
+            if (IsProtagonistUnit(unit))
+            {
+                // Se o jogador usa um Avatar customizado (avatar_M/F), nunca vaza esse retrato para um Kael/Aelira legado fora do slot hero_avatar
+                if (CharacterPortraitCatalog.TryExtractAvatarPresetId(protagonistPortraitId, out string avatarPreset))
+                {
+                    string nm = (unit.Name ?? string.Empty).Trim();
+                    if (nm.IndexOf("kael", StringComparison.OrdinalIgnoreCase) >= 0)
+                        return "char_portrait_" + CharacterPortraitCatalog.DefaultMalePortraitId;
+                    if (nm.IndexOf("aelira", StringComparison.OrdinalIgnoreCase) >= 0)
+                        return "char_portrait_" + CharacterPortraitCatalog.DefaultFemalePortraitId;
+                    return CharacterPortraitCatalog.AvatarPortraitPrefix + avatarPreset;
+                }
+                return CharacterPortraitCatalog.SanitizePortraitId(protagonistPortraitId, heroIsFemale);
+            }
 
             string lineageOrClass = !string.IsNullOrWhiteSpace(unit.BaseLineageId)
                 ? unit.BaseLineageId

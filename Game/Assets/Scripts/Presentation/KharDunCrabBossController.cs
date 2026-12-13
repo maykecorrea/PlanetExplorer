@@ -395,16 +395,8 @@ namespace PlanetDiscover.Presentation
             var pr = motesGo.GetComponent<ParticleSystemRenderer>();
             if (pr != null)
             {
-                Shader sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit");
-                if (sh != null)
-                {
-                    var pmat = new Material(sh) { name = "Mat_BossNatural_CosmicMotes" };
-                    if (pmat.HasProperty("_BaseColor")) pmat.SetColor("_BaseColor", new Color(0.88f, 0.60f, 1.0f, 0.85f));
-                    if (pmat.HasProperty("_Surface")) pmat.SetFloat("_Surface", 1f);
-                    if (pmat.HasProperty("_Blend")) pmat.SetFloat("_Blend", 2f); // Additive
-                    pmat.renderQueue = 3000;
-                    pr.sharedMaterial = pmat;
-                }
+                pr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(0)
+                    ?? SkillWorldVfx.MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true);
                 pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 pr.receiveShadows = false;
             }

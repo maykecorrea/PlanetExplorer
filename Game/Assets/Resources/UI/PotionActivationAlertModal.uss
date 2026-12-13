@@ -1,0 +1,563 @@
+/* ============================================================================
+   Planet Discover — Modal Alert AAA de Ativação / Alerta de Poção
+   Obsidiana Cósmica · Ouro Envelhecido · Plasma Esmeralda/Ciano · Alerta Carmesim
+   ============================================================================ */
+
+.pd-pa-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-pa-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    justify-content: center;
+    align-items: center;
+    background-color: rgba(2, 5, 14, 0.78);
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 0.16s;
+    transition-timing-function: ease-out;
+}
+
+.pd-pa-scrim--entering {
+    opacity: 0;
+}
+
+.pd-pa-scrim--closing {
+    opacity: 0;
+}
+
+/* Camada full-screen de VFX Cósmico AAA (nebulosa volumétrica + 64 partículas em GPU) */
+.pd-pa-vfx-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+}
+
+.pd-pa-nebula-primary {
+    position: absolute;
+    width: 1280px;
+    height: 860px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-pa-nebula-secondary {
+    position: absolute;
+    width: 1020px;
+    height: 690px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-pa-particle-field {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: visible;
+}
+
+.pd-pa-particle {
+    position: absolute;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+/* Janela central do modal de poção (Safe-Area compatível com frame_saveload_alert_*) */
+.pd-pa-window {
+    position: relative;
+    width: 86%;
+    max-width: 780px;
+    min-width: 520px;
+    min-height: 520px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 96px 76px 90px 76px;
+    overflow: visible;
+    scale: 1 1;
+    opacity: 1;
+    transition-property: scale, opacity;
+    transition-duration: 0.22s, 0.16s;
+    transition-timing-function: ease-out-back, ease-out;
+}
+
+.pd-pa-window--entering {
+    scale: 0.85 0.85;
+    opacity: 0;
+}
+
+.pd-pa-window--closing {
+    scale: 0.92 0.92;
+    opacity: 0;
+    transition-duration: 0.14s, 0.13s;
+    transition-timing-function: ease-in, ease-in;
+}
+
+/* Fundo interno obsidiana 100% contido dentro da moldura */
+.pd-pa-bg {
+    position: absolute;
+    left: 6.6%;
+    top: 13.2%;
+    right: 6.6%;
+    bottom: 13.2%;
+    border-radius: 12px;
+    background-color: rgba(5, 13, 24, 0.97);
+    border-width: 1.5px;
+    border-color: rgba(74, 242, 198, 0.44);
+}
+
+.pd-pa-window--activated .pd-pa-bg {
+    background-color: rgba(5, 14, 24, 0.97);
+    border-color: rgba(74, 242, 198, 0.48);
+}
+
+.pd-pa-window--already-active .pd-pa-bg {
+    background-color: rgba(22, 8, 12, 0.98);
+    border-color: rgba(255, 118, 76, 0.56);
+}
+
+.pd-pa-window--unavailable .pd-pa-bg {
+    background-color: rgba(20, 12, 8, 0.98);
+    border-color: rgba(248, 184, 72, 0.52);
+}
+
+/* Moldura metálica AAA esculpida 1:1 com a janela */
+.pd-pa-frame-art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-pa-content {
+    position: relative;
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+}
+
+/* Kicker superior */
+.pd-pa-kicker {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 2.6px;
+    color: #6df6d0;
+    text-shadow: 0 0 12px rgba(64, 244, 196, 0.68);
+    -unity-text-align: middle-center;
+    margin-bottom: 10px;
+}
+
+.pd-pa-window--already-active .pd-pa-kicker {
+    color: #ff9d72;
+    text-shadow: 0 0 12px rgba(255, 92, 58, 0.78);
+}
+
+.pd-pa-window--unavailable .pd-pa-kicker {
+    color: #ffd070;
+    text-shadow: 0 0 12px rgba(245, 178, 52, 0.72);
+}
+
+/* Medalhão orbital com ícone real da poção + aura pulsante + selo de estado */
+.pd-pa-medallion-wrap {
+    position: relative;
+    width: 104px;
+    height: 104px;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.pd-pa-medallion-aura {
+    position: absolute;
+    left: -24px;
+    top: -24px;
+    right: -24px;
+    bottom: -24px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-pa-medallion-ring {
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    right: 2px;
+    bottom: 2px;
+    border-radius: 52px;
+    background-color: rgba(6, 16, 30, 0.92);
+    border-width: 2px;
+    border-color: rgba(96, 245, 206, 0.78);
+}
+
+.pd-pa-window--already-active .pd-pa-medallion-ring {
+    background-color: rgba(34, 10, 14, 0.94);
+    border-color: rgba(255, 114, 78, 0.86);
+}
+
+.pd-pa-window--unavailable .pd-pa-medallion-ring {
+    background-color: rgba(30, 20, 8, 0.94);
+    border-color: rgba(248, 192, 76, 0.82);
+}
+
+.pd-pa-potion-icon {
+    width: 72px;
+    height: 72px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-pa-status-seal {
+    position: absolute;
+    bottom: -7px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background-color: rgba(8, 56, 46, 0.98);
+    border-width: 1.2px;
+    border-color: #6df6d0;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: #ecfff9;
+    -unity-text-align: middle-center;
+}
+
+.pd-pa-window--already-active .pd-pa-status-seal {
+    background-color: rgba(96, 18, 22, 0.98);
+    border-color: #ff9c70;
+    color: #fff2eb;
+}
+
+.pd-pa-window--unavailable .pd-pa-status-seal {
+    background-color: rgba(86, 52, 10, 0.98);
+    border-color: #ffd272;
+    color: #fff8e4;
+}
+
+/* Título principal */
+.pd-pa-title {
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 23px;
+    letter-spacing: 1.8px;
+    color: #f4fffa;
+    -unity-text-align: middle-center;
+    -unity-text-outline-width: 1.1px;
+    -unity-text-outline-color: #040a10;
+    text-shadow: 0 0 18px rgba(72, 245, 200, 0.65);
+    margin-bottom: 3px;
+    white-space: normal;
+}
+
+.pd-pa-window--already-active .pd-pa-title {
+    color: #ffe8df;
+    -unity-text-outline-color: #1c0406;
+    text-shadow: 0 0 18px rgba(255, 84, 60, 0.80);
+}
+
+.pd-pa-window--unavailable .pd-pa-title {
+    color: #fff3d6;
+    -unity-text-outline-color: #1c1003;
+    text-shadow: 0 0 16px rgba(246, 182, 54, 0.72);
+}
+
+/* Nome da poção em destaque dourado/ciano */
+.pd-pa-potion-name {
+    font-size: 14.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: #ffe7a2;
+    -unity-text-align: middle-center;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92);
+    margin-bottom: 8px;
+    white-space: normal;
+}
+
+.pd-pa-window--already-active .pd-pa-potion-name {
+    color: #ffd2b8;
+}
+
+/* Divisor ornamental cósmico */
+.pd-pa-divider {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    width: 78%;
+    height: 12px;
+    margin-bottom: 10px;
+}
+
+.pd-pa-divider-wing {
+    flex-grow: 1;
+    height: 1.5px;
+    background-color: rgba(242, 202, 106, 0.42);
+}
+
+.pd-pa-divider-beam {
+    width: 72px;
+    height: 2px;
+    background-color: rgba(84, 242, 204, 0.86);
+}
+
+.pd-pa-window--already-active .pd-pa-divider-wing {
+    background-color: rgba(255, 132, 92, 0.36);
+}
+
+.pd-pa-window--already-active .pd-pa-divider-beam {
+    background-color: rgba(255, 92, 68, 0.88);
+}
+
+.pd-pa-window--unavailable .pd-pa-divider-beam {
+    background-color: rgba(248, 188, 68, 0.88);
+}
+
+.pd-pa-divider-gem {
+    width: 8px;
+    height: 8px;
+    margin-left: 10px;
+    margin-right: 10px;
+    rotate: 45deg;
+    background-color: #ffe28c;
+    border-width: 1px;
+    border-color: #ffffff;
+}
+
+.pd-pa-window--already-active .pd-pa-divider-gem {
+    background-color: #ff8e62;
+    border-color: #ffd8b8;
+}
+
+/* Mensagem principal */
+.pd-pa-message {
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.35px;
+    color: #dceefb;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 12px;
+    max-width: 560px;
+}
+
+.pd-pa-window--already-active .pd-pa-message {
+    color: #ffd8cf;
+}
+
+.pd-pa-window--unavailable .pd-pa-message {
+    color: #ffebc6;
+}
+
+/* Cartão de Telemetria da Poção */
+.pd-pa-telemetry {
+    width: 100%;
+    max-width: 568px;
+    padding: 11px 18px;
+    margin-bottom: 16px;
+    border-radius: 10px;
+    background-color: rgba(9, 20, 38, 0.90);
+    border-width: 1px;
+    border-color: rgba(92, 234, 204, 0.36);
+    flex-direction: column;
+    align-items: center;
+}
+
+.pd-pa-window--already-active .pd-pa-telemetry {
+    background-color: rgba(36, 12, 16, 0.92);
+    border-color: rgba(255, 114, 82, 0.45);
+}
+
+.pd-pa-window--unavailable .pd-pa-telemetry {
+    background-color: rgba(32, 20, 9, 0.92);
+    border-color: rgba(248, 186, 72, 0.42);
+}
+
+.pd-pa-telemetry-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+
+.pd-pa-cat-pill {
+    padding: 2px 11px;
+    margin-right: 8px;
+    margin-bottom: 2px;
+    border-radius: 999px;
+    background-color: rgba(16, 44, 56, 0.96);
+    border-width: 1px;
+    border-color: rgba(244, 204, 102, 0.72);
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1.3px;
+    color: #ffe8a6;
+}
+
+.pd-pa-window--already-active .pd-pa-cat-pill {
+    background-color: rgba(70, 20, 24, 0.96);
+    border-color: rgba(255, 132, 98, 0.76);
+    color: #ffc8b8;
+}
+
+.pd-pa-window--unavailable .pd-pa-cat-pill {
+    background-color: rgba(66, 42, 12, 0.96);
+    border-color: rgba(250, 198, 84, 0.74);
+    color: #ffe39e;
+}
+
+.pd-pa-timer-pill {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: #7df6ff;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.pd-pa-window--already-active .pd-pa-timer-pill {
+    color: #ffbe82;
+}
+
+.pd-pa-window--unavailable .pd-pa-timer-pill {
+    color: #ffe094;
+}
+
+.pd-pa-effect-line {
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 0.35px;
+    color: #b4e6fa;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 3px;
+}
+
+.pd-pa-window--already-active .pd-pa-effect-line {
+    color: #ffc2b2;
+}
+
+.pd-pa-stock-line {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    color: #e8d28e;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.pd-pa-window--already-active .pd-pa-stock-line {
+    color: #9be8c2;
+}
+
+.pd-pa-window--unavailable .pd-pa-stock-line {
+    color: #c8e8c8;
+}
+
+/* Rodapé: Botão CTA + Atalho */
+.pd-pa-actions {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+}
+
+.pd-pa-btn {
+    min-width: 248px;
+    height: 48px;
+    padding-left: 28px;
+    padding-right: 28px;
+    border-radius: 10px;
+    border-width: 1.8px;
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    -unity-text-align: middle-center;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.95);
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+    margin-bottom: 9px;
+}
+
+.pd-pa-btn--activated {
+    background-color: rgba(14, 82, 68, 0.96);
+    border-color: #64f7c8;
+    color: #eefff9;
+}
+
+.pd-pa-btn--activated:hover {
+    background-color: rgba(22, 118, 96, 0.99);
+    border-color: #ffe698;
+    color: #ffffff;
+    scale: 1.05 1.05;
+}
+
+.pd-pa-btn--already-active {
+    background-color: rgba(112, 24, 28, 0.96);
+    border-color: #ff9472;
+    color: #fff2ef;
+}
+
+.pd-pa-btn--already-active:hover {
+    background-color: rgba(152, 34, 38, 0.99);
+    border-color: #ffd890;
+    color: #ffffff;
+    scale: 1.05 1.05;
+}
+
+.pd-pa-btn--unavailable {
+    background-color: rgba(104, 64, 14, 0.96);
+    border-color: #ffd070;
+    color: #fff7e2;
+}
+
+.pd-pa-btn--unavailable:hover {
+    background-color: rgba(140, 88, 20, 0.99);
+    border-color: #fff0b2;
+    color: #ffffff;
+    scale: 1.05 1.05;
+}
+
+.pd-pa-btn.pd-qlm--active {
+    background-color: rgb(6, 36, 44);
+    border-width: 2px;
+    color: #f2fffc;
+    letter-spacing: 2.1px;
+}
+
+.pd-pa-btn.pd-qlm--active:hover {
+    background-color: rgb(10, 52, 62);
+    color: #ffffff;
+    scale: 1.06 1.06;
+}
+
+.pd-pa-btn.pd-qlm--active:active {
+    scale: 0.96 0.96;
+}
+
+.pd-pa-keyhint {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.3px;
+    color: rgba(164, 204, 232, 0.78);
+    -unity-text-align: middle-center;
+}

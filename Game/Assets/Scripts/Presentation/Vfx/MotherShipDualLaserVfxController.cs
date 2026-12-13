@@ -1067,8 +1067,9 @@ namespace PlanetDiscover.Presentation.Vfx
                     {
                         float dx = (x / 63f - 0.5f) * 2f;
                         float dy = (y / 63f - 0.5f) * 2f;
-                        float a = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy)), 2.5f);
-                        _proceduralSparkTex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                        float r = Mathf.Sqrt(dx * dx + dy * dy);
+                        float a = r >= 0.96f ? 0f : Mathf.Pow(Mathf.Clamp01(1f - r), 2.5f);
+                        _proceduralSparkTex.SetPixel(x, y, new Color(a, a, a, a));
                     }
                 }
                 _proceduralSparkTex.Apply(false, false);

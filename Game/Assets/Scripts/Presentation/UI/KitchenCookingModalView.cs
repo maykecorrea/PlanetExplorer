@@ -72,8 +72,9 @@ namespace PlanetDiscover.Presentation.UI
         {
             All = 0,
             CombatBuff = 1,
-            SpecialBanquet = 2,
-            Pantry = 3
+            Beverage = 2,
+            SpecialBanquet = 3,
+            Pantry = 4
         }
 
         private static readonly Dictionary<string, Texture2D> IconCache =
@@ -97,13 +98,20 @@ namespace PlanetDiscover.Presentation.UI
         private Label _kickerLbl;
         private Label _titleLbl;
         private Label _subtitleLbl;
+        private Label _goldKickerLbl;
         private Label _goldPillLbl;
+        private Label _mealsKickerLbl;
         private Label _mealsPillLbl;
+        private VisualElement _mealsPlaque;
+        private Label _slotsKickerLbl;
         private Label _slotsPillLbl;
+        private VisualElement _slotsPlaque;
+        private VisualElement _slotsFillBar;
         private Button _closeBtn;
 
         private Button _tabAllBtn;
         private Button _tabBuffBtn;
+        private Button _tabBeverageBtn;
         private Button _tabSpecialBtn;
         private Button _tabPantryBtn;
         private Button _onlyCookableBtn;
@@ -638,11 +646,9 @@ namespace PlanetDiscover.Presentation.UI
             var left = new VisualElement();
             left.AddToClassList("kitchen-header-left");
 
-            var emblem = new VisualElement();
+            var emblem = new VisualElement { pickingMode = PickingMode.Ignore };
             emblem.AddToClassList("kitchen-emblem");
-            var glyph = new Label("✦");
-            glyph.AddToClassList("kitchen-emblem-glyph");
-            emblem.Add(glyph);
+            emblem.Add(CosmicUi.CosmicOurosIcon(54f, "kitchen_ouros_emblem"));
             left.Add(emblem);
 
             var titleStack = new VisualElement();
@@ -656,30 +662,83 @@ namespace PlanetDiscover.Presentation.UI
             titleStack.Add(_subtitleLbl);
             left.Add(titleStack);
 
-            var right = new VisualElement();
+            var right = new VisualElement { name = "KitchenHeaderTelemetry" };
             right.AddToClassList("kitchen-header-right");
 
-            var goldPill = new VisualElement();
-            goldPill.AddToClassList("kitchen-stat-pill");
-            goldPill.AddToClassList("kitchen-stat-pill--gold");
-            _goldPillLbl = new Label();
-            _goldPillLbl.AddToClassList("kitchen-stat-pill-txt");
-            goldPill.Add(_goldPillLbl);
-            right.Add(goldPill);
+            // 1. Placa Oficial de Soberanos com a imagem estática da moeda 3D SOB (sem ◈ nem oval 999px)
+            var goldPlaque = new VisualElement { name = "KitchenGoldPlaque" };
+            goldPlaque.AddToClassList("kitchen-stat-plaque");
+            goldPlaque.AddToClassList("kitchen-stat-plaque--gold");
 
-            var mealsPill = new VisualElement();
-            mealsPill.AddToClassList("kitchen-stat-pill");
-            _mealsPillLbl = new Label();
-            _mealsPillLbl.AddToClassList("kitchen-stat-pill-txt");
-            mealsPill.Add(_mealsPillLbl);
-            right.Add(mealsPill);
+            var coinWell = new VisualElement { name = "KitchenSobCoinWell", pickingMode = PickingMode.Ignore };
+            coinWell.AddToClassList("kitchen-coin-well");
+            coinWell.Add(CosmicUi.SovereignCoin3DIcon(34f, "KitchenSobCoinIcon"));
+            goldPlaque.Add(coinWell);
 
-            var slotsPill = new VisualElement();
-            slotsPill.AddToClassList("kitchen-stat-pill");
-            _slotsPillLbl = new Label();
-            _slotsPillLbl.AddToClassList("kitchen-stat-pill-txt");
-            slotsPill.Add(_slotsPillLbl);
-            right.Add(slotsPill);
+            var goldStack = new VisualElement { pickingMode = PickingMode.Ignore };
+            goldStack.AddToClassList("kitchen-stat-stack");
+            _goldKickerLbl = new Label { name = "KitchenGoldKicker", pickingMode = PickingMode.Ignore };
+            _goldKickerLbl.AddToClassList("kitchen-stat-kicker");
+            _goldKickerLbl.AddToClassList("kitchen-stat-kicker--gold");
+            _goldPillLbl = new Label { name = "KitchenGoldValue", pickingMode = PickingMode.Ignore };
+            _goldPillLbl.AddToClassList("kitchen-stat-value");
+            _goldPillLbl.AddToClassList("kitchen-stat-value--gold");
+            goldStack.Add(_goldKickerLbl);
+            goldStack.Add(_goldPillLbl);
+            goldPlaque.Add(goldStack);
+            right.Add(goldPlaque);
+
+            // 2. Placa de Pratos Prontos (telemetria ciano/esmeralda com barra vertical luminosa)
+            _mealsPlaque = new VisualElement { name = "KitchenMealsPlaque" };
+            _mealsPlaque.AddToClassList("kitchen-stat-plaque");
+            _mealsPlaque.AddToClassList("kitchen-stat-plaque--meals");
+
+            var mealsAccent = new VisualElement { pickingMode = PickingMode.Ignore };
+            mealsAccent.AddToClassList("kitchen-stat-bar-accent");
+            mealsAccent.AddToClassList("kitchen-stat-bar-accent--cyan");
+            _mealsPlaque.Add(mealsAccent);
+
+            var mealsStack = new VisualElement { pickingMode = PickingMode.Ignore };
+            mealsStack.AddToClassList("kitchen-stat-stack");
+            _mealsKickerLbl = new Label { name = "KitchenMealsKicker", pickingMode = PickingMode.Ignore };
+            _mealsKickerLbl.AddToClassList("kitchen-stat-kicker");
+            _mealsPillLbl = new Label { name = "KitchenMealsValue", pickingMode = PickingMode.Ignore };
+            _mealsPillLbl.AddToClassList("kitchen-stat-value");
+            mealsStack.Add(_mealsKickerLbl);
+            mealsStack.Add(_mealsPillLbl);
+            _mealsPlaque.Add(mealsStack);
+            right.Add(_mealsPlaque);
+
+            // 3. Placa de Capacidade da Bolsa (telemetria + micro barra de lotação em tempo real)
+            _slotsPlaque = new VisualElement { name = "KitchenBagPlaque" };
+            _slotsPlaque.AddToClassList("kitchen-stat-plaque");
+            _slotsPlaque.AddToClassList("kitchen-stat-plaque--bag");
+
+            var bagRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            bagRow.AddToClassList("kitchen-stat-bag-row");
+            var bagAccent = new VisualElement { pickingMode = PickingMode.Ignore };
+            bagAccent.AddToClassList("kitchen-stat-bar-accent");
+            bagAccent.AddToClassList("kitchen-stat-bar-accent--indigo");
+            bagRow.Add(bagAccent);
+
+            var bagStack = new VisualElement { pickingMode = PickingMode.Ignore };
+            bagStack.AddToClassList("kitchen-stat-stack");
+            _slotsKickerLbl = new Label { name = "KitchenBagKicker", pickingMode = PickingMode.Ignore };
+            _slotsKickerLbl.AddToClassList("kitchen-stat-kicker");
+            _slotsPillLbl = new Label { name = "KitchenBagValue", pickingMode = PickingMode.Ignore };
+            _slotsPillLbl.AddToClassList("kitchen-stat-value");
+            bagStack.Add(_slotsKickerLbl);
+            bagStack.Add(_slotsPillLbl);
+            bagRow.Add(bagStack);
+            _slotsPlaque.Add(bagRow);
+
+            var bagGaugeTrack = new VisualElement { name = "KitchenBagGaugeTrack", pickingMode = PickingMode.Ignore };
+            bagGaugeTrack.AddToClassList("kitchen-bag-gauge-track");
+            _slotsFillBar = new VisualElement { name = "KitchenBagGaugeFill", pickingMode = PickingMode.Ignore };
+            _slotsFillBar.AddToClassList("kitchen-bag-gauge-fill");
+            bagGaugeTrack.Add(_slotsFillBar);
+            _slotsPlaque.Add(bagGaugeTrack);
+            right.Add(_slotsPlaque);
 
             _closeBtn = new Button(RequestClose) { name = "KitchenCloseButton", text = "✕" };
             _closeBtn.AddToClassList("kitchen-close-btn");
@@ -700,11 +759,13 @@ namespace PlanetDiscover.Presentation.UI
 
             _tabAllBtn = MakeTabButton("KitchenTabAll", () => SwitchTab(KitchenTabMode.All));
             _tabBuffBtn = MakeTabButton("KitchenTabBuff", () => SwitchTab(KitchenTabMode.CombatBuff));
+            _tabBeverageBtn = MakeTabButton("KitchenTabBeverage", () => SwitchTab(KitchenTabMode.Beverage));
             _tabSpecialBtn = MakeTabButton("KitchenTabSpecial", () => SwitchTab(KitchenTabMode.SpecialBanquet));
             _tabPantryBtn = MakeTabButton("KitchenTabPantry", () => SwitchTab(KitchenTabMode.Pantry));
 
             tabs.Add(_tabAllBtn);
             tabs.Add(_tabBuffBtn);
+            tabs.Add(_tabBeverageBtn);
             tabs.Add(_tabSpecialBtn);
             tabs.Add(_tabPantryBtn);
 
@@ -767,7 +828,7 @@ namespace PlanetDiscover.Presentation.UI
             dishHero.AddToClassList("kitchen-dish-hero");
             _dishArtFrame = new VisualElement { name = "KitchenDishArtFrame" };
             _dishArtFrame.AddToClassList("kitchen-dish-art-frame");
-            _dishArtImg = new Image { scaleMode = ScaleMode.ScaleAndCrop };
+            _dishArtImg = new Image { scaleMode = ScaleMode.ScaleToFit };
             _dishArtImg.AddToClassList("kitchen-dish-art");
             _dishArtFrame.Add(_dishArtImg);
 
@@ -1030,26 +1091,41 @@ namespace PlanetDiscover.Presentation.UI
             int usedSlots = inv != null ? inv.Stacks.Count : 0;
             int maxSlots = inv != null ? inv.MaxSlots : 0;
 
-            _goldPillLbl.text = LocalizationCatalog.T($"◈ {gold:N0} SOB", $"◈ {gold:N0} SOB");
-            _mealsPillLbl.text = LocalizationCatalog.T($"Pratos prontos: {mealsOwned}", $"Ready meals: {mealsOwned}");
-            _slotsPillLbl.text = LocalizationCatalog.T($"Bolsa {usedSlots}/{maxSlots}", $"Bag {usedSlots}/{maxSlots}");
+            _goldKickerLbl.text = LocalizationCatalog.T("SOBERANOS", "SOVEREIGNS");
+            _goldPillLbl.text = $"{gold:N0} SOB";
+
+            _mealsKickerLbl.text = LocalizationCatalog.T("PRATOS PRONTOS", "READY MEALS");
+            _mealsPillLbl.text = mealsOwned.ToString();
+            _mealsPlaque?.EnableInClassList("kitchen-stat-plaque--meals-ready", mealsOwned > 0);
+
+            _slotsKickerLbl.text = LocalizationCatalog.T("BOLSA", "BAG");
+            _slotsPillLbl.text = $"{usedSlots}/{maxSlots}";
+            float bagRatio = maxSlots > 0 ? Mathf.Clamp01((float)usedSlots / maxSlots) : 0f;
+            if (_slotsFillBar != null)
+                _slotsFillBar.style.width = Length.Percent(bagRatio * 100f);
+            _slotsPlaque?.EnableInClassList("kitchen-stat-plaque--bag-warn", bagRatio >= 0.80f && bagRatio < 0.95f);
+            _slotsPlaque?.EnableInClassList("kitchen-stat-plaque--bag-full", bagRatio >= 0.95f);
 
             var allRecipes = KitchenCookingSystem.GetAllRecipes();
             int buffCount = 0;
+            int beverageCount = 0;
             int specialCount = 0;
             for (int i = 0; i < allRecipes.Count; i++)
             {
                 if (allRecipes[i].Category == KitchenRecipeCategory.SpecialBanquet) specialCount++;
+                else if (allRecipes[i].Category == KitchenRecipeCategory.Beverage) beverageCount++;
                 else buffCount++;
             }
 
             _tabAllBtn.text = LocalizationCatalog.T($"TODOS ({allRecipes.Count})", $"ALL ({allRecipes.Count})");
             _tabBuffBtn.text = LocalizationCatalog.T($"PRATOS DE BUFF ({buffCount})", $"BUFF DISHES ({buffCount})");
+            _tabBeverageBtn.text = LocalizationCatalog.T($"BEBIDAS ({beverageCount})", $"DRINKS ({beverageCount})");
             _tabSpecialBtn.text = LocalizationCatalog.T($"BANQUETES ({specialCount})", $"BANQUETS ({specialCount})");
             _tabPantryBtn.text = LocalizationCatalog.T("DESPENSA & SUPRIMENTOS", "PANTRY & SUPPLIES");
 
             _tabAllBtn.EnableInClassList("kitchen-tab-btn--active", _activeTab == KitchenTabMode.All);
             _tabBuffBtn.EnableInClassList("kitchen-tab-btn--active", _activeTab == KitchenTabMode.CombatBuff);
+            _tabBeverageBtn.EnableInClassList("kitchen-tab-btn--active", _activeTab == KitchenTabMode.Beverage);
             _tabSpecialBtn.EnableInClassList("kitchen-tab-btn--active", _activeTab == KitchenTabMode.SpecialBanquet);
             _tabPantryBtn.EnableInClassList("kitchen-tab-btn--pantry-active", _activeTab == KitchenTabMode.Pantry);
 
@@ -1075,8 +1151,8 @@ namespace PlanetDiscover.Presentation.UI
 
             _footerCloseLbl.text = LocalizationCatalog.T("Fechar Cozinha", "Close Kitchen");
             _footerSigLbl.text = LocalizationCatalog.T(
-                "CULINÁRIA CÓSMICA AAA · NAVE-MÃE & BASE PLANETÁRIA · OBRA-PRIMA ★ SUPERIOR",
-                "AAA COSMIC CULINARY · MOTHERSHIP & PLANETARY BASE · SUPERIOR ★ MASTERPIECES");
+                "CULINÁRIA & BAR CÓSMICO AAA · NAVE-MÃE & BASE PLANETÁRIA · ★ SUPERIOR / ★ RESERVA",
+                "AAA COSMIC CULINARY & BAR · MOTHERSHIP & PLANETARY BASE · ★ SUPERIOR / ★ RESERVE");
 
             RefreshFeedbackBanner();
             RuntimeEnglishTextTranslator.ApplyToVisualTree(_backdrop, GameSettingsManager.CurrentLanguage);
@@ -1088,10 +1164,14 @@ namespace PlanetDiscover.Presentation.UI
 
             var cat = _activeTab == KitchenTabMode.CombatBuff
                 ? KitchenRecipeCategory.CombatBuff
-                : (_activeTab == KitchenTabMode.SpecialBanquet ? KitchenRecipeCategory.SpecialBanquet : KitchenRecipeCategory.All);
+                : (_activeTab == KitchenTabMode.Beverage
+                    ? KitchenRecipeCategory.Beverage
+                    : (_activeTab == KitchenTabMode.SpecialBanquet ? KitchenRecipeCategory.SpecialBanquet : KitchenRecipeCategory.All));
 
             var filtered = KitchenCookingSystem.GetFilteredRecipes(cat, inv, armoryLevel, _location, _onlyCookable);
-            _leftColTitleLbl.text = LocalizationCatalog.T("CARDÁPIO GASTRONÔMICO", "CULINARY MENU");
+            _leftColTitleLbl.text = _activeTab == KitchenTabMode.Beverage
+                ? LocalizationCatalog.T("BAR & INFUSÕES CÓSMICAS", "COSMIC BAR & DRINKS")
+                : LocalizationCatalog.T("CARDÁPIO GASTRONÔMICO", "CULINARY MENU");
             _leftColCountLbl.text = filtered.Count == 1
                 ? LocalizationCatalog.T("1 receita", "1 recipe")
                 : LocalizationCatalog.T($"{filtered.Count} receitas", $"{filtered.Count} recipes");
@@ -1128,7 +1208,7 @@ namespace PlanetDiscover.Presentation.UI
                 var info = filtered[i];
                 string recId = info.Recipe.RecipeId;
                 bool isSelected = string.Equals(recId, _selectedRecipeId, StringComparison.OrdinalIgnoreCase);
-                bool isSpecial = info.Category == KitchenRecipeCategory.SpecialBanquet;
+                bool isSpecial = info.ResultDef.IsSpecialFood;
                 int maxCook = KitchenCookingSystem.GetMaxCookableQuantity(recId, inv, armoryLevel, _location);
                 KitchenCookingSystem.GetOwnedCountsForRecipe(recId, inv, out int ownedNormal, out int ownedSuperior);
 
@@ -1147,7 +1227,7 @@ namespace PlanetDiscover.Presentation.UI
                 iconWrap.AddToClassList("kitchen-card-icon-wrap");
                 if (isSpecial) iconWrap.AddToClassList("kitchen-card-icon-wrap--special");
                 iconWrap.pickingMode = PickingMode.Ignore;
-                var iconImg = new Image { image = LoadIcon(info.ResultDef.GetThumbnailResourcePath()), scaleMode = ScaleMode.ScaleAndCrop };
+                var iconImg = new Image { image = LoadIcon(info.ResultDef.GetThumbnailResourcePath()), scaleMode = ScaleMode.ScaleToFit };
                 iconImg.AddToClassList("kitchen-card-icon");
                 iconImg.pickingMode = PickingMode.Ignore;
                 iconWrap.Add(iconImg);
@@ -1342,7 +1422,7 @@ namespace PlanetDiscover.Presentation.UI
                     var iconWrap = new VisualElement();
                     iconWrap.AddToClassList("kitchen-ing-icon-wrap");
                     iconWrap.AddToClassList(enough ? "kitchen-ing-icon-wrap--ok" : "kitchen-ing-icon-wrap--short");
-                    var icon = new Image { image = LoadIcon(KitchenCookingSystem.GetIngredientThumbnailPath(ing.ItemId)), scaleMode = ScaleMode.ScaleAndCrop };
+                    var icon = new Image { image = LoadIcon(KitchenCookingSystem.GetIngredientThumbnailPath(ing.ItemId)), scaleMode = ScaleMode.ScaleToFit };
                     icon.AddToClassList("kitchen-ing-icon");
                     iconWrap.Add(icon);
 
@@ -1537,7 +1617,7 @@ namespace PlanetDiscover.Presentation.UI
                 left.AddToClassList("kitchen-pantry-left");
                 var iconWrap = new VisualElement();
                 iconWrap.AddToClassList("kitchen-pantry-icon-wrap");
-                var icon = new Image { image = LoadIcon(offer.ThumbnailPath), scaleMode = ScaleMode.ScaleAndCrop };
+                var icon = new Image { image = LoadIcon(offer.ThumbnailPath), scaleMode = ScaleMode.ScaleToFit };
                 icon.AddToClassList("kitchen-pantry-icon");
                 iconWrap.Add(icon);
 
@@ -1766,7 +1846,7 @@ namespace PlanetDiscover.Presentation.UI
             iconFrame.AddToClassList("kitchen-result-icon-frame");
             if (isGreat) iconFrame.AddToClassList("kitchen-result-icon-frame--great");
             else if (isFail) iconFrame.AddToClassList("kitchen-result-icon-frame--fail");
-            var dishImg = new Image { image = LoadIcon(featuredDef.GetThumbnailResourcePath()), scaleMode = ScaleMode.ScaleAndCrop };
+            var dishImg = new Image { image = LoadIcon(featuredDef.GetThumbnailResourcePath()), scaleMode = ScaleMode.ScaleToFit };
             dishImg.AddToClassList("kitchen-result-icon");
             if (isFail) dishImg.tintColor = new Color(0.55f, 0.36f, 0.38f, 0.85f);
             iconFrame.Add(dishImg);

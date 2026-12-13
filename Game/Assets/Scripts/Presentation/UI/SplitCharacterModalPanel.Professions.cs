@@ -32,12 +32,25 @@ namespace PlanetDiscover.Presentation.UI
         private const string ProfArtRoot = "Textures/UI/Professions/";
         public const string ProfCardsArtRoot = "Textures/UI/Professions/Cards/";
         public const string ProfSilhouettesArtRoot = "Textures/UI/Professions/Silhouettes/";
+        public const string ProfUnlockStylesheetResource = "UI/ProfessionUnlockModal";
+        public const string ProfUnlockModalFrameResource = "Textures/UI/Professions/frame_prof_unlock_modal";
+        public const string ProfSilhouetteShrineFrameResource = "Textures/UI/Professions/frame_prof_silhouette_shrine";
+        public const string ProfUnlockBackdropResource = "Textures/UI/Professions/bg_prof_unlock_sanctum";
+        public const string ProfUnlockBtnPrimaryResource = "Textures/UI/Professions/btn_prof_unlock_primary";
+        public const string ProfUnlockBtnGoldResource = "Textures/UI/Professions/btn_prof_unlock_gold";
+        public const string ProfUnlockBtnCloseResource = "Textures/UI/Professions/btn_prof_unlock_close";
+        public const string ProfSilhouetteAuraShaderResource = "Shaders/UI/PD_SilhouetteEnergyAuraUI";
         private static readonly Color EmeraldGlow = CosmicTheme.Hex(0x4EE69E);
+        private static readonly int SilhouetteAuraTimePropId = Shader.PropertyToID("_AnimTime");
+        private static readonly int SilhouetteAuraPillarColorPropId = Shader.PropertyToID("_PillarColor");
+        private static readonly int SilhouetteAuraIntensityPropId = Shader.PropertyToID("_AuraIntensity");
 
         private string _selectedMuralClassId = "vanguarda";
         private string _inspectingProfessionClassId = "";
         private string _unlockPopupClassId = "";
         private VisualElement _professionUnlockPopupOverlay;
+        private VisualElement _professionUnlockPopupCard;
+        private float _professionUnlockPopupOpenTime;
         private VisualElement _professionActivatedOverlay;
         private VisualElement _professionActivatedExplosionLayer;
         private VisualElement _professionActivatedCard;
@@ -52,11 +65,19 @@ namespace PlanetDiscover.Presentation.UI
         private float _lastProfessionDragY;
         private static Texture2D _fallbackProfessionsTabIcon;
         private static StyleSheet _professionRadarSciFiSheet;
+        private static StyleSheet _professionUnlockModalSheet;
         private VisualElement _professionRadarChassisLayer;
         private VisualElement _professionRadarCanvas;
         private VisualElement _professionRadarPulseDot;
         private readonly List<VisualElement> _professionRadarStatBars = new List<VisualElement>(6);
         private float _professionRadarStartTime;
+
+        // Aura GPU AAA em tempo real (Dual-Phase Flowmap + FBM + Rim Flow + Brasas) ao redor das silhuetas bloqueadas
+        private RenderTexture _silhouetteAuraRt;
+        private Material _silhouetteAuraMat;
+        private Texture2D _silhouetteAuraSourceTex;
+        private Image _silhouetteAuraTargetImage;
+        private Color _silhouetteAuraPillarColor = CosmicTheme.Gold;
 
         public string InspectingProfessionClassId => _inspectingProfessionClassId;
         public string UnlockPopupProfessionClassId => _unlockPopupClassId;
@@ -74,6 +95,130 @@ namespace PlanetDiscover.Presentation.UI
                 GetCurrentStoryChapterIndex(),
                 DevModeController.IsDevModeEnabled);
             return eval != null && eval.IsUnlocked;
+        }
+
+        private static void EnsureProfessionUnlockStylesheet(VisualElement target)
+        {
+            if (target == null) return;
+            if (_professionUnlockModalSheet == null)
+                _professionUnlockModalSheet = Resources.Load<StyleSheet>(ProfUnlockStylesheetResource);
+            if (_professionUnlockModalSheet != null && !target.styleSheets.Contains(_professionUnlockModalSheet))
+                target.styleSheets.Add(_professionUnlockModalSheet);
+        }
+
+        private void BindAnimatedSilhouetteAura(Image targetImage, Texture2D sourceTex, Color pillarColor)
+        {
+            if (targetImage == null) return;
+            _silhouetteAuraTargetImage = targetImage;
+            _silhouetteAuraSourceTex = sourceTex;
+            _silhouetteAuraPillarColor = pillarColor;
+
+            if (sourceTex == null)
+            {
+                targetImage.image = null;
+                return;
+            }
+
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                if (_silhouetteAuraMat == null)
+                {
+                    var shader = Resources.Load<Shader>(ProfSilhouetteAuraShaderResource)
+                                 ?? Shader.Find("Hidden/PD/SilhouetteEnergyAuraUI");
+                    if (shader != null)
+                        _silhouetteAuraMat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                }
+
+                if (_silhouetteAuraMat != null)
+                {
+                    if (_silhouetteAuraRt == null)
+                    {
+                        _silhouetteAuraRt = new RenderTexture(512, 684, 0, RenderTextureFormat.ARGB32)
+                        {
+                            name = "PD_ProfessionSilhouetteAuraRT",
+                            wrapMode = TextureWrapMode.Clamp,
+                            filterMode = FilterMode.Bilinear,
+                            hideFlags = HideFlags.HideAndDontSave
+                        };
+                        _silhouetteAuraRt.Create();
+                    }
+
+                    RenderSilhouetteAuraFrame(Time.unscaledTime);
+                    targetImage.image = _silhouetteAuraRt;
+                    return;
+                }
+            }
+
+            targetImage.image = sourceTex;
+        }
+
+        private void RenderSilhouetteAuraFrame(float unscaledTime)
+        {
+            if (_silhouetteAuraMat == null || _silhouetteAuraRt == null || _silhouetteAuraSourceTex == null)
+                return;
+            if (!_silhouetteAuraRt.IsCreated())
+                _silhouetteAuraRt.Create();
+
+            _silhouetteAuraMat.SetFloat(SilhouetteAuraTimePropId, unscaledTime);
+            _silhouetteAuraMat.SetColor(SilhouetteAuraPillarColorPropId, _silhouetteAuraPillarColor);
+            _silhouetteAuraMat.SetFloat(SilhouetteAuraIntensityPropId, 1.0f);
+
+            var prevActive = RenderTexture.active;
+            Graphics.Blit(_silhouetteAuraSourceTex, _silhouetteAuraRt, _silhouetteAuraMat);
+            RenderTexture.active = prevActive;
+        }
+
+        private void UpdateProfessionSilhouetteAuraVfx()
+        {
+            if (IsProfessionUnlockPopupOpen && _professionUnlockPopupCard != null)
+            {
+                float elapsed = Mathf.Max(0f, Time.unscaledTime - _professionUnlockPopupOpenTime);
+                float t = Mathf.Clamp01(elapsed / 0.20f);
+                float ease = 1f - (1f - t) * (1f - t) * (1f - t);
+                float sc = Mathf.Lerp(0.94f, 1.0f, ease);
+                _professionUnlockPopupCard.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                _professionUnlockPopupCard.style.opacity = Mathf.Lerp(0.15f, 1.0f, ease);
+            }
+
+            if (_silhouetteAuraTargetImage == null || _silhouetteAuraTargetImage.panel == null)
+                return;
+            if (_silhouetteAuraSourceTex == null || _silhouetteAuraMat == null || _silhouetteAuraRt == null)
+                return;
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+                return;
+
+            RenderSilhouetteAuraFrame(Time.unscaledTime);
+            _silhouetteAuraTargetImage.MarkDirtyRepaint();
+        }
+
+        private void ClearProfessionSilhouetteAuraTarget()
+        {
+            _silhouetteAuraTargetImage = null;
+            _silhouetteAuraSourceTex = null;
+            _professionUnlockPopupCard = null;
+        }
+
+        private void DisposeProfessionSilhouetteAuraResources()
+        {
+            ClearProfessionSilhouetteAuraTarget();
+            if (_silhouetteAuraRt != null)
+            {
+                if (_silhouetteAuraRt.IsCreated())
+                    _silhouetteAuraRt.Release();
+                if (Application.isPlaying)
+                    UnityEngine.Object.Destroy(_silhouetteAuraRt);
+                else
+                    UnityEngine.Object.DestroyImmediate(_silhouetteAuraRt);
+                _silhouetteAuraRt = null;
+            }
+            if (_silhouetteAuraMat != null)
+            {
+                if (Application.isPlaying)
+                    UnityEngine.Object.Destroy(_silhouetteAuraMat);
+                else
+                    UnityEngine.Object.DestroyImmediate(_silhouetteAuraMat);
+                _silhouetteAuraMat = null;
+            }
         }
 
         public void CloseProfessionActivatedModal()
@@ -191,6 +336,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _unlockPopupClassId = "";
             _professionUnlockPopupOverlay = null;
+            ClearProfessionSilhouetteAuraTarget();
             if (_activeTab == CharacterModalTab.Professions)
                 RefreshActiveTabContent();
         }
@@ -203,6 +349,7 @@ namespace PlanetDiscover.Presentation.UI
             _selectedMuralClassId = classId;
             _unlockPopupClassId = "";
             _professionUnlockPopupOverlay = null;
+            ClearProfessionSilhouetteAuraTarget();
             _inspectingProfessionClassId = classId;
             if (_activeTab != CharacterModalTab.Professions)
                 _activeTab = CharacterModalTab.Professions;
@@ -217,6 +364,7 @@ namespace PlanetDiscover.Presentation.UI
             _unlockPopupClassId = "";
             _professionUnlockPopupOverlay = null;
             _professionSkillHoverModal = null;
+            ClearProfessionSilhouetteAuraTarget();
             RestoreHeroStageToActiveUnitIfNeeded();
             if (_activeTab == CharacterModalTab.Professions)
                 RefreshActiveTabContent();
@@ -797,78 +945,111 @@ namespace PlanetDiscover.Presentation.UI
             Color pillarCol = GetProfessionGroupColor(prof.Group);
 
             var backdrop = new VisualElement { name = "profession_unlock_popup_overlay" };
-            backdrop.style.position = Position.Absolute;
-            backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
-            backdrop.style.backgroundColor = new Color(0.01f, 0.015f, 0.035f, 0.80f);
-            backdrop.style.alignItems = Align.Center;
-            backdrop.style.justifyContent = Justify.Center;
+            EnsureProfessionUnlockStylesheet(backdrop);
             backdrop.RegisterCallback<PointerDownEvent>(evt =>
             {
                 if (evt.target == backdrop)
                     CloseProfessionUnlockModal();
             });
 
-            var modal = CreateProfessionPanelCard(CosmicTheme.Hex(0xFFB35C), "profession_unlock_popup_card", withLoreFrame: true);
-            modal.style.width = 780;
-            modal.style.maxWidth = Length.Percent(92);
-            modal.style.maxHeight = Length.Percent(90);
-            modal.style.flexDirection = FlexDirection.Column;
-            CosmicUi.SetPadding(modal, 22, 26);
+            var modal = new VisualElement
+            {
+                name = "profession_unlock_popup_card",
+                pickingMode = PickingMode.Position
+            };
+            _professionUnlockPopupCard = modal;
+            _professionUnlockPopupOpenTime = Time.unscaledTime;
+            if (Application.isPlaying)
+            {
+                modal.style.scale = new Scale(new Vector3(0.94f, 0.94f, 1f));
+                modal.style.opacity = 0.15f;
+            }
 
-            // Cabeçalho: Nome da Classe + Pilar + Botão Fechar
+            // 1) Fundo Santuário Cósmico gravado + scrim de contraste (encaixados atrás da moldura metálica)
+            var bgArt = new VisualElement { name = "profession_unlock_popup_bg_art", pickingMode = PickingMode.Ignore };
+            bgArt.AddToClassList("pd-profunlock-bg-art");
+            var sanctumTex = Resources.Load<Texture2D>(ProfUnlockBackdropResource);
+            if (sanctumTex != null)
+                bgArt.style.backgroundImage = new StyleBackground(sanctumTex);
+            modal.Add(bgArt);
+
+            var bgScrim = new VisualElement { pickingMode = PickingMode.Ignore };
+            bgScrim.AddToClassList("pd-profunlock-bg-scrim");
+            modal.Add(bgScrim);
+
+            // 2) Cabeçalho Monumental: Badges de Pilar / Grau / Arcano + Título Dourado + Botão Fechar AAA
             var topRow = new VisualElement();
-            topRow.style.flexDirection = FlexDirection.Row;
-            topRow.style.justifyContent = Justify.SpaceBetween;
-            topRow.style.alignItems = Align.Center;
-            topRow.style.marginBottom = 10;
+            topRow.AddToClassList("pd-profunlock-header");
 
             var titleStack = new VisualElement();
-            titleStack.style.flexDirection = FlexDirection.Column;
-            var kicker = new Label($"{ArcanaProfessionCatalog.GroupTitlePt(prof.Group)}  ·  {ArcanaProfessionCatalog.TierLabelPt(prof.UnlockTier)} (GRAU {prof.UnlockTier})");
-            kicker.style.fontSize = 11.5f;
-            kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
-            kicker.style.letterSpacing = 1.4f;
-            kicker.style.color = pillarCol;
-            ApplyReadableTextShadow(kicker);
+            titleStack.AddToClassList("pd-profunlock-title-stack");
 
-            var classHeader = new Label($"{def.Name.ToUpperInvariant()} — ARCANO {ArcanaProfessionCatalog.ToRomanArcana(def.ArcanaNumber)}");
-            classHeader.style.fontSize = 20;
-            classHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
-            classHeader.style.letterSpacing = 1.4f;
-            classHeader.style.color = CosmicTheme.Hex(0xFFE7A4);
-            ApplyReadableTextShadow(classHeader);
+            var badgesRow = new VisualElement();
+            badgesRow.AddToClassList("pd-profunlock-badges-row");
 
-            titleStack.Add(kicker);
+            string pillarGlyph = prof.Group == ArcanaProfessionGroup.Ordem
+                ? "✦ "
+                : (prof.Group == ArcanaProfessionGroup.Equilibrio ? "◈ " : "❖ ");
+            var pillarPill = new Label(pillarGlyph + ArcanaProfessionCatalog.GroupTitlePt(prof.Group).ToUpperInvariant());
+            pillarPill.AddToClassList("pd-profunlock-pillar-pill");
+            pillarPill.style.color = pillarCol;
+            pillarPill.style.borderTopColor = new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.72f);
+            pillarPill.style.borderBottomColor = new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.72f);
+            pillarPill.style.borderLeftColor = new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.72f);
+            pillarPill.style.borderRightColor = new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.72f);
+            pillarPill.style.backgroundColor = new Color(pillarCol.r * 0.18f, pillarCol.g * 0.18f, pillarCol.b * 0.18f, 0.88f);
+            badgesRow.Add(pillarPill);
+
+            var tierPill = new Label($"★ {ArcanaProfessionCatalog.TierLabelPt(prof.UnlockTier).ToUpperInvariant()} · GRAU {prof.UnlockTier}");
+            tierPill.AddToClassList("pd-profunlock-tier-pill");
+            badgesRow.Add(tierPill);
+
+            var arcanaPill = new Label($"ARCANO {ArcanaProfessionCatalog.ToRomanArcana(def.ArcanaNumber)}");
+            arcanaPill.AddToClassList("pd-profunlock-arcana-pill");
+            badgesRow.Add(arcanaPill);
+
+            var classHeader = new Label(def.Name.ToUpperInvariant());
+            classHeader.AddToClassList("pd-profunlock-title");
+
+            titleStack.Add(badgesRow);
             titleStack.Add(classHeader);
 
-            var closeBtn = new Button(CloseProfessionUnlockModal) { text = "FECHAR [ESC]" };
-            closeBtn.AddToClassList("pd-btn-secondary");
-            closeBtn.style.height = 32;
-            closeBtn.style.paddingLeft = 12;
-            closeBtn.style.paddingRight = 12;
-            closeBtn.style.fontSize = 11.5f;
+            var closeBtn = new Button(CloseProfessionUnlockModal)
+            {
+                name = "profession_unlock_popup_close_btn",
+                text = "✕ FECHAR [ESC]"
+            };
+            closeBtn.AddToClassList("pd-profunlock-btn-close");
+            var closeTex = Resources.Load<Texture2D>(ProfUnlockBtnCloseResource);
+            if (closeTex != null)
+                closeBtn.style.backgroundImage = new StyleBackground(closeTex);
 
             topRow.Add(titleStack);
             topRow.Add(closeBtn);
             modal.Add(topRow);
 
-            // Corpo em 2 colunas: [Esquerda: Silhueta Oficial da Classe (3D bloqueado)] | [Direita: Lore & Requisitos]
+            // Divisor ornamental dourado com gema central
+            var divider = new VisualElement { pickingMode = PickingMode.Ignore };
+            divider.AddToClassList("pd-profunlock-divider");
+            var divLeft = new VisualElement { pickingMode = PickingMode.Ignore };
+            divLeft.AddToClassList("pd-profunlock-divider-line");
+            var divGem = new VisualElement { pickingMode = PickingMode.Ignore };
+            divGem.AddToClassList("pd-profunlock-divider-gem");
+            var divRight = new VisualElement { pickingMode = PickingMode.Ignore };
+            divRight.AddToClassList("pd-profunlock-divider-line");
+            divider.Add(divLeft);
+            divider.Add(divGem);
+            divider.Add(divRight);
+            modal.Add(divider);
+
+            // 3) Corpo em 2 colunas: [Esquerda: Relicário da Silhueta com Aura GPU Fluindo] | [Direita: Lore & Requisitos]
             var contentRow = new VisualElement();
-            contentRow.style.flexDirection = FlexDirection.Row;
-            contentRow.style.alignItems = Align.Stretch;
-            contentRow.style.marginBottom = 12;
+            contentRow.AddToClassList("pd-profunlock-body");
 
             var silCol = new VisualElement { name = "profession_unlock_popup_silhouette_panel" };
-            silCol.style.width = 216;
-            silCol.style.minHeight = 290;
-            silCol.style.flexShrink = 0;
-            silCol.style.marginRight = 18;
-            silCol.style.position = Position.Relative;
-            silCol.style.overflow = Overflow.Hidden;
-            silCol.style.backgroundColor = new Color(0.015f, 0.020f, 0.036f, 0.98f);
-            SetBorderRadius(silCol.style, 8f);
-            SetBorderWidth(silCol.style, 1.5f);
-            SetBorderColor(silCol.style, new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.62f));
+
+            var silClip = new VisualElement { pickingMode = PickingMode.Ignore };
+            silClip.AddToClassList("pd-profunlock-sil-clip");
 
             var silTex = LoadProfessionSilhouetteTexture(classId);
             if (silTex != null)
@@ -876,126 +1057,142 @@ namespace PlanetDiscover.Presentation.UI
                 var silImg = new Image
                 {
                     name = "profession_unlock_popup_silhouette",
-                    image = silTex,
                     scaleMode = ScaleMode.ScaleAndCrop,
                     pickingMode = PickingMode.Ignore
                 };
-                silImg.style.position = Position.Absolute;
-                silImg.style.left = 0; silImg.style.top = 0; silImg.style.right = 0; silImg.style.bottom = 0;
-                silCol.Add(silImg);
+                silImg.AddToClassList("pd-profunlock-sil-image");
+                BindAnimatedSilhouetteAura(silImg, silTex, pillarCol);
+                silClip.Add(silImg);
             }
+            silCol.Add(silClip);
 
-            var silBadge = new Label("MODELO 3D BLOQUEADO") { pickingMode = PickingMode.Ignore };
-            silBadge.style.position = Position.Absolute;
-            silBadge.style.left = 8; silBadge.style.right = 8; silBadge.style.bottom = 8;
-            silBadge.style.fontSize = 9.5f;
-            silBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
-            silBadge.style.letterSpacing = 0.9f;
-            silBadge.style.unityTextAlign = TextAnchor.MiddleCenter;
-            silBadge.style.color = CosmicTheme.Hex(0xFFE7A4);
-            silBadge.style.backgroundColor = new Color(0.02f, 0.03f, 0.07f, 0.88f);
-            silBadge.style.paddingTop = 4; silBadge.style.paddingBottom = 4;
-            silBadge.style.paddingLeft = 6; silBadge.style.paddingRight = 6;
-            SetBorderRadius(silBadge.style, 4f);
-            SetBorderWidth(silBadge.style, 1f);
-            SetBorderColor(silBadge.style, new Color(1f, 0.72f, 0.36f, 0.55f));
-            silCol.Add(silBadge);
+            var shrineFrame = new VisualElement
+            {
+                name = "profession_unlock_popup_shrine_frame",
+                pickingMode = PickingMode.Ignore
+            };
+            shrineFrame.AddToClassList("pd-profunlock-shrine-frame");
+            var shrineTex = Resources.Load<Texture2D>(ProfSilhouetteShrineFrameResource);
+            if (shrineTex != null)
+                shrineFrame.style.backgroundImage = new StyleBackground(shrineTex);
+            silCol.Add(shrineFrame);
+
+            var silPlaque = new VisualElement { pickingMode = PickingMode.Ignore };
+            silPlaque.AddToClassList("pd-profunlock-locked-plaque");
+            var silTitle = new Label("MODELO 3D BLOQUEADO") { pickingMode = PickingMode.Ignore };
+            silTitle.AddToClassList("pd-profunlock-locked-title");
+            var silSub = new Label("Desbloqueie para revelar o 3D") { pickingMode = PickingMode.Ignore };
+            silSub.AddToClassList("pd-profunlock-locked-sub");
+            silPlaque.Add(silTitle);
+            silPlaque.Add(silSub);
+            silCol.Add(silPlaque);
             contentRow.Add(silCol);
 
             var rightInfoCol = new VisualElement();
-            rightInfoCol.style.flexDirection = FlexDirection.Column;
-            rightInfoCol.style.flexGrow = 1;
-            rightInfoCol.style.flexShrink = 1;
+            rightInfoCol.AddToClassList("pd-profunlock-right-col");
 
-            // Breve resumo & equipamentos compatíveis
-            var roleLbl = new Label($"{prof.RoleTitlePt} — {def.CosmicOrigin}");
-            roleLbl.style.fontSize = 12.5f;
-            roleLbl.style.color = CosmicTheme.Hex(0xD2E0F4);
-            roleLbl.style.whiteSpace = WhiteSpace.Normal;
-            roleLbl.style.marginBottom = 10;
-            ApplyReadableTextShadow(roleLbl);
-            rightInfoCol.Add(roleLbl);
+            // Cartão de Lore / Identidade Cósmica da Profissão
+            var loreCard = new VisualElement { name = "profession_unlock_popup_lore_card" };
+            loreCard.AddToClassList("pd-profunlock-lore-card");
+            loreCard.style.borderLeftColor = pillarCol;
+
+            var roleKicker = new Label(prof.RoleTitlePt.ToUpperInvariant());
+            roleKicker.AddToClassList("pd-profunlock-role-kicker");
+            roleKicker.style.color = Color.Lerp(pillarCol, Color.white, 0.35f);
+
+            var loreLbl = new Label(def.CosmicOrigin);
+            loreLbl.AddToClassList("pd-profunlock-lore-text");
+
+            loreCard.Add(roleKicker);
+            loreCard.Add(loreLbl);
+            rightInfoCol.Add(loreCard);
 
             // Bloco Principal: COMO DESBLOQUEAR ESTA PROFISSÃO
             var reqBox = new VisualElement { name = "profession_unlock_popup_requirements" };
-            reqBox.style.backgroundColor = new Color(0.02f, 0.03f, 0.07f, 0.92f);
-            SetBorderWidth(reqBox.style, 1.2f);
-            SetBorderColor(reqBox.style, new Color(1f, 0.70f, 0.36f, 0.45f));
-            SetBorderRadius(reqBox.style, 8f);
-            CosmicUi.SetPadding(reqBox, 14, 16);
-            reqBox.style.flexGrow = 1;
+
+            int doneReqs = 0;
+            int totalReqs = eval.Requirements != null ? eval.Requirements.Count : 0;
+            for (int i = 0; i < totalReqs; i++)
+            {
+                if (eval.Requirements[i].Satisfied)
+                    doneReqs++;
+            }
+
+            var reqHdr = new VisualElement();
+            reqHdr.AddToClassList("pd-profunlock-req-hdr");
 
             var lockTitle = new Label("COMO DESBLOQUEAR ESTA PROFISSÃO");
-            lockTitle.style.fontSize = 13.5f;
-            lockTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            lockTitle.style.letterSpacing = 1.2f;
-            lockTitle.style.color = CosmicTheme.Hex(0xFFB37A);
-            lockTitle.style.marginBottom = 8;
-            ApplyReadableTextShadow(lockTitle);
-            reqBox.Add(lockTitle);
+            lockTitle.AddToClassList("pd-profunlock-req-title");
+
+            var reqCounter = new Label($"{doneReqs}/{totalReqs} CONCLUÍDOS");
+            reqCounter.AddToClassList("pd-profunlock-req-counter");
+
+            reqHdr.Add(lockTitle);
+            reqHdr.Add(reqCounter);
+            reqBox.Add(reqHdr);
 
             if (eval.TrialQuest != null)
             {
                 var qDesc = new Label(eval.TrialQuest.Description);
-                qDesc.style.fontSize = 12.5f;
-                qDesc.style.color = CosmicTheme.Hex(0xE8F0FC);
-                qDesc.style.whiteSpace = WhiteSpace.Normal;
-                qDesc.style.marginBottom = 8;
-                ApplyReadableTextShadow(qDesc);
+                qDesc.AddToClassList("pd-profunlock-trial-desc");
                 reqBox.Add(qDesc);
 
                 float pct = eval.TrialRequired > 0 ? Mathf.Clamp01((float)eval.TrialProgress / eval.TrialRequired) : 0f;
+                int pctInt = Mathf.RoundToInt(pct * 100f);
+
+                var progRow = new VisualElement();
+                progRow.AddToClassList("pd-profunlock-progress-row");
+
                 var progTrack = new VisualElement();
-                progTrack.style.height = 8;
-                progTrack.style.width = Length.Percent(100);
-                progTrack.style.backgroundColor = new Color(0.06f, 0.09f, 0.16f, 0.95f);
-                SetBorderRadius(progTrack.style, 4f);
-                progTrack.style.overflow = Overflow.Hidden;
-                progTrack.style.marginBottom = 10;
+                progTrack.AddToClassList("pd-profunlock-progress-track");
+
                 var progFill = new VisualElement();
-                progFill.style.height = Length.Percent(100);
+                progFill.AddToClassList("pd-profunlock-progress-fill");
                 progFill.style.width = Length.Percent(pct * 100f);
-                progFill.style.backgroundColor = CosmicTheme.Hex(0xFFB35C);
                 progTrack.Add(progFill);
-                reqBox.Add(progTrack);
+
+                var progLbl = new Label($"{eval.TrialProgress} / {eval.TrialRequired} · {pctInt}%");
+                progLbl.AddToClassList("pd-profunlock-progress-lbl");
+
+                progRow.Add(progTrack);
+                progRow.Add(progLbl);
+                reqBox.Add(progRow);
             }
 
-            for (int i = 0; i < eval.Requirements.Count; i++)
+            for (int i = 0; i < totalReqs; i++)
             {
                 var req = eval.Requirements[i];
-                var rRow = new VisualElement();
-                rRow.style.flexDirection = FlexDirection.Row;
-                rRow.style.alignItems = Align.FlexStart;
-                rRow.style.marginBottom = 7;
+                var rCard = new VisualElement();
+                rCard.AddToClassList("pd-profunlock-req-card");
+                if (req.Satisfied)
+                    rCard.AddToClassList("pd-profunlock-req-card--done");
+
+                var rLeft = new VisualElement();
+                rLeft.AddToClassList("pd-profunlock-req-left");
 
                 var mark = new Label(req.Satisfied ? "✓" : "✕");
-                mark.style.fontSize = 14;
-                mark.style.unityFontStyleAndWeight = FontStyle.Bold;
-                mark.style.color = req.Satisfied ? EmeraldGlow : CosmicTheme.Hex(0xFF8A65);
-                mark.style.marginRight = 8;
-                mark.style.flexShrink = 0;
-                ApplyReadableTextShadow(mark);
+                mark.AddToClassList("pd-profunlock-req-orb");
 
                 var txt = new Label(req.LabelPt);
-                txt.style.fontSize = 13;
-                txt.style.color = req.Satisfied ? CosmicTheme.Hex(0xA8F0C4) : CosmicTheme.Hex(0xF0F5FF);
-                txt.style.whiteSpace = WhiteSpace.Normal;
-                txt.style.flexShrink = 1;
-                ApplyReadableTextShadow(txt);
+                txt.AddToClassList("pd-profunlock-req-text");
 
-                rRow.Add(mark);
-                rRow.Add(txt);
-                reqBox.Add(rRow);
+                var statePill = new Label(req.Satisfied ? "CONCLUÍDO" : "PENDENTE");
+                statePill.AddToClassList("pd-profunlock-req-state");
+
+                rLeft.Add(mark);
+                rLeft.Add(txt);
+                rCard.Add(rLeft);
+                rCard.Add(statePill);
+                reqBox.Add(rCard);
             }
+
             rightInfoCol.Add(reqBox);
             contentRow.Add(rightInfoCol);
             modal.Add(contentRow);
 
-            // Rodapé de ações: Aceitar Provação (se disponível) + Ver Detalhes & Habilidades (sem 3D enquanto bloqueada!)
+            // 4) Rodapé de ações com botões AAA exclusivos (sem botão 3D enquanto bloqueada!)
             var footerBtns = new VisualElement();
-            footerBtns.style.flexDirection = FlexDirection.Row;
-            footerBtns.style.justifyContent = Justify.FlexEnd;
-            footerBtns.style.alignItems = Align.Center;
+            footerBtns.AddToClassList("pd-profunlock-footer");
 
             if (eval.TrialQuest != null && eval.TrialStatus == SideQuestStatus.Available)
             {
@@ -1018,40 +1215,40 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = "profession_popup_accept_trial_btn",
-                    text = "ACEITAR PROVAÇÃO DE DESBLOQUEIO"
+                    text = "✦ ACEITAR PROVAÇÃO DE DESBLOQUEIO"
                 };
-                acceptBtn.style.height = 40;
-                acceptBtn.style.paddingLeft = 18;
-                acceptBtn.style.paddingRight = 18;
-                acceptBtn.style.marginRight = 10;
-                acceptBtn.style.fontSize = 12.5f;
-                acceptBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-                acceptBtn.style.color = CosmicTheme.Hex(0xFFF3D4);
-                acceptBtn.style.backgroundColor = new Color(0.32f, 0.16f, 0.05f, 0.96f);
-                SetBorderWidth(acceptBtn.style, 1.5f);
-                SetBorderColor(acceptBtn.style, CosmicTheme.Hex(0xFFB35C));
-                SetBorderRadius(acceptBtn.style, 6f);
+                acceptBtn.AddToClassList("pd-profunlock-btn-gold");
+                var goldBtnTex = Resources.Load<Texture2D>(ProfUnlockBtnGoldResource);
+                if (goldBtnTex != null)
+                    acceptBtn.style.backgroundImage = new StyleBackground(goldBtnTex);
                 footerBtns.Add(acceptBtn);
             }
 
             var inspectDetailsBtn = new Button(() => OpenProfessionDetail(classId))
             {
                 name = "profession_popup_inspect_btn",
-                text = "VER ATRIBUTOS E HABILIDADES"
+                text = "⚔ VER ATRIBUTOS E HABILIDADES"
             };
-            inspectDetailsBtn.style.height = 40;
-            inspectDetailsBtn.style.paddingLeft = 18;
-            inspectDetailsBtn.style.paddingRight = 18;
-            inspectDetailsBtn.style.fontSize = 12.5f;
-            inspectDetailsBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            inspectDetailsBtn.style.color = CosmicTheme.Hex(0xDDF4FF);
-            inspectDetailsBtn.style.backgroundColor = new Color(0.06f, 0.16f, 0.28f, 0.94f);
-            SetBorderWidth(inspectDetailsBtn.style, 1.4f);
-            SetBorderColor(inspectDetailsBtn.style, CosmicTheme.Cyan);
-            SetBorderRadius(inspectDetailsBtn.style, 6f);
+            inspectDetailsBtn.AddToClassList("pd-profunlock-btn-primary");
+            var primaryBtnTex = Resources.Load<Texture2D>(ProfUnlockBtnPrimaryResource);
+            if (primaryBtnTex != null)
+                inspectDetailsBtn.style.backgroundImage = new StyleBackground(primaryBtnTex);
             footerBtns.Add(inspectDetailsBtn);
 
             modal.Add(footerBtns);
+
+            // 5) Moldura Ornada Alada + Astrolábio por cima das bordas do card (100% click-through)
+            var frameArt = new VisualElement
+            {
+                name = "profession_unlock_popup_frame_art",
+                pickingMode = PickingMode.Ignore
+            };
+            frameArt.AddToClassList("pd-profunlock-frame-art");
+            var modalFrameTex = Resources.Load<Texture2D>(ProfUnlockModalFrameResource);
+            if (modalFrameTex != null)
+                frameArt.style.backgroundImage = new StyleBackground(modalFrameTex);
+            modal.Add(frameArt);
+
             backdrop.Add(modal);
             return backdrop;
         }
@@ -1805,41 +2002,61 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                // CLASSE BLOQUEADA: 3D rigorosamente oculto — exibe a Silhueta Oficial em moldura cósmica dourada!
+                // CLASSE BLOQUEADA: 3D rigorosamente oculto — exibe a Silhueta Oficial com Aura GPU Fluindo + Relicário Ornado!
                 _professionDetail3DImage = null;
 
                 var silFrame = new VisualElement { name = "profession_detail_silhouette_frame", pickingMode = PickingMode.Ignore };
                 silFrame.style.position = Position.Absolute;
-                silFrame.style.left = Length.Percent(6);
-                silFrame.style.right = Length.Percent(6);
-                silFrame.style.top = Length.Percent(3);
-                silFrame.style.bottom = Length.Percent(4);
-                silFrame.style.overflow = Overflow.Hidden;
-                silFrame.style.backgroundColor = new Color(0.014f, 0.018f, 0.032f, 0.96f);
-                SetBorderRadius(silFrame.style, 10f);
-                SetBorderWidth(silFrame.style, 1.8f);
-                SetBorderColor(silFrame.style, new Color(CosmicTheme.Gold.r, CosmicTheme.Gold.g, CosmicTheme.Gold.b, 0.68f));
+                silFrame.style.left = Length.Percent(4);
+                silFrame.style.right = Length.Percent(4);
+                silFrame.style.top = Length.Percent(2);
+                silFrame.style.bottom = Length.Percent(3);
+                silFrame.style.overflow = Overflow.Visible;
+                silFrame.style.backgroundColor = Color.clear;
+
+                var silClip = new VisualElement { pickingMode = PickingMode.Ignore };
+                silClip.style.position = Position.Absolute;
+                silClip.style.left = Length.Percent(9);
+                silClip.style.right = Length.Percent(9);
+                silClip.style.top = Length.Percent(12);
+                silClip.style.bottom = Length.Percent(8);
+                silClip.style.overflow = Overflow.Hidden;
+                silClip.style.backgroundColor = new Color(0.012f, 0.018f, 0.036f, 0.98f);
+                SetBorderRadius(silClip.style, 8f);
 
                 var silTex = LoadProfessionSilhouetteTexture(prof.ClassId);
                 var silImg = new Image
                 {
                     name = "profession_detail_locked_silhouette",
-                    image = silTex,
                     scaleMode = ScaleMode.ScaleAndCrop,
                     pickingMode = PickingMode.Ignore
                 };
                 silImg.style.position = Position.Absolute;
                 silImg.style.left = 0; silImg.style.top = 0; silImg.style.right = 0; silImg.style.bottom = 0;
-                silFrame.Add(silImg);
+                BindAnimatedSilhouetteAura(silImg, silTex, GetProfessionGroupColor(prof.Group));
+                silClip.Add(silImg);
+                silFrame.Add(silClip);
 
-                // Cadeado discreto no canto superior direito da silhueta
+                var detailShrineFrame = new VisualElement { pickingMode = PickingMode.Ignore };
+                detailShrineFrame.style.position = Position.Absolute;
+                detailShrineFrame.style.left = 0; detailShrineFrame.style.top = 0;
+                detailShrineFrame.style.right = 0; detailShrineFrame.style.bottom = 0;
+                var detailShrineTex = Resources.Load<Texture2D>(ProfSilhouetteShrineFrameResource);
+                if (detailShrineTex != null)
+                {
+                    detailShrineFrame.style.backgroundImage = new StyleBackground(detailShrineTex);
+                    detailShrineFrame.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                }
+                silFrame.Add(detailShrineFrame);
+
+                // Cadeado discreto no canto superior direito interno da moldura
                 var lockCorner = new VisualElement { pickingMode = PickingMode.Ignore };
                 lockCorner.style.position = Position.Absolute;
-                lockCorner.style.top = 12;
-                lockCorner.style.right = 12;
+                lockCorner.style.top = Length.Percent(16);
+                lockCorner.style.right = Length.Percent(14);
                 lockCorner.style.width = 28;
                 lockCorner.style.height = 28;
-                lockCorner.style.backgroundColor = new Color(0.02f, 0.03f, 0.07f, 0.86f);
+                lockCorner.style.backgroundColor = new Color(0.02f, 0.03f, 0.07f, 0.88f);
                 lockCorner.style.alignItems = Align.Center;
                 lockCorner.style.justifyContent = Justify.Center;
                 SetBorderRadius(lockCorner.style, 6f);

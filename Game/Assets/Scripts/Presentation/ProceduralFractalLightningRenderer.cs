@@ -191,32 +191,35 @@ namespace PlanetDiscover.Presentation
         public static void SpawnRadialImpactStreaks(Vector3 centerWorldPos, float maxRadius, Color primaryColor, int streakCount = 12, float duration = 0.34f)
         {
             var inst = EnsureInstance();
-            Color hotCore = new Color(4.0f, 4.4f, 5.0f, 1f);
-            int count = Mathf.Clamp(streakCount, 4, 18);
-            Vector3 origin = centerWorldPos + Vector3.up * 0.18f;
+            Color hotCore = new Color(2.4f, 2.5f, 2.8f, 1f);
+            int count = Mathf.Clamp(streakCount, 4, 16);
+            float clampedRadius = Mathf.Clamp(maxRadius, 0.9f, 3.8f);
+            Vector3 origin = centerWorldPos + Vector3.up * 0.22f;
 
             for (int i = 0; i < count; i++)
             {
-                float angle = (i / (float)count) * Mathf.PI * 2f + UnityEngine.Random.Range(-0.14f, 0.14f);
-                Vector3 dir = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
-                var lr = inst.AcquireLine(primaryColor, hotCore, 0.09f);
+                float angle = (i / (float)count) * Mathf.PI * 2f + UnityEngine.Random.Range(-0.18f, 0.18f);
+                float lift = UnityEngine.Random.Range(-0.12f, 0.32f);
+                Vector3 dir = new Vector3(Mathf.Cos(angle), lift, Mathf.Sin(angle)).normalized;
+                float streakWidth = UnityEngine.Random.Range(0.032f, 0.052f);
+                var lr = inst.AcquireLine(primaryColor, hotCore, streakWidth, emissionOverride: 2.05f);
                 lr.positionCount = 2;
-                lr.SetPosition(0, origin + dir * 0.3f);
-                lr.SetPosition(1, origin + dir * 1.1f);
+                lr.SetPosition(0, origin + dir * 0.22f);
+                lr.SetPosition(1, origin + dir * 0.78f);
                 inst._activeBolts.Add(new ActiveBolt
                 {
                     Lr = lr,
                     StartPos = origin,
-                    EndPos = origin + dir * maxRadius,
+                    EndPos = origin + dir * clampedRadius,
                     Elapsed = 0f,
                     Duration = duration,
-                    BaseWidth = 0.09f,
+                    BaseWidth = streakWidth,
                     Segments = 2,
                     Color = primaryColor,
                     CoreColor = hotCore,
                     IsRadialStreak = true,
                     StreakDir = dir,
-                    StreakMaxRadius = maxRadius
+                    StreakMaxRadius = clampedRadius
                 });
             }
         }
@@ -244,7 +247,7 @@ namespace PlanetDiscover.Presentation
             _activeBolts.Add(bolt);
         }
 
-        private LineRenderer AcquireLine(Color col, Color coreCol, float width)
+        private LineRenderer AcquireLine(Color col, Color coreCol, float width, float emissionOverride = 3.4f)
         {
             LineRenderer lr = null;
             while (_linePool.Count > 0 && lr == null)
@@ -265,7 +268,7 @@ namespace PlanetDiscover.Presentation
 
             lr.gameObject.SetActive(true);
             lr.startWidth = width;
-            lr.endWidth = width * 0.45f;
+            lr.endWidth = width * 0.28f;
             lr.startColor = col;
             lr.endColor = col;
 
@@ -273,7 +276,7 @@ namespace PlanetDiscover.Presentation
             mpb.SetColor(PropColor, col);
             mpb.SetColor(PropCoreColor, coreCol);
             mpb.SetFloat(PropUseFlipbook, 0f);
-            mpb.SetFloat(PropEmission, 3.4f);
+            mpb.SetFloat(PropEmission, emissionOverride);
             mpb.SetFloat(PropAlpha, 1f);
             var noise = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.LightningArc);
             if (noise != null) mpb.SetTexture(PropNoiseTex, noise);
@@ -383,12 +386,12 @@ namespace PlanetDiscover.Presentation
                 float fade = 1f - t * t;
                 if (b.IsRadialStreak)
                 {
-                    float headR = Mathf.Lerp(0.4f, b.StreakMaxRadius, Mathf.Sqrt(t));
-                    float tailR = Mathf.Max(0.15f, headR - Mathf.Lerp(1.6f, 0.5f, t));
+                    float headR = Mathf.Lerp(0.28f, b.StreakMaxRadius, Mathf.Sqrt(t));
+                    float tailR = Mathf.Max(0.10f, headR - Mathf.Lerp(0.95f, 0.28f, t));
                     b.Lr.SetPosition(0, b.StartPos + b.StreakDir * tailR);
                     b.Lr.SetPosition(1, b.StartPos + b.StreakDir * headR);
                     b.Lr.startWidth = b.BaseWidth * fade;
-                    b.Lr.endWidth = b.BaseWidth * 0.25f * fade;
+                    b.Lr.endWidth = b.BaseWidth * 0.16f * fade;
                 }
                 else
                 {

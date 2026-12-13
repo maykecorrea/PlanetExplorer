@@ -233,23 +233,32 @@ namespace PlanetDiscover.Presentation
             return _unlitShader;
         }
 
-        internal static Texture2D GetSoftGlowTexture()
+        public static Texture2D GetSoftGlowTexture()
         {
             if (_softGlowTex != null) return _softGlowTex;
-            const int sz = 32;
-            _softGlowTex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            const int sz = 64;
+            _softGlowTex = new Texture2D(sz, sz, TextureFormat.RGBA32, false)
+            {
+                name = "AetherSoftGlowPremult",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color[sz * sz];
             for (int y = 0; y < sz; y++)
             {
+                float ny = ((y + 0.5f) / sz) * 2f - 1f;
                 for (int x = 0; x < sz; x++)
                 {
-                    float nx = (x / (float)(sz - 1)) * 2f - 1f;
-                    float ny = (y / (float)(sz - 1)) * 2f - 1f;
-                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(nx * nx + ny * ny));
-                    a = a * a;
-                    _softGlowTex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                    float nx = ((x + 0.5f) / sz) * 2f - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float t = Mathf.Clamp01(1f - r);
+                    // RGB pré-multiplicado pelo falloff radial (cantos = 0,0,0,0): imune a quadrados mesmo em Blend One One!
+                    float v = r >= 0.96f ? 0f : (t * t * 0.45f + t * t * t * t * 0.55f);
+                    px[y * sz + x] = new Color(v, v, v, v);
                 }
             }
-            _softGlowTex.Apply();
+            _softGlowTex.SetPixels(px);
+            _softGlowTex.Apply(false, false);
             return _softGlowTex;
         }
 
@@ -487,14 +496,69 @@ namespace PlanetDiscover.Presentation
                 case MagicArtEffectPattern.BasicAetherSlash:
                     AddSlash(_target, lookRot * Quaternion.Euler(8f, 0f, -12f), 1.05f * _scale, -70f, 150f, 0.14f, c1, 0f, 0.36f);
                     AddSlash(_target, lookRot * Quaternion.Euler(8f, 0f, -12f), 0.96f * _scale, -60f, 140f, 0.06f, c2, 0.03f, 0.34f);
-                    AddBurst(_target, c2, 14, 0.14f, 3.2f, 0.4f);
+                    AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.ShockwaveRing, VfxTextureKind.ImpactStar, VfxTextureKind.VoronoiEnergy,
+                        c2, new Color(2.6f, 2.5f, 2.2f, 1f), 2.4f, _target, _target, 0f, lookRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 0f, 180f),
+                        Vector3.one * 0.2f, Vector3.one * (0.95f * _scale), Vector3.one * (1.15f * _scale), 0.02f, 0.26f);
+                    AddBurst(_target, c2, 14, 0.14f, 3.6f, 0.4f);
                     break;
 
                 case MagicArtEffectPattern.KineticDustRush:
-                    AddBeam(_caster, _target, 8, 0.05f, 0.04f, 0.24f, 0.04f, true, c1, 0f, 0.32f);
-                    AddRing(tGround, Quaternion.identity, 20, 0.2f, 1.45f * _scale, 0f, 0.12f, 0.12f, 90f, c2, 0.12f, 0.45f);
-                    AddBurst(_target, c1, 22, 0.20f, 4.2f, 0.55f);
+                {
+                    // Investida Cinética AAA (5 camadas volumétricas: Cone Mach + Duplo Anel Sônico + Corte Cinético + Cratera de Frenagem + Estrela & Faíscas)
+                    float rushLen = Mathf.Max(2.5f, VfxMeshBasis.XzDistance(_caster, _target));
+                    Vector3 rushStart = _target - _dirFlat * rushLen;
+                    Vector3 rushMid = Vector3.Lerp(rushStart, _target, 0.58f);
+                    Color rushGold = Color.Lerp(c2, new Color(1.0f, 0.72f, 0.28f, 1f), 0.55f);
+                    Color rushCore = new Color(2.6f, 2.5f, 2.2f, 1f);
+                    Quaternion groundTilt = VfxGroundAlign.Tilt(_tGroundNormal);
+
+                    // 1. Cone Aerodinâmico Mach rompendo o ar ao longo da arrancada até o alvo
+                    AddPooledMeshFx(VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel, VfxTextureKind.PierceStreak, VfxTextureKind.FluidWisps,
+                        rushGold, rushCore, 2.6f, rushStart, _target + _dirFlat * 0.35f, 0f,
+                        lookRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 420f, 0f),
+                        new Vector3(0.42f, 0.75f, 0.42f) * _scale,
+                        new Vector3(1.15f, 1.85f, 1.15f) * _scale,
+                        new Vector3(1.45f, 0.55f, 1.45f) * _scale,
+                        0f, 0.36f, animateDissolve: false);
+
+                    // 2. Dois Anéis Sônicos de ruptura da barreira cinética (meio da corrida + ponto de impacto)
+                    AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.FluidWisps,
+                        c1, rushCore, 2.4f, rushMid, rushMid + _dirFlat * 0.35f, 0f,
+                        lookRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 0f, 180f),
+                        Vector3.one * (0.28f * _scale), Vector3.one * (1.25f * _scale), Vector3.one * (1.70f * _scale),
+                        0f, 0.32f);
+                    AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.VoronoiEnergy,
+                        rushGold, rushCore, 2.8f, _target, _target + _dirFlat * 0.25f, 0f,
+                        lookRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 0f, -210f),
+                        Vector3.one * (0.22f * _scale), Vector3.one * (1.55f * _scale), Vector3.one * (2.15f * _scale),
+                        0.06f, 0.38f);
+
+                    // 3. Arco de corte cinético frontal atravessando o impacto
+                    AddPooledMeshFx(VfxMeshKind.SlashArc, VfxShaderKind.ErosionSlash, VfxTextureKind.SlashBrush, VfxTextureKind.SmokeDissolve,
+                        c1, rushCore, 2.9f, _target - _dirFlat * 0.15f, _target + _dirFlat * 0.25f, 0f,
+                        lookRot * Quaternion.Euler(14f, 0f, -18f), new Vector3(0f, 240f, 0f),
+                        Vector3.one * (0.75f * _scale), Vector3.one * (1.30f * _scale), Vector3.one * (1.52f * _scale),
+                        0.04f, 0.32f, animateDissolve: true);
+
+                    // 4. Cratera / derrapagem no solo + onda de impacto alinhada à normal do terreno
+                    AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.GroundCrack, VfxTextureKind.SmokeDissolve,
+                        rushGold, rushCore, 2.2f, tGround + Vector3.up * 0.03f, tGround + Vector3.up * 0.03f, 0f,
+                        groundTilt, Vector3.zero,
+                        Vector3.one * (0.65f * _scale), Vector3.one * (1.85f * _scale), Vector3.one * (2.05f * _scale),
+                        0.06f, 0.85f, animateDissolve: true, shaderSpinSpeed: 0f);
+                    AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.SmokeDissolve,
+                        c1, rushCore, 2.5f, tGround + Vector3.up * 0.05f, tGround + Vector3.up * 0.08f, 0f,
+                        groundTilt, new Vector3(0f, 110f, 0f),
+                        Vector3.one * (0.25f * _scale), Vector3.one * (1.65f * _scale), Vector3.one * (2.45f * _scale),
+                        0.06f, 0.44f);
+
+                    // 5. Clarão de contato cirúrgico + rajada de agulhas/faíscas metálicas AAA (sem quadrados!)
+                    AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.ShockwaveRing, VfxTextureKind.ImpactStar, VfxTextureKind.VoronoiEnergy,
+                        rushGold, rushCore, 2.8f, _target, _target, 0f, lookRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 0f, 220f),
+                        Vector3.one * 0.25f, Vector3.one * (1.15f * _scale), Vector3.one * (1.45f * _scale), 0.05f, 0.24f);
+                    AddBurst(_target, rushGold, 24, 0.16f, 5.4f, 0.52f);
                     break;
+                }
 
                 case MagicArtEffectPattern.ScrapArcProjectile:
                     AddProp(PrimitiveType.Cube, _caster, _target, 1.35f, Vector3.one * 0.24f, Vector3.one * 0.30f, Vector3.one * 0.05f, new Vector3(540f, 720f, 360f), c1, 0f, 0.42f);

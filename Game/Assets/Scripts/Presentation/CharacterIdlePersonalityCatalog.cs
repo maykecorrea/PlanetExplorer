@@ -86,6 +86,13 @@ namespace PlanetDiscover.Presentation
         public float MaxArmOutDegrees = 16f;
 
         /// <summary>
+        /// Idle puro de captura (Mixamo Humanoid oficial por gênero: <see cref="CharacterIdlePersonalityCatalog.IdleParadoMasculino"/>
+        /// ou <see cref="CharacterIdlePersonalityCatalog.IdleParadoFeminino"/>). Quando true, o driver NÃO aplica nenhuma
+        /// camada procedural de músculos, braços, punhos, olhar ou IK — reproduz o clip 100% fiel ao arquivo FBX.
+        /// </summary>
+        public bool PureClipIdle;
+
+        /// <summary>
         /// Pose AUTORADA à mão (Blender → FBX Humanoid com dedos): o clip já traz coluna, ombros, braços, mão livre e dedos no lugar.
         /// O driver NÃO aplica nenhuma camada procedural (postura/respiração/olhar/pés/braço/punho/IK da arma) enquanto este clip toca;
         /// só reposiciona a arma na palma com <see cref="AuthoredGripOffsetMeters"/>. Se o clip não existir no projeto, vale <see cref="Fallback"/>.
@@ -111,6 +118,53 @@ namespace PlanetDiscover.Presentation
         public IdlePersonality Fallback;
 
         internal IdlePersonality CloneShallow() => (IdlePersonality)MemberwiseClone();
+
+        internal IdlePersonality CloneWithOwnPosture()
+        {
+            var copy = new IdlePersonality
+            {
+                CharacterId = CharacterId,
+                ClipName = ClipName,
+                Speed = Speed,
+                StartNormalized = StartNormalized,
+                Mood = Mood,
+                BladeCarry = BladeCarry,
+                PoleCarry = PoleCarry,
+                RifleCarry = RifleCarry,
+                BreathPeriod = BreathPeriod,
+                BreathAmount = BreathAmount,
+                SwayPeriod = SwayPeriod,
+                SwayAmount = SwayAmount,
+                HeadLookPeriod = HeadLookPeriod,
+                HeadLookAmount = HeadLookAmount,
+                BounceMeters = BounceMeters,
+                BouncePeriod = BouncePeriod,
+                LevitateMeters = LevitateMeters,
+                LevitatePeriod = LevitatePeriod,
+                GlitchAmount = GlitchAmount,
+                FreeHandHip = FreeHandHip,
+                FacingFix = FacingFix,
+                BladedDegrees = BladedDegrees,
+                MaxArmOutDegrees = MaxArmOutDegrees,
+                PureClipIdle = PureClipIdle,
+                AuthoredPose = AuthoredPose,
+                AuthoredGripOffsetMeters = AuthoredGripOffsetMeters,
+                AuthoredGripTwistDegrees = AuthoredGripTwistDegrees,
+                AuthoredGripRotation = AuthoredGripRotation,
+                AuthoredHandIK = AuthoredHandIK,
+                AuthoredRHandPos = AuthoredRHandPos,
+                AuthoredRHandUp = AuthoredRHandUp,
+                AuthoredRHandFwd = AuthoredRHandFwd,
+                AuthoredBladeDir = AuthoredBladeDir,
+                AuthoredLHandPos = AuthoredLHandPos,
+                AuthoredLHandUp = AuthoredLHandUp,
+                AuthoredLHandFwd = AuthoredLHandFwd,
+                LivingMotionScale = LivingMotionScale,
+                Fallback = null,
+            };
+            copy.Posture.AddRange(Posture);
+            return copy;
+        }
 
         public IdleWeaponCarry CarryFor(IdleWeaponFamily f)
         {
@@ -138,6 +192,7 @@ namespace PlanetDiscover.Presentation
                   .Append('|').Append(HeadLookAmount.ToString("0.00", ci)).Append('|').Append(BounceMeters.ToString("0.000", ci)).Append('|').Append(FreeHandHip ? "hip" : "clip")
                   .Append('|').Append(LevitateMeters.ToString("0.000", ci)).Append('|').Append(GlitchAmount.ToString("0.00", ci))
                   .Append('|').Append(FacingFix.ToString("0.00", ci)).Append('/').Append(BladedDegrees.ToString("0", ci)).Append('/').Append(MaxArmOutDegrees.ToString("0", ci));
+                if (PureClipIdle) sb.Append("|pure");
                 if (AuthoredPose) sb.Append("|authored");
                 foreach (var kv in Posture) sb.Append('|').Append(kv.Key).Append('=').Append(kv.Value.ToString("0.00", ci));
                 return sb.ToString();
@@ -148,8 +203,8 @@ namespace PlanetDiscover.Presentation
     }
 
     /// <summary>
-    /// Mapa oficial personagem → idle único (clip + camada procedural), usado pelo palco 3D (seleção de classe, ficha, party),
-    /// pelo idle em jogo e pelo posicionamento dos personagens na Nave-Mãe.
+    /// Mapa oficial personagem → idle parado por gênero (<see cref="IdleParadoMasculino"/> / <see cref="IdleParadoFeminino"/>),
+    /// usado pelo palco 3D (criação de avatar, seleção de classe, ficha, party), pelo idle em jogo e na Nave-Mãe.
     /// Uso: <c>CharacterIdlePersonalityCatalog.Get(id)</c> / <c>GetIdleClip(id)</c>; no modelo: <c>HeroAnimationController.PlayPersonalityIdle(id)</c>.
     /// </summary>
     public static class CharacterIdlePersonalityCatalog
@@ -157,8 +212,8 @@ namespace PlanetDiscover.Presentation
         private static readonly Dictionary<string, IdlePersonality> _map = new Dictionary<string, IdlePersonality>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> _alias = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            { "hero_male", "hero_prince_anu" }, { "kael", "hero_prince_anu" },
-            { "hero_female", "hero_princess_anu" }, { "aelira", "hero_princess_anu" },
+            { "hero_male", "hero_prince_anu" }, { "kael", "hero_prince_anu" }, { "ally_kael_anu", "hero_prince_anu" },
+            { "hero_female", "hero_princess_anu" }, { "aelira", "hero_princess_anu" }, { "ally_aelira_anu", "hero_princess_anu" },
             { "angelica_solis", "paladina_solar" }, { "party_angelica", "paladina_solar" },
             { "grao_arconte_lamina", "grao_arquiteto_lamina" }, { "valerius_korr", "grao_arquiteto_lamina" }, { "party_valerius", "grao_arquiteto_lamina" },
             { "dante_ferros", "engenheiro_balistico" }, { "party_dante", "engenheiro_balistico" },
@@ -166,7 +221,9 @@ namespace PlanetDiscover.Presentation
             { "nyra_astria", "hibrida_draconica" }, { "party_nyra", "hibrida_draconica" },
             { "rhea_voss", "quebradora_sistemas" }, { "party_rhea", "quebradora_sistemas" },
             { "kieran_ashvale", "mercenario_dimensional" }, { "party_kieran", "mercenario_dimensional" },
-            { "selene_vaelor", "gemea_celeste" }, { "noxian_vaelor", "gemeo_abissal" }, { "gemeos_anomalia", "gemea_celeste" },
+            { "selene_vaelor", "gemea_celeste" }, { "party_selene", "gemea_celeste" },
+            { "noxian_vaelor", "gemeo_abissal" }, { "party_noxian", "gemeo_abissal" },
+            { "gemeos_anomalia", "gemea_celeste" },
             { "darian_locke", "corsario_estelar" }, { "party_darian", "corsario_estelar" },
             { "party_cibermonge", "cibermonge" },
             { "m01", "avatar_m01" }, { "avatar_m01", "avatar_m01" },
@@ -184,6 +241,22 @@ namespace PlanetDiscover.Presentation
             { "f06", "avatar_f06" }, { "avatar_f06", "avatar_f06" },
             { "f07", "avatar_f07" }, { "avatar_f07", "avatar_f07" },
         };
+
+        /// <summary>IDs canônicos de todos os personagens femininos do jogo (avatares, protagonista, lendárias, classes e tripulantes).</summary>
+        private static readonly HashSet<string> FemaleCanonicalIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "avatar_f01", "avatar_f02", "avatar_f03", "avatar_f04", "avatar_f05", "avatar_f06", "avatar_f07",
+            "hero_princess_anu",
+            "paladina_solar", "hibrida_draconica", "quebradora_sistemas", "gemea_celeste",
+            "bio_alquimista", "luminar", "saqueador", "oraculo_quantico",
+            "atirador_fotons", "tecela_neon", "invocador_cosmico", "nucleo_primordial",
+            "koor_scavenger",
+        };
+
+        /// <summary>Idle parado oficial para TODOS os personagens masculinos (Resources/Animations/Hero/Idle_Parado_Masculino.fbx).</summary>
+        public const string IdleParadoMasculino = "Idle_Parado_Masculino";
+        /// <summary>Idle parado oficial para TODOS os personagens femininos (Resources/Animations/Hero/Idle_Parado_Feminino.fbx).</summary>
+        public const string IdleParadoFeminino = "Idle_Parado_Feminino";
 
         public const string UnarmedIdle = "Pro_Melee_Axe_Pack_unarmed idle";
         public const string UnarmedLook1 = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1";
@@ -206,7 +279,7 @@ namespace PlanetDiscover.Presentation
         public const string DarkMage = "MAGONEGRO";
         public const string Negotiating = "negociando";
         public const string Ginga3 = "Capoeira_Pack_ginga variation 3";
-        /// <summary>Idle heroico do protagonista, posado à mão no Blender (Hero_HeroicIdle_Sword.fbx em Resources/Animations/Hero).</summary>
+        /// <summary>Idle heroico legado do protagonista (Hero_HeroicIdle_Sword.fbx em Resources/Animations/Hero).</summary>
         public const string HeroicIdleSword = "Hero_HeroicIdle_Sword";
 
         private static bool _init;
@@ -220,14 +293,45 @@ namespace PlanetDiscover.Presentation
             return _alias.TryGetValue(id, out var a) ? a : id;
         }
 
+        /// <summary>Determina se o identificador de personagem/avatar/classe/aliado corresponde a um personagem feminino.</summary>
+        public static bool IsFemaleCharacterId(string characterId)
+        {
+            if (string.IsNullOrWhiteSpace(characterId)) return false;
+            string resolved = ResolveId(characterId);
+            if (!string.IsNullOrEmpty(resolved) && FemaleCanonicalIds.Contains(resolved))
+                return true;
+
+            string low = (resolved ?? characterId).Trim().ToLowerInvariant();
+            if (low.StartsWith("avatar_f", StringComparison.Ordinal)
+                || (low.Length == 3 && low[0] == 'f' && char.IsDigit(low[1]) && char.IsDigit(low[2]))
+                || low.Contains("hero_female")
+                || low.Contains("princess")
+                || low.Contains("aelira")
+                || low.Contains("angelica")
+                || low.Contains("nyra")
+                || low.Contains("rhea")
+                || low.Contains("selene")
+                || low.Contains("female"))
+                return true;
+
+            return false;
+        }
+
+        /// <summary>Retorna o clip oficial de idle parado conforme o gênero (<see cref="IdleParadoFeminino"/> ou <see cref="IdleParadoMasculino"/>).</summary>
+        public static string GetGenderIdleClip(bool isFemale) => isFemale ? IdleParadoFeminino : IdleParadoMasculino;
+
+        /// <summary>Retorna o clip oficial de idle parado para o personagem/avatar/classe informado.</summary>
+        public static string GetGenderIdleClipForId(string characterId) => GetGenderIdleClip(IsFemaleCharacterId(characterId));
+
         /// <summary>Personalidade do personagem (null se o id não é um herói/classe/companheiro conhecido).</summary>
         public static IdlePersonality Get(string characterId)
         {
             Init();
             string id = ResolveId(characterId);
             if (id == null || !_map.TryGetValue(id, out var p)) return null;
-            // Pose autorada sem o FBX no projeto: cai no idle procedural de antes (nunca fica sem idle).
-            if (p.AuthoredPose && p.Fallback != null && HeroAnimationController.LoadClipByResourceName(p.ClipName) == null) return p.Fallback;
+            // Se o clip oficial/autorado não existir no projeto, cai no fallback procedural (nunca fica sem idle).
+            if ((p.AuthoredPose || p.PureClipIdle) && p.Fallback != null && HeroAnimationController.LoadClipByResourceName(p.ClipName) == null)
+                return p.Fallback;
             return p;
         }
 
@@ -700,6 +804,54 @@ namespace PlanetDiscover.Presentation
             { c.BladeCarry = IdleWeaponCarry.BladeLowReady; c.FreeHandHip = false; c.MaxArmOutDegrees = 11f; c.FacingFix = 0.97f; c.BreathPeriod = 4.9f; c.BreathAmount = 0.94f; c.SwayPeriod = 6.9f; c.SwayAmount = 0.018f; c.HeadLookAmount = 0.09f; c.HeadLookPeriod = 10.8f; })
                 .NaturalAvatar(poise: 0.78f, armDrop: 0.19f, elbowBend: 0.13f, legSpread: 0.05f)
                 .P("Spine Left-Right", -0.042f).P("Chest Left-Right", 0.032f).P("Head Turn Left-Right", -0.03f).P("Left Upper Leg Front-Back", 0.04f);
+
+            ApplyUnifiedGenderIdlesToAll();
+        }
+
+        /// <summary>
+        /// Aplica o idle parado oficial por gênero em TODOS os 48 personagens cadastrados:
+        /// - Todos os personagens masculinos -> <see cref="IdleParadoMasculino"/> (PureClipIdle)
+        /// - Todos os personagens femininos  -> <see cref="IdleParadoFeminino"/> (PureClipIdle)
+        /// Mantém um Fallback procedural seguro em cada entrada e escalona StartNormalized para evitar sincronia robótica.
+        /// </summary>
+        private static void ApplyUnifiedGenderIdlesToAll()
+        {
+            int idx = 0;
+            foreach (var kv in _map)
+            {
+                var p = kv.Value;
+                if (p == null) continue;
+
+                IdlePersonality fb = (p.AuthoredPose && p.Fallback != null)
+                    ? p.Fallback.CloneWithOwnPosture()
+                    : p.CloneWithOwnPosture();
+                fb.AuthoredPose = false;
+                fb.PureClipIdle = false;
+                fb.Fallback = null;
+                fb.LevitateMeters = 0f;
+                fb.LivingMotionScale = 0f;
+
+                p.Fallback = fb;
+                p.PureClipIdle = true;
+                p.AuthoredPose = false;
+                p.AuthoredHandIK = false;
+                p.AuthoredGripOffsetMeters = UnityEngine.Vector3.zero;
+                p.AuthoredGripTwistDegrees = 0f;
+                p.AuthoredGripRotation = UnityEngine.Quaternion.identity;
+                p.AuthoredBladeDir = UnityEngine.Vector3.zero;
+                p.ClipName = GetGenderIdleClipForId(p.CharacterId);
+                p.Speed = 1f;
+                // Offset de fase único por personagem (2% por índice) para naturalidade em grupo e assinatura distinta.
+                p.StartNormalized = (idx * 0.02f) % 0.98f;
+                p.FreeHandHip = false;
+                p.MaxArmOutDegrees = 0f;
+                p.LevitateMeters = 0f;
+                p.BounceMeters = 0f;
+                p.GlitchAmount = 0f;
+                p.LivingMotionScale = 0f;
+                p.Posture.Clear();
+                idx++;
+            }
         }
 
         /// <summary>Transforma a personalidade procedural em pose autorada; a versão procedural original vira o Fallback.</summary>

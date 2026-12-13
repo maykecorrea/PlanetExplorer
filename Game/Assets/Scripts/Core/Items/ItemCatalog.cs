@@ -73,7 +73,8 @@ namespace PlanetDiscover.Core.Items
         OneHandRanged = 2,  // Arma de 1 Mão Longe
         TwoHandMelee = 3,   // Arma de 2 Mãos Perto
         TwoHandRanged = 4,  // Arma de 2 Mãos Longe
-        ShieldOffHand = 5   // Escudo / Mão Secundária
+        ShieldOffHand = 5,  // Escudo / Mão Secundária
+        TwoHandShield = 6   // Escudo Colossal de 2 Mãos (ocupa ambas as mãos)
     }
 
     public enum ArmorWeightClass
@@ -202,6 +203,10 @@ namespace PlanetDiscover.Core.Items
         public bool IsSpecialFood;
         public bool IsSuperiorQuality;
         public bool IsDrink;
+        public BeverageKind BeverageKind = BeverageKind.None;
+        public DrinkCleanseMode DrinkCleanse = DrinkCleanseMode.None;
+        public float HydrationDrainReduction; // Ex.: 0.35f = reduz drenagem de Sede em 35% enquanto o Escudo estiver ativo
+        public float HydrationShieldHours;    // Duração do Escudo de Hidratação em horas cósmicas do Sol Central
         public float RestoreHunger;
         public float RestoreThirst;
         public int BuffAtk;
@@ -1060,13 +1065,16 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "drink_purified_water",
                 Name = "Água Purificada do Reator",
-                Description = "Água filtrada de sobrevivência. Restaura +55 Sede instantaneamente.",
+                Description = "Água filtrada de sobrevivência. Restaura +55 Sede e ativa Escudo de Hidratação (-20% sede por 4h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
                 BasePrice = 18,
                 Weight = 0.22f,
                 IsDrink = true,
+                BeverageKind = BeverageKind.PureWater,
+                HydrationDrainReduction = 0.20f,
+                HydrationShieldHours = 4f,
                 RestoreHunger = 0f,
                 RestoreThirst = 55f,
                 BuffDurationCombats = 0,
@@ -1074,16 +1082,41 @@ namespace PlanetDiscover.Core.Items
             });
             Add(new ItemDefinition
             {
+                Id = "drink_astral_spring_water",
+                Name = "Água Cristalina de Nascente Astral",
+                Description = "Água mineral estelar de alta pureza. Restaura +80 Sede, +12 HP, limpa Lentidão/Sono e ativa Escudo (-35% sede por 8h).",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
+                BasePrice = 24,
+                Weight = 0.22f,
+                IsDrink = true,
+                BeverageKind = BeverageKind.PureWater,
+                DrinkCleanse = DrinkCleanseMode.MinorFatigue,
+                HydrationDrainReduction = 0.35f,
+                HydrationShieldHours = 8f,
+                HealHp = 12,
+                RestoreHunger = 0f,
+                RestoreThirst = 80f,
+                BuffDurationCombats = 0,
+                BuffDurationDays = 0
+            });
+            Add(new ItemDefinition
+            {
                 Id = "drink_electrolyte_flask",
                 Name = "Cantil de Eletrólitos Estelares",
-                Description = "Bebida isotônica de expedição. Restaura +68 Sede e +6 HP.",
+                Description = "Bebida isotônica de expedição. Restaura +68 Sede, +6 HP, +10% CT e ativa Escudo (-30% sede por 6h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
                 BasePrice = 26,
                 Weight = 0.24f,
                 IsDrink = true,
+                BeverageKind = BeverageKind.PureWater,
+                HydrationDrainReduction = 0.30f,
+                HydrationShieldHours = 6f,
                 HealHp = 6,
+                CtBoost = 10f,
                 RestoreHunger = 0f,
                 RestoreThirst = 68f,
                 BuffDurationCombats = 0,
@@ -1093,35 +1126,264 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "drink_solar_nectar",
                 Name = "Néctar Hidratante Solar",
-                Description = "Bebida doce de frutos cósmicos. Restaura +78 Sede, +12 Fome e +10 HP.",
+                Description = "Néctar doce de frutos cósmicos: +4% Crít e +5% Acerto por 3 combates. Restaura +78 Sede, +12 Fome, +10 HP e Escudo (-25% sede por 6h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
                 BasePrice = 34,
                 Weight = 0.25f,
                 IsDrink = true,
+                BeverageKind = BeverageKind.NaturalJuice,
+                HydrationDrainReduction = 0.25f,
+                HydrationShieldHours = 6f,
                 HealHp = 10,
                 RestoreHunger = 12f,
                 RestoreThirst = 78f,
-                BuffDurationCombats = 0,
-                BuffDurationDays = 0
+                BuffCritChance = 0.04f,
+                BuffHitChance = 0.05f,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
             });
             Add(new ItemDefinition
             {
                 Id = "drink_cryo_mineral_tonic",
                 Name = "Tônico Mineral Criogênico [Raro]",
-                Description = "Hidratação total rara de fontes profundas. Restaura +100 Sede, +18 Fome e +25 HP.",
+                Description = "Hidratação criogênica rara: +5 DEF e +35 HP Máx por 4 combates, limpa Queimadura/Veneno, +100 Sede, +18 Fome, +25 HP e Escudo (-45% sede por 10h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Rare,
                 RequiredLevel = 3,
                 BasePrice = 58,
                 Weight = 0.25f,
                 IsDrink = true,
+                BeverageKind = BeverageKind.PureWater,
+                DrinkCleanse = DrinkCleanseMode.ThermalAndVenom,
+                HydrationDrainReduction = 0.45f,
+                HydrationShieldHours = 10f,
                 HealHp = 25,
                 RestoreHunger = 18f,
                 RestoreThirst = 100f,
-                BuffDurationCombats = 0,
-                BuffDurationDays = 0
+                BuffDef = 5,
+                BuffMaxHp = 35,
+                BuffDurationCombats = 4,
+                BuffDurationDays = 2
+            });
+
+            // BEBIDAS ARTESANAIS, CAFÉS, ENERGÉTICOS, INFUSÕES & TAVERNA CÓSMICA (Empilham com comida sólida!)
+            Add(new ItemDefinition
+            {
+                Id = "drink_starfruit_juice",
+                Name = "Suco Gelado de Fruta-Cristal",
+                Description = "Suco cristalino revigorante: +7 MAG e +15 MP Máx por 3 combates. Restaura +82 Sede, +16 Fome, +22 HP e Escudo (-30% sede por 7h).",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
+                BasePrice = 92,
+                Weight = 0.26f,
+                IsDrink = true,
+                BeverageKind = BeverageKind.NaturalJuice,
+                HydrationDrainReduction = 0.30f,
+                HydrationShieldHours = 7f,
+                HealHp = 22,
+                RestoreHunger = 16f,
+                RestoreThirst = 82f,
+                BuffMag = 7,
+                BuffMaxMp = 15,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "drink_galactic_milkshake",
+                Name = "Vitamina Cremosa de Leite Galáctico",
+                Description = "Bebida láctea nutritiva: +40 HP Máx e +5 DEF por 3 combates. Restaura +72 Sede, +35 Fome, +32 HP e Escudo (-25% sede por 6h).",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
+                BasePrice = 84,
+                Weight = 0.30f,
+                IsDrink = true,
+                BeverageKind = BeverageKind.NaturalJuice,
+                HydrationDrainReduction = 0.25f,
+                HydrationShieldHours = 6f,
+                HealHp = 32,
+                RestoreHunger = 35f,
+                RestoreThirst = 72f,
+                BuffMaxHp = 40,
+                BuffDef = 5,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "drink_cosmic_espresso",
+                Name = "Café Espresso de Grãos Cósmicos",
+                Description = "Estimulante aromático: +3 VEL e +6% Acerto por 3 combates, +22% CT imediato, limpa Lentidão/Sono, +50 Sede e Escudo (-15% sede por 5h).",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
+                BasePrice = 68,
+                Weight = 0.20f,
+                IsDrink = true,
+                BeverageKind = BeverageKind.StimulantBrew,
+                DrinkCleanse = DrinkCleanseMode.MinorFatigue,
+                HydrationDrainReduction = 0.15f,
+                HydrationShieldHours = 5f,
+                CtBoost = 22f,
+                RestoreHunger = 5f,
+                RestoreThirst = 50f,
+                BuffSpeed = 3,
+                BuffHitChance = 0.06f,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "drink_plasma_energy",
+                Name = "Energético de Plasma Solar [Raro]",
+                Description = "Cápsula pressurizada de alta voltagem: +4 VEL, +8 ATQ e +8% Crít por 4 combates, +35% CT imediato, +65 Sede, +15 HP e Escudo (-25% sede por 6h).",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Rare,
+                RequiredLevel = 2,
+                BasePrice = 135,
+                Weight = 0.24f,
+                IsDrink = true,
+                BeverageKind = BeverageKind.StimulantBrew,
+                HydrationDrainReduction = 0.25f,
+                HydrationShieldHours = 6f,
+                HealHp = 15,
+                CtBoost = 35f,
+                RestoreHunger = 0f,
+                RestoreThirst = 65f,
+                BuffSpeed = 4,
+                BuffAtk = 8,
+                BuffCritChance = 0.08f,
+                BuffDurationCombats = 4,
+                BuffDurationDays = 2
+            });
+            Add(new ItemDefinition
+            {
+                Id = "drink_lunar_herbal_infusion",
+                Name = "Infusão Herbal de Trigo Lunar",
+                Description = "Infusão purificadora: +8 MAG, +22 MP Máx e +4 DEF por 3 combates, limpa Veneno/Silêncio/Cegueira, +86 Sede, +10 Fome, +18 HP e Escudo (-35% sede por 8h).",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
+                BasePrice = 96,
+                Weight = 0.25f,
+                IsDrink = true,
+                BeverageKind = BeverageKind.ArcaneInfusion,
+                DrinkCleanse = DrinkCleanseMode.MindAndVenom,
+                HydrationDrainReduction = 0.35f,
+                HydrationShieldHours = 8f,
+                HealHp = 18,
+                RestoreHunger = 10f,
+                RestoreThirst = 86f,
+                BuffMag = 8,
+                BuffMaxMp = 22,
+                BuffDef = 4,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "drink_koor_spiced_ale",
+                Name = "Cerveja Especiada das Forjas de Koor",
+                Description = "Receita tradicional dos anões de Koor: +9 ATQ, +6 DEF e +25 HP Máx por 3 combates. Restaura +75 Sede, +15 Fome, +24 HP e Escudo (-30% sede por 8h).",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Normal,
+                RequiredLevel = 1,
+                BasePrice = 105,
+                Weight = 0.35f,
+                IsDrink = true,
+                BeverageKind = BeverageKind.TavernElixir,
+                HydrationDrainReduction = 0.30f,
+                HydrationShieldHours = 8f,
+                HealHp = 24,
+                RestoreHunger = 15f,
+                RestoreThirst = 75f,
+                BuffAtk = 9,
+                BuffDef = 6,
+                BuffMaxHp = 25,
+                BuffDurationCombats = 3,
+                BuffDurationDays = 1
+            });
+            Add(new ItemDefinition
+            {
+                Id = "drink_nebula_cider",
+                Name = "Cidra Espumante de Nebulosa [Raro]",
+                Description = "Espumante estrelado de precisão: +10% Crít, +8% Acerto e +2 VEL por 4 combates, +15% CT, +90 Sede, +14 Fome, +28 HP e Escudo (-35% sede por 9h).",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Rare,
+                RequiredLevel = 2,
+                BasePrice = 145,
+                Weight = 0.28f,
+                IsDrink = true,
+                BeverageKind = BeverageKind.TavernElixir,
+                HydrationDrainReduction = 0.35f,
+                HydrationShieldHours = 9f,
+                HealHp = 28,
+                CtBoost = 15f,
+                RestoreHunger = 14f,
+                RestoreThirst = 90f,
+                BuffCritChance = 0.10f,
+                BuffHitChance = 0.08f,
+                BuffSpeed = 2,
+                BuffDurationCombats = 4,
+                BuffDurationDays = 2
+            });
+            Add(new ItemDefinition
+            {
+                Id = "drink_void_lotus_elixir",
+                Name = "Infusão de Lótus do Vazio [Especial]",
+                Description = "Elixir líquido arcano especial (empilha com banquetes!): +14 MAG, +35 MP Máx, +8 DEF e +8% Crít por 5 combates, purifica todos os debuffs, +100 Sede, +25 Fome, +45 HP e Escudo (-50% sede por 14h).",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Epic,
+                RequiredLevel = 3,
+                BasePrice = 390,
+                Weight = 0.35f,
+                IsDrink = true,
+                IsSpecialFood = true,
+                BeverageKind = BeverageKind.ArcaneInfusion,
+                DrinkCleanse = DrinkCleanseMode.FullPurify,
+                HydrationDrainReduction = 0.50f,
+                HydrationShieldHours = 14f,
+                HealHp = 45,
+                RestoreHunger = 25f,
+                RestoreThirst = 100f,
+                BuffMag = 14,
+                BuffMaxMp = 35,
+                BuffDef = 8,
+                BuffCritChance = 0.08f,
+                BuffDurationCombats = 5,
+                BuffDurationDays = 2
+            });
+            Add(new ItemDefinition
+            {
+                Id = "drink_anu_royal_mead",
+                Name = "Hidromel Real de ANU [Especial]",
+                Description = "Néctar real soberano (empilha com banquetes!): +12 ATQ, +10 MAG, +8 DEF, +3 VEL e +55 HP Máx por 5 combates, +25% CT, purifica todos os debuffs, +100 Sede, +35 Fome, +60 HP e Escudo (-55% sede por 16h).",
+                Category = ItemCategory.Food,
+                RarityTier = EquipmentRarityTier.Epic,
+                RequiredLevel = 3,
+                BasePrice = 420,
+                Weight = 0.40f,
+                IsDrink = true,
+                IsSpecialFood = true,
+                BeverageKind = BeverageKind.TavernElixir,
+                DrinkCleanse = DrinkCleanseMode.FullPurify,
+                HydrationDrainReduction = 0.55f,
+                HydrationShieldHours = 16f,
+                HealHp = 60,
+                CtBoost = 25f,
+                RestoreHunger = 35f,
+                RestoreThirst = 100f,
+                BuffAtk = 12,
+                BuffMag = 10,
+                BuffDef = 8,
+                BuffSpeed = 3,
+                BuffMaxHp = 55,
+                BuffDurationCombats = 5,
+                BuffDurationDays = 2
             });
 
             // 1 COMIDA PARA CADA STATUS (Buffs + Nutrição/Hidratação)
@@ -1180,13 +1442,16 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_mp_tea",
                 Name = "Chá Nebuloso de Sabedoria",
-                Description = "Bônus de Sabedoria (+25 Mana Máxima) por 3 combates. Restaura +20 Fome e +75 Sede.",
+                Description = "Bônus de Sabedoria (+25 Mana Máxima) por 3 combates. Restaura +20 Fome, +75 Sede e Escudo (-30% sede por 7h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
                 BasePrice = 90,
                 Weight = 0.35f,
                 IsDrink = true,
+                BeverageKind = BeverageKind.ArcaneInfusion,
+                HydrationDrainReduction = 0.30f,
+                HydrationShieldHours = 7f,
                 HealHp = 15,
                 RestoreHunger = 20f,
                 RestoreThirst = 75f,
@@ -1323,9 +1588,9 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Registra automaticamente a versão de NÍVEL SUPERIOR (★ Superior / ★ Obra-Prima) de cada prato culinário
-        /// para recompensas de GRANDE SUCESSO na Cozinha: +1 grau de raridade, +50% nos buffs principais,
-        /// cura/nutrição aprimoradas e +2 combates de duração.
+        /// Registra automaticamente a versão de NÍVEL SUPERIOR (★ Superior / ★ Reserva / ★ Obra-Prima) de cada prato culinário
+        /// e bebida artesanal para recompensas de GRANDE SUCESSO na Cozinha: +1 grau de raridade, +50% nos buffs principais,
+        /// Escudo de Hidratação fortalecido, cura/nutrição aprimoradas e +2 combates de duração.
         /// </summary>
         private static void RegisterSuperiorFoodVariants()
         {
@@ -1340,7 +1605,18 @@ namespace PlanetDiscover.Core.Items
                 "food_crit_omelet",
                 "food_special_tupa_feast",
                 "food_special_aether_ambrosia",
-                "food_special_titan_ration"
+                "food_special_titan_ration",
+                // 10 Bebidas Artesanais & Especiais da Cozinha / Bar Cósmico
+                "drink_cryo_mineral_tonic",
+                "drink_starfruit_juice",
+                "drink_galactic_milkshake",
+                "drink_cosmic_espresso",
+                "drink_plasma_energy",
+                "drink_lunar_herbal_infusion",
+                "drink_koor_spiced_ale",
+                "drink_nebula_cider",
+                "drink_void_lotus_elixir",
+                "drink_anu_royal_mead"
             };
 
             for (int i = 0; i < baseIds.Length; i++)
@@ -1356,21 +1632,26 @@ namespace PlanetDiscover.Core.Items
                 float supCrit = b.BuffCritChance > 0f ? Math.Min(0.45f, b.BuffCritChance + 0.05f) : 0f;
                 float supHit = b.BuffHitChance > 0f ? Math.Min(0.40f, b.BuffHitChance + 0.04f) : 0f;
                 int supHeal = b.HealHp > 0 ? (int)Math.Ceiling(b.HealHp * 1.60f) : 0;
+                float supCt = b.CtBoost > 0f ? Math.Min(65f, (float)Math.Ceiling(b.CtBoost * 1.35f)) : 0f;
                 float supHunger = b.RestoreHunger > 0f ? Math.Min(100f, b.RestoreHunger + 25f) : 0f;
                 float supThirst = b.RestoreThirst > 0f ? Math.Min(100f, b.RestoreThirst + 20f) : 0f;
+                float supShieldRed = b.IsDrink ? Math.Min(DrinkAndHydrationSystem.MaxHydrationDrainReduction, (b.HydrationDrainReduction > 0f ? b.HydrationDrainReduction : 0.25f) + 0.10f) : 0f;
+                float supShieldHrs = b.IsDrink ? Math.Min(DrinkAndHydrationSystem.MaxHydrationShieldHours, (b.HydrationShieldHours > 0f ? b.HydrationShieldHours : 5f) + 4f) : 0f;
                 int supCombats = Math.Max(4, b.BuffDurationCombats + 2);
                 int supDays = Math.Max(2, b.BuffDurationDays + 1);
 
-                string cleanBaseName = b.Name.Replace(" [Especial]", "").Trim();
+                string cleanBaseName = b.Name.Replace(" [Especial]", "").Replace(" [Raro]", "").Trim();
                 string supName = b.IsSpecialFood
                     ? cleanBaseName + " ★ Obra-Prima"
-                    : cleanBaseName + " ★ Superior";
+                    : (b.IsDrink && b.Id.StartsWith("drink_", StringComparison.Ordinal)
+                        ? cleanBaseName + " ★ Reserva"
+                        : cleanBaseName + " ★ Superior");
 
                 EquipmentRarityTier supRarity = b.IsSpecialFood
                     ? EquipmentRarityTier.Legendary
-                    : EquipmentRarityTier.Rare;
+                    : (b.RarityTier >= EquipmentRarityTier.Rare ? EquipmentRarityTier.Epic : EquipmentRarityTier.Rare);
 
-                var statSummary = new List<string>(8);
+                var statSummary = new List<string>(10);
                 if (supAtk > 0) statSummary.Add($"+{supAtk} ATQ");
                 if (supMag > 0) statSummary.Add($"+{supMag} MAG");
                 if (supDef > 0) statSummary.Add($"+{supDef} DEF");
@@ -1379,8 +1660,12 @@ namespace PlanetDiscover.Core.Items
                 if (supMp > 0) statSummary.Add($"+{supMp} MP Máx");
                 if (supCrit > 0f) statSummary.Add($"+{(int)Math.Round(supCrit * 100f)}% Crít");
                 if (supHit > 0f) statSummary.Add($"+{(int)Math.Round(supHit * 100f)}% Acerto");
+                if (supCt > 0f) statSummary.Add($"+{supCt:0}% CT");
 
-                string desc = $"[Nível Superior — Grande Sucesso] {string.Join(", ", statSummary)} por {supCombats} combates · Cura {supHeal} HP · +{Math.Round(supHunger)} Fome / +{Math.Round(supThirst)} Sede.";
+                string shieldSuffix = b.IsDrink && supShieldRed > 0f
+                    ? $" · Escudo (-{(int)Math.Round(supShieldRed * 100f)}% sede · {supShieldHrs:0}h)"
+                    : "";
+                string desc = $"[Nível Superior — Grande Sucesso] {string.Join(", ", statSummary)} por {supCombats} combates · Cura {supHeal} HP · +{Math.Round(supHunger)} Fome / +{Math.Round(supThirst)} Sede{shieldSuffix}.";
 
                 Add(new ItemDefinition
                 {
@@ -1398,7 +1683,12 @@ namespace PlanetDiscover.Core.Items
                     IsSpecialFood = b.IsSpecialFood,
                     IsSuperiorQuality = true,
                     IsDrink = b.IsDrink,
+                    BeverageKind = b.BeverageKind,
+                    DrinkCleanse = b.DrinkCleanse,
+                    HydrationDrainReduction = supShieldRed,
+                    HydrationShieldHours = supShieldHrs,
                     HealHp = supHeal,
+                    CtBoost = supCt,
                     RestoreHunger = supHunger,
                     RestoreThirst = supThirst,
                     BuffAtk = supAtk,

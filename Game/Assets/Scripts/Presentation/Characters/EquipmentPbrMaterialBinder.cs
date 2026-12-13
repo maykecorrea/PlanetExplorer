@@ -58,14 +58,96 @@ namespace PlanetDiscover.Presentation.Characters
         }
 
         /// <summary>
+        /// Resolve o atlas oficial de texturas dos Pets (<c>Textures/Pets/*_atlas</c>) a partir do
+        /// <see cref="PetCompanionController.Roster"/> ou convenção de nome (<c>pet_&lt;id&gt;</c> / <c>&lt;id&gt;</c>),
+        /// retornando também os valores corretos de Metallic e Smoothness (cães foscos vs. rover/nave metálicos).
+        /// </summary>
+        public static bool TryResolvePetAtlas(
+            string resourcePathOrKey,
+            out Texture2D atlas,
+            out float metallic,
+            out float smoothness)
+        {
+            atlas = null;
+            metallic = 0.0f;
+            smoothness = 0.24f;
+
+            string key = ExtractBaseAssetKey(resourcePathOrKey);
+            if (string.IsNullOrEmpty(key)) return false;
+
+            string shortKey = key.StartsWith("pet_", StringComparison.OrdinalIgnoreCase) && key.Length > 4
+                ? key.Substring(4)
+                : key;
+
+            var roster = PetCompanionController.Roster;
+            if (roster != null)
+            {
+                for (int i = 0; i < roster.Length; i++)
+                {
+                    var pet = roster[i];
+                    if (pet == null) continue;
+                    string modelKey = ExtractBaseAssetKey(pet.ModelResourcePath);
+                    if (string.Equals(pet.Id, shortKey, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(pet.Id, key, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(modelKey, key, StringComparison.OrdinalIgnoreCase))
+                    {
+                        atlas = Resources.Load<Texture2D>(pet.AtlasResourcePath);
+                        if (atlas != null)
+                        {
+                            metallic = pet.Metallic;
+                            smoothness = pet.Smoothness;
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            bool looksLikePet = key.StartsWith("pet_", StringComparison.OrdinalIgnoreCase)
+                || (!string.IsNullOrEmpty(resourcePathOrKey)
+                    && resourcePathOrKey.IndexOf("Pets/", StringComparison.OrdinalIgnoreCase) >= 0);
+
+            if (!looksLikePet) return false;
+
+            atlas = LoadFirstTexture(
+                $"Textures/Pets/{shortKey}_atlas",
+                $"Textures/Pets/{key}_atlas",
+                $"Textures/Pets/{shortKey}_albedo",
+                $"Textures/Pets/{key}_albedo");
+
+            if (atlas == null) return false;
+
+            bool isMechanical = shortKey.IndexOf("rover", StringComparison.OrdinalIgnoreCase) >= 0
+                || shortKey.IndexOf("space", StringComparison.OrdinalIgnoreCase) >= 0
+                || shortKey.IndexOf("ship", StringComparison.OrdinalIgnoreCase) >= 0
+                || shortKey.IndexOf("bot", StringComparison.OrdinalIgnoreCase) >= 0
+                || shortKey.IndexOf("drone", StringComparison.OrdinalIgnoreCase) >= 0;
+            metallic = isMechanical ? 0.42f : 0.0f;
+            smoothness = isMechanical ? 0.60f : 0.22f;
+            return true;
+        }
+
+        /// <summary>
         /// Obtém (ou cria e cacheia) o material URP Lit PBR completo para um asset em
-        /// <c>Textures/{Currency,Equipment,Items,Weapons}/&lt;key&gt;_{albedo,normal,metallic,emissive}</c>.
-        /// Retorna <c>null</c> se não existir textura externa <c>_albedo</c> para o asset.
+        /// <c>Textures/{Pets,Currency,Equipment,Items,Weapons}/&lt;key&gt;_{atlas,albedo,normal,metallic,emissive}</c>.
+        /// Retorna <c>null</c> se não existir textura externa para o asset.
         /// </summary>
         public static Material TryGetSharedPbrMaterial(string resourcePathOrKey, float emissionIntensity = 1.35f)
         {
             string key = ExtractBaseAssetKey(resourcePathOrKey);
             if (string.IsNullOrEmpty(key)) return null;
+
+            if (TryResolvePetAtlas(resourcePathOrKey, out Texture2D petAtlas, out float petMetallic, out float petSmoothness))
+            {
+                return GetOrCreateCachedMaterial(
+                    "pet_" + key,
+                    petAtlas,
+                    normal: null,
+                    metallic: null,
+                    emissive: null,
+                    emissionIntensity: 0f,
+                    defaultMetallic: petMetallic,
+                    defaultSmoothness: petSmoothness);
+            }
 
             Texture2D albedo = LoadFirstTexture(
                 $"Textures/Currency/{key}_albedo",
@@ -128,6 +210,7 @@ namespace PlanetDiscover.Presentation.Characters
                         r.shadowCastingMode = ShadowCastingMode.Off;
                         r.receiveShadows = false;
                     }
+                    if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
                     var existing = r.sharedMaterials;
                     if (existing == null || existing.Length <= 1)
                     {
@@ -157,6 +240,7 @@ namespace PlanetDiscover.Presentation.Characters
                     r.shadowCastingMode = ShadowCastingMode.Off;
                     r.receiveShadows = false;
                 }
+                if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
                 var mats = r.sharedMaterials;
                 if (mats == null || mats.Length == 0)
                 {
@@ -188,9 +272,11 @@ namespace PlanetDiscover.Presentation.Characters
             Texture2D normal,
             Texture2D metallic,
             Texture2D emissive,
-            float emissionIntensity)
+            float emissionIntensity,
+            float defaultMetallic = 0.44f,
+            float defaultSmoothness = 0.56f)
         {
-            string cacheKey = $"{key}|{emissionIntensity:F2}";
+            string cacheKey = $"{key}|{emissionIntensity:F2}|{defaultMetallic:F2}|{defaultSmoothness:F2}";
             if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
                 return cached;
 
@@ -218,8 +304,8 @@ namespace PlanetDiscover.Presentation.Characters
             }
             else
             {
-                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.44f);
-                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.56f);
+                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", defaultMetallic);
+                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", defaultSmoothness);
             }
 
             if (normal != null && mat.HasProperty("_BumpMap"))

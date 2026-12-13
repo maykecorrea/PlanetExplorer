@@ -1,27 +1,55 @@
 /* ============================================================================
- * Planet Discover — ABA GRUPO (Formação 3D & Gestão de Esquadrão / IA AAA)
- * Visual DNA: Obsidiana Profunda + Ouro Celestial Escovado + Ciano Aether
+ * Planet Discover — ABA GRUPO AAA (Palco 3D Gigante + Inspetor Tático +
+ * Central Holotática de Formações com Mapas/Vantagens/Desvantagens + Reserva)
+ * Visual DNA: Obsidiana Celestial + Ouro Imperial + Ciano Aether + Esmeralda/Rubi
+ * Blindagem 100% contra .pd-root Button (11) / .pd-root Label (11) usando #party_management_root!
+ * 100% Unity UI Toolkit USS válido (sem propriedades web-only).
  * ============================================================================ */
 
-.pd-party-root {
-    flex-direction: row;
+#party_management_root {
+    flex-direction: column;
     flex-grow: 1;
     flex-shrink: 1;
     min-height: 0;
     min-width: 0;
     overflow: hidden;
-    padding: 4px;
+    background-color: rgba(3, 7, 16, 0.35);
+    border-radius: 12px;
 }
 
-/* ----- Coluna Esquerda (62%): Palco 3D de Formação + Barra de Reserva ----- */
+.pd-party-page-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    min-width: 0;
+}
+
+.pd-party-page-content {
+    flex-direction: column;
+    padding-top: 4px;
+    padding-left: 6px;
+    padding-right: 12px;
+    padding-bottom: 84px;
+}
+
+/* ============================================================================
+ * SEÇÃO 1 (ACIMA DA DOBRA): PALCO 3D GIGANTE + INSPETOR TÁTICO DO HERÓI
+ * ============================================================================ */
+.pd-party-hero-deck {
+    flex-direction: row;
+    align-items: stretch;
+    min-height: 604px;
+    margin-bottom: 18px;
+}
+
+/* ----- Coluna Esquerda (~65%): Palco 3D Monumental dos Personagens ----- */
 .pd-party-stage-col {
-    flex-grow: 1.62;
+    flex-grow: 1.78;
     flex-shrink: 1;
     flex-basis: 0;
     min-width: 0;
-    min-height: 0;
     flex-direction: column;
-    margin-right: 12px;
+    margin-right: 14px;
 }
 
 .pd-party-topbar {
@@ -29,18 +57,22 @@
     align-items: center;
     justify-content: space-between;
     flex-shrink: 0;
-    padding: 8px 14px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 14px;
+    padding-right: 12px;
     margin-bottom: 8px;
-    background-color: rgba(6, 12, 26, 0.90);
-    border-width: 1px;
-    border-color: rgba(96, 206, 248, 0.30);
+    background-color: rgba(6, 13, 28, 0.94);
+    border-width: 1.5px;
+    border-color: rgba(236, 196, 98, 0.40);
     border-radius: 10px;
 }
 
 .pd-party-topbar-left {
     flex-direction: row;
     align-items: center;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
 }
 
 .pd-party-title-gem {
@@ -48,80 +80,106 @@
     height: 9px;
     rotate: 45deg;
     margin-right: 10px;
-    background-color: #f0ca70;
+    flex-shrink: 0;
+    background-color: #f4cc6c;
     border-width: 1px;
     border-color: #7ee8ff;
 }
 
-.pd-party-topbar-title {
-    font-size: 13.5px;
+#party_management_root Label.pd-party-topbar-title {
+    font-size: 14px;
     -unity-font-style: bold;
     letter-spacing: 1.8px;
-    color: #f8e4a8;
-    margin-right: 14px;
+    color: #ffe8a6;
+    margin-right: 12px;
+    white-space: nowrap;
 }
 
 .pd-party-power-pill {
     flex-direction: row;
     align-items: center;
-    padding: 4px 12px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 11px;
+    padding-right: 11px;
     border-radius: 999px;
-    background-color: rgba(14, 24, 48, 0.92);
-    border-width: 1px;
-    border-color: rgba(242, 202, 102, 0.50);
+    background-color: rgba(14, 26, 52, 0.95);
+    border-width: 1.2px;
+    border-color: rgba(242, 202, 102, 0.58);
+    flex-shrink: 0;
 }
 
-.pd-party-power-text {
+#party_management_root Label.pd-party-power-text {
     font-size: 11.5px;
     -unity-font-style: bold;
-    letter-spacing: 1px;
-    color: #9be8ff;
+    letter-spacing: 0.9px;
+    color: #96ecff;
 }
 
-.pd-party-formation-bar {
+.pd-party-topbar-right {
     flex-direction: row;
     align-items: center;
     flex-shrink: 0;
 }
 
-.pd-party-formation-btn {
-    height: 28px;
-    padding: 0 11px;
-    margin-left: 6px;
-    border-radius: 6px;
-    border-width: 1px;
-    border-color: rgba(112, 178, 224, 0.34);
-    background-color: rgba(8, 15, 32, 0.88);
-    color: #c2daf2;
+#party_management_root Button.pd-party-active-form-pill {
+    height: 30px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-left: 8px;
+    border-radius: 999px;
+    background-color: rgba(58, 42, 10, 0.96);
+    border-width: 1.5px;
+    border-color: #f6ce6e;
+    color: #fff2c4;
     font-size: 11px;
     -unity-font-style: bold;
-    letter-spacing: 0.7px;
-    transition-property: background-color, border-color, scale;
-    transition-duration: 0.14s, 0.14s, 0.14s;
+    letter-spacing: 0.8px;
+    text-shadow: 0 0 6px rgba(246, 206, 110, 0.50);
 }
 
-.pd-party-formation-btn:hover {
-    background-color: rgba(16, 30, 60, 0.96);
-    border-color: rgba(110, 222, 255, 0.72);
+#party_management_root Button.pd-party-active-form-pill:hover {
+    background-color: rgba(84, 62, 16, 0.98);
+    border-color: #ffea9c;
     color: #ffffff;
     scale: 1.03 1.03;
 }
 
-.pd-party-formation-btn--active {
-    background-color: rgba(44, 34, 14, 0.96);
-    border-color: #f0ca70;
-    color: #ffe8a6;
+#party_management_root Button.pd-party-scroll-jump-btn {
+    height: 30px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 11px;
+    padding-right: 11px;
+    margin-left: 6px;
+    border-radius: 7px;
+    background-color: rgba(12, 34, 58, 0.94);
+    border-width: 1.2px;
+    border-color: rgba(92, 214, 255, 0.56);
+    color: #c2f0ff;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
 }
 
-/* ----- Viewport 3D de Formação ----- */
+#party_management_root Button.pd-party-scroll-jump-btn:hover {
+    background-color: rgba(20, 56, 92, 0.98);
+    border-color: #82ecff;
+    color: #ffffff;
+}
+
+/* ----- Viewport 3D GIGANTE dos Personagens ----- */
 .pd-party-stage-viewport {
     position: relative;
     flex-grow: 1;
-    flex-shrink: 1;
-    min-height: 260px;
+    flex-shrink: 0;
+    height: 562px;
+    min-height: 540px;
     border-radius: 14px;
-    border-width: 1.5px;
-    border-color: rgba(114, 212, 248, 0.38);
+    border-width: 2px;
+    border-color: rgba(114, 212, 248, 0.46);
     background-color: #040814;
     overflow: hidden;
 }
@@ -143,7 +201,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(3, 6, 16, 0.18);
+    background-color: rgba(3, 6, 16, 0.14);
 }
 
 .pd-party-stage-rt {
@@ -166,12 +224,15 @@
 /* Placa flutuante ancorada sobre cada personagem 3D */
 .pd-party-float-plate {
     position: absolute;
-    width: 168px;
-    padding: 5px 8px 6px 8px;
-    border-radius: 8px;
-    background-color: rgba(5, 11, 24, 0.88);
-    border-width: 1.2px;
-    border-color: rgba(102, 206, 246, 0.48);
+    width: 184px;
+    padding-top: 6px;
+    padding-bottom: 7px;
+    padding-left: 9px;
+    padding-right: 9px;
+    border-radius: 9px;
+    background-color: rgba(5, 11, 24, 0.90);
+    border-width: 1.5px;
+    border-color: rgba(102, 206, 246, 0.52);
     flex-direction: column;
     align-items: stretch;
     transition-property: background-color, border-color, scale;
@@ -179,24 +240,27 @@
 }
 
 .pd-party-float-plate:hover {
-    background-color: rgba(12, 22, 44, 0.96);
-    border-color: rgba(128, 232, 255, 0.92);
+    background-color: rgba(12, 24, 48, 0.96);
+    border-color: rgba(128, 232, 255, 0.96);
     scale: 1.04 1.04;
 }
 
 .pd-party-float-plate--selected {
-    background-color: rgba(24, 19, 10, 0.94);
-    border-width: 1.8px;
-    border-color: #f4cd6c;
-    scale: 1.05 1.05;
+    background-color: rgba(42, 30, 8, 0.96);
+    border-width: 2.2px;
+    border-color: #ffd866;
+    scale: 1.06 1.06;
 }
 
 .pd-party-float-plate--empty {
-    width: 126px;
-    background-color: rgba(5, 10, 22, 0.62);
-    border-color: rgba(100, 168, 212, 0.28);
+    width: 138px;
+    background-color: rgba(5, 10, 22, 0.68);
+    border-color: rgba(100, 168, 212, 0.34);
     align-items: center;
-    padding: 4px 6px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 7px;
+    padding-right: 7px;
 }
 
 .pd-party-plate-top {
@@ -206,41 +270,45 @@
     margin-bottom: 3px;
 }
 
-.pd-party-plate-name {
-    font-size: 11px;
+#party_management_root Label.pd-party-plate-name {
+    font-size: 12px;
     -unity-font-style: bold;
-    color: #eef5ff;
+    color: #eef6ff;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     flex-shrink: 1;
 }
 
-.pd-party-float-plate--selected .pd-party-plate-name {
-    color: #ffe8a6;
+#party_management_root .pd-party-float-plate--selected Label.pd-party-plate-name {
+    color: #fff0b4;
+    text-shadow: 0 0 6px rgba(255, 212, 92, 0.65);
 }
 
-.pd-party-plate-badge {
-    font-size: 9px;
+#party_management_root Label.pd-party-plate-badge {
+    font-size: 9.5px;
     -unity-font-style: bold;
     letter-spacing: 0.6px;
-    padding: 1px 5px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    padding-left: 6px;
+    padding-right: 6px;
     border-radius: 4px;
-    background-color: rgba(20, 48, 76, 0.95);
+    background-color: rgba(20, 48, 78, 0.96);
     color: #8ee6ff;
-    margin-left: 4px;
+    margin-left: 5px;
     flex-shrink: 0;
 }
 
-.pd-party-plate-badge--leader {
-    background-color: #ecc668;
+#party_management_root Label.pd-party-plate-badge--leader {
+    background-color: #f2cb68;
     color: #0d0a03;
 }
 
-.pd-party-plate-sub {
-    font-size: 9.5px;
-    color: #8ab4d8;
-    margin-bottom: 3px;
+#party_management_root Label.pd-party-plate-sub {
+    font-size: 10px;
+    color: #96c0e4;
+    margin-bottom: 4px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -249,19 +317,19 @@
 .pd-party-mini-bar {
     height: 4px;
     border-radius: 2px;
-    background-color: rgba(255, 255, 255, 0.12);
+    background-color: rgba(255, 255, 255, 0.14);
     overflow: hidden;
     margin-bottom: 2px;
 }
 
 .pd-party-mini-hp-fill {
     height: 100%;
-    background-color: #46e08a;
+    background-color: #46e892;
 }
 
 .pd-party-mini-mp-fill {
     height: 100%;
-    background-color: #44b8ff;
+    background-color: #48beff;
 }
 
 .pd-party-stage-hint-bar {
@@ -274,114 +342,74 @@
     justify-content: space-between;
 }
 
-.pd-party-stage-hint {
+#party_management_root Label.pd-party-stage-hint {
     font-size: 10.5px;
     letter-spacing: 1px;
-    color: rgba(204, 228, 250, 0.84);
-    padding: 4px 10px;
-    border-radius: 6px;
-    background-color: rgba(4, 10, 22, 0.72);
+    color: rgba(212, 234, 255, 0.90);
+    padding-top: 5px;
+    padding-bottom: 5px;
+    padding-left: 11px;
+    padding-right: 11px;
+    border-radius: 7px;
+    background-color: rgba(4, 10, 22, 0.78);
     border-width: 1px;
-    border-color: rgba(102, 198, 240, 0.24);
+    border-color: rgba(102, 198, 240, 0.30);
 }
 
-.pd-party-cam-reset-btn {
-    height: 26px;
-    padding: 0 10px;
-    border-radius: 6px;
-    background-color: rgba(8, 16, 34, 0.86);
-    border-width: 1px;
-    border-color: rgba(110, 206, 246, 0.42);
-    color: #bfe6ff;
+#party_management_root Button.pd-party-cam-reset-btn {
+    height: 28px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 12px;
+    padding-right: 12px;
+    border-radius: 7px;
+    background-color: rgba(8, 18, 38, 0.90);
+    border-width: 1.2px;
+    border-color: rgba(110, 206, 246, 0.48);
+    color: #c8ebff;
     font-size: 10.5px;
     -unity-font-style: bold;
 }
 
-.pd-party-cam-reset-btn:hover {
-    border-color: #f2cb6e;
-    color: #fff2c8;
+#party_management_root Button.pd-party-cam-reset-btn:hover {
+    background-color: rgba(22, 40, 74, 0.96);
+    border-color: #f6ce6e;
+    color: #fff3c8;
 }
 
-/* ----- Faixa Inferior da Esquerda: Reserva (OFF) & Vagas ----- */
-.pd-party-reserve-dock {
-    flex-shrink: 0;
-    margin-top: 8px;
-    padding: 8px 12px;
-    border-radius: 10px;
-    background-color: rgba(6, 11, 24, 0.90);
-    border-width: 1px;
-    border-color: rgba(122, 166, 212, 0.26);
-    flex-direction: column;
-}
-
-.pd-party-reserve-hdr {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 6px;
-}
-
-.pd-party-reserve-title {
-    font-size: 11px;
-    -unity-font-style: bold;
-    letter-spacing: 1.5px;
-    color: #9ec8ea;
-}
-
-.pd-party-reserve-row {
-    flex-direction: row;
-    align-items: center;
-}
-
-.pd-party-reserve-card {
-    flex-direction: row;
-    align-items: center;
-    padding: 5px 8px;
-    margin-right: 8px;
-    border-radius: 8px;
-    background-color: rgba(10, 17, 36, 0.92);
-    border-width: 1px;
-    border-color: rgba(132, 118, 192, 0.44);
-    flex-shrink: 0;
-    transition-property: border-color, background-color;
-    transition-duration: 0.14s, 0.14s;
-}
-
-.pd-party-reserve-card:hover {
-    border-color: #7ee4ff;
-    background-color: rgba(16, 28, 54, 0.96);
-}
-
-.pd-party-reserve-card--selected {
-    border-color: #f4cd6c;
-    background-color: rgba(34, 26, 14, 0.94);
-}
-
-/* ----- Coluna Direita (38%): Inspetor do Personagem Selecionado & Console IA ----- */
+/* ============================================================================
+ * COLUNA DIREITA: INSPETOR TÁTICO AAA DO HERÓI SELECIONADO & CONSOLE DA IA
+ * ============================================================================ */
 .pd-party-inspector-col {
     position: relative;
-    flex-grow: 1.0;
-    flex-shrink: 1;
-    flex-basis: 0;
-    min-width: 390px;
-    max-width: 540px;
-    min-height: 0;
+    width: 454px;
+    min-width: 416px;
+    max-width: 492px;
+    flex-shrink: 0;
     border-radius: 14px;
-    background-color: rgba(5, 10, 22, 0.94);
+    background-color: rgba(6, 12, 26, 0.95);
+    border-width: 1.8px;
+    border-color: rgba(236, 196, 98, 0.46);
     overflow: hidden;
-    padding: 18px 18px 14px 18px;
+    padding-top: 16px;
+    padding-bottom: 16px;
+    padding-left: 16px;
+    padding-right: 16px;
     flex-direction: column;
 }
 
 .pd-party-inspector-frame {
     position: absolute;
-    left: -2px;
-    top: -2px;
-    right: -2px;
-    bottom: -2px;
-    background-size: 100% 100%;
-    background-position: center;
-    background-repeat: no-repeat;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    -unity-slice-left: 96;
+    -unity-slice-right: 96;
+    -unity-slice-top: 96;
+    -unity-slice-bottom: 96;
+    -unity-slice-scale: 0.34px;
+    opacity: 0.72;
 }
 
 .pd-party-inspector-scroll {
@@ -393,20 +421,23 @@
 .pd-party-hero-hdr {
     flex-direction: row;
     align-items: center;
-    padding: 10px 12px;
+    padding-top: 11px;
+    padding-bottom: 11px;
+    padding-left: 12px;
+    padding-right: 12px;
     margin-bottom: 10px;
-    border-radius: 10px;
-    background-color: rgba(10, 18, 36, 0.90);
-    border-width: 1px;
-    border-color: rgba(240, 202, 106, 0.42);
+    border-radius: 11px;
+    background-color: rgba(10, 20, 42, 0.94);
+    border-width: 1.5px;
+    border-color: rgba(242, 204, 104, 0.56);
 }
 
 .pd-party-portrait-box {
-    width: 68px;
-    height: 68px;
-    border-radius: 10px;
-    border-width: 2px;
-    border-color: #f0ca70;
+    width: 74px;
+    height: 74px;
+    border-radius: 11px;
+    border-width: 2.2px;
+    border-color: #f4cd6c;
     background-color: #060b18;
     margin-right: 12px;
     flex-shrink: 0;
@@ -422,145 +453,851 @@
     flex-direction: column;
 }
 
-.pd-party-hero-name {
-    font-size: 16px;
+.pd-party-hero-top-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 3px;
+}
+
+#party_management_root Label.pd-party-hero-name {
+    font-size: 16.5px;
     -unity-font-style: bold;
-    color: #ffe9aa;
-    margin-bottom: 2px;
+    color: #fff0bd;
+    text-shadow: 0 0 8px rgba(242, 202, 102, 0.42);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    flex-shrink: 1;
+    margin-right: 6px;
 }
 
-.pd-party-hero-role {
+#party_management_root Label.pd-party-status-pill {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 7px;
+    padding-right: 7px;
+    border-radius: 999px;
+    border-width: 1px;
+    flex-shrink: 0;
+}
+
+#party_management_root Label.pd-party-status-pill--leader {
+    background-color: rgba(96, 68, 14, 0.94);
+    border-color: #ffd866;
+    color: #fff2be;
+}
+
+#party_management_root Label.pd-party-status-pill--active {
+    background-color: rgba(10, 56, 54, 0.94);
+    border-color: #4ae8b0;
+    color: #b4ffdf;
+}
+
+#party_management_root Label.pd-party-status-pill--reserve {
+    background-color: rgba(66, 26, 86, 0.94);
+    border-color: #d088ff;
+    color: #f0d4ff;
+}
+
+#party_management_root Label.pd-party-hero-role {
     font-size: 11px;
-    color: #8fd9ff;
+    color: #92d8ff;
     margin-bottom: 6px;
 }
 
-.pd-party-vitals-row {
+.pd-party-vital-bars {
     flex-direction: row;
     align-items: center;
+    margin-bottom: 4px;
 }
 
-.pd-party-vital-chip {
+.pd-party-vital-bar-col {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 8px;
+}
+
+.pd-party-bar-track {
+    height: 14px;
+    border-radius: 5px;
+    background-color: rgba(4, 10, 22, 0.96);
+    border-width: 1px;
+    border-color: rgba(114, 186, 232, 0.34);
+    overflow: hidden;
+    justify-content: center;
+}
+
+.pd-party-bar-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+}
+
+.pd-party-bar-fill--hp {
+    background-color: rgba(46, 198, 118, 0.85);
+}
+
+.pd-party-bar-fill--mp {
+    background-color: rgba(48, 152, 238, 0.85);
+}
+
+#party_management_root Label.pd-party-bar-lbl {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #ffffff;
+    -unity-text-align: middle-center;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+#party_management_root Label.pd-party-pc-badge {
     font-size: 10.5px;
     -unity-font-style: bold;
-    padding: 2px 7px;
-    margin-right: 6px;
-    border-radius: 5px;
-    background-color: rgba(4, 10, 22, 0.92);
-    border-width: 1px;
+    color: #ffe8a0;
+    background-color: rgba(54, 38, 10, 0.95);
+    border-width: 1.2px;
+    border-color: #f2cb68;
+    border-radius: 6px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 7px;
+    padding-right: 7px;
+    flex-shrink: 0;
 }
 
+/* Blocos internos do Inspetor */
 .pd-party-section {
-    padding: 10px 12px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 11px;
+    padding-right: 11px;
     margin-bottom: 10px;
     border-radius: 10px;
-    background-color: rgba(8, 15, 32, 0.86);
+    background-color: rgba(8, 16, 34, 0.90);
     border-width: 1px;
-    border-color: rgba(104, 188, 236, 0.24);
+    border-color: rgba(108, 188, 236, 0.28);
     flex-direction: column;
 }
 
-.pd-party-section-title {
+.pd-party-section-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    padding-bottom: 5px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(242, 204, 104, 0.24);
+}
+
+#party_management_root Label.pd-party-section-title {
     font-size: 11px;
     -unity-font-style: bold;
-    letter-spacing: 1.5px;
-    color: #f0ca70;
-    margin-bottom: 7px;
+    letter-spacing: 1.4px;
+    color: #f6d278;
 }
 
 .pd-party-quick-row {
     flex-direction: row;
     flex-wrap: wrap;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
 
-.pd-party-action-btn {
+#party_management_root Button.pd-party-action-btn {
     height: 30px;
-    padding: 0 10px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 10px;
+    padding-right: 10px;
     margin-right: 6px;
     margin-bottom: 6px;
     border-radius: 7px;
-    background-color: rgba(12, 24, 48, 0.94);
-    border-width: 1px;
+    background-color: rgba(12, 24, 50, 0.94);
+    border-width: 1.2px;
     border-color: rgba(102, 206, 248, 0.45);
-    color: #e4f3ff;
-    font-size: 11px;
+    color: #dff2ff;
+    font-size: 10.5px;
     -unity-font-style: bold;
+    letter-spacing: 0.4px;
 }
 
-.pd-party-action-btn:hover {
-    background-color: rgba(20, 38, 72, 0.98);
+#party_management_root Button.pd-party-action-btn:hover {
+    background-color: rgba(20, 42, 82, 0.98);
     border-color: #7ee8ff;
     color: #ffffff;
 }
 
-.pd-party-action-btn--gold {
-    background-color: rgba(48, 36, 14, 0.96);
-    border-color: #f2cb6e;
-    color: #fff0c0;
+#party_management_root Button.pd-party-action-btn--gold {
+    background-color: rgba(68, 48, 12, 0.98);
+    border-width: 1.8px;
+    border-color: #ffd866;
+    color: #fff4c6;
+    text-shadow: 0 0 6px rgba(255, 214, 96, 0.55);
 }
 
-.pd-party-ai-grid {
-    flex-direction: row;
-    flex-wrap: wrap;
-    margin-bottom: 6px;
-}
-
-.pd-party-ai-chip {
-    flex-grow: 1;
-    min-width: 96px;
-    height: 32px;
-    margin-right: 5px;
-    margin-bottom: 5px;
-    padding: 0 8px;
-    border-radius: 7px;
-    background-color: rgba(7, 13, 28, 0.92);
-    border-width: 1px;
-    border-color: rgba(108, 168, 214, 0.30);
-    color: #bed6ee;
-    font-size: 11px;
-    -unity-font-style: bold;
-    transition-property: background-color, border-color, scale;
-    transition-duration: 0.14s, 0.14s, 0.14s;
-}
-
-.pd-party-ai-chip:hover {
-    background-color: rgba(15, 28, 56, 0.96);
-    border-color: rgba(114, 224, 255, 0.72);
+#party_management_root Button.pd-party-action-btn--gold:hover {
+    background-color: rgba(94, 66, 16, 0.98);
+    border-color: #ffea9c;
     color: #ffffff;
 }
 
-.pd-party-ai-chip--active {
-    background-color: rgba(46, 35, 14, 0.98);
-    border-width: 1.5px;
-    border-color: #f2cb6e;
-    color: #ffecaf;
+#party_management_root Button.pd-party-action-btn--reserve {
+    flex-grow: 1;
+    height: 34px;
+    background-color: rgba(74, 22, 28, 0.96);
+    border-width: 1.6px;
+    border-color: #ff7a78;
+    color: #ffe0de;
+    font-size: 11px;
+    letter-spacing: 0.7px;
 }
 
-.pd-party-ai-desc {
+#party_management_root Button.pd-party-action-btn--reserve:hover {
+    background-color: rgba(106, 30, 38, 0.98);
+    border-color: #ffa6a4;
+    color: #ffffff;
+}
+
+#party_management_root Button.pd-party-action-btn--activate {
+    flex-grow: 1;
+    height: 34px;
+    background-color: rgba(12, 68, 52, 0.98);
+    border-width: 1.8px;
+    border-color: #4ef2a8;
+    color: #d6ffec;
     font-size: 11px;
-    color: #9ec8ea;
+    letter-spacing: 0.7px;
+    text-shadow: 0 0 6px rgba(78, 242, 168, 0.45);
+}
+
+#party_management_root Button.pd-party-action-btn--activate:hover {
+    background-color: rgba(18, 94, 72, 0.98);
+    border-color: #84ffca;
+    color: #ffffff;
+}
+
+/* ============================================================================
+ * CONSOLE DE IA — SELEÇÃO VISUAL 100% INCONFUNDÍVEL (BLINDADA CONTRA .pd-root)
+ * ============================================================================ */
+.pd-party-ai-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-bottom: 5px;
+}
+
+#party_management_root Button.pd-party-ai-chip {
+    flex-grow: 1;
+    flex-basis: 88px;
+    height: 32px;
+    margin-right: 5px;
+    margin-bottom: 5px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 7px;
+    background-color: rgba(9, 17, 36, 0.94);
+    border-width: 1.2px;
+    border-color: rgba(102, 160, 214, 0.34);
+    color: #a8c4e0;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    transition-property: background-color, border-color, color, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.14s;
+}
+
+#party_management_root Button.pd-party-ai-chip:hover {
+    background-color: rgba(18, 36, 68, 0.98);
+    border-color: rgba(114, 224, 255, 0.80);
+    color: #ffffff;
+    scale: 1.02 1.02;
+}
+
+#party_management_root Button.pd-party-ai-chip.pd-party-ai-chip--active {
+    background-color: rgba(78, 56, 12, 0.98);
+    border-width: 2px;
+    border-color: #ffd866;
+    border-bottom-width: 3px;
+    color: #fff6cf;
+    text-shadow: 0 0 8px rgba(255, 216, 102, 0.72);
+}
+
+#party_management_root Button.pd-party-ai-chip.pd-party-ai-chip--active:hover {
+    background-color: rgba(98, 70, 16, 0.98);
+    border-color: #ffea9c;
+    color: #ffffff;
+}
+
+#party_management_root Label.pd-party-ai-desc {
+    font-size: 10.5px;
+    color: #b4dcfa;
     white-space: normal;
     margin-bottom: 8px;
-    padding: 5px 8px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    padding-left: 9px;
+    padding-right: 9px;
     border-radius: 6px;
-    background-color: rgba(4, 10, 22, 0.72);
+    background-color: rgba(4, 11, 24, 0.84);
+    border-left-width: 2.5px;
+    border-left-color: #f2cb68;
 }
 
-.pd-party-ai-sublabel {
-    font-size: 10px;
+#party_management_root Label.pd-party-ai-sublabel {
+    font-size: 9.5px;
     -unity-font-style: bold;
     letter-spacing: 1.1px;
-    color: #82b4da;
+    color: #88bce4;
     margin-top: 4px;
     margin-bottom: 4px;
 }
 
-.pd-root.pd-lowspec .pd-party-formation-btn,
+/* ============================================================================
+ * SEÇÃO 2 (ROLAR PARA BAIXO): CENTRAL TÁTICA DE FORMAÇÕES + MAPA + PRÓS/CONTRAS
+ * ============================================================================ */
+.pd-party-tactics-section {
+    flex-direction: column;
+    padding-top: 16px;
+    padding-bottom: 16px;
+    padding-left: 16px;
+    padding-right: 16px;
+    margin-bottom: 18px;
+    border-radius: 14px;
+    background-color: rgba(6, 12, 26, 0.94);
+    border-width: 1.6px;
+    border-color: rgba(236, 196, 98, 0.42);
+}
+
+.pd-party-banner-hdr {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(242, 204, 104, 0.28);
+}
+
+.pd-party-banner-hdr-left {
+    flex-direction: row;
+    align-items: center;
+}
+
+#party_management_root Label.pd-party-banner-title {
+    font-size: 14px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    color: #ffe8a6;
+    text-shadow: 0 0 8px rgba(242, 202, 102, 0.35);
+}
+
+#party_management_root Label.pd-party-banner-tag {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    color: #96ecff;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 10px;
+    border-radius: 999px;
+    background-color: rgba(12, 34, 58, 0.94);
+    border-width: 1px;
+    border-color: rgba(92, 214, 255, 0.48);
+}
+
+/* Grade das 4 Formações Selecionáveis (Miniatura do Mapa + Arquétipo + Resumo) */
+.pd-party-form-cards-row {
+    flex-direction: row;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+#party_management_root Button.pd-party-form-card {
+    width: 24.1%;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    padding-top: 8px;
+    padding-bottom: 9px;
+    padding-left: 9px;
+    padding-right: 9px;
+    border-radius: 11px;
+    background-color: rgba(9, 17, 36, 0.94);
+    border-width: 1.5px;
+    border-color: rgba(108, 174, 224, 0.34);
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.16s, 0.16s, 0.16s;
+}
+
+#party_management_root Button.pd-party-form-card:hover {
+    background-color: rgba(16, 30, 58, 0.98);
+    border-color: rgba(114, 226, 255, 0.84);
+    scale: 1.02 1.02;
+}
+
+#party_management_root Button.pd-party-form-card.pd-party-form-card--active {
+    background-color: rgba(54, 40, 12, 0.98);
+    border-width: 2.4px;
+    border-color: #ffd866;
+    scale: 1.02 1.02;
+}
+
+.pd-party-form-thumb {
+    height: 82px;
+    border-radius: 7px;
+    margin-bottom: 7px;
+    background-color: #040814;
+    background-size: cover;
+    background-position: center;
+    border-width: 1px;
+    border-color: rgba(118, 198, 240, 0.36);
+    overflow: hidden;
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding: 5px;
+}
+
+.pd-party-form-card--active .pd-party-form-thumb {
+    border-color: #ffd866;
+}
+
+#party_management_root Label.pd-party-form-active-ribbon {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: #0e0a02;
+    background-color: #ffd866;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 7px;
+    padding-right: 7px;
+    border-radius: 4px;
+}
+
+#party_management_root Label.pd-party-form-card-title {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: #eef6ff;
+    margin-bottom: 2px;
+    -unity-text-align: middle-left;
+}
+
+#party_management_root .pd-party-form-card--active Label.pd-party-form-card-title {
+    color: #fff2be;
+    text-shadow: 0 0 8px rgba(255, 214, 96, 0.55);
+}
+
+#party_management_root Label.pd-party-form-card-arch {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: #7ee4ff;
+    margin-bottom: 3px;
+    -unity-text-align: middle-left;
+}
+
+#party_management_root Label.pd-party-form-card-summary {
+    font-size: 10px;
+    color: #b0cce6;
+    white-space: normal;
+    -unity-text-align: upper-left;
+}
+
+/* Painel Holotático Principal: Mapa Grande à Esquerda + Vantagens & Desvantagens à Direita */
+.pd-party-holomap-layout {
+    flex-direction: row;
+    align-items: stretch;
+}
+
+.pd-party-holomap-stage {
+    position: relative;
+    flex-grow: 1.32;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 368px;
+    margin-right: 16px;
+    border-radius: 12px;
+    overflow: hidden;
+    background-color: #040814;
+    border-width: 2px;
+    border-color: rgba(242, 204, 104, 0.52);
+}
+
+.pd-party-holomap-art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: cover;
+    background-position: center;
+}
+
+.pd-party-holomap-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(4, 10, 24, 0.22);
+}
+
+.pd-party-holomap-front-banner {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    top: 10px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+#party_management_root Label.pd-party-front-tag {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: #ffb8b4;
+    background-color: rgba(64, 14, 18, 0.88);
+    border-width: 1px;
+    border-color: rgba(255, 114, 114, 0.62);
+    border-radius: 6px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+#party_management_root Label.pd-party-map-name-tag {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    color: #fff0bd;
+    background-color: rgba(14, 22, 42, 0.90);
+    border-width: 1px;
+    border-color: rgba(242, 204, 104, 0.56);
+    border-radius: 6px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+/* Pins dos 5 espaços posicionados sobre o mapa holotático */
+.pd-party-map-pin {
+    position: absolute;
+    width: 126px;
+    flex-direction: row;
+    align-items: center;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 6px;
+    padding-right: 7px;
+    border-radius: 999px;
+    background-color: rgba(5, 12, 26, 0.92);
+    border-width: 1.6px;
+    border-color: rgba(98, 214, 255, 0.78);
+    transition-property: scale, border-color, background-color;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+}
+
+.pd-party-map-pin:hover {
+    scale: 1.07 1.07;
+    border-color: #ffffff;
+}
+
+.pd-party-map-pin--leader {
+    background-color: rgba(46, 34, 8, 0.96);
+    border-width: 2px;
+    border-color: #ffd866;
+}
+
+.pd-party-map-pin--selected {
+    background-color: rgba(18, 48, 76, 0.98);
+    border-width: 2.2px;
+    border-color: #ffffff;
+    scale: 1.06 1.06;
+}
+
+.pd-party-map-pin--empty {
+    background-color: rgba(6, 12, 24, 0.76);
+    border-color: rgba(114, 166, 210, 0.42);
+}
+
+#party_management_root Label.pd-party-map-pin-num {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    margin-right: 6px;
+    flex-shrink: 0;
+    background-color: rgba(18, 52, 86, 0.96);
+    border-width: 1px;
+    border-color: #78e2ff;
+    color: #e8f8ff;
+    font-size: 10px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.pd-party-map-pin--leader Label.pd-party-map-pin-num {
+    background-color: #f4cd6c;
+    border-color: #fff6cf;
+    color: #120c02;
+}
+
+.pd-party-map-pin-meta {
+    flex-direction: column;
+    flex-grow: 1;
+    min-width: 0;
+}
+
+#party_management_root Label.pd-party-map-pin-name {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #f2f8ff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#party_management_root Label.pd-party-map-pin-role {
+    font-size: 8.5px;
+    color: #8cc4e8;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Painel Lateral Direito de Vantagens & Desvantagens da Formação */
+.pd-party-tactics-brief {
+    flex-grow: 1.0;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 340px;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.pd-party-brief-head {
+    margin-bottom: 10px;
+}
+
+#party_management_root Label.pd-party-brief-title {
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: #fff0be;
+    margin-bottom: 3px;
+}
+
+#party_management_root Label.pd-party-brief-tagline {
+    font-size: 11.5px;
+    color: #b8d6f0;
+    white-space: normal;
+}
+
+.pd-party-pros-box {
+    padding-top: 9px;
+    padding-bottom: 9px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-bottom: 9px;
+    border-radius: 10px;
+    background-color: rgba(8, 38, 30, 0.88);
+    border-width: 1.4px;
+    border-color: rgba(68, 234, 154, 0.56);
+    flex-direction: column;
+}
+
+#party_management_root Label.pd-party-pros-hdr {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.3px;
+    color: #66f5b0;
+    margin-bottom: 5px;
+}
+
+#party_management_root Label.pd-party-pros-item {
+    font-size: 11.5px;
+    color: #dcffec;
+    white-space: normal;
+    margin-bottom: 3px;
+}
+
+.pd-party-cons-box {
+    padding-top: 9px;
+    padding-bottom: 9px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-bottom: 9px;
+    border-radius: 10px;
+    background-color: rgba(48, 14, 20, 0.88);
+    border-width: 1.4px;
+    border-color: rgba(255, 108, 114, 0.56);
+    flex-direction: column;
+}
+
+#party_management_root Label.pd-party-cons-hdr {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.3px;
+    color: #ff8a8e;
+    margin-bottom: 5px;
+}
+
+#party_management_root Label.pd-party-cons-item {
+    font-size: 11.5px;
+    color: #ffe0e2;
+    white-space: normal;
+    margin-bottom: 3px;
+}
+
+.pd-party-ideal-box {
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+    border-radius: 9px;
+    background-color: rgba(10, 22, 44, 0.90);
+    border-width: 1px;
+    border-color: rgba(114, 212, 248, 0.36);
+}
+
+#party_management_root Label.pd-party-ideal-lbl {
+    font-size: 11px;
+    color: #bde4ff;
+    white-space: normal;
+}
+
+/* ============================================================================
+ * SEÇÃO 3 (ROLAR MAIS PARA BAIXO): ELENCO EM RESERVA (OFF)
+ * ============================================================================ */
+.pd-party-reserve-section {
+    flex-direction: column;
+    padding-top: 16px;
+    padding-bottom: 16px;
+    padding-left: 16px;
+    padding-right: 16px;
+    border-radius: 14px;
+    background-color: rgba(6, 12, 26, 0.94);
+    border-width: 1.5px;
+    border-color: rgba(154, 128, 224, 0.42);
+}
+
+#party_management_root Label.pd-party-reserve-desc {
+    font-size: 11.5px;
+    color: #9ec4e4;
+    white-space: normal;
+    margin-bottom: 12px;
+}
+
+.pd-party-reserve-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: stretch;
+}
+
+.pd-party-reserve-card {
+    width: 32.2%;
+    min-width: 280px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 11px;
+    padding-right: 11px;
+    margin-right: 10px;
+    margin-bottom: 10px;
+    border-radius: 11px;
+    background-color: rgba(11, 19, 40, 0.95);
+    border-width: 1.4px;
+    border-color: rgba(152, 130, 220, 0.46);
+    transition-property: border-color, background-color, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+}
+
+.pd-party-reserve-card:hover {
+    border-color: #7ee8ff;
+    background-color: rgba(18, 32, 62, 0.98);
+    scale: 1.015 1.015;
+}
+
+.pd-party-reserve-card--selected {
+    border-width: 2.2px;
+    border-color: #ffd866;
+    background-color: rgba(46, 34, 12, 0.96);
+}
+
+.pd-party-reserve-portrait {
+    width: 54px;
+    height: 54px;
+    border-radius: 9px;
+    border-width: 1.6px;
+    border-color: rgba(186, 148, 255, 0.68);
+    background-color: #060b18;
+    margin-right: 10px;
+    flex-shrink: 0;
+    background-size: cover;
+    background-position: center;
+}
+
+.pd-party-reserve-card--selected .pd-party-reserve-portrait {
+    border-color: #ffd866;
+}
+
+.pd-party-reserve-info {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 8px;
+}
+
+#party_management_root Label.pd-party-reserve-name {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: #eef6ff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pd-party-reserve-card--selected Label.pd-party-reserve-name {
+    color: #fff0bc;
+}
+
+#party_management_root Label.pd-party-reserve-sub {
+    font-size: 10px;
+    color: #9ec0e2;
+    margin-bottom: 4px;
+}
+
+.pd-party-reserve-empty {
+    padding-top: 14px;
+    padding-bottom: 14px;
+    padding-left: 16px;
+    padding-right: 16px;
+    border-radius: 10px;
+    background-color: rgba(10, 18, 36, 0.78);
+    border-width: 1px;
+    border-color: rgba(110, 168, 214, 0.28);
+}
+
+#party_management_root Label.pd-party-reserve-empty-lbl {
+    font-size: 12px;
+    color: #98bade;
+    white-space: normal;
+}
+
+.pd-root.pd-lowspec .pd-party-form-card,
 .pd-root.pd-lowspec .pd-party-float-plate,
-.pd-root.pd-lowspec .pd-party-ai-chip {
+.pd-root.pd-lowspec .pd-party-ai-chip,
+.pd-root.pd-lowspec .pd-party-map-pin,
+.pd-root.pd-lowspec .pd-party-reserve-card {
     transition-duration: 0s;
 }

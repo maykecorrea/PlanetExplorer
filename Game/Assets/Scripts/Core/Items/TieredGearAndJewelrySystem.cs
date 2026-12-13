@@ -197,10 +197,61 @@ namespace PlanetDiscover.Core.Items
                     UniqueArmorAbilityId = d.abId,
                     UniqueArmorAbilityName = d.abName,
                     SpecialEffect = $"{d.abName}: {d.abDesc}",
-                    ResourceModelPath = $"Models/Equipment/{d.id}",
+                    ResourceModelPath = ResolveArmorModelPath(d.id, d.wClass),
                     VisualAssetId = d.id,
                     ThumbnailResourcePath = $"Textures/UI/Items/{d.id}"
                 });
+            }
+        }
+
+        private static string ResolveArmorModelPath(string armorId, ArmorWeightClass wClass)
+        {
+            switch (armorId)
+            {
+                // 18 Armaduras com FBX 3D próprio em Resources/Models/Equipment/
+                case "eq_t1_hv_bastiao":
+                case "eq_t1_md_explorador":
+                case "eq_t1_md_sentinela":
+                case "eq_t1_lt_espectro":
+                case "eq_t1_lt_arcano":
+                case "eq_t2_hv_colosso":
+                case "eq_t2_hv_aegis":
+                case "eq_t2_md_vanguarda":
+                case "eq_t2_md_cronos":
+                case "eq_t2_lt_plasma":
+                case "eq_t3_hv_basalto":
+                case "eq_t3_md_arconte":
+                case "eq_t3_md_horizonte":
+                case "eq_t3_lt_lamina_luz":
+                case "eq_t4_hv_tita_solar":
+                case "eq_t4_md_equilibrio":
+                case "eq_t4_lt_eclipse":
+                case "eq_t4_lt_supernova":
+                    return $"Models/Equipment/{armorId}";
+
+                // Mapeamento para os 18 demais tiers (T1B..T6) garantindo 3D encaixado real em 100% das armaduras
+                case "eq_t1_hv_titaneo":     return "Models/Equipment/eq_t1_hv_bastiao";
+                case "eq_t2_lt_falcao":      return "Models/Equipment/eq_t1_lt_espectro";
+                case "eq_t3_hv_fortaleza":   return "Models/Equipment/eq_t2_hv_aegis";
+                case "eq_t3_lt_nebulosa":    return "Models/Equipment/eq_t2_lt_plasma";
+                case "eq_t4_hv_santuario":   return "Models/Equipment/eq_t4_hv_tita_solar";
+                case "eq_t4_md_constelacao": return "Models/Equipment/eq_t3_md_horizonte";
+                case "eq_t5_hv_leviata":     return "Models/Equipment/eq_t3_hv_basalto";
+                case "eq_t5_hv_monolito":    return "Models/Equipment/eq_t4_hv_tita_solar";
+                case "eq_t5_md_infinito":    return "Models/Equipment/eq_t3_md_horizonte";
+                case "eq_t5_md_espiral":     return "Models/Equipment/eq_t4_md_equilibrio";
+                case "eq_t5_lt_taquion":     return "Models/Equipment/eq_t4_lt_eclipse";
+                case "eq_t5_lt_vazio_puro":  return "Models/Equipment/eq_t3_lt_lamina_luz";
+                case "eq_t6_hv_deus_muralha":return "Models/Equipment/eq_t4_hv_tita_solar";
+                case "eq_t6_hv_coracao_anu": return "Models/Equipment/eq_t4_md_equilibrio";
+                case "eq_t6_md_borboleta":   return "Models/Equipment/eq_t4_lt_supernova";
+                case "eq_t6_md_soberano":    return "Models/Equipment/eq_t3_md_arconte";
+                case "eq_t6_lt_luz_zero":    return "Models/Equipment/eq_t4_lt_eclipse";
+                case "eq_t6_lt_oraculo_sup": return "Models/Equipment/eq_t4_lt_supernova";
+                default:
+                    return wClass == ArmorWeightClass.Heavy ? "Models/Equipment/eq_t4_hv_tita_solar"
+                         : wClass == ArmorWeightClass.Light ? "Models/Equipment/eq_t4_lt_eclipse"
+                         : "Models/Equipment/eq_t3_md_horizonte";
             }
         }
 

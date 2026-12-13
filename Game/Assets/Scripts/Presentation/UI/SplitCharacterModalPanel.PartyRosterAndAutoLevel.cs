@@ -229,6 +229,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 string prefix = isLeader ? "★ " : (isActive ? "● " : "○ ");
                 string statusTag = isActive ? "" : " [RESERVA]";
+                string seasonalTag = u.IsSeasonalEventMember ? " [EVENTO]" : "";
                 string pendingBadge = u.UnspentAttributePoints > 0 ? $" (+{u.UnspentAttributePoints})" : "";
                 string autoIcon = u.AutoLevelUpEnabled ? " [AUTO]" : "";
 
@@ -236,7 +237,7 @@ namespace PlanetDiscover.Presentation.UI
                 var chipBtn = new Button(() => SelectRosterUnit(capturedUnit))
                 {
                     name = $"party_roster_chip_{u.UnitId}",
-                    text = $"{prefix}{u.Name} · Nv.{u.Level}{statusTag}{pendingBadge}{autoIcon}"
+                    text = $"{prefix}{u.Name} · Nv.{u.Level}{seasonalTag}{statusTag}{pendingBadge}{autoIcon}"
                 };
                 chipBtn.style.height = 26;
                 chipBtn.style.paddingLeft = 10;
@@ -366,7 +367,16 @@ namespace PlanetDiscover.Presentation.UI
                     2.6f);
             }
             if (IsOpen)
+            {
+                if (res.Ok && currentlyActive && session.PlayerSquad != null && session.PlayerSquad.Count > 0)
+                {
+                    _unit = session.PlayerSquad[0];
+                    SyncHeroStageToCurrentUnit();
+                }
                 RefreshPartyRosterSwitcherBar();
+                if (_activeTab == CharacterModalTab.Party)
+                    RefreshPartyManagementUI();
+            }
             return res.Ok;
         }
 
@@ -375,15 +385,7 @@ namespace PlanetDiscover.Presentation.UI
             var session = ResolveSession();
             bool isFemale = session != null && session.Journey != null && session.Journey.HeroIsFemale;
             CombatUnitState leader = session != null && session.PlayerSquad.Count > 0 ? session.PlayerSquad[0] : _unit;
-            bool hasDistinctIdentity = CharacterActionProfileCatalog.IsCanonicalAllyUnit(_unit, out _)
-                || !string.IsNullOrWhiteSpace(_unit.BaseLineageId)
-                || !string.IsNullOrWhiteSpace(SkillTreeSystem.ResolveUniqueLegendaryIdFromUnit(_unit))
-                || (!string.IsNullOrWhiteSpace(_unit.UnitId) &&
-                    (_unit.UnitId.StartsWith("party_", StringComparison.OrdinalIgnoreCase)
-                     || _unit.UnitId.StartsWith("leg_", StringComparison.OrdinalIgnoreCase)
-                     || _unit.UnitId.StartsWith("clone_", StringComparison.OrdinalIgnoreCase)
-                     || _unit.UnitId.StartsWith("soldier_", StringComparison.OrdinalIgnoreCase)
-                     || _unit.UnitId.StartsWith("soldado_", StringComparison.OrdinalIgnoreCase)));
+            bool hasDistinctIdentity = CharacterActionProfileCatalog.HasDistinctNonAvatarIdentity(_unit);
             bool isMainHero = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(_unit)
                 || (!hasDistinctIdentity && (ReferenceEquals(_unit, leader)
                     || (!string.IsNullOrEmpty(_unit.UnitId) && leader != null && _unit.UnitId == leader.UnitId)));
@@ -397,13 +399,15 @@ namespace PlanetDiscover.Presentation.UI
                 out profileId);
 
             expectedIdleId = profileId;
+            string bodyPreset = _unit != null && !string.IsNullOrWhiteSpace(_unit.BodyPresetId)
+                ? _unit.BodyPresetId
+                : (session?.Avatar != null && session.Avatar.IsConfigured ? session.Avatar.BodyPresetId : null);
             if (!Hero3DInspectionStage.ShowWeaponsOnStage
-                && _unit != null
-                && !string.IsNullOrWhiteSpace(_unit.BodyPresetId)
+                && !string.IsNullOrWhiteSpace(bodyPreset)
                 && !string.IsNullOrEmpty(modelPath)
                 && modelPath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                string avIdle = CharacterIdlePersonalityCatalog.ResolveId(_unit.BodyPresetId);
+                string avIdle = CharacterIdlePersonalityCatalog.ResolveId(bodyPreset);
                 if (!string.IsNullOrEmpty(avIdle))
                     expectedIdleId = avIdle;
             }

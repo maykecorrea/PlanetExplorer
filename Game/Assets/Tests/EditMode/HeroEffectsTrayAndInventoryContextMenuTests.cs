@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Story;
@@ -110,8 +111,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(header.Q("header_organic_chip"), "Orgânicos deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
                 Assert.IsNotNull(header.Q("header_minerals_chip"), "Minerais deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
                 Assert.IsNotNull(header.Q("header_minerals_icon"), "Minerais deve ter ícone real.");
-                Assert.IsNotNull(header.Q("header_crystals_chip"), "Cristais deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
-                Assert.IsNotNull(header.Q("header_crystals_icon"), "Cristais deve ter ícone real.");
+                Assert.IsNotNull(header.Q("header_crystals_chip"), "Pó de Cristal deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
+                Assert.IsNotNull(header.Q("header_crystals_icon"), "Pó de Cristal deve ter ícone real.");
 
                 var weightLbl = header.Q<Label>("header_weight_label");
                 var coinsLbl = header.Q<Label>("header_sovereigns_label");
@@ -121,7 +122,8 @@ namespace PlanetDiscover.Tests.EditMode
                 StringAssert.Contains("736", coinsLbl.text);
                 StringAssert.Contains("SOB", coinsLbl.text);
                 StringAssert.Contains("Minerais", mineralsLbl.text);
-                StringAssert.Contains("Cristais", crystalsLbl.text);
+                StringAssert.Contains("Pó de Cristal", crystalsLbl.text);
+                StringAssert.DoesNotContain("Cristais", crystalsLbl.text);
 
                 // Confirma que a antiga barra inferior ("Selecionado: ... [USAR] [DESMARCAR]") foi removida
                 foreach (var btn in ui.Root.Query<Button>().ToList())
@@ -148,6 +150,7 @@ namespace PlanetDiscover.Tests.EditMode
                 var session = new GameSession(9203);
                 session.ConfigureNewGameHero("Kael", false, CharacterPortraitCatalog.DefaultMalePortraitId);
                 session.Inventory.AddItem("pot_fury_t1", 2);
+                session.Inventory.AddItem("ore_crystal", 2);
 
                 var dock = HudSideItemsDock.Build(dockCanvas.transform, null, session);
 
@@ -159,6 +162,8 @@ namespace PlanetDiscover.Tests.EditMode
 
                 var placement = session.Inventory.GridPlacements.Find(p => p.ItemId == "pot_fury_t1");
                 Assert.IsNotNull(placement);
+                var crystalPlacement = session.Inventory.GridPlacements.Find(p => p.ItemId == "ore_crystal");
+                Assert.IsNotNull(crystalPlacement);
 
                 modal.OpenItemContextMenuForPlacement(placement, new Vector2(400f, 300f));
                 Assert.IsTrue(modal.IsItemContextMenuOpen);
@@ -178,12 +183,12 @@ namespace PlanetDiscover.Tests.EditMode
                 StringAssert.Contains("Uso Rápido", CosmicUi.ButtonText(quickBtn));
                 StringAssert.Contains("Descartar", CosmicUi.ButtonText(discardBtn));
 
-                // Duplo-clique em item não-equipamento abre o modal detalhado (não consome silenciosamente)
+                // Duplo-clique em item não-equipamento e não-poção (material) continua abrindo o modal detalhado sem consumir
                 modal.CloseItemContextMenu();
-                int countBeforeDbl = session.Inventory.GetCount("pot_fury_t1");
-                Assert.IsTrue(modal.HandleBagItemDoubleClick(placement, new Vector2(420f, 320f)));
-                Assert.IsTrue(modal.IsItemContextMenuOpen, "Duplo-clique em item não-equipamento deve abrir o modal detalhado.");
-                Assert.AreEqual(countBeforeDbl, session.Inventory.GetCount("pot_fury_t1"), "Duplo-clique deve abrir o modal antes de consumir o item.");
+                int crystalBeforeDbl = session.Inventory.GetCount("ore_crystal");
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(crystalPlacement, new Vector2(420f, 320f)));
+                Assert.IsTrue(modal.IsItemContextMenuOpen, "Duplo-clique em material não-poção deve abrir o modal detalhado.");
+                Assert.AreEqual(crystalBeforeDbl, session.Inventory.GetCount("ore_crystal"), "Duplo-clique em material não deve consumir o item.");
 
                 // Hover em equipamento exibe o card AAA de comparação em 2 colunas sem atributos duplicados
                 var armorDef = ItemCatalog.Get("arm_heavy_t1");
@@ -223,6 +228,7 @@ namespace PlanetDiscover.Tests.EditMode
             }
             finally
             {
+                PotionActivationAlertModal.ResetForTests();
                 Object.DestroyImmediate(dockCanvas);
                 Object.DestroyImmediate(holder);
             }
@@ -250,19 +256,191 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(invFrame, "Grade do inventário deve ter moldura cósmica AAA.");
                 Assert.IsNotNull(CosmicSkin.Get(invFrame), "Moldura do inventário deve usar pele CosmicSkin.");
 
-                // Aba Itens / Consumíveis: vitais HP/MP + Mochila Médica + grade 2 colunas de cards cósmicos
-                modal.SelectTab(CharacterModalTab.Consumables);
-                Assert.IsNotNull(ui.Root.Q("consumables_hp_card"), "Card de HP com barra deve existir.");
-                Assert.IsNotNull(ui.Root.Q("consumables_mp_card"), "Card de MP com barra deve existir.");
-                Assert.IsNotNull(ui.Root.Q("consumables_backpack_card"), "Badge da Mochila Médica deve existir.");
-                var grid = ui.Root.Q("consumables_cards_grid");
-                Assert.IsNotNull(grid, "Grade 2 colunas de cards AAA deve existir.");
-                Assert.AreEqual(FlexDirection.Row, grid.style.flexDirection.value);
-                Assert.AreEqual(Wrap.Wrap, grid.style.flexWrap.value);
-                Assert.GreaterOrEqual(grid.childCount, 3);
+                // 3ª Aba: Organização do Clã substituiu permanentemente a antiga aba ITENS/Consumíveis
+                modal.SelectTab(CharacterModalTab.Clan);
+                Assert.IsNotNull(ui.Root.Q("clan_organization_root"), "Aba CLÃ deve montar a raiz exclusiva clan_organization_root.");
+                Assert.IsNotNull(ui.Root.Q("clan_hero_banner"), "Aba CLÃ deve renderizar o banner monumental do clã.");
+                Assert.IsNotNull(ui.Root.Q("clan_subnav_bar"), "Aba CLÃ deve renderizar a barra de sub-navegação exclusiva.");
+                Assert.IsNull(ui.Root.Q("consumables_hp_card"), "Antiga aba ITENS/Consumíveis deve estar removida.");
+                Assert.IsNull(ui.Root.Q("consumables_cards_grid"), "Grade antiga de consumíveis deve estar removida.");
             }
             finally
             {
+                Object.DestroyImmediate(holder);
+            }
+        }
+
+        [Test]
+        public void SplitCharacterModal_WeaponContextMenu_ExposesCrystalDustLevelUp_AndHeaderShowsCrystalDust()
+        {
+            var holder = new GameObject("SplitCrystalDustWeaponTestHost");
+            try
+            {
+                var session = new GameSession(9217);
+                session.ConfigureNewGameHero("Kael", false, CharacterPortraitCatalog.DefaultMalePortraitId);
+                session.CrystalDust = 50;
+                session.Inventory.AddItem("w2m_t1_machado_orbital", 1);
+
+                var ui = holder.AddComponent<UIThemeAndPanelManager>();
+                ui.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(ui, starterUnit: session.PlayerSquad[0], inventory: session.Inventory, medicalBackpack: session.MedicalBackpack);
+                modal.SetSession(session);
+                modal.Open(CharacterModalTab.Inventory);
+
+                var crystalsLbl = ui.Root.Q<Label>("header_crystals_label");
+                Assert.IsNotNull(crystalsLbl);
+                StringAssert.Contains("50", crystalsLbl.text);
+                StringAssert.Contains("Pó de Cristal", crystalsLbl.text);
+                StringAssert.DoesNotContain("Cristais", crystalsLbl.text);
+                Assert.AreEqual("50 Crystal Dust", EnglishTextCatalog.Translate("50 Pó de Cristal"));
+
+                var placement = session.Inventory.GridPlacements.Find(p => p.ItemId == "w2m_t1_machado_orbital");
+                Assert.IsNotNull(placement);
+                modal.OpenItemContextMenuForPlacement(placement, new Vector2(400f, 300f));
+
+                var menu = modal.ItemContextMenuElement;
+                Assert.IsNotNull(menu);
+                var dustBtn = menu.Q<Button>("ctx_btn_levelup_weapon_dust");
+                Assert.IsNotNull(dustBtn, "Menu de contexto de arma deve oferecer evolução com Pó de Cristal.");
+                StringAssert.Contains("Pó de Cristal", CosmicUi.ButtonText(dustBtn));
+            }
+            finally
+            {
+                PotionActivationAlertModal.ResetForTests();
+                Object.DestroyImmediate(holder);
+            }
+        }
+
+        [Test]
+        public void SplitCharacterModal_PotionDoubleClick_ActivatesWithModal_AndSecondDoubleClickShowsAlreadyActiveAlertWithoutConsuming()
+        {
+            var holder = new GameObject("SplitPotionDoubleClickBuffTestHost");
+            try
+            {
+                PotionActivationAlertModal.ResetForTests();
+                var session = new GameSession(9225);
+                session.ConfigureNewGameHero("Kael", false, CharacterPortraitCatalog.DefaultMalePortraitId);
+                var hero = session.PlayerSquad[0];
+                session.Inventory.AddItem("pot_fury_t1", 2);
+                session.Inventory.AddItem("pot_fury_t2", 1);
+
+                var ui = holder.AddComponent<UIThemeAndPanelManager>();
+                ui.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(ui, starterUnit: hero, inventory: session.Inventory, medicalBackpack: session.MedicalBackpack);
+                modal.SetSession(session);
+                modal.Open(CharacterModalTab.Inventory);
+
+                var furyT1Placement = session.Inventory.GridPlacements.Find(p => p.ItemId == "pot_fury_t1");
+                var furyT2Placement = session.Inventory.GridPlacements.Find(p => p.ItemId == "pot_fury_t2");
+                Assert.IsNotNull(furyT1Placement);
+                Assert.IsNotNull(furyT2Placement);
+
+                // 1º duplo-clique em poção inativa: consome 1 unidade, ativa o buff e abre Modal de Poção Ativada (sem abrir menu de contexto)
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(furyT1Placement, new Vector2(420f, 320f)));
+                Assert.IsFalse(modal.IsItemContextMenuOpen, "Duplo-clique em poção deve usar direto sem abrir menu de contexto.");
+                Assert.AreEqual(1, session.Inventory.GetCount("pot_fury_t1"), "1º duplo-clique deve consumir exatamente 1 poção.");
+                Assert.IsTrue(PotionBuffSystem.TryGetActiveSameTypeBuff(hero, "pot_fury_t1", out var activeBuff));
+                Assert.IsNotNull(activeBuff);
+                Assert.IsTrue(PotionActivationAlertModal.IsAnyOpen, "Modal AAA de Poção Ativada deve abrir imediatamente.");
+                Assert.AreEqual(PotionAlertStatus.Activated, PotionActivationAlertModal.ActiveInstance.ActivePayload.Status);
+                Assert.AreEqual(1, PotionActivationAlertModal.ActiveInstance.ActivePayload.RemainingQuantity);
+
+                // ESC/Cancel dispensa apenas o modal da poção mantendo a Ficha aberta
+                Assert.IsTrue(modal.TryConsumeCancelForSubModal());
+                Assert.IsFalse(PotionActivationAlertModal.IsAnyOpen);
+                Assert.IsTrue(modal.IsOpen, "Dispensar o modal da poção não deve fechar a Ficha/Inventário atrás.");
+
+                // 2º duplo-clique enquanto ativa: NÃO consome e abre Modal Alert avisando que já está ativa
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(furyT1Placement, new Vector2(420f, 320f)));
+                Assert.AreEqual(1, session.Inventory.GetCount("pot_fury_t1"), "2º duplo-clique com poção ativa não pode consumir unidade.");
+                Assert.IsTrue(PotionActivationAlertModal.IsAnyOpen, "Modal Alert de Poção Já Ativa deve abrir.");
+                Assert.AreEqual(PotionAlertStatus.AlreadyActive, PotionActivationAlertModal.ActiveInstance.ActivePayload.Status);
+                StringAssert.Contains("ATIV", PotionActivationAlertModal.ActiveInstance.ActivePayload.Title.ToUpperInvariant());
+
+                PotionActivationAlertModal.DismissIfOpen();
+
+                // Duplo-clique em outra poção da MESMA categoria (T2) enquanto T1 ativa também bloqueia sem consumir e abre Alert
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(furyT2Placement, new Vector2(460f, 320f)));
+                Assert.AreEqual(1, session.Inventory.GetCount("pot_fury_t2"), "Poção da mesma categoria não pode ser consumida enquanto T1 estiver ativa.");
+                Assert.IsTrue(PotionActivationAlertModal.IsAnyOpen);
+                Assert.AreEqual(PotionAlertStatus.AlreadyActive, PotionActivationAlertModal.ActiveInstance.ActivePayload.Status);
+            }
+            finally
+            {
+                PotionActivationAlertModal.ResetForTests();
+                Object.DestroyImmediate(holder);
+            }
+        }
+
+        [Test]
+        public void SplitCharacterModal_ManaPotionDoubleClick_ActivatesAndBlocksDuplicateEvenWhenMpFull_AndTooltipReflectsState()
+        {
+            var holder = new GameObject("SplitPotionDoubleClickManaTestHost");
+            try
+            {
+                PotionActivationAlertModal.ResetForTests();
+                var session = new GameSession(9226);
+                session.ConfigureNewGameHero("Kael", false, CharacterPortraitCatalog.DefaultMalePortraitId);
+                var hero = session.PlayerSquad[0];
+                hero.CurrentHp = hero.MaxHp;
+                hero.CurrentMp = 0;
+
+                session.Inventory.AddItem("pot_mana", 2);
+                session.Inventory.AddItem("pot_heal", 2);
+
+                var ui = holder.AddComponent<UIThemeAndPanelManager>();
+                ui.EnsureInitialized();
+                var modal = holder.AddComponent<SplitCharacterModalPanel>();
+                modal.Initialize(ui, starterUnit: hero, inventory: session.Inventory, medicalBackpack: session.MedicalBackpack);
+                modal.SetSession(session);
+                modal.Open(CharacterModalTab.Inventory);
+
+                var manaDef = ItemCatalog.Get("pot_mana");
+                var manaPlacement = session.Inventory.GridPlacements.Find(p => p.ItemId == "pot_mana");
+                var healPlacement = session.Inventory.GridPlacements.Find(p => p.ItemId == "pot_heal");
+                Assert.IsNotNull(manaDef);
+                Assert.IsNotNull(manaPlacement);
+                Assert.IsNotNull(healPlacement);
+
+                // Tooltip antes de ativar indica duplo-clique direto para usar poção
+                modal.ShowHoverComparisonForItem(manaDef, 2, new Vector2(500f, 360f));
+                var hintBefore = modal.HoverCompareTooltipElement.Q<Label>("hover_tooltip_action_hint");
+                Assert.IsNotNull(hintBefore);
+                StringAssert.Contains("2× para usar poção", hintBefore.text);
+
+                // 1º duplo-clique em Poção de Mana: consome 1, ativa ManaRegen e abre Modal de Poção Ativada
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(manaPlacement, new Vector2(400f, 300f)));
+                Assert.AreEqual(1, session.Inventory.GetCount("pot_mana"));
+                Assert.IsTrue(PotionBuffSystem.TryGetActiveSameTypeBuff(hero, "pot_mana", out _));
+                Assert.IsTrue(PotionActivationAlertModal.IsAnyOpen);
+                Assert.AreEqual(PotionAlertStatus.Activated, PotionActivationAlertModal.ActiveInstance.ActivePayload.Status);
+                PotionActivationAlertModal.DismissIfOpen();
+
+                // Tooltip enquanto ativa já exibe aviso de poção ativa
+                modal.ShowHoverComparisonForItem(manaDef, 1, new Vector2(500f, 360f));
+                var hintActive = modal.HoverCompareTooltipElement.Q<Label>("hover_tooltip_action_hint");
+                Assert.IsNotNull(hintActive);
+                StringAssert.Contains("Poção já ativa", hintActive.text);
+
+                // Mesmo com MP atingindo o máximo enquanto o efeito ManaRegen ainda está ativo, 2º duplo-clique abre Alert de "Já Ativa" (não "HP/MP no máximo")
+                hero.CurrentMp = hero.MaxMp;
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(manaPlacement, new Vector2(400f, 300f)));
+                Assert.AreEqual(1, session.Inventory.GetCount("pot_mana"), "Duplo-clique com ManaRegen ativo não deve consumir outra poção.");
+                Assert.IsTrue(PotionActivationAlertModal.IsAnyOpen);
+                Assert.AreEqual(PotionAlertStatus.AlreadyActive, PotionActivationAlertModal.ActiveInstance.ActivePayload.Status);
+                PotionActivationAlertModal.DismissIfOpen();
+
+                // Poção de Vida NÃO ativa com HP 100% cheio: não consome e exibe aviso Indisponível
+                Assert.IsTrue(modal.HandleBagItemDoubleClick(healPlacement, new Vector2(440f, 300f)));
+                Assert.AreEqual(2, session.Inventory.GetCount("pot_heal"), "Poção de Vida com HP 100% não deve ser consumida.");
+                Assert.IsTrue(PotionActivationAlertModal.IsAnyOpen);
+                Assert.AreEqual(PotionAlertStatus.Unavailable, PotionActivationAlertModal.ActiveInstance.ActivePayload.Status);
+            }
+            finally
+            {
+                PotionActivationAlertModal.ResetForTests();
                 Object.DestroyImmediate(holder);
             }
         }

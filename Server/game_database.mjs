@@ -151,6 +151,60 @@ export const OFFICIAL_CHECKPOINT_DISCS = [
     posZ: 22,
     activationRadius: 3.5,
   },
+  {
+    discId: 'disc_05_khardun_cenario_a',
+    discName: 'Disco de Checkpoint — Khar-Dûn · Entrada das Ruínas',
+    planetId: 'planet_khar_dun',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 6.0,
+  },
+  {
+    discId: 'disc_06_khardun_cenario_b',
+    discName: 'Disco de Checkpoint — Khar-Dûn · Gruta dos Cristais',
+    planetId: 'planet_khar_dun',
+    posX: 18,
+    posY: 0,
+    posZ: -12,
+    activationRadius: 6.0,
+  },
+  {
+    discId: 'disc_07_khardun_boss_entry',
+    discName: 'Disco de Checkpoint — Khar-Dûn · Entrada do Colosso',
+    planetId: 'planet_khar_dun',
+    posX: 0,
+    posY: 0,
+    posZ: 36,
+    activationRadius: 6.0,
+  },
+  {
+    discId: 'disc_08_mothership_bridge',
+    discName: 'Disco de Checkpoint — Nave-Mãe · Ponte & Hangar',
+    planetId: 'mothership_base',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 6.0,
+  },
+  {
+    discId: 'disc_09_vael_mora_observatory',
+    discName: 'Disco de Checkpoint — Vael-Mora · Observatório Áureo',
+    planetId: 'planet_vael_mora',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 6.0,
+  },
+  {
+    discId: 'disc_10_aurea_nexo_atrium',
+    discName: 'Disco de Checkpoint — Áurea-Nexo · Átrio do Soberano',
+    planetId: 'planet_aurea_nexo',
+    posX: 0,
+    posY: 0,
+    posZ: 0,
+    activationRadius: 8.0,
+  },
 ];
 
 // =============================================================================
@@ -423,7 +477,7 @@ export function createCompleteGameDatabase(initialVault = null) {
      * REGRA DE OURO DO CHECKPOINT:
      * O jogo SÓ salva se o jogador estiver dentro do raio de um Disco de Checkpoint oficial.
      */
-    saveAtCheckpointDisc({ accountId, planetId, playerPos, statePayload, packetSequence = null }) {
+    saveAtCheckpointDisc({ accountId, planetId, playerPos, statePayload, packetSequence = null, campaignId = null }) {
       const account = db.accounts[accountId];
       if (!account) return { ok: false, error: 'Conta não encontrada.' };
       if (account.isBannedForHacking) return { ok: false, error: 'Conta bloqueada por Anti-Cheat.' };
@@ -474,9 +528,11 @@ export function createCompleteGameDatabase(initialVault = null) {
       const prev = db.checkpointDiscSaves[accountId];
       const nextVersion = (prev?.monotonicSaveVersion || 0) + 1;
       const now = new Date().toISOString();
+      const cleanCampaignId = campaignId ? String(campaignId).trim().slice(0, 64) : null;
 
       const snapshotToEncrypt = {
         accountId,
+        campaignId: cleanCampaignId,
         discId: disc.discId,
         discName: disc.discName,
         planetId: disc.planetId,
@@ -492,6 +548,7 @@ export function createCompleteGameDatabase(initialVault = null) {
       db.checkpointDiscSaves[accountId] = {
         saveId: `chk_${accountId}_v${nextVersion}`,
         accountId,
+        campaignId: cleanCampaignId,
         checkpointDiscId: disc.discId,
         checkpointDiscName: disc.discName,
         planetId: disc.planetId,
@@ -508,6 +565,7 @@ export function createCompleteGameDatabase(initialVault = null) {
       return {
         ok: true,
         banner: `CHECK POINT SAVED — ${disc.discName}`,
+        campaignId: cleanCampaignId,
         checkpointDiscId: disc.discId,
         checkpointDiscName: disc.discName,
         planetId: disc.planetId,
@@ -520,9 +578,10 @@ export function createCompleteGameDatabase(initialVault = null) {
     /**
      * Chamado quando o jogador MORRE:
      * Valida a assinatura HMAC-SHA256, descriptografa o último Checkpoint em AES-256-GCM
-     * e retorna o jogador exatamente para o último Disco de Checkpoint!
+     * e retorna o jogador exatamente para o último Disco de Checkpoint — bloqueando
+     * qualquer tentativa de puxar checkpoint de OUTRA campanha quando campaignId diverge!
      */
-    respawnAtLastCheckpoint({ accountId }) {
+    respawnAtLastCheckpoint({ accountId, campaignId = null }) {
       const record = db.checkpointDiscSaves[accountId];
       if (!record) {
         const defaultDisc = OFFICIAL_CHECKPOINT_DISCS[0];
@@ -534,6 +593,16 @@ export function createCompleteGameDatabase(initialVault = null) {
           respawnPos: { x: defaultDisc.posX, y: defaultDisc.posY, z: defaultDisc.posZ },
           restoredState: {},
           message: 'Você morreu! Retornando ao Disco de Checkpoint Inicial.',
+        };
+      }
+
+      const expectedCampaign = campaignId ? String(campaignId).trim() : '';
+      if (expectedCampaign && record.campaignId && record.campaignId.toLowerCase() !== expectedCampaign.toLowerCase()) {
+        return {
+          ok: false,
+          code: 'campaign_mismatch',
+          error: 'Checkpoint salvo pertence a outra campanha — restauração cruzada bloqueada.',
+          savedCampaignId: record.campaignId,
         };
       }
 
@@ -551,6 +620,7 @@ export function createCompleteGameDatabase(initialVault = null) {
 
       return {
         ok: true,
+        campaignId: record.campaignId ?? null,
         checkpointDiscId: record.checkpointDiscId,
         checkpointDiscName: record.checkpointDiscName,
         planetId: record.planetId,
@@ -565,6 +635,7 @@ export function createCompleteGameDatabase(initialVault = null) {
       const r = db.checkpointDiscSaves[accountId];
       if (!r) return null;
       return {
+        campaignId: r.campaignId ?? null,
         checkpointDiscId: r.checkpointDiscId,
         checkpointDiscName: r.checkpointDiscName,
         planetId: r.planetId,

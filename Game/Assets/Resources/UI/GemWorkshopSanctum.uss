@@ -1,0 +1,1378 @@
+/* ============================================================================
+   Planet Discover — Santuário AAA de Gemas & Runas (Oficina do Ferreiro)
+   Obsidiana Cósmica · Ouro Envelhecido · Lapidação & Fusão 2 → 1
+   Regras Unity UI Toolkit: sem box-shadow/gap/gradients/999px ovals;
+   regras Button.pd-gw-*:hover com especificidade alta contra .pd-root Button:hover.
+   ============================================================================ */
+
+.pd-gw-root {
+    position: relative;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 8px;
+    background-color: #050812;
+}
+
+.pd-gw-backdrop-art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    opacity: 0.90;
+}
+
+.pd-gw-backdrop-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(4, 7, 16, 0.72);
+}
+
+/* ============================================================================
+   GRADE MONUMENTAL DE 3 COLUNAS
+   ============================================================================ */
+
+.pd-gw-columns {
+    position: relative;
+    flex-direction: row;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    padding: 8px 8px 8px 8px;
+}
+
+.pd-gw-col-left {
+    position: relative;
+    width: 35%;
+    min-width: 310px;
+    flex-shrink: 0;
+    flex-direction: column;
+    margin-right: 10px;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.pd-gw-col-center {
+    position: relative;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 340px;
+    flex-direction: column;
+    margin-right: 10px;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.pd-gw-col-right {
+    position: relative;
+    width: 30%;
+    min-width: 280px;
+    flex-shrink: 0;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+/* Camadas de Fundo e Moldura Esculpida — Colunas Laterais (frame_gem_panel_side: L/R=5.6%, T/B=4.0%) */
+.pd-gw-side-scrim {
+    position: absolute;
+    left: 2.2%;
+    right: 2.2%;
+    top: 1.8%;
+    bottom: 1.8%;
+    border-radius: 6px;
+    background-color: rgba(6, 10, 22, 0.88);
+}
+
+.pd-gw-side-frame {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-gw-side-safe {
+    position: relative;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    flex-direction: column;
+    padding: 20px 22px 22px 22px;
+}
+
+/* Camadas de Fundo e Moldura Esculpida — Altar Central (frame_gem_crucible_altar: L/R=7.7%, T-crest=12.6%, B=5.3%) */
+.pd-gw-altar-scrim {
+    position: absolute;
+    left: 4.2%;
+    right: 4.2%;
+    top: 5.8%;
+    bottom: 2.8%;
+    border-radius: 6px;
+    background-color: rgba(5, 8, 19, 0.86);
+}
+
+.pd-gw-altar-frame {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-gw-altar-safe {
+    position: relative;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    flex-direction: column;
+    padding: 58px 30px 24px 30px;
+}
+
+/* ============================================================================
+   CABEÇALHOS DE COLUNA & DIVISORES ORNAMENTAIS
+   ============================================================================ */
+
+.pd-gw-col-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    margin-bottom: 6px;
+}
+
+.pd-gw-col-head--center {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 6px;
+}
+
+.pd-gw-col-title-stack {
+    flex-direction: column;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pd-gw-kicker {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    color: #6fe4ff;
+    text-shadow: 0 0 8px rgba(72, 224, 255, 0.45);
+    margin-bottom: 1px;
+}
+
+.pd-gw-kicker--gold {
+    color: #f4cc6c;
+    text-shadow: 0 0 8px rgba(244, 204, 108, 0.45);
+}
+
+.pd-gw-col-title {
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 14.5px;
+    letter-spacing: 1.2px;
+    color: #ffecae;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #050810;
+    text-shadow: 0 0 12px rgba(246, 198, 84, 0.46);
+}
+
+.pd-gw-col-title--altar {
+    font-size: 16px;
+    letter-spacing: 1.6px;
+}
+
+.pd-gw-count-chip {
+    padding: 3px 8px;
+    border-radius: 5px;
+    background-color: rgba(12, 20, 38, 0.96);
+    border-width: 1px;
+    border-color: rgba(110, 224, 255, 0.48);
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: #b8f1ff;
+    flex-shrink: 0;
+}
+
+.pd-gw-divider {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    height: 8px;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+}
+
+.pd-gw-divider-line {
+    flex-grow: 1;
+    height: 1px;
+    background-color: rgba(232, 188, 92, 0.36);
+}
+
+.pd-gw-divider-beam {
+    width: 54px;
+    height: 2px;
+    background-color: rgba(94, 226, 255, 0.72);
+}
+
+.pd-gw-divider-gem {
+    width: 6px;
+    height: 6px;
+    margin-left: 8px;
+    margin-right: 8px;
+    rotate: 45deg;
+    background-color: #ffe28c;
+    border-width: 1px;
+    border-color: #ffffff;
+}
+
+/* ============================================================================
+   COLUNA ESQUERDA: SELETOR DE HERÓI + RESUMO DE BÔNUS + CARDS DE EQUIPAMENTO
+   ============================================================================ */
+
+.pd-gw-hero-bar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    margin-bottom: 7px;
+}
+
+Button.pd-gw-hero-pill {
+    flex-direction: row;
+    align-items: center;
+    height: 44px;
+    padding: 3px 10px 3px 5px;
+    margin-right: 6px;
+    margin-bottom: 5px;
+    border-radius: 7px;
+    background-color: rgba(11, 17, 34, 0.94);
+    border-width: 1.3px;
+    border-color: rgba(110, 146, 188, 0.42);
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+}
+
+Button.pd-gw-hero-pill:hover,
+Button.pd-gw-hero-pill:focus {
+    background-color: rgba(20, 31, 56, 0.96);
+    border-color: rgba(110, 224, 255, 0.78);
+}
+
+Button.pd-gw-hero-pill:active {
+    background-color: rgba(26, 40, 68, 0.98);
+}
+
+Button.pd-gw-hero-pill--active {
+    background-color: rgba(34, 27, 15, 0.96);
+    border-width: 1.8px;
+    border-color: #f4cc66;
+}
+
+Button.pd-gw-hero-pill--active:hover,
+Button.pd-gw-hero-pill--active:focus {
+    background-color: rgba(46, 36, 18, 0.98);
+    border-color: #ffe598;
+}
+
+.pd-gw-hero-avatar-box {
+    width: 34px;
+    height: 34px;
+    border-radius: 6px;
+    margin-right: 7px;
+    background-color: #070d1b;
+    border-width: 1.2px;
+    border-color: rgba(242, 198, 96, 0.62);
+    overflow: hidden;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pd-gw-hero-avatar-img {
+    width: 34px;
+    height: 34px;
+}
+
+.pd-gw-hero-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.pd-gw-hero-name {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: #fff2d2;
+    margin-bottom: 1px;
+}
+
+.pd-gw-hero-sub {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #8ee7ff;
+}
+
+/* Faixa de telemetria de bônus de gemas do herói ativo */
+.pd-gw-bonus-strip {
+    flex-direction: column;
+    flex-shrink: 0;
+    padding: 7px 10px;
+    margin-bottom: 8px;
+    border-radius: 6px;
+    background-color: rgba(9, 15, 29, 0.94);
+    border-width: 1px;
+    border-left-width: 3px;
+    border-color: rgba(232, 188, 92, 0.36);
+    border-left-color: #6fe4ff;
+}
+
+.pd-gw-bonus-strip-title {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: #f4cc6c;
+    margin-bottom: 2px;
+}
+
+.pd-gw-bonus-strip-values {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #d8f4ff;
+    white-space: normal;
+}
+
+.pd-gw-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+}
+
+/* Card de Equipamento com Miniatura 54x54 + Sockets de Alto Contraste */
+.pd-gw-equip-card {
+    flex-direction: column;
+    padding: 9px 10px;
+    margin-bottom: 7px;
+    border-radius: 7px;
+    background-color: rgba(10, 15, 29, 0.94);
+    border-width: 1.2px;
+    border-left-width: 3.5px;
+    border-color: rgba(98, 128, 170, 0.36);
+    border-left-color: rgba(104, 224, 255, 0.78);
+    transition-property: background-color, border-color;
+    transition-duration: 0.12s, 0.12s;
+}
+
+.pd-gw-equip-card--selected {
+    background-color: rgba(18, 28, 48, 0.96);
+    border-color: rgba(244, 204, 102, 0.72);
+    border-left-color: #ffd974;
+}
+
+.pd-gw-equip-card--locked {
+    border-left-color: rgba(100, 114, 138, 0.55);
+    opacity: 0.84;
+}
+
+.pd-gw-equip-top {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 7px;
+}
+
+.pd-gw-equip-icon-frame {
+    width: 54px;
+    height: 54px;
+    border-radius: 7px;
+    margin-right: 10px;
+    padding: 4px;
+    background-color: #060b16;
+    border-width: 1.5px;
+    border-color: rgba(232, 188, 92, 0.56);
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+.pd-gw-equip-icon-img {
+    width: 46px;
+    height: 46px;
+}
+
+.pd-gw-equip-info {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pd-gw-equip-name {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: #fff6dc;
+    white-space: normal;
+    margin-bottom: 3px;
+}
+
+.pd-gw-equip-meta-row {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.pd-gw-slot-tag {
+    padding: 2px 6px;
+    margin-right: 6px;
+    border-radius: 4px;
+    background-color: rgba(18, 27, 46, 0.96);
+    border-width: 1px;
+    border-color: rgba(136, 168, 210, 0.40);
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: #b7cae4;
+}
+
+.pd-gw-socket-count-tag {
+    padding: 2px 6px;
+    border-radius: 4px;
+    background-color: rgba(11, 34, 48, 0.96);
+    border-width: 1px;
+    border-color: rgba(94, 226, 255, 0.50);
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: #8ceeff;
+}
+
+.pd-gw-socket-count-tag--none {
+    background-color: rgba(24, 28, 38, 0.92);
+    border-color: rgba(112, 124, 146, 0.36);
+    color: #93a1b8;
+}
+
+.pd-gw-sockets-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+/* Botões de Socket (CORREÇÃO DEFINITIVA DE CONTRASTE + SEM HOVER AZUL) */
+Button.pd-gw-socket-btn {
+    flex-direction: row;
+    align-items: center;
+    min-height: 36px;
+    padding: 4px 9px 4px 6px;
+    margin-right: 6px;
+    margin-bottom: 5px;
+    border-radius: 6px;
+    border-width: 1.4px;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+}
+
+Button.pd-gw-socket-btn--empty {
+    background-color: rgba(9, 17, 32, 0.96);
+    border-color: rgba(92, 188, 224, 0.50);
+}
+
+Button.pd-gw-socket-btn--empty:hover,
+Button.pd-gw-socket-btn--empty:focus {
+    background-color: rgba(14, 34, 56, 0.98);
+    border-color: #72e8ff;
+    scale: 1.02 1.02;
+}
+
+Button.pd-gw-socket-btn--empty:active {
+    background-color: rgba(18, 44, 70, 0.98);
+}
+
+Button.pd-gw-socket-btn--ready {
+    background-color: rgba(11, 32, 48, 0.98);
+    border-color: #62e4ff;
+}
+
+Button.pd-gw-socket-btn--ready:hover,
+Button.pd-gw-socket-btn--ready:focus {
+    background-color: rgba(18, 52, 74, 0.98);
+    border-color: #b4f5ff;
+    scale: 1.03 1.03;
+}
+
+Button.pd-gw-socket-btn--filled {
+    background-color: rgba(34, 22, 15, 0.98);
+    border-color: #f0be58;
+}
+
+Button.pd-gw-socket-btn--filled:hover,
+Button.pd-gw-socket-btn--filled:focus {
+    background-color: rgba(58, 24, 22, 0.98);
+    border-color: #ff8c74;
+    scale: 1.02 1.02;
+}
+
+Button.pd-gw-socket-btn--filled:active {
+    background-color: rgba(74, 28, 26, 0.98);
+}
+
+.pd-gw-socket-icon {
+    width: 24px;
+    height: 24px;
+    margin-right: 6px;
+    flex-shrink: 0;
+}
+
+.pd-gw-socket-text {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #fff6de;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.pd-gw-socket-text--empty {
+    color: #bceeff;
+}
+
+.pd-gw-socket-remove-chip {
+    margin-left: 7px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background-color: rgba(110, 26, 28, 0.92);
+    border-width: 1px;
+    border-color: rgba(255, 134, 120, 0.65);
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: #ffd8d0;
+}
+
+.pd-gw-socket-locked-chip {
+    flex-direction: row;
+    align-items: center;
+    height: 32px;
+    padding: 3px 9px;
+    margin-right: 6px;
+    margin-bottom: 5px;
+    border-radius: 6px;
+    background-color: rgba(15, 19, 30, 0.88);
+    border-width: 1px;
+    border-color: rgba(112, 124, 146, 0.36);
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #8f9db5;
+}
+
+/* ============================================================================
+   COLUNA CENTRAL: ALTAR DE LAPIDAÇÃO, PEDESTAL & FUSÃO 2 → 1 + CÓDICE
+   ============================================================================ */
+
+.pd-gw-altar-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+}
+
+.pd-gw-altar-mode-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-bottom: 8px;
+}
+
+Button.pd-gw-mode-btn {
+    height: 28px;
+    padding: 0 12px;
+    margin-left: 4px;
+    margin-right: 4px;
+    border-radius: 5px;
+    background-color: rgba(10, 16, 30, 0.92);
+    border-width: 1.2px;
+    border-color: rgba(132, 158, 196, 0.42);
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: #b7c8e0;
+    transition-property: background-color, border-color;
+    transition-duration: 0.12s, 0.12s;
+}
+
+Button.pd-gw-mode-btn:hover,
+Button.pd-gw-mode-btn:focus {
+    background-color: rgba(20, 32, 56, 0.96);
+    border-color: #74e4ff;
+    color: #ffffff;
+}
+
+Button.pd-gw-mode-btn--active {
+    background-color: rgba(38, 28, 14, 0.96);
+    border-color: #f5cd68;
+    color: #ffefbe;
+}
+
+Button.pd-gw-mode-btn--active:hover,
+Button.pd-gw-mode-btn--active:focus {
+    background-color: rgba(50, 38, 18, 0.98);
+    border-color: #ffe79e;
+    color: #ffffff;
+}
+
+/* Pedestal Celestial Circular (frame_gem_socket_pedestal: abertura central 63%) */
+.pd-gw-pedestal-stage {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+}
+
+.pd-gw-pedestal-wrap {
+    position: relative;
+    width: 146px;
+    height: 146px;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 8px;
+}
+
+.pd-gw-pedestal-aura {
+    position: absolute;
+    left: 20px;
+    top: 20px;
+    right: 20px;
+    bottom: 20px;
+    border-radius: 50%;
+    background-color: rgba(244, 196, 84, 0.18);
+    border-width: 2px;
+    border-color: rgba(255, 214, 118, 0.42);
+}
+
+.pd-gw-pedestal-gem {
+    width: 84px;
+    height: 84px;
+}
+
+.pd-gw-pedestal-frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-gw-focal-name {
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 15px;
+    letter-spacing: 0.8px;
+    color: #fff0c2;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 4px;
+}
+
+.pd-gw-focal-chips {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 6px;
+}
+
+.pd-gw-tier-chip {
+    padding: 3px 9px;
+    margin: 2px 4px;
+    border-radius: 5px;
+    background-color: rgba(34, 24, 14, 0.96);
+    border-width: 1.2px;
+    border-color: rgba(244, 200, 96, 0.68);
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: #ffe9a8;
+}
+
+.pd-gw-qty-chip {
+    padding: 3px 9px;
+    margin: 2px 4px;
+    border-radius: 5px;
+    background-color: rgba(11, 28, 44, 0.96);
+    border-width: 1.2px;
+    border-color: rgba(94, 224, 255, 0.62);
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #9ff0ff;
+}
+
+.pd-gw-stat-pills {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 8px;
+}
+
+.pd-gw-stat-pill {
+    padding: 4px 9px;
+    margin: 2px 3px;
+    border-radius: 5px;
+    background-color: rgba(11, 20, 38, 0.96);
+    border-width: 1px;
+    border-color: rgba(110, 226, 255, 0.44);
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #e4f7ff;
+}
+
+/* Sub-Card do Altar (Engaste Rápido & Crisol de Fusão 2 → 1) */
+.pd-gw-altar-box {
+    flex-direction: column;
+    padding: 10px 12px;
+    margin-bottom: 9px;
+    border-radius: 7px;
+    background-color: rgba(8, 13, 26, 0.94);
+    border-width: 1.2px;
+    border-color: rgba(232, 188, 92, 0.42);
+}
+
+.pd-gw-altar-box--fusion {
+    border-color: rgba(182, 128, 255, 0.56);
+    background-color: rgba(12, 10, 28, 0.94);
+}
+
+.pd-gw-altar-box-title {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1.3px;
+    color: #f4cc6c;
+    margin-bottom: 6px;
+}
+
+.pd-gw-altar-box-title--violet {
+    color: #d6b2ff;
+}
+
+.pd-gw-altar-target-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.pd-gw-altar-target-label {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #e8f1ff;
+    white-space: normal;
+    flex-shrink: 1;
+}
+
+.pd-gw-delta-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-bottom: 7px;
+}
+
+.pd-gw-delta-pill {
+    padding: 2px 7px;
+    margin-right: 5px;
+    margin-bottom: 3px;
+    border-radius: 4px;
+    background-color: rgba(14, 42, 32, 0.95);
+    border-width: 1px;
+    border-color: rgba(88, 238, 168, 0.56);
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #9cffcc;
+}
+
+/* Diagrama Visual da Fusão 2 -> 1 */
+.pd-gw-fusion-diagram {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+    margin-bottom: 8px;
+}
+
+.pd-gw-fusion-node {
+    flex-direction: column;
+    align-items: center;
+    width: 108px;
+}
+
+.pd-gw-fusion-icon-box {
+    position: relative;
+    width: 58px;
+    height: 58px;
+    border-radius: 8px;
+    background-color: rgba(7, 11, 24, 0.96);
+    border-width: 1.5px;
+    border-color: rgba(238, 196, 94, 0.62);
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 4px;
+}
+
+.pd-gw-fusion-icon-box--result {
+    border-width: 2px;
+    border-color: #c894ff;
+    background-color: rgba(22, 12, 42, 0.96);
+}
+
+.pd-gw-fusion-icon {
+    width: 46px;
+    height: 46px;
+}
+
+.pd-gw-fusion-badge {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background-color: #161028;
+    border-width: 1px;
+    border-color: #f4cc6c;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #fff0b8;
+}
+
+.pd-gw-fusion-node-caption {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #d6e2f5;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.pd-gw-fusion-arrow {
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: #f4cc6c;
+    margin-left: 12px;
+    margin-right: 12px;
+    margin-bottom: 14px;
+    text-shadow: 0 0 10px rgba(244, 204, 108, 0.55);
+}
+
+/* Barra de Probabilidade Real da Fusão */
+.pd-gw-chance-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+
+.pd-gw-chance-label {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #c6d6ee;
+}
+
+.pd-gw-chance-value {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #88f7b8;
+}
+
+.pd-gw-chance-track {
+    height: 7px;
+    border-radius: 4px;
+    background-color: rgba(14, 20, 36, 0.96);
+    border-width: 1px;
+    border-color: rgba(126, 152, 196, 0.36);
+    overflow: hidden;
+    margin-bottom: 6px;
+}
+
+.pd-gw-chance-fill {
+    height: 100%;
+    border-radius: 3px;
+    background-color: #54e6a4;
+}
+
+.pd-gw-fusion-rule-note {
+    font-size: 9.5px;
+    color: #a9b8d2;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    margin-bottom: 8px;
+}
+
+/* Botão CTA Esculpido com btn_gem_fusion_cta.png (ZERO fundo azul no hover!) */
+Button.pd-gw-cta-sculpted {
+    height: 52px;
+    padding: 0 26px;
+    margin-bottom: 6px;
+    border-width: 0;
+    border-radius: 6px;
+    background-color: rgba(0, 0, 0, 0);
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    transition-property: scale, opacity;
+    transition-duration: 0.13s, 0.13s;
+}
+
+Button.pd-gw-cta-sculpted:hover,
+Button.pd-gw-cta-sculpted:focus {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    scale: 1.02 1.02;
+}
+
+Button.pd-gw-cta-sculpted:active {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    scale: 0.99 0.99;
+}
+
+Button.pd-gw-cta-sculpted--locked {
+    opacity: 0.56;
+}
+
+.pd-gw-cta-title {
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    color: #fff2c4;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #080510;
+    text-shadow: 0 0 10px rgba(248, 206, 102, 0.65);
+}
+
+.pd-gw-cta-sub {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #a6f2ff;
+}
+
+/* Botão Secundário de Fusão com Pó de Cristal ou Engaste Direto */
+Button.pd-gw-action-btn {
+    height: 36px;
+    padding: 0 14px;
+    margin-bottom: 4px;
+    border-radius: 6px;
+    background-color: rgba(12, 34, 52, 0.96);
+    border-width: 1.4px;
+    border-color: rgba(98, 224, 255, 0.68);
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    color: #dff9ff;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+}
+
+Button.pd-gw-action-btn:hover,
+Button.pd-gw-action-btn:focus {
+    background-color: rgba(18, 52, 78, 0.98);
+    border-color: #b4f4ff;
+    color: #ffffff;
+    scale: 1.02 1.02;
+}
+
+Button.pd-gw-action-btn:active {
+    background-color: rgba(22, 64, 94, 0.98);
+}
+
+Button.pd-gw-action-btn--dust {
+    background-color: rgba(34, 16, 56, 0.96);
+    border-color: rgba(196, 134, 255, 0.68);
+    color: #f0dcff;
+}
+
+Button.pd-gw-action-btn--dust:hover,
+Button.pd-gw-action-btn--dust:focus {
+    background-color: rgba(54, 24, 84, 0.98);
+    border-color: #e4bdff;
+    color: #ffffff;
+}
+
+Button.pd-gw-action-btn--disabled {
+    background-color: rgba(18, 22, 32, 0.90);
+    border-color: rgba(102, 114, 136, 0.42);
+    color: #8b98ae;
+}
+
+Button.pd-gw-action-btn--disabled:hover,
+Button.pd-gw-action-btn--disabled:focus {
+    background-color: rgba(24, 29, 42, 0.92);
+    border-color: rgba(122, 136, 160, 0.50);
+    color: #a4b2c8;
+    scale: 1 1;
+}
+
+/* ============================================================================
+   CÓDICE INTERATIVO DAS 6 GEMAS CELESTIAIS (ALTAR QUANDO MOCHILA VAZIA OU MODO CÓDICE)
+   ============================================================================ */
+
+.pd-gw-codex-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+Button.pd-gw-codex-card {
+    width: 48.8%;
+    flex-direction: row;
+    align-items: center;
+    padding: 7px 8px;
+    margin-bottom: 7px;
+    border-radius: 7px;
+    background-color: rgba(9, 14, 28, 0.94);
+    border-width: 1.3px;
+    border-color: rgba(124, 152, 196, 0.36);
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+}
+
+Button.pd-gw-codex-card:hover,
+Button.pd-gw-codex-card:focus {
+    background-color: rgba(18, 28, 48, 0.96);
+    border-color: rgba(244, 204, 102, 0.78);
+    scale: 1.02 1.02;
+}
+
+Button.pd-gw-codex-card--active {
+    background-color: rgba(34, 24, 16, 0.96);
+    border-width: 1.8px;
+    border-color: #f6cd68;
+}
+
+Button.pd-gw-codex-card--active:hover,
+Button.pd-gw-codex-card--active:focus {
+    background-color: rgba(46, 33, 20, 0.98);
+    border-color: #ffe7a2;
+}
+
+.pd-gw-codex-icon {
+    width: 44px;
+    height: 44px;
+    margin-right: 8px;
+    flex-shrink: 0;
+}
+
+.pd-gw-codex-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pd-gw-codex-name {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: #fff3d4;
+    margin-bottom: 2px;
+}
+
+.pd-gw-codex-role {
+    font-size: 9.5px;
+    color: #a8cde8;
+    white-space: normal;
+}
+
+.pd-gw-codex-tier-strip {
+    flex-direction: row;
+    justify-content: space-between;
+    margin-top: 4px;
+}
+
+.pd-gw-codex-tier-pip {
+    flex-grow: 1;
+    flex-direction: column;
+    align-items: center;
+    padding: 4px 2px;
+    margin-left: 2px;
+    margin-right: 2px;
+    border-radius: 5px;
+    background-color: rgba(12, 18, 34, 0.94);
+    border-width: 1px;
+    border-color: rgba(232, 188, 92, 0.30);
+}
+
+.pd-gw-codex-tier-icon {
+    width: 30px;
+    height: 30px;
+    margin-bottom: 2px;
+}
+
+.pd-gw-codex-tier-lbl {
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: #f4d68c;
+}
+
+/* ============================================================================
+   COLUNA DIREITA: COFRE DE GEMAS DA MOCHILA & TABELA DE FUSÃO
+   ============================================================================ */
+
+.pd-gw-filter-bar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    margin-bottom: 7px;
+}
+
+Button.pd-gw-filter-chip {
+    height: 24px;
+    padding: 0 7px;
+    margin-right: 4px;
+    margin-bottom: 4px;
+    border-radius: 4px;
+    background-color: rgba(10, 16, 30, 0.94);
+    border-width: 1px;
+    border-color: rgba(114, 144, 186, 0.38);
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    color: #b4c8e2;
+}
+
+Button.pd-gw-filter-chip:hover,
+Button.pd-gw-filter-chip:focus {
+    background-color: rgba(20, 32, 56, 0.96);
+    border-color: #74e4ff;
+    color: #ffffff;
+}
+
+Button.pd-gw-filter-chip--active {
+    background-color: rgba(36, 26, 14, 0.96);
+    border-color: #f4cc66;
+    color: #ffefba;
+}
+
+Button.pd-gw-filter-chip--active:hover,
+Button.pd-gw-filter-chip--active:focus {
+    background-color: rgba(48, 36, 18, 0.98);
+    border-color: #ffe698;
+    color: #ffffff;
+}
+
+/* Card de Gema no Cofre (Miniatura 60x60 + Tier + Qtd + Pronta p/ Fusão) */
+Button.pd-gw-gem-card {
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 10px;
+    margin-bottom: 7px;
+    border-radius: 7px;
+    background-color: rgba(10, 15, 30, 0.94);
+    border-width: 1.3px;
+    border-left-width: 3.5px;
+    border-color: rgba(104, 138, 182, 0.38);
+    border-left-color: #62dcff;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.12s, 0.12s, 0.12s;
+}
+
+Button.pd-gw-gem-card:hover,
+Button.pd-gw-gem-card:focus {
+    background-color: rgba(18, 28, 52, 0.96);
+    border-color: rgba(114, 228, 255, 0.78);
+    scale: 1.01 1.01;
+}
+
+Button.pd-gw-gem-card--selected {
+    background-color: rgba(34, 25, 16, 0.96);
+    border-width: 1.8px;
+    border-left-width: 4px;
+    border-color: #f6cd66;
+    border-left-color: #ffe28c;
+}
+
+Button.pd-gw-gem-card--selected:hover,
+Button.pd-gw-gem-card--selected:focus {
+    background-color: rgba(44, 33, 20, 0.98);
+    border-color: #ffe89e;
+}
+
+.pd-gw-gem-icon-frame {
+    position: relative;
+    width: 60px;
+    height: 60px;
+    border-radius: 8px;
+    margin-right: 10px;
+    background-color: #060a16;
+    border-width: 1.5px;
+    border-color: rgba(236, 194, 92, 0.56);
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pd-gw-gem-icon-img {
+    width: 50px;
+    height: 50px;
+}
+
+.pd-gw-gem-tier-tag {
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    background-color: rgba(6, 10, 20, 0.94);
+    border-width: 1px;
+    border-color: rgba(244, 200, 96, 0.65);
+    font-size: 8.5px;
+    -unity-font-style: bold;
+    color: #ffeaab;
+}
+
+.pd-gw-gem-qty-tag {
+    position: absolute;
+    right: 2px;
+    bottom: 2px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background-color: rgba(12, 26, 44, 0.96);
+    border-width: 1px;
+    border-color: rgba(102, 224, 255, 0.68);
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: #c2f5ff;
+}
+
+.pd-gw-gem-info {
+    flex-direction: column;
+    align-items: flex-start;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pd-gw-gem-name {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: #fff5da;
+    white-space: normal;
+    margin-bottom: 2px;
+}
+
+.pd-gw-gem-bonus {
+    font-size: 10px;
+    color: #9de8ff;
+    white-space: normal;
+    margin-bottom: 4px;
+}
+
+.pd-gw-gem-fuse-ready {
+    padding: 2px 7px;
+    border-radius: 4px;
+    background-color: rgba(46, 20, 74, 0.96);
+    border-width: 1px;
+    border-color: rgba(206, 146, 255, 0.72);
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: #ebd0ff;
+}
+
+/* Estado Cofre Vazio AAA (Emblema + Tabela de Fusão 2→1 + Dica Útil) */
+.pd-gw-empty-vault {
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 10px;
+    border-radius: 7px;
+    background-color: rgba(8, 13, 26, 0.92);
+    border-width: 1.2px;
+    border-color: rgba(114, 152, 202, 0.36);
+    margin-bottom: 10px;
+}
+
+.pd-gw-empty-emblem {
+    position: relative;
+    width: 78px;
+    height: 78px;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 8px;
+}
+
+.pd-gw-empty-title {
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: #ffeaad;
+    margin-bottom: 4px;
+    -unity-text-align: middle-center;
+}
+
+.pd-gw-empty-desc {
+    font-size: 10.5px;
+    color: #b7c8e0;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+.pd-gw-rates-box {
+    flex-direction: column;
+    padding: 9px 10px;
+    border-radius: 7px;
+    background-color: rgba(9, 13, 27, 0.94);
+    border-width: 1.2px;
+    border-color: rgba(232, 188, 92, 0.38);
+    margin-bottom: 8px;
+}
+
+.pd-gw-rates-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 6px;
+    margin-bottom: 3px;
+    border-radius: 4px;
+    background-color: rgba(14, 21, 38, 0.90);
+}
+
+.pd-gw-rates-tier {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #ffe8ac;
+}
+
+.pd-gw-rates-cost {
+    font-size: 9.5px;
+    color: #b8cae4;
+}
+
+.pd-gw-rates-pct {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #7df2b2;
+}
+
+.pd-gw-tip-box {
+    padding: 8px 10px;
+    border-radius: 6px;
+    background-color: rgba(14, 26, 40, 0.92);
+    border-width: 1px;
+    border-left-width: 3px;
+    border-color: rgba(98, 224, 255, 0.38);
+    border-left-color: #6ce4ff;
+    font-size: 10px;
+    color: #cbeeff;
+    white-space: normal;
+}

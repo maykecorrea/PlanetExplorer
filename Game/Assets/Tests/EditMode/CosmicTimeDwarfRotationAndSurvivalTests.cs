@@ -169,5 +169,102 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsFalse(session.PlayerSquad[0].DiedFromStarvationOrDehydration);
             }
         }
+
+        [Test]
+        public void BeverageSystem_AllFoodAndDrinkThumbnailsExist_AndFullHydrationStackingCleanseCtLogicWorks()
+        {
+            // 1) TODA comida e bebida do catálogo precisa ter miniatura real carregável em Resources (zero quadrado preto!)
+            int drinkCount = 0;
+            foreach (var def in ItemCatalog.All)
+            {
+                if (def.Category != ItemCategory.Food) continue;
+                string path = def.GetThumbnailResourcePath();
+                Assert.IsFalse(string.IsNullOrEmpty(path), $"Item {def.Id} deve ter ThumbnailResourcePath.");
+                var tex = UnityEngine.Resources.Load<UnityEngine.Texture2D>(path);
+                Assert.IsNotNull(tex, $"Miniatura ausente em Resources para {def.Id}: {path}");
+                if (def.IsDrink && !def.IsSuperiorQuality) drinkCount++;
+            }
+            Assert.GreaterOrEqual(drinkCount, 14, "Catálogo deve possuir ao menos 14 bebidas distintas.");
+
+            // 2) Mock 3D de drop no chão deve usar garrafa (PotionFlask) para bebidas e prato (FoodDish) para sólidos
+            Assert.AreEqual(Item3DMockShape.PotionFlask, Item3DMockCatalog.ResolveShape("drink_purified_water"));
+            Assert.AreEqual(Item3DMockShape.PotionFlask, Item3DMockCatalog.ResolveShape("drink_anu_royal_mead"));
+            Assert.AreEqual(Item3DMockShape.FoodDish, Item3DMockCatalog.ResolveShape("food_travel_ration"));
+
+            using (var session = new GameSession())
+            {
+                var hero = session.PlayerSquad[0];
+                session.Inventory.MaxSlots = 64;
+                SurvivalNeedsSystem.EnsureInitialized(hero);
+
+                // 3) Penalidade real de desidratação vs Vigor Hidratado (+1 VEL / +4% Acerto)
+                int baseSpeedNeutral = hero.EffectiveSpeed;
+                float baseHitNeutral = hero.BonusHitChance;
+
+                hero.Thirst = 8f; // Desidratação crítica (<=10%) -> -2 VEL, -6% Acerto
+                Assert.AreEqual(HydrationStateTier.SevereDehydration, DrinkAndHydrationSystem.GetHydrationState(hero));
+                Assert.Less(hero.EffectiveSpeed, baseSpeedNeutral);
+                Assert.Less(hero.BonusHitChance, baseHitNeutral);
+
+                // 4) Beber Água Purificada restaura Sede e ativa Escudo de Hidratação -> Vigor Hidratado (+1 VEL, +4% Acerto)!
+                hero.Thirst = 30f;
+                session.Inventory.AddItem("drink_purified_water", 3);
+                Assert.IsTrue(session.DrinkBeverage(hero.UnitId, "drink_purified_water").Ok);
+                Assert.IsTrue(hero.HasHydrationShield);
+                Assert.AreEqual(HydrationStateTier.ShieldedHydrated, DrinkAndHydrationSystem.GetHydrationState(hero));
+                Assert.AreEqual(baseSpeedNeutral + DrinkAndHydrationSystem.ShieldedHydratedSpeedBonus, hero.EffectiveSpeed);
+                Assert.AreEqual(baseHitNeutral + DrinkAndHydrationSystem.ShieldedHydratedHitBonus, hero.BonusHitChance, 0.0001f);
+
+                // 5) Anti-desperdício: com Sede >= 95% e Escudo igual/melhor já ativo, água comum não desperdiça garrafa
+                hero.Thirst = 100f;
+                int waterCountBefore = session.Inventory.GetCount("drink_purified_water");
+                Assert.IsFalse(session.DrinkBeverage(hero.UnitId, "drink_purified_water").Ok);
+                Assert.AreEqual(waterCountBefore, session.Inventory.GetCount("drink_purified_water"));
+
+                // 6) Escudo de Hidratação reduz de fato a perda de Sede por horas cósmicas!
+                var unitNoShield = new CombatUnitState { UnitId = "test_no_shield", IsPlayerTeam = true, Hunger = 100f, Thirst = 100f, SurvivalNeedsInitialized = true };
+                var unitWithShield = new CombatUnitState
+                {
+                    UnitId = "test_shield",
+                    IsPlayerTeam = true,
+                    Hunger = 100f,
+                    Thirst = 100f,
+                    SurvivalNeedsInitialized = true,
+                    HydrationDrainReduction = 0.50f,
+                    HydrationShieldHours = 10f
+                };
+                SurvivalNeedsSystem.ApplyCosmicHoursDrain(new[] { unitNoShield, unitWithShield }, 4f);
+                Assert.Greater(unitWithShield.Thirst, unitNoShield.Thirst + 4f, "Escudo de Hidratação deve reduzir significativamente a drenagem de Sede.");
+                Assert.AreEqual(6f, unitWithShield.HydrationShieldHours, 0.01f);
+
+                // 7) Estimulante (Café Cósmico) concede CT imediato + limpa Lentidão
+                hero.ChargeTime = 20f;
+                hero.Statuses.Add(new ActiveStatusEffect { Type = StatusEffectType.Slow, RemainingSeconds = 10f });
+                session.Inventory.AddItem("drink_cosmic_espresso", 1);
+                Assert.IsTrue(session.DrinkBeverage(hero.UnitId, "drink_cosmic_espresso").Ok);
+                Assert.GreaterOrEqual(hero.ChargeTime, 42f);
+                Assert.IsFalse(hero.HasStatus(StatusEffectType.Slow));
+
+                // 8) Empilhamento independente: Banquete Sólido Especial + Bebida Especial Real coexistem!
+                session.Inventory.AddItem("food_special_tupa_feast", 1);
+                session.Inventory.AddItem("drink_anu_royal_mead", 1);
+                hero.Statuses.Add(new ActiveStatusEffect { Type = StatusEffectType.Poison, RemainingSeconds = 10f });
+                Assert.IsTrue(session.EatFoodBuff(hero.UnitId, "food_special_tupa_feast").Ok);
+                Assert.IsTrue(session.DrinkBeverage(hero.UnitId, "drink_anu_royal_mead").Ok);
+                Assert.IsTrue(hero.ActiveFoodBuffs.Any(b => b.FoodId == "food_special_tupa_feast"), "Bebida Especial não deve apagar Banquete Sólido!");
+                Assert.IsTrue(hero.ActiveFoodBuffs.Any(b => b.FoodId == "drink_anu_royal_mead"), "Bebida Especial deve empilhar junto ao Banquete!");
+                Assert.IsFalse(hero.HasStatus(StatusEffectType.Poison), "Hidromel Real de ANU deve purificar debuffs ativos!");
+
+                // 9) Cozinha prepara bebidas com Grande Sucesso gerando ★ Reserva / ★ Obra-Prima
+                session.Inventory.Gold = 5000;
+                Assert.IsTrue(session.BuyKitchenIngredient("drink_purified_water", 6).Ok);
+                Assert.IsTrue(session.BuyKitchenIngredient("crop_crystalberry", 4).Ok);
+                var brewGreat = session.CookKitchenRecipeDetailed("brew_starfruit_juice", 1, KitchenLocation.MotherShipGalley, () => 0.99f);
+                Assert.IsTrue(brewGreat.Ok);
+                Assert.AreEqual(KitchenCookOutcome.GreatSuccess, brewGreat.Outcome);
+                Assert.AreEqual("drink_starfruit_juice_superior", brewGreat.SuperiorItemId);
+                Assert.GreaterOrEqual(session.Inventory.GetCount("drink_starfruit_juice_superior"), 1);
+            }
+        }
     }
 }

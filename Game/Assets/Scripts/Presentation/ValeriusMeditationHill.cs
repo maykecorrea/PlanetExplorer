@@ -1440,11 +1440,8 @@ namespace PlanetDiscover.Presentation
             noise.frequency = 0.35f;
 
             var psr = go.GetComponent<ParticleSystemRenderer>();
-            var template = Resources.Load<Material>(SkillWorldVfx.AdditiveTemplateResource);
-            Material m = template != null ? new Material(template) : new Material(SkillWorldVfx.AdditiveParticleShader());
-            m.name = "ValeriusHill_Motes";
-            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
-            psr.sharedMaterial = m;
+            psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(0)
+                ?? SkillWorldVfx.MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true);
             psr.renderMode = ParticleSystemRenderMode.Billboard;
             psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             psr.receiveShadows = false;

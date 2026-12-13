@@ -474,6 +474,7 @@ namespace PlanetDiscover.Core.Security
         public List<CheckpointDiscNode> Discs { get; } = new List<CheckpointDiscNode>();
         public string LastActivatedDiscId { get; private set; }
         public string LastEncryptedCheckpointEnvelope { get; private set; }
+        public string LastActivatedCampaignId { get; private set; }
         public int MonotonicSaveVersion { get; private set; }
 
         public event Action<CheckpointDiscNode, int> OnCheckpointDiscSaved;
@@ -482,6 +483,23 @@ namespace PlanetDiscover.Core.Security
         public CheckpointDiscSaveSystem()
         {
             RegisterDefaultWorldCheckpointDiscs();
+        }
+
+        /// <summary>
+        /// Limpa o envelope de checkpoint em memória ao iniciar Nova Campanha, carregar outro slot ou trocar de conta,
+        /// impedindo que o cofre restaure um checkpoint de outro jogo!
+        /// </summary>
+        public void ResetTransientCheckpointState()
+        {
+            LastActivatedDiscId = null;
+            LastEncryptedCheckpointEnvelope = null;
+            LastActivatedCampaignId = null;
+            MonotonicSaveVersion = 0;
+        }
+
+        public void BindLastActivatedCampaignId(string campaignId)
+        {
+            LastActivatedCampaignId = string.IsNullOrWhiteSpace(campaignId) ? null : campaignId.Trim();
         }
 
         private void RegisterDefaultWorldCheckpointDiscs()
@@ -716,15 +734,21 @@ namespace PlanetDiscover.Core.Security
             out CheckpointDiscNode respawnDisc,
             out CosmicVec3 respawnPosition,
             out string restoredGameStateJson,
-            out string statusMessage)
+            out string statusMessage,
+            string expectedCampaignId = null)
         {
             respawnDisc = null;
             respawnPosition = CosmicVec3.Zero;
             restoredGameStateJson = null;
 
-            if (string.IsNullOrEmpty(LastEncryptedCheckpointEnvelope) || string.IsNullOrEmpty(LastActivatedDiscId))
+            bool campaignMismatch = !string.IsNullOrWhiteSpace(expectedCampaignId)
+                && !string.IsNullOrWhiteSpace(LastActivatedCampaignId)
+                && !string.Equals(expectedCampaignId.Trim(), LastActivatedCampaignId.Trim(), StringComparison.OrdinalIgnoreCase);
+
+            if (campaignMismatch || string.IsNullOrEmpty(LastEncryptedCheckpointEnvelope) || string.IsNullOrEmpty(LastActivatedDiscId))
             {
                 // Fallback para o Disco Inicial do planeta atual (ou Base Principal) se morreu antes de tocar no primeiro disco
+                // ou se o envelope em memória pertencia a outra campanha (jamais puxa checkpoint de outro jogo!)
                 respawnDisc = GetDefaultDiscForPlanet(currentPlanetId);
                 respawnPosition = respawnDisc != null ? respawnDisc.Position3D : CosmicVec3.Zero;
                 statusMessage = "Você morreu! Retornando ao Disco de Checkpoint Inicial da Base Principal.";

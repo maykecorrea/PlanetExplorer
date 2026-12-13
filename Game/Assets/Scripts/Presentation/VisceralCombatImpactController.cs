@@ -305,17 +305,22 @@ namespace PlanetDiscover.Presentation
                 SpawnRealityDistortionCastStart(hitCenter - Vector3.up * 1.05f, flashCol, maxRadius: 3.4f, duration: 0.26f, distortionStrength: 0.055f);
         }
 
-        // Um único material compartilhado para faíscas/sangue (antes era 1 Material novo por golpe = vazamento de memória).
+        // Um único material compartilhado para gotas de sangue (sem vazamento de Material por golpe).
         private static Material _sharedSparkMaterial;
         private static Material GetSharedSparkMaterial()
         {
             if (_sharedSparkMaterial != null) return _sharedSparkMaterial;
+            var dropTex = GetSoftDropTexture();
             _sharedSparkMaterial = new Material(GetSafeParticleShader())
             {
-                name = "VisceralSparkShared",
-                mainTexture = GetSoftDropTexture(),
+                name = "VisceralDropShared",
+                mainTexture = dropTex,
                 color = Color.white
             };
+            if (_sharedSparkMaterial.HasProperty("_BaseMap")) _sharedSparkMaterial.SetTexture("_BaseMap", dropTex);
+            if (_sharedSparkMaterial.HasProperty("_MainTex")) _sharedSparkMaterial.SetTexture("_MainTex", dropTex);
+            if (_sharedSparkMaterial.HasProperty("_Surface")) _sharedSparkMaterial.SetFloat("_Surface", 1f);
+            if (_sharedSparkMaterial.HasProperty("_ZWrite")) _sharedSparkMaterial.SetInt("_ZWrite", 0);
             return _sharedSparkMaterial;
         }
 
@@ -334,7 +339,7 @@ namespace PlanetDiscover.Presentation
             main.duration = 0.45f;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.36f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(6.5f * intensity, 13.5f * intensity);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.14f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.055f, 0.125f);
             main.gravityModifier = 0.85f;
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(1.0f, 0.94f, 0.70f, 1f),
@@ -355,11 +360,11 @@ namespace PlanetDiscover.Presentation
 
             var psr = go.GetComponent<ParticleSystemRenderer>();
             psr.renderMode = ParticleSystemRenderMode.Stretch;
-            psr.velocityScale = 0.12f;
-            psr.lengthScale = 2.6f;
+            psr.velocityScale = 0.08f;
+            psr.lengthScale = 2.0f;
             psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             psr.receiveShadows = false;
-            psr.sharedMaterial = GetSharedSparkMaterial();
+            psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(1) ?? GetSharedSparkMaterial();
 
             ps.Play();
             if (!Application.isPlaying) VfxPool.Release(pooled);
@@ -447,20 +452,27 @@ namespace PlanetDiscover.Presentation
         private static Texture2D GetSoftDropTexture()
         {
             if (_softDropTex != null) return _softDropTex;
-            const int sz = 32;
-            _softDropTex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            const int sz = 64;
+            _softDropTex = new Texture2D(sz, sz, TextureFormat.RGBA32, false)
+            {
+                name = "VisceralSoftDropTex",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color[sz * sz];
             for (int y = 0; y < sz; y++)
             {
+                float ny = ((y + 0.5f) / sz) * 2f - 1f;
                 for (int x = 0; x < sz; x++)
                 {
-                    float nx = (x / (float)(sz - 1)) * 2f - 1f;
-                    float ny = (y / (float)(sz - 1)) * 2f - 1f;
-                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(nx * nx + ny * ny));
-                    a = Mathf.Pow(a, 1.4f);
-                    _softDropTex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                    float nx = ((x + 0.5f) / sz) * 2f - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float a = r >= 0.96f ? 0f : Mathf.Pow(Mathf.Clamp01(1f - r), 1.45f);
+                    px[y * sz + x] = new Color(1f, 1f, 1f, a);
                 }
             }
-            _softDropTex.Apply();
+            _softDropTex.SetPixels(px);
+            _softDropTex.Apply(false, false);
             return _softDropTex;
         }
 

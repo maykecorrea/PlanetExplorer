@@ -147,7 +147,7 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.SkillTree, "Árvore de habilidades", "Interface", Key.K, GameInputContext.Always, "", "Abre a árvore de habilidades e classes. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Attributes, "Atributos", "Interface", Key.P, GameInputContext.Always, "", "Abre os atributos e a aba Nível. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Equipment, "Equipamentos", "Interface", Key.O, GameInputContext.Always, "", "Abre a aba de equipamentos da ficha. Aperte de novo para fechar."),
-            new GameInputActionInfo(GameInputAction.Consumables, "Itens e consumíveis", "Interface", Key.H, GameInputContext.Always, "", "Abre a aba de poções e itens consumíveis. Aperte de novo para fechar."),
+            new GameInputActionInfo(GameInputAction.Consumables, "Organização do Clã", "Interface", Key.H, GameInputContext.Always, "", "Abre a aba do Clã (Organização, Facções e Guerras). Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Bestiary, "Bestiário", "Interface", Key.B, GameInputContext.Always, "", "Abre o códice do bestiário. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Journal, "Missões / Crônicas", "Interface", Key.J, GameInputContext.Always, "", "Abre o diário de missões e as Crônicas de ANU. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Map, "Mapa cósmico", "Interface", Key.M, GameInputContext.Always, "", "Abre ou fecha o mapa cósmico (ou o mapa estelar da Nave-Mãe)."),

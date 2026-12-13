@@ -610,11 +610,19 @@ namespace PlanetDiscover.Presentation
             shape.radius = radius;
             shape.rotation = new Vector3(-90f, 0f, 0f);
 
+            var colLife = ps.colorOverLifetime;
+            colLife.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.88f, 0.2f), new GradientAlphaKey(0f, 1f) });
+            colLife.color = new ParticleSystem.MinMaxGradient(grad);
+
             var psr = psGo.GetComponent<ParticleSystemRenderer>();
-            var mat = new Material(GetSafeUnlitShader());
-            mat.mainTexture = GetSoftGlowTexture();
-            mat.color = Color.white;
-            psr.sharedMaterial = mat;
+            psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(0)
+                ?? SkillWorldVfx.MaterialFor(GetSoftGlowTexture(), additive: true);
+            psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            psr.receiveShadows = false;
         }
 
         private static Shader GetSafeUnlitShader()
@@ -631,20 +639,28 @@ namespace PlanetDiscover.Presentation
         private static Texture2D GetSoftGlowTexture()
         {
             if (_softGlowTex != null) return _softGlowTex;
-            const int sz = 32;
-            _softGlowTex = new Texture2D(sz, sz, TextureFormat.RGBA32, false);
+            const int sz = 64;
+            _softGlowTex = new Texture2D(sz, sz, TextureFormat.RGBA32, false)
+            {
+                name = "StatusSoftGlowPremult",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color[sz * sz];
             for (int y = 0; y < sz; y++)
             {
+                float ny = ((y + 0.5f) / sz) * 2f - 1f;
                 for (int x = 0; x < sz; x++)
                 {
-                    float nx = (x / (float)(sz - 1)) * 2f - 1f;
-                    float ny = (y / (float)(sz - 1)) * 2f - 1f;
-                    float a = Mathf.Clamp01(1f - Mathf.Sqrt(nx * nx + ny * ny));
-                    a = a * a;
-                    _softGlowTex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                    float nx = ((x + 0.5f) / sz) * 2f - 1f;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float a = r >= 0.96f ? 0f : Mathf.Clamp01(1f - r);
+                    float v = a * a;
+                    px[y * sz + x] = new Color(v, v, v, v);
                 }
             }
-            _softGlowTex.Apply();
+            _softGlowTex.SetPixels(px);
+            _softGlowTex.Apply(false, false);
             return _softGlowTex;
         }
 

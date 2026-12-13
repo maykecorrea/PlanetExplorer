@@ -27,12 +27,25 @@ namespace PlanetDiscover.Presentation.UI
         public const int OverlaySortingOrder = 9840;
         public const string StyleSheetResource = "UI/GlobalOnlineChatAndClans";
         private const string ChatTypingOwner = "GlobalOnlineChatInput";
+        private const string ChatDraggingOwner = "GlobalOnlineChatDragging";
+        private const string PrefCustomPosEnabled = "pd_chat_dock_pos_custom";
+        private const string PrefCustomPosX = "pd_chat_dock_pos_x";
+        private const string PrefCustomPosY = "pd_chat_dock_pos_y";
+        public const float DefaultDockWidth = 556f;
+        public const float DefaultDockHeight = 376f;
+        public const float WideDockWidth = 740f;
+        public const float WideDockHeight = 500f;
+        public const float CollapsedDockHeight = 46f;
+        public const float DefaultLeftPx = 16f;
+        public const float DefaultBottomPx = 88f;
+        public const float ScreenMarginPx = 8f;
         private const float ExpandedPollSeconds = 2.6f;
         private const float CollapsedPollSeconds = 6.0f;
 
         private static GlobalOnlineChatOverlay _instance;
         public static GlobalOnlineChatOverlay Instance => _instance;
         public static bool IsTypingFocused => _instance != null && _instance._isInputFocused;
+        public static bool IsAnyDragging => _instance != null && _instance._isDragging;
 
         private GameObject _docGo;
         private UIDocument _document;
@@ -40,6 +53,8 @@ namespace PlanetDiscover.Presentation.UI
         private StyleSheet _sheet;
 
         private VisualElement _dock;
+        private VisualElement _header;
+        private VisualElement _dragHandle;
         private Button _tabChatBtn;
         private Button _tabTradeBtn;
         private Button _tabClanBtn;
@@ -73,6 +88,15 @@ namespace PlanetDiscover.Presentation.UI
         private float _pollTimer;
         private int _pollCursor;
 
+        // Estado de arraste livre da janela do chat pela tela inteira
+        private bool _hasCustomPosition;
+        private Vector2 _customDockPos;
+        private bool _isDragging;
+        private int _dragPointerId = -1;
+        private VisualElement _dragCaptureTarget;
+        private Vector2 _dragStartPointerPanel;
+        private Vector2 _dragStartDockPos;
+
         // Estado do item linkado na aba TRADE
         private string _linkedTradeItemId = "";
         private string _linkedTradeItemName = "";
@@ -82,6 +106,65 @@ namespace PlanetDiscover.Presentation.UI
         public OnlineChatChannel ActiveChannel => _service != null ? _service.ActiveChannel : OnlineChatChannel.Chat;
         public bool IsCollapsed => _collapsed;
         public bool IsExpandedWide => _expandedWide;
+        public bool HasCustomPosition => _hasCustomPosition;
+        public Vector2 CustomDockPosition => _customDockPos;
+        public bool IsDragging => _isDragging;
+
+        /// <summary>
+        /// Indica se o chat ocupa a zona padrão inferior esquerda (usado pelo card de telemetria espacial
+        /// para só subir quando o chat realmente está lá embaixo).
+        /// </summary>
+        public bool IsOccupyingDefaultBottomLeft
+        {
+            get
+            {
+                if (!_hasCustomPosition) return true;
+                Vector2 panel = GetCurrentPanelSize();
+                return _customDockPos.x < 620f && _customDockPos.y > (panel.y - 540f);
+            }
+        }
+
+        public static Vector2 GetExpectedDockSize(bool collapsed, bool expandedWide, Vector2 panelSize)
+        {
+            float baseW = (!collapsed && expandedWide) ? WideDockWidth : DefaultDockWidth;
+            float baseH = collapsed ? CollapsedDockHeight : (expandedWide ? WideDockHeight : DefaultDockHeight);
+            float maxW = panelSize.x > 1f ? Mathf.Max(220f, panelSize.x * 0.92f) : baseW;
+            float maxH = panelSize.y > 1f ? Mathf.Max(CollapsedDockHeight, panelSize.y * 0.76f) : baseH;
+            return new Vector2(Mathf.Min(baseW, maxW), Mathf.Min(baseH, maxH));
+        }
+
+        public static Vector2 ClampDockPosition(Vector2 desiredTopLeft, Vector2 dockSize, Vector2 panelSize, float margin = ScreenMarginPx)
+        {
+            float safeMargin = Mathf.Max(0f, margin);
+            float pw = panelSize.x > 1f ? panelSize.x : 1920f;
+            float ph = panelSize.y > 1f ? panelSize.y : 1080f;
+            float dw = Mathf.Max(1f, dockSize.x);
+            float dh = Mathf.Max(1f, dockSize.y);
+            float maxX = Mathf.Max(safeMargin, pw - dw - safeMargin);
+            float maxY = Mathf.Max(safeMargin, ph - dh - safeMargin);
+            float x = Mathf.Clamp(desiredTopLeft.x, safeMargin, maxX);
+            float y = Mathf.Clamp(desiredTopLeft.y, safeMargin, maxY);
+            return new Vector2(x, y);
+        }
+
+        public void SetCustomPosition(Vector2 topLeft, bool persist = true)
+        {
+            Vector2 panel = GetCurrentPanelSize();
+            Vector2 dockSize = GetCurrentOrExpectedDockSize(panel);
+            _customDockPos = ClampDockPosition(topLeft, dockSize, panel, ScreenMarginPx);
+            _hasCustomPosition = true;
+            ApplyDockPositionStyle();
+            if (persist) SaveCustomPositionToPrefs();
+        }
+
+        public void ResetDockPosition(bool persist = true)
+        {
+            EndDrag(savePosition: false);
+            _hasCustomPosition = false;
+            _customDockPos = Vector2.zero;
+            ApplyDockPositionStyle();
+            if (persist) ClearCustomPositionPrefs();
+        }
 
         public static GlobalOnlineChatOverlay EnsureActive(GameSession session = null, OnlineSocialService service = null)
         {
@@ -174,6 +257,7 @@ namespace PlanetDiscover.Presentation.UI
         private void OnDestroy()
         {
             UnhookService();
+            EndDrag(savePosition: false);
             SetInputFocus(false);
             if (_document != null && _document.rootVisualElement != null)
                 UIInputBlocker.UnregisterPanelRoot(_document.rootVisualElement);
@@ -209,7 +293,10 @@ namespace PlanetDiscover.Presentation.UI
                         SetInputFocus(false);
                     }
                 }
-                else if (!UIInputBlocker.IsModalOpen && !ClanManagementModalPanel.IsAnyOpen && !SaveLoadAlertModal.IsAnyOpen)
+                else if (!UIInputBlocker.IsModalOpen
+                         && !ClanManagementModalPanel.IsAnyOpen
+                         && !SaveLoadAlertModal.IsAnyOpen
+                         && !PotionActivationAlertModal.IsAnyOpen)
                 {
                     if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)
                     {
@@ -239,12 +326,17 @@ namespace PlanetDiscover.Presentation.UI
             bool blockedByOverlay = _externallySuppressed
                 || CutsceneVideoOverlayController.AnyPlaying
                 || ClanManagementModalPanel.IsAnyOpen
-                || SaveLoadAlertModal.IsAnyOpen;
+                || SaveLoadAlertModal.IsAnyOpen
+                || PotionActivationAlertModal.IsAnyOpen;
             _dock.style.display = blockedByOverlay ? DisplayStyle.None : DisplayStyle.Flex;
-            if (blockedByOverlay && _isInputFocused)
+            if (blockedByOverlay)
             {
-                _inputField?.Blur();
-                SetInputFocus(false);
+                if (_isDragging) EndDrag(savePosition: false);
+                if (_isInputFocused)
+                {
+                    _inputField?.Blur();
+                    SetInputFocus(false);
+                }
             }
         }
 
@@ -309,28 +401,33 @@ namespace PlanetDiscover.Presentation.UI
             var globalChatSheet = GlobalCosmicChatTheme.LoadStyleSheet();
             if (globalChatSheet != null) root.styleSheets.Add(globalChatSheet);
             UIInputBlocker.RegisterPanelRoot(root);
+            root.RegisterCallback<GeometryChangedEvent>(_ => ReclampCustomPositionToViewport());
 
             _dock = new VisualElement { name = "GlobalOnlineChatDock", pickingMode = PickingMode.Position };
             _dock.AddToClassList("pd-chat-dock");
             root.Add(_dock);
 
-            // Header com as 3 Abas: CHAT · TRADE · CLAN + Online + Botão CLÃ + Minimizar
-            var header = new VisualElement();
-            header.AddToClassList("pd-chat-header");
+            // Header com alça tátil de arraste + 3 Abas: CHAT · TRADE · CLAN + Online + Botão CLÃ + Ampliar + Minimizar
+            _header = new VisualElement { name = "GlobalChatHeader", pickingMode = PickingMode.Position };
+            _header.AddToClassList("pd-chat-header");
 
-            var tabs = new VisualElement();
+            var tabs = new VisualElement { pickingMode = PickingMode.Ignore };
             tabs.AddToClassList("pd-chat-tabs");
+
+            _dragHandle = BuildDragGripHandle();
+            tabs.Add(_dragHandle);
+
             _tabChatBtn = CreateTabButton("CHAT", OnlineChatChannel.Chat);
             _tabTradeBtn = CreateTabButton("TRADE", OnlineChatChannel.Trade);
             _tabClanBtn = CreateTabButton("CLAN", OnlineChatChannel.Clan);
             tabs.Add(_tabChatBtn);
             tabs.Add(_tabTradeBtn);
             tabs.Add(_tabClanBtn);
-            header.Add(tabs);
+            _header.Add(tabs);
 
-            var rightHeader = new VisualElement();
+            var rightHeader = new VisualElement { pickingMode = PickingMode.Ignore };
             rightHeader.AddToClassList("pd-chat-header-right");
-            _onlinePill = new Label("● LOCAL");
+            _onlinePill = new Label("● LOCAL") { pickingMode = PickingMode.Ignore };
             _onlinePill.AddToClassList("pd-online-pill");
             rightHeader.Add(_onlinePill);
 
@@ -358,11 +455,12 @@ namespace PlanetDiscover.Presentation.UI
             _collapseBtn.AddToClassList("pd-collapse-btn");
             rightHeader.Add(_collapseBtn);
 
-            header.Add(rightHeader);
-            _dock.Add(header);
+            _header.Add(rightHeader);
+            RegisterDragSurface(_header);
+            _dock.Add(_header);
 
-            // Faixa de contexto do canal ativo (subtítulo limpo + dica de atalho)
-            _channelStrip = new VisualElement { name = "GlobalChatChannelStrip" };
+            // Faixa de contexto do canal ativo (subtítulo limpo + dica de atalho — também arrastável!)
+            _channelStrip = new VisualElement { name = "GlobalChatChannelStrip", pickingMode = PickingMode.Position };
             _channelStrip.AddToClassList("pd-chat-channel-strip");
             _channelTitleLabel = new Label("") { pickingMode = PickingMode.Ignore };
             _channelTitleLabel.AddToClassList("pd-chat-channel-title");
@@ -370,6 +468,7 @@ namespace PlanetDiscover.Presentation.UI
             _channelHintLabel.AddToClassList("pd-chat-channel-hint");
             _channelStrip.Add(_channelTitleLabel);
             _channelStrip.Add(_channelHintLabel);
+            RegisterDragSurface(_channelStrip);
             _dock.Add(_channelStrip);
 
             // Feed de mensagens com scroll vertical limpo e wrap 100% contido (zero corte horizontal)
@@ -456,6 +555,7 @@ namespace PlanetDiscover.Presentation.UI
             _inputBar.Add(_sendBtn);
             _dock.Add(_inputBar);
 
+            LoadCustomPositionFromPrefs();
             _built = true;
 
             if (_service != null)
@@ -463,6 +563,239 @@ namespace PlanetDiscover.Presentation.UI
                 _service.RefreshMyClan();
                 _service.PollChannel(OnlineChatChannel.Chat);
             }
+        }
+
+        private VisualElement BuildDragGripHandle()
+        {
+            var handle = new VisualElement
+            {
+                name = "GlobalChatDragHandle",
+                pickingMode = PickingMode.Position,
+                tooltip = IsPt
+                    ? "Arraste para mover o chat (duplo clique restaura posição)"
+                    : "Drag to move chat (double-click resets position)"
+            };
+            handle.AddToClassList("pd-chat-drag-handle");
+            for (int c = 0; c < 2; c++)
+            {
+                var col = new VisualElement { pickingMode = PickingMode.Ignore };
+                col.AddToClassList("pd-chat-drag-col");
+                for (int r = 0; r < 3; r++)
+                {
+                    var dot = new VisualElement { pickingMode = PickingMode.Ignore };
+                    dot.AddToClassList("pd-chat-drag-dot");
+                    col.Add(dot);
+                }
+                handle.Add(col);
+            }
+            return handle;
+        }
+
+        private void RegisterDragSurface(VisualElement surface)
+        {
+            if (surface == null) return;
+            surface.RegisterCallback<PointerDownEvent>(evt => OnDragSurfacePointerDown(surface, evt));
+            surface.RegisterCallback<PointerMoveEvent>(OnDragSurfacePointerMove);
+            surface.RegisterCallback<PointerUpEvent>(OnDragSurfacePointerUp);
+            surface.RegisterCallback<PointerCancelEvent>(OnDragSurfacePointerCancel);
+            surface.RegisterCallback<PointerCaptureOutEvent>(OnDragSurfacePointerCaptureOut);
+        }
+
+        private static bool IsInteractiveDragExcluded(VisualElement target, VisualElement stopAt)
+        {
+            VisualElement cur = target;
+            while (cur != null && cur != stopAt)
+            {
+                if (cur is Button || cur is TextField || cur is Scroller)
+                    return true;
+                cur = cur.parent;
+            }
+            return false;
+        }
+
+        private void OnDragSurfacePointerDown(VisualElement surface, PointerDownEvent evt)
+        {
+            if (evt == null || evt.button != 0 || _dock == null) return;
+            var targetEl = evt.target as VisualElement;
+            if (IsInteractiveDragExcluded(targetEl, surface)) return;
+
+            if (evt.clickCount >= 2)
+            {
+                ResetDockPosition(persist: true);
+                evt.StopPropagation();
+                return;
+            }
+
+            _isDragging = true;
+            _dragPointerId = evt.pointerId;
+            _dragCaptureTarget = surface;
+            _dragStartPointerPanel = evt.position;
+            _dragStartDockPos = GetCurrentDockTopLeft();
+            surface.CapturePointer(evt.pointerId);
+            _dock.AddToClassList("pd-chat-dock--dragging");
+            UIInputBlocker.SetModalOpen(ChatDraggingOwner, true);
+            evt.StopPropagation();
+        }
+
+        private void OnDragSurfacePointerMove(PointerMoveEvent evt)
+        {
+            if (!_isDragging || evt == null || evt.pointerId != _dragPointerId || _dock == null) return;
+            Vector2 delta = (Vector2)evt.position - _dragStartPointerPanel;
+            if (!_hasCustomPosition && delta.sqrMagnitude < 4f)
+            {
+                evt.StopPropagation();
+                return;
+            }
+
+            Vector2 panel = GetCurrentPanelSize();
+            Vector2 dockSize = GetCurrentOrExpectedDockSize(panel);
+            _customDockPos = ClampDockPosition(_dragStartDockPos + delta, dockSize, panel, ScreenMarginPx);
+            _hasCustomPosition = true;
+            ApplyDockPositionStyle();
+            evt.StopPropagation();
+        }
+
+        private void OnDragSurfacePointerUp(PointerUpEvent evt)
+        {
+            if (!_isDragging || evt == null || evt.pointerId != _dragPointerId) return;
+            EndDrag(savePosition: _hasCustomPosition);
+            evt.StopPropagation();
+        }
+
+        private void OnDragSurfacePointerCancel(PointerCancelEvent evt)
+        {
+            if (!_isDragging || evt == null || evt.pointerId != _dragPointerId) return;
+            EndDrag(savePosition: _hasCustomPosition);
+        }
+
+        private void OnDragSurfacePointerCaptureOut(PointerCaptureOutEvent evt)
+        {
+            if (!_isDragging) return;
+            EndDrag(savePosition: _hasCustomPosition);
+        }
+
+        private void EndDrag(bool savePosition)
+        {
+            bool wasDragging = _isDragging;
+            _isDragging = false;
+            int pid = _dragPointerId;
+            _dragPointerId = -1;
+            var cap = _dragCaptureTarget;
+            _dragCaptureTarget = null;
+            if (cap != null && pid >= 0 && cap.HasPointerCapture(pid))
+                cap.ReleasePointer(pid);
+            _dock?.RemoveFromClassList("pd-chat-dock--dragging");
+            if (wasDragging)
+                UIInputBlocker.SetModalOpen(ChatDraggingOwner, false);
+            if (savePosition && _hasCustomPosition)
+                SaveCustomPositionToPrefs();
+        }
+
+        private Vector2 GetCurrentPanelSize()
+        {
+            var root = _document != null ? _document.rootVisualElement : null;
+            if (root != null)
+            {
+                Rect r = root.layout;
+                if (!float.IsNaN(r.width) && !float.IsNaN(r.height) && r.width > 10f && r.height > 10f)
+                    return new Vector2(r.width, r.height);
+            }
+            return new Vector2(1920f, 1080f);
+        }
+
+        private Vector2 GetCurrentOrExpectedDockSize(Vector2 panelSize)
+        {
+            Vector2 expected = GetExpectedDockSize(_collapsed, _expandedWide, panelSize);
+            if (_dock != null && !_isDragging)
+                return expected;
+            if (_dock != null)
+            {
+                Rect dr = _dock.layout;
+                if (!float.IsNaN(dr.width) && !float.IsNaN(dr.height) && dr.width > 40f && dr.height > 20f)
+                    return new Vector2(dr.width, dr.height);
+            }
+            return expected;
+        }
+
+        private Vector2 GetCurrentDockTopLeft()
+        {
+            if (_hasCustomPosition) return _customDockPos;
+            if (_dock != null)
+            {
+                Rect dr = _dock.layout;
+                if (!float.IsNaN(dr.x) && !float.IsNaN(dr.y) && dr.width > 40f && dr.height > 20f)
+                    return new Vector2(dr.x, dr.y);
+            }
+            Vector2 panel = GetCurrentPanelSize();
+            Vector2 expected = GetExpectedDockSize(_collapsed, _expandedWide, panel);
+            return new Vector2(DefaultLeftPx, Mathf.Max(ScreenMarginPx, panel.y - DefaultBottomPx - expected.y));
+        }
+
+        private void ReclampCustomPositionToViewport()
+        {
+            if (!_hasCustomPosition || _dock == null) return;
+            Vector2 panel = GetCurrentPanelSize();
+            Vector2 expected = GetExpectedDockSize(_collapsed, _expandedWide, panel);
+            _customDockPos = ClampDockPosition(_customDockPos, expected, panel, ScreenMarginPx);
+            ApplyDockPositionStyle();
+        }
+
+        private void ApplyDockPositionStyle()
+        {
+            if (_dock == null) return;
+            if (_hasCustomPosition)
+            {
+                _dock.style.bottom = StyleKeyword.Auto;
+                _dock.style.right = StyleKeyword.Auto;
+                _dock.style.left = _customDockPos.x;
+                _dock.style.top = _customDockPos.y;
+            }
+            else
+            {
+                _dock.style.left = StyleKeyword.Null;
+                _dock.style.top = StyleKeyword.Null;
+                _dock.style.bottom = StyleKeyword.Null;
+                _dock.style.right = StyleKeyword.Null;
+            }
+        }
+
+        private void LoadCustomPositionFromPrefs()
+        {
+            if (PlayerPrefs.GetInt(PrefCustomPosEnabled, 0) != 1)
+            {
+                _hasCustomPosition = false;
+                ApplyDockPositionStyle();
+                return;
+            }
+            float x = PlayerPrefs.GetFloat(PrefCustomPosX, DefaultLeftPx);
+            float y = PlayerPrefs.GetFloat(PrefCustomPosY, 616f);
+            if (float.IsNaN(x) || float.IsInfinity(x) || float.IsNaN(y) || float.IsInfinity(y))
+            {
+                _hasCustomPosition = false;
+                ApplyDockPositionStyle();
+                return;
+            }
+            Vector2 panel = GetCurrentPanelSize();
+            Vector2 expected = GetExpectedDockSize(_collapsed, _expandedWide, panel);
+            _customDockPos = ClampDockPosition(new Vector2(x, y), expected, panel, ScreenMarginPx);
+            _hasCustomPosition = true;
+            ApplyDockPositionStyle();
+        }
+
+        private void SaveCustomPositionToPrefs()
+        {
+            PlayerPrefs.SetInt(PrefCustomPosEnabled, 1);
+            PlayerPrefs.SetFloat(PrefCustomPosX, _customDockPos.x);
+            PlayerPrefs.SetFloat(PrefCustomPosY, _customDockPos.y);
+            PlayerPrefs.Save();
+        }
+
+        private static void ClearCustomPositionPrefs()
+        {
+            PlayerPrefs.DeleteKey(PrefCustomPosEnabled);
+            PlayerPrefs.DeleteKey(PrefCustomPosX);
+            PlayerPrefs.DeleteKey(PrefCustomPosY);
+            PlayerPrefs.Save();
         }
 
         private Button CreateTabButton(string label, OnlineChatChannel channel)
@@ -558,6 +891,13 @@ namespace PlanetDiscover.Presentation.UI
             if (_tradeBar != null)
                 _tradeBar.style.display = (!_collapsed && ActiveChannel == OnlineChatChannel.Trade) ? DisplayStyle.Flex : DisplayStyle.None;
 
+            if (_dragHandle != null)
+            {
+                _dragHandle.tooltip = IsPt
+                    ? "Arraste para mover o chat (duplo clique restaura posição)"
+                    : "Drag to move chat (double-click resets position)";
+            }
+
             if (_resizeBtn != null)
             {
                 _resizeBtn.EnableInClassList("pd-icon-tool-btn--active", !_collapsed && _expandedWide);
@@ -576,6 +916,8 @@ namespace PlanetDiscover.Presentation.UI
                     : (IsPt ? "Minimizar chat" : "Minimize chat");
             }
 
+            // Re-clampa a posição customizada sempre que o tamanho mudar (expandir/minimizar/ampliar)
+            ReclampCustomPositionToViewport();
             RefreshChannelStripAndPlaceholder();
         }
 

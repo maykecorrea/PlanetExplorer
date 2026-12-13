@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Quests;
@@ -13,41 +14,69 @@ namespace PlanetDiscover.Presentation.UI
         Collection = 2
     }
 
+    public enum HudQuestCategory
+    {
+        MainStory = 0,
+        SideQuest = 1,
+        DailyMission = 2,
+        DailyChest = 3
+    }
+
     public struct HudQuestEntry
     {
         public HudQuestKind Kind;
+        public HudQuestCategory Category;
+        public string CategoryTag;
         public string Title;
         public string Objective;
+        public string RewardHint;
         public int Current;
         public int Required;
         public bool Ready;
+        public bool CanDirectClaim;
         public string SourceId;
 
         public bool HasProgress => Required > 0;
+        public float ProgressRatio => Required <= 0 ? (Ready ? 1f : 0f) : Mathf.Clamp01(Current / (float)Required);
         public string ProgressLabel => !HasProgress ? "" : (Ready ? $"{Current}/{Required} [PRONTO!]" : $"{Current}/{Required}");
+        public string CompactCounter => !HasProgress ? (Ready ? "PRONTO" : "") : $"{Mathf.Min(Current, Required)}/{Required}";
     }
 
     /// <summary>
-    /// Paleta do rastreador: principal dourado, secundária azul-neon escuro, coleta/loot verde.
-    /// Cores sóbrias, legíveis no cartão escuro, com brilho discreto (sem neon gritante).
+    /// Paleta AAA do rastreador Crônicas de ANU:
+    /// - Obsidiana profunda + ouro envelhecido (História Principal), azul-ciano estelar (Secundárias/Combate),
+    ///   esmeralda limpa (Coleta/Diárias) e destaque radiante esmeralda-ouro para missões prontas para resgate.
+    /// - Alto contraste sem contornos neon borrados.
     /// </summary>
     public static class HudQuestChrome
     {
-        public static readonly Color MainTitle = new Color(1.00f, 0.86f, 0.48f, 1f);
-        public static readonly Color MainAccent = new Color(0.86f, 0.68f, 0.26f, 1f);
-        public static readonly Color MainGlow = new Color(0.92f, 0.74f, 0.28f, 0.42f);
+        public static readonly Color MainTitle = new Color(1.00f, 0.89f, 0.56f, 1f);
+        public static readonly Color MainAccent = new Color(0.92f, 0.74f, 0.30f, 1f);
+        public static readonly Color MainGlow = new Color(0.92f, 0.74f, 0.28f, 0.32f);
 
-        public static readonly Color SecondaryTitle = new Color(0.52f, 0.78f, 0.98f, 1f);
-        public static readonly Color SecondaryAccent = new Color(0.16f, 0.38f, 0.72f, 1f);
-        public static readonly Color SecondaryGlow = new Color(0.28f, 0.52f, 0.95f, 0.38f);
+        public static readonly Color SecondaryTitle = new Color(0.62f, 0.87f, 1.00f, 1f);
+        public static readonly Color SecondaryAccent = new Color(0.24f, 0.64f, 0.96f, 1f);
+        public static readonly Color SecondaryGlow = new Color(0.24f, 0.64f, 0.96f, 0.28f);
 
-        public static readonly Color CollectionTitle = new Color(0.52f, 0.88f, 0.60f, 1f);
-        public static readonly Color CollectionAccent = new Color(0.18f, 0.55f, 0.34f, 1f);
-        public static readonly Color CollectionGlow = new Color(0.30f, 0.78f, 0.46f, 0.36f);
+        public static readonly Color CollectionTitle = new Color(0.56f, 0.94f, 0.72f, 1f);
+        public static readonly Color CollectionAccent = new Color(0.22f, 0.78f, 0.52f, 1f);
+        public static readonly Color CollectionGlow = new Color(0.22f, 0.78f, 0.52f, 0.28f);
 
-        public static readonly Color BodyText = new Color(0.90f, 0.91f, 0.94f, 1f);
-        public static readonly Color MutedText = new Color(0.62f, 0.68f, 0.76f, 1f);
-        public static readonly Color HeaderText = new Color(0.98f, 0.90f, 0.62f, 1f);
+        public static readonly Color ReadyTitle = new Color(0.66f, 1.00f, 0.84f, 1f);
+        public static readonly Color ReadyAccent = new Color(0.26f, 0.95f, 0.68f, 1f);
+        public static readonly Color ReadyCardBg = new Color(0.04f, 0.16f, 0.13f, 0.94f);
+        public static readonly Color ReadyCardBorder = new Color(0.32f, 0.94f, 0.70f, 0.68f);
+
+        public static readonly Color MainCardBg = new Color(0.11f, 0.09f, 0.05f, 0.88f);
+        public static readonly Color MainCardBorder = new Color(0.90f, 0.72f, 0.32f, 0.44f);
+        public static readonly Color NormalCardBg = new Color(0.035f, 0.068f, 0.135f, 0.84f);
+        public static readonly Color NormalCardBorder = new Color(0.30f, 0.48f, 0.70f, 0.28f);
+
+        public static readonly Color BodyText = new Color(0.80f, 0.87f, 0.94f, 0.96f);
+        public static readonly Color MutedText = new Color(0.58f, 0.68f, 0.78f, 0.92f);
+        public static readonly Color RewardText = new Color(0.96f, 0.84f, 0.48f, 0.94f);
+        public static readonly Color HeaderText = new Color(0.99f, 0.92f, 0.68f, 1f);
+        public static readonly Color ProgressRailBg = new Color(0.02f, 0.04f, 0.09f, 0.92f);
 
         public const string MainIcon = "◆";
         public const string SecondaryIcon = "◇";
@@ -113,28 +142,102 @@ namespace PlanetDiscover.Presentation.UI
     }
 
     /// <summary>
-    /// Monta as entradas do rastreador só com dados já existentes (Crônicas, Fase 1 Khar-Dûn,
-    /// missões secundárias aceitas e diárias do dia). Não inventa missões.
+    /// Monta as entradas do rastreador só com dados reais do backend (Crônicas de ANU, Fase 1 Khar-Dûn,
+    /// Oficina do Anão, Missões Secundárias aceitas, Missões Diárias do dia e Baú Cósmico 5/5) e executa
+    /// resgates diretos sincronizados com <see cref="GameSession"/>.
     /// </summary>
     public static class HudQuestTrackerModel
     {
+        public const string DailyChestSourceId = "daily_completion_chest_5_5";
+
         public static List<HudQuestEntry> Build(GameSession session)
         {
-            var list = new List<HudQuestEntry>(8);
+            var list = new List<HudQuestEntry>(10);
             if (session == null) return list;
+
+            if (session.DailyMissions != null && session.Clock != null && session.Galaxy != null
+                && session.DailyMissions.ActiveDayNumber != session.Clock.Day)
+            {
+                DailyMissionSystem.EnsureBoardForDay(session.DailyMissions, session.Clock.Day, session.Galaxy.GalaxySeed);
+            }
 
             var main = BuildMain(session);
             if (!string.IsNullOrWhiteSpace(main.Title) || !string.IsNullOrWhiteSpace(main.Objective))
                 list.Add(main);
 
+            AppendDailyChestIfReady(session, list);
             AppendSideQuests(session, list);
             AppendDailies(session, list);
             return list;
         }
 
+        public static int CountReadyToClaim(List<HudQuestEntry> entries)
+        {
+            if (entries == null) return 0;
+            int n = 0;
+            for (int i = 0; i < entries.Count; i++)
+                if (entries[i].Ready) n++;
+            return n;
+        }
+
+        /// <summary>
+        /// Resgata diretamente pelo HUD (clique no botão "RESGATAR" da linha pronta).
+        /// Para capítulos da História com Dilema de Peso Real ainda não escolhido, retorna false e sinaliza
+        /// <paramref name="requiresJournalModal"/> = true para abrir o Diário completo das Crônicas.
+        /// </summary>
+        public static bool TryClaimEntry(GameSession session, HudQuestEntry entry, out string message, out bool requiresJournalModal)
+        {
+            message = string.Empty;
+            requiresJournalModal = false;
+            if (session == null || !entry.Ready)
+                return false;
+
+            switch (entry.Category)
+            {
+                case HudQuestCategory.DailyMission:
+                {
+                    var res = session.ClaimDailyMission(entry.SourceId);
+                    message = res != null ? res.Message : string.Empty;
+                    return res != null && res.Ok;
+                }
+                case HudQuestCategory.DailyChest:
+                {
+                    var res = session.ClaimDailyCompletionChest();
+                    message = res != null ? res.Message : string.Empty;
+                    return res != null && res.Ok;
+                }
+                case HudQuestCategory.SideQuest:
+                {
+                    var res = session.ClaimSideQuest(entry.SourceId);
+                    message = res != null ? res.Message : string.Empty;
+                    return res != null && res.Ok;
+                }
+                case HudQuestCategory.MainStory:
+                {
+                    var ch = session.MainStory != null ? MainStoryChroniclesCatalog.GetCurrentChapter(session.MainStory) : null;
+                    if (ch != null && ch.AnchorSpec != null && session.MainStory.SelectedChapterStance == ChapterConsequenceStance.None)
+                    {
+                        requiresJournalModal = true;
+                        message = $"Abra as Crônicas de ANU [J] para escolher sua postura no dilema de {ch.AnchorSpec.AnchorNpcName}!";
+                        return false;
+                    }
+                    var res = session.ClaimCurrentMainStoryChapter();
+                    message = res != null ? res.Message : string.Empty;
+                    return res != null && res.Ok;
+                }
+                default:
+                    return false;
+            }
+        }
+
         public static HudQuestEntry BuildMain(GameSession session)
         {
-            var entry = new HudQuestEntry { Kind = HudQuestKind.Main };
+            var entry = new HudQuestEntry
+            {
+                Kind = HudQuestKind.Main,
+                Category = HudQuestCategory.MainStory,
+                CategoryTag = "HISTÓRIA"
+            };
             if (session == null) return entry;
 
             var trilogy = session.Chapter01Trilogy;
@@ -146,6 +249,7 @@ namespace PlanetDiscover.Presentation.UI
                     : "Khar-Dûn";
                 entry.Objective = trilogy.ActiveObjectiveText;
                 entry.SourceId = "chapter01_trilogy";
+                entry.CategoryTag = "HISTÓRIA · CAP. I";
                 return entry;
             }
 
@@ -153,22 +257,23 @@ namespace PlanetDiscover.Presentation.UI
             {
                 session.Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
                 entry.SourceId = "post_ch2_dwarf_shop_forge";
+                entry.CategoryTag = "MISSÃO DA NAVE";
                 entry.Required = 3;
                 switch (session.Journey.DwarfForgeMission)
                 {
                     case DwarfForgeMissionStage.OpenDwarfItemShop:
-                        entry.Title = "MISSÃO · OFICINA DO ANÃO";
-                        entry.Objective = "No menu do Anão, clique em '1º · VENDA & COMPRA DE ITENS' para conhecer o Shopping de Itens.";
+                        entry.Title = "OFICINA DO ANÃO";
+                        entry.Objective = "No menu do Anão, clique em '1º · VENDA & COMPRA DE ITENS' para conhecer o Shopping.";
                         entry.Current = 1;
                         return entry;
                     case DwarfForgeMissionStage.GoToForgeAndLearn:
-                        entry.Title = "MISSÃO · FORJA DO ANÃO";
-                        entry.Objective = "Avance para a FORJA (+0 → +11) do Anão para aprender como encantar armas, runas e desmontar.";
+                        entry.Title = "FORJA DO ANÃO";
+                        entry.Objective = "Avance para a FORJA (+0 → +11) do Anão para encantar armas, runas e desmontar.";
                         entry.Current = 2;
                         return entry;
                     default:
-                        entry.Title = "MISSÃO · OFICINA DO ANÃO";
-                        entry.Objective = "Na Nave-Mãe (Deck 2 — Sala de Máquinas), fale com o Anão [F] e clique no Shopping de Itens.";
+                        entry.Title = "OFICINA DO ANÃO";
+                        entry.Objective = "Na Nave-Mãe (Deck 2 — Sala de Máquinas), fale com o Anão [F] e abra o Shopping.";
                         entry.Current = 0;
                         return entry;
                 }
@@ -180,6 +285,7 @@ namespace PlanetDiscover.Presentation.UI
             entry.Title = $"{ch.ActLabel}: {ch.Title}";
             entry.Objective = string.IsNullOrWhiteSpace(ch.ObjectiveSummary) ? ch.WorldName : ch.ObjectiveSummary;
             entry.SourceId = ch.ChapterId;
+            entry.CategoryTag = string.IsNullOrWhiteSpace(ch.ActLabel) ? "HISTÓRIA" : $"HISTÓRIA · {ch.ActLabel}";
             var (curr, req, ready) = MainStoryChroniclesCatalog.GetChapterProgress(
                 session.MainStory,
                 session.GetHighestBaseUpgradeLevel(),
@@ -187,6 +293,9 @@ namespace PlanetDiscover.Presentation.UI
             entry.Current = curr;
             entry.Required = req;
             entry.Ready = ready;
+            bool needsDilemma = ch.AnchorSpec != null && session.MainStory.SelectedChapterStance == ChapterConsequenceStance.None;
+            entry.CanDirectClaim = ready && !needsDilemma;
+            entry.RewardHint = FormatRewardHint(ch.RewardCrystalDust, ch.RewardGold, ch.RewardJp);
             return entry;
         }
 
@@ -202,6 +311,27 @@ namespace PlanetDiscover.Presentation.UI
             return null;
         }
 
+        private static void AppendDailyChestIfReady(GameSession session, List<HudQuestEntry> list)
+        {
+            var board = session.DailyMissions;
+            if (board == null || !board.IsFullChestReady) return;
+            int dust = Math.Max(1, (int)Math.Round(DailyMissionSystem.DailyChestBaseCrystalDust * board.StreakCrystalDustMultiplier));
+            list.Add(new HudQuestEntry
+            {
+                Kind = HudQuestKind.Main,
+                Category = HudQuestCategory.DailyChest,
+                CategoryTag = "BAÚ DIÁRIO 5/5",
+                Title = "Baú Cósmico Diário Pronto!",
+                Objective = "Todas as 5 diárias de hoje foram concluídas. Resgate seu grande prêmio!",
+                RewardHint = $"+{dust} Pó · +{DailyMissionSystem.DailyChestBaseGold} SOB · Elixir",
+                Current = board.TodayMissions.Count,
+                Required = board.TodayMissions.Count,
+                Ready = true,
+                CanDirectClaim = true,
+                SourceId = DailyChestSourceId
+            });
+        }
+
         private static void AppendSideQuests(GameSession session, List<HudQuestEntry> list)
         {
             var state = session.SideQuests;
@@ -213,14 +343,19 @@ namespace PlanetDiscover.Presentation.UI
                 var def = SideQuestCatalog.Get(acc.QuestId);
                 if (def == null) continue;
                 bool collection = HudQuestChrome.IsCollectionObjective(def.ObjectiveType);
+                bool ready = acc.Progress >= def.RequiredCount;
                 list.Add(new HudQuestEntry
                 {
                     Kind = collection ? HudQuestKind.Collection : HudQuestKind.Secondary,
+                    Category = HudQuestCategory.SideQuest,
+                    CategoryTag = collection ? "SECUNDÁRIA · COLETA" : "SECUNDÁRIA",
                     Title = def.Title,
                     Objective = def.ObjectiveSummary,
+                    RewardHint = FormatRewardHint(def.RewardCrystalDust, def.RewardGold, def.RewardJp),
                     Current = acc.Progress,
                     Required = def.RequiredCount,
-                    Ready = acc.Progress >= def.RequiredCount,
+                    Ready = ready,
+                    CanDirectClaim = ready,
                     SourceId = def.QuestId
                 });
             }
@@ -230,22 +365,44 @@ namespace PlanetDiscover.Presentation.UI
         {
             var board = session.DailyMissions;
             if (board == null || board.TodayMissions == null) return;
-            for (int i = 0; i < board.TodayMissions.Count; i++)
+
+            // Prontas para resgate primeiro (visibilidade imediata no topo), depois em andamento
+            for (int pass = 0; pass < 2; pass++)
             {
-                var d = board.TodayMissions[i];
-                if (d == null || d.Claimed) continue;
-                bool collection = HudQuestChrome.IsCollectionDaily(d.TaskType);
-                list.Add(new HudQuestEntry
+                bool wantReady = pass == 0;
+                for (int i = 0; i < board.TodayMissions.Count; i++)
                 {
-                    Kind = collection ? HudQuestKind.Collection : HudQuestKind.Secondary,
-                    Title = d.Title,
-                    Objective = d.Description,
-                    Current = d.CurrentCount,
-                    Required = d.TargetCount,
-                    Ready = d.IsReadyToClaim,
-                    SourceId = string.IsNullOrEmpty(d.TemplateId) ? d.Title : d.TemplateId
-                });
+                    var d = board.TodayMissions[i];
+                    if (d == null || d.Claimed) continue;
+                    if (d.IsReadyToClaim != wantReady) continue;
+
+                    bool collection = HudQuestChrome.IsCollectionDaily(d.TaskType);
+                    int dust = Math.Max(1, (int)Math.Round(d.RewardCrystalDust * board.StreakCrystalDustMultiplier));
+                    list.Add(new HudQuestEntry
+                    {
+                        Kind = collection ? HudQuestKind.Collection : HudQuestKind.Secondary,
+                        Category = HudQuestCategory.DailyMission,
+                        CategoryTag = collection ? "DIÁRIA · COLETA" : "DIÁRIA",
+                        Title = d.Title,
+                        Objective = d.Description,
+                        RewardHint = FormatRewardHint(dust, d.RewardGold, d.RewardJp),
+                        Current = d.CurrentCount,
+                        Required = d.TargetCount,
+                        Ready = d.IsReadyToClaim,
+                        CanDirectClaim = d.IsReadyToClaim,
+                        SourceId = string.IsNullOrEmpty(d.TemplateId) ? d.Title : d.TemplateId
+                    });
+                }
             }
+        }
+
+        public static string FormatRewardHint(int crystalDust, int gold, int jp)
+        {
+            var parts = new List<string>(3);
+            if (crystalDust > 0) parts.Add($"+{crystalDust} Pó");
+            if (gold > 0) parts.Add($"+{gold} SOB");
+            if (jp > 0 && parts.Count < 2) parts.Add($"+{jp} JP");
+            return parts.Count > 0 ? string.Join(" · ", parts) : string.Empty;
         }
     }
 }

@@ -11,6 +11,8 @@ namespace PlanetDiscover.Core.Story
     public static class CharacterPortraitCatalog
     {
         public const string ResourceFolder = "Textures/UI/Portraits/Characters/";
+        public const string AvatarResourceFolder = "Textures/UI/Avatars/";
+        public const string AvatarPortraitPrefix = "portrait_";
         public const string DwarfCanonicalAsset = "portrait_npc_koor_dwarf";
         public const string DwarfLegacyShopPath = "Textures/UI/Portraits/portrait_npc_anao_koor";
         public const string DwarfLegacyForgePath = "Textures/UI/panels/npc_dwarf_blacksmith_portrait";
@@ -41,13 +43,55 @@ namespace PlanetDiscover.Core.Story
             ActiveHeroIsFemale = false;
         }
 
+        /// <summary>Extrai o preset de corpo customizado (M01..M07 / F01..F07) de chaves como "M03", "portrait_M03", "avatar_F05" ou caminhos de pasta.</summary>
+        public static bool TryExtractAvatarPresetId(string raw, out string presetId)
+        {
+            presetId = null;
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            string s = raw.Trim();
+            int slash = s.LastIndexOf('/');
+            if (slash >= 0 && slash + 1 < s.Length)
+                s = s.Substring(slash + 1);
+            if (s.EndsWith("_cut", StringComparison.OrdinalIgnoreCase))
+                s = s.Substring(0, s.Length - 4);
+            if (s.StartsWith("portrait_", StringComparison.OrdinalIgnoreCase))
+                s = s.Substring("portrait_".Length);
+            else if (s.StartsWith("avatar_", StringComparison.OrdinalIgnoreCase))
+                s = s.Substring("avatar_".Length);
+            if (s.Length == 3)
+            {
+                char g = char.ToUpperInvariant(s[0]);
+                char d1 = s[1];
+                char d2 = s[2];
+                if ((g == 'M' || g == 'F') && d1 == '0' && d2 >= '1' && d2 <= '7')
+                {
+                    presetId = string.Concat(g, d1, d2);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public static bool IsAvatarPortraitId(string portraitId) => TryExtractAvatarPresetId(portraitId, out _);
+
+        public static string AvatarPortraitIdForPreset(string bodyPresetId, bool fallbackFemale = false)
+        {
+            if (TryExtractAvatarPresetId(bodyPresetId, out string preset))
+                return AvatarPortraitPrefix + preset;
+            return AvatarPortraitPrefix + (fallbackFemale ? "F01" : "M01");
+        }
+
         public static string AssetNameForPortraitId(string portraitId)
         {
+            if (TryExtractAvatarPresetId(portraitId, out string avatarPreset))
+                return AvatarPortraitPrefix + avatarPreset;
             return "char_portrait_" + SanitizePortraitId(portraitId, false);
         }
 
         public static string ResourcePathForPortraitId(string portraitId)
         {
+            if (TryExtractAvatarPresetId(portraitId, out string avatarPreset))
+                return AvatarResourceFolder + AvatarPortraitPrefix + avatarPreset;
             return ResourceFolder + AssetNameForPortraitId(portraitId);
         }
 
@@ -55,6 +99,8 @@ namespace PlanetDiscover.Core.Story
         {
             if (!string.IsNullOrWhiteSpace(portraitId))
             {
+                if (TryExtractAvatarPresetId(portraitId, out string avatarPreset))
+                    return AvatarPortraitPrefix + avatarPreset;
                 string id = portraitId.Trim().ToLowerInvariant();
                 if (id.StartsWith("char_portrait_", StringComparison.Ordinal))
                     id = id.Substring("char_portrait_".Length);
@@ -84,6 +130,8 @@ namespace PlanetDiscover.Core.Story
         public static string DisplayNameForPortraitId(string portraitId)
         {
             if (string.IsNullOrWhiteSpace(portraitId)) return "Retrato";
+            if (TryExtractAvatarPresetId(portraitId, out string avatarPreset))
+                return "Avatar " + avatarPreset;
             string id = portraitId.Trim().ToLowerInvariant();
             if (id.StartsWith("char_portrait_", StringComparison.Ordinal))
                 id = id.Substring("char_portrait_".Length);
@@ -125,7 +173,7 @@ namespace PlanetDiscover.Core.Story
 
         /// <summary>
         /// Resolve qualquer chave de personagem, falante de diálogo, membro da party ou alias antigo
-        /// para o nome de arquivo canônico (sem pasta), ex.: "char_portrait_ae48e026" ou "portrait_npc_koor_dwarf".
+        /// para o nome de arquivo canônico (sem pasta), ex.: "char_portrait_ae48e026", "portrait_F03" ou "portrait_npc_koor_dwarf".
         /// Chaves de classe (cibermonge, vanguarda, …) passam intactas para a arte de classe.
         /// </summary>
         public static string ResolveAssetName(string characterOrKey, string playerPortraitId = null, bool? heroIsFemale = null)
@@ -134,6 +182,9 @@ namespace PlanetDiscover.Core.Story
                 return AssetNameForPortraitId(SanitizePortraitId(playerPortraitId ?? ActivePlayerPortraitId, heroIsFemale ?? ActiveHeroIsFemale));
 
             string raw = characterOrKey.Trim();
+            if (TryExtractAvatarPresetId(raw, out string avatarPreset))
+                return AvatarPortraitPrefix + avatarPreset;
+
             if (raw.StartsWith("char_portrait_", StringComparison.OrdinalIgnoreCase))
             {
                 string id = raw.Substring("char_portrait_".Length);
@@ -300,7 +351,7 @@ namespace PlanetDiscover.Core.Story
 
         private static readonly HashSet<string> _playerKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "hero", "hero_male", "hero_female", "hero_female_serious", "hero_female_smiling",
+            "hero", "hero_avatar", "hero_male", "hero_female", "hero_female_serious", "hero_female_smiling",
             "kael", "aelira", "aelira_serious", "aelira_smiling",
             "portrait_01_prince_of_anu", "portrait_02_princess_of_anu",
             "portrait_02_princess_of_anu_serious", "portrait_02_princess_of_anu_smiling",
@@ -314,6 +365,9 @@ namespace PlanetDiscover.Core.Story
         {
             _fixedAssignments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
+                { "ally_kael_anu", "char_portrait_bb900844" },
+                { "ally_aelira_anu", "char_portrait_e2557c69" },
+
                 { "rei_anu", "char_portrait_1e104ff0" },
                 { "portrait_03_first_elder_king_anu", "char_portrait_1e104ff0" },
                 { "king_anu", "char_portrait_1e104ff0" },

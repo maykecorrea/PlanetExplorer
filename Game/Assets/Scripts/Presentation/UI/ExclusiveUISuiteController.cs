@@ -77,6 +77,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_bootstrap != null && _bootstrap.Session != null)
             {
                 PreBattle.BindPartyGroup(_bootstrap.Session.Party, () => _bootstrap.OnPartyCompositionChanged());
+                PreBattle.BindSession(_bootstrap.Session);
             }
 
             CombatPanels = gameObject.AddComponent<FFXICombatAndAdminPanels>();
@@ -553,7 +554,11 @@ namespace PlanetDiscover.Presentation.UI
             LoginAndMenu.OnLogoutRequested += () =>
             {
                 if (_bootstrap?.Session != null)
+                {
+                    _bootstrap.Session.ResetCampaignIdentityForNewGame();
                     _bootstrap.Session.ActiveAccountId = PlanetDiscover.Presentation.Input.InputBindingMap.DefaultAccountId;
+                }
+                KharDunSceneRuntimeController.SharedPhase1Session = null;
             };
             LoginAndMenu.OnContinueGameClicked += () => _bootstrap?.ContinueSavedJourney();
             LoginAndMenu.OnAvatarCustomizationConfirmed += data =>

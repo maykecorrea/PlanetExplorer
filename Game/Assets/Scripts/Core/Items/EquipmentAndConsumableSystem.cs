@@ -182,13 +182,14 @@ namespace PlanetDiscover.Core.Items
             EquipmentSlot.Pet
         };
 
-        /// <summary>Retorna verdadeiro se o item ocupa ambas as mãos (impedindo Escudo / mão secundária simultâneo).</summary>
+        /// <summary>Retorna verdadeiro se o item ocupa ambas as mãos (arma 2M ou escudo colossal 2M).</summary>
         public static bool IsTwoHandedItem(ItemDefinition def)
         {
             if (def == null) return false;
             return def.IsTwoHanded
                 || def.WeaponCategory == WeaponCombatCategory.TwoHandMelee
-                || def.WeaponCategory == WeaponCombatCategory.TwoHandRanged;
+                || def.WeaponCategory == WeaponCombatCategory.TwoHandRanged
+                || def.WeaponCategory == WeaponCombatCategory.TwoHandShield;
         }
 
         public static string GetSlotDisplayName(EquipmentSlot slot)
@@ -308,26 +309,36 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            // Regra 2 Mãos: se equipar arma de 2 mãos, guarda o Escudo; se equipar Escudo com arma 2M, guarda a arma 2M
+            // Regra 2 Mãos (Armas 2M e Escudos de 2M):
+            // 1) Equipar arma 2M guarda o Escudo; equipar qualquer arma enquanto usa Escudo 2M guarda o Escudo 2M.
+            // 2) Equipar Escudo 2M guarda qualquer Arma (1M ou 2M); equipar Escudo 1M enquanto usa arma 2M guarda a arma 2M.
             string extraUnequippedMsg = "";
             string removedShieldId = null;
             string removedTwoHandId = null;
-            if (targetSlot == EquipmentSlot.Weapon && IsTwoHandedItem(def) && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
+            if (targetSlot == EquipmentSlot.Weapon && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
             {
-                removedShieldId = unit.EquippedShieldOrOffhandId;
-                if (!inv.AddItem(removedShieldId, 1))
+                var offDef = ItemCatalog.Get(unit.EquippedShieldOrOffhandId);
+                bool offIsTwoHanded = IsTwoHandedItem(offDef);
+                if (IsTwoHandedItem(def) || offIsTwoHanded)
                 {
-                    inv.AddItem(itemId, 1);
-                    reason = "Inventário cheio/pesado para guardar o escudo.";
-                    return false;
+                    removedShieldId = unit.EquippedShieldOrOffhandId;
+                    if (!inv.AddItem(removedShieldId, 1))
+                    {
+                        inv.AddItem(itemId, 1);
+                        reason = "Inventário cheio/pesado para guardar o escudo.";
+                        return false;
+                    }
+                    unit.EquippedShieldOrOffhandId = null;
+                    extraUnequippedMsg = offIsTwoHanded
+                        ? $" ({offDef?.Name ?? "Escudo de 2 Mãos"} guardado para empunhar arma)"
+                        : " (Escudo desequipado por usar arma de 2 mãos)";
                 }
-                unit.EquippedShieldOrOffhandId = null;
-                extraUnequippedMsg = $" (Escudo desequipado por usar arma de 2 mãos)";
             }
             else if (targetSlot == EquipmentSlot.Shield && !string.IsNullOrEmpty(unit.EquippedWeaponId))
             {
                 var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
-                if (IsTwoHandedItem(mainDef))
+                bool shieldIsTwoHanded = IsTwoHandedItem(def);
+                if (shieldIsTwoHanded || IsTwoHandedItem(mainDef))
                 {
                     removedTwoHandId = mainDef.Id;
                     if (!inv.AddItem(removedTwoHandId, 1))
@@ -337,7 +348,9 @@ namespace PlanetDiscover.Core.Items
                         return false;
                     }
                     unit.EquippedWeaponId = null;
-                    extraUnequippedMsg = $" ({mainDef.Name} guardada para empunhar Escudo)";
+                    extraUnequippedMsg = shieldIsTwoHanded
+                        ? $" ({mainDef.Name} guardada para empunhar Escudo de 2 Mãos)"
+                        : $" ({mainDef.Name} guardada para empunhar Escudo)";
                 }
             }
 
@@ -491,16 +504,9 @@ namespace PlanetDiscover.Core.Items
 
             var tieredHealSpec = CombatEarlyGameBalanceSystem.GetHealingPotionSpec(itemId);
             var tieredManaSpec = CombatEarlyGameBalanceSystem.GetManaPotionSpec(itemId);
-            bool needHp = def.HealHp > 0 && target.CurrentHp < target.MaxHp;
-            bool needMp = (def.RestoreMp > 0 || tieredManaSpec != null || (tieredHealSpec != null && tieredHealSpec.ManaPercentPerSecond > 0f)) && target.CurrentMp < target.MaxMp;
-            bool needCt = def.CtBoost > 0f && target.ChargeTime < 100f;
-            if (!needHp && !needMp && !needCt && !target.CanBeRevived)
-            {
-                reason = $"{target.DisplayNameWithStars} já está com HP/MP/CT no máximo.";
-                return false;
-            }
 
-            // Regra estrita: se já estiver sob efeito de qualquer poção de cura contínua (VitalityRegen), bloqueia outro uso do mesmo tipo sem consumir!
+            // Regra estrita (prioridade máxima): se já estiver sob efeito de qualquer poção de cura contínua (VitalityRegen),
+            // bloqueia outro uso do mesmo tipo sem consumir — mesmo que o HP tenha acabado de encostar no máximo!
             if (tieredHealSpec != null && target.IsAlive && !target.CanBeRevived && target.ActivePotionBuffs != null)
             {
                 var existingHeal = target.ActivePotionBuffs.Find(b => b != null && b.Category == PotionBuffCategory.VitalityRegen && b.RemainingSeconds > 0f);
@@ -514,7 +520,8 @@ namespace PlanetDiscover.Core.Items
                 }
             }
 
-            // Regra estrita paralela para Poções de Mana (ManaRegen): empilha livremente com Poção de Vida, mas bloqueia duplicata de Mana sem consumir!
+            // Regra estrita paralela para Poções de Mana (ManaRegen): empilha livremente com Poção de Vida,
+            // mas bloqueia duplicata de Mana sem consumir — mesmo que o MP tenha atingido 100% durante o efeito!
             if (tieredManaSpec != null && target.IsAlive && !target.CanBeRevived && target.ActivePotionBuffs != null)
             {
                 var existingMana = target.ActivePotionBuffs.Find(b => b != null && b.Category == PotionBuffCategory.ManaRegen && b.RemainingSeconds > 0f);
@@ -526,6 +533,15 @@ namespace PlanetDiscover.Core.Items
                         $"{target.DisplayNameWithStars} is already under a mana potion effect ({existingMana.Name} · {secs}s left).");
                     return false;
                 }
+            }
+
+            bool needHp = def.HealHp > 0 && target.CurrentHp < target.MaxHp;
+            bool needMp = (def.RestoreMp > 0 || tieredManaSpec != null || (tieredHealSpec != null && tieredHealSpec.ManaPercentPerSecond > 0f)) && target.CurrentMp < target.MaxMp;
+            bool needCt = def.CtBoost > 0f && target.ChargeTime < 100f;
+            if (!needHp && !needMp && !needCt && !target.CanBeRevived)
+            {
+                reason = $"{target.DisplayNameWithStars} já está com HP/MP/CT no máximo.";
+                return false;
             }
 
             bool consumedFromBackpack = backpack != null && backpack.TryConsumeOne(itemId);
@@ -653,8 +669,10 @@ namespace PlanetDiscover.Core.Items
         public static event Action<CombatUnitState, string, string> MedicalItemUsed;
 
         /// <summary>
-        /// Consome comida de Buff, Comida Especial ou Provisão/Bebida de Sobrevivência (Fome &amp; Sede).
-        /// Nunca restaura Mana gasta (Mana só volta ao dormir no acampamento ou na nave, ou com Poção de Mana).
+        /// Consome comida de Buff, Comida Especial, Bebida Artesanal ou Provisão/Bebida de Sobrevivência (Fome &amp; Sede).
+        /// - Bebidas (IsDrink) coexistem livremente com comidas sólidas e banquetes, ativam Escudo de Hidratação,
+        ///   concedem impulso de CT (estimulantes) e purificam debuffs negativos conforme seu perfil;
+        /// - Nunca restaura Mana gasta (Mana só volta ao dormir no acampamento ou na nave, ou com Poção de Mana).
         /// </summary>
         public static bool EatBuffFood(CombatUnitState unit, string foodItemId, InventorySystem inv, out string reason)
         {
@@ -678,21 +696,48 @@ namespace PlanetDiscover.Core.Items
                                     || def.BuffCritChance > 0f || def.BuffHitChance > 0f;
             bool needsSurvivalRefill = (willHunger > 0f && unit.Hunger < 95f)
                                        || (willThirst > 0f && unit.Thirst < 95f);
+            bool needsHeal = def.HealHp > 0 && unit.CurrentHp < unit.MaxHp;
+            bool needsCt = def.IsDrink && def.CtBoost > 0f && unit.ChargeTime < 99.5f;
+            bool canCleanse = def.IsDrink && DrinkAndHydrationSystem.HasCleanseableStatus(unit, def.DrinkCleanse);
+            bool improvesHydrationShield = false;
+            if (def.IsDrink)
+            {
+                DrinkAndHydrationSystem.ResolveHydrationShield(def, out float sRed, out float sHrs);
+                improvesHydrationShield = sRed > unit.HydrationDrainReduction + 0.001f
+                                          || sHrs > unit.HydrationShieldHours + 0.5f;
+            }
+
+            // Anti-desperdício para água/provisões puras quando já está 100% hidratado/satisfeito e protegido
+            if (!grantsCombatBuff && !needsSurvivalRefill && !needsHeal && !needsCt && !canCleanse && !improvesHydrationShield)
+            {
+                reason = def.IsDrink
+                    ? LocalizationCatalog.T(
+                        $"{unit.DisplayNameWithStars} já está 100% hidratado e com Escudo de Hidratação ativo.",
+                        $"{unit.DisplayNameWithStars} is already fully hydrated with an active Hydration Shield.")
+                    : LocalizationCatalog.T(
+                        $"{unit.DisplayNameWithStars} já está completamente satisfeito.",
+                        $"{unit.DisplayNameWithStars} is already completely full.");
+                return false;
+            }
 
             string familyId = ItemCatalog.GetBaseFoodFamilyId(foodItemId);
-            if (grantsCombatBuff && !needsSurvivalRefill && unit.ActiveFoodBuffs != null)
+            if (grantsCombatBuff && !needsSurvivalRefill && !canCleanse && !needsCt && unit.ActiveFoodBuffs != null)
             {
                 var existingFood = unit.ActiveFoodBuffs.Find(b =>
                     b != null && (string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), familyId, StringComparison.OrdinalIgnoreCase)
-                                  || (def.IsSpecialFood && b.IsSpecialFood)));
+                                  || (def.IsSpecialFood && b.IsSpecialFood && b.IsDrink == def.IsDrink)));
                 bool isUpgradingToSuperior = existingFood != null
                     && def.IsSuperiorQuality
                     && !ItemCatalog.IsSuperiorFoodId(existingFood.FoodId);
                 if (existingFood != null && !isUpgradingToSuperior)
                 {
-                    reason = LocalizationCatalog.T(
-                        $"{unit.DisplayNameWithStars} já está sob efeito deste tipo de alimento ({existingFood.Name}) e já está satisfeito.",
-                        $"{unit.DisplayNameWithStars} is already under this food buff ({existingFood.Name}) and is already full.");
+                    reason = def.IsDrink
+                        ? LocalizationCatalog.T(
+                            $"{unit.DisplayNameWithStars} já está sob efeito desta bebida ({existingFood.Name}) e já está hidratado.",
+                            $"{unit.DisplayNameWithStars} is already under this beverage buff ({existingFood.Name}) and is already hydrated.")
+                        : LocalizationCatalog.T(
+                            $"{unit.DisplayNameWithStars} já está sob efeito deste tipo de alimento ({existingFood.Name}) e já está satisfeito.",
+                            $"{unit.DisplayNameWithStars} is already under this food buff ({existingFood.Name}) and is already full.");
                     return false;
                 }
             }
@@ -708,16 +753,17 @@ namespace PlanetDiscover.Core.Items
                 if (unit.ActiveFoodBuffs == null)
                     unit.ActiveFoodBuffs = new List<ActiveFoodBuff>();
 
-                // Substitui buff anterior da mesma família culinária (incluindo upgrade Normal → Superior) ou de outro banquete especial
+                // Substitui buff anterior da mesma família (incluindo Normal → Superior) ou de outro especial do MESMO canal (Comida vs Bebida)
                 unit.ActiveFoodBuffs.RemoveAll(b =>
                     b != null && (string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), familyId, StringComparison.OrdinalIgnoreCase)
-                                  || (def.IsSpecialFood && b.IsSpecialFood)));
+                                  || (def.IsSpecialFood && b.IsSpecialFood && b.IsDrink == def.IsDrink)));
 
                 unit.ActiveFoodBuffs.Add(new ActiveFoodBuff
                 {
                     FoodId = def.Id,
                     Name = def.Name,
                     IsSpecialFood = def.IsSpecialFood,
+                    IsDrink = def.IsDrink,
                     RemainingCombats = Math.Max(1, def.BuffDurationCombats),
                     RemainingDays = Math.Max(1, def.BuffDurationDays),
                     BuffAtk = def.BuffAtk,
@@ -734,18 +780,59 @@ namespace PlanetDiscover.Core.Items
             if (def.HealHp > 0)
                 unit.CurrentHp = Math.Min(unit.MaxHp, unit.CurrentHp + def.HealHp);
 
+            float ctGained = 0f;
+            if (def.IsDrink && def.CtBoost > 0f)
+            {
+                float beforeCt = unit.ChargeTime;
+                unit.ChargeTime = Math.Min(100f, unit.ChargeTime + def.CtBoost);
+                ctGained = Math.Max(0f, unit.ChargeTime - beforeCt);
+            }
+
+            int cleansedCount = 0;
+            if (def.IsDrink && def.DrinkCleanse != DrinkCleanseMode.None)
+                cleansedCount = DrinkAndHydrationSystem.ApplyDrinkCleanse(unit, def.DrinkCleanse).Count;
+
+            float shieldRed = 0f;
+            float shieldHrs = 0f;
+            if (def.IsDrink)
+                DrinkAndHydrationSystem.ApplyHydrationShield(unit, def, out shieldRed, out shieldHrs);
+
             SurvivalNeedsSystem.ApplyConsumption(unit, def, out float hAdded, out float tAdded);
             string deltaTxt = SurvivalNeedsSystem.FormatNeedsDeltaSuffix(hAdded, tAdded);
             string verb = def.IsDrink ? "bebeu" : "comeu";
 
+            var extras = new List<string>(3);
+            if (ctGained >= 0.5f) extras.Add($"+{ctGained:0}% CT");
+            if (cleansedCount > 0) extras.Add($"purificou {cleansedCount} debuff(s)");
+            if (def.IsDrink && shieldRed > 0.001f && shieldHrs > 0.1f)
+                extras.Add($"Escudo Hidratação -{(int)Math.Round(shieldRed * 100f)}%/{shieldHrs:0}h");
+            string extrasTxt = extras.Count > 0 ? $" [{string.Join(" · ", extras)}]" : "";
+
             // Não altera CurrentMp (Mana só recupera ao dormir no acampamento/nave ou com Poção de Mana).
-            reason = $"{unit.DisplayNameWithStars} {verb} {def.Name}{deltaTxt}!";
+            reason = $"{unit.DisplayNameWithStars} {verb} {def.Name}{deltaTxt}{extrasTxt}!";
             FoodEaten?.Invoke(unit, def.Id, def.Name);
+            if (def.IsDrink)
+                BeverageDrunk?.Invoke(unit, def.Id, def.Name);
             return true;
         }
 
-        /// <summary>Disparado quando qualquer comida de buff é consumida (para VFX/aura e áudio).</summary>
+        /// <summary>Atalho semântico para consumo explícito de bebidas (valida <see cref="ItemDefinition.IsDrink"/>).</summary>
+        public static bool DrinkBeverage(CombatUnitState unit, string drinkItemId, InventorySystem inv, out string reason)
+        {
+            var def = ItemCatalog.Get(drinkItemId);
+            if (def == null || !def.IsDrink)
+            {
+                reason = "Este item não é uma bebida válida.";
+                return false;
+            }
+            return EatBuffFood(unit, drinkItemId, inv, out reason);
+        }
+
+        /// <summary>Disparado quando qualquer comida ou bebida é consumida (para VFX/aura e áudio).</summary>
         public static event Action<CombatUnitState, string, string> FoodEaten;
+
+        /// <summary>Disparado especificamente quando uma bebida é consumida (para SFX/VFX de hidratação).</summary>
+        public static event Action<CombatUnitState, string, string> BeverageDrunk;
 
         public static void AdvanceCombatBuffs(IEnumerable<CombatUnitState> units)
         {

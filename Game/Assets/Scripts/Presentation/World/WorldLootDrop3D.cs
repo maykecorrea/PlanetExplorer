@@ -51,9 +51,13 @@ namespace PlanetDiscover.Presentation
             && HasLanded
             && AgeSinceLanded >= WorldLootDropRules.SobAutoMagnetSettleDelaySeconds;
 
+        public const string SobAuraShaderResourcePath = "Shaders/VFX/VFX_SobCoinRadiantAura";
+        public const string SobAuraShaderName = "PlanetDiscover/VFX/SobCoinRadiantAura";
+
         public Transform VisualPivot { get; private set; }
         public GameObject ModelRoot { get; private set; }
         public float PromptAnchorHeight { get; private set; } = 1.05f;
+        public bool HasSobRadiantAura => Kind == WorldLootKind.SobCoins && _ringGo != null && _beamGo != null && _outerAuraGo != null && _auraSparkles != null;
 
         private Vector3 _tossStartPos;
         private Vector3 _landPos;
@@ -74,11 +78,33 @@ namespace PlanetDiscover.Presentation
 
         private GameObject _beamGo;
         private GameObject _ringGo;
+        private GameObject _outerAuraGo;
+        private ParticleSystem _auraSparkles;
         private Light _glowLight;
         private float _phase;
+        private float _sobGroundHaloDiameter = 0.65f;
+        private float _sobAuraFade = 1f;
+        private float _sobLightBaseIntensity = 0.9f;
         private Color _accentColor = Color.white;
         private Material _ownedBeamMat;
         private Material _ownedRingMat;
+        private Material _ownedOuterAuraMat;
+        private Material _ownedSparkMat;
+
+        private static Shader _cachedSobAuraShader;
+        private static Mesh _sharedGroundQuadMesh;
+        private static Mesh _sharedAuraVeilMesh;
+        private static readonly int PropLayerKind = Shader.PropertyToID("_LayerKind");
+        private static readonly int PropIntensity = Shader.PropertyToID("_Intensity");
+        private static readonly int PropFade = Shader.PropertyToID("_Fade");
+        private static readonly int PropWhiteBias = Shader.PropertyToID("_WhiteBias");
+        private static readonly int PropFlowSpeed = Shader.PropertyToID("_FlowSpeed");
+        private static readonly int PropTwist = Shader.PropertyToID("_Twist");
+        private static readonly int PropEdgeSoftPower = Shader.PropertyToID("_EdgeSoftPower");
+        private static readonly int PropPhase = Shader.PropertyToID("_Phase");
+        private static readonly int PropCoreColor = Shader.PropertyToID("_CoreColor");
+        private static readonly int PropGoldColor = Shader.PropertyToID("_GoldColor");
+        private static readonly int PropRimColor = Shader.PropertyToID("_RimColor");
 
         private static int _uidCounter;
 
@@ -99,7 +125,7 @@ namespace PlanetDiscover.Presentation
                 : (SobAmount >= 750 ? EquipmentRarityTier.Epic : (SobAmount >= 250 ? EquipmentRarityTier.Rare : EquipmentRarityTier.Normal));
 
             PilePlan = WorldLootDropRules.BuildSobCoinPilePlan(SobAmount, seed);
-            _accentColor = new Color(1.00f, 0.82f, 0.24f, 1f);
+            _accentColor = new Color(1.00f, 0.84f, 0.28f, 1f);
             _phase = (seed & 0xFF) * 0.04f;
             _sobWaveClinksPlayed = 0;
 
@@ -130,9 +156,7 @@ namespace PlanetDiscover.Presentation
             float pileHeight = PilePlan != null ? PilePlan.PileHeightMeters : 0.06f;
             PromptAnchorHeight = Mathf.Clamp(pileHeight + 0.72f, 0.85f, 1.55f);
 
-            float beamHeight = Mathf.Lerp(1.05f, 2.85f, Mathf.Clamp01((PilePlan?.BeamIntensity ?? 0.5f) / 1.32f));
-            float beamWidth = Mathf.Clamp(footprint * 0.58f, 0.07f, 0.32f);
-            BuildAccentVfx(_accentColor, Mathf.Max(0.14f, footprint + 0.09f), beamWidth, beamHeight, PilePlan?.BeamIntensity ?? 0.6f);
+            BuildSobWhiteGoldAuraVfx(footprint, pileHeight, PilePlan?.BeamIntensity ?? 0.5f);
             EnsureTriggerCollider(Mathf.Max(0.52f, footprint + 0.26f), Mathf.Max(0.24f, pileHeight * 0.65f));
         }
 
@@ -228,6 +252,13 @@ namespace PlanetDiscover.Presentation
             if (col != null) col.enabled = false;
             if (_beamGo != null) _beamGo.SetActive(false);
             if (_ringGo != null) _ringGo.SetActive(false);
+            if (_outerAuraGo != null) _outerAuraGo.SetActive(false);
+            if (_glowLight != null) _glowLight.enabled = false;
+            if (_auraSparkles != null)
+            {
+                _auraSparkles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                _auraSparkles.gameObject.SetActive(false);
+            }
 
             if (!Application.isPlaying || collectorTransform == null)
             {
@@ -253,6 +284,8 @@ namespace PlanetDiscover.Presentation
                     _sobWaveTransforms[w].localRotation = Quaternion.identity;
                 }
             }
+            if (Kind == WorldLootKind.SobCoins)
+                ApplySobAuraFade(1f);
         }
 
         private void SetupCommonTransforms(Vector3 tossStartPos, Vector3 landPos, float arcPeakHeight, float travelSeconds)
@@ -285,6 +318,325 @@ namespace PlanetDiscover.Presentation
             col.isTrigger = true;
             col.radius = radius;
             col.center = new Vector3(0f, centerY, 0f);
+        }
+
+        private static Shader ResolveSobAuraShader()
+        {
+            if (_cachedSobAuraShader != null) return _cachedSobAuraShader;
+            _cachedSobAuraShader = Resources.Load<Shader>(SobAuraShaderResourcePath)
+                ?? Shader.Find(SobAuraShaderName)
+                ?? Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Sprites/Default");
+            return _cachedSobAuraShader;
+        }
+
+        private static Mesh GetSharedGroundQuadMesh()
+        {
+            if (_sharedGroundQuadMesh != null) return _sharedGroundQuadMesh;
+            var m = new Mesh { name = "PD_SobAuraGroundQuad", hideFlags = HideFlags.HideAndDontSave };
+            m.vertices = new[]
+            {
+                new Vector3(-0.5f, 0f, -0.5f),
+                new Vector3( 0.5f, 0f, -0.5f),
+                new Vector3( 0.5f, 0f,  0.5f),
+                new Vector3(-0.5f, 0f,  0.5f)
+            };
+            m.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+            m.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(1f, 1f),
+                new Vector2(0f, 1f)
+            };
+            m.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            m.RecalculateBounds();
+            _sharedGroundQuadMesh = m;
+            return _sharedGroundQuadMesh;
+        }
+
+        /// <summary>
+        /// Malha procedural sem emenda (cilindro aberto organicamente afunilado sem tampas) para véus de aura ascendente.
+        /// Alocada uma única vez e compartilhada por todas as pilhas de moedas SOB (zero GC / zero vazamento).
+        /// </summary>
+        private static Mesh GetSharedAuraVeilMesh()
+        {
+            if (_sharedAuraVeilMesh != null) return _sharedAuraVeilMesh;
+
+            const int segs = 28;
+            const int rings = 8;
+            int vertCount = (segs + 1) * (rings + 1);
+            var verts = new Vector3[vertCount];
+            var norms = new Vector3[vertCount];
+            var uvs = new Vector2[vertCount];
+            var tris = new int[segs * rings * 6];
+
+            int vi = 0;
+            for (int r = 0; r <= rings; r++)
+            {
+                float v = (float)r / rings;
+                // Perfil orgânico de chama/aura: nasce abraçando as moedas, expande suavemente e afina ao subir
+                float swell = Mathf.Sin(Mathf.Clamp01(v * 1.15f) * Mathf.PI) * 0.14f;
+                float radius = Mathf.Lerp(0.46f, 0.24f, v * v) + swell;
+
+                for (int s = 0; s <= segs; s++)
+                {
+                    float u = (float)s / segs;
+                    float ang = u * Mathf.PI * 2f;
+                    float ca = Mathf.Cos(ang);
+                    float sa = Mathf.Sin(ang);
+                    verts[vi] = new Vector3(ca * radius, v, sa * radius);
+                    norms[vi] = new Vector3(ca, 0.14f, sa).normalized;
+                    uvs[vi] = new Vector2(u, v);
+                    vi++;
+                }
+            }
+
+            int ti = 0;
+            int stride = segs + 1;
+            for (int r = 0; r < rings; r++)
+            {
+                for (int s = 0; s < segs; s++)
+                {
+                    int a = r * stride + s;
+                    int b = a + 1;
+                    int c = a + stride;
+                    int d = c + 1;
+                    tris[ti++] = a;
+                    tris[ti++] = c;
+                    tris[ti++] = b;
+                    tris[ti++] = b;
+                    tris[ti++] = c;
+                    tris[ti++] = d;
+                }
+            }
+
+            var m = new Mesh { name = "PD_SobAuraVeilMesh", hideFlags = HideFlags.HideAndDontSave };
+            m.vertices = verts;
+            m.normals = norms;
+            m.uv = uvs;
+            m.triangles = tris;
+            m.RecalculateBounds();
+            _sharedAuraVeilMesh = m;
+            return _sharedAuraVeilMesh;
+        }
+
+        private Material CreateSobAuraMaterial(
+            Shader shader,
+            string matName,
+            float layerKind,
+            float intensity,
+            float whiteBias,
+            float flowSpeed,
+            float twist,
+            float edgeSoftPower)
+        {
+            if (shader != null && string.Equals(shader.name, SobAuraShaderName, StringComparison.Ordinal))
+            {
+                var mat = new Material(shader) { name = matName, hideFlags = HideFlags.HideAndDontSave };
+                mat.SetColor(PropCoreColor, new Color(1.38f, 1.35f, 1.24f, 1f));
+                mat.SetColor(PropGoldColor, new Color(1.32f, 0.94f, 0.24f, 1f));
+                mat.SetColor(PropRimColor, new Color(1.28f, 1.14f, 0.72f, 1f));
+                mat.SetFloat(PropLayerKind, layerKind);
+                mat.SetFloat(PropIntensity, intensity);
+                mat.SetFloat(PropFade, _sobAuraFade);
+                mat.SetFloat(PropWhiteBias, whiteBias);
+                mat.SetFloat(PropFlowSpeed, flowSpeed);
+                mat.SetFloat(PropTwist, twist);
+                mat.SetFloat(PropEdgeSoftPower, edgeSoftPower);
+                mat.SetFloat(PropPhase, _phase);
+                return mat;
+            }
+
+            Color fallbackCol = Color.Lerp(new Color(1.00f, 0.80f, 0.24f, 0.34f), new Color(1.00f, 0.98f, 0.90f, 0.38f), whiteBias);
+            return CreateTransparentAdditiveMaterial(shader, matName, fallbackCol);
+        }
+
+        private void ApplySobAuraFade(float fade)
+        {
+            _sobAuraFade = Mathf.Clamp01(fade);
+            if (_ownedRingMat != null && _ownedRingMat.HasProperty(PropFade)) _ownedRingMat.SetFloat(PropFade, _sobAuraFade);
+            if (_ownedBeamMat != null && _ownedBeamMat.HasProperty(PropFade)) _ownedBeamMat.SetFloat(PropFade, _sobAuraFade);
+            if (_ownedOuterAuraMat != null && _ownedOuterAuraMat.HasProperty(PropFade)) _ownedOuterAuraMat.SetFloat(PropFade, _sobAuraFade);
+            if (_ownedSparkMat != null && _ownedSparkMat.HasProperty(PropFade)) _ownedSparkMat.SetFloat(PropFade, _sobAuraFade);
+        }
+
+        /// <summary>
+        /// Constrói a aura radiante AAA branca e dourada emanando diretamente das moedas SOB no chão:
+        /// 1) Halo sedoso no solo (núcleo branco-pérola + ondas douradas expansivas sem borda dura);
+        /// 2) Véu interno branco-dourado subindo em espiral suave;
+        /// 3) Véu externo dourado-real contra-rotativo envolvendo a pilha;
+        /// 4) Partículas estelares brancas e douradas subindo das moedas;
+        /// 5) Luz pontual quente champanhe iluminando o relevo metálico das moedas.
+        /// </summary>
+        private void BuildSobWhiteGoldAuraVfx(float footprint, float pileHeight, float beamIntensity)
+        {
+            Shader auraShader = ResolveSobAuraShader();
+            float tierNorm = Mathf.Clamp01((beamIntensity - 0.28f) / 1.04f);
+            _sobAuraFade = Application.isPlaying ? 0.35f : 1.0f;
+
+            // 1) Halo sedoso no solo (quad XZ procedural com núcleo branco + ondas douradas sem recorte circular duro)
+            _sobGroundHaloDiameter = Mathf.Max(0.62f, (footprint + 0.16f) * 2.85f);
+            _ringGo = new GameObject("SobAuraGroundHalo");
+            _ringGo.transform.SetParent(transform, false);
+            _ringGo.transform.localPosition = new Vector3(0f, 0.014f, 0f);
+            _ringGo.transform.localScale = new Vector3(_sobGroundHaloDiameter, 1f, _sobGroundHaloDiameter);
+            var ringMf = _ringGo.AddComponent<MeshFilter>();
+            ringMf.sharedMesh = GetSharedGroundQuadMesh();
+            _ownedRingMat = CreateSobAuraMaterial(
+                auraShader,
+                "PD_SobAuraGround_" + DropUid,
+                layerKind: 0f,
+                intensity: Mathf.Lerp(0.88f, 1.32f, tierNorm),
+                whiteBias: 0.68f,
+                flowSpeed: 0.95f,
+                twist: 0f,
+                edgeSoftPower: 1.0f);
+            var ringMr = _ringGo.AddComponent<MeshRenderer>();
+            ringMr.sharedMaterial = _ownedRingMat;
+            ringMr.shadowCastingMode = ShadowCastingMode.Off;
+            ringMr.receiveShadows = false;
+
+            // 2) Véu interno branco-luminoso subindo diretamente do núcleo das moedas
+            float innerRadius = Mathf.Max(0.26f, footprint * 1.48f + 0.08f);
+            float innerHeight = Mathf.Lerp(0.92f, 2.25f, tierNorm) + pileHeight * 0.6f;
+            _beamGo = new GameObject("SobAuraInnerWhiteVeil");
+            _beamGo.transform.SetParent(transform, false);
+            _beamGo.transform.localPosition = new Vector3(0f, 0.005f, 0f);
+            _beamGo.transform.localScale = new Vector3(innerRadius, innerHeight, innerRadius);
+            var innerMf = _beamGo.AddComponent<MeshFilter>();
+            innerMf.sharedMesh = GetSharedAuraVeilMesh();
+            _ownedBeamMat = CreateSobAuraMaterial(
+                auraShader,
+                "PD_SobAuraInner_" + DropUid,
+                layerKind: 1f,
+                intensity: Mathf.Lerp(0.92f, 1.35f, tierNorm),
+                whiteBias: 0.80f,
+                flowSpeed: 1.15f,
+                twist: 1.85f,
+                edgeSoftPower: 1.25f);
+            var innerMr = _beamGo.AddComponent<MeshRenderer>();
+            innerMr.sharedMaterial = _ownedBeamMat;
+            innerMr.shadowCastingMode = ShadowCastingMode.Off;
+            innerMr.receiveShadows = false;
+
+            // 3) Véu externo dourado-real fluindo em espiral inversa ao redor do núcleo branco
+            float outerRadius = innerRadius * 1.46f;
+            float outerHeight = innerHeight * 1.18f;
+            _outerAuraGo = new GameObject("SobAuraOuterGoldVeil");
+            _outerAuraGo.transform.SetParent(transform, false);
+            _outerAuraGo.transform.localPosition = new Vector3(0f, 0.004f, 0f);
+            _outerAuraGo.transform.localScale = new Vector3(outerRadius, outerHeight, outerRadius);
+            var outerMf = _outerAuraGo.AddComponent<MeshFilter>();
+            outerMf.sharedMesh = GetSharedAuraVeilMesh();
+            _ownedOuterAuraMat = CreateSobAuraMaterial(
+                auraShader,
+                "PD_SobAuraOuter_" + DropUid,
+                layerKind: 1f,
+                intensity: Mathf.Lerp(0.72f, 1.14f, tierNorm),
+                whiteBias: 0.24f,
+                flowSpeed: 0.78f,
+                twist: -1.35f,
+                edgeSoftPower: 1.45f);
+            var outerMr = _outerAuraGo.AddComponent<MeshRenderer>();
+            outerMr.sharedMaterial = _ownedOuterAuraMat;
+            outerMr.shadowCastingMode = ShadowCastingMode.Off;
+            outerMr.receiveShadows = false;
+
+            // 4) Partículas estelares brancas e douradas flutuando para cima a partir das moedas
+            var sparkGo = new GameObject("SobAuraSparkleMotes");
+            sparkGo.transform.SetParent(transform, false);
+            sparkGo.transform.localPosition = new Vector3(0f, 0.025f, 0f);
+            _auraSparkles = sparkGo.AddComponent<ParticleSystem>();
+            var main = _auraSparkles.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.95f, 1.75f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.32f, 0.78f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.055f, 0.135f);
+            main.gravityModifier = -0.08f;
+            main.maxParticles = Mathf.RoundToInt(Mathf.Lerp(18f, 48f, tierNorm));
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(1.00f, 0.99f, 0.94f, 1f),
+                new Color(1.00f, 0.80f, 0.24f, 1f));
+
+            var emission = _auraSparkles.emission;
+            emission.enabled = true;
+            emission.rateOverTime = Mathf.Lerp(7f, 22f, tierNorm);
+
+            var shape = _auraSparkles.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = Mathf.Max(0.09f, footprint * 0.95f);
+            shape.radiusThickness = 1f;
+            shape.rotation = new Vector3(-90f, 0f, 0f);
+
+            var colorOverLife = _auraSparkles.colorOverLifetime;
+            colorOverLife.enabled = true;
+            var colGrad = new Gradient();
+            colGrad.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(1.00f, 0.99f, 0.94f), 0.0f),
+                    new GradientColorKey(new Color(1.00f, 0.90f, 0.56f), 0.55f),
+                    new GradientColorKey(new Color(1.00f, 0.78f, 0.24f), 1.0f)
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.0f, 0.0f),
+                    new GradientAlphaKey(1.0f, 0.18f),
+                    new GradientAlphaKey(0.82f, 0.68f),
+                    new GradientAlphaKey(0.0f, 1.0f)
+                });
+            colorOverLife.color = new ParticleSystem.MinMaxGradient(colGrad);
+
+            var sizeOverLife = _auraSparkles.sizeOverLifetime;
+            sizeOverLife.enabled = true;
+            var sizeCurve = new AnimationCurve(
+                new Keyframe(0.0f, 0.25f),
+                new Keyframe(0.22f, 1.0f),
+                new Keyframe(0.75f, 0.72f),
+                new Keyframe(1.0f, 0.08f));
+            sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, sizeCurve);
+
+            var noise = _auraSparkles.noise;
+            noise.enabled = true;
+            noise.strength = 0.14f;
+            noise.frequency = 1.45f;
+            noise.scrollSpeed = 0.45f;
+            noise.damping = true;
+
+            _ownedSparkMat = CreateSobAuraMaterial(
+                auraShader,
+                "PD_SobAuraSparks_" + DropUid,
+                layerKind: 2f,
+                intensity: Mathf.Lerp(1.05f, 1.45f, tierNorm),
+                whiteBias: 0.75f,
+                flowSpeed: 1.0f,
+                twist: 0f,
+                edgeSoftPower: 1.0f);
+            var psr = sparkGo.GetComponent<ParticleSystemRenderer>();
+            if (psr != null)
+            {
+                psr.renderMode = ParticleSystemRenderMode.Billboard;
+                psr.sharedMaterial = _ownedSparkMat;
+                psr.shadowCastingMode = ShadowCastingMode.Off;
+                psr.receiveShadows = false;
+                psr.sortingFudge = -0.2f;
+            }
+
+            // 5) Luz pontual champanhe-ouro suave (ativa mesmo em pilhas pequenas para realçar o brilho real das moedas)
+            var lightGo = new GameObject("LootGlowLight");
+            lightGo.transform.SetParent(transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, Mathf.Max(0.28f, pileHeight + 0.24f), 0f);
+            _glowLight = lightGo.AddComponent<Light>();
+            _glowLight.type = LightType.Point;
+            _glowLight.color = new Color(1.00f, 0.91f, 0.64f);
+            _glowLight.range = Mathf.Lerp(1.65f, 3.85f, tierNorm);
+            _sobLightBaseIntensity = Mathf.Lerp(0.68f, 1.95f, tierNorm);
+            _glowLight.intensity = _sobLightBaseIntensity * _sobAuraFade;
+            _glowLight.shadows = LightShadows.None;
         }
 
         private void BuildAccentVfx(Color color, float ringRadius, float beamRadius, float beamHeight, float intensity)
@@ -329,7 +681,7 @@ namespace PlanetDiscover.Presentation
                 beamMr.receiveShadows = false;
             }
 
-            // 3) Luz pontual discreta para pilhas grandes de SOB ou itens Raro+
+            // 3) Luz pontual discreta para itens Raro+
             if (intensity >= 0.60f)
             {
                 var lightGo = new GameObject("LootGlowLight");
@@ -413,6 +765,10 @@ namespace PlanetDiscover.Presentation
                         wt.localRotation = Quaternion.Euler(airSpin * (26f + w * 8f), airSpin * (160f * (w % 2 == 0 ? 1f : -1f)), 0f);
                     }
 
+                    // A aura branca e dourada floresce progressivamente conforme as camadas de moedas assentam no chão
+                    float targetFade = Mathf.Lerp(0.28f, 1.0f, (float)landedNow / Mathf.Max(1, waveCount));
+                    ApplySobAuraFade(Mathf.MoveTowards(_sobAuraFade, targetFade, dt * 2.4f));
+
                     // Até 3 clinks metálicos cadenciados conforme a pilha sobe no chão
                     if (landedNow > _sobWaveClinksPlayed)
                     {
@@ -436,6 +792,8 @@ namespace PlanetDiscover.Presentation
 
                 if (VisualPivot != null && Kind == WorldLootKind.Item)
                     VisualPivot.Rotate(Vector3.up, 340f * dt, Space.Self);
+                else if (Kind == WorldLootKind.SobCoins)
+                    ApplySobAuraFade(Mathf.Lerp(0.32f, 1.0f, t01));
 
                 if (!_landingSfxPlayed && t01 >= 0.78f)
                 {
@@ -448,6 +806,8 @@ namespace PlanetDiscover.Presentation
                 {
                     HasLanded = true;
                     transform.position = _landPos;
+                    if (Kind == WorldLootKind.SobCoins)
+                        ApplySobAuraFade(1f);
                 }
                 return;
             }
@@ -466,29 +826,35 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    // Pilha de SOB fica firme e pesada no chão (sem flutuar), com brilho pulsante
+                    // Pilha de SOB fica firme e pesada no chão (sem flutuar), emanando aura branca e dourada
                     VisualPivot.localPosition = Vector3.zero;
+                    if (_sobAuraFade < 0.999f)
+                        ApplySobAuraFade(Mathf.MoveTowards(_sobAuraFade, 1f, dt * 3.0f));
                 }
             }
 
             if (_ringGo != null)
             {
-                float pulse = 1f + Mathf.Sin(t * 3.1f) * 0.08f;
-                Vector3 baseS = _ringGo.transform.localScale;
-                _ringGo.transform.localRotation = Quaternion.Euler(0f, t * 28f, 0f);
-                // Mantém escala estável sem acumular drift
-                float targetDiameter = (Kind == WorldLootKind.SobCoins
-                    ? Mathf.Max(0.14f, (PilePlan != null ? PilePlan.FootprintRadiusMeters : 0.18f) + 0.09f)
-                    : 0.42f) * 2f * pulse;
-                _ringGo.transform.localScale = new Vector3(targetDiameter, baseS.y, targetDiameter);
+                if (Kind == WorldLootKind.SobCoins)
+                {
+                    float breathe = 1f + Mathf.Sin(t * 2.6f) * 0.055f;
+                    float d = _sobGroundHaloDiameter * breathe;
+                    _ringGo.transform.localScale = new Vector3(d, 1f, d);
+                }
+                else
+                {
+                    float pulse = 1f + Mathf.Sin(t * 3.1f) * 0.08f;
+                    Vector3 baseS = _ringGo.transform.localScale;
+                    _ringGo.transform.localRotation = Quaternion.Euler(0f, t * 28f, 0f);
+                    float targetDiameter = 0.42f * 2f * pulse;
+                    _ringGo.transform.localScale = new Vector3(targetDiameter, baseS.y, targetDiameter);
+                }
             }
 
             if (_glowLight != null)
             {
-                float baseInt = Kind == WorldLootKind.SobCoins
-                    ? Mathf.Lerp(0.8f, 2.2f, Mathf.Clamp01(PilePlan?.BeamIntensity ?? 0.6f))
-                    : 1.25f;
-                _glowLight.intensity = baseInt * (0.85f + 0.20f * Mathf.Sin(t * 3.8f));
+                float baseInt = Kind == WorldLootKind.SobCoins ? _sobLightBaseIntensity * _sobAuraFade : 1.25f;
+                _glowLight.intensity = baseInt * (0.88f + 0.14f * Mathf.Sin(t * 3.4f));
             }
         }
 
@@ -506,18 +872,18 @@ namespace PlanetDiscover.Presentation
                 _ownedRuntimeMeshes.Clear();
                 _ownedRuntimeMeshes = null;
             }
-            if (_ownedBeamMat != null)
-            {
-                if (Application.isPlaying) Destroy(_ownedBeamMat);
-                else DestroyImmediate(_ownedBeamMat);
-                _ownedBeamMat = null;
-            }
-            if (_ownedRingMat != null)
-            {
-                if (Application.isPlaying) Destroy(_ownedRingMat);
-                else DestroyImmediate(_ownedRingMat);
-                _ownedRingMat = null;
-            }
+            DestroyOwnedMaterial(ref _ownedBeamMat);
+            DestroyOwnedMaterial(ref _ownedRingMat);
+            DestroyOwnedMaterial(ref _ownedOuterAuraMat);
+            DestroyOwnedMaterial(ref _ownedSparkMat);
+        }
+
+        private static void DestroyOwnedMaterial(ref Material mat)
+        {
+            if (mat == null) return;
+            if (Application.isPlaying) Destroy(mat);
+            else DestroyImmediate(mat);
+            mat = null;
         }
 
         private static float ResolveWorldExtentForItem(ItemDefinition def, Item3DMockShape shape)

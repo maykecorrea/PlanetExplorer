@@ -335,7 +335,7 @@ namespace PlanetDiscover.Presentation.UI
             AppendStatuses(hero.Statuses, seenStatuses, outPositive, outNegative);
             AppendStatuses(extraStatuses, seenStatuses, outPositive, outNegative);
 
-            // 3. Buffs de Comida ativos
+            // 3. Buffs de Comida e Bebidas ativos
             if (hero.ActiveFoodBuffs != null)
             {
                 for (int i = 0; i < hero.ActiveFoodBuffs.Count; i++)
@@ -343,17 +343,49 @@ namespace PlanetDiscover.Presentation.UI
                     var fb = hero.ActiveFoodBuffs[i];
                     if (fb == null || (fb.RemainingCombats <= 0 && fb.RemainingDays <= 0)) continue;
                     var def = ItemCatalog.Get(fb.FoodId);
+                    bool isDrink = fb.IsDrink || (def != null && def.IsDrink);
                     outPositive.Add(new HeroActiveEffectViewData
                     {
-                        Key = "food:" + fb.FoodId,
+                        Key = (isDrink ? "drink:" : "food:") + fb.FoodId,
                         Kind = HeroEffectKind.Food,
-                        Title = !string.IsNullOrEmpty(fb.Name) ? fb.Name : (def != null ? def.Name : "Refeição"),
-                        Summary = def != null ? def.Description : "Buff de culinária ativo",
+                        Title = !string.IsNullOrEmpty(fb.Name) ? fb.Name : (def != null ? def.Name : (isDrink ? "Bebida" : "Refeição")),
+                        Summary = def != null ? def.Description : (isDrink ? "Buff de bebida ativo" : "Buff de culinária ativo"),
                         IconResourcePath = def != null ? def.GetThumbnailResourcePath() : $"Textures/UI/Items/{fb.FoodId}",
                         RemainingCombats = Math.Max(fb.RemainingCombats, fb.RemainingDays),
-                        Accent = CosmicTheme.Gold
+                        Accent = isDrink ? new Color(0.22f, 0.90f, 1.00f, 1f) : CosmicTheme.Gold
                     });
                 }
+            }
+
+            // 4. Estado Fisiológico de Hidratação (Escudo de Hidratação ou Alerta de Desidratação)
+            var hydState = DrinkAndHydrationSystem.GetHydrationState(hero);
+            if (hydState == HydrationStateTier.ShieldedHydrated)
+            {
+                int redPct = Mathf.RoundToInt(hero.HydrationDrainReduction * 100f);
+                outPositive.Add(new HeroActiveEffectViewData
+                {
+                    Key = "hydration:shield",
+                    Kind = HeroEffectKind.Buff,
+                    Title = "Escudo de Hidratação",
+                    Summary = $"-{redPct}% drenagem de Sede ({hero.HydrationShieldHours:0.#}h) · +1 VEL e +4% Acerto.",
+                    IconResourcePath = "Textures/UI/Items/drink_purified_water",
+                    RemainingCombats = Mathf.Max(1, Mathf.CeilToInt(hero.HydrationShieldHours)),
+                    Accent = new Color(0.20f, 0.92f, 1.00f, 1f)
+                });
+            }
+            else if (hydState == HydrationStateTier.Dehydrated || hydState == HydrationStateTier.SevereDehydration)
+            {
+                bool severe = hydState == HydrationStateTier.SevereDehydration;
+                outNegative.Add(new HeroActiveEffectViewData
+                {
+                    Key = "hydration:thirsty",
+                    Kind = HeroEffectKind.Debuff,
+                    Title = severe ? "Desidratação Crítica" : "Com Sede",
+                    Summary = DrinkAndHydrationSystem.GetHydrationStateLabel(hydState, english: false),
+                    IconResourcePath = "Textures/UI/Items/drink_purified_water",
+                    RemainingCombats = 0,
+                    Accent = severe ? new Color(1.00f, 0.24f, 0.28f, 1f) : new Color(1.00f, 0.62f, 0.24f, 1f)
+                });
             }
         }
 

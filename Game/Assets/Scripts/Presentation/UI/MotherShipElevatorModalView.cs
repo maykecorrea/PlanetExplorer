@@ -348,9 +348,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var emblem = new VisualElement { pickingMode = PickingMode.Ignore };
             emblem.AddToClassList("elev-emblem");
-            var emblemGlyph = new Label("◈") { pickingMode = PickingMode.Ignore };
-            emblemGlyph.AddToClassList("elev-emblem-glyph");
-            emblem.Add(emblemGlyph);
+            emblem.Add(CosmicUi.CosmicOurosIcon(54f, "elev_ouros_emblem"));
             headerLeft.Add(emblem);
 
             var titleCol = new VisualElement();

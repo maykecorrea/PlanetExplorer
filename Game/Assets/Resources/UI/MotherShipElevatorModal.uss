@@ -162,19 +162,11 @@
 }
 
 .elev-backdrop .elev-emblem {
-    width: 50px;
-    height: 50px;
-    margin-right: 16px;
-    border-radius: 12px;
-    background-color: rgba(7, 22, 48, 0.96);
-    border-top-width: 1.5px;
-    border-bottom-width: 1.5px;
-    border-left-width: 1.5px;
-    border-right-width: 1.5px;
-    border-top-color: rgba(54, 224, 255, 0.85);
-    border-bottom-color: rgba(157, 107, 255, 0.72);
-    border-left-color: rgba(54, 224, 255, 0.45);
-    border-right-color: rgba(157, 107, 255, 0.45);
+    width: 56px;
+    height: 56px;
+    margin-right: 14px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;

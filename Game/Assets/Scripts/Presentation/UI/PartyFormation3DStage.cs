@@ -25,7 +25,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public const int StageTextureWidth = 1440;
         public const int StageTextureHeight = 900;
-        public const float StageFieldOfView = 29f;
+        public const float StageFieldOfView = 27.5f;
         public const float DefaultOrbitYawDeg = 0f;
         public const float DefaultZoomFactor = 1.0f;
         public const float MinZoomFactor = 0.62f;
@@ -157,15 +157,7 @@ namespace PlanetDiscover.Presentation.UI
                     resolvedSelected = i;
                 }
 
-                bool hasDistinctIdentity = CharacterActionProfileCatalog.IsCanonicalAllyUnit(unit, out _)
-                    || !string.IsNullOrWhiteSpace(unit.BaseLineageId)
-                    || !string.IsNullOrWhiteSpace(SkillTreeSystem.ResolveUniqueLegendaryIdFromUnit(unit))
-                    || (!string.IsNullOrWhiteSpace(unit.UnitId) &&
-                        (unit.UnitId.StartsWith("party_", StringComparison.OrdinalIgnoreCase)
-                         || unit.UnitId.StartsWith("leg_", StringComparison.OrdinalIgnoreCase)
-                         || unit.UnitId.StartsWith("clone_", StringComparison.OrdinalIgnoreCase)
-                         || unit.UnitId.StartsWith("soldier_", StringComparison.OrdinalIgnoreCase)
-                         || unit.UnitId.StartsWith("soldado_", StringComparison.OrdinalIgnoreCase)));
+                bool hasDistinctIdentity = CharacterActionProfileCatalog.HasDistinctNonAvatarIdentity(unit);
                 bool isMainHero = PartyLeaderSwitchRules.IsProtagonistUnit(unit) || (!hasDistinctIdentity && i == 0);
                 CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
                     unit,
@@ -658,9 +650,9 @@ namespace PlanetDiscover.Presentation.UI
         private void ApplyCameraTransform()
         {
             if (_stageCam == null) return;
-            Vector3 pivot = new Vector3(0f, 1.02f, 0.10f);
-            float dist = 7.45f * Mathf.Clamp(_zoomFactor, MinZoomFactor, MaxZoomFactor);
-            float pitchDeg = 12.5f;
+            Vector3 pivot = new Vector3(0f, 0.98f, 0.12f);
+            float dist = 6.55f * Mathf.Clamp(_zoomFactor, MinZoomFactor, MaxZoomFactor);
+            float pitchDeg = 12.0f;
             Quaternion rot = Quaternion.Euler(pitchDeg, 180f + _orbitYawDeg, 0f);
             _stageCam.transform.localPosition = pivot - (rot * Vector3.forward) * dist;
             _stageCam.transform.localRotation = rot;
@@ -727,8 +719,7 @@ namespace PlanetDiscover.Presentation.UI
                 wpn.ClearWeapons();
 
             string idleProfileId = profileId;
-            if (!Hero3DInspectionStage.ShowWeaponsOnStage
-                && unit != null
+            if (unit != null
                 && !string.IsNullOrWhiteSpace(unit.BodyPresetId)
                 && !string.IsNullOrEmpty(characterResourcePath)
                 && characterResourcePath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -750,7 +741,7 @@ namespace PlanetDiscover.Presentation.UI
                 anim.ApplyWeaponMotionStyle(WeaponMotionStyle.UnarmedOrFist, refreshCurrentClip: false);
                 float phaseOffset = 0.25f + slot.SlotIndex * 0.42f;
                 if (!anim.PlayPersonalityIdle(idleProfileId, phaseOffset, fullLayer: true))
-                    anim.PlayMenuShowcaseIdle(Hero3DInspectionStage.MenuShowcaseIdleClip, phaseOffset);
+                    anim.PlayMenuShowcaseIdle(CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(idleProfileId), phaseOffset);
 
                 anim.EvaluateImmediateForShowcase(0.02f);
                 var driver = go.GetComponent<CharacterIdlePersonalityDriver>();

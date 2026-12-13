@@ -29,10 +29,9 @@ namespace PlanetDiscover.Presentation.UI
         /// </summary>
         public const float DefaultYawDegrees = -18f;
         /// <summary>
-        /// Clip oficial de Idle ereto, calmo e natural no palco 3D do menu (11s em pé olhando ao redor/se observando,
-        /// braços relaxados segurando a arma sem guarda de escudo fantasma e loop contínuo suave).
+        /// Clip oficial de Idle parado no palco 3D do menu (masculino por padrão; personagens femininos usam Idle_Parado_Feminino).
         /// </summary>
-        public const string MenuShowcaseIdleClip = "Pro_Melee_Axe_Pack_unarmed idle looking ver. 1";
+        public const string MenuShowcaseIdleClip = CharacterIdlePersonalityCatalog.IdleParadoMasculino;
         /// <summary>Resolução AAA do RenderTexture do palco 3D (4:5 super-nítido em 1080p/1440p/4K).</summary>
         public const int StageTextureWidth = 1024;
         public const int StageTextureHeight = 1280;
@@ -589,11 +588,18 @@ namespace PlanetDiscover.Presentation.UI
         {
             EnsureBuilt();
             string resolvedIdleProfile = profileOrClassId;
-            if (!ShowWeaponsOnStage && unit != null && !string.IsNullOrWhiteSpace(unit.BodyPresetId)
-                && !string.IsNullOrEmpty(characterResourcePath)
+            if (!string.IsNullOrEmpty(characterResourcePath)
                 && characterResourcePath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                string avatarIdle = CharacterIdlePersonalityCatalog.ResolveId(unit.BodyPresetId);
+                string presetId = (unit != null && !string.IsNullOrWhiteSpace(unit.BodyPresetId))
+                    ? unit.BodyPresetId
+                    : null;
+                if (string.IsNullOrWhiteSpace(presetId))
+                {
+                    int idx = characterResourcePath.LastIndexOf("Avatar_", StringComparison.OrdinalIgnoreCase);
+                    if (idx >= 0) presetId = characterResourcePath.Substring(idx + "Avatar_".Length);
+                }
+                string avatarIdle = CharacterIdlePersonalityCatalog.ResolveId(presetId);
                 if (!string.IsNullOrEmpty(avatarIdle))
                     resolvedIdleProfile = avatarIdle;
             }
@@ -782,16 +788,17 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        /// <summary>Clip do idle do palco para o personagem: o idle único dele (CharacterIdlePersonalityCatalog) ou o idle limpo padrão.</summary>
+        /// <summary>Clip do idle do palco para o personagem: idle oficial por gênero (Idle_Parado_Masculino / Idle_Parado_Feminino).</summary>
         public static string ShowcaseIdleClipFor(string profileOrClassId) =>
-            CharacterIdlePersonalityCatalog.GetIdleClip(profileOrClassId) ?? MenuShowcaseIdleClip;
+            CharacterIdlePersonalityCatalog.GetIdleClip(profileOrClassId)
+            ?? CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(profileOrClassId);
 
-        /// <summary>Idle único do personagem no pedestal: clip próprio + postura/respiração/olhar + arma segura de verdade.</summary>
+        /// <summary>Idle oficial por gênero do personagem no pedestal (Masculino -> Idle_Parado_Masculino | Feminino -> Idle_Parado_Feminino).</summary>
         private void PlayShowcaseIdle(HeroAnimationController anim, float initialPoseSeconds)
         {
             anim.BypassStanceYawCorrection = true;
             if (!anim.PlayPersonalityIdle(_activeProfileId, initialPoseSeconds, fullLayer: true))
-                anim.PlayMenuShowcaseIdle(MenuShowcaseIdleClip, initialPoseSeconds);
+                anim.PlayMenuShowcaseIdle(CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(_activeProfileId), initialPoseSeconds);
         }
 
         private static string BuildLoadoutSignature(CombatUnitState unit, string profileId)
@@ -1315,12 +1322,23 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (r == null || !r.enabled) return false;
             if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer) return false;
-            string n = r.name ?? string.Empty;
-            if (n.IndexOf("WeaponBladeAura", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                n.IndexOf("WeaponCombatHiltAura", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                n.IndexOf("SwingTrail", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                n.IndexOf("StageContactShadowDisc", StringComparison.OrdinalIgnoreCase) >= 0)
-                return false;
+            for (Transform cur = r.transform; cur != null; cur = cur.parent)
+            {
+                string n = cur.name ?? string.Empty;
+                if (string.Equals(n, ModularAvatarEquipmentAssembler.EquippedMeshesRootName, StringComparison.Ordinal) ||
+                    n.StartsWith("ModularSocket_", StringComparison.Ordinal) ||
+                    n.StartsWith("EquippedWeapon_", StringComparison.Ordinal) ||
+                    n.StartsWith("EquippedShield_", StringComparison.Ordinal) ||
+                    n.StartsWith("EquippedBow_", StringComparison.Ordinal) ||
+                    n.IndexOf("WeaponBladeAura", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("WeaponCombatHiltAura", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("SwingTrail", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("SwingEchoRibbon", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("StageContactShadowDisc", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return false;
+                if (string.Equals(n, "StageHero3D", StringComparison.Ordinal) || string.Equals(n, "StageHeroFallback", StringComparison.Ordinal))
+                    break;
+            }
             return true;
         }
 

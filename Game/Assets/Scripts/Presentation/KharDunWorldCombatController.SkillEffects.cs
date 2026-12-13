@@ -264,7 +264,19 @@ namespace PlanetDiscover.Presentation
                 ElementType effectiveEl = incomingElement == ElementType.Physical ? ElementType.Earth : incomingElement;
                 m *= SpecialCosmicMageClassSystem.ComputePlanetaryIncomingDamageMultiplier(unit, effectiveEl, pid, biome);
             }
-            return m < 0.999f ? Mathf.Max(1, Mathf.RoundToInt(dmg * m)) : dmg;
+            if (Session != null)
+            {
+                var formProfile = Session.ActivePartyFormationProfile;
+                if (formProfile != null)
+                {
+                    m *= isPhysical ? formProfile.PhysicalDamageTakenMult : formProfile.MagicDamageTakenMult;
+                    bool isAllyBackline = Session.PlayerSquad != null && Session.PlayerSquad.Count > 1
+                        && !ReferenceEquals(unit, Session.PlayerSquad[0]);
+                    if (isAllyBackline && formProfile.RearGuardDamageTakenMult < 0.999f)
+                        m *= formProfile.RearGuardDamageTakenMult;
+                }
+            }
+            return Mathf.Abs(m - 1f) > 0.001f ? Mathf.Max(1, Mathf.RoundToInt(dmg * m)) : dmg;
         }
 
         /// <summary>Gancho do ApplyDamageToParty: Reraise revive uma vez com 25% do HP.</summary>

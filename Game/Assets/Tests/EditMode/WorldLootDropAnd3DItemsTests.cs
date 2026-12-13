@@ -256,5 +256,106 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("68 SOB", ShopText.Price(68));
             Assert.AreEqual("SOB", ShopText.SovereignsUpper);
         }
+
+        [Test]
+        public void WorldLootDropManager_SupportsNegativeUnitySceneHandles_AndChainsMultiDropFKeyPickup()
+        {
+            Assert.IsTrue(WorldLootDropManager.IsValidSceneHandle(true, -63240),
+                "Unity 6 atribui handles negativos a cenas carregadas em runtime; handle negativo válido nunca pode ser rejeitado.");
+            Assert.IsTrue(WorldLootDropManager.IsValidSceneHandle(true, -1074));
+            Assert.IsFalse(WorldLootDropManager.IsValidSceneHandle(false, -1074));
+            Assert.IsFalse(WorldLootDropManager.IsValidSceneHandle(true, 0));
+
+            var scene = SceneManager.GetActiveScene();
+            var mgr1 = WorldLootDropManager.EnsureForScene(scene);
+            var mgr2 = WorldLootDropManager.EnsureForScene(scene);
+            var found = WorldLootDropManager.FindForScene(scene);
+            Assert.IsNotNull(found, "FindForScene precisa encontrar o WorldLootDropManager da cena ativa.");
+            Assert.AreSame(mgr1, mgr2, "EnsureForScene não pode duplicar gerenciadores por cena.");
+            Assert.AreSame(mgr1, found);
+
+            // Simula explicitamente registro com handle negativo típico de Unity 6 LoadScene (-63240)
+            int originalHandle = scene.handle;
+            mgr1.RegisterForSceneHandle(-63240);
+            Assert.AreSame(mgr1, WorldLootDropManager.FindForSceneHandle(-63240),
+                "FindForSceneHandle precisa resolver managers registrados com handle negativo de cena.");
+            mgr1.RegisterForSceneHandle(originalHandle);
+            Assert.IsNull(WorldLootDropManager.FindForSceneHandle(-63240),
+                "Ao re-registrar para outro handle, o handle antigo não deve ficar vazando.");
+
+            // Simula jogador parado entre 3 drops (1 pilha SOB + 2 itens) apertando [F] repetidamente
+            var session = new GameSession(9090);
+            int goldBefore = session.Inventory.Gold;
+            int potBefore = session.Inventory.GetCount("pot_heal");
+            int oreBefore = session.Inventory.GetCount("ore_iron");
+
+            var heroPos = new Vector3(10f, 0f, 10f);
+            var spawned = mgr1.SpawnMonsterLootDrops(
+                heroPos,
+                sobAmount: 140,
+                itemDrops: new List<RolledDropResult>
+                {
+                    new RolledDropResult { ItemId = "pot_heal", Quantity = 1, RarityTier = EquipmentRarityTier.Normal },
+                    new RolledDropResult { ItemId = "ore_iron", Quantity = 2, RarityTier = EquipmentRarityTier.Normal }
+                });
+            Assert.AreEqual(3, spawned.Count);
+
+            int picked = 0;
+            while (mgr1.TryCollectNearest(heroPos, collectorTransform: null, session))
+                picked++;
+
+            Assert.AreEqual(3, picked, "Apertar [F] em sequência perto dos 3 drops deve coletar todos sem travar.");
+            Assert.AreEqual(0, mgr1.ActiveDrops.Count);
+            Assert.AreEqual(goldBefore + 140, session.Inventory.Gold);
+            Assert.AreEqual(potBefore + 1, session.Inventory.GetCount("pot_heal"));
+            Assert.AreEqual(oreBefore + 2, session.Inventory.GetCount("ore_iron"));
+        }
+
+        [Test]
+        public void BestiaryDrops_EveryDropIdExistsInItemCatalog_SoFKeyPickupNeverFailsAsInvalidItem()
+        {
+            MonsterBestiaryCodex.EnsureInitialized();
+            var missing = new List<string>();
+            foreach (var monster in MonsterBestiaryCodex.AllMonsters)
+            {
+                if (monster?.Drops == null) continue;
+                for (int i = 0; i < monster.Drops.Count; i++)
+                {
+                    string id = monster.Drops[i]?.ItemId;
+                    if (string.IsNullOrWhiteSpace(id)) continue;
+                    if (ItemCatalog.Get(id) == null)
+                        missing.Add($"{monster.SpeciesId}->{id}");
+                }
+            }
+            Assert.AreEqual(0, missing.Count,
+                "Todos os ItemIds dropados por monstros precisam existir no ItemCatalog para coleta [F]: " + string.Join(", ", missing));
+        }
+
+        [Test]
+        public void SobCoinPile_BuildsWhiteAndGoldRadiantAuraShaderLayers_EvenForSmallPiles()
+        {
+            var shader = Resources.Load<Shader>(WorldLootDrop3D.SobAuraShaderResourcePath);
+            Assert.IsNotNull(shader, "Shader VFX_SobCoinRadiantAura precisa existir em Resources/Shaders/VFX/.");
+            Assert.AreEqual(WorldLootDrop3D.SobAuraShaderName, shader.name);
+
+            var mgr = WorldLootDropManager.EnsureForScene(SceneManager.GetActiveScene());
+            var drops = mgr.SpawnMonsterLootDrops(new Vector3(1f, 0f, 1f), sobAmount: 28, itemDrops: null);
+            Assert.AreEqual(1, drops.Count);
+
+            var sob = drops[0];
+            Assert.IsTrue(sob.HasSobRadiantAura, "Pilha de moedas SOB precisa montar a aura radiante branca e dourada completa.");
+            Assert.IsNotNull(sob.transform.Find("SobAuraGroundHalo"), "Falta o halo sedoso branco-dourado no solo.");
+            Assert.IsNotNull(sob.transform.Find("SobAuraInnerWhiteVeil"), "Falta o véu interno branco-dourado.");
+            Assert.IsNotNull(sob.transform.Find("SobAuraOuterGoldVeil"), "Falta o véu externo dourado.");
+            Assert.IsNotNull(sob.transform.Find("SobAuraSparkleMotes")?.GetComponent<ParticleSystem>(), "Faltam as partículas estelares brancas e douradas.");
+            Assert.IsNotNull(sob.transform.Find("LootGlowLight")?.GetComponent<Light>(), "Mesmo pilhas pequenas de SOB devem ter luz champanhe-ouro suave.");
+
+            var innerMr = sob.transform.Find("SobAuraInnerWhiteVeil").GetComponent<MeshRenderer>();
+            Assert.IsNotNull(innerMr);
+            Assert.AreEqual(WorldLootDrop3D.SobAuraShaderName, innerMr.sharedMaterial.shader.name);
+
+            var check = InteractableVisualGuard.CheckOwnVisual(sob.gameObject, requireActive: false);
+            Assert.IsTrue(check.Ok, $"Pilha SOB com aura branca e dourada reprovou no InteractableVisualGuard: {check.Reason}");
+        }
     }
 }

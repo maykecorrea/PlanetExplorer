@@ -298,16 +298,21 @@ namespace PlanetDiscover.Presentation.UI
                 if (_thirstFill != null)
                 {
                     _thirstFill.fillAmount = thirst01;
-                    Color baseT = new Color(0.18f, 0.82f, 0.98f, 1f);
+                    Color baseT = hero.HasHydrationShield
+                        ? new Color(0.24f, 0.96f, 1.00f, 1f)
+                        : new Color(0.18f, 0.82f, 0.98f, 1f);
                     Color critT = new Color(0.98f, 0.22f, 0.24f, 1f);
                     _thirstFill.color = hero.IsThirstyWarning ? Color.Lerp(baseT, critT, 0.45f + 0.55f * pulseCrit) : baseT;
                 }
                 if (_thirstText != null)
                 {
-                    string tt = $"SEDE {Mathf.RoundToInt(hero.Thirst)}%";
+                    string shieldMark = hero.HasHydrationShield && !hero.IsThirstyWarning ? " ✦" : "";
+                    string tt = $"SEDE {Mathf.RoundToInt(hero.Thirst)}%{shieldMark}";
                     if (!string.Equals(_thirstText.text, tt, StringComparison.Ordinal))
                         _thirstText.text = tt;
-                    _thirstText.color = hero.IsThirstyWarning ? new Color(1f, 0.72f, 0.72f) : new Color(0.84f, 0.97f, 1f);
+                    _thirstText.color = hero.IsThirstyWarning
+                        ? new Color(1f, 0.72f, 0.72f)
+                        : (hero.HasHydrationShield ? new Color(0.76f, 1f, 1f) : new Color(0.84f, 0.97f, 1f));
                 }
             }
 
@@ -338,11 +343,11 @@ namespace PlanetDiscover.Presentation.UI
                 if (!string.Equals(_lastTopPortraitKey, portraitKey, StringComparison.Ordinal))
                 {
                     _lastTopPortraitKey = portraitKey;
-                    Texture2D portraitTex = PartyLeaderSwitchRules.IsProtagonistUnit(hero)
-                        ? CharacterPortraitView.LoadPreferredPlayer(session.HeroPortraitId, female)
-                        : CharacterPortraitView.LoadPreferred(portraitKey);
-                    if (portraitTex == null)
-                        portraitTex = CharacterPortraitView.LoadPreferred("hero");
+                    Texture2D portraitTex = CharacterPortraitView.LoadPreferred(portraitKey)
+                        ?? (PartyLeaderSwitchRules.IsProtagonistUnit(hero)
+                            ? CharacterPortraitView.LoadPreferredPlayer(portraitKey, female)
+                            : null)
+                        ?? CharacterPortraitView.LoadPreferred("hero");
                     CharacterPortraitView.SetUguiPhoto(_portraitFrame, portraitTex);
                 }
             }

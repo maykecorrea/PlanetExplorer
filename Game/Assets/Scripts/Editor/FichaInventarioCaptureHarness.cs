@@ -25,7 +25,7 @@ namespace PlanetDiscover.Editor
         {
             (CharacterModalTab.Inventory, "inventario"),
             (CharacterModalTab.Equipment, "equip"),
-            (CharacterModalTab.Consumables, "itens"),
+            (CharacterModalTab.Clan, "cla"),
             (CharacterModalTab.SkillTree, "magias"),
             (CharacterModalTab.Attributes, "levelup"),
         };

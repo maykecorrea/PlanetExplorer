@@ -399,22 +399,38 @@ namespace PlanetDiscover.Tests.EditMode
                 StringAssert.Contains("XP insuficiente", modal.LastForgeStatusMessage);
                 Assert.IsTrue(modal.IsEnchantResultModalOpen, "Resultado negativo deve abrir o modal personalizado de falha.");
                 Assert.IsFalse(modal.LastEnchantResultWasSuccess);
-                Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>("enchant_result_modal_card_fail"));
+                var failCard = ui.Root.Q<UnityEngine.UIElements.VisualElement>("enchant_result_modal_card_fail");
+                Assert.IsNotNull(failCard);
+                Assert.GreaterOrEqual(failCard.style.paddingLeft.value.value, 104f, "Safe-area esquerda deve manter todo conteúdo dentro dos pilares da moldura.");
+                Assert.GreaterOrEqual(failCard.style.paddingRight.value.value, 104f, "Safe-area direita deve manter todo conteúdo dentro dos pilares da moldura.");
+                Assert.GreaterOrEqual(failCard.style.paddingTop.value.value, 100f, "Safe-area superior deve ficar abaixo do brasão central da moldura.");
+                Assert.GreaterOrEqual(failCard.style.paddingBottom.value.value, 90f, "Safe-area inferior deve manter o botão FECHAR dentro da moldura.");
+                var failKicker = failCard.Q<Label>("enchant_result_kicker_label");
+                Assert.IsNotNull(failKicker, "Cabeçalho limpo com kicker deve existir.");
+                StringAssert.DoesNotContain("⚠", failKicker.text, "Triângulo ⚠ da pílula oval antiga não pode existir.");
                 Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.Button>("btn_enchant_result_close"));
                 modal.CloseEnchantResultModal();
                 Assert.IsFalse(modal.IsEnchantResultModalOpen);
 
                 // Alimenta XP cheio e executa o upgrade mesmo com Anão sobrevivente solo (IsPresentInShipEngineRoom == true)
                 var cost = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost("w2m_t1_machado_orbital", 0);
+                Assert.Greater(cost.CrystalDustCost, 0, "Custo da Forja deve exigir Pó de Cristal.");
+                int dustBefore = session.CrystalDust;
                 session.WeaponEnchants.GetOrCreate("w2m_t1_machado_orbital").CurrentXp = cost.XpRequired;
 
                 var okRes = modal.ExecuteForgeEnhance();
                 Assert.IsNotNull(okRes);
                 Assert.IsTrue(okRes.Ok, okRes.Message);
                 Assert.AreEqual(1, session.WeaponEnchants.GetEnhanceLevel("w2m_t1_machado_orbital"));
+                Assert.AreEqual(cost.CrystalDustCost, okRes.CrystalDustSpent, "Forja deve consumir exatamente o Pó de Cristal exigido.");
+                Assert.AreEqual(dustBefore - cost.CrystalDustCost, session.CrystalDust, "Saldo de Pó de Cristal na sessão deve diminuir após forjar.");
                 Assert.IsTrue(modal.IsEnchantResultModalOpen, "Resultado positivo deve abrir o modal personalizado de sucesso.");
                 Assert.IsTrue(modal.LastEnchantResultWasSuccess);
-                Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>("enchant_result_modal_card_success"));
+                var okCard = ui.Root.Q<UnityEngine.UIElements.VisualElement>("enchant_result_modal_card_success");
+                Assert.IsNotNull(okCard);
+                Assert.GreaterOrEqual(okCard.style.paddingLeft.value.value, 104f);
+                Assert.GreaterOrEqual(okCard.style.paddingTop.value.value, 108f);
+                Assert.IsNotNull(okCard.Q<Label>("enchant_result_kicker_label"));
                 Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.Button>("btn_enchant_result_close"));
                 Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultModalSuccessArtPath));
                 Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultModalFailArtPath));
@@ -430,6 +446,31 @@ namespace PlanetDiscover.Tests.EditMode
                 {
                     StringAssert.DoesNotContain("⚒", lbl.text);
                     StringAssert.DoesNotContain("⚡", lbl.text);
+                }
+
+                // Vitrine 3D do Altar da Forja: ampliada (>= 360px), transparente, ScaleAndCrop e ZERO textos/botões sobre o item
+                var focalCircle = ui.Root.Q<VisualElement>("BlacksmithWeaponFocalCircle");
+                Assert.IsNotNull(focalCircle, "Vitrine focal BlacksmithWeaponFocalCircle deve existir no Altar da Forja.");
+                Assert.IsNull(focalCircle.Q("item_3d_badge"), "Altar da Forja não pode exibir badge '3D' sobre a arma.");
+                Assert.IsNull(focalCircle.Q("item_3d_studio_toolbar"), "Altar da Forja não pode exibir barra BASE/botões sobre a arma.");
+                Assert.IsNull(focalCircle.Q("item_3d_passive_hint_bar"), "Altar da Forja não pode exibir faixa de texto passivo.");
+                Assert.AreEqual(0, focalCircle.Query<Label>().ToList().Count, "Altar da Forja deve exibir apenas o item, sem textos.");
+                Assert.AreEqual(0, focalCircle.Query<Button>().ToList().Count, "Altar da Forja não deve exibir botões sobre a arma.");
+                var focalImg = focalCircle.Q<Image>("item_3d_viewport_image");
+                if (focalImg != null)
+                {
+                    Assert.GreaterOrEqual(focalCircle.style.width.value.value, 360f, "Vitrine 3D da Forja deve estar ampliada (>= 360px).");
+                    Assert.GreaterOrEqual(focalCircle.style.height.value.value, 360f, "Vitrine 3D da Forja deve estar ampliada (>= 360px).");
+                    Assert.AreEqual(ScaleMode.ScaleAndCrop, focalImg.scaleMode, "RenderTexture 3D na Forja deve usar ScaleAndCrop para maximizar o tamanho da arma.");
+                }
+
+                // Cartões de recursos do próximo nível (Pó de Cristal, Metais, Minerais) com ícones bem ampliados (>= 64px)
+                var resBoxes = ui.Root.Query<VisualElement>("forge_resource_req_icon_box").ToList();
+                Assert.GreaterOrEqual(resBoxes.Count, 3, "Coluna de recursos da Forja deve exibir os 3 cartões de recurso.");
+                foreach (var rb in resBoxes)
+                {
+                    Assert.GreaterOrEqual(rb.style.width.value.value, 64f, "Ícone de recurso da Forja deve estar ampliado (>= 64px).");
+                    Assert.GreaterOrEqual(rb.style.height.value.value, 64f, "Ícone de recurso da Forja deve estar ampliado (>= 64px).");
                 }
             }
             finally
@@ -692,9 +733,10 @@ namespace PlanetDiscover.Tests.EditMode
         public void KitchenCookingSystem_UnifiedCatalog_BatchCook_CookAndServe_AndAntiExploitPantry()
         {
             var recipes = KitchenCookingSystem.GetAllRecipes();
-            Assert.AreEqual(10, recipes.Count, "Cozinha unificada deve expor todos os 10 pratos oficiais (7 buffs + 3 especiais).");
+            Assert.AreEqual(20, recipes.Count, "Cozinha unificada deve expor todas as 20 receitas oficiais (7 pratos de buff + 3 banquetes + 10 bebidas artesanais/especiais).");
             Assert.AreEqual(7, KitchenCookingSystem.GetFilteredRecipes(KitchenRecipeCategory.CombatBuff, null).Count);
             Assert.AreEqual(3, KitchenCookingSystem.GetFilteredRecipes(KitchenRecipeCategory.SpecialBanquet, null).Count);
+            Assert.AreEqual(10, KitchenCookingSystem.GetFilteredRecipes(KitchenRecipeCategory.Beverage, null).Count);
 
             var offers = KitchenCookingSystem.GetPantryOffers();
             Assert.GreaterOrEqual(offers.Count, 9, "Despensa deve oferecer todos os ingredientes culinários crus.");
@@ -864,7 +906,7 @@ namespace PlanetDiscover.Tests.EditMode
         public void KitchenCookingSystem_QualityOutcomes_FailureSuccessAndGreatSuccessSuperiorFood()
         {
             var recipes = KitchenCookingSystem.GetAllRecipes();
-            Assert.AreEqual(10, recipes.Count);
+            Assert.AreEqual(20, recipes.Count);
             foreach (var info in recipes)
             {
                 Assert.IsNotNull(info.SuperiorResultDef, $"Receita {info.Recipe.RecipeId} deve possuir versão Superior ★ registrada no ItemCatalog.");
@@ -1049,7 +1091,517 @@ namespace PlanetDiscover.Tests.EditMode
                 UnityEngine.Object.DestroyImmediate(camGo);
             }
         }
+
+        [Test]
+        public void CrystalDust_LevelsUpWeapons_DirectlyInSession_InForge_AndBlocksWhenInsufficient()
+        {
+            var session = new GameSession();
+            string weaponId = "w2m_t1_machado_orbital";
+            session.Inventory.AddItem(weaponId, 1);
+            if (session.PlayerSquad.Count > 0)
+                session.PlayerSquad[0].EquippedWeaponId = weaponId;
+
+            // 1. Pó de Cristal inicial (50) permite evoluir diretamente arma T1 de +0 -> +1 (custa 35 Pó de Cristal)
+            int costLv1 = BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(session.WeaponEnchants, weaponId);
+            Assert.AreEqual(35, costLv1, "Arma T1 (+0 -> +1, 350 XP) deve custar 35 Pó de Cristal.");
+            Assert.GreaterOrEqual(session.CrystalDust, costLv1);
+
+            int dustStart = session.CrystalDust;
+            var up1 = session.TryLevelUpWeaponWithCrystalDust(weaponId);
+            Assert.IsTrue(up1.Ok, up1.Message);
+            Assert.AreEqual(1, up1.NewLevel);
+            Assert.AreEqual(costLv1, up1.CrystalDustSpent);
+            Assert.AreEqual(dustStart - costLv1, session.CrystalDust);
+            Assert.AreEqual(1, session.WeaponEnchants.GetEnhanceLevel(weaponId));
+            Assert.AreEqual(1, session.WeaponEnchants.GetTypeMasteryLevel(BlacksmithEnchantAndDismantleSystem.ResolveWeaponKind(weaponId)));
+
+            // 2. Com Pó de Cristal insuficiente para +2 (15 < 88), evolução direta bloqueia sem gastar
+            int dustBeforeFail = session.CrystalDust;
+            var failInsufficient = session.TryLevelUpWeaponWithCrystalDust(weaponId);
+            Assert.IsFalse(failInsufficient.Ok);
+            StringAssert.Contains("Pó de Cristal insuficiente", failInsufficient.Message);
+            Assert.AreEqual(dustBeforeFail, session.CrystalDust);
+
+            // 3. Infusão parcial de Pó de Cristal converte em XP e reduz o custo restante para o próximo nível
+            int costLv2Full = BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(session.WeaponEnchants, weaponId);
+            var infuseRes = session.TryInfuseCrystalDustToWeapon(weaponId, 10);
+            Assert.IsTrue(infuseRes.Ok, infuseRes.Message);
+            Assert.AreEqual(10, infuseRes.CrystalDustSpent);
+            Assert.AreEqual(100, session.WeaponEnchants.GetOrCreate(weaponId).CurrentXp);
+            int costLv2AfterInfuse = BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(session.WeaponEnchants, weaponId);
+            Assert.Less(costLv2AfterInfuse, costLv2Full, "Infundir Pó de Cristal reduz o custo restante para subir de nível.");
+
+            // 4. Com Pó suficiente, sobe +1 -> +2 e libera a 1ª Runa!
+            session.CrystalDust = 500;
+            var up2 = session.TryLevelUpWeaponWithCrystalDust(weaponId);
+            Assert.IsTrue(up2.Ok, up2.Message);
+            Assert.AreEqual(2, up2.NewLevel);
+            Assert.AreEqual(1, up2.UnlockedRuneSlots, "Subir arma para +2 via Pó de Cristal deve liberar o 1º Slot de Runa.");
+
+            // 5. Forja do Anão bloqueia quando Pó de Cristal == 0 e consome Pó de Cristal quando suficiente
+            session.KoorDwarfMerchant.RelocateToShipEngineRoomAfterRescue();
+            session.Inventory.Gold = 50000;
+            session.ResourceMine.Metals = 500;
+            session.ResourceMine.Minerals = 500;
+            var forgeCostLv3 = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost(weaponId, 2);
+            session.WeaponEnchants.GetOrCreate(weaponId).CurrentXp = forgeCostLv3.XpRequired;
+
+            session.CrystalDust = 0;
+            var forgeNoDust = session.TryEnhanceWeaponAtBlacksmith(weaponId, forcedSuccessRoll: 0.05);
+            Assert.IsFalse(forgeNoDust.Ok);
+            StringAssert.Contains("Pó de Cristal insuficiente", forgeNoDust.Message);
+
+            session.CrystalDust = 500;
+            var forgeWithDust = session.TryEnhanceWeaponAtBlacksmith(weaponId, forcedSuccessRoll: 0.05);
+            Assert.IsTrue(forgeWithDust.Ok, forgeWithDust.Message);
+            Assert.AreEqual(3, forgeWithDust.NewLevel);
+            Assert.AreEqual(forgeCostLv3.CrystalDustCost, forgeWithDust.CrystalDustSpent);
+            Assert.AreEqual(500 - forgeCostLv3.CrystalDustCost, session.CrystalDust);
+
+            // 6. Modal da Forja exibe botão dedicado de Evoluir com Pó de Cristal e executa +3 -> +4
+            var go = new GameObject("TestCrystalDustForgeModal");
+            try
+            {
+                var ui = go.AddComponent<UIThemeAndPanelManager>();
+                var fb = go.AddComponent<CombatFloatingFeedbackController>();
+                fb.Initialize(ui);
+                var modal = go.AddComponent<DwarfMerchantAndBlacksmithModal>();
+                session.CrystalDust = 1000;
+                modal.Initialize(ui, session, fb);
+                modal.Open(DwarfModalView.BlacksmithForge);
+
+                var dustBtn = ui.Root.Q<Button>("btn_forge_crystal_levelup");
+                Assert.IsNotNull(dustBtn, "Forja deve exibir botão dedicado para evoluir arma com Pó de Cristal.");
+                StringAssert.Contains("PÓ DE CRISTAL", dustBtn.text);
+
+                var directModalRes = modal.ExecuteForgeCrystalDustLevelUp();
+                Assert.IsNotNull(directModalRes);
+                Assert.IsTrue(directModalRes.Ok, directModalRes.Message);
+                Assert.AreEqual(4, session.WeaponEnchants.GetEnhanceLevel(weaponId));
+                Assert.Less(session.CrystalDust, 1000);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void DwarfWorkshopHub_AaaModal_LoadsCustomFramesStylesheet_ShowsResourcePills_AndHasNoTofuGlyphs()
+        {
+            Assert.IsNotNull(Resources.Load<StyleSheet>(DwarfMerchantAndBlacksmithModal.HubStyleSheetResourcePath),
+                "DwarfWorkshopHubModal.uss deve carregar via Resources.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(DwarfMerchantAndBlacksmithModal.HubOuterFrameArtPath),
+                "frame_dwarf_hub_modal deve carregar via Resources.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(DwarfMerchantAndBlacksmithModal.HubSanctumBackdropArtPath),
+                "bg_dwarf_hub_sanctum deve carregar via Resources.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(DwarfMerchantAndBlacksmithModal.HubPortalGoldFrameArtPath),
+                "frame_dwarf_portal_gold deve carregar via Resources.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(DwarfMerchantAndBlacksmithModal.HubPortalCyanFrameArtPath),
+                "frame_dwarf_portal_cyan deve carregar via Resources.");
+
+            var go = new GameObject("TestDwarfWorkshopHubAaaModal");
+            try
+            {
+                var ui = go.AddComponent<UIThemeAndPanelManager>();
+                var fb = go.AddComponent<CombatFloatingFeedbackController>();
+                fb.Initialize(ui);
+                var modal = go.AddComponent<DwarfMerchantAndBlacksmithModal>();
+
+                var session = new GameSession();
+                session.KoorDwarfMerchant.RelocateToShipEngineRoomAfterRescue();
+                session.Inventory.Gold = 12345;
+                session.CrystalDust = 789;
+                session.ResourceMine.Metals = 456;
+                session.ResourceMine.Minerals = 321;
+
+                modal.Initialize(ui, session, fb);
+                modal.Open(DwarfModalView.ChoiceHub);
+
+                var hubRoot = ui.Root.Q<VisualElement>("dwarf_hub_root");
+                Assert.IsNotNull(hubRoot, "ChoiceHub AAA deve montar a safe-area dwarf_hub_root.");
+                Assert.IsNotNull(ui.Root.Q<VisualElement>("dwarf_hub_outer_frame"), "Moldura externa esculpida deve estar presente.");
+                Assert.IsNotNull(ui.Root.Q<VisualElement>("dwarf_hub_backdrop_art"), "Fundo arquitetônico do santuário deve estar presente.");
+                Assert.IsNotNull(ui.Root.Q<VisualElement>("dwarf_hub_npc_banner"), "Santuário de retrato e diálogo do Anão deve estar presente.");
+                Assert.IsNotNull(ui.Root.Q<VisualElement>("portal_card_merchant_shop"), "Portal do Empório Universal deve estar presente.");
+                Assert.IsNotNull(ui.Root.Q<VisualElement>("portal_card_blacksmith_forge"), "Portal da Oficina do Ferreiro deve estar presente.");
+                Assert.IsNotNull(ui.Root.Q<Button>("btn_enter_merchant_shop"), "Botão CTA do Empório deve estar presente.");
+                Assert.IsNotNull(ui.Root.Q<Button>("btn_enter_blacksmith_forge"), "Botão CTA da Oficina da Forja deve estar presente.");
+                Assert.IsNotNull(ui.Root.Q<Button>("btn_dwarf_hub_close"), "Botão FECHAR [ESC] deve estar presente.");
+
+                var talkBtn = ui.Root.Q<Button>("btn_dwarf_talk");
+                Assert.IsNotNull(talkBtn, "Botão CONVERSAR deve estar presente quando o Anão está na Nave-Mãe.");
+                StringAssert.Contains("CONVERSAR", talkBtn.text);
+                StringAssert.DoesNotContain("💬", talkBtn.text, "Botão CONVERSAR não pode usar emoji 💬 que vira quadrado (tofu).");
+
+                var resStrip = ui.Root.Q<VisualElement>("dwarf_hub_resource_strip");
+                Assert.IsNotNull(resStrip, "Cabeçalho do ChoiceHub deve exibir telemetria de recursos ao vivo.");
+                Assert.AreEqual(4, resStrip.childCount, "Telemetria deve mostrar SOB, Pó de Cristal, Metais e Minerais.");
+
+                // Nenhum label ou botão do ChoiceHub pode conter emojis que viram tofu na fonte do jogo
+                foreach (var lbl in hubRoot.Query<Label>().ToList())
+                {
+                    StringAssert.DoesNotContain("💬", lbl.text);
+                    StringAssert.DoesNotContain("⚒", lbl.text);
+                    StringAssert.DoesNotContain("⚡", lbl.text);
+                }
+                foreach (var btn in hubRoot.Query<Button>().ToList())
+                {
+                    StringAssert.DoesNotContain("💬", btn.text);
+                    StringAssert.DoesNotContain("⚒", btn.text);
+                    StringAssert.DoesNotContain("⚡", btn.text);
+                }
+
+                // Transição limpa ChoiceHub -> MerchantShop -> BlacksmithForge -> ChoiceHub
+                var shell = hubRoot.parent;
+                Assert.IsTrue(shell.ClassListContains("pd-dh-shell"), "ChoiceHub deve aplicar a classe pd-dh-shell.");
+
+                modal.Open(DwarfModalView.MerchantShop);
+                Assert.IsFalse(shell.ClassListContains("pd-dh-shell"), "MerchantShop não deve manter pd-dh-shell.");
+
+                modal.Open(DwarfModalView.BlacksmithForge);
+                Assert.IsFalse(shell.ClassListContains("pd-dh-shell"), "BlacksmithForge não deve manter pd-dh-shell.");
+
+                modal.Open(DwarfModalView.ChoiceHub);
+                Assert.IsTrue(shell.ClassListContains("pd-dh-shell"), "Voltar ao ChoiceHub deve restaurar pd-dh-shell.");
+                Assert.IsNotNull(ui.Root.Q<VisualElement>("dwarf_hub_outer_frame"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void BlacksmithGemWorkshop_AaaSanctum_LoadsAssetsAndStylesheet_ShowsCodexWhenEmpty_AndDisplaysHighContrastSocketsAndFusion()
+        {
+            Assert.IsNotNull(Resources.Load<StyleSheet>(DwarfMerchantAndBlacksmithModal.GemWorkshopStyleSheetPath),
+                "GemWorkshopSanctum.uss deve carregar via Resources.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(DwarfMerchantAndBlacksmithModal.GemWorkshopSanctumBgPath),
+                "bg_gem_workshop_sanctum deve carregar via Resources.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(DwarfMerchantAndBlacksmithModal.GemWorkshopAltarFramePath),
+                "frame_gem_crucible_altar deve carregar via Resources.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(DwarfMerchantAndBlacksmithModal.GemWorkshopSideFramePath),
+                "frame_gem_panel_side deve carregar via Resources.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(DwarfMerchantAndBlacksmithModal.GemWorkshopPedestalFramePath),
+                "frame_gem_socket_pedestal deve carregar via Resources.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(DwarfMerchantAndBlacksmithModal.GemWorkshopCtaArtPath),
+                "btn_gem_fusion_cta deve carregar via Resources.");
+
+            var go = new GameObject("TestGemWorkshopAaaSanctum");
+            try
+            {
+                var ui = go.AddComponent<UIThemeAndPanelManager>();
+                var fb = go.AddComponent<CombatFloatingFeedbackController>();
+                fb.Initialize(ui);
+                var modal = go.AddComponent<DwarfMerchantAndBlacksmithModal>();
+
+                var session = new GameSession();
+                session.KoorDwarfMerchant.RelocateToShipEngineRoomAfterRescue();
+                session.Inventory.Gold = 5000;
+                session.CrystalDust = 200;
+                var hero = session.PlayerSquad[0];
+
+                // Garante uma peça com socket aberto e engasta Rubi T1, deixando a bolsa vazia para testar o estado Códice + socket ocupado de alto contraste
+                ItemDefinition armorWithSocket = null;
+                foreach (var d in ItemCatalog.All)
+                {
+                    if (d != null && d.EquipSlot == EquipmentSlot.Armor && d.GemSlots > 0)
+                    {
+                        armorWithSocket = d;
+                        break;
+                    }
+                }
+                Assert.IsNotNull(armorWithSocket, "Deve existir ao menos uma armadura com socket no ItemCatalog.");
+                EquipmentManager.SetEquippedItemId(hero, EquipmentSlot.Armor, armorWithSocket.Id);
+                session.Inventory.AddItem("gem_rubi_t1", 1);
+                Assert.IsTrue(GemSocketManager.SocketGem(hero, EquipmentSlot.Armor, 0, "gem_rubi_t1", session.Inventory, out _));
+                Assert.AreEqual(0, session.Inventory.GetCount("gem_rubi_t1"), "Mochila deve estar sem gemas soltas após engastar a única Rubi T1.");
+
+                modal.Initialize(ui, session, fb);
+                modal.Open(DwarfModalView.BlacksmithForge);
+                modal.SelectForgeTab(BlacksmithSubTab.GemWorkshop);
+
+                var gwRoot = ui.Root.Q<VisualElement>("gem_workshop_root");
+                Assert.IsNotNull(gwRoot, "Aba GEMAS & RUNAS deve montar gem_workshop_root.");
+                Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_backdrop_art"), "Fundo da catedral de lapidação deve estar montado.");
+                Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_equipment_col"), "Coluna esquerda de equipamentos deve estar montada.");
+                Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_crucible_col"), "Coluna central do Altar/Crisol deve estar montada.");
+                Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_altar_frame"), "Moldura esculpida do Altar deve estar montada.");
+                Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_bag_col"), "Coluna direita do Cofre deve estar montada.");
+                Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_hero_bar"), "Barra de retratos dos heróis deve estar montada.");
+                Assert.IsNotNull(gwRoot.Q<VisualElement>("GemWorkshopUpgradeVfxLayer"), "Camada VFX de fusão deve ser preservada.");
+
+                // Sem gemas soltas na bolsa, o Altar deve exibir o Códice das 6 famílias (sem espaço preto vazio!)
+                var codexGrid = gwRoot.Q<VisualElement>("gem_workshop_codex_grid");
+                Assert.IsNotNull(codexGrid, "Quando a bolsa estiver sem gemas, o Altar central deve exibir o Códice das 6 famílias.");
+                Assert.AreEqual(GemSocketCatalog.FamilyCount, codexGrid.childCount, "Códice deve listar todas as 6 famílias oficiais de gemas.");
+
+                // Socket ocupado deve usar estilo de alto contraste (texto claro sobre fundo escuro, nunca .pd-btn-gold preto-no-preto)
+                var filledSock = gwRoot.Q<Button>($"gem_socket_btn_{EquipmentSlot.Armor}_0");
+                Assert.IsNotNull(filledSock, "Botão do socket ocupado da armadura deve estar presente.");
+                Assert.IsTrue(filledSock.ClassListContains("pd-gw-socket-btn--filled"));
+                Assert.IsFalse(filledSock.ClassListContains("pd-btn-gold"), "Socket ocupado não pode herdar pd-btn-gold que escurece o texto.");
+                var sockLabel = filledSock.Q<Label>(className: "pd-gw-socket-text");
+                Assert.IsNotNull(sockLabel);
+                Assert.Greater(sockLabel.style.color.value.r, 0.85f, "Texto da gema engastada deve ter alto contraste luminoso.");
+
+                // Nenhum glifo emoji/tofu permitido no Santuário
+                foreach (var lbl in gwRoot.Query<Label>().ToList())
+                {
+                    StringAssert.DoesNotContain("💬", lbl.text);
+                    StringAssert.DoesNotContain("⚒", lbl.text);
+                    StringAssert.DoesNotContain("⚡", lbl.text);
+                    StringAssert.DoesNotContain("⚠", lbl.text);
+                }
+
+                // Agora adiciona 2x gem_rubi_t1 na bolsa -> Altar entra no Modo Crisol com CTAs de Fusão 2->1 (SOB e Pó de Cristal) e Engaste Direto
+                session.Inventory.AddItem("gem_rubi_t1", 2);
+                modal.SelectForgeTab(BlacksmithSubTab.GemWorkshop);
+
+                gwRoot = ui.Root.Q<VisualElement>("gem_workshop_root");
+                Assert.IsNotNull(gwRoot.Q<Button>("btn_gem_fuse_cta"), "Com 2+ gemas iguais na bolsa, CTA esculpido de Fusão 2->1 (SOB) deve aparecer.");
+                Assert.IsNotNull(gwRoot.Q<Button>("btn_gem_fuse_dust_cta"), "CTA alternativo de Fusão 2->1 com Pó de Cristal deve aparecer.");
+                Assert.IsNotNull(gwRoot.Q<Button>("btn_gem_quick_socket_cta"), "CTA de engaste direto no equipamento selecionado deve aparecer.");
+                Assert.IsNotNull(gwRoot.Q<Button>("gem_vault_card_gem_rubi_t1"), "Card da Rubi T1 deve estar visível no Cofre à direita.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void UniversalNpcShopView_AaaRefinedLayout_BorderlessNpcHeader_MovesQuoteBalanceAffinityLeft_AndRemovesDuplicateInspectorPrices()
+        {
+            var go = new GameObject("TestUniversalShopRefinedLayout");
+            try
+            {
+                var ui = go.AddComponent<UIThemeAndPanelManager>();
+                var fb = go.AddComponent<CombatFloatingFeedbackController>();
+                fb.Initialize(ui);
+                var modal = go.AddComponent<DwarfMerchantAndBlacksmithModal>();
+
+                var session = new GameSession();
+                session.KoorDwarfMerchant.RelocateToShipEngineRoomAfterRescue();
+                session.Inventory.Gold = 3759;
+
+                modal.Initialize(ui, session, fb);
+                modal.Open(DwarfModalView.MerchantShop);
+
+                var shopRoot = ui.Root.Q<VisualElement>("UniversalShopRoot");
+                Assert.IsNotNull(shopRoot, "UniversalShopRoot deve estar montado.");
+                Assert.LessOrEqual(shopRoot.style.paddingLeft.value.value, 14f, "Espaço lateral externo deve ser apenas o estritamente necessário.");
+
+                var leftCol = shopRoot.Q<VisualElement>("ShopLeftColumn");
+                var rightCol = shopRoot.Q<VisualElement>("ShopRightColumn");
+                Assert.IsNotNull(leftCol);
+                Assert.IsNotNull(rightCol);
+
+                // 1. Nome do NPC direto no modal (sem fundo retangular nem borda grossa)
+                var vendorHeader = leftCol.Q<VisualElement>("ShopVendorHeaderLeft");
+                Assert.IsNotNull(vendorHeader, "Cabeçalho do NPC deve estar no topo da coluna esquerda.");
+                Assert.AreEqual(0f, vendorHeader.style.backgroundColor.value.a, 0.01f, "Nome do NPC deve ficar direto no modal, sem fundo retangular.");
+                Assert.AreEqual(0f, vendorHeader.style.borderTopWidth.value, 0.01f, "Nome do NPC não deve ter borda de caixa fechada.");
+
+                // 2. Fala, Rotação 24h, Saldo e Afinidade movidos para a coluna esquerda (ausentes na coluna direita)
+                Assert.IsNotNull(leftCol.Q<Label>("ShopVendorQuoteLabel"), "Fala do NPC deve estar na coluna esquerda abaixo do nome.");
+                Assert.IsNotNull(leftCol.Q<Label>("ShopRotationPillLabel"), "Aviso de rotação Sol Central deve estar na coluna esquerda.");
+                Assert.IsNotNull(leftCol.Q<VisualElement>("ShopBalanceAndAffinityBox"), "SEU SALDO e AFINIDADE devem estar na coluna esquerda.");
+                Assert.IsNull(rightCol.Q<Label>("ShopVendorQuoteLabel"), "Fala do NPC não pode mais ocupar a coluna direita.");
+                Assert.IsNull(rightCol.Q<Label>("ShopRotationPillLabel"), "Rotação Sol Central não pode mais ocupar a coluna direita.");
+                Assert.IsNull(rightCol.Q<VisualElement>("ShopBalanceAndAffinityBox"), "SEU SALDO e AFINIDADE não podem mais ocupar a coluna direita.");
+
+                // 3. Medalhões na coluna esquerda ancorados no topo (sem grande espaço vazio acima)
+                var medallionsHost = leftCol.Q<VisualElement>("ShopLeftMedallionsHost");
+                Assert.IsNotNull(medallionsHost);
+                Assert.AreEqual(Justify.FlexStart, medallionsHost.style.justifyContent.value, "Botões laterais devem ficar ancorados sem buraco vazio acima.");
+
+                // 4. Rodapé duplicado de preços (VALOR BASE / PREÇO ATUAL) removido do Inspetor
+                var inspectorBox = rightCol.Q<VisualElement>("ShopInspectorBox");
+                Assert.IsNotNull(inspectorBox, "Inspetor deve ocupar a coluna direita livre.");
+                Assert.IsNull(inspectorBox.Q<VisualElement>("ShopInspectorFooterStrip"),
+                    "Rodapé redundante de VALOR BASE / PREÇO ATUAL deve ter sido removido do Inspetor.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void CosmicOurosEmblem_LoadsAaaArtwork_AndReplacesPlainDiamondGlyphsAcrossModals()
+        {
+            var emblemTex = Resources.Load<Texture2D>(CosmicTheme.IconCosmicOurosEmblem);
+            Assert.IsNotNull(emblemTex, "Arte oficial AAA icon_cosmic_ouros_emblem.png deve carregar via Resources.");
+
+            var iconEl = CosmicUi.CosmicOurosIcon(48f, "test_ouros_emblem");
+            Assert.IsInstanceOf<Image>(iconEl, "CosmicUi.CosmicOurosIcon deve instanciar Image real com a arte AAA.");
+            Assert.AreEqual(emblemTex, ((Image)iconEl).image);
+
+            var go = new GameObject("TestCosmicOurosAcrossModals");
+            try
+            {
+                var ui = go.AddComponent<UIThemeAndPanelManager>();
+                ui.EnsureInitialized();
+
+                // 1. Modal do Núcleo Quântico da Nave-Mãe
+                var shipModal = new MotherShipQuantumAndCommsModal(ui);
+                shipModal.OpenReactorCore("NÚCLEO QUÂNTICO", "ESTÁVEL", 80, 100, 2, 2, "Terra Nova", 1000, null, "Comandante");
+                var shipEmblemImg = ui.Root.Q<Image>("ship_ouros_emblem");
+                Assert.IsNotNull(shipEmblemImg, "Cabeçalho do Núcleo Quântico deve exibir a imagem AAA do Símbolo de Ouros.");
+                Assert.AreEqual(emblemTex, shipEmblemImg.image);
+                shipModal.Close();
+
+                // 2. Modal do Elevador / Teletransporte Quântico
+                var elevModal = go.AddComponent<MotherShipElevatorModalView>();
+                elevModal.Initialize(ui, _ => { }, () => { });
+                elevModal.Open(2);
+                var elevEmblemImg = ui.Root.Q<Image>("elev_ouros_emblem");
+                Assert.IsNotNull(elevEmblemImg, "Cabeçalho do Teletransporte Quântico deve exibir a imagem AAA do Símbolo de Ouros.");
+                Assert.AreEqual(emblemTex, elevEmblemImg.image);
+                elevModal.Hide();
+
+                // 3. Modal da Cozinha & Culinária Cósmica
+                var session = new GameSession();
+                var kitchenModal = go.AddComponent<KitchenCookingModalView>();
+                kitchenModal.Initialize(ui, () => { });
+                kitchenModal.Open(session, KitchenLocation.MotherShipGalley);
+                var kitchenEmblemImg = kitchenModal.RootBackdrop.Q<Image>("kitchen_ouros_emblem");
+                Assert.IsNotNull(kitchenEmblemImg, "Cabeçalho da Cozinha Cósmica deve exibir a imagem AAA do Símbolo de Ouros.");
+                Assert.AreEqual(emblemTex, kitchenEmblemImg.image);
+                kitchenModal.RequestClose();
+            }
+            finally
+            {
+                var standaloneDoc = GameObject.Find("KitchenCookingModal_UIDoc");
+                if (standaloneDoc != null) UnityEngine.Object.DestroyImmediate(standaloneDoc);
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void KitchenHeaderTelemetry_LoadsStatic3DSobCoin_ReplacesOvalPills_AndUpdatesBagGauge()
+        {
+            var coinTex = Resources.Load<Texture2D>(CosmicTheme.IconSovereignCoin3D);
+            Assert.IsNotNull(coinTex, $"Imagem estática da moeda 3D SOB ausente em Resources/{CosmicTheme.IconSovereignCoin3D}.png");
+            Assert.GreaterOrEqual(coinTex.width, 256);
+            Assert.GreaterOrEqual(coinTex.height, 256);
+
+            var go = new GameObject("KitchenTelemetryTestHost");
+            try
+            {
+                var ui = go.AddComponent<UIThemeAndPanelManager>();
+                var doc = go.AddComponent<UIDocument>();
+                ui.Initialize(doc, null);
+
+                var session = new GameSession();
+                session.Inventory.Gold = 2830;
+                var kitchenModal = go.AddComponent<KitchenCookingModalView>();
+                kitchenModal.Initialize(ui, () => { });
+                kitchenModal.Open(session, KitchenLocation.MotherShipGalley);
+
+                var goldPlaque = kitchenModal.RootBackdrop.Q<VisualElement>("KitchenGoldPlaque");
+                var coinIcon = kitchenModal.RootBackdrop.Q<Image>("KitchenSobCoinIcon");
+                var goldValue = kitchenModal.RootBackdrop.Q<Label>("KitchenGoldValue");
+                var mealsPlaque = kitchenModal.RootBackdrop.Q<VisualElement>("KitchenMealsPlaque");
+                var bagPlaque = kitchenModal.RootBackdrop.Q<VisualElement>("KitchenBagPlaque");
+                var bagFill = kitchenModal.RootBackdrop.Q<VisualElement>("KitchenBagGaugeFill");
+
+                Assert.IsNotNull(goldPlaque, "Placa de Soberanos (KitchenGoldPlaque) deve existir no cabeçalho da Cozinha.");
+                Assert.IsNotNull(coinIcon, "Imagem estática da moeda 3D SOB deve estar montada no cabeçalho.");
+                Assert.AreEqual(coinTex, coinIcon.image, "KitchenSobCoinIcon deve exibir icon_sovereign_coin_3d.png.");
+                Assert.IsNotNull(goldValue);
+                Assert.IsFalse(goldValue.text.Contains("◈"), "Saldo SOB não deve mais usar o caractere '◈' após receber a imagem 3D da moeda.");
+                Assert.IsTrue(goldValue.text.Contains("SOB"), "Saldo deve exibir a unidade SOB.");
+                Assert.IsNotNull(mealsPlaque);
+                Assert.IsNotNull(bagPlaque);
+                Assert.IsNotNull(bagFill);
+                Assert.IsFalse(goldPlaque.ClassListContains("kitchen-stat-pill"), "Placas AAA não devem usar a classe oval antiga kitchen-stat-pill.");
+
+                kitchenModal.RequestClose();
+            }
+            finally
+            {
+                var standaloneDoc = GameObject.Find("KitchenCookingModal_UIDoc");
+                if (standaloneDoc != null) UnityEngine.Object.DestroyImmediate(standaloneDoc);
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void TwoHandedMonolithShield_HasCatalog3DFbxPbrTexturesIcon_AndEnforcesBidirectionalTwoHandEquipRules()
+        {
+            const string shieldId = "esc_2m_t5_monolito_runico";
+            var def = ItemCatalog.Get(shieldId);
+            Assert.IsNotNull(def, "Escudo de 2 Mãos esc_2m_t5_monolito_runico deve existir no ItemCatalog.");
+            Assert.AreEqual(EquipmentSlot.Shield, def.EquipSlot);
+            Assert.AreEqual(WeaponKind.Shield, def.WeaponKind);
+            Assert.AreEqual(WeaponCombatCategory.TwoHandShield, def.WeaponCategory);
+            Assert.IsTrue(def.IsTwoHanded, "Escudo Monólito Rúnico deve ser de 2 mãos (IsTwoHanded = true).");
+            Assert.IsTrue(EquipmentManager.IsTwoHandedItem(def));
+            Assert.AreEqual(2, def.GridWidth);
+            Assert.AreEqual(3, def.GridHeight);
+            Assert.AreEqual(CharacterWeaponAttachmentController.MonolithTwoHandShieldResourcePath, def.ResourceModelPath);
+
+            // 1. Verifica modelo 3D FBX, 3 texturas PBR 1K e ícone 2D em Resources
+            var prefab = Resources.Load<GameObject>(def.ResourceModelPath);
+            Assert.IsNotNull(prefab, $"FBX 3D ausente em Resources/{def.ResourceModelPath}.fbx");
+            Assert.Greater(prefab.GetComponentsInChildren<Renderer>(true).Length, 0);
+            Assert.IsNotNull(Resources.Load<Texture2D>($"Textures/Weapons/{shieldId}_albedo"), "Albedo PBR ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>($"Textures/Weapons/{shieldId}_normal"), "Normal PBR ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>($"Textures/Weapons/{shieldId}_emissive"), "Emissive PBR (runas azuis) ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(def.ThumbnailResourcePath), "Miniatura 2D ausente.");
+
+            Item3DModelResolver.ClearCache();
+            Assert.IsTrue(Item3DModelResolver.TryResolve(def, out var resolved));
+            Assert.IsTrue(resolved.HasRealAsset, "Escudo 2M deve resolver ativo 3D real (não mock procedural).");
+
+            // 2. Verifica distribuição automática na Tier 5 (baús/lojas/drops)
+            var t5Pool = SixTierLootAndShopCatalog.GetEquipmentIdsForTier(5);
+            Assert.IsTrue(t5Pool.Contains(shieldId), "Escudo 2M T5 deve constar no pool oficial de Tier 5.");
+
+            // 3. Verifica regra bidirecional de 2 Mãos no EquipmentManager:
+            //    - Equipar Escudo 2M guarda espada 1M equipada
+            //    - Equipar espada 1M guarda o Escudo 2M equipado
+            var inv = new InventorySystem(200f);
+            inv.AddItem("w1m_t1_lamina_titanio", 1);
+            inv.AddItem(shieldId, 1);
+
+            var unit = new PlanetDiscover.Core.Combat.CombatUnitState
+            {
+                UnitId = "hero_avatar",
+                DisplayName = "Guardião Teste",
+                Level = 80,
+                MaxHp = 1000,
+                CurrentHp = 1000,
+                MaxMp = 200,
+                CurrentMp = 200
+            };
+
+            Assert.IsTrue(EquipmentManager.EquipItem(unit, "w1m_t1_lamina_titanio", inv, out _));
+            Assert.AreEqual("w1m_t1_lamina_titanio", unit.EquippedWeaponId);
+
+            Assert.IsTrue(EquipmentManager.EquipItem(unit, shieldId, inv, out string equipShieldMsg), equipShieldMsg);
+            Assert.AreEqual(shieldId, unit.EquippedShieldOrOffhandId);
+            Assert.IsNull(unit.EquippedWeaponId, "Equipar Escudo de 2 Mãos deve guardar automaticamente a arma de 1 mão.");
+            Assert.AreEqual(1, inv.GetCount("w1m_t1_lamina_titanio"), "Espada 1M deve voltar para o inventário.");
+
+            // Loadout 3D nunca deve exibir arma fantasma na mão direita quando equipado com Escudo 2M
+            CharacterWeaponAttachmentController.ResolveLoadoutForUnit(unit, "vanguarda", null,
+                out _, out string mainPath, out string offPath, out bool dualWield, out _);
+            Assert.IsNull(mainPath, "ResolveLoadoutForUnit não pode montar arma na mão direita com Escudo de 2 Mãos.");
+            Assert.AreEqual(def.ResourceModelPath, offPath);
+            Assert.IsFalse(dualWield);
+
+            // Equipar espada 1M deve guardar o Escudo de 2 Mãos de volta no inventário
+            Assert.IsTrue(EquipmentManager.EquipItem(unit, "w1m_t1_lamina_titanio", inv, out string reequipSwordMsg), reequipSwordMsg);
+            Assert.AreEqual("w1m_t1_lamina_titanio", unit.EquippedWeaponId);
+            Assert.IsNull(unit.EquippedShieldOrOffhandId, "Equipar qualquer arma deve guardar automaticamente o Escudo de 2 Mãos.");
+            Assert.AreEqual(1, inv.GetCount(shieldId), "Escudo 2M deve voltar para o inventário.");
+        }
     }
 }
+
 
 

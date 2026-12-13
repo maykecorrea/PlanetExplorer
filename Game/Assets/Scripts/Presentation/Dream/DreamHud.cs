@@ -30,7 +30,7 @@ namespace PlanetDiscover.Presentation.Dream
         private VisualElement _flashEl;
 
         private VisualElement _tierCard;
-        private Label _tierGlyph;
+        private VisualElement _tierGlyph;
         private Label _tierText;
         private Label _regionText;
 
@@ -181,7 +181,7 @@ namespace PlanetDiscover.Presentation.Dream
             _tierCard.AddToClassList("dreamhud-tier-card");
             var tierRow = new VisualElement { pickingMode = PickingMode.Ignore };
             tierRow.AddToClassList("dreamhud-tier-row");
-            _tierGlyph = new Label("✦") { pickingMode = PickingMode.Ignore };
+            _tierGlyph = CosmicUi.CosmicOurosIcon(26f, "dream_tier_ouros_emblem");
             _tierGlyph.AddToClassList("dreamhud-tier-glyph");
             _tierText = new Label("SONHO") { name = "DreamTierTitle", pickingMode = PickingMode.Ignore };
             _tierText.AddToClassList("dreamhud-tier-title");
@@ -386,7 +386,7 @@ namespace PlanetDiscover.Presentation.Dream
                 _tierText.text = _tierTitleCache;
                 _tierText.style.color = color;
             }
-            if (_tierGlyph != null) _tierGlyph.style.color = color;
+            if (_tierGlyph is Label tierGlyphLbl) tierGlyphLbl.style.color = color;
             if (_tierCard != null) _tierCard.style.borderLeftColor = color;
             RefreshUnifiedSleepKicker();
 

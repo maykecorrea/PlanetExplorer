@@ -272,7 +272,11 @@ namespace PlanetDiscover.Tests.EditMode
             }
 
             var hudFrame = Resources.Load<Texture2D>(SkillCinematicsAndUxCatalog.HudFrameResourcePath);
-            Assert.IsNotNull(hudFrame, "Moldura 9-slice ui_frame_skill_stage_hud não encontrada em Resources!");
+            Assert.IsNotNull(hudFrame, "Moldura panorâmica ui_frame_skill_stage_hud não encontrada em Resources!");
+            var emblemRing = Resources.Load<Texture2D>(SkillCinematicsAndUxCatalog.HudEmblemRingResourcePath);
+            Assert.IsNotNull(emblemRing, "Anel de medalhão ui_emblem_ring_skill_stage não encontrado em Resources!");
+            var flowFrame = Resources.Load<Texture2D>(SkillCinematicsAndUxCatalog.CombatFlowFrameResourcePath);
+            Assert.IsNotNull(flowFrame, "Moldura de Fluxo de Combate ui_frame_combat_flow_hud não encontrada em Resources!");
 
             string shaderDir = Path.Combine(Application.dataPath, "Resources", "Shaders", "VFX");
             Assert.IsTrue(File.Exists(Path.Combine(shaderDir, "VFX_TemporalGravityDistortion.shader")),
@@ -316,6 +320,91 @@ namespace PlanetDiscover.Tests.EditMode
 
             Assert.GreaterOrEqual(maxStageSeen, 5, "Diretor deve percorrer os múltiplos estágios até o clímax/eco.");
             Assert.AreEqual(0, SkillMultiStageChoreographyDirector.ActiveSequenceCount, "Sequência deve concluir e reciclar.");
+        }
+
+        [Test]
+        public void MicroParticleShader_PremultipliedGlow_AndAllSkillVfx_HaveZeroSquareParticles()
+        {
+            // 1. Shader procedural dedicado existe em Resources/Shaders/VFX/
+            string shaderPath = Path.Combine(Application.dataPath, "Resources", "Shaders", "VFX", "VFX_SkillMicroParticle.shader");
+            Assert.IsTrue(File.Exists(shaderPath), "VFX_SkillMicroParticle.shader deve existir em Resources/Shaders/VFX/.");
+
+            // 2. GetSoftGlowTexture DEVE ser pré-multiplicada com cantos (0,0,0,0) para nunca gerar quadrado em Blend One One
+            var softTex = PlanetDiscover.Presentation.AetherMagicArtEffect3DController.GetSoftGlowTexture();
+            Assert.IsNotNull(softTex, "GetSoftGlowTexture não pode retornar null.");
+            Assert.AreEqual(TextureWrapMode.Clamp, softTex.wrapMode, "GetSoftGlowTexture deve usar Clamp.");
+            Color c00 = softTex.GetPixel(0, 0);
+            Color cMax = softTex.GetPixel(softTex.width - 1, softTex.height - 1);
+            Color cMid = softTex.GetPixel(softTex.width / 2, softTex.height / 2);
+            Assert.AreEqual(0f, c00.r, 0.001f, "Canto (0,0) precisa ter R=0 (pré-multiplicado) para impedir quadrados em Blend One One!");
+            Assert.AreEqual(0f, c00.g, 0.001f, "Canto (0,0) precisa ter G=0!");
+            Assert.AreEqual(0f, c00.b, 0.001f, "Canto (0,0) precisa ter B=0!");
+            Assert.AreEqual(0f, c00.a, 0.001f, "Canto (0,0) precisa ter A=0!");
+            Assert.AreEqual(0f, cMax.r, 0.001f, "Canto oposto precisa ter R=0!");
+            Assert.Greater(cMid.r, 0.65f, "Centro do glow precisa ser brilhante.");
+            Assert.Greater(cMid.a, 0.65f, "Alfa central precisa ser forte.");
+
+            // 3. Todos os 5 modos do shader procedural e todos os 14 modos de clima mapeiam para materiais válidos
+            for (int mode = 0; mode <= 4; mode++)
+                Assert.IsNotNull(PlanetDiscover.Presentation.VfxObjectPoolAndLibrary.GetMicroParticleMaterial(mode), $"Modo {mode} sem material!");
+            foreach (SkillWeatherMode wm in Enum.GetValues(typeof(SkillWeatherMode)))
+            {
+                int mapped = SkillMultiStageChoreographyDirector.ResolveMicroWeatherShapeMode(wm);
+                Assert.GreaterOrEqual(mapped, 0);
+                Assert.LessOrEqual(mapped, 4);
+                Assert.IsNotNull(SkillMultiStageChoreographyDirector.ResolveMicroWeatherMaterial(wm), $"Clima {wm} sem material!");
+            }
+
+            // 4. SpawnHdrSparkBurst não pode mais usar ShockwaveRing (evita barras amarelas esticadas) e precisa de sizeOverLifetime
+            PlanetDiscover.Presentation.SkillWorldVfx.AllowEditModeForTests = true;
+            try
+            {
+                var sparkPs = PlanetDiscover.Presentation.VfxObjectPoolAndLibrary.SpawnHdrSparkBurst(null, Vector3.zero, Color.yellow, 12);
+                Assert.IsNotNull(sparkPs);
+                Assert.IsTrue(sparkPs.sizeOverLifetime.enabled, "Faíscas HDR devem afinar ao longo da vida.");
+                var sparkRend = sparkPs.GetComponent<ParticleSystemRenderer>();
+                Assert.IsNotNull(sparkRend.sharedMaterial);
+                Assert.AreNotEqual("PlanetDiscover/VFX/ShockwaveRing", sparkRend.sharedMaterial.shader != null ? sparkRend.sharedMaterial.shader.name : "",
+                    "SpawnHdrSparkBurst não pode usar ShockwaveRing (que distorcia ImpactStar em barras)!");
+
+                // 5. Projétil (Glow) nunca pode ficar sem textura/shader procedural (antes passava tex=null -> quadrado sólido!)
+                var proj = PlanetDiscover.Presentation.SkillWorldVfx.SpawnProjectile(Vector3.zero, Vector3.forward, Color.cyan, Color.yellow, 1f);
+                Assert.IsNotNull(proj);
+                var glowPs = proj.transform.Find("Glow")?.GetComponent<ParticleSystem>();
+                Assert.IsNotNull(glowPs);
+                var glowMat = glowPs.GetComponent<ParticleSystemRenderer>().sharedMaterial;
+                Assert.IsNotNull(glowMat, "Glow do projétil precisa de material válido.");
+                bool glowIsSafe = (glowMat.shader != null && glowMat.shader.name.Contains("SkillMicroParticle")) || glowMat.mainTexture != null;
+                Assert.IsTrue(glowIsSafe, "Glow do projétil não pode renderizar quad sem textura!");
+                PlanetDiscover.Presentation.SkillWorldVfx.EndProjectile(proj);
+
+                // 6. Investida Cinética (suc_rush): coreografia multi-estágio + VFX 3D AAA sem quadrados
+                SkillMultiStageChoreographyDirector.AllowEditModeForTests = true;
+                SkillMultiStageChoreographyDirector.ResetAll();
+                SkillMultiStageChoreographyDirector.TriggerSkillChoreography("suc_rush", Vector3.zero, new Vector3(0f, 0f, 5f), 0f);
+                Assert.AreEqual(1, SkillMultiStageChoreographyDirector.ActiveSequenceCount);
+                var dir = SkillMultiStageChoreographyDirector.EnsureInstance();
+                var microPs = dir.GetComponentInChildren<ParticleSystem>(true);
+                Assert.IsNotNull(microPs, "suc_rush deve ativar micro-clima direcional.");
+                Assert.IsTrue(microPs.colorOverLifetime.enabled, "Micro-clima deve ter fade suave por colorOverLifetime.");
+                Assert.IsTrue(microPs.sizeOverLifetime.enabled, "Micro-clima deve ter curva de tamanho.");
+                var microMat = microPs.GetComponent<ParticleSystemRenderer>().sharedMaterial;
+                Assert.IsNotNull(microMat);
+                bool microIsSafe = (microMat.shader != null && microMat.shader.name.Contains("SkillMicroParticle"))
+                    || (microMat.mainTexture is Texture2D t2d && t2d.GetPixel(0, 0).r < 0.01f);
+                Assert.IsTrue(microIsSafe, "Micro-clima de suc_rush nunca pode renderizar quadrados!");
+
+                var spec = PlanetDiscover.Presentation.CharacterActionProfileCatalog.GetSkillChoreography("suc_rush");
+                Assert.IsNotNull(spec, "suc_rush deve ter SkillChoreographySpec.");
+                var artGo = PlanetDiscover.Presentation.AetherMagicArtEffect3DController.SpawnNow(spec, Vector3.zero, new Vector3(0f, 0f, 4f));
+                Assert.IsNotNull(artGo, "suc_rush deve gerar o runner de KineticDustRush AAA.");
+                UnityEngine.Object.DestroyImmediate(artGo);
+            }
+            finally
+            {
+                PlanetDiscover.Presentation.SkillWorldVfx.AllowEditModeForTests = false;
+                PlanetDiscover.Presentation.VfxPool.Clear();
+            }
         }
     }
 }

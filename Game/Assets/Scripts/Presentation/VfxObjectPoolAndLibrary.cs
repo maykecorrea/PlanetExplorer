@@ -419,8 +419,72 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static readonly Material[] _microParticleMats = new Material[5];
+        private static AnimationCurve _sparkSizeCurve;
+
         /// <summary>
-        /// Spawna um burst curto de faíscas HDR Shuriken (100% compatível com WebGL2) com gravidade e arrasto!
+        /// Retorna material procedural URP (PlanetDiscover/VFX/SkillMicroParticle) em cache para partículas AAA sem bordas quadradas:
+        /// 0 = Orb/Ember suave, 1 = Razor Spark/Agulha de Faísca (Stretch), 2 = Estrela/Cristal 4 pontas,
+        /// 3 = Filete Aerodinâmico (Chuva/Vento/Gravidade), 4 = Névoa/Esporo Orgânico Volumétrico.
+        /// </summary>
+        public static Material GetMicroParticleMaterial(int shapeMode)
+        {
+            int idx = Mathf.Clamp(shapeMode, 0, _microParticleMats.Length - 1);
+            if (_microParticleMats[idx] != null) return _microParticleMats[idx];
+
+            Shader sh = Shader.Find("PlanetDiscover/VFX/SkillMicroParticle")
+                ?? Resources.Load<Shader>("Shaders/VFX/VFX_SkillMicroParticle");
+            if (sh != null && sh.isSupported)
+            {
+                var mat = new Material(sh) { name = $"MAT_SkillMicroParticle_Mode{idx}" };
+                mat.SetFloat("_ShapeMode", idx);
+                mat.SetColor("_Color", Color.white);
+                switch (idx)
+                {
+                    case 1: // Razor Spark / Comet Needle
+                        mat.SetFloat("_EmissionPower", 1.48f);
+                        mat.SetFloat("_CoreBoost", 1.35f);
+                        mat.SetFloat("_Softness", 2.0f);
+                        mat.SetFloat("_TwinkleSpeed", 0.0f);
+                        break;
+                    case 2: // Diamond Starlight / Frost Crystal
+                        mat.SetFloat("_EmissionPower", 1.40f);
+                        mat.SetFloat("_CoreBoost", 1.15f);
+                        mat.SetFloat("_Softness", 2.2f);
+                        mat.SetFloat("_TwinkleSpeed", 5.2f);
+                        break;
+                    case 3: // Aerodynamic Wind / Rain / Gravity Streak
+                        mat.SetFloat("_EmissionPower", 1.32f);
+                        mat.SetFloat("_CoreBoost", 0.95f);
+                        mat.SetFloat("_Softness", 2.0f);
+                        mat.SetFloat("_TwinkleSpeed", 0.0f);
+                        break;
+                    case 4: // Soft Volumetric Dust / Spore Wisp
+                        mat.SetFloat("_EmissionPower", 0.92f);
+                        mat.SetFloat("_CoreBoost", 0.35f);
+                        mat.SetFloat("_Softness", 1.8f);
+                        mat.SetFloat("_TwinkleSpeed", 1.6f);
+                        break;
+                    default: // Mode 0: Soft Luminous Ember / Stardust Orb
+                        mat.SetFloat("_EmissionPower", 1.28f);
+                        mat.SetFloat("_CoreBoost", 0.95f);
+                        mat.SetFloat("_Softness", 2.2f);
+                        mat.SetFloat("_TwinkleSpeed", 3.4f);
+                        break;
+                }
+                _microParticleMats[idx] = mat;
+                return mat;
+            }
+
+            // Fallback seguro caso o shader procedural não esteja compilado no ambiente: textura radial pré-multiplicada (nunca quadrado!)
+            var fallback = SkillWorldVfx.MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true);
+            if (fallback != null) _microParticleMats[idx] = fallback;
+            return fallback;
+        }
+
+        /// <summary>
+        /// Spawna um burst curto de faíscas HDR Shuriken AAA (100% compatível com WebGL2) com agulhas luminosas nítidas,
+        /// gravidade, arrasto e afilamento progressivo — ZERO quadrados ou barras esticadas de ShockwaveRing!
         /// </summary>
         public static ParticleSystem SpawnHdrSparkBurst(Transform parent, Vector3 localPos, Color hdrColor, int count = 18, float speed = 5.5f, float size = 0.22f)
         {
@@ -448,11 +512,14 @@ namespace PlanetDiscover.Presentation
             var main = ps.main;
             main.loop = false;
             main.duration = 0.75f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.62f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.56f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.45f, speed);
-            main.startSize = new ParticleSystem.MinMaxCurve(size * 0.6f, size * 1.25f);
-            main.startColor = hdrColor * 1.8f;
-            main.gravityModifier = 0.65f;
+            float clampedSize = Mathf.Clamp(size, 0.06f, 0.28f);
+            main.startSize = new ParticleSystem.MinMaxCurve(clampedSize * 0.45f, clampedSize * 0.92f);
+            Color baseSpark = new Color(Mathf.Clamp(hdrColor.r, 0f, 1.35f), Mathf.Clamp(hdrColor.g, 0f, 1.35f), Mathf.Clamp(hdrColor.b, 0f, 1.35f), 1f);
+            Color hotTip = Color.Lerp(baseSpark, Color.white, 0.35f);
+            main.startColor = new ParticleSystem.MinMaxGradient(hotTip, baseSpark);
+            main.gravityModifier = 0.72f;
             main.maxParticles = Math.Max(24, count);
             main.playOnAwake = true;
             // Corrige vazamento: o burst não-loop agora se destrói sozinho ao terminar (antes ficava na cena para sempre).
@@ -467,21 +534,27 @@ namespace PlanetDiscover.Presentation
             var shape = ps.shape;
             shape.enabled = true;
             shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = 0.25f;
+            shape.radius = 0.22f;
 
             var colLife = ps.colorOverLifetime;
             colLife.enabled = true;
             var grad = new Gradient();
             grad.SetKeys(
-                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(hdrColor, 0.4f), new GradientColorKey(hdrColor * 0.5f, 1f) },
-                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.85f, 0.45f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(baseSpark, 0.35f), new GradientColorKey(baseSpark * 0.45f, 1f) },
+                new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.88f, 0.40f), new GradientAlphaKey(0f, 1f) });
             colLife.color = new ParticleSystem.MinMaxGradient(grad);
+
+            if (_sparkSizeCurve == null)
+                _sparkSizeCurve = new AnimationCurve(new Keyframe(0f, 0.85f), new Keyframe(0.18f, 1.0f), new Keyframe(1f, 0.12f));
+            var sizeLife = ps.sizeOverLifetime;
+            sizeLife.enabled = true;
+            sizeLife.size = new ParticleSystem.MinMaxCurve(1f, _sparkSizeCurve);
 
             var rend = go.GetComponent<ParticleSystemRenderer>();
             rend.renderMode = ParticleSystemRenderMode.Stretch;
-            rend.velocityScale = 0.08f;
-            rend.lengthScale = 2.4f;
-            var mat = GetTemplateMaterial(VfxShaderKind.ShockwaveRing);
+            rend.velocityScale = 0.052f;
+            rend.lengthScale = 1.65f;
+            var mat = GetMicroParticleMaterial(1);
             if (mat != null) rend.sharedMaterial = mat;
             rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             rend.receiveShadows = false;

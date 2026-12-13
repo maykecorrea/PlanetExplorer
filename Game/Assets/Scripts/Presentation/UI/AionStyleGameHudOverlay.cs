@@ -807,10 +807,11 @@ namespace PlanetDiscover.Presentation.UI
                 row.MpFill.fillAmount = u.MaxMp > 0 ? Mathf.Clamp01((float)u.CurrentMp / u.MaxMp) : 0f;
                 int buffs = u.Statuses != null ? u.Statuses.Count : 0;
                 row.BuffsText.text = isTactical ? $"CT {(int)u.ChargeTime}%" : (buffs > 0 ? $"+{buffs}" : $"Nv.{u.Level}");
-                bool isProtag = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(u);
-                string portraitClassHint = !string.IsNullOrWhiteSpace(u.BaseLineageId) ? u.BaseLineageId : u.ArcanaClassId;
-                CharacterPortraitView.SetUguiPhoto(row.Portrait, CharacterPortraitView.LoadTexture(
-                    CharacterPortraitCatalog.ResolveForPartyMember(isProtag, null, u.UnitId, u.Name, portraitClassHint)));
+                bool heroFemale = session.Journey != null && session.Journey.HeroIsFemale;
+                string portraitKey = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(u, session.HeroPortraitId, heroFemale);
+                var rowPortraitTex = CharacterPortraitView.LoadPreferred(portraitKey)
+                    ?? CharacterPortraitView.LoadTexture(portraitKey);
+                CharacterPortraitView.SetUguiPhoto(row.Portrait, rowPortraitTex);
             }
         }
 

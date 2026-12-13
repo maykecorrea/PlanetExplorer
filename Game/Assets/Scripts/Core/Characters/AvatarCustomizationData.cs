@@ -318,21 +318,21 @@ namespace PlanetDiscover.Core.Characters
     {
         public static readonly AvatarBodyPresetSpec[] AllPresets =
         {
-            new AvatarBodyPresetSpec { PresetId = "M01", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M01 · Solariano",   LineageTagPt = "Cidadela Alta",     FallbackPortraitId = "bb900844", SkinAccentHex = "#C99A78" },
-            new AvatarBodyPresetSpec { PresetId = "M02", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M02 · Boreal",      LineageTagPt = "Estrela Nórdica",   FallbackPortraitId = "53944522", SkinAccentHex = "#E5C1A8" },
-            new AvatarBodyPresetSpec { PresetId = "M03", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M03 · Maori",       LineageTagPt = "Mar de Obsidiana",  FallbackPortraitId = "53498761", SkinAccentHex = "#B47B56" },
-            new AvatarBodyPresetSpec { PresetId = "M04", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M04 · Oriente",     LineageTagPt = "Nebulosa Jade",     FallbackPortraitId = "2a4a7820", SkinAccentHex = "#DFB895" },
-            new AvatarBodyPresetSpec { PresetId = "M05", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M05 · Dunas",       LineageTagPt = "Deserto de Éter",   FallbackPortraitId = "44615836", SkinAccentHex = "#9B6946" },
-            new AvatarBodyPresetSpec { PresetId = "M06", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M06 · Andino",      LineageTagPt = "Cume Astral",       FallbackPortraitId = "e2554695", SkinAccentHex = "#BA845C" },
-            new AvatarBodyPresetSpec { PresetId = "M07", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M07 · Ébano",       LineageTagPt = "Guarda do Abismo",  FallbackPortraitId = "02783490", SkinAccentHex = "#5A3826" },
+            new AvatarBodyPresetSpec { PresetId = "M01", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M01 · Solariano",   LineageTagPt = "Cidadela Alta",     FallbackPortraitId = "portrait_M01", SkinAccentHex = "#C99A78" },
+            new AvatarBodyPresetSpec { PresetId = "M02", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M02 · Boreal",      LineageTagPt = "Estrela Nórdica",   FallbackPortraitId = "portrait_M02", SkinAccentHex = "#E5C1A8" },
+            new AvatarBodyPresetSpec { PresetId = "M03", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M03 · Maori",       LineageTagPt = "Mar de Obsidiana",  FallbackPortraitId = "portrait_M03", SkinAccentHex = "#B47B56" },
+            new AvatarBodyPresetSpec { PresetId = "M04", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M04 · Oriente",     LineageTagPt = "Nebulosa Jade",     FallbackPortraitId = "portrait_M04", SkinAccentHex = "#DFB895" },
+            new AvatarBodyPresetSpec { PresetId = "M05", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M05 · Dunas",       LineageTagPt = "Deserto de Éter",   FallbackPortraitId = "portrait_M05", SkinAccentHex = "#9B6946" },
+            new AvatarBodyPresetSpec { PresetId = "M06", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M06 · Andino",      LineageTagPt = "Cume Astral",       FallbackPortraitId = "portrait_M06", SkinAccentHex = "#BA845C" },
+            new AvatarBodyPresetSpec { PresetId = "M07", Gender = AvatarGenderArchetype.Male,   TargetHeightMeters = 1.82f, DisplayLabelPt = "M07 · Ébano",       LineageTagPt = "Guarda do Abismo",  FallbackPortraitId = "portrait_M07", SkinAccentHex = "#5A3826" },
 
-            new AvatarBodyPresetSpec { PresetId = "F01", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F01 · Solariana",   LineageTagPt = "Cidadela Alta",     FallbackPortraitId = "8f9d1436", SkinAccentHex = "#C6906B" },
-            new AvatarBodyPresetSpec { PresetId = "F02", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F02 · Boreal",      LineageTagPt = "Estrela Nórdica",   FallbackPortraitId = "09f65115", SkinAccentHex = "#ECC9B2" },
-            new AvatarBodyPresetSpec { PresetId = "F03", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F03 · Ruiva",       LineageTagPt = "Chama Solar",       FallbackPortraitId = "a4562247", SkinAccentHex = "#E8C2AC" },
-            new AvatarBodyPresetSpec { PresetId = "F04", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F04 · Oriente",     LineageTagPt = "Nebulosa Jade",     FallbackPortraitId = "6e48d290", SkinAccentHex = "#E4BE9B" },
-            new AvatarBodyPresetSpec { PresetId = "F05", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F05 · Dunas",       LineageTagPt = "Deserto de Éter",   FallbackPortraitId = "4f85a68e", SkinAccentHex = "#CA9C7C" },
-            new AvatarBodyPresetSpec { PresetId = "F06", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F06 · Andina",      LineageTagPt = "Cume Astral",       FallbackPortraitId = "df436785", SkinAccentHex = "#C6926C" },
-            new AvatarBodyPresetSpec { PresetId = "F07", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F07 · Ébano",       LineageTagPt = "Guarda do Abismo",  FallbackPortraitId = "f741240a", SkinAccentHex = "#513120" },
+            new AvatarBodyPresetSpec { PresetId = "F01", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F01 · Solariana",   LineageTagPt = "Cidadela Alta",     FallbackPortraitId = "portrait_F01", SkinAccentHex = "#C6906B" },
+            new AvatarBodyPresetSpec { PresetId = "F02", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F02 · Boreal",      LineageTagPt = "Estrela Nórdica",   FallbackPortraitId = "portrait_F02", SkinAccentHex = "#ECC9B2" },
+            new AvatarBodyPresetSpec { PresetId = "F03", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F03 · Ruiva",       LineageTagPt = "Chama Solar",       FallbackPortraitId = "portrait_F03", SkinAccentHex = "#E8C2AC" },
+            new AvatarBodyPresetSpec { PresetId = "F04", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F04 · Oriente",     LineageTagPt = "Nebulosa Jade",     FallbackPortraitId = "portrait_F04", SkinAccentHex = "#E4BE9B" },
+            new AvatarBodyPresetSpec { PresetId = "F05", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F05 · Dunas",       LineageTagPt = "Deserto de Éter",   FallbackPortraitId = "portrait_F05", SkinAccentHex = "#CA9C7C" },
+            new AvatarBodyPresetSpec { PresetId = "F06", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F06 · Andina",      LineageTagPt = "Cume Astral",       FallbackPortraitId = "portrait_F06", SkinAccentHex = "#C6926C" },
+            new AvatarBodyPresetSpec { PresetId = "F07", Gender = AvatarGenderArchetype.Female, TargetHeightMeters = 1.72f, DisplayLabelPt = "F07 · Ébano",       LineageTagPt = "Guarda do Abismo",  FallbackPortraitId = "portrait_F07", SkinAccentHex = "#513120" },
         };
 
         public static readonly StarterArcanaClassPreviewSpec[] StarterClasses =
@@ -441,10 +441,16 @@ namespace PlanetDiscover.Core.Characters
             switch (slot)
             {
                 case EquipmentSlot.Armor:
-                    // Mantos/túnicas longas (FullOutfit) cobrem também pernas
+                    // Peitorais/coletes sem manga longa cobrem apenas Torso (nunca encolhem nem pintam braços nus!).
+                    // Apenas mantos/túnicas longas com mangas longas explícitas ativam Arms; mantos longos cobrem pernas.
+                    bool hasLongSleeves = id.Contains("longsleeve") || id.Contains("manga_longa") || id.Contains("fullsuit");
                     if (id.Contains("robe") || id.Contains("tunic") || id.Contains("manto") || name.Contains("manto") || name.Contains("túnica"))
-                        return BodyCoverageMask.Torso | BodyCoverageMask.Arms | BodyCoverageMask.Legs;
-                    return BodyCoverageMask.Torso | BodyCoverageMask.Arms;
+                        return hasLongSleeves
+                            ? (BodyCoverageMask.Torso | BodyCoverageMask.Arms | BodyCoverageMask.Legs)
+                            : (BodyCoverageMask.Torso | BodyCoverageMask.Legs);
+                    return hasLongSleeves
+                        ? (BodyCoverageMask.Torso | BodyCoverageMask.Arms)
+                        : BodyCoverageMask.Torso;
 
                 case EquipmentSlot.Shoulder:
                 case EquipmentSlot.Arm:
@@ -452,7 +458,9 @@ namespace PlanetDiscover.Core.Characters
                     return BodyCoverageMask.Arms;
 
                 case EquipmentSlot.Gloves:
-                    return BodyCoverageMask.Hands | BodyCoverageMask.Arms;
+                    // Luvas/manoplas cobrem apenas Mãos/Punhos — NUNCA ativam BodyCoverageMask.Arms
+                    // (evita encolher e escurecer braços/ombros expostos quando o personagem está sem manga!).
+                    return BodyCoverageMask.Hands;
 
                 case EquipmentSlot.LegShinKnee:
                     return BodyCoverageMask.Legs;
@@ -461,11 +469,13 @@ namespace PlanetDiscover.Core.Characters
                     return BodyCoverageMask.Feet;
 
                 case EquipmentSlot.Headpiece:
-                    // Elmos fechados/máscaras ocultam cabelo (e cabeça se full-helm fechado)
+                    // Elmos fechados/máscaras ocultam cabelo + cabeça; visores ocultam cabelo; coroas/diademas/cocares preservam o cabelo!
                     if (id.Contains("mascara") || id.Contains("elmo") || id.Contains("helm") || name.Contains("elmo") || name.Contains("capacete"))
                         return BodyCoverageMask.HideHair | BodyCoverageMask.HideHead;
-                    if (id.Contains("cocar") || id.Contains("coroa") || id.Contains("diadema") || id.Contains("visor"))
+                    if (id.Contains("visor"))
                         return BodyCoverageMask.HideHair;
+                    if (id.Contains("cocar") || id.Contains("coroa") || id.Contains("diadema"))
+                        return BodyCoverageMask.None;
                     return BodyCoverageMask.HideHair;
 
                 default:
@@ -613,7 +623,7 @@ namespace PlanetDiscover.Core.Characters
                     mirrorSocketBone = "RightLeg";
                     break;
                 case EquipmentSlot.Feet:
-                    sole = def.RarityTier >= EquipmentRarityTier.Epic ? 0.032f : 0.020f;
+                    sole = def.RarityTier >= EquipmentRarityTier.Epic ? 0.015f : 0.012f;
                     socketBone = "LeftFoot";
                     mirrorSocketBone = "RightFoot";
                     break;

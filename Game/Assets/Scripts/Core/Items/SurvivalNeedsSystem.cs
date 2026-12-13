@@ -132,10 +132,12 @@ namespace PlanetDiscover.Core.Items
                 float prevThirst = u.Thirst;
 
                 float hDrain = baseHungerDrain * (prevThirst <= 0.01f ? ExhaustionCrossMultiplier : 1f);
-                float tDrain = baseThirstDrain * (prevHunger <= 0.01f ? ExhaustionCrossMultiplier : 1f);
+                float hydrationShieldMult = DrinkAndHydrationSystem.ComputeEffectiveThirstDrainMultiplier(u);
+                float tDrain = baseThirstDrain * hydrationShieldMult * (prevHunger <= 0.01f ? ExhaustionCrossMultiplier : 1f);
 
                 u.Hunger = ClampNeed(u.Hunger - hDrain);
                 u.Thirst = ClampNeed(u.Thirst - tDrain);
+                DrinkAndHydrationSystem.TickHydrationShield(u, cosmicHoursElapsed);
 
                 if (Math.Abs(u.Hunger - prevHunger) > 0.0001f || Math.Abs(u.Thirst - prevThirst) > 0.0001f)
                     report.AnyChanged = true;
@@ -156,6 +158,9 @@ namespace PlanetDiscover.Core.Items
                 {
                     u.Hunger = 0f;
                     u.Thirst = 0f;
+                    u.HydrationShieldHours = 0f;
+                    u.HydrationDrainReduction = 0f;
+                    u.HydrationSourceName = "";
                     u.CurrentHp = 0;
                     u.IsDowned = true;
                     u.DiedFromStarvationOrDehydration = true;

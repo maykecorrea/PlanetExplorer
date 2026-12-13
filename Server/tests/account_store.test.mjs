@@ -276,3 +276,116 @@ test('conta sem e-mail define o e-mail uma vez (POST /api/account/email)', async
     assert.equal((await call('GET', '/api/account/session', undefined, t)).body.account.email, 'cabelo2@gmail.com');
   } finally { app.close(); }
 });
+
+test('isolamento de checkpoint por campanha: campaign_mismatch, checkpoint_history e resolve-checkpoint', async () => {
+  const noLimit = { hit: () => ({ allowed: true, retryAfterSec: 1 }), peek: () => ({ allowed: true, retryAfterSec: 1 }), reset() {} };
+  const { app, call } = await startApp(undefined, { limiter: noLimit });
+  try {
+    const reg = await call('POST', '/api/account/register', { email: 'camp@teste.com', username: 'campuser', password: 'abcdef12' });
+    assert.equal(reg.status, 201);
+    const t = reg.body.token;
+
+    // 1. Campanha A grava save_slot_1 e seu auto-checkpoint isolado cp_camp_alpha_001
+    const s1 = await call('PUT', '/api/account/saves/save_slot_1', {
+      baseVersion: 0,
+      data: { format: 'pd-raw-v1', content: 'ENC1:ALPHA' },
+      meta: {
+        campaignId: 'camp_alpha_001',
+        heroName: 'Aelira',
+        heroLevel: 12,
+        locationLabel: 'Khar-Dûn · Cenário A',
+        sceneName: 'Scene_KharDun_CenarioA',
+        slotKind: 'manual',
+      },
+      autoCheckpoint: false,
+    }, t);
+    assert.equal(s1.status, 200);
+    assert.equal(s1.body.campaignId, 'camp_alpha_001');
+
+    const cpA = await call('PUT', '/api/account/saves/cp_camp_alpha_001', {
+      baseVersion: 0,
+      data: { format: 'pd-raw-v1', content: 'ENC1:ALPHA_CP' },
+      meta: {
+        campaignId: 'camp_alpha_001',
+        heroName: 'Aelira',
+        heroLevel: 12,
+        locationLabel: 'Khar-Dûn · Disco Sul',
+        sceneName: 'Scene_KharDun_CenarioA',
+        slotKind: 'campaign_checkpoint',
+      },
+      autoCheckpoint: true,
+    }, t);
+    assert.equal(cpA.status, 200);
+
+    // 2. Campanha B tenta gravar auto-checkpoint por cima do save_slot_1 (da Campanha A) -> 409 campaign_mismatch!
+    const hijack = await call('PUT', '/api/account/saves/save_slot_1', {
+      baseVersion: 1,
+      data: { format: 'pd-raw-v1', content: 'ENC1:BETA_HIJACK' },
+      meta: {
+        campaignId: 'camp_beta_002',
+        heroName: 'Mayke',
+        heroLevel: 1,
+        locationLabel: 'Khar-Dûn · Entrada',
+        sceneName: 'Scene_KharDun_CenarioA',
+        slotKind: 'manual',
+      },
+      autoCheckpoint: true,
+    }, t);
+    assert.equal(hijack.status, 409);
+    assert.equal(hijack.body.code, 'campaign_mismatch');
+    assert.equal(hijack.body.serverCampaignId, 'camp_alpha_001');
+
+    // 3. Leitura com ?campaignId= errado também é bloqueada com 409 campaign_mismatch
+    const badGet = await call('GET', '/api/account/saves/save_slot_1?campaignId=camp_beta_002', undefined, t);
+    assert.equal(badGet.status, 409);
+    assert.equal(badGet.body.code, 'campaign_mismatch');
+
+    // 4. Campanha B grava no próprio slot isolado cp_camp_beta_002 e resolve-checkpoint jamais puxa o da Campanha A
+    const cpB = await call('PUT', '/api/account/saves/cp_camp_beta_002', {
+      baseVersion: 0,
+      data: { format: 'pd-raw-v1', content: 'ENC1:BETA_CP' },
+      meta: {
+        campaignId: 'camp_beta_002',
+        heroName: 'Mayke',
+        heroLevel: 2,
+        locationLabel: 'Khar-Dûn · Disco Norte',
+        sceneName: 'Scene_KharDun_CenarioA',
+        slotKind: 'campaign_checkpoint',
+      },
+      autoCheckpoint: true,
+    }, t);
+    assert.equal(cpB.status, 200);
+
+    const resolvedB = await call('POST', '/api/account/saves/resolve-checkpoint', { campaignId: 'camp_beta_002' }, t);
+    assert.equal(resolvedB.status, 200);
+    assert.equal(resolvedB.body.slot, 'cp_camp_beta_002');
+    assert.equal(resolvedB.body.data.content, 'ENC1:BETA_CP');
+
+    // Campanha C (nova, sem checkpoints) -> 404 (nunca retorna checkpoint de A ou B!)
+    const resolvedC = await call('POST', '/api/account/saves/resolve-checkpoint', { campaignId: 'camp_gamma_003' }, t);
+    assert.equal(resolvedC.status, 404);
+
+    // 5. Histórico e filtro por campaignId funcionam sem misturar campanhas
+    const histB = await call('GET', '/api/account/checkpoints?campaignId=camp_beta_002', undefined, t);
+    assert.equal(histB.status, 200);
+    assert.equal(histB.body.checkpoints.length, 1);
+    assert.equal(histB.body.checkpoints[0].slot, 'cp_camp_beta_002');
+    assert.equal(histB.body.checkpoints[0].heroName, 'Mayke');
+
+    const savesA = await call('GET', '/api/account/saves?campaignId=camp_alpha_001', undefined, t);
+    assert.equal(savesA.status, 200);
+    assert.equal(savesA.body.saves.length, 2);
+    assert.ok(savesA.body.saves.every((s) => s.campaignId === 'camp_alpha_001'));
+
+    // 6. Sobrescrita MANUAL (autoCheckpoint: false) pelo jogador continua permitida com confirmação explícita
+    const manualOverwrite = await call('PUT', '/api/account/saves/save_slot_1', {
+      baseVersion: 1,
+      data: { format: 'pd-raw-v1', content: 'ENC1:BETA_MANUAL_SLOT1' },
+      meta: { campaignId: 'camp_beta_002', heroName: 'Mayke', heroLevel: 3, slotKind: 'manual' },
+      autoCheckpoint: false,
+    }, t);
+    assert.equal(manualOverwrite.status, 200);
+    assert.equal(manualOverwrite.body.campaignId, 'camp_beta_002');
+  } finally { app.close(); }
+});
+

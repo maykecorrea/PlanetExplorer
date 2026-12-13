@@ -137,6 +137,13 @@ namespace PlanetDiscover.Core.Items
                 parts.Add($"+{XpMultiplierBonus * 100f:0}% XP/JP");
             if (CrystalDustMultiplierBonus > 0f)
                 parts.Add($"+{CrystalDustMultiplierBonus * 100f:0}% Pó Cristal");
+            if (GoldMultiplierBonus > 0f)
+                parts.Add($"+{GoldMultiplierBonus * 100f:0}% SOB");
+            if (parts.Count == 0)
+            {
+                if (BonusMaxHp > 0) parts.Add($"+{BonusMaxHp} HP Máx");
+                if (BonusMaxMp > 0) parts.Add($"+{BonusMaxMp} MP Máx");
+            }
             return string.Join(" · ", parts);
         }
     }
@@ -446,6 +453,47 @@ namespace PlanetDiscover.Core.Items
 
         /// <summary>Disparado quando qualquer poção de buff é bebida com sucesso (para VFX de chuva líquida, aura e áudio).</summary>
         public static event Action<CombatUnitState, string, string> PotionDrunk;
+
+        /// <summary>
+        /// Resolve a categoria canônica de efeito ativo de qualquer poção (buffs, vida contínua T1..T6 e mana contínua).
+        /// Retorna <see cref="PotionBuffCategory.None"/> para poções instantâneas sem duração contínua (ex.: CT ou Esquecimento).
+        /// </summary>
+        public static PotionBuffCategory ResolvePotionCategory(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return PotionBuffCategory.None;
+            var buffDef = Get(itemId);
+            if (buffDef != null) return buffDef.Category;
+            if (CombatEarlyGameBalanceSystem.GetHealingPotionSpec(itemId) != null)
+                return PotionBuffCategory.VitalityRegen;
+            if (CombatEarlyGameBalanceSystem.GetManaPotionSpec(itemId) != null)
+                return PotionBuffCategory.ManaRegen;
+            return PotionBuffCategory.None;
+        }
+
+        /// <summary>
+        /// Verifica se o herói já está sob efeito ativo de uma poção do mesmo tipo/categoria (Buff, Vida ou Mana).
+        /// </summary>
+        public static bool TryGetActiveSameTypeBuff(CombatUnitState target, string itemId, out ActivePotionBuff activeBuff)
+        {
+            activeBuff = null;
+            if (target == null || !target.IsAlive || target.CanBeRevived || target.ActivePotionBuffs == null)
+                return false;
+
+            var category = ResolvePotionCategory(itemId);
+            if (category == PotionBuffCategory.None)
+                return false;
+
+            for (int i = 0; i < target.ActivePotionBuffs.Count; i++)
+            {
+                var buff = target.ActivePotionBuffs[i];
+                if (buff != null && buff.Category == category && buff.RemainingSeconds > 0f)
+                {
+                    activeBuff = buff;
+                    return true;
+                }
+            }
+            return false;
+        }
 
         /// <summary>
         /// Consome e aplica uma poção de buff a uma unidade (da Mochila Médica ou do Inventário).

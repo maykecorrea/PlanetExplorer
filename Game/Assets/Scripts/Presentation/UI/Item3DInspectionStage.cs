@@ -33,16 +33,18 @@ namespace PlanetDiscover.Presentation.UI
     {
         private static readonly Vector3 StageOrigin = new Vector3(1650f, -680f, 1650f);
         public const int StageTextureSize = 768;
+        public const int StageTextureWidth = 1024;
+        public const int StageTextureHeight = 720;
         public const float DefaultYawDegrees = -28f;
         public const float DefaultPitchDegrees = 12f;
         public const float UndersidePitchDegrees = -68f;
         public const float TopViewPitchDegrees = 62f;
         public const float MinPitchDegrees = -88f;
         public const float MaxPitchDegrees = 88f;
-        public const float DefaultCamDistance = 2.95f;
-        public const float MinCamDistance = 1.60f;
-        public const float MaxCamDistance = 5.10f;
-        public const float TargetModelExtentMeters = 1.82f;
+        public const float DefaultCamDistance = 2.48f;
+        public const float MinCamDistance = 1.45f;
+        public const float MaxCamDistance = 4.90f;
+        public const float TargetModelExtentMeters = 1.90f;
 
         private static Item3DInspectionStage _instance;
         public static Item3DInspectionStage Instance
@@ -109,12 +111,13 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
-        /// Exibe um item no palco 3D caso ele possua modelo 3D resolvido. Retorna <c>false</c> se não houver 3D
-        /// (para a UI manter a imagem 2D normalmente).
+        /// Exibe um item no palco 3D caso ele seja elegível para vitrine 3D na UI (Armas, Armaduras em geral e Pets)
+        /// e possua modelo 3D resolvido. Retorna <c>false</c> para anéis, colares, poções, comidas e itens comuns
+        /// (para a UI manter a imagem 2D limpa).
         /// </summary>
         public bool TryShowItem(ItemDefinition def, string ownerKey, bool resetPoseIfChanged = true)
         {
-            if (def == null || !Item3DModelResolver.TryResolve(def, out var resolved))
+            if (def == null || !Item3DModelResolver.IsEligibleForUi3DPreview(def) || !Item3DModelResolver.TryResolve(def, out var resolved))
                 return false;
 
             EnsureBuilt();
@@ -138,7 +141,8 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrWhiteSpace(itemId)) return false;
             var def = ItemCatalog.Get(itemId);
             if (def != null) return TryShowItem(def, ownerKey, resetPoseIfChanged);
-            if (!Item3DModelResolver.TryResolve(itemId, out var resolved)) return false;
+            if (!Item3DModelResolver.IsEligibleForUi3DPreview(itemId) || !Item3DModelResolver.TryResolve(itemId, out var resolved))
+                return false;
 
             EnsureBuilt();
             _activeOwnerKey = ownerKey ?? "";
@@ -271,33 +275,33 @@ namespace PlanetDiscover.Presentation.UI
             {
                 case Item3DLightingPreset.CosmicCyan:
                     _keyLight.color = new Color(0.92f, 0.97f, 1.00f);
-                    _keyLight.intensity = 2.65f;
+                    _keyLight.intensity = 2.25f;
                     _rimLight.color = new Color(0.24f, 0.90f, 1.00f);
-                    _rimLight.intensity = 2.80f;
+                    _rimLight.intensity = 2.35f;
                     _fillLight.color = new Color(0.68f, 0.78f, 1.00f);
-                    _fillLight.intensity = 1.20f;
+                    _fillLight.intensity = 1.05f;
                     _underBounceLight.color = new Color(0.42f, 0.88f, 1.00f);
-                    _underBounceLight.intensity = 1.55f;
+                    _underBounceLight.intensity = 1.25f;
                     break;
                 case Item3DLightingPreset.ForgeWarm:
                     _keyLight.color = new Color(1.00f, 0.90f, 0.74f);
-                    _keyLight.intensity = 2.85f;
+                    _keyLight.intensity = 2.35f;
                     _rimLight.color = new Color(1.00f, 0.68f, 0.28f);
-                    _rimLight.intensity = 2.65f;
+                    _rimLight.intensity = 2.25f;
                     _fillLight.color = new Color(0.76f, 0.84f, 0.96f);
-                    _fillLight.intensity = 1.05f;
+                    _fillLight.intensity = 0.95f;
                     _underBounceLight.color = new Color(1.00f, 0.62f, 0.24f);
-                    _underBounceLight.intensity = 1.65f;
+                    _underBounceLight.intensity = 1.30f;
                     break;
-                default: // StudioNeutral (estúdio PBR neutro nítido)
+                default: // StudioNeutral (estúdio PBR neutro nítido sem estourar cores)
                     _keyLight.color = new Color(1.00f, 0.98f, 0.95f);
-                    _keyLight.intensity = 2.65f;
-                    _rimLight.color = new Color(0.72f, 0.90f, 1.00f);
-                    _rimLight.intensity = 2.15f;
+                    _keyLight.intensity = 2.20f;
+                    _rimLight.color = new Color(0.70f, 0.90f, 1.00f);
+                    _rimLight.intensity = 1.85f;
                     _fillLight.color = new Color(0.84f, 0.90f, 0.98f);
-                    _fillLight.intensity = 1.25f;
+                    _fillLight.intensity = 1.05f;
                     _underBounceLight.color = new Color(0.82f, 0.90f, 0.98f);
-                    _underBounceLight.intensity = 1.45f;
+                    _underBounceLight.intensity = 1.15f;
                     break;
             }
             if (!Application.isPlaying && _stageVisible) RenderSingleFrame();
@@ -434,14 +438,14 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_renderTex != null) return;
             int msaa = 1;
-            var d4 = new RenderTextureDescriptor(StageTextureSize, StageTextureSize, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4 };
+            var d4 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4 };
             if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(d4) == 4) msaa = 4;
             else
             {
-                var d2 = new RenderTextureDescriptor(StageTextureSize, StageTextureSize, RenderTextureFormat.ARGB32, 24) { msaaSamples = 2 };
+                var d2 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24) { msaaSamples = 2 };
                 if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(d2) == 2) msaa = 2;
             }
-            var desc = new RenderTextureDescriptor(StageTextureSize, StageTextureSize, RenderTextureFormat.ARGB32, 24)
+            var desc = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24)
             {
                 msaaSamples = msaa,
                 useMipMap = false,
@@ -488,10 +492,10 @@ namespace PlanetDiscover.Presentation.UI
             RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
 
             // Iluminação 4 pontos de estúdio (ligadas APENAS durante o pass da câmera do item — zero vazamento no mundo!)
-            _keyLight = CreateStudioLight("ItemStudio_KeyLight", new Vector3(36f, -148f, 0f), 2.65f, Color.white);
-            _rimLight = CreateStudioLight("ItemStudio_RimLight", new Vector3(18f, 38f, 0f), 2.15f, new Color(0.72f, 0.90f, 1.00f));
-            _fillLight = CreateStudioLight("ItemStudio_FillLight", new Vector3(14f, 138f, 0f), 1.25f, new Color(0.84f, 0.90f, 0.98f));
-            _underBounceLight = CreateStudioLight("ItemStudio_UnderBounceLight", new Vector3(-68f, 15f, 0f), 1.45f, new Color(0.82f, 0.90f, 0.98f));
+            _keyLight = CreateStudioLight("ItemStudio_KeyLight", new Vector3(36f, -148f, 0f), 2.20f, Color.white);
+            _rimLight = CreateStudioLight("ItemStudio_RimLight", new Vector3(18f, 38f, 0f), 1.85f, new Color(0.70f, 0.90f, 1.00f));
+            _fillLight = CreateStudioLight("ItemStudio_FillLight", new Vector3(14f, 138f, 0f), 1.05f, new Color(0.84f, 0.90f, 0.98f));
+            _underBounceLight = CreateStudioLight("ItemStudio_UnderBounceLight", new Vector3(-68f, 15f, 0f), 1.15f, new Color(0.82f, 0.90f, 0.98f));
 
             ApplyLightingPreset(_lightingPreset);
             ApplyTransformImmediate();
@@ -546,7 +550,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 // Remove colisores, scripts de combate ou animators que possam mover o modelo fora do palco
                 Item3DMockFactory.StripPhysicsComponents(_currentModel);
-                BindExternalPbrMaterialsIfAvailable(_currentModel, resolved.AssetKey);
+                BindExternalPbrMaterialsIfAvailable(_currentModel, resolved.AssetKey, resolved.ResourcePath, resolved.ItemDef);
             }
             else
             {
@@ -562,40 +566,60 @@ namespace PlanetDiscover.Presentation.UI
             FitAndCenterModel(_currentModel, TargetModelExtentMeters);
         }
 
-        private void BindExternalPbrMaterialsIfAvailable(GameObject inst, string assetKey)
+        private void BindExternalPbrMaterialsIfAvailable(
+            GameObject inst,
+            string assetKey,
+            string resourcePath = null,
+            ItemDefinition itemDef = null)
         {
-            if (inst == null || string.IsNullOrEmpty(assetKey)) return;
+            if (inst == null) return;
+            string rawLookup = !string.IsNullOrEmpty(resourcePath) ? resourcePath : assetKey;
             assetKey = PlanetDiscover.Presentation.Characters.EquipmentPbrMaterialBinder.ExtractBaseAssetKey(assetKey);
+            if (string.IsNullOrEmpty(assetKey) && !string.IsNullOrEmpty(resourcePath))
+                assetKey = PlanetDiscover.Presentation.Characters.EquipmentPbrMaterialBinder.ExtractBaseAssetKey(resourcePath);
             if (string.IsNullOrEmpty(assetKey)) return;
 
-            Texture2D albedo = LoadFirstTexture(
-                $"Textures/Currency/{assetKey}_albedo",
-                $"Textures/Items/{assetKey}_albedo",
-                $"Textures/Items/{assetKey}_diffuse",
-                $"Textures/Equipment/{assetKey}_albedo",
-                $"Textures/Weapons/{assetKey}_albedo",
-                $"Textures/Weapons/{assetKey}_texture_diffuse");
+            // 1. Pets: vincula o atlas oficial em Textures/Pets/*_atlas com Metallic/Smoothness próprios do pet
+            bool isPetAtlas = PlanetDiscover.Presentation.Characters.EquipmentPbrMaterialBinder.TryResolvePetAtlas(
+                rawLookup, out Texture2D petAtlas, out float petMetallic, out float petSmoothness);
+            if (!isPetAtlas && itemDef != null && itemDef.EquipSlot == EquipmentSlot.Pet && !string.IsNullOrEmpty(itemDef.VisualAssetId))
+            {
+                isPetAtlas = PlanetDiscover.Presentation.Characters.EquipmentPbrMaterialBinder.TryResolvePetAtlas(
+                    "pet_" + itemDef.VisualAssetId, out petAtlas, out petMetallic, out petSmoothness);
+            }
 
-            Texture2D normal = LoadFirstTexture(
+            Texture2D albedo = isPetAtlas
+                ? petAtlas
+                : LoadFirstTexture(
+                    $"Textures/Currency/{assetKey}_albedo",
+                    $"Textures/Items/{assetKey}_albedo",
+                    $"Textures/Items/{assetKey}_diffuse",
+                    $"Textures/Equipment/{assetKey}_albedo",
+                    $"Textures/Weapons/{assetKey}_albedo",
+                    $"Textures/Weapons/{assetKey}_texture_diffuse");
+
+            Texture2D normal = isPetAtlas ? null : LoadFirstTexture(
                 $"Textures/Currency/{assetKey}_normal",
                 $"Textures/Items/{assetKey}_normal",
                 $"Textures/Equipment/{assetKey}_normal",
                 $"Textures/Weapons/{assetKey}_normal",
                 $"Textures/Weapons/{assetKey}_texture_normal");
 
-            Texture2D metallic = LoadFirstTexture(
+            Texture2D metallic = isPetAtlas ? null : LoadFirstTexture(
                 $"Textures/Currency/{assetKey}_metallic",
                 $"Textures/Items/{assetKey}_metallic",
                 $"Textures/Equipment/{assetKey}_metallic",
                 $"Textures/Weapons/{assetKey}_metallic");
 
-            Texture2D emissive = LoadFirstTexture(
+            Texture2D emissive = isPetAtlas ? null : LoadFirstTexture(
                 $"Textures/Currency/{assetKey}_emissive",
                 $"Textures/Items/{assetKey}_emissive",
                 $"Textures/Equipment/{assetKey}_emissive",
                 $"Textures/Weapons/{assetKey}_emissive");
 
-            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            Shader urpLit = Shader.Find("Universal Render Pipeline/Lit")
+                ?? Resources.Load<Material>("HD2D_LitTemplate")?.shader
+                ?? Shader.Find("Standard");
             var renderers = inst.GetComponentsInChildren<Renderer>(true);
 
             for (int i = 0; i < renderers.Length; i++)
@@ -604,6 +628,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 r.receiveShadows = false;
+                if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true;
 
                 var existing = r.sharedMaterial;
                 bool needsExternalPbr = albedo != null || existing == null || existing.shader == null
@@ -631,6 +656,7 @@ namespace PlanetDiscover.Presentation.UI
                     mat.SetColor("_EmissionColor", new Color(1.45f, 1.45f, 1.45f, 1f));
                 }
                 if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
+                if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
                 if (metallic != null && mat.HasProperty("_MetallicGlossMap"))
                 {
                     mat.SetTexture("_MetallicGlossMap", metallic);
@@ -640,12 +666,26 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
-                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.32f);
-                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.52f);
+                    float matMetal = isPetAtlas ? petMetallic : 0.32f;
+                    float matSmooth = isPetAtlas ? petSmoothness : 0.52f;
+                    if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", matMetal);
+                    if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", matSmooth);
                 }
 
                 _ownedRuntimeMaterials.Add(mat);
-                r.sharedMaterial = mat;
+
+                var slotMats = r.sharedMaterials;
+                if (slotMats == null || slotMats.Length <= 1)
+                {
+                    r.sharedMaterial = mat;
+                }
+                else
+                {
+                    var assigned = new Material[slotMats.Length];
+                    for (int m = 0; m < assigned.Length; m++)
+                        assigned[m] = mat;
+                    r.sharedMaterials = assigned;
+                }
             }
         }
 

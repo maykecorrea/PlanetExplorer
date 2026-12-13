@@ -218,7 +218,7 @@ namespace PlanetDiscover.Presentation.UI
 
             int unspent = _unit != null ? _unit.UnspentAttributePoints : 0;
 
-            // ── Cabeçalho fixo no topo: "SUBIR DE NÍVEL" + Card Explicativo do Atributo + Escudo de Pontos Restantes ──
+            // ── Cabeçalho fixo no topo: Texto Informativo + Card Explicativo do Atributo + Escudo de Pontos Restantes ──
             var headerRow = new VisualElement { name = "levelup_header_row" };
             headerRow.style.flexDirection = FlexDirection.Row;
             headerRow.style.alignItems = Align.Center;
@@ -228,30 +228,25 @@ namespace PlanetDiscover.Presentation.UI
 
             var titleCol = new VisualElement();
             titleCol.style.flexDirection = FlexDirection.Column;
+            titleCol.style.justifyContent = Justify.Center;
             titleCol.style.flexGrow = 0;
             titleCol.style.flexShrink = 1;
-            titleCol.style.maxWidth = 340;
+            titleCol.style.maxWidth = 380;
             titleCol.style.marginRight = 14;
 
-            var lvlTitle = new Label("SUBIR DE NÍVEL");
-            lvlTitle.AddToClassList("pd-title");
-            lvlTitle.style.fontSize = 26;
-            lvlTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            lvlTitle.style.letterSpacing = 1.8f;
-            lvlTitle.style.color = CosmicTheme.Hex(0xFFE699);
-            lvlTitle.style.textShadow = CosmicUi.Glow(CosmicTheme.Gold, 10f, 0.72f);
-            lvlTitle.style.marginTop = 0;
-            lvlTitle.style.marginBottom = 3;
-
-            var subDesc = new Label("Distribua seus pontos ganhos para aprimorar as capacidades vitais do seu herói.");
+            var subDesc = new Label("Distribua seus pontos ganhos para aprimorar as capacidades vitais do seu herói.")
+            {
+                name = "levelup_header_subtitle"
+            };
             subDesc.AddToClassList("pd-subtitle");
-            subDesc.style.fontSize = 14;
-            subDesc.style.color = CosmicTheme.Hex(0xB8CBE4);
+            subDesc.style.fontSize = 18.5f;
+            subDesc.style.unityFontStyleAndWeight = FontStyle.Bold;
+            subDesc.style.color = CosmicTheme.Hex(0xDCEBFF);
+            subDesc.style.textShadow = CosmicUi.Glow(CosmicTheme.Cyan, 6f, 0.28f);
             subDesc.style.whiteSpace = WhiteSpace.Normal;
             subDesc.style.marginTop = 0;
             subDesc.style.marginBottom = 0;
 
-            titleCol.Add(lvlTitle);
             titleCol.Add(subDesc);
 
             // Painel Explicativo do atributo selecionado no topo (entre o título e o escudo de pontos)

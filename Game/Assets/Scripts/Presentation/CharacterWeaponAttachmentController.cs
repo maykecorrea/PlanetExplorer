@@ -46,6 +46,18 @@ namespace PlanetDiscover.Presentation
         public string ActiveLeftModelPath => _activeLeftModelPath;
         public string ActiveProfileId => _activeProfileId;
 
+        /// <summary>Indica se o <see cref="Renderer"/> pertence a uma arma ou escudo atualmente acoplado nas mãos/antebraços.</summary>
+        public bool OwnsRenderer(Renderer r)
+        {
+            if (r == null) return false;
+            Transform tr = r.transform;
+            if (_rightHandWeapon != null && (tr == _rightHandWeapon.transform || tr.IsChildOf(_rightHandWeapon.transform)))
+                return true;
+            if (_leftHandWeaponOrShield != null && (tr == _leftHandWeaponOrShield.transform || tr.IsChildOf(_leftHandWeaponOrShield.transform)))
+                return true;
+            return false;
+        }
+
         /// <summary>
         /// Dispara o efeito realista de rastro/eco da lâmina na arma equipada (ou punho se desarmado),
         /// aciona o disparo da corda de energia em arcos e inflama a aura viva da espada durante golpes e skills!
@@ -210,6 +222,15 @@ namespace PlanetDiscover.Presentation
             "Models/Weapons/esc_t3_olho_observador",
             "Models/Weapons/esc_t4_sarcofago_farao",
             "Models/Weapons/esc_t5_baluarte_cranio_abissal"
+        };
+
+        /// <summary>Caminho oficial do Escudo Colossal de 2 Mãos (pedra escura com rosto humano e runas azuis).</summary>
+        public const string MonolithTwoHandShieldResourcePath = "Models/Weapons/esc_2m_t5_monolito_runico";
+
+        /// <summary>Lista oficial de escudos de 2 mãos calibrados em Resources/Models/Weapons/.</summary>
+        public static readonly string[] AllTwoHandedShieldResourcePaths =
+        {
+            MonolithTwoHandShieldResourcePath
         };
 
         private static string[] CombineWeaponLists(string[] a, string[] b)
@@ -559,6 +580,9 @@ namespace PlanetDiscover.Presentation
                                 : "Models/Weapons/eq_t4_escudo_lendario");
                         offPath = shieldModel;
                         dualWield = false;
+                        // Escudo Colossal de 2 Mãos ocupa ambas as mãos: nenhuma arma fantasma na mão direita!
+                        if (EquipmentManager.IsTwoHandedItem(sDef))
+                            mainPath = null;
                     }
                 }
             }
@@ -858,9 +882,32 @@ namespace PlanetDiscover.Presentation
                 : (isLeftHand ? (isShield ? "EquippedShield_L" : "EquippedWeapon_L") : "EquippedWeapon_R");
             IM("inst");
 
-            // Remove colliders que possam interferir no raycast/física
+            // Desativa e remove imediatamente qualquer componente físico/Animator que possa interferir no raycast/física
+            // (em PlayMode, Destroy só efetiva no fim do frame — desabilitar antes elimina glitches de física no mesmo frame)
+            var anims = inst.GetComponentsInChildren<Animator>(true);
+            for (int i = 0; i < anims.Length; i++)
+            {
+                if (anims[i] == null) continue;
+                anims[i].enabled = false;
+                SafeDestroy(anims[i]);
+            }
+            var joints = inst.GetComponentsInChildren<Joint>(true);
+            for (int i = 0; i < joints.Length; i++) SafeDestroy(joints[i]);
+            var rbs = inst.GetComponentsInChildren<Rigidbody>(true);
+            for (int i = 0; i < rbs.Length; i++)
+            {
+                if (rbs[i] == null) continue;
+                rbs[i].isKinematic = true;
+                rbs[i].detectCollisions = false;
+                SafeDestroy(rbs[i]);
+            }
             var cols = inst.GetComponentsInChildren<Collider>(true);
-            for (int i = 0; i < cols.Length; i++) SafeDestroy(cols[i]);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] == null) continue;
+                cols[i].enabled = false;
+                SafeDestroy(cols[i]);
+            }
             IM("cols");
 
             // Compensa a escala do osso pai (ex: Armature Mixamo com scale 0.01) para manter 1.0m = 1.0m real!
@@ -887,7 +934,11 @@ namespace PlanetDiscover.Presentation
 
             if (isShield)
             {
-                float shieldScale = isFemaleFrame ? 0.68f : 0.80f;
+                bool isTwoHandedShield = resourcePath.IndexOf("esc_2m_", StringComparison.OrdinalIgnoreCase) >= 0
+                    || resourcePath.IndexOf("monolito_runico", StringComparison.OrdinalIgnoreCase) >= 0;
+                float shieldScale = isTwoHandedShield
+                    ? (isFemaleFrame ? 0.88f : 1.00f)
+                    : (isFemaleFrame ? 0.68f : 0.80f);
                 inst.transform.localScale = targetScale * shieldScale;
 
                 // Mede a meia-espessura real do escudo via Mesh.bounds (sempre legível mesmo com isReadable=0)
@@ -906,17 +957,17 @@ namespace PlanetDiscover.Presentation
                 ResolveLeftForearmOuterSurface(_activeProfileId, isFemaleFrame, out float armCenterX, out float armOuterNegZ);
                 float totalOutZ = -(armOuterNegZ + _gloveOuterRadiusOffset + shieldHalfDepth * shieldScale + 0.018f);
 
-                // eq_t4_escudo_lendario tem a face ornamentada voltada para +Z (oposta a eq_ultra_escudo_nacar e aos 4 novos escudos esc_t1..t6 que já são -Z)
+                // eq_t4_escudo_lendario tem a face ornamentada voltada para +Z (oposta a eq_ultra_escudo_nacar e aos escudos esc_t1..t6 / esc_2m_* que já são -Z)
                 // e formato kite (+Y = topo alado): gira 180° em Y para mostrar a face frontal para fora (-Z do antebraço)
                 // e alinha o eixo vertical do escudo na diagonal anatômica das alças (+X/-Y do antebraço).
                 bool isKiteFrontPlusZ = resourcePath.IndexOf("eq_t4_escudo", StringComparison.OrdinalIgnoreCase) >= 0;
                 inst.transform.localPosition = new Vector3(
                     armCenterX * invX * rootScale,
-                    0.125f * invY * rootScale,
+                    (isTwoHandedShield ? 0.145f : 0.125f) * invY * rootScale,
                     totalOutZ * invZ * rootScale);
                 inst.transform.localRotation = isKiteFrontPlusZ
                     ? Quaternion.Euler(0f, 180f, -125f)
-                    : Quaternion.Euler(0f, -10f, 0f);
+                    : (isTwoHandedShield ? Quaternion.Euler(0f, -6f, 0f) : Quaternion.Euler(0f, -10f, 0f));
             }
             else if (isBow)
             {

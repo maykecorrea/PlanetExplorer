@@ -650,6 +650,138 @@ namespace PlanetDiscover.Core.Items
                 }
             },
 
+            // --- BEBIDAS ARTESANAIS, CAFÉS, ENERGÉTICOS, INFUSÕES & ELIXIRES (COZINHA / BAR CÓSMICO) ---
+            new CraftingRecipe
+            {
+                RecipeId = "brew_cryo_mineral_tonic",
+                ResultItemId = "drink_cryo_mineral_tonic",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "drink_purified_water", Quantity = 2 },
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "brew_starfruit_juice",
+                ResultItemId = "drink_starfruit_juice",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "drink_purified_water", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "crop_crystalberry", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "brew_galactic_milkshake",
+                ResultItemId = "drink_galactic_milkshake",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "prod_milk", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "crop_turnip", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "brew_cosmic_espresso",
+                ResultItemId = "drink_cosmic_espresso",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "drink_purified_water", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "brew_plasma_energy",
+                ResultItemId = "drink_plasma_energy",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "drink_purified_water", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "crop_solarpepper", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "brew_lunar_herbal_infusion",
+                ResultItemId = "drink_lunar_herbal_infusion",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "drink_purified_water", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "crop_moonwheat", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "brew_koor_spiced_ale",
+                ResultItemId = "drink_koor_spiced_ale",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "drink_purified_water", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "crop_moonwheat", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "crop_turnip", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "brew_nebula_cider",
+                ResultItemId = "drink_nebula_cider",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 1,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "drink_purified_water", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "crop_crystalberry", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "crop_turnip", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "brew_void_lotus_elixir",
+                ResultItemId = "drink_void_lotus_elixir",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 1,
+                RequiresMainBasePlanet = true,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "drink_purified_water", Quantity = 2 },
+                    new CraftingIngredient { ItemId = "crop_crystalberry", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "crop_solarpepper", Quantity = 1 }
+                }
+            },
+            new CraftingRecipe
+            {
+                RecipeId = "brew_anu_royal_mead",
+                ResultItemId = "drink_anu_royal_mead",
+                ResultQuantity = 1,
+                RequiredArmoryLevel = 1,
+                RequiresMainBasePlanet = true,
+                Ingredients = new List<CraftingIngredient>
+                {
+                    new CraftingIngredient { ItemId = "drink_purified_water", Quantity = 2 },
+                    new CraftingIngredient { ItemId = "crop_crystalberry", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "prod_milk", Quantity = 1 },
+                    new CraftingIngredient { ItemId = "res_minerals", Quantity = 1 }
+                }
+            },
+
             // --- EQUIPAMENTOS DE NAVE (HANGAR / FORJA) ---
             new CraftingRecipe
             {

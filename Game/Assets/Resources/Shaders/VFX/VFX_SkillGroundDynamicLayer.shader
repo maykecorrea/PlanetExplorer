@@ -87,26 +87,30 @@ Shader "PlanetDiscover/VFX/SkillGroundDynamicLayer"
 
                 half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, ruv);
                 half artLuma = max(tex.r, max(tex.g, tex.b));
-                half artAlpha = max(tex.a, artLuma);
+                // Peso físico de detalhe: mantém fendas/runas nítidas e impede névoas translúcidas de estourarem para branco chapado
+                half texWeight = tex.a * smoothstep(0.05h, 0.72h, artLuma * 0.80h + tex.a * 0.30h);
+                half artAlpha = saturate(max(texWeight, artLuma * tex.a));
 
-                // Stage 1-2 radial reveal with hot glowing leading wavefront
+                // Stage 1-2 radial reveal with crisp leading wavefront
                 float revealMask = 1.0 - smoothstep(_RevealRadius - 0.14, _RevealRadius, dist);
-                float leadingWave = exp(-pow((dist - _RevealRadius * 0.92) * 11.0, 2.0)) * step(0.02, _RevealRadius) * step(_RevealRadius, 1.15);
+                float leadingWave = exp(-pow((dist - _RevealRadius * 0.92) * 14.0, 2.0)) * step(0.02, _RevealRadius) * step(_RevealRadius, 1.12);
 
                 // Stage 3-5 harmonic pulse + organic outer-to-inner dissolution
                 float waveNoise = sin(c.x * 19.0 + _Time.y * 2.6) * cos(c.y * 19.0 - _Time.y * 2.1) * 0.5 + 0.5;
                 float dissolveThreshold = _DissolveAmount * 1.12;
                 float dissolveMask = smoothstep(dissolveThreshold - 0.18, dissolveThreshold + 0.08, (float)artLuma * 0.72 + (1.0 - dist) * 0.28 + waveNoise * 0.14);
 
-                float outerSoft = 1.0 - smoothstep(0.84, 1.0, dist);
-                float pulse = 0.84 + 0.22 * sin(_Time.y * 5.2 - dist * 7.0);
+                float outerSoft = 1.0 - smoothstep(0.74, 0.98, dist);
+                float pulse = 0.88 + 0.14 * sin(_Time.y * 5.2 - dist * 7.0);
 
-                // Preserve rich full-color art while infusing skill HDR palette
-                half3 paletteTint = lerp(_PrimaryColor.rgb, _SecondaryColor.rgb, (half)saturate(dist * 0.75 + _StageProgress * 0.35));
-                half3 artRgb = lerp(tex.rgb * paletteTint * 1.35h, tex.rgb * 1.15h + paletteTint * 0.45h, 0.45h);
-                half3 finalRgb = (artRgb * (half)(pulse * _PulseIntensity) + _SecondaryColor.rgb * (half)(leadingWave * 2.4)) * IN.color.rgb;
+                // Preserva saturação e contraste das artes sem lavagem branca aditiva em solos claros
+                half3 paletteTint = lerp(_PrimaryColor.rgb, _SecondaryColor.rgb, (half)saturate(dist * 0.70 + _StageProgress * 0.30));
+                half3 artRgb = tex.rgb * lerp(half3(1.0h, 1.0h, 1.0h), paletteTint * 1.18h, 0.68h) + paletteTint * (artLuma * 0.16h);
+                half intensityScale = (half)clamp(pulse * _PulseIntensity, 0.25, 1.85);
+                half3 finalRgb = (artRgb * intensityScale + _SecondaryColor.rgb * (half)(leadingWave * 1.45)) * IN.color.rgb;
 
-                half finalAlpha = saturate((half)((artAlpha * revealMask * dissolveMask + leadingWave * 0.65) * outerSoft * _Alpha) * IN.color.a);
+                half finalAlpha = saturate((half)((artAlpha * revealMask * dissolveMask + leadingWave * 0.42) * outerSoft * _Alpha) * IN.color.a);
+                if (finalAlpha < 0.004h) discard;
                 return half4(finalRgb, finalAlpha);
             }
             ENDHLSL

@@ -73,8 +73,21 @@ namespace PlanetDiscover.Presentation.Party
         /// <summary>Retrato do Valerius na caixa de diálogo: render da malha dele, fundo transparente (sem moldura).</summary>
         public PartnerPortraitRig ValeriusDialoguePortrait { get; private set; }
 
+        /// <summary>True quando há ao menos um companheiro ATIVO em PlayerSquad (ou antes de o squad ser sincronizado em testes).</summary>
+        public bool HasActiveCompanionInSquad
+        {
+            get
+            {
+                if (Session?.PlayerSquad == null) return IsValeriusInParty;
+                if (Session.PlayerSquad.Count > 1) return true;
+                // Se Valerius foi movido para Reserva (OFF), não deve aparecer nem agir no mundo 3D
+                if (Session.ReserveSquad != null && Session.ReserveSquad.Count > 0) return false;
+                return IsValeriusInParty;
+            }
+        }
+
         /// <summary>O diretor move o parceiro (o seguir antigo do controlador de cena fica desligado).</summary>
-        public bool OwnsPartnerMovement => Scene != null && Scene.PartnerTransform != null && IsValeriusInParty;
+        public bool OwnsPartnerMovement => Scene != null && Scene.PartnerTransform != null && IsValeriusInParty && HasActiveCompanionInSquad;
         public bool IsValeriusInParty => Progress != null && Progress.IsPartyMember(PartyCompanionIds.ValeriusKorr);
 
         private GameSession Session => Scene != null ? Scene.Session : null;
@@ -245,12 +258,15 @@ namespace PlanetDiscover.Presentation.Party
 
         private Texture2D LoadHeroPortrait2D()
         {
-            bool isFemale = Session?.Journey != null
-                ? Session.Journey.HeroIsFemale
-                : GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
+            bool isFemale = Session?.Avatar != null && Session.Avatar.IsConfigured
+                ? Session.Avatar.IsFemale
+                : (Session?.Journey != null
+                    ? Session.Journey.HeroIsFemale
+                    : GameSettingsManager.HeroGender == HeroProtagonistGender.Female);
             string pid = Session != null ? Session.HeroPortraitId : CharacterPortraitCatalog.ActivePlayerPortraitId;
             CharacterPortraitCatalog.BindActiveHero(pid, isFemale);
-            return CharacterPortraitView.LoadPreferredPlayer(pid, isFemale);
+            return CharacterPortraitView.LoadPreferred(pid)
+                ?? CharacterPortraitView.LoadPreferredPlayer(pid, isFemale);
         }
 
         /// <summary>Compatibilidade com capturas/testes em batch (retratos agora são 2D instantâneos).</summary>
@@ -529,7 +545,7 @@ namespace PlanetDiscover.Presentation.Party
                     list.Add(BuildUnitMemberView(s, u, isLeader: i == 0, valeriusPortraitTex: LoadValeriusPortrait2D()));
                 }
             }
-            if (list.Count <= 1 && IsValeriusInParty)
+            if (list.Count <= 1 && IsValeriusInParty && HasActiveCompanionInSquad)
                 list.Add(BuildValeriusView());
             return list;
         }
@@ -689,8 +705,10 @@ namespace PlanetDiscover.Presentation.Party
                 StartAiTutorial();
             }
 
+            SyncWorldPartnerReserveVisibility();
+
             bool otherModal = Scene != null && Scene.IsAnyNonPartyModalOpen;
-            bool canToggle = IsValeriusInParty && !otherModal
+            bool canToggle = IsValeriusInParty && HasActiveCompanionInSquad && !otherModal
                              && (Dialogue == null || !Dialogue.IsOpen) && (JoinModal == null || !JoinModal.IsOpen);
             if (canToggle && AiPanel != null && !AiPanel.IsOpen && WasAiPanelGamepadPressed())
                 OpenAiPanel();
@@ -700,12 +718,30 @@ namespace PlanetDiscover.Presentation.Party
             UpdatePortraitRates();
         }
 
+        /// <summary>Oculta o modelo 3D do companheiro no mundo imediatamente quando movido para Reserva e reativa quando volta à formação.</summary>
+        private void SyncWorldPartnerReserveVisibility()
+        {
+            if (Scene == null || Scene.PartnerTransform == null || !IsValeriusInParty) return;
+            bool shouldBeVisible = HasActiveCompanionInSquad;
+            var partnerGo = Scene.PartnerTransform.gameObject;
+            if (partnerGo.activeSelf != shouldBeVisible)
+            {
+                partnerGo.SetActive(shouldBeVisible);
+                if (shouldBeVisible)
+                {
+                    _path.Clear();
+                    Scene.SnapPartnerNearHero();
+                }
+            }
+        }
+
         public void RefreshHud()
         {
             if (HudFrame == null) return;
-            bool show = IsValeriusInParty;
-            HudFrame.SetVisible(show);
-            if (show && Settings != null)
+            bool hasActiveCompanions = HasActiveCompanionInSquad
+                && (IsValeriusInParty || (Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1));
+            HudFrame.SetVisible(hasActiveCompanions);
+            if (hasActiveCompanions && Settings != null)
             {
                 // Barra lateral: só os parceiros (o herói já está no cartão de identidade, com o retrato dele).
                 var views = BuildMemberViews();
@@ -774,8 +810,9 @@ namespace PlanetDiscover.Presentation.Party
                 Vector3 right = new Vector3(hero.forward.z, 0f, -hero.forward.x);
                 float side = Vector3.Dot(pp - hp, right);
                 if (Mathf.Abs(side) > 0.6f) _sideSign = Mathf.Sign(side); // histerese: não troca de lado à toa
-                PartnerFollowRules.ComputeSlot(hp.x, hp.z, hero.forward.x, hero.forward.z,
-                    PartnerAiRules.KeepDistanceMeters(s.KeepDistance), _sideSign, out float sx, out float sz);
+                var activeForm = Session != null ? Session.ActivePartyFormation : PartyFormationKind.VanguardWedge;
+                PartnerFollowRules.ComputeFormationSlot(hp.x, hp.z, hero.forward.x, hero.forward.z,
+                    PartnerAiRules.KeepDistanceMeters(s.KeepDistance), _sideSign, activeForm, out float sx, out float sz);
                 goal = new Vector3(sx, hp.y, sz);
                 stop = PartnerFollowRules.ArriveMeters;
             }

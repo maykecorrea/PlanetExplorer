@@ -65,6 +65,7 @@ namespace PlanetDiscover.Presentation
         private bool _liveHeroIs3D;
         private string _liveHeroUnitId;
         private string _liveHeroProfileId;
+        private string _liveHeroModelPath;
         private HeroProtagonistGender _liveHeroGender = HeroProtagonistGender.Male;
         private float _liveHeroSmoothedY;
         private bool _hasLiveHeroSmoothedY;
@@ -312,10 +313,13 @@ namespace PlanetDiscover.Presentation
             float strideSpeedMultiplier = 1.0f)
         {
             if (session == null || session.CurrentMode != GameModeState.FarmAndExplore) return;
-            string desiredProfile = GameSettingsManager.GetActiveHeroProfileId();
-            if (_liveHeroObject != null && _liveHeroProfileId != desiredProfile && session.PlayerSquad.Count > 0)
+            if (session.PlayerSquad.Count > 0)
             {
-                EnsureOrSwapLiveHeroModel(session, session.ActiveGrid);
+                ResolveLiveHeroModelAndProfile(session, session.PlayerSquad[0], out string desiredModelPath, out string desiredProfile);
+                if (_liveHeroObject != null && (_liveHeroProfileId != desiredProfile || _liveHeroModelPath != desiredModelPath))
+                {
+                    EnsureOrSwapLiveHeroModel(session, session.ActiveGrid);
+                }
             }
             if (_liveHeroObject == null) return;
             float hy = (session.IsInChapter01KharDun && session.Chapter01 != null)
@@ -575,7 +579,7 @@ namespace PlanetDiscover.Presentation
                     float cy = ComputeArenaWorldY(grid, c.PositionX, c.PositionZ, c.ElevationY + floatHover);
                     Vector3 worldPos = TileToWorldPos(c.PositionX, c.PositionZ, cy);
 
-                    string resPath = ResolveFreeRoamArenaModelPath(c, session.ArenaLeaderUnitId);
+                    string resPath = ResolveFreeRoamArenaModelPath(c, session.ArenaLeaderUnitId, session);
                     var mobProf = !c.IsPlayerTeam ? MonsterBattleCatalog.Get(c.MonsterProfileId) : null;
                     float visualScale = mobProf != null ? mobProf.VisualScale : (c.HasTailSpikeFlail ? 1.55f : 1.15f);
                     var tex = _art.GetUnitTexture(c.IsPlayerTeam, c.IsRangedArchetype ? JobType.BioMage : JobType.Vanguard, c.IsPlayerTeam ? null : "void_beetle");
@@ -596,6 +600,7 @@ namespace PlanetDiscover.Presentation
                             go.AddComponent<ZeroGDreadlockPhysics>();
 
                         var matchedUnit = FindSquadUnitById(session, c.UnitId, c.UnitId == session.ArenaLeaderUnitId);
+                        HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(go, matchedUnit, session.Avatar);
                         var wpnCtrl = go.GetComponent<CharacterWeaponAttachmentController>() ?? go.AddComponent<CharacterWeaponAttachmentController>();
                         wpnCtrl.ApplyLoadoutForUnit(matchedUnit, arenaProfileId, session.WeaponEnchants);
                     }
@@ -643,10 +648,14 @@ namespace PlanetDiscover.Presentation
                     Vector3 unitWorldPos = TileToWorldPos(unit.Position.X, unit.Position.Z, uy);
                     var tex = _art.GetUnitTexture(unit.IsPlayerTeam, unit.ActiveJob, unit.MonsterSpeciesId);
                     bool isProtagUnit = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(unit)
-                        || (string.IsNullOrWhiteSpace(unit.BaseLineageId)
-                            && string.IsNullOrWhiteSpace(SkillTreeSystem.ResolveUniqueLegendaryIdFromUnit(unit))
-                            && unit.UnitId == mainHeroId);
-                    string profileId = CharacterActionProfileCatalog.ResolveProfileIdForUnit(unit, isProtagUnit, heroIsFemale);
+                        || (!CharacterActionProfileCatalog.HasDistinctNonAvatarIdentity(unit) && unit.UnitId == mainHeroId);
+                    CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                        unit,
+                        session.Avatar,
+                        isMainHero: isProtagUnit,
+                        isFemaleHero: heroIsFemale,
+                        out string resolvedStageModel,
+                        out string profileId);
                     var motionProfile = CharacterActionProfileCatalog.GetProfile(profileId);
 
                     string resPath = $"Models/unit_{unit.UnitId}";
@@ -658,7 +667,11 @@ namespace PlanetDiscover.Presentation
                     }
                     if (unit.IsPlayerTeam && Resources.Load<GameObject>(resPath) == null)
                     {
-                        if (motionProfile != null && !string.IsNullOrEmpty(motionProfile.ModelResourcePath) &&
+                        if (!string.IsNullOrEmpty(resolvedStageModel) && Resources.Load<GameObject>(resolvedStageModel) != null)
+                        {
+                            resPath = resolvedStageModel;
+                        }
+                        else if (motionProfile != null && !string.IsNullOrEmpty(motionProfile.ModelResourcePath) &&
                             Resources.Load<GameObject>(motionProfile.ModelResourcePath) != null)
                         {
                             resPath = motionProfile.ModelResourcePath;
@@ -682,6 +695,7 @@ namespace PlanetDiscover.Presentation
 
                         if (go.name.StartsWith("Blender_", StringComparison.Ordinal))
                         {
+                            HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(go, unit, session.Avatar);
                             var unitAnim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
                             unitAnim.ApplyProfile(profileId, combatStance: true);
                             _combatUnitAnimators[unit.UnitId] = unitAnim;
@@ -714,6 +728,38 @@ namespace PlanetDiscover.Presentation
             RebuildHighlights(grid, hoverTile, moveTiles, attackTiles, aoeTiles, showTacticalGridCursor);
         }
 
+        private static void ResolveLiveHeroModelAndProfile(
+            GameSession session,
+            CombatUnitState hero,
+            out string heroModelPath,
+            out string desiredProfileId)
+        {
+            GameSettingsManager.EnsureLoaded();
+            if (!string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId))
+            {
+                desiredProfileId = GameSettingsManager.GetActiveHeroProfileId();
+                heroModelPath = GameSettingsManager.GetHeroModelResourcePath();
+                return;
+            }
+            bool isFemale = session?.Journey != null && session.Journey.HeroCreated
+                ? session.Journey.HeroIsFemale
+                : (GameSettingsManager.HeroGender == HeroProtagonistGender.Female);
+            bool isMainHero = hero == null
+                || PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(hero)
+                || !CharacterActionProfileCatalog.HasDistinctNonAvatarIdentity(hero);
+            CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                hero,
+                session?.Avatar,
+                isMainHero: isMainHero,
+                isFemaleHero: isFemale,
+                out heroModelPath,
+                out desiredProfileId);
+            if (string.IsNullOrWhiteSpace(heroModelPath))
+                heroModelPath = GameSettingsManager.GetHeroModelResourcePath();
+            if (string.IsNullOrWhiteSpace(desiredProfileId))
+                desiredProfileId = GameSettingsManager.GetActiveHeroProfileId();
+        }
+
         public void EnsureOrSwapLiveHeroModel(GameSession session, WorldGrid3D grid)
         {
             if (session == null || session.PlayerSquad.Count == 0 || grid == null) return;
@@ -721,16 +767,19 @@ namespace PlanetDiscover.Presentation
             float hy = (session.IsInChapter01KharDun && session.Chapter01 != null)
                 ? session.Chapter01.SampleFloorY(session.HeroWorldX * TileScale, session.HeroWorldZ * TileScale)
                 : GetWorldSurfaceY(grid, session.HeroMapTile.X, session.HeroMapTile.Z);
-            GameSettingsManager.EnsureLoaded();
-            string desiredProfileId = GameSettingsManager.GetActiveHeroProfileId();
+            ResolveLiveHeroModelAndProfile(session, hero, out string heroModelPath, out string desiredProfileId);
 
-            if (_liveHeroObject == null || _liveHeroUnitId != hero.UnitId || _liveHeroGender != GameSettingsManager.HeroGender || _liveHeroProfileId != desiredProfileId)
+            if (_liveHeroObject == null
+                || _liveHeroUnitId != hero.UnitId
+                || _liveHeroGender != GameSettingsManager.HeroGender
+                || _liveHeroProfileId != desiredProfileId
+                || _liveHeroModelPath != heroModelPath)
             {
                 if (_liveHeroObject != null) SafeDestroy(_liveHeroObject);
                 var tex = _art != null ? _art.GetUnitTexture(true, hero.ActiveJob) : null;
                 _liveHeroGender = GameSettingsManager.HeroGender;
                 _liveHeroProfileId = desiredProfileId;
-                string heroModelPath = GameSettingsManager.GetHeroModelResourcePath();
+                _liveHeroModelPath = heroModelPath;
                 _liveHeroObject = SpawnModelOrBillboard("HeroPlayer", heroModelPath, tex, TileToWorldPos(session.HeroWorldX, session.HeroWorldZ, hy), 1.15f);
                 _dynamicObjects.Remove(_liveHeroObject); // Persiste durante Rebuild ao andar para nao reiniciar o PlayableGraph!
                 _liveHeroUnitId = hero.UnitId;
@@ -1131,7 +1180,7 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private string ResolveFreeRoamArenaModelPath(FFXICombatant c, string leaderId)
+        private string ResolveFreeRoamArenaModelPath(FFXICombatant c, string leaderId, GameSession session = null)
         {
             if (!c.IsPlayerTeam)
             {
@@ -1139,6 +1188,16 @@ namespace PlanetDiscover.Presentation
                 if (prof != null && !string.IsNullOrEmpty(prof.ModelResourcePath))
                     return prof.ModelResourcePath;
                 return "Models/unit_boss";
+            }
+            if (session != null)
+            {
+                var matched = FindSquadUnitById(session, c.UnitId, c.UnitId == leaderId);
+                if (matched != null)
+                {
+                    ResolveLiveHeroModelAndProfile(session, matched, out string resolvedModel, out _);
+                    if (!string.IsNullOrWhiteSpace(resolvedModel) && Resources.Load<GameObject>(resolvedModel) != null)
+                        return resolvedModel;
+                }
             }
             if (c.UnitId == leaderId) return GameSettingsManager.GetHeroModelResourcePath();
             if (!string.IsNullOrEmpty(c.VisualModelResourcePath)) return c.VisualModelResourcePath;

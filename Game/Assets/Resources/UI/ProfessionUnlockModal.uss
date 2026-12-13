@@ -1,0 +1,559 @@
+/* ============================================================================
+ * Planet Discover — MODAL AAA DE DESBLOQUEIO DE PROFISSÃO (22 ARCANOS)
+ * Artes exclusivas em Resources/Textures/UI/Professions/:
+ *   - frame_prof_unlock_modal.png       (Moldura alada + astrolábio 1024x600)
+ *   - frame_prof_silhouette_shrine.png  (Relicário vertical 512x740)
+ *   - bg_prof_unlock_sanctum.png        (Santuário cósmico gravado)
+ *   - btn_prof_unlock_primary.png       (Botão cristal safira/ouro)
+ *   - btn_prof_unlock_gold.png          (Botão ouro imperial solar)
+ *   - btn_prof_unlock_close.png         (Botão fechar obsidiana/ouro)
+ * 100% blindado contra .pd-root Button (11) / .pd-root Label (11)!
+ * ============================================================================ */
+
+#profession_unlock_popup_overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(2, 4, 12, 0.84);
+    align-items: center;
+    justify-content: center;
+}
+
+#profession_unlock_popup_card {
+    position: relative;
+    width: 1060px;
+    max-width: 96%;
+    min-height: 672px;
+    max-height: 95%;
+    flex-direction: column;
+    overflow: visible;
+    background-color: rgba(0, 0, 0, 0);
+    padding-top: 124px;
+    padding-bottom: 88px;
+    padding-left: 98px;
+    padding-right: 98px;
+}
+
+.pd-profunlock-bg-art {
+    position: absolute;
+    left: 3.5%;
+    top: 10.5%;
+    right: 3.5%;
+    bottom: 6.5%;
+    border-radius: 10px;
+    background-color: #050916;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.96;
+}
+
+.pd-profunlock-bg-scrim {
+    position: absolute;
+    left: 3.5%;
+    top: 10.5%;
+    right: 3.5%;
+    bottom: 6.5%;
+    border-radius: 10px;
+    background-color: rgba(4, 8, 20, 0.56);
+}
+
+.pd-profunlock-frame-art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+/* ============================================================================
+ * CABEÇALHO MONUMENTAL (BADGES DE PILAR/GRAU/ARCANO + TÍTULO + BOTÃO FECHAR)
+ * ============================================================================ */
+.pd-profunlock-header {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.pd-profunlock-title-stack {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 16px;
+}
+
+.pd-profunlock-badges-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 5px;
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-pillar-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 10px;
+    border-radius: 999px;
+    border-width: 1.2px;
+    margin-right: 8px;
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-tier-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    color: #ffe8a6;
+    background-color: rgba(46, 34, 12, 0.90);
+    border-width: 1px;
+    border-color: rgba(242, 202, 102, 0.56);
+    border-radius: 999px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-right: 8px;
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-arcana-pill {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    color: #9be8ff;
+    background-color: rgba(12, 30, 56, 0.90);
+    border-width: 1px;
+    border-color: rgba(98, 210, 255, 0.48);
+    border-radius: 999px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-title {
+    font-size: 23px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    color: #fff0be;
+    text-shadow: 0 0 14px rgba(248, 206, 98, 0.48);
+}
+
+/* Divisor ornamental dourado com gema central */
+.pd-profunlock-divider {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.pd-profunlock-divider-line {
+    height: 1.5px;
+    flex-grow: 1;
+    background-color: rgba(242, 202, 102, 0.34);
+}
+
+.pd-profunlock-divider-gem {
+    width: 8px;
+    height: 8px;
+    rotate: 45deg;
+    margin-left: 10px;
+    margin-right: 10px;
+    background-color: #f6ce6e;
+    border-width: 1px;
+    border-color: #82ecff;
+}
+
+/* ============================================================================
+ * CORPO EM 2 COLUNAS: RELICÁRIO DA SILHUETA ANIMADA | LORE & REQUISITOS
+ * ============================================================================ */
+.pd-profunlock-body {
+    flex-direction: row;
+    align-items: stretch;
+    flex-grow: 1;
+    margin-bottom: 12px;
+}
+
+/* Coluna Esquerda: Relicário Vertical da Silhueta + Aura GPU Fluindo */
+#profession_unlock_popup_silhouette_panel {
+    position: relative;
+    width: 262px;
+    height: 364px;
+    flex-shrink: 0;
+    margin-right: 22px;
+    background-color: rgba(0, 0, 0, 0);
+    overflow: visible;
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-profunlock-sil-clip {
+    position: absolute;
+    left: 9%;
+    top: 12%;
+    right: 9%;
+    bottom: 8%;
+    border-radius: 6px;
+    overflow: hidden;
+    background-color: #03050b;
+}
+
+.pd-profunlock-sil-image {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-profunlock-shrine-frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-profunlock-locked-plaque {
+    position: absolute;
+    left: 26px;
+    right: 26px;
+    bottom: 14px;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 6px;
+    background-color: rgba(5, 9, 20, 0.94);
+    border-width: 1.2px;
+    border-color: rgba(246, 202, 98, 0.72);
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-locked-title {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: #ffeaad;
+    -unity-text-align: middle-center;
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-locked-sub {
+    font-size: 8px;
+    color: #9ec4e6;
+    -unity-text-align: middle-center;
+    margin-top: 1px;
+}
+
+/* Coluna Direita: Cartão de Lore + Painel de Provação e Requisitos */
+.pd-profunlock-right-col {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pd-profunlock-lore-card {
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 14px;
+    padding-right: 14px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    background-color: rgba(9, 17, 36, 0.88);
+    border-width: 1px;
+    border-color: rgba(114, 186, 236, 0.30);
+    border-left-width: 3.5px;
+    flex-direction: column;
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-role-kicker {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: #7ee8ff;
+    margin-bottom: 3px;
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-lore-text {
+    font-size: 12.5px;
+    color: #dce9f8;
+    white-space: normal;
+}
+
+/* Bloco Principal de Requisitos */
+#profession_unlock_popup_requirements {
+    flex-grow: 1;
+    flex-direction: column;
+    padding-top: 14px;
+    padding-bottom: 14px;
+    padding-left: 16px;
+    padding-right: 16px;
+    border-radius: 11px;
+    background-color: rgba(7, 13, 28, 0.92);
+    border-width: 1.4px;
+    border-color: rgba(242, 184, 92, 0.44);
+}
+
+.pd-profunlock-req-hdr {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(242, 196, 102, 0.24);
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-req-title {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: #ffc576;
+    text-shadow: 0 0 8px rgba(255, 179, 92, 0.35);
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-req-counter {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: #ffe8a6;
+    background-color: rgba(46, 32, 10, 0.90);
+    border-width: 1px;
+    border-color: rgba(246, 200, 96, 0.56);
+    border-radius: 999px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 9px;
+    padding-right: 9px;
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-trial-desc {
+    font-size: 12px;
+    color: #e8f2ff;
+    white-space: normal;
+    margin-bottom: 8px;
+}
+
+.pd-profunlock-progress-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.pd-profunlock-progress-track {
+    height: 10px;
+    flex-grow: 1;
+    border-radius: 999px;
+    background-color: rgba(4, 9, 20, 0.96);
+    border-width: 1px;
+    border-color: rgba(246, 192, 92, 0.42);
+    overflow: hidden;
+    margin-right: 10px;
+}
+
+.pd-profunlock-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background-color: #f6b852;
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-progress-lbl {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #ffd98a;
+    flex-shrink: 0;
+}
+
+/* Mini-cards individuais de cada requisito */
+.pd-profunlock-req-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 10px;
+    padding-right: 11px;
+    margin-bottom: 7px;
+    border-radius: 8px;
+    background-color: rgba(11, 20, 40, 0.88);
+    border-width: 1px;
+    border-color: rgba(255, 134, 102, 0.30);
+}
+
+.pd-profunlock-req-card--done {
+    background-color: rgba(10, 38, 30, 0.88);
+    border-color: rgba(78, 230, 158, 0.56);
+}
+
+.pd-profunlock-req-left {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 10px;
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-req-orb {
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    margin-right: 10px;
+    flex-shrink: 0;
+    font-size: 12px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    background-color: rgba(68, 20, 22, 0.92);
+    border-width: 1.2px;
+    border-color: #ff8266;
+    color: #ff9c84;
+}
+
+#profession_unlock_popup_overlay .pd-profunlock-req-card--done Label.pd-profunlock-req-orb {
+    background-color: rgba(14, 72, 48, 0.96);
+    border-color: #54f0a8;
+    color: #b4ffdc;
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-req-text {
+    font-size: 12.5px;
+    color: #edf4ff;
+    white-space: normal;
+    flex-shrink: 1;
+}
+
+#profession_unlock_popup_overlay .pd-profunlock-req-card--done Label.pd-profunlock-req-text {
+    color: #b8f6d2;
+}
+
+#profession_unlock_popup_overlay Label.pd-profunlock-req-state {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 7px;
+    padding-right: 7px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    background-color: rgba(68, 26, 20, 0.88);
+    border-width: 1px;
+    border-color: rgba(255, 134, 102, 0.46);
+    color: #ffb8a4;
+}
+
+#profession_unlock_popup_overlay .pd-profunlock-req-card--done Label.pd-profunlock-req-state {
+    background-color: rgba(14, 68, 46, 0.90);
+    border-color: rgba(84, 240, 168, 0.56);
+    color: #9effcf;
+}
+
+/* ============================================================================
+ * BOTÕES PERSONALIZADOS AAA (BLINDADOS CONTRA .pd-root Button)
+ * ============================================================================ */
+.pd-profunlock-footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    padding-top: 2px;
+}
+
+#profession_unlock_popup_overlay Button.pd-profunlock-btn-close {
+    min-width: 148px;
+    height: 40px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 20px;
+    padding-right: 20px;
+    border-width: 0;
+    border-radius: 0;
+    background-color: rgba(0, 0, 0, 0);
+    background-size: 100% 100%;
+    color: #e6f0fc;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+    transition-property: scale, color;
+    transition-duration: 0.14s, 0.14s;
+}
+
+#profession_unlock_popup_overlay Button.pd-profunlock-btn-close:hover {
+    background-color: rgba(0, 0, 0, 0);
+    color: #ffe8a6;
+    scale: 1.04 1.04;
+    text-shadow: 0 0 8px rgba(255, 218, 114, 0.65);
+}
+
+#profession_unlock_popup_overlay Button.pd-profunlock-btn-gold {
+    min-width: 344px;
+    height: 54px;
+    margin-right: 12px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 50px;
+    padding-right: 50px;
+    border-width: 0;
+    border-radius: 0;
+    background-color: rgba(0, 0, 0, 0);
+    background-size: 100% 100%;
+    color: #fff6dc;
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    text-shadow: 0 1px 6px rgba(24, 12, 0, 0.95);
+    transition-property: scale, color;
+    transition-duration: 0.15s, 0.15s;
+}
+
+#profession_unlock_popup_overlay Button.pd-profunlock-btn-gold:hover {
+    background-color: rgba(0, 0, 0, 0);
+    color: #ffffff;
+    scale: 1.035 1.035;
+    text-shadow: 0 0 12px rgba(255, 224, 128, 0.85);
+}
+
+#profession_unlock_popup_overlay Button.pd-profunlock-btn-primary {
+    min-width: 328px;
+    height: 54px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 50px;
+    padding-right: 50px;
+    border-width: 0;
+    border-radius: 0;
+    background-color: rgba(0, 0, 0, 0);
+    background-size: 100% 100%;
+    color: #eef9ff;
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    text-shadow: 0 1px 6px rgba(0, 8, 22, 0.95);
+    transition-property: scale, color;
+    transition-duration: 0.15s, 0.15s;
+}
+
+#profession_unlock_popup_overlay Button.pd-profunlock-btn-primary:hover {
+    background-color: rgba(0, 0, 0, 0);
+    color: #ffffff;
+    scale: 1.035 1.035;
+    text-shadow: 0 0 12px rgba(126, 236, 255, 0.88);
+}
+
+#profession_unlock_popup_overlay Button.pd-profunlock-btn-primary:active,
+#profession_unlock_popup_overlay Button.pd-profunlock-btn-gold:active,
+#profession_unlock_popup_overlay Button.pd-profunlock-btn-close:active {
+    scale: 0.97 0.97;
+}

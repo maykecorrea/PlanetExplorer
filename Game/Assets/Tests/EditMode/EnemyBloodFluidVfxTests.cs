@@ -94,9 +94,20 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void Controller_ExecutesFullLifecycle_Explode_LandOnFloor_ViscousSpread_OrganicDissolveAndRecycle()
         {
-            var ctrl = EnemyBloodFluidVfxController.EnsureForScene(SceneManager.GetActiveScene());
+            var scene = SceneManager.GetActiveScene();
+            var ctrl = EnemyBloodFluidVfxController.EnsureForScene(scene);
             try
             {
+                Assert.AreSame(ctrl, EnemyBloodFluidVfxController.EnsureForScene(scene),
+                    "EnsureForScene não pode criar controladores duplicados na mesma cena.");
+                Assert.AreSame(ctrl, EnemyBloodFluidVfxController.FindForScene(scene));
+
+                int origHandle = scene.handle;
+                ctrl.RegisterForSceneHandle(-42018);
+                Assert.AreSame(ctrl, EnemyBloodFluidVfxController.FindForSceneHandle(-42018),
+                    "Controlador de fluido precisa resolver handles negativos de cena (Unity 6 runtime).");
+                ctrl.RegisterForSceneHandle(origHandle);
+
                 var arch = ctrl.TriggerDeathFluidExplosion(
                     new Vector3(0f, 0f, 0f),
                     2.0f,

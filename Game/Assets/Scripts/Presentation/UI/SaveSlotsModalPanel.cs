@@ -47,6 +47,14 @@ namespace PlanetDiscover.Presentation.UI
             public VisualElement VfxLayer;
             public Button SaveButton;
             public Button LoadButton;
+            public Button DeleteButton;
+        }
+
+        private enum ConfirmMode
+        {
+            None,
+            Overwrite,
+            Delete
         }
 
         private GameSession _session;
@@ -79,11 +87,17 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement _confirmScrim;
         private VisualElement _confirmBox;
+        private Label _confirmKickerLabel;
         private Label _confirmTitleLabel;
         private Label _confirmPreviewLabel;
+        private Label _confirmHintLabel;
+        private Button _confirmYesBtn;
+        private Button _confirmNoBtn;
 
         private readonly SaveSlotSelection _selection = new SaveSlotSelection(4);
         private readonly SaveOverwritePrompt _overwrite = new SaveOverwritePrompt();
+        private ConfirmMode _confirmMode = ConfirmMode.None;
+        private int _pendingDeleteSlot;
         private readonly List<int> _slotIndexByRow = new List<int>(4);
         private readonly List<bool> _slotExistsByRow = new List<bool>(4);
         private readonly List<SlotCardBinding> _cardBindings = new List<SlotCardBinding>(4);
@@ -116,13 +130,16 @@ namespace PlanetDiscover.Presentation.UI
             EnsureUi();
             if (_backdrop == null) return;
 
-            if (_overwrite.IsOpen) { _overwrite.Cancel(); HideConfirmDialog(); }
+            ClearPendingConfirm();
             _openedFrame = Time.frameCount; // Enter/F que abriu o painel (interagir com o checkpoint) não pode salvar no mesmo quadro
             _isClosing = false;
             _closeTimer = 0f;
             _isOpen = true;
             _burstRowIndex = -1;
             _burstTimer = -1f;
+
+            VpsSaveSync.AnySyncCompleted -= HandleCloudSyncCompleted;
+            VpsSaveSync.AnySyncCompleted += HandleCloudSyncCompleted;
 
             _backdrop.RemoveFromClassList("pd-save-backdrop--closing");
             _backdrop.style.display = DisplayStyle.Flex;
@@ -153,9 +170,25 @@ namespace PlanetDiscover.Presentation.UI
             StartVfxLoop();
         }
 
+        private void HandleCloudSyncCompleted()
+        {
+            if (!_isOpen || _session == null) return;
+            RefreshSlots(pickDefaultSelection: false);
+            SetStatus("Saves sincronizados com a nuvem.", StatusTone.Success);
+        }
+
+        private void ClearPendingConfirm()
+        {
+            if (_overwrite.IsOpen) _overwrite.Cancel();
+            _confirmMode = ConfirmMode.None;
+            _pendingDeleteSlot = 0;
+            HideConfirmDialog();
+        }
+
         public void Close()
         {
-            if (_overwrite.IsOpen) { _overwrite.Cancel(); HideConfirmDialog(); }
+            ClearPendingConfirm();
+            VpsSaveSync.AnySyncCompleted -= HandleCloudSyncCompleted;
             bool wasOpen = _isOpen;
             _isOpen = false;
             GameCursorTheme.SetUiPointerRequired("save-slots", false);
@@ -244,11 +277,30 @@ namespace PlanetDiscover.Presentation.UI
             bool exists = row >= 0 ? (row < _slotExistsByRow.Count && _slotExistsByRow[row]) : SlotExistsInSession(slotIdx);
             if (SaveOverwritePrompt.RequiresConfirmation(exists))
             {
+                _confirmMode = ConfirmMode.Overwrite;
+                _pendingDeleteSlot = 0;
                 _overwrite.Ask(slotIdx);
-                ShowConfirmDialog(slotIdx);
+                ShowConfirmDialog(slotIdx, ConfirmMode.Overwrite);
                 return;
             }
             CommitSave(slotIdx);
+        }
+
+        private void RequestDelete(int slotIdx)
+        {
+            int row = _slotIndexByRow.IndexOf(slotIdx);
+            bool exists = row >= 0 ? (row < _slotExistsByRow.Count && _slotExistsByRow[row]) : SlotExistsInSession(slotIdx);
+            if (!exists) return;
+
+            if (row >= 0)
+            {
+                _selection.Select(row);
+                ApplySelectionVisual();
+            }
+            if (_overwrite.IsOpen) _overwrite.Cancel();
+            _confirmMode = ConfirmMode.Delete;
+            _pendingDeleteSlot = slotIdx;
+            ShowConfirmDialog(slotIdx, ConfirmMode.Delete);
         }
 
         private bool SlotExistsInSession(int slotIdx)
@@ -276,7 +328,10 @@ namespace PlanetDiscover.Presentation.UI
         private void CommitSave(int slotIdx)
         {
             if (_session == null) return;
-            HideConfirmDialog();
+            ClearPendingConfirm();
+            string activeScene = SceneManager.GetActiveScene().name;
+            if (!string.IsNullOrWhiteSpace(activeScene))
+                _session.CurrentSaveSceneName = activeScene;
             // Salvar não cura (HP/MP só dormindo no acampamento/nave/Base, com cura ou poção)
             var res = _session.SaveToManualSlot(slotIdx, _checkpointLocationLabel);
             int row = _slotIndexByRow.IndexOf(slotIdx);
@@ -289,35 +344,94 @@ namespace PlanetDiscover.Presentation.UI
             SaveLoadAlertModal.ShowSaveResult(ok, slotIdx, res?.Message, FindSlotSummary(slotIdx), _checkpointLocationLabel);
         }
 
+        private void CommitDelete(int slotIdx)
+        {
+            if (_session == null || slotIdx < 1) return;
+            ClearPendingConfirm();
+            var res = _session.DeleteManualSlot(slotIdx);
+            bool ok = res != null && res.Ok;
+            RefreshSlots(pickDefaultSelection: false);
+            SetStatus(res != null ? res.Message : $"Slot {slotIdx} removido.", ok ? StatusTone.Success : StatusTone.Warning);
+            SfxBus.RaiseSaved(ok);
+        }
+
         private void LoadSlot(int slotIdx)
         {
             if (_session == null) return;
             var res = _session.LoadFromManualSlot(slotIdx);
             bool ok = res != null && res.Ok;
             if (ok)
+            {
                 GameInputBindings.LoadForAccount(_session.ActiveAccountId);
+                GameSettingsManager.SetActiveCharacterProfileOverride(string.Empty);
+                if (_session.Journey != null)
+                    GameSettingsManager.SetHeroGender(_session.Journey.HeroIsFemale ? HeroProtagonistGender.Female : HeroProtagonistGender.Male);
+                KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            }
             int row = _slotIndexByRow.IndexOf(slotIdx);
             if (row >= 0) _selection.Select(row);
             RefreshSlots(pickDefaultSelection: false);
             SetStatus(res != null ? res.Message : $"Slot {slotIdx} carregado.", ok ? StatusTone.Success : StatusTone.Warning);
             if (ok) TriggerCardBurst(_slotIndexByRow.IndexOf(slotIdx), isLoad: true);
             SfxBus.RaiseSaved(ok);
-            SaveLoadAlertModal.ShowLoadResult(ok, slotIdx, res?.Message, FindSlotSummary(slotIdx), _checkpointLocationLabel);
+
+            Action onAlertDismissed = null;
+            if (ok && Application.isPlaying)
+            {
+                var loadedSession = _session;
+                onAlertDismissed = () => RouteSceneAfterManualSlotLoad(loadedSession);
+            }
+
+            SaveLoadAlertModal.ShowLoadResult(
+                ok,
+                slotIdx,
+                res?.Message,
+                FindSlotSummary(slotIdx),
+                _session.CurrentSaveLocationLabel ?? _checkpointLocationLabel,
+                onDismissed: onAlertDismissed);
         }
 
-        private void ConfirmOverwrite()
+        private void RouteSceneAfterManualSlotLoad(GameSession loadedSession)
         {
+            if (loadedSession == null || !Application.isPlaying) return;
+            Close();
+            KharDunSceneRuntimeController.SharedPhase1Session = loadedSession;
+            if (GameBootstrapController.ResolveTargetSceneForSession(loadedSession, out string targetScene, out string loadingMapId)
+                && !string.IsNullOrWhiteSpace(targetScene)
+                && Application.CanStreamedLevelBeLoaded(targetScene))
+            {
+                MapTransitionLoadingController.TransitionToScene(targetScene, loadingMapId, loadedSession);
+            }
+        }
+
+        private void ConfirmPendingDialog()
+        {
+            if (_confirmMode == ConfirmMode.Delete)
+            {
+                int slotToDelete = _pendingDeleteSlot;
+                if (slotToDelete >= 1)
+                    CommitDelete(slotToDelete);
+                else
+                    ClearPendingConfirm();
+                return;
+            }
             if (!_overwrite.TryConfirm(out int slotIdx)) return;
             CommitSave(slotIdx);
         }
 
-        private void CancelOverwrite()
+        private void CancelPendingDialog()
         {
+            if (_confirmMode == ConfirmMode.Delete)
+            {
+                int slot = _pendingDeleteSlot;
+                ClearPendingConfirm();
+                SetStatus($"Exclusão do Slot {slot} cancelada", StatusTone.Warning);
+                return;
+            }
             if (!_overwrite.IsOpen) return;
-            int slot = _overwrite.SlotIndex;
-            _overwrite.Cancel();
-            HideConfirmDialog();
-            SetStatus($"Sobrescrita do Slot {slot} cancelada", StatusTone.Warning);
+            int ovSlot = _overwrite.SlotIndex;
+            ClearPendingConfirm();
+            SetStatus($"Sobrescrita do Slot {ovSlot} cancelada", StatusTone.Warning);
         }
 
         private void TriggerCardBurst(int rowIndex, bool isLoad)
@@ -349,11 +463,11 @@ namespace PlanetDiscover.Presentation.UI
             if (SaveLoadAlertModal.IsAnyOpen || Time.frameCount <= SaveLoadAlertModal.LastDismissedFrame)
                 return;
 
-            // Confirmação de sobrescrita: ESC cancela SÓ o diálogo (o painel continua aberto); Enter/F confirma.
-            if (_overwrite.IsOpen)
+            // Confirmação (sobrescrita ou exclusão): ESC cancela SÓ o diálogo (o painel continua aberto); Enter/F confirma.
+            if (_confirmMode != ConfirmMode.None || _overwrite.IsOpen)
             {
-                if (DesktopInputRouter.WasCloseModalPressed()) { CancelOverwrite(); return; }
-                if (DesktopInputRouter.WasInteractOrConfirmPressed()) { ConfirmOverwrite(); return; }
+                if (DesktopInputRouter.WasCloseModalPressed()) { CancelPendingDialog(); return; }
+                if (DesktopInputRouter.WasInteractOrConfirmPressed()) { ConfirmPendingDialog(); return; }
                 return;
             }
 
@@ -382,6 +496,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            VpsSaveSync.AnySyncCompleted -= HandleCloudSyncCompleted;
             StopVfxLoop();
             GameCursorTheme.SetUiPointerRequired("save-slots", false);
             if (_backdrop != null)
@@ -483,19 +598,35 @@ namespace PlanetDiscover.Presentation.UI
             bgShell.Add(_windowVfxLayer);
             _window.Add(bgShell);
 
+            // Área segura responsiva: 100% dentro da abertura transparente da moldura (jamais corta topo/rodapé/laterais!)
+            var safeContent = new VisualElement { name = "SaveSlotsSafeContent", pickingMode = PickingMode.Ignore };
+            safeContent.AddToClassList("pd-save-safe-content");
+
             // Cabeçalho ornamental
-            _window.Add(BuildHeader());
+            safeContent.Add(BuildHeader());
 
             // Divisor cristalino
-            _window.Add(BuildDivider());
+            safeContent.Add(BuildDivider());
+
+            // ScrollView vertical responsivo (exibe os 4 cartões sem scroll em 16:9 e rola suavemente em telas compactas)
+            var slotsScroll = new ScrollView(ScrollViewMode.Vertical)
+            {
+                name = "SaveSlotsScroll",
+                horizontalScrollerVisibility = ScrollerVisibility.Hidden,
+                verticalScrollerVisibility = ScrollerVisibility.Auto
+            };
+            slotsScroll.AddToClassList("pd-save-slots-scroll");
 
             // Lista dos 4 cartões de crônica
             _slotsList = new VisualElement { name = "SaveSlotsList", pickingMode = PickingMode.Ignore };
             _slotsList.AddToClassList("pd-save-slots-list");
-            _window.Add(_slotsList);
+            slotsScroll.Add(_slotsList);
+            safeContent.Add(slotsScroll);
 
             // Rodapé com status e keycaps táteis
-            _window.Add(BuildFooter());
+            safeContent.Add(BuildFooter());
+
+            _window.Add(safeContent);
 
             // Moldura metálica ornamental por cima do contorno (pickingMode Ignore para não bloquear cliques)
             if (_modalFrameTex != null)
@@ -508,7 +639,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _backdrop.Add(_window);
 
-            // Diálogo de confirmação de sobrescrita AAA
+            // Diálogo de confirmação AAA (Sobrescrita e Exclusão)
             BuildConfirmDialog(_backdrop);
 
             docRoot.Add(_backdrop);
@@ -657,9 +788,9 @@ namespace PlanetDiscover.Presentation.UI
             bg.AddToClassList("pd-save-confirm-bg");
             _confirmBox.Add(bg);
 
-            var kicker = new Label("⚠  CONFIRMAÇÃO CRONOMÉTRICA  ⚠") { pickingMode = PickingMode.Ignore };
-            kicker.AddToClassList("pd-save-confirm-kicker");
-            _confirmBox.Add(kicker);
+            _confirmKickerLabel = new Label("⚠  CONFIRMAÇÃO CRONOMÉTRICA  ⚠") { pickingMode = PickingMode.Ignore };
+            _confirmKickerLabel.AddToClassList("pd-save-confirm-kicker");
+            _confirmBox.Add(_confirmKickerLabel);
 
             _confirmTitleLabel = new Label("SOBRESCREVER SLOT 1?") { name = "Question", pickingMode = PickingMode.Ignore };
             _confirmTitleLabel.AddToClassList("pd-save-confirm-title");
@@ -673,22 +804,22 @@ namespace PlanetDiscover.Presentation.UI
             preview.Add(_confirmPreviewLabel);
             _confirmBox.Add(preview);
 
-            var hint = new Label("[ENTER / F] confirmar sobrescrita   ·   [ESC] cancelar") { pickingMode = PickingMode.Ignore };
-            hint.AddToClassList("pd-save-confirm-hint");
-            _confirmBox.Add(hint);
+            _confirmHintLabel = new Label("[ENTER / F] confirmar sobrescrita   ·   [ESC] cancelar") { pickingMode = PickingMode.Ignore };
+            _confirmHintLabel.AddToClassList("pd-save-confirm-hint");
+            _confirmBox.Add(_confirmHintLabel);
 
             var actions = new VisualElement { pickingMode = PickingMode.Ignore };
             actions.AddToClassList("pd-save-confirm-actions");
 
-            var btnYes = new Button(ConfirmOverwrite) { name = "BtnYes", text = "✦  SOBRESCREVER", focusable = false };
-            btnYes.AddToClassList("pd-save-confirm-btn");
-            btnYes.AddToClassList("pd-save-confirm-btn--yes");
-            actions.Add(btnYes);
+            _confirmYesBtn = new Button(ConfirmPendingDialog) { name = "BtnYes", text = "✦  SOBRESCREVER", focusable = false };
+            _confirmYesBtn.AddToClassList("pd-save-confirm-btn");
+            _confirmYesBtn.AddToClassList("pd-save-confirm-btn--yes");
+            actions.Add(_confirmYesBtn);
 
-            var btnNo = new Button(CancelOverwrite) { name = "BtnNo", text = "✕  CANCELAR", focusable = false };
-            btnNo.AddToClassList("pd-save-confirm-btn");
-            btnNo.AddToClassList("pd-save-confirm-btn--no");
-            actions.Add(btnNo);
+            _confirmNoBtn = new Button(CancelPendingDialog) { name = "BtnNo", text = "✕  CANCELAR", focusable = false };
+            _confirmNoBtn.AddToClassList("pd-save-confirm-btn");
+            _confirmNoBtn.AddToClassList("pd-save-confirm-btn--no");
+            actions.Add(_confirmNoBtn);
 
             _confirmBox.Add(actions);
 
@@ -705,10 +836,26 @@ namespace PlanetDiscover.Presentation.UI
             parent.Add(_confirmScrim);
         }
 
-        private void ShowConfirmDialog(int slotIdx)
+        private void ShowConfirmDialog(int slotIdx, ConfirmMode mode)
         {
             if (_confirmScrim == null) return;
-            if (_confirmTitleLabel != null) _confirmTitleLabel.text = $"SOBRESCREVER SLOT {slotIdx}?";
+            bool isDelete = mode == ConfirmMode.Delete;
+
+            if (_confirmKickerLabel != null)
+                _confirmKickerLabel.text = isDelete ? "⚠  EXCLUSÃO PERMANENTE DE SLOT  ⚠" : "⚠  CONFIRMAÇÃO CRONOMÉTRICA  ⚠";
+            if (_confirmTitleLabel != null)
+                _confirmTitleLabel.text = isDelete ? $"APAGAR SLOT {slotIdx}?" : $"SOBRESCREVER SLOT {slotIdx}?";
+            if (_confirmHintLabel != null)
+                _confirmHintLabel.text = isDelete
+                    ? "[ENTER / F] confirmar exclusão   ·   [ESC] cancelar"
+                    : "[ENTER / F] confirmar sobrescrita   ·   [ESC] cancelar";
+
+            if (_confirmYesBtn != null)
+            {
+                _confirmYesBtn.text = isDelete ? "✕  APAGAR SLOT" : "✦  SOBRESCREVER";
+                _confirmYesBtn.EnableInClassList("pd-save-confirm-btn--danger", isDelete);
+                _confirmYesBtn.EnableInClassList("pd-save-confirm-btn--yes", !isDelete);
+            }
 
             if (_confirmPreviewLabel != null)
             {
@@ -720,11 +867,14 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     string loc = SaveSlotTextFormatter.FormatLocation(match.Summary.LocationLabel);
                     string ts = SaveSlotTextFormatter.FormatTimestamp(match.Summary.SavedAtIso);
-                    _confirmPreviewLabel.text = $"Registro atual: {match.Summary.HeroName} (Nv.{match.Summary.HeroLevel})\n{loc}  ·  {ts}";
+                    string prefix = isDelete ? "Será removido:" : "Registro atual:";
+                    _confirmPreviewLabel.text = $"{prefix} {match.Summary.HeroName} (Nv.{match.Summary.HeroLevel})\n{loc}  ·  {ts}";
                 }
                 else
                 {
-                    _confirmPreviewLabel.text = $"O registro anterior do Slot {slotIdx} será substituído pelo progresso atual.";
+                    _confirmPreviewLabel.text = isDelete
+                        ? $"O registro salvo no Slot {slotIdx} será apagado permanentemente."
+                        : $"O registro anterior do Slot {slotIdx} será substituído pelo progresso atual.";
                 }
             }
 
@@ -748,6 +898,16 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_confirmScrim != null)
                 _confirmScrim.style.display = DisplayStyle.None;
+        }
+
+        private bool IsActiveCampaignSlot(SaveSlotSummary s)
+        {
+            if (_session == null || s == null || !s.Exists) return false;
+            string currentCampaign = LocalJsonSaveRepository.SanitizeCampaignId(_session.CampaignId);
+            string slotCampaign = LocalJsonSaveRepository.SanitizeCampaignId(s.CampaignId);
+            if (!string.IsNullOrEmpty(currentCampaign) && !string.IsNullOrEmpty(slotCampaign))
+                return string.Equals(currentCampaign, slotCampaign, StringComparison.OrdinalIgnoreCase);
+            return _session.ActiveSaveSlot == s.SlotIndex && s.SlotIndex >= 1;
         }
 
         private void RefreshSlots(bool pickDefaultSelection = false)
@@ -778,10 +938,17 @@ namespace PlanetDiscover.Presentation.UI
                 var s = summaries[rowIndex];
                 int capturedRow = rowIndex;
                 int slotIdx = s.SlotIndex;
+                bool isCurrentCampaign = IsActiveCampaignSlot(s);
 
                 var card = new VisualElement { name = $"SlotRow_{slotIdx}", pickingMode = PickingMode.Position };
                 card.AddToClassList("pd-save-card");
                 if (!s.Exists) card.AddToClassList("pd-save-card--empty");
+                if (isCurrentCampaign) card.AddToClassList("pd-save-card--active-campaign");
+
+                // Fundo de vidro interno contido estritamente dentro das bordas chanfradas do cartão
+                var cardBg = new VisualElement { pickingMode = PickingMode.Ignore };
+                cardBg.AddToClassList("pd-save-card-bg");
+                card.Add(cardBg);
 
                 // Camada Painter2D interna (brilho de seleção + onda de choque ao salvar/carregar)
                 var vfxLayer = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -809,9 +976,9 @@ namespace PlanetDiscover.Presentation.UI
                 card.Add(BuildPortraitMedallion(s));
 
                 // Coluna 3: Hierarquia Tipográfica Personalizada
-                card.Add(BuildSlotInfoColumn(s));
+                card.Add(BuildSlotInfoColumn(s, isCurrentCampaign));
 
-                // Coluna 4: Ações SALVAR / CARREGAR
+                // Coluna 4: Ações SALVAR / CARREGAR / APAGAR
                 var actionsCol = new VisualElement { pickingMode = PickingMode.Ignore };
                 actionsCol.AddToClassList("pd-save-actions-col");
 
@@ -839,6 +1006,22 @@ namespace PlanetDiscover.Presentation.UI
                 btnLoad.AddToClassList(s.Exists ? "pd-save-btn--load" : "pd-save-btn--disabled");
                 btnLoad.SetEnabled(s.Exists);
                 actionsCol.Add(btnLoad);
+
+                var btnDelete = new Button(() =>
+                {
+                    if (!s.Exists) return;
+                    RequestDelete(slotIdx);
+                })
+                {
+                    name = "BtnDelete",
+                    text = "✕",
+                    tooltip = s.Exists ? $"Apagar Slot {slotIdx}" : "Slot vazio",
+                    focusable = false
+                };
+                btnDelete.AddToClassList("pd-save-btn");
+                btnDelete.AddToClassList(s.Exists ? "pd-save-btn--delete" : "pd-save-btn--delete-disabled");
+                btnDelete.SetEnabled(s.Exists);
+                actionsCol.Add(btnDelete);
 
                 card.Add(actionsCol);
 
@@ -872,7 +1055,8 @@ namespace PlanetDiscover.Presentation.UI
                     FrameArt = frameArt,
                     VfxLayer = vfxLayer,
                     SaveButton = btnSave,
-                    LoadButton = btnLoad
+                    LoadButton = btnLoad,
+                    DeleteButton = btnDelete
                 });
             }
 
@@ -938,7 +1122,7 @@ namespace PlanetDiscover.Presentation.UI
             return wrap;
         }
 
-        private static VisualElement BuildSlotInfoColumn(SaveSlotSummary s)
+        private static VisualElement BuildSlotInfoColumn(SaveSlotSummary s, bool isCurrentCampaign)
         {
             var col = new VisualElement { name = "Info", pickingMode = PickingMode.Ignore };
             col.AddToClassList("pd-save-info-col");
@@ -954,6 +1138,9 @@ namespace PlanetDiscover.Presentation.UI
                 ApplyTitleFont(nameLbl);
                 nameRow.Add(nameLbl);
 
+                if (isCurrentCampaign)
+                    nameRow.Add(BuildCrestPill("✦ JOGO ATUAL", "pd-save-crest-pill--active", "pd-save-crest-text--active"));
+
                 if (s.KorrLoyaltyEarned)
                     nameRow.Add(BuildCrestPill("★ LEALDADE KORR", "pd-save-crest-pill--loyalty", "pd-save-crest-text--loyalty"));
                 else if (s.KorrCityAbandoned)
@@ -963,7 +1150,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 var locRow = new VisualElement { pickingMode = PickingMode.Ignore };
                 locRow.AddToClassList("pd-save-location-row");
-                var glyph = new Label("◈") { pickingMode = PickingMode.Ignore };
+                var glyph = CosmicUi.CosmicOurosIcon(16f, "save_slot_location_ouros");
                 glyph.AddToClassList("pd-save-location-glyph");
                 locRow.Add(glyph);
                 var locLbl = new Label(SaveSlotTextFormatter.FormatLocation(s.LocationLabel)) { pickingMode = PickingMode.Ignore };
@@ -996,7 +1183,7 @@ namespace PlanetDiscover.Presentation.UI
                 nameRow.Add(BuildCrestPill("SLOT DISPONÍVEL", "pd-save-crest-pill--empty", "pd-save-crest-text--empty"));
                 col.Add(nameRow);
 
-                var desc = new Label("Selecione e clique em GRAVAR (ou pressione ENTER / F) para selar seu progresso sem sobrescrever os demais slots.")
+                var desc = new Label("Selecione e clique em GRAVAR (ou ENTER / F) para selar seu progresso neste slot.")
                 {
                     pickingMode = PickingMode.Ignore
                 };
@@ -1050,6 +1237,15 @@ namespace PlanetDiscover.Presentation.UI
         private static Texture2D ResolveSlotPortrait(SaveSlotSummary s)
         {
             if (s == null || !s.Exists) return null;
+
+            bool leaderIsAvatar = string.IsNullOrWhiteSpace(s.HeroUnitId)
+                || string.Equals(s.HeroUnitId, PlanetDiscover.Core.Characters.AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase);
+            if (leaderIsAvatar && !string.IsNullOrWhiteSpace(s.AvatarBodyPresetId))
+            {
+                string avatarPortraitId = CharacterPortraitCatalog.AvatarPortraitIdForPreset(s.AvatarBodyPresetId, s.HeroIsFemale);
+                var byAvatar = CharacterPortraitView.LoadPreferred(avatarPortraitId);
+                if (byAvatar != null) return byAvatar;
+            }
 
             if (!string.IsNullOrWhiteSpace(s.HeroUnitId))
             {

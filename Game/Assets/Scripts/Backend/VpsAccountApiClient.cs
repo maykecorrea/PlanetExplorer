@@ -20,10 +20,52 @@ namespace PlanetDiscover.Backend
         public bool remember;
     }
 
+    /// <summary>Metadados indexáveis na VPS para isolamento por campanha (CampaignId) e listagem sem decifrar o conteúdo.</summary>
+    [Serializable]
+    public sealed class VpsSaveMetaDto
+    {
+        public string campaignId;
+        public string accountId;
+        public string heroName;
+        public int heroLevel;
+        public string locationLabel;
+        public string sceneName;
+        public string slotKind;
+        public string savedAtIso;
+    }
+
     /// <summary>gems = manifesto de engastes em texto (validado pela VPS); o content segue cifrado.</summary>
     [Serializable] public sealed class VpsSaveDataDto { public string format; public string content; public PlanetDiscover.Core.Items.GemLoadoutManifest gems; }
 
-    [Serializable] public sealed class VpsSaveSummaryDto { public string slot; public int version; public int sizeBytes; public string updatedAt; }
+    [Serializable]
+    public sealed class VpsSaveSummaryDto
+    {
+        public string slot;
+        public int version;
+        public int sizeBytes;
+        public string updatedAt;
+        public string campaignId;
+        public string heroName;
+        public int heroLevel;
+        public string locationLabel;
+        public string sceneName;
+        public string slotKind;
+        public string clientSavedAt;
+    }
+
+    [Serializable]
+    public sealed class VpsCheckpointHistoryDto
+    {
+        public int id;
+        public string campaignId;
+        public string slot;
+        public int version;
+        public string locationLabel;
+        public string sceneName;
+        public string heroName;
+        public int heroLevel;
+        public string createdAt;
+    }
 
     [Serializable]
     public sealed class VpsSaveResponseDto
@@ -34,10 +76,13 @@ namespace PlanetDiscover.Backend
         public string slot;
         public int version;
         public string updatedAt;
+        public string campaignId;
         public VpsSaveDataDto data;
         public int serverVersion;
         public string serverUpdatedAt;
+        public string serverCampaignId;
         public List<VpsSaveSummaryDto> saves = new List<VpsSaveSummaryDto>();
+        public List<VpsCheckpointHistoryDto> checkpoints = new List<VpsCheckpointHistoryDto>();
     }
 
     [Serializable] internal sealed class VpsRegisterBody { public string email; public string username; public string password; public string displayName; public bool remember30d; }
@@ -49,11 +94,13 @@ namespace PlanetDiscover.Backend
     [Serializable] internal sealed class VpsChangePasswordBody { public string currentPassword; public string newPassword; public bool remember30d; }
     [Serializable] internal sealed class VpsForgotPasswordBody { public string login; public string email; }
     [Serializable] internal sealed class VpsResetPasswordBody { public string login; public string email; public string code; public string newPassword; }
-    [Serializable] internal sealed class VpsPutSaveBody { public VpsSaveDataDto data; public int baseVersion; }
+    [Serializable] internal sealed class VpsPutSaveBody { public VpsSaveDataDto data; public int baseVersion; public VpsSaveMetaDto meta; public bool autoCheckpoint; }
     /// <summary>Formato legado (sem manifesto de gemas): JsonUtility não serializa null, então o campo some só com outro DTO.</summary>
     [Serializable] internal sealed class VpsLegacySaveDataDto { public string format; public string content; }
+    [Serializable] internal sealed class VpsPutMetaOnlySaveBody { public VpsLegacySaveDataDto data; public int baseVersion; public VpsSaveMetaDto meta; public bool autoCheckpoint; }
     [Serializable] internal sealed class VpsPutLegacySaveBody { public VpsLegacySaveDataDto data; public int baseVersion; }
     [Serializable] internal sealed class VpsDeleteSaveBody { public int baseVersion; }
+    [Serializable] internal sealed class VpsResolveCheckpointBody { public string campaignId; }
 
     /// <summary>Resultado tipado de uma chamada: status HTTP + DTO (nunca expõe o token em log).</summary>
     public sealed class VpsResult<T> where T : class
@@ -175,34 +222,81 @@ namespace PlanetDiscover.Backend
                 }), false, onDone);
         }
 
-        // ---------------- saves ----------------
+        // ---------------- saves & checkpoints ----------------
         private static string SlotPath(string slot) => "/api/account/saves/" + Uri.EscapeDataString(slot ?? string.Empty);
 
-        public void ListSavesAsync(string token, Action<VpsResult<VpsSaveResponseDto>> onDone) =>
-            _http.SendAsync(Req("GET", "/api/account/saves", token), SaveTimeoutSeconds, r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
-
-        public void GetSaveAsync(string token, string slot, Action<VpsResult<VpsSaveResponseDto>> onDone) =>
-            _http.SendAsync(Req("GET", SlotPath(slot), token), SaveTimeoutSeconds, r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
-
-        private VpsHttpRequest PutReq(string token, string slot, string rawContent, int baseVersion, PlanetDiscover.Core.Items.GemLoadoutManifest gems)
+        public void ListSavesAsync(string token, Action<VpsResult<VpsSaveResponseDto>> onDone, string campaignIdFilter = null)
         {
-            if (gems == null)
+            string path = string.IsNullOrWhiteSpace(campaignIdFilter)
+                ? "/api/account/saves"
+                : "/api/account/saves?campaignId=" + Uri.EscapeDataString(campaignIdFilter.Trim());
+            _http.SendAsync(Req("GET", path, token), SaveTimeoutSeconds, r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
+        }
+
+        public void GetSaveAsync(string token, string slot, Action<VpsResult<VpsSaveResponseDto>> onDone, string expectedCampaignId = null)
+        {
+            string path = SlotPath(slot);
+            if (!string.IsNullOrWhiteSpace(expectedCampaignId))
+                path += "?campaignId=" + Uri.EscapeDataString(expectedCampaignId.Trim());
+            _http.SendAsync(Req("GET", path, token), SaveTimeoutSeconds, r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
+        }
+
+        public void ListCheckpointsAsync(string token, string campaignIdFilter, Action<VpsResult<VpsSaveResponseDto>> onDone)
+        {
+            string path = string.IsNullOrWhiteSpace(campaignIdFilter)
+                ? "/api/account/checkpoints"
+                : "/api/account/checkpoints?campaignId=" + Uri.EscapeDataString(campaignIdFilter.Trim());
+            _http.SendAsync(Req("GET", path, token), SaveTimeoutSeconds, r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
+        }
+
+        public void ResolveCheckpointAsync(string token, string campaignId, Action<VpsResult<VpsSaveResponseDto>> onDone)
+        {
+            _http.SendAsync(
+                Req("POST", "/api/account/saves/resolve-checkpoint", token, new VpsResolveCheckpointBody { campaignId = campaignId ?? string.Empty }),
+                SaveTimeoutSeconds,
+                r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
+        }
+
+        private VpsHttpRequest PutReq(
+            string token,
+            string slot,
+            string rawContent,
+            int baseVersion,
+            PlanetDiscover.Core.Items.GemLoadoutManifest gems,
+            VpsSaveMetaDto meta,
+            bool autoCheckpoint)
+        {
+            if (gems == null && meta == null)
+            {
                 return Req("PUT", SlotPath(slot), token, new VpsPutLegacySaveBody
                 {
                     data = new VpsLegacySaveDataDto { format = SaveFormat, content = rawContent },
                     baseVersion = baseVersion
                 });
+            }
+            if (gems == null)
+            {
+                return Req("PUT", SlotPath(slot), token, new VpsPutMetaOnlySaveBody
+                {
+                    data = new VpsLegacySaveDataDto { format = SaveFormat, content = rawContent },
+                    baseVersion = baseVersion,
+                    meta = meta,
+                    autoCheckpoint = autoCheckpoint
+                });
+            }
             return Req("PUT", SlotPath(slot), token, new VpsPutSaveBody
             {
                 data = new VpsSaveDataDto { format = SaveFormat, content = rawContent, gems = gems },
-                baseVersion = baseVersion
+                baseVersion = baseVersion,
+                meta = meta,
+                autoCheckpoint = autoCheckpoint
             });
         }
 
         /// <summary>
-        /// O manifesto de gemas é opcional: a validação oficial é local (GemSocketRules). Se o servidor recusar
-        /// o manifesto (422 invalid_gem_sockets, 413, 400 de corpo), o save é reenviado uma vez no formato legado,
-        /// para que gemas nunca bloqueiem um save — vale também para VPS antigas sem o módulo de gemas.
+        /// O manifesto de gemas e os metadados de campanha são opcionais em servidores antigos:
+        /// se a VPS recusar (422 invalid_gem_sockets, 413, 400 invalid_data), o save é reenviado uma vez
+        /// no formato legado para nunca bloquear o salvamento.
         /// </summary>
         internal static bool ShouldRetryWithoutGems(VpsHttpResponse r) =>
             r != null && (r.Status == 422 || r.Status == 413 || (r.Status == 400 && !string.IsNullOrEmpty(r.Body) && r.Body.Contains("invalid_data")));
@@ -213,14 +307,21 @@ namespace PlanetDiscover.Backend
             return m != null && m.heroes != null && m.heroes.Count > 0 ? m : null;
         }
 
-        public void PutSaveAsync(string token, string slot, string rawContent, int baseVersion, Action<VpsResult<VpsSaveResponseDto>> onDone)
+        public void PutSaveAsync(
+            string token,
+            string slot,
+            string rawContent,
+            int baseVersion,
+            Action<VpsResult<VpsSaveResponseDto>> onDone,
+            VpsSaveMetaDto meta = null,
+            bool autoCheckpoint = false)
         {
             var gems = BuildGems(rawContent, slot);
-            _http.SendAsync(PutReq(token, slot, rawContent, baseVersion, gems), SaveTimeoutSeconds, r =>
+            _http.SendAsync(PutReq(token, slot, rawContent, baseVersion, gems, meta, autoCheckpoint), SaveTimeoutSeconds, r =>
             {
-                if (gems != null && ShouldRetryWithoutGems(r))
+                if ((gems != null || meta != null) && ShouldRetryWithoutGems(r))
                 {
-                    _http.SendAsync(PutReq(token, slot, rawContent, baseVersion, null), SaveTimeoutSeconds,
+                    _http.SendAsync(PutReq(token, slot, rawContent, baseVersion, null, null, false), SaveTimeoutSeconds,
                         r2 => onDone?.Invoke(Parse<VpsSaveResponseDto>(r2)));
                     return;
                 }
@@ -228,12 +329,19 @@ namespace PlanetDiscover.Backend
             });
         }
 
-        public VpsResult<VpsSaveResponseDto> PutSaveBlocking(string token, string slot, string rawContent, int baseVersion, int timeoutSeconds)
+        public VpsResult<VpsSaveResponseDto> PutSaveBlocking(
+            string token,
+            string slot,
+            string rawContent,
+            int baseVersion,
+            int timeoutSeconds,
+            VpsSaveMetaDto meta = null,
+            bool autoCheckpoint = false)
         {
             var gems = BuildGems(rawContent, slot);
-            var r = _http.SendBlocking(PutReq(token, slot, rawContent, baseVersion, gems), timeoutSeconds);
-            if (gems != null && ShouldRetryWithoutGems(r))
-                r = _http.SendBlocking(PutReq(token, slot, rawContent, baseVersion, null), timeoutSeconds);
+            var r = _http.SendBlocking(PutReq(token, slot, rawContent, baseVersion, gems, meta, autoCheckpoint), timeoutSeconds);
+            if ((gems != null || meta != null) && ShouldRetryWithoutGems(r))
+                r = _http.SendBlocking(PutReq(token, slot, rawContent, baseVersion, null, null, false), timeoutSeconds);
             return Parse<VpsSaveResponseDto>(r);
         }
 

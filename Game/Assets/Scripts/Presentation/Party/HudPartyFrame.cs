@@ -332,9 +332,8 @@ namespace PlanetDiscover.Presentation.Party
         public static Texture2D LoadCutout(string characterOrKey)
         {
             if (string.IsNullOrEmpty(characterOrKey)) return null;
-            string asset = CharacterPortraitCatalog.ResolveAssetName(characterOrKey);
-            if (string.IsNullOrEmpty(asset)) return null;
-            return Resources.Load<Texture2D>(CutoutFolder + asset + "_cut");
+            return CharacterPortraitView.LoadCutout(characterOrKey)
+                ?? CharacterPortraitView.LoadPreferred(characterOrKey);
         }
 
         private static readonly Dictionary<string, Sprite> SpriteCache = new Dictionary<string, Sprite>();

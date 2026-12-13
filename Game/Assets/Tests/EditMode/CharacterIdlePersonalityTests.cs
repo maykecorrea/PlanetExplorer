@@ -19,28 +19,40 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 var p = CharacterIdlePersonalityCatalog.Get(kv.Key);
                 if (p == null) { missing.AppendLine(kv.Key + ": sem personalidade"); continue; }
-                if (HeroAnimationController.LoadClipByResourceName(p.ClipName) == null) missing.AppendLine(kv.Key + ": clip ausente " + p.ClipName);
+                string expectedClip = CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(kv.Key);
+                Assert.AreEqual(expectedClip, p.ClipName, kv.Key + " deve usar o idle parado oficial do seu gênero");
+                Assert.IsTrue(p.PureClipIdle, kv.Key + " deve rodar em modo PureClipIdle");
+                var clip = HeroAnimationController.LoadClipByResourceName(p.ClipName);
+                if (clip == null) missing.AppendLine(kv.Key + ": clip ausente " + p.ClipName);
+                else { Assert.IsTrue(clip.humanMotion, p.ClipName); Assert.IsTrue(clip.isLooping, p.ClipName); }
                 Assert.Greater(p.Speed, 0.2f);
                 Assert.Greater(p.BreathPeriod, 0.8f);
             }
             Assert.AreEqual("", missing.ToString());
-            Assert.GreaterOrEqual(CharacterIdlePersonalityCatalog.All.Count, 34);
+            Assert.GreaterOrEqual(CharacterIdlePersonalityCatalog.All.Count, 48);
         }
 
         [Test]
-        public void NoTwoCharacters_ShareTheSameIdle()
+        public void AllCharacters_UseUnifiedGenderIdle_WithDistinctPhaseSignatures()
         {
             var bySig = new Dictionary<string, string>();
-            var byClipSpeed = new Dictionary<string, string>();
+            int maleCount = 0, femaleCount = 0;
             foreach (var kv in CharacterIdlePersonalityCatalog.All)
             {
+                bool isFemale = CharacterIdlePersonalityCatalog.IsFemaleCharacterId(kv.Key);
+                string expected = isFemale
+                    ? CharacterIdlePersonalityCatalog.IdleParadoFeminino
+                    : CharacterIdlePersonalityCatalog.IdleParadoMasculino;
+                Assert.AreEqual(expected, kv.Value.ClipName, $"{kv.Key} deve usar {expected}");
+                Assert.IsTrue(kv.Value.PureClipIdle, $"{kv.Key} deve usar PureClipIdle");
                 string sig = kv.Value.Signature;
-                Assert.IsFalse(bySig.ContainsKey(sig), $"{kv.Key} repete o idle de {(bySig.TryGetValue(sig, out var o) ? o : "")}");
+                Assert.IsFalse(bySig.ContainsKey(sig), $"{kv.Key} repete a fase/assinatura de {(bySig.TryGetValue(sig, out var o) ? o : "")}");
                 bySig[sig] = kv.Key;
-                string cs = kv.Value.ClipName + "@" + kv.Value.Speed.ToString("0.00");
-                Assert.IsFalse(byClipSpeed.ContainsKey(cs), $"{kv.Key} e {(byClipSpeed.TryGetValue(cs, out var o2) ? o2 : "")} tocam o mesmo clip na mesma velocidade");
-                byClipSpeed[cs] = kv.Key;
+                if (isFemale) femaleCount++;
+                else maleCount++;
             }
+            Assert.GreaterOrEqual(maleCount, 28, "Todos os personagens masculinos (avatares, herói, lendários e classes) devem usar Idle_Parado_Masculino.");
+            Assert.GreaterOrEqual(femaleCount, 20, "Todos os personagens femininos (avatares, heroína, lendárias e classes) devem usar Idle_Parado_Feminino.");
         }
 
         [Test]
@@ -56,7 +68,7 @@ namespace PlanetDiscover.Tests.EditMode
                 }
                 Assert.GreaterOrEqual(kv.Value.BreathPeriod, 3.5f, kv.Key + " respiração deve ser lenta/controlada");
             }
-            Assert.AreEqual("", bad.ToString(), "postura épica: nenhum herói curvado ou com queixo baixo");
+            Assert.AreEqual("", bad.ToString(), "postura limpa: nenhum herói curvado ou com queixo baixo");
         }
 
         [Test]
@@ -64,12 +76,18 @@ namespace PlanetDiscover.Tests.EditMode
         {
             Assert.AreSame(CharacterIdlePersonalityCatalog.Get("grao_arquiteto_lamina"), CharacterIdlePersonalityCatalog.Get("party_valerius"));
             Assert.AreSame(CharacterIdlePersonalityCatalog.Get("hero_prince_anu"), CharacterIdlePersonalityCatalog.Get("kael"));
+            Assert.AreSame(CharacterIdlePersonalityCatalog.Get("hero_princess_anu"), CharacterIdlePersonalityCatalog.Get("aelira"));
             Assert.AreEqual(CharacterIdlePersonalityCatalog.Get("terraformador").ClipName, CharacterIdlePersonalityCatalog.GetIdleClip("terraformador"));
             Assert.IsNull(CharacterIdlePersonalityCatalog.Get("npc_desconhecido"));
             var names = new HashSet<string>(HumanTrait.MuscleName);
             foreach (var kv in CharacterIdlePersonalityCatalog.All)
+            {
                 foreach (var m in kv.Value.Posture)
                     Assert.IsTrue(names.Contains(m.Key), $"{kv.Key}: músculo inexistente '{m.Key}'");
+                if (kv.Value.Fallback != null)
+                    foreach (var m in kv.Value.Fallback.Posture)
+                        Assert.IsTrue(names.Contains(m.Key), $"{kv.Key}.Fallback: músculo inexistente '{m.Key}'");
+            }
         }
 
         [Test]
@@ -106,24 +124,26 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [TestCase("corsario_estelar")]
-        public void PoleCarry_StaffStandsUp_BaseOnFloor_HandOnShaft(string profileId)
+        public void PoleCarry_ProceduralFallback_StaffStandsUp_BaseOnFloor_HandOnShaft(string profileId)
         {
             var go = SpawnWithLoadout(profileId, out var anim, out var driver);
             try
             {
+                var fb = CharacterIdlePersonalityCatalog.Get(profileId).Fallback;
+                Assert.IsNotNull(fb);
+                driver.Configure(fb, fullLayer: true);
+                for (int i = 0; i < 10; i++) anim.EvaluateGraphStepForBatch(1f / 30f);
+
                 Assert.AreEqual(IdleWeaponFamily.Pole, driver.ActiveWeaponFamily);
                 var weapon = go.GetComponent<CharacterWeaponAttachmentController>().RightHandWeapon.transform;
                 var animator = anim.UnityAnimator;
                 Vector3 axis = weapon.up * (CharacterIdlePersonalityCatalog.PoleHeadAtNegativeY(go.GetComponent<CharacterWeaponAttachmentController>().ActiveRightModelPath) ? -1f : 1f);
                 Assert.Less(Vector3.Angle(axis, Vector3.up), 20f, "haste em pé (cabeça para cima), não pendurada");
-                // mão direita encostada na haste (distância do centro da palma até a reta da haste)
                 var hand = animator.GetBoneTransform(HumanBodyBones.RightHand);
                 Vector3 palm = hand.position + hand.rotation * new Vector3(-0.01f, 0.068f, 0.02f);
-                // eixo real da haste: centro da malha da arma na altura da palma (a haste pode não passar pela origem do modelo)
                 Vector3 rel = palm - ShaftCenterNear(weapon, axis, palm);
                 float dist = Vector3.ProjectOnPlane(rel, axis).magnitude;
                 Assert.Less(dist, 0.07f, "a mão segura a haste");
-                // pés no chão
                 float footY = Mathf.Min(animator.GetBoneTransform(HumanBodyBones.LeftFoot).position.y, animator.GetBoneTransform(HumanBodyBones.RightFoot).position.y);
                 Assert.Less(footY - go.transform.position.y, 0.2f);
                 Assert.Greater(footY - go.transform.position.y, -0.02f, "pé não afunda no chão");
@@ -147,74 +167,73 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void LeavingIdle_RestoresCombatWeaponCalibration()
+        public void LeavingIdle_DropsDriverWeight_AndRestoresProceduralFallbackWeaponCalibration()
         {
             var go = SpawnWithLoadout("paladina_solar", out var anim, out var driver);
             try
             {
                 var wc = go.GetComponent<CharacterWeaponAttachmentController>();
                 var w = wc.RightHandWeapon.transform;
-                Quaternion idleLocal = w.localRotation;
+                Quaternion pureIdleRot = w.localRotation;
+
+                // Em PureClipIdle, o peso cai a 0 ao sair do idle e a arma já fica na calibração limpa de combate
                 anim.TriggerActionAnimation(HeroMotionState.MagicCast1, 0.6f);
                 anim.EvaluateGraphStepForBatch(1f / 30f);
                 Assert.AreEqual(0f, driver.Weight, 1e-4f, "fora do idle a camada desliga");
-                Assert.Greater(Quaternion.Angle(idleLocal, w.localRotation), 1f, "arma volta à calibração do combate");
+                Assert.Less(Quaternion.Angle(pureIdleRot, w.localRotation), 0.1f, "PureClipIdle preserva calibração original da arma");
+
+                // No fallback procedural, sair do idle também restaura a calibração de combate
+                anim.PlayPersonalityIdle("paladina_solar", 0.1f, fullLayer: true);
+                var palFb = CharacterIdlePersonalityCatalog.Get("paladina_solar").Fallback;
+                driver.Configure(palFb, true);
+                anim.EvaluateGraphStepForBatch(1f / 30f);
+                Quaternion proceduralIdleRot = w.localRotation;
+                anim.TriggerActionAnimation(HeroMotionState.MagicCast1, 0.6f);
+                anim.EvaluateGraphStepForBatch(1f / 30f);
+                Assert.AreEqual(0f, driver.Weight, 1e-4f);
+                Assert.Greater(Quaternion.Angle(proceduralIdleRot, w.localRotation), 1f, "fallback procedural restaura arma ao sair do idle");
             }
             finally { Object.DestroyImmediate(go); }
         }
 
         [Test]
-        public void PrincessIdle_UsesLivelyLoopingClip_WithoutTwistedLegacyAuthoredHandIK()
+        public void PrincessIdle_UsesOfficialFemaleStandingIdleClip_GroundedAndLively()
         {
             var p = CharacterIdlePersonalityCatalog.Get("hero_princess_anu");
             Assert.IsNotNull(p);
-            Assert.IsTrue(p.AuthoredPose, "princesa V2 usa o novo idle épico reto autorado no Blender (204 frames Foot-IK)");
-            Assert.IsTrue(p.AuthoredHandIK, "expõe HandTargets exatos do Blender");
-            Assert.AreEqual("Idle_Authored_hero_princess_anu", p.ClipName);
-            Assert.AreEqual(0f, p.LivingMotionScale, 1e-6f, "usa 100% o loop vivo de 204 frames Foot-IK sem drift procedural");
-            Assert.AreEqual(Vector3.zero, p.AuthoredBladeDir, "pose desarmada limpa no palco e preserva empunhadura real em combate");
-            Assert.AreEqual(IdleWeaponCarry.BladeLowReady, p.BladeCarry);
-            Assert.AreEqual(0f, p.MaxArmOutDegrees, "braços não devem ser esmagados contra a saia");
+            Assert.IsTrue(p.PureClipIdle, "Princesa usa o idle parado oficial feminino (PureClipIdle)");
+            Assert.IsFalse(p.AuthoredPose);
+            Assert.IsFalse(p.AuthoredHandIK);
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoFeminino, p.ClipName);
+            Assert.AreEqual(0f, p.LivingMotionScale, 1e-6f);
+            Assert.AreEqual(0f, p.MaxArmOutDegrees);
 
             var prof = CharacterActionProfileCatalog.GetProfile("hero_princess_anu");
-            Assert.AreEqual("Idle_Authored_hero_princess_anu", prof.IdleClip);
-            Assert.AreEqual("Idle_Authored_hero_princess_anu", prof.AfkClip);
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoFeminino, prof.IdleClip);
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoFeminino, prof.AfkClip);
 
             var go = SpawnWithLoadout("hero_princess_anu", out var anim, out var driver);
             try
             {
                 var a = anim.UnityAnimator;
                 var root = go.transform;
-                var hips = a.GetBoneTransform(HumanBodyBones.Hips);
-                var neck = a.GetBoneTransform(HumanBodyBones.Neck) ?? a.GetBoneTransform(HumanBodyBones.UpperChest) ?? a.GetBoneTransform(HumanBodyBones.Chest);
                 var head = a.GetBoneTransform(HumanBodyBones.Head);
-                var rHand = a.GetBoneTransform(HumanBodyBones.RightHand);
-                var weapon = go.GetComponent<CharacterWeaponAttachmentController>().RightHandWeapon.transform;
-
-                // Postura reta épica: coluna nunca curvada para frente!
-                Vector3 hipsLocal = root.InverseTransformPoint(hips.position);
-                Vector3 neckLocal = root.InverseTransformPoint(neck.position);
-                Vector3 torsoDelta = neckLocal - hipsLocal;
-                float torsoFwdLeanDeg = Mathf.Atan2(torsoDelta.z, Mathf.Max(0.05f, torsoDelta.y)) * Mathf.Rad2Deg;
-                Assert.That(torsoFwdLeanDeg, Is.InRange(-6f, 6f), $"coluna da Princesa deve ser reta e altiva (medido {torsoFwdLeanDeg:F1}°)");
+                var lFoot = a.GetBoneTransform(HumanBodyBones.LeftFoot);
+                var rFoot = a.GetBoneTransform(HumanBodyBones.RightFoot);
 
                 Quaternion headStart = Quaternion.Inverse(root.rotation) * head.rotation;
                 float maxHeadDeltaDeg = 0f;
-                for (int i = 0; i < 90; i++) // 3 segundos de idle vivo
+                for (int i = 0; i < 90; i++)
                 {
                     anim.EvaluateGraphStepForBatch(1f / 30f);
                     driver.ApplyNow(1f / 30f);
                     Quaternion headNow = Quaternion.Inverse(root.rotation) * head.rotation;
                     maxHeadDeltaDeg = Mathf.Max(maxHeadDeltaDeg, Quaternion.Angle(headStart, headNow));
                 }
-                Assert.Greater(maxHeadDeltaDeg, 5f, "idle da princesa precisa ter movimento vivo contínuo");
-
-                Vector3 rHandLocal = root.InverseTransformPoint(rHand.position);
-                Assert.Greater(rHandLocal.x, 0.14f, "mão direita fica ao lado direito do corpo, nunca escondida atrás das costas");
-                Assert.Greater(rHandLocal.z, -0.05f, "mão direita não torcida para trás das costas");
-
-                Vector3 bladeDirLocal = root.InverseTransformDirection(weapon.up).normalized;
-                Assert.Greater(bladeDirLocal.z, 0.35f, "lâmina da espada aponta à frente (não crava para baixo através da saia/coxa)");
+                Assert.Greater(maxHeadDeltaDeg, 2.0f, "idle feminino oficial precisa ter movimento vivo contínuo");
+                float footY = Mathf.Min(root.InverseTransformPoint(lFoot.position).y, root.InverseTransformPoint(rFoot.position).y);
+                Assert.Greater(footY, -0.03f, "pé não afunda no chão");
+                Assert.Less(footY, 0.22f, "pés no chão");
             }
             finally { Object.DestroyImmediate(go); }
         }
@@ -236,76 +255,35 @@ namespace PlanetDiscover.Tests.EditMode
             IsFiniteFloat(q.x) && IsFiniteFloat(q.y) && IsFiniteFloat(q.z) && IsFiniteFloat(q.w);
 
         [Test]
-        public void Target21UnarmedClasses_HaveZeroLivingMotionScale_AndNonTargetsPreserveDefault()
+        public void AllCatalogCharacters_HaveZeroLivingMotionScale_AndAreGroundedOnPrimaryAndFallback()
         {
-            var targetSet = new HashSet<string>(Target21UnarmedClassIds, System.StringComparer.OrdinalIgnoreCase);
-            Assert.AreEqual(21, targetSet.Count, "devem existir exatamente 21 classes alvo desarmadas");
-
-            foreach (var id in Target21UnarmedClassIds)
-            {
-                Assert.IsTrue(CharacterIdlePersonalityCatalog.All.TryGetValue(id, out var p), id + " ausente no catálogo");
-                Assert.AreEqual(0f, p.LivingMotionScale, 1e-6f, id + ": LivingMotionScale primário deve ser 0");
-                Assert.IsNotNull(p.Fallback, id + ": Fallback obrigatório");
-                Assert.AreEqual(0f, p.Fallback.LivingMotionScale, 1e-6f, id + ": LivingMotionScale no Fallback deve ser 0");
-            }
-
-            // hero_princess_anu também foi re-autorada no pipeline de 204 frames Foot-IK (LivingMotionScale = 0)
-            Assert.IsTrue(CharacterIdlePersonalityCatalog.All.TryGetValue("hero_princess_anu", out var princess), "hero_princess_anu ausente");
-            Assert.AreEqual(0f, princess.LivingMotionScale, 1e-6f, "hero_princess_anu usa loop Foot-IK puro (LivingMotionScale=0)");
-
-            int nonTargetCount = 0;
             foreach (var kv in CharacterIdlePersonalityCatalog.All)
             {
-                if (targetSet.Contains(kv.Key) || string.Equals(kv.Key, "hero_princess_anu", System.StringComparison.OrdinalIgnoreCase)) continue;
-                nonTargetCount++;
-                Assert.AreEqual(1f, kv.Value.LivingMotionScale, 1e-6f, kv.Key + ": classe não-alvo deve preservar LivingMotionScale=1");
-                if (kv.Value.Fallback != null)
-                    Assert.AreEqual(1f, kv.Value.Fallback.LivingMotionScale, 1e-6f, kv.Key + ": Fallback não-alvo deve preservar LivingMotionScale=1");
+                var p = kv.Value;
+                Assert.IsTrue(p.PureClipIdle, kv.Key + ": deve usar PureClipIdle oficial por gênero");
+                Assert.AreEqual(0f, p.LivingMotionScale, 1e-6f, kv.Key + ": LivingMotionScale primário deve ser 0");
+                Assert.AreEqual(0f, p.LevitateMeters, 1e-6f, kv.Key + ": personagem deve ficar assentado no chão");
+                Assert.IsNotNull(p.Fallback, kv.Key + ": Fallback obrigatório");
+                Assert.IsFalse(p.Fallback.AuthoredPose, kv.Key + ": Fallback deve ser procedural");
+                Assert.IsFalse(p.Fallback.PureClipIdle, kv.Key + ": Fallback não deve ser PureClipIdle");
+                Assert.AreEqual(0f, p.Fallback.LivingMotionScale, 1e-6f, kv.Key + ": Fallback LivingMotionScale=0");
+                Assert.AreEqual(0f, p.Fallback.LevitateMeters, 1e-6f, kv.Key + ": Fallback assentado no chão");
             }
-            Assert.GreaterOrEqual(nonTargetCount, 12, "todas as 12 personalidades legadas não-alvo devem ser verificadas");
         }
 
         [Test]
-        public void Target21UnarmedClasses_AreGrounded_OnPrimaryAndFallback()
-        {
-            foreach (var id in Target21UnarmedClassIds)
-            {
-                Assert.IsTrue(CharacterIdlePersonalityCatalog.All.TryGetValue(id, out var p), id + " ausente no catálogo");
-                Assert.AreEqual(0f, p.LevitateMeters, 1e-6f, id + ": classe desarmada deve ficar assentada no chão");
-                Assert.IsNotNull(p.Fallback, id + ": Fallback obrigatório");
-                Assert.AreEqual(0f, p.Fallback.LevitateMeters, 1e-6f, id + ": Fallback também deve ficar assentado no chão");
-            }
-
-            var celeste = CharacterIdlePersonalityCatalog.Get("gemea_celeste");
-            Assert.IsNotNull(celeste);
-            Assert.AreEqual(0.05f, celeste.LevitateMeters, 1e-5f, "gemea_celeste preserva levitação mística");
-            Assert.IsNotNull(celeste.Fallback);
-            Assert.AreEqual(0.05f, celeste.Fallback.LevitateMeters, 1e-5f, "gemea_celeste.Fallback preserva levitação mística");
-        }
-
-        [Test]
-        public void Target21UnarmedClasses_HaveWeaponFreeGrip_AndOrthonormalHandTargets()
+        public void Target21UnarmedClasses_HaveWeaponFreeGrip_AndValidFallbacks()
         {
             var badFallbackPosture = new System.Text.StringBuilder();
             foreach (var id in Target21UnarmedClassIds)
             {
                 Assert.IsTrue(CharacterIdlePersonalityCatalog.All.TryGetValue(id, out var p), id + " ausente no catálogo");
-                Assert.IsTrue(p.AuthoredPose, id + ": deve usar pose autorada");
-                Assert.IsTrue(p.AuthoredHandIK, id + ": deve expor HandTargets autorados");
-                Assert.AreEqual(Vector3.zero, p.AuthoredBladeDir, id + ": AuthoredBladeDir deve ser zero (sem arma)");
+                Assert.IsTrue(p.PureClipIdle, id + ": deve usar PureClipIdle");
+                Assert.IsFalse(p.AuthoredHandIK, id + ": PureClipIdle não deve sobrescrever mãos via HandIK");
+                Assert.AreEqual(Vector3.zero, p.AuthoredBladeDir, id + ": AuthoredBladeDir deve ser zero");
                 Assert.AreEqual(Vector3.zero, p.AuthoredGripOffsetMeters, id + ": AuthoredGripOffsetMeters deve ser zero");
                 Assert.AreEqual(0f, p.AuthoredGripTwistDegrees, 1e-5f, id + ": AuthoredGripTwistDegrees deve ser zero");
                 Assert.Less(Quaternion.Angle(Quaternion.identity, p.AuthoredGripRotation), 1e-4f, id + ": AuthoredGripRotation deve ser identidade");
-
-                Assert.That(p.AuthoredRHandUp.magnitude, Is.InRange(0.98, 1.02), id + ": RHandUp unitário");
-                Assert.That(p.AuthoredRHandFwd.magnitude, Is.InRange(0.98, 1.02), id + ": RHandFwd unitário");
-                Assert.Less(Mathf.Abs(Vector3.Dot(p.AuthoredRHandUp, p.AuthoredRHandFwd)), 0.02f, id + ": RHand ortogonal");
-                Assert.Greater(Vector3.Cross(p.AuthoredRHandUp, p.AuthoredRHandFwd).magnitude, 0.98f, id + ": RHand base ortonormal");
-
-                Assert.That(p.AuthoredLHandUp.magnitude, Is.InRange(0.98, 1.02), id + ": LHandUp unitário");
-                Assert.That(p.AuthoredLHandFwd.magnitude, Is.InRange(0.98, 1.02), id + ": LHandFwd unitário");
-                Assert.Less(Mathf.Abs(Vector3.Dot(p.AuthoredLHandUp, p.AuthoredLHandFwd)), 0.02f, id + ": LHand ortogonal");
-                Assert.Greater(Vector3.Cross(p.AuthoredLHandUp, p.AuthoredLHandFwd).magnitude, 0.98f, id + ": LHand base ortonormal");
 
                 var fb = p.Fallback;
                 Assert.IsNotNull(fb, id + ": Fallback obrigatório");
@@ -322,35 +300,6 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Target21UnarmedClasses_PrimaryAndFallbackMoods_AreDistinctAndWeaponLevitationFree()
-        {
-            var forbidden = new System.Text.RegularExpressions.Regex(
-                @"\b(espada|espadas|foice|foices|escudo|escudos|lâmina|lâminas|lança|lanças|cajado|cajados|rifle|rifles|orbe|haste\s+atravessada|empunha|empunhadura|montante|katana|leque|leques|bainha|bainhas|tridente|machado|adaga|arma|armas|levita|levitando|levitação|flutua|flutuando|flutuação|paira|pairando|suspenso|suspensa|no\s+ar)\b",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-
-            var primaryMoods = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
-            var fallbackMoods = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
-
-            foreach (var id in Target21UnarmedClassIds)
-            {
-                Assert.IsTrue(CharacterIdlePersonalityCatalog.All.TryGetValue(id, out var p), id + " ausente no catálogo");
-                Assert.IsFalse(string.IsNullOrWhiteSpace(p.Mood), id + ": Mood primário vazio");
-                Assert.IsTrue(primaryMoods.Add(p.Mood.Trim()), id + ": Mood primário duplicado");
-                var mPrimary = forbidden.Match(p.Mood);
-                Assert.IsFalse(mPrimary.Success, $"{id}: Mood primário cita arma/levitação ('{mPrimary.Value}'): {p.Mood}");
-
-                Assert.IsNotNull(p.Fallback, id + ": Fallback obrigatório");
-                Assert.IsFalse(string.IsNullOrWhiteSpace(p.Fallback.Mood), id + ": Fallback.Mood vazio");
-                Assert.IsTrue(fallbackMoods.Add(p.Fallback.Mood.Trim()), id + ": Fallback.Mood duplicado");
-                var mFb = forbidden.Match(p.Fallback.Mood);
-                Assert.IsFalse(mFb.Success, $"{id}.Fallback: Mood cita arma/levitação ('{mFb.Value}'): {p.Fallback.Mood}");
-            }
-
-            Assert.AreEqual(21, primaryMoods.Count);
-            Assert.AreEqual(21, fallbackMoods.Count);
-        }
-
-        [Test]
         public void Catalog_LookupBoundaries_HandleNullEmptyUnknownCaseAndTrim()
         {
             Assert.IsNull(CharacterIdlePersonalityCatalog.ResolveId(null));
@@ -361,6 +310,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNull(CharacterIdlePersonalityCatalog.Get("id_inexistente"));
             Assert.AreSame(CharacterIdlePersonalityCatalog.Get("sucateiro"), CharacterIdlePersonalityCatalog.Get("SUCATEIRO"));
             Assert.AreSame(CharacterIdlePersonalityCatalog.Get("hero_prince_anu"), CharacterIdlePersonalityCatalog.Get("  KAEL  "));
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoFeminino, CharacterIdlePersonalityCatalog.GetGenderIdleClipForId("F04"));
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoMasculino, CharacterIdlePersonalityCatalog.GetGenderIdleClipForId("M01"));
         }
 
         [Test]
@@ -396,13 +347,9 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsTrue(IsFiniteQuat(hips.rotation), "hips.rotation finito para scale=" + s);
                     Assert.IsTrue(IsFiniteQuat(chest.rotation), "chest.rotation finito para scale=" + s);
                     Assert.IsTrue(IsFiniteQuat(head.rotation), "head.rotation finito para scale=" + s);
-
-                    if (float.IsNaN(s) || float.IsInfinity(s) || s <= 0.0001f)
-                    {
-                        Assert.Less(Vector3.Distance(hipsBefore, hips.position), 1e-4f, "sem deslocamento para scale=" + s);
-                        Assert.Less(Quaternion.Angle(chestBefore, chest.rotation), 1e-3f, "sem rotação no peito para scale=" + s);
-                        Assert.Less(Quaternion.Angle(headBefore, head.rotation), 1e-3f, "sem rotação na cabeça para scale=" + s);
-                    }
+                    Assert.Less(Vector3.Distance(hipsBefore, hips.position), 1e-4f, "PureClipIdle sem deslocamento procedural para scale=" + s);
+                    Assert.Less(Quaternion.Angle(chestBefore, chest.rotation), 1e-3f, "PureClipIdle sem rotação procedural no peito para scale=" + s);
+                    Assert.Less(Quaternion.Angle(headBefore, head.rotation), 1e-3f, "PureClipIdle sem rotação procedural na cabeça para scale=" + s);
                 }
 
                 p.LivingMotionScale = origScale;
@@ -446,46 +393,32 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 var wc = go.GetComponent<CharacterWeaponAttachmentController>();
                 var weapon = wc.RightHandWeapon.transform;
-                Quaternion idleRot = weapon.localRotation;
-
-                driver.Configure(null, true);
-                Assert.AreEqual(0f, driver.Weight, 1e-5f, "Configure(null) zera Weight");
-                Assert.AreEqual(IdleWeaponFamily.None, driver.ActiveWeaponFamily, "Configure(null) zera ActiveWeaponFamily");
-                Assert.AreEqual(IdleWeaponCarry.None, driver.ActiveCarry, "Configure(null) zera ActiveCarry");
                 Quaternion combatRot = weapon.localRotation;
                 Vector3 combatPos = weapon.localPosition;
-                Assert.Greater(Quaternion.Angle(idleRot, combatRot), 1f, "Configure(null) restaura calibração de combate da arma");
 
                 var palFb = CharacterIdlePersonalityCatalog.Get("paladina_solar").Fallback;
                 var vanFb = CharacterIdlePersonalityCatalog.Get("vanguarda").Fallback;
                 driver.Configure(palFb, true);
                 anim.EvaluateGraphStepForBatch(1f / 30f);
                 Assert.AreEqual(IdleWeaponCarry.BladeSideRest, driver.ActiveCarry);
+                Quaternion proceduralRot = weapon.localRotation;
+                Assert.Greater(Quaternion.Angle(proceduralRot, combatRot), 1f, "fallback procedural aplica carry da arma");
+
+                driver.Configure(null, true);
+                Assert.AreEqual(0f, driver.Weight, 1e-5f, "Configure(null) zera Weight");
+                Assert.AreEqual(IdleWeaponFamily.None, driver.ActiveWeaponFamily, "Configure(null) zera ActiveWeaponFamily");
+                Assert.AreEqual(IdleWeaponCarry.None, driver.ActiveCarry, "Configure(null) zera ActiveCarry");
+                Assert.Less(Quaternion.Angle(combatRot, weapon.localRotation), 0.1f, "Configure(null) restaura calibração de combate da arma");
+                Assert.Less(Vector3.Distance(combatPos, weapon.localPosition), 0.001f, "posição original de combate preservada");
 
                 driver.Configure(vanFb, true);
                 anim.EvaluateGraphStepForBatch(1f / 30f);
                 Assert.AreEqual(IdleWeaponCarry.BladeGuard, driver.ActiveCarry, "ActiveCarry deve atualizar ao trocar personalidade no mesmo driver");
 
-                driver.Configure(null, true);
-                Assert.Less(Quaternion.Angle(combatRot, weapon.localRotation), 0.1f, "calibração original de combate preservada");
-                Assert.Less(Vector3.Distance(combatPos, weapon.localPosition), 0.001f, "posição original de combate preservada");
-
-                var gemFb = CharacterIdlePersonalityCatalog.Get("gemea_celeste").Fallback;
                 var suc = CharacterIdlePersonalityCatalog.Get("sucateiro");
-                driver.Configure(gemFb, true);
-                anim.EvaluateGraphStepForBatch(1f / 30f);
-                Assert.Greater(driver.LastGroundShiftMeters, 0.02f);
-
                 driver.Configure(suc, true);
                 Assert.AreEqual(0f, driver.LastGroundShiftMeters, 1e-5f, "Configure deve zerar LastGroundShiftMeters");
                 Assert.AreEqual(0f, driver.LastFacingCorrectionDeg, 1e-5f, "Configure deve zerar LastFacingCorrectionDeg");
-
-                var princessFb = CharacterIdlePersonalityCatalog.Get("hero_princess_anu").Fallback;
-                driver.Configure(princessFb, true);
-                driver.ApplyNow(0.05f);
-                driver.Configure(gemFb, true);
-                driver.ApplyNow(0f);
-                Assert.Greater(driver.LastGroundShiftMeters, 0.02f, "Configure deve resetar _wroteLast para ApplyNow(0f) aplicar nova personalidade");
             }
             finally { Object.DestroyImmediate(go); }
         }

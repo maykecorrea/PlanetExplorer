@@ -314,6 +314,8 @@ namespace PlanetDiscover.Core
             ["Escudo Lendário de luz sólida que devolve faíscas solares ao atacante."] = "Legendary shield of solid light that returns solar sparks to the attacker.",
             ["Escudo Ultra Lendário esculpido em madrepérola estelar, ouro vivo e turquesa abissal."] = "Ultra Legendary shield carved from stellar nacre, living gold and abyssal turquoise.",
             ["Escudo Único impenetrável que cria cúpula de estase defensiva."] = "Impenetrable Unique shield that raises a defensive stasis dome.",
+            ["Escudo-torre colossal de 2 mãos esculpido em pedra escura com rosto humano ancestral e runas azuis luminosas. Ocupa ambas as mãos para formar uma muralha viva."] = "Colossal 2-handed tower shield carved from dark stone with an ancestral human face and glowing blue runes. Occupies both hands to form a living bulwark.",
+            ["Escudo de 2 Mãos: bloqueia 45% do dano frontal, imune a Knockback e cada bloqueio libera pulso rúnico azul em área."] = "2-Handed Shield: blocks 45% of frontal damage, immune to Knockback, and every block unleashes an area blue runic pulse.",
             ["Espada de plasma de alta precisão e corte rápido."] = "High-precision plasma sword with a swift edge.",
             ["Espada equilibrada da Nave-Mãe."] = "Balanced sword of the Mothership.",
             ["Espada Lendária de 2 mãos forjada em titânio pérola e ouro solar."] = "Legendary 2-handed sword forged from pearl titanium and solar gold.",

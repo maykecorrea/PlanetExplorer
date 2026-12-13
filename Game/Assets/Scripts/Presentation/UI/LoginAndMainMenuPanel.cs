@@ -1973,7 +1973,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             data.Sanitize();
             _selectedHeroFemale = data.IsFemale;
-            _selectedPortraitId = CharacterPortraitCatalog.DefaultPortraitId(_selectedHeroFemale);
+            _selectedPortraitId = CharacterPortraitCatalog.AvatarPortraitIdForPreset(data.BodyPresetId, _selectedHeroFemale);
             if (_heroNameField != null)
                 _heroNameField.SetValueWithoutNotify(data.DisplayName);
 

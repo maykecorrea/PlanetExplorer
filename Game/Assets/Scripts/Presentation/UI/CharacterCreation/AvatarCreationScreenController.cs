@@ -447,10 +447,10 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
 
             var bodySpec = AvatarPresetCatalog.Get(_draft.BodyPresetId);
             var classSpec = AvatarPresetCatalog.GetStarterClass(_draft.ArcanaClassId);
-            if (_confirmSummaryName != null) _confirmSummaryName.text = $"✦ Avatar (Slot PT 1): {_draft.DisplayName}";
+            if (_confirmSummaryName != null) _confirmSummaryName.text = $"✦ Avatar (Líder Solo): {_draft.DisplayName}";
             if (_confirmSummaryBody != null) _confirmSummaryBody.text = $"✦ Corpo: {(bodySpec != null ? bodySpec.DisplayLabelPt : _draft.BodyPresetId)} ({_draft.TargetHeightMeters:F2} m)";
             if (_confirmSummaryClass != null) _confirmSummaryClass.text = $"✦ Classe G1: {classSpec.TitlePt}  ·  Save Slot {_draft.PreferredSaveSlot}";
-            if (_confirmSummaryAlly != null) _confirmSummaryAlly.text = $"✦ Aliado Canônico (Slot PT 2): {_draft.CanonicalAllyId} — {T("Portador da Espada do Destino (0/7)")}";
+            if (_confirmSummaryAlly != null) _confirmSummaryAlly.text = $"✦ Herdeiro da Crônica (NPC / Eventos): {_draft.CanonicalAllyId} — {T("Portador da Espada do Destino (0/7)")}";
 
             _isConfirmPopupOpen = true;
             if (_confirmScrim != null) _confirmScrim.style.display = DisplayStyle.Flex;
@@ -749,8 +749,8 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             if (_texDivAstrolabe != null) div.style.backgroundImage = new StyleBackground(_texDivAstrolabe);
             allySection.Add(div);
 
-            // Seletor do Aliado Canônico no Slot PT 2 (Kael ou Aelira)
-            var allyHdr = new Label(T("ALIADO CANÔNICO · SLOT PT 2"));
+            // Seletor do Herdeiro da Crônica (NPC / Aliado Sazonal de Eventos: Kael ou Aelira)
+            var allyHdr = new Label(T("HERDEIRO DA CRÔNICA · EVENTOS"));
             allyHdr.AddToClassList("cc-subpanel-title");
             allySection.Add(allyHdr);
 
@@ -768,7 +768,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             allyRow.Add(_allyAeliraBtn);
             allySection.Add(allyRow);
 
-            var allyNote = new Label(T("Portador da Espada do Destino (0/7)"));
+            var allyNote = new Label(T("NPC da História · Entra na PT em eventos"));
             allyNote.AddToClassList("cc-ally-note");
             allySection.Add(allyNote);
 
@@ -1205,7 +1205,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
 
             var skillRow = new VisualElement { name = "cc_kit_skill_row" };
             skillRow.AddToClassList("cc-kit-row");
-            var skillBadge = new Label("✦") { pickingMode = PickingMode.Ignore };
+            var skillBadge = CosmicUi.CosmicOurosIcon(22f, "cc_kit_skill_ouros");
             skillBadge.AddToClassList("cc-kit-badge");
             skillBadge.AddToClassList("cc-kit-badge--skill");
             var skillCol = new VisualElement();

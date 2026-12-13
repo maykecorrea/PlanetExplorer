@@ -836,6 +836,7 @@ namespace PlanetDiscover.Presentation
                     else
                     {
                         bool ok = ConsumableAndFoodRules.UseMedicalItem("pot_heal", Hero, Session.MedicalBackpack, Session.Inventory, false, out string msg);
+                        if (ok) Session?.NotifyWorldPotionUsed(1);
                         if (_scene != null) _scene.Toast(!string.IsNullOrEmpty(msg) ? msg : (ok ? "Poção usada!" : "Sem Poção de Vida no inventário!"));
                     }
                 }
@@ -845,7 +846,11 @@ namespace PlanetDiscover.Presentation
             {
                 bool ok = ConsumableAndFoodRules.UseMedicalItem("pot_mana", Hero, Session.MedicalBackpack, Session.Inventory, false, out string msg)
                           || ConsumableAndFoodRules.UseMedicalItem("pot_mana_rare", Hero, Session.MedicalBackpack, Session.Inventory, false, out msg);
-                if (ok) HudConsumableQuickBar.MarkInputConsumedThisFrame();
+                if (ok)
+                {
+                    Session?.NotifyWorldPotionUsed(1);
+                    HudConsumableQuickBar.MarkInputConsumedThisFrame();
+                }
                 if (_scene != null) _scene.Toast(!string.IsNullOrEmpty(msg) ? msg : "Sem Poção de Mana no inventário!");
             }
         }
@@ -897,6 +902,7 @@ namespace PlanetDiscover.Presentation
             hero.CurrentMp -= s.MpCost;
             if (s.CooldownTotalSeconds > 0.01f) hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
             _combatFlow.RegisterSkillCast(s.SkillId, s.CooldownTotalSeconds >= 60f, cancelledRecovery: false);
+            Session?.NotifyWorldSkillCast(1);
             PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, HeroPos, HeroPos, _scene.CurrentHeroGroundY);
             // Cura/buff com tempo medido: o efeito sai no ápice do gesto (~0,35 s), não no clique
             float impact = 0f;
@@ -1021,6 +1027,7 @@ namespace PlanetDiscover.Presentation
                 Hero.CurrentMp -= slot.MpCost;
                 if (slot.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
                 _combatFlow.RegisterSkillCast(slot.SkillId, slot.CooldownTotalSeconds >= 60f, canSkillCancel);
+                if (!slot.IsBasicFreeSkill) Session?.NotifyWorldSkillCast(1);
                 PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(slot.SkillId, HeroPos, tp);
                 if (slot.IsBasicFreeSkill || !TryStartTypedSkill(slot, _target, range))
                     StartHeroStrike(_target, slot.IsBasicFreeSkill ? slot.PowerMultiplier : SkillPowerAgainst(slot, _target), !slot.IsBasicFreeSkill, slot.Element, slot.SkillId, range);
@@ -1310,7 +1317,14 @@ namespace PlanetDiscover.Presentation
             float heightMult = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(heroY, eY);
             var arc = TacticalTerrainRules.ComputeArc(hp.x, hp.z, ep.x, ep.z, e.T != null ? e.T.eulerAngles.y : 0f);
             float arcMult = TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng);
-            bool crit = UnityEngine.Random.value < ResolveHeroCritChance(hero, arc);
+            var formProfile = Session != null ? Session.ActivePartyFormationProfile : null;
+            if (formProfile != null)
+            {
+                bool isMagicOrElemental = forceMagicStat || element != ElementType.Physical;
+                power *= isMagicOrElemental ? formProfile.MagicalDamageMult : formProfile.PhysicalDamageMult;
+            }
+            float critChance = Mathf.Clamp01(ResolveHeroCritChance(hero, arc) + (formProfile != null ? formProfile.CritChanceBonus : 0f));
+            bool crit = UnityEngine.Random.value < critChance;
             if (!isSkill) _combatFlow.RegisterBasicHit(_comboStep, crit);
             if (hadCounter)
                 FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (Mathf.Min(e.Height, 3.2f) + 0.95f), 0, DamagePopupKind.Status, false, false, "CONTRA-ATAQUE +25%!");
@@ -1488,12 +1502,19 @@ namespace PlanetDiscover.Presentation
             float pY = pt.position.y;
             float eY = e.IsBoss ? _bossGroundY : e.GroundY;
             int dmg;
+            var formProfile = Session != null ? Session.ActivePartyFormationProfile : null;
+            float formOffenseMult = formProfile != null
+                ? ((el != ElementType.Physical || (partnerProfile != null && partnerProfile.UsesMagicStat))
+                    ? formProfile.MagicalDamageMult
+                    : formProfile.PhysicalDamageMult)
+                : 1f;
             if (e.IsBoss)
             {
                 if (e.Boss.Brain.IsVanishedInSpecial) return;
                 int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Boss.Brain.Level, offense, e.Boss.Brain.DefensePower);
                 if (special) raw = Mathf.Max(raw + 1, Mathf.RoundToInt(raw * PartnerSkillDamageMult));
                 if (shotScale < 0.99f) raw = Mathf.Max(1, Mathf.RoundToInt(raw * shotScale));
+                if (Mathf.Abs(formOffenseMult - 1f) > 0.001f) raw = Mathf.Max(1, Mathf.RoundToInt(raw * formOffenseMult));
                 raw = WetEnvironmentElementalRules.ApplyToDamage(raw, el, special ? PartnerSkillId : null, WorldWeatherCombatContext.EffectiveWetness01, out _);
                 dmg = e.Boss.Brain.TakeDamage(raw, pY, eY, ResolvePartnerBossZone());
                 e.Hp = e.Boss.Brain.CurrentHp;
@@ -1504,6 +1525,7 @@ namespace PlanetDiscover.Presentation
                 dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(p.Level, e.Level, offense, e.Def, false, h);
                 if (special) dmg = Mathf.Max(dmg + 1, Mathf.RoundToInt(dmg * PartnerSkillDamageMult));
                 if (shotScale < 0.99f) dmg = Mathf.Max(1, Mathf.RoundToInt(dmg * shotScale));
+                if (Mathf.Abs(formOffenseMult - 1f) > 0.001f) dmg = Mathf.Max(1, Mathf.RoundToInt(dmg * formOffenseMult));
                 dmg = WetEnvironmentElementalRules.ApplyToDamage(dmg, el, special ? PartnerSkillId : null, WorldWeatherCombatContext.EffectiveWetness01, out _);
                 e.Hp = Mathf.Max(0, e.Hp - dmg);
             }
@@ -2391,6 +2413,7 @@ namespace PlanetDiscover.Presentation
             }
 
             Session.Bestiary.RecordKill(e.SpeciesId, 1);
+            Session.NotifyWorldEnemyDefeated(1, isBoss: e.IsBoss);
             // Garante que o Chefe sempre drope o Super Baú se ainda não houver um Super Baú pendente no mapa
             bool bossNeedsSuperChest = e.IsBoss && (Session.TreasureChests == null
                 || Session.TreasureChests.GetPendingDynamicChestsForPlanet("planet_khardun").Count == 0);

@@ -1,0 +1,218 @@
+/* ============================================================================
+ * Planet Discover — ASTROLÁBIO DE NAVEGAÇÃO CÓSMICA (BARRA DE ABAS AAA)
+ * Concept Art unificada integrando os 7 ícones forjados, a ponte alada e o modal:
+ *   - frame_character_nav_bridge.png  (Ponte cósmica panorâmica alada)
+ *   - frame_nav_tab_active_crest.png  (Crista iluminada da aba ativa)
+ *   - btn_nav_keycap_left.png / right (Terminais [Q] e [E] esculpidos)
+ *   - 7 ícones quadrados 256x256 unificados (ouro envelhecido + obsidiana + ciano)
+ * 100% blindado contra .pd-root Button (11), .pd-tabs-bar (10) e .pd-tab-btn-active (10)!
+ * ============================================================================ */
+
+#character_tabs_shortcut_row {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    min-height: 90px;
+    margin-top: 4px;
+    margin-bottom: 10px;
+    padding-top: 11px;
+    padding-bottom: 11px;
+    padding-left: 11.4%;
+    padding-right: 11.4%;
+    overflow: visible;
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.pd-navbridge-art {
+    position: absolute;
+    left: 0;
+    top: -15px;
+    right: 0;
+    bottom: -11px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-navbridge-energy-rail {
+    position: absolute;
+    left: 11.4%;
+    top: 4px;
+    right: 11.4%;
+    bottom: 4px;
+}
+
+/* Container transparente — mantém EXATAMENTE os 7 botões de aba como filhos diretos */
+#character_tabs_shortcut_row #character_sidebar_tabs.pd-tabs-bar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    align-items: stretch;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 2px;
+    padding-right: 2px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+    overflow: visible;
+}
+
+/* Botões terminais esculpidos [Q] e [E] encaixados nos ombros alados da ponte */
+#character_tabs_shortcut_row Button#character_tab_shortcut_q,
+#character_tabs_shortcut_row Button#character_tab_shortcut_e {
+    width: 48px;
+    height: 48px;
+    min-height: 48px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 0;
+    padding-right: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    flex-shrink: 0;
+    border-width: 0;
+    border-radius: 0;
+    background-color: rgba(0, 0, 0, 0);
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: #9ef2ff;
+    text-shadow: 0 0 8px rgba(72, 224, 255, 0.78);
+    transition-property: scale, color;
+    transition-duration: 0.14s, 0.14s;
+}
+
+#character_tabs_shortcut_row Button#character_tab_shortcut_q {
+    margin-right: 6px;
+    padding-left: 4px;
+}
+
+#character_tabs_shortcut_row Button#character_tab_shortcut_e {
+    margin-left: 6px;
+    padding-right: 4px;
+}
+
+#character_tabs_shortcut_row Button#character_tab_shortcut_q:hover,
+#character_tabs_shortcut_row Button#character_tab_shortcut_e:hover {
+    background-color: rgba(0, 0, 0, 0);
+    color: #fff2be;
+    scale: 1.08 1.08;
+    text-shadow: 0 0 12px rgba(248, 206, 98, 0.88);
+}
+
+#character_tabs_shortcut_row Button#character_tab_shortcut_q:active,
+#character_tabs_shortcut_row Button#character_tab_shortcut_e:active {
+    scale: 0.94 0.94;
+}
+
+/* Cada aba sem caixa retangular feia — flutuando integrada ao canal abissal da ponte */
+#character_tabs_shortcut_row Button.pd-tab-btn {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    min-height: 66px;
+    margin-top: 0;
+    margin-bottom: 0;
+    margin-left: 2px;
+    margin-right: 2px;
+    padding-top: 6px;
+    padding-bottom: 8px;
+    padding-left: 10px;
+    padding-right: 10px;
+    border-width: 0;
+    border-radius: 0;
+    background-color: rgba(0, 0, 0, 0);
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    overflow: visible;
+    transition-property: scale, translate;
+    transition-duration: 0.16s, 0.16s;
+}
+
+#character_tabs_shortcut_row Button.pd-tab-btn:hover {
+    background-color: rgba(0, 0, 0, 0);
+    scale: 1.025 1.025;
+}
+
+#character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    translate: 0 -1px;
+}
+
+#character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active:hover {
+    background-color: rgba(0, 0, 0, 0);
+    scale: 1.02 1.02;
+}
+
+.pd-navbridge-tab-crest {
+    position: absolute;
+    left: -2px;
+    top: 1px;
+    right: -2px;
+    bottom: -2px;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+    display: none;
+}
+
+#character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active .pd-navbridge-tab-crest {
+    display: flex;
+}
+
+.pd-navbridge-tab-icon-wrap {
+    position: relative;
+    margin-right: 10px;
+    flex-shrink: 0;
+    overflow: visible;
+    transition-property: scale;
+    transition-duration: 0.16s;
+}
+
+#character_tabs_shortcut_row Button.pd-tab-btn:hover .pd-navbridge-tab-icon-wrap {
+    scale: 1.08 1.08;
+}
+
+#character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active .pd-navbridge-tab-icon-wrap {
+    scale: 1.10 1.10;
+}
+
+#character_tabs_shortcut_row Label#character_tab_label {
+    letter-spacing: 1.4px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    -unity-text-align: middle-left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.96);
+}
+
+#character_tabs_shortcut_row Label#character_tab_subtitle {
+    font-size: 10px;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    -unity-text-align: middle-left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    margin-top: 1px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+}

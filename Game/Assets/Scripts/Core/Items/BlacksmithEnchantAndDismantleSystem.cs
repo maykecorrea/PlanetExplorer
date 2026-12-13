@@ -162,6 +162,7 @@ namespace PlanetDiscover.Core.Items
         public int SovereignCost;
         public int MetalCost;
         public int MineralCost;
+        public int CrystalDustCost;
         public float SuccessChance;
         public float RegressionChance;
         public int RegressionTargetLevel;
@@ -180,9 +181,9 @@ namespace PlanetDiscover.Core.Items
     public enum BlacksmithUpgradeOutcomeKind
     {
         Invalid = 0,
-        FedXpOnly = 1,       // Alimentou XP simbólico com arma(s) da mesma Tier
+        FedXpOnly = 1,       // Alimentou XP com Pó de Cristal ou arma(s) da mesma Tier
         SuccessLevelUp = 2,  // Subiu de nível (+1 .. +17)!
-        FailedNoDrop = 3,    // Falhou a tentativa (consumiu materiais/Soberanos/XP, manteve o nível)
+        FailedNoDrop = 3,    // Falhou a tentativa (consumiu materiais/Soberanos/Pó de Cristal/XP, manteve o nível)
         FailedRegressed = 4  // Falha crítica de regressão (ex: +11 voltou pro +9!)
     }
 
@@ -198,19 +199,23 @@ namespace PlanetDiscover.Core.Items
         public int SovereignsSpent;
         public int MetalsSpent;
         public int MineralsSpent;
+        public int CrystalDustSpent;
         public string Message;
     }
 
     /// <summary>
-    /// Motor Oficial de Maestria &amp; Forja de Armas (+0 → +17):
+    /// Motor Oficial de Maestria, Evolução por Pó de Cristal &amp; Forja de Armas (+0 → +17):
     /// 1) Combate &amp; Maestria por Tipo de Arma (`WeaponKind`):
     ///    - Abater monstros concede 1 XP de arma para cada 10 XP do mob (10:1).
     ///    - Curva de XP: 350 XP para o 1º nível (+0→+1 / Nv. 2), depois +150% (875), +300% (1.400), +450% (1.925)... até +17 (8.750).
     ///    - A Maestria do tipo (ex: Espadas) vale integralmente na arma equipada e também compartilha bônus com TODAS as outras armas do mesmo tipo.
-    /// 2) Forja do Anão:
-    ///    - Sacrificar armas secundárias da mesma Tier dá apenas XP simbólico bem baixo (o foco real é combater monstros).
+    /// 2) Pó de Cristal (Evolução de Nível das Armas):
+    ///    - Serve diretamente para evoluir/subir o nível das armas (+0 → +17) e infundir XP de Maestria, além de ser catalisador na Forja.
+    /// 3) Forja do Anão:
+    ///    - Consome Pó de Cristal + Soberanos + Metais + Minerais para forjar o próximo nível quando a barra de XP estiver cheia.
+    ///    - Sacrificar armas secundárias da mesma Tier dá apenas XP simbólico bem baixo (o foco real é Pó de Cristal e combater monstros).
     ///    - Libera 6 Runas nos marcos: +2, +4, +6, +8, +10, +11, e evolui até +17 (+220% ATK/MAG).
-    /// 3) Desmontagem de Equipamentos: taxa crescente em Soberanos (3x/Tier) -> retorna Metais + Minerais.
+    /// 4) Desmontagem de Equipamentos: taxa crescente em Soberanos (3x/Tier) -> retorna Metais + Minerais.
     /// </summary>
     public static class BlacksmithEnchantAndDismantleSystem
     {
@@ -219,6 +224,7 @@ namespace PlanetDiscover.Core.Items
         public const int BaseLevel1XpRequired = 350;
         public const double LevelXpStepPercentIncrease = 1.50; // +150%, +300%, +450%, ...
         public const int MobXpPerWeaponXp = 10;               // 10 XP de mob = 1 XP de arma
+        public const int WeaponXpPerCrystalDust = 10;         // 1 Pó de Cristal = 10 XP de arma na Tier 1 (escala por Tier)
 
         // Tabela oficial +1 .. +17 (XP: 350 -> +150% -> +300% -> +450% ... -> +2400%)
         private static readonly WeaponEnchantLevelRule[] Rules =
@@ -574,7 +580,25 @@ namespace PlanetDiscover.Core.Items
             return rule != null ? (1.0f + rule.AttackMagicBonusPct) : 1.0f;
         }
 
-        /// <summary>Calcula custo completo (Soberanos 3,2x/Tier + Metais 3x/Tier + Minerais 3x/Tier) e XP da curva 350→+150%→+300%...</summary>
+        /// <summary>
+        /// Multiplicador oficial de custo em Pó de Cristal por Tier de arma (T1..T6):
+        /// acompanha a curva de raridade (T1=1.0x, T2=1.5x, T3=2.5x, T4=3.5x, T5=6.0x, T6=8.0x).
+        /// </summary>
+        public static double GetCrystalDustTierMultiplier(int tier)
+        {
+            switch (Math.Max(1, Math.Min(6, tier)))
+            {
+                case 1: return 1.0;
+                case 2: return 1.5;
+                case 3: return 2.5;
+                case 4: return 3.5;
+                case 5: return 6.0;
+                case 6: return 8.0;
+                default: return 1.0;
+            }
+        }
+
+        /// <summary>Calcula custo completo (Pó de Cristal + Soberanos 3,2x/Tier + Metais 3x/Tier + Minerais 3x/Tier) e XP da curva 350→+150%→+300%...</summary>
         public static BlacksmithUpgradeCost GetUpgradeCost(string weaponItemId, int currentEnhanceLevel)
         {
             var def = ItemCatalog.Get(weaponItemId);
@@ -585,11 +609,13 @@ namespace PlanetDiscover.Core.Items
 
             double sovTierScale = Math.Pow(3.2, tier - 1);
             int matTierScale = (int)Math.Round(Math.Pow(3.0, tier - 1));
+            double dustTierScale = GetCrystalDustTierMultiplier(tier);
 
             int xpReq = GetRequiredXpForTargetLevel(targetLevel);
             int sovCost = (int)Math.Round(150.0 * sovTierScale * rule.CostLevelMultiplier);
             int metalCost = (int)Math.Round(4.0 * matTierScale * rule.CostLevelMultiplier);
             int mineralCost = (int)Math.Round(3.0 * matTierScale * rule.CostLevelMultiplier);
+            int crystalDustCost = (int)Math.Round(25.0 * dustTierScale * rule.CostLevelMultiplier);
 
             return new BlacksmithUpgradeCost
             {
@@ -599,6 +625,7 @@ namespace PlanetDiscover.Core.Items
                 SovereignCost = Math.Max(1, sovCost),
                 MetalCost = Math.Max(1, metalCost),
                 MineralCost = Math.Max(1, mineralCost),
+                CrystalDustCost = Math.Max(1, crystalDustCost),
                 SuccessChance = rule.SuccessChance,
                 RegressionChance = rule.RegressionChance,
                 RegressionTargetLevel = rule.RegressionFallbackLevel,
@@ -607,8 +634,167 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
+        /// Calcula o custo em Pó de Cristal para subir diretamente o próximo nível (+1..+17) da arma,
+        /// aproveitando todo o XP já acumulado pela arma (quanto mais XP de combate, menos Pó de Cristal exige).
+        /// </summary>
+        public static int GetCrystalDustCostToLevelUpWeapon(WeaponEnchantProgressState state, string weaponItemId)
+        {
+            var def = ItemCatalog.Get(weaponItemId);
+            if (!IsWeaponOrShield(def)) return 0;
+
+            int curLv = 0;
+            int curXp = 0;
+            if (state != null && state.Weapons != null)
+            {
+                for (int i = 0; i < state.Weapons.Count; i++)
+                {
+                    var w = state.Weapons[i];
+                    if (w != null && string.Equals(w.WeaponItemId, weaponItemId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        curLv = Math.Max(0, Math.Min(MaxEnhanceLevel, w.EnhanceLevel));
+                        curXp = Math.Max(0, w.CurrentXp);
+                        break;
+                    }
+                }
+            }
+            if (curLv >= MaxEnhanceLevel) return 0;
+
+            var cost = GetUpgradeCost(weaponItemId, curLv);
+            if (cost == null) return 0;
+
+            int remainingXp = Math.Max(0, cost.XpRequired - curXp);
+            if (remainingXp == 0)
+                return Math.Max(1, cost.CrystalDustCost);
+
+            double tierMult = GetCrystalDustTierMultiplier(cost.Tier);
+            int dustForRemainingXp = (int)Math.Ceiling((remainingXp / (double)WeaponXpPerCrystalDust) * tierMult);
+            return Math.Max(1, dustForRemainingXp);
+        }
+
+        /// <summary>
+        /// Usa Pó de Cristal diretamente para subir 1 nível (+0 → +17) de qualquer arma/escudo,
+        /// liberando Runas nos marcos (+2/+4/+6/+8/+10/+11) e elevando a Maestria compartilhada do tipo (`WeaponKind`).
+        /// </summary>
+        public static BlacksmithUpgradeResult LevelUpWeaponWithCrystalDust(
+            WeaponEnchantProgressState state,
+            ref int playerCrystalDust,
+            string targetWeaponId)
+        {
+            if (state == null || string.IsNullOrWhiteSpace(targetWeaponId))
+                return Fail("Selecione uma arma válida para evoluir com Pó de Cristal.");
+
+            var targetDef = ItemCatalog.Get(targetWeaponId);
+            if (!IsWeaponOrShield(targetDef))
+                return Fail("Somente armas e escudos podem subir de nível com Pó de Cristal.");
+
+            var rec = state.GetOrCreate(targetWeaponId);
+            if (rec.EnhanceLevel >= MaxEnhanceLevel)
+                return Fail($"{targetDef.Name} já atingiu o nível máximo (+{MaxEnhanceLevel})!");
+
+            var cost = GetUpgradeCost(targetWeaponId, rec.EnhanceLevel);
+            int dustCost = GetCrystalDustCostToLevelUpWeapon(state, targetWeaponId);
+            if (dustCost <= 0 || cost == null)
+                return Fail($"{targetDef.Name} já está no nível máximo (+{MaxEnhanceLevel})!");
+
+            if (playerCrystalDust < dustCost)
+                return Fail($"Pó de Cristal insuficiente ({playerCrystalDust:N0}/{dustCost:N0} Pó de Cristal) para evoluir {targetDef.Name} para +{cost.TargetLevel}.");
+
+            int xpAwarded = Math.Max(0, cost.XpRequired - rec.CurrentXp);
+            int prevLv = rec.EnhanceLevel;
+
+            playerCrystalDust -= dustCost;
+            rec.EnhanceLevel = cost.TargetLevel;
+            rec.CurrentXp = 0;
+            rec.TotalAttempts++;
+            rec.TotalSuccesses++;
+
+            AddSymbolicTypeMasteryXp(state, ResolveWeaponKind(targetDef), Math.Max(1, xpAwarded), rec.EnhanceLevel);
+
+            int runes = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel);
+            string runeTag = cost.UnlocksRuneSlotIndex > 0 ? $" ★ {cost.UnlocksRuneSlotIndex}ª RUNA LIBERADA!" : "";
+            return new BlacksmithUpgradeResult
+            {
+                Ok = true,
+                Outcome = BlacksmithUpgradeOutcomeKind.SuccessLevelUp,
+                PreviousLevel = prevLv,
+                NewLevel = rec.EnhanceLevel,
+                CurrentXp = 0,
+                XpRequiredForNext = GetUpgradeCost(targetWeaponId, rec.EnhanceLevel)?.XpRequired ?? 0,
+                UnlockedRuneSlots = runes,
+                CrystalDustSpent = dustCost,
+                Message = $"✦ EVOLUÇÃO COM PÓ DE CRISTAL! {targetDef.Name} subiu para +{rec.EnhanceLevel} (-{dustCost:N0} Pó de Cristal)!{runeTag}"
+            };
+        }
+
+        /// <summary>
+        /// Infunde uma quantidade específica de Pó de Cristal como XP na arma; se a barra encher,
+        /// a arma sobe de nível automaticamente (+0 → +17) e sincroniza a Maestria do tipo (`WeaponKind`).
+        /// </summary>
+        public static BlacksmithUpgradeResult InfuseCrystalDustWeaponXp(
+            WeaponEnchantProgressState state,
+            ref int playerCrystalDust,
+            string targetWeaponId,
+            int dustAmount)
+        {
+            if (state == null || string.IsNullOrWhiteSpace(targetWeaponId) || dustAmount <= 0)
+                return Fail("Quantidade inválida de Pó de Cristal para infusão.");
+
+            var targetDef = ItemCatalog.Get(targetWeaponId);
+            if (!IsWeaponOrShield(targetDef))
+                return Fail("Somente armas e escudos podem receber Pó de Cristal.");
+
+            var rec = state.GetOrCreate(targetWeaponId);
+            if (rec.EnhanceLevel >= MaxEnhanceLevel)
+                return Fail($"{targetDef.Name} já atingiu o nível máximo (+{MaxEnhanceLevel})!");
+
+            if (playerCrystalDust < dustAmount)
+                return Fail($"Pó de Cristal insuficiente ({playerCrystalDust:N0}/{dustAmount:N0} Pó de Cristal).");
+
+            int tier = Math.Max(1, Math.Min(6, (int)targetDef.RarityTier));
+            double tierMult = GetCrystalDustTierMultiplier(tier);
+            int xpGain = Math.Max(1, (int)Math.Round((dustAmount * WeaponXpPerCrystalDust) / tierMult));
+
+            int prevLv = rec.EnhanceLevel;
+            playerCrystalDust -= dustAmount;
+            rec.CurrentXp += xpGain;
+            rec.TotalAttempts++;
+
+            while (rec.EnhanceLevel < MaxEnhanceLevel)
+            {
+                int req = GetRequiredXpForTargetLevel(rec.EnhanceLevel + 1);
+                if (req <= 0 || rec.CurrentXp < req) break;
+                rec.CurrentXp -= req;
+                rec.EnhanceLevel++;
+                rec.TotalSuccesses++;
+            }
+            if (rec.EnhanceLevel >= MaxEnhanceLevel)
+                rec.CurrentXp = 0;
+
+            AddSymbolicTypeMasteryXp(state, ResolveWeaponKind(targetDef), xpGain, rec.EnhanceLevel);
+
+            bool leveledUp = rec.EnhanceLevel > prevLv;
+            int nextReq = rec.EnhanceLevel < MaxEnhanceLevel ? GetRequiredXpForTargetLevel(rec.EnhanceLevel + 1) : 0;
+            int runes = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel);
+
+            return new BlacksmithUpgradeResult
+            {
+                Ok = true,
+                Outcome = leveledUp ? BlacksmithUpgradeOutcomeKind.SuccessLevelUp : BlacksmithUpgradeOutcomeKind.FedXpOnly,
+                PreviousLevel = prevLv,
+                NewLevel = rec.EnhanceLevel,
+                CurrentXp = rec.CurrentXp,
+                XpRequiredForNext = nextReq,
+                UnlockedRuneSlots = runes,
+                CrystalDustSpent = dustAmount,
+                Message = leveledUp
+                    ? $"✦ PÓ DE CRISTAL ABSORVIDO! {targetDef.Name} subiu de +{prevLv} para +{rec.EnhanceLevel} (+{xpGain:N0} XP · -{dustAmount:N0} Pó de Cristal)!"
+                    : $"+{xpGain:N0} XP infundido em {targetDef.Name} (-{dustAmount:N0} Pó de Cristal · {rec.CurrentXp:N0}/{nextReq:N0} XP)."
+            };
+        }
+
+        /// <summary>
         /// Alimenta XP simbólico (bem reduzido) na arma sacrificando arma(s) secundária(s) da MESMA TIER (da bolsa).
-        /// O grosso do XP e Maestria vem do combate contra monstros (10 XP mob = 1 XP arma).
+        /// O grosso do XP e Maestria vem de Pó de Cristal e do combate contra monstros (10 XP mob = 1 XP arma).
         /// </summary>
         public static BlacksmithUpgradeResult FeedSacrificeWeaponXp(
             WeaponEnchantProgressState state,
@@ -660,19 +846,40 @@ namespace PlanetDiscover.Core.Items
                 UnlockedRuneSlots = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel),
                 Message = ready
                     ? $"+{xpGained:N0} XP (Sacrifício leve)! Barra cheia ({rec.CurrentXp:N0}/{cost.XpRequired:N0}) — pronta para forjar +{cost.TargetLevel}!"
-                    : $"+{xpGained:N0} XP (Sacrifício leve) absorvido ({rec.CurrentXp:N0}/{cost.XpRequired:N0}). Abata monstros para evoluir muito mais rápido!"
+                    : $"+{xpGained:N0} XP (Sacrifício leve) absorvido ({rec.CurrentXp:N0}/{cost.XpRequired:N0}). Use Pó de Cristal ou abata monstros para evoluir muito mais rápido!"
             };
         }
 
         /// <summary>
-        /// Tenta forjar o próximo nível (+1 .. +17) da arma quando a barra de XP estiver cheia,
-        /// consumindo Soberanos + Metais + Minerais, sincronizando a Maestria do tipo e aplicando chances de sucesso/regressão.
+        /// Sobrecarga legada sem saldo explícito de Pó de Cristal (mantida para compatibilidade de testes antigos).
+        /// Prefira a sobrecarga com <c>ref int playerCrystalDust</c> para consumir Pó de Cristal real.
         /// </summary>
         public static BlacksmithUpgradeResult AttemptEnhanceLevelUp(
             WeaponEnchantProgressState state,
             InventorySystem inventory,
             ref int playerMetals,
             ref int playerMinerals,
+            string targetWeaponId,
+            Random rng,
+            double? forcedSuccessRoll = null,
+            double? forcedRegressionRoll = null)
+        {
+            int fallbackDust = int.MaxValue;
+            return AttemptEnhanceLevelUp(
+                state, inventory, ref playerMetals, ref playerMinerals, ref fallbackDust,
+                targetWeaponId, rng, forcedSuccessRoll, forcedRegressionRoll);
+        }
+
+        /// <summary>
+        /// Tenta forjar o próximo nível (+1 .. +17) da arma quando a barra de XP estiver cheia,
+        /// consumindo Pó de Cristal + Soberanos + Metais + Minerais, sincronizando a Maestria do tipo e aplicando chances de sucesso/regressão.
+        /// </summary>
+        public static BlacksmithUpgradeResult AttemptEnhanceLevelUp(
+            WeaponEnchantProgressState state,
+            InventorySystem inventory,
+            ref int playerMetals,
+            ref int playerMinerals,
+            ref int playerCrystalDust,
             string targetWeaponId,
             Random rng,
             double? forcedSuccessRoll = null,
@@ -691,8 +898,10 @@ namespace PlanetDiscover.Core.Items
 
             var cost = GetUpgradeCost(targetWeaponId, rec.EnhanceLevel);
             if (rec.CurrentXp < cost.XpRequired)
-                return Fail($"XP insuficiente na arma ({rec.CurrentXp:N0}/{cost.XpRequired:N0}). Abata monstros com esta arma (10 XP mob = 1 XP) ou sacrifique armas T{cost.Tier}!");
+                return Fail($"XP insuficiente na arma ({rec.CurrentXp:N0}/{cost.XpRequired:N0}). Use Pó de Cristal, abata monstros (10 XP mob = 1 XP) ou sacrifique armas T{cost.Tier}!");
 
+            if (playerCrystalDust < cost.CrystalDustCost)
+                return Fail($"Pó de Cristal insuficiente ({playerCrystalDust:N0}/{cost.CrystalDustCost:N0} Pó de Cristal).");
             if (inventory.Gold < cost.SovereignCost)
                 return Fail($"SOB insuficientes ({inventory.Gold:N0}/{cost.SovereignCost:N0} SOB).");
             if (playerMetals < cost.MetalCost)
@@ -700,7 +909,8 @@ namespace PlanetDiscover.Core.Items
             if (playerMinerals < cost.MineralCost)
                 return Fail($"Minerais insuficientes ({playerMinerals:N0}/{cost.MineralCost:N0} Minerais). Desmonte equipamentos!");
 
-            // Consome custos + barra de XP da tentativa
+            // Consome custos (incluindo Pó de Cristal!) + barra de XP da tentativa
+            playerCrystalDust -= cost.CrystalDustCost;
             inventory.Gold -= cost.SovereignCost;
             playerMetals -= cost.MetalCost;
             playerMinerals -= cost.MineralCost;
@@ -730,7 +940,8 @@ namespace PlanetDiscover.Core.Items
                     SovereignsSpent = cost.SovereignCost,
                     MetalsSpent = cost.MetalCost,
                     MineralsSpent = cost.MineralCost,
-                    Message = $"✦ SUCESSO NA FORJA! {targetDef.Name} evoluiu para +{rec.EnhanceLevel}!{runeTag}"
+                    CrystalDustSpent = cost.CrystalDustCost,
+                    Message = $"✦ SUCESSO NA FORJA! {targetDef.Name} evoluiu para +{rec.EnhanceLevel} (-{cost.CrystalDustCost:N0} Pó de Cristal)!{runeTag}"
                 };
             }
 
@@ -752,6 +963,7 @@ namespace PlanetDiscover.Core.Items
                     SovereignsSpent = cost.SovereignCost,
                     MetalsSpent = cost.MetalCost,
                     MineralsSpent = cost.MineralCost,
+                    CrystalDustSpent = cost.CrystalDustCost,
                     Message = $"💥 FALHA CRÍTICA NA FORJA! {targetDef.Name} regrediu de +{prevLv} para +{rec.EnhanceLevel}!"
                 };
             }
@@ -768,7 +980,8 @@ namespace PlanetDiscover.Core.Items
                 SovereignsSpent = cost.SovereignCost,
                 MetalsSpent = cost.MetalCost,
                 MineralsSpent = cost.MineralCost,
-                Message = $"⚠ A forja de +{cost.TargetLevel} falhou ({cost.SuccessChance * 100f:0.#}% chance). Materiais e XP consumidos, mas {targetDef.Name} permaneceu em +{rec.EnhanceLevel}."
+                CrystalDustSpent = cost.CrystalDustCost,
+                Message = $"⚠ A forja de +{cost.TargetLevel} falhou ({cost.SuccessChance * 100f:0.#}% chance). Pó de Cristal, materiais e XP consumidos, mas {targetDef.Name} permaneceu em +{rec.EnhanceLevel}."
             };
         }
 

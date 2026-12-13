@@ -37,7 +37,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _veil;
         private VisualElement _vfxLayer;
         private VisualElement _stage;
-        private Label _starGlyph;
+        private VisualElement _starGlyph;
         private VisualElement _topRule;
         private VisualElement _bottomRule;
         private Label _wordGlowOuter;
@@ -159,7 +159,7 @@ namespace PlanetDiscover.Presentation.UI
             _stage = new VisualElement { name = "DreamSleepPreludeStage", pickingMode = PickingMode.Ignore };
             _stage.AddToClassList("dream-prelude-stage");
 
-            _starGlyph = new Label("✦") { pickingMode = PickingMode.Ignore };
+            _starGlyph = CosmicUi.CosmicOurosIcon(44f, "dream_prelude_ouros_emblem");
             _starGlyph.AddToClassList("dream-prelude-star");
             _stage.Add(_starGlyph);
 

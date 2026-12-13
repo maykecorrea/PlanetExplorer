@@ -23,6 +23,7 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly string[] SearchFolders =
         {
             CharacterPortraitCatalog.ResourceFolder,
+            CharacterPortraitCatalog.AvatarResourceFolder,
             "Textures/UI/Portraits/",
             "Textures/UI/panels/",
             "Textures/UI/Panels/"
@@ -55,12 +56,18 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         public const string CutoutFolder = "Textures/UI/Portraits/Cutout/";
+        public const string AvatarCutoutFolder = "Textures/UI/Avatars/Cutout/";
 
         public static Texture2D LoadCutout(string characterOrKeyOrAsset)
         {
             if (string.IsNullOrWhiteSpace(characterOrKeyOrAsset)) return null;
             string asset = CharacterPortraitCatalog.ResolveAssetName(characterOrKeyOrAsset);
             if (string.IsNullOrEmpty(asset)) asset = characterOrKeyOrAsset.Trim();
+            if (CharacterPortraitCatalog.TryExtractAvatarPresetId(asset, out string avatarPreset))
+            {
+                var avatarCut = LoadDirect(AvatarCutoutFolder + CharacterPortraitCatalog.AvatarPortraitPrefix + avatarPreset + "_cut");
+                if (avatarCut != null) return avatarCut;
+            }
             if (asset.StartsWith("char_portrait_", StringComparison.OrdinalIgnoreCase)
                 && asset.EndsWith("_cut", StringComparison.OrdinalIgnoreCase) == false)
                 return LoadDirect(CutoutFolder + asset + "_cut");
@@ -78,6 +85,11 @@ namespace PlanetDiscover.Presentation.UI
             if (tex == null) return null;
             string n = tex.name ?? "";
             if (n.EndsWith("_cut", StringComparison.OrdinalIgnoreCase)) return tex;
+            if (CharacterPortraitCatalog.TryExtractAvatarPresetId(n, out string avatarPreset))
+            {
+                var avatarCut = LoadDirect(AvatarCutoutFolder + CharacterPortraitCatalog.AvatarPortraitPrefix + avatarPreset + "_cut");
+                if (avatarCut != null) return avatarCut;
+            }
             var cut = LoadDirect(CutoutFolder + n + "_cut");
             return cut != null ? cut : tex;
         }

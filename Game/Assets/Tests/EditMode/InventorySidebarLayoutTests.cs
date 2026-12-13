@@ -251,12 +251,20 @@ namespace PlanetDiscover.Tests.EditMode
 
                 modal.Open(CharacterModalTab.Inventory);
                 var tabs = uiMgr.Root.Q("character_sidebar_panel").Q("character_sidebar_tabs");
+                Assert.IsNotNull(Resources.Load<StyleSheet>(SplitCharacterModalPanel.CharacterNavBridgeStylesheetResource), "CharacterNavBridge.uss ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.CharacterNavBridgeArtResource), "frame_character_nav_bridge.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.CharacterNavActiveCrestResource), "frame_nav_tab_active_crest.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.CharacterNavKeycapLeftResource), "btn_nav_keycap_left.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.CharacterNavKeycapRightResource), "btn_nav_keycap_right.png ausente.");
+                Assert.IsNotNull(uiMgr.Root.Q("character_sidebar_panel").Q("character_nav_bridge_art"), "Arte da ponte panorâmica unificada de abas deve existir.");
+                Assert.IsNotNull(uiMgr.Root.Q("character_sidebar_panel").Q("character_nav_energy_rail"), "Trilho vivo de energia cósmica das abas deve existir.");
                 Assert.IsNotNull(uiMgr.Root.Q("character_sidebar_panel").Q(PDDesignSystem.SoftModalBacklightName),
                     "Modal da ficha deve ter efeito de luz ambiente suave atrás do painel.");
                 int i = 0;
                 foreach (var t in tabs.Children())
                 {
                     Assert.AreEqual(FlexDirection.Row, t.style.flexDirection.value, "Aba em lista horizontal (ícone grande à esquerda + texto ao lado).");
+                    Assert.IsNotNull(t.Q("character_tab_active_crest"), "Crista iluminada da aba ativa deve estar acoplada.");
                     var wrap = t.Q("character_tab_icon_wrap");
                     Assert.IsNotNull(wrap);
                     Assert.That(wrap.style.width.value.value, Is.InRange(42f, 56f), "Ícone grande da aba 42–56 px.");
@@ -318,9 +326,9 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsTrue(anim.BypassStanceYawCorrection, "Palco 3D deve liberar StanceYaw para o herói olhar ao redor sem brigar com o quadril.");
                     Assert.IsFalse(anim.IsInCombatStance, "Palco do menu deve usar Idle ereto limpo (não guarda curvada de escudo fantasma).");
                     Assert.AreEqual(HeroMotionState.IdleOrStop, anim.CurrentState);
-                    Assert.AreEqual("Pro_Melee_Axe_Pack_unarmed idle looking ver. 1", Hero3DInspectionStage.MenuShowcaseIdleClip);
+                    Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoMasculino, Hero3DInspectionStage.MenuShowcaseIdleClip);
                     Assert.AreEqual(Hero3DInspectionStage.ShowcaseIdleClipFor("hero_prince_anu"), anim.ActiveClipResourceName,
-                        "o pedestal toca o idle ÚNICO do personagem (CharacterIdlePersonalityCatalog)");
+                        "o pedestal toca o idle parado oficial do personagem (CharacterIdlePersonalityCatalog)");
                     Assert.IsNotNull(anim.IdlePersonalityDriver, "camada do idle único (postura/respiração/arma) ativa no pedestal");
                     Assert.IsTrue(anim.IdlePersonalityDriver.FullLayer);
                     if (anim.UnityAnimator != null)
@@ -395,6 +403,13 @@ namespace PlanetDiscover.Tests.EditMode
                 modal.Open(CharacterModalTab.Attributes);
 
                 var panel = uiMgr.Root.Q("character_sidebar_panel");
+                var headerRow = panel.Q("levelup_header_row");
+                Assert.IsNotNull(headerRow);
+                foreach (var lbl in headerRow.Query<Label>().ToList())
+                    Assert.AreNotEqual("SUBIR DE NÍVEL", lbl.text, "Título 'SUBIR DE NÍVEL' deve ser removido do cabeçalho.");
+                var headerSub = headerRow.Q<Label>("levelup_header_subtitle");
+                Assert.IsNotNull(headerSub, "Texto informativo do cabeçalho deve permanecer visível.");
+                Assert.GreaterOrEqual(headerSub.style.fontSize.value.value, 18f, "Texto informativo do cabeçalho deve ser maior.");
                 Assert.IsNotNull(panel.Q("levelup_points_crest"));
                 Assert.IsNotNull(panel.Q("levelup_explain_panel"));
                 Assert.IsNotNull(panel.Q("levelup_derived_stats_row"));
@@ -592,8 +607,24 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(panel.Q("profession_card_bio_alquimista").Q("profession_card_art_revealed"),
                     "Classe desbloqueada deve exibir o card revelado no mural.");
 
-                // Modal de requisitos de classe bloqueada exibe a silhueta e não oferece botão de prévia 3D
+                // Modal AAA de requisitos de classe bloqueada: artes exclusivas, USS, shader de aura viva na silhueta e sem botão 3D
+                Assert.IsNotNull(Resources.Load<StyleSheet>(SplitCharacterModalPanel.ProfUnlockStylesheetResource), "ProfessionUnlockModal.uss ausente.");
+                Assert.IsNotNull(Resources.Load<Shader>(SplitCharacterModalPanel.ProfSilhouetteAuraShaderResource), "PD_SilhouetteEnergyAuraUI.shader ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfUnlockModalFrameResource), "frame_prof_unlock_modal.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfSilhouetteShrineFrameResource), "frame_prof_silhouette_shrine.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfUnlockBackdropResource), "bg_prof_unlock_sanctum.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfUnlockBtnPrimaryResource), "btn_prof_unlock_primary.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfUnlockBtnGoldResource), "btn_prof_unlock_gold.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfUnlockBtnCloseResource), "btn_prof_unlock_close.png ausente.");
+
                 modal.ShowProfessionUnlockModal("cavaleiro_vazio");
+                Assert.IsNotNull(panel.Q("profession_unlock_popup_card"), "Card principal do modal AAA de desbloqueio deve existir.");
+                Assert.IsNotNull(panel.Q("profession_unlock_popup_frame_art"), "Moldura ornada alada do modal deve ser aplicada.");
+                Assert.IsNotNull(panel.Q("profession_unlock_popup_shrine_frame"), "Moldura relicário da silhueta deve ser aplicada.");
+                Assert.IsNotNull(panel.Q("profession_unlock_popup_lore_card"), "Cartão estruturado de lore da profissão deve existir.");
+                Assert.IsNotNull(panel.Q("profession_unlock_popup_requirements"), "Painel estruturado de requisitos deve existir.");
+                Assert.IsNotNull(panel.Q("profession_unlock_popup_close_btn"), "Botão AAA de fechar deve existir.");
+                Assert.IsNotNull(panel.Q("profession_popup_inspect_btn"), "Botão AAA de ver atributos e habilidades deve existir.");
                 Assert.IsNotNull(panel.Q("profession_unlock_popup_silhouette"), "Popup de bloqueio deve exibir a silhueta oficial.");
                 Assert.IsNull(panel.Q("profession_popup_preview_3d_btn"), "Classe bloqueada não deve exibir botão de prévia 3D.");
 

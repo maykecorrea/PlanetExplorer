@@ -186,7 +186,7 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
       if (req.method === 'POST' && pathname === '/api/checkpoint/respawn') {
         const body = await readBody(req);
         const result = state.gameDb.respawnAtLastCheckpoint(body);
-        return sendJson(res, result.ok ? 200 : 403, result);
+        return sendJson(res, result.ok ? 200 : (result.code === 'campaign_mismatch' ? 409 : 403), result);
       }
 
       if (req.method === 'GET' && pathname.startsWith('/api/db/account/')) {

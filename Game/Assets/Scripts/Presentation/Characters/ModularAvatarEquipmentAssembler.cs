@@ -78,6 +78,25 @@ namespace PlanetDiscover.Presentation.Characters
         public int MountedSlotCount => _spawnedBySlot.Count;
         public Transform EquippedRoot => _equippedRoot;
         public SkinnedMeshRenderer BaseBodyRenderer => _baseBodySmr;
+        public bool HasSeparateVisualRootOffset => _visualRoot != null && _visualRoot != transform && _baseVisualYCaptured;
+
+        public bool IsEquippedRenderer(Renderer r)
+        {
+            if (r == null) return false;
+            Transform tr = r.transform;
+            if (_equippedRoot != null && (tr == _equippedRoot || tr.IsChildOf(_equippedRoot)))
+                return true;
+            if (IsSpawnedModularObject(tr))
+                return true;
+            for (Transform cur = tr; cur != null && cur != transform; cur = cur.parent)
+            {
+                string n = cur.name;
+                if (string.Equals(n, EquippedMeshesRootName, StringComparison.Ordinal)
+                    || n.StartsWith("ModularSocket_", StringComparison.Ordinal))
+                    return true;
+            }
+            return false;
+        }
 
         public int MountedRendererCount
         {
@@ -115,7 +134,18 @@ namespace PlanetDiscover.Presentation.Characters
 
         public void SetVisualRoot(Transform visualRoot)
         {
-            _visualRoot = visualRoot != null ? visualRoot : transform;
+            Transform target = visualRoot != null ? visualRoot : transform;
+            if (_visualRoot == target && _baseVisualYCaptured)
+                return;
+
+            if (_visualRoot != null && _visualRoot != transform && _baseVisualYCaptured)
+            {
+                var prevLp = _visualRoot.localPosition;
+                prevLp.y = _baseVisualLocalY;
+                _visualRoot.localPosition = prevLp;
+            }
+
+            _visualRoot = target;
             _baseVisualLocalY = _visualRoot.localPosition.y;
             _baseVisualYCaptured = true;
         }
@@ -648,7 +678,7 @@ namespace PlanetDiscover.Presentation.Characters
                 _baseBodySmr.GetPropertyBlock(_bodyMpb);
                 _bodyMpb.SetVector(PropCoveredZones, new Vector4(covered.X, covered.Y, covered.Z, covered.W));
                 _bodyMpb.SetVector(PropDiscardMask, new Vector4(discard.X, discard.Y, discard.Z, discard.W));
-                _bodyMpb.SetFloat(PropHeadClipY, gender == AvatarGenderArchetype.Female ? 1.41f : 1.49f);
+                _bodyMpb.SetFloat(PropHeadClipY, gender == AvatarGenderArchetype.Female ? 1.385f : 1.490f);
                 _baseBodySmr.SetPropertyBlock(_bodyMpb);
             }
 
@@ -688,11 +718,32 @@ namespace PlanetDiscover.Presentation.Characters
         {
             if (root == null) return;
             foreach (var anim in root.GetComponentsInChildren<Animator>(true))
+            {
+                if (anim == null) continue;
+                anim.enabled = false;
                 SafeDestroy(anim);
-            foreach (var col in root.GetComponentsInChildren<Collider>(true))
-                SafeDestroy(col);
+            }
+            foreach (var joint in root.GetComponentsInChildren<Joint>(true))
+                SafeDestroy(joint);
             foreach (var rb in root.GetComponentsInChildren<Rigidbody>(true))
+            {
+                if (rb == null) continue;
+                rb.isKinematic = true;
+                rb.detectCollisions = false;
                 SafeDestroy(rb);
+            }
+            foreach (var col in root.GetComponentsInChildren<Collider>(true))
+            {
+                if (col == null) continue;
+                col.enabled = false;
+                SafeDestroy(col);
+            }
+            foreach (var cloth in root.GetComponentsInChildren<Cloth>(true))
+            {
+                if (cloth == null) continue;
+                cloth.enabled = false;
+                SafeDestroy(cloth);
+            }
         }
 
         private static void SafeDestroy(UnityEngine.Object obj)
