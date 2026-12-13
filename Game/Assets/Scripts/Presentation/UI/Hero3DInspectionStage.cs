@@ -50,6 +50,7 @@ namespace PlanetDiscover.Presentation.UI
         private float _orbitPitchDegrees;
         private float _zoomFactor = DefaultZoomFactor;
         private float _targetZoomFactor = DefaultZoomFactor;
+        private float _zoomOutLimit = MaxZoomFactor;
         private float _feetViewportOverride = FeetViewportFromTop;
         private float _headViewportOverride = HeadViewportFromTop;
         private Vector3 _framedPivotLocal = new Vector3(0f, 1.0f, 0f);
@@ -1040,7 +1041,7 @@ namespace PlanetDiscover.Presentation.UI
             if (float.IsNaN(wheelDeltaY) || float.IsInfinity(wheelDeltaY) || Mathf.Abs(wheelDeltaY) < 0.0001f)
                 return;
             float steps = Mathf.Sign(wheelDeltaY) * Mathf.Clamp(Mathf.Abs(wheelDeltaY) / 3f, 0.35f, 3.0f);
-            _targetZoomFactor = Mathf.Clamp(_targetZoomFactor * Mathf.Pow(1.14f, steps), MinZoomFactor, MaxZoomFactor);
+            _targetZoomFactor = Mathf.Clamp(_targetZoomFactor * Mathf.Pow(1.14f, steps), MinZoomFactor, _zoomOutLimit);
             if (!Application.isPlaying || !_stageVisible)
             {
                 _zoomFactor = _targetZoomFactor;
@@ -1214,18 +1215,23 @@ namespace PlanetDiscover.Presentation.UI
             ApplyStageCameraOrbit();
         }
 
-        private void ApplyStageCameraOrbit()
+        private void ComputeOrbitPivotAndDistance(float zoomFactor, out Vector3 pivot, out float dist)
         {
-            if (_stageCam == null) return;
-            float zoom = Mathf.Clamp(_zoomFactor, MinZoomFactor, MaxZoomFactor);
-            float dist = Mathf.Max(0.45f, _framedDistance * zoom);
+            float zoom = Mathf.Clamp(zoomFactor, MinZoomFactor, Mathf.Max(DefaultZoomFactor, _zoomOutLimit));
+            dist = Mathf.Max(0.45f, _framedDistance * zoom);
             // Ao aproximar (zoom < 1), eleva suavemente o foco vertical para busto/rosto em vez da cintura
             float closeT = zoom < DefaultZoomFactor
                 ? Mathf.Clamp01((DefaultZoomFactor - zoom) / (DefaultZoomFactor - MinZoomFactor))
                 : 0f;
             float upperBodyY = Mathf.Lerp(_framedHeroMinY, _framedHeroMaxY, 0.72f);
-            Vector3 pivot = _framedPivotLocal;
+            pivot = _framedPivotLocal;
             pivot.y = Mathf.Lerp(_framedPivotLocal.y, upperBodyY, closeT * 0.85f);
+        }
+
+        private void ApplyStageCameraOrbit()
+        {
+            if (_stageCam == null) return;
+            ComputeOrbitPivotAndDistance(_zoomFactor, out Vector3 pivot, out float dist);
 
             if (Mathf.Abs(_orbitPitchDegrees) < 0.01f)
             {
@@ -1240,6 +1246,56 @@ namespace PlanetDiscover.Presentation.UI
             }
             _stageCam.nearClipPlane = 0.05f;
             _stageCam.farClipPlane = dist + 8f;
+        }
+
+        /// <summary>
+        /// Limite de afastamento do zoom (padrão <see cref="MaxZoomFactor"/>). Telas com cenário 2D atrás do
+        /// RenderTexture (ex.: Criação de Avatar) travam em <see cref="DefaultZoomFactor"/> para que o cenário
+        /// acompanhe a câmera sem nunca revelar bordas.
+        /// </summary>
+        public void SetZoomOutLimit(float maxZoomFactor)
+        {
+            _zoomOutLimit = Mathf.Clamp(maxZoomFactor, DefaultZoomFactor, MaxZoomFactor);
+            if (_targetZoomFactor > _zoomOutLimit) _targetZoomFactor = _zoomOutLimit;
+            if (_zoomFactor > _zoomOutLimit)
+            {
+                _zoomFactor = _zoomOutLimit;
+                ApplyStageCameraOrbit();
+            }
+        }
+
+        public float ZoomOutLimit => _zoomOutLimit;
+
+        /// <summary>
+        /// Transformação 2D equivalente ao dolly da câmera no plano dos pés do herói (z = 0), relativa ao
+        /// enquadramento padrão (zoom 1×). Aplicada ao cenário de fundo, faz o zoom "voar a câmera" pelo palco
+        /// inteiro (pedestal, anel e observatório crescem junto) em vez de o personagem voar sozinho para a tela.
+        /// <paramref name="scale"/>: ampliação em torno do centro do viewport; <paramref name="offsetViewportY"/>:
+        /// deslocamento vertical em frações da altura do viewport (positivo = para baixo).
+        /// </summary>
+        public bool TryGetEnvironmentZoomTransform(out float scale, out float offsetViewportY)
+        {
+            scale = 1f;
+            offsetViewportY = 0f;
+            if (_stageCam == null) return false;
+
+            ComputeOrbitPivotAndDistance(DefaultZoomFactor, out Vector3 pivot0, out float dist0);
+            ComputeOrbitPivotAndDistance(_zoomFactor, out Vector3 pivot, out float dist);
+            float planeDist0 = Mathf.Max(0.2f, pivot0.z + dist0);
+            float planeDist = Mathf.Max(0.2f, pivot.z + dist);
+            float t = Mathf.Tan(0.5f * StageFieldOfView * Mathf.Deg2Rad);
+            if (t <= 0.0001f) return false;
+
+            // v = 0.5 - (y - camY) / (2 D t)  =>  v' = 0.5 + s (v0 - 0.5) + (camY' - camY0) / (2 D' t)
+            scale = planeDist0 / planeDist;
+            offsetViewportY = (pivot.y - pivot0.y) / (2f * planeDist * t);
+            if (float.IsNaN(scale) || float.IsInfinity(scale) || float.IsNaN(offsetViewportY) || float.IsInfinity(offsetViewportY))
+            {
+                scale = 1f;
+                offsetViewportY = 0f;
+                return false;
+            }
+            return true;
         }
 
         /// <summary>Expõe os bounds reais do corpo do herói no espaço do palco (usado pelo enquadramento e testes EditMode).</summary>

@@ -67,6 +67,9 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         private Button _allyKaelBtn;
         private Button _allyAeliraBtn;
         private Image _stageImage;
+        private VisualElement _stageBg;
+        private float _appliedEnvZoomScale = -1f;
+        private float _appliedEnvZoomOffsetPx = float.NaN;
         private Button _zoomPillBtn;
         private Label _zoomPillLabel;
         private VisualElement _orbitTrack;
@@ -145,6 +148,9 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             var stageBg = new VisualElement { name = "cc_stage_bg", pickingMode = PickingMode.Ignore };
             stageBg.AddToClassList("cc-stage-bg");
             if (_texBgStage != null) stageBg.style.backgroundImage = new StyleBackground(_texBgStage);
+            // O zoom "voa a câmera": o cenário (pedestal/anel/observatório) escala junto com o dolly da câmera 3D
+            stageBg.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50), 0f);
+            _stageBg = stageBg;
             _root.Add(stageBg);
 
             // 1.5 Camada full-screen do RenderTexture 3D alinhada 1:1 com o centro do disco luminoso em bg_char_creation_stage.png
@@ -281,6 +287,41 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             headViewportFromTop = Mathf.Clamp(0.5f + (DefaultHeadY - 0.5f) * vScale, 0.08f, feetViewportFromTop - 0.45f);
         }
 
+        /// <summary>
+        /// Zoom de câmera real: em vez de só o herói crescer no RenderTexture (parecendo "voar" para a tela),
+        /// o cenário 2D de fundo recebe a mesma ampliação/deslocamento do dolly da câmera no plano dos pés,
+        /// então pedestal, anel astrolábio e observatório aproximam junto — é a câmera que voa.
+        /// </summary>
+        private void SyncEnvironmentWithCameraZoom()
+        {
+            if (_stageBg == null || _stage == null) return;
+            if (!_stage.TryGetEnvironmentZoomTransform(out float scale, out float offsetV))
+            {
+                scale = 1f;
+                offsetV = 0f;
+            }
+            scale = Mathf.Clamp(scale, 1f, 4f);
+            float h = _stageBg.resolvedStyle.height;
+            if (float.IsNaN(h) || h <= 1f) h = _root != null ? _root.resolvedStyle.height : Screen.height;
+            if (float.IsNaN(h) || h <= 1f) h = Screen.height;
+            float offsetPx = offsetV * h;
+            if (Mathf.Abs(scale - _appliedEnvZoomScale) < 0.0005f && Mathf.Abs(offsetPx - _appliedEnvZoomOffsetPx) < 0.25f)
+                return;
+            _appliedEnvZoomScale = scale;
+            _appliedEnvZoomOffsetPx = offsetPx;
+            _stageBg.style.scale = new Scale(new Vector3(scale, scale, 1f));
+            _stageBg.style.translate = new Translate(0f, offsetPx, 0f);
+        }
+
+        private void ResetEnvironmentZoom()
+        {
+            _appliedEnvZoomScale = -1f;
+            _appliedEnvZoomOffsetPx = float.NaN;
+            if (_stageBg == null) return;
+            _stageBg.style.scale = new Scale(Vector3.one);
+            _stageBg.style.translate = new Translate(0f, 0f, 0f);
+        }
+
         private void ApplyPedestalFraming()
         {
             if (_stage == null || _root == null) return;
@@ -297,6 +338,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             _stage = stage;
             if (_stage != null && _root != null && _root.resolvedStyle.display != DisplayStyle.None)
             {
+                _stage.SetZoomOutLimit(Hero3DInspectionStage.DefaultZoomFactor);
                 _stage.SetStageVisible(true);
                 ApplyPedestalFraming();
                 RefreshAllVisuals(respawnStage: true);
@@ -320,6 +362,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
 
             if (_stage != null)
             {
+                _stage.SetZoomOutLimit(Hero3DInspectionStage.DefaultZoomFactor);
                 _stage.SetStageVisible(true);
                 ApplyPedestalFraming();
                 RefreshAllVisuals(respawnStage: true);
@@ -336,7 +379,9 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             _isDraggingSlider = false;
             _stage?.ResetDefaultViewportFraming();
             _stage?.ResetCameraOrbit();
+            _stage?.SetZoomOutLimit(Hero3DInspectionStage.MaxZoomFactor);
             _stage?.SetStageVisible(false);
+            ResetEnvironmentZoom();
         }
 
         public void SelectBodyPreset(string presetId)
@@ -464,6 +509,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
                     _stageImage.image = _stage.StageTexture;
                 _stageImage.MarkDirtyRepaint();
                 SyncOrbitThumbPosition();
+                SyncEnvironmentWithCameraZoom();
             }
 
             float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
