@@ -395,7 +395,7 @@ namespace PlanetDiscover.Core.Combat
         public List<ElementalResistanceSlot> PendingResistanceDraftElements = new List<ElementalResistanceSlot>();
         [NonSerialized] public ElementalResistanceSlot LastRolledResistanceSlot = ElementalResistanceSlot.Fire;
         [NonSerialized] public bool HasLastRolledResistanceSlot;
-        [NonSerialized] private float _passiveMpRegenCarry;
+        [NonSerialized] private ManaRegenState _mpRegenState;
 
         public int StrDelta => Math.Max(0, Strength - BaseAttributeBaseline);
         public int IntDelta => Math.Max(0, Intelligence - BaseAttributeBaseline);
@@ -419,28 +419,60 @@ namespace PlanetDiscover.Core.Combat
         /// <summary>Multiplicador de sorte/drop aplicado às rolagens de loot (1.0 + DropBonusChancePercent / 100).</summary>
         public float DropLuckMultiplier => 1.0f + (DropBonusChancePercent / 100f);
 
-        /// <summary>Sabedoria: +0,2 MP/s de regeneração passiva de mana por ponto investido.</summary>
-        public float PassiveMpRegenPerSecond => WisdomDelta * 0.2f;
+        /// <summary>Parte fixa da Sabedoria (+0,2 MP/s por ponto investido). Usada pelo Poder de Combate.</summary>
+        public float WisdomMpRegenPerSecond => WisdomDelta * ManaRegenRules.WisdomMpPerSecondPerPoint;
 
-        /// <summary>Acumula e aplica a regeneração passiva de mana da Sabedoria (sem perder frações entre frames).</summary>
+        /// <summary>
+        /// Regeneração passiva de MP FORA de combate, em MP/s (ficha "Regen. de Mana"): % do MP máximo
+        /// (base + Inteligência + nível + equipamento) + Sabedoria fixa. Em combate vale <see cref="PassiveMpRegenInCombatPerSecond"/>.
+        /// </summary>
+        public float PassiveMpRegenPerSecond
+        {
+            get
+            {
+                return ManaRegenRules.OutOfCombatPerSecond(MaxMp, Level, IntDelta, WisdomDelta,
+                    GearPassiveEffectsEngine.Evaluate(this).PercentMpRegenPerRound);
+            }
+        }
+
+        /// <summary>Taxa de MP/s enquanto em combate (~35% da taxa fora de combate).</summary>
+        public float PassiveMpRegenInCombatPerSecond => ManaRegenRules.InCombatPerSecond(PassiveMpRegenPerSecond);
+
+        /// <summary>True enquanto a janela de combate (dano sofrido / MP gasto nos últimos 4 s) está ativa.</summary>
+        public bool IsInManaRegenCombat => ManaRegenRules.IsInCombat(_mpRegenState);
+
+        /// <summary>Marca atividade de combate (a regen cai para a taxa de combate por ~4 s).</summary>
+        public void NotifyManaRegenCombat()
+        {
+            if (_mpRegenState == null) _mpRegenState = new ManaRegenState();
+            ManaRegenRules.NotifyCombat(_mpRegenState);
+        }
+
+        // Bônus de equipamento (PercentMpRegenPerRound) com cache de 1 s para não reavaliar o equipamento todo quadro.
+        private float GearMpRegenPctPerRound(ManaRegenState st, float dt)
+        {
+            st.GearRefreshTimer += dt;
+            if (st.GearRefreshTimer >= 1f)
+            {
+                st.GearRefreshTimer = 0f;
+                st.GearPctPerRound = GearPassiveEffectsEngine.Evaluate(this).PercentMpRegenPerRound;
+            }
+            return st.GearPctPerRound;
+        }
+
+        /// <summary>
+        /// Regeneração passiva de mana por tick (todas as cenas de jogo chamam por quadro com dt já pausável).
+        /// Acumula frações, não regenera morto, taxa de combate quando sofreu dano/gastou MP há menos de 4 s.
+        /// </summary>
         public int TickPassiveManaRegen(float dt)
         {
-            if (dt <= 0f || !IsAlive) return 0;
-            float rate = PassiveMpRegenPerSecond;
-            if (rate <= 0f) return 0;
+            var st = _mpRegenState ?? (_mpRegenState = new ManaRegenState());
+            float gearPct = GearMpRegenPctPerRound(st, Math.Max(0f, dt));
             int maxMp = MaxMp;
-            if (CurrentMp >= maxMp)
-            {
-                _passiveMpRegenCarry = 0f;
-                return 0;
-            }
-            _passiveMpRegenCarry += rate * dt;
-            int gained = (int)Math.Floor(_passiveMpRegenCarry);
-            if (gained <= 0) return 0;
-            _passiveMpRegenCarry -= gained;
-            int before = CurrentMp;
-            CurrentMp = Math.Min(maxMp, CurrentMp + gained);
-            return CurrentMp - before;
+            float outRate = ManaRegenRules.OutOfCombatPerSecond(maxMp, Level, IntDelta, WisdomDelta, gearPct);
+            int gained = ManaRegenRules.Step(st, dt, IsAlive, CurrentHp, CurrentMp, maxMp, outRate);
+            if (gained > 0) CurrentMp = Math.Min(maxMp, CurrentMp + gained);
+            return gained;
         }
 
         public int GetResistanceHalfSteps(ElementalResistanceSlot slot)
