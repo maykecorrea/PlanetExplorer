@@ -13,9 +13,9 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Ponto de integração: sinal de combate externo (ex.: IsInCombat da branch feat/auto-combat-radius).
-        /// No merge, trocar por <c>IsInCombat</c>. Retorna false por padrão.
+        /// Integrado: IsInCombat (feat/auto-combat-radius) — o que já era detectado fica em UpdateHeroCombatReady.
         /// </summary>
-        private bool ExternalCombatSignal() => false;
+        private bool ExternalCombatSignal() => IsInCombat;
 
         private void UpdateHeroCombatReady(float dt)
         {
