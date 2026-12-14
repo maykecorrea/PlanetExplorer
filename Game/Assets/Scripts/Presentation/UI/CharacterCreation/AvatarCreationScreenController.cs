@@ -16,7 +16,6 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
     /// - Tradução dinâmica nos 7 idiomas via <see cref="LocalizationCatalog.TranslateText"/>;
     /// - Palco 3D central sempre DESARMADO (<see cref="Hero3DInspectionStage.ShowWeaponsOnStage"/> = false + <c>ClearWeapons()</c>),
     ///   executando o idle oficial por gênero (<c>Idle_Parado_Masculino</c> / <c>Idle_Parado_Feminino</c>), rotação 360° (arraste, slider curvo e RS.x) e zoom Corpo↔Rosto (Scroll / RS.y);
-    /// - Árvore interativa de evoluções das 22 Classes (G1→G5);
     /// - Navegação completa Teclado/Mouse + Gamepad (<see cref="DesktopInputRouter"/>: LB/RB, D-Pad/LS, RS, X nome).
     /// </summary>
     public sealed class AvatarCreationScreenController : MonoBehaviour
@@ -46,7 +45,6 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         private FocusedColumn _focusedCol = FocusedColumn.Bodies;
         private bool _zoomFace;
         private bool _isConfirmPopupOpen;
-        private bool _isTreeModalOpen;
         private bool _isDraggingStage;
         private bool _isDraggingSlider;
         private float _lastDragX;
@@ -94,7 +92,6 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         private Label _confirmSummaryBody;
         private Label _confirmSummaryClass;
         private Label _confirmSummaryAlly;
-        private VisualElement _treeScrim;
 
         // Sprites carregados de Resources/UI/CharacterCreation/ (nulos se ainda ausentes -> fallback USS)
         private Texture2D _texBgStage;
@@ -238,14 +235,10 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             hintLbl.AddToClassList("cc-controls-hint");
             _root.Add(hintLbl);
 
-            // 5. Popups: Modal de Confirmação + Árvore das 22 Classes
+            // 5. Popups: Modal de Confirmação
             _confirmScrim = BuildConfirmationPopup();
             _confirmScrim.style.display = DisplayStyle.None;
             _root.Add(_confirmScrim);
-
-            _treeScrim = BuildTwentyTwoClassTreeModal();
-            _treeScrim.style.display = DisplayStyle.None;
-            _root.Add(_treeScrim);
 
             _root.RegisterCallback<GeometryChangedEvent>(_ => ApplyPedestalFraming());
 
@@ -354,9 +347,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         public void OnPanelOpened()
         {
             _isConfirmPopupOpen = false;
-            _isTreeModalOpen = false;
             if (_confirmScrim != null) _confirmScrim.style.display = DisplayStyle.None;
-            if (_treeScrim != null) _treeScrim.style.display = DisplayStyle.None;
 
             if (_stage != null)
             {
@@ -476,12 +467,6 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
 
         private void HandleBackOrClose()
         {
-            if (_isTreeModalOpen)
-            {
-                _isTreeModalOpen = false;
-                if (_treeScrim != null) _treeScrim.style.display = DisplayStyle.None;
-                return;
-            }
             if (_isConfirmPopupOpen)
             {
                 _isConfirmPopupOpen = false;
@@ -523,7 +508,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
 
             // Rotação 360° & Zoom pelo Analógico Direito (RS)
             Vector2 rs = DesktopInputRouter.GetRightStickVector();
-            if (_stage != null && !_isConfirmPopupOpen && !_isTreeModalOpen)
+            if (_stage != null && !_isConfirmPopupOpen)
             {
                 if (Mathf.Abs(rs.x) > 0.05f)
                     _stage.RotateCharacter(rs.x * 160f * dt);
@@ -547,8 +532,6 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
                 }
                 return;
             }
-
-            if (_isTreeModalOpen) return;
 
             // LB / RB ou TAB alterna foco entre Modal Esquerdo (14 Corpos) e Modal Direito (Classes)
             if ((gp != null && (gp.leftShoulder.wasPressedThisFrame || gp.rightShoulder.wasPressedThisFrame))
@@ -1053,36 +1036,6 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             }
             body.Add(cardsRow);
 
-            // 3. Botão CTA secundário (Árvore das 22 Classes — 1 linha centralizada com hover luminoso)
-            var treeBtn = new Button(() =>
-            {
-                _isTreeModalOpen = true;
-                if (_treeScrim != null) _treeScrim.style.display = DisplayStyle.Flex;
-            })
-            {
-                name = "cc_open_22_classes_tree_btn",
-                text = "✦ " + T("VER EVOLUÇÕES: 22 CLASSES G1→G5")
-            };
-            treeBtn.AddToClassList("cc-tree-btn");
-            treeBtn.AddToClassList("pd-has-art-bg");
-            treeBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
-            if (_texSecNormal != null)
-            {
-                treeBtn.style.backgroundImage = new StyleBackground(_texSecNormal);
-                treeBtn.style.backgroundColor = Color.clear;
-                treeBtn.style.borderTopWidth = 0; treeBtn.style.borderBottomWidth = 0;
-                treeBtn.style.borderLeftWidth = 0; treeBtn.style.borderRightWidth = 0;
-            }
-            treeBtn.RegisterCallback<PointerEnterEvent>(_ =>
-            {
-                if (_texSecHover != null) treeBtn.style.backgroundImage = new StyleBackground(_texSecHover);
-            });
-            treeBtn.RegisterCallback<PointerLeaveEvent>(_ =>
-            {
-                if (_texSecNormal != null) treeBtn.style.backgroundImage = new StyleBackground(_texSecNormal);
-            });
-            body.Add(treeBtn);
-
             var div = new VisualElement { pickingMode = PickingMode.Ignore };
             div.AddToClassList("cc-divider");
             if (_texDivDiamond != null) div.style.backgroundImage = new StyleBackground(_texDivDiamond);
@@ -1302,90 +1255,6 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             row.Add(okBtn);
             popup.Add(row);
             scrim.Add(popup);
-            return scrim;
-        }
-
-        private VisualElement BuildTwentyTwoClassTreeModal()
-        {
-            var scrim = new VisualElement { name = "cc_22_classes_tree_scrim" };
-            scrim.AddToClassList("cc-modal-scrim");
-
-            var win = new VisualElement { name = "cc_22_classes_tree_window" };
-            win.AddToClassList("cc-confirm-popup");
-            if (_texConfirmPopup != null)
-            {
-                win.style.backgroundImage = new StyleBackground(_texConfirmPopup);
-                win.style.backgroundColor = Color.clear;
-                win.style.borderTopWidth = 0; win.style.borderBottomWidth = 0;
-                win.style.borderLeftWidth = 0; win.style.borderRightWidth = 0;
-            }
-            win.style.width = 940;
-            win.style.maxHeight = 680;
-
-            var title = new Label(T("ÁRVORE DAS 22 CLASSES ARCANAS (G1→G5)"));
-            title.AddToClassList("cc-confirm-title");
-            win.Add(title);
-
-            var cols = new VisualElement();
-            cols.style.flexDirection = FlexDirection.Row;
-            cols.style.justifyContent = Justify.SpaceBetween;
-            cols.style.marginBottom = 14;
-
-            foreach (ArcanaProfessionGroup grp in new[] { ArcanaProfessionGroup.Ordem, ArcanaProfessionGroup.Equilibrio, ArcanaProfessionGroup.Caos })
-            {
-                var c = new VisualElement();
-                c.style.width = Length.Percent(32);
-                ApplyFramedSubPanelStyle(c);
-                c.style.paddingLeft = 14; c.style.paddingRight = 14;
-                c.style.paddingTop = 12; c.style.paddingBottom = 12;
-
-                var gLbl = new Label(ArcanaProfessionCatalog.GroupTitlePt(grp));
-                gLbl.style.fontSize = 12.5f;
-                gLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                gLbl.style.color = new Color(0.96f, 0.84f, 0.52f);
-                gLbl.style.marginBottom = 8;
-                gLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-                c.Add(gLbl);
-
-                var list = ArcanaProfessionCatalog.GetByGroup(grp);
-                for (int i = 0; i < list.Count; i++)
-                {
-                    var p = list[i];
-                    var row = new Label($"G{p.UnlockTier} · {p.RoleTitlePt}");
-                    row.style.fontSize = 11.5f;
-                    row.style.color = p.UnlockTier == 1
-                        ? new Color(0.36f, 0.96f, 1.00f)
-                        : (p.UnlockTier >= 5 ? new Color(0.98f, 0.84f, 0.44f) : new Color(0.84f, 0.90f, 0.96f));
-                    row.style.marginBottom = 4;
-                    c.Add(row);
-                }
-                cols.Add(c);
-            }
-            win.Add(cols);
-
-            var closeBtn = new Button(() =>
-            {
-                _isTreeModalOpen = false;
-                scrim.style.display = DisplayStyle.None;
-            })
-            {
-                text = T("REVISAR")
-            };
-            closeBtn.AddToClassList("cc-tree-btn");
-            closeBtn.AddToClassList("pd-has-art-bg");
-            closeBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
-            if (_texSecNormal != null)
-            {
-                closeBtn.style.backgroundImage = new StyleBackground(_texSecNormal);
-                closeBtn.style.backgroundColor = Color.clear;
-                closeBtn.style.borderTopWidth = 0; closeBtn.style.borderBottomWidth = 0;
-                closeBtn.style.borderLeftWidth = 0; closeBtn.style.borderRightWidth = 0;
-            }
-            closeBtn.RegisterCallback<PointerEnterEvent>(_ => { if (_texSecHover != null) closeBtn.style.backgroundImage = new StyleBackground(_texSecHover); });
-            closeBtn.RegisterCallback<PointerLeaveEvent>(_ => { if (_texSecNormal != null) closeBtn.style.backgroundImage = new StyleBackground(_texSecNormal); });
-            closeBtn.style.height = 42;
-            win.Add(closeBtn);
-            scrim.Add(win);
             return scrim;
         }
 
