@@ -201,6 +201,8 @@ namespace PlanetDiscover.Presentation.Input
 
             if (GameInputBindings.WasPressed(GameInputAction.Cancel))
             {
+                // Guia de pontos do nível 2 aberto: o [ESC] é dele (pula o guia) e não abre Configurações no mesmo frame.
+                if (UI.LevelUpPointsTutorial.ConsumesCancelNow) return false;
                 if (host.TryCloseSubModal != null && host.TryCloseSubModal())
                     return true;
 
