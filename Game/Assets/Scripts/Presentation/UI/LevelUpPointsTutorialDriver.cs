@@ -22,7 +22,7 @@ namespace PlanetDiscover.Presentation.UI
         private static LevelUpPointsTutorialDriver _instance;
 
         /// <summary>Outros sistemas (ex.: tutorial do chat, cutscene) podem devolver true para adiar o guia.</summary>
-        public static Func<bool> ExternalBusyProbe;
+        public static Func<bool> ExternalBusyProbe = () => GlobalChatTutorial.AnyOpen; // adia enquanto o tutorial do chat está aberto
 
         private LevelUpPointsTutorial _tutorial;
         private SplitCharacterModalPanel _modal;

@@ -50,6 +50,10 @@ namespace PlanetDiscover.Presentation.UI
         public static int CancelConsumedFrame = -1;
         public static bool ConsumesCancelNow => CancelGuard || CancelConsumedFrame == Time.frameCount;
 
+        private static int _openCount;
+        /// <summary>Verdadeiro enquanto algum guia do chat está aberto (LevelUpPointsTutorialDriver.ExternalBusyProbe adia o tutorial do nível 2).</summary>
+        public static bool AnyOpen => _openCount > 0;
+
         public static bool Seen => PlayerPrefs.GetInt(SeenPref, 0) == 1;
         public static void MarkSeen()
         {
@@ -117,6 +121,7 @@ namespace PlanetDiscover.Presentation.UI
             if (IsOpen) { ShowStep(0); return; }
 
             IsOpen = true;
+            _openCount++;
             _suspended = false;
             _openTime = Time.realtimeSinceStartup;
             _channelAtOpen = _getChannel != null ? _getChannel() : OnlineChatChannel.Chat;
@@ -129,6 +134,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!IsOpen) return;
             IsOpen = false;
+            if (_openCount > 0) _openCount--;
             _suspended = false;
             _hasRect = false;
             CancelGuard = false;
