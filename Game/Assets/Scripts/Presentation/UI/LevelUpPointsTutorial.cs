@@ -1,0 +1,514 @@
+using System;
+using PlanetDiscover.Core;
+using PlanetDiscover.Presentation.Input;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    /// <summary>
+    /// Guia interativo AAA "pontos de atributo e de skill" (abre ao chegar no nível 2): usa o <see cref="TutorialSpotlightCoach"/>
+    /// do jogo para recortar e apontar os elementos REAIS da Ficha do herói (aba NÍVEL e aba MAGIAS), com cartão cósmico acoplado,
+    /// fala com efeito de digitação, avanço por [ENTER]/botão, pulo por [ESC]/botão e sem bloquear o mundo nem os cliques do jogador.
+    /// Quem decide QUANDO abrir é o <see cref="LevelUpPointsTutorialDriver"/> (adia durante combate); aqui só vive a apresentação.
+    /// </summary>
+    public sealed class LevelUpPointsTutorial
+    {
+        public const string LayerName = "LevelUpPointsTutorialLayer";
+        public const string CardName = "LevelUpPointsTutorialCard";
+        private const float CharsPerSecond = 95f;
+        private const float KeyGraceSeconds = 0.30f;
+        private const float SheetGraceSeconds = 0.9f;
+        private const float ResolveIntervalSeconds = 0.12f;
+        private const float CardWidth = 440f;
+
+        /// <summary>Verdadeiro enquanto o guia aberto deve ficar com o [ESC] (o roteador de atalhos não abre Configurações).</summary>
+        public static bool CancelGuard;
+        /// <summary>Frame em que o guia consumiu um Cancelar.</summary>
+        public static int CancelConsumedFrame = -1;
+        public static bool ConsumesCancelNow => CancelGuard || CancelConsumedFrame == Time.frameCount;
+
+        private readonly UIThemeAndPanelManager _ui;
+        private readonly SplitCharacterModalPanel _modal;
+        private readonly Action _onClosed;
+
+        private VisualElement _layer;
+        private TutorialSpotlightCoach _coach;
+        private VisualElement _card;
+        private Label _kicker;
+        private Label _badge;
+        private VisualElement _dots;
+        private Label _title;
+        private Label _body;
+        private Label _tip;
+        private Label _keysHint;
+        private Button _skipBtn;
+        private Button _prevBtn;
+        private Button _nextBtn;
+
+        private int _step = -1;
+        private int _level = 2;
+        private string _fullBody = "";
+        private float _typed;
+        private float _openTime;
+        private float _sheetGraceUntil;
+        private float _nextResolve;
+        private VisualElement _targetEl;
+        private bool _hasRect;
+        private Rect _lastRect;
+
+        public bool IsOpen { get; private set; }
+        public int CurrentStep => _step;
+        public TutorialSpotlightCoach Coach => _coach;
+
+        public LevelUpPointsTutorial(UIThemeAndPanelManager ui, SplitCharacterModalPanel modal, Action onClosed = null)
+        {
+            _ui = ui;
+            _modal = modal;
+            _onClosed = onClosed;
+        }
+
+        public void Open(int level)
+        {
+            if (_ui == null || _ui.Root == null || _modal == null) return;
+            _level = Mathf.Max(LevelUpPointsTutorialRules.MinLevel, level);
+            BuildUi();
+            if (_layer.parent != _ui.Root) _ui.Root.Add(_layer);
+            IsOpen = true;
+            _openTime = Time.realtimeSinceStartup;
+            LevelUpPointsTutorialRules.MarkSeen(); // a 1ª vez nunca se repete sozinha, mesmo se o jogador fechar o jogo no meio
+            _layer.style.display = DisplayStyle.Flex;
+            ShowStep(0);
+        }
+
+        /// <summary>Fecha o guia. A ficha fica aberta (o jogador já está na tela certa para gastar os pontos).</summary>
+        public void Close()
+        {
+            if (!IsOpen) return;
+            IsOpen = false;
+            _hasRect = false;
+            _targetEl = null;
+            CancelGuard = false;
+            _coach?.ClearFocus();
+            if (_layer != null) _layer.style.display = DisplayStyle.None;
+            _onClosed?.Invoke();
+        }
+
+        public void Next()
+        {
+            if (!IsOpen) return;
+            if (_step >= LevelUpPointsTutorialContent.StepCount - 1) { Close(); return; }
+            ShowStep(_step + 1);
+        }
+
+        public void Previous()
+        {
+            if (!IsOpen || _step <= 0) return;
+            ShowStep(_step - 1);
+        }
+
+        /// <summary>Todo frame enquanto aberto. <paramref name="allowKeys"/>: false quando um campo de texto está focado.</summary>
+        public void Tick(float unscaledDt, bool allowKeys)
+        {
+            if (!IsOpen) { CancelGuard = false; return; }
+            CancelGuard = allowKeys;
+
+            // O jogador fechou a ficha no meio de um passo que precisa dela: encerra (já conta como visto).
+            var st = LevelUpPointsTutorialContent.Get(_step, _level);
+            if (st.Tab != LevelUpTutorialTab.None && !_modal.IsOpen && Time.realtimeSinceStartup > _sheetGraceUntil)
+            {
+                Close();
+                return;
+            }
+
+            AdvanceTypewriter(unscaledDt);
+            SyncSpotlight(st);
+
+            if (!allowKeys) return;
+            if (Time.realtimeSinceStartup - _openTime < KeyGraceSeconds) return;
+
+            var kb = Keyboard.current;
+            bool escape = (kb != null && kb.escapeKey.wasPressedThisFrame) || DesktopInputRouter.WasCloseModalPressed();
+            if (escape)
+            {
+                CancelConsumedFrame = Time.frameCount;
+                Close();
+                return;
+            }
+
+            bool enter = kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame);
+            if (enter) AdvanceOrFinishTyping();
+        }
+
+        private void AdvanceOrFinishTyping()
+        {
+            if (_typed < _fullBody.Length)
+            {
+                _typed = _fullBody.Length;
+                ApplyBody();
+                return;
+            }
+            Next();
+        }
+
+        // ---------------------------------------------------------------- passos
+
+        private void ShowStep(int index)
+        {
+            _step = Mathf.Clamp(index, 0, LevelUpPointsTutorialContent.StepCount - 1);
+            var s = LevelUpPointsTutorialContent.Get(_step, _level);
+            bool last = _step >= LevelUpPointsTutorialContent.StepCount - 1;
+
+            EnsureSheetFor(s.Tab);
+
+            SetText(_kicker, LocalizationCatalog.T("GUIA DE PONTOS", "POINTS GUIDE"));
+            SetText(_badge, (_step + 1) + "/" + LevelUpPointsTutorialContent.StepCount);
+            SetText(_title, s.Title);
+            SetText(_tip, s.Tip);
+            _kicker.style.color = s.Accent;
+            CosmicSkin.Attach(_card, CosmicSurface.Panel, s.Accent);
+            _fullBody = s.Body ?? "";
+            _typed = 0f;
+            ApplyBody();
+
+            SetText(_skipBtn, LocalizationCatalog.T("Pular", "Skip"));
+            SetText(_prevBtn, LocalizationCatalog.T("Voltar", "Back"));
+            _prevBtn.style.display = _step > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            var nextLabel = _nextBtn.Q<Label>("BtnLabel");
+            if (nextLabel != null)
+            {
+                nextLabel.userData = PreLocalizedText.Marker;
+                nextLabel.text = last
+                    ? LocalizationCatalog.T("CONCLUIR", "FINISH")
+                    : LocalizationCatalog.T("PRÓXIMO", "NEXT");
+            }
+            SetText(_keysHint, "[ENTER] " + LocalizationCatalog.T("Próximo", "Next") + "   ·   "
+                + LevelUpPointsTutorialContent.Key(GameInputAction.Cancel, "ESC") + " " + LocalizationCatalog.T("Pular guia", "Skip guide"));
+
+            RebuildDots();
+            _coach.Accent = s.Accent;
+            _hasRect = false;
+            _targetEl = null;
+            _nextResolve = 0f;
+
+            // Sem alvo (parabéns, tipos de ponto, fim): cartão centralizado. Com alvo: o coach acopla o cartão ao lado do foco.
+            if (s.TargetKind == LevelUpTutorialTargetKind.None)
+            {
+                _coach.ClearFocus();
+                _card.style.left = Length.Percent(50);
+                _card.style.top = Length.Percent(50);
+                _card.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
+            }
+            else
+            {
+                _card.style.translate = new Translate(0, 0);
+            }
+            _layer.BringToFront();
+        }
+
+        /// <summary>Abre/troca a aba da ficha exigida pelo passo. Abrir pela tecla do host mantém o herói certo carregado na ficha.</summary>
+        private void EnsureSheetFor(LevelUpTutorialTab tab)
+        {
+            if (tab == LevelUpTutorialTab.None || _modal == null) return;
+            var want = tab == LevelUpTutorialTab.Attributes ? CharacterModalTab.Attributes : CharacterModalTab.SkillTree;
+            _sheetGraceUntil = Time.realtimeSinceStartup + SheetGraceSeconds;
+            if (!_modal.IsOpen)
+            {
+                var host = GameplayShortcutRouter.LastPolledHost;
+                if (host != null && host.ToggleCharacterTab != null) host.ToggleCharacterTab(want);
+                if (!_modal.IsOpen) _modal.Open(want);
+                if (_modal.IsOpen && _modal.ActiveTab != want) _modal.SelectTab(want);
+            }
+            else if (_modal.ActiveTab != want)
+            {
+                _modal.SelectTab(want);
+            }
+        }
+
+        private void AdvanceTypewriter(float dt)
+        {
+            if (_typed >= _fullBody.Length) return;
+            _typed = Mathf.Min(_fullBody.Length, _typed + CharsPerSecond * Mathf.Max(0f, dt));
+            ApplyBody();
+        }
+
+        /// <summary>Efeito de fala: o trecho ainda não "dito" fica transparente, então o cartão não muda de altura enquanto digita.</summary>
+        private void ApplyBody()
+        {
+            if (_body == null) return;
+            _body.userData = PreLocalizedText.Marker;
+            int n = Mathf.Clamp(Mathf.FloorToInt(_typed), 0, _fullBody.Length);
+            _body.text = n >= _fullBody.Length
+                ? _fullBody
+                : _fullBody.Substring(0, n) + "<color=#00000000>" + _fullBody.Substring(n) + "</color>";
+        }
+
+        private static void SetText(TextElement e, string text)
+        {
+            if (e == null) return;
+            e.userData = PreLocalizedText.Marker;
+            e.text = text ?? "";
+        }
+
+        private void RebuildDots()
+        {
+            _dots.Clear();
+            for (int i = 0; i < LevelUpPointsTutorialContent.StepCount; i++)
+            {
+                bool active = i == _step;
+                bool done = i < _step;
+                var dot = new VisualElement { pickingMode = PickingMode.Ignore };
+                dot.style.width = active ? 12 : 4;
+                dot.style.height = 5;
+                dot.style.marginRight = 2;
+                dot.style.borderTopLeftRadius = dot.style.borderTopRightRadius =
+                    dot.style.borderBottomLeftRadius = dot.style.borderBottomRightRadius = 3;
+                dot.style.backgroundColor = active
+                    ? CosmicTheme.Gold
+                    : (done ? new Color(0.24f, 0.88f, 0.66f, 0.85f) : new Color(0.45f, 0.56f, 0.72f, 0.35f));
+                _dots.Add(dot);
+            }
+        }
+
+        // ---------------------------------------------------------------- foco
+
+        private void SyncSpotlight(LevelUpTutorialStep s)
+        {
+            if (_coach == null || s.TargetKind == LevelUpTutorialTargetKind.None) return;
+
+            // A ficha reconstrói o conteúdo ao trocar de aba/gastar ponto: o alvo em cache pode ter ficado órfão, então re-resolve.
+            bool stale = _targetEl == null || _targetEl.panel == null;
+            if (stale || Time.realtimeSinceStartup >= _nextResolve)
+            {
+                _nextResolve = Time.realtimeSinceStartup + ResolveIntervalSeconds;
+                var found = ResolveTarget(s);
+                if (found != null) _targetEl = found;
+                else if (stale) _targetEl = null;
+            }
+
+            if (!TryGetRect(_targetEl, out Rect r)) return;
+            if (_hasRect
+                && Mathf.Abs(r.x - _lastRect.x) < 0.5f && Mathf.Abs(r.y - _lastRect.y) < 0.5f
+                && Mathf.Abs(r.width - _lastRect.width) < 0.5f && Mathf.Abs(r.height - _lastRect.height) < 0.5f)
+                return;
+            _hasRect = true;
+            _lastRect = r;
+            float pad = r.width > 300f || r.height > 120f ? 6f : 8f;
+            _coach.FocusRect(r, pad, s.Accent);
+        }
+
+        private VisualElement ResolveTarget(LevelUpTutorialStep s)
+        {
+            var root = _ui != null ? _ui.Root : null;
+            if (root == null) return null;
+
+            if (s.TargetKind == LevelUpTutorialTargetKind.TabButton)
+                return FindTabButton(root, s.Tab);
+
+            if (s.ElementNames == null) return null;
+            for (int i = 0; i < s.ElementNames.Length; i++)
+            {
+                var el = root.Q<VisualElement>(s.ElementNames[i]);
+                if (IsVisibleElement(el)) return el;
+            }
+            return null;
+        }
+
+        /// <summary>Ordem real das abas na ficha: Inventário, Equip., Clã, MAGIAS (3), NÍVEL (4), Profissões, Grupo.</summary>
+        public static int TabButtonIndex(LevelUpTutorialTab tab)
+        {
+            switch (tab)
+            {
+                case LevelUpTutorialTab.SkillTree: return 3;
+                case LevelUpTutorialTab.Attributes: return 4;
+                default: return -1;
+            }
+        }
+
+        private static VisualElement FindTabButton(VisualElement root, LevelUpTutorialTab tab)
+        {
+            int idx = TabButtonIndex(tab);
+            if (idx < 0) return null;
+            var bar = root.Q<VisualElement>(LevelUpPointsTutorialContent.ElTabsBar);
+            if (bar == null) return null;
+            var list = bar.Query<Button>().ToList();
+            return idx < list.Count && IsVisibleElement(list[idx]) ? list[idx] : null;
+        }
+
+        private static bool IsVisibleElement(VisualElement el)
+        {
+            if (el == null || el.panel == null) return false;
+            if (el.resolvedStyle.display == DisplayStyle.None) return false;
+            Rect wb = el.worldBound;
+            return !float.IsNaN(wb.width) && !float.IsNaN(wb.height) && wb.width >= 4f && wb.height >= 4f;
+        }
+
+        private bool TryGetRect(VisualElement el, out Rect rect)
+        {
+            rect = default;
+            if (!IsVisibleElement(el) || _coach == null || _coach.panel == null) return false;
+            Rect wb = el.worldBound;
+            Vector2 tl = _coach.WorldToLocal(new Vector2(wb.xMin, wb.yMin));
+            Vector2 br = _coach.WorldToLocal(new Vector2(wb.xMax, wb.yMax));
+            rect = Rect.MinMaxRect(tl.x, tl.y, br.x, br.y);
+            return rect.width > 4f && rect.height > 4f;
+        }
+
+        // ---------------------------------------------------------------- UI
+
+        private void BuildUi()
+        {
+            if (_layer != null) return;
+
+            _layer = new VisualElement { name = LayerName, pickingMode = PickingMode.Ignore };
+            _layer.style.position = Position.Absolute;
+            _layer.style.left = 0;
+            _layer.style.top = 0;
+            _layer.style.right = 0;
+            _layer.style.bottom = 0;
+            _layer.style.display = DisplayStyle.None;
+
+            // Não bloqueia: o jogador pode clicar nos botões reais (+, APRENDER) enquanto o guia explica.
+            _coach = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.50f);
+            _layer.Add(_coach);
+
+            _card = new VisualElement { name = CardName, pickingMode = PickingMode.Position };
+            _card.style.position = Position.Absolute;
+            _card.style.width = CardWidth;
+            _card.style.maxWidth = Length.Percent(92);
+            _card.style.paddingLeft = 20;
+            _card.style.paddingRight = 20;
+            _card.style.paddingTop = 16;
+            _card.style.paddingBottom = 14;
+            _card.style.flexDirection = FlexDirection.Column;
+            _card.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
+            var skin = CosmicSkin.Attach(_card, CosmicSurface.Panel, CosmicTheme.Gold);
+            skin.DeepObsidianFill = true;
+            skin.Chamfer = 10f;
+            skin.GlowPad = 8f;
+
+            var topRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            topRow.style.flexDirection = FlexDirection.Row;
+            topRow.style.justifyContent = Justify.SpaceBetween;
+            topRow.style.alignItems = Align.Center;
+            topRow.style.marginBottom = 8;
+
+            _kicker = new Label { pickingMode = PickingMode.Ignore };
+            _kicker.style.fontSize = 11;
+            _kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _kicker.style.letterSpacing = 1.6f;
+            _kicker.style.color = CosmicTheme.Cyan;
+            topRow.Add(_kicker);
+
+            var stepCluster = new VisualElement { pickingMode = PickingMode.Ignore };
+            stepCluster.style.flexDirection = FlexDirection.Row;
+            stepCluster.style.alignItems = Align.Center;
+            _dots = new VisualElement { pickingMode = PickingMode.Ignore };
+            _dots.style.flexDirection = FlexDirection.Row;
+            _dots.style.alignItems = Align.Center;
+            _dots.style.marginRight = 8;
+            stepCluster.Add(_dots);
+            _badge = new Label { pickingMode = PickingMode.Ignore };
+            _badge.style.fontSize = 11;
+            _badge.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _badge.style.color = CosmicTheme.Gold;
+            stepCluster.Add(_badge);
+            topRow.Add(stepCluster);
+            _card.Add(topRow);
+
+            _title = new Label { pickingMode = PickingMode.Ignore };
+            _title.style.fontSize = 19;
+            _title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _title.style.color = new Color(0.96f, 0.92f, 0.80f, 1f);
+            _title.style.whiteSpace = WhiteSpace.Normal;
+            _title.style.marginBottom = 6;
+            _card.Add(_title);
+
+            _body = new Label { pickingMode = PickingMode.Ignore };
+            _body.enableRichText = true;
+            _body.style.fontSize = 13.5f;
+            _body.style.color = new Color(0.82f, 0.88f, 0.96f, 1f);
+            _body.style.whiteSpace = WhiteSpace.Normal;
+            _body.style.marginBottom = 12;
+            _card.Add(_body);
+
+            var tipBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            tipBox.style.backgroundColor = new Color(0.035f, 0.085f, 0.135f, 0.92f);
+            tipBox.style.borderLeftWidth = 2.5f;
+            tipBox.style.borderLeftColor = CosmicTheme.Cyan;
+            tipBox.style.paddingLeft = 10;
+            tipBox.style.paddingRight = 10;
+            tipBox.style.paddingTop = 7;
+            tipBox.style.paddingBottom = 7;
+            tipBox.style.borderTopRightRadius = 5;
+            tipBox.style.borderBottomRightRadius = 5;
+            tipBox.style.marginBottom = 12;
+            _tip = new Label { pickingMode = PickingMode.Ignore };
+            _tip.style.fontSize = 12;
+            _tip.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _tip.style.color = new Color(0.54f, 0.92f, 1f, 1f);
+            _tip.style.whiteSpace = WhiteSpace.Normal;
+            tipBox.Add(_tip);
+            _card.Add(tipBox);
+
+            var btnRow = new VisualElement();
+            btnRow.style.flexDirection = FlexDirection.Row;
+            btnRow.style.justifyContent = Justify.SpaceBetween;
+            btnRow.style.alignItems = Align.Center;
+
+            _skipBtn = MakeGhostButton(() => Close());
+            btnRow.Add(_skipBtn);
+
+            var nav = new VisualElement();
+            nav.style.flexDirection = FlexDirection.Row;
+            nav.style.alignItems = Align.Center;
+            _prevBtn = MakeGhostButton(Previous);
+            _prevBtn.style.marginRight = 8;
+            nav.Add(_prevBtn);
+            _nextBtn = CosmicUi.EnergyButton("", CosmicTheme.Gold, Next, 34f);
+            _nextBtn.focusable = false;
+            _nextBtn.style.minWidth = 120;
+            nav.Add(_nextBtn);
+            btnRow.Add(nav);
+            _card.Add(btnRow);
+
+            _keysHint = new Label { pickingMode = PickingMode.Ignore };
+            _keysHint.style.fontSize = 10.5f;
+            _keysHint.style.color = new Color(0.62f, 0.70f, 0.82f, 0.9f);
+            _keysHint.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _keysHint.style.marginTop = 9;
+            _card.Add(_keysHint);
+
+            _layer.Add(_card);
+            _coach.BindCalloutCard(_card, CardWidth);
+        }
+
+        private static Button MakeGhostButton(Action onClick)
+        {
+            var b = new Button(() => onClick?.Invoke()) { text = "" };
+            b.focusable = false; // senão o [ENTER] "clicaria" de novo no botão que acabou de ser clicado
+            b.style.height = 34;
+            b.style.paddingLeft = 14;
+            b.style.paddingRight = 14;
+            b.style.paddingTop = 0;
+            b.style.paddingBottom = 0;
+            b.style.marginLeft = 0;
+            b.style.marginRight = 0;
+            b.style.marginTop = 0;
+            b.style.marginBottom = 0;
+            b.style.fontSize = 12;
+            b.style.unityFontStyleAndWeight = FontStyle.Bold;
+            b.style.unityTextAlign = TextAnchor.MiddleCenter;
+            b.style.color = new Color(0.84f, 0.92f, 1f, 1f);
+            b.style.backgroundColor = new Color(0.078f, 0.122f, 0.212f, 0.92f);
+            b.style.borderTopWidth = b.style.borderBottomWidth = b.style.borderLeftWidth = b.style.borderRightWidth = 1;
+            var edge = new Color(0.51f, 0.69f, 0.88f, 0.42f);
+            b.style.borderTopColor = b.style.borderBottomColor = b.style.borderLeftColor = b.style.borderRightColor = edge;
+            b.style.borderTopLeftRadius = b.style.borderTopRightRadius = b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = 6;
+            b.RegisterCallback<MouseEnterEvent>(_ => b.style.backgroundColor = new Color(0.165f, 0.251f, 0.416f, 0.96f));
+            b.RegisterCallback<MouseLeaveEvent>(_ => b.style.backgroundColor = new Color(0.078f, 0.122f, 0.212f, 0.92f));
+            return b;
+        }
+    }
+}

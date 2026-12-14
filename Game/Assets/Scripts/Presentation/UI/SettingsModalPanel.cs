@@ -601,6 +601,21 @@ namespace PlanetDiscover.Presentation.UI
             reviewBtn.style.marginTop = 10;
             reviewBtn.style.marginBottom = 0;
             padCard.Add(reviewBtn);
+
+            var pointsGuideBtn = PDDesignSystem.CreateButton(
+                LocalizationCatalog.T("REVER GUIA DE PONTOS (ATRIBUTOS E SKILLS)", "REPLAY POINTS GUIDE (ATTRIBUTES & SKILLS)"),
+                PDButtonStyle.Sapphire,
+                () => { LevelUpPointsTutorialDriver.RequestReplay(); CloseSettings(); },
+                height: 32f);
+            pointsGuideBtn.userData = PreLocalizedText.Marker;
+            pointsGuideBtn.name = "settings_review_points_tutorial";
+            pointsGuideBtn.style.fontSize = 11.5f;
+            pointsGuideBtn.style.alignSelf = Align.FlexStart;
+            pointsGuideBtn.style.paddingLeft = 18;
+            pointsGuideBtn.style.paddingRight = 18;
+            pointsGuideBtn.style.marginTop = 6;
+            pointsGuideBtn.style.marginBottom = 0;
+            padCard.Add(pointsGuideBtn);
             leftCol.Add(padCard);
 
             var langCard = PDDesignSystem.CreateSectionCard("Idioma da Interface & Legendas (7 Idiomas)");
