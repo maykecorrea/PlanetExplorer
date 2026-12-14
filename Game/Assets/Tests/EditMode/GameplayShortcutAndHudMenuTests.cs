@@ -32,7 +32,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Key.K, map.GetKey(GameInputAction.SkillTree));
             Assert.AreEqual(Key.P, map.GetKey(GameInputAction.Attributes));
             Assert.AreEqual(Key.O, map.GetKey(GameInputAction.Equipment));
-            Assert.AreEqual(Key.H, map.GetKey(GameInputAction.Consumables));
+            Assert.AreEqual(Key.F6, map.GetKey(GameInputAction.Consumables));
             Assert.AreEqual(Key.B, map.GetKey(GameInputAction.Bestiary));
             Assert.AreEqual(Key.J, map.GetKey(GameInputAction.Journal));
             Assert.AreEqual(Key.M, map.GetKey(GameInputAction.Map));

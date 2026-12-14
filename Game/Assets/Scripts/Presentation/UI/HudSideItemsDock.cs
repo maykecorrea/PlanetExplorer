@@ -12,7 +12,7 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Dock lateral de itens/consumíveis (canto inferior-direito) das cenas de Khar-Dûn.
-    /// Vidro escuro + aro neon, 4 slots com ícone, quantidade e keycap (R · T · G · V) e o atalho da bolsa (H).
+    /// Vidro escuro + aro neon, 4 slots com ícone, quantidade e keycap (R · T · G · V) e o atalho da bolsa (I).
     /// A aba neon à esquerda recolhe/expande o dock: » recolhe (desliza para a borda), « traz de volta.
     /// Os atalhos de teclado continuam funcionando com o dock recolhido. Estado lembrado em PlayerPrefs.
     /// </summary>

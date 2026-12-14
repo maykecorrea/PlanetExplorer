@@ -289,7 +289,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         /// <summary>
-        /// Lê todos os atalhos universais do jogo ([I], [C], [K], [B], [H], [J], [M], [N], [Y], [F5], [ESC])
+        /// Lê todos os atalhos universais do jogo ([I], [C], [K], [B], [F6], [J], [M], [N], [Y], [F5], [ESC])
         /// e mantém o UIInputBlocker alinhado com os modais abertos (exatamente como em Khar-Dûn).
         /// </summary>
         private void PollUnifiedShortcutsAndMenuGate()

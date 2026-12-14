@@ -147,7 +147,7 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.SkillTree, "Árvore de habilidades", "Interface", Key.K, GameInputContext.Always, "", "Abre a árvore de habilidades e classes. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Attributes, "Atributos", "Interface", Key.P, GameInputContext.Always, "", "Abre os atributos e a aba Nível. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Equipment, "Equipamentos", "Interface", Key.O, GameInputContext.Always, "", "Abre a aba de equipamentos da ficha. Aperte de novo para fechar."),
-            new GameInputActionInfo(GameInputAction.Consumables, "Organização do Clã", "Interface", Key.H, GameInputContext.Always, "", "Abre a aba do Clã (Organização, Facções e Guerras). Aperte de novo para fechar."),
+            new GameInputActionInfo(GameInputAction.Consumables, "Organização do Clã", "Interface", Key.F6, GameInputContext.Always, "", "Abre a aba do Clã (Organização, Facções e Guerras). Aperte de novo para fechar. A tecla H é só da Detonação Remota de Minas no voo espacial."),
             new GameInputActionInfo(GameInputAction.Bestiary, "Bestiário", "Interface", Key.B, GameInputContext.Always, "", "Abre o códice do bestiário. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Journal, "Missões / Crônicas", "Interface", Key.J, GameInputContext.Always, "", "Abre o diário de missões e as Crônicas de ANU. Aperte de novo para fechar."),
             new GameInputActionInfo(GameInputAction.Map, "Mapa cósmico", "Interface", Key.M, GameInputContext.Always, "", "Abre ou fecha o mapa cósmico (ou o mapa estelar da Nave-Mãe)."),
@@ -344,12 +344,25 @@ namespace PlanetDiscover.Presentation.Input
         }
 
         /// <summary>
+        /// Regra do jogo: H é exclusivo da Detonação Remota de Minas no voo espacial (inventário = I).
+        /// Contas salvas com a aba do Clã/itens em H, ou com o inventário em H, são migradas.
+        /// </summary>
+        void MigrateReservedDetonateKey()
+        {
+            if (GetKey(GameInputAction.Inventory) == Key.H)
+                _keys[GameInputAction.Inventory] = Key.I;
+            if (GetKey(GameInputAction.Consumables) == Key.H)
+                _keys[GameInputAction.Consumables] = Key.F6;
+        }
+
+        /// <summary>
         /// Migra contas salvas antes das novas teclas padrão:
         /// - Walk no LeftCtrl quando Sprint também está em LeftCtrl → LeftAlt.
         /// - Contas salvas no layout anterior (Jump em Space com Attack em None ou Space) → devolve Auto-Ataque para Space e move Pular para Backquote ('/~).
         /// </summary>
         void MigrateLegacyDefaults()
         {
+            MigrateReservedDetonateKey();
             if (GetKey(GameInputAction.Walk) == Key.LeftCtrl && GetKey(GameInputAction.Sprint) == Key.LeftCtrl)
                 _keys[GameInputAction.Walk] = Key.LeftAlt;
             if (GetKey(GameInputAction.Jump) == Key.Space

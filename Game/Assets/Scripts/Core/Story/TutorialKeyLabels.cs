@@ -178,7 +178,7 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.SkillTree: return "K";
                 case TutorialKeyAction.Attributes: return "P";
                 case TutorialKeyAction.Equipment: return "O";
-                case TutorialKeyAction.Consumables: return "H";
+                case TutorialKeyAction.Consumables: return "F6";
                 case TutorialKeyAction.Journal: return "J";
                 case TutorialKeyAction.PartyAI: return "Y";
                 case TutorialKeyAction.Sprint: return "Ctrl";

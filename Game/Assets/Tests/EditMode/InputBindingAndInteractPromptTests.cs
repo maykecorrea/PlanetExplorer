@@ -20,6 +20,21 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void TeclaH_EReservadaParaDetonarMinas_EInventarioFicaNoI()
+        {
+            var map = new InputBindingMap();
+            Assert.AreEqual(Key.I, map.GetKey(GameInputAction.Inventory));
+            foreach (GameInputAction action in System.Enum.GetValues(typeof(GameInputAction)))
+                Assert.AreNotEqual(Key.H, map.GetKey(action), "H é só da Detonação Remota de Minas: " + action);
+            Assert.AreEqual("I", map.KeycapOf(GameInputAction.Inventory));
+
+            var legado = new InputBindingMap();
+            legado.LoadJson("{\"accountId\":\"legado\",\"keys\":{\"Inventory\":\"H\",\"Consumables\":\"H\"}}");
+            Assert.AreEqual(Key.I, legado.GetKey(GameInputAction.Inventory));
+            Assert.AreEqual(Key.F6, legado.GetKey(GameInputAction.Consumables));
+        }
+
+        [Test]
         public void Defaults_MatchTheRealGameKeys()
         {
             var map = new InputBindingMap();
@@ -48,7 +63,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Key.K, map.GetKey(GameInputAction.SkillTree));
             Assert.AreEqual(Key.P, map.GetKey(GameInputAction.Attributes));
             Assert.AreEqual(Key.O, map.GetKey(GameInputAction.Equipment));
-            Assert.AreEqual(Key.H, map.GetKey(GameInputAction.Consumables));
+            Assert.AreEqual(Key.F6, map.GetKey(GameInputAction.Consumables));
             Assert.AreEqual(Key.B, map.GetKey(GameInputAction.Bestiary));
             Assert.AreEqual(Key.J, map.GetKey(GameInputAction.Journal));
             Assert.AreEqual(Key.M, map.GetKey(GameInputAction.Map));
