@@ -141,6 +141,8 @@ namespace PlanetDiscover.Presentation.Input
             if (host == null) return false;
             LastPolledHost = host;
             if (host.BlocksShortcuts) return false;
+            // Guia do chat aberto: o [ESC] é dele (pula o guia) e não pode abrir Configurações no mesmo frame.
+            if (UI.GlobalChatTutorial.ConsumesCancelNow && GameInputBindings.WasPressed(GameInputAction.Cancel)) return false;
             if (UI.HudShortcutsMenu.TryConsumeCancel()) return true;
 
             for (int i = 0; i < CharacterTabActions.Length; i++)
