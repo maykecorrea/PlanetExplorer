@@ -56,6 +56,7 @@ namespace PlanetDiscover.Core.Story
         ManaPotion = 41,
         TacticalPause = 42,
         GenesisRoots = 43,
+        CameraReset = 44,
 
         // Somente exibição (não existem em GameInputAction).
         ClickMove = 100,
@@ -82,7 +83,12 @@ namespace PlanetDiscover.Core.Story
         PadCancel = 121,
         PadCancelPs = 122,
         PadSkill = 123,
-        PadSkillPs = 124
+        PadSkillPs = 124,
+        // Mouse / controle de câmera e mapa (só exibição)
+        MouseWheel = 125,
+        MouseRightDrag = 126,
+        PadCameraStick = 127,
+        PadCameraReset = 128
     }
 
     /// <summary>
@@ -185,6 +191,7 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.ManaPotion: return "T";
                 case TutorialKeyAction.TacticalPause: return "Z";
                 case TutorialKeyAction.GenesisRoots: return "X";
+                case TutorialKeyAction.CameraReset: return "Home";
 
                 case TutorialKeyAction.ClickMove: return "Clique (mover)";
                 case TutorialKeyAction.AttackClick: return "Clique";
@@ -211,6 +218,10 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.PadCancelPs: return "○";
                 case TutorialKeyAction.PadSkill: return "Y";
                 case TutorialKeyAction.PadSkillPs: return "△";
+                case TutorialKeyAction.MouseWheel: return "Roda do mouse";
+                case TutorialKeyAction.MouseRightDrag: return "Botão Dir. + arrastar";
+                case TutorialKeyAction.PadCameraStick: return "Stick Dir.";
+                case TutorialKeyAction.PadCameraReset: return "R3";
                 default: return "";
             }
         }

@@ -57,7 +57,9 @@ namespace PlanetDiscover.Presentation.Input
         /// <summary>Pausa Tática no combate do mapa (Z): congela a luta para escolher alvo/ponto fraco e enfileirar habilidades (feat/boss-genese).</summary>
         TacticalPause = 42,
         /// <summary>Relíquia Raízes da Gênese (X). Fora da barra 1–8; não conflita com Agachar (X só na superfície).</summary>
-        GenesisRoots = 43
+        GenesisRoots = 43,
+        /// <summary>Resetar câmera (Home / clique no analógico direito): volta ao ângulo padrão atrás do herói.</summary>
+        CameraReset = 44
     }
 
     [Flags]
@@ -121,6 +123,7 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.Walk, "Andar (passo)", "Movimento", Key.LeftAlt, GameInputContext.PlanetSurface, "", "Caminha devagar segurando Alt."),
             new GameInputActionInfo(GameInputAction.CameraLeft, "Câmera esquerda", "Câmera", Key.Q, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Gira a câmera 90° para a esquerda."),
             new GameInputActionInfo(GameInputAction.CameraRight, "Câmera direita", "Câmera", Key.E, GameInputContext.Movement | GameInputContext.WorldCombat, "", "Gira a câmera 90° para a direita."),
+            new GameInputActionInfo(GameInputAction.CameraReset, "Resetar câmera", "Câmera", Key.Home, GameInputContext.Movement | GameInputContext.WorldCombat, "No controle: clique no analógico direito (R3).", "Volta a câmera para o ângulo padrão: atrás do herói, levemente acima, com o horizonte à vista."),
             new GameInputActionInfo(GameInputAction.Interact, "Interagir", "Mundo", Key.F, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "Enter (Confirmar) também interage no mundo.", "Interage com o que está perto — baú, NPC, pilar ou portal."),
             new GameInputActionInfo(GameInputAction.Confirm, "Confirmar", "Geral", Key.Enter, GameInputContext.Always, "", "Confirma a escolha ou avança o diálogo."),
             new GameInputActionInfo(GameInputAction.Cancel, "Menu / Cancelar", "Geral", Key.Escape, GameInputContext.Always, "", "Abre as configurações, ou fecha o painel que estiver aberto."),

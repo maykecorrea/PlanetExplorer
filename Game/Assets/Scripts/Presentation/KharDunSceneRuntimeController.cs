@@ -599,8 +599,9 @@ namespace PlanetDiscover.Presentation
         [Header("Câmera Tática 3/4 (Seção 6)")]
         public Camera TacticalCamera;
         public Vector3 CameraFocusPoint;
-        public float CameraPitchDegrees = 38f;
-        public float CameraDistance = 24f;
+        // Preset padrão (t666u): atrás do herói, levemente acima, horizonte à vista. Ver CameraDefaultPreset.
+        public float CameraPitchDegrees = CameraDefaultPreset.PitchDegrees;
+        public float CameraDistance = CameraDefaultPreset.Distance;
         public float MinCameraDistance = CameraOrbitRules.MinFreeZoomDistance;
         public float MaxCameraDistance = CameraOrbitRules.MaxFreeZoomDistance;
         // 7,0 m/s: a corrida de espada e escudo do Príncipe/Princesa casa com o chão a ~1,5x (medido no Blender);
@@ -2552,6 +2553,7 @@ namespace PlanetDiscover.Presentation
 
         private void OnEnable()
         {
+            MigrateLegacyCameraPreset();
             SplitCharacterModalPanel.OnUnitEquipmentChanged += OnModalUnitEquipmentChanged;
             LevelUpCelestialVfxController.RegisterTargetResolver(ResolveLevelUpTarget);
         }
@@ -2798,6 +2800,11 @@ namespace PlanetDiscover.Presentation
             {
                 if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) _targetYawDegrees -= 115f * dt;
                 if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) _targetYawDegrees += 115f * dt;
+                // Resetar câmera: tecla (padrão Home) ou clique no analógico direito (R3).
+                var padForCamReset = UnityEngine.InputSystem.Gamepad.current;
+                if (GameInputBindings.WasPressed(GameInputAction.CameraReset)
+                    || (padForCamReset != null && padForCamReset.rightStickButton.wasPressedThisFrame))
+                    ResetCameraToDefault();
             }
             Vector2 rStick = menuOpen ? Vector2.zero : DesktopInputRouter.GetRightStickVector();
             if (Mathf.Abs(rStick.x) > 0.05f) _targetYawDegrees += rStick.x * 125f * dt;
@@ -4679,6 +4686,39 @@ namespace PlanetDiscover.Presentation
             float orbitBlend = CameraOrbitRules.DampingFactor(dt);
             _currentYawDegrees = Mathf.LerpAngle(_currentYawDegrees, _targetYawDegrees, orbitBlend);
             _currentPitchDegrees = Mathf.Lerp(_currentPitchDegrees, _targetPitchDegrees, orbitBlend);
+        }
+
+        /// <summary>
+        /// Migração única por entrada de cena (t666u): se a cena ainda serializa o antigo padrão isométrico (38° / 24 m),
+        /// troca pelo preset atrás do herói. Valores customizados (qualquer outro par) são preservados.
+        /// A câmera de campo não grava pitch/zoom em save nem em PlayerPrefs, então não há estado do jogador a sobrescrever.
+        /// </summary>
+        private void MigrateLegacyCameraPreset()
+        {
+            if (!CameraDefaultPreset.IsLegacyDefault(CameraPitchDegrees, CameraDistance)) return;
+            CameraPitchDegrees = CameraDefaultPreset.PitchDegrees;
+            CameraDistance = CameraDefaultPreset.Distance;
+            _targetPitchDegrees = float.NaN;
+            _currentPitchDegrees = float.NaN;
+        }
+
+        /// <summary>
+        /// Volta a câmera ao ângulo padrão: pitch e zoom do preset e yaw atrás do herói (caminho mais curto, suavizado
+        /// pela mesma órbita amortecida). Não mexe em colisão, mira, clique-para-mover nem alvo (só pitch/yaw/distância).
+        /// </summary>
+        public void ResetCameraToDefault(bool immediate = false)
+        {
+            float heroYaw = _heroActor != null ? _heroActor.eulerAngles.y : _targetYawDegrees;
+            _targetYawDegrees = CameraDefaultPreset.YawBehindHero(_currentYawDegrees, heroYaw);
+            _targetPitchDegrees = CameraOrbitRules.ClampPitch(CameraDefaultPreset.PitchDegrees);
+            if (float.IsNaN(_currentPitchDegrees)) _currentPitchDegrees = _targetPitchDegrees;
+            CameraDistance = Mathf.Clamp(CameraDefaultPreset.Distance, MinCameraDistance, MaxCameraDistance);
+            if (immediate)
+            {
+                _currentYawDegrees = _targetYawDegrees;
+                _currentPitchDegrees = _targetPitchDegrees;
+                ApplyCameraTransform(immediate: true);
+            }
         }
 
         private void ApplyCameraTransform(bool immediate)

@@ -129996,8 +129996,8 @@ MonoBehaviour:
   HasFirstPartnerInParty: 1
   TacticalCamera: {fileID: 91269146}
   CameraFocusPoint: {x: 64.8, y: 0.9, z: 26.4}
-  CameraPitchDegrees: 38
-  CameraDistance: 24
+  CameraPitchDegrees: 36
+  CameraDistance: 15
   MinCameraDistance: 12
   MaxCameraDistance: 40
   HeroMoveSpeed: 9.5

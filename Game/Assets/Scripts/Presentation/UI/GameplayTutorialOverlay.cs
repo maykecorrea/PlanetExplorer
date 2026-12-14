@@ -213,6 +213,28 @@ namespace PlanetDiscover.Presentation.UI
                 || PlanetDiscover.Presentation.Input.CameraOrbitInput.IsOrbiting)
                 Notify(GameplayTutorialAction.CameraRotate);
 
+            // Passos novos (guardados pelo passo atual para um mesmo gesto não pular dois passos de uma vez).
+            switch (Flow.CurrentStep)
+            {
+                case GameplayTutorialStep.CameraView:
+                    if (WasCameraZoomTiltOrResetUsed())
+                        Notify(GameplayTutorialAction.CameraView);
+                    break;
+                case GameplayTutorialStep.Sprint:
+                    if ((DesktopInputRouter.IsSprintHeld() && DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f)
+                        || PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.SprintDodge))
+                        Notify(GameplayTutorialAction.Sprint);
+                    break;
+                case GameplayTutorialStep.MapMenus:
+                    if (PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.Map)
+                        || PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.Minimap)
+                        || PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.Journal)
+                        || PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.Bestiary)
+                        || PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.PartyAI))
+                        Notify(GameplayTutorialAction.MapOrMenus);
+                    break;
+            }
+
             var mouse = Mouse.current;
             bool leftClick = mouse != null && mouse.leftButton.wasPressedThisFrame;
             if (DesktopInputRouter.WasPrimaryAttackPressed() && !leftClick)
@@ -240,6 +262,20 @@ namespace PlanetDiscover.Presentation.UI
             var gp = Gamepad.current;
             if (gp != null && gp.selectButton.wasPressedThisFrame)
                 Notify(GameplayTutorialAction.OpenInventoryOrCharacter);
+        }
+
+        /// <summary>Zoom (roda/analógico), inclinação (arrasto vertical da órbita) ou reset da câmera (tecla / R3).</summary>
+        private static bool WasCameraZoomTiltOrResetUsed()
+        {
+            if (PlanetDiscover.Presentation.Input.GameInputBindings.WasPressed(PlanetDiscover.Presentation.Input.GameInputAction.CameraReset))
+                return true;
+            var gp = Gamepad.current;
+            if (gp != null && gp.rightStickButton.wasPressedThisFrame) return true;
+            if (Mathf.Abs(DesktopInputRouter.GetCameraZoomDelta(Time.unscaledDeltaTime)) > 0.001f
+                && !PlanetDiscover.Presentation.Input.UIInputBlocker.IsWorldPointerBlocked)
+                return true;
+            var orbit = PlanetDiscover.Presentation.Input.CameraOrbitInput.Poll();
+            return orbit.Orbiting && Mathf.Abs(orbit.OrbitDelta.y) > 1.5f;
         }
 
         private void PollSummaryDismiss()
@@ -478,6 +514,12 @@ namespace PlanetDiscover.Presentation.UI
             bool confirm = Flow.IsAwaitingSkipConfirm;
             int stepIdx = (int)Flow.CurrentStep;
 
+            // Os passos já vêm no idioma ativo (GameplayTutorialCopy usa LocalizationCatalog.T): o tradutor global não os toca.
+            // O cartão final (resumo) continua passando pelo catálogo PT→EN.
+            object preLocalized = summary ? null : PreLocalizedText.Marker;
+            _title.userData = preLocalized;
+            _body.userData = preLocalized;
+            _footer.userData = preLocalized;
             _title.text = copy.Title;
             _body.text = copy.Body;
             _footer.text = copy.Footer ?? "";
@@ -718,6 +760,7 @@ namespace PlanetDiscover.Presentation.UI
                     name = "gameplay_tutorial_key_caption",
                     pickingMode = PickingMode.Ignore
                 };
+                caption.userData = PreLocalizedText.Marker;
                 caption.AddToClassList("pd-tut-key-caption");
                 caption.style.position = Position.Relative;
                 caption.style.flexShrink = 0;
@@ -944,6 +987,22 @@ namespace PlanetDiscover.Presentation.UI
                     // Área superior central do cenário para rotação/zoom da câmera
                     target = new Rect(w * 0.5f - 160f, h * 0.22f, 320f, 140f);
                     accent = CosmicTheme.Cyan;
+                    break;
+                case GameplayTutorialStep.CameraView:
+                    // Cenário à frente do herói: é onde zoom e inclinação aparecem (horizonte e distância)
+                    target = new Rect(w * 0.5f - 200f, h * 0.30f, 400f, 220f);
+                    accent = CosmicTheme.Cyan;
+                    break;
+                case GameplayTutorialStep.Sprint:
+                    // Herói no centro da tela: é ele que corre e esquiva
+                    target = new Rect(w * 0.5f - 130f, h * 0.54f - 80f, 260f, 160f);
+                    accent = CosmicTheme.Cyan;
+                    break;
+                case GameplayTutorialStep.MapMenus:
+                    // Minimapa (topo direito): o mapa cósmico e os menus abrem a partir dele e do cartão do herói
+                    var miniMap = HudRightRailStyle.MinimapRect(w, rightInset);
+                    target = new Rect(miniMap.Left, miniMap.Top, miniMap.Width, miniMap.Height);
+                    accent = CosmicTheme.Gold;
                     break;
                 case GameplayTutorialStep.Attack:
                     // Zona central de combate à frente do herói

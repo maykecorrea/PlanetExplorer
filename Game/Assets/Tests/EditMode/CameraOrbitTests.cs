@@ -188,8 +188,8 @@ namespace PlanetDiscover.Tests.EditMode
                 var ctrl = go.AddComponent<KharDunSceneRuntimeController>();
                 Assert.AreEqual(CameraOrbitRules.MinFreeZoomDistance, ctrl.MinCameraDistance);
                 Assert.AreEqual(CameraOrbitRules.MaxFreeZoomDistance, ctrl.MaxCameraDistance);
-                Assert.AreEqual(24f, ctrl.CameraDistance);
-                Assert.AreEqual(38f, ctrl.CameraPitchDegrees);
+                Assert.AreEqual(CameraDefaultPreset.Distance, ctrl.CameraDistance);
+                Assert.AreEqual(CameraDefaultPreset.PitchDegrees, ctrl.CameraPitchDegrees);
             }
             finally { Object.DestroyImmediate(go); }
         }
