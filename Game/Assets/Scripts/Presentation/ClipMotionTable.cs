@@ -232,6 +232,7 @@ namespace PlanetDiscover.Presentation
             data = default;
             if (string.IsNullOrEmpty(clipName)) return false;
             if (_data.TryGetValue(clipName, out data)) return true;
+            if (EnemyClipMotionExtras.TryGet(clipName, out data)) return true; // clips dos inimigos (fora da tabela gerada)
             string nfc = clipName.Normalize(System.Text.NormalizationForm.FormC);
             return nfc != clipName && _data.TryGetValue(nfc, out data);
         }

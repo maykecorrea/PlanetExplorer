@@ -20,6 +20,9 @@ namespace PlanetDiscover.Presentation
         {
             if (e == null || e.T == null) return;
             if (e.IsBoss) return; // chefes de corpo especial (caranguejo etc.) ficam de fora
+            // Sem rig humanoide, caranguejo ou lobo (malha estática/Generic): postura de combate procedural (t669u)
+            if (e.Anim == null && e.Crab == null && e.Wolf == null && e.Stance == null)
+                e.Stance = MonsterProceduralCombatStance.Attach(e.T, e.Height);
             KharDunMonsterReadability.Apply(e.T.gameObject); // piso de albedo + contorno (antes da arma: arma fica com o material dela)
             int variantIndex = MonsterWeaponCatalog.IsHumanoidCompatible(e.SpeciesId) ? _armedMonsterVariantCursor++ : -1;
             var rig = MonsterWeaponRig.AttachIfArmed(e.T.gameObject, e.SpeciesId, e.Level, variantIndex);
@@ -47,12 +50,17 @@ namespace PlanetDiscover.Presentation
             if (e.Anim != null)
             {
                 var c = e.Anim.GetLoadedClip(action.Motion);
-                if (c != null)
+                string clipName = null;
+                if (!string.IsNullOrEmpty(action.ClipName) && HeroAnimationController.LoadClipByResourceName(action.ClipName) != null)
+                    clipName = action.ClipName; // golpe novo explícito (t669u)
+                else if (c != null)
+                    clipName = HeroAnimationController.GetResourceNameOfClip(c);
+                if (clipName != null)
                 {
                     var info = e.Anim.PlayTimedAction(
-                        HeroAnimationController.GetResourceNameOfClip(c), action.Motion,
+                        clipName, action.Motion,
                         action.ImpactSeconds, action.Kind == MonsterArmedActionKind.Skill ? "enemy_skill" : "enemy_attack",
-                        targetPos, 0.08f, 0.7f, 2.0f, 1.0f);
+                        targetPos, 0.10f, action.Kind == MonsterArmedActionKind.Skill ? 0.7f : 0.9f, action.Kind == MonsterArmedActionKind.Skill ? 2.0f : 1.7f, 1.0f);
                     if (info.Valid) impact = info.ImpactSeconds;
                 }
                 else

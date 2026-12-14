@@ -68,11 +68,24 @@ namespace PlanetDiscover.Core.Monsters
             rank != MonsterCombatRank.UniqueBoss && !hasEquippedWeapon;
 
         // ===== Variedade: golpe, investida, combo duplo =====
-        public const string HumanoidStrikeClipA = "Standing Melee Attack Downward";                    // golpe de cima
-        public const string HumanoidStrikeClipB = "Pro_Melee_Axe_Pack_standing melee attack horizontal"; // golpe em arco
-        public const string HumanoidComboClip1 = "Pro_Melee_Axe_Pack_standing melee attack horizontal";
-        public const string HumanoidComboClip2 = "Pro_Melee_Axe_Pack_standing melee attack backhand";
-        public const string HumanoidLungeClip = "Pro_Melee_Axe_Pack_standing melee run jump attack";    // investida com salto
+        // Dez/2026 (t669u): o golpe antigo (pack Axe sped-up 2,2x + chute/passo atrás) ficou feio. Clips novos da pasta
+        // de animações (Mixamo, pés plantados, corte com peso). Nomes = Resources/Animations/Hero/Enemy_*.
+        public const string HumanoidStrikeClipA = "Enemy_Strike_Sword";     // corte de 1 mão
+        public const string HumanoidStrikeClipB = "Enemy_Strike_Overhead";  // golpe amplo por cima
+        public const string HumanoidComboClip1 = "Enemy_Strike_Sword";
+        public const string HumanoidComboClip2 = "Enemy_Strike_Blunt";      // varrida lateral pesada
+        public const string HumanoidLungeClip = "Enemy_Strike_Overhead";    // investida: avança no código, golpe por cima
+        /// <summary>Guarda de combate do humanoide engajado (loop). Reserva: idles antigos.</summary>
+        public const string HumanoidGuardIdleClip = "Enemy_Guard_Idle";
+
+        // Antecipação legível (o clip novo toca ~1,1-1,5x, não mais 2,2x): impacto 0,34 s; dano/intervalo não mudam.
+        public const float HumanoidStrikeImpactSeconds = 0.34f;
+        public const float HumanoidGeneralStrikeImpactSeconds = 0.38f;
+        public const float HumanoidComboSecondImpactSeconds = 0.30f;
+        public const float HumanoidMaxPlayback = 1.6f;
+        /// <summary>Teto da ação do humanoide (cabe no intervalo de 0,95 s).</summary>
+        public const float HumanoidMaxActionSeconds = 0.92f;
+
         /// <summary>Chance de combo duplo num golpe parado.</summary>
         public const double ComboChance = 0.35;
 
@@ -93,9 +106,9 @@ namespace PlanetDiscover.Core.Monsters
 
         public static float DesiredImpactFor(MonsterAttackMove move, int hitIndex, MonsterCombatRank rank)
         {
-            if (move == MonsterAttackMove.Investida) return LungeImpactSeconds;
-            if (move == MonsterAttackMove.ComboDuplo && hitIndex > 0) return ComboSecondImpactSeconds;
-            return DesiredImpactSeconds(rank);
+            if (move == MonsterAttackMove.Investida) return LungeImpactSeconds + 0.04f; // = teto do bote no combate (0,24 s)
+            if (move == MonsterAttackMove.ComboDuplo && hitIndex > 0) return HumanoidComboSecondImpactSeconds;
+            return rank == MonsterCombatRank.General ? HumanoidGeneralStrikeImpactSeconds : HumanoidStrikeImpactSeconds;
         }
 
         public static int HitsFor(MonsterAttackMove move) => move == MonsterAttackMove.ComboDuplo ? 2 : 1;
