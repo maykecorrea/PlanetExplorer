@@ -5727,7 +5727,7 @@ namespace PlanetDiscover.Presentation.UI
             if (unit == null) return null;
             bool isFemale = _session?.Journey != null && _session.Journey.HeroIsFemale;
             string pid = _session != null ? _session.HeroPortraitId : string.Empty;
-            string resolvedKey = PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(unit, pid, isFemale);
+            string resolvedKey = PartyPortraitResolver.ResolveKey(unit, pid, isFemale, _session?.Avatar, _session != null && _session.PlayerSquad != null ? _session.PlayerSquad.IndexOf(unit) : -1);
             if (!string.IsNullOrWhiteSpace(resolvedKey))
             {
                 var tex = CharacterPortraitView.LoadPreferred(resolvedKey);

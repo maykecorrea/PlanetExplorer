@@ -279,7 +279,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (u == null) continue;
                 bool isLeader = i == 0;
                 bool isProtag = PartyLeaderSwitchRules.IsProtagonistUnit(u);
-                string portraitKey = PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(u, heroPortraitId, female);
+                string portraitKey = PlanetDiscover.Presentation.UI.PartyPortraitResolver.ResolveKey(u, heroPortraitId, female, Session?.Avatar, i);
                 string name = isProtag ? HeroName : (!string.IsNullOrWhiteSpace(u.Name) ? u.Name.Trim() : PartyCompanionIds.ValeriusDisplayName);
                 string role = isProtag
                     ? ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(female)

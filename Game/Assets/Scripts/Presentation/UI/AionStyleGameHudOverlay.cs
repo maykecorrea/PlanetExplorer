@@ -808,7 +808,7 @@ namespace PlanetDiscover.Presentation.UI
                 int buffs = u.Statuses != null ? u.Statuses.Count : 0;
                 row.BuffsText.text = isTactical ? $"CT {(int)u.ChargeTime}%" : (buffs > 0 ? $"+{buffs}" : $"Nv.{u.Level}");
                 bool heroFemale = session.Journey != null && session.Journey.HeroIsFemale;
-                string portraitKey = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(u, session.HeroPortraitId, heroFemale);
+                string portraitKey = PartyPortraitResolver.ResolveKey(u, session.HeroPortraitId, heroFemale, session.Avatar, i);
                 var rowPortraitTex = CharacterPortraitView.LoadPreferred(portraitKey)
                     ?? CharacterPortraitView.LoadTexture(portraitKey);
                 CharacterPortraitView.SetUguiPhoto(row.Portrait, rowPortraitTex);

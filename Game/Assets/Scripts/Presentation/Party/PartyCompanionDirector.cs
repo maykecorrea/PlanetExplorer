@@ -500,10 +500,12 @@ namespace PlanetDiscover.Presentation.Party
                 memberId = !string.IsNullOrWhiteSpace(u.UnitId) ? u.UnitId : PartyCompanionIds.ValeriusKorr;
             }
 
-            string portraitKey = PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(
+            string portraitKey = PlanetDiscover.Presentation.UI.PartyPortraitResolver.ResolveKey(
                 u,
                 s != null ? s.HeroPortraitId : CharacterPortraitCatalog.SanitizePortraitId(null, female),
-                female);
+                female,
+                s?.Avatar,
+                isLeader ? 0 : -1);
             bool isValerius = !isProtag && (
                 string.Equals(memberId, "party_valerius", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(memberId, PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase) ||

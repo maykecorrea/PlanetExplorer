@@ -339,7 +339,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_portraitFrame != null)
             {
                 session.BindActiveHeroPortrait();
-                string portraitKey = PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(hero, session.HeroPortraitId, female);
+                string portraitKey = PartyPortraitResolver.ResolveKey(hero, session.HeroPortraitId, female, session.Avatar, 0);
                 if (!string.Equals(_lastTopPortraitKey, portraitKey, StringComparison.Ordinal))
                 {
                     _lastTopPortraitKey = portraitKey;
