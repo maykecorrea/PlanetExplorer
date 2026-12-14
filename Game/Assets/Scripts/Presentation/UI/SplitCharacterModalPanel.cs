@@ -1528,10 +1528,8 @@ namespace PlanetDiscover.Presentation.UI
                     ? new Color(0.42f, 0.98f, 0.80f, 1f)
                     : (state == SkillNodeUnlockState.Available ? CosmicTheme.Cyan : new Color(0.62f, 0.70f, 0.82f, 0.92f)));
 
-            var filledTex = Resources.Load<Texture2D>(SkillTreeRankPipFilledResource);
-            var emptyTex = Resources.Load<Texture2D>(SkillTreeRankPipEmptyResource);
-            var capsuleTex = Resources.Load<Texture2D>(SkillTreeRankCapsuleFrameResource);
-            bool canUseArt = filledTex != null && emptyTex != null && maxRank > 0 && maxRank <= 6;
+            // Gemas e cápsula vetoriais do kit ornamentado cósmico (não dependem de textura)
+            bool canUseArt = maxRank > 0 && maxRank <= 6;
 
             if (!canUseArt)
             {
@@ -1550,29 +1548,16 @@ namespace PlanetDiscover.Presentation.UI
             capsule.AddToClassList("pd-st-node-rank-capsule");
             if (isSelected)
                 capsule.AddToClassList("pd-st-node-rank-capsule--selected");
-            if (capsuleTex != null)
-            {
-                capsule.style.backgroundImage = new StyleBackground(capsuleTex);
-                capsule.style.unitySliceLeft = 64;
-                capsule.style.unitySliceRight = 64;
-                capsule.style.unitySliceTop = 40;
-                capsule.style.unitySliceBottom = 40;
-                capsule.style.unitySliceScale = 0.30f;
-            }
-
             bool locked = state == SkillNodeUnlockState.Locked;
+            CosmicOrnateUi.Frame(capsule, CosmicOrnateStyle.Capsule, isSelected ? 1f : 0f, locked ? 0.55f : 0f);
             for (int i = 0; i < maxRank; i++)
             {
                 bool filled = i < curRank;
-                var pip = new VisualElement { pickingMode = PickingMode.Ignore, name = $"skill_node_rank_pip_{skillId}_{i}" };
+                var pip = new CosmicGemElement(filled, locked && !filled ? 0.5f : 0f) { pickingMode = PickingMode.Ignore, name = $"skill_node_rank_pip_{skillId}_{i}" };
                 pip.AddToClassList("pd-st-node-rank-pip");
                 pip.AddToClassList(filled ? "pd-st-node-rank-pip--filled" : "pd-st-node-rank-pip--empty");
-                pip.style.width = SkillRankPipSizePx;
-                pip.style.height = SkillRankPipSizePx;
-                pip.style.backgroundImage = new StyleBackground(filled ? filledTex : emptyTex);
-                pip.style.unityBackgroundImageTintColor = locked && !filled
-                    ? new Color(0.70f, 0.74f, 0.82f, 0.80f)
-                    : Color.white;
+                pip.style.width = SkillRankPipSizePx * 0.80f;
+                pip.style.height = SkillRankPipSizePx * 1.05f;
                 capsule.Add(pip);
             }
 
@@ -1590,20 +1575,10 @@ namespace PlanetDiscover.Presentation.UI
         private static void ApplySkillNameplateFrame(VisualElement nameplate, bool isSelected, bool isLocked)
         {
             if (nameplate == null) return;
-            var tex = Resources.Load<Texture2D>(isSelected ? SkillTreeNameplateSelectedFrameResource : SkillTreeNameplateIdleFrameResource);
-            if (tex == null) return;
-
+            // Placa ornamentada vetorial: pontas facetadas, asas de ouro, gemas e borda dupla ouro + ciano
             nameplate.AddToClassList("pd-st-node-nameplate--framed");
-            nameplate.style.backgroundImage = new StyleBackground(tex);
-            nameplate.style.unitySliceLeft = 150;
-            nameplate.style.unitySliceRight = 150;
-            nameplate.style.unitySliceTop = 64;
-            nameplate.style.unitySliceBottom = 64;
-            nameplate.style.unitySliceScale = 0.25f;
             nameplate.style.width = SkillNameplateFramedWidthPx;
-            nameplate.style.unityBackgroundImageTintColor = isLocked && !isSelected
-                ? new Color(0.72f, 0.76f, 0.86f, 0.90f)
-                : Color.white;
+            CosmicOrnateUi.Frame(nameplate, CosmicOrnateStyle.Plate, isSelected ? 1f : 0f, isLocked && !isSelected ? 0.55f : 0f);
         }
 
         private void BuildSkillTreeView(VisualElement root)

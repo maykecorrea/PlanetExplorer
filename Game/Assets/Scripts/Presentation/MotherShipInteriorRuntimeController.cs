@@ -2127,13 +2127,9 @@ namespace PlanetDiscover.Presentation
             frameGo.transform.SetParent(_starMapListRoot, false);
             var frameRt = frameGo.AddComponent<RectTransform>();
             frameRt.anchoredPosition = new Vector2(0f, 45f);
-            frameRt.sizeDelta = new Vector2(840f, 476f);
-            var frameImg = frameGo.AddComponent<Image>();
-            frameImg.color = new Color(0.18f, 0.86f, 1.00f, 0.88f);
-            frameImg.raycastTarget = false;
-            var frameShadow = frameGo.AddComponent<Shadow>();
-            frameShadow.effectColor = new Color(0.00f, 0.56f, 0.88f, 0.45f);
-            frameShadow.effectDistance = new Vector2(0f, -4f);
+            frameRt.sizeDelta = new Vector2(852f, 484f);
+            // Moldura ornamentada cósmica (ouro + ciano, gemas nos cantos e brasão) desenhada em vetor
+            CosmicOrnateGraphic.Create(frameGo.transform, "OrnateFrame", CosmicOrnateStyle.Card, 11f);
 
             // Cartão clicável da arte VOO ESPACIAL (832 x 468 = 16:9 exato para 1024 x 576)
             var heroCard = new GameObject("SpaceFlightHeroCard");
@@ -2168,12 +2164,7 @@ namespace PlanetDiscover.Presentation
             badgeRt.pivot = new Vector2(0f, 1f);
             badgeRt.anchoredPosition = new Vector2(18f, -18f);
             badgeRt.sizeDelta = new Vector2(292f, 30f);
-            var badgeImg = badgeGo.AddComponent<Image>();
-            badgeImg.color = new Color(0.02f, 0.05f, 0.12f, 0.86f);
-            badgeImg.raycastTarget = false;
-            var badgeOutline = badgeGo.AddComponent<Outline>();
-            badgeOutline.effectColor = new Color(0.24f, 0.90f, 1.00f, 0.85f);
-            badgeOutline.effectDistance = new Vector2(1f, -1f);
+            CosmicOrnateGraphic.Create(badgeGo.transform, "OrnateFrame", CosmicOrnateStyle.Pill);
             var badgeTxt = CreateText(badgeGo.transform, "BadgeLbl", "MODO NAVE 3D · ROTA PLANETÁRIA",
                 font, 11, new Color(0.54f, 0.96f, 1.00f), Vector2.zero, new Vector2(280f, 26f));
             badgeTxt.raycastTarget = false;
@@ -2200,11 +2191,11 @@ namespace PlanetDiscover.Presentation
             scrimLineRt.anchoredPosition = Vector2.zero;
             scrimLineRt.sizeDelta = new Vector2(0f, 2f);
             var scrimLineImg = scrimLineGo.AddComponent<Image>();
-            scrimLineImg.color = new Color(0.20f, 0.88f, 1.00f, 0.72f);
+            scrimLineImg.color = new Color(1.00f, 0.83f, 0.42f, 0.78f);
             scrimLineImg.raycastTarget = false;
 
             var heroTitle = CreateText(scrimGo.transform, "SpaceFlightTitle", "VOO ESPACIAL",
-                font, 30, Color.white, new Vector2(0f, 18f), new Vector2(780f, 44f));
+                font, 30, new Color(1.00f, 0.95f, 0.80f), new Vector2(0f, 18f), new Vector2(780f, 44f));
             heroTitle.raycastTarget = false;
             var titleShadow = heroTitle.gameObject.AddComponent<Shadow>();
             titleShadow.effectColor = new Color(0.06f, 0.68f, 0.96f, 0.85f);
@@ -2220,25 +2211,21 @@ namespace PlanetDiscover.Presentation
             var btnGo = new GameObject("LaunchSpaceBtn");
             btnGo.transform.SetParent(_starMapListRoot, false);
             var btnRt = btnGo.AddComponent<RectTransform>();
-            btnRt.anchoredPosition = new Vector2(0f, -234f);
-            btnRt.sizeDelta = new Vector2(440f, 54f);
+            btnRt.anchoredPosition = new Vector2(0f, -237f);
+            btnRt.sizeDelta = new Vector2(460f, 56f);
             var btnImg = btnGo.AddComponent<Image>();
             btnImg.color = Color.white;
-            var btnOutline = btnGo.AddComponent<Outline>();
-            btnOutline.effectColor = new Color(0.45f, 0.96f, 1.00f, 0.92f);
-            btnOutline.effectDistance = new Vector2(1.5f, -1.5f);
             var launchBtn = btnGo.AddComponent<Button>();
             launchBtn.targetGraphic = btnImg;
-            var launchColors = launchBtn.colors;
-            launchColors.normalColor = new Color(0.07f, 0.54f, 0.78f, 1.00f);
-            launchColors.highlightedColor = new Color(0.14f, 0.72f, 0.96f, 1.00f);
-            launchColors.pressedColor = new Color(0.05f, 0.38f, 0.58f, 1.00f);
-            launchColors.selectedColor = new Color(0.12f, 0.66f, 0.90f, 1.00f);
-            launchBtn.colors = launchColors;
             launchBtn.onClick.AddListener(LaunchSpaceFlight3DFromMotherShip);
+            // Botão heroico: pontas em flecha, asas de ouro, energia pulsando e brilho correndo na borda
+            CosmicOrnateGraphic.DressButton(launchBtn, CosmicOrnateStyle.HeroButton);
             var btnLbl = CreateText(btnGo.transform, "Lbl", "DECOLAR — VOO ESPACIAL ▸",
-                font, 17, Color.white, Vector2.zero, new Vector2(420f, 44f));
+                font, 18, new Color(1.00f, 0.97f, 0.86f), Vector2.zero, new Vector2(400f, 44f));
             btnLbl.raycastTarget = false;
+            var btnLblGlow = btnLbl.gameObject.AddComponent<Shadow>();
+            btnLblGlow.effectColor = new Color(0.00f, 0.10f, 0.22f, 0.95f);
+            btnLblGlow.effectDistance = new Vector2(1.5f, -1.5f);
 
             var hintTxt = CreateText(_starMapListRoot, "SpaceFlightHint",
                 "Aproxime-se de qualquer planeta com a Nave-Mãe no Espaço 3D para combater em órbita ou pousar.",
@@ -3077,35 +3064,35 @@ namespace PlanetDiscover.Presentation
             _starMapOverlay = BuildModalFrame(cGo.transform, "StarMapTravelOverlay", "VOO ESPACIAL",
                 font, new Vector2(920f, 670f), () => _starMapOverlay.SetActive(false), out Transform starPanel);
 
-            var starPanelImg = starPanel.GetComponent<Image>();
-            if (starPanelImg != null)
-                starPanelImg.color = new Color(0.03f, 0.05f, 0.11f, 0.98f);
-            var panelOutline = starPanel.gameObject.AddComponent<Outline>();
-            panelOutline.effectColor = new Color(0.18f, 0.84f, 1.00f, 0.78f);
-            panelOutline.effectDistance = new Vector2(2f, -2f);
-            var panelShadow = starPanel.gameObject.AddComponent<Shadow>();
-            panelShadow.effectColor = new Color(0.00f, 0.42f, 0.74f, 0.48f);
-            panelShadow.effectDistance = new Vector2(0f, -6f);
-
+            // Janela ornamentada cósmica vem do BuildModalFrame (CosmicOrnateGraphic Panel).
             var starTitleText = starPanel.Find("Title")?.GetComponent<Text>();
             if (starTitleText != null)
             {
                 starTitleText.fontSize = 24;
-                starTitleText.color = new Color(0.76f, 0.96f, 1.00f);
+                starTitleText.color = new Color(1.00f, 0.90f, 0.62f);
                 starTitleText.alignment = TextAnchor.MiddleLeft;
                 var stRt = (RectTransform)starTitleText.transform;
-                stRt.anchoredPosition = new Vector2(-84f, 301f);
-                stRt.sizeDelta = new Vector2(680f, 40f);
+                stRt.anchoredPosition = new Vector2(-70f, 296f);
+                stRt.sizeDelta = new Vector2(660f, 40f);
+                var stGlow = starTitleText.gameObject.AddComponent<Shadow>();
+                stGlow.effectColor = new Color(0.00f, 0.00f, 0.00f, 0.90f);
+                stGlow.effectDistance = new Vector2(1.5f, -1.5f);
+            }
+            var starCloseRt = starPanel.Find("BtnClose") as RectTransform;
+            if (starCloseRt != null)
+            {
+                starCloseRt.anchoredPosition = new Vector2(352f, 296f);
+                starCloseRt.sizeDelta = new Vector2(150f, 38f);
             }
 
-            var dividerGo = new GameObject("HeaderNeonDivider");
-            dividerGo.transform.SetParent(starPanel, false);
-            var divRt = dividerGo.AddComponent<RectTransform>();
-            divRt.anchoredPosition = new Vector2(0f, 268f);
-            divRt.sizeDelta = new Vector2(856f, 2f);
-            var divImg = dividerGo.AddComponent<Image>();
-            divImg.color = new Color(0.18f, 0.86f, 1.00f, 0.65f);
-            divImg.raycastTarget = false;
+            // Faixa de cabeçalho ornamentada (atrás do título e do FECHAR, acima da moldura da janela)
+            var headerGo = new GameObject("HeaderOrnateBar", typeof(RectTransform));
+            headerGo.transform.SetParent(starPanel, false);
+            var headerRt = (RectTransform)headerGo.transform;
+            headerRt.anchoredPosition = new Vector2(0f, 296f);
+            headerRt.sizeDelta = new Vector2(872f, 54f);
+            CosmicOrnateGraphic.Create(headerGo.transform, "Frame", CosmicOrnateStyle.Header, 3f);
+            headerGo.transform.SetSiblingIndex(1);
 
             var listGo = new GameObject("StarMapList");
             listGo.transform.SetParent(starPanel, false);
@@ -3156,7 +3143,9 @@ namespace PlanetDiscover.Presentation
             var panel = new GameObject("Window");
             panel.transform.SetParent(dim.transform, false);
             panel.AddComponent<RectTransform>().sizeDelta = size;
-            panel.AddComponent<Image>().color = new Color(0.05f, 0.07f, 0.13f, 0.97f);
+            // Janela cósmica ornamentada (vetor): a Image transparente só bloqueia cliques atrás do modal
+            panel.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
+            CosmicOrnateGraphic.Create(panel.transform, "OrnateFrame", CosmicOrnateStyle.Panel, size.x * 0.37f).transform.SetAsFirstSibling();
 
             CreateText(panel.transform, "Title", title, font, 20, new Color(0.98f, 0.85f, 0.36f),
                 new Vector2(-75f, size.y * 0.5f - 34f), new Vector2(size.x - 220f, 38f));
@@ -3230,10 +3219,18 @@ namespace PlanetDiscover.Presentation
             var rt = go.AddComponent<RectTransform>();
             rt.anchoredPosition = pos;
             rt.sizeDelta = size;
-            go.AddComponent<Image>().color = bg;
+            var img = go.AddComponent<Image>();
+            img.color = bg;
             var btn = go.AddComponent<Button>();
+            btn.targetGraphic = img;
             btn.onClick.AddListener(() => onClick?.Invoke());
-            CreateText(go.transform, "Lbl", label, font, 14, Color.white, Vector2.zero, size);
+            bool danger = bg.r > bg.g * 1.6f && bg.r > bg.b * 1.6f;
+            CosmicOrnateGraphic.DressButton(btn, danger ? CosmicOrnateStyle.DangerButton : CosmicOrnateStyle.Button);
+            var lbl = CreateText(go.transform, "Lbl", label, font, 14, new Color(1.00f, 0.93f, 0.74f), Vector2.zero, size);
+            lbl.raycastTarget = false;
+            var lblShadow = lbl.gameObject.AddComponent<Shadow>();
+            lblShadow.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            lblShadow.effectDistance = new Vector2(1f, -1f);
         }
     }
 }

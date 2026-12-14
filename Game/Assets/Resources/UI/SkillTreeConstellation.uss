@@ -268,13 +268,14 @@
 
 /* ----- Cápsula de nível com gemas PNG (skill_rank_pip_filled/empty + frame_skill_rank_capsule) ----- */
 .pd-st-node-rank-capsule {
+    position: relative;
     margin-top: 7px;
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    height: 25px;
-    padding-left: 15px;
-    padding-right: 15px;
+    height: 26px;
+    padding-left: 19px;
+    padding-right: 19px;
     padding-top: 0;
     padding-bottom: 0;
     background-color: rgba(0, 0, 0, 0);
@@ -285,11 +286,9 @@
 }
 
 .pd-st-node-rank-pip {
-    margin-left: 1px;
-    margin-right: 1px;
+    margin-left: 1.5px;
+    margin-right: 1.5px;
     flex-shrink: 0;
-    background-size: contain;
-    -unity-background-scale-mode: scale-to-fit;
 }
 
 .pd-st-node-rank-pip--filled {
@@ -311,12 +310,13 @@
 
 /* ----- Placa de nome emoldurada (frame_skill_nameplate_idle/selected, 9-slice) ----- */
 .pd-st-node-nameplate--framed {
-    margin-top: 4px;
-    min-height: 46px;
-    padding-left: 36px;
-    padding-right: 36px;
-    padding-top: 11px;
-    padding-bottom: 11px;
+    position: relative;
+    margin-top: 5px;
+    min-height: 40px;
+    padding-left: 34px;
+    padding-right: 34px;
+    padding-top: 9px;
+    padding-bottom: 9px;
     justify-content: center;
     align-items: center;
     border-width: 0;

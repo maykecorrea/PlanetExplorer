@@ -180,15 +180,17 @@ namespace PlanetDiscover.Presentation.UI
             // Barra superior enxuta e imponente (os 4 cards de formação ficam na Central Holotática abaixo!)
             var topBar = new VisualElement { name = "party_formation_topbar" };
             topBar.AddToClassList("pd-party-topbar");
+            CosmicOrnateUi.Frame(topBar, CosmicOrnateStyle.Bar);
 
             var topLeft = new VisualElement();
             topLeft.AddToClassList("pd-party-topbar-left");
-            var gem = new VisualElement { pickingMode = PickingMode.Ignore };
+            var gem = new CosmicGemElement(true) { pickingMode = PickingMode.Ignore };
             gem.AddToClassList("pd-party-title-gem");
             var titleLbl = new Label("FORMAÇÃO DO GRUPO 3D") { pickingMode = PickingMode.Ignore };
             titleLbl.AddToClassList("pd-party-topbar-title");
             var powerPill = new VisualElement { name = "party_squad_power_pill" };
             powerPill.AddToClassList("pd-party-power-pill");
+            CosmicOrnateUi.Frame(powerPill, CosmicOrnateStyle.Pill);
             _partySquadPowerLabel = new Label("") { name = "party_squad_power_label" };
             _partySquadPowerLabel.AddToClassList("pd-party-power-text");
             powerPill.Add(_partySquadPowerLabel);
@@ -205,6 +207,7 @@ namespace PlanetDiscover.Presentation.UI
                 text = "✦ CUNHA DE VANGUARDA"
             };
             _partyActiveFormationPillBtn.AddToClassList("pd-party-active-form-pill");
+            CosmicOrnateUi.DressButton(_partyActiveFormationPillBtn, CosmicOrnateStyle.Pill, new Color(1f, 0.95f, 0.77f), 11f, 1f);
             _partyActiveFormationPillBtn.tooltip = "Clique para rolar até o Mapa Tático de Formações, Vantagens e Desvantagens.";
             topRight.Add(_partyActiveFormationPillBtn);
 
@@ -214,6 +217,7 @@ namespace PlanetDiscover.Presentation.UI
                 text = "▼ RESERVA"
             };
             jumpReserveBtn.AddToClassList("pd-party-scroll-jump-btn");
+            CosmicOrnateUi.DressButton(jumpReserveBtn, CosmicOrnateStyle.Button, new Color(0.76f, 0.94f, 1f), 10.5f);
             jumpReserveBtn.tooltip = "Rolar para o elenco em Reserva abaixo.";
             topRight.Add(jumpReserveBtn);
 
@@ -543,7 +547,7 @@ namespace PlanetDiscover.Presentation.UI
                 _partySquadPowerLabel.text = $"{activeSquad.Count}/{GameSession.MaxActivePartySize} ATIVOS  ·  PODER TOTAL {totalPower}";
 
             if (_partyActiveFormationPillBtn != null)
-                _partyActiveFormationPillBtn.text = $"✦ {formProfile.TitlePt.ToUpperInvariant()}  ▼";
+                CosmicOrnateUi.SetButtonText(_partyActiveFormationPillBtn, $"✦ {formProfile.TitlePt.ToUpperInvariant()}  ▼");
 
             if (_partyFormationSubtitleLabel != null)
                 _partyFormationSubtitleLabel.text = $"✦ {formProfile.TitlePt.ToUpperInvariant()} ({formProfile.ShortSummaryPt}) · ARRASTE P/ GIRAR · ROLE P/ MAPA & RESERVA";
