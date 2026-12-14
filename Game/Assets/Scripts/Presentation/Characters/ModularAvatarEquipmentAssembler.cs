@@ -35,7 +35,8 @@ namespace PlanetDiscover.Presentation.Characters
             "Shrink_Arms",
             "Shrink_Hands",
             "Shrink_Legs",
-            "Shrink_Feet"
+            "Shrink_Feet",
+            "Shrink_Shoulders", "Shrink_ShouldersLite"
         };
 
         private static readonly Dictionary<string, GameObject> PrefabCache =
@@ -388,6 +389,8 @@ namespace PlanetDiscover.Presentation.Characters
                     maxGloveOffset = pieceGloveOffset;
             }
 
+            var armorDef = string.IsNullOrWhiteSpace(unit.EquippedArmorId) ? null : ItemCatalog.Get(unit.EquippedArmorId);
+            mountedMask = AvatarCoverageRules.ApplyGenderCoverage(mountedMask, gender, armorDef?.ResourceModelPath ?? unit.EquippedArmorId);
             ApplyBodyMaskAndOffsets(mountedMask, maxSole, maxGloveOffset, gender);
         }
 

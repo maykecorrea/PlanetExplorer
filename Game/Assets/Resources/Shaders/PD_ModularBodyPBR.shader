@@ -15,7 +15,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
         _EmissionMap ("Emission Map", 2D) = "black" {}
 
         [Header(Modular Tactical Undersuit and Alpha Discard)]
-        _CoveredZones ("Covered Zones (R=Torso G=Arms B=Legs)", Vector) = (0, 0, 0, 0)
+        _CoveredZones ("Covered Zones (R=Torso G=Arms B=Legs A=Shoulders)", Vector) = (0, 0, 0, 0)
         _DiscardMask ("Discard Mask (X=Hair0.35 Y=Hands0.70 Z=Feet1.0 W=Head)", Vector) = (0, 0, 0, 0)
         _UndersuitColor ("Tactical Undersuit Color (#101218)", Color) = (0.0627, 0.0706, 0.0941, 1.0)
         _UndersuitSmoothness ("Undersuit Smoothness (Matte)", Range(0.0, 0.4)) = 0.14
@@ -118,6 +118,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 float3 normalOS   : NORMAL;
                 float4 tangentOS  : TANGENT;
                 float2 uv         : TEXCOORD0;
+                float2 uv2        : TEXCOORD1; // x=1: cabelo/nuca sob elmo fechado (HeadHide)
                 half4  color      : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -153,7 +154,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 OUT.tangentWS = half4(normIn.tangentWS.xyz, sign);
                 OUT.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
                 OUT.vertColor = IN.color;
-                OUT.posOSY = IN.positionOS.y;
+                OUT.posOSY = IN.positionOS.y + IN.uv2.x * 100.0; // HeadHide: marcado some junto com a cabeça
                 OUT.fogFactor = ComputeFogFactor(posIn.positionCS.z);
                 return OUT;
             }
@@ -174,7 +175,10 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 half3 normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, IN.uv), _BumpScale);
 
                 // 3. Máscara de Segunda Pele Tática Fosca (#101218) nas regiões cobertas por armadura (R=Torso, G=Arms, B=Legs)
-                half covered = saturate(dot(IN.vertColor.rgb, (half3)_CoveredZones.rgb));
+                // R (v3) = 0.5*max(deltoide, s(tronco)) + 0.5*tronco: sem ombreira (A=0) o deltoide continua pele -> sat(2R-1);
+                // com ombreira medida (A=1) deltoide + tronco viram segunda pele -> sat(2R).
+                half torsoZone = _CoveredZones.a > 0.5h ? saturate(IN.vertColor.r * 2.0h) : saturate(IN.vertColor.r * 2.0h - 1.0h);
+                half covered = saturate(dot(half3(torsoZone, IN.vertColor.g, IN.vertColor.b), (half3)_CoveredZones.rgb));
                 half undersuitBlend = smoothstep(0.18h, 0.55h, covered);
                 half skinMask = 1.0h - undersuitBlend;
 
@@ -264,6 +268,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS   : NORMAL;
+                float2 uv2        : TEXCOORD1;
                 half4  color      : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -285,7 +290,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 float3 normWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.positionCS = TransformWorldToHClip(ApplyShadowBias(posWS, normWS, _LightDirection));
                 OUT.vertAlpha = IN.color.a;
-                OUT.posOSY = IN.positionOS.y;
+                OUT.posOSY = IN.positionOS.y + IN.uv2.x * 100.0; // HeadHide: marcado some junto com a cabeça
                 return OUT;
             }
 
@@ -315,6 +320,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
             struct DepthAttr
             {
                 float4 positionOS : POSITION;
+                float2 uv2        : TEXCOORD1;
                 half4  color      : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
@@ -334,7 +340,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
                 OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
                 OUT.vertAlpha = IN.color.a;
-                OUT.posOSY = IN.positionOS.y;
+                OUT.posOSY = IN.positionOS.y + IN.uv2.x * 100.0; // HeadHide: marcado some junto com a cabeça
                 return OUT;
             }
 

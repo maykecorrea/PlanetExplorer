@@ -30,7 +30,9 @@ namespace PlanetDiscover.Core.Characters
         Legs = 1 << 3,
         Feet = 1 << 4,
         HideHair = 1 << 5,
-        HideHead = 1 << 6
+        HideHead = 1 << 6,
+        /// <summary>Peça cobre o deltoide (ombreira real medida): só então o ombro vira segunda pele + Shrink_Shoulders.</summary>
+        Shoulders = 1 << 7
     }
 
     public enum ModularArmorAttachmentKind
@@ -448,11 +450,16 @@ namespace PlanetDiscover.Core.Characters
                         return hasLongSleeves
                             ? (BodyCoverageMask.Torso | BodyCoverageMask.Arms | BodyCoverageMask.Legs)
                             : (BodyCoverageMask.Torso | BodyCoverageMask.Legs);
-                    return hasLongSleeves
+                    BodyCoverageMask armor = hasLongSleeves
                         ? (BodyCoverageMask.Torso | BodyCoverageMask.Arms)
                         : BodyCoverageMask.Torso;
+                    if (ArmorModelCoversShoulders(def.ResourceModelPath, AvatarGenderArchetype.Male) || ArmorModelCoversShoulders(def.Id, AvatarGenderArchetype.Male))
+                        armor |= BodyCoverageMask.Shoulders;
+                    return armor;
 
                 case EquipmentSlot.Shoulder:
+                    return BodyCoverageMask.Arms | BodyCoverageMask.Shoulders;
+
                 case EquipmentSlot.Arm:
                 case EquipmentSlot.Forearm:
                     return BodyCoverageMask.Arms;
@@ -481,6 +488,37 @@ namespace PlanetDiscover.Core.Characters
                 default:
                     return BodyCoverageMask.None;
             }
+        }
+
+        // Peitorais cuja ombreira cobre de fato o deltoide (Blender: >=60% do deltoide atingido por raio normal em 8cm,
+        // BlenderSource/Scripts/refit_equipment_to_body.py 'SHOULDER'). As versões femininas medidas não cobrem (<30%).
+        private static readonly HashSet<string> MaleShoulderArmorModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "eq_t3_md_arconte",
+            "eq_t4_md_equilibrio"
+        };
+        private static readonly HashSet<string> FemaleShoulderArmorModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>True quando o modelo do peitoral (caminho ou id, com ou sem _M/_F) cobre o deltoide naquele gênero.</summary>
+        public static bool ArmorModelCoversShoulders(string modelPathOrId, AvatarGenderArchetype gender)
+        {
+            if (string.IsNullOrWhiteSpace(modelPathOrId)) return false;
+            string s = modelPathOrId.Replace('\\', '/');
+            int slash = s.LastIndexOf('/');
+            if (slash >= 0) s = s.Substring(slash + 1);
+            if (s.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase)) s = s.Substring(0, s.Length - 4);
+            if (s.EndsWith("_M", StringComparison.OrdinalIgnoreCase) || s.EndsWith("_F", StringComparison.OrdinalIgnoreCase)) s = s.Substring(0, s.Length - 2);
+            return (gender == AvatarGenderArchetype.Female ? FemaleShoulderArmorModels : MaleShoulderArmorModels).Contains(s);
+        }
+
+        /// <summary>Remove o flag Shoulders vindo do peitoral quando a versão do gênero não cobre o ombro.</summary>
+        public static BodyCoverageMask ApplyGenderCoverage(BodyCoverageMask mask, AvatarGenderArchetype gender, string armorModelPathOrId)
+        {
+            if ((mask & BodyCoverageMask.Shoulders) == 0) return mask;
+            if (string.IsNullOrWhiteSpace(armorModelPathOrId)) return mask;
+            if (ArmorModelCoversShoulders(armorModelPathOrId, AvatarGenderArchetype.Male) && !ArmorModelCoversShoulders(armorModelPathOrId, gender))
+                mask &= ~BodyCoverageMask.Shoulders;
+            return mask;
         }
 
         public static BodyCoverageMask ComputeCoverageMask(CombatUnitState unit)
@@ -532,17 +570,24 @@ namespace PlanetDiscover.Core.Characters
                 return (mask & BodyCoverageMask.Legs) != 0 ? 100f : 0f;
             if (string.Equals(shapeKeyName, "Shrink_Feet", StringComparison.OrdinalIgnoreCase))
                 return (mask & BodyCoverageMask.Feet) != 0 ? 100f : 0f;
+            // Deltoide: recuo total + segunda pele (_CoveredZones.a) só quando a peça cobre o ombro de fato (Shoulders);
+            // sob qualquer outro peitoral, recuo leve (Lite, <=12mm) para golas/abas parciais não serem atravessadas, pele normal.
+            if (string.Equals(shapeKeyName, "Shrink_Shoulders", StringComparison.OrdinalIgnoreCase))
+                return (mask & BodyCoverageMask.Shoulders) != 0 ? 100f : 0f;
+            if (string.Equals(shapeKeyName, "Shrink_ShouldersLite", StringComparison.OrdinalIgnoreCase))
+                return (mask & BodyCoverageMask.Torso) != 0 && (mask & BodyCoverageMask.Shoulders) == 0 ? 100f : 0f;
             return 0f;
         }
 
-        /// <summary>Vetor _CoveredZones (R=Torso, G=Arms, B=Legs, A=0) para MaterialPropertyBlock do PD_ModularBodyPBR.</summary>
+        /// <summary>Vetor _CoveredZones (R=Torso, G=Arms, B=Legs, A=Shoulders) para MaterialPropertyBlock do PD_ModularBodyPBR.
+        /// A=1 faz o shader decodificar o deltoide do canal R (tronco = sat(2R)); A=0 mantém o ombro como pele (tronco = sat(2R-1)).</summary>
         public static ModularShaderMask4 GetShaderCoveredZones(BodyCoverageMask mask)
         {
             return new ModularShaderMask4(
                 (mask & BodyCoverageMask.Torso) != 0 ? 1f : 0f,
                 (mask & BodyCoverageMask.Arms) != 0 ? 1f : 0f,
                 (mask & BodyCoverageMask.Legs) != 0 ? 1f : 0f,
-                0f);
+                (mask & BodyCoverageMask.Shoulders) != 0 ? 1f : 0f);
         }
 
         /// <summary>Vetor _DiscardMask (X=HideHair[0.35], Y=Hands[0.70], Z=Feet[1.00], W=HideHead) para PD_ModularBodyPBR.</summary>
