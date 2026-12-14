@@ -1999,7 +1999,7 @@ namespace PlanetDiscover.Presentation
                 var info = clipName != null
                     ? e.Anim.PlayTimedAction(clipName, HeroMotionState.MeleeDownwardAttack,
                         impact, "enemy_attack", tp, hitIndex > 0 ? 0.06f : 0.08f,
-                        MonsterAttackRules.MinAttackPlayback, MonsterAttackRules.MaxAttackPlayback, MonsterAttackRules.MaxAttackActionSeconds)
+                        MonsterAttackRules.MinAttackPlayback, MonsterAttackRules.HumanoidMaxPlayback, MonsterAttackRules.HumanoidMaxActionSeconds)
                     : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }

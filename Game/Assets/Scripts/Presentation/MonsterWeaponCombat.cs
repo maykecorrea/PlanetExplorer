@@ -28,10 +28,13 @@ namespace PlanetDiscover.Presentation
         public readonly float DamageMultiplier;
         public readonly Color VfxTint;
         public readonly bool DualStrike;
+        /// <summary>Clip explícito (Resources/Animations/Hero) do golpe; vazio = usa o clip do HeroMotionState.</summary>
+        public readonly string ClipName;
 
         public MonsterArmedAction(MonsterArmedActionKind kind, int comboStep, bool useLeft, MonsterWeaponSkillDef skill,
-            HeroMotionState motion, float impact, float dmgMul, Color tint, bool dual)
+            HeroMotionState motion, float impact, float dmgMul, Color tint, bool dual, string clipName = null)
         {
+            ClipName = clipName;
             Kind = kind;
             ComboStep = comboStep;
             UseLeftHand = useLeft;
@@ -93,7 +96,7 @@ namespace PlanetDiscover.Presentation
                 _combo = 0;
                 Color tint = ParseHex(sk.VfxTintHex, new Color(0.5f, 0.85f, 1f));
                 return new MonsterArmedAction(MonsterArmedActionKind.Skill, 0, false, sk, MotionForSkill(sk),
-                    sk.TelegraphSeconds, sk.DamageMultiplier, tint, Weapon.Hold == MonsterWeaponHold.DualWield);
+                    sk.TelegraphSeconds, sk.DamageMultiplier, tint, Weapon.Hold == MonsterWeaponHold.DualWield, ClipForSkill(sk));
             }
 
             int step = _combo;
@@ -104,8 +107,12 @@ namespace PlanetDiscover.Presentation
                 : step == 1 ? HeroMotionState.MeleeDownwardAttack
                 : HeroMotionState.CriticalStepBackAttack;
             float mul = step == 2 ? 1.35f : (step == 1 ? 1.10f : 1f);
+            // Dez/2026 (t669u): golpes novos (sem chute/passo atrás): corte, golpe por cima, varrida pesada de finalização.
+            string clip = step == 0 ? EnemyClipMotionExtras.StrikeSword
+                : step == 1 ? EnemyClipMotionExtras.StrikeOverhead
+                : EnemyClipMotionExtras.StrikeBlunt;
             return new MonsterArmedAction(MonsterArmedActionKind.Combo, step, left, null, motion, 0.42f, mul,
-                DefaultTint(), dual);
+                DefaultTint(), dual, clip);
         }
 
         public MonsterArmedDefendResult TryDefendOrDodge()
@@ -159,6 +166,13 @@ namespace PlanetDiscover.Presentation
             if (sk.TelegraphKind == "circle" || sk.TelegraphKind == "ring") return HeroMotionState.MagicCast1;
             if (sk.TelegraphKind == "cross") return HeroMotionState.CapoeiraStrike;
             return HeroMotionState.MonkClassStrike;
+        }
+
+        /// <summary>Skills de linha/cruz (antes chute do monge/capoeira): golpe de duas mãos. Círculo/anel segue o cast.</summary>
+        public static string ClipForSkill(MonsterWeaponSkillDef sk)
+        {
+            if (sk == null || sk.TelegraphKind == "circle" || sk.TelegraphKind == "ring") return null;
+            return EnemyClipMotionExtras.SkillTwoHand;
         }
 
         public Color DefaultTint()

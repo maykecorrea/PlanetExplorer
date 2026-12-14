@@ -26,6 +26,8 @@ namespace PlanetDiscover.Presentation
             public float FlankOffset;
             public int FlankSign = 1;
             public bool CombatIdleOn;
+            /// <summary>Postura procedural (monstro sem rig humanoide/animador próprio).</summary>
+            public MonsterProceduralCombatStance Stance;
             public bool SensesReady;
             public MonsterSenseProfile Senses;
             public float EngagedSenseTimer;
@@ -37,7 +39,8 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Guarda dos humanoides (machado em postura de luta: peso deslocado, arma pronta).</summary>
-        private const string HumanoidCombatIdleClip = "Pro_Melee_Axe_Pack_standing idle";
+        private const string HumanoidCombatIdleClip = MonsterAttackRules.HumanoidGuardIdleClip; // Enemy_Guard_Idle (t669u)
+        private const string HumanoidCombatIdleOldClip = "Pro_Melee_Axe_Pack_standing idle";
         private const string HumanoidCombatIdleFallback = "IdleSOLDADOPARADO";
         private const float CombatIdleMaxSpeed = 0.35f;
         private static readonly RaycastHit[] _losHits = new RaycastHit[16];
@@ -218,6 +221,7 @@ namespace PlanetDiscover.Presentation
                          (e.State == EnemyState.Idle || e.State == EnemyState.Chase || e.State == EnemyState.Attack);
             if (e.Crab != null) e.Crab.CombatAlert = alert;
             if (e.Wolf != null) e.Wolf.CombatAlert = alert;
+            if (e.Stance != null) e.Stance.Alert = alert;
             if (!alert) e.CombatIdleOn = false;
         }
 
@@ -230,7 +234,7 @@ namespace PlanetDiscover.Presentation
             if (spd > CombatIdleMaxSpeed) { e.CombatIdleOn = false; return false; }
             if (e.Anim.IsTimedActionActive) { e.CombatIdleOn = false; return true; } // golpe/hit tocando: não mexe
             if (!e.CombatIdleOn)
-                e.CombatIdleOn = e.Anim.PlayCombatIdleClip(HumanoidCombatIdleClip) || e.Anim.PlayCombatIdleClip(HumanoidCombatIdleFallback);
+                e.CombatIdleOn = e.Anim.PlayCombatIdleClip(HumanoidCombatIdleClip, 0.25f) || e.Anim.PlayCombatIdleClip(HumanoidCombatIdleOldClip) || e.Anim.PlayCombatIdleClip(HumanoidCombatIdleFallback);
             return e.CombatIdleOn;
         }
 
@@ -247,6 +251,7 @@ namespace PlanetDiscover.Presentation
             e.LastAttackerTimer = 0f;
             if (e.Crab != null) e.Crab.CombatAlert = false;
             if (e.Wolf != null) e.Wolf.CombatAlert = false;
+            if (e.Stance != null) e.Stance.Alert = false;
         }
     }
 }
