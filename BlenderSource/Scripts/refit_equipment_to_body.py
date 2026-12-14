@@ -37,7 +37,9 @@ def envelope(gender,shrink,headonly=False,refonly=False):
         bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=f)
         arm=[o for o in bpy.data.objects if o.type=='ARMATURE'][0]; b=[o for o in bpy.data.objects if o.type=='MESH'][0]
         kbs=b.data.shape_keys.key_blocks; co=np.array([d.co for d in kbs['Basis'].data])
-        if shrink: co=np.array([d.co for d in kbs[shrink].data])
+        if shrink:
+            for k in shrink.split('+'):
+                if k in kbs: co=co+np.array([d.co for d in kbs[k].data])-np.array([d.co for d in kbs['Basis'].data])
         M=np.array(b.matrix_world); V=(np.c_[co,np.ones(len(co))]@M.T)[:,:3]
         L=len(b.data.loops); lv=np.empty(L,dtype=np.int32); b.data.loops.foreach_get('vertex_index',lv)
         col=np.empty(L*4,dtype=np.float32); b.data.color_attributes['Col'].data.foreach_get('color',col); col=col.reshape(L,4)
@@ -63,11 +65,78 @@ def signed_env(V,trees):
             if d<s[i]: s[i]=d; N[i]=nn
     s[s>1e8]=1.0
     return s,N
+def body_rgb(b):
+    L=len(b.data.loops); lv=np.empty(L,dtype=np.int32); b.data.loops.foreach_get('vertex_index',lv)
+    col=np.empty(L*4,dtype=np.float32); b.data.color_attributes['Col'].data.foreach_get('color',col); col=col.reshape(L,4)
+    c=np.zeros((len(b.data.vertices),4)); c[lv]=col; return c
+def body_world(b,keys):
+    kbs=b.data.shape_keys.key_blocks; base=np.array([d.co for d in kbs['Basis'].data]); co=base.copy()
+    for k in keys:
+        if k and k in kbs: co=co+np.array([d.co for d in kbs[k].data])-base
+    M=np.array(b.matrix_world); V=(np.c_[co,np.ones(len(co))]@M.T)[:,:3]
+    N=np.array([v.normal for v in b.data.vertices]); N=N@np.array(b.matrix_world.to_3x3()).T; N/=np.maximum(1e-9,np.linalg.norm(N,axis=1))[:,None]
+    return V,N
+def ray_hits(P,N,tree,maxd):
+    h=np.zeros(len(P),bool)
+    for i in range(len(P)):
+        loc,_,_,_=tree.ray_cast(mathutils.Vector(P[i]+N[i]*0.002),mathutils.Vector(N[i]),maxd)
+        h[i]=loc is not None
+    return h
+def deltoid_mask(rgb):
+    R=rgb[:,0]; T=np.clip(2*R-1,0,1); return (T<0.05)&(np.clip(2*R,0,1)>0.5), T
+def shoulder_cover(pm_V,pm_polys,body):
+    D,_=deltoid_mask(body_rgb(body))
+    if D.sum()<20: return 0.0
+    Vb,Nb=body_world(body,[])
+    t=BVHTree.FromPolygons([tuple(v) for v in pm_V],pm_polys)
+    return float(ray_hits(Vb[D],Nb[D],t,0.07).mean())
+def build_liner(V2,polys,body,keys,covers):
+    # forro interno: em vez de mostrar a segunda pele por frestas entre placas (costas/peito/flancos), uma camada fina
+    # do próprio material da peça 2mm acima do corpo, só DENTRO da área coberta pela peça (mapa cilíndrico ângulo x altura
+    # com fechamento de 2 células: fecha frestas < ~8cm, não invade gola/cava/barra, nunca sobe no pescoço/trapézio).
+    rgb=body_rgb(body); D,T=deltoid_mask(rgb)
+    cand=(T>0.5)|(D if covers else np.zeros(len(T),bool))
+    Vb,Nb=body_world(body,keys)
+    cx=0.0; cy=float(np.median(Vb[cand,1])) if cand.any() else 0.0
+    NA,DZ=48,0.015
+    def cell(P):
+        a=((np.arctan2(P[:,1]-cy,P[:,0]-cx)+np.pi)/(2*np.pi)*NA).astype(int)%NA
+        return a,np.floor(P[:,2]/DZ).astype(int)
+    ia,iz=cell(V2); z0=iz.min()-3; H=iz.max()-z0+4
+    cov=np.zeros((NA,H),bool); cov[ia,iz-z0]=True
+    def dil(m):
+        o=m.copy(); o[:,1:]|=m[:,:-1]; o[:,:-1]|=m[:,1:]; o|=np.roll(m,1,0)|np.roll(m,-1,0); return o
+    def ero(m):
+        o=m.copy(); o[:,1:]&=m[:,:-1]; o[:,:-1]&=m[:,1:]; o&=np.roll(m,1,0)&np.roll(m,-1,0); return o
+    cl=ero(ero(dil(dil(cov))))
+    # nunca acima/abaixo do que a coluna da peça cobre (gola/barra abertas ficam abertas)
+    for a in range(NA):
+        zz=np.where(cov[a])[0]
+        if len(zz)==0: cl[a]=False; continue
+        cl[a,:zz.min()+1]=False; cl[a,zz.max()-1:]=False
+    ba,bz=cell(Vb); bz=bz-z0; ok=(bz>=0)&(bz<H)
+    sel=np.zeros(len(Vb),bool); sel[ok]=cl[ba[ok],bz[ok]]; sel&=cand
+    fl=[tuple(p.vertices) for p in body.data.polygons if all(sel[list(p.vertices)])]
+    if not fl: return None
+    used=sorted(set(v for f in fl for v in f)); mp={v:k for k,v in enumerate(used)}
+    P=Vb[used]+Nb[used]*0.002
+    return P,[tuple(mp[v] for v in f) for f in fl],int(sel.sum())
 for pf in pieces:
     base=os.path.basename(pf); slot=base.split('_')[0]; gender='F' if base.endswith('_F.fbx') else 'M'
     # peitoral: Shrink_Torso já leva TODOS os corpos para dentro do envelope do corpo 01 -> referência só o 01
     # (envelope de 7 corpos empurrava casca interna através da externa nas femininas = 'cacos')
-    trees,ref=envelope(gender,SHRINK[slot],headonly=(slot=='elm'),refonly=(slot=='eq')); B=ref['bones']
+    covers=False
+    if slot=='eq':
+        _,ref0=envelope(gender,SHRINK[slot],refonly=True)
+        bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.fbx(filepath=ref0['path'])
+        body0=[o for o in bpy.data.objects if o.type=='MESH'][0]
+        bfs=set(bpy.data.objects); bpy.ops.import_scene.fbx(filepath=pf)
+        pm0=[o for o in bpy.data.objects if o not in bfs and o.type=='MESH'][0]
+        V0=np.array([pm0.matrix_world@v.co for v in pm0.data.vertices]); P0=[tuple(p.vertices) for p in pm0.data.polygons]
+        frac=shoulder_cover(V0,P0,body0); covers=frac>0.6
+        print('SHOULDER %s %.2f %s'%(base,frac,'COVERS' if covers else 'open'))
+    skey=SHRINK[slot]+('+Shrink_Shoulders' if covers else '') if SHRINK[slot] else None
+    trees,ref=envelope(gender,skey,headonly=(slot=='elm'),refonly=(slot=='eq')); B=ref['bones']
     ftrees=envelope(gender,None)[0] if slot=='elm' else trees
     bpy.ops.wm.read_factory_settings(use_empty=True)
     if slot=='eq': bpy.ops.import_scene.fbx(filepath=ref['path'])
@@ -100,9 +169,25 @@ for pf in pieces:
         pull=m*np.clip(s0-0.009,0,0.02)
     elif slot=='elm':
         # borda do pescoço do elmo fechado: aperta até 7mm do pescoço (sem fresta mostrando o vazio do HideHead)
-        bot=V[:,2].min(); m=1-smoothstep(bot+0.02,bot+0.06,V[:,2])
+        closed=('elmo' in base or 'mascara' in base)
+        # nuca: a borda de trás da máscara ficava acima do _HeadClipY -> vazio visível. Estica a faixa inferior por azimute
+        # até clip-4cm e depois aperta a borda local (não só o ponto mais baixo do rosto) contra o pescoço.
+        clipz=1.455 if gender=='F' else 1.575
+        cxy=V[:,:2].mean(0); ang=np.arctan2(V[:,1]-cxy[1],V[:,0]-cxy[0])
+        bins=np.linspace(-np.pi,np.pi,25); hb=np.array([V[(ang>=bins[k])&(ang<bins[k+1]),2].min() if ((ang>=bins[k])&(ang<bins[k+1])).any() else V[:,2].min() for k in range(24)])
+        hb=np.minimum(hb,np.roll(hb,1)*0+hb); bc=(bins[:-1]+bins[1:])/2
+        hbs=(np.roll(hb,1)+2*hb+np.roll(hb,-1))/4
+        h=np.interp(ang,np.r_[bc-2*np.pi,bc,bc+2*np.pi],np.r_[hbs,hbs,hbs])
+        if closed:
+            # F: nuca/laterais descem até a base do pescoço (protetor de nuca) -> cobre a nuca sem pele dos corpos de cachos (F01)
+            backw=smoothstep(-0.6,0.4,np.sin(ang)) if gender=='F' else 0*ang
+            dz=np.clip(h-(clipz-0.04-0.05*backw),0,0.12); band=1-smoothstep(h,h+0.11+0.04*backw,V[:,2])
+            V=V.copy(); V[:,2]-=dz*band; h=h-dz
+            s0f,N0f=signed_env(V,ftrees); s0,N0=signed_env(V,trees)
+            print('ELMSTRETCH %s max=%.1fmm'%(base,1000*dz.max()))
+        m=1-smoothstep(h+0.02,h+0.06,V[:,2])
         pull=m*np.clip(s0f-0.007,0,0.06); N0=np.where((m>0)[:,None],N0f,N0)
-        if not ('elmo' in base or 'mascara' in base): pull[:]=0
+        if not closed: pull[:]=0
     pull=spatial(V,tree,pull,0.014,'mean')
     for _ in range(2): pull=spatial(V,tree,pull,0.035,'mean')
     V1=V-N0*pull[:,None]
@@ -122,6 +207,30 @@ for pf in pieces:
         res=spatial(V2,tree,res,0.012,'max'); res=spatial(V2,tree,res,0.02,'mean')
         _,N2=signed_env(V2,trees); V2=V2+N2*res[:,None]*1.2; s2,_=signed_env(V2,trees)
     me.vertices.foreach_set('co',((np.c_[V2,np.ones(n)]@PMi.T)[:,:3]).astype(np.float32).ravel()); me.update()
+    if slot=='eq' and not os.environ.get('NOLINER'):
+        body=[o for o in bpy.data.objects if o.type=='MESH' and o!=pm][0]
+        lin=build_liner(V2,[tuple(p.vertices) for p in me.polygons],body,skey.split('+'),covers)
+        if lin is not None:
+            LP,LF,nh=lin
+            it=BVHTree.FromPolygons([tuple(v) for v in V2],[tuple(p.vertices) for p in me.polygons])
+            bm=bmesh.new(); bm.from_mesh(me); uvl=bm.loops.layers.uv.active; bm.faces.ensure_lookup_table()
+            nv=[]
+            for p in LP: nv.append(bm.verts.new(tuple((PMi@np.r_[p,1])[:3])))
+            # UV/material do ponto mais próximo da casca (textura contínua por dentro)
+            near=[]
+            for p in LP:
+                loc,_,fi,_=it.find_nearest(mathutils.Vector(p)); f=bm.faces[fi]
+                best=min(f.loops,key=lambda l:(PM@np.r_[np.array(l.vert.co),1])[:3].__sub__(np.array(loc)).dot((PM@np.r_[np.array(l.vert.co),1])[:3]-np.array(loc)))
+                near.append((tuple(best[uvl].uv) if uvl else (0,0),f.material_index))
+            for fv in LF:
+                try: nf=bm.faces.new([nv[k] for k in fv])
+                except ValueError: continue
+                nf.material_index=max(set(near[k][1] for k in fv),key=[near[k][1] for k in fv].count); nf.smooth=False
+                if uvl:
+                    for l,k in zip(nf.loops,fv): l[uvl].uv=near[k][0]
+            bm.normal_update(); bm.to_mesh(me); bm.free(); me.update()
+            V2=np.r_[V2,LP]; n=len(me.vertices); tree=kd(V2)
+            print('LINER %s holes=%d verts=%d faces=%d'%(base,nh,len(LP),len(LF)))
     # --- 4) pesos do peitoral ---
     if slot=='eq':
         body=[o for o in bpy.data.objects if o.type=='MESH' and o!=pm][0]; barm=[o for o in bpy.data.objects if o.type=='ARMATURE' and o!=parm][0]

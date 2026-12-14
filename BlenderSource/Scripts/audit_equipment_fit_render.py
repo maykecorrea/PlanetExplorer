@@ -28,6 +28,9 @@ col=np.empty(L*4,dtype=np.float32); me.color_attributes['Col'].data.foreach_get(
 vcol=np.zeros((n,4)); cnt=np.zeros(n)
 np.add.at(vcol,lv,col); np.add.at(cnt,lv,1); vcol/=np.maximum(cnt,1)[:,None]
 restV=np.array([body.matrix_world@v.co for v in me.vertices])
+HEADHIDE=np.zeros(n)
+if 'HeadHide' in me.uv_layers and not os.environ.get('NOHH'):
+    _u=np.empty(L*2,dtype=np.float32); me.uv_layers['HeadHide'].data.foreach_get('uv',_u); np.maximum.at(HEADHIDE,lv,_u[0::2])
 viz=me.color_attributes.new('Viz','FLOAT_COLOR','CORNER')
 keep=body.vertex_groups.new(name='keep')
 mask=body.modifiers.new('mask','MASK'); mask.vertex_group='keep'
@@ -39,8 +42,10 @@ def smooth(e0,e1,x):
     t=np.clip((x-e0)/(e1-e0),0,1); return t*t*(3-2*t)
 def coverage(slot,name):
     # espelha AvatarCoverageRules.GetCoverageForSlotAndItem
-    c=dict(T=0,A=0,G=0,hands=0,feet=0,hair=0,head=0)
-    if slot=='eq': c['T']=1
+    c=dict(T=0,A=0,G=0,hands=0,feet=0,hair=0,head=0,S=0)
+    if slot=='eq':
+        c['T']=1
+        c['S']=int(name.rsplit('_',1)[0] in [x for x in os.environ.get('SHOULDERS','').split(',') if x])
     elif slot=='cal': c['G']=1
     elif slot=='bot': c['feet']=1
     elif slot=='luv': c['hands']=1
@@ -54,7 +59,11 @@ def apply_cov(c):
     kb=me.shape_keys.key_blocks
     kb['Shrink_Torso'].value=c['T']; kb['Shrink_Arms'].value=c['A']; kb['Shrink_Legs'].value=c['G']
     kb['Shrink_Hands'].value=c['hands']; kb['Shrink_Feet'].value=c['feet']
-    cov=np.clip(vcol[:,0]*c['T']+vcol[:,1]*c['A']+vcol[:,2]*c['G'],0,1)
+    if 'Shrink_Shoulders' in kb: kb['Shrink_Shoulders'].value=c['S']
+    if 'Shrink_ShouldersLite' in kb: kb['Shrink_ShouldersLite'].value=c['T']*(1-c['S'])
+    # PD_ModularBodyPBR v3: R = 0.5*max(deltoide, smoothstep(tronco)) + 0.5*tronco; ombro só com flag Shoulders (_CoveredZones.a)
+    tor=np.clip(2*vcol[:,0],0,1) if c['S'] else np.clip(2*vcol[:,0]-1,0,1)
+    cov=np.clip(tor*c['T']+vcol[:,1]*c['A']+vcol[:,2]*c['G'],0,1)
     bl=smooth(0.18,0.55,cov)
     vc=SKIN[None,:]*(1-bl[:,None])+SUIT[None,:]*bl[:,None]
     al=vcol[:,3]
@@ -62,7 +71,7 @@ def apply_cov(c):
     if c['hair']: disc|=np.abs(al-0.35)<0.14
     if c['hands']: disc|=np.abs(al-0.70)<0.14
     if c['feet']: disc|=al>0.86
-    if c['head']: disc|=(restV[:,2]>=HEADCLIP)|(np.abs(al-0.35)<0.14)
+    if c['head']: disc|=(restV[:,2]>=HEADCLIP)|(np.abs(al-0.35)<0.14)|(HEADHIDE>0.5)
     lc=np.c_[vc[lv],np.ones(L)].astype(np.float32)
     viz.data.foreach_set('color',lc.ravel())
     keep.remove(list(range(n))); keep.add([int(i) for i in np.where(~disc)[0]],1.0,'REPLACE')
@@ -158,6 +167,11 @@ def metrics(item,slot,bl,disc):
         loc,nn,_,dist=bt.find_nearest(mathutils.Vector(p),0.06)
         if loc is not None: sd.append((mathutils.Vector(p)-loc).dot(nn))
     sd=np.array(sd) if sd else np.zeros(1)
+    if os.environ.get('DUMPIN'):
+        _P=np.array([p for p in IV]); _m=[]
+        for p in IV:
+            loc,nn,_,dist=bt.find_nearest(mathutils.Vector(p),0.06); _m.append(loc is not None and (mathutils.Vector(p)-loc).dot(nn)<-0.0015)
+        metrics.k=getattr(metrics,'k',0)+1; np.save(os.environ['DUMPIN']+'_%d.npy'%metrics.k,_P[np.array(_m,bool)])
     # poke: corpo fora da peça onde há peça logo abaixo
     lo=IV.min(0)-0.01; hi=IV.max(0)+0.01
     cand=[i for i in keepidx if np.all(BV[i]>lo) and np.all(BV[i]<hi)]
