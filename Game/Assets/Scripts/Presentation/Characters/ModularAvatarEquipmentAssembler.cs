@@ -43,6 +43,7 @@ namespace PlanetDiscover.Presentation.Characters
 
         private readonly Dictionary<string, Transform> _bonesByCleanName =
             new Dictionary<string, Transform>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<Transform> _aliasCandidates = new List<Transform>(96);
         private readonly Dictionary<EquipmentSlot, List<GameObject>> _spawnedBySlot =
             new Dictionary<EquipmentSlot, List<GameObject>>();
         private readonly Dictionary<string, int> _bodyBlendShapeIndices =
@@ -155,6 +156,7 @@ namespace PlanetDiscover.Presentation.Characters
             if (_skeletonIndexed && !force && _bonesByCleanName.Count > 0) return;
 
             _bonesByCleanName.Clear();
+            _aliasCandidates.Clear();
             _bodyBlendShapeIndices.Clear();
             _hipsBone = null;
 
@@ -217,6 +219,7 @@ namespace PlanetDiscover.Presentation.Characters
                 RegisterBone(t);
             }
 
+            RegisterCanonicalAliases();
             _bonesByCleanName.TryGetValue("Hips", out _hipsBone);
             if (_hipsBone == null && _baseBodySmr != null)
                 _hipsBone = _baseBodySmr.rootBone;
@@ -248,6 +251,24 @@ namespace PlanetDiscover.Presentation.Characters
             string clean = AvatarCoverageRules.NormalizeBoneName(t.name);
             if (!string.IsNullOrEmpty(clean) && !_bonesByCleanName.ContainsKey(clean))
                 _bonesByCleanName[clean] = t;
+            _aliasCandidates.Add(t);
+        }
+
+        /// <summary>
+        /// 2ª passada: indexa o nome canônico (Mixamo curto) de cada osso p/ peças/rigs com outra convenção
+        /// (Unreal, Biped, Rigify, Humanoid) — só depois dos nomes exatos, para um alias nunca sombrear um osso real.
+        /// </summary>
+        private void RegisterCanonicalAliases()
+        {
+            for (int i = 0; i < _aliasCandidates.Count; i++)
+            {
+                var t = _aliasCandidates[i];
+                if (t == null) continue;
+                string canon = EquipmentFitRules.CanonicalBoneName(t.name);
+                if (!string.IsNullOrEmpty(canon) && !_bonesByCleanName.ContainsKey(canon))
+                    _bonesByCleanName[canon] = t;
+            }
+            _aliasCandidates.Clear();
         }
 
         private SkinnedMeshRenderer FindBaseBodyRenderer()
@@ -275,7 +296,24 @@ namespace PlanetDiscover.Presentation.Characters
         {
             IndexSkeletonIfNeeded();
             string clean = AvatarCoverageRules.NormalizeBoneName(rawOrCleanName);
-            return !string.IsNullOrEmpty(clean) && _bonesByCleanName.TryGetValue(clean, out var tr) ? tr : null;
+            if (string.IsNullOrEmpty(clean)) return null;
+            if (_bonesByCleanName.TryGetValue(clean, out var tr)) return tr;
+            string canon = EquipmentFitRules.CanonicalBoneName(clean);
+            return !string.IsNullOrEmpty(canon) && _bonesByCleanName.TryGetValue(canon, out tr) ? tr : null;
+        }
+
+        /// <summary>Primeiro osso existente da cadeia de fallback do slot (ex.: Spine2 -> Spine1 -> Spine -> Hips).</summary>
+        public Transform ResolveSocketForSlot(EquipmentSlot slot, string preferredBone, bool mirrored)
+        {
+            var preferred = ResolveBone(preferredBone);
+            if (preferred != null) return preferred;
+            var chain = EquipmentFitRules.GetSocketFallbackChain(slot, mirrored);
+            for (int i = 0; i < chain.Length; i++)
+            {
+                var b = ResolveBone(chain[i]);
+                if (b != null) return b;
+            }
+            return null;
         }
 
         private Transform ResolveBoneWithParentChain(Transform srcBone)
@@ -513,13 +551,13 @@ namespace PlanetDiscover.Presentation.Characters
 
             int mountedCount = 0;
 
-            Transform primarySocket = ResolveBone(spec.SocketBoneName) ?? _hipsBone ?? transform;
+            Transform primarySocket = ResolveSocketForSlot(spec.Slot, spec.SocketBoneName, mirrored: false) ?? _hipsBone ?? transform;
             if (MountSingleRigidInstance(prefab, primarySocket, spec, baseScale, isMirroredLeft: false, isGauntletProp, ref pieceGloveOffset))
                 mountedCount++;
 
             if (spec.AttachToBothSides && !string.IsNullOrEmpty(spec.MirrorSocketBoneName))
             {
-                Transform mirrorSocket = ResolveBone(spec.MirrorSocketBoneName);
+                Transform mirrorSocket = ResolveSocketForSlot(spec.Slot, spec.MirrorSocketBoneName, mirrored: true);
                 if (mirrorSocket != null && mirrorSocket != primarySocket)
                 {
                     if (MountSingleRigidInstance(prefab, mirrorSocket, spec, baseScale, isMirroredLeft: true, isGauntletProp, ref pieceGloveOffset))
@@ -572,6 +610,10 @@ namespace PlanetDiscover.Presentation.Characters
             {
                 inst.transform.localPosition = Vector3.zero;
                 inst.transform.localRotation = Quaternion.identity;
+                bool isWeaponProp = !string.IsNullOrEmpty(spec.ResourceBasePath)
+                    && spec.ResourceBasePath.IndexOf("Models/Weapons/", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (!isWeaponProp)
+                    FitRigidPieceToBone(inst, socket, spec.Slot, renderers);
             }
 
             if (!string.IsNullOrEmpty(spec.ResourceBasePath)
@@ -599,6 +641,43 @@ namespace PlanetDiscover.Presentation.Characters
 
             TrackSpawned(spec.Slot, inst);
             return true;
+        }
+
+        /// <summary>
+        /// Encaixe rígido AAA: mede o comprimento real do osso (até a junta filha) e o tamanho da malha (bounds em mundo)
+        /// e aplica <see cref="EquipmentFitRules.ComputeRigidPlacement"/> — ombreira na junta do ombro e acima do deltoide,
+        /// braçadeiras no meio do osso, coroa sobre o crânio — em vez de colar o pivô da malha na cabeça do osso.
+        /// </summary>
+        private void FitRigidPieceToBone(GameObject inst, Transform socket, EquipmentSlot slot, Renderer[] renderers)
+        {
+            if (inst == null || socket == null || renderers == null || renderers.Length == 0) return;
+
+            string canon = EquipmentFitRules.CanonicalBoneName(socket.name);
+            Transform child = ResolveBone(EquipmentFitRules.GetChildBoneName(canon));
+            float boneLen = child != null ? Vector3.Distance(socket.position, child.position) : 0f;
+            if (boneLen < 0.01f)
+                boneLen = 0.12f * Mathf.Max(0.1f, Mathf.Abs(transform.lossyScale.y));
+
+            Bounds wb = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++)
+                if (renderers[i] != null) wb.Encapsulate(renderers[i].bounds);
+            if (wb.size.sqrMagnitude < 1e-8f) return;
+
+            var placement = EquipmentFitRules.ComputeRigidPlacement(slot, boneLen, wb.size.x, wb.size.y, wb.size.z);
+            inst.transform.localScale *= placement.UniformScale;
+
+            Vector3 jointA = socket.position;
+            Vector3 jointB = child != null ? child.position : socket.position;
+            Vector3 anchor = Vector3.LerpUnclamped(jointA, jointB, placement.AlongBone);
+            Vector3 lateral = anchor - (_hipsBone != null ? _hipsBone.position : transform.position);
+            lateral.y = 0f;
+            lateral = lateral.sqrMagnitude > 1e-6f ? lateral.normalized : Vector3.zero;
+            Vector3 target = anchor + Vector3.up * placement.UpOffset + lateral * placement.OutwardOffset;
+
+            // Centraliza o centro dos bounds (não o pivô do FBX) no alvo — corrige pivôs fora do centro da peça.
+            Vector3 centerAfterScale = inst.transform.position
+                + (wb.center - inst.transform.position) * placement.UniformScale;
+            inst.transform.position += target - centerAfterScale;
         }
 
         private Vector3 ComputeBoneCompensatedScale(Transform socket, float desiredUniformScale)

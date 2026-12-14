@@ -1,4 +1,7 @@
 """
+NOTA (fix/equipment-fit): após gerar os corpos, rode fix_avatar_torso_coverage_zones.py (clavícula medial = Torso,
+Shrink_Torso adaptativo ao envelope M01/F01) e refit_armor_chestpieces_to_body.py nos peitorais eq_*_M/_F.
+
 PLANET DISCOVER — Base Avatar Body Normalization & Modular Rigging Pipeline (`normalize_base_body.py`).
 
 Normalizes any monoblock AI-generated character body (`.glb` / `.fbx` / `.blend`) into one of the
