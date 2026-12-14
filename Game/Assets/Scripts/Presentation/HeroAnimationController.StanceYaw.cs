@@ -29,6 +29,8 @@ namespace PlanetDiscover.Presentation
             "masculinocorreepara",
             // Varredura do catálogo inteiro (idle/guarda de herói, lendário, classe e NPC): poses paradas com quadril ou
             // tronco a mais de 8° do rumo também entram (ex.: IdleSOLDADOPARADO do inquisidor_psionico, tronco -18°).
+            CharacterIdlePersonalityCatalog.IdleParadoMasculino,
+            CharacterIdlePersonalityCatalog.IdleParadoFeminino,
             "parado",
             "IdleSOLDADOPARADO",
             "MONSTROPARADO",

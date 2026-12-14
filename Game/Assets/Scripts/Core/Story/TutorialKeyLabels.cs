@@ -168,7 +168,7 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.QuickSave: return "F5";
                 case TutorialKeyAction.CycleUnit: return "Tab";
                 case TutorialKeyAction.Walk: return "Alt";
-                case TutorialKeyAction.Jump: return "Espaço";
+                case TutorialKeyAction.Jump: return "'/~";
                 case TutorialKeyAction.SurfaceDodge: return "V";
                 case TutorialKeyAction.Crouch: return "X";
                 case TutorialKeyAction.WeaponCombo: return "G";

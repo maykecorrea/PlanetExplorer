@@ -30,8 +30,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Key.F, map.GetKey(GameInputAction.Interact));
             Assert.AreEqual(Key.Enter, map.GetKey(GameInputAction.Confirm));
             Assert.AreEqual(Key.Escape, map.GetKey(GameInputAction.Cancel));
-            Assert.AreEqual(Key.None, map.GetKey(GameInputAction.Attack));
-            Assert.AreEqual(Key.Space, map.GetKey(GameInputAction.Jump));
+            Assert.AreEqual(Key.Space, map.GetKey(GameInputAction.Attack));
+            Assert.AreEqual(Key.Backquote, map.GetKey(GameInputAction.Jump));
             Assert.AreEqual(Key.Digit1, map.GetKey(GameInputAction.Skill1));
             Assert.AreEqual(Key.Digit2, map.GetKey(GameInputAction.Skill2));
             Assert.AreEqual(Key.Digit3, map.GetKey(GameInputAction.Skill3));
@@ -54,8 +54,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Key.M, map.GetKey(GameInputAction.Map));
             Assert.AreEqual(Key.F5, map.GetKey(GameInputAction.QuickSave));
             Assert.AreEqual("F", map.KeycapOf(GameInputAction.Interact));
-            Assert.AreEqual("Clique", map.KeycapOf(GameInputAction.Attack));
-            Assert.AreEqual("Espaço", map.KeycapOf(GameInputAction.Jump));
+            Assert.AreEqual("Espaço", map.KeycapOf(GameInputAction.Attack));
+            Assert.AreEqual("'/~", map.KeycapOf(GameInputAction.Jump));
             Assert.AreEqual("Shift", map.KeycapOf(GameInputAction.SprintDodge));
             Assert.AreEqual("Esc", map.KeycapOf(GameInputAction.Cancel));
         }
@@ -96,10 +96,14 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(Key.X, map.GetKey(GameInputAction.GenesisRoots));
             Assert.AreEqual(Key.X, map.GetKey(GameInputAction.Crouch));
 
-            // Migração de contas antigas onde Attack e Jump estavam ambos em Space → Attack migra para Key.None.
+            // Migração de contas salvas no layout anterior (Jump=Space com Attack=None ou Space) → devolve Auto-Ataque para Space e move Jump para Backquote ('/~).
+            map.LoadJson("{\"keys\":{\"Attack\":\"None\",\"Jump\":\"Space\"}}");
+            Assert.AreEqual(Key.Space, map.GetKey(GameInputAction.Attack));
+            Assert.AreEqual(Key.Backquote, map.GetKey(GameInputAction.Jump));
+
             map.LoadJson("{\"keys\":{\"Attack\":\"Space\",\"Jump\":\"Space\"}}");
-            Assert.AreEqual(Key.Space, map.GetKey(GameInputAction.Jump));
-            Assert.AreEqual(Key.None, map.GetKey(GameInputAction.Attack));
+            Assert.AreEqual(Key.Space, map.GetKey(GameInputAction.Attack));
+            Assert.AreEqual(Key.Backquote, map.GetKey(GameInputAction.Jump));
         }
 
         [Test]

@@ -985,6 +985,25 @@ namespace PlanetDiscover.Presentation
             return CharacterIdlePersonalityCatalog.IdleParadoMasculino;
         }
 
+        public static bool IsOfficialGenderIdleClipName(string clipResourceName) =>
+            string.Equals(clipResourceName, CharacterIdlePersonalityCatalog.IdleParadoMasculino, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(clipResourceName, CharacterIdlePersonalityCatalog.IdleParadoFeminino, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// True quando o personagem está parado fora de combate executando um dos dois clips oficiais de idle por gênero
+        /// (<c>Idle_Parado_Masculino</c> ou <c>Idle_Parado_Feminino</c>).
+        /// </summary>
+        public bool IsPlayingOfficialGenderIdle()
+        {
+            if (IsDead || IsInCombatStance || _actionOverrideTimer > 0f || IsTimedActionActive || CurrentState != HeroMotionState.IdleOrStop)
+                return false;
+            if (IsOfficialGenderIdleClipName(_activeDynamicClipName))
+                return true;
+            if (_loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var idleClip) && idleClip != null)
+                return IsOfficialGenderIdleClipName(GetResourceNameOfClip(idleClip));
+            return _idleDriver != null && _idleDriver.enabled && _idleDriver.Personality != null && _idleDriver.Personality.PureClipIdle;
+        }
+
         /// <summary>
         /// Toca o idle parado oficial do personagem (<see cref="CharacterIdlePersonalityCatalog"/>: Masculino ou Feminino).
         /// <paramref name="fullLayer"/> = true no palco 3D e na Nave-Mãe; em jogo use false.
@@ -996,11 +1015,15 @@ namespace PlanetDiscover.Presentation
             if (p == null)
             {
                 if (_idleDriver != null) _idleDriver.enabled = false;
-                PlayMenuShowcaseIdle(CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(characterId), initialPoseSeconds);
+                string genderIdle = CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(characterId);
+                _preferredIdleClipOverride = genderIdle;
+                PlayMenuShowcaseIdle(genderIdle, initialPoseSeconds);
+                BypassStanceYawCorrection = fullLayer;
                 return false;
             }
             _preferredIdleClipOverride = p.ClipName;
             PlayMenuShowcaseIdle(p.ClipName, initialPoseSeconds, p.Speed, p.StartNormalized);
+            BypassStanceYawCorrection = fullLayer;
             EnsureIdlePersonalityDriver(p, fullLayer);
             if (_idleDriver != null) _idleDriver.ApplyNow(0f);
             return true;
@@ -1033,11 +1056,16 @@ namespace PlanetDiscover.Presentation
         /// Personaliza todos os movimentos do personagem (idle, postura de combate, caminhada, corrida,
         /// combo 3-hits, esquiva, bloqueio, conjuração, vitória e AFK) usando seu perfil exclusivo!
         /// </summary>
-        public void ApplyProfile(string profileId, bool combatStance = false)
+        public void ApplyProfile(string profileId, bool combatStance = false, string preferredIdleClipOverride = null)
         {
             ActiveProfile = CharacterActionProfileCatalog.GetProfile(profileId);
             IsInCombatStance = combatStance;
             _armBindResolved = false;
+            // Limpa override antigo ao trocar de perfil para jamais vazar gênero do personagem anterior,
+            // ou aplica imediatamente o override explícito informado (ex.: gênero do Avatar Customizado).
+            _preferredIdleClipOverride = string.IsNullOrWhiteSpace(preferredIdleClipOverride)
+                ? null
+                : preferredIdleClipOverride.Trim();
             if (ActiveProfile == null) return;
 
             UseFemaleAfkDance = false;
@@ -1066,6 +1094,12 @@ namespace PlanetDiscover.Presentation
             if (Application.isPlaying && !combatStance)
             {
                 var personality = CharacterIdlePersonalityCatalog.Get(profileId);
+                if (!string.IsNullOrEmpty(_preferredIdleClipOverride)
+                    && (personality == null || !string.Equals(personality.ClipName, _preferredIdleClipOverride, StringComparison.OrdinalIgnoreCase)))
+                {
+                    bool wantsFemale = string.Equals(_preferredIdleClipOverride, CharacterIdlePersonalityCatalog.IdleParadoFeminino, StringComparison.OrdinalIgnoreCase);
+                    personality = CharacterIdlePersonalityCatalog.Get(wantsFemale ? "avatar_f01" : "avatar_m01") ?? personality;
+                }
                 if (personality != null && (_idleDriver == null || !_idleDriver.FullLayer)) EnsureIdlePersonalityDriver(personality, false);
             }
 
@@ -1378,8 +1412,9 @@ namespace PlanetDiscover.Presentation
                         _anatomicalHandPose.SetWeaponController(_cachedWeaponController);
                 }
                 bool isFreeSwingAction = _actionOverrideTimer > 0f;
+                bool preserveUnarmedHands = IsPlayingOfficialGenderIdle();
                 float dt = _useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
-                _anatomicalHandPose.ApplyLateUpdate(isFreeSwingAction, IsDead, dt);
+                _anatomicalHandPose.ApplyLateUpdate(isFreeSwingAction, IsDead, dt, preserveUnarmedHands);
             }
         }
 

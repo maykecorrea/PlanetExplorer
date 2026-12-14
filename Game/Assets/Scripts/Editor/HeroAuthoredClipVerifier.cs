@@ -166,7 +166,7 @@ namespace PlanetDiscover.Editor
             foreach (var f in files)
             {
                 string nm = Path.GetFileNameWithoutExtension(f);
-                if (nm == "Hero_TPose_Avatar" || (sel != null && !sel.Contains(nm))) continue;
+                if (nm == "Hero_TPose_Avatar" || nm == "Mixamo_TPose_Avatar" || (sel != null && !sel.Contains(nm))) continue;
                 var clip = FirstClip(f); if (clip == null || !clip.isHumanMotion) { csv.Append($"\"{nm}\",,,,,,,,,,,,noHuman\n"); continue; }
                 var stR = new List<HandStat>(); var stL = new List<HandStat>();
                 foreach (var t in ts)

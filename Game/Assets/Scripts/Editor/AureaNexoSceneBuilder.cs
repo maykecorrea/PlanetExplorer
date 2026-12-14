@@ -101,7 +101,7 @@ namespace PlanetDiscover.Editor
         {
             const string dir = "Assets/Resources/Textures/AureaNexo";
             if (!Directory.Exists(dir)) return;
-            foreach (string file in Directory.GetFiles(dir, "*_normal.png", SearchOption.TopDirectoryOnly))
+            foreach (string file in Directory.GetFiles(dir, "*_normal.png", SearchOption.AllDirectories))
             {
                 string assetPath = file.Replace('\\', '/');
                 if (AssetImporter.GetAtPath(assetPath) is TextureImporter ti)

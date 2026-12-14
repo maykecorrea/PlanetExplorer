@@ -48,6 +48,10 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("X", TutorialKeyLabels.GetDefault(TutorialKeyAction.GenesisRoots));
             Assert.AreEqual("X", TutorialKeyLabels.GetDefault(TutorialKeyAction.Crouch));
             Assert.AreEqual("Z", TutorialKeyLabels.GetDefault(TutorialKeyAction.TacticalPause));
+            Assert.AreEqual("Espaço", TutorialKeyLabels.GetDefault(TutorialKeyAction.Attack));
+            Assert.AreEqual("'/~", TutorialKeyLabels.GetDefault(TutorialKeyAction.Jump));
+            Assert.AreEqual(Key.Space, map.GetKey(GameInputAction.Attack));
+            Assert.AreEqual(Key.Backquote, map.GetKey(GameInputAction.Jump));
             Assert.AreEqual(Key.X, map.GetKey(GameInputAction.GenesisRoots));
             Assert.AreEqual(Key.Digit5, map.GetKey(GameInputAction.Skill5));
         }

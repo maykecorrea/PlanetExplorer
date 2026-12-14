@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 
 namespace PlanetDiscover.Core.Story
@@ -111,9 +112,9 @@ namespace PlanetDiscover.Core.Story
             return false;
         }
 
-        public const int MinEnemyLevel = 4;
-        public const int MaxNormalEnemyLevel = 5;
-        public const int BossEnemyLevel = 6;
+        public const int MinEnemyLevel = MapDepthLevelRules.CenarioCMinLevel;             // 5
+        public const int MaxNormalEnemyLevel = MapDepthLevelRules.CenarioCMaxNormalLevel; // 9
+        public const int BossEnemyLevel = MapDepthLevelRules.CenarioCBossLevel;           // 10
 
         public readonly KharDunCenarioCTileKind[,] Kinds = new KharDunCenarioCTileKind[Width, Height];
         public readonly int[,] ElevationSteps = new int[Width, Height];
@@ -358,24 +359,24 @@ namespace PlanetDiscover.Core.Story
             AddSocket("Socket_KorrShelter_CriasEFeridos", KharDunCenarioCSocketCategory.KorrShelter, ox + 32, oy + 35, -90f, 0,
                 "camp_shelter_cube", "Abrigo das crias e feridos da tribo de Korr.");
 
-            // 5 Encontros Comuns originais do Setor Leste (E1..E5 — Lv. 4..5)
-            AddEncounterGroup("E1", ox + 39, oy + 14, 4);
-            AddEncounterGroup("E2", ox + 33, oy + 13, 4);
-            AddEncounterGroup("E3", ox + 26, oy + 9, 5);
-            AddEncounterGroup("E4", ox + 28, oy + 22, 4);
-            AddEncounterGroup("E5", ox + 21, oy + 24, 5);
+            // 5 Encontros Comuns originais do Setor Leste (E1..E5 — progressão por profundidade Leste → Oeste: Lv. 5..6)
+            AddEncounterGroup("E1", ox + 39, oy + 14);
+            AddEncounterGroup("E2", ox + 33, oy + 13);
+            AddEncounterGroup("E3", ox + 26, oy + 9);
+            AddEncounterGroup("E4", ox + 28, oy + 22);
+            AddEncounterGroup("E5", ox + 21, oy + 24);
 
-            // 10 Novos Encontros Comuns ao longo da Caverna Expandida 5× (E6..E15 — Lv. 4..5)
-            AddEncounterGroup("E6",  ox + 8, oy + 21, 5); // Antiga câmara (agora Salão dos Ecos — Boss removido!)
-            AddEncounterGroup("E7",  103, 15, 5);         // Ala Norte Alagada (Leste)
-            AddEncounterGroup("E8",   85, 13, 5);         // Ala Norte Alagada (Oeste)
-            AddEncounterGroup("E9",  100, 36, 5);         // Salão Central das Águas Subterrâneas
-            AddEncounterGroup("E10", 102, 57, 5);         // Ala Sul Submersa (Leste)
-            AddEncounterGroup("E11",  85, 57, 5);         // Ala Sul Submersa (Oeste)
-            AddEncounterGroup("E12",  59, 16, 5);         // Galeria Cristalina Norte (Leste)
-            AddEncounterGroup("E13",  41, 17, 5);         // Galeria Cristalina Norte (Oeste)
-            AddEncounterGroup("E14",  57, 36, 5);         // Câmara dos Cristais Gigantes
-            AddEncounterGroup("E15",  54, 56, 5);         // Lago Subterrâneo Sul
+            // 10 Novos Encontros Comuns ao longo da Caverna Expandida 5× (E6..E15 — escalando de Lv. 7 até Lv. 9 rumo ao Abismo)
+            AddEncounterGroup("E6",  ox + 8, oy + 21); // Antiga câmara (agora Salão dos Ecos — Lv. 7)
+            AddEncounterGroup("E7",  103, 15);         // Ala Norte Alagada Leste (Lv. 7)
+            AddEncounterGroup("E8",   85, 13);         // Ala Norte Alagada Oeste (Lv. 7..8)
+            AddEncounterGroup("E9",  100, 36);         // Salão Central das Águas Subterrâneas (Lv. 7)
+            AddEncounterGroup("E10", 102, 57);         // Ala Sul Submersa Leste (Lv. 7)
+            AddEncounterGroup("E11",  85, 57);         // Ala Sul Submersa Oeste (Lv. 7..8)
+            AddEncounterGroup("E12",  59, 16);         // Galeria Cristalina Norte Leste (Lv. 8..9)
+            AddEncounterGroup("E13",  41, 17);         // Galeria Cristalina Norte Oeste (Lv. 9)
+            AddEncounterGroup("E14",  57, 36);         // Câmara dos Cristais Gigantes (Lv. 8..9)
+            AddEncounterGroup("E15",  54, 56);         // Lago Subterrâneo Sul (Lv. 8..9)
 
             // 2 Baús originais + 4 Novos Baús nas Galerias Profundas 5×
             AddSocket("Socket_Chest_C_North", KharDunCenarioCSocketCategory.TreasureChest, ox + 21, oy + 5, ChestYaw(ox + 21, oy + 5), 0,
@@ -391,15 +392,19 @@ namespace PlanetDiscover.Core.Story
             AddSocket("Socket_Chest_C_AbyssSouth", KharDunCenarioCSocketCategory.TreasureChest, 45, 67, ChestYaw(45, 67), 0,
                 "chest_cube", "Baú do Abismo Sul no Lago Subterrâneo.");
 
-            // Generais da Caverna (2 originais + 2 novos nas profundezas)
-            AddSocket("Socket_MiniBoss_C_Gate", KharDunCenarioCSocketCategory.MiniBoss, ox + 20, oy + 17, 90f, 5,
-                "monster_colosso_pedra_general", "GENERAL (Lv. 5): Colosso de Pedra guardando a passagem para o Salão dos Ecos.");
-            AddSocket("Socket_MiniBoss_C_Scarab", KharDunCenarioCSocketCategory.MiniBoss, ox + 26, oy + 9, 135f, 5,
-                "monster_escaravelho_general", "GENERAL (Lv. 5): Escaravelho Ósseo do Loop Superior.");
-            AddSocket("Socket_MiniBoss_C_DeepGolem", KharDunCenarioCSocketCategory.MiniBoss, 82, 57, 90f, 5,
-                "monster_colosso_pedra_general", "GENERAL DAS PROFUNDEZAS (Lv. 5): Colosso de Pedra da Ala Sul Submersa.");
-            AddSocket("Socket_MiniBoss_C_AbyssScarab", KharDunCenarioCSocketCategory.MiniBoss, 39, 36, 90f, 5,
-                "monster_escaravelho_general", "GENERAL DO ABISMO (Lv. 5): Escaravelho Ósseo guardando a Avenida do Colosso.");
+            // Generais da Caverna (escalando com a profundidade: Lv. 7 → Lv. 8 → Lv. 9 antes do Boss Lv. 10)
+            int lvGate = MapDepthLevelRules.ComputeKharDunCenarioCLevel(ox + 20, oy + 17, isGeneral: true);
+            int lvScarab = MapDepthLevelRules.ComputeKharDunCenarioCLevel(ox + 26, oy + 9, isGeneral: true);
+            int lvDeepGolem = MapDepthLevelRules.ComputeKharDunCenarioCLevel(82, 57, isGeneral: true);
+            int lvAbyssScarab = MapDepthLevelRules.ComputeKharDunCenarioCLevel(39, 36, isGeneral: true);
+            AddSocket("Socket_MiniBoss_C_Gate", KharDunCenarioCSocketCategory.MiniBoss, ox + 20, oy + 17, 90f, lvGate,
+                "monster_colosso_pedra_general", $"GENERAL (Lv. {lvGate}): Colosso de Pedra guardando a passagem para o Salão dos Ecos.");
+            AddSocket("Socket_MiniBoss_C_Scarab", KharDunCenarioCSocketCategory.MiniBoss, ox + 26, oy + 9, 135f, lvScarab,
+                "monster_escaravelho_general", $"GENERAL (Lv. {lvScarab}): Escaravelho Ósseo do Loop Superior.");
+            AddSocket("Socket_MiniBoss_C_DeepGolem", KharDunCenarioCSocketCategory.MiniBoss, 82, 57, 90f, lvDeepGolem,
+                "monster_colosso_pedra_general", $"GENERAL DAS PROFUNDEZAS (Lv. {lvDeepGolem}): Colosso de Pedra da Ala Sul Submersa.");
+            AddSocket("Socket_MiniBoss_C_AbyssScarab", KharDunCenarioCSocketCategory.MiniBoss, 39, 36, 90f, lvAbyssScarab,
+                "monster_escaravelho_general", $"GENERAL DO ABISMO (Lv. {lvAbyssScarab}): Escaravelho Ósseo guardando a Avenida do Colosso.");
 
             // Auto-Checkpoint de entrada da Cidadela Final — FORA da câmara do BOSS (vestíbulo final x=23, y=35)
             AddSocket("Socket_Checkpoint_BossEntry", KharDunCenarioCSocketCategory.Checkpoint, 23, 35, -90f, 0,
@@ -407,21 +412,23 @@ namespace PlanetDiscover.Core.Story
 
             // CIDADELA FINAL DO BOSS ÚNICO (EXATAMENTE NO FINAL EXTREMO OESTE DA FASE 5×!)
             AddSocket("Socket_Boss_ColossoSubterraneo", KharDunCenarioCSocketCategory.FinalBoss, 11, 36, 90f, BossEnemyLevel,
-                "boss_colosso_caranguejo_cosmico", "BOSS ÚNICO DA 1ª FASE (Lv. 6): Colosso Caranguejo Cósmico das Espadas na Cidadela Final.");
+                "boss_colosso_caranguejo_cosmico", $"BOSS ÚNICO DA 1ª FASE (Lv. {BossEnemyLevel}): Colosso Caranguejo Cósmico das Espadas na Cidadela Final.");
             AddSocket("Socket_MagmaRift_CrystalDrop", KharDunCenarioCSocketCategory.MagmaRiftCrystal, 4, 48, 90f, 0,
                 "cristal_destino_02", "Fenda de Magma na borda oeste da Cidadela Final.");
             AddSocket("Socket_CollapsingGallery_Korr", KharDunCenarioCSocketCategory.CollapsingGalleryTrigger, 23, 51, 90f, 0,
                 "collapsing_gallery_trigger", "Galeria lateral de fuga ligada à Cidadela Final.");
         }
 
-        private void AddEncounterGroup(string tag, int cx, int cy, int baseLevel)
+        private void AddEncounterGroup(string tag, int cx, int cy)
         {
+            int baseLevel = MapDepthLevelRules.ComputeKharDunCenarioCLevel(cx, cy, isGeneral: false, isBoss: false, isPackLeader: false);
+            int leaderLevel = MapDepthLevelRules.ComputeKharDunCenarioCLevel(cx, cy, isGeneral: false, isBoss: false, isPackLeader: true);
             AddSocket($"Socket_Encounter_{tag}_Enemy_01", KharDunCenarioCSocketCategory.EncounterEnemy, cx - 1, cy, 90f, baseLevel,
                 "monster_devorador_crosta", $"Encontro {tag} — inimigo 1 (Lv.{baseLevel}).");
             AddSocket($"Socket_Encounter_{tag}_Enemy_02", KharDunCenarioCSocketCategory.EncounterEnemy, cx + 1, cy - 1, 90f, baseLevel,
                 "khardun_scout_strong", $"Encontro {tag} — inimigo 2 (Lv.{baseLevel}).");
-            AddSocket($"Socket_Encounter_{tag}_Enemy_03", KharDunCenarioCSocketCategory.EncounterEnemy, cx + 1, cy + 1, 90f, Math.Min(MaxNormalEnemyLevel, baseLevel + 1),
-                "monster_besta_crosta", $"Encontro {tag} — inimigo 3 (Lv.{Math.Min(MaxNormalEnemyLevel, baseLevel + 1)}).");
+            AddSocket($"Socket_Encounter_{tag}_Enemy_03", KharDunCenarioCSocketCategory.EncounterEnemy, cx + 1, cy + 1, 90f, leaderLevel,
+                "monster_besta_crosta", $"Encontro {tag} — inimigo 3 (Lv.{leaderLevel}).");
         }
 
         private float ChestYaw(int gx, int gy)

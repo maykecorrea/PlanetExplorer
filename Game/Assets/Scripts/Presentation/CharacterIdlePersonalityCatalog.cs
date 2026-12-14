@@ -215,7 +215,7 @@ namespace PlanetDiscover.Presentation
             { "hero_male", "hero_prince_anu" }, { "kael", "hero_prince_anu" }, { "ally_kael_anu", "hero_prince_anu" },
             { "hero_female", "hero_princess_anu" }, { "aelira", "hero_princess_anu" }, { "ally_aelira_anu", "hero_princess_anu" },
             { "angelica_solis", "paladina_solar" }, { "party_angelica", "paladina_solar" },
-            { "grao_arconte_lamina", "grao_arquiteto_lamina" }, { "valerius_korr", "grao_arquiteto_lamina" }, { "party_valerius", "grao_arquiteto_lamina" },
+            { "grao_arconte_lamina", "grao_arquiteto_lamina" }, { "valerius_korr", "grao_arquiteto_lamina" }, { "valeriuskorr", "grao_arquiteto_lamina" }, { "party_valerius", "grao_arquiteto_lamina" },
             { "dante_ferros", "engenheiro_balistico" }, { "party_dante", "engenheiro_balistico" },
             { "lucien_vey", "inquisidor_psionico" }, { "party_lucien", "inquisidor_psionico" },
             { "nyra_astria", "hibrida_draconica" }, { "party_nyra", "hibrida_draconica" },
@@ -250,7 +250,7 @@ namespace PlanetDiscover.Presentation
             "paladina_solar", "hibrida_draconica", "quebradora_sistemas", "gemea_celeste",
             "bio_alquimista", "luminar", "saqueador", "oraculo_quantico",
             "atirador_fotons", "tecela_neon", "invocador_cosmico", "nucleo_primordial",
-            "koor_scavenger",
+            "koor_scavenger", "npc_koor_scavenger", "npc_koor_scavenger_b",
         };
 
         /// <summary>Idle parado oficial para TODOS os personagens masculinos (Resources/Animations/Hero/Idle_Parado_Masculino.fbx).</summary>
@@ -302,7 +302,7 @@ namespace PlanetDiscover.Presentation
                 return true;
 
             string low = (resolved ?? characterId).Trim().ToLowerInvariant();
-            if (low.StartsWith("avatar_f", StringComparison.Ordinal)
+            if (low.Contains("avatar_f")
                 || (low.Length == 3 && low[0] == 'f' && char.IsDigit(low[1]) && char.IsDigit(low[2]))
                 || low.Contains("hero_female")
                 || low.Contains("princess")
@@ -311,6 +311,16 @@ namespace PlanetDiscover.Presentation
                 || low.Contains("nyra")
                 || low.Contains("rhea")
                 || low.Contains("selene")
+                || low.Contains("scavenger")
+                || low.Contains("catadora")
+                || low.Contains("bioalquimista")
+                || low.Contains("luminar")
+                || low.Contains("saqueador")
+                || low.Contains("oraculoquantico")
+                || low.Contains("atiradorfotons")
+                || low.Contains("tecelaneon")
+                || low.Contains("invocadorcosmico")
+                || low.Contains("nucleoprimordial")
                 || low.Contains("female"))
                 return true;
 

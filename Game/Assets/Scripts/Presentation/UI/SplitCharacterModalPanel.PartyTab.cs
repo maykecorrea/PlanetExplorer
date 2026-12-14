@@ -75,9 +75,24 @@ namespace PlanetDiscover.Presentation.UI
                 _partyFormationStage.SetStageVisible(visible);
         }
 
+        /// <summary>
+        /// Mantém o RenderTexture do palco com o MESMO aspecto do viewport (StretchToFill não distorce o personagem)
+        /// e reatribui a textura nova ao Image. Picking/nameplates continuam corretos (u,v cobrem o viewport inteiro).
+        /// </summary>
+        private void SyncPartyStageTextureToViewport(float widthPx, float heightPx)
+        {
+            if (_partyFormationStage == null || _partyFormation3DImage == null) return;
+            _partyFormationStage.ResizeToViewport(widthPx, heightPx);
+            if (_partyFormation3DImage.image != _partyFormationStage.StageTexture)
+                _partyFormation3DImage.image = _partyFormationStage.StageTexture;
+            _partyFormation3DImage.MarkDirtyRepaint();
+        }
+
         private void UpdatePartyFormationTabVisuals()
         {
             if (_activeTab != CharacterModalTab.Party || _partyFormationStage == null) return;
+            if (_partyFormation3DImage != null && _partyFormation3DImage.image != _partyFormationStage.StageTexture)
+                _partyFormation3DImage.image = _partyFormationStage.StageTexture;
             _partyFormation3DImage?.MarkDirtyRepaint();
             RepositionPartyFloatingNameplates();
         }
@@ -258,7 +273,11 @@ namespace PlanetDiscover.Presentation.UI
                     evt.StopPropagation();
                 }
             });
-            _partyStageViewport.RegisterCallback<GeometryChangedEvent>(_ => RepositionPartyFloatingNameplates());
+            _partyStageViewport.RegisterCallback<GeometryChangedEvent>(evt =>
+            {
+                SyncPartyStageTextureToViewport(evt.newRect.width, evt.newRect.height);
+                RepositionPartyFloatingNameplates();
+            });
 
             _partyNameplatesLayer = new VisualElement { name = "party_formation_nameplates_layer", pickingMode = PickingMode.Ignore };
             _partyNameplatesLayer.AddToClassList("pd-party-nameplates-layer");

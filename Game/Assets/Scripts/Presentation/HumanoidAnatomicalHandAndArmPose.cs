@@ -238,8 +238,10 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>
         /// Chamado no LateUpdate do <see cref="HeroAnimationController"/> após o Animator avaliar o frame.
+        /// Quando <paramref name="preserveUnarmedHands"/> é true (idle oficial puro por gênero), mãos livres sem arma/escudo
+        /// preservam 100% a captura original Mixamo sem torção extra no antebraço/punho ou dobra adicional nos dedos.
         /// </summary>
-        public void ApplyLateUpdate(bool isFreeSwingAction, bool isDead, float dt)
+        public void ApplyLateUpdate(bool isFreeSwingAction, bool isDead, float dt, bool preserveUnarmedHands = false)
         {
             if (isDead || _animator == null) return;
             if (!_initialized) EnsureInitialized();
@@ -249,11 +251,16 @@ namespace PlanetDiscover.Presentation
             AnatomicalHandGripMode rightMode = ResolveHandGripMode(isLeft: false, isFreeSwingAction);
             AnatomicalHandGripMode leftMode = ResolveHandGripMode(isLeft: true, isFreeSwingAction);
 
-            ApplyArmErgonomics(_right, isFreeSwingAction);
-            ApplyArmErgonomics(_left, isFreeSwingAction);
-
-            ApplyFingerPose(_right, rightMode, dt);
-            ApplyFingerPose(_left, leftMode, dt);
+            if (!preserveUnarmedHands || rightMode != AnatomicalHandGripMode.RelaxedHuman)
+            {
+                ApplyArmErgonomics(_right, isFreeSwingAction);
+                ApplyFingerPose(_right, rightMode, dt);
+            }
+            if (!preserveUnarmedHands || leftMode != AnatomicalHandGripMode.RelaxedHuman)
+            {
+                ApplyArmErgonomics(_left, isFreeSwingAction);
+                ApplyFingerPose(_left, leftMode, dt);
+            }
         }
 
         private AnatomicalHandGripMode ResolveHandGripMode(bool isLeft, bool isFreeSwingAction)

@@ -15,9 +15,9 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
     /// - Sprites textless 9-Slice em <c>Resources/UI/CharacterCreation/</c> com fallback limpo em USS;
     /// - Tradução dinâmica nos 7 idiomas via <see cref="LocalizationCatalog.TranslateText"/>;
     /// - Palco 3D central sempre DESARMADO (<see cref="Hero3DInspectionStage.ShowWeaponsOnStage"/> = false + <c>ClearWeapons()</c>),
-    ///   executando <c>Idle_Authored_*</c>, rotação 360° (arraste, slider curvo e RS.x) e zoom Corpo↔Rosto (Scroll / RS.y);
-    /// - Simulador ao vivo <c>&lt; Traje Base #1A1D24 | Armadura G1 | Preview G5 &gt;</c> e preview das 22 Classes;
-    /// - Navegação completa Teclado/Mouse + Gamepad (<see cref="DesktopInputRouter"/>: LB/RB, D-Pad/LS, RS, Y traje, X nome).
+    ///   executando o idle oficial por gênero (<c>Idle_Parado_Masculino</c> / <c>Idle_Parado_Feminino</c>), rotação 360° (arraste, slider curvo e RS.x) e zoom Corpo↔Rosto (Scroll / RS.y);
+    /// - Árvore interativa de evoluções das 22 Classes (G1→G5);
+    /// - Navegação completa Teclado/Mouse + Gamepad (<see cref="DesktopInputRouter"/>: LB/RB, D-Pad/LS, RS, X nome).
     /// </summary>
     public sealed class AvatarCreationScreenController : MonoBehaviour
     {
@@ -85,8 +85,6 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         private Label _kitWeaponValueLbl;
         private Label _kitSkillValueLbl;
         private Label _evoStripLbl;
-        private Label _attireModeLbl;
-        private readonly Button[] _attirePillButtons = new Button[3];
         private float _uiPulseTime;
         private TextField _nameField;
         private Label _nameStatusLbl;
@@ -232,7 +230,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             _root.Add(topBar);
 
             // Legenda de controles Desktop + Gamepad (zero glifos não suportados)
-            var hintLbl = new Label("[LB/RB] Painel  ·  [D-Pad/LS] Selecionar  ·  [RS / Arraste] Girar 360°  ·  [Scroll / RS] Zoom  ·  [Y] Traje  ·  [X] Nome  ·  [ESC/B] Voltar")
+            var hintLbl = new Label("[LB/RB] Painel  ·  [D-Pad/LS] Selecionar  ·  [RS / Arraste] Girar 360°  ·  [Scroll / RS] Zoom  ·  [X] Nome  ·  [ESC/B] Voltar")
             {
                 name = "cc_controls_hint",
                 pickingMode = PickingMode.Ignore
@@ -560,10 +558,6 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
                 RefreshFocusHighlight();
             }
 
-            // Y (Triângulo): alterna simulador de traje (< Base | G1 | G5 >)
-            if (gp != null && gp.buttonNorth.wasPressedThisFrame)
-                CycleAttirePreview(+1);
-
             // X (Quadrado): gera nome cósmico sugerido
             if (gp != null && gp.buttonWest.wasPressedThisFrame)
                 GenerateSuggestedCosmicName();
@@ -620,16 +614,6 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             if (_attireMode == mode) return;
             _attireMode = mode;
             RefreshAllVisuals(respawnStage: true);
-        }
-
-        private static string StripHexCodeTag(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return string.Empty;
-            string cleaned = text.Replace(" (#1A1D24)", string.Empty)
-                                 .Replace("(#1A1D24)", string.Empty)
-                                 .Replace(" (#1a1d24)", string.Empty)
-                                 .Replace("(#1a1d24)", string.Empty);
-            return cleaned.Trim();
         }
 
         private static string FormatCompactCardRole(string classId, string fallbackTranslatedRole)
@@ -1232,50 +1216,6 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             statsBox.Add(_classSummaryLbl);
 
             body.Add(statsBox);
-
-            // 5. Simulador ao vivo de Armadura 3D (sem código hex cru + 3 pílulas clicáveis BASE / G1 / G5)
-            var attireBox = new VisualElement { name = "cc_attire_simulator_box" };
-            attireBox.AddToClassList("cc-attire-box");
-            ApplyFramedSubPanelStyle(attireBox);
-
-            var attireTitle = new Label(T("SIMULADOR DE ARMADURA 3D")) { pickingMode = PickingMode.Ignore };
-            attireTitle.AddToClassList("cc-subpanel-title");
-            attireBox.Add(attireTitle);
-
-            var attireRow = new VisualElement();
-            attireRow.AddToClassList("cc-attire-row");
-            var prevBtn = new Button(() => CycleAttirePreview(-1)) { name = "cc_attire_prev_btn", text = "◂" };
-            prevBtn.AddToClassList("cc-attire-arrow");
-            prevBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
-            _attireModeLbl = new Label(StripHexCodeTag(T("TRAJE BASE (#1A1D24)"))) { name = "cc_attire_mode_lbl" };
-            _attireModeLbl.AddToClassList("cc-attire-label");
-            var nextBtn = new Button(() => CycleAttirePreview(+1)) { name = "cc_attire_next_btn", text = "▸" };
-            nextBtn.AddToClassList("cc-attire-arrow");
-            nextBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
-            attireRow.Add(prevBtn);
-            attireRow.Add(_attireModeLbl);
-            attireRow.Add(nextBtn);
-            attireBox.Add(attireRow);
-
-            var pillsRow = new VisualElement { name = "cc_attire_pills_row" };
-            pillsRow.AddToClassList("cc-attire-pills-row");
-            string[] pillLabels = { T("BASE"), "G1", "G5" };
-            for (int p = 0; p < 3; p++)
-            {
-                var capturedMode = (AvatarPreviewAttireMode)p;
-                var pill = new Button(() => SetAttirePreviewMode(capturedMode))
-                {
-                    name = "cc_attire_pill_" + p,
-                    text = pillLabels[p]
-                };
-                pill.AddToClassList("cc-attire-pill");
-                pill.style.unityTextAlign = TextAnchor.MiddleCenter;
-                _attirePillButtons[p] = pill;
-                pillsRow.Add(pill);
-            }
-            attireBox.Add(pillsRow);
-
-            body.Add(attireBox);
             _rightModal.Add(body);
             return _rightModal;
         }
@@ -1522,19 +1462,6 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
                     ? T("G1 Sucateiro  ▸  G2 Vanguarda · Saqueador  ▸  G5 Núcleo")
                     : T("G1 Bio-Alquimista  ▸  G2 Luminar · Terraformador  ▸  G5 Oráculo");
             }
-
-            // Simulador de armadura 3D (texto limpo sem hex cru + pílulas ativas BASE / G1 / G5)
-            if (_attireModeLbl != null)
-            {
-                _attireModeLbl.text = _attireMode switch
-                {
-                    AvatarPreviewAttireMode.StarterG1Armor => T("ARMADURA INICIAL G1"),
-                    AvatarPreviewAttireMode.MasterG5Preview => T("PREVIEW MESTRE G5"),
-                    _ => StripHexCodeTag(T("TRAJE BASE (#1A1D24)"))
-                };
-            }
-            for (int p = 0; p < _attirePillButtons.Length; p++)
-                _attirePillButtons[p]?.EnableInClassList("cc-attire-pill--active", (int)_attireMode == p);
 
             RefreshNameValidation();
             RefreshFocusHighlight();

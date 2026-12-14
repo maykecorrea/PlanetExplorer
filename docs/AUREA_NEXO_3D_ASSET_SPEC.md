@@ -1,113 +1,50 @@
-# Áurea-Nexo — Guia Oficial de Encaixe 3D (Plug-and-Play)
+# Áurea-Nexo — Guia Oficial da Capital Estelar Circular (62 Assets 3D Reais)
 
-Toda a lógica do mundo, locomoção, câmera 360°, **Vista Cósmica Orbital (4º print)**, viagem rápida pelo Astrolábio, Bolsa Prismática, Docas Imperiais, Câmara dos Contratos, Liceu Astral e Diplomacia do Conclave **já estão prontos para receber seus modelos 3D**.
-
-Você **não precisa alterar uma linha de código** para colocar seus modelos 3D no jogo: basta exportar em **`.fbx`** ou **`.glb`** com os nomes exatos abaixo e salvar na pasta indicada. O [`AureaNexoAssetSlotLoader`](file:///home/antigravity/maykecorrea/PlanetExplorer/Game/Assets/Scripts/Presentation/AureaNexo/AureaNexoAssetSlotLoader.cs) detecta o arquivo automaticamente, substitui o proxy arquitetônico pelo seu modelo real, assenta o pivô no chão (`minY = 0`) e mantém todas as interações `[F]`, colisões e rotações funcionando!
+A Capital Orbital **Áurea-Nexo** (`Scene_AureaNexo.unity` + **Vista Cósmica** no Voo Espacial 6-DOF) está **100% construída em formato de Grande Círculo com Ruas em Estrela de 8 Pontas** vistas de cima, utilizando **TODOS os 57 modelos 3D únicos** fornecidos no pack + **5 modelos Macro Orbitais** (total **62 FBXs otimizados** com **155 mapas PBR** e **231 materiais** mapeados em `aurea_nexo_assets_materials.json`, **0 proxies** e **100% conformidade com `InteractableVisualGuard`**).
 
 ---
 
-## Regras Universais de Exportação (Blender → Unity)
+## 1. Arquitetura Urbana: Grande Círculo + Estrela de 8 Pontas (9 Distritos)
 
-- **Pivô:** Origem `(0, 0, 0)` centralizada na **base inferior (`Z = 0`)**.
-- **Orientação:** Frente voltada para **`+Y` no Blender** (escala real em metros, `Ctrl + A → All Transforms`).
-- **Formatos aceitos:** `.fbx` ou `.glb` (Unity carrega automaticamente por `Resources.Load<GameObject>` sem a extensão).
-- **Texturas Mestras (opcional substituir):** salve/sobrescreva em `Game/Assets/Resources/Textures/AureaNexo/`:
-  1. `tex_floor_obsidian_gold_inlay.png` *(+ `_normal.png`)*
-  2. `tex_wall_dark_imperial_stone.png` *(+ `_normal.png`)*
-  3. `tex_trim_antique_gold_filigree.png` *(+ `_normal.png`)*
-  4. `tex_energy_crystal_cyan_veins.png` *(+ `_normal.png`, `_emissive.png`)*
-  5. `tex_dome_cosmic_stained_glass.png` *(+ `_normal.png`, `_emissive.png`)*
-  6. `tex_floor_dock_heavy_metal.png` *(+ `_normal.png`)* — **já instalada a partir do seu `texturas.zip`!**
+- **Malha Base Jogável (1:1):** `Game/Assets/Resources/Models/AureaNexo/aurea_nexo_city_base.fbx`
+- **Malha Base Vista Cósmica (Orbital `R=500m`):** `Game/Assets/Resources/Models/AureaNexo/aurea_nexo_orbital_macro.fbx`
+- **Gerador Blender:** [`BlenderSource/Scripts/build_aurea_nexo_world.py`](../BlenderSource/Scripts/build_aurea_nexo_world.py)
+- **Conversor Batch dos 62 Assets 3D:** [`BlenderSource/Scripts/process_aurea_nexo_drive_assets.py`](../BlenderSource/Scripts/process_aurea_nexo_drive_assets.py)
+- **Planta & Navegação Analítica:** [`AureaNexoWorldData.cs`](../Game/Assets/Scripts/Core/World/AureaNexoWorldData.cs)
 
----
+### Os 9 Distritos Estelares & Entradas Interativas `[F]` (14 Portais 3D Reais)
 
-## 1. Vista Cósmica / Orbital (Espaço 3D — 4º Print)
-
-Pasta: **`Game/Assets/Resources/Models/AureaNexo/Macro/`**
-*(Base orbital já gerada em `Models/AureaNexo/aurea_nexo_orbital_macro.fbx` e exibida em voo espacial 6-DOF!)*
-
-| Nome Exato do Arquivo (`.fbx` ou `.glb`) | Papel na Vista Cósmica | Bounding Box `(X × Y × Z)` | Instâncias |
-| :--- | :--- | :--- | :---: |
-| `building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire` | Cidadela Suprema do Conclave (Norte) | `90m × 90m × 140m` | 1 |
-| `building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome` | Rotunda & Cúpula do Liceu Astral (Oeste) | `84m × 84m × 62m` | 1 |
-| `building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof` | Pavilhão Imperial (Leste, Sul e 4 Diagonais) | `64m × 40m × 38m` | 6 |
-| `prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire` | Obeliscos Estabilizadores de Cristal (Anel Perimetral) | `16m × 16m × 56m` | 8 |
-| `vehicle_macro_imperial_merchant_frigate_spaceship_lowpoly_dark_metal_gold_trim_cyan_thrusters` | Fragatas Mercantes nos Anéis Gravitacionais | `24m × 52m × 14m` | 12 |
+| Distrito / Posição na Estrela | Prédio Principal 3D | Entrada 3D Interativa `[F]` (`< 30m`, `VisualGuard OK`) | Função no Jogo |
+| :--- | :--- | :--- | :--- |
+| **Átrio do Soberano** *(Centro da Estrela)* | `tech_sovereign_astrolabe_monument` *(Fonte Central de Cristal)* | `Tech_Sovereign_Astrolabe` & `Tech_AureaNexo_Checkpoint_Disc` | Viagem Rápida (9 distritos), Vista Cósmica `[V]` & **Save/Load Checkpoint** |
+| **Cidadela do Conclave** *(Ponta Norte)* | `building_conclave_citadel_north` + `building_noble_spire_house2` | `Door_Entrance_Conclave_Citadel` & `Door_Entrance_Clan_Chancellery` | **Conselho das 5 Facções** & **Chancelaria de Clãs (`ClanManagementModalPanel`)** |
+| **Docas Imperiais & Grande Empório** *(Ponta Leste)* | `building_chamber_of_contracts_hall` + `building_imperial_mansion_house3` + 3 Naves | `Door_Entrance_Grand_Emporium`, `Door_Entrance_Prismatic_Exchange`, `Door_Dock_Launch_Space`, `Door_Dock_Shipyard_Equip`, `Door_Dock_Return_MotherShip` | **Loja Universal AAA**, **Bolsa Prismática (SOB)**, **Decolar ao Espaço 3D**, **Equipar Nave** e **Retornar à Nave-Mãe** |
+| **Liceu Astral & Observatório** *(Ponta Oeste)* | `building_astral_lyceum_rotunda_dome` *(2 alas + Esfera Celeste)* | `Door_Entrance_Astral_Lyceum`, `Door_Entrance_Observatory_Wing`, `Tech_Observatory_Telescope_N/S` | **Arquivo Vivo & Bestiário** e **Observatório / Vista Cósmica Orbital `[V]`** |
+| **Câmara dos Contratos** *(Ponta Sul)* | `building_chamber_of_contracts_hall` | `Door_Entrance_Contracts_Chamber` | **Mural de 6 Contratos Imperiais** (aceitar + concluir com recompensa real SOB/XP) |
+| **Banco & Cofre Quântico** *(Ponta Nordeste)* | `building_chamber_of_contracts_hall` | `Door_Entrance_Quantum_Bank` | **Câmbio Real de Recursos** (Metais, Minerais, Orgânicos e Pó de Cristal ↔ SOB) + Cofre |
+| **Botica de Relíquias Cósmicas** *(Ponta Noroeste)* | `building_cosmic_apothecary_house1` | `Door_Entrance_Cosmic_Apothecary` | **Botica Cósmica** (9 Poções Raras, Elixires & Bebidas de ANU integradas ao `ItemCatalog`) |
+| **Taverna & Galé Imperial** *(Ponta Sudoeste)* | `building_imperial_mansion_house3` | `Door_Entrance_Imperial_Tavern` | **Cozinha Cósmica (`KitchenCookingModalView`)** + **Descanso 100% HP/MP** |
+| **Forja Hidrelétrica Aether** *(Ponta Sudeste)* | `building_hydro_aether_forge` | `Door_Entrance_Aether_Forge` | **Ferreiro, Aprimoramento (+0..+11) & Fusão de Gemas (`DwarfMerchantAndBlacksmithModal`)** |
 
 ---
 
-## 2. Prédios em Escala Humana (`Scene_AureaNexo.unity`)
+## 2. Inventário Completo dos 62 Modelos 3D Reais Integrados (`Resources/Models/AureaNexo/`)
 
-Pasta: **`Game/Assets/Resources/Models/AureaNexo/Buildings/`**
-
-| Nome Exato do Arquivo (`.fbx` ou `.glb`) | Papel na Cidade | Bounding Box `(X × Z × Altura Y)` | Instâncias |
-| :--- | :--- | :--- | :---: |
-| `building_conclave_citadel_north` | Cidadela do Conclave (Setor Norte, topo +6m) — Interativo `[F]` Diplomacia | `34m × 34m × 58m` | 1 |
-| `building_astral_lyceum_rotunda_dome` | Rotunda & Cúpula de Vitral Cósmico (Oeste, aberta por dentro!) | `56m × 56m × 34m` | 1 |
-| `building_prismatic_exchange_pavilion` | Pavilhão da Bolsa Prismática (Docas Leste — Print 2) | `22m × 16m × 18m` | 1 |
-| `building_chamber_of_contracts_hall` | Câmara dos Contratos & Diplomacia (Setor Sul) — Interativo `[F]` | `32m × 24m × 26m` | 1 |
-| `building_plaza_gothic_gateway_arch` | Arco Gótico Monumental (entradas N/E/S/W da Praça, vão livre 12m) | `18m × 4.5m × 16m` | 4 |
-| `building_imperial_market_stall` | Barraca de Comércio Imperial (Praça Central e Docas) | `5.5m × 4.0m × 3.8m` | 6 |
-
----
-
-## 3. Naves & Docas (`Scene_AureaNexo.unity`)
-
-Pasta: **`Game/Assets/Resources/Models/AureaNexo/Ships/`**
-
-| Nome Exato do Arquivo (`.fbx` ou `.glb`) | Papel nas Docas Imperiais | Bounding Box `(X × Z × Altura Y)` | Instâncias |
-| :--- | :--- | :--- | :---: |
-| `ship_imperial_merchant_frigate` | Fragata Mercante (Píer Central `[F] Decolar` e Píer Norte `[F] Equipar Nave`) | `16m × 34m × 10m` | 2 |
-| `ship_imperial_cargo_freighter` | Nave de Transporte (Píer Sul `[F] Retornar à Nave-Mãe`) | `14m × 30m × 9m` | 1 |
-| `tech_dock_orbital_cargo_crane` | Guindaste Orbital de Contêineres nas Docas (Print 2) | `10m × 16m × 18m` | 1 |
-
----
-
-## 4. Tecnologias & Monumentos (`Scene_AureaNexo.unity`)
-
-Pasta: **`Game/Assets/Resources/Models/AureaNexo/Tech/`**
-
-| Nome Exato do Arquivo (`.fbx` ou `.glb`) | Papel na Cidade | Bounding Box `(X × Z × Altura Y)` | Instâncias |
-| :--- | :--- | :--- | :---: |
-| `tech_sovereign_astrolabe_monument` | Astrolábio do Soberano (Praça Central, gira automático — `[F]` Viagem Rápida) | `12m × 12m × 14m` | 1 |
-| `tech_lyceum_celestial_armillary_sphere` | Esfera Celeste Holográfica do Liceu (Oeste, gira/flutua — `[F]` Arquivo Vivo) | `10m × 10m × 12m` | 1 |
-| `tech_astral_brass_telescope` | Telescópio Astral da Varanda Oeste (`[F]` Vista Cósmica Orbital) | `2.4m × 4.2m × 3.4m` | 2 |
-| `tech_prismatic_exchange_holo_pillar` | Coluna Holográfica de Cotações da Bolsa Prismática (`[F]` Cotações SOB) | `3.2m × 3.2m × 5.8m` | 3 |
-| `tech_crystal_energy_cargo_container` | Contêiner Blindado de Cristal Energético (Docas Imperiais — Print 2) | `4.2m × 2.6m × 2.8m` | 4 |
-| `tech_lyceum_holographic_study_desk` | Bancada de Estudo com Globo Holográfico (Liceu Astral — Print 1) | `5.0m × 2.2m × 1.5m` | 2 |
-| `tech_astral_fast_travel_beacon` | Farol Astral de Viagem Rápida (1 em cada Distrito, gira automático) | `2.4m × 2.4m × 4.2m` | 4 |
-
----
-
-## 5. NPCs 3D (`Scene_AureaNexo.unity`)
-
-Pasta: **`Game/Assets/Resources/Models/AureaNexo/NPCs/`** *(Altura humana padrão ~1.80m–1.92m)*
-
-| Nome Exato do Arquivo (`.fbx` ou `.glb`) | Personagem / Função `[F]` | Instâncias |
-| :--- | :--- | :---: |
-| `npc_chancellor_conclave_aurelius` | Chanceler Aurelius (Setor Norte — Diplomacia das 5 Facções) | 1 |
-| `npc_master_broker_valen` | Mestre-Corretor Valen (Docas Leste — Bolsa Prismática) | 1 |
-| `npc_dock_admiral_kora` | Almirante Kora (Docas Leste — Decolar ao Espaço 3D) | 1 |
-| `npc_chief_archivist_selene` | Arquivista-Chefe Selene (Liceu Oeste — Arquivo Vivo) | 1 |
-| `npc_magistrate_lyra_contracts` | Magistrada Lyra (Câmara Sul — Contratos Imperiais) | 1 |
-| `npc_imperial_merchant_citizen` | Mercadores da Praça Central | 2 |
-| `npc_imperial_sentinel_guard` | Guardas Imperiais do Átrio do Soberano | 2 |
-| `npc_astral_lyceum_scholar` | Eruditos & Astrônomos do Liceu Astral | 2 |
-
----
-
-## 6. Props & Obeliscos (`Scene_AureaNexo.unity`)
-
-Pasta: **`Game/Assets/Resources/Models/AureaNexo/Props/`**
-
-| Nome Exato do Arquivo (`.fbx` ou `.glb`) | Papel na Cidade | Bounding Box `(X × Z × Altura Y)` | Instâncias |
-| :--- | :--- | :--- | :---: |
-| `prop_floating_cyan_crystal_obelisk` | Obelisco Estabilizador de Cristal Flutuante (Anel Perimetral, flutua/gira) | `9m × 9m × 36m` | 8 |
-| `prop_imperial_gold_street_lamp` | Poste Imperial Dourado (Praça Central — Print 3) | `1.1m × 1.1m × 4.8m` | 8 |
-
----
-
-### Como Conferir no Unity Editor
-No menu superior do Unity:
-- **`Planet Discover → Áurea-Nexo → Build Scene_AureaNexo`** — reconstrói/atualiza `Scene_AureaNexo.unity`.
-- **`Planet Discover → Áurea-Nexo → Audit Drop-In 3D Assets`** — lista no Console quantos slots já receberam seus 3D reais e quais ainda estão usando proxy!
+- **`Macro/` (5 assets — 28 instâncias na Vista Cósmica / Voo Espacial 6-DOF):**
+  - `building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire`
+  - `building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome`
+  - `building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof`
+  - `prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire`
+  - `vehicle_macro_imperial_merchant_frigate_spaceship_lowpoly_dark_metal_gold_trim_cyan_thrusters`
+- **`Buildings/` (8 prédios & casas reais — 8 marcos + 24 casas nos 8 quarteirões + 6 quiosques):**
+  `building_conclave_citadel_north`, `building_astral_lyceum_rotunda_dome`, `building_chamber_of_contracts_hall`, `building_hydro_aether_forge`, `building_cosmic_apothecary_house1`, `building_noble_spire_house2`, `building_imperial_mansion_house3`, `building_imperial_market_stall`.
+- **`Architecture/` (21 módulos — 4 portas/portais reais + 17 peças urbanas):**
+  `door_cosmic_portal_arch`, `door_imperial_double_gate`, `door_gothic_arched_portal`, `door_stained_glass_arch`, `arch_bridge_ornate`, `arch_bridge_tunnel`, `arch_bridge_vault_gate`, `arch_stairs_grand`, `arch_ramp_gold_rail`, `arch_floating_crystal_steps`, `arch_wall_straight`, `arch_wall_corner`, `arch_wall_bay_window`, `arch_pillar_corinthian`, `arch_flying_buttress`, `arch_duct_pipes_wall`, `arch_duct_outfall_wall`, `arch_floor_star_inlay`, `arch_floor_curb_grate`, `arch_floor_corner_sidewalk`, `arch_floor_bridge_grate`.
+- **`Ships/` (2 naves) & `Vehicles/` (3 veículos hover circulando na Avenida Circular 360°):**
+  `ship_imperial_merchant_frigate`, `ship_imperial_cargo_freighter`, `vehicle_diplomatic_gondola`, `vehicle_crystal_cargo_hauler`, `vehicle_imperial_transit_shuttle`.
+- **`Tech/` (7 monumentos & consoles):**
+  `tech_sovereign_astrolabe_monument`, `tech_lyceum_celestial_armillary_sphere`, `tech_astral_brass_telescope`, `tech_prismatic_exchange_holo_pillar`, `tech_lyceum_holographic_study_desk`, `tech_crystal_energy_cargo_container`, `tech_astral_fast_travel_beacon`.
+- **`NPCs/` (2 personagens 3D em 14 postos) & `Fauna/` (3 espécies animadas):**
+  `npc_elven_noble_diplomat`, `npc_cosmic_imperial_scholar`, `fauna_ether_manta_ray` (planando sobre a estrela), `fauna_cosmic_koi_carp` (nadando na fonte e nos canais), `fauna_prism_imperial_owl` (circulando o Liceu e o Conclave).
+- **`Props/` (11 peças de cenografia urbana):**
+  `prop_floating_cyan_crystal_obelisk`, `prop_imperial_gold_street_lamp`, `prop_district_crystal_fountain`, `prop_imperial_crystal_bench`, `prop_winged_guardian_statue`, `prop_crystal_lantern_cage`, `prop_crystal_flora_planter`, `prop_cyan_energy_barrier`, `prop_energy_floor_grate`, `prop_crystal_street_signpost`, `prop_crystal_gold_balustrade`.

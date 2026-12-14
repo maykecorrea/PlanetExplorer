@@ -526,7 +526,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             foreach (var p in VaelMoraMobPlacement.Surface)
             {
                 if (p.Zone != zone) continue;
-                AddMob(parent, p.Kind, G(p.Pos.X, p.Pos.Z), p.Id);
+                AddMob(parent, p.Kind, G(p.Pos.X, p.Pos.Z), p.Id, VmMobSpawnKind.Surface, p.DepthLevelBonus);
                 var s = parent.Find("MobSpawn_" + p.Id).GetComponent<VaelMoraMobSpawn>();
                 s.Patrol = new Vector3[p.Patrol.Length];
                 for (int i = 0; i < p.Patrol.Length; i++) s.Patrol[i] = G(p.Patrol[i].X, p.Patrol[i].Z);
@@ -547,6 +547,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 s.Kind = p.Kind;
                 s.Id = p.Id;
                 s.Where = VmMobSpawnKind.Surface;
+                s.DepthLevelBonus = p.DepthLevelBonus;
                 if (p.Patrol != null && p.Patrol.Length > 0)
                 {
                     s.Patrol = new Vector3[p.Patrol.Length];
@@ -567,6 +568,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 s.Kind = p.Kind;
                 s.Id = p.Id;
                 s.Where = VmMobSpawnKind.SerpentCavern;
+                s.DepthLevelBonus = p.DepthLevelBonus;
                 if (p.Patrol != null && p.Patrol.Length > 0)
                 {
                     s.Patrol = new Vector3[p.Patrol.Length];
@@ -576,10 +578,30 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
-        private static void AddMob(Transform parent, VaelMoraMobKind k, Vector3 pos, string id, VmMobSpawnKind where = VmMobSpawnKind.Surface)
+        private static void AddMob(Transform parent, VaelMoraMobKind k, Vector3 pos, string id, VmMobSpawnKind where = VmMobSpawnKind.Surface, int? explicitDepthBonus = null)
         {
             var go = Anchor(parent, "MobSpawn_" + id, pos);
-            var s = go.AddComponent<VaelMoraMobSpawn>(); s.Kind = k; s.Id = id; s.Where = where;
+            var s = go.AddComponent<VaelMoraMobSpawn>();
+            s.Kind = k;
+            s.Id = id;
+            s.Where = where;
+            if (explicitDepthBonus.HasValue)
+            {
+                s.DepthLevelBonus = explicitDepthBonus.Value;
+            }
+            else if (where == VmMobSpawnKind.SerpentCavern)
+            {
+                s.DepthLevelBonus = PlanetDiscover.Core.Combat.MapDepthLevelRules.ComputeVaelMoraSerpentCavernDepthBonusFromWorld(pos.x, pos.z);
+            }
+            else if (where == VmMobSpawnKind.Abyss)
+            {
+                Vector3 lp = pos - LabyrinthOriginWorld;
+                s.DepthLevelBonus = PlanetDiscover.Core.Combat.MapDepthLevelRules.ComputeVaelMoraAbyssDepthBonusFromLocalPos(lp.x, lp.y);
+            }
+            else
+            {
+                s.DepthLevelBonus = PlanetDiscover.Core.Combat.MapDepthLevelRules.ComputeVaelMoraSurfaceDepthBonus(pos.x, pos.z);
+            }
         }
 
         // ------------------------------------------------------------------ 3 Ruínas Afundadas

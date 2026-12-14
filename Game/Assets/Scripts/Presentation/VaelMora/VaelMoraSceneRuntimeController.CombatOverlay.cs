@@ -27,8 +27,28 @@ namespace PlanetDiscover.Presentation.VaelMora
     /// </summary>
     public sealed partial class VaelMoraSceneRuntimeController
     {
+        private sealed class VmDebuffBadgeSlot
+        {
+            public GameObject Root;
+            public Image Bg;
+            public Outline Border;
+            public RawImage Icon;
+            public Text Timer;
+        }
+
+        private sealed class VmOverheadBarSlot
+        {
+            public GameObject Root;
+            public Outline Border;
+            public Image Fill;
+            public Text Name;
+            public GameObject DebuffRow;
+            public readonly List<VmDebuffBadgeSlot> Debuffs = new List<VmDebuffBadgeSlot>(EnemyCombatBarRules.MaxOverheadDebuffSlots);
+        }
+
         private Canvas _vmCombatOverlayCanvas;
-        private readonly List<GameObject> _vmBarPool = new List<GameObject>();
+        private readonly List<VmOverheadBarSlot> _vmBarPool = new List<VmOverheadBarSlot>();
+        private readonly List<ActiveStatusEffect> _vmUiStatusScratch = new List<ActiveStatusEffect>(EnemyCombatBarRules.MaxOverheadDebuffSlots);
         private LineRenderer _vmHoverRing;
         private LineRenderer _vmTargetRing;
         private LineRenderer _vmClickMarker;
@@ -465,7 +485,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (_vmClickMarkerTimer <= 0f) _vmClickMarker.gameObject.SetActive(false);
             }
 
-            // Barras de HP compactas (74×9 px) + nameplate oficial — idênticas às da Fase 1 (Khar-Dûn)!
+            // Barras de HP + debuffs sobre a cabeça de TODOS os monstros em combate, focados, sob o mouse ou recém-atingidos — idênticas às de Khar-Dûn!
             int used = 0;
             if (cam != null && (Mode == VmMode.Surface || Mode == VmMode.Arena))
             {
@@ -475,32 +495,48 @@ namespace PlanetDiscover.Presentation.VaelMora
                     var m = SurfaceMobs[i];
                     if (m == null || !m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
                     if (m.ShowBarTimer > 0f) m.ShowBarTimer = Mathf.Max(0f, m.ShowBarTimer - dt);
-                    bool show = m.ShowBarTimer > 0f || m == _hoveredMob || m == _lockedTarget;
-                    if (!show) continue;
+                    bool isHovered = m == _hoveredMob;
+                    bool isTargeted = m == _lockedTarget;
+                    if (!EnemyCombatBarRules.ShouldShowOverheadBar(m.Aggro, m.ShowBarTimer, isHovered, isTargeted)) continue;
 
-                    Vector3 worldTop = m.T.position + Vector3.up * (MobHeight(m.Kind) + 0.35f);
+                    Vector3 worldTop = m.T.position + Vector3.up * (MobHeight(m.Kind) + 0.38f);
                     Vector3 s = cam.WorldToScreenPoint(worldTop);
                     if (s.z <= 0f || s.z > 75f) continue;
 
                     var bar = GetVmBar(used++);
-                    bar.transform.position = new Vector3(s.x, s.y, 0f);
-                    int maxHp = Mathf.Max(1, MobMaxHp(m.Def));
-                    bar.transform.GetChild(0).GetComponent<Image>().fillAmount = Mathf.Clamp01((float)m.Hp / maxHp);
-
-                    var nameLbl = bar.transform.GetChild(1).GetComponent<Text>();
-                    if (m == _hoveredMob || m == _lockedTarget)
+                    bar.Root.transform.position = new Vector3(s.x, s.y, 0f);
+                    int maxHp = Mathf.Max(1, MobMaxHp(m));
+                    float hpPct = Mathf.Clamp01((float)m.Hp / maxHp);
+                    bar.Fill.fillAmount = hpPct;
+                    bar.Fill.color = hpPct <= 0.25f
+                        ? new Color(1.00f, 0.22f, 0.16f, 0.98f)
+                        : (m.Def.IsElite ? new Color(0.96f, 0.34f, 0.14f, 0.96f) : new Color(0.88f, 0.15f, 0.18f, 0.96f));
+                    if (bar.Border != null)
                     {
-                        int effLv = EffectiveMobLevel(m.Def);
+                        bar.Border.effectColor = isTargeted
+                            ? new Color(1.00f, 0.78f, 0.28f, 0.96f)
+                            : (isHovered ? new Color(1.00f, 0.36f, 0.32f, 0.92f)
+                            : (m.Aggro ? new Color(0.76f, 0.24f, 0.24f, 0.78f) : new Color(0.18f, 0.16f, 0.22f, 0.75f)));
+                    }
+
+                    if (EnemyCombatBarRules.ShouldShowOverheadNameplate(m.Aggro, isHovered, isTargeted))
+                    {
+                        int effLv = EffectiveMobLevel(m);
                         var rank = m.Def.IsElite ? MonsterCombatRank.General : MonsterCombatRank.Soldier;
                         bool gray = LevelGapRewardPolicy.ShouldGrayOutLevel(playerLv, effLv, false, rank);
                         string mobName = LocalizationCatalog.T(m.Def.NamePt, m.Def.NameEn, Lang);
-                        nameLbl.supportRichText = true;
-                        nameLbl.text = LevelGapRewardPolicy.FormatNameplate(mobName, effLv, gray);
+                        bar.Name.supportRichText = true;
+                        bar.Name.text = LevelGapRewardPolicy.FormatNameplate(mobName, effLv, gray);
+                        bar.Name.color = (isTargeted || isHovered)
+                            ? Color.white
+                            : new Color(0.94f, 0.88f, 0.84f, 0.90f);
                     }
                     else
                     {
-                        nameLbl.text = "";
+                        bar.Name.text = "";
                     }
+
+                    RefreshVmDebuffRow(bar, m.Statuses);
                 }
 
                 // Barras compactas sobre os Soldados vivos da Árvore Ancestral (facilita foco e leitura da vida deles!)
@@ -515,44 +551,143 @@ namespace PlanetDiscover.Presentation.VaelMora
                         if (sp.z <= 0f || sp.z > 80f) continue;
 
                         var bar = GetVmBar(used++);
-                        bar.transform.position = new Vector3(sp.x, sp.y, 0f);
-                        bar.transform.GetChild(0).GetComponent<Image>().fillAmount = Mathf.Clamp01(sol.Hp / (float)Mathf.Max(1, sol.MaxHp));
+                        bar.Root.transform.position = new Vector3(sp.x, sp.y, 0f);
+                        bar.Fill.fillAmount = Mathf.Clamp01(sol.Hp / (float)Mathf.Max(1, sol.MaxHp));
+                        bar.Fill.color = new Color(0.88f, 0.15f, 0.18f, 0.96f);
 
-                        var nameLbl = bar.transform.GetChild(1).GetComponent<Text>();
                         bool focused = (_hoveredBossKind == VmBossTargetKind.TreeSoldier && _hoveredBossIndex == sol.Id)
                             || (_lockedBossKind == VmBossTargetKind.TreeSoldier && _lockedBossIndex == sol.Id);
-                        if (focused)
-                        {
-                            string sName = sol.Archer
-                                ? LocalizationCatalog.T("Mago da Clareira", "Glade Mage", Lang)
-                                : LocalizationCatalog.T("Lanceiro da Clareira", "Glade Lancer", Lang);
-                            nameLbl.supportRichText = true;
-                            nameLbl.text = LevelGapRewardPolicy.FormatNameplate(sName, VaelMoraCombatRules.TreeLevel, false);
-                        }
-                        else
-                        {
-                            nameLbl.text = "";
-                        }
+                        if (bar.Border != null)
+                            bar.Border.effectColor = focused ? new Color(1.00f, 0.78f, 0.28f, 0.96f) : new Color(0.76f, 0.24f, 0.24f, 0.78f);
+
+                        string sName = sol.Archer
+                            ? LocalizationCatalog.T("Mago da Clareira", "Glade Mage", Lang)
+                            : LocalizationCatalog.T("Lanceiro da Clareira", "Glade Lancer", Lang);
+                        bar.Name.supportRichText = true;
+                        bar.Name.text = LevelGapRewardPolicy.FormatNameplate(sName, VaelMoraCombatRules.TreeLevel, false);
+                        bar.Name.color = focused ? Color.white : new Color(0.94f, 0.88f, 0.84f, 0.90f);
+                        if (bar.DebuffRow != null) bar.DebuffRow.SetActive(false);
                     }
                 }
             }
             for (int i = used; i < _vmBarPool.Count; i++)
-                _vmBarPool[i].SetActive(false);
+                _vmBarPool[i].Root.SetActive(false);
         }
 
-        private GameObject GetVmBar(int index)
+        private void RefreshVmDebuffRow(VmOverheadBarSlot bar, List<ActiveStatusEffect> statuses)
+        {
+            if (bar == null || bar.DebuffRow == null) return;
+            EnemyCombatBarRules.CollectActiveStatusesForHud(statuses, _vmUiStatusScratch, bar.Debuffs.Count, debuffsOnly: true);
+            int count = _vmUiStatusScratch.Count;
+            bar.DebuffRow.SetActive(count > 0);
+            if (count == 0) return;
+
+            for (int i = 0; i < count; i++)
+            {
+                var st = _vmUiStatusScratch[i];
+                var slot = bar.Debuffs[i];
+                slot.Root.SetActive(true);
+                Texture2D tex = CombatTargetHeaderHud.LoadDebuffSigilTexture(st.Type);
+                slot.Icon.texture = tex;
+                Color rim = StatusEffectIconCatalog.RimColor(st.Type);
+                bool expiring = st.RemainingSeconds <= 2.0f;
+                float rimAlpha = expiring ? (0.55f + 0.45f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 9f))) : 0.96f;
+                slot.Icon.color = tex != null
+                    ? new Color(1f, 1f, 1f, expiring ? (0.72f + 0.28f * rimAlpha) : 1f)
+                    : new Color(rim.r * 0.6f, rim.g * 0.6f, rim.b * 0.6f, 0.92f);
+                slot.Bg.color = new Color(rim.r * 0.16f, rim.g * 0.16f, rim.b * 0.16f, 0.94f);
+                if (slot.Border != null)
+                    slot.Border.effectColor = new Color(rim.r, rim.g, rim.b, rimAlpha);
+                slot.Timer.text = Mathf.CeilToInt(Mathf.Max(1f, st.RemainingSeconds)).ToString();
+                slot.Timer.color = expiring ? new Color(1f, 0.78f, 0.44f, 1f) : Color.white;
+            }
+            for (int i = count; i < bar.Debuffs.Count; i++)
+                bar.Debuffs[i].Root.SetActive(false);
+        }
+
+        private VmOverheadBarSlot GetVmBar(int index)
         {
             while (_vmBarPool.Count <= index)
             {
-                var root = MakeVmRect("EnemyHpBar", _vmCombatOverlayCanvas.transform, new Vector2(74f, 9f), new Color(0f, 0f, 0f, 0.75f));
-                var fill = MakeVmRect("Fill", root.transform, new Vector2(70f, 5f), new Color(0.86f, 0.14f, 0.14f, 0.95f)).GetComponent<Image>();
+                var root = MakeVmRect("EnemyHpBar", _vmCombatOverlayCanvas.transform, new Vector2(88f, 10f), new Color(0.04f, 0.03f, 0.06f, 0.86f));
+                var border = root.AddComponent<Outline>();
+                border.effectColor = new Color(0.76f, 0.24f, 0.24f, 0.82f);
+                border.effectDistance = new Vector2(1.1f, -1.1f);
+
+                var fill = MakeVmRect("Fill", root.transform, new Vector2(84f, 6f), new Color(0.88f, 0.15f, 0.18f, 0.96f)).GetComponent<Image>();
                 SetupVmFill(fill);
-                var label = MakeVmText("Name", root.transform, 12, new Vector2(220f, 18f));
-                ((RectTransform)label.transform).anchoredPosition = new Vector2(0f, 14f);
-                _vmBarPool.Add(root);
+                var label = MakeVmText("Name", root.transform, 12, new Vector2(236f, 18f));
+                label.fontStyle = FontStyle.Bold;
+                ((RectTransform)label.transform).anchoredPosition = new Vector2(0f, 15f);
+
+                var slot = new VmOverheadBarSlot
+                {
+                    Root = root,
+                    Border = border,
+                    Fill = fill,
+                    Name = label
+                };
+
+                var rowGo = new GameObject("OverheadDebuffs", typeof(RectTransform), typeof(HorizontalLayoutGroup));
+                rowGo.transform.SetParent(root.transform, false);
+                var rrt = (RectTransform)rowGo.transform;
+                rrt.anchorMin = rrt.anchorMax = new Vector2(0.5f, 0f);
+                rrt.pivot = new Vector2(0.5f, 1f);
+                rrt.anchoredPosition = new Vector2(0f, -4f);
+                rrt.sizeDelta = new Vector2(EnemyCombatBarRules.MaxOverheadDebuffSlots * 21f, 20f);
+                var hlg = rowGo.GetComponent<HorizontalLayoutGroup>();
+                hlg.spacing = 3f;
+                hlg.childAlignment = TextAnchor.MiddleCenter;
+                hlg.childControlWidth = false;
+                hlg.childControlHeight = false;
+
+                for (int d = 0; d < EnemyCombatBarRules.MaxOverheadDebuffSlots; d++)
+                {
+                    var sq = new GameObject($"Debuff_{d}", typeof(RectTransform), typeof(Image));
+                    sq.transform.SetParent(rowGo.transform, false);
+                    ((RectTransform)sq.transform).sizeDelta = new Vector2(18f, 18f);
+                    var bg = sq.GetComponent<Image>();
+                    bg.color = new Color(0.05f, 0.04f, 0.09f, 0.94f);
+                    bg.raycastTarget = false;
+                    var sqOut = sq.AddComponent<Outline>();
+                    sqOut.effectColor = new Color(0.90f, 0.36f, 0.36f, 0.92f);
+                    sqOut.effectDistance = new Vector2(1.1f, -1.1f);
+
+                    var icGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
+                    icGo.transform.SetParent(sq.transform, false);
+                    var icRt = (RectTransform)icGo.transform;
+                    icRt.anchorMin = Vector2.zero; icRt.anchorMax = Vector2.one;
+                    icRt.offsetMin = new Vector2(1f, 1f); icRt.offsetMax = new Vector2(-1f, -1f);
+                    var rImg = icGo.GetComponent<RawImage>();
+                    rImg.raycastTarget = false;
+
+                    var pill = new GameObject("TimerBg", typeof(RectTransform), typeof(Image));
+                    pill.transform.SetParent(sq.transform, false);
+                    var prt = (RectTransform)pill.transform;
+                    prt.anchorMin = new Vector2(0f, 0f); prt.anchorMax = new Vector2(1f, 0f);
+                    prt.pivot = new Vector2(0.5f, 0f);
+                    prt.anchoredPosition = Vector2.zero;
+                    prt.sizeDelta = new Vector2(0f, 8f);
+                    var pImg = pill.GetComponent<Image>();
+                    pImg.color = new Color(0.02f, 0.02f, 0.05f, 0.80f);
+                    pImg.raycastTarget = false;
+
+                    var tm = MakeVmText("Sec", pill.transform, 8, new Vector2(18f, 8f));
+                    var tmRt = (RectTransform)tm.transform;
+                    tmRt.anchorMin = Vector2.zero; tmRt.anchorMax = Vector2.one;
+                    tmRt.offsetMin = tmRt.offsetMax = Vector2.zero;
+                    tm.fontStyle = FontStyle.Bold;
+
+                    sq.SetActive(false);
+                    slot.Debuffs.Add(new VmDebuffBadgeSlot { Root = sq, Bg = bg, Border = sqOut, Icon = rImg, Timer = tm });
+                }
+                rowGo.SetActive(false);
+                slot.DebuffRow = rowGo;
+
+                _vmBarPool.Add(slot);
             }
             var b = _vmBarPool[index];
-            b.SetActive(true);
+            b.Root.SetActive(true);
             return b;
         }
 

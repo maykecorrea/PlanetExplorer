@@ -248,6 +248,8 @@ namespace PlanetDiscover.Presentation
             string profileId = GameSettingsManager.GetActiveHeroProfileId();
             float targetHeight = isFemale ? DefaultFemaleHeightMeters : DefaultMaleHeightMeters;
             CombatUnitState activeLeader = (session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0) ? session.PlayerSquad[0] : null;
+            bool leaderIsCustomAvatar = false;
+            string leaderAvatarPresetId = null;
             if (string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId) && activeLeader != null)
             {
                 bool isMainHero = PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(activeLeader)
@@ -263,9 +265,11 @@ namespace PlanetDiscover.Presentation
                 if (!string.IsNullOrWhiteSpace(resolvedProfile)) profileId = resolvedProfile;
                 if (CharacterActionProfileCatalog.IsCustomAvatarUnit(activeLeader, session.Avatar, isMainHero))
                 {
+                    leaderIsCustomAvatar = true;
                     string preset = !string.IsNullOrWhiteSpace(activeLeader.BodyPresetId)
                         ? activeLeader.BodyPresetId
                         : (session.Avatar != null ? session.Avatar.BodyPresetId : null);
+                    leaderAvatarPresetId = preset;
                     isFemale = !string.IsNullOrEmpty(preset)
                         ? preset.StartsWith("F", StringComparison.OrdinalIgnoreCase)
                         : (session.Avatar != null ? session.Avatar.IsFemale : isFemale);
@@ -281,13 +285,27 @@ namespace PlanetDiscover.Presentation
                     isFemale = false;
                     targetHeight = DefaultPartnerHeightMeters;
                 }
+                else
+                {
+                    // Heróis Lendários e Classes Arcanas trocados como líder (TAB): usa o gênero do próprio personagem!
+                    isFemale = CharacterIdlePersonalityCatalog.IsFemaleCharacterId(profileId)
+                        || CharacterIdlePersonalityCatalog.IsFemaleCharacterId(modelPath);
+                    targetHeight = isFemale ? DefaultFemaleHeightMeters : DefaultMaleHeightMeters;
+                }
             }
             else if (session != null && session.Avatar != null && session.Avatar.IsConfigured
                 && string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId))
             {
+                leaderIsCustomAvatar = true;
+                leaderAvatarPresetId = session.Avatar.BodyPresetId;
                 isFemale = session.Avatar.IsFemale;
                 modelPath = session.Avatar.BodyModelResourcePath;
                 targetHeight = session.Avatar.TargetHeightMeters;
+            }
+            else if (!string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId))
+            {
+                isFemale = CharacterIdlePersonalityCatalog.IsFemaleCharacterId(profileId)
+                    || CharacterIdlePersonalityCatalog.IsFemaleCharacterId(modelPath);
             }
             if (string.IsNullOrWhiteSpace(modelPath))
                 modelPath = isFemale ? "Models/Characters/Hero_Female_Base" : "Models/Characters/Hero_Male_Base";
@@ -378,19 +396,18 @@ namespace PlanetDiscover.Presentation
             animCtrl.LoadAllClipsFromResources();
             Mark("clips.load");
             if (sliced && clk.FrameMs >= budgetMs) { clk.Before(); yield return null; clk.After(); }
-            animCtrl.ApplyProfile(profileId, combatStance);
+            string preferredIdleClip = CharacterIdlePersonalityCatalog.GetGenderIdleClip(isFemale);
+            animCtrl.ApplyProfile(profileId, combatStance, preferredIdleClipOverride: preferredIdleClip);
             Mark("clips.profile");
             if (sliced) { clk.Before(); yield return null; clk.After(); }
-            bool useCustomAvatarGender = session != null && session.Avatar != null && session.Avatar.IsConfigured
-                && string.IsNullOrEmpty(GameSettingsManager.ActiveCharacterProfileOverrideId);
-            string preferredIdleClip = useCustomAvatarGender
-                ? CharacterIdlePersonalityCatalog.GetGenderIdleClip(session.Avatar.IsFemale)
-                : CharacterIdlePersonalityCatalog.GetGenderIdleClip(isFemale);
             animCtrl.SetPreferredIdleClip(preferredIdleClip, refreshNow: !combatStance);
             animCtrl.SetCombatStance(combatStance, playTransitionAnim: false);
-            if (!combatStance && useCustomAvatarGender)
+            if (!combatStance)
             {
-                if (animCtrl.PlayPersonalityIdle(session.Avatar.BodyPresetId, 0.1f, fullLayer: false))
+                string idlePersonalityId = leaderIsCustomAvatar && !string.IsNullOrWhiteSpace(leaderAvatarPresetId)
+                    ? leaderAvatarPresetId
+                    : profileId;
+                if (animCtrl.PlayPersonalityIdle(idlePersonalityId, 0.1f, fullLayer: false))
                     animCtrl.BypassStanceYawCorrection = false;
             }
             Mark("clips");
@@ -479,12 +496,14 @@ namespace PlanetDiscover.Presentation
             var anim = partnerTransform.GetComponent<HeroAnimationController>()
                 ?? partnerTransform.gameObject.AddComponent<HeroAnimationController>();
             anim.LoadAllClipsFromResources();
+            string partnerIdleLookup = !string.IsNullOrEmpty(profileId) ? profileId : partnerTransform.name;
+            string partnerGenderIdle = CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(partnerIdleLookup);
             if (!string.IsNullOrEmpty(profileId))
-                anim.ApplyProfile(profileId, combatStance: false);
-            string partnerGenderIdle = CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(
-                !string.IsNullOrEmpty(profileId) ? profileId : partnerTransform.name);
-            anim.SetPreferredIdleClip(partnerGenderIdle, refreshNow: true);
+                anim.ApplyProfile(profileId, combatStance: false, preferredIdleClipOverride: partnerGenderIdle);
+            else
+                anim.SetPreferredIdleClip(partnerGenderIdle, refreshNow: true);
             anim.SetCombatStance(false, playTransitionAnim: false);
+            anim.PlayPersonalityIdle(partnerIdleLookup, 0.15f, fullLayer: false);
 
             // Garante a espada equipada na mão direita do parceiro (Valerius Korr = Espada de Lava; demais = loadout do perfil)
             if (IsValeriusKorrPartner(profileId, partnerTransform.name))
@@ -567,12 +586,38 @@ namespace PlanetDiscover.Presentation
 
             var ctrl = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
             ctrl.LoadAllClipsFromResources();
-            if (!string.IsNullOrEmpty(optionalProfileId))
-                ctrl.ApplyProfile(optionalProfileId, combatStance);
-            else
-                ctrl.SetCombatStance(combatStance, playTransitionAnim: false);
 
-            ctrl.TriggerAmbientIdleState(initialState, phaseOffsetSeconds);
+            bool isMonsterIdle = initialState == HeroMotionState.MonsterIdle || initialState == HeroMotionState.MonsterIdle2;
+            string lookupId = !string.IsNullOrEmpty(optionalProfileId) ? optionalProfileId : go.name;
+            string genderIdle = isMonsterIdle
+                ? null
+                : CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(lookupId);
+
+            if (!string.IsNullOrEmpty(optionalProfileId))
+                ctrl.ApplyProfile(optionalProfileId, combatStance, preferredIdleClipOverride: genderIdle);
+            else
+            {
+                if (!string.IsNullOrEmpty(genderIdle))
+                    ctrl.SetPreferredIdleClip(genderIdle, refreshNow: false);
+                ctrl.SetCombatStance(combatStance, playTransitionAnim: false);
+            }
+
+            if (!isMonsterIdle && !combatStance && initialState == HeroMotionState.IdleOrStop)
+            {
+                if (!string.IsNullOrEmpty(optionalProfileId) && CharacterIdlePersonalityCatalog.Get(optionalProfileId) != null)
+                    ctrl.PlayPersonalityIdle(optionalProfileId, phaseOffsetSeconds, fullLayer: false);
+                else if (!string.IsNullOrEmpty(genderIdle))
+                {
+                    ctrl.PlayMenuShowcaseIdle(genderIdle, phaseOffsetSeconds);
+                    ctrl.BypassStanceYawCorrection = false;
+                }
+                else
+                    ctrl.TriggerAmbientIdleState(initialState, phaseOffsetSeconds);
+            }
+            else
+            {
+                ctrl.TriggerAmbientIdleState(initialState, phaseOffsetSeconds);
+            }
             return ctrl;
         }
 

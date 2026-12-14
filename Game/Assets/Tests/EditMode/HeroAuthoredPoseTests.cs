@@ -159,5 +159,67 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(fb.PureClipIdle);
             Assert.IsNotNull(HeroAnimationController.LoadClipByResourceName(fb.ClipName));
         }
+
+        [Test]
+        public void OfficialGenderIdles_BindToPure65BoneMixamoTPoseAvatar_NotHeroTPoseAvatar()
+        {
+            const string mixamoPath = "Assets/Resources/Animations/Hero/Mixamo_TPose_Avatar.fbx";
+            var mixamoAssets = AssetDatabase.LoadAllAssetsAtPath(mixamoPath);
+            var mixamoAvatar = mixamoAssets?.OfType<Avatar>().FirstOrDefault(a => a != null && a.isHuman && a.isValid);
+            Assert.IsNotNull(mixamoAvatar, "Mixamo_TPose_Avatar.fbx precisa gerar Avatar Humanoid válido.");
+
+            var mixamoImp = AssetImporter.GetAtPath(mixamoPath) as ModelImporter;
+            Assert.IsNotNull(mixamoImp);
+            Assert.AreEqual(ModelImporterAnimationType.Human, mixamoImp.animationType);
+            Assert.AreEqual(ModelImporterAvatarSetup.CreateFromThisModel, mixamoImp.avatarSetup);
+            int mappedFingers = mixamoImp.humanDescription.human.Count(h =>
+                h.humanName.Contains("Thumb") || h.humanName.Contains("Index") || h.humanName.Contains("Middle") || h.humanName.Contains("Ring") || h.humanName.Contains("Little"));
+            Assert.AreEqual(30, mappedFingers, "Mixamo_TPose_Avatar precisa mapear todas as 30 falanges Mixamo.");
+
+            foreach (var clipName in new[] { MaleClipName, FemaleClipName })
+            {
+                string clipPath = $"Assets/Resources/Animations/Hero/{clipName}.fbx";
+                var imp = AssetImporter.GetAtPath(clipPath) as ModelImporter;
+                Assert.IsNotNull(imp, clipPath + " precisa existir");
+                Assert.AreEqual(ModelImporterAnimationType.Human, imp.animationType, clipName);
+                Assert.AreEqual(ModelImporterAvatarSetup.CopyFromOther, imp.avatarSetup, clipName);
+                Assert.AreSame(mixamoAvatar, imp.sourceAvatar, clipName + " deve copiar Mixamo_TPose_Avatar (0° T-Pose puro), nunca Hero_TPose_Avatar (-18° A-pose).");
+            }
+        }
+
+        [TestCase("avatar_m01", "Models/Characters/Avatars/Avatar_M01", MaleClipName)]
+        [TestCase("avatar_f01", "Models/Characters/Avatars/Avatar_F01", FemaleClipName)]
+        public void UnarmedOfficialGenderIdle_PreservesNativeForearmsWristsAndFingers(string avatarId, string modelPath, string expectedClip)
+        {
+            var prefab = Resources.Load<GameObject>(modelPath);
+            Assert.IsNotNull(prefab, modelPath);
+            var go = Object.Instantiate(prefab);
+            try
+            {
+                var anim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
+                anim.LoadAllClipsFromResources();
+                anim.ApplyProfile("sucateiro", combatStance: false, preferredIdleClipOverride: expectedClip);
+                Assert.IsTrue(anim.PlayPersonalityIdle(avatarId, 0.25f, fullLayer: true));
+                anim.EvaluateGraphStepForBatch(1f / 30f);
+
+                Assert.IsTrue(anim.IsPlayingOfficialGenderIdle(), avatarId + " deve reportar idle oficial por gênero");
+                Assert.AreEqual(expectedClip, anim.ActiveClipResourceName);
+
+                var a = anim.UnityAnimator;
+                var handPose = new HumanoidAnatomicalHandAndArmPose(a, null);
+                handPose.EnsureInitialized();
+
+                var bones = new[] { HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand };
+                var before = bones.Select(b => a.GetBoneTransform(b)?.localRotation ?? Quaternion.identity).ToArray();
+                handPose.ApplyLateUpdate(isFreeSwingAction: false, isDead: false, dt: 1f / 30f, preserveUnarmedHands: true);
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    var tr = a.GetBoneTransform(bones[i]);
+                    if (tr == null) continue;
+                    Assert.Less(Quaternion.Angle(before[i], tr.localRotation), 0.01f, $"{avatarId} {bones[i]} não deve ser torcido em idle desarmado puro");
+                }
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
     }
 }

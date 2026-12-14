@@ -100,10 +100,13 @@ namespace PlanetDiscover.Presentation.UI
         {
             public GameObject Root;
             public Image BorderBg;
+            public Outline FrameOutline;
             public RawImage IconImg;
+            public Image TimerPillBg;
             public Text TimerText;
         }
         private readonly List<StatusSquareSlot> _statusSquareSlots = new List<StatusSquareSlot>(8);
+        private readonly List<ActiveStatusEffect> _sortedStatusScratch = new List<ActiveStatusEffect>(8);
         private static readonly Dictionary<StatusEffectType, Texture2D> _debuffHudTexCache = new Dictionary<StatusEffectType, Texture2D>();
 
         // Aliado Focado / Target-of-Target colado à direita do brasão de nível (EM AZUL)
@@ -212,6 +215,7 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsCastIconVisible => _telegraphIconRoot != null && _telegraphIconRoot.activeSelf;
         public string DisplayedCastLabel => _telegraphLabelText != null ? _telegraphLabelText.text : "";
         public int ActiveDebuffBadgeCount { get; private set; }
+        public string DisplayedStatusSummary => _statusSummaryText != null ? _statusSummaryText.text : "";
         public Color FocusedAllyBarColor => _totHpFillImage != null ? _totHpFillImage.color : Color.clear;
         public string DisplayedTargetName => _nameText != null ? _nameText.text : "";
         public string DisplayedAggroHolderName => _totNameText != null ? _totNameText.text : "";
@@ -568,7 +572,7 @@ namespace PlanetDiscover.Presentation.UI
             AddCrispTextContour(_telegraphLabelText.gameObject, 1.0f);
             _telegraphBarBg.SetActive(false);
 
-            // 6. Fileira limpa de quadradinhos de Debuffs logo abaixo da barra
+            // 6. Fileira AAA de ícones de Debuffs logo abaixo da barra de vida (com aro elemental + contador nítido no rodapé)
             var badgesRow = new GameObject("DebuffSquareBadgesRow", typeof(RectTransform), typeof(HorizontalLayoutGroup));
             badgesRow.transform.SetParent(_shakeContainerRect, false);
             _debuffRowRect = (RectTransform)badgesRow.transform;
@@ -576,51 +580,73 @@ namespace PlanetDiscover.Presentation.UI
             _debuffRowRect.anchorMax = new Vector2(0f, 1f);
             _debuffRowRect.pivot = new Vector2(0.5f, 1f);
             _debuffRowRect.anchoredPosition = new Vector2(NormalBarLeft + NormalBarWidth * 0.5f, BarTopOffset - NormalBarHeight - 6f);
-            _debuffRowRect.sizeDelta = new Vector2(288f, 28f);
+            _debuffRowRect.sizeDelta = new Vector2(316f, 30f);
             var bhl = badgesRow.GetComponent<HorizontalLayoutGroup>();
-            bhl.spacing = 5f;
+            bhl.spacing = 6f;
             bhl.childAlignment = TextAnchor.MiddleCenter;
             bhl.childControlWidth = false;
             bhl.childControlHeight = false;
 
-            for (int i = 0; i < 8; i++)
+            for (int i = 0; i < EnemyCombatBarRules.MaxHeaderDebuffSlots; i++)
             {
                 var sq = new GameObject($"DebuffSq_{i}", typeof(RectTransform), typeof(Image));
                 sq.transform.SetParent(badgesRow.transform, false);
                 var sqrt = (RectTransform)sq.transform;
-                sqrt.sizeDelta = new Vector2(26f, 26f);
+                sqrt.sizeDelta = new Vector2(28f, 28f);
                 var sqBg = sq.GetComponent<Image>();
-                sqBg.color = new Color(0.06f, 0.05f, 0.10f, 0.92f);
+                sqBg.color = new Color(0.05f, 0.04f, 0.09f, 0.94f);
                 sqBg.raycastTarget = false;
                 var sqOut = sq.AddComponent<Outline>();
-                sqOut.effectColor = new Color(0.86f, 0.34f, 0.36f, 0.88f);
-                sqOut.effectDistance = new Vector2(1f, -1f);
+                sqOut.effectColor = new Color(0.86f, 0.34f, 0.36f, 0.92f);
+                sqOut.effectDistance = new Vector2(1.35f, -1.35f);
 
                 var icGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
                 icGo.transform.SetParent(sq.transform, false);
-                Stretch(icGo.transform, 1f, 1f);
+                Stretch(icGo.transform, 1.5f, 1.5f);
                 var rImg = icGo.GetComponent<RawImage>();
                 rImg.raycastTarget = false;
 
-                var tmTxt = CreateLabel(sq.transform, "Sec", "", font, 11, TextAnchor.MiddleCenter, Color.white);
+                // Faixa escura sutil no rodapé do ícone para o tempo restante não obstruir a arte do debuff
+                var pillGo = new GameObject("TimerStrip", typeof(RectTransform), typeof(Image));
+                pillGo.transform.SetParent(sq.transform, false);
+                var pillRt = (RectTransform)pillGo.transform;
+                pillRt.anchorMin = new Vector2(0f, 0f);
+                pillRt.anchorMax = new Vector2(1f, 0f);
+                pillRt.pivot = new Vector2(0.5f, 0f);
+                pillRt.anchoredPosition = Vector2.zero;
+                pillRt.sizeDelta = new Vector2(0f, 12f);
+                var pillImg = pillGo.GetComponent<Image>();
+                pillImg.color = new Color(0.02f, 0.02f, 0.05f, 0.80f);
+                pillImg.raycastTarget = false;
+
+                var tmTxt = CreateLabel(pillGo.transform, "Sec", "", font, 10, TextAnchor.MiddleCenter, Color.white);
                 tmTxt.fontStyle = FontStyle.Bold;
-                AddCrispTextContour(tmTxt.gameObject, 0.9f);
+                AddCrispTextContour(tmTxt.gameObject, 0.85f);
 
                 sq.SetActive(false);
-                _statusSquareSlots.Add(new StatusSquareSlot { Root = sq, BorderBg = sqBg, IconImg = rImg, TimerText = tmTxt });
+                _statusSquareSlots.Add(new StatusSquareSlot
+                {
+                    Root = sq,
+                    BorderBg = sqBg,
+                    FrameOutline = sqOut,
+                    IconImg = rImg,
+                    TimerPillBg = pillImg,
+                    TimerText = tmTxt
+                });
             }
 
-            // Linha de sinergias/alertas (Magic Burst / Orbe Detonável / Campo +35%)
+            // Linha de nomes/tempos dos debuffs ativos (ou sinergias da Arena) logo abaixo dos ícones
             var stGo = new GameObject("DebuffSummary", typeof(RectTransform));
             stGo.transform.SetParent(_shakeContainerRect, false);
             _statusSummaryRect = (RectTransform)stGo.transform;
             _statusSummaryRect.anchorMin = new Vector2(0f, 1f);
             _statusSummaryRect.anchorMax = new Vector2(0f, 1f);
             _statusSummaryRect.pivot = new Vector2(0.5f, 1f);
-            _statusSummaryRect.anchoredPosition = new Vector2(NormalBarLeft + NormalBarWidth * 0.5f, BarTopOffset - NormalBarHeight - 36f);
-            _statusSummaryRect.sizeDelta = new Vector2(460f, 18f);
-            _statusSummaryText = CreateLabel(stGo.transform, "StatusTxt", "", font, 11, TextAnchor.MiddleCenter, new Color(0.88f, 0.94f, 1.0f));
-            AddCrispTextContour(_statusSummaryText.gameObject, 0.9f);
+            _statusSummaryRect.anchoredPosition = new Vector2(NormalBarLeft + NormalBarWidth * 0.5f, BarTopOffset - NormalBarHeight - 38f);
+            _statusSummaryRect.sizeDelta = new Vector2(540f, 20f);
+            _statusSummaryText = CreateLabel(stGo.transform, "StatusTxt", "", font, 11, TextAnchor.MiddleCenter, new Color(0.92f, 0.96f, 1.0f));
+            _statusSummaryText.fontStyle = FontStyle.Bold;
+            AddCrispTextContour(_statusSummaryText.gameObject, 0.95f);
 
             // 7. Mini-Painel "Alvo do Alvo" (Target-of-Target / Aliado Focado) à direita do brasão de nível
             BuildTargetOfTargetPanel(rootGo.transform, font);
@@ -854,7 +880,7 @@ namespace PlanetDiscover.Presentation.UI
                 _debuffRowRect.anchoredPosition = new Vector2(barLeft + barWidth * 0.5f, debuffY);
 
             if (_statusSummaryRect != null)
-                _statusSummaryRect.anchoredPosition = new Vector2(barLeft + barWidth * 0.5f, debuffY - 30f);
+                _statusSummaryRect.anchoredPosition = new Vector2(barLeft + barWidth * 0.5f, debuffY - 32f);
         }
 
         /// <summary>
@@ -936,7 +962,7 @@ namespace PlanetDiscover.Presentation.UI
                 _telegraphBarBg.SetActive(false);
             }
 
-            RefreshStatusSquareBadges(target.Statuses);
+            RefreshStatusSquareBadges(target.Statuses, english: false);
 
             var tags = new List<string>(4);
             if (target.SkillchainState != null && target.SkillchainState.IsMagicBurstOpen)
@@ -946,7 +972,10 @@ namespace PlanetDiscover.Presentation.UI
             if (leader != null && arena.FieldEntities.IsUnitEmpoweredByField(leader, out _))
                 tags.Add("<color=#C699FF>[⚡ CAMPO +35%!]</color>");
 
-            _statusSummaryText.text = tags.Count > 0 ? string.Join("  ", tags) : "";
+            if (tags.Count > 0)
+                _statusSummaryText.text = string.Join("  ", tags);
+            else
+                _statusSummaryText.text = EnemyCombatBarRules.FormatStatusSummaryRichText(_sortedStatusScratch, maxEntries: 4, english: false);
         }
 
         public void RefreshForTacticalCombat(TacticalCombatEngine combat, string selectedEnemyId = null, string activeAllyId = null)
@@ -986,34 +1015,44 @@ namespace PlanetDiscover.Presentation.UI
                 ally != null ? ally.CurrentHp : 0, ally != null ? Math.Max(1, ally.MaxHp) : 1, false);
             _telegraphBarBg.SetActive(false);
 
-            RefreshStatusSquareBadges(target.Statuses);
-            _statusSummaryText.text = "";
+            RefreshStatusSquareBadges(target.Statuses, english: false);
+            _statusSummaryText.text = EnemyCombatBarRules.FormatStatusSummaryRichText(_sortedStatusScratch, maxEntries: 4, english: false);
         }
 
-        private void RefreshStatusSquareBadges(List<ActiveStatusEffect> statuses)
+        private void RefreshStatusSquareBadges(List<ActiveStatusEffect> statuses, bool english = false)
         {
             ActiveDebuffBadgeCount = 0;
-            int slotIdx = 0;
-            if (statuses != null)
+            EnemyCombatBarRules.CollectActiveStatusesForHud(statuses, _sortedStatusScratch, _statusSquareSlots.Count, debuffsOnly: false);
+
+            int count = _sortedStatusScratch.Count;
+            if (_debuffRowRect != null)
+                _debuffRowRect.gameObject.SetActive(count > 0);
+
+            for (int i = 0; i < count; i++)
             {
-                for (int i = 0; i < statuses.Count && slotIdx < _statusSquareSlots.Count; i++)
-                {
-                    var st = statuses[i];
-                    if (st.Type == StatusEffectType.None || st.RemainingSeconds <= 0f) continue;
+                var st = _sortedStatusScratch[i];
+                var sq = _statusSquareSlots[i];
+                sq.Root.SetActive(true);
+                ActiveDebuffBadgeCount++;
 
-                    var sq = _statusSquareSlots[slotIdx++];
-                    sq.Root.SetActive(true);
-                    ActiveDebuffBadgeCount++;
+                Texture2D tex = LoadDebuffSigilTexture(st.Type);
+                sq.IconImg.texture = tex;
+                Color rim = AetherStatusVfx3DController.GetDebuffOverheadColor(st.Type);
+                bool expiring = st.RemainingSeconds <= 2.0f;
+                float rimAlpha = expiring ? (0.55f + 0.45f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 9f))) : 0.96f;
 
-                    Texture2D tex = LoadDebuffSigilTexture(st.Type);
-                    sq.IconImg.texture = tex;
-                    Color tint = AetherStatusVfx3DController.GetDebuffOverheadColor(st.Type);
-                    sq.IconImg.color = tex != null ? Color.white : new Color(tint.r * 0.55f, tint.g * 0.55f, tint.b * 0.55f, 0.90f);
-                    sq.BorderBg.color = new Color(tint.r * 0.22f, tint.g * 0.22f, tint.b * 0.22f, 0.94f);
-                    sq.TimerText.text = Mathf.CeilToInt(Mathf.Max(1f, st.RemainingSeconds)).ToString();
-                }
+                sq.IconImg.color = tex != null
+                    ? new Color(1f, 1f, 1f, expiring ? (0.72f + 0.28f * rimAlpha) : 1f)
+                    : new Color(rim.r * 0.60f, rim.g * 0.60f, rim.b * 0.60f, 0.92f);
+                sq.BorderBg.color = new Color(rim.r * 0.16f, rim.g * 0.16f, rim.b * 0.16f, 0.95f);
+                if (sq.FrameOutline != null)
+                    sq.FrameOutline.effectColor = new Color(rim.r, rim.g, rim.b, rimAlpha);
+
+                int secs = Mathf.CeilToInt(Mathf.Max(1f, st.RemainingSeconds));
+                sq.TimerText.text = secs + "s";
+                sq.TimerText.color = expiring ? new Color(1f, 0.78f, 0.44f, 1f) : Color.white;
             }
-            for (int i = slotIdx; i < _statusSquareSlots.Count; i++)
+            for (int i = count; i < _statusSquareSlots.Count; i++)
                 _statusSquareSlots[i].Root.SetActive(false);
         }
 
@@ -1045,7 +1084,8 @@ namespace PlanetDiscover.Presentation.UI
             float activeCastRemaining = 0f,
             float activeCastDuration = 0f,
             string activeCastIconResource = null,
-            Color? activeCastColor = null)
+            Color? activeCastColor = null,
+            bool english = false)
         {
             if (_rootPanel == null) return;
             if (string.IsNullOrEmpty(targetId) || maxHp <= 0)
@@ -1086,8 +1126,8 @@ namespace PlanetDiscover.Presentation.UI
                 if (_telegraphIconRoot != null) _telegraphIconRoot.SetActive(false);
             }
 
-            RefreshStatusSquareBadges(statuses);
-            _statusSummaryText.text = "";
+            RefreshStatusSquareBadges(statuses, english);
+            _statusSummaryText.text = EnemyCombatBarRules.FormatStatusSummaryRichText(_sortedStatusScratch, maxEntries: 4, english: english);
         }
 
         private static Texture2D LoadCastIconTexture(string resourcePath)
@@ -1460,10 +1500,12 @@ namespace PlanetDiscover.Presentation.UI
             MonsterBestiaryCodex.EnsureInitialized();
             if (!string.IsNullOrEmpty(targetId))
             {
-                var entry = MonsterBestiaryCodex.GetMonster(targetId);
+                int hashIdx = targetId.IndexOf('#');
+                string speciesLookup = hashIdx > 0 ? targetId.Substring(0, hashIdx) : targetId;
+                var entry = MonsterBestiaryCodex.GetMonster(speciesLookup);
                 var tex = LoadBestiaryPortrait(entry);
                 if (tex != null) return tex;
-                tex = Resources.Load<Texture2D>("Textures/UI/Bestiary/" + targetId);
+                tex = Resources.Load<Texture2D>("Textures/UI/Bestiary/" + speciesLookup);
                 if (tex != null) return tex;
             }
             if (!string.IsNullOrEmpty(targetName))

@@ -1238,9 +1238,17 @@ namespace PlanetDiscover.Tests.EditMode
                 }, new Vector2(960f, 540f));
 
                 Assert.IsTrue(hud.IsHardcoreKillModalVisible);
+                Assert.IsTrue(hud.HardcoreKillHud.IsXpBarDockedBottomLeft, "Barra de XP espacial deve ficar ancorada no canto inferior esquerdo (abaixo do Chat), fora do banner superior.");
+                Assert.IsNotNull(hud.HardcoreKillHud.LoadedXpBarBezelTexture, "Moldura hud_frame_space_bar_bezel precisa carregar para a Barra de XP inferior esquerda.");
+                Assert.AreEqual(538f, SpaceHardcoreKillHudView.ComputeBottomLeftXpWidth(1920f), 0.5f, "Largura em 1920p deve respeitar a folga antes do dock central de skills.");
+                Assert.LessOrEqual(SpaceHardcoreKillHudView.ComputeBottomLeftXpWidth(1280f), 220f, "Largura em 1280p nunca deve colidir com o dock central de skills.");
                 Assert.AreEqual(2336f / 3162f, hud.HardcoreKillHud.XpBarTargetFill01, 0.005f);
                 StringAssert.Contains("SNIPER ESTELAR", hud.HardcoreKillHud.CurrentTargetHeadline);
                 StringAssert.Contains("74%", hud.HardcoreKillHud.CurrentXpLabel);
+
+                hud.HardcoreKillHud.SyncLiveHeroXp(heroLevel: 9, currentXp: 1500, maxXp: 6000);
+                Assert.AreEqual(0.25f, hud.HardcoreKillHud.XpBarTargetFill01, 0.005f);
+                StringAssert.Contains("25%", hud.HardcoreKillHud.CurrentXpLabel);
 
                 ctrl.SetActive(false);
                 Assert.IsFalse(ctrl.IsKillCamActive);
@@ -1573,12 +1581,70 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.Less(afterKillAlive, initialAlive);
 
                     // Avança 30s de simulação (respawn: 15s roamer / 28s guarda planetário) -> frota volta 100% viva sem GC!
+                    // (exceto órbitas 100% limpas — a última nave abatida trava a órbita como limpa, sem respawn)
                     for (int s = 0; s < 310; s++)
                         ctrl.StepAndSync(0.1f, readLiveInput: false);
 
-                    Assert.AreEqual(initialAlive, ctrl.AliveEnemyShipCount,
+                    Assert.AreEqual(initialAlive, ctrl.AliveEnemyShipCount + ctrl.PermanentlyClearedOrbitalGuardCount,
                         "Naves inimigas abatidas devem retornar automaticamente via respawn zero-GC.");
                 }
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
+        public void TerraNova_LockedUntilAllOrbitalShipsDestroyed_ThenOpensRealStarterPlanet()
+        {
+            // Regras puras
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId("planet_terra_verde"));
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_terra_verde"),
+                "Terra Nova deve abrir o planeta inicial real, não o interior mock 'Em breve'.");
+            Assert.IsFalse(TerraNovaOrbitalEntryRules.CanClickToEnterPlanet("planet_terra_verde", 3, false));
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.CanClickToEnterPlanet("planet_terra_verde", 0, false));
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.CanClickToEnterPlanet("planet_oceania", 4, false));
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.ShouldLatchOrbitCleared(false, 0));
+            Assert.IsFalse(TerraNovaOrbitalEntryRules.ShouldLatchOrbitCleared(true, 0));
+            StringAssert.Contains("🔒", TerraNovaOrbitalEntryRules.FormatRadarLabel("Terra Nova", 3, false, false));
+            StringAssert.Contains("ENTRAR", TerraNovaOrbitalEntryRules.FormatRadarLabel("Terra Nova", 0, true, false));
+
+            var session = new GameSession(7742);
+            var host = new GameObject("TerraNovaOrbitalGateHost");
+            try
+            {
+                var ctrl = host.AddComponent<SpaceFlightWorld3DController>();
+                ctrl.Initialize(session, new PixelArtGenerator());
+                ctrl.SetActive(true, "planet_terra_verde");
+
+                string landedPlanet = null;
+                ctrl.OnRequestLandOrConquerPlanet += pid => landedPlanet = pid;
+
+                // 1. Bloqueado enquanto houver naves em órbita
+                Assert.IsFalse(ctrl.CanEnterPlanetNow("planet_terra_verde", out int remaining));
+                Assert.GreaterOrEqual(remaining, 3);
+                Assert.IsFalse(ctrl.TryEnterPlanetFromRadarOrOrbit("planet_terra_verde"));
+                Assert.IsNull(landedPlanet, "Terra Nova não pode abrir enquanto houver naves em órbita.");
+                Assert.IsFalse(ctrl.IsInsideMockPlanet);
+
+                // 2. Destruir TODAS as naves orbitais de Terra Nova libera a entrada
+                int killed = ctrl.DestroyAllOrbitalGuardsOfPlanet("planet_terra_verde");
+                Assert.AreEqual(remaining, killed);
+                Assert.AreEqual(0, ctrl.CountAliveEnemiesNearPlanet("planet_terra_verde"));
+                Assert.IsTrue(ctrl.IsPlanetOrbitCleared("planet_terra_verde"));
+
+                // 3. Sem respawn após 35s (órbita limpa permanece limpa)
+                for (int s = 0; s < 350; s++)
+                    ctrl.StepAndSync(0.1f, readLiveInput: false);
+                Assert.AreEqual(0, ctrl.CountAliveEnemiesNearPlanet("planet_terra_verde"),
+                    "Naves de uma órbita limpa não podem renascer e travar Terra Nova de novo.");
+                Assert.IsTrue(ctrl.CanEnterPlanetNow("planet_terra_verde", out _));
+
+                // 4. Clique/[F] abre o planeta inicial real (fluxo padrão de pouso), nunca o mock
+                Assert.IsTrue(ctrl.TryEnterPlanetFromRadarOrOrbit("planet_terra_verde"));
+                Assert.AreEqual("planet_terra_verde", landedPlanet);
+                Assert.IsFalse(ctrl.IsInsideMockPlanet);
             }
             finally
             {

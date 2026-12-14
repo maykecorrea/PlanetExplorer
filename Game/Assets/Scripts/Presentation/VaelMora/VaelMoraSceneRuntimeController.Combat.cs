@@ -42,7 +42,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         private CombatUnitState _heroUnit;
-        private readonly Dictionary<VaelMoraMobKind, CombatUnitState> _mobUnits = new Dictionary<VaelMoraMobKind, CombatUnitState>();
+        private readonly Dictionary<(VaelMoraMobKind kind, int level), CombatUnitState> _mobUnits = new Dictionary<(VaelMoraMobKind kind, int level), CombatUnitState>();
         private List<ClassSkillBarSlotData> _skillSlots;
         private readonly float[] _skillCd = new float[SkillSlotsUsed];
         private readonly List<VmPendingHit> _vmPendingHits = new List<VmPendingHit>();
@@ -288,24 +288,36 @@ namespace PlanetDiscover.Presentation.VaelMora
             GetComponent<WeaponBasicProjectileRunner>()?.ClearAll();
         }
 
-        // ================================================================ Escalamento de monstros (curva oficial)
+        // ================================================================ Escalamento de monstros (curva oficial + profundidade)
         /// <summary>
-        /// Mantém o catálogo canônico (Lv.14–18) para testes e jogadores já upados, mas evita parede impossível
-        /// quando o jogador chega direto da Fase 1 em nível mais baixo (ex.: Lv.6–10), escalando monstros comuns para HeroLevel +0/+2.
+        /// Mantém o catálogo canônico (Lv.13–18 + bônus de profundidade 0..+3 = até Lv.20) para jogadores já upados,
+        /// e evita parede impossível quando o jogador chega direto da Fase 1 em nível mais baixo, sempre preservando
+        /// a progressão crescente quanto mais fundo o jogador avança no mapa ou na Grande Caverna.
         /// </summary>
-        public int EffectiveMobLevel(VaelMoraMobDef d)
+        public int EffectiveMobLevel(VaelMoraMobDef d) => EffectiveMobLevel(d, 0);
+
+        public int EffectiveMobLevel(SurfaceMob m) => m != null ? EffectiveMobLevel(m.Def, m.DepthLevelBonus) : Mathf.Max(1, HeroLevel);
+
+        public int EffectiveMobLevel(VaelMoraMobDef d, int depthLevelBonus)
         {
-            if (d == null) return Mathf.Max(1, HeroLevel);
+            int bonus = Mathf.Max(0, depthLevelBonus);
+            if (d == null) return Mathf.Max(1, HeroLevel + bonus);
+            int canonicalLv = d.Level + bonus;
             int hl = HeroLevel;
-            if (hl >= d.Level - 1) return d.Level;
-            int offset = d.IsElite ? 2 : (d.Kind == VaelMoraMobKind.SlimeBruto || d.Kind == VaelMoraMobKind.GuardiaoCristalBosque ? 1 : 0);
-            return Mathf.Clamp(hl + offset, 1, d.Level);
+            if (hl >= d.Level - 1) return canonicalLv;
+            int speciesOffset = d.IsElite ? 2 : (d.Kind == VaelMoraMobKind.SlimeBruto || d.Kind == VaelMoraMobKind.GuardiaoCristalBosque ? 1 : 0);
+            return Mathf.Clamp(hl + speciesOffset + bonus, 1, canonicalLv);
         }
 
-        public CombatUnitState MobUnitFor(VaelMoraMobDef d)
+        public CombatUnitState MobUnitFor(VaelMoraMobDef d) => MobUnitFor(d, 0);
+
+        public CombatUnitState MobUnitFor(SurfaceMob m) => MobUnitFor(m?.Def, m != null ? m.DepthLevelBonus : 0);
+
+        public CombatUnitState MobUnitFor(VaelMoraMobDef d, int depthLevelBonus)
         {
-            int effLv = EffectiveMobLevel(d);
-            if (!_mobUnits.TryGetValue(d.Kind, out var u) || u == null || u.Level != effLv)
+            int effLv = EffectiveMobLevel(d, depthLevelBonus);
+            var key = (d.Kind, effLv);
+            if (!_mobUnits.TryGetValue(key, out var u) || u == null || u.Level != effLv)
             {
                 if (effLv == d.Level)
                 {
@@ -321,16 +333,20 @@ namespace PlanetDiscover.Presentation.VaelMora
                     };
                     u = VaelMoraCombatRules.MobUnit(scaledDef);
                 }
-                _mobUnits[d.Kind] = u;
+                _mobUnits[key] = u;
             }
             return u;
         }
 
-        public int MobMaxHp(VaelMoraMobDef d)
+        public int MobMaxHp(VaelMoraMobDef d) => MobMaxHp(d, 0);
+
+        public int MobMaxHp(SurfaceMob m) => MobMaxHp(m?.Def, m != null ? m.DepthLevelBonus : 0);
+
+        public int MobMaxHp(VaelMoraMobDef d, int depthLevelBonus)
         {
-            int effLv = EffectiveMobLevel(d);
+            int effLv = EffectiveMobLevel(d, depthLevelBonus);
             if (effLv == d.Level) return VaelMoraCombatRules.MobMaxHp(d);
-            return MobUnitFor(d).MaxHp;
+            return MobUnitFor(d, depthLevelBonus).MaxHp;
         }
 
         private bool RollCrit(RelativeArc arc = RelativeArc.Front) => UnityEngine.Random.value < ResolveHeroCritChance(_heroUnit, arc);
@@ -349,11 +365,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             return LastHitDamage;
         }
 
-        public int HeroHitOnMob(VaelMoraMobDef d) { var u = MobUnitFor(d); return HeroHitOn(u.Level, u.EffectiveDef); }
+        public int HeroHitOnMob(VaelMoraMobDef d, int depthLevelBonus = 0) { var u = MobUnitFor(d, depthLevelBonus); return HeroHitOn(u.Level, u.EffectiveDef); }
 
-        public float MobHitOnHero(VaelMoraMobDef d, float mult = 1f)
+        public float MobHitOnHero(SurfaceMob m, float mult = 1f) => MobHitOnHero(m?.Def, mult, m != null ? m.DepthLevelBonus : 0);
+
+        public float MobHitOnHero(VaelMoraMobDef d, float mult = 1f, int depthLevelBonus = 0)
         {
-            var u = MobUnitFor(d);
+            var u = MobUnitFor(d, depthLevelBonus);
             float raw = VaelMoraCombatRules.MobHit(u.Level, u.EffectiveAtk, HeroLevel, _heroUnit != null ? _heroUnit.EffectiveDef : 74, mult);
             if (_heroUnit?.Statuses != null && _heroUnit.Statuses.Count > 0)
                 raw *= MapStatusRules.IncomingDamageMultiplier(_heroUnit.Statuses, physical: true);
@@ -562,7 +580,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     return Vector3.zero;
                 }
 
-                // Botão de ataque do controle (ou tecla customizada em Attack; Espaço agora é Pular)
+                // Auto-Ataque no [Espaço] (ou botão de ataque do controle): trava o alvo mais próximo e encadeia auto-ataque contínuo!
                 var mouse = Mouse.current;
                 bool attackKeyHeld = DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld();
                 bool attackKeyPressed = (DesktopInputRouter.WasPrimaryAttackPressed() || GameInputBindings.WasPressed(GameInputAction.Attack))
@@ -570,10 +588,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 bool hasLiveTarget = (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
                     || (_lockedBossKind != VmBossTargetKind.None && IsBossTargetValid(_lockedBossKind, _lockedBossIndex));
 
+                if (!movingWithKeys && hasLiveTarget && attackKeyPressed)
+                    _autoHuntChainActive = true;
+
                 if (!movingWithKeys && KharDunWorldCombatController.ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, hasLiveTarget))
                 {
                     float weaponReach = ResolveHeroBasicWeaponProfile().ReachMeters;
-                    float searchR = Mathf.Max(attackKeyHeld ? 12.5f : 8.5f, weaponReach + 2.5f);
+                    float searchR = Mathf.Max(attackKeyHeld ? 14.0f : 12.0f, weaponReach + 3.0f);
                     var acquiredMob = FindAutoSurfaceMob(feet, searchR, engagedOnly: false);
                     bool foundBoss = FindAutoBossTarget(feet, searchR + 6f, out var acquiredBoss, out int acquiredBossIdx, out float bossScore);
                     float mobScore = acquiredMob != null
@@ -585,12 +606,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                         _lockedTarget = null;
                         _lockedBossKind = acquiredBoss;
                         _lockedBossIndex = acquiredBossIdx;
+                        _autoHuntChainActive = true;
                         _clickMoveGoal = null;
                     }
                     else if (acquiredMob != null)
                     {
                         _lockedTarget = acquiredMob;
                         ClearLockedBossTarget();
+                        _autoHuntChainActive = true;
                         _clickMoveGoal = null;
                     }
                     else if (attackKeyPressed && _atkCd <= 0f)
@@ -1440,7 +1463,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 ? TacticalTerrainRules.RollArcMultiplier(arc, 0, Session.Rng)
                 : (arc == RelativeArc.Back ? 1.25f : arc == RelativeArc.Flank ? 1.12f : 1.0f);
 
-            var mu = MobUnitFor(m.Def);
+            var mu = MobUnitFor(m);
             int dmg = HeroHitOnElement(mu.Level, mu.EffectiveDef, element, arc, heightMult * arcMult, power);
             if (m.Kind == VaelMoraMobKind.TroncoEscudo)
             {
@@ -1484,7 +1507,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         // ================================================================ API legada/Abismo/Guardiões preservada
-        /// <summary>Lê Clique / G / 1–8 respeitando UIInputBlocker (usado no Abismo 2.5D; Espaço agora é Pular).</summary>
+        /// <summary>Lê Espaço (auto-ataque) / Clique / G / 1–8 respeitando UIInputBlocker (usado no Abismo 2.5D).</summary>
         private bool TryBeginHeroAttack(float dt)
         {
             _comboWindowT -= dt;

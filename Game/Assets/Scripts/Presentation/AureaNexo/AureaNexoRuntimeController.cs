@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
@@ -25,14 +27,16 @@ namespace PlanetDiscover.Presentation.AureaNexo
     }
 
     /// <summary>
-    /// Controlador Runtime completo do Hub Capital Orbital <b>Áurea-Nexo</b> (<c>Scene_AureaNexo.unity</c>):
-    /// - Carrega a base caminhável 1:1 (<c>Models/AureaNexo/aurea_nexo_city_base.fbx</c>) + as 6 texturas PBR mestras;
-    /// - Popula todos os slots Plug-and-Play 3D (Prédios, Naves, Tecnologias, NPCs, Props) via <see cref="AureaNexoAssetSlotLoader"/>,
-    ///   trocando automaticamente proxies por modelos reais assim que o criador adicionar os <c>.fbx</c>/<c>.glb</c>;
-    /// - Suporta <b>Câmera Orbital 360° em 3ª pessoa</b> + <b>Modo Vista Cósmica Orbital (<c>[V]</c>)</b> reproduzindo a visão do 4º print;
-    /// - Integra <b>Astrolábio (Viagem Rápida entre os 5 Distritos)</b>, <b>Bolsa Prismática (Cotações + Loja)</b>,
-    ///   <b>Docas Imperiais (Decolar para o Espaço 3D / Equipar Nave / Nave-Mãe)</b>, <b>Câmara dos Contratos (SOB + XP)</b>,
-    ///   <b>Liceu Astral &amp; Observatório Cósmico</b> e <b>Diplomacia do Conclave</b>.
+    /// Controlador Runtime AAA da Capital Estelar Circular <b>Áurea-Nexo</b> (<c>Scene_AureaNexo.unity</c>):
+    /// - Carrega a base caminhável 1:1 (<c>Models/AureaNexo/aurea_nexo_city_base.fbx</c>) em formato de
+    ///   <b>Grande Círculo com Ruas em Estrela de 8 Pontas</b> + as 6 texturas PBR mestras;
+    /// - Popula todos os 57 modelos 3D reais via <see cref="AureaNexoAssetSlotLoader"/> (Prédios, Entradas [F],
+    ///   Casas dos 8 Quarteirões, Arquitetura Modular, Naves, Veículos Hover em Órbita, Tecnologias, NPCs, Props e Fauna Cósmica);
+    /// - Câmera Orbital 360° em 3ª pessoa + <b>Vista Cósmica Orbital (<c>[V]</c>)</b> elevada mostrando a estrela completa vista de cima;
+    /// - Entradas reais 3D (<c>[F] Entrar ...</c>) para todos os prédios funcionais dos 9 Distritos:
+    ///   Cidadela do Conclave, Chancelaria de Clãs, Grande Empório (Loja AAA), Bolsa Prismática, Docas &amp; Estaleiro,
+    ///   Liceu Astral &amp; Observatório, Câmara dos Contratos, Banco &amp; Cofre Quântico, Botica Cósmica,
+    ///   Taverna/Galé Imperial (Cozinha &amp; Descanso), Forja Hidrelétrica Aether (Ferreiro &amp; Gemas) e Disco de Checkpoint.
     /// </summary>
     public sealed class AureaNexoRuntimeController : MonoBehaviour
     {
@@ -40,16 +44,16 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         [Header("Câmera Orbital 360° & Locomoção")]
         public Camera MainCamera;
-        public float HeroMoveSpeed = 6.2f;
+        public float HeroMoveSpeed = 6.6f;
         public float OrbitYawDegrees = 0f;
         public float OrbitPitchDegrees = 18f;
         public float OrbitDistanceMeters = 9.5f;
 
         private const float MinOrbitPitch = -22f;
-        private const float MaxOrbitPitch = 62f;
+        private const float MaxOrbitPitch = 64f;
         private const float MinOrbitDistance = 4.2f;
-        private const float MaxOrbitDistance = 24.0f;
-        private const float SprintMultiplier = 1.65f;
+        private const float MaxOrbitDistance = 28.0f;
+        private const float SprintMultiplier = 1.75f;
         private const float HeroJumpVelocity = 7.4f;
         private const float HeroJumpGravity = 22.0f;
         private const string ModalGateOwner = "AureaNexoRuntimeController";
@@ -82,6 +86,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private bool _orbitDragging;
         private Vector2 _lastPointerPos;
         private float _cosmicOverviewYaw = 18f;
+        private float _cosmicOverviewAltitude = 345f;
         private float _cosmicOverviewBlend;
 
         private readonly List<RuntimeStation> _stations = new List<RuntimeStation>();
@@ -89,7 +94,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private List<AureaNexoContractOffer> _contracts;
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
 
-        // UI leve e limpa (HUD de distrito + Modal interativo de serviços de Áurea-Nexo)
+        // HUD de distrito + Modal interativo rolável de serviços de Áurea-Nexo
         private Canvas _hudCanvas;
         private Font _hudFont;
         private Text _districtTitleText;
@@ -101,8 +106,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private Text _serviceModalBody;
         private Transform _serviceModalButtonsRoot;
         private bool _serviceModalOpen;
-        private ShipEquipmentModalView _shipEquipModal;
+
+        // Modais AAA nativos integrados diretamente às entradas dos prédios de Áurea-Nexo!
         private UIThemeAndPanelManager _uiTheme;
+        private ShipEquipmentModalView _shipEquipModal;
+        private DwarfMerchantAndBlacksmithModal _dwarfModal;
+        private KitchenCookingModalView _kitchenModal;
+        private SaveSlotsModalPanel _saveSlotsModal;
 
         private void Start()
         {
@@ -136,6 +146,16 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 UIInputBlocker.SetModalOpen(ModalGateOwner, false);
         }
 
+        private bool IsAnyModalOpen()
+        {
+            return _serviceModalOpen
+                || UIInputBlocker.IsModalOpen
+                || (_shipEquipModal != null && _shipEquipModal.IsOpen)
+                || (_dwarfModal != null && _dwarfModal.IsOpen)
+                || (_kitchenModal != null && _kitchenModal.IsOpen)
+                || (_saveSlotsModal != null && _saveSlotsModal.IsVisibleOrClosing);
+        }
+
         private void Update()
         {
             if (!Application.isPlaying || !IsInitialized) return;
@@ -144,7 +164,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             TickToast(dt);
             HandleHotkeys();
 
-            bool uiBlocked = _serviceModalOpen || (_shipEquipModal != null && _shipEquipModal.IsOpen);
+            bool uiBlocked = IsAnyModalOpen();
             if (!uiBlocked)
             {
                 if (!IsCosmicOverviewActive)
@@ -182,19 +202,19 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 urp.renderPostProcessing = true;
             }
             MainCamera.clearFlags = CameraClearFlags.SolidColor;
-            MainCamera.backgroundColor = new Color(0.012f, 0.018f, 0.040f, 1f);
+            MainCamera.backgroundColor = new Color(0.012f, 0.018f, 0.042f, 1f);
             MainCamera.fieldOfView = 56f;
             MainCamera.nearClipPlane = 0.12f;
-            MainCamera.farClipPlane = 2400f;
+            MainCamera.farClipPlane = 2600f;
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.24f, 0.30f, 0.44f);
-            RenderSettings.ambientEquatorColor = new Color(0.20f, 0.22f, 0.28f);
-            RenderSettings.ambientGroundColor = new Color(0.08f, 0.14f, 0.20f);
+            RenderSettings.ambientSkyColor = new Color(0.26f, 0.32f, 0.46f);
+            RenderSettings.ambientEquatorColor = new Color(0.22f, 0.24f, 0.30f);
+            RenderSettings.ambientGroundColor = new Color(0.08f, 0.16f, 0.22f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = new Color(0.02f, 0.03f, 0.07f);
-            RenderSettings.fogDensity = 0.00055f;
+            RenderSettings.fogDensity = 0.00042f;
 
             if (FindFirstObjectByType<Light>() == null)
             {
@@ -202,9 +222,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 var sun = sunGo.AddComponent<Light>();
                 sun.type = LightType.Directional;
                 sun.color = new Color(1.00f, 0.94f, 0.84f);
-                sun.intensity = 2.4f;
+                sun.intensity = 2.25f;
                 sun.shadows = LightShadows.Soft;
-                sunGo.transform.rotation = Quaternion.Euler(44f, -34f, 0f);
+                sunGo.transform.rotation = Quaternion.Euler(46f, -34f, 0f);
             }
         }
 
@@ -213,13 +233,12 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _cosmosBackdropRoot = new GameObject("AureaNexo_CosmicVistaBackdrop");
             _cosmosBackdropRoot.transform.SetParent(transform, false);
 
-            // Planeta iluminado abaixo da cidade orbital (como no 4º print!)
             var planetBelow = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             planetBelow.name = "VfxOrbitalPlanetHorizonBelow";
             SafeDestroy(planetBelow.GetComponent<Collider>());
             planetBelow.transform.SetParent(_cosmosBackdropRoot.transform, false);
-            planetBelow.transform.position = new Vector3(0f, -680f, 140f);
-            planetBelow.transform.localScale = Vector3.one * 1180f;
+            planetBelow.transform.position = new Vector3(0f, -720f, 140f);
+            planetBelow.transform.localScale = Vector3.one * 1240f;
             var pMr = planetBelow.GetComponent<MeshRenderer>();
             if (pMr != null)
             {
@@ -233,26 +252,25 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 pMr.shadowCastingMode = ShadowCastingMode.Off;
             }
 
-            // Campo estelar 360° GPU ao redor da capital orbital
             var starsGo = new GameObject("VfxCosmicStarfield");
             starsGo.transform.SetParent(_cosmosBackdropRoot.transform, false);
             var ps = starsGo.AddComponent<ParticleSystem>();
             var main = ps.main;
             main.loop = true;
             main.playOnAwake = true;
-            main.maxParticles = 650;
+            main.maxParticles = 750;
             main.startLifetime = 9999f;
             main.startSpeed = 0f;
-            main.startSize = new ParticleSystem.MinMaxCurve(1.4f, 4.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(1.4f, 4.4f);
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.75f, 0.88f, 1.00f, 0.92f),
                 new Color(1.00f, 0.92f, 0.72f, 0.88f));
             var em = ps.emission;
             em.rateOverTime = 0f;
-            em.SetBursts(new[] { new ParticleSystem.Burst(0f, 650) });
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, 750) });
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = 850f;
+            shape.radius = 900f;
             shape.radiusThickness = 0.12f;
             var psr = starsGo.GetComponent<ParticleSystemRenderer>();
             psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(2)
@@ -288,7 +306,6 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             _loader.BindManifestMaterials(_cityBaseRoot, AureaNexoWorldData.CityBaseManifestPath);
 
-            // Garante MeshCollider em todas as superfícies caminháveis base para raycast/clique-para-andar
             foreach (var mf in _cityBaseRoot.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (mf.sharedMesh != null && mf.GetComponent<Collider>() == null)
@@ -326,7 +343,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 });
             }
 
-            Debug.Log($"[AureaNexo] {LastAssetLoadReport.CustomLoadedCount}/{LastAssetLoadReport.Slots.Count} assets 3D reais carregados; {LastAssetLoadReport.ProxyActiveCount} slots prontos aguardando 3D.");
+            Debug.Log($"[AureaNexo] {LastAssetLoadReport.CustomLoadedCount}/{LastAssetLoadReport.Slots.Count} modelos 3D reais carregados; {LastAssetLoadReport.ProxyActiveCount} proxies; {_stations.Count} estações/entradas [F] ativas.");
         }
 
         private void SpawnHeroAndPet()
@@ -388,25 +405,21 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 CloseServiceModal();
                 return;
             }
-            if (kb.vKey.wasPressedThisFrame && !_serviceModalOpen)
-            {
+            if (IsAnyModalOpen()) return;
+
+            if (kb.vKey.wasPressedThisFrame)
                 ToggleCosmicOverview();
-            }
-            if (kb.mKey.wasPressedThisFrame && !_serviceModalOpen)
-            {
+            if (kb.mKey.wasPressedThisFrame)
                 OpenFastTravelModal();
-            }
-            if (kb.fKey.wasPressedThisFrame && !_serviceModalOpen && _nearestStation != null)
-            {
+            if (kb.fKey.wasPressedThisFrame && _nearestStation != null)
                 InteractWithStation(_nearestStation);
-            }
         }
 
         public void ToggleCosmicOverview()
         {
             IsCosmicOverviewActive = !IsCosmicOverviewActive;
             ShowToast(IsCosmicOverviewActive
-                ? "VISTA CÓSMICA ORBITAL ATIVA · Arraste o mouse para girar 360° · [V] voltar ao herói"
+                ? "VISTA CÓSMICA ESTELAR ATIVA · Arraste o mouse para girar 360° · Scroll aproxima/afasta · [V] voltar"
                 : "Retornando à câmera do herói em Áurea-Nexo");
         }
 
@@ -425,8 +438,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
                 if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
                 sprint = kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed;
-                jump = kb.spaceKey.wasPressedThisFrame;
             }
+            jump = DesktopInputRouter.WasJumpPressed();
 
             if (jump && _jumpOffsetY <= 0.02f)
                 _jumpVelocityY = HeroJumpVelocity;
@@ -499,6 +512,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     if (IsCosmicOverviewActive)
                     {
                         _cosmicOverviewYaw += delta.x * 0.25f;
+                        _cosmicOverviewAltitude = Mathf.Clamp(_cosmicOverviewAltitude - delta.y * 0.65f, 210f, 520f);
                     }
                     else
                     {
@@ -509,8 +523,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 else _orbitDragging = false;
 
                 float scroll = mouse.scroll.ReadValue().y;
-                if (Mathf.Abs(scroll) > 0.01f && !IsCosmicOverviewActive)
-                    OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.015f, MinOrbitDistance, MaxOrbitDistance);
+                if (Mathf.Abs(scroll) > 0.01f)
+                {
+                    if (IsCosmicOverviewActive)
+                        _cosmicOverviewAltitude = Mathf.Clamp(_cosmicOverviewAltitude - scroll * 0.28f, 210f, 520f);
+                    else
+                        OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.015f, MinOrbitDistance, MaxOrbitDistance);
+                }
             }
 
             if (IsCosmicOverviewActive && !_orbitDragging)
@@ -522,23 +541,23 @@ namespace PlanetDiscover.Presentation.AureaNexo
             if (MainCamera == null || _heroActor == null) return;
             _cosmicOverviewBlend = Mathf.MoveTowards(_cosmicOverviewBlend, IsCosmicOverviewActive ? 1f : 0f, dt * 1.4f);
 
-            // Pose 3ª Pessoa
             Vector3 heroPivot = _heroActor.position + Vector3.up * 1.65f;
             Quaternion orbitRot = Quaternion.Euler(OrbitPitchDegrees, OrbitYawDegrees, 0f);
             Vector3 heroCamPos = heroPivot + orbitRot * (Vector3.back * OrbitDistanceMeters);
             Quaternion heroCamRot = Quaternion.LookRotation((heroPivot - heroCamPos).normalized, Vector3.up);
 
-            // Pose Vista Cósmica Orbital (4º print — 360° elevado enquadrando toda a cidade e os anéis gravitacionais!)
+            // Pose Vista Cósmica Estelar elevada revelando o Grande Círculo e as Ruas em Estrela de 8 Pontas!
             float rad = _cosmicOverviewYaw * Mathf.Deg2Rad;
-            Vector3 cosmicPos = new Vector3(Mathf.Sin(rad) * 390f, 255f, -Mathf.Cos(rad) * 390f);
-            Quaternion cosmicRot = Quaternion.LookRotation((new Vector3(0f, 8f, 0f) - cosmicPos).normalized, Vector3.up);
+            float horizDist = Mathf.Lerp(320f, 180f, Mathf.InverseLerp(210f, 520f, _cosmicOverviewAltitude));
+            Vector3 cosmicPos = new Vector3(Mathf.Sin(rad) * horizDist, _cosmicOverviewAltitude, -Mathf.Cos(rad) * horizDist);
+            Quaternion cosmicRot = Quaternion.LookRotation((new Vector3(0f, 4f, 0f) - cosmicPos).normalized, Vector3.up);
 
             float t = _cosmicOverviewBlend * _cosmicOverviewBlend * (3f - 2f * _cosmicOverviewBlend);
             MainCamera.transform.position = Vector3.Lerp(heroCamPos, cosmicPos, t);
             MainCamera.transform.rotation = Quaternion.Slerp(heroCamRot, cosmicRot, t);
         }
 
-        // ==================== ESTAÇÕES INTERATIVAS [F] & SERVIÇOS DO HUB ====================
+        // ==================== ESTAÇÕES INTERATIVAS [F] & ENTRADAS DE TODOS OS PRÉDIOS ====================
         private void TickNearestStation()
         {
             if (_heroActor == null) return;
@@ -560,7 +579,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _nearestStation = best;
             if (best != null)
             {
-                _worldPrompt.Tick(MainCamera, best.WorldPos + Vector3.up * 1.1f, $"[F] {best.Spec.DisplayNamePt}", true, Time.unscaledDeltaTime);
+                _worldPrompt.Tick(MainCamera, best.WorldPos + Vector3.up * 1.35f, $"[F] {best.Spec.DisplayNamePt}", true, Time.unscaledDeltaTime);
             }
             else
             {
@@ -579,6 +598,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 case AureaNexoStationKind.PrismaticExchangeMarket:
                     OpenPrismaticExchangeModal();
                     break;
+                case AureaNexoStationKind.GrandEmporiumShop:
+                    OpenGrandEmporiumShopModal();
+                    break;
                 case AureaNexoStationKind.ImperialDocksLaunchSpace:
                     LaunchToCosmicSpaceFlight();
                     break;
@@ -596,6 +618,24 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     break;
                 case AureaNexoStationKind.ConclaveDiplomacy:
                     OpenConclaveDiplomacyModal();
+                    break;
+                case AureaNexoStationKind.ClanCitadelHall:
+                    OpenClanCitadelModal();
+                    break;
+                case AureaNexoStationKind.QuantumBankExchange:
+                    OpenQuantumBankModal();
+                    break;
+                case AureaNexoStationKind.CosmicApothecary:
+                    OpenCosmicApothecaryModal();
+                    break;
+                case AureaNexoStationKind.ImperialForgeWorkshop:
+                    OpenImperialForgeModal();
+                    break;
+                case AureaNexoStationKind.ImperialTavernKitchen:
+                    OpenImperialTavernModal();
+                    break;
+                case AureaNexoStationKind.CheckpointSaveVault:
+                    OpenCheckpointVaultModal();
                     break;
                 case AureaNexoStationKind.ReturnMotherShip:
                     ReturnToMotherShip();
@@ -619,7 +659,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             OrbitYawDegrees = yaw;
             IsCosmicOverviewActive = false;
             CloseServiceModal();
-            ShowToast($"Teletransporte Astral → {AureaNexoWorldData.GetDistrictDisplayName(district)}");
+            ShowToast($"Teletransporte Astral -> {AureaNexoWorldData.GetDistrictDisplayName(district)}");
         }
 
         public void LaunchToCosmicSpaceFlight()
@@ -642,67 +682,285 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 SceneManager.LoadScene("Scene_MotherShip_Base");
         }
 
-        private void OpenShipyardEquipmentModal()
+        // ==================== INTEGRAÇÃO DIRETA COM MODAIS AAA DO JOGO ====================
+        private UIThemeAndPanelManager EnsureUiTheme()
         {
-            CloseServiceModal();
             if (_uiTheme == null)
             {
                 _uiTheme = GetComponent<UIThemeAndPanelManager>() ?? FindFirstObjectByType<UIThemeAndPanelManager>();
                 if (_uiTheme == null) _uiTheme = gameObject.AddComponent<UIThemeAndPanelManager>();
                 _uiTheme.EnsureInitialized();
             }
+            return _uiTheme;
+        }
+
+        private DwarfMerchantAndBlacksmithModal EnsureDwarfModal()
+        {
+            if (_dwarfModal == null)
+            {
+                var theme = EnsureUiTheme();
+                _dwarfModal = GetComponent<DwarfMerchantAndBlacksmithModal>() ?? gameObject.AddComponent<DwarfMerchantAndBlacksmithModal>();
+                _dwarfModal.Initialize(theme, _session);
+            }
+            return _dwarfModal;
+        }
+
+        private void OpenShipyardEquipmentModal()
+        {
+            CloseServiceModal();
+            var theme = EnsureUiTheme();
             if (_shipEquipModal == null)
             {
                 _shipEquipModal = GetComponent<ShipEquipmentModalView>() ?? gameObject.AddComponent<ShipEquipmentModalView>();
-                _shipEquipModal.Initialize(_uiTheme, () => _shipEquipModal.Hide(), onLoadoutChanged: () => ShowToast("Equipamentos da nave atualizados no Estaleiro de Áurea-Nexo."));
+                _shipEquipModal.Initialize(theme, () => _shipEquipModal.Hide(), onLoadoutChanged: () => ShowToast("Módulos da nave atualizados no Estaleiro de Áurea-Nexo."));
             }
             if (_shipEquipModal != null && _session != null)
                 _shipEquipModal.Open(_session);
         }
 
-        // ==================== MODAIS INTERATIVOS DE SERVIÇOS ====================
+        private void OpenGrandEmporiumShopModal()
+        {
+            CloseServiceModal();
+            if (_session == null) return;
+            EnsureDwarfModal().Open(DwarfModalView.MerchantShop);
+        }
+
+        private void OpenImperialForgeModal()
+        {
+            CloseServiceModal();
+            if (_session == null) return;
+            EnsureDwarfModal().Open(DwarfModalView.BlacksmithForge);
+        }
+
+        private void OpenKitchenCookingModal()
+        {
+            CloseServiceModal();
+            var theme = EnsureUiTheme();
+            if (_kitchenModal == null)
+            {
+                _kitchenModal = GetComponent<KitchenCookingModalView>() ?? gameObject.AddComponent<KitchenCookingModalView>();
+                _kitchenModal.Initialize(theme, () => _kitchenModal.Hide(), msg => ShowToast(msg));
+            }
+            if (_kitchenModal != null && _session != null)
+                _kitchenModal.Open(_session, KitchenLocation.MotherShipGalley);
+        }
+
+        private void OpenClanCitadelModal()
+        {
+            CloseServiceModal();
+            var panel = ClanManagementModalPanel.EnsureInstance();
+            if (panel != null)
+                panel.Open(_session);
+        }
+
+        private void OpenCheckpointVaultModal()
+        {
+            CloseServiceModal();
+            if (_session == null) return;
+            if (_saveSlotsModal == null)
+                _saveSlotsModal = GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
+            _saveSlotsModal.Open(_session, "Áurea-Nexo · Capital Estelar", () => ShowToast("Progresso sincronizado no Cofre de Checkpoint de Áurea-Nexo."));
+        }
+
+        // ==================== MODAIS INTERATIVOS DE SERVIÇOS DOS 9 DISTRITOS ====================
         private void OpenFastTravelModal()
         {
             var buttons = new List<(string, Action)>
             {
-                ("Átrio do Soberano (Praça Central)", () => TeleportToDistrict(AureaNexoDistrict.AtrioDoSoberano)),
-                ("Cidadela do Conclave (Setor Norte)", () => TeleportToDistrict(AureaNexoDistrict.CidadelaDoConclave)),
-                ("Docas Imperiais & Bolsa Prismática (Leste)", () => TeleportToDistrict(AureaNexoDistrict.DocasImperiaisBolsa)),
-                ("Liceu Astral & Arquivo Vivo (Oeste)", () => TeleportToDistrict(AureaNexoDistrict.LiceuAstralArquivo)),
-                ("Câmara dos Contratos (Setor Sul)", () => TeleportToDistrict(AureaNexoDistrict.CamaraDosContratos)),
-                ("Alternar Vista Cósmica Orbital [V]", () => { CloseServiceModal(); ToggleCosmicOverview(); }),
+                ("Átrio do Soberano (Centro da Estrela)", () => TeleportToDistrict(AureaNexoDistrict.AtrioDoSoberano)),
+                ("Cidadela do Conclave & Clãs (Norte)", () => TeleportToDistrict(AureaNexoDistrict.CidadelaDoConclave)),
+                ("Docas Imperiais & Grande Empório (Leste)", () => TeleportToDistrict(AureaNexoDistrict.DocasImperiaisBolsa)),
+                ("Liceu Astral & Observatório Cósmico (Oeste)", () => TeleportToDistrict(AureaNexoDistrict.LiceuAstralArquivo)),
+                ("Câmara dos Contratos & Diplomacia (Sul)", () => TeleportToDistrict(AureaNexoDistrict.CamaraDosContratos)),
+                ("Banco de Câmbio & Cofre Quântico (Nordeste)", () => TeleportToDistrict(AureaNexoDistrict.BancoCofreQuantico)),
+                ("Botica de Relíquias Cósmicas (Noroeste)", () => TeleportToDistrict(AureaNexoDistrict.BoticaReliquiasCosmicas)),
+                ("Taverna & Galé Imperial (Sudoeste)", () => TeleportToDistrict(AureaNexoDistrict.TavernaTermasImperiais)),
+                ("Forja Hidrelétrica Aether & Gemas (Sudeste)", () => TeleportToDistrict(AureaNexoDistrict.ForjaEstaleiroAether)),
+                ("Alternar Vista Cósmica Estelar [V]", () => { CloseServiceModal(); ToggleCosmicOverview(); }),
                 ("Decolar ao Espaço 3D (Vista Cósmica)", LaunchToCosmicSpaceFlight),
             };
             string statusLine = LastAssetLoadReport != null
-                ? $"\nStatus Drop-In 3D: {LastAssetLoadReport.CustomLoadedCount}/{LastAssetLoadReport.Slots.Count} assets reais carregados."
+                ? $"\nModelos 3D ativos: {LastAssetLoadReport.CustomLoadedCount}/{LastAssetLoadReport.Slots.Count} reais · {_stations.Count} entradas/estações [F]."
                 : "";
-            OpenServiceModal("ASTROLÁBIO DO SOBERANO · VIAGEM RÁPIDA",
-                "Selecione um distrito de Áurea-Nexo ou alterne para a Vista Cósmica Orbital:" + statusLine, buttons);
+            OpenServiceModal("ASTROLÁBIO DO SOBERANO · VIAGEM RÁPIDA (9 DISTRITOS)",
+                "Escolha qualquer ponta da Estrela de Áurea-Nexo ou abra a Vista Cósmica Orbital:" + statusLine, buttons);
         }
 
         private void OpenPrismaticExchangeModal()
         {
             int hour = DateTime.UtcNow.Hour;
             var quotes = AureaNexoHubRules.BuildExchangeQuotes(_session?.Galaxy, hour);
-            var sb = new System.Text.StringBuilder();
+            var sb = new StringBuilder();
             sb.AppendLine($"Saldo atual: {(_session?.Inventory != null ? _session.Inventory.Gold : 0)} SOB\n");
             for (int i = 0; i < quotes.Count; i++)
             {
                 var q = quotes[i];
                 string arrow = q.TrendPercent >= 0f ? $"+{q.TrendPercent:0.#}%" : $"{q.TrendPercent:0.#}%";
-                sb.AppendLine($"• {q.DisplayNamePt} ({q.BestOriginPlanet}) — Compra: {q.BuyPriceSob} SOB | Venda: {q.SellPriceSob} SOB [{arrow}]");
+                sb.AppendLine($"- {q.DisplayNamePt} ({q.BestOriginPlanet}) — Compra: {q.BuyPriceSob} SOB | Venda: {q.SellPriceSob} SOB [{arrow}]");
             }
             var buttons = new List<(string, Action)>
             {
+                ("Abrir Loja Completa do Grande Empório", OpenGrandEmporiumShopModal),
                 ("Atualizar Cotações da Bolsa", OpenPrismaticExchangeModal),
-                ("Ir às Docas Imperiais (Decolar)", LaunchToCosmicSpaceFlight)
+                ("Ir às Docas Imperiais (Decolar ao Espaço)", LaunchToCosmicSpaceFlight)
             };
             OpenServiceModal("BOLSA PRISMÁTICA · COTAÇÕES GALÁCTICAS (SOB)", sb.ToString(), buttons);
         }
 
+        private void OpenQuantumBankModal()
+        {
+            var rates = AureaNexoHubRules.BuildQuantumBankRates();
+            int gold = _session?.Inventory != null ? _session.Inventory.Gold : 0;
+            int metals = _session?.ResourceMine != null ? _session.ResourceMine.Metals : 0;
+            int minerals = _session?.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
+            int organic = _session?.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
+            int dust = _session != null ? _session.CrystalDust : 0;
+
+            var sb = new StringBuilder();
+            sb.AppendLine($"Saldo SOB: {gold}  |  Pó de Cristal: {dust}");
+            sb.AppendLine($"Metais: {metals}  |  Minerais: {minerals}  |  Orgânicos: {organic}\n");
+            sb.AppendLine("Câmbio Oficial Lastreado pelo Conclave (lotes de 10 unidades):");
+            var buttons = new List<(string, Action)>();
+
+            for (int i = 0; i < rates.Count; i++)
+            {
+                var r = rates[i];
+                sb.AppendLine($"- {r.NamePt}: Vender {r.BundleAmount} -> +{r.SellToBankSob} SOB | Comprar {r.BundleAmount} -> -{r.BuyFromBankSob} SOB");
+                var captured = r;
+                buttons.Add(($"Vender {captured.BundleAmount} {captured.NamePt} (+{captured.SellToBankSob} SOB)", () => ExecuteBankExchange(captured, sellToBank: true)));
+                buttons.Add(($"Comprar {captured.BundleAmount} {captured.NamePt} (-{captured.BuyFromBankSob} SOB)", () => ExecuteBankExchange(captured, sellToBank: false)));
+            }
+            buttons.Add(("Abrir Cofre de Checkpoint (Salvar / Carregar)", OpenCheckpointVaultModal));
+
+            OpenServiceModal("BANCO DE CÂMBIO & COFRE QUÂNTICO · NORDESTE", sb.ToString(), buttons);
+        }
+
+        private void ExecuteBankExchange(AureaNexoBankExchangeRate rate, bool sellToBank)
+        {
+            if (_session == null || _session.Inventory == null) return;
+            int qty = rate.BundleAmount;
+            if (sellToBank)
+            {
+                if (!TryAdjustBankResource(rate.Resource, -qty))
+                {
+                    ShowToast($"Recursos insuficientes: precisa de {qty} {rate.NamePt}.");
+                    return;
+                }
+                _session.Inventory.Gold += rate.SellToBankSob;
+                ShowToast($"Câmbio concluído: -{qty} {rate.NamePt} -> +{rate.SellToBankSob} SOB!");
+            }
+            else
+            {
+                if (_session.Inventory.Gold < rate.BuyFromBankSob)
+                {
+                    ShowToast($"SOB insuficiente: precisa de {rate.BuyFromBankSob} SOB.");
+                    return;
+                }
+                _session.Inventory.Gold -= rate.BuyFromBankSob;
+                TryAdjustBankResource(rate.Resource, qty);
+                ShowToast($"Compra quântica concluída: +{qty} {rate.NamePt} (-{rate.BuyFromBankSob} SOB)!");
+            }
+            OpenQuantumBankModal();
+        }
+
+        private bool TryAdjustBankResource(AureaNexoBankResourceKind kind, int delta)
+        {
+            if (_session == null) return false;
+            switch (kind)
+            {
+                case AureaNexoBankResourceKind.Metals:
+                    if (_session.ResourceMine == null || _session.ResourceMine.Metals + delta < 0) return false;
+                    _session.ResourceMine.Metals += delta;
+                    return true;
+                case AureaNexoBankResourceKind.Minerals:
+                    if (_session.ResourceMine == null || _session.ResourceMine.Minerals + delta < 0) return false;
+                    _session.ResourceMine.Minerals += delta;
+                    return true;
+                case AureaNexoBankResourceKind.OrganicMatter:
+                    if (_session.ResourceMine == null || _session.ResourceMine.OrganicMatter + delta < 0) return false;
+                    _session.ResourceMine.OrganicMatter += delta;
+                    return true;
+                case AureaNexoBankResourceKind.CrystalDust:
+                    if (_session.CrystalDust + delta < 0) return false;
+                    _session.CrystalDust += delta;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private void OpenCosmicApothecaryModal()
+        {
+            var offers = AureaNexoHubRules.BuildCosmicApothecaryCatalog();
+            int gold = _session?.Inventory != null ? _session.Inventory.Gold : 0;
+            var sb = new StringBuilder();
+            sb.AppendLine($"Saldo atual: {gold} SOB\n");
+            sb.AppendLine("Elixires, Poções Raras e Bebidas Destiladas da Botica de Áurea-Nexo:");
+            var buttons = new List<(string, Action)>();
+
+            for (int i = 0; i < offers.Count; i++)
+            {
+                var off = offers[i];
+                sb.AppendLine($"- {off.DisplayNamePt} ({off.PriceSob} SOB) · {off.BenefitNotePt}");
+                var captured = off;
+                buttons.Add(($"Comprar: {captured.DisplayNamePt} ({captured.PriceSob} SOB)", () =>
+                {
+                    if (_session?.Inventory == null) return;
+                    if (_session.Inventory.Gold < captured.PriceSob)
+                    {
+                        ShowToast($"SOB insuficiente para {captured.DisplayNamePt} ({captured.PriceSob} SOB).");
+                        return;
+                    }
+                    if (!_session.Inventory.TryAddItemWithReason(captured.ItemId, 1, out _))
+                    {
+                        ShowToast("Inventário sem espaço ou limite de peso atingido.");
+                        return;
+                    }
+                    _session.Inventory.Gold -= captured.PriceSob;
+                    ShowToast($"Adquirido na Botica: {captured.DisplayNamePt}!");
+                    OpenCosmicApothecaryModal();
+                }));
+            }
+
+            OpenServiceModal("BOTICA DE RELÍQUIAS CÓSMICAS · NOROESTE", sb.ToString(), buttons);
+        }
+
+        private void OpenImperialTavernModal()
+        {
+            int members = _session?.PlayerSquad != null ? _session.PlayerSquad.Count : 0;
+            string body =
+                $"Bem-vindo à Taverna & Galé Imperial do Setor Sudoeste ({members} heróis na equipe ativa).\n\n" +
+                "- Prepare banquetes de combate e bebidas raras na Cozinha Cósmica completa;\n" +
+                "- Ou descanse nas Termas Imperiais para restaurar 100% de HP e MP de toda a equipe gratuitamente.";
+
+            var buttons = new List<(string, Action)>
+            {
+                ("Abrir Cozinha Cósmica Imperial (Receitas & Banquetes)", OpenKitchenCookingModal),
+                ("Descansar nas Termas Imperiais (Restaurar 100% HP & MP)", RestSquadAtImperialTavern),
+                ("Ir à Botica Cósmica (Poções & Bebidas)", () => TeleportToDistrict(AureaNexoDistrict.BoticaReliquiasCosmicas))
+            };
+            OpenServiceModal("TAVERNA & GALÉ IMPERIAL · SUDOESTE", body, buttons);
+        }
+
+        private void RestSquadAtImperialTavern()
+        {
+            if (_session?.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var u = _session.PlayerSquad[i];
+                    if (u == null) continue;
+                    u.CurrentHp = u.MaxHp;
+                    u.CurrentMp = u.MaxMp;
+                }
+            }
+            CloseServiceModal();
+            ShowToast("Equipe revigorada nas Termas Imperiais de Áurea-Nexo: 100% HP e MP restaurados!", 4.2f);
+        }
+
         private void OpenContractsModal()
         {
-            var sb = new System.Text.StringBuilder();
+            var sb = new StringBuilder();
             var buttons = new List<(string, Action)>();
             for (int i = 0; i < _contracts.Count; i++)
             {
@@ -710,9 +968,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 string st = c.Completed ? "[CONCLUÍDO]" : (c.Accepted ? "[ATIVO]" : "[DISPONÍVEL]");
                 sb.AppendLine($"{st} {c.TitlePt} — {c.RewardSob} SOB · {c.RewardXp} XP");
                 sb.AppendLine($"   {c.DescriptionPt}");
+                var captured = c;
                 if (!c.Accepted)
                 {
-                    var captured = c;
                     buttons.Add(($"Aceitar: {c.TitlePt}", () =>
                     {
                         captured.Accepted = true;
@@ -720,8 +978,23 @@ namespace PlanetDiscover.Presentation.AureaNexo
                         OpenContractsModal();
                     }));
                 }
+                else if (!c.Completed)
+                {
+                    buttons.Add(($"Entregar & Receber: {c.TitlePt} (+{c.RewardSob} SOB)", () =>
+                    {
+                        captured.Completed = true;
+                        if (_session?.Inventory != null) _session.Inventory.Gold += captured.RewardSob;
+                        if (_session?.PlayerSquad != null)
+                        {
+                            for (int u = 0; u < _session.PlayerSquad.Count; u++)
+                                if (_session.PlayerSquad[u] != null) _session.PlayerSquad[u].Experience += captured.RewardXp;
+                        }
+                        ShowToast($"Contrato concluído! +{captured.RewardSob} SOB e +{captured.RewardXp} XP creditados!");
+                        OpenContractsModal();
+                    }));
+                }
             }
-            OpenServiceModal("CÂMARA DOS CONTRATOS · ORDENS IMPERIAIS", sb.ToString(), buttons);
+            OpenServiceModal("CÂMARA DOS CONTRATOS · ORDENS IMPERIAIS (SUL)", sb.ToString(), buttons);
         }
 
         private void OpenLyceumArchiveModal()
@@ -730,33 +1003,38 @@ namespace PlanetDiscover.Presentation.AureaNexo
             int knownMonsters = _session?.Bestiary != null ? _session.Bestiary.DiscoveredCount : 0;
             string body =
                 $"Arquivo Vivo de Áurea-Nexo — Registros Galácticos Ativos:\n\n" +
-                $"• Planetas Mapeados no Setor: {planets}\n" +
-                $"• Espécies Catalogadas no Bestiário: {knownMonsters}\n" +
-                $"• Relíquias & Cúpula Astral: Alinhamento Estelar Nominal\n\n" +
-                $"Aproxime-se dos Telescópios na Varanda Oeste ou pressione [V] para contemplar a Vista Cósmica Orbital.";
+                $"- Planetas Mapeados no Setor: {planets}\n" +
+                $"- Espécies Catalogadas no Bestiário: {knownMonsters}\n" +
+                $"- Domo de Vitral Cósmico & Esfera Celeste: Alinhamento Nominal\n\n" +
+                $"Use os Telescópios da Varanda Oeste ou pressione [V] para contemplar toda a Cidade Circular Estelar vista do espaço.";
             var buttons = new List<(string, Action)>
             {
-                ("Abrir Vista Cósmica Orbital [V]", () => { CloseServiceModal(); ToggleCosmicOverview(); }),
-                ("Voltar à Praça Central", () => TeleportToDistrict(AureaNexoDistrict.AtrioDoSoberano))
+                ("Abrir Vista Cósmica Estelar [V]", () => { CloseServiceModal(); ToggleCosmicOverview(); }),
+                ("Teletransporte para a Praça da Estrela", () => TeleportToDistrict(AureaNexoDistrict.AtrioDoSoberano))
             };
-            OpenServiceModal("LICEU ASTRAL & ARQUIVO VIVO", body, buttons);
+            OpenServiceModal("LICEU ASTRAL & ARQUIVO VIVO · OESTE", body, buttons);
         }
 
         private void OpenConclaveDiplomacyModal()
         {
             var briefs = AureaNexoHubRules.BuildConclaveFactionBriefs();
-            var sb = new System.Text.StringBuilder();
+            var sb = new StringBuilder();
             sb.AppendLine("Trégua Imperial das Cinco Facções em Áurea-Nexo:\n");
             for (int i = 0; i < briefs.Count; i++)
             {
                 var f = briefs[i];
-                sb.AppendLine($"• {f.NamePt} — Sede: {f.SeatDistrictPt}");
+                sb.AppendLine($"- {f.NamePt} — Sede: {f.SeatDistrictPt}");
                 sb.AppendLine($"   Especialidade: {f.SpecialtyPt}");
             }
-            OpenServiceModal("CIDADELA DO CONCLAVE · CONSELHO DAS 5 FACÇÕES", sb.ToString(), new List<(string, Action)>());
+            var buttons = new List<(string, Action)>
+            {
+                ("Abrir Chancelaria de Clãs (Organização & Guerras)", OpenClanCitadelModal),
+                ("Salvar Progresso no Cofre do Conclave", OpenCheckpointVaultModal)
+            };
+            OpenServiceModal("CIDADELA DO CONCLAVE · CONSELHO DAS 5 FACÇÕES (NORTE)", sb.ToString(), buttons);
         }
 
-        // ==================== HUD LEVE E MODAL ====================
+        // ==================== HUD LEVE E MODAL ROLÁVEL ====================
         private void BuildOverlayHud()
         {
             var canvasGo = new GameObject("AureaNexo_HudCanvas");
@@ -772,42 +1050,60 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _hudFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             Font font = _hudFont;
 
-            // Faixa superior compacta de Distrito
             var topBar = CreateUiPanel("DistrictBanner", canvasGo.transform,
-                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(680f, 62f),
-                new Color(0.05f, 0.06f, 0.11f, 0.84f));
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(760f, 64f),
+                new Color(0.04f, 0.06f, 0.11f, 0.88f));
             _districtTitleText = CreateUiText("Title", topBar.transform, font, 20, TextAnchor.MiddleCenter,
-                new Color(0.95f, 0.82f, 0.45f), new Vector2(0f, 10f), new Vector2(660f, 28f));
+                new Color(0.96f, 0.83f, 0.46f), new Vector2(0f, 11f), new Vector2(740f, 28f));
             _districtSubText = CreateUiText("Sub", topBar.transform, font, 13, TextAnchor.MiddleCenter,
-                new Color(0.55f, 0.90f, 1.00f), new Vector2(0f, -15f), new Vector2(660f, 22f));
-            _districtSubText.text = "[WASD] Mover · [Mouse Dir] Girar 360° · [F] Interagir · [V] Vista Cósmica · [M] Distritos";
+                new Color(0.55f, 0.90f, 1.00f), new Vector2(0f, -15f), new Vector2(740f, 22f));
+            _districtSubText.text = "[WASD] Mover · [Shift] Correr · [Mouse Dir] Girar 360° · [F] Entrar/Interagir · [V] Vista Cósmica · [M] 9 Distritos";
 
-            // Toast inferior
             _toastText = CreateUiText("Toast", canvasGo.transform, font, 16, TextAnchor.MiddleCenter,
-                new Color(0.92f, 0.97f, 1.00f), new Vector2(0f, -430f), new Vector2(960f, 44f));
+                new Color(0.92f, 0.97f, 1.00f), new Vector2(0f, -445f), new Vector2(1040f, 44f));
             _toastText.gameObject.SetActive(false);
 
-            // Modal central de serviços (oculto por padrão)
+            // Modal central elegante com área de botões rolável (suporta 9+ distritos / itens da Botica / Banco!)
             _serviceModalPanel = CreateUiPanel("ServiceModal", canvasGo.transform,
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(720f, 520f),
-                new Color(0.04f, 0.05f, 0.10f, 0.95f));
+                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(780f, 600f),
+                new Color(0.04f, 0.055f, 0.105f, 0.96f));
             _serviceModalTitle = CreateUiText("ModalTitle", _serviceModalPanel.transform, font, 22, TextAnchor.MiddleCenter,
-                new Color(0.98f, 0.84f, 0.42f), new Vector2(0f, 222f), new Vector2(680f, 36f));
-            _serviceModalBody = CreateUiText("ModalBody", _serviceModalPanel.transform, font, 15, TextAnchor.UpperLeft,
-                new Color(0.88f, 0.93f, 0.98f), new Vector2(0f, 48f), new Vector2(660f, 250f));
+                new Color(0.98f, 0.84f, 0.42f), new Vector2(0f, 262f), new Vector2(740f, 38f));
+            _serviceModalBody = CreateUiText("ModalBody", _serviceModalPanel.transform, font, 14, TextAnchor.UpperLeft,
+                new Color(0.88f, 0.93f, 0.98f), new Vector2(0f, 112f), new Vector2(720f, 225f));
 
-            var btnRoot = new GameObject("ButtonsRoot", typeof(RectTransform), typeof(VerticalLayoutGroup));
-            btnRoot.transform.SetParent(_serviceModalPanel.transform, false);
-            var brt = btnRoot.GetComponent<RectTransform>();
-            brt.anchoredPosition = new Vector2(0f, -155f);
-            brt.sizeDelta = new Vector2(620f, 175f);
-            var vlg = btnRoot.GetComponent<VerticalLayoutGroup>();
+            // ScrollRect para a lista de botões
+            var scrollGo = new GameObject("ButtonsScroll", typeof(RectTransform), typeof(Image), typeof(ScrollRect), typeof(RectMask2D));
+            scrollGo.transform.SetParent(_serviceModalPanel.transform, false);
+            var srt = scrollGo.GetComponent<RectTransform>();
+            srt.anchoredPosition = new Vector2(0f, -148f);
+            srt.sizeDelta = new Vector2(720f, 255f);
+            scrollGo.GetComponent<Image>().color = new Color(0.02f, 0.03f, 0.06f, 0.55f);
+
+            var contentGo = new GameObject("ButtonsContent", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            contentGo.transform.SetParent(scrollGo.transform, false);
+            var crt = contentGo.GetComponent<RectTransform>();
+            crt.anchorMin = new Vector2(0f, 1f);
+            crt.anchorMax = new Vector2(1f, 1f);
+            crt.pivot = new Vector2(0.5f, 1f);
+            crt.anchoredPosition = Vector2.zero;
+            crt.sizeDelta = new Vector2(0f, 0f);
+            var vlg = contentGo.GetComponent<VerticalLayoutGroup>();
             vlg.spacing = 6f;
+            vlg.padding = new RectOffset(8, 8, 8, 8);
             vlg.childControlHeight = true;
             vlg.childControlWidth = true;
             vlg.childForceExpandHeight = false;
-            _serviceModalButtonsRoot = btnRoot.transform;
+            var csf = contentGo.GetComponent<ContentSizeFitter>();
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
+            var sr = scrollGo.GetComponent<ScrollRect>();
+            sr.content = crt;
+            sr.horizontal = false;
+            sr.vertical = true;
+            sr.scrollSensitivity = 28f;
+
+            _serviceModalButtonsRoot = contentGo.transform;
             _serviceModalPanel.SetActive(false);
             _worldPrompt.Ensure(_hudCanvas.transform, _hudFont, () => { if (_nearestStation != null) InteractWithStation(_nearestStation); });
         }
@@ -821,13 +1117,13 @@ namespace PlanetDiscover.Presentation.AureaNexo
             for (int i = _serviceModalButtonsRoot.childCount - 1; i >= 0; i--)
                 Destroy(_serviceModalButtonsRoot.GetChild(i).gameObject);
 
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = _hudFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (buttons != null)
             {
                 for (int i = 0; i < buttons.Count; i++)
-                    AddModalButton(buttons[i].Label, buttons[i].OnClick, font, new Color(0.10f, 0.24f, 0.38f, 0.95f));
+                    AddModalButton(buttons[i].Label, buttons[i].OnClick, font, new Color(0.09f, 0.24f, 0.39f, 0.96f));
             }
-            AddModalButton("Fechar [ESC]", CloseServiceModal, font, new Color(0.24f, 0.14f, 0.16f, 0.95f));
+            AddModalButton("Fechar [ESC]", CloseServiceModal, font, new Color(0.28f, 0.13f, 0.16f, 0.96f));
 
             _serviceModalPanel.SetActive(true);
             _serviceModalOpen = true;
@@ -849,10 +1145,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
             var go = new GameObject("Btn_" + label, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
             go.transform.SetParent(_serviceModalButtonsRoot, false);
             go.GetComponent<Image>().color = bgColor;
-            go.GetComponent<LayoutElement>().preferredHeight = 32f;
+            go.GetComponent<LayoutElement>().preferredHeight = 36f;
             var btn = go.GetComponent<Button>();
             btn.onClick.AddListener(() => onClick?.Invoke());
-            var txt = CreateUiText("Label", go.transform, font, 15, TextAnchor.MiddleCenter, Color.white, Vector2.zero, new Vector2(600f, 30f));
+            var txt = CreateUiText("Label", go.transform, font, 15, TextAnchor.MiddleCenter, Color.white, Vector2.zero, new Vector2(680f, 32f));
             txt.text = label;
         }
 
@@ -862,7 +1158,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             var d = AureaNexoWorldData.ClassifyDistrict(_heroActor.position.x, _heroActor.position.z);
             CurrentDistrict = d;
             _districtTitleText.text = IsCosmicOverviewActive
-                ? "ÁUREA-NEXO · VISTA CÓSMICA ORBITAL"
+                ? "ÁUREA-NEXO · VISTA CÓSMICA ESTELAR (360°)"
                 : $"ÁUREA-NEXO · {AureaNexoWorldData.GetDistrictDisplayName(d).ToUpperInvariant()}";
         }
 

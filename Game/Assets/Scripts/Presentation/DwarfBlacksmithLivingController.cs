@@ -39,7 +39,6 @@ namespace PlanetDiscover.Presentation
 
         private float _animTime;
         private float _cycleTimer;
-        private bool _inLookingVariant;
         private float _currentLookYawDeg;
         private float _currentLookPitchDeg;
         private float _nodTimer;
@@ -129,24 +128,15 @@ namespace PlanetDiscover.Presentation
             if (_workReactionTimer > 0f) _workReactionTimer = Mathf.Max(0f, _workReactionTimer - dt);
             if (_forgeFlashBoost > 0f) _forgeFlashBoost = Mathf.MoveTowards(_forgeFlashBoost, 0f, dt * 14f);
 
-            // Re-sincroniza alternância natural entre Negociando e Observando para o Anão nunca ficar repetitivo/travado
+            // Mantém o Anão descansando no idle parado oficial masculino (Idle_Parado_Masculino), sem trocar para clips legados
             if (_hasValidHumanoidAnim && _animCtrl != null && _workReactionTimer <= 0f)
             {
                 _cycleTimer += dt;
-                float switchAfter = _inLookingVariant ? 7.5f : 11.5f;
-                if (_cycleTimer >= switchAfter)
+                if (_cycleTimer >= 12.0f)
                 {
                     _cycleTimer = 0f;
-                    _inLookingVariant = !_inLookingVariant;
-                    if (_inLookingVariant)
-                    {
-                        if (!_animCtrl.PlayCombatIdleClip("Pro_Melee_Axe_Pack_unarmed idle looking ver. 1", 0.35f))
-                            _animCtrl.TriggerAmbientIdleState(HeroMotionState.Negotiating, 0.15f);
-                    }
-                    else
-                    {
-                        _animCtrl.TriggerAmbientIdleState(HeroMotionState.Negotiating, 0.1f);
-                    }
+                    if (_animCtrl.CurrentState != HeroMotionState.IdleOrStop)
+                        _animCtrl.TriggerAmbientIdleState(HeroMotionState.IdleOrStop, 0.1f);
                 }
             }
 
@@ -281,17 +271,17 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Dispara gesto amigável de aperto/negócio fechado quando o jogador compra ou vende na Loja do Anão.
+        /// Dispara gesto amigável de aperto/negócio fechado quando o jogador compra ou vende na Loja do Anão,
+        /// retornando em seguida ao idle parado oficial masculino (<c>Idle_Parado_Masculino</c>).
         /// </summary>
         public void TriggerTradeCheer()
         {
             _nodTimer = 1.05f;
-            _workReactionTimer = 0.75f;
+            _workReactionTimer = 1.35f;
             if (_hasValidHumanoidAnim && _animCtrl != null)
             {
-                _animCtrl.TriggerAmbientIdleState(HeroMotionState.Negotiating, 0.05f);
+                _animCtrl.TriggerActionAnimation(HeroMotionState.Negotiating, 1.25f);
                 _cycleTimer = 0f;
-                _inLookingVariant = false;
             }
         }
 
@@ -310,8 +300,9 @@ namespace PlanetDiscover.Presentation
                 if (forceRestart || !_hasValidHumanoidAnim)
                 {
                     _animCtrl.LoadAllClipsFromResources();
+                    _animCtrl.SetPreferredIdleClip(CharacterIdlePersonalityCatalog.IdleParadoMasculino, refreshNow: false);
                     _animCtrl.SetCombatStance(false, playTransitionAnim: false);
-                    _animCtrl.TriggerAmbientIdleState(HeroMotionState.Negotiating, 0.35f);
+                    _animCtrl.TriggerAmbientIdleState(HeroMotionState.IdleOrStop, 0.35f);
                 }
                 _hasValidHumanoidAnim = true;
             }

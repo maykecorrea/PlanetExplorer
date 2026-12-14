@@ -593,13 +593,14 @@ namespace PlanetDiscover.Presentation
                     if (c.IsPlayerTeam && go.name.StartsWith("Blender_", StringComparison.Ordinal))
                     {
                         string arenaProfileId = ResolveFreeRoamArenaProfileId(c, session.ArenaLeaderUnitId);
+                        var matchedUnit = FindSquadUnitById(session, c.UnitId, c.UnitId == session.ArenaLeaderUnitId);
+                        string arenaGenderIdle = ResolveGenderIdleClipForSurfaceUnit(matchedUnit, session.Avatar, arenaProfileId, resPath, c.UnitId == session.ArenaLeaderUnitId);
                         var anim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
-                        anim.ApplyProfile(arenaProfileId, combatStance: true);
+                        anim.ApplyProfile(arenaProfileId, combatStance: true, preferredIdleClipOverride: arenaGenderIdle);
                         _combatUnitAnimators[c.UnitId] = anim;
                         if (go.GetComponent<ZeroGDreadlockPhysics>() == null)
                             go.AddComponent<ZeroGDreadlockPhysics>();
 
-                        var matchedUnit = FindSquadUnitById(session, c.UnitId, c.UnitId == session.ArenaLeaderUnitId);
                         HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(go, matchedUnit, session.Avatar);
                         var wpnCtrl = go.GetComponent<CharacterWeaponAttachmentController>() ?? go.AddComponent<CharacterWeaponAttachmentController>();
                         wpnCtrl.ApplyLoadoutForUnit(matchedUnit, arenaProfileId, session.WeaponEnchants);
@@ -697,7 +698,8 @@ namespace PlanetDiscover.Presentation
                         {
                             HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(go, unit, session.Avatar);
                             var unitAnim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
-                            unitAnim.ApplyProfile(profileId, combatStance: true);
+                            string unitGenderIdle = ResolveGenderIdleClipForSurfaceUnit(unit, session.Avatar, profileId, resPath, unit.UnitId == mainHeroId);
+                            unitAnim.ApplyProfile(profileId, combatStance: true, preferredIdleClipOverride: unitGenderIdle);
                             _combatUnitAnimators[unit.UnitId] = unitAnim;
 
                             if (go.GetComponent<ZeroGDreadlockPhysics>() == null)
@@ -726,6 +728,34 @@ namespace PlanetDiscover.Presentation
                                        || (attackTiles != null && attackTiles.Count > 0)
                                        || (aoeTiles != null && aoeTiles.Count > 0);
             RebuildHighlights(grid, hoverTile, moveTiles, attackTiles, aoeTiles, showTacticalGridCursor);
+        }
+
+        private static string ResolveGenderIdleClipForSurfaceUnit(
+            CombatUnitState unit,
+            PlanetDiscover.Core.Characters.AvatarCustomizationData avatar,
+            string profileId,
+            string modelPath,
+            bool isMainHeroHint)
+        {
+            bool isMainHero = isMainHeroHint
+                || unit == null
+                || PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(unit)
+                || !CharacterActionProfileCatalog.HasDistinctNonAvatarIdentity(unit);
+            if (unit != null && CharacterActionProfileCatalog.IsCustomAvatarUnit(unit, avatar, isMainHero))
+            {
+                string preset = !string.IsNullOrWhiteSpace(unit.BodyPresetId)
+                    ? unit.BodyPresetId
+                    : (avatar != null ? avatar.BodyPresetId : null);
+                bool isFemaleAvatar = !string.IsNullOrEmpty(preset)
+                    ? preset.StartsWith("F", StringComparison.OrdinalIgnoreCase)
+                    : (avatar != null && avatar.IsFemale);
+                return CharacterIdlePersonalityCatalog.GetGenderIdleClip(isFemaleAvatar);
+            }
+            if (unit != null && CharacterActionProfileCatalog.IsCanonicalAllyUnit(unit, out bool allyFemale))
+                return CharacterIdlePersonalityCatalog.GetGenderIdleClip(allyFemale);
+            bool isFemale = CharacterIdlePersonalityCatalog.IsFemaleCharacterId(profileId)
+                || CharacterIdlePersonalityCatalog.IsFemaleCharacterId(modelPath);
+            return CharacterIdlePersonalityCatalog.GetGenderIdleClip(isFemale);
         }
 
         private static void ResolveLiveHeroModelAndProfile(
@@ -789,7 +819,21 @@ namespace PlanetDiscover.Presentation
                 _liveHeroObject.transform.position = TileToWorldPos(session.HeroWorldX, session.HeroWorldZ, _liveHeroSmoothedY);
                 _liveHeroObject.transform.rotation = Quaternion.Euler(0f, session.HeroYawDegrees, 0f);
                 LiveHeroAnimator = _liveHeroObject.GetComponent<HeroAnimationController>() ?? _liveHeroObject.AddComponent<HeroAnimationController>();
-                LiveHeroAnimator.ApplyProfile(desiredProfileId, combatStance: false);
+                string liveGenderIdle = ResolveGenderIdleClipForSurfaceUnit(hero, session.Avatar, desiredProfileId, heroModelPath, isMainHeroHint: false);
+                LiveHeroAnimator.ApplyProfile(desiredProfileId, combatStance: false, preferredIdleClipOverride: liveGenderIdle);
+                LiveHeroAnimator.SetPreferredIdleClip(liveGenderIdle, refreshNow: true);
+                bool isCustomAvatar = CharacterActionProfileCatalog.IsCustomAvatarUnit(
+                    hero,
+                    session.Avatar,
+                    PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsProtagonistUnit(hero)
+                        || !CharacterActionProfileCatalog.HasDistinctNonAvatarIdentity(hero));
+                string liveIdleId = isCustomAvatar && !string.IsNullOrWhiteSpace(hero.BodyPresetId)
+                    ? hero.BodyPresetId
+                    : (isCustomAvatar && session.Avatar != null && !string.IsNullOrWhiteSpace(session.Avatar.BodyPresetId)
+                        ? session.Avatar.BodyPresetId
+                        : desiredProfileId);
+                if (LiveHeroAnimator.PlayPersonalityIdle(liveIdleId, 0.1f, fullLayer: false))
+                    LiveHeroAnimator.BypassStanceYawCorrection = false;
                 if (_liveHeroIs3D && _liveHeroObject.GetComponent<ZeroGDreadlockPhysics>() == null)
                     _liveHeroObject.AddComponent<ZeroGDreadlockPhysics>();
                 AttachClickCollider(_liveHeroObject, hero.UnitId);

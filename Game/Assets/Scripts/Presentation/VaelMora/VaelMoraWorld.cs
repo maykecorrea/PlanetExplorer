@@ -27,6 +27,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         public VaelMoraMobKind Kind;
         public VmMobSpawnKind Where;
         public string Id;
+        /// <summary>Bônus de nível por profundidade no mapa (+0..+3) — quanto mais fundo no mapa/caverna, maior o nível.</summary>
+        public int DepthLevelBonus;
         /// <summary>Ronda em coordenadas do mundo (y é reprojetado no chão em runtime). Vazio = parado até ver o herói.</summary>
         public Vector3[] Patrol = new Vector3[0];
     }

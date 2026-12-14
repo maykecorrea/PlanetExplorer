@@ -151,6 +151,15 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.SkillTreeNodeCapstoneFrameResource), "frame_skill_node_socket_capstone.png ausente.");
                 Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.SkillTreeInspectorFrameResource), "frame_skill_inspector_console.png ausente.");
                 Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.SkillTreeEvolveBtnCyanResource), "btn_skilltree_evolve_cyan.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.SkillTreeRankPipFilledResource), "skill_rank_pip_filled.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.SkillTreeRankPipEmptyResource), "skill_rank_pip_empty.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.SkillTreeRankCapsuleFrameResource), "frame_skill_rank_capsule.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.SkillTreeNameplateIdleFrameResource), "frame_skill_nameplate_idle.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.SkillTreeNameplateSelectedFrameResource), "frame_skill_nameplate_selected.png ausente.");
+                var framedNameplates = panel.Query<VisualElement>(className: "pd-st-node-nameplate--framed").ToList();
+                Assert.Greater(framedNameplates.Count, 0, "Nomes das skills devem usar a placa emoldurada (botão personalizado).");
+                var rankPips = panel.Query<VisualElement>(className: "pd-st-node-rank-pip").ToList();
+                Assert.Greater(rankPips.Count, 0, "Nível das skills deve usar gemas PNG (cheia/vazia) em vez de ◆◇ em texto.");
                 Assert.IsNotNull(panel.Q("skill_tree_sanctum_root"), "Santuário escuro AAA da árvore de habilidades deve existir.");
                 Assert.IsNotNull(panel.Q("skill_tree_bg_sanctum"), "Imagem de fundo abissal escura deve ser aplicada na árvore de habilidades.");
                 Assert.IsNotNull(panel.Q("skill_tree_dual_canvas"), "Palco dual-tree cósmico deve existir.");

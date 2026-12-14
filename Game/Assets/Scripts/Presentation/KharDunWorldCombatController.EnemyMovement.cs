@@ -96,7 +96,9 @@ namespace PlanetDiscover.Presentation
                 if (e.MoveInit) continue;
                 e.MoveInit = true;
                 if (e.T != null) { e.HomeYaw = e.T.eulerAngles.y; e.HomeYawSet = true; } // direção original no mapa (renascimento)
-                e.Radius = e.Rank == MonsterCombatRank.General ? 0.7f : 0.45f;
+                e.Radius = e.Crab != null
+                    ? (e.Rank == MonsterCombatRank.General ? 1.10f : 0.78f)
+                    : (e.Rank == MonsterCombatRank.General ? 0.7f : 0.45f);
                 int seed = EnemyCrowdSteering.StableHash(e.Id);
                 e.Rng = new System.Random(seed);
                 // Escalona repath e sentidos: nunca todos no mesmo frame
@@ -459,13 +461,18 @@ namespace PlanetDiscover.Presentation
             if (dt <= 0f) { DriveEnemyAnim(e, e.Velocity, dt, faceMove); return Vector3.zero; }
 
             Vector3 steerVel = desiredVel;
-            float turnRate = e.State == EnemyState.Idle ? 6.5f : 11f;
+            bool isSidewaysCrab = e.Crab != null && !e.Crab.WalkForward;
+            float turnRate = isSidewaysCrab
+                ? (e.State == EnemyState.Idle ? 11f : 14f)
+                : (e.State == EnemyState.Idle ? 6.5f : 11f);
             if (faceMove && desiredVel.sqrMagnitude > 0.01f)
             {
                 Vector3 desiredDir = desiredVel.normalized;
                 float alignDot = Vector3.Dot(e.T.forward, desiredDir);
-                // Vira na direção do passo antes de acelerar 100%: evita deslize lateral/traseiro nas curvas da patrulha
-                float turnScale = Mathf.Lerp(0.32f, 1.0f, Mathf.Clamp01((alignDot + 0.25f) / 1.05f));
+                // Vira na direção do passo antes de acelerar 100%: evita deslize lateral/traseiro nas curvas da patrulha.
+                // Caranguejos andam de lado (não precisam frear a 32% nas curvas — isso derrubava walkW abaixo de 0,9 m/s e chicoteava o SideYaw).
+                float minTurnScale = isSidewaysCrab ? 0.78f : 0.32f;
+                float turnScale = Mathf.Lerp(minTurnScale, 1.0f, Mathf.Clamp01((alignDot + 0.25f) / 1.05f));
                 steerVel *= turnScale;
                 e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(desiredDir, Vector3.up), Mathf.Clamp01(dt * turnRate));
             }

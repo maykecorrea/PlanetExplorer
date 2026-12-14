@@ -880,7 +880,12 @@ namespace PlanetDiscover.Presentation
             PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(Session.ActiveAccountId);
             { InitStep("session"); if (sliced) { yield return null; _initSw.Restart(); } }
 
-            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave) _gridA = KharDunCenarioAGridData.Build();
+            if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
+            {
+                _gridA = KharDunCenarioAGridData.Build();
+                MinEnemyLevel = KharDunCenarioAGridData.CenarioAMinEnemyLevel;
+                MaxEnemyLevel = KharDunCenarioAGridData.CenarioAMaxEnemyLevel;
+            }
             else if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
             {
                 // Ao voltar do Cenário C rumo à Nave Acidentada, garante a Ponte de Cristal sempre ativa para cruzar de volta!
@@ -891,8 +896,15 @@ namespace PlanetDiscover.Presentation
                     Session.Chapter01Trilogy.CenarioBHiddenPortalActive = true;
                 }
                 _gridB = KharDunCenarioBGridData.Build();
+                MinEnemyLevel = KharDunCenarioBGridData.MinEnemyLevel;
+                MaxEnemyLevel = KharDunCenarioBGridData.MaxEnemyLevel;
             }
-            else _gridC = KharDunCenarioCGridData.Build();
+            else
+            {
+                _gridC = KharDunCenarioCGridData.Build();
+                MinEnemyLevel = KharDunCenarioCGridData.MinEnemyLevel;
+                MaxEnemyLevel = KharDunCenarioCGridData.BossEnemyLevel;
+            }
             BuildNavGraph();
             if (_gridC != null)
             {
@@ -2248,17 +2260,23 @@ namespace PlanetDiscover.Presentation
 
                 if (n.Contains("valeriuskorr"))
                 {
-                    state = HeroMotionState.SoldierIdle;
+                    state = HeroMotionState.IdleOrStop;
                     profileId = "grao_arquiteto_lamina";
-                    combatStance = true;
+                    combatStance = false;
                 }
                 else if (n.Contains("dwarf"))
                 {
-                    state = HeroMotionState.Negotiating;
+                    state = HeroMotionState.IdleOrStop;
+                    profileId = "npc_koor_dwarf_merchant";
                 }
-                else if (n.Contains("miner") || n.Contains("scavenger"))
+                else if (n.Contains("scavenger"))
                 {
-                    state = (idx % 2 == 0) ? HeroMotionState.IdleOrStop : HeroMotionState.SoldierIdle;
+                    state = HeroMotionState.IdleOrStop;
+                    profileId = "koor_scavenger";
+                }
+                else if (n.Contains("miner"))
+                {
+                    state = HeroMotionState.IdleOrStop;
                 }
                 else if (n.Contains("colosso") || n.Contains("stone_monster"))
                 {
@@ -3999,13 +4017,26 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>Espécie, nome, nível e rank do inimigo de um socket (nível sugerido no grid do cenário quando existir).</summary>
+        /// <summary>Espécie, nome, nível e rank do inimigo de um socket (nível escalado por profundidade no grid ou pela posição de mundo).</summary>
         public void ResolveSocketEnemy(string socketName, out string speciesId, out string displayName, out int level, out MonsterCombatRank rank)
         {
             bool isMini = socketName.StartsWith("Socket_MiniBoss_");
             int gridLevel = 0;
             if (_gridA != null) { var d = _gridA.Sockets.Find(x => x.Name == socketName); if (d != null) gridLevel = d.SuggestedEnemyLevel; }
             if (_gridC != null) { var d = _gridC.Sockets.Find(x => x.Name == socketName); if (d != null) gridLevel = d.SuggestedEnemyLevel; }
+            if (gridLevel <= 0 && !string.IsNullOrEmpty(socketName))
+            {
+                var socketsRoot = GameObject.Find("KharDun_Sockets");
+                var sockTf = socketsRoot != null ? socketsRoot.transform.Find(socketName) : null;
+                if (sockTf != null)
+                {
+                    Vector3 wp = sockTf.position;
+                    if (SceneKind == KharDunSceneKind.CenarioA_CrateraDaNave)
+                        gridLevel = MapDepthLevelRules.ComputeKharDunCenarioALevelFromWorld(wp.x, wp.z, isMini);
+                    else if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso)
+                        gridLevel = MapDepthLevelRules.ComputeKharDunCenarioCLevelFromWorld(wp.x, wp.z, isMini, isBoss: false);
+                }
+            }
             if (isMini)
             {
                 string suggestedAsset = ResolveSocketAssetId(socketName);
@@ -5649,10 +5680,11 @@ namespace PlanetDiscover.Presentation
         private string FormatInteractLabel(string socketName)
         {
             if (string.IsNullOrEmpty(socketName)) return "";
-            if (socketName.StartsWith("Socket_Encounter_"))
-                return $"{ResolveEncounterDisplayName(KharDunCrabRules.ResolveEncounterSpecies(ResolveSocketAssetId(socketName), ResolveEncounterSpecies()))} (Lv.{Mathf.Max(1, MinEnemyLevel)})";
-            if (socketName.StartsWith("Socket_MiniBoss_"))
-                return $"{ResolveMiniBossDisplayName()} (Lv.{Mathf.Max(2, MaxEnemyLevel)})";
+            if (socketName.StartsWith("Socket_Encounter_") || socketName.StartsWith("Socket_MiniBoss_"))
+            {
+                ResolveSocketEnemy(socketName, out _, out string display, out int level, out _);
+                return $"{display} (Lv.{Mathf.Max(1, level)})";
+            }
             return FormatSocketLabel(socketName, Session);
         }
 
@@ -5665,7 +5697,7 @@ namespace PlanetDiscover.Presentation
                 return "O Anão Comerciante (Cidade do Koor)";
             }
             if (socketName == "Socket_Personagem_Leste") return "Valerius Korr (Recrutar 1º Parceiro)";
-            if (socketName == "Socket_Boss_ColossoSubterraneo") return "BOSS ÚNICO · Colosso Caranguejo Cósmico das Espadas (Lv. 6)";
+            if (socketName == "Socket_Boss_ColossoSubterraneo") return $"BOSS ÚNICO · Colosso Caranguejo Cósmico das Espadas (Lv. {KharDunCenarioCGridData.BossEnemyLevel})";
             if (socketName == "Socket_FloatingCrystal_Pedestal") return "Cristal Flutuante no Pedestal";
             if (socketName == "Socket_FloorInscriptionTablet") return "Placa 'SÍMBOLOS DOS PILARES'";
             if (socketName == "Socket_EntryPortal_FromCenarioB")

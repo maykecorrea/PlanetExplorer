@@ -44,6 +44,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             public Vector3 Vel;
             public float Life;
             public VaelMoraMobDef Def;
+            public int DepthLevelBonus;
             public float DmgMul = 1.2f;
             public CavernHazardKind SpawnHazard = CavernHazardKind.None;
             public float HazardRadius = 2.7f;
@@ -63,6 +64,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             public float Duration;
             public float TickTimer;
             public VaelMoraMobDef Def;
+            public int DepthLevelBonus;
             public Color BaseTint;
         }
 
@@ -433,7 +435,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         m.DashT -= dt;
                         StepMob(m, mp, m.DashDir * RapidoDashSpeed * dt, null, false);
                         m.Rig?.SetMove(RapidoDashSpeed);
-                        if (!m.DashHit && Vector3.Distance(m.T.position, feet) < 1.7f) { m.DashHit = true; DamageHero(MobHitOnHero(m.Def, 1.5f), m.T.position); }
+                        if (!m.DashHit && Vector3.Distance(m.T.position, feet) < 1.7f) { m.DashHit = true; DamageHero(MobHitOnHero(m, 1.5f), m.T.position); }
                         return;
                     }
                     if (m.Telegraph)
@@ -472,7 +474,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             m.Telegraph = false; m.ActiveSkillName = null; m.AtkCd = BrutoSlamCooldown;
                             var c = m.T.position + m.T.forward * 1.2f;
                             SlamFx(c, BrutoSlamRadius);
-                            if (Vector3.Distance(Flat(c), Flat(feet)) < BrutoSlamRadius) DamageHero(MobHitOnHero(m.Def, 1.6f), c);
+                            if (Vector3.Distance(Flat(c), Flat(feet)) < BrutoSlamRadius) DamageHero(MobHitOnHero(m, 1.6f), c);
                         }
                         return;
                     }
@@ -490,7 +492,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         if (m.Timer <= 0f)
                         {
                             m.Telegraph = false; m.ActiveSkillName = null; m.AtkCd = 1.9f;
-                            if (d < GuardiaoReach && Vector3.Angle(m.T.forward, dir) < 70f) DamageHero(MobHitOnHero(m.Def, 1.25f), mp);
+                            if (d < GuardiaoReach && Vector3.Angle(m.T.forward, dir) < 70f) DamageHero(MobHitOnHero(m, 1.25f), mp);
                         }
                         return;
                     }
@@ -514,7 +516,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (!m.DashHit && Vector3.Distance(Flat(m.T.position), Flat(feet)) < 2.2f)
                 {
                     m.DashHit = true;
-                    DamageHero(MobHitOnHero(m.Def, 1.45f), m.T.position);
+                    DamageHero(MobHitOnHero(m, 1.45f), m.T.position);
                     SpawnCavernDecalBurst(CavernVfxBoneNova, m.T.position, 2.4f, 3.8f, 0.55f, new Color(0.95f, 0.85f, 0.52f, 0.95f));
                     _audio?.Play(_audio.Impact, 0.78f, 1.15f);
                 }
@@ -602,7 +604,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         _audio?.Play(_audio.Impact, 0.95f, 0.62f);
                         if (Vector3.Distance(Flat(center), Flat(feet)) <= VenenoSpikesRadius)
                         {
-                            DamageHero(MobHitOnHero(m.Def, 1.75f), center);
+                            DamageHero(MobHitOnHero(m, 1.75f), center);
                             ApplyCavernDebuffToHero(StatusEffectType.Poison, 4.5f, "ENVENENADO!", "POISONED!");
                         }
                     }
@@ -732,7 +734,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var from = m.T.position + Vector3.up * h * 0.72f + m.T.forward * h * 0.4f;
             var aim = (feet + Vector3.up * 1.1f - from).normalized;
             var go = VaelMoraVisuals.Prim(PrimitiveType.Sphere, "FX_AcidGlob", World.SurfaceRoot, from, Vector3.one * 0.55f, VaelMoraVisuals.Fresnel("mob_acid_glob", new Color(0.4f, 1f, 0.35f), 0.85f), false);
-            _mobShots.Add(new MobShot { T = go.transform, Vel = aim * AtiradorShotSpeed, Life = 1.6f, Def = m.Def });
+            _mobShots.Add(new MobShot { T = go.transform, Vel = aim * AtiradorShotSpeed, Life = 1.6f, Def = m.Def, DepthLevelBonus = m.DepthLevelBonus });
             _audio?.Play(_audio.AcidHiss, 0.5f, 1.3f);
         }
 
@@ -754,6 +756,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Vel = vel,
                 Life = life,
                 Def = m.Def,
+                DepthLevelBonus = m.DepthLevelBonus,
                 DmgMul = dmgMul,
                 SpawnHazard = hazard,
                 HazardRadius = hazardRadius,
@@ -776,7 +779,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 bool reachedTarget = s.ExplodeAtTarget && Vector3.Distance(Flat(s.T.position), Flat(s.TargetPos)) < 0.85f;
                 if (hit)
                 {
-                    DamageHero(MobHitOnHero(s.Def, s.DmgMul), s.T.position);
+                    DamageHero(MobHitOnHero(s.Def, s.DmgMul, s.DepthLevelBonus), s.T.position);
                     if (s.SpawnHazard == CavernHazardKind.WebTrap)
                         ApplyCavernDebuffToHero(StatusEffectType.Slow, 2.8f, "PRESO NA TEIA!", "WEBBED!");
                     else if (s.SpawnHazard == CavernHazardKind.AcidPool)
@@ -787,7 +790,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (s.SpawnHazard != CavernHazardKind.None)
                     {
                         Vector3 groundPos = hit ? feet : (reachedTarget ? s.TargetPos : s.T.position);
-                        SpawnCavernHazardZone(s.SpawnHazard, groundPos, s.HazardRadius, s.HazardDuration, s.Def);
+                        SpawnCavernHazardZone(s.SpawnHazard, groundPos, s.HazardRadius, s.HazardDuration, s.Def, s.DepthLevelBonus);
                     }
                     Destroy(s.T.gameObject);
                     _mobShots.RemoveAt(i);
@@ -842,7 +845,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             return mat;
         }
 
-        private void SpawnCavernHazardZone(CavernHazardKind kind, Vector3 pos, float radius, float duration, VaelMoraMobDef def)
+        private void SpawnCavernHazardZone(CavernHazardKind kind, Vector3 pos, float radius, float duration, VaelMoraMobDef def, int depthLevelBonus = 0)
         {
             if (!Application.isPlaying || World == null || World.SurfaceRoot == null) return;
             float gy = ProbeGround(pos + Vector3.up * 2f, out bool found);
@@ -876,6 +879,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Duration = duration,
                 TickTimer = 0.25f,
                 Def = def,
+                DepthLevelBonus = depthLevelBonus,
                 BaseTint = tint
             });
         }
@@ -987,7 +991,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         h.TickTimer = h.Kind == CavernHazardKind.WebTrap ? 1.0f : 0.85f;
                         float mult = h.Kind == CavernHazardKind.WebTrap ? 0.35f : 0.42f;
-                        if (h.Def != null) DamageHero(MobHitOnHero(h.Def, mult), h.Pos);
+                        if (h.Def != null) DamageHero(MobHitOnHero(h.Def, mult, h.DepthLevelBonus), h.Pos);
                         if (h.Kind == CavernHazardKind.WebTrap)
                             ApplyCavernDebuffToHero(StatusEffectType.Slow, 2.4f, "LENTIDÃO (TEIA)", "WEB SLOW");
                         else

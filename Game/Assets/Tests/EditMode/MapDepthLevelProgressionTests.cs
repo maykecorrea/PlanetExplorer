@@ -1,0 +1,175 @@
+using System.Linq;
+using NUnit.Framework;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Core.VaelMora;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>
+    /// Garante a regra de progressão por profundidade em todos os mapas de combate:
+    /// quanto mais fundo o jogador avança no mapa, maior é o nível dos monstros.
+    /// </summary>
+    public class MapDepthLevelProgressionTests
+    {
+        [Test]
+        public void KharDunCenarioA_MonsterLevels_ClimbStrictlyWithDepth_FromBaseToCaveMouth()
+        {
+            var grid = KharDunCenarioAGridData.Build();
+            var soldiers = grid.Sockets
+                .Where(s => s.Category == KharDunSocketCategory.EncounterEnemy)
+                .ToList();
+
+            Assert.GreaterOrEqual(soldiers.Count, 55);
+
+            // Faixas por distância à base (Socket_PlayerSpawn em 11,21)
+            double nearAvg = soldiers.Where(s => MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(s.GridX, s.GridY) < 17.5f)
+                                     .Average(s => s.SuggestedEnemyLevel);
+            double earlyMidAvg = soldiers.Where(s => { float d = MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(s.GridX, s.GridY); return d >= 17.5f && d < 29.0f; })
+                                         .Average(s => s.SuggestedEnemyLevel);
+            double midAvg = soldiers.Where(s => { float d = MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(s.GridX, s.GridY); return d >= 29.0f && d < 40.5f; })
+                                    .Average(s => s.SuggestedEnemyLevel);
+            double deepAvg = soldiers.Where(s => { float d = MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(s.GridX, s.GridY); return d >= 40.5f && d < 52.0f; })
+                                     .Average(s => s.SuggestedEnemyLevel);
+            double caveMouthAvg = soldiers.Where(s => MapDepthLevelRules.ComputeKharDunCenarioAGridDistance(s.GridX, s.GridY) >= 52.0f)
+                                          .Average(s => s.SuggestedEnemyLevel);
+
+            Assert.AreEqual(1.0, nearAvg, 0.01, "Saída imediata da base deve ser Lv. 1.");
+            Assert.Greater(earlyMidAvg, nearAvg, "Trecho inicial-médio deve subir acima da base.");
+            Assert.Greater(midAvg, earlyMidAvg, "Meio do mapa deve subir acima do início.");
+            Assert.Greater(deepAvg, midAvg, "Fundo Leste deve subir acima do meio.");
+            Assert.Greater(caveMouthAvg, deepAvg, "Boca da caverna (K1/L6) deve ter o nível máximo de soldados.");
+            Assert.AreEqual(5.0, caveMouthAvg, 0.01, "Boca da caverna deve atingir Lv. 5.");
+
+            // Regressão direta do bug reportado: bando ZN2 (gx=45, gy=5) não pode mais nascer Lv. 1!
+            var zn2 = soldiers.Where(s => s.Name.StartsWith("Socket_Encounter_ZN2_")).ToList();
+            Assert.AreEqual(5, zn2.Count);
+            foreach (var s in zn2)
+                Assert.AreEqual(3, s.SuggestedEnemyLevel, $"{s.Name} no fundo norte deve ser Lv. 3.");
+
+            // Mini-Chefes sobem com a profundidade (C=4, M=5, B=5) e superam soldados do seu corredor
+            var mbC = grid.Sockets.First(s => s.Name == "Socket_MiniBoss_C");
+            var mbM = grid.Sockets.First(s => s.Name == "Socket_MiniBoss_M");
+            var mbB = grid.Sockets.First(s => s.Name == "Socket_MiniBoss_B");
+            Assert.AreEqual(4, mbC.SuggestedEnemyLevel);
+            Assert.AreEqual(5, mbM.SuggestedEnemyLevel);
+            Assert.AreEqual(5, mbB.SuggestedEnemyLevel);
+
+            // Round-trip de posição de mundo para o nível de profundidade
+            foreach (var s in soldiers)
+            {
+                float wx = KharDunCenarioAGridData.GridToWorldX(s.GridX);
+                float wz = KharDunCenarioAGridData.GridToWorldZ(s.GridY);
+                Assert.AreEqual(s.SuggestedEnemyLevel, MapDepthLevelRules.ComputeKharDunCenarioALevelFromWorld(wx, wz, isMiniBoss: false), s.Name);
+            }
+        }
+
+        [Test]
+        public void KharDunCenarioC_5x_MonsterLevels_AndGenerals_ClimbFromEastToWestBoss()
+        {
+            var grid = KharDunCenarioCGridData.Build();
+            var encounters = grid.Sockets.Where(s => s.Category == KharDunCenarioCSocketCategory.EncounterEnemy).ToList();
+
+            double AvgGroup(params string[] tags) => encounters
+                .Where(e => tags.Any(t => e.Name.StartsWith($"Socket_Encounter_{t}_")))
+                .Average(e => e.SuggestedEnemyLevel);
+
+            double eastStart = AvgGroup("E1", "E2", "E4");
+            double eastDeep = AvgGroup("E3", "E5");
+            double echoAndWatersEast = AvgGroup("E6", "E7", "E9", "E10");
+            double watersWest = AvgGroup("E8", "E11");
+            double crystalGallery = AvgGroup("E12", "E14", "E15");
+            double abyssPreBoss = AvgGroup("E13");
+
+            Assert.Greater(eastDeep, eastStart);
+            Assert.Greater(echoAndWatersEast, eastDeep);
+            Assert.Greater(watersWest, echoAndWatersEast);
+            Assert.Greater(crystalGallery, watersWest);
+            Assert.Greater(abyssPreBoss, crystalGallery);
+
+            var genGate = grid.Sockets.First(s => s.Name == "Socket_MiniBoss_C_Gate");
+            var genScarab = grid.Sockets.First(s => s.Name == "Socket_MiniBoss_C_Scarab");
+            var genDeep = grid.Sockets.First(s => s.Name == "Socket_MiniBoss_C_DeepGolem");
+            var genAbyss = grid.Sockets.First(s => s.Name == "Socket_MiniBoss_C_AbyssScarab");
+            var boss = grid.Sockets.First(s => s.Category == KharDunCenarioCSocketCategory.FinalBoss);
+
+            Assert.AreEqual(7, genGate.SuggestedEnemyLevel);
+            Assert.AreEqual(7, genScarab.SuggestedEnemyLevel);
+            Assert.AreEqual(8, genDeep.SuggestedEnemyLevel);
+            Assert.AreEqual(9, genAbyss.SuggestedEnemyLevel);
+            Assert.AreEqual(10, boss.SuggestedEnemyLevel);
+            Assert.Less(genAbyss.SuggestedEnemyLevel, boss.SuggestedEnemyLevel);
+
+            // Round-trip de posição de mundo para o nível de profundidade dos Generais
+            foreach (var g in new[] { genGate, genScarab, genDeep, genAbyss })
+            {
+                float wx = KharDunCenarioCGridData.GridToWorldX(g.GridX);
+                float wz = KharDunCenarioCGridData.GridToWorldZ(g.GridY);
+                Assert.AreEqual(g.SuggestedEnemyLevel, MapDepthLevelRules.ComputeKharDunCenarioCLevelFromWorld(wx, wz, isGeneral: true), g.Name);
+            }
+        }
+
+        [Test]
+        public void PillarWar_RingLevels_ClimbFromInnerToOuterRings()
+        {
+            int inner = MapDepthLevelRules.ComputePillarWarRingLevel(18.5f, 18.5f, 26.0f, KharDunPillarPuzzleData.WarMinLevel, KharDunPillarPuzzleData.WarMaxLevel);
+            int mid = MapDepthLevelRules.ComputePillarWarRingLevel(22.25f, 18.5f, 26.0f, KharDunPillarPuzzleData.WarMinLevel, KharDunPillarPuzzleData.WarMaxLevel);
+            int outer = MapDepthLevelRules.ComputePillarWarRingLevel(26.0f, 18.5f, 26.0f, KharDunPillarPuzzleData.WarMinLevel, KharDunPillarPuzzleData.WarMaxLevel);
+
+            Assert.AreEqual(KharDunPillarPuzzleData.WarMinLevel, inner);
+            Assert.GreaterOrEqual(mid, inner);
+            Assert.GreaterOrEqual(outer, mid);
+            Assert.AreEqual(KharDunPillarPuzzleData.WarMaxLevel, outer);
+        }
+
+        [Test]
+        public void VaelMora_Surface_SerpentCavern_AndAbyss_ClimbStrictlyWithDepth()
+        {
+            // 1. Superfície 500×500 m: bônus cresce com a distância do pouso (250, 58)
+            var swarm = VaelMoraMobPlacement.SwarmSurface;
+            var nearSwarm = swarm.Where(p => VmVec2.Distance(p.Pos, VaelMoraLayout.PlayerSpawn) < 165f).ToList();
+            var midSwarm = swarm.Where(p => { float d = VmVec2.Distance(p.Pos, VaelMoraLayout.PlayerSpawn); return d >= 165f && d < 255f; }).ToList();
+            var deepSwarm = swarm.Where(p => { float d = VmVec2.Distance(p.Pos, VaelMoraLayout.PlayerSpawn); return d >= 255f && d < 345f; }).ToList();
+            var farSwarm = swarm.Where(p => VmVec2.Distance(p.Pos, VaelMoraLayout.PlayerSpawn) >= 345f).ToList();
+
+            Assert.IsNotEmpty(nearSwarm);
+            Assert.IsNotEmpty(midSwarm);
+            Assert.IsNotEmpty(deepSwarm);
+            Assert.IsNotEmpty(farSwarm);
+            Assert.IsTrue(nearSwarm.All(p => p.DepthLevelBonus == 0));
+            Assert.IsTrue(midSwarm.All(p => p.DepthLevelBonus == 1));
+            Assert.IsTrue(deepSwarm.All(p => p.DepthLevelBonus == 2));
+            Assert.IsTrue(farSwarm.All(p => p.DepthLevelBonus == 3));
+
+            // 2. Grande Caverna da Serpente: Ala 1 (+0) → Ala 2 (+1) → Ala 3 (+2) → Ala 4 (+3)
+            var cavern = VaelMoraMobPlacement.SerpentCavern;
+            Assert.AreEqual(36, cavern.Length);
+            double ala1 = cavern.Take(9).Average(p => p.DepthLevelBonus);
+            double ala2 = cavern.Skip(9).Take(9).Average(p => p.DepthLevelBonus);
+            double ala3 = cavern.Skip(18).Take(8).Average(p => p.DepthLevelBonus);
+            double ala4 = cavern.Skip(26).Average(p => p.DepthLevelBonus);
+            Assert.AreEqual(0.0, ala1, 0.01);
+            Assert.AreEqual(1.0, ala2, 0.01);
+            Assert.AreEqual(2.0, ala3, 0.01);
+            Assert.AreEqual(3.0, ala4, 0.01);
+
+            // Round-trip de mundo → localZ da caverna
+            foreach (var c in cavern)
+            {
+                int fromWorld = MapDepthLevelRules.ComputeVaelMoraSerpentCavernDepthBonusFromWorld(c.Pos.X, c.Pos.Z);
+                Assert.AreEqual(c.DepthLevelBonus, fromWorld, c.Id);
+            }
+
+            // 3. Labirinto do Abismo 2.5D: entrada (+0) < meio (+1) < fossa (+2) < pré-boss/topo secreto (+3)
+            int bEntrance = MapDepthLevelRules.ComputeVaelMoraAbyssDepthBonusFromCell(10, 4);
+            int bMid = MapDepthLevelRules.ComputeVaelMoraAbyssDepthBonusFromCell(22, 9);
+            int bTrench = MapDepthLevelRules.ComputeVaelMoraAbyssDepthBonusFromCell(33, 17);
+            int bPreBoss = MapDepthLevelRules.ComputeVaelMoraAbyssDepthBonusFromCell(52, 12);
+            Assert.AreEqual(0, bEntrance);
+            Assert.Greater(bMid, bEntrance);
+            Assert.Greater(bTrench, bMid);
+            Assert.GreaterOrEqual(bPreBoss, bTrench);
+            Assert.AreEqual(3, bPreBoss);
+        }
+    }
+}

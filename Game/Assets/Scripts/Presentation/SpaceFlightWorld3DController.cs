@@ -550,8 +550,7 @@ namespace PlanetDiscover.Presentation
             if (tel.IsInDockingOrbit && !string.IsNullOrEmpty(tel.DominantBodyId) &&
                 !string.Equals(tel.DominantBodyId, SpaceFlightPhysicsWorld.CentralSunId, StringComparison.OrdinalIgnoreCase))
             {
-                var body = PhysicsWorld.GetBody(tel.DominantBodyId);
-                HandlePlanetEntryRequest(body);
+                TryEnterPlanetFromRadarOrOrbit(tel.DominantBodyId);
                 return;
             }
 

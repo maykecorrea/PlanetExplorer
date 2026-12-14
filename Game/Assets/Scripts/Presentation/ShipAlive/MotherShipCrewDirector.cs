@@ -193,12 +193,13 @@ namespace PlanetDiscover.Presentation.ShipAlive
             if (!string.IsNullOrEmpty(s.ProfileId))
                 anim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(go.transform, s.ProfileId, floorY, out _);
             else
-                anim = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(go, HeroMotionState.IdleOrStop, 0.3f, false, "npc_koor_dwarf_merchant");
+                anim = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(go, HeroMotionState.IdleOrStop, 0.3f, false, s.MemberId);
             if (anim != null)
             {
                 anim.UseUnscaledTime = false;
+                anim.SetPreferredIdleClip(s.IdleClip, refreshNow: false);
                 float phaseOffset = 0.25f + Mathf.Abs(s.MemberId.GetHashCode() % 97) * 0.05f;
-                // Usa o idle oficial da personalidade do personagem (ex.: Valerius Korr em pé com a lâmina, não agachado em guarda de combate).
+                // Usa o idle oficial por gênero do tripulante (Masculino -> Idle_Parado_Masculino | Feminino -> Idle_Parado_Feminino).
                 bool playedPersonality = !string.IsNullOrEmpty(s.ProfileId)
                     && anim.PlayPersonalityIdle(s.ProfileId, fullLayer: true, initialPoseSeconds: phaseOffset);
                 if (!playedPersonality)

@@ -269,5 +269,94 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(Resources.Load<Texture2D>(fallback), $"Fallback obrigatório removido: {fallback}");
             }
         }
+
+        [Test]
+        public void All12Shields_MountSnuglyAndUprightOnLeftForeArm_AcrossAvatarsAndArmoredRigs()
+        {
+            string[] all12ShieldModelPaths =
+            {
+                "Models/Weapons/esc_t1_broquel_titanio",
+                "Models/Weapons/esc_t1_escotilha_blindada",
+                "Models/Weapons/esc_t2_casco_tartaruga_viva",
+                "Models/Weapons/esc_t2_escudo_safira",
+                "Models/Weapons/esc_t3_egide_obsidiana",
+                "Models/Weapons/esc_t3_olho_observador",
+                "Models/Weapons/esc_t4_sarcofago_farao",
+                "Models/Weapons/eq_t4_escudo_lendario",
+                "Models/Weapons/eq_ultra_escudo_nacar",
+                "Models/Weapons/esc_t5_baluarte_cranio_abissal",
+                "Models/Weapons/esc_t6_baluarte_eterno",
+                "Models/Weapons/esc_2m_t5_monolito_runico"
+            };
+
+            // 1) Todos os 12 escudos possuem calibração medida (parede traseira interna real, orientação vertical anatômica)
+            foreach (string path in all12ShieldModelPaths)
+            {
+                var calMale = CharacterWeaponAttachmentController.ResolveShieldMountCalibration(path, isFemaleFrame: false);
+                var calFemale = CharacterWeaponAttachmentController.ResolveShieldMountCalibration(path, isFemaleFrame: true);
+
+                Assert.IsTrue(calMale.UsesMeasuredBackWall, $"Escudo {path} deve possuir calibração medida de parede traseira.");
+                Assert.Greater(calMale.Scale, calFemale.Scale, $"Escala masculina deve ser maior que feminina em {path}.");
+                Assert.GreaterOrEqual(calMale.BackWallDepthMeters, 0.010f, path);
+                Assert.LessOrEqual(calMale.BackWallDepthMeters, 0.135f, $"Escudo {path} não pode incluir alças ocas/altura Z-up na folga!");
+
+                // Verifica matematicamente que o topo (+Y do escudo) aponta para cima (+X polegar) e a face ornamentada para fora (-Z do antebraço)
+                Quaternion rot = Quaternion.Euler(7f, 0f, 0f) * Quaternion.Euler(calMale.LocalEulerDegrees);
+                Vector3 shieldUpInBone = rot * Vector3.up;
+                Assert.Greater(shieldUpInBone.x, 0.85f,
+                    $"Topo (+Y) do escudo {path} deve alinhar ao polegar (+X do antebraço) em corrida/bloqueio, obtido {shieldUpInBone}.");
+
+                bool frontIsPosZ = path.IndexOf("eq_t4_escudo", StringComparison.OrdinalIgnoreCase) >= 0;
+                Vector3 frontFaceInBone = rot * (frontIsPosZ ? Vector3.forward : Vector3.back);
+                Assert.Less(frontFaceInBone.z, -0.95f,
+                    $"Face ornamentada do escudo {path} deve apontar para fora (-Z do antebraço), obtido {frontFaceInBone}.");
+            }
+
+            // 2) Avatar_M01 com classe pesada ('vanguarda') DEVE usar o raio real do antebraço nu de Avatar_M01 (~0.049m), nunca 0.129m de Class_04_Vanguarda!
+            var m01Prefab = Resources.Load<GameObject>("Models/Characters/Avatars/Avatar_M01");
+            Assert.IsNotNull(m01Prefab, "Avatar_M01.fbx ausente.");
+            var m01Go = UnityEngine.Object.Instantiate(m01Prefab);
+            try
+            {
+                m01Go.name = "HeroPlayer";
+                var ctrl = m01Go.AddComponent<CharacterWeaponAttachmentController>();
+                var unit = new CombatUnitState
+                {
+                    UnitId = "hero_avatar",
+                    BodyPresetId = "M01",
+                    EquippedWeaponId = "w1m_t1_lamina_titanio",
+                    EquippedShieldOrOffhandId = "esc_t1_broquel_titanio"
+                };
+
+                ctrl.ApplyLoadoutForUnit(unit, "vanguarda");
+                Assert.IsNotNull(ctrl.LeftHandWeaponOrShield, "Broquel de Titânio não montado em Avatar_M01.");
+                Transform shieldTr = ctrl.LeftHandWeaponOrShield.transform;
+                Transform forearm = shieldTr.parent;
+                Assert.IsNotNull(forearm);
+                Assert.IsTrue(forearm.name.IndexOf("LeftForeArm", StringComparison.OrdinalIgnoreCase) >= 0);
+
+                // Converte localPosition.z de volta para metros reais no espaço do personagem (desfazendo escala 0.01 da Armature Mixamo)
+                float rootScale = Mathf.Max(0.1f, m01Go.transform.lossyScale.y);
+                float outMetersT1 = Mathf.Abs(shieldTr.localPosition.z * forearm.lossyScale.z / rootScale);
+                Assert.Less(outMetersT1, 0.095f,
+                    $"esc_t1_broquel_titanio não pode flutuar longe do antebraço de Avatar_M01 (esperado ~0.076m, obtido {outMetersT1:F3}m).");
+                Assert.Greater(outMetersT1, 0.060f,
+                    $"esc_t1_broquel_titanio não pode penetrar a pele externa do antebraço de Avatar_M01 (obtido {outMetersT1:F3}m).");
+
+                // 3) Escudo 2M Monólito Rúnico jamais pode ler altura (0.637m) como profundidade por ser Z-up no mesh interno!
+                unit.EquippedWeaponId = null;
+                unit.EquippedShieldOrOffhandId = "esc_2m_t5_monolito_runico";
+                ctrl.ApplyLoadoutForUnit(unit, "vanguarda");
+                Assert.IsNotNull(ctrl.LeftHandWeaponOrShield);
+                Transform monoTr = ctrl.LeftHandWeaponOrShield.transform;
+                float outMetersMono = Mathf.Abs(monoTr.localPosition.z * monoTr.parent.lossyScale.z / rootScale);
+                Assert.Less(outMetersMono, 0.210f,
+                    $"esc_2m_t5_monolito_runico deve permanecer rente ao antebraço (~0.174m), nunca 0.75m por altura Z-up (obtido {outMetersMono:F3}m).");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(m01Go);
+            }
+        }
     }
 }

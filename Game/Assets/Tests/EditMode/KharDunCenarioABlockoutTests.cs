@@ -66,11 +66,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.That(arena.MaxEnemyLevel, Is.InRange(KharDunCenarioAGridData.CenarioAMinEnemyLevel, KharDunCenarioAGridData.CenarioAMaxEnemyLevel));
             }
 
-            // Confirma faixa de nível Cenário A (1..3) e Cenário B (3..5 com 1º parceiro)
+            // Confirma faixa de nível progressiva por profundidade: Cenário A (1..5) e Cenário B (4..6)
             Assert.AreEqual(1, KharDunCenarioAGridData.CenarioAMinEnemyLevel);
-            Assert.AreEqual(3, KharDunCenarioAGridData.CenarioAMaxEnemyLevel);
-            Assert.AreEqual(3, KharDunCenarioAGridData.CenarioBMinEnemyLevel);
-            Assert.AreEqual(5, KharDunCenarioAGridData.CenarioBMaxEnemyLevel);
+            Assert.AreEqual(5, KharDunCenarioAGridData.CenarioAMaxEnemyLevel);
+            Assert.AreEqual(4, KharDunCenarioAGridData.CenarioBMinEnemyLevel);
+            Assert.AreEqual(6, KharDunCenarioAGridData.CenarioBMaxEnemyLevel);
 
             // 3. Confirma massas de rocha não-andáveis (altura 3..6) separando Norte↔Meio e Meio↔Sul
             Assert.IsFalse(grid.Walkable[28, 13], "Bloco de rocha entre Norte e Meio deve ser não-andável!");

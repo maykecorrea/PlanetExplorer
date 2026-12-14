@@ -3,7 +3,6 @@
  * Concept Art unificada integrando os 7 ícones forjados, a ponte alada e o modal:
  *   - frame_character_nav_bridge.png  (Ponte cósmica panorâmica alada)
  *   - frame_nav_tab_active_crest.png  (Crista iluminada da aba ativa)
- *   - btn_nav_keycap_left.png / right (Terminais [Q] e [E] esculpidos)
  *   - 7 ícones quadrados 256x256 unificados (ouro envelhecido + obsidiana + ciano)
  * 100% blindado contra .pd-root Button (11), .pd-tabs-bar (10) e .pd-tab-btn-active (10)!
  * ============================================================================ */
@@ -13,13 +12,13 @@
     flex-direction: row;
     align-items: center;
     flex-shrink: 0;
-    min-height: 90px;
+    min-height: 94px;
     margin-top: 4px;
     margin-bottom: 10px;
-    padding-top: 11px;
-    padding-bottom: 11px;
-    padding-left: 11.4%;
-    padding-right: 11.4%;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 11.0%;
+    padding-right: 11.0%;
     overflow: visible;
     background-color: rgba(0, 0, 0, 0);
 }
@@ -37,13 +36,13 @@
 
 .pd-navbridge-energy-rail {
     position: absolute;
-    left: 11.4%;
+    left: 11.0%;
     top: 4px;
-    right: 11.4%;
+    right: 11.0%;
     bottom: 4px;
 }
 
-/* Container transparente — mantém EXATAMENTE os 7 botões de aba como filhos diretos */
+/* Container transparente — mantém EXATAMENTE os 7 botões de aba ocupando 100% da ponte */
 #character_tabs_shortcut_row #character_sidebar_tabs.pd-tabs-bar {
     flex-direction: row;
     flex-wrap: nowrap;
@@ -64,57 +63,6 @@
     overflow: visible;
 }
 
-/* Botões terminais esculpidos [Q] e [E] encaixados nos ombros alados da ponte */
-#character_tabs_shortcut_row Button#character_tab_shortcut_q,
-#character_tabs_shortcut_row Button#character_tab_shortcut_e {
-    width: 48px;
-    height: 48px;
-    min-height: 48px;
-    padding-top: 0;
-    padding-bottom: 0;
-    padding-left: 0;
-    padding-right: 0;
-    margin-top: 0;
-    margin-bottom: 0;
-    flex-shrink: 0;
-    border-width: 0;
-    border-radius: 0;
-    background-color: rgba(0, 0, 0, 0);
-    background-size: 100% 100%;
-    background-position: center;
-    background-repeat: no-repeat;
-    font-size: 12.5px;
-    -unity-font-style: bold;
-    letter-spacing: 0.6px;
-    color: #9ef2ff;
-    text-shadow: 0 0 8px rgba(72, 224, 255, 0.78);
-    transition-property: scale, color;
-    transition-duration: 0.14s, 0.14s;
-}
-
-#character_tabs_shortcut_row Button#character_tab_shortcut_q {
-    margin-right: 6px;
-    padding-left: 4px;
-}
-
-#character_tabs_shortcut_row Button#character_tab_shortcut_e {
-    margin-left: 6px;
-    padding-right: 4px;
-}
-
-#character_tabs_shortcut_row Button#character_tab_shortcut_q:hover,
-#character_tabs_shortcut_row Button#character_tab_shortcut_e:hover {
-    background-color: rgba(0, 0, 0, 0);
-    color: #fff2be;
-    scale: 1.08 1.08;
-    text-shadow: 0 0 12px rgba(248, 206, 98, 0.88);
-}
-
-#character_tabs_shortcut_row Button#character_tab_shortcut_q:active,
-#character_tabs_shortcut_row Button#character_tab_shortcut_e:active {
-    scale: 0.94 0.94;
-}
-
 /* Cada aba sem caixa retangular feia — flutuando integrada ao canal abissal da ponte */
 #character_tabs_shortcut_row Button.pd-tab-btn {
     position: relative;
@@ -125,15 +73,15 @@
     flex-shrink: 1;
     flex-basis: 0;
     min-width: 0;
-    min-height: 66px;
+    min-height: 70px;
     margin-top: 0;
     margin-bottom: 0;
     margin-left: 2px;
     margin-right: 2px;
     padding-top: 6px;
     padding-bottom: 8px;
-    padding-left: 10px;
-    padding-right: 10px;
+    padding-left: 6px;
+    padding-right: 6px;
     border-width: 0;
     border-radius: 0;
     background-color: rgba(0, 0, 0, 0);
@@ -179,7 +127,7 @@
 
 .pd-navbridge-tab-icon-wrap {
     position: relative;
-    margin-right: 10px;
+    margin-right: 8px;
     flex-shrink: 0;
     overflow: visible;
     transition-property: scale;
@@ -195,7 +143,7 @@
 }
 
 #character_tabs_shortcut_row Label#character_tab_label {
-    letter-spacing: 1.4px;
+    letter-spacing: 0.65px;
     -unity-font-style: bold;
     white-space: nowrap;
     -unity-text-align: middle-left;
@@ -206,8 +154,8 @@
 }
 
 #character_tabs_shortcut_row Label#character_tab_subtitle {
-    font-size: 10px;
-    letter-spacing: 0.5px;
+    font-size: 11px;
+    letter-spacing: 0.35px;
     white-space: nowrap;
     -unity-text-align: middle-left;
     overflow: hidden;

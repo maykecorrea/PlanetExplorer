@@ -35,11 +35,11 @@ namespace PlanetDiscover.Tests.EditMode
                 modal.Open(CharacterModalTab.Equipment);
                 var panel = uiMgr.Root.Q("character_sidebar_panel");
 
-                // 7 abas preservadas (Inventário, Equip., Itens, Magias, Nível, Profissões, Grupo) + indicadores [Q] e [E]
+                // 7 abas preservadas ocupando 100% da ponte (sem botões [Q] e [E] comprimindo os rótulos)
                 var tabs = panel.Q("character_sidebar_tabs");
                 Assert.AreEqual(7, tabs.childCount);
-                Assert.IsNotNull(panel.Q("character_tab_shortcut_q"));
-                Assert.IsNotNull(panel.Q("character_tab_shortcut_e"));
+                Assert.IsNull(panel.Q("character_tab_shortcut_q"));
+                Assert.IsNull(panel.Q("character_tab_shortcut_e"));
 
                 // Coluna da direita limpa: SOMENTE o personagem 3D (zero colunas orbitais ao redor do Kael)
                 Assert.IsNull(panel.Q("equip_orbital_left"), "Coluna do personagem não deve ter slots orbitais.");

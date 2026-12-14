@@ -26,6 +26,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public sealed class SurfaceMob
         {
             public VaelMoraMobKind Kind; public VaelMoraMobDef Def; public string Id;
+            public int DepthLevelBonus;
             public Transform T; public Vector3 Home; public int Hp;
             public float Timer, AtkCd, Fuse, SnareCd, ShowBarTimer, DotTimer;
             public bool Telegraph, Alive = true, Aggro, ShieldBroken, HitThisFrame, LastAttackerIsPartner;
@@ -56,6 +57,16 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const float MobVisualHideRadius = 116f;
         private const int MaxLazyMobVisualsPerFrame = 8;
 
+        private static int ResolveSpawnDepthBonus(VaelMoraMobSpawn sp)
+        {
+            if (sp == null) return 0;
+            if (sp.DepthLevelBonus > 0) return sp.DepthLevelBonus;
+            Vector3 p = sp.transform.position;
+            if (sp.Where == VmMobSpawnKind.SerpentCavern)
+                return MapDepthLevelRules.ComputeVaelMoraSerpentCavernDepthBonusFromWorld(p.x, p.z);
+            return MapDepthLevelRules.ComputeVaelMoraSurfaceDepthBonus(p.x, p.z);
+        }
+
         private void SpawnMobs()
         {
             Vector3 heroStart = _hero != null ? _hero.position : VaelMoraVisuals.W(VaelMoraLayout.PlayerSpawn, 0f);
@@ -65,6 +76,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 if (sp.Where == VmMobSpawnKind.Abyss) continue;
                 var def = VaelMoraMobCatalog.Get(sp.Kind);
+                int depthBonus = ResolveSpawnDepthBonus(sp);
                 bool isSwarm = (!string.IsNullOrEmpty(sp.Id) && sp.Id.StartsWith("swarm_", System.StringComparison.Ordinal))
                             || sp.Where == VmMobSpawnKind.SerpentCavern;
                 var m = new SurfaceMob
@@ -72,9 +84,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     Kind = sp.Kind,
                     Def = def,
                     Id = sp.Id,
+                    DepthLevelBonus = depthBonus,
                     T = sp.transform,
                     Home = sp.transform.position,
-                    Hp = MobMaxHp(def),
+                    Hp = MobMaxHp(def, depthBonus),
                     Patrol = sp.Patrol,
                     IsSwarm = isSwarm,
                     Body = VaelMoraMobPlacement.BodyRadius(sp.Kind)
@@ -274,7 +287,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (!IsCavernArachnidMob(m.Kind) || SerpentCombat == null || SerpentCombat.Defeated || d < 10f)
                         m.Aggro = true;
                 }
-                if (m.Aggro && Vector3.Distance(Flat(mp), Flat(m.Home)) > 62f) { m.Aggro = false; m.Hp = MobMaxHp(m.Def); m.Telegraph = false; m.DashT = 0f; m.ActiveSkillName = null; }
+                if (m.Aggro && Vector3.Distance(Flat(mp), Flat(m.Home)) > 62f) { m.Aggro = false; m.Hp = MobMaxHp(m); m.Telegraph = false; m.DashT = 0f; m.ActiveSkillName = null; }
 
                 bool mobCanAct = m.Statuses.Count == 0 || MapStatusRules.CanAct(m.Statuses);
                 float mobDt = dt * (m.Statuses.Count > 0 ? MapStatusRules.MoveSpeedMultiplier(m.Statuses) : 1f);
@@ -295,7 +308,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         if (TreeMobRules.TickBrotoFuse(ref m.Fuse, dt, d < 3f, m.HitThisFrame))
                         {
-                            if (d < TreeMobRules.BrotoExplosionRadius + 0.5f) DamageHero(MobHitOnHero(m.Def, 2.5f), mp);
+                            if (d < TreeMobRules.BrotoExplosionRadius + 0.5f) DamageHero(MobHitOnHero(m, 2.5f), mp);
                             KillMob(m);
                             continue;
                         }
@@ -305,7 +318,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         foreach (var o in SurfaceMobs)
                             if (o.Alive && o != m && IsTreeMob(o.Kind) && Vector3.Distance(o.T.position, mp) < TreeMobRules.SporeHealRadius)
-                                o.Hp = Mathf.Min(MobMaxHp(o.Def), o.Hp + Mathf.CeilToInt(TreeMobRules.SporeHealPerSecond(MobMaxHp(o.Def)) * dt));
+                                o.Hp = Mathf.Min(MobMaxHp(o), o.Hp + Mathf.CeilToInt(TreeMobRules.SporeHealPerSecond(MobMaxHp(o)) * dt));
                         m.SnareCd -= dt;
                         if (m.SnareCd <= 0f && d < 10f) { m.SnareCd = TreeMobRules.RootSnareInterval; _rootSnareT = TreeMobRules.RootSnareSeconds; _hud.Toast(Ui("vaelmora.ui.snared"), 1.5f); }
                     }
@@ -342,7 +355,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             if (m.Timer <= 0f)
                             {
                                 m.Telegraph = false; m.AtkCd = 1.6f; m.T.localScale = Vector3.one;
-                                if (d < hurtR) DamageHero(MobHitOnHero(m.Def), mp);
+                                if (d < hurtR) DamageHero(MobHitOnHero(m), mp);
                             }
                         }
                     }
@@ -361,7 +374,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     }
                     else
                     {
-                        m.Label.text = m.Aggro ? $"{LocalizationCatalog.T(m.Def.NamePt, m.Def.NameEn, Lang)}  {m.Hp}/{MobMaxHp(m.Def)}" : "";
+                        m.Label.text = m.Aggro ? $"{LocalizationCatalog.T(m.Def.NamePt, m.Def.NameEn, Lang)} Nv.{EffectiveMobLevel(m)}  {m.Hp}/{MobMaxHp(m)}" : "";
                         m.Label.transform.rotation = cam.rotation;
                     }
                 }
@@ -396,7 +409,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     m.DotTimer = 0f;
                     var rank = m.Def != null && m.Def.IsElite ? StatusTargetRank.General : StatusTargetRank.Common;
-                    int dotDmg = Mathf.Max(1, Mathf.RoundToInt(MobMaxHp(m.Def) * MapStatusRules.DotFractionPerTick(rank, dotType)));
+                    int dotDmg = Mathf.Max(1, Mathf.RoundToInt(MobMaxHp(m) * MapStatusRules.DotFractionPerTick(rank, dotType)));
                     m.Hp -= dotDmg;
                     m.ShowBarTimer = 4f;
                     if (m.T != null)
@@ -472,7 +485,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         DistToHero = distHero,
                         DistToPartner = distPartner,
                         Hp = m.Hp,
-                        MaxHp = Mathf.Max(1, MobMaxHp(m.Def))
+                        MaxHp = Mathf.Max(1, MobMaxHp(m))
                     };
                     if (!PartnerAiRules.IsEligible(settings.Mode, in cand)) continue;
                     _vmPartnerCands.Add(cand);
@@ -495,7 +508,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (_valAtkCd <= 0f && Vector3.Distance(Flat(_valerius.position), Flat(partnerTarget.T.position)) <= 3.1f + partnerTarget.Body)
                 {
                     _valAtkCd = 1.9f;
-                    var mu = MobUnitFor(partnerTarget.Def);
+                    var mu = MobUnitFor(partnerTarget);
                     bool useSpecial = valUnit != null && PartnerAiRules.ShouldUseSkill(settings.Skill, partnerTarget.Def != null && partnerTarget.Def.IsElite, _valSkillCd, valUnit.CurrentMp, 12);
                     float power = useSpecial ? 1.8f : 1.0f;
                     int valAtk = valUnit != null ? valUnit.EffectiveAtk : (_heroUnit != null ? _heroUnit.EffectiveAtk : 45);
@@ -553,7 +566,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         _aurAtkCd = 2.1f;
                         var aurUnit = AureliaUnit;
-                        var mu = MobUnitFor(partnerTarget.Def);
+                        var mu = MobUnitFor(partnerTarget);
                         int aurAtk = aurUnit != null ? aurUnit.EffectiveAtk : (_heroUnit != null ? _heroUnit.EffectiveAtk : 40);
                         int aurLv = aurUnit != null ? aurUnit.Level : HeroLevel;
                         _aurAnim?.TriggerWeaponComboAttack(partnerTarget.T.position);
@@ -748,20 +761,26 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_lockedTarget != null && (!_lockedTarget.Alive || _lockedTarget.T == null || !_lockedTarget.T.gameObject.activeInHierarchy || Vector3.Distance(Flat(feet), Flat(_lockedTarget.T.position)) > 48f))
                 _lockedTarget = null;
 
-            // Prioridade idêntica ao padrão AAA: alvo travado → inimigo sob o mouse → inimigo engajado mais próximo
-            SurfaceMob shown = _lockedTarget;
-            if (shown == null && _hoveredMob != null && _hoveredMob.Alive && _hoveredMob.T != null && _hoveredMob.T.gameObject.activeInHierarchy)
-                shown = _hoveredMob;
-            if (shown == null)
+            // Prioridade idêntica ao padrão AAA (Khar-Dûn + Vael-Mora): alvo travado → mouse → engajado mais próximo → recém-atingido
+            int lockedIdx = -1;
+            int hoveredIdx = -1;
+            int nearestEngagedIdx = -1;
+            float bestEngagedD = 36f;
+            int nearestDamagedIdx = -1;
+            float bestDamagedD = 36f;
+            for (int i = 0; i < SurfaceMobs.Count; i++)
             {
-                float bestD = 24f;
-                foreach (var m in SurfaceMobs)
-                {
-                    if (!m.Alive || !m.Aggro || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
-                    float d = Vector3.Distance(Flat(feet), Flat(m.T.position));
-                    if (d < bestD) { bestD = d; shown = m; }
-                }
+                var m = SurfaceMobs[i];
+                if (m == null || !m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
+                if (m == _lockedTarget) lockedIdx = i;
+                if (m == _hoveredMob) hoveredIdx = i;
+                float d = Vector3.Distance(Flat(feet), Flat(m.T.position));
+                if (m.Aggro && d < bestEngagedD) { bestEngagedD = d; nearestEngagedIdx = i; }
+                if (m.ShowBarTimer > 0f && d < bestDamagedD) { bestDamagedD = d; nearestDamagedIdx = i; }
             }
+
+            int pick = EnemyCombatBarRules.SelectPriorityTargetIndex(lockedIdx, hoveredIdx, nearestEngagedIdx, nearestDamagedIdx);
+            SurfaceMob shown = pick >= 0 ? SurfaceMobs[pick] : null;
 
             if (shown == null)
             {
@@ -770,8 +789,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
 
             string name = LocalizationCatalog.T(shown.Def.NamePt, shown.Def.NameEn, Lang);
-            int effLv = EffectiveMobLevel(shown.Def);
-            int maxHp = MobMaxHp(shown.Def);
+            int effLv = EffectiveMobLevel(shown);
+            int maxHp = MobMaxHp(shown);
             float dist = Vector3.Distance(Flat(feet), Flat(shown.T.position));
 
             // Alvo do Alvo (Target-of-Target): mostra Valerius se ele estiver segurando o aggro, senão o Herói
@@ -800,7 +819,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 showCast ? shown.Timer : 0f,
                 showCast ? shown.ActiveSkillDuration : 0f,
                 showCast ? shown.ActiveSkillIconPath : null,
-                showCast ? (Color?)shown.ActiveSkillColor : null);
+                showCast ? (Color?)shown.ActiveSkillColor : null,
+                Lang == GameLanguage.EN);
         }
 
         private void DamageMob(SurfaceMob m, int dmg, bool heavy, Vector3 from)
@@ -910,7 +930,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             var squad = Session.PlayerSquad;
             if (squad == null || squad.Count == 0) return;
 
-            int mobLv = EffectiveMobLevel(m.Def);
+            int mobLv = EffectiveMobLevel(m);
             var rank = m.Def.IsElite ? PlanetDiscover.Core.Monsters.MonsterCombatRank.General : PlanetDiscover.Core.Monsters.MonsterCombatRank.Soldier;
             int xp = PlanetDiscover.Core.Combat.CombatEarlyGameBalanceSystem.ComputeRankedEnemyKillXp(mobLv, rank);
             var prof = PlanetDiscover.Core.Combat.CombatEarlyGameBalanceSystem.GetRankCombatProfile(rank);
@@ -979,7 +999,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 // Re-resolve barra de skills caso novas skills tenham sido desbloqueadas ao subir de nível
                 _skillSlots = GetLiveSkillSlots();
                 if (heroLevelBefore != _heroUnit.Level)
+                {
                     _mobUnits.Clear();
+                    for (int i = 0; i < SurfaceMobs.Count; i++)
+                    {
+                        var sm = SurfaceMobs[i];
+                        if (sm != null && sm.Alive && !sm.Aggro)
+                            sm.Hp = MobMaxHp(sm);
+                    }
+                }
             }
         }
 

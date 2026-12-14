@@ -697,18 +697,18 @@
 }
 
 /* ============================================================================
-   MODAL DIREITO AAA — CARTÕES TARÔ FULL-BLEED, CONSOLE DE ATRIBUTOS E SIMULADOR 3D
+   MODAL DIREITO AAA — CARTÕES TARÔ FULL-BLEED E CONSOLE DE ATRIBUTOS
    ============================================================================ */
 #AvatarCreationScreenRoot .cc-class-cards-row {
     flex-direction: row;
     justify-content: space-between;
     align-items: stretch;
-    min-height: 152px;
-    height: 232px;
-    max-height: 274px;
+    min-height: 168px;
+    height: 260px;
+    max-height: 316px;
     flex-grow: 2;
     flex-shrink: 1;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
 }
 
 #AvatarCreationScreenRoot Button.cc-class-card {
@@ -889,11 +889,11 @@
 }
 
 #AvatarCreationScreenRoot .cc-stats-box {
-    padding: 13px 16px 13px 16px;
-    margin-bottom: 6px;
-    flex-grow: 1.5;
+    padding: 15px 16px 15px 16px;
+    margin-bottom: 0;
+    flex-grow: 2;
     flex-shrink: 1;
-    max-height: 356px;
+    max-height: 440px;
     justify-content: space-between;
 }
 
@@ -1036,90 +1036,6 @@
     letter-spacing: 0.4px;
     -unity-text-align: middle-center;
     white-space: normal;
-}
-
-/* Simulador de Armadura 3D AAA */
-#AvatarCreationScreenRoot .cc-attire-box {
-    padding: 12px 16px 13px 16px;
-    align-items: stretch;
-    flex-shrink: 0;
-}
-
-#AvatarCreationScreenRoot .cc-attire-row {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    margin-top: 2px;
-}
-
-#AvatarCreationScreenRoot Button.cc-attire-arrow {
-    width: 34px;
-    height: 32px;
-    padding: 0;
-    background-color: rgba(12, 26, 46, 0.96);
-    border-width: 1.4px;
-    border-color: rgba(212, 176, 88, 0.78);
-    border-radius: 6px;
-    color: #F6DF9A;
-    font-size: 15px;
-    -unity-font-style: bold;
-    -unity-text-align: middle-center;
-}
-
-#AvatarCreationScreenRoot Button.cc-attire-arrow:hover {
-    background-color: rgba(18, 44, 72, 0.98);
-    border-color: #42F5FF;
-    color: #FFFFFF;
-    scale: 1.07 1.07;
-}
-
-#AvatarCreationScreenRoot Label.cc-attire-label {
-    flex-grow: 1;
-    font-size: 11.5px;
-    -unity-font-style: bold;
-    color: #8CF5FF;
-    letter-spacing: 0.9px;
-    -unity-text-align: middle-center;
-    white-space: nowrap;
-    margin-left: 6px;
-    margin-right: 6px;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
-}
-
-#AvatarCreationScreenRoot .cc-attire-pills-row {
-    flex-direction: row;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 8px;
-}
-
-#AvatarCreationScreenRoot Button.cc-attire-pill {
-    width: 31.5%;
-    height: 26px;
-    padding: 0 4px;
-    background-color: rgba(8, 18, 34, 0.90);
-    border-width: 1px;
-    border-color: rgba(120, 152, 180, 0.42);
-    border-radius: 5px;
-    color: #94B4CA;
-    font-size: 9.2px;
-    -unity-font-style: bold;
-    letter-spacing: 0.85px;
-    -unity-text-align: middle-center;
-    white-space: nowrap;
-}
-
-#AvatarCreationScreenRoot Button.cc-attire-pill:hover {
-    background-color: rgba(14, 34, 58, 0.96);
-    border-color: rgba(66, 245, 255, 0.75);
-    color: #E2FAFF;
-}
-
-#AvatarCreationScreenRoot Button.cc-attire-pill--active {
-    background-color: rgba(14, 54, 78, 0.98);
-    border-color: #42F5FF;
-    color: #FFF4C8;
 }
 
 /* Barra inferior de controles (encaixada limpa na faixa de aço da moldura externa) */

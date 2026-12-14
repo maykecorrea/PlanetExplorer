@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 
 namespace PlanetDiscover.Core.VaelMora
 {
@@ -8,6 +9,8 @@ namespace PlanetDiscover.Core.VaelMora
         public string Id;
         public VaelMoraZone Zone;
         public VmVec2 Pos;
+        /// <summary>Bônus de nível por profundidade no mapa (+0..+3): quanto mais fundo no mapa/caverna, maior o nível.</summary>
+        public int DepthLevelBonus;
         /// <summary>Ronda (waypoints em XZ). Vazio = fica no ponto até ver o herói.</summary>
         public VmVec2[] Patrol = new VmVec2[0];
     }
@@ -164,6 +167,7 @@ namespace PlanetDiscover.Core.VaelMora
                     Id = sp.id,
                     Zone = VaelMoraZone.CovilDaSerpente,
                     Pos = p0,
+                    DepthLevelBonus = MapDepthLevelRules.ComputeVaelMoraSerpentCavernDepthBonusFromLocalZ(sp.lz),
                     Patrol = new[] { p0, p1 }
                 };
             }
@@ -251,6 +255,7 @@ namespace PlanetDiscover.Core.VaelMora
                     Id = $"swarm_{result.Count + 1:000}",
                     Zone = zone,
                     Pos = p,
+                    DepthLevelBonus = MapDepthLevelRules.ComputeVaelMoraSurfaceDepthBonus(p.X, p.Z),
                     Patrol = patrol
                 });
             }
@@ -288,7 +293,15 @@ namespace PlanetDiscover.Core.VaelMora
             var pts = new List<VmVec2>();
             if (patrol.Length > 0) pts.Add(new VmVec2(x, zz));
             for (int i = 0; i + 1 < patrol.Length; i += 2) pts.Add(new VmVec2(patrol[i], patrol[i + 1]));
-            return new VmMobPlacement { Kind = k, Id = id, Zone = z, Pos = new VmVec2(x, zz), Patrol = pts.ToArray() };
+            return new VmMobPlacement
+            {
+                Kind = k,
+                Id = id,
+                Zone = z,
+                Pos = new VmVec2(x, zz),
+                DepthLevelBonus = MapDepthLevelRules.ComputeVaelMoraSurfaceDepthBonus(x, zz),
+                Patrol = pts.ToArray()
+            };
         }
     }
 }

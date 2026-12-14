@@ -422,5 +422,37 @@ namespace PlanetDiscover.Tests.EditMode
             }
             finally { Object.DestroyImmediate(go); }
         }
+
+        [Test]
+        public void GenderIdleResolution_CoversAllNpcsAvatarsAndProfileSwitchWithoutStaleLeak()
+        {
+            // NPCs femininos e masculinos
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoFeminino, CharacterIdlePersonalityCatalog.GetGenderIdleClipForId("koor_scavenger"));
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoFeminino, CharacterIdlePersonalityCatalog.GetGenderIdleClipForId("npc_koor_scavenger_b"));
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoMasculino, CharacterIdlePersonalityCatalog.GetGenderIdleClipForId("npc_koor_dwarf_merchant"));
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoMasculino, CharacterIdlePersonalityCatalog.GetGenderIdleClipForId("npc_koor_miner_a"));
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoMasculino, CharacterIdlePersonalityCatalog.GetGenderIdleClipForId("valeriuskorr"));
+
+            // Avatar feminino com classe masculina -> override aplica Idle_Parado_Feminino;
+            // ao trocar de perfil para um personagem masculino sem override -> limpa override antigo (nunca vaza feminino!)
+            var prefab = Resources.Load<GameObject>("Models/Characters/Hero_Male_Base");
+            Assert.IsNotNull(prefab);
+            var go = Object.Instantiate(prefab);
+            try
+            {
+                var anim = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
+                anim.LoadAllClipsFromResources();
+
+                anim.ApplyProfile("sucateiro", combatStance: false, preferredIdleClipOverride: CharacterIdlePersonalityCatalog.IdleParadoFeminino);
+                Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoFeminino, HeroAnimationController.GetResourceNameOfClip(anim.GetLoadedClip(HeroMotionState.IdleOrStop)));
+
+                anim.ApplyProfile("grao_arquiteto_lamina", combatStance: false);
+                Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoMasculino, HeroAnimationController.GetResourceNameOfClip(anim.GetLoadedClip(HeroMotionState.IdleOrStop)));
+
+                anim.ApplyProfile("paladina_solar", combatStance: false);
+                Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoFeminino, HeroAnimationController.GetResourceNameOfClip(anim.GetLoadedClip(HeroMotionState.IdleOrStop)));
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
     }
 }

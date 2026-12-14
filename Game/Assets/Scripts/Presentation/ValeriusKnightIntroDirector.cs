@@ -104,11 +104,12 @@ namespace PlanetDiscover.Presentation
             HeroAnimationController ctrl = null;
             if (attachAmbient)
                 ctrl = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(mentor.gameObject, HeroMotionState.IdleOrStop, 0.3f,
-                    combatStance: true, optionalProfileId: "grao_arquiteto_lamina");
+                    combatStance: false, optionalProfileId: "grao_arquiteto_lamina");
             EquipValeriusLavaBlade(mentor);
             if (ctrl != null)
             {
-                ctrl.SetCombatStance(true, playTransitionAnim: false);
+                ctrl.SetPreferredIdleClip(CharacterIdlePersonalityCatalog.IdleParadoMasculino, refreshNow: false);
+                ctrl.SetCombatStance(false, playTransitionAnim: false);
                 ctrl.TriggerAmbientIdleState(HeroMotionState.IdleOrStop, 0.3f);
             }
         }

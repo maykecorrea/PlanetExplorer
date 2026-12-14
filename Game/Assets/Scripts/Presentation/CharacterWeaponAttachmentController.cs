@@ -665,13 +665,15 @@ namespace PlanetDiscover.Presentation
         }
 
         private float _gloveOuterRadiusOffset;
-        private float _activeShieldHalfDepth = 0.065f;
-        private float _activeShieldScale = 0.80f;
+        private float _activeShieldBackWallDepth = 0.032f;
+        private float _activeShieldScale = 0.78f;
+        private float _activeShieldForearmYOffset;
+        private float _activeShieldClearance = 0.015f;
         public float GloveOuterRadiusOffset => _gloveOuterRadiusOffset;
 
         /// <summary>
         /// Soma a espessura radial externa da manopla modular (medida via Mesh.bounds.extents)
-        /// ao afastamento lateral do escudo no antebraço esquerdo em tempo real, mantendo a inversão 180° Y.
+        /// ao afastamento lateral do escudo no antebraço esquerdo em tempo real, mantendo a orientação calibrada.
         /// </summary>
         public void SetGloveOuterRadiusOffset(float offsetMeters)
         {
@@ -686,6 +688,12 @@ namespace PlanetDiscover.Presentation
             if (!_activeLeftIsShield || _leftHandWeaponOrShield == null) return;
             Transform bone = _leftHandWeaponOrShield.transform.parent;
             if (bone == null) return;
+            ApplyEquippedShieldLocalPosition(_leftHandWeaponOrShield.transform, bone);
+        }
+
+        private void ApplyEquippedShieldLocalPosition(Transform shieldTransform, Transform bone)
+        {
+            if (shieldTransform == null || bone == null) return;
 
             Vector3 parentLossy = bone.lossyScale;
             float invX = Mathf.Abs(parentLossy.x) > 0.0001f ? 1f / parentLossy.x : 1f;
@@ -694,12 +702,17 @@ namespace PlanetDiscover.Presentation
             float rootScale = Mathf.Max(0.1f, transform.lossyScale.y);
 
             bool isFemaleFrame = IsFemaleProtagonistFrame();
-            ResolveLeftForearmOuterSurface(_activeProfileId, isFemaleFrame, out float armCenterX, out float armOuterNegZ);
-            float totalOutZ = -(armOuterNegZ + _gloveOuterRadiusOffset + _activeShieldHalfDepth * _activeShieldScale + 0.018f);
+            string rigId = ResolveForearmRigId();
+            ResolveLeftForearmMetrics(rigId, isFemaleFrame, out float armCenterX, out float armAttachY, out float armOuterNegZ);
 
-            _leftHandWeaponOrShield.transform.localPosition = new Vector3(
+            // Parede traseira interna do escudo (por dentro das alças de couro/metal) encostada rente à face dorsal (-Z) do antebraço:
+            // as alças 3D modeladas na parte traseira abraçam o antebraço em vez de empurrar o escudo flutuando para longe do corpo!
+            float totalOutZ = -(armOuterNegZ + _gloveOuterRadiusOffset + _activeShieldBackWallDepth * _activeShieldScale + _activeShieldClearance);
+            float finalY = armAttachY + _activeShieldForearmYOffset;
+
+            shieldTransform.localPosition = new Vector3(
                 armCenterX * invX * rootScale,
-                0.125f * invY * rootScale,
+                finalY * invY * rootScale,
                 totalOutZ * invZ * rootScale);
         }
 
@@ -934,40 +947,26 @@ namespace PlanetDiscover.Presentation
 
             if (isShield)
             {
-                bool isTwoHandedShield = resourcePath.IndexOf("esc_2m_", StringComparison.OrdinalIgnoreCase) >= 0
-                    || resourcePath.IndexOf("monolito_runico", StringComparison.OrdinalIgnoreCase) >= 0;
-                float shieldScale = isTwoHandedShield
-                    ? (isFemaleFrame ? 0.88f : 1.00f)
-                    : (isFemaleFrame ? 0.68f : 0.80f);
+                ShieldMountCalibration cal = ResolveShieldMountCalibration(resourcePath, isFemaleFrame);
+                float shieldScale = cal.Scale;
                 inst.transform.localScale = targetScale * shieldScale;
 
-                // Mede a meia-espessura real do escudo via Mesh.bounds (sempre legível mesmo com isReadable=0)
-                float shieldHalfDepth = 0.065f;
-                var shieldMfs = inst.GetComponentsInChildren<MeshFilter>(true);
-                for (int i = 0; i < shieldMfs.Length; i++)
-                {
-                    if (shieldMfs[i] != null && shieldMfs[i].sharedMesh != null)
-                        shieldHalfDepth = Mathf.Max(shieldHalfDepth, shieldMfs[i].sharedMesh.bounds.extents.z);
-                }
-                _activeShieldHalfDepth = shieldHalfDepth;
+                // Para os 12 escudos oficiais, usa a profundidade exata da parede interna traseira (por dentro das alças 3D,
+                // medida por raycast no Blender) para que as alças abracem o antebraço sem flutuar.
+                // Para qualquer futuro escudo não catalogado, transforma Mesh.bounds para o espaço local de 'inst' (imune a eixos Z-up!).
+                float backWallDepth = cal.UsesMeasuredBackWall
+                    ? cal.BackWallDepthMeters
+                    : ComputeInstLocalShieldHalfDepth(inst);
+
+                _activeShieldBackWallDepth = backWallDepth;
                 _activeShieldScale = shieldScale;
+                _activeShieldForearmYOffset = cal.ForearmYOffsetMeters;
+                _activeShieldClearance = cal.ClearanceMeters;
 
-                // Clearance externo real do antebraço esquerdo (-Z local em metros) medido nos rigs Mixamo + delta da manopla modular:
-                // evita que escudos entrem na manopla grossa de armaduras pesadas (ex: Vanguarda -0.159m) ou flutuem em braços finos.
-                ResolveLeftForearmOuterSurface(_activeProfileId, isFemaleFrame, out float armCenterX, out float armOuterNegZ);
-                float totalOutZ = -(armOuterNegZ + _gloveOuterRadiusOffset + shieldHalfDepth * shieldScale + 0.018f);
-
-                // eq_t4_escudo_lendario tem a face ornamentada voltada para +Z (oposta a eq_ultra_escudo_nacar e aos escudos esc_t1..t6 / esc_2m_* que já são -Z)
-                // e formato kite (+Y = topo alado): gira 180° em Y para mostrar a face frontal para fora (-Z do antebraço)
-                // e alinha o eixo vertical do escudo na diagonal anatômica das alças (+X/-Y do antebraço).
-                bool isKiteFrontPlusZ = resourcePath.IndexOf("eq_t4_escudo", StringComparison.OrdinalIgnoreCase) >= 0;
-                inst.transform.localPosition = new Vector3(
-                    armCenterX * invX * rootScale,
-                    (isTwoHandedShield ? 0.145f : 0.125f) * invY * rootScale,
-                    totalOutZ * invZ * rootScale);
-                inst.transform.localRotation = isKiteFrontPlusZ
-                    ? Quaternion.Euler(0f, 180f, -125f)
-                    : (isTwoHandedShield ? Quaternion.Euler(0f, -6f, 0f) : Quaternion.Euler(0f, -10f, 0f));
+                ApplyEquippedShieldLocalPosition(inst.transform, bone);
+                // Inclinação anatômica de +7° em X no espaço do osso acompanha o afilamento natural cotovelo→punho:
+                // afasta a borda traseira do bíceps/cotovelo flexionado na corrida mantendo a borda frontal rente ao punho!
+                inst.transform.localRotation = Quaternion.Euler(7f, 0f, 0f) * Quaternion.Euler(cal.LocalEulerDegrees);
             }
             else if (isBow)
             {
@@ -1040,49 +1039,283 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Retorna a distância externa (-Z local, valor positivo em metros) e o centro lateral (X local)
-        /// da malha do antebraço esquerdo em relação ao osso mixamorig:LeftForeArm para cada rig.
-        /// Evita escudo cravado dentro de manoplas pesadas (ex: Vanguarda) ou flutuando em antebraços finos.
+        /// Calibração anatômica AAA de acoplamento de escudo no osso mixamorig:LeftForeArm:
+        /// - Em LeftForeArm (Unity LH): +Y = cotovelo→punho, +X = polegar (para cima em guarda/bloqueio/corrida), -Z = dorso externo do antebraço.
+        /// - BackWallDepthMeters representa a parede traseira SÓLIDA do escudo (por dentro das alças 3D, medida via raycast no Blender),
+        ///   evitando que alças ocas (+8..19 cm) empurrem o escudo flutuando para longe do braço.
+        /// - LocalEulerDegrees gira o topo (+Y) do escudo para a diagonal anatômica das alças (+X/-Y, -118° Z ou +118° Z com Y=180°),
+        ///   mantendo o escudo em pé e legível tanto na corrida quanto em Idle, guarda e bloqueio.
         /// </summary>
-        private static void ResolveLeftForearmOuterSurface(string profileId, bool isFemaleFrame, out float centerX, out float outerNegZ)
+        public readonly struct ShieldMountCalibration
         {
-            centerX = isFemaleFrame ? 0.006f : 0.010f;
-            outerNegZ = isFemaleFrame ? 0.069f : 0.094f;
-            if (string.IsNullOrEmpty(profileId)) return;
-            string low = profileId.Trim().ToLowerInvariant();
-            if (low.StartsWith("avatar_f", StringComparison.Ordinal) || (low.Length == 3 && low[0] == 'f' && char.IsDigit(low[1])))
+            public readonly float Scale;
+            public readonly float BackWallDepthMeters;
+            public readonly float ForearmYOffsetMeters;
+            public readonly float ClearanceMeters;
+            public readonly Vector3 LocalEulerDegrees;
+            public readonly bool UsesMeasuredBackWall;
+
+            public ShieldMountCalibration(
+                float scale,
+                float backWallDepthMeters,
+                float forearmYOffsetMeters,
+                float clearanceMeters,
+                Vector3 localEulerDegrees,
+                bool usesMeasuredBackWall)
             {
-                // Medido diretamente em Blender nos Avatars F01..F07 (95º percentil radial de LeftForeArm = 0.0687m)
-                centerX = 0.006f;
-                outerNegZ = 0.069f;
-                return;
+                Scale = scale;
+                BackWallDepthMeters = backWallDepthMeters;
+                ForearmYOffsetMeters = forearmYOffsetMeters;
+                ClearanceMeters = clearanceMeters;
+                LocalEulerDegrees = localEulerDegrees;
+                UsesMeasuredBackWall = usesMeasuredBackWall;
             }
-            if (low.StartsWith("avatar_m", StringComparison.Ordinal) || (low.Length == 3 && low[0] == 'm' && char.IsDigit(low[1])))
-            {
-                // Medido diretamente em Blender nos Avatars M01..M07 (95º percentil radial de LeftForeArm = 0.0943m)
-                centerX = -0.008f;
-                outerNegZ = 0.094f;
-                return;
-            }
+        }
+
+        /// <summary>
+        /// Resolve a calibração anatômica exata para qualquer um dos 12 escudos 3D oficiais (ou fallback seguro para futuros FBXs).
+        /// </summary>
+        public static ShieldMountCalibration ResolveShieldMountCalibration(string resourcePath, bool isFemaleFrame)
+        {
+            string key = ExtractWeaponBaseName(NormalizeModelPath(resourcePath));
+            if (string.IsNullOrEmpty(key)) key = (resourcePath ?? string.Empty).Trim();
+            string low = key.ToLowerInvariant();
+
+            const float defaultClearance = 0.015f;
+            Vector3 standardFrontNegZ = new Vector3(0f, -4f, -112f);
+            // eq_t4_escudo_lendario tem face ornamentada em +Z: Ry(180°) espelha X, então Rz(+112°) aponta +Y para a mesma direção +X/-Y!
+            Vector3 kiteFrontPosZ = new Vector3(0f, 180f, 112f);
+
             switch (low)
             {
-                case "vanguarda": centerX = -0.004f; outerNegZ = 0.165f; return;
+                case "esc_t1_broquel_titanio":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.70f : 0.80f, 0.015f, 0f, defaultClearance, standardFrontNegZ, true);
+                case "esc_t1_escotilha_blindada":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.65f : 0.74f, 0.032f, 0f, defaultClearance, standardFrontNegZ, true);
+                case "esc_t2_casco_tartaruga_viva":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.68f : 0.78f, 0.018f, 0f, defaultClearance, standardFrontNegZ, true);
+                case "esc_t2_escudo_safira":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.68f : 0.78f, 0.034f, 0f, defaultClearance, standardFrontNegZ, true);
+                case "esc_t3_egide_obsidiana":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.66f : 0.76f, 0.038f, 0f, defaultClearance, standardFrontNegZ, true);
+                case "esc_t3_olho_observador":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.65f : 0.74f, 0.012f, 0f, defaultClearance, standardFrontNegZ, true);
+                case "esc_t4_sarcofago_farao":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.63f : 0.72f, 0.068f, 0.006f, defaultClearance, standardFrontNegZ, true);
+                case "eq_t4_escudo_lendario":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.68f : 0.78f, 0.054f, 0.004f, defaultClearance, kiteFrontPosZ, true);
+                case "eq_ultra_escudo_nacar":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.66f : 0.76f, 0.045f, 0f, defaultClearance, standardFrontNegZ, true);
+                case "esc_t5_baluarte_cranio_abissal":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.62f : 0.70f, 0.096f, 0.005f, defaultClearance, standardFrontNegZ, true);
+                case "esc_t6_baluarte_eterno":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.65f : 0.74f, 0.012f, 0.004f, defaultClearance, standardFrontNegZ, true);
+                case "esc_2m_t5_monolito_runico":
+                    return new ShieldMountCalibration(isFemaleFrame ? 0.76f : 0.86f, 0.128f, 0.018f, defaultClearance, standardFrontNegZ, true);
+            }
+
+            bool isTwoHanded = low.IndexOf("esc_2m_", StringComparison.Ordinal) >= 0
+                || low.IndexOf("monolito_runico", StringComparison.Ordinal) >= 0;
+            bool isFrontPosZ = low.IndexOf("eq_t4_escudo", StringComparison.Ordinal) >= 0;
+            return new ShieldMountCalibration(
+                scale: isTwoHanded ? (isFemaleFrame ? 0.76f : 0.86f) : (isFemaleFrame ? 0.66f : 0.76f),
+                backWallDepthMeters: 0.036f,
+                forearmYOffsetMeters: isTwoHanded ? 0.018f : 0f,
+                clearanceMeters: defaultClearance,
+                localEulerDegrees: isFrontPosZ ? kiteFrontPosZ : standardFrontNegZ,
+                usesMeasuredBackWall: false);
+        }
+
+        /// <summary>
+        /// Fallback seguro de meia-espessura no espaço local de 'inst' (transformando bounds filhos pela cadeia local TRS):
+        /// jamais confunde altura com espessura mesmo em FBXs exportados Z-up com rotação -90° X no nó filho!
+        /// </summary>
+        private static float ComputeInstLocalShieldHalfDepth(GameObject inst)
+        {
+            if (inst == null) return 0.036f;
+            var shieldMfs = inst.GetComponentsInChildren<MeshFilter>(true);
+            float minZ = float.MaxValue;
+            float maxZ = float.MinValue;
+            bool foundAny = false;
+
+            for (int i = 0; i < shieldMfs.Length; i++)
+            {
+                var mf = shieldMfs[i];
+                if (mf == null || mf.sharedMesh == null) continue;
+
+                Matrix4x4 toInst = Matrix4x4.identity;
+                Transform cur = mf.transform;
+                while (cur != null && cur != inst.transform)
+                {
+                    toInst = Matrix4x4.TRS(cur.localPosition, cur.localRotation, cur.localScale) * toInst;
+                    cur = cur.parent;
+                }
+
+                Bounds b = mf.sharedMesh.bounds;
+                Vector3 c = b.center;
+                Vector3 e = b.extents;
+                for (int sx = -1; sx <= 1; sx += 2)
+                for (int sy = -1; sy <= 1; sy += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    Vector3 pt = toInst.MultiplyPoint3x4(new Vector3(c.x + sx * e.x, c.y + sy * e.y, c.z + sz * e.z));
+                    if (pt.z < minZ) minZ = pt.z;
+                    if (pt.z > maxZ) maxZ = pt.z;
+                    foundAny = true;
+                }
+            }
+
+            if (!foundAny) return 0.036f;
+            float halfDepth = Mathf.Max(0f, (maxZ - minZ) * 0.5f);
+            // Escudos com alças traseiras têm profundidade útil da parede traseira em ~35% da meia-profundidade total
+            return Mathf.Clamp(halfDepth * 0.35f, 0.015f, 0.095f);
+        }
+
+        /// <summary>
+        /// Detecta o corpo 3D real instanciado (ex: AvatarBody_M01..M07, AvatarBody_F01..F07, Hero_Male/Female) antes de cair em _activeProfileId.
+        /// Impede que um Avatar Customizado M01/F01 usando classe pesada (ex: Vanguarda) herde o raio de manopla de Class_04_Vanguarda.fbx!
+        /// </summary>
+        private string ResolveForearmRigId()
+        {
+            if (gameObject != null)
+            {
+                var smrs = GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                for (int i = 0; i < smrs.Length; i++)
+                {
+                    var smr = smrs[i];
+                    if (smr == null) continue;
+                    string detected = TryExtractAvatarOrHeroRigId(smr.name)
+                        ?? (smr.sharedMesh != null ? TryExtractAvatarOrHeroRigId(smr.sharedMesh.name) : null);
+                    if (!string.IsNullOrEmpty(detected))
+                        return detected;
+                }
+
+                string fromGo = TryExtractAvatarOrHeroRigId(gameObject.name);
+                if (!string.IsNullOrEmpty(fromGo))
+                    return fromGo;
+            }
+            return _activeProfileId;
+        }
+
+        private static string TryExtractAvatarOrHeroRigId(string rawName)
+        {
+            if (string.IsNullOrEmpty(rawName)) return null;
+            int idx = rawName.IndexOf("AvatarBody_", StringComparison.OrdinalIgnoreCase);
+            if (idx >= 0 && idx + 14 <= rawName.Length)
+            {
+                string code = rawName.Substring(idx + 11, 3).ToLowerInvariant(); // ex: "m01", "f04"
+                if ((code[0] == 'm' || code[0] == 'f') && char.IsDigit(code[1]) && char.IsDigit(code[2]))
+                    return "avatar_" + code;
+            }
+            idx = rawName.IndexOf("Avatar_", StringComparison.OrdinalIgnoreCase);
+            if (idx >= 0 && idx + 10 <= rawName.Length)
+            {
+                string code = rawName.Substring(idx + 7, 3).ToLowerInvariant();
+                if ((code[0] == 'm' || code[0] == 'f') && char.IsDigit(code[1]) && char.IsDigit(code[2]))
+                    return "avatar_" + code;
+            }
+            if (rawName.IndexOf("Hero_Female", StringComparison.OrdinalIgnoreCase) >= 0) return "hero_female";
+            if (rawName.IndexOf("Hero_Male", StringComparison.OrdinalIgnoreCase) >= 0) return "hero_male";
+            return null;
+        }
+
+        /// <summary>
+        /// Retorna o centro lateral (X local), o ponto de apoio médio-distal ao longo do antebraço (Y local)
+        /// e a distância dorsal real (-Z local, valor positivo em metros, percentil p02 medido diretamente no Blender)
+        /// da malha do antebraço esquerdo em relação a mixamorig:LeftForeArm para cada um dos 48 rigs do jogo.
+        /// </summary>
+        public static void ResolveLeftForearmMetrics(string rigOrProfileId, bool isFemaleFrame, out float centerX, out float forearmAttachY, out float outerNegZ)
+        {
+            centerX = isFemaleFrame ? -0.002f : -0.022f;
+            forearmAttachY = isFemaleFrame ? 0.148f : 0.160f;
+            outerNegZ = isFemaleFrame ? 0.038f : 0.048f;
+            if (string.IsNullOrEmpty(rigOrProfileId)) return;
+
+            string low = rigOrProfileId.Trim().ToLowerInvariant();
+            if (low.Length == 3 && (low[0] == 'm' || low[0] == 'f') && char.IsDigit(low[1]) && char.IsDigit(low[2]))
+                low = "avatar_" + low;
+
+            switch (low)
+            {
+                // 7 Avatars Masculinos Customizados (medidos diretamente em Blender, boneLen = 0.259m)
+                case "avatar_m01": centerX = -0.024f; forearmAttachY = 0.160f; outerNegZ = 0.049f; return;
+                case "avatar_m02": centerX = -0.026f; forearmAttachY = 0.160f; outerNegZ = 0.052f; return;
+                case "avatar_m03": centerX = -0.026f; forearmAttachY = 0.160f; outerNegZ = 0.052f; return;
+                case "avatar_m04": centerX = -0.022f; forearmAttachY = 0.160f; outerNegZ = 0.045f; return;
+                case "avatar_m05": centerX = -0.015f; forearmAttachY = 0.160f; outerNegZ = 0.029f; return;
+                case "avatar_m06": centerX = -0.030f; forearmAttachY = 0.160f; outerNegZ = 0.026f; return;
+                case "avatar_m07": centerX = 0.001f;  forearmAttachY = 0.160f; outerNegZ = 0.025f; return;
+
+                // 7 Avatars Femininos Customizados (medidos diretamente em Blender, boneLen = 0.240m)
+                case "avatar_f01": centerX = -0.007f; forearmAttachY = 0.148f; outerNegZ = 0.041f; return;
+                case "avatar_f02": centerX = 0.003f;  forearmAttachY = 0.148f; outerNegZ = 0.024f; return;
+                case "avatar_f03": centerX = -0.020f; forearmAttachY = 0.148f; outerNegZ = 0.045f; return;
+                case "avatar_f04": centerX = 0.004f;  forearmAttachY = 0.148f; outerNegZ = 0.026f; return;
+                case "avatar_f05": centerX = 0.001f;  forearmAttachY = 0.148f; outerNegZ = 0.033f; return;
+                case "avatar_f06": centerX = -0.002f; forearmAttachY = 0.148f; outerNegZ = 0.031f; return;
+                case "avatar_f07": centerX = 0.007f;  forearmAttachY = 0.148f; outerNegZ = 0.042f; return;
+
+                // Protagonistas Canônicos (Kael boneLen=0.292m, Aelira boneLen=0.202m)
+                case "hero_prince_anu": case "hero_male": case "kael": case "ally_kael_anu":
+                    centerX = -0.019f; forearmAttachY = 0.170f; outerNegZ = 0.053f; return;
+                case "hero_princess_anu": case "hero_female": case "aelira": case "ally_aelira_anu":
+                    centerX = 0.001f;  forearmAttachY = 0.128f; outerNegZ = 0.048f; return;
+
+                // 22 Classes Arcanas (p02 dorsal -Z exato medido em Blender)
+                case "sucateiro":          centerX = 0.005f;  forearmAttachY = 0.148f; outerNegZ = 0.047f; return;
+                case "bio_alquimista":     centerX = -0.008f; forearmAttachY = 0.146f; outerNegZ = 0.070f; return;
+                case "luminar":            centerX = 0.036f;  forearmAttachY = 0.144f; outerNegZ = 0.037f; return;
+                case "terraformador":      centerX = -0.025f; forearmAttachY = 0.150f; outerNegZ = 0.085f; return;
+                case "vanguarda":          centerX = -0.031f; forearmAttachY = 0.150f; outerNegZ = 0.129f; return;
+                case "emissario":          centerX = 0.004f;  forearmAttachY = 0.148f; outerNegZ = 0.076f; return;
+                case "sintetizador":       centerX = -0.012f; forearmAttachY = 0.148f; outerNegZ = 0.075f; return;
+                case "lancador_orbital":   centerX = 0.001f;  forearmAttachY = 0.146f; outerNegZ = 0.070f; return;
+                case "cibermonge": case "party_cibermonge":
+                    centerX = -0.042f; forearmAttachY = 0.166f; outerNegZ = 0.075f; return;
+                case "psionico":           centerX = -0.028f; forearmAttachY = 0.148f; outerNegZ = 0.053f; return;
+                case "cronomante_estelar": centerX = -0.011f; forearmAttachY = 0.148f; outerNegZ = 0.113f; return;
+                case "ronin_cristal":      centerX = -0.012f; forearmAttachY = 0.150f; outerNegZ = 0.074f; return;
+                case "saqueador":          centerX = 0.028f;  forearmAttachY = 0.148f; outerNegZ = 0.047f; return;
+                case "cavaleiro_vazio":    centerX = 0.003f;  forearmAttachY = 0.148f; outerNegZ = 0.128f; return;
+                case "oraculo_quantico":   centerX = -0.017f; forearmAttachY = 0.148f; outerNegZ = 0.037f; return;
+                case "arcanista_plasma":   centerX = -0.045f; forearmAttachY = 0.152f; outerNegZ = 0.097f; return;
+                case "atirador_fotons":    centerX = 0.002f;  forearmAttachY = 0.152f; outerNegZ = 0.062f; return;
+                case "tecela_neon":        centerX = -0.042f; forearmAttachY = 0.150f; outerNegZ = 0.067f; return;
+                case "espectro_fase":      centerX = -0.004f; forearmAttachY = 0.150f; outerNegZ = 0.081f; return;
+                case "invocador_cosmico":  centerX = 0.009f;  forearmAttachY = 0.152f; outerNegZ = 0.024f; return;
+                case "holografico":        centerX = -0.008f; forearmAttachY = 0.154f; outerNegZ = 0.050f; return;
+                case "nucleo_primordial":  centerX = -0.032f; forearmAttachY = 0.148f; outerNegZ = 0.035f; return;
+
+                // 10 Heróis Lendários (p02 dorsal -Z exato medido em Blender)
+                case "paladina_solar": case "angelica_solis": case "party_angelica":
+                    centerX = -0.028f; forearmAttachY = 0.158f; outerNegZ = 0.034f; return;
                 case "valerius_korr": case "party_valerius": case "grao_arquiteto_lamina": case "grao_arconte_lamina":
-                    centerX = 0.058f; outerNegZ = 0.172f; return;
-                case "cavaleiro_vazio": centerX = 0.052f; outerNegZ = 0.146f; return;
-                case "cibermonge": case "party_cibermonge": centerX = -0.031f; outerNegZ = 0.143f; return;
-                case "cronomante_estelar": centerX = 0.008f; outerNegZ = 0.132f; return;
-                case "inquisidor_psionico": case "lucien_vey": case "party_lucien": centerX = 0.047f; outerNegZ = 0.132f; return;
-                case "engenheiro_balistico": case "dante_ferros": case "party_dante": centerX = 0.002f; outerNegZ = 0.127f; return;
-                case "arcanista_plasma": centerX = -0.004f; outerNegZ = 0.117f; return;
-                case "corsario_estelar": case "darian_locke": case "party_darian": centerX = -0.037f; outerNegZ = 0.117f; return;
-                case "mercenario_dimensional": case "kieran_ashvale": case "party_kieran": centerX = -0.015f; outerNegZ = 0.111f; return;
-                case "terraformador": centerX = -0.005f; outerNegZ = 0.105f; return;
-                case "lancador_orbital": centerX = 0.063f; outerNegZ = 0.106f; return;
-                case "paladina_solar": case "angelica_solis": case "party_angelica": centerX = -0.045f; outerNegZ = 0.095f; return;
-                case "hero_princess_anu": case "hero_female": case "aelira": case "ally_aelira_anu": centerX = 0.008f; outerNegZ = 0.052f; return;
-                case "nucleo_primordial": centerX = 0.002f; outerNegZ = 0.060f; return;
-                case "hero_prince_anu": case "hero_male": case "kael": case "ally_kael_anu": centerX = -0.015f; outerNegZ = 0.040f; return;
+                    centerX = -0.003f; forearmAttachY = 0.164f; outerNegZ = 0.116f; return;
+                case "engenheiro_balistico": case "dante_ferros": case "party_dante":
+                    centerX = -0.022f; forearmAttachY = 0.160f; outerNegZ = 0.064f; return;
+                case "inquisidor_psionico": case "lucien_vey": case "party_lucien":
+                    centerX = -0.001f; forearmAttachY = 0.162f; outerNegZ = 0.083f; return;
+                case "hibrida_draconica": case "nyra_astria": case "party_nyra":
+                    centerX = -0.010f; forearmAttachY = 0.148f; outerNegZ = 0.039f; return;
+                case "quebradora_sistemas": case "rhea_voss": case "party_rhea":
+                    centerX = -0.010f; forearmAttachY = 0.166f; outerNegZ = 0.046f; return;
+                case "mercenario_dimensional": case "kieran_ashvale": case "party_kieran":
+                    centerX = -0.024f; forearmAttachY = 0.158f; outerNegZ = 0.063f; return;
+                case "gemea_celeste": case "selene_vaelor":
+                    centerX = -0.008f; forearmAttachY = 0.150f; outerNegZ = 0.035f; return;
+                case "gemeo_abissal": case "noxian_vaelor": case "gemeos_anomalia":
+                    centerX = -0.015f; forearmAttachY = 0.158f; outerNegZ = 0.069f; return;
+                case "corsario_estelar": case "darian_locke": case "party_darian":
+                    centerX = -0.034f; forearmAttachY = 0.158f; outerNegZ = 0.057f; return;
+            }
+
+            if (low.StartsWith("avatar_f", StringComparison.Ordinal))
+            {
+                centerX = -0.002f; forearmAttachY = 0.148f; outerNegZ = 0.038f;
+            }
+            else if (low.StartsWith("avatar_m", StringComparison.Ordinal))
+            {
+                centerX = -0.022f; forearmAttachY = 0.160f; outerNegZ = 0.048f;
             }
         }
 

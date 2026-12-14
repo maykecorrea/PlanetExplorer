@@ -133,8 +133,9 @@ namespace PlanetDiscover.Presentation.UI
         private ScrollView _radarList;
         private Button _warpBtn;
         private bool _radarExpanded = true;
-        private readonly Dictionary<string, (Button RowBtn, Label DistLbl)> _radarRows =
-            new Dictionary<string, (Button, Label)>();
+        private readonly Dictionary<string, (Button RowBtn, Label NameLbl, Label DistLbl)> _radarRows =
+            new Dictionary<string, (Button, Label, Label)>();
+        private int _lastTerraNovaGateGuards = -1;
         private readonly Dictionary<string, (Button RowBtn, Label DistLbl)> _blackHoleRadarRows =
             new Dictionary<string, (Button, Label)>();
 
@@ -657,6 +658,40 @@ namespace PlanetDiscover.Presentation.UI
                         ? LocalizationCatalog.T($"Guardiãs inimigas: {guards} · Distância: {tel.DistanceToDominantBody:0} m", $"Hostile guards: {guards} · Distance: {tel.DistanceToDominantBody:0} m")
                         : LocalizationCatalog.T($"Órbita livre · Distância: {tel.DistanceToDominantBody:0} m", $"Clear orbit · Distance: {tel.DistanceToDominantBody:0} m"));
                 _dockLandBtn.text = LocalizationCatalog.T($"[F] ENTRAR EM {tel.DominantBodyName.ToUpperInvariant()}", $"[F] LAND ON {tel.DominantBodyName.ToUpperInvariant()}");
+
+                // Portão orbital de Terra Nova: botão travado até destruir TODAS as naves em órbita
+                bool canEnter = _flightCtrl.CanEnterPlanetNow(tel.DominantBodyId, out int remGuards);
+                bool isEnDock = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+                bool gated = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(tel.DominantBodyId);
+                _dockLandBtn.SetEnabled(canEnter);
+                if (gated)
+                {
+                    _dockLandBtn.text = TerraNovaOrbitalEntryRules.FormatDockButtonLabel(tel.DominantBodyName, remGuards, canEnter, isEnDock);
+                    _dockLandBtn.style.backgroundColor = canEnter
+                        ? new Color(0.08f, 0.46f, 0.26f, 0.98f)
+                        : new Color(0.40f, 0.06f, 0.08f, 0.96f);
+                    _dockLandBtn.style.color = canEnter ? new Color(1.00f, 0.94f, 0.62f) : new Color(1.00f, 0.72f, 0.72f);
+                    if (canEnter)
+                        _dockSub.text = LocalizationCatalog.T(
+                            $"Órbita limpa! Planeta inicial liberado · Distância: {tel.DistanceToDominantBody:0} m",
+                            $"Orbit cleared! Starter planet unlocked · Distance: {tel.DistanceToDominantBody:0} m");
+                }
+                else
+                {
+                    _dockLandBtn.style.backgroundColor = new Color(0.76f, 0.54f, 0.10f, 0.96f);
+                    _dockLandBtn.style.color = Color.white;
+                }
+            }
+
+            // Atualiza a linha de Terra Nova no Radar no MESMO frame em que a contagem de naves orbitais muda
+            if (_flightCtrl != null)
+            {
+                int tnGuards = _flightCtrl.CountAliveEnemiesNearPlanet(TerraNovaOrbitalEntryRules.TerraNovaPlanetId);
+                if (tnGuards != _lastTerraNovaGateGuards)
+                {
+                    _lastTerraNovaGateGuards = tnGuards;
+                    _radarRefreshAccum = 0.18f;
+                }
             }
 
             _radarRefreshAccum += Time.unscaledDeltaTime;
@@ -893,11 +928,11 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // 2. Barra de Boss Orbital (Dreadnought Capitânia) no topo-centro (desloca abaixo se Modal Hardcore de Abate estiver ativo!)
+            // 2. Barra de Boss Orbital (Dreadnought Capitânia) no topo-centro (desloca abaixo se Banner Superior de Abate estiver ativo!)
             if (_bossTopWrap != null)
             {
                 bool killActive = _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible;
-                _bossTopWrap.style.top = killActive ? 296 : 14;
+                _bossTopWrap.style.top = killActive ? 156 : 14;
             }
             if (_bossBarCard != null)
             {
@@ -914,9 +949,16 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // 2B. Atualiza Modal Hardcore Superior de Abate + Barra de XP em Plasma + Popups Flutuantes Agrupados
+            // 2B. Atualiza Banner Superior de Abate + Barra de XP Permanente no Canto Inferior Esquerdo + Popups Flutuantes Agrupados
             if (_hardcoreKillHud != null)
             {
+                if (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+                {
+                    var leader = _session.PlayerSquad[0];
+                    int heroLv = Mathf.Max(1, leader.Level);
+                    int maxXp = Mathf.Max(1, PlanetDiscover.Core.Combat.ExperienceSystem.XpForNextLevel(heroLv));
+                    _hardcoreKillHud.SyncLiveHeroXp(heroLv, leader.Experience, maxXp);
+                }
                 float panelW = _container != null ? _container.resolvedStyle.width : 1920f;
                 if (float.IsNaN(panelW) || panelW <= 10f) panelW = 1920f;
                 float unscaledDt = Time.unscaledDeltaTime > 0.0001f ? Time.unscaledDeltaTime : 0.016f;
@@ -1151,15 +1193,24 @@ namespace PlanetDiscover.Presentation.UI
                 distLbl.style.color = new Color(0.72f, 0.86f, 0.98f);
                 rowBtn.Add(distLbl);
 
+                bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(bodyId);
                 rowBtn.clicked += () =>
                 {
+                    UIInputBlocker.SwallowPointer();
+                    // Terra Nova liberada (órbita limpa): 1 clique abre direto o planeta inicial básico
+                    if (isTerraNova && _flightCtrl != null && _flightCtrl.CanEnterPlanetNow(bodyId, out _))
+                    {
+                        _flightCtrl.TryEnterPlanetFromRadarOrOrbit(bodyId);
+                        RefreshNow();
+                        return;
+                    }
                     pw.SelectTargetBody(bodyId);
                     UpdateRadarDistances();
                     RefreshNow();
                 };
 
                 _radarList.Add(rowBtn);
-                _radarRows[bodyId] = (rowBtn, distLbl);
+                _radarRows[bodyId] = (rowBtn, nameLbl, distLbl);
             }
 
             // Seção de Singularidades Cósmicas (4 Buracos Negros AAA — clique dobra até a borda segura de observação!)
@@ -1275,6 +1326,9 @@ namespace PlanetDiscover.Presentation.UI
                 entry.RowBtn.style.borderBottomColor = borderCol;
                 entry.RowBtn.style.borderLeftColor = borderCol;
                 entry.RowBtn.style.borderRightColor = borderCol;
+
+                if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(b.BodyId))
+                    ApplyTerraNovaRadarGate(entry.RowBtn, entry.NameLbl, b.BodyId, b.Name, selected);
             }
 
             for (int i = 0; i < pw.BlackHoles.Count; i++)
@@ -1285,6 +1339,37 @@ namespace PlanetDiscover.Presentation.UI
 
                 float d = CosmicVec3.Distance(pw.Ship.Position, bh.Position);
                 entry.DistLbl.text = FormatSpaceDistance(d);
+            }
+        }
+
+        private void ApplyTerraNovaRadarGate(Button rowBtn, Label nameLbl, string bodyId, string bodyName, bool selected)
+        {
+            if (rowBtn == null || _flightCtrl == null) return;
+            bool canEnter = _flightCtrl.CanEnterPlanetNow(bodyId, out int remGuards);
+            bool isEn = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+
+            rowBtn.SetEnabled(canEnter);
+            rowBtn.style.opacity = canEnter ? 1f : 0.92f;
+            rowBtn.tooltip = canEnter
+                ? (isEn ? "Click to land on the starter planet" : "Clique para entrar no planeta inicial")
+                : TerraNovaOrbitalEntryRules.FormatBlockedToast(bodyName, remGuards, isEn);
+            rowBtn.style.backgroundColor = canEnter
+                ? new Color(0.06f, 0.30f, 0.18f, 0.96f)
+                : new Color(0.26f, 0.05f, 0.07f, 0.94f);
+
+            Color rim = canEnter
+                ? (selected ? new Color(1.00f, 0.86f, 0.30f, 1f) : new Color(0.36f, 1.00f, 0.62f, 0.95f))
+                : new Color(1.00f, 0.26f, 0.30f, selected ? 1f : 0.85f);
+            float bw = selected ? 2.0f : 1.4f;
+            rowBtn.style.borderTopWidth = bw; rowBtn.style.borderBottomWidth = bw;
+            rowBtn.style.borderLeftWidth = bw; rowBtn.style.borderRightWidth = bw;
+            rowBtn.style.borderTopColor = rim; rowBtn.style.borderBottomColor = rim;
+            rowBtn.style.borderLeftColor = rim; rowBtn.style.borderRightColor = rim;
+
+            if (nameLbl != null)
+            {
+                nameLbl.text = TerraNovaOrbitalEntryRules.FormatRadarLabel(bodyName, remGuards, canEnter, isEn);
+                nameLbl.style.color = canEnter ? new Color(0.62f, 1.00f, 0.74f) : new Color(1.00f, 0.58f, 0.58f);
             }
         }
 

@@ -587,8 +587,9 @@ namespace PlanetDiscover.Presentation.Dream
             anim.LoadAllClipsFromResources();
             Mark("clips");
             DreamBudget.CurrentStep = "actors.partner.profile"; yield return null; sw.Restart();
-            anim.ApplyProfile("grao_arquiteto_lamina", combatStance: false);
+            anim.ApplyProfile("grao_arquiteto_lamina", combatStance: false, preferredIdleClipOverride: CharacterIdlePersonalityCatalog.IdleParadoMasculino);
             anim.SetCombatStance(false, playTransitionAnim: false);
+            anim.PlayPersonalityIdle("grao_arquiteto_lamina", 0.15f, fullLayer: false);
             Mark("profile");
             DreamBudget.CurrentStep = "actors.partner.bladetex"; yield return null; sw.Restart();
             // texturas procedurais da Lâmina de Lava (Voronoi 256²) em fatias — antes eram ~1,6 s num frame só
@@ -1135,8 +1136,14 @@ namespace PlanetDiscover.Presentation.Dream
                 }
             }
 
-            if (allowAttack && GameInputBindings.WasPressed(GameInputAction.Attack))
+            if (allowAttack && (GameInputBindings.WasPressed(GameInputAction.Attack) || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld()))
+            {
+                if (_dreamTargetEcho == null || !_nightmare.IsEchoAlive(_dreamTargetEcho))
+                    _dreamTargetEcho = _nightmare.FindNearestAliveEcho(heroFeet, Mathf.Max(14.0f, heroAttackReach + 4.0f));
+                if (_dreamTargetEcho != null)
+                    _dreamAutoHuntChain = true;
                 attack = true;
+            }
 
             bool rangedFiredNow = false;
             bool meleeAttackTrigger = attack;

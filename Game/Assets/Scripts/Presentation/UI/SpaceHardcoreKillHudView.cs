@@ -281,15 +281,29 @@ namespace PlanetDiscover.Presentation.UI
     }
 
     /// <summary>
-    /// Controlador AAA do Modal Superior de Abate + Barra de XP em Plasma + Popups Flutuantes Agrupados
+    /// Controlador AAA do Banner Superior de Abate/Alerta + Barra de XP em Plasma Permanente no Canto Inferior Esquerdo
+    /// (logo abaixo do Chat, simétrica ao dock central de skills da nave) + Popups Flutuantes Agrupados
     /// (zero sobreposição, 100% pooled e responsivo em 1080p / 1440p / 4K).
     /// </summary>
     public sealed class SpaceHardcoreKillHudView
     {
         public const string StyleSheetResourcePath = "UI/SpaceHardcoreKillHud";
         public const string FrameTextureResourcePath = "Textures/UI/SpaceCombat/kill_xp_modal_frame";
-        private const float FrameAspectRatio = 1024f / 438f; // 21:9 exato da moldura
+        public const string XpBarBezelTextureResourcePath = "Textures/UI/SpaceCombat/hud_frame_space_bar_bezel";
+
+        // Recorte exato do painel superior blindado de kill_xp_modal_frame.png (1024x438 -> Y=62..252, altura 190px)
+        private const float TopBannerCropTopFraction = 62f / 438f;
+        private const float TopBannerCropBottomFraction = 252f / 438f;
+        private const float TopBannerAspectRatio = 1024f / 190f;
+
+        public const float XpDockLeftMarginPx = 16f;
+        public const float XpDockBottomMarginPx = 14f;
+        public const float XpDockHeightPx = 64f;
+        public const float XpDockMinWidthPx = 200f;
+        public const float XpDockMaxWidthPx = 540f;
+
         private const float ModalAutoHideSeconds = 3.60f;
+        private const float XpDeltaHoldSeconds = 4.50f;
         private const float SlamDurationSeconds = 0.34f;
         private const float PopupLifetimeSeconds = 1.85f;
         private const int PopupPoolCapacity = 8;
@@ -321,6 +335,10 @@ namespace PlanetDiscover.Presentation.UI
         private readonly Label _dot2Lbl;
         private readonly Label _streakLbl;
         private readonly Label _critBadgeLbl;
+
+        // Dock Permanente de XP no Canto Inferior Esquerdo (abaixo do Chat, ao lado esquerdo do dock central de skills)
+        private readonly VisualElement _xpBottomDock;
+        private readonly Label _xpHeaderLbl;
         private readonly KillXpPlasmaBarElement _xpPlasmaBar;
         private readonly Label _xpMainLbl;
         private readonly Label _xpDeltaLbl;
@@ -328,13 +346,26 @@ namespace PlanetDiscover.Presentation.UI
         private readonly VisualElement _floatLayer;
         private readonly List<GroupedKillPopupSlot> _popupPool = new List<GroupedKillPopupSlot>(PopupPoolCapacity);
 
+        private static Sprite _cachedTopBannerSprite;
+
         private float _activeRemainingTimer;
+        private float _xpDeltaTimer;
         private float _slamAnimAge = 99f;
         private float _critPulseTime;
         private int _popupJitterCursor;
+        private int _lastSyncedLevel = -1;
+        private int _lastSyncedXp = -1;
+        private int _lastSyncedMaxXp = -1;
 
         public StyleSheet LoadedStyleSheet { get; }
         public Texture2D LoadedFrameTexture { get; }
+        public Texture2D LoadedXpBarBezelTexture { get; }
+        public VisualElement XpBottomLeftDock => _xpBottomDock;
+        public bool IsXpBarDockedBottomLeft =>
+            _xpBottomDock != null
+            && _xpBottomDock.parent != null
+            && _xpBottomDock.parent != _hudModal
+            && _xpBottomDock.ClassListContains("space-xp-dock");
         public bool IsModalVisible => _activeRemainingTimer > 0f;
         public int ActivePopupCount
         {
@@ -352,6 +383,14 @@ namespace PlanetDiscover.Presentation.UI
         public string CurrentTargetHeadline => _targetLbl != null ? _targetLbl.text : string.Empty;
         public string CurrentXpLabel => _xpMainLbl != null ? _xpMainLbl.text : string.Empty;
 
+        public static float ComputeBottomLeftXpWidth(float panelWidth)
+        {
+            if (float.IsNaN(panelWidth) || panelWidth <= 10f) panelWidth = 1920f;
+            // Dock central de skills da nave tem 780px (meia-largura = 390px); garante 16px na borda esquerda e 16px de respiro antes das skills.
+            float avail = panelWidth * 0.5f - 390f - XpDockLeftMarginPx - 16f;
+            return Mathf.Clamp(Mathf.Round(avail), XpDockMinWidthPx, XpDockMaxWidthPx);
+        }
+
         public SpaceHardcoreKillHudView(VisualElement containerRoot)
         {
             if (containerRoot == null) throw new ArgumentNullException(nameof(containerRoot));
@@ -361,8 +400,9 @@ namespace PlanetDiscover.Presentation.UI
                 containerRoot.styleSheets.Add(LoadedStyleSheet);
 
             LoadedFrameTexture = Resources.Load<Texture2D>(FrameTextureResourcePath);
+            LoadedXpBarBezelTexture = Resources.Load<Texture2D>(XpBarBezelTextureResourcePath);
 
-            // Camada de popups flutuantes agrupados (abaixo do modal superior, acima do 3D)
+            // Camada de popups flutuantes agrupados (abaixo do banner superior, acima do 3D)
             _floatLayer = new VisualElement { name = "SpaceHardcoreKillFloatLayer" };
             _floatLayer.pickingMode = PickingMode.Ignore;
             _floatLayer.AddToClassList("kill-float-layer");
@@ -370,7 +410,7 @@ namespace PlanetDiscover.Presentation.UI
 
             BuildPopupPool();
 
-            // Host central superior do Modal Hardcore de Abate + Barra de XP
+            // Host central superior do Banner Hardcore de Abate / Alerta de Casco (sem a barra de XP pendurada!)
             _hudHost = new VisualElement { name = "SpaceHardcoreKillHudHost" };
             _hudHost.pickingMode = PickingMode.Ignore;
             _hudHost.AddToClassList("kill-hud-host");
@@ -385,11 +425,14 @@ namespace PlanetDiscover.Presentation.UI
             _frameEl = new VisualElement { name = "SpaceHardcoreKillHudFrame" };
             _frameEl.pickingMode = PickingMode.Ignore;
             _frameEl.AddToClassList("kill-hud__frame");
-            if (LoadedFrameTexture != null)
+            var bannerSprite = GetOrCreateTopBannerSprite(LoadedFrameTexture);
+            if (bannerSprite != null)
+                _frameEl.style.backgroundImage = new StyleBackground(bannerSprite);
+            else if (LoadedFrameTexture != null)
                 _frameEl.style.backgroundImage = new StyleBackground(LoadedFrameTexture);
             _hudModal.Add(_frameEl);
 
-            // ZONA 1: Título do Abate
+            // ZONA 1: Título do Abate / Alerta
             var titleSlot = new VisualElement { name = "KillHudTitleSlot" };
             titleSlot.pickingMode = PickingMode.Ignore;
             titleSlot.AddToClassList("kill-hud__title-slot");
@@ -442,34 +485,89 @@ namespace PlanetDiscover.Presentation.UI
             _critBadgeLbl.style.display = DisplayStyle.None;
             rewardSlot.Add(_critBadgeLbl);
 
-            // ZONA 3: Trilha da Barra de XP com Plasma Animado
-            var xpTrack = new VisualElement { name = "KillHudXpTrack" };
-            xpTrack.pickingMode = PickingMode.Ignore;
-            xpTrack.AddToClassList("kill-hud__xp-track");
-            _hudModal.Add(xpTrack);
+            // BARRA DE XP PERMANENTE NO CANTO INFERIOR ESQUERDO (exatamente abaixo do Chat!)
+            _xpBottomDock = new VisualElement { name = "SpaceXpBottomLeftDock" };
+            _xpBottomDock.pickingMode = PickingMode.Ignore;
+            _xpBottomDock.AddToClassList("space-xp-dock");
+            _xpBottomDock.style.left = XpDockLeftMarginPx;
+            _xpBottomDock.style.bottom = XpDockBottomMarginPx;
+            _xpBottomDock.style.width = ComputeBottomLeftXpWidth(1920f);
+            containerRoot.Add(_xpBottomDock);
+
+            var xpHeader = new VisualElement { name = "SpaceXpBottomLeftHeader" };
+            xpHeader.pickingMode = PickingMode.Ignore;
+            xpHeader.AddToClassList("space-xp-dock__header");
+            _xpBottomDock.Add(xpHeader);
+
+            _xpHeaderLbl = new Label("✦ NV. 1 · EXP");
+            _xpHeaderLbl.pickingMode = PickingMode.Ignore;
+            _xpHeaderLbl.AddToClassList("space-xp-dock__title");
+            xpHeader.Add(_xpHeaderLbl);
+
+            _xpDeltaLbl = new Label("0%");
+            _xpDeltaLbl.pickingMode = PickingMode.Ignore;
+            _xpDeltaLbl.AddToClassList("kill-hud__xp-delta");
+            xpHeader.Add(_xpDeltaLbl);
+
+            var xpShell = new VisualElement { name = "SpaceXpBottomLeftShell" };
+            xpShell.pickingMode = PickingMode.Ignore;
+            xpShell.AddToClassList("space-xp-dock__shell");
+            _xpBottomDock.Add(xpShell);
+
+            var xpChamber = new VisualElement { name = "KillHudXpTrack" };
+            xpChamber.pickingMode = PickingMode.Ignore;
+            xpChamber.AddToClassList("space-xp-dock__chamber");
+            xpShell.Add(xpChamber);
 
             _xpPlasmaBar = new KillXpPlasmaBarElement();
-            xpTrack.Add(_xpPlasmaBar);
+            xpChamber.Add(_xpPlasmaBar);
 
             var xpLabelRow = new VisualElement { name = "KillHudXpLabelRow" };
             xpLabelRow.pickingMode = PickingMode.Ignore;
             xpLabelRow.AddToClassList("kill-hud__xp-label-row");
-            xpTrack.Add(xpLabelRow);
+            xpChamber.Add(xpLabelRow);
 
-            _xpMainLbl = new Label("EXP: 0 / 100 [ 0% ]");
+            _xpMainLbl = new Label("NV.1 · EXP: 0 / 100 [ 0% ]");
             _xpMainLbl.pickingMode = PickingMode.Ignore;
             _xpMainLbl.AddToClassList("kill-hud__xp-main");
             xpLabelRow.Add(_xpMainLbl);
 
-            var xpSep = new Label("•");
-            xpSep.pickingMode = PickingMode.Ignore;
-            xpSep.AddToClassList("kill-hud__xp-sep");
-            xpLabelRow.Add(xpSep);
+            var xpBezel = new VisualElement { name = "SpaceXpBottomLeftBezel" };
+            xpBezel.pickingMode = PickingMode.Ignore;
+            xpBezel.AddToClassList("space-xp-dock__bezel");
+            if (LoadedXpBarBezelTexture != null)
+            {
+                xpBezel.style.backgroundImage = new StyleBackground(LoadedXpBarBezelTexture);
+                xpBezel.style.unitySliceLeft = 140;
+                xpBezel.style.unitySliceRight = 140;
+                xpBezel.style.unitySliceTop = 38;
+                xpBezel.style.unitySliceBottom = 38;
+                xpBezel.style.unitySliceScale = 0.28f;
+            }
+            xpShell.Add(xpBezel);
+        }
 
-            _xpDeltaLbl = new Label("+55 XP");
-            _xpDeltaLbl.pickingMode = PickingMode.Ignore;
-            _xpDeltaLbl.AddToClassList("kill-hud__xp-delta");
-            xpLabelRow.Add(_xpDeltaLbl);
+        private static Sprite GetOrCreateTopBannerSprite(Texture2D tex)
+        {
+            if (tex == null) return null;
+            if (_cachedTopBannerSprite != null && _cachedTopBannerSprite.texture == tex)
+                return _cachedTopBannerSprite;
+
+            float w = tex.width;
+            float h = tex.height;
+            float topPx = Mathf.Round(h * TopBannerCropTopFraction);
+            float botPx = Mathf.Round(h * TopBannerCropBottomFraction);
+            float cropH = Mathf.Clamp(botPx - topPx, 32f, h);
+            float unityY = Mathf.Clamp(h - botPx, 0f, h - cropH);
+
+            _cachedTopBannerSprite = Sprite.Create(
+                tex,
+                new Rect(0f, unityY, w, cropH),
+                new Vector2(0.5f, 0.5f),
+                100f,
+                0,
+                SpriteMeshType.FullRect);
+            return _cachedTopBannerSprite;
         }
 
         private void BuildPopupPool()
@@ -521,15 +619,79 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
-        /// Dispara o Modal Hardcore Superior + Barra de XP em Plasma + Popup Flutuante Agrupado (sem sobreposição).
+        /// Mantém a Barra de XP do canto inferior esquerdo sempre sincronizada com o nível e EXP reais do Herói,
+        /// inclusive antes do primeiro abate no voo espacial.
+        /// </summary>
+        public void SyncLiveHeroXp(int heroLevel, int currentXp, int maxXp)
+        {
+            int safeLv = Mathf.Max(1, heroLevel);
+            int safeMax = Mathf.Max(1, maxXp);
+            int safeCur = Mathf.Clamp(currentXp, 0, safeMax);
+            if (safeLv == _lastSyncedLevel && safeCur == _lastSyncedXp && safeMax == _lastSyncedMaxXp)
+                return;
+
+            bool firstSync = _lastSyncedLevel < 0;
+            bool leveledUp = !firstSync && safeLv > _lastSyncedLevel;
+            bool gainedXp = !firstSync && (leveledUp || safeCur > _lastSyncedXp);
+
+            _lastSyncedLevel = safeLv;
+            _lastSyncedXp = safeCur;
+            _lastSyncedMaxXp = safeMax;
+
+            ApplyXpBarReadout(safeLv, safeCur, safeMax, xpGain: 0, levelsGained: leveledUp ? 1 : 0,
+                triggerImpactPulse: gainedXp, snapImmediate: firstSync, preserveActiveDelta: _xpDeltaTimer > 0f);
+        }
+
+        private void ApplyXpBarReadout(
+            int heroLevel,
+            int currentXp,
+            int maxXp,
+            int xpGain,
+            int levelsGained,
+            bool triggerImpactPulse,
+            bool snapImmediate,
+            bool preserveActiveDelta)
+        {
+            var ptBr = CultureInfo.GetCultureInfo("pt-BR");
+            int safeLv = Mathf.Max(1, heroLevel);
+            int safeMaxXp = Mathf.Max(1, maxXp);
+            int safeCurXp = Mathf.Clamp(currentXp, 0, safeMaxXp);
+            float fill01 = Mathf.Clamp01(safeCurXp / (float)safeMaxXp);
+            int pct = Mathf.Clamp(Mathf.RoundToInt(fill01 * 100f), 0, 100);
+
+            string lvWord = LocalizationCatalog.T("NV.", "LV.");
+            _xpHeaderLbl.text = $"✦ {lvWord}{safeLv} · EXP";
+            _xpMainLbl.text = $"{lvWord}{safeLv} · EXP: {safeCurXp.ToString("N0", ptBr)} / {safeMaxXp.ToString("N0", ptBr)} [ {pct}% ]";
+
+            if (levelsGained > 0)
+            {
+                _xpDeltaLbl.text = xpGain > 0
+                    ? LocalizationCatalog.T($"+{xpGain} XP ★ SUBIU NÍVEL!", $"+{xpGain} XP ★ LEVEL UP!")
+                    : LocalizationCatalog.T("★ SUBIU DE NÍVEL!", "★ LEVEL UP!");
+                _xpDeltaTimer = XpDeltaHoldSeconds;
+            }
+            else if (xpGain > 0)
+            {
+                _xpDeltaLbl.text = $"+{xpGain} XP";
+                _xpDeltaTimer = XpDeltaHoldSeconds;
+            }
+            else if (!preserveActiveDelta)
+            {
+                _xpDeltaLbl.text = $"{pct}%";
+            }
+
+            _xpPlasmaBar.SetXpProgress(fill01, triggerImpactPulse: triggerImpactPulse, leveledUp: levelsGained > 0, snapImmediate: snapImmediate);
+        }
+
+        /// <summary>
+        /// Dispara o Banner Hardcore Superior + Pulso na Barra de XP do Canto Inferior Esquerdo + Popup Flutuante Agrupado.
         /// </summary>
         public void ShowHardcoreKill(SpaceHardcoreKillEvent evt, Vector2? projectedPanelPos = null)
         {
             var ptBr = CultureInfo.GetCultureInfo("pt-BR");
             int safeMaxXp = Mathf.Max(1, evt.MaxXp);
             int safeCurXp = Mathf.Clamp(evt.CurrentXp, 0, safeMaxXp);
-            float fill01 = Mathf.Clamp01(safeCurXp / (float)safeMaxXp);
-            int pct = Mathf.Clamp(Mathf.RoundToInt(fill01 * 100f), 0, 100);
+            int safeLv = Mathf.Max(1, evt.HeroLevel);
 
             _tagLbl.EnableInClassList("kill-hud__tag--boss", evt.IsBoss && !evt.IsPlayerShipBreakup);
             _tagLbl.EnableInClassList("kill-hud__tag--ship-alert", evt.IsPlayerShipBreakup);
@@ -560,13 +722,11 @@ namespace PlanetDiscover.Presentation.UI
                 _critBadgeLbl.style.display = evt.IsCrit ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
-            string lvPrefix = evt.HeroLevel > 0 ? $"NV.{evt.HeroLevel} · " : "";
-            _xpMainLbl.text = $"{lvPrefix}EXP: {safeCurXp.ToString("N0", ptBr)} / {safeMaxXp.ToString("N0", ptBr)} [ {pct}% ]";
-            _xpDeltaLbl.text = evt.LevelsGained > 0
-                ? LocalizationCatalog.T($"+{evt.XpGain} XP ★ SUBIU NÍVEL!", $"+{evt.XpGain} XP ★ LEVEL UP!")
-                : (evt.XpGain > 0 ? $"+{evt.XpGain} XP" : LocalizationCatalog.T("ESCUDOS ATIVOS", "SHIELDS ONLINE"));
-
-            _xpPlasmaBar.SetXpProgress(fill01, triggerImpactPulse: true, leveledUp: evt.LevelsGained > 0);
+            _lastSyncedLevel = safeLv;
+            _lastSyncedXp = safeCurXp;
+            _lastSyncedMaxXp = safeMaxXp;
+            ApplyXpBarReadout(safeLv, safeCurXp, safeMaxXp, evt.XpGain, evt.LevelsGained,
+                triggerImpactPulse: true, snapImmediate: false, preserveActiveDelta: false);
 
             _hudModal.style.display = DisplayStyle.Flex;
             _hudModal.AddToClassList("kill-hud--active");
@@ -659,22 +819,34 @@ namespace PlanetDiscover.Presentation.UI
         {
             float dt = Mathf.Clamp(unscaledDt, 0.001f, 0.08f);
 
-            // Escala responsiva mantendo exatamente a proporção 21:9 (1024x438) em 1080p, 1440p e 4K
+            // Escala responsiva do banner superior (1024x190) e da barra de XP no canto inferior esquerdo
             if (panelWidth > 320f)
             {
-                float targetW = Mathf.Clamp(panelWidth * 0.44f, 540f, 840f);
-                float targetH = targetW / FrameAspectRatio;
+                float targetW = Mathf.Clamp(panelWidth * 0.40f, 520f, 760f);
+                float targetH = targetW / TopBannerAspectRatio;
                 _hudModal.style.width = targetW;
                 _hudModal.style.height = targetH;
+                _xpBottomDock.style.width = ComputeBottomLeftXpWidth(panelWidth);
             }
 
-            // 1. Modal superior: slam de impacto + pulsação do selo [CRÍTICO] + auto-hide em 3.6s
+            // 0. Barra de XP Permanente no Canto Inferior Esquerdo: plasma 60fps sempre vivo!
+            _xpPlasmaBar.TickAnimation(dt);
+            _xpPlasmaBar.MarkDirtyRepaint();
+            if (_xpDeltaTimer > 0f)
+            {
+                _xpDeltaTimer -= dt;
+                if (_xpDeltaTimer <= 0f && _lastSyncedMaxXp > 0)
+                {
+                    int pct = Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(_lastSyncedXp / (float)_lastSyncedMaxXp) * 100f), 0, 100);
+                    _xpDeltaLbl.text = $"{pct}%";
+                }
+            }
+
+            // 1. Banner superior: slam de impacto + pulsação do selo [CRÍTICO] + auto-hide em 3.6s
             if (_activeRemainingTimer > 0f)
             {
                 _activeRemainingTimer -= dt;
                 _critPulseTime += dt;
-                _xpPlasmaBar.TickAnimation(dt);
-                _xpPlasmaBar.MarkDirtyRepaint();
 
                 if (_slamAnimAge < SlamDurationSeconds)
                 {

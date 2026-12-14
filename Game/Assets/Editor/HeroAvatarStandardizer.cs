@@ -18,11 +18,21 @@ namespace PlanetDiscover.Editor
         static bool IsAuthoredIdle(string path) =>
             System.IO.Path.GetFileName(path).StartsWith("Idle_Authored_", System.StringComparison.OrdinalIgnoreCase);
 
+        // Mixamo_TPose_Avatar.fbx + Idle_Parado_Masculino/Feminino.fbx: rig puro Mixamo 65 ossos (0,00° de desvio em T-Pose);
+        // copiar Hero_Male_Base ou Hero_TPose_Avatar injetaria desvio nos braços, punhos e pernas.
+        static bool IsPureMixamoIdleOrTPose(string path)
+        {
+            string name = System.IO.Path.GetFileName(path);
+            return string.Equals(name, "Mixamo_TPose_Avatar.fbx", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "Idle_Parado_Masculino.fbx", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "Idle_Parado_Feminino.fbx", System.StringComparison.OrdinalIgnoreCase);
+        }
+
         private void OnPreprocessModel()
         {
             if (string.IsNullOrEmpty(assetPath)) return;
             if (!assetPath.Replace('\\', '/').StartsWith(HeroAnimsFolder)) return;
-            if (IsAuthoredIdle(assetPath)) return;   // idle autorado: avatar do próprio clip (ver HeroModelAndAnimationImporter.IsAuthoredIdle)
+            if (IsAuthoredIdle(assetPath) || IsPureMixamoIdleOrTPose(assetPath)) return;
 
             var importer = assetImporter as ModelImporter;
             if (importer == null) return;
@@ -51,7 +61,7 @@ namespace PlanetDiscover.Editor
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
                 var importer = AssetImporter.GetAtPath(path) as ModelImporter;
-                if (importer == null || IsAuthoredIdle(path)) continue;
+                if (importer == null || IsAuthoredIdle(path) || IsPureMixamoIdleOrTPose(path)) continue;
 
                 if (importer.animationType != ModelImporterAnimationType.Human ||
                     importer.avatarSetup != ModelImporterAvatarSetup.CopyFromOther ||

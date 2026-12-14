@@ -37,8 +37,8 @@ namespace PlanetDiscover.Core.Story
 
         public const int AttemptsBeforePartnerSolves = 2;
         public const int WarMonsterCount = 20;
-        public const int WarMinLevel = 3;
-        public const int WarMaxLevel = 5;
+        public const int WarMinLevel = 4;
+        public const int WarMaxLevel = 6;
         public const string PartnerLine = "Deixa que eu resolvo.";
         public const string PartnerName = "Valerius Korr";
         public const string ModalQuestion = "Qual você quer ativar?";

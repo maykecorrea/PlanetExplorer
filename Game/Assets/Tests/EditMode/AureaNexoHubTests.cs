@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.AureaNexo;
 using UnityEngine;
@@ -21,24 +22,37 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(6, slots.Count(s => s.AssetFileName == "building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof"));
             Assert.AreEqual(8, slots.Count(s => s.AssetFileName == "prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire"));
             Assert.AreEqual(12, slots.Count(s => s.AssetFileName == "vehicle_macro_imperial_merchant_frigate_spaceship_lowpoly_dark_metal_gold_trim_cyan_thrusters"));
+
+            foreach (var s in slots)
+                Assert.IsNotNull(Resources.Load<GameObject>(s.ResourcePath), $"Macro FBX real faltando em Resources: {s.ResourcePath}");
         }
 
         [Test]
-        public void CityDropInSlots_CoverAllCategories_UniqueIds_AndValidDistricts()
+        public void CityDropInSlots_CoverAllCategories_UniqueIds_AndAllRealModelsExist()
         {
             var slots = AureaNexoWorldData.GetCityAssetSlots();
-            Assert.GreaterOrEqual(slots.Count, 50);
+            Assert.GreaterOrEqual(slots.Count, 180, "A Capital Circular Estelar deve conter todos os prédios, entradas, casas, arquitetura, naves, veículos, NPCs, props e fauna.");
 
             var ids = new HashSet<string>();
             foreach (var s in slots)
+            {
                 Assert.IsTrue(ids.Add(s.SlotId), $"SlotId duplicado: {s.SlotId}");
+                Assert.IsNotNull(
+                    Resources.Load<GameObject>(s.ResourcePath) ?? Resources.Load<GameObject>(s.FlatFallbackResourcePath),
+                    $"Modelo 3D real faltando em Resources para slot {s.SlotId}: {s.ResourcePath}");
+            }
 
-            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Building), 10);
-            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Ship), 3);
-            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Tech), 12);
-            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Npc), 10);
-            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Prop), 12);
-            Assert.GreaterOrEqual(slots.Count(s => s.IsInteractable), 15);
+            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Building), 35);
+            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Architecture), 50);
+            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Ship), 5);
+            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Vehicle), 7);
+            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Tech), 18);
+            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Npc), 14);
+            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Fauna), 16);
+            Assert.GreaterOrEqual(slots.Count(s => s.Category == AureaNexoAssetCategory.Prop), 55);
+            Assert.GreaterOrEqual(slots.Count(s => s.IsInteractable), 35);
+            Assert.GreaterOrEqual(slots.Count(s => s.SlotId.StartsWith("Door_") && s.IsInteractable), 14,
+                "Todos os prédios funcionais e píeres devem possuir entradas 3D interativas dedicadas [F].");
         }
 
         [Test]
@@ -71,6 +85,65 @@ namespace PlanetDiscover.Tests.EditMode
                 AureaNexoWorldData.SampleWalkableFloorY(0f, z, out bool okS);
                 Assert.IsTrue(okS, $"Caminho Sul interrompido em z={z}");
             }
+        }
+
+        [Test]
+        public void WalkableFloor_ConnectsAllFourDiagonalStarDistrictsAndOuterCircularPromenade()
+        {
+            // 4 Avenidas Radiais Diagonais da Estrela (NE 45°, NW 135°, SW 225°, SE 315°)
+            float[] diagAngles = { 45f, 135f, 225f, 315f };
+            foreach (float deg in diagAngles)
+            {
+                float rad = deg * Mathf.Deg2Rad;
+                for (float r = 14f; r <= 172f; r += 6f)
+                {
+                    float x = r * Mathf.Cos(rad);
+                    float z = r * Mathf.Sin(rad);
+                    float y = AureaNexoWorldData.SampleWalkableFloorY(x, z, out bool ok);
+                    Assert.IsTrue(ok, $"Avenida Estelar {deg}° interrompida em r={r}");
+                    Assert.GreaterOrEqual(y, 0f);
+                }
+            }
+
+            // Grande Avenida Circular Externa (R = 172m, fora das aberturas dos píeres Leste e Observatório Oeste)
+            for (int deg = 20; deg <= 165; deg += 15)
+            {
+                float rad = deg * Mathf.Deg2Rad;
+                AureaNexoWorldData.SampleWalkableFloorY(172f * Mathf.Cos(rad), 172f * Mathf.Sin(rad), out bool okN);
+                Assert.IsTrue(okN, $"Avenida Circular Norte interrompida em {deg}°");
+                AureaNexoWorldData.SampleWalkableFloorY(172f * Mathf.Cos(-rad), 172f * Mathf.Sin(-rad), out bool okS);
+                Assert.IsTrue(okS, $"Avenida Circular Sul interrompida em -{deg}°");
+            }
+
+            // Classificação correta dos 4 novos distritos estelares diagonais
+            Assert.AreEqual(AureaNexoDistrict.BancoCofreQuantico, AureaNexoWorldData.ClassifyDistrict(83.4f, 83.4f));
+            Assert.AreEqual(AureaNexoDistrict.BoticaReliquiasCosmicas, AureaNexoWorldData.ClassifyDistrict(-83.4f, 83.4f));
+            Assert.AreEqual(AureaNexoDistrict.TavernaTermasImperiais, AureaNexoWorldData.ClassifyDistrict(-83.4f, -83.4f));
+            Assert.AreEqual(AureaNexoDistrict.ForjaEstaleiroAether, AureaNexoWorldData.ClassifyDistrict(83.4f, -83.4f));
+        }
+
+        [Test]
+        public void HubServices_BankApothecaryAndContracts_UseValidCatalogItems()
+        {
+            var bankRates = AureaNexoHubRules.BuildQuantumBankRates();
+            Assert.AreEqual(4, bankRates.Count);
+            foreach (var r in bankRates)
+            {
+                Assert.Greater(r.BundleAmount, 0);
+                Assert.Greater(r.SellToBankSob, 0);
+                Assert.Greater(r.BuyFromBankSob, r.SellToBankSob);
+            }
+
+            var apoth = AureaNexoHubRules.BuildCosmicApothecaryCatalog();
+            Assert.GreaterOrEqual(apoth.Count, 8);
+            foreach (var offer in apoth)
+            {
+                Assert.IsNotNull(ItemCatalog.Get(offer.ItemId), $"Item da Botica ausente no ItemCatalog: {offer.ItemId}");
+                Assert.Greater(offer.PriceSob, 0);
+            }
+
+            var contracts = AureaNexoHubRules.BuildDefaultContracts();
+            Assert.GreaterOrEqual(contracts.Count, 6);
         }
 
         [Test]
@@ -116,10 +189,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(Resources.Load<GameObject>(AureaNexoWorldData.CityBaseModelPath), "FBX cidade base faltando.");
             Assert.IsNotNull(Resources.Load<TextAsset>(AureaNexoWorldData.OrbitalMacroManifestPath), "Manifesto PBR orbital faltando.");
             Assert.IsNotNull(Resources.Load<TextAsset>(AureaNexoWorldData.CityBaseManifestPath), "Manifesto PBR cidade faltando.");
+            Assert.IsNotNull(Resources.Load<TextAsset>(AureaNexoWorldData.AssetsMaterialManifestPath), "Manifesto PBR dos 62 assets 3D reais faltando.");
         }
 
         [Test]
-        public void AssetLoader_PopulatesAllSlotsWithRenderableVisualsForInteractableVisualGuard()
+        public void AssetLoader_PopulatesAllSlotsWithRealModelsAndPassesInteractableVisualGuard()
         {
             var host = new GameObject("TestAureaSlotsHost");
             try
@@ -127,11 +201,15 @@ namespace PlanetDiscover.Tests.EditMode
                 var loader = new AureaNexoAssetSlotLoader();
                 var report = loader.PopulateSlots(host.transform, AureaNexoWorldData.GetCityAssetSlots(), addColliders: false);
                 Assert.AreEqual(AureaNexoWorldData.GetCityAssetSlots().Count, report.Slots.Count);
+                Assert.AreEqual(0, report.ProxyActiveCount, "Todos os slots da capital devem carregar modelos 3D reais (zero proxies).");
+
                 foreach (var s in report.Slots)
                 {
                     if (!s.Spec.IsInteractable) continue;
                     var renderers = s.RootObject.GetComponentsInChildren<Renderer>(true);
                     Assert.Greater(renderers.Length, 0, $"Slot interativo sem Renderer 3D: {s.Spec.SlotId}");
+                    Assert.Less(s.Spec.ExpectedSizeX, 30f, $"Slot interativo excede limite horizontal de 30m do InteractableVisualGuard: {s.Spec.SlotId}");
+                    Assert.Less(s.Spec.ExpectedSizeZ, 30f, $"Slot interativo excede limite horizontal de 30m do InteractableVisualGuard: {s.Spec.SlotId}");
                 }
             }
             finally

@@ -583,28 +583,13 @@ namespace PlanetDiscover.Tests.EditMode
                 ctrl.SelectStarterClass(AvatarCustomizationData.StarterClassBioAlquimista);
                 Assert.AreNotEqual(sucateiroEvo, evoLbl.text, "Trilha de evolução deve alternar ao trocar para Bio-Alquimista.");
 
-                // 4. Simulador de Armadura 3D: ZERO vazamento de código hex (#1A1D24) + 3 pílulas clicáveis BASE / G1 / G5
-                var attireLbl = root.Q<Label>("cc_attire_mode_lbl");
-                Assert.IsNotNull(attireLbl);
-                Assert.IsFalse(attireLbl.text.Contains("#1A1D24") || attireLbl.text.Contains("#1a1d24"),
-                    $"Texto do simulador não deve expor código hex cru: '{attireLbl.text}'.");
-
-                var pill0 = root.Q<Button>("cc_attire_pill_0");
-                var pill1 = root.Q<Button>("cc_attire_pill_1");
-                var pill2 = root.Q<Button>("cc_attire_pill_2");
-                Assert.IsNotNull(pill0);
-                Assert.IsNotNull(pill1);
-                Assert.IsNotNull(pill2);
-                Assert.IsTrue(pill0.ClassListContains("cc-attire-pill--active"));
-
-                ctrl.SetAttirePreviewMode(AvatarPreviewAttireMode.StarterG1Armor);
-                Assert.AreEqual(AvatarPreviewAttireMode.StarterG1Armor, ctrl.CurrentAttireMode);
-                Assert.IsTrue(pill1.ClassListContains("cc-attire-pill--active"));
-                Assert.IsFalse(pill0.ClassListContains("cc-attire-pill--active"));
-
-                ctrl.SetAttirePreviewMode(AvatarPreviewAttireMode.MasterG5Preview);
-                Assert.AreEqual(AvatarPreviewAttireMode.MasterG5Preview, ctrl.CurrentAttireMode);
-                Assert.IsTrue(pill2.ClassListContains("cc-attire-pill--active"));
+                // 4. Simulador de Armadura 3D removido da interface da Tela de Criação
+                Assert.IsNull(root.Q<VisualElement>("cc_attire_simulator_box"),
+                    "Caixa 'SIMULADOR DE ARMADURA 3D' deve estar removida do Modal Direito.");
+                Assert.IsNull(root.Q<Label>("cc_attire_mode_lbl"));
+                Assert.IsNull(root.Q<Button>("cc_attire_pill_0"));
+                Assert.IsNull(root.Q<Button>("cc_attire_pill_1"));
+                Assert.IsNull(root.Q<Button>("cc_attire_pill_2"));
 
                 // 5. Grade simétrica 2x7 explícita no Modal Esquerdo + ícones vetoriais Painter2D (M/F, Zoom, Dial 360°)
                 var bodyGrid = root.Q<VisualElement>("cc_body_grid_2x7");

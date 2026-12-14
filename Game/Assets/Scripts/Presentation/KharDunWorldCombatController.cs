@@ -139,11 +139,37 @@ namespace PlanetDiscover.Presentation
         private int _appliedPartnerCurveLevel = -1;
 
         // UI
+        private sealed class EnemyDebuffBadgeSlot
+        {
+            public GameObject Root;
+            public Image Bg;
+            public Outline Border;
+            public RawImage Icon;
+            public Text Timer;
+        }
+
+        private sealed class EnemyOverheadBarSlot
+        {
+            public GameObject Root;
+            public Image Bg;
+            public Outline Border;
+            public Image Fill;
+            public Text Name;
+            public GameObject DebuffRow;
+            public readonly List<EnemyDebuffBadgeSlot> Debuffs = new List<EnemyDebuffBadgeSlot>(EnemyCombatBarRules.MaxOverheadDebuffSlots);
+        }
+
         private Canvas _canvas;
-        private readonly List<GameObject> _barPool = new List<GameObject>();
+        private readonly List<EnemyOverheadBarSlot> _barPool = new List<EnemyOverheadBarSlot>();
+        private CombatTargetHeaderHud _targetHeader;
+        private WorldEnemy _headerShownEnemy;
         private Image _bossBarFill;
         private Text _bossBarText;
         private GameObject _bossBarRoot;
+        private GameObject _bossDebuffRow;
+        private Text _bossDebuffSummary;
+        private readonly List<EnemyDebuffBadgeSlot> _bossDebuffSlots = new List<EnemyDebuffBadgeSlot>(EnemyCombatBarRules.MaxHeaderDebuffSlots);
+        private readonly List<ActiveStatusEffect> _uiStatusScratch = new List<ActiveStatusEffect>(EnemyCombatBarRules.MaxHeaderDebuffSlots);
         private LineRenderer _hoverRing;
         private LineRenderer _targetRing;
         private LineRenderer _clickMarker;
@@ -207,6 +233,8 @@ namespace PlanetDiscover.Presentation
             PlanetDiscover.Presentation.UI.SkillHotbarInput.Unregister(_hotbarCaster);
             GameCursorTheme.SetSoftwareCursorDesired(false);
             GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
+            _targetHeader?.Hide();
+            _headerShownEnemy = null;
         }
 
         // ===== Balanceamento (curva documentada: Lv.1 = 32 HP, ~2–3 de dano por golpe em inimigo Lv.1) =====
@@ -367,6 +395,7 @@ namespace PlanetDiscover.Presentation
                 }
                 SnapSpawnToGround(e, visual);
                 e.GroundY = visual.position.y - e.FootOffsetY;
+                e.Crab?.SyncPosition();
                 ArmWorldEnemy(e);
                 _enemies.Add(e);
             }
@@ -809,13 +838,27 @@ namespace PlanetDiscover.Presentation
 
             if (GameInputBindings.WasPressed(GameInputAction.GenesisRoots)) TryCastGenesisRoots();
 
-            // Botão de ataque do controle (ou tecla customizada em Attack; Espaço agora é Pular)
+            // Auto-Ataque no [Espaço] (ou botão de ataque do controle): aperta ou segura para travar e encadear ataques contínuos!
             bool attackKeyHeld = DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld();
             bool attackKeyPressed = DesktopInputRouter.WasPrimaryAttackPressed() && (mouse == null || !mouse.leftButton.wasPressedThisFrame);
-            if (!movingWithKeys && ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, _target != null && IsAlive(_target)))
+            bool hasLivingTarget = _target != null && IsAlive(_target);
+            if (!movingWithKeys && (attackKeyPressed || attackKeyHeld))
             {
-                float acquireRadius = Mathf.Max(attackKeyHeld ? 7.5f : 4f, HeroBasicReachMeters() + 2.0f);
-                _target = FindAutoTarget(HeroPos, acquireRadius, false);
+                if (ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, hasLivingTarget))
+                {
+                    float acquireRadius = Mathf.Max(attackKeyHeld ? 14f : 12f, HeroBasicReachMeters() + 3.0f);
+                    var acquired = FindAutoTarget(HeroPos, acquireRadius, false);
+                    if (acquired != null)
+                    {
+                        _target = acquired;
+                        _queuedSlot = -1;
+                        _autoHuntChainActive = true;
+                    }
+                }
+                else if (hasLivingTarget && attackKeyPressed)
+                {
+                    _autoHuntChainActive = true;
+                }
             }
 
             if (DesktopInputRouter.WasUsePotionPressed() && !HudConsumableQuickBar.DidConsumeInputThisFrame)
@@ -1394,6 +1437,8 @@ namespace PlanetDiscover.Presentation
                     assetHint: e.T != null ? e.T.name : null);
             }
             if (e.T != null) TargetHitFlash.Flash(e.T, crit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, crit || finisher ? 0.12f : 0.09f);
+            if (dealt > 0 && e == _headerShownEnemy && _targetHeader != null)
+                _targetHeader.TriggerHitFeedback(dealt, crit);
             HeroStrikeImpact?.Invoke(tag ?? (isSkill ? "skill" : "basic"), ep, crit);
             OnHeroStrikeLanded(e, isSkill, element, tag, ep); // status da skill, Sleep acorda com físico, feedback
 
@@ -1536,6 +1581,8 @@ namespace PlanetDiscover.Presentation
                 e.Wolf?.PlayHit();
             }
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Partner, pt.position, dmg);
+            if (dmg > 0 && e == _headerShownEnemy && _targetHeader != null)
+                _targetHeader.TriggerHitFeedback(dmg, false);
             FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,
                 ElementToPopup(el));
             if (e.Hp <= 0) OnEnemyKilled(e);
@@ -1629,7 +1676,10 @@ namespace PlanetDiscover.Presentation
                         TickEnemyCombat(e, dt);
                         break;
                     case EnemyState.Return:
-                        if (FollowPath(e, e.Home, 6.0f, 0.6f, dt))
+                        float returnSpeed = (e.Crab != null && !e.Crab.WalkForward)
+                            ? Mathf.Min(6.0f, e.MoveSpeed * 1.22f)
+                            : 6.0f;
+                        if (FollowPath(e, e.Home, returnSpeed, 0.6f, dt))
                         {
                             e.State = EnemyState.Idle;
                             ResetAwareness(e);
@@ -2465,6 +2515,8 @@ namespace PlanetDiscover.Presentation
             _deathRewindApplied = false;
             _heroDeathTimer = TimeLoopRewindOverlay.DurationSeconds;
             _target = null;
+            _headerShownEnemy = null;
+            _targetHeader?.Hide();
             _queuedSlot = -1;
             _scene.ClearClickMove();
             _scene.HeroInputLockSeconds = TimeLoopRewindOverlay.DurationSeconds;
@@ -2584,6 +2636,8 @@ namespace PlanetDiscover.Presentation
         {
             _target = null;
             _hovered = null;
+            _headerShownEnemy = null;
+            _targetHeader?.Hide();
             _heroDeathTimer = 0f;
             _deathRewindApplied = false;
             if (_bossBarRoot != null)
@@ -2671,16 +2725,22 @@ namespace PlanetDiscover.Presentation
             _canvas.sortingOrder = 45;
             go.AddComponent<CanvasScaler>().uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
 
-            // Barra de Boss AAA responsiva em Canvas próprio ScaleWithScreenSize (1920×1080) — não interfere nas barras flutuantes de mobs!
+            // Barra de Alvo e Barra de Boss AAA responsivas em Canvas próprio ScaleWithScreenSize (1920×1080) — acima do HUD (100) e abaixo de modais (200+)!
             var bossCanvasGo = new GameObject("KharDun_BossHudCanvas");
             bossCanvasGo.transform.SetParent(transform, false);
             var bossCanvas = bossCanvasGo.AddComponent<Canvas>();
             bossCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            bossCanvas.sortingOrder = 55;
+            bossCanvas.sortingOrder = 105;
             var bossScaler = bossCanvasGo.AddComponent<CanvasScaler>();
             bossScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             bossScaler.referenceResolution = new Vector2(1920f, 1080f);
             bossScaler.matchWidthOrHeight = 0.5f;
+
+            // Barra de Vida Superior AAA (CombatTargetHeaderHud) + Debuffs abaixo — ativa durante todo combate em Khar-Dûn (Cenários A, B e C)
+            var hudFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _targetHeader = gameObject.GetComponent<CombatTargetHeaderHud>() ?? gameObject.AddComponent<CombatTargetHeaderHud>();
+            _targetHeader.Initialize(bossCanvasGo.transform, hudFont);
+            _targetHeader.Hide();
 
             const float kharBossW = 580f;
             const float kharBossH = 44f;
@@ -2730,6 +2790,24 @@ namespace PlanetDiscover.Presentation
             var txtOutline = _bossBarText.gameObject.AddComponent<Outline>();
             txtOutline.effectColor = new Color(0.02f, 0.02f, 0.05f, 0.95f);
             txtOutline.effectDistance = new Vector2(1.4f, -1.4f);
+
+            // Fileira de debuffs do Boss Colosso logo abaixo da barra de Postura
+            _bossDebuffRow = BuildDebuffRow("BossDebuffRow", _bossBarRoot.transform,
+                new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -44f), EnemyCombatBarRules.MaxHeaderDebuffSlots, 28f, 6f, 10, _bossDebuffSlots);
+            _bossDebuffRow.SetActive(false);
+
+            _bossDebuffSummary = MakeText("BossDebuffSummary", _bossBarRoot.transform, 11, new Vector2(560f, 20f));
+            var bsrt = (RectTransform)_bossDebuffSummary.transform;
+            bsrt.anchorMin = bsrt.anchorMax = new Vector2(0.5f, 0f);
+            bsrt.pivot = new Vector2(0.5f, 1f);
+            bsrt.anchoredPosition = new Vector2(0f, -76f);
+            _bossDebuffSummary.fontStyle = FontStyle.Bold;
+            var bsOut = _bossDebuffSummary.gameObject.AddComponent<Outline>();
+            bsOut.effectColor = new Color(0.02f, 0.02f, 0.05f, 0.92f);
+            bsOut.effectDistance = new Vector2(1f, -1f);
+            _bossDebuffSummary.gameObject.SetActive(false);
+
             _bossBarRoot.SetActive(false);
 
             // O cursor de espada + aura vive no overlay global (sorting 32000), acima de toda a UI.
@@ -2776,6 +2854,108 @@ namespace PlanetDiscover.Presentation
             t.raycastTarget = false;
             go.AddComponent<Shadow>().effectDistance = new Vector2(1f, -1f);
             return t;
+        }
+
+        private static GameObject BuildDebuffRow(
+            string name, Transform parent,
+            Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 anchoredPos,
+            int maxSlots, float badgeSize, float spacing, int timerFontSize,
+            List<EnemyDebuffBadgeSlot> outSlots)
+        {
+            var rowGo = new GameObject(name, typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            rowGo.transform.SetParent(parent, false);
+            var rrt = (RectTransform)rowGo.transform;
+            rrt.anchorMin = anchorMin;
+            rrt.anchorMax = anchorMax;
+            rrt.pivot = pivot;
+            rrt.anchoredPosition = anchoredPos;
+            rrt.sizeDelta = new Vector2(maxSlots * (badgeSize + spacing), badgeSize + 2f);
+            var hlg = rowGo.GetComponent<HorizontalLayoutGroup>();
+            hlg.spacing = spacing;
+            hlg.childAlignment = TextAnchor.MiddleCenter;
+            hlg.childControlWidth = false;
+            hlg.childControlHeight = false;
+
+            outSlots.Clear();
+            float pillH = Mathf.Max(8f, Mathf.Round(badgeSize * 0.42f));
+            for (int i = 0; i < maxSlots; i++)
+            {
+                var sq = new GameObject($"Debuff_{i}", typeof(RectTransform), typeof(Image));
+                sq.transform.SetParent(rowGo.transform, false);
+                var sqrt = (RectTransform)sq.transform;
+                sqrt.sizeDelta = new Vector2(badgeSize, badgeSize);
+                var bg = sq.GetComponent<Image>();
+                bg.color = new Color(0.05f, 0.04f, 0.09f, 0.94f);
+                bg.raycastTarget = false;
+                var border = sq.AddComponent<Outline>();
+                border.effectColor = new Color(0.90f, 0.36f, 0.36f, 0.92f);
+                border.effectDistance = new Vector2(1.2f, -1.2f);
+
+                var icGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
+                icGo.transform.SetParent(sq.transform, false);
+                var icRt = (RectTransform)icGo.transform;
+                icRt.anchorMin = Vector2.zero;
+                icRt.anchorMax = Vector2.one;
+                icRt.offsetMin = new Vector2(1f, 1f);
+                icRt.offsetMax = new Vector2(-1f, -1f);
+                var rImg = icGo.GetComponent<RawImage>();
+                rImg.raycastTarget = false;
+
+                var pill = new GameObject("TimerBg", typeof(RectTransform), typeof(Image));
+                pill.transform.SetParent(sq.transform, false);
+                var prt = (RectTransform)pill.transform;
+                prt.anchorMin = new Vector2(0f, 0f);
+                prt.anchorMax = new Vector2(1f, 0f);
+                prt.pivot = new Vector2(0.5f, 0f);
+                prt.anchoredPosition = Vector2.zero;
+                prt.sizeDelta = new Vector2(0f, pillH);
+                var pImg = pill.GetComponent<Image>();
+                pImg.color = new Color(0.02f, 0.02f, 0.05f, 0.80f);
+                pImg.raycastTarget = false;
+
+                var tm = MakeText("Sec", pill.transform, timerFontSize, new Vector2(badgeSize, pillH));
+                var tmRt = (RectTransform)tm.transform;
+                tmRt.anchorMin = Vector2.zero;
+                tmRt.anchorMax = Vector2.one;
+                tmRt.offsetMin = tmRt.offsetMax = Vector2.zero;
+                tm.fontStyle = FontStyle.Bold;
+
+                sq.SetActive(false);
+                outSlots.Add(new EnemyDebuffBadgeSlot { Root = sq, Bg = bg, Border = border, Icon = rImg, Timer = tm });
+            }
+            return rowGo;
+        }
+
+        private void RefreshDebuffBadgeRow(GameObject rowGo, List<EnemyDebuffBadgeSlot> slots, List<ActiveStatusEffect> sourceStatuses, bool debuffsOnly, bool includeSecondsSuffix)
+        {
+            if (rowGo == null || slots == null) return;
+            EnemyCombatBarRules.CollectActiveStatusesForHud(sourceStatuses, _uiStatusScratch, slots.Count, debuffsOnly);
+            int count = _uiStatusScratch.Count;
+            rowGo.SetActive(count > 0);
+            if (count == 0) return;
+
+            for (int i = 0; i < count; i++)
+            {
+                var st = _uiStatusScratch[i];
+                var slot = slots[i];
+                slot.Root.SetActive(true);
+                Texture2D tex = CombatTargetHeaderHud.LoadDebuffSigilTexture(st.Type);
+                slot.Icon.texture = tex;
+                Color rim = StatusEffectIconCatalog.RimColor(st.Type);
+                bool expiring = st.RemainingSeconds <= 2.0f;
+                float rimAlpha = expiring ? (0.55f + 0.45f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 9f))) : 0.96f;
+                slot.Icon.color = tex != null
+                    ? new Color(1f, 1f, 1f, expiring ? (0.72f + 0.28f * rimAlpha) : 1f)
+                    : new Color(rim.r * 0.6f, rim.g * 0.6f, rim.b * 0.6f, 0.92f);
+                slot.Bg.color = new Color(rim.r * 0.16f, rim.g * 0.16f, rim.b * 0.16f, 0.94f);
+                if (slot.Border != null)
+                    slot.Border.effectColor = new Color(rim.r, rim.g, rim.b, rimAlpha);
+                int sec = Mathf.CeilToInt(Mathf.Max(1f, st.RemainingSeconds));
+                slot.Timer.text = includeSecondsSuffix ? (sec + "s") : sec.ToString();
+                slot.Timer.color = expiring ? new Color(1f, 0.78f, 0.44f, 1f) : Color.white;
+            }
+            for (int i = count; i < slots.Count; i++)
+                slots[i].Root.SetActive(false);
         }
 
         private static Material LineMaterial()
@@ -2829,7 +3009,6 @@ namespace PlanetDiscover.Presentation
         {
             if (_canvas == null) return;
             Camera cam = ActiveCamera;
-            var mouse = UnityEngine.InputSystem.Mouse.current;
 
             // Cursor contextual no overlay global: inimigo = Espada (Attack), interagível = Mão (Interact), chão = Movimento (Default), HUD/modal = Mão UI.
             if (!GameCursorTheme.IsUiPointerRequired && !UIInputBlocker.IsWorldPointerBlocked)
@@ -2859,34 +3038,57 @@ namespace PlanetDiscover.Presentation
                 if (_clickMarkerTimer <= 0f) _clickMarker.gameObject.SetActive(false);
             }
 
+            // Barras de vida + debuffs sobre a cabeça de TODOS os monstros em combate, sob o cursor, focados ou recém-atingidos
             int used = 0;
             if (cam != null)
             {
+                int playerLv = LevelGapRewardPolicy.ResolvePlayerLevel(Hero);
                 for (int i = 0; i < _enemies.Count; i++)
                 {
                     var e = _enemies[i];
                     if (!IsAlive(e) || e.T == null) continue;
-                    if (e.ShowBarTimer <= 0f && e != _hovered && e != _target) continue;
-                    Vector3 s = cam.WorldToScreenPoint(GroundAt(e) + Vector3.up * (e.Height + 0.35f));
+                    bool isInCombat = e.State == EnemyState.Chase || e.State == EnemyState.Attack;
+                    bool isHovered = e == _hovered;
+                    bool isTargeted = e == _target;
+                    if (!EnemyCombatBarRules.ShouldShowOverheadBar(isInCombat, e.ShowBarTimer, isHovered, isTargeted)) continue;
+
+                    Vector3 s = cam.WorldToScreenPoint(GroundAt(e) + Vector3.up * (e.Height + 0.38f));
                     if (s.z <= 0f) continue;
+
                     var bar = GetBar(used++);
-                    bar.transform.position = new Vector3(s.x, s.y, 0f);
-                    bar.transform.GetChild(0).GetComponent<Image>().fillAmount = e.MaxHp > 0 ? (float)e.Hp / e.MaxHp : 0f;
-                    if (e == _hovered || e == _target)
+                    bar.Root.transform.position = new Vector3(s.x, s.y, 0f);
+                    float hpPct = e.MaxHp > 0 ? Mathf.Clamp01((float)e.Hp / e.MaxHp) : 0f;
+                    bar.Fill.fillAmount = hpPct;
+                    bar.Fill.color = hpPct <= 0.25f
+                        ? new Color(1.00f, 0.22f, 0.16f, 0.98f)
+                        : (e.Rank == MonsterCombatRank.General ? new Color(0.96f, 0.34f, 0.14f, 0.96f) : new Color(0.88f, 0.15f, 0.18f, 0.96f));
+                    if (bar.Border != null)
                     {
-                        var nameLbl = bar.transform.GetChild(1).GetComponent<Text>();
-                        bool grayLevel = LevelGapRewardPolicy.ShouldGrayOutLevel(
-                            LevelGapRewardPolicy.ResolvePlayerLevel(Hero), e.Level, e.IsBoss, e.Rank);
-                        nameLbl.supportRichText = true;
-                        nameLbl.text = LevelGapRewardPolicy.FormatNameplate(e.Name, e.Level, grayLevel);
+                        bar.Border.effectColor = isTargeted
+                            ? new Color(1.00f, 0.78f, 0.28f, 0.96f)
+                            : (isHovered ? new Color(1.00f, 0.36f, 0.32f, 0.92f)
+                            : (isInCombat ? new Color(0.76f, 0.24f, 0.24f, 0.78f) : new Color(0.18f, 0.16f, 0.22f, 0.75f)));
+                    }
+
+                    if (EnemyCombatBarRules.ShouldShowOverheadNameplate(isInCombat, isHovered, isTargeted))
+                    {
+                        bool grayLevel = LevelGapRewardPolicy.ShouldGrayOutLevel(playerLv, e.Level, e.IsBoss, e.Rank);
+                        bar.Name.supportRichText = true;
+                        bar.Name.text = LevelGapRewardPolicy.FormatNameplate(e.Name, e.Level, grayLevel);
+                        bar.Name.color = (isTargeted || isHovered)
+                            ? Color.white
+                            : new Color(0.94f, 0.88f, 0.84f, 0.90f);
                     }
                     else
                     {
-                        bar.transform.GetChild(1).GetComponent<Text>().text = "";
+                        bar.Name.text = "";
                     }
+
+                    List<ActiveStatusEffect> eStatuses = _enemyStatus.TryGetValue(e, out var stU) && stU != null ? stU.Statuses : null;
+                    RefreshDebuffBadgeRow(bar.DebuffRow, bar.Debuffs, eStatuses, debuffsOnly: true, includeSecondsSuffix: false);
                 }
             }
-            for (int i = used; i < _barPool.Count; i++) _barPool[i].SetActive(false);
+            for (int i = used; i < _barPool.Count; i++) _barPool[i].Root.SetActive(false);
 
             bool bossBar = _boss != null && _bossEngaged && IsAlive(_boss);
             if (_bossBarRoot != null)
@@ -2896,23 +3098,169 @@ namespace PlanetDiscover.Presentation
                 {
                     _bossBarFill.fillAmount = _boss.MaxHp > 0 ? (float)_boss.Hp / _boss.MaxHp : 0f;
                     _bossBarText.text = $"{_boss.Name} · Nv.{_boss.Level} · {_boss.Hp}/{_boss.MaxHp}";
+                    List<ActiveStatusEffect> bossSt = _enemyStatus.TryGetValue(_boss, out var bsu) && bsu != null ? bsu.Statuses : null;
+                    RefreshDebuffBadgeRow(_bossDebuffRow, _bossDebuffSlots, bossSt, debuffsOnly: false, includeSecondsSuffix: true);
+                    if (_bossDebuffSummary != null)
+                    {
+                        bool en = Session != null && Session.ActiveLanguage == GameLanguage.EN;
+                        string sum = EnemyCombatBarRules.FormatStatusSummaryRichText(_uiStatusScratch, maxEntries: 4, english: en);
+                        bool hasSum = !string.IsNullOrEmpty(sum);
+                        _bossDebuffSummary.gameObject.SetActive(hasSum);
+                        if (hasSum) _bossDebuffSummary.text = sum;
+                    }
                 }
+            }
+
+            if (bossBar)
+            {
+                _targetHeader?.Hide();
+                _headerShownEnemy = null;
+            }
+            else
+            {
+                UpdateTargetHeaderHud();
             }
         }
 
-        private GameObject GetBar(int index)
+        private void UpdateTargetHeaderHud()
+        {
+            if (_targetHeader == null) return;
+            if (_heroDeathTimer > 0f || Hero == null)
+            {
+                _targetHeader.Hide();
+                _headerShownEnemy = null;
+                return;
+            }
+
+            Vector3 heroPos = HeroPos;
+            int lockedIdx = -1;
+            int hoveredIdx = -1;
+            int nearestEngagedIdx = -1;
+            float bestEngagedDist = 36f;
+            int nearestDamagedIdx = -1;
+            float bestDamagedDist = 36f;
+
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (!IsAlive(e) || e.T == null) continue;
+                if (e == _target) lockedIdx = i;
+                if (e == _hovered) hoveredIdx = i;
+
+                float d = FlatDist(heroPos, EnemyPos(e));
+                if ((e.State == EnemyState.Chase || e.State == EnemyState.Attack) && d < bestEngagedDist)
+                {
+                    bestEngagedDist = d;
+                    nearestEngagedIdx = i;
+                }
+                if (e.ShowBarTimer > 0f && d < bestDamagedDist)
+                {
+                    bestDamagedDist = d;
+                    nearestDamagedIdx = i;
+                }
+            }
+
+            int pick = EnemyCombatBarRules.SelectPriorityTargetIndex(lockedIdx, hoveredIdx, nearestEngagedIdx, nearestDamagedIdx);
+            WorldEnemy shown = pick >= 0 ? _enemies[pick] : null;
+            if (shown == null && _boss != null && IsAlive(_boss) && (_boss == _target || _boss == _hovered))
+                shown = _boss;
+
+            if (shown == null)
+            {
+                _targetHeader.Hide();
+                _headerShownEnemy = null;
+                return;
+            }
+
+            _headerShownEnemy = shown;
+            bool english = Session != null && Session.ActiveLanguage == GameLanguage.EN;
+            float dist = FlatDist(heroPos, EnemyPos(shown));
+            bool isEliteOrBoss = shown.IsBoss || shown.Rank == MonsterCombatRank.General || shown.Rank == MonsterCombatRank.UniqueBoss;
+
+            // Alvo do Alvo (Target-of-Target): parceiro se estiver segurando aggro, senão o Herói
+            var partner = PartnerUnit;
+            bool partnerAlive = partner != null && !partner.IsDowned && partner.CurrentHp > 0;
+            bool partnerAggro = partnerAlive && (
+                (shown.LastAttackerKind == EnemyPriorityTargetKind.Partner && shown.LastAttackerTimer > 0f)
+                || string.Equals(shown.Enmity.GetTopHateUnitId(), PartnerUnitId, StringComparison.Ordinal));
+            var aggroUnit = partnerAggro ? partner : Hero;
+            string aggroName = aggroUnit != null ? aggroUnit.Name : null;
+            int aggroLv = aggroUnit != null ? Mathf.Max(1, aggroUnit.Level) : 1;
+            float aggroHpPct = aggroUnit != null && aggroUnit.MaxHp > 0
+                ? Mathf.Clamp01((float)aggroUnit.CurrentHp / aggroUnit.MaxHp)
+                : 1f;
+
+            // Barra de conjuração inimiga (habilidades especiais telegrafadas, ex.: Rajada de Magma)
+            string castName = null;
+            float castRem = 0f;
+            float castDur = 0f;
+            Color? castColor = null;
+            if (shown.IsRangedFireWolf && shown.WolfPendingBarrage && shown.AttackImpactTimer > 0.02f)
+            {
+                castName = english ? "Magma Barrage" : "Rajada de Magma";
+                castRem = shown.AttackImpactTimer;
+                castDur = 0.55f;
+                castColor = new Color(1.0f, 0.44f, 0.14f, 0.96f);
+            }
+
+            List<ActiveStatusEffect> statuses = _enemyStatus.TryGetValue(shown, out var su) && su != null ? su.Statuses : null;
+            string targetKey = (!string.IsNullOrEmpty(shown.SpeciesId) ? shown.SpeciesId : "khardun_enemy")
+                + "#" + (!string.IsNullOrEmpty(shown.Id) ? shown.Id : shown.GetHashCode().ToString());
+
+            _targetHeader.RefreshForWorldTarget(
+                targetKey,
+                shown.Name,
+                Mathf.Max(1, shown.Level),
+                Mathf.Max(0, shown.Hp),
+                Mathf.Max(1, shown.MaxHp),
+                dist,
+                isEliteOrBoss,
+                aggroName,
+                aggroLv,
+                aggroHpPct,
+                statuses,
+                castName,
+                castRem,
+                castDur,
+                null,
+                castColor,
+                english);
+        }
+
+        private EnemyOverheadBarSlot GetBar(int index)
         {
             while (_barPool.Count <= index)
             {
-                var root = MakeRect("EnemyHpBar", _canvas.transform, new Vector2(74f, 9f), new Color(0f, 0f, 0f, 0.75f));
-                var fill = MakeRect("Fill", root.transform, new Vector2(70f, 5f), new Color(0.86f, 0.14f, 0.14f, 0.95f)).GetComponent<Image>();
+                var root = MakeRect("EnemyHpBar", _canvas.transform, new Vector2(88f, 10f), new Color(0.04f, 0.03f, 0.06f, 0.86f));
+                var border = root.AddComponent<Outline>();
+                border.effectColor = new Color(0.76f, 0.24f, 0.24f, 0.82f);
+                border.effectDistance = new Vector2(1.1f, -1.1f);
+
+                var fill = MakeRect("Fill", root.transform, new Vector2(84f, 6f), new Color(0.88f, 0.15f, 0.18f, 0.96f)).GetComponent<Image>();
                 SetupFill(fill);
-                var label = MakeText("Name", root.transform, 12, new Vector2(220f, 18f));
-                ((RectTransform)label.transform).anchoredPosition = new Vector2(0f, 14f);
-                _barPool.Add(root);
+
+                var label = MakeText("Name", root.transform, 12, new Vector2(236f, 18f));
+                label.fontStyle = FontStyle.Bold;
+                ((RectTransform)label.transform).anchoredPosition = new Vector2(0f, 15f);
+
+                var slot = new EnemyOverheadBarSlot
+                {
+                    Root = root,
+                    Bg = root.GetComponent<Image>(),
+                    Border = border,
+                    Fill = fill,
+                    Name = label
+                };
+                // Fileira compacta de ícones de debuffs logo abaixo da barra de HP sobre o monstro
+                slot.DebuffRow = BuildDebuffRow("OverheadDebuffs", root.transform,
+                    new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 1f),
+                    new Vector2(0f, -4f), EnemyCombatBarRules.MaxOverheadDebuffSlots, 18f, 3f, 8, slot.Debuffs);
+                slot.DebuffRow.SetActive(false);
+
+                _barPool.Add(slot);
             }
             var b = _barPool[index];
-            b.SetActive(true);
+            b.Root.SetActive(true);
             return b;
         }
 

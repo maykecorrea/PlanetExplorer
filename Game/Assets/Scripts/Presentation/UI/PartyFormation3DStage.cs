@@ -532,23 +532,109 @@ namespace PlanetDiscover.Presentation.UI
         private void EnsureRenderTexture()
         {
             if (_renderTex != null) return;
+            _renderTex = CreateStageRenderTexture(StageTextureWidth, StageTextureHeight);
+        }
+
+        private static RenderTexture CreateStageRenderTexture(int width, int height)
+        {
             int msaa = 1;
-            var d4 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4 };
+            var d4 = new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4 };
             if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(d4) == 4) msaa = 4;
             else
             {
-                var d2 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24) { msaaSamples = 2 };
+                var d2 = new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24) { msaaSamples = 2 };
                 if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(d2) == 2) msaa = 2;
             }
 
-            _renderTex = new RenderTexture(StageTextureWidth, StageTextureHeight, 24, RenderTextureFormat.ARGB32)
+            var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32)
             {
                 name = "PartyFormation3DStageRT",
                 antiAliasing = msaa,
                 filterMode = FilterMode.Bilinear,
                 anisoLevel = 4
             };
-            _renderTex.Create();
+            rt.Create();
+            return rt;
+        }
+
+        /// <summary>Aspecto de referência do palco (1440×900). Abaixo disso o FOV vertical cresce para manter a largura horizontal.</summary>
+        public const float ReferenceStageAspect = (float)StageTextureWidth / StageTextureHeight;
+        public const int MinDynamicTextureHeight = 600;
+        public const int MaxDynamicTextureHeight = 1200;
+        public const int MaxDynamicTextureWidth = 2048;
+
+        /// <summary>
+        /// FOV vertical que preserva a abertura HORIZONTAL do enquadramento de referência (27.5° @ 1.6):
+        /// viewport mais alto (aspecto menor) ganha céu/chão em vez de cortar as vagas laterais.
+        /// Viewport mais largo mantém 27.5° (só ganha laterais).
+        /// </summary>
+        public static float ComputeVerticalFovForAspect(float aspect)
+        {
+            if (float.IsNaN(aspect) || aspect <= 0.01f) aspect = ReferenceStageAspect;
+            if (aspect >= ReferenceStageAspect) return StageFieldOfView;
+            float halfV = StageFieldOfView * 0.5f * Mathf.Deg2Rad;
+            float tanHalfH = Mathf.Tan(halfV) * ReferenceStageAspect;
+            float fov = 2f * Mathf.Atan(tanHalfH / aspect) * Mathf.Rad2Deg;
+            return Mathf.Clamp(fov, StageFieldOfView, 62f);
+        }
+
+        /// <summary>
+        /// Calcula o tamanho do RenderTexture com o MESMO aspecto do viewport UI (evita esticar o personagem
+        /// com ScaleMode.StretchToFill). Retorna false quando o viewport é pequeno demais para decidir.
+        /// </summary>
+        public static bool TryComputeTextureSizeForViewport(float widthPx, float heightPx, out int texWidth, out int texHeight)
+        {
+            texWidth = StageTextureWidth;
+            texHeight = StageTextureHeight;
+            if (float.IsNaN(widthPx) || float.IsNaN(heightPx) || widthPx < 32f || heightPx < 32f)
+                return false;
+
+            float aspect = Mathf.Clamp(widthPx / heightPx, 0.6f, 3.2f);
+            int h = Mathf.Clamp(Mathf.RoundToInt(heightPx * 1.25f), MinDynamicTextureHeight, MaxDynamicTextureHeight);
+            int w = Mathf.RoundToInt(h * aspect);
+            if (w > MaxDynamicTextureWidth)
+            {
+                w = MaxDynamicTextureWidth;
+                h = Mathf.Max(64, Mathf.RoundToInt(w / aspect));
+            }
+            texWidth = Mathf.Max(64, w);
+            texHeight = Mathf.Max(64, h);
+            return true;
+        }
+
+        /// <summary>
+        /// Recria o RenderTexture para casar com o aspecto do viewport e compensa o FOV.
+        /// Retorna true quando a textura foi trocada (o chamador deve reatribuir <see cref="StageTexture"/>).
+        /// </summary>
+        public bool ResizeToViewport(float widthPx, float heightPx)
+        {
+            if (!TryComputeTextureSizeForViewport(widthPx, heightPx, out int w, out int h))
+                return false;
+
+            float aspect = (float)w / h;
+            if (_stageCam != null)
+                _stageCam.fieldOfView = ComputeVerticalFovForAspect(aspect);
+
+            if (_renderTex != null && _renderTex.width == w && _renderTex.height == h)
+                return false;
+
+            var old = _renderTex;
+            _renderTex = CreateStageRenderTexture(w, h);
+            if (_stageCam != null)
+            {
+                _stageCam.targetTexture = _renderTex;
+                _stageCam.allowMSAA = _renderTex.antiAliasing > 1;
+                _stageCam.ResetAspect();
+            }
+            if (old != null)
+            {
+                old.Release();
+                SafeDestroy(old);
+            }
+
+            ApplyCameraTransform();
+            RenderSingleFrame();
+            return true;
         }
 
         private void BuildRig()
@@ -564,7 +650,9 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam = camGo.AddComponent<Camera>();
             _stageCam.clearFlags = CameraClearFlags.SolidColor;
             _stageCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
-            _stageCam.fieldOfView = StageFieldOfView;
+            _stageCam.fieldOfView = _renderTex != null && _renderTex.height > 0
+                ? ComputeVerticalFovForAspect((float)_renderTex.width / _renderTex.height)
+                : StageFieldOfView;
             _stageCam.nearClipPlane = 0.1f;
             _stageCam.farClipPlane = 28f;
             _stageCam.allowHDR = true;
@@ -719,15 +807,18 @@ namespace PlanetDiscover.Presentation.UI
                 wpn.ClearWeapons();
 
             string idleProfileId = profileId;
-            if (unit != null
-                && !string.IsNullOrWhiteSpace(unit.BodyPresetId)
-                && !string.IsNullOrEmpty(characterResourcePath)
+            if (!string.IsNullOrEmpty(characterResourcePath)
                 && characterResourcePath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0)
             {
-                string avIdle = CharacterIdlePersonalityCatalog.ResolveId(unit.BodyPresetId);
+                string presetToken = (unit != null && !string.IsNullOrWhiteSpace(unit.BodyPresetId))
+                    ? unit.BodyPresetId
+                    : System.IO.Path.GetFileNameWithoutExtension(characterResourcePath);
+                string avIdle = CharacterIdlePersonalityCatalog.ResolveId(presetToken);
                 if (!string.IsNullOrEmpty(avIdle))
                     idleProfileId = avIdle;
             }
+            string slotGenderIdle = CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(
+                !string.IsNullOrEmpty(idleProfileId) ? idleProfileId : characterResourcePath);
 
             var anim = go.GetComponent<HeroAnimationController>();
             if (anim == null && go.GetComponentInChildren<Animator>() != null)
@@ -737,11 +828,11 @@ namespace PlanetDiscover.Presentation.UI
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
                 anim.SetFootPlantingEnabled(false);
-                anim.ApplyProfile(profileId, combatStance: false);
+                anim.ApplyProfile(profileId, combatStance: false, preferredIdleClipOverride: slotGenderIdle);
                 anim.ApplyWeaponMotionStyle(WeaponMotionStyle.UnarmedOrFist, refreshCurrentClip: false);
                 float phaseOffset = 0.25f + slot.SlotIndex * 0.42f;
                 if (!anim.PlayPersonalityIdle(idleProfileId, phaseOffset, fullLayer: true))
-                    anim.PlayMenuShowcaseIdle(CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(idleProfileId), phaseOffset);
+                    anim.PlayMenuShowcaseIdle(slotGenderIdle, phaseOffset);
 
                 anim.EvaluateImmediateForShowcase(0.02f);
                 var driver = go.GetComponent<CharacterIdlePersonalityDriver>();

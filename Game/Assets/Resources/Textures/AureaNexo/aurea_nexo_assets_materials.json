@@ -1,0 +1,5088 @@
+{
+  "assetCount": 62,
+  "materialCount": 231,
+  "items": [
+    {
+      "materialName": "MAT_arch_bridge_ornate_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/arch_bridge_ornate_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_bridge_ornate_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_bridge_ornate"
+    },
+    {
+      "materialName": "MAT_arch_bridge_tunnel_00",
+      "originalName": "Kit | Basalt",
+      "albedo": "Textures/AureaNexo/Assets/arch_bridge_tunnel_00_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_bridge_tunnel_00_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_bridge_tunnel"
+    },
+    {
+      "materialName": "MAT_arch_bridge_tunnel_01",
+      "originalName": "Kit | Capstone",
+      "albedo": "Textures/AureaNexo/Assets/arch_bridge_tunnel_01_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_bridge_tunnel_01_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.37,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_bridge_tunnel"
+    },
+    {
+      "materialName": "MAT_arch_bridge_tunnel_02",
+      "originalName": "Kit | Antique brass",
+      "albedo": "Textures/AureaNexo/Assets/arch_bridge_tunnel_02_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_bridge_tunnel_02_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.64,
+      "smoothness": 0.62,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_bridge_tunnel"
+    },
+    {
+      "materialName": "MAT_arch_bridge_tunnel_03",
+      "originalName": "Kit | Polished edges",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.32,
+        0.145,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_bridge_tunnel"
+    },
+    {
+      "materialName": "MAT_arch_bridge_vault_gate_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/arch_bridge_vault_gate_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_bridge_vault_gate_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_bridge_vault_gate"
+    },
+    {
+      "materialName": "MAT_arch_duct_outfall_wall_00",
+      "originalName": "Kit | Basalt",
+      "albedo": "Textures/AureaNexo/Assets/arch_duct_outfall_wall_00_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_duct_outfall_wall_00_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_duct_outfall_wall"
+    },
+    {
+      "materialName": "MAT_arch_duct_outfall_wall_01",
+      "originalName": "Kit | Capstone",
+      "albedo": "Textures/AureaNexo/Assets/arch_duct_outfall_wall_01_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_duct_outfall_wall_01_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.37,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_duct_outfall_wall"
+    },
+    {
+      "materialName": "MAT_arch_duct_outfall_wall_02",
+      "originalName": "Kit | Recess",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.02,
+        0.018,
+        0.021,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.22,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_duct_outfall_wall"
+    },
+    {
+      "materialName": "MAT_arch_duct_outfall_wall_03",
+      "originalName": "Kit | Antique brass",
+      "albedo": "Textures/AureaNexo/Assets/arch_duct_outfall_wall_03_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_duct_outfall_wall_03_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.64,
+      "smoothness": 0.62,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_duct_outfall_wall"
+    },
+    {
+      "materialName": "MAT_arch_duct_pipes_wall_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/arch_duct_pipes_wall_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_duct_pipes_wall_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_duct_pipes_wall"
+    },
+    {
+      "materialName": "MAT_arch_floating_crystal_steps_00",
+      "originalName": "Arcana | iron",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.027,
+        0.032,
+        0.045,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.66,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floating_crystal_steps"
+    },
+    {
+      "materialName": "MAT_arch_floating_crystal_steps_01",
+      "originalName": "Arcana | gold",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.278,
+        0.096,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floating_crystal_steps"
+    },
+    {
+      "materialName": "MAT_arch_floating_crystal_steps_02",
+      "originalName": "Arcana | bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.186,
+        0.101,
+        0.048,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floating_crystal_steps"
+    },
+    {
+      "materialName": "MAT_arch_floating_crystal_steps_03",
+      "originalName": "Arcana | edge",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1,
+        0.109,
+        0.14,
+        1.0
+      ],
+      "metallic": 0.77,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floating_crystal_steps"
+    },
+    {
+      "materialName": "MAT_arch_floating_crystal_steps_04",
+      "originalName": "Arcana | amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.31,
+        0.074,
+        0.67,
+        1.0
+      ],
+      "metallic": 0.3,
+      "smoothness": 0.77,
+      "emissionColor": [
+        0.0992,
+        0.0237,
+        0.2144
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "arch_floating_crystal_steps"
+    },
+    {
+      "materialName": "MAT_arch_floating_crystal_steps_05",
+      "originalName": "Arcana | lilac",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.66,
+        0.35,
+        0.95,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.78,
+      "emissionColor": [
+        0.297,
+        0.1575,
+        0.4275
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "arch_floating_crystal_steps"
+    },
+    {
+      "materialName": "MAT_arch_floating_crystal_steps_06",
+      "originalName": "Arcana | aqua",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.036,
+        0.68,
+        0.87,
+        1.0
+      ],
+      "metallic": 0.26,
+      "smoothness": 0.81,
+      "emissionColor": [
+        0.0162,
+        0.306,
+        0.3915
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "arch_floating_crystal_steps"
+    },
+    {
+      "materialName": "MAT_arch_floating_crystal_steps_07",
+      "originalName": "Arcana | ice",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.35,
+        0.92,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.24,
+      "smoothness": 0.83,
+      "emissionColor": [
+        0.2205,
+        0.5796,
+        0.63
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "arch_floating_crystal_steps"
+    },
+    {
+      "materialName": "MAT_arch_floor_bridge_grate_00",
+      "originalName": "Kit | Basalt",
+      "albedo": "Textures/AureaNexo/Assets/arch_floor_bridge_grate_00_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_floor_bridge_grate_00_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_bridge_grate"
+    },
+    {
+      "materialName": "MAT_arch_floor_bridge_grate_01",
+      "originalName": "Kit | Capstone",
+      "albedo": "Textures/AureaNexo/Assets/arch_floor_bridge_grate_01_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_floor_bridge_grate_01_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.37,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_bridge_grate"
+    },
+    {
+      "materialName": "MAT_arch_floor_bridge_grate_02",
+      "originalName": "Kit | Recess",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.02,
+        0.018,
+        0.021,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.22,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_bridge_grate"
+    },
+    {
+      "materialName": "MAT_arch_floor_bridge_grate_03",
+      "originalName": "Kit | Antique brass",
+      "albedo": "Textures/AureaNexo/Assets/arch_floor_bridge_grate_03_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_floor_bridge_grate_03_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.64,
+      "smoothness": 0.62,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_bridge_grate"
+    },
+    {
+      "materialName": "MAT_arch_floor_bridge_grate_04",
+      "originalName": "Kit | Polished edges",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.32,
+        0.145,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_bridge_grate"
+    },
+    {
+      "materialName": "MAT_arch_floor_corner_sidewalk_00",
+      "originalName": "Kit | Basalt",
+      "albedo": "Textures/AureaNexo/Assets/arch_floor_corner_sidewalk_00_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_floor_corner_sidewalk_00_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_corner_sidewalk"
+    },
+    {
+      "materialName": "MAT_arch_floor_corner_sidewalk_01",
+      "originalName": "Kit | Capstone",
+      "albedo": "Textures/AureaNexo/Assets/arch_floor_corner_sidewalk_01_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_floor_corner_sidewalk_01_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.37,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_corner_sidewalk"
+    },
+    {
+      "materialName": "MAT_arch_floor_corner_sidewalk_02",
+      "originalName": "Kit | Recess",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.02,
+        0.018,
+        0.021,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.22,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_corner_sidewalk"
+    },
+    {
+      "materialName": "MAT_arch_floor_corner_sidewalk_03",
+      "originalName": "Kit | Antique brass",
+      "albedo": "Textures/AureaNexo/Assets/arch_floor_corner_sidewalk_03_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_floor_corner_sidewalk_03_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.64,
+      "smoothness": 0.62,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_corner_sidewalk"
+    },
+    {
+      "materialName": "MAT_arch_floor_corner_sidewalk_04",
+      "originalName": "Kit | Polished edges",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.32,
+        0.145,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_corner_sidewalk"
+    },
+    {
+      "materialName": "MAT_arch_floor_curb_grate_00",
+      "originalName": "Kit | Basalt",
+      "albedo": "Textures/AureaNexo/Assets/arch_floor_curb_grate_00_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_floor_curb_grate_00_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_curb_grate"
+    },
+    {
+      "materialName": "MAT_arch_floor_curb_grate_01",
+      "originalName": "Kit | Capstone",
+      "albedo": "Textures/AureaNexo/Assets/arch_floor_curb_grate_01_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_floor_curb_grate_01_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.37,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_curb_grate"
+    },
+    {
+      "materialName": "MAT_arch_floor_curb_grate_02",
+      "originalName": "Kit | Recess",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.02,
+        0.018,
+        0.021,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.22,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_curb_grate"
+    },
+    {
+      "materialName": "MAT_arch_floor_curb_grate_03",
+      "originalName": "Kit | Antique brass",
+      "albedo": "Textures/AureaNexo/Assets/arch_floor_curb_grate_03_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_floor_curb_grate_03_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.64,
+      "smoothness": 0.62,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_curb_grate"
+    },
+    {
+      "materialName": "MAT_arch_floor_curb_grate_04",
+      "originalName": "Kit | Polished edges",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.32,
+        0.145,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_curb_grate"
+    },
+    {
+      "materialName": "MAT_arch_floor_curb_grate_05",
+      "originalName": "Kit | Cold iron",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.063,
+        0.065,
+        0.076,
+        1.0
+      ],
+      "metallic": 0.63,
+      "smoothness": 0.54,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_curb_grate"
+    },
+    {
+      "materialName": "MAT_arch_floor_star_inlay_00",
+      "originalName": "Kit | Basalt",
+      "albedo": "Textures/AureaNexo/Assets/arch_floor_star_inlay_00_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_floor_star_inlay_00_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_star_inlay"
+    },
+    {
+      "materialName": "MAT_arch_floor_star_inlay_01",
+      "originalName": "Kit | Capstone",
+      "albedo": "Textures/AureaNexo/Assets/arch_floor_star_inlay_01_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_floor_star_inlay_01_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.37,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_star_inlay"
+    },
+    {
+      "materialName": "MAT_arch_floor_star_inlay_02",
+      "originalName": "Kit | Antique brass",
+      "albedo": "Textures/AureaNexo/Assets/arch_floor_star_inlay_02_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_floor_star_inlay_02_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.64,
+      "smoothness": 0.62,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_star_inlay"
+    },
+    {
+      "materialName": "MAT_arch_floor_star_inlay_03",
+      "originalName": "Kit | Polished edges",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.32,
+        0.145,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_floor_star_inlay"
+    },
+    {
+      "materialName": "MAT_arch_floor_star_inlay_04",
+      "originalName": "Kit | Amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.28,
+        0.07,
+        0.45,
+        1.0
+      ],
+      "metallic": 0.24,
+      "smoothness": 0.78,
+      "emissionColor": [
+        0.0616,
+        0.0154,
+        0.099
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "arch_floor_star_inlay"
+    },
+    {
+      "materialName": "MAT_arch_floor_star_inlay_05",
+      "originalName": "Kit | Lilac crystal",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.52,
+        0.21,
+        0.76,
+        1.0
+      ],
+      "metallic": 0.18,
+      "smoothness": 0.77,
+      "emissionColor": [
+        0.1144,
+        0.0462,
+        0.1672
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "arch_floor_star_inlay"
+    },
+    {
+      "materialName": "MAT_arch_flying_buttress_00",
+      "originalName": "Kit | Basalt",
+      "albedo": "Textures/AureaNexo/Assets/arch_flying_buttress_00_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_flying_buttress_00_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_flying_buttress"
+    },
+    {
+      "materialName": "MAT_arch_flying_buttress_01",
+      "originalName": "Kit | Capstone",
+      "albedo": "Textures/AureaNexo/Assets/arch_flying_buttress_01_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_flying_buttress_01_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.37,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_flying_buttress"
+    },
+    {
+      "materialName": "MAT_arch_flying_buttress_02",
+      "originalName": "Kit | Recess",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.02,
+        0.018,
+        0.021,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.22,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_flying_buttress"
+    },
+    {
+      "materialName": "MAT_arch_flying_buttress_03",
+      "originalName": "Kit | Antique brass",
+      "albedo": "Textures/AureaNexo/Assets/arch_flying_buttress_03_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_flying_buttress_03_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.64,
+      "smoothness": 0.62,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_flying_buttress"
+    },
+    {
+      "materialName": "MAT_arch_flying_buttress_04",
+      "originalName": "Kit | Polished edges",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.32,
+        0.145,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_flying_buttress"
+    },
+    {
+      "materialName": "MAT_arch_pillar_corinthian_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/arch_pillar_corinthian_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_pillar_corinthian_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_pillar_corinthian"
+    },
+    {
+      "materialName": "MAT_arch_ramp_gold_rail_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/arch_ramp_gold_rail_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_ramp_gold_rail_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_ramp_gold_rail"
+    },
+    {
+      "materialName": "MAT_arch_stairs_grand_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/arch_stairs_grand_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_stairs_grand_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_stairs_grand"
+    },
+    {
+      "materialName": "MAT_arch_wall_bay_window_00",
+      "originalName": "Kit | Basalt",
+      "albedo": "Textures/AureaNexo/Assets/arch_wall_bay_window_00_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_wall_bay_window_00_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_wall_bay_window"
+    },
+    {
+      "materialName": "MAT_arch_wall_bay_window_01",
+      "originalName": "Kit | Capstone",
+      "albedo": "Textures/AureaNexo/Assets/arch_wall_bay_window_01_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_wall_bay_window_01_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.37,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_wall_bay_window"
+    },
+    {
+      "materialName": "MAT_arch_wall_bay_window_02",
+      "originalName": "Kit | Recess",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.02,
+        0.018,
+        0.021,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.22,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_wall_bay_window"
+    },
+    {
+      "materialName": "MAT_arch_wall_bay_window_03",
+      "originalName": "Kit | Antique brass",
+      "albedo": "Textures/AureaNexo/Assets/arch_wall_bay_window_03_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_wall_bay_window_03_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.64,
+      "smoothness": 0.62,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_wall_bay_window"
+    },
+    {
+      "materialName": "MAT_arch_wall_bay_window_04",
+      "originalName": "Kit | Polished edges",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.32,
+        0.145,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_wall_bay_window"
+    },
+    {
+      "materialName": "MAT_arch_wall_corner_00",
+      "originalName": "Kit | Basalt",
+      "albedo": "Textures/AureaNexo/Assets/arch_wall_corner_00_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_wall_corner_00_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_wall_corner"
+    },
+    {
+      "materialName": "MAT_arch_wall_corner_01",
+      "originalName": "Kit | Capstone",
+      "albedo": "Textures/AureaNexo/Assets/arch_wall_corner_01_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_wall_corner_01_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.37,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_wall_corner"
+    },
+    {
+      "materialName": "MAT_arch_wall_corner_02",
+      "originalName": "Kit | Recess",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.02,
+        0.018,
+        0.021,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.22,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_wall_corner"
+    },
+    {
+      "materialName": "MAT_arch_wall_corner_03",
+      "originalName": "Kit | Antique brass",
+      "albedo": "Textures/AureaNexo/Assets/arch_wall_corner_03_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_wall_corner_03_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.64,
+      "smoothness": 0.62,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_wall_corner"
+    },
+    {
+      "materialName": "MAT_arch_wall_corner_04",
+      "originalName": "Kit | Polished edges",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.32,
+        0.145,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_wall_corner"
+    },
+    {
+      "materialName": "MAT_arch_wall_straight_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/arch_wall_straight_albedo",
+      "normal": "Textures/AureaNexo/Assets/arch_wall_straight_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "arch_wall_straight"
+    },
+    {
+      "materialName": "MAT_building_astral_lyceum_rotunda_dome_00",
+      "originalName": "Old bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.3424,
+        0.196,
+        0.0684,
+        1.0
+      ],
+      "metallic": 0.82,
+      "smoothness": 0.6,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_astral_lyceum_rotunda_dome"
+    },
+    {
+      "materialName": "MAT_building_astral_lyceum_rotunda_dome_01",
+      "originalName": "Basalt ashlar",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0637,
+        0.0593,
+        0.0529,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.17,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_astral_lyceum_rotunda_dome"
+    },
+    {
+      "materialName": "MAT_building_astral_lyceum_rotunda_dome_02",
+      "originalName": "Sandstone",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.253,
+        0.2049,
+        0.126,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.2,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_astral_lyceum_rotunda_dome"
+    },
+    {
+      "materialName": "MAT_building_astral_lyceum_rotunda_dome_03",
+      "originalName": "Slate",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.055,
+        0.066,
+        0.0835,
+        1.0
+      ],
+      "metallic": 0.08,
+      "smoothness": 0.28,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_astral_lyceum_rotunda_dome"
+    },
+    {
+      "materialName": "MAT_building_astral_lyceum_rotunda_dome_04",
+      "originalName": "Amethyst glass",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.2429,
+        0.1005,
+        0.4064,
+        1.0
+      ],
+      "metallic": 0.23,
+      "smoothness": 0.7,
+      "emissionColor": [
+        0.2429,
+        0.1005,
+        0.4064
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_astral_lyceum_rotunda_dome"
+    },
+    {
+      "materialName": "MAT_building_astral_lyceum_rotunda_dome_05",
+      "originalName": "Glacier glass",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1193,
+        0.307,
+        0.4339,
+        1.0
+      ],
+      "metallic": 0.23,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_astral_lyceum_rotunda_dome"
+    },
+    {
+      "materialName": "MAT_building_astral_lyceum_rotunda_dome_06",
+      "originalName": "Deep oak",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0272,
+        0.0174,
+        0.0134,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_astral_lyceum_rotunda_dome"
+    },
+    {
+      "materialName": "MAT_building_chamber_of_contracts_hall_00",
+      "originalName": "Amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.2846,
+        0.1005,
+        0.5382,
+        1.0
+      ],
+      "metallic": 0.22,
+      "smoothness": 0.71,
+      "emissionColor": [
+        0.2846,
+        0.1005,
+        0.5382
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_chamber_of_contracts_hall"
+    },
+    {
+      "materialName": "MAT_building_chamber_of_contracts_hall_01",
+      "originalName": "Aurora crystal",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1065,
+        0.4064,
+        0.5225,
+        1.0
+      ],
+      "metallic": 0.2,
+      "smoothness": 0.71,
+      "emissionColor": [
+        0.1065,
+        0.4064,
+        0.5225
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_chamber_of_contracts_hall"
+    },
+    {
+      "materialName": "MAT_building_chamber_of_contracts_hall_02",
+      "originalName": "Obsidian reveals",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0153,
+        0.0174,
+        0.022,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.36,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_chamber_of_contracts_hall"
+    },
+    {
+      "materialName": "MAT_building_chamber_of_contracts_hall_03",
+      "originalName": "Aged bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.253,
+        0.1626,
+        0.0684,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.52,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_chamber_of_contracts_hall"
+    },
+    {
+      "materialName": "MAT_building_chamber_of_contracts_hall_04",
+      "originalName": "Dressed slate",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1065,
+        0.1005,
+        0.0946,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.26,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_chamber_of_contracts_hall"
+    },
+    {
+      "materialName": "MAT_building_chamber_of_contracts_hall_05",
+      "originalName": "Basalt ashlar",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.055,
+        0.0593,
+        0.0637,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.18,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_chamber_of_contracts_hall"
+    },
+    {
+      "materialName": "MAT_building_chamber_of_contracts_hall_06",
+      "originalName": "Dark oak",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0684,
+        0.0397,
+        0.0174,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.2,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_chamber_of_contracts_hall"
+    },
+    {
+      "materialName": "MAT_building_conclave_citadel_north_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/building_conclave_citadel_north_albedo",
+      "normal": "Textures/AureaNexo/Assets/building_conclave_citadel_north_normal",
+      "emissive": "Textures/AureaNexo/Assets/building_conclave_citadel_north_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_conclave_citadel_north"
+    },
+    {
+      "materialName": "MAT_building_cosmic_apothecary_house1_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/building_cosmic_apothecary_house1_albedo",
+      "normal": "Textures/AureaNexo/Assets/building_cosmic_apothecary_house1_normal",
+      "emissive": "Textures/AureaNexo/Assets/building_cosmic_apothecary_house1_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_cosmic_apothecary_house1"
+    },
+    {
+      "materialName": "MAT_building_hydro_aether_forge_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/building_hydro_aether_forge_albedo",
+      "normal": "Textures/AureaNexo/Assets/building_hydro_aether_forge_normal",
+      "emissive": "Textures/AureaNexo/Assets/building_hydro_aether_forge_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_hydro_aether_forge"
+    },
+    {
+      "materialName": "MAT_building_imperial_mansion_house3_00",
+      "originalName": "MAT_building_imperial_mansion_house3",
+      "albedo": "Textures/AureaNexo/Assets/building_imperial_mansion_house3_albedo",
+      "normal": "Textures/AureaNexo/Assets/building_imperial_mansion_house3_normal",
+      "emissive": "Textures/AureaNexo/Assets/building_imperial_mansion_house3_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_imperial_mansion_house3"
+    },
+    {
+      "materialName": "MAT_building_imperial_market_stall_00",
+      "originalName": "Arcana | iron",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.027,
+        0.032,
+        0.045,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.66,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_imperial_market_stall"
+    },
+    {
+      "materialName": "MAT_building_imperial_market_stall_01",
+      "originalName": "Arcana | bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.186,
+        0.101,
+        0.048,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_imperial_market_stall"
+    },
+    {
+      "materialName": "MAT_building_imperial_market_stall_02",
+      "originalName": "Arcana | black",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.011,
+        0.015,
+        0.023,
+        1.0
+      ],
+      "metallic": 0.47,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_imperial_market_stall"
+    },
+    {
+      "materialName": "MAT_building_imperial_market_stall_03",
+      "originalName": "Arcana | gold",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.278,
+        0.096,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_imperial_market_stall"
+    },
+    {
+      "materialName": "MAT_building_imperial_market_stall_04",
+      "originalName": "Arcana | bright",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.78,
+        0.49,
+        0.19,
+        1.0
+      ],
+      "metallic": 0.74,
+      "smoothness": 0.75,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_imperial_market_stall"
+    },
+    {
+      "materialName": "MAT_building_imperial_market_stall_05",
+      "originalName": "Arcana | amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.31,
+        0.074,
+        0.67,
+        1.0
+      ],
+      "metallic": 0.3,
+      "smoothness": 0.77,
+      "emissionColor": [
+        0.0992,
+        0.0237,
+        0.2144
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "building_imperial_market_stall"
+    },
+    {
+      "materialName": "MAT_building_imperial_market_stall_06",
+      "originalName": "Arcana | lilac",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.66,
+        0.35,
+        0.95,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.78,
+      "emissionColor": [
+        0.297,
+        0.1575,
+        0.4275
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "building_imperial_market_stall"
+    },
+    {
+      "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_00",
+      "originalName": "Old bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.3424,
+        0.196,
+        0.0684,
+        1.0
+      ],
+      "metallic": 0.82,
+      "smoothness": 0.6,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome"
+    },
+    {
+      "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_01",
+      "originalName": "Basalt ashlar",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0637,
+        0.0593,
+        0.0529,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.17,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome"
+    },
+    {
+      "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_02",
+      "originalName": "Sandstone",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.253,
+        0.2049,
+        0.126,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.2,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome"
+    },
+    {
+      "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_03",
+      "originalName": "Slate",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.055,
+        0.066,
+        0.0835,
+        1.0
+      ],
+      "metallic": 0.08,
+      "smoothness": 0.28,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome"
+    },
+    {
+      "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_04",
+      "originalName": "Amethyst glass",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.2429,
+        0.1005,
+        0.4064,
+        1.0
+      ],
+      "metallic": 0.23,
+      "smoothness": 0.7,
+      "emissionColor": [
+        0.2429,
+        0.1005,
+        0.4064
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome"
+    },
+    {
+      "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_05",
+      "originalName": "Glacier glass",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1193,
+        0.307,
+        0.4339,
+        1.0
+      ],
+      "metallic": 0.23,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome"
+    },
+    {
+      "materialName": "MAT_building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome_06",
+      "originalName": "Deep oak",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0272,
+        0.0174,
+        0.0134,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome"
+    },
+    {
+      "materialName": "MAT_building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire_albedo",
+      "normal": "Textures/AureaNexo/Assets/building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire_normal",
+      "emissive": "Textures/AureaNexo/Assets/building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire"
+    },
+    {
+      "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_00",
+      "originalName": "Amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.2846,
+        0.1005,
+        0.5382,
+        1.0
+      ],
+      "metallic": 0.22,
+      "smoothness": 0.71,
+      "emissionColor": [
+        0.2846,
+        0.1005,
+        0.5382
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof"
+    },
+    {
+      "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_01",
+      "originalName": "Aurora crystal",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1065,
+        0.4064,
+        0.5225,
+        1.0
+      ],
+      "metallic": 0.2,
+      "smoothness": 0.71,
+      "emissionColor": [
+        0.1065,
+        0.4064,
+        0.5225
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof"
+    },
+    {
+      "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_02",
+      "originalName": "Obsidian reveals",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0153,
+        0.0174,
+        0.022,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.36,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof"
+    },
+    {
+      "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_03",
+      "originalName": "Aged bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.253,
+        0.1626,
+        0.0684,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.52,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof"
+    },
+    {
+      "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_04",
+      "originalName": "Dressed slate",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1065,
+        0.1005,
+        0.0946,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.26,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof"
+    },
+    {
+      "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_05",
+      "originalName": "Basalt ashlar",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.055,
+        0.0593,
+        0.0637,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.18,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof"
+    },
+    {
+      "materialName": "MAT_building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof_06",
+      "originalName": "Dark oak",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0684,
+        0.0397,
+        0.0174,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.2,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof"
+    },
+    {
+      "materialName": "MAT_building_noble_spire_house2_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/building_noble_spire_house2_albedo",
+      "normal": "Textures/AureaNexo/Assets/building_noble_spire_house2_normal",
+      "emissive": "Textures/AureaNexo/Assets/building_noble_spire_house2_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "building_noble_spire_house2"
+    },
+    {
+      "materialName": "MAT_door_cosmic_portal_arch_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/door_cosmic_portal_arch_albedo",
+      "normal": "Textures/AureaNexo/Assets/door_cosmic_portal_arch_normal",
+      "emissive": "Textures/AureaNexo/Assets/door_cosmic_portal_arch_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "door_cosmic_portal_arch"
+    },
+    {
+      "materialName": "MAT_door_gothic_arched_portal_00",
+      "originalName": "Kit | Basalt",
+      "albedo": "Textures/AureaNexo/Assets/door_gothic_arched_portal_00_albedo",
+      "normal": "Textures/AureaNexo/Assets/door_gothic_arched_portal_00_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "door_gothic_arched_portal"
+    },
+    {
+      "materialName": "MAT_door_gothic_arched_portal_01",
+      "originalName": "Kit | Capstone",
+      "albedo": "Textures/AureaNexo/Assets/door_gothic_arched_portal_01_albedo",
+      "normal": "Textures/AureaNexo/Assets/door_gothic_arched_portal_01_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.37,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "door_gothic_arched_portal"
+    },
+    {
+      "materialName": "MAT_door_gothic_arched_portal_02",
+      "originalName": "Kit | Antique brass",
+      "albedo": "Textures/AureaNexo/Assets/door_gothic_arched_portal_02_albedo",
+      "normal": "Textures/AureaNexo/Assets/door_gothic_arched_portal_02_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.64,
+      "smoothness": 0.62,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "door_gothic_arched_portal"
+    },
+    {
+      "materialName": "MAT_door_gothic_arched_portal_03",
+      "originalName": "Kit | Polished edges",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.32,
+        0.145,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "door_gothic_arched_portal"
+    },
+    {
+      "materialName": "MAT_door_gothic_arched_portal_04",
+      "originalName": "Kit | Amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.28,
+        0.07,
+        0.45,
+        1.0
+      ],
+      "metallic": 0.24,
+      "smoothness": 0.78,
+      "emissionColor": [
+        0.0616,
+        0.0154,
+        0.099
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "door_gothic_arched_portal"
+    },
+    {
+      "materialName": "MAT_door_gothic_arched_portal_05",
+      "originalName": "Kit | Door panels",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.098,
+        0.06,
+        0.042,
+        1.0
+      ],
+      "metallic": 0.26,
+      "smoothness": 0.48,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "door_gothic_arched_portal"
+    },
+    {
+      "materialName": "MAT_door_imperial_double_gate_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/door_imperial_double_gate_albedo",
+      "normal": "Textures/AureaNexo/Assets/door_imperial_double_gate_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "door_imperial_double_gate"
+    },
+    {
+      "materialName": "MAT_door_stained_glass_arch_00",
+      "originalName": "Kit | Basalt",
+      "albedo": "Textures/AureaNexo/Assets/door_stained_glass_arch_00_albedo",
+      "normal": "Textures/AureaNexo/Assets/door_stained_glass_arch_00_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.32,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "door_stained_glass_arch"
+    },
+    {
+      "materialName": "MAT_door_stained_glass_arch_01",
+      "originalName": "Kit | Capstone",
+      "albedo": "Textures/AureaNexo/Assets/door_stained_glass_arch_01_albedo",
+      "normal": "Textures/AureaNexo/Assets/door_stained_glass_arch_01_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.37,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "door_stained_glass_arch"
+    },
+    {
+      "materialName": "MAT_door_stained_glass_arch_02",
+      "originalName": "Kit | Antique brass",
+      "albedo": "Textures/AureaNexo/Assets/door_stained_glass_arch_02_albedo",
+      "normal": "Textures/AureaNexo/Assets/door_stained_glass_arch_02_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.64,
+      "smoothness": 0.62,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "door_stained_glass_arch"
+    },
+    {
+      "materialName": "MAT_door_stained_glass_arch_03",
+      "originalName": "Kit | Polished edges",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.32,
+        0.145,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "door_stained_glass_arch"
+    },
+    {
+      "materialName": "MAT_door_stained_glass_arch_04",
+      "originalName": "Kit | Amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.28,
+        0.07,
+        0.45,
+        1.0
+      ],
+      "metallic": 0.24,
+      "smoothness": 0.78,
+      "emissionColor": [
+        0.0616,
+        0.0154,
+        0.099
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "door_stained_glass_arch"
+    },
+    {
+      "materialName": "MAT_fauna_cosmic_koi_carp_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/fauna_cosmic_koi_carp_albedo",
+      "normal": "Textures/AureaNexo/Assets/fauna_cosmic_koi_carp_normal",
+      "emissive": "Textures/AureaNexo/Assets/fauna_cosmic_koi_carp_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "fauna_cosmic_koi_carp"
+    },
+    {
+      "materialName": "MAT_fauna_ether_manta_ray_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/fauna_ether_manta_ray_albedo",
+      "normal": "Textures/AureaNexo/Assets/fauna_ether_manta_ray_normal",
+      "emissive": "Textures/AureaNexo/Assets/fauna_ether_manta_ray_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "fauna_ether_manta_ray"
+    },
+    {
+      "materialName": "MAT_fauna_prism_imperial_owl_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/fauna_prism_imperial_owl_albedo",
+      "normal": "Textures/AureaNexo/Assets/fauna_prism_imperial_owl_normal",
+      "emissive": "Textures/AureaNexo/Assets/fauna_prism_imperial_owl_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "fauna_prism_imperial_owl"
+    },
+    {
+      "materialName": "MAT_npc_cosmic_imperial_scholar_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/npc_cosmic_imperial_scholar_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_cosmic_imperial_scholar_normal",
+      "emissive": "Textures/AureaNexo/Assets/npc_cosmic_imperial_scholar_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "npc_cosmic_imperial_scholar"
+    },
+    {
+      "materialName": "MAT_npc_elven_noble_diplomat_00",
+      "originalName": "MAT_npc_elven_noble_diplomat",
+      "albedo": "Textures/AureaNexo/Assets/npc_elven_noble_diplomat_albedo",
+      "normal": "Textures/AureaNexo/Assets/npc_elven_noble_diplomat_normal",
+      "emissive": "Textures/AureaNexo/Assets/npc_elven_noble_diplomat_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.0,
+      "smoothness": 0.5,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "npc_elven_noble_diplomat"
+    },
+    {
+      "materialName": "MAT_prop_crystal_flora_planter_00",
+      "originalName": "Arcana | gold",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.278,
+        0.096,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_flora_planter"
+    },
+    {
+      "materialName": "MAT_prop_crystal_flora_planter_01",
+      "originalName": "Arcana | bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.186,
+        0.101,
+        0.048,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_flora_planter"
+    },
+    {
+      "materialName": "MAT_prop_crystal_flora_planter_02",
+      "originalName": "Arcana | iron",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.027,
+        0.032,
+        0.045,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.66,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_flora_planter"
+    },
+    {
+      "materialName": "MAT_prop_crystal_flora_planter_03",
+      "originalName": "Arcana | edge",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1,
+        0.109,
+        0.14,
+        1.0
+      ],
+      "metallic": 0.77,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_flora_planter"
+    },
+    {
+      "materialName": "MAT_prop_crystal_flora_planter_04",
+      "originalName": "Arcana | black",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.011,
+        0.015,
+        0.023,
+        1.0
+      ],
+      "metallic": 0.47,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_flora_planter"
+    },
+    {
+      "materialName": "MAT_prop_crystal_flora_planter_05",
+      "originalName": "Arcana | soil",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.021,
+        0.027,
+        0.035,
+        1.0
+      ],
+      "metallic": 0.03,
+      "smoothness": 0.15,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_flora_planter"
+    },
+    {
+      "materialName": "MAT_prop_crystal_flora_planter_06",
+      "originalName": "Arcana | bright",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.78,
+        0.49,
+        0.19,
+        1.0
+      ],
+      "metallic": 0.74,
+      "smoothness": 0.75,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_flora_planter"
+    },
+    {
+      "materialName": "MAT_prop_crystal_flora_planter_07",
+      "originalName": "Arcana | aqua",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.036,
+        0.68,
+        0.87,
+        1.0
+      ],
+      "metallic": 0.26,
+      "smoothness": 0.81,
+      "emissionColor": [
+        0.0162,
+        0.306,
+        0.3915
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_crystal_flora_planter"
+    },
+    {
+      "materialName": "MAT_prop_crystal_flora_planter_08",
+      "originalName": "Arcana | ice",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.35,
+        0.92,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.24,
+      "smoothness": 0.83,
+      "emissionColor": [
+        0.2205,
+        0.5796,
+        0.63
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_crystal_flora_planter"
+    },
+    {
+      "materialName": "MAT_prop_crystal_flora_planter_09",
+      "originalName": "Arcana | amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.31,
+        0.074,
+        0.67,
+        1.0
+      ],
+      "metallic": 0.3,
+      "smoothness": 0.77,
+      "emissionColor": [
+        0.0992,
+        0.0237,
+        0.2144
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_crystal_flora_planter"
+    },
+    {
+      "materialName": "MAT_prop_crystal_flora_planter_10",
+      "originalName": "Arcana | lilac",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.66,
+        0.35,
+        0.95,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.78,
+      "emissionColor": [
+        0.297,
+        0.1575,
+        0.4275
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_crystal_flora_planter"
+    },
+    {
+      "materialName": "MAT_prop_crystal_flora_planter_11",
+      "originalName": "Arcana | jade",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.032,
+        0.145,
+        0.14,
+        1.0
+      ],
+      "metallic": 0.59,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_flora_planter"
+    },
+    {
+      "materialName": "MAT_prop_crystal_gold_balustrade_00",
+      "originalName": "Arcana | black_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.011,
+        0.015,
+        0.023,
+        1.0
+      ],
+      "metallic": 0.47,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_gold_balustrade"
+    },
+    {
+      "materialName": "MAT_prop_crystal_gold_balustrade_01",
+      "originalName": "Arcana | gold_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.278,
+        0.096,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_gold_balustrade"
+    },
+    {
+      "materialName": "MAT_prop_crystal_gold_balustrade_02",
+      "originalName": "Arcana | edge_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1,
+        0.109,
+        0.14,
+        1.0
+      ],
+      "metallic": 0.77,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_gold_balustrade"
+    },
+    {
+      "materialName": "MAT_prop_crystal_gold_balustrade_03",
+      "originalName": "Arcana | ice_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.35,
+        0.92,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.24,
+      "smoothness": 0.83,
+      "emissionColor": [
+        0.2205,
+        0.5796,
+        0.63
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_crystal_gold_balustrade"
+    },
+    {
+      "materialName": "MAT_prop_crystal_gold_balustrade_04",
+      "originalName": "Aurora | rippled force glass.001_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.043,
+        0.2,
+        0.2925,
+        1.0
+      ],
+      "metallic": 0.21,
+      "smoothness": 0.8,
+      "emissionColor": [
+        0.0185,
+        0.086,
+        0.1258
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_crystal_gold_balustrade"
+    },
+    {
+      "materialName": "MAT_prop_crystal_gold_balustrade_05",
+      "originalName": "Arcana | aqua_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.036,
+        0.68,
+        0.87,
+        1.0
+      ],
+      "metallic": 0.26,
+      "smoothness": 0.81,
+      "emissionColor": [
+        0.0162,
+        0.306,
+        0.3915
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_crystal_gold_balustrade"
+    },
+    {
+      "materialName": "MAT_prop_crystal_gold_balustrade_06",
+      "originalName": "Arcana | bronze_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.186,
+        0.101,
+        0.048,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_gold_balustrade"
+    },
+    {
+      "materialName": "MAT_prop_crystal_gold_balustrade_07",
+      "originalName": "Arcana | iron_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.027,
+        0.032,
+        0.045,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.66,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_gold_balustrade"
+    },
+    {
+      "materialName": "MAT_prop_crystal_gold_balustrade_08",
+      "originalName": "Arcana | bright_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.78,
+        0.49,
+        0.19,
+        1.0
+      ],
+      "metallic": 0.74,
+      "smoothness": 0.75,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_gold_balustrade"
+    },
+    {
+      "materialName": "MAT_prop_crystal_lantern_cage_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/prop_crystal_lantern_cage_albedo",
+      "normal": "Textures/AureaNexo/Assets/prop_crystal_lantern_cage_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_lantern_cage"
+    },
+    {
+      "materialName": "MAT_prop_crystal_street_signpost_00",
+      "originalName": "Arcana | iron",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.027,
+        0.032,
+        0.045,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.66,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_street_signpost"
+    },
+    {
+      "materialName": "MAT_prop_crystal_street_signpost_01",
+      "originalName": "Arcana | gold",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.278,
+        0.096,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_street_signpost"
+    },
+    {
+      "materialName": "MAT_prop_crystal_street_signpost_02",
+      "originalName": "Arcana | bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.186,
+        0.101,
+        0.048,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_street_signpost"
+    },
+    {
+      "materialName": "MAT_prop_crystal_street_signpost_03",
+      "originalName": "Arcana | bright",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.78,
+        0.49,
+        0.19,
+        1.0
+      ],
+      "metallic": 0.74,
+      "smoothness": 0.75,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_crystal_street_signpost"
+    },
+    {
+      "materialName": "MAT_prop_crystal_street_signpost_04",
+      "originalName": "Arcana | amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.31,
+        0.074,
+        0.67,
+        1.0
+      ],
+      "metallic": 0.3,
+      "smoothness": 0.77,
+      "emissionColor": [
+        0.0992,
+        0.0237,
+        0.2144
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_crystal_street_signpost"
+    },
+    {
+      "materialName": "MAT_prop_crystal_street_signpost_05",
+      "originalName": "Arcana | lilac",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.66,
+        0.35,
+        0.95,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.78,
+      "emissionColor": [
+        0.297,
+        0.1575,
+        0.4275
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_crystal_street_signpost"
+    },
+    {
+      "materialName": "MAT_prop_crystal_street_signpost_06",
+      "originalName": "Arcana | aqua",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.036,
+        0.68,
+        0.87,
+        1.0
+      ],
+      "metallic": 0.26,
+      "smoothness": 0.81,
+      "emissionColor": [
+        0.0162,
+        0.306,
+        0.3915
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_crystal_street_signpost"
+    },
+    {
+      "materialName": "MAT_prop_crystal_street_signpost_07",
+      "originalName": "Arcana | ice",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.35,
+        0.92,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.24,
+      "smoothness": 0.83,
+      "emissionColor": [
+        0.2205,
+        0.5796,
+        0.63
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_crystal_street_signpost"
+    },
+    {
+      "materialName": "MAT_prop_cyan_energy_barrier_00",
+      "originalName": "Arcana | iron_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.027,
+        0.032,
+        0.045,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.66,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_cyan_energy_barrier"
+    },
+    {
+      "materialName": "MAT_prop_cyan_energy_barrier_01",
+      "originalName": "Arcana | gold_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.278,
+        0.096,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_cyan_energy_barrier"
+    },
+    {
+      "materialName": "MAT_prop_cyan_energy_barrier_02",
+      "originalName": "Arcana | bronze_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.186,
+        0.101,
+        0.048,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_cyan_energy_barrier"
+    },
+    {
+      "materialName": "MAT_prop_cyan_energy_barrier_03",
+      "originalName": "Arcana | aqua_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.036,
+        0.68,
+        0.87,
+        1.0
+      ],
+      "metallic": 0.26,
+      "smoothness": 0.81,
+      "emissionColor": [
+        0.0162,
+        0.306,
+        0.3915
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_cyan_energy_barrier"
+    },
+    {
+      "materialName": "MAT_prop_cyan_energy_barrier_04",
+      "originalName": "Arcana | bright_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.78,
+        0.49,
+        0.19,
+        1.0
+      ],
+      "metallic": 0.74,
+      "smoothness": 0.75,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_cyan_energy_barrier"
+    },
+    {
+      "materialName": "MAT_prop_cyan_energy_barrier_05",
+      "originalName": "Aurora | rippled force glass_GLB",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.043,
+        0.2,
+        0.2925,
+        1.0
+      ],
+      "metallic": 0.21,
+      "smoothness": 0.8,
+      "emissionColor": [
+        0.0185,
+        0.086,
+        0.1258
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_cyan_energy_barrier"
+    },
+    {
+      "materialName": "MAT_prop_cyan_energy_barrier_06",
+      "originalName": "Arcana | ice_GLB.001",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.35,
+        0.92,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.24,
+      "smoothness": 0.83,
+      "emissionColor": [
+        0.2205,
+        0.5796,
+        0.63
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_cyan_energy_barrier"
+    },
+    {
+      "materialName": "MAT_prop_district_crystal_fountain_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/prop_district_crystal_fountain_albedo",
+      "normal": "Textures/AureaNexo/Assets/prop_district_crystal_fountain_normal",
+      "emissive": "Textures/AureaNexo/Assets/prop_district_crystal_fountain_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "prop_district_crystal_fountain"
+    },
+    {
+      "materialName": "MAT_prop_energy_floor_grate_00",
+      "originalName": "Arcana | black",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.011,
+        0.015,
+        0.023,
+        1.0
+      ],
+      "metallic": 0.47,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_energy_floor_grate"
+    },
+    {
+      "materialName": "MAT_prop_energy_floor_grate_01",
+      "originalName": "Arcana | jade",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.032,
+        0.145,
+        0.14,
+        1.0
+      ],
+      "metallic": 0.59,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_energy_floor_grate"
+    },
+    {
+      "materialName": "MAT_prop_energy_floor_grate_02",
+      "originalName": "Arcana | aqua",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.036,
+        0.68,
+        0.87,
+        1.0
+      ],
+      "metallic": 0.26,
+      "smoothness": 0.81,
+      "emissionColor": [
+        0.0162,
+        0.306,
+        0.3915
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_energy_floor_grate"
+    },
+    {
+      "materialName": "MAT_prop_energy_floor_grate_03",
+      "originalName": "Arcana | gold",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.278,
+        0.096,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_energy_floor_grate"
+    },
+    {
+      "materialName": "MAT_prop_energy_floor_grate_04",
+      "originalName": "Arcana | bright",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.78,
+        0.49,
+        0.19,
+        1.0
+      ],
+      "metallic": 0.74,
+      "smoothness": 0.75,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_energy_floor_grate"
+    },
+    {
+      "materialName": "MAT_prop_energy_floor_grate_05",
+      "originalName": "Arcana | bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.186,
+        0.101,
+        0.048,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_energy_floor_grate"
+    },
+    {
+      "materialName": "MAT_prop_energy_floor_grate_06",
+      "originalName": "Arcana | iron",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.027,
+        0.032,
+        0.045,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.66,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_energy_floor_grate"
+    },
+    {
+      "materialName": "MAT_prop_energy_floor_grate_07",
+      "originalName": "Arcana | ice",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.35,
+        0.92,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.24,
+      "smoothness": 0.83,
+      "emissionColor": [
+        0.2205,
+        0.5796,
+        0.63
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "prop_energy_floor_grate"
+    },
+    {
+      "materialName": "MAT_prop_floating_cyan_crystal_obelisk_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/prop_floating_cyan_crystal_obelisk_albedo",
+      "normal": "Textures/AureaNexo/Assets/prop_floating_cyan_crystal_obelisk_normal",
+      "emissive": "Textures/AureaNexo/Assets/prop_floating_cyan_crystal_obelisk_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "prop_floating_cyan_crystal_obelisk"
+    },
+    {
+      "materialName": "MAT_prop_imperial_crystal_bench_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/prop_imperial_crystal_bench_albedo",
+      "normal": "Textures/AureaNexo/Assets/prop_imperial_crystal_bench_normal",
+      "emissive": "Textures/AureaNexo/Assets/prop_imperial_crystal_bench_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "prop_imperial_crystal_bench"
+    },
+    {
+      "materialName": "MAT_prop_imperial_gold_street_lamp_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/prop_imperial_gold_street_lamp_albedo",
+      "normal": "Textures/AureaNexo/Assets/prop_imperial_gold_street_lamp_normal",
+      "emissive": "Textures/AureaNexo/Assets/prop_imperial_gold_street_lamp_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "prop_imperial_gold_street_lamp"
+    },
+    {
+      "materialName": "MAT_prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire_albedo",
+      "normal": "Textures/AureaNexo/Assets/prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire_normal",
+      "emissive": "Textures/AureaNexo/Assets/prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire"
+    },
+    {
+      "materialName": "MAT_prop_winged_guardian_statue_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/prop_winged_guardian_statue_albedo",
+      "normal": "Textures/AureaNexo/Assets/prop_winged_guardian_statue_normal",
+      "emissive": "",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "prop_winged_guardian_statue"
+    },
+    {
+      "materialName": "MAT_ship_imperial_cargo_freighter_00",
+      "originalName": "Gunmetal ceramic",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0783,
+        0.089,
+        0.1193,
+        1.0
+      ],
+      "metallic": 0.66,
+      "smoothness": 0.65,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "ship_imperial_cargo_freighter"
+    },
+    {
+      "materialName": "MAT_ship_imperial_cargo_freighter_01",
+      "originalName": "Carbon titanium",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0301,
+        0.0363,
+        0.0509,
+        1.0
+      ],
+      "metallic": 0.79,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "ship_imperial_cargo_freighter"
+    },
+    {
+      "materialName": "MAT_ship_imperial_cargo_freighter_02",
+      "originalName": "Champagne alloy",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.3547,
+        0.2234,
+        0.0946,
+        1.0
+      ],
+      "metallic": 0.86,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "ship_imperial_cargo_freighter"
+    },
+    {
+      "materialName": "MAT_ship_imperial_cargo_freighter_03",
+      "originalName": "Ion phosphor",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0637,
+        0.8689,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.24,
+      "smoothness": 0.81,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "ship_imperial_cargo_freighter"
+    },
+    {
+      "materialName": "MAT_ship_imperial_cargo_freighter_04",
+      "originalName": "Graphite recess",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0054,
+        0.0072,
+        0.01,
+        1.0
+      ],
+      "metallic": 0.48,
+      "smoothness": 0.54,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "ship_imperial_cargo_freighter"
+    },
+    {
+      "materialName": "MAT_ship_imperial_cargo_freighter_05",
+      "originalName": "Aurora glazing",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0245,
+        0.2049,
+        0.3801,
+        1.0
+      ],
+      "metallic": 0.5,
+      "smoothness": 0.83,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "ship_imperial_cargo_freighter"
+    },
+    {
+      "materialName": "MAT_ship_imperial_cargo_freighter_06",
+      "originalName": "Indigo glazing",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.047,
+        0.0835,
+        0.2234,
+        1.0
+      ],
+      "metallic": 0.5,
+      "smoothness": 0.82,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "ship_imperial_cargo_freighter"
+    },
+    {
+      "materialName": "MAT_ship_imperial_merchant_frigate_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/ship_imperial_merchant_frigate_albedo",
+      "normal": "Textures/AureaNexo/Assets/ship_imperial_merchant_frigate_normal",
+      "emissive": "Textures/AureaNexo/Assets/ship_imperial_merchant_frigate_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "ship_imperial_merchant_frigate"
+    },
+    {
+      "materialName": "MAT_tech_astral_brass_telescope_00",
+      "originalName": "Material_0",
+      "albedo": "Textures/AureaNexo/Assets/tech_astral_brass_telescope_albedo",
+      "normal": "Textures/AureaNexo/Assets/tech_astral_brass_telescope_normal",
+      "emissive": "Textures/AureaNexo/Assets/tech_astral_brass_telescope_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.65,
+      "assetName": "tech_astral_brass_telescope"
+    },
+    {
+      "materialName": "MAT_tech_astral_fast_travel_beacon_00",
+      "originalName": "Arcana | iron",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.027,
+        0.032,
+        0.045,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.66,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_astral_fast_travel_beacon"
+    },
+    {
+      "materialName": "MAT_tech_astral_fast_travel_beacon_01",
+      "originalName": "Arcana | gold",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.278,
+        0.096,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_astral_fast_travel_beacon"
+    },
+    {
+      "materialName": "MAT_tech_astral_fast_travel_beacon_02",
+      "originalName": "Arcana | edge",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1,
+        0.109,
+        0.14,
+        1.0
+      ],
+      "metallic": 0.77,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_astral_fast_travel_beacon"
+    },
+    {
+      "materialName": "MAT_tech_astral_fast_travel_beacon_03",
+      "originalName": "Arcana | bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.186,
+        0.101,
+        0.048,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_astral_fast_travel_beacon"
+    },
+    {
+      "materialName": "MAT_tech_astral_fast_travel_beacon_04",
+      "originalName": "Arcana | bright",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.78,
+        0.49,
+        0.19,
+        1.0
+      ],
+      "metallic": 0.74,
+      "smoothness": 0.75,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_astral_fast_travel_beacon"
+    },
+    {
+      "materialName": "MAT_tech_astral_fast_travel_beacon_05",
+      "originalName": "Arcana | amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.31,
+        0.074,
+        0.67,
+        1.0
+      ],
+      "metallic": 0.3,
+      "smoothness": 0.77,
+      "emissionColor": [
+        0.0992,
+        0.0237,
+        0.2144
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_astral_fast_travel_beacon"
+    },
+    {
+      "materialName": "MAT_tech_astral_fast_travel_beacon_06",
+      "originalName": "Arcana | ice",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.35,
+        0.92,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.24,
+      "smoothness": 0.83,
+      "emissionColor": [
+        0.2205,
+        0.5796,
+        0.63
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_astral_fast_travel_beacon"
+    },
+    {
+      "materialName": "MAT_tech_astral_fast_travel_beacon_07",
+      "originalName": "Arcana | lilac",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.66,
+        0.35,
+        0.95,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.78,
+      "emissionColor": [
+        0.297,
+        0.1575,
+        0.4275
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_astral_fast_travel_beacon"
+    },
+    {
+      "materialName": "MAT_tech_crystal_energy_cargo_container_00",
+      "originalName": "Arcana | black",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.011,
+        0.015,
+        0.023,
+        1.0
+      ],
+      "metallic": 0.47,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_crystal_energy_cargo_container"
+    },
+    {
+      "materialName": "MAT_tech_crystal_energy_cargo_container_01",
+      "originalName": "Arcana | bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.186,
+        0.101,
+        0.048,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_crystal_energy_cargo_container"
+    },
+    {
+      "materialName": "MAT_tech_crystal_energy_cargo_container_02",
+      "originalName": "Arcana | iron",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.027,
+        0.032,
+        0.045,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.66,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_crystal_energy_cargo_container"
+    },
+    {
+      "materialName": "MAT_tech_crystal_energy_cargo_container_03",
+      "originalName": "Arcana | edge",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1,
+        0.109,
+        0.14,
+        1.0
+      ],
+      "metallic": 0.77,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_crystal_energy_cargo_container"
+    },
+    {
+      "materialName": "MAT_tech_crystal_energy_cargo_container_04",
+      "originalName": "Arcana | gold",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.278,
+        0.096,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_crystal_energy_cargo_container"
+    },
+    {
+      "materialName": "MAT_tech_crystal_energy_cargo_container_05",
+      "originalName": "Arcana | bright",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.78,
+        0.49,
+        0.19,
+        1.0
+      ],
+      "metallic": 0.74,
+      "smoothness": 0.75,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_crystal_energy_cargo_container"
+    },
+    {
+      "materialName": "MAT_tech_crystal_energy_cargo_container_06",
+      "originalName": "Arcana | aqua",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.036,
+        0.68,
+        0.87,
+        1.0
+      ],
+      "metallic": 0.26,
+      "smoothness": 0.81,
+      "emissionColor": [
+        0.0162,
+        0.306,
+        0.3915
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_crystal_energy_cargo_container"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_00",
+      "originalName": "Arcana | iron",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.027,
+        0.032,
+        0.045,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.66,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_lyceum_celestial_armillary_sphere"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_01",
+      "originalName": "Arcana | gold",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.278,
+        0.096,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_lyceum_celestial_armillary_sphere"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_02",
+      "originalName": "Arcana | edge",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1,
+        0.109,
+        0.14,
+        1.0
+      ],
+      "metallic": 0.77,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_lyceum_celestial_armillary_sphere"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_03",
+      "originalName": "Arcana | bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.186,
+        0.101,
+        0.048,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_lyceum_celestial_armillary_sphere"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_04",
+      "originalName": "Arcana | aqua",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.036,
+        0.68,
+        0.87,
+        1.0
+      ],
+      "metallic": 0.26,
+      "smoothness": 0.81,
+      "emissionColor": [
+        0.0162,
+        0.306,
+        0.3915
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_lyceum_celestial_armillary_sphere"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_05",
+      "originalName": "Arcana | ice",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.35,
+        0.92,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.24,
+      "smoothness": 0.83,
+      "emissionColor": [
+        0.2205,
+        0.5796,
+        0.63
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_lyceum_celestial_armillary_sphere"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_06",
+      "originalName": "Arcana | jade",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.032,
+        0.145,
+        0.14,
+        1.0
+      ],
+      "metallic": 0.59,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_lyceum_celestial_armillary_sphere"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_07",
+      "originalName": "Arcana | amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.31,
+        0.074,
+        0.67,
+        1.0
+      ],
+      "metallic": 0.3,
+      "smoothness": 0.77,
+      "emissionColor": [
+        0.0992,
+        0.0237,
+        0.2144
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_lyceum_celestial_armillary_sphere"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_celestial_armillary_sphere_08",
+      "originalName": "Arcana | lilac",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.66,
+        0.35,
+        0.95,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.78,
+      "emissionColor": [
+        0.297,
+        0.1575,
+        0.4275
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_lyceum_celestial_armillary_sphere"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_holographic_study_desk_00",
+      "originalName": "Arcana | iron",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.027,
+        0.032,
+        0.045,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.66,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_lyceum_holographic_study_desk"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_holographic_study_desk_01",
+      "originalName": "Arcana | edge",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1,
+        0.109,
+        0.14,
+        1.0
+      ],
+      "metallic": 0.77,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_lyceum_holographic_study_desk"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_holographic_study_desk_02",
+      "originalName": "Arcana | black",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.011,
+        0.015,
+        0.023,
+        1.0
+      ],
+      "metallic": 0.47,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_lyceum_holographic_study_desk"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_holographic_study_desk_03",
+      "originalName": "Arcana | bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.186,
+        0.101,
+        0.048,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_lyceum_holographic_study_desk"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_holographic_study_desk_04",
+      "originalName": "Arcana | gold",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.278,
+        0.096,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_lyceum_holographic_study_desk"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_holographic_study_desk_05",
+      "originalName": "Arcana | bright",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.78,
+        0.49,
+        0.19,
+        1.0
+      ],
+      "metallic": 0.74,
+      "smoothness": 0.75,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_lyceum_holographic_study_desk"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_holographic_study_desk_06",
+      "originalName": "Arcana | amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.31,
+        0.074,
+        0.67,
+        1.0
+      ],
+      "metallic": 0.3,
+      "smoothness": 0.77,
+      "emissionColor": [
+        0.0992,
+        0.0237,
+        0.2144
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_lyceum_holographic_study_desk"
+    },
+    {
+      "materialName": "MAT_tech_lyceum_holographic_study_desk_07",
+      "originalName": "Arcana | lilac",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.66,
+        0.35,
+        0.95,
+        1.0
+      ],
+      "metallic": 0.27,
+      "smoothness": 0.78,
+      "emissionColor": [
+        0.297,
+        0.1575,
+        0.4275
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_lyceum_holographic_study_desk"
+    },
+    {
+      "materialName": "MAT_tech_prismatic_exchange_holo_pillar_00",
+      "originalName": "Arcana | iron",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.027,
+        0.032,
+        0.045,
+        1.0
+      ],
+      "metallic": 0.76,
+      "smoothness": 0.66,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_prismatic_exchange_holo_pillar"
+    },
+    {
+      "materialName": "MAT_tech_prismatic_exchange_holo_pillar_01",
+      "originalName": "Arcana | edge",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1,
+        0.109,
+        0.14,
+        1.0
+      ],
+      "metallic": 0.77,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_prismatic_exchange_holo_pillar"
+    },
+    {
+      "materialName": "MAT_tech_prismatic_exchange_holo_pillar_02",
+      "originalName": "Arcana | bronze",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.186,
+        0.101,
+        0.048,
+        1.0
+      ],
+      "metallic": 0.73,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_prismatic_exchange_holo_pillar"
+    },
+    {
+      "materialName": "MAT_tech_prismatic_exchange_holo_pillar_03",
+      "originalName": "Arcana | gold",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.48,
+        0.278,
+        0.096,
+        1.0
+      ],
+      "metallic": 0.72,
+      "smoothness": 0.7,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_prismatic_exchange_holo_pillar"
+    },
+    {
+      "materialName": "MAT_tech_prismatic_exchange_holo_pillar_04",
+      "originalName": "Arcana | bright",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.78,
+        0.49,
+        0.19,
+        1.0
+      ],
+      "metallic": 0.74,
+      "smoothness": 0.75,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_prismatic_exchange_holo_pillar"
+    },
+    {
+      "materialName": "MAT_tech_prismatic_exchange_holo_pillar_05",
+      "originalName": "Arcana | black",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.011,
+        0.015,
+        0.023,
+        1.0
+      ],
+      "metallic": 0.47,
+      "smoothness": 0.61,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_prismatic_exchange_holo_pillar"
+    },
+    {
+      "materialName": "MAT_tech_prismatic_exchange_holo_pillar_06",
+      "originalName": "Arcana | jade",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.032,
+        0.145,
+        0.14,
+        1.0
+      ],
+      "metallic": 0.59,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_prismatic_exchange_holo_pillar"
+    },
+    {
+      "materialName": "MAT_tech_prismatic_exchange_holo_pillar_07",
+      "originalName": "Arcana | aqua",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.036,
+        0.68,
+        0.87,
+        1.0
+      ],
+      "metallic": 0.26,
+      "smoothness": 0.81,
+      "emissionColor": [
+        0.0162,
+        0.306,
+        0.3915
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_prismatic_exchange_holo_pillar"
+    },
+    {
+      "materialName": "MAT_tech_sovereign_astrolabe_monument_00",
+      "originalName": "Antique electrum",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.3185,
+        0.2049,
+        0.0835,
+        1.0
+      ],
+      "metallic": 0.85,
+      "smoothness": 0.67,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_sovereign_astrolabe_monument"
+    },
+    {
+      "materialName": "MAT_tech_sovereign_astrolabe_monument_01",
+      "originalName": "Blued steel",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0509,
+        0.0593,
+        0.0783,
+        1.0
+      ],
+      "metallic": 0.84,
+      "smoothness": 0.68,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_sovereign_astrolabe_monument"
+    },
+    {
+      "materialName": "MAT_tech_sovereign_astrolabe_monument_02",
+      "originalName": "Glacial aether",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0835,
+        0.7874,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.26,
+      "smoothness": 0.8,
+      "emissionColor": [
+        0.0585,
+        0.5512,
+        0.7
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_sovereign_astrolabe_monument"
+    },
+    {
+      "materialName": "MAT_tech_sovereign_astrolabe_monument_03",
+      "originalName": "Amethyst",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.307,
+        0.2049,
+        0.8689,
+        1.0
+      ],
+      "metallic": 0.32,
+      "smoothness": 0.77,
+      "emissionColor": [
+        0.1105,
+        0.0738,
+        0.3128
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_sovereign_astrolabe_monument"
+    },
+    {
+      "materialName": "MAT_tech_sovereign_astrolabe_monument_04",
+      "originalName": "Deep prism",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0272,
+        0.2633,
+        0.587,
+        1.0
+      ],
+      "metallic": 0.37,
+      "smoothness": 0.76,
+      "emissionColor": [
+        0.0095,
+        0.0921,
+        0.2055
+      ],
+      "emissionStrength": 1.0,
+      "assetName": "tech_sovereign_astrolabe_monument"
+    },
+    {
+      "materialName": "MAT_tech_sovereign_astrolabe_monument_05",
+      "originalName": "Aether flux",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.1193,
+        0.6559,
+        1.0,
+        1.0
+      ],
+      "metallic": 0.05,
+      "smoothness": 0.78,
+      "emissionColor": [
+        0.1193,
+        0.6559,
+        1.0
+      ],
+      "emissionStrength": 1.7,
+      "assetName": "tech_sovereign_astrolabe_monument"
+    },
+    {
+      "materialName": "MAT_tech_sovereign_astrolabe_monument_06",
+      "originalName": "Midnight basalt",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.0196,
+        0.022,
+        0.0331,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.6,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_sovereign_astrolabe_monument"
+    },
+    {
+      "materialName": "MAT_tech_sovereign_astrolabe_monument_07",
+      "originalName": "Polished champagne",
+      "albedo": "",
+      "normal": "",
+      "emissive": "",
+      "baseColor": [
+        0.6038,
+        0.4624,
+        0.233,
+        1.0
+      ],
+      "metallic": 0.9,
+      "smoothness": 0.77,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 0.0,
+      "assetName": "tech_sovereign_astrolabe_monument"
+    },
+    {
+      "materialName": "MAT_vehicle_crystal_cargo_hauler_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/vehicle_crystal_cargo_hauler_albedo",
+      "normal": "Textures/AureaNexo/Assets/vehicle_crystal_cargo_hauler_normal",
+      "emissive": "Textures/AureaNexo/Assets/vehicle_crystal_cargo_hauler_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "vehicle_crystal_cargo_hauler"
+    },
+    {
+      "materialName": "MAT_vehicle_diplomatic_gondola_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/vehicle_diplomatic_gondola_albedo",
+      "normal": "Textures/AureaNexo/Assets/vehicle_diplomatic_gondola_normal",
+      "emissive": "Textures/AureaNexo/Assets/vehicle_diplomatic_gondola_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "vehicle_diplomatic_gondola"
+    },
+    {
+      "materialName": "MAT_vehicle_imperial_transit_shuttle_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/vehicle_imperial_transit_shuttle_albedo",
+      "normal": "Textures/AureaNexo/Assets/vehicle_imperial_transit_shuttle_normal",
+      "emissive": "Textures/AureaNexo/Assets/vehicle_imperial_transit_shuttle_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "vehicle_imperial_transit_shuttle"
+    },
+    {
+      "materialName": "MAT_vehicle_macro_imperial_merchant_frigate_spaceship_lowpoly_dark_metal_gold_trim_cyan_thrusters_00",
+      "originalName": "model",
+      "albedo": "Textures/AureaNexo/Assets/vehicle_macro_imperial_merchant_frigate_spaceship_lowpoly_dark_metal_gold_trim_cyan_thrusters_albedo",
+      "normal": "Textures/AureaNexo/Assets/vehicle_macro_imperial_merchant_frigate_spaceship_lowpoly_dark_metal_gold_trim_cyan_thrusters_normal",
+      "emissive": "Textures/AureaNexo/Assets/vehicle_macro_imperial_merchant_frigate_spaceship_lowpoly_dark_metal_gold_trim_cyan_thrusters_emissive",
+      "baseColor": [
+        0.8,
+        0.8,
+        0.8,
+        1.0
+      ],
+      "metallic": 0.25,
+      "smoothness": 0.55,
+      "emissionColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionStrength": 1.85,
+      "assetName": "vehicle_macro_imperial_merchant_frigate_spaceship_lowpoly_dark_metal_gold_trim_cyan_thrusters"
+    }
+  ]
+}

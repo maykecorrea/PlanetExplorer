@@ -233,6 +233,114 @@ namespace PlanetDiscover.Presentation
             return count;
         }
 
+        // =====================================================================
+        // PORTÃO ORBITAL DE TERRA NOVA: só libera clique/[F] após destruir TODAS as naves em órbita
+        // =====================================================================
+        private readonly HashSet<string> _clearedPlanetOrbits = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Órbita travada como limpa (última nave orbital abatida) ou sem naves vivas.</summary>
+        public bool IsPlanetOrbitCleared(string planetId)
+        {
+            if (string.IsNullOrEmpty(planetId)) return false;
+            return _clearedPlanetOrbits.Contains(planetId) || CountAliveEnemiesNearPlanet(planetId) == 0;
+        }
+
+        /// <summary>Guardas orbitais abatidos em órbitas já limpas (não renascem neste voo).</summary>
+        public int PermanentlyClearedOrbitalGuardCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < _enemyGuards.Count; i++)
+                {
+                    var g = _enemyGuards[i];
+                    if (!g.IsAlive && !g.IsSectorRoamer && _clearedPlanetOrbits.Contains(g.PlanetId)) n++;
+                }
+                return n;
+            }
+        }
+
+        /// <summary>
+        /// Destrói todas as naves orbitais vivas de um planeta pelo MESMO pipeline de abate (lasers/mísseis/minas).
+        /// Usado em testes EditMode e Dev Mode. Retorna quantas naves foram destruídas.
+        /// </summary>
+        public int DestroyAllOrbitalGuardsOfPlanet(string planetId)
+        {
+            if (string.IsNullOrEmpty(planetId)) return 0;
+            int killed = 0;
+            for (int i = 0; i < _enemyGuards.Count; i++)
+            {
+                var g = _enemyGuards[i];
+                if (!g.IsAlive || g.IsSectorRoamer || !string.Equals(g.PlanetId, planetId, StringComparison.OrdinalIgnoreCase)) continue;
+                var bolt = new SpaceLaserBolt { Damage = (g.MaxHp + g.MaxShield) * 10f + 99999f, IsCrit = false, FromPlayer = true };
+                Vector3 pos = g.Root != null ? g.Root.position : Vector3.zero;
+                ApplyDamageToEnemyGuard(g, bolt, pos);
+                if (!g.IsAlive) killed++;
+            }
+            ForceEndKillCamAndRestoreTimeScale();
+            return killed;
+        }
+
+        /// <summary>Terra Nova exige 0 naves orbitais vivas; os demais planetas não são bloqueados.</summary>
+        public bool CanEnterPlanetNow(string planetId, out int remainingOrbitalShips)
+        {
+            remainingOrbitalShips = CountAliveEnemiesNearPlanet(planetId);
+            bool cleared = !string.IsNullOrEmpty(planetId) && _clearedPlanetOrbits.Contains(planetId);
+            return TerraNovaOrbitalEntryRules.CanClickToEnterPlanet(planetId, remainingOrbitalShips, cleared);
+        }
+
+        /// <summary>
+        /// Entrada única usada pelo Radar Estelar, pelo botão do card de órbita e pela tecla [F].
+        /// Retorna false (com aviso) enquanto houver naves inimigas na órbita de Terra Nova.
+        /// </summary>
+        public bool TryEnterPlanetFromRadarOrOrbit(string planetId)
+        {
+            if (PhysicsWorld == null || string.IsNullOrEmpty(planetId)) return false;
+            if (string.Equals(planetId, SpaceFlightPhysicsWorld.CentralSunId, StringComparison.OrdinalIgnoreCase)) return false;
+            var body = PhysicsWorld.GetBody(planetId);
+            if (body == null || body.IsStar) return false;
+
+            if (!CanEnterPlanetNow(planetId, out int remaining))
+            {
+                PhysicsWorld.SelectTargetBody(planetId);
+                OnToastMessage?.Invoke(TLocal(
+                    TerraNovaOrbitalEntryRules.FormatBlockedToast(body.Name, remaining, english: false),
+                    TerraNovaOrbitalEntryRules.FormatBlockedToast(body.Name, remaining, english: true)));
+                return false;
+            }
+
+            PhysicsWorld.SelectTargetBody(planetId);
+            HandlePlanetEntryRequest(body);
+            return true;
+        }
+
+        private void LatchPlanetOrbitClearedIfWiped(EnemyGuardShip guard)
+        {
+            if (guard == null || string.IsNullOrEmpty(guard.PlanetId)) return;
+            int remaining = guard.IsSectorRoamer ? 1 : CountAliveEnemiesNearPlanet(guard.PlanetId);
+            if (!TerraNovaOrbitalEntryRules.ShouldLatchOrbitCleared(guard.IsSectorRoamer, remaining)) return;
+            if (!_clearedPlanetOrbits.Add(guard.PlanetId)) return;
+
+            // Órbita limpa permanece limpa neste voo: cancela o respawn dos guardas orbitais desse planeta
+            for (int i = 0; i < _enemyGuards.Count; i++)
+            {
+                var og = _enemyGuards[i];
+                if (!og.IsSectorRoamer && !og.IsAlive && string.Equals(og.PlanetId, guard.PlanetId, StringComparison.OrdinalIgnoreCase))
+                    og.RespawnTimer = 0f;
+            }
+
+            if (_session?.PlanetConquest != null && _session.Galaxy != null)
+                _session.PlanetConquest.MarkOrbitalPhaseCleared(guard.PlanetId, _session.Galaxy, out _);
+
+            if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(guard.PlanetId))
+            {
+                string pName = PhysicsWorld?.GetBody(guard.PlanetId)?.Name ?? "Terra Nova";
+                OnToastMessage?.Invoke(TLocal(
+                    TerraNovaOrbitalEntryRules.FormatUnlockedToast(pName, english: false),
+                    TerraNovaOrbitalEntryRules.FormatUnlockedToast(pName, english: true)));
+            }
+        }
+
         public void CycleLockedEnemyTarget()
         {
             if (_shipRoot == null) return;
@@ -585,6 +693,7 @@ namespace PlanetDiscover.Presentation
         private void BuildEnemyPlanetGuards()
         {
             _enemyGuards.Clear();
+            _clearedPlanetOrbits.Clear();
             _lockedEnemy = null;
             ClearActiveLasers();
             ClearTransientSpaceVfx();
@@ -952,6 +1061,11 @@ namespace PlanetDiscover.Presentation
                 // Respawn suave de reforços inimigos (zero GC — reativa a malha com anel de dobra carmesim!)
                 if (!guard.IsAlive)
                 {
+                    if (!guard.IsSectorRoamer && _clearedPlanetOrbits.Contains(guard.PlanetId))
+                    {
+                        guard.RespawnTimer = 0f;
+                        continue;
+                    }
                     if (guard.RespawnTimer > 0f)
                     {
                         guard.RespawnTimer -= dt;
@@ -2502,6 +2616,10 @@ namespace PlanetDiscover.Presentation
                     ? ActiveSectorRoamerCount == 0
                     : CountAliveEnemiesNearPlanet(guard.PlanetId) == 0;
 
+                // Última nave orbital do planeta abatida -> órbita LIMPA (sem respawn) e entrada liberada (Terra Nova)
+                if (isLastInWave && !guard.IsSectorRoamer)
+                    LatchPlanetOrbitClearedIfWiped(guard);
+
                 // Explosão 3D AAA Multi-Estágio + 10–14 (ou 16–20 em Boss) peças 3D randomizadas com brasa & fumaça!
                 SpawnSpaceExplosion(boomPos, scale: guard.IsBoss ? 2.35f : 1.40f, isBossExplosion: guard.IsBoss);
                 SpawnRandomizedShipDebrisBurst(
@@ -2925,7 +3043,16 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Planetas com mapa jogável já implementado entram no fluxo padrão
+            // Terra Nova (planeta inicial): bloqueado enquanto houver naves inimigas em órbita
+            if (!CanEnterPlanetNow(body.BodyId, out int remainingOrbitalShips))
+            {
+                OnToastMessage?.Invoke(TLocal(
+                    TerraNovaOrbitalEntryRules.FormatBlockedToast(body.Name, remainingOrbitalShips, english: false),
+                    TerraNovaOrbitalEntryRules.FormatBlockedToast(body.Name, remainingOrbitalShips, english: true)));
+                return;
+            }
+
+            // Planetas com mapa jogável já implementado (Terra Nova, Khar-Dûn, Vael-Mora) entram no fluxo padrão
             if (IsPlayableMappedPlanet(body.BodyId))
             {
                 OnRequestLandOrConquerPlanet?.Invoke(body.BodyId);
@@ -2938,11 +3065,7 @@ namespace PlanetDiscover.Presentation
 
         private static bool IsPlayableMappedPlanet(string planetId)
         {
-            if (string.IsNullOrEmpty(planetId)) return false;
-            return string.Equals(planetId, "khar-dun", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(planetId, "khardun", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(planetId, "vael-mora", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(planetId, "vaelmora", StringComparison.OrdinalIgnoreCase);
+            return TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId(planetId);
         }
 
         private void OpenMockPlanetInterior(CelestialBodyPhysicsState body)

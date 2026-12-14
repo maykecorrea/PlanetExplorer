@@ -360,5 +360,31 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(session.IsUnitActiveInParty("party_valerius"), "Todas as cópias devem sair do grupo ativo.");
             Assert.AreEqual(1, session.ReserveSquad.FindAll(u => u != null && u.UnitId == "party_valerius").Count, "Reserva nunca pode duplicar o mesmo personagem.");
         }
+
+        [Test]
+        public void PartyStage_RenderTextureMatchesViewportAspect_NoHorizontalStretch()
+        {
+            // Viewport alto (aba GRUPO ampliada): RT deve ter o MESMO aspecto do viewport (StretchToFill sem distorção).
+            Assert.IsTrue(PartyFormation3DStage.TryComputeTextureSizeForViewport(1360f, 860f, out int w, out int h));
+            Assert.AreEqual(1360f / 860f, (float)w / h, 0.01f, "RT precisa ter o aspecto do viewport.");
+            Assert.LessOrEqual(w, PartyFormation3DStage.MaxDynamicTextureWidth);
+            Assert.LessOrEqual(h, PartyFormation3DStage.MaxDynamicTextureHeight);
+
+            // Viewport ultra-largo (caso do bug: personagem esticado) também casa o aspecto.
+            Assert.IsTrue(PartyFormation3DStage.TryComputeTextureSizeForViewport(1360f, 560f, out int w2, out int h2));
+            Assert.AreEqual(1360f / 560f, (float)w2 / h2, 0.01f);
+
+            // Viewport ainda sem layout não troca nada.
+            Assert.IsFalse(PartyFormation3DStage.TryComputeTextureSizeForViewport(float.NaN, 0f, out _, out _));
+
+            // FOV: referência 1.6 mantém 27.5°, mais largo mantém 27.5°, mais alto abre o FOV vertical (mantém as vagas laterais).
+            Assert.AreEqual(PartyFormation3DStage.StageFieldOfView, PartyFormation3DStage.ComputeVerticalFovForAspect(PartyFormation3DStage.ReferenceStageAspect), 0.01f);
+            Assert.AreEqual(PartyFormation3DStage.StageFieldOfView, PartyFormation3DStage.ComputeVerticalFovForAspect(2.4f), 0.01f);
+            float tallFov = PartyFormation3DStage.ComputeVerticalFovForAspect(1.2f);
+            Assert.Greater(tallFov, PartyFormation3DStage.StageFieldOfView);
+            float refHalfH = Mathf.Atan(Mathf.Tan(PartyFormation3DStage.StageFieldOfView * 0.5f * Mathf.Deg2Rad) * PartyFormation3DStage.ReferenceStageAspect);
+            float tallHalfH = Mathf.Atan(Mathf.Tan(tallFov * 0.5f * Mathf.Deg2Rad) * 1.2f);
+            Assert.AreEqual(refHalfH, tallHalfH, 0.001f, "Abertura horizontal deve ser preservada em viewports mais altos.");
+        }
     }
 }

@@ -61,16 +61,23 @@ namespace PlanetDiscover.Core.Monsters
         public const string ImpactEventName = "Impact";
 
         /// <summary>
-        /// Velocidade (unidades do modelo/s) do pé de apoio no clipe walk (in-place) a 1x: medida no Blender,
-        /// todo pé de apoio anda exatamente 1,0 u/s (0,40 s por ciclo, janela de apoio própria de cada perna).
+        /// Velocidade (unidades do modelo/s) do pé de apoio no clipe walk (in-place) a 1x: medida nos ossos
+        /// L1..L3/R1..R3 do FBX no Blender (~0,85 u/s durante a fase de apoio no chão; ciclo de 0,40 s).
         /// </summary>
-        public const float WalkStrideUnitsPerSecond = 1.0f;
+        public const float WalkStrideUnitsPerSecond = 0.85f;
         public const float MinWalkRate = 0.35f;
-        /// <summary>Teto do walk: acima disso o passo vira borrão. Na escala das cenas (1,548) cobre até ~4,6 m/s sem patinar.</summary>
+        /// <summary>Teto do walk: acima disso o passo vira borrão. Na escala das cenas (1,548) cobre até ~3,95 m/s sem patinar.</summary>
         public const float MaxWalkRate = 3.0f;
 
         /// <summary>Andando, o corpo gira para que o lado do caranguejo aponte para onde a IA anda.</summary>
         public const float SideWalkYawDeg = -90f;
+
+        /// <summary>Giro no lugar (graus/s): acima deste limiar, as pernas dão passos suaves para girar o corpo sem deslizar congeladas.</summary>
+        public const float TurnInPlaceStartDegPerSec = 25f;
+        public const float TurnInPlaceFullDegPerSec = 150f;
+        public const float TurnInPlaceMaxWalkWeight = 0.70f;
+        public const float TurnInPlaceFootRadiusUnits = 0.72f;
+        public const float TurnInPlaceMaxWalkRate = 1.35f;
 
         // Transições
         public const float AttackFadeIn = 0.06f, AttackFadeOut = 0.14f;
@@ -170,7 +177,8 @@ namespace PlanetDiscover.Core.Monsters
 
         /// <summary>
         /// Mistura com o alerta (0..1): parte do peso do IDLE vira o quadro de guarda do clipe attack (pinças levantadas).
-        /// Só sai do idle (nunca do walk: o pé não patina) e some durante bote/hit/morte. O corpo encara o alvo (giro 0).
+        /// Só sai do idle (nunca do walk: o pé não patina) e some durante bote/hit/morte.
+        /// O SideYawTargetDeg permanece contínuo com walkW (0° parado encarando o alvo → −90° andando de lado, sem degrau em 0,9 m/s).
         /// </summary>
         public static CrabClipMix EvaluateMixWithAlert(float speed, float attackT, float hitT, float deathT, float visualScale, float alert,
             out bool holdGuardPose)
@@ -184,8 +192,31 @@ namespace PlanetDiscover.Core.Monsters
             m.Idle -= g;
             m.Attack += g;
             holdGuardPose = true;
-            m.SideYawTargetDeg *= 1f - a; // alerta parado: encara o herói de frente
             return m;
+        }
+
+        /// <summary>
+        /// Quando o caranguejo gira no lugar (virando para o herói, olhando na patrulha ou alinhando de lado → frente ao parar),
+        /// aciona passos suaves nas 8 pernas a partir do peso disponível de Idle — evitando girar "congelado no gelo".
+        /// Nunca altera SideYawTargetDeg (zero realimentação) e não atua durante bote/hit/morte.
+        /// </summary>
+        public static CrabClipMix ApplyTurnInPlaceWalk(CrabClipMix mix, float bodyTurnDegPerSec, float visualScale, bool oneShot)
+        {
+            if (oneShot || bodyTurnDegPerSec <= TurnInPlaceStartDegPerSec || mix.Idle <= 1e-4f) return mix;
+            float turnWeight = SmoothStep(TurnInPlaceStartDegPerSec, TurnInPlaceFullDegPerSec, bodyTurnDegPerSec) * TurnInPlaceMaxWalkWeight;
+            float add = turnWeight - mix.Walk;
+            if (add > 0f)
+            {
+                if (add > mix.Idle) add = mix.Idle;
+                mix.Walk += add;
+                mix.Idle -= add;
+            }
+            float s = Math.Max(0.3f, visualScale);
+            float turnArcSpeed = bodyTurnDegPerSec * (float)(Math.PI / 180.0) * TurnInPlaceFootRadiusUnits * s;
+            float turnRate = WalkPlaybackRate(turnArcSpeed, s);
+            if (turnRate > TurnInPlaceMaxWalkRate) turnRate = TurnInPlaceMaxWalkRate;
+            if (turnRate > mix.WalkRate) mix.WalkRate = turnRate;
+            return mix;
         }
 
         /// <summary>Tempo do clipe one-shot (para no último quadro: a morte termina parada).</summary>
@@ -199,20 +230,36 @@ namespace PlanetDiscover.Core.Monsters
         /// <summary>O impacto do bote cai entre t0 (exclusivo) e t1 (inclusivo)?</summary>
         public static bool CrossesImpact(float t0, float t1) => t0 < AttackImpactSeconds && t1 >= AttackImpactSeconds;
 
-        /// <summary>Suaviza o giro de lado (exponencial, independe de fps).</summary>
+        /// <summary>Normaliza qualquer ângulo em graus para (−180, 180].</summary>
+        public static float NormalizeAngle180(float deg)
+        {
+            float a = deg % 360f;
+            if (a > 180f) a -= 360f;
+            else if (a <= -180f) a += 360f;
+            return a;
+        }
+
+        /// <summary>Retorna o equivalente de <paramref name="targetDeg"/> (mod 360°) mais próximo de <paramref name="referenceDeg"/> (menor arco ≤ 180°).</summary>
+        public static float WrapNear(float targetDeg, float referenceDeg)
+        {
+            float t = targetDeg;
+            while (t - referenceDeg > 180f) t -= 360f;
+            while (t - referenceDeg < -180f) t += 360f;
+            return t;
+        }
+
         /// <summary>
         /// Giro de lado somado à direção REAL do passo (graus, relativo ao rosto): andando de ré ou empurrado de lado
-        /// o flanco que lidera o clipe walk aponta para onde o corpo vai (antes ficava -90° fixo e o bicho deslizava).
-        /// Escolhe o ângulo equivalente mais próximo do atual para não dar volta inteira.
+        /// o flanco que lidera o clipe walk aponta para onde o corpo vai. Normaliza antes da mistura por walkW e escolhe
+        /// sempre o ângulo equivalente mais próximo de currentYaw (inclusive ao voltar para 0°, sem nunca dar volta inteira).
         /// </summary>
         public static float SideYawForMove(float sideYawTarget, float moveAngleLocalDeg, float currentYaw)
         {
-            if (Math.Abs(sideYawTarget) < 1e-3f) return 0f; // parado/bote: encara o alvo
-            float walkW = Math.Abs(sideYawTarget / SideWalkYawDeg);
-            float t = sideYawTarget + moveAngleLocalDeg * walkW;
-            while (t - currentYaw > 180f) t -= 360f;
-            while (t - currentYaw < -180f) t += 360f;
-            return t;
+            if (Math.Abs(sideYawTarget) < 1e-3f) return WrapNear(0f, currentYaw); // parado/bote: encara o alvo pelo menor giro
+            float walkW = Clamp01(Math.Abs(sideYawTarget / SideWalkYawDeg));
+            float fullSide = NormalizeAngle180(SideWalkYawDeg + moveAngleLocalDeg);
+            float rawTarget = fullSide * walkW;
+            return WrapNear(rawTarget, currentYaw);
         }
 
         public static float SmoothYaw(float current, float target, float dt, float sharpness = 10f)

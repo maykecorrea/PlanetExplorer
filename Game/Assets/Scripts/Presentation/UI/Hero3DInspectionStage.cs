@@ -647,7 +647,10 @@ namespace PlanetDiscover.Presentation.UI
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
                 anim.SetFootPlantingEnabled(false);
-                anim.ApplyProfile(!string.IsNullOrEmpty(profileOrClassId) ? profileOrClassId : _activeProfileId, combatStance: false);
+                anim.ApplyProfile(
+                    !string.IsNullOrEmpty(profileOrClassId) ? profileOrClassId : _activeProfileId,
+                    combatStance: false,
+                    preferredIdleClipOverride: ShowcaseIdleClipFor(_activeProfileId));
                 if (_weaponController != null)
                 {
                     bool hasShield = ShowWeaponsOnStage && !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath) && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
@@ -820,12 +823,19 @@ namespace PlanetDiscover.Presentation.UI
         public void SpawnOrRefreshHeroModel(string characterResourcePath, string weaponResourcePath)
         {
             EnsureBuilt();
+            if (!string.IsNullOrWhiteSpace(characterResourcePath))
+            {
+                string fileName = System.IO.Path.GetFileNameWithoutExtension(characterResourcePath);
+                string resolved = CharacterIdlePersonalityCatalog.ResolveId(fileName);
+                _activeProfileId = !string.IsNullOrWhiteSpace(resolved) ? resolved : fileName;
+            }
             SpawnHeroInstanceInternal(characterResourcePath);
             AttachWeaponToRightHand(weaponResourcePath);
             var anim = _heroInstance != null ? _heroInstance.GetComponent<HeroAnimationController>() : null;
             if (anim != null)
             {
                 anim.UseUnscaledTime = true;
+                anim.BypassStanceYawCorrection = true;
                 PlayShowcaseIdle(anim, 0.25f);
             }
             EvaluateHeroPoseForShowcase();
@@ -966,7 +976,10 @@ namespace PlanetDiscover.Presentation.UI
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
                 anim.SetFootPlantingEnabled(false);
-                anim.ApplyProfile(classId, combatStance: false);
+                anim.ApplyProfile(
+                    classId,
+                    combatStance: false,
+                    preferredIdleClipOverride: CharacterIdlePersonalityCatalog.GetGenderIdleClip(data.IsFemale));
                 anim.ApplyWeaponMotionStyle(WeaponMotionStyle.UnarmedOrFist, refreshCurrentClip: false);
                 PlayShowcaseIdle(anim, 0.25f);
             }

@@ -46,12 +46,12 @@ namespace PlanetDiscover.Core.Story
         // Conclusão da 1ª Fase (Cenário C)
         public bool KoorDwarfShopTutorialCompleted;
         public bool Phase1Completed;
-        public string ActiveObjectiveText = "Explore a Cratera da Nave, fortaleça-se nos 3 caminhos (Lv. 1–3) e encontre Valerius Korr na Entrada da Caverna a Leste.";
+        public string ActiveObjectiveText = "Explore a Cratera da Nave, fortaleça-se nos 3 caminhos (Lv. 1–5) e encontre Valerius Korr na Entrada da Caverna a Leste.";
 
         public const string CenarioCTalkToDwarfObjectiveText =
             "Cenário C: Converse com O Anão na Cidade do Koor para conhecer a Loja e se equipar antes do Boss.";
         public const string CenarioCBossObjectiveText =
-            "Cenário C: Atravesse as cavernas da Cidade do Koor (Lv. 4–5) e enfrente o Colosso Subterrâneo (BOSS Lv. 6) a Oeste!";
+            "Cenário C: Atravesse as cavernas da Cidade do Koor (Lv. 5–9) e enfrente o Colosso Subterrâneo (BOSS Lv. 10) a Oeste!";
 
         public bool IsEncounterCleared(string encounterId) =>
             !string.IsNullOrEmpty(encounterId) && ClearedEncounterIds.Contains(encounterId);

@@ -173,13 +173,13 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void InquisidorPsionico_SoldierIdle_TrunkUnder8Degrees()
+        public void InquisidorPsionico_OfficialStandingIdle_TrunkUnder8Degrees()
         {
             var raw = MeasureProfileIdle("inquisidor_psionico", false, false, out string clip, out bool ok);
             Assert.IsTrue(ok);
-            Assert.AreEqual("IdleSOLDADOPARADO", clip);
+            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoMasculino, clip);
             var fixd = MeasureProfileIdle("inquisidor_psionico", false, true, out _, out _);
-            TestContext.WriteLine($"inquisidor IdleSOLDADOPARADO antes quadril={raw.hip:0.0} tronco={raw.chest:0.0} | depois quadril={fixd.hip:0.0} tronco={fixd.chest:0.0}");
+            TestContext.WriteLine($"inquisidor {clip} antes quadril={raw.hip:0.0} tronco={raw.chest:0.0} | depois quadril={fixd.hip:0.0} tronco={fixd.chest:0.0}");
             Assert.Less(Mathf.Abs(fixd.chest), 8f);
             Assert.Less(Mathf.Abs(fixd.hip), 8f);
         }

@@ -175,8 +175,9 @@
     position: relative;
     flex-grow: 1;
     flex-shrink: 0;
-    height: 562px;
-    min-height: 540px;
+    /* Bem mais alto: aspecto ~1.6 (o RT acompanha o aspecto real do viewport — sem esticar o personagem). */
+    height: 860px;
+    min-height: 780px;
     border-radius: 14px;
     border-width: 2px;
     border-color: rgba(114, 212, 248, 0.46);

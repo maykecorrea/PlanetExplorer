@@ -70,9 +70,9 @@ namespace PlanetDiscover.Core.Dream
         public static readonly DreamLine HudErrante = new DreamLine("SONHO ERRANTE", "WANDERING DREAM");
         public static readonly DreamLine HudLucido = new DreamLine("SONHO LÚCIDO", "LUCID DREAM");
         public static readonly DreamLine HudPesadelo = new DreamLine("PESADELO", "NIGHTMARE");
-        public static readonly DreamLine HudHint = new DreamLine("[F] interagir · [Espaço] pular · Shift/Ctrl correr · Botão direito girar câmera", "[F] interact · [Space] jump · Shift/Ctrl run · Right mouse rotate camera");
+        public static readonly DreamLine HudHint = new DreamLine("[F] interagir · ['/~] pular · Shift/Ctrl correr · Botão direito girar câmera", "[F] interact · ['/~] jump · Shift/Ctrl run · Right mouse rotate camera");
         public static readonly DreamLine HudHintLucid = new DreamLine("[U] Anel Dimensional", "[U] Dimensional Ring");
-        public static readonly DreamLine HudHintNightmare = new DreamLine("[Clique / 1–8] atacar · [Botão dir.] auto-caça", "[Click / 1–8] attack · [Right click] auto-hunt");
+        public static readonly DreamLine HudHintNightmare = new DreamLine("[Espaço / Clique] auto-ataque · [1–8] habilidades", "[Space / Click] auto-attack · [1–8] skills");
 
         public static readonly DreamLine[] RegionNames =
         {

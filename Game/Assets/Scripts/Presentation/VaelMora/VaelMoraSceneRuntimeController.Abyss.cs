@@ -23,7 +23,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public const float AureliaTrailDelay = 0.4f, ValeriusTrailDelay = 0.8f;
         public const float AureliaZ = 1.1f, ValeriusZ = -0.9f;
 
-        public sealed class AbyssSlime { public Slime2DBrain Brain; public GameObject Go; public TextMesh Label; public GameObject Cloud; public readonly List<GameObject> ShardGos = new List<GameObject>(); public VaelMoraMobRig Rig; public Transform Visual; public float DeathT, Facing = 1f; public SlimeAiState LastState; }
+        public sealed class AbyssSlime { public Slime2DBrain Brain; public int DepthLevelBonus; public GameObject Go; public TextMesh Label; public GameObject Cloud; public readonly List<GameObject> ShardGos = new List<GameObject>(); public VaelMoraMobRig Rig; public Transform Visual; public float DeathT, Facing = 1f; public SlimeAiState LastState; }
         public readonly List<AbyssSlime> AbyssSlimes = new List<AbyssSlime>();
         private float _diveT;
         private bool _inBossChamber, _slimeIntroDone;
@@ -97,14 +97,17 @@ namespace PlanetDiscover.Presentation.VaelMora
             camPsr.shadowCastingMode = ShadowCastingMode.Off; camPsr.receiveShadows = false;
             _camParticles.SetActive(false);
 
-            // slimes do labirinto (IA 2D, sem navmesh)
+            // slimes do labirinto (IA 2D, sem navmesh) — nível escalado pela profundidade no labirinto (+0..+3)
             foreach (var sp in World.GetComponentsInChildren<VaelMoraMobSpawn>(true))
             {
                 if (sp.Where != VmMobSpawnKind.Abyss) continue;
                 var lp = sp.transform.position - World.LabyrinthOrigin;
+                int depthBonus = sp.DepthLevelBonus > 0
+                    ? sp.DepthLevelBonus
+                    : PlanetDiscover.Core.Combat.MapDepthLevelRules.ComputeVaelMoraAbyssDepthBonusFromLocalPos(lp.x, lp.y);
                 var brain = Slime2DBrain.Create(sp.Kind, lp.x, lp.y, sp.Kind == VaelMoraMobKind.SlimeDivisorMeduso ? 4f : sp.Kind == VaelMoraMobKind.CriaturaDaFossa ? 5f : 6f);
-                brain.MaxHp = brain.Hp = MobMaxHp(VaelMoraMobCatalog.Get(sp.Kind)); // vida pela curva real do nível
-                AddAbyssSlime(brain);
+                brain.MaxHp = brain.Hp = MobMaxHp(VaelMoraMobCatalog.Get(sp.Kind), depthBonus); // vida pela curva real + profundidade
+                AddAbyssSlime(brain, depthBonus);
             }
         }
 
@@ -150,7 +153,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             return tex;
         }
 
-        private AbyssSlime AddAbyssSlime(Slime2DBrain b)
+        private AbyssSlime AddAbyssSlime(Slime2DBrain b, int depthLevelBonus = 0)
         {
             // raiz = posição da IA 2D; filho = visual (arte do Mayke com rig, pé ~meia célula abaixo do centro; ou procedural)
             var go = new GameObject("AbyssMob_" + b.Kind); go.transform.SetParent(World.LabyrinthRoot, false);
@@ -159,7 +162,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (rig != null && b.Kind == VaelMoraMobKind.CriaturaDaFossa) AddFossaLight(go.transform);
             if (rig != null) { if (b.Kind != VaelMoraMobKind.CriaturaDaFossa) rig.ExtraEmission = new Color(0.55f, 0.62f, 0.58f, 1f); var lp = vis.transform.localPosition; lp.y += b.Kind == VaelMoraMobKind.SlimeEspinhoCristal ? -0.6f : -1.2f; vis.transform.localPosition = lp; }
             else vis.transform.localPosition = Vector3.zero;
-            var s = new AbyssSlime { Brain = b, Go = go, Label = MakeLabel(go.transform, rig != null ? MobHeight(b.Kind) - 0.8f : 1.6f), Rig = rig, Visual = vis.transform };
+            var s = new AbyssSlime { Brain = b, DepthLevelBonus = depthLevelBonus, Go = go, Label = MakeLabel(go.transform, rig != null ? MobHeight(b.Kind) - 0.8f : 1.6f), Rig = rig, Visual = vis.transform };
             AbyssSlimes.Add(s);
             return s;
         }
@@ -491,7 +494,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (b.State == SlimeAiState.Morto) continue;
                 float dx = b.X - SwimX, dy = b.Y - SwimY;
                 if ((!around && dx * face < -0.6f) || dx * dx + dy * dy > reach * reach) continue;
-                int dealt = b.TakeDamage(HeroHitOnMob(VaelMoraMobCatalog.Get(b.Kind)));
+                int dealt = b.TakeDamage(HeroHitOnMob(VaelMoraMobCatalog.Get(b.Kind), s.DepthLevelBonus));
                 if (dealt > 0)
                 {
                     FloatingDamageNumberSystem.Spawn(LabToWorld(b.X, b.Y, -0.8f) + Vector3.up * 1.1f, dealt, DamagePopupKind.Physical, _lastHitWasCrit);
@@ -578,13 +581,18 @@ namespace PlanetDiscover.Presentation.VaelMora
             };
             System.Func<float, float, float, float, bool> blocked = (x, y, dx, dy) => SolidAt(x + dx * 0.9f, y + dy * 0.9f);
             System.Func<float, float, bool> safe = InAnyAnchorAura;
-            var spawned = new List<Slime2DBrain>();
+            var spawned = new List<(Slime2DBrain brain, int depthBonus)>();
             foreach (var s in AbyssSlimes)
             {
                 var b = s.Brain;
                 var was = b.State;
                 b.Tick(dt, SwimX, SwimY, los, blocked, safe);
-                if (b.SpawnedMinis.Count > 0) { spawned.AddRange(b.SpawnedMinis); b.SpawnedMinis.Clear(); }
+                if (b.SpawnedMinis.Count > 0)
+                {
+                    for (int mIdx = 0; mIdx < b.SpawnedMinis.Count; mIdx++)
+                        spawned.Add((b.SpawnedMinis[mIdx], s.DepthLevelBonus));
+                    b.SpawnedMinis.Clear();
+                }
                 s.Go.transform.position = LabToWorld(b.X, b.Y);
                 if (s.Rig != null) AnimateAbyssMob(s, was, dt);
                 else
@@ -599,10 +607,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                     float dx = b.X - SwimX, dy = b.Y - SwimY, d = Mathf.Sqrt(dx * dx + dy * dy);
                     if (d < 1.3f && _swimInvulnT <= 0f)
                     {
-                        DamageHero(MobHitOnHero(def, b.State == SlimeAiState.Investida ? 1.8f : 1f), LabToWorld(b.X, b.Y));
+                        DamageHero(MobHitOnHero(def, b.State == SlimeAiState.Investida ? 1.8f : 1f, s.DepthLevelBonus), LabToWorld(b.X, b.Y));
                         _swim.ApplyKnockback(-dx / Mathf.Max(d, 0.1f) * 5f, -dy / Mathf.Max(d, 0.1f) * 5f);
                     }
-                    if (s.Label != null) { s.Label.text = d < 12f ? $"{LocalizationCatalog.T(def.NamePt, def.NameEn, Lang)} {b.Hp}/{b.MaxHp}" : ""; s.Label.transform.rotation = _cam.transform.rotation; }
+                    if (s.Label != null)
+                    {
+                        int effLv = EffectiveMobLevel(def, s.DepthLevelBonus);
+                        s.Label.text = d < 12f ? $"{LocalizationCatalog.T(def.NamePt, def.NameEn, Lang)} · Nv.{effLv}  {b.Hp}/{b.MaxHp}" : "";
+                        s.Label.transform.rotation = _cam.transform.rotation;
+                    }
                 }
                 // nuvem ácida (Ácido Comum ao morrer, ~2,5 s) — concentrada: fere mesmo com a Pele de Névoa (dano reduzido)
                 if (b.AcidCloudRemaining > 0f)
@@ -623,10 +636,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     s.ShardGos[i].transform.localPosition = new Vector3(sh.X, sh.Y, 0f);
                     s.ShardGos[i].transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(sh.Vy, sh.Vx) * Mathf.Rad2Deg);
                     if (ShardBlocked(sh.X, sh.Y)) { sh.Dead = true; continue; }
-                    if ((new Vector2(sh.X, sh.Y) - new Vector2(SwimX, SwimY)).sqrMagnitude < 0.6f && _swimInvulnT <= 0f) { sh.Dead = true; DamageHero(MobHitOnHero(def, 1.4f), LabToWorld(sh.X, sh.Y)); }
+                    if ((new Vector2(sh.X, sh.Y) - new Vector2(SwimX, SwimY)).sqrMagnitude < 0.6f && _swimInvulnT <= 0f) { sh.Dead = true; DamageHero(MobHitOnHero(def, 1.4f, s.DepthLevelBonus), LabToWorld(sh.X, sh.Y)); }
                 }
             }
-            foreach (var m in spawned) AddAbyssSlime(m);
+            foreach (var m in spawned) AddAbyssSlime(m.brain, m.depthBonus);
         }
 
         /// <summary>Estados da IA 2D → rig: patrulha anda, telegrafia = preparo do ataque, investida = golpe, contração = dano, morto = morte animada.</summary>

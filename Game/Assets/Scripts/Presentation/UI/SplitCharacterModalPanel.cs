@@ -587,7 +587,7 @@ namespace PlanetDiscover.Presentation.UI
             header.Add(closeBtn);
             panel.Add(header);
 
-            // Astrolábio de Navegação Cósmica (Concept Art unificada: ponte alada panorâmica + trilho de energia viva + [Q]/[E] esculpidos + 7 emblemas cósmicos)
+            // Astrolábio de Navegação Cósmica (Concept Art unificada: ponte alada panorâmica + trilho de energia viva + 7 emblemas cósmicos amplos)
             var tabsHeaderRow = new VisualElement { name = "character_tabs_shortcut_row" };
             EnsureCharacterNavBridgeStylesheet(tabsHeaderRow);
 
@@ -604,9 +604,6 @@ namespace PlanetDiscover.Presentation.UI
             _navBridgeEnergyRail = energyRail;
             tabsHeaderRow.Add(energyRail);
 
-            var qHintBtn = CreateTabKeycapButton("Q", "Aba anterior (Q)", SelectPreviousTab, isLeft: true);
-            qHintBtn.name = "character_tab_shortcut_q";
-
             var tabsBar = new VisualElement();
             tabsBar.name = "character_sidebar_tabs";
             tabsBar.AddToClassList("pd-tabs-bar");
@@ -620,12 +617,7 @@ namespace PlanetDiscover.Presentation.UI
             CreateTabButton(tabsBar, CharacterModalTab.Professions, "PROFISSÕES", "22 Arcanos", "Textures/UI/Tabs/tab_professions_icon");
             CreateTabButton(tabsBar, CharacterModalTab.Party, "GRUPO", "Formação & IA", PartyTabIconResource);
 
-            var eHintBtn = CreateTabKeycapButton("E", "Próxima aba (E)", SelectNextTab, isLeft: false);
-            eHintBtn.name = "character_tab_shortcut_e";
-
-            tabsHeaderRow.Add(qHintBtn);
             tabsHeaderRow.Add(tabsBar);
-            tabsHeaderRow.Add(eHintBtn);
             panel.Add(tabsHeaderRow);
             panel.Add(BuildPartyRosterSwitcherBar());
 
@@ -843,8 +835,8 @@ namespace PlanetDiscover.Presentation.UI
                         else
                         {
                             int idx = GetOrderedTabIndex(_activeTab);
-                            float innerX = 54f;
-                            float innerW = Mathf.Max(70f, railRect.width - 108f);
+                            float innerX = 2f;
+                            float innerW = Mathf.Max(70f, railRect.width - 4f);
                             targetW = innerW / 7f;
                             targetCenterX = innerX + (idx + 0.5f) * targetW;
                         }
@@ -897,9 +889,9 @@ namespace PlanetDiscover.Presentation.UI
 
             float t = Application.isPlaying ? Time.unscaledTime : 0.35f;
 
-            // Área útil interna ocupada pelas 7 abas entre [Q] e [E]
-            float tabsLeft = 54f;
-            float tabsW = Mathf.Max(70f, rect.width - 108f);
+            // Área útil interna ocupada pelas 7 abas em toda a largura do canal da ponte
+            float tabsLeft = 2f;
+            float tabsW = Mathf.Max(70f, rect.width - 4f);
             if (_navTabsBarContainer != null && _navTabsBarContainer.layout.width > 40f && _navBridgeEnergyRail != null)
             {
                 tabsLeft = _navTabsBarContainer.layout.x - _navBridgeEnergyRail.layout.x;
@@ -1021,16 +1013,6 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        private static Button CreateTabKeycapButton(string keycap, string tooltipText, Action onClick, bool isLeft = true)
-        {
-            var btn = new Button(onClick) { text = keycap };
-            btn.tooltip = tooltipText;
-            var tex = Resources.Load<Texture2D>(isLeft ? CharacterNavKeycapLeftResource : CharacterNavKeycapRightResource);
-            if (tex != null)
-                btn.style.backgroundImage = new StyleBackground(tex);
-            return btn;
-        }
-
         private void CreateTabButton(VisualElement bar, CharacterModalTab tab, string label, string subtitle, string iconResourcePath)
         {
             var btn = new Button(() => SelectTab(tab)) { text = "" };
@@ -1044,7 +1026,7 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.flexShrink = 1;
             btn.style.flexBasis = 0;
             btn.style.minWidth = 0;
-            btn.style.minHeight = 66;
+            btn.style.minHeight = 70;
 
             // Realce atmosférico sutil no hover (sem bloco retangular duro)
             var tabBacklight = new VisualElement { name = "character_tab_backlight", pickingMode = PickingMode.Ignore };
@@ -1071,7 +1053,7 @@ namespace PlanetDiscover.Presentation.UI
                 activeCrest.style.backgroundImage = new StyleBackground(crestTex);
             btn.Add(activeCrest);
 
-            // Emblema cósmico unificado 50x50 + halo astrolábio vivo quando ativa
+            // Emblema cósmico unificado 54x54 + halo astrolábio vivo quando ativa
             var iconWrap = new VisualElement { name = "character_tab_icon_wrap", pickingMode = PickingMode.Ignore };
             iconWrap.AddToClassList("pd-navbridge-tab-icon-wrap");
             iconWrap.style.width = TabIconSize;
@@ -1124,8 +1106,8 @@ namespace PlanetDiscover.Presentation.UI
             _tabButtons[tab] = btn;
         }
 
-        public const float TabIconSize = 50f;
-        public const float TabLabelFontSize = 16f;
+        public const float TabIconSize = 54f;
+        public const float TabLabelFontSize = 16.5f;
 
         private static void SetRadius(VisualElement el, float r)
         {
@@ -1477,6 +1459,11 @@ namespace PlanetDiscover.Presentation.UI
         public const string SkillTreeNodeCapstoneFrameResource = "Textures/UI/SkillTree/frame_skill_node_socket_capstone";
         public const string SkillTreeInspectorFrameResource = "Textures/UI/SkillTree/frame_skill_inspector_console";
         public const string SkillTreeEvolveBtnCyanResource = "Textures/UI/SkillTree/btn_skilltree_evolve_cyan";
+        public const string SkillTreeRankPipFilledResource = "Textures/UI/SkillTree/skill_rank_pip_filled";
+        public const string SkillTreeRankPipEmptyResource = "Textures/UI/SkillTree/skill_rank_pip_empty";
+        public const string SkillTreeRankCapsuleFrameResource = "Textures/UI/SkillTree/frame_skill_rank_capsule";
+        public const string SkillTreeNameplateIdleFrameResource = "Textures/UI/SkillTree/frame_skill_nameplate_idle";
+        public const string SkillTreeNameplateSelectedFrameResource = "Textures/UI/SkillTree/frame_skill_nameplate_selected";
         private static StyleSheet _skillTreeConstellationSheet;
         private VisualElement _skillTreeStarfieldLayer;
         private readonly List<VisualElement> _skillTreeEdgeLayers = new List<VisualElement>(4);
@@ -1522,6 +1509,101 @@ namespace PlanetDiscover.Presentation.UI
             sb.Append('/');
             sb.Append(maxRank);
             return sb.ToString();
+        }
+
+        /// <summary>Tamanho (px) de cada gema de nível na cápsula da árvore de skills.</summary>
+        public const float SkillRankPipSizePx = 15f;
+        /// <summary>Largura fixa da placa de nome emoldurada (≈ 768px de arte × 0.25 de slice-scale: ornamentos sem distorção).</summary>
+        public const float SkillNameplateFramedWidthPx = 190f;
+
+        /// <summary>
+        /// Cápsula de nível AAA: moldura dourada (9-slice) + N gemas PNG (cheias até o nível atual) + texto "cur/max".
+        /// Sem arte disponível, cai no texto legado ◆◇ (nunca some a informação).
+        /// </summary>
+        private static VisualElement BuildSkillRankCapsule(string skillId, int curRank, int maxRank, SkillNodeUnlockState state, bool isSelected, Color borderColor)
+        {
+            Color textColor = state == SkillNodeUnlockState.Maxed
+                ? CosmicTheme.Gold
+                : (curRank > 0
+                    ? new Color(0.42f, 0.98f, 0.80f, 1f)
+                    : (state == SkillNodeUnlockState.Available ? CosmicTheme.Cyan : new Color(0.62f, 0.70f, 0.82f, 0.92f)));
+
+            var filledTex = Resources.Load<Texture2D>(SkillTreeRankPipFilledResource);
+            var emptyTex = Resources.Load<Texture2D>(SkillTreeRankPipEmptyResource);
+            var capsuleTex = Resources.Load<Texture2D>(SkillTreeRankCapsuleFrameResource);
+            bool canUseArt = filledTex != null && emptyTex != null && maxRank > 0 && maxRank <= 6;
+
+            if (!canUseArt)
+            {
+                var legacy = new Label(FormatSkillRankWithPips(curRank, maxRank))
+                {
+                    pickingMode = PickingMode.Ignore,
+                    name = $"skill_node_rank_{skillId}"
+                };
+                legacy.AddToClassList("pd-st-node-rank-pill");
+                legacy.style.color = textColor;
+                SetBorderColor(legacy.style, isSelected ? CosmicTheme.Gold : borderColor);
+                return legacy;
+            }
+
+            var capsule = new VisualElement { pickingMode = PickingMode.Ignore, name = $"skill_node_rank_{skillId}" };
+            capsule.AddToClassList("pd-st-node-rank-capsule");
+            if (isSelected)
+                capsule.AddToClassList("pd-st-node-rank-capsule--selected");
+            if (capsuleTex != null)
+            {
+                capsule.style.backgroundImage = new StyleBackground(capsuleTex);
+                capsule.style.unitySliceLeft = 64;
+                capsule.style.unitySliceRight = 64;
+                capsule.style.unitySliceTop = 40;
+                capsule.style.unitySliceBottom = 40;
+                capsule.style.unitySliceScale = 0.30f;
+            }
+
+            bool locked = state == SkillNodeUnlockState.Locked;
+            for (int i = 0; i < maxRank; i++)
+            {
+                bool filled = i < curRank;
+                var pip = new VisualElement { pickingMode = PickingMode.Ignore, name = $"skill_node_rank_pip_{skillId}_{i}" };
+                pip.AddToClassList("pd-st-node-rank-pip");
+                pip.AddToClassList(filled ? "pd-st-node-rank-pip--filled" : "pd-st-node-rank-pip--empty");
+                pip.style.width = SkillRankPipSizePx;
+                pip.style.height = SkillRankPipSizePx;
+                pip.style.backgroundImage = new StyleBackground(filled ? filledTex : emptyTex);
+                pip.style.unityBackgroundImageTintColor = locked && !filled
+                    ? new Color(0.70f, 0.74f, 0.82f, 0.80f)
+                    : Color.white;
+                capsule.Add(pip);
+            }
+
+            var rankLbl = new Label($"{curRank}/{maxRank}") { pickingMode = PickingMode.Ignore, name = $"skill_node_rank_text_{skillId}" };
+            rankLbl.AddToClassList("pd-st-node-rank-text");
+            rankLbl.style.color = textColor;
+            capsule.Add(rankLbl);
+            return capsule;
+        }
+
+        /// <summary>
+        /// Placa do nome da skill como "botão" emoldurado (asas douradas + gemas), dourado quando selecionada.
+        /// Sem arte, mantém a placa de vidro obsidiana do USS.
+        /// </summary>
+        private static void ApplySkillNameplateFrame(VisualElement nameplate, bool isSelected, bool isLocked)
+        {
+            if (nameplate == null) return;
+            var tex = Resources.Load<Texture2D>(isSelected ? SkillTreeNameplateSelectedFrameResource : SkillTreeNameplateIdleFrameResource);
+            if (tex == null) return;
+
+            nameplate.AddToClassList("pd-st-node-nameplate--framed");
+            nameplate.style.backgroundImage = new StyleBackground(tex);
+            nameplate.style.unitySliceLeft = 150;
+            nameplate.style.unitySliceRight = 150;
+            nameplate.style.unitySliceTop = 64;
+            nameplate.style.unitySliceBottom = 64;
+            nameplate.style.unitySliceScale = 0.25f;
+            nameplate.style.width = SkillNameplateFramedWidthPx;
+            nameplate.style.unityBackgroundImageTintColor = isLocked && !isSelected
+                ? new Color(0.72f, 0.76f, 0.86f, 0.90f)
+                : Color.white;
         }
 
         private void BuildSkillTreeView(VisualElement root)
@@ -1986,19 +2068,8 @@ namespace PlanetDiscover.Presentation.UI
                 _quickSkillFxBurstOverlay = quickBurst;
             }
 
-            // Cápsula de maestria com pips visuais + nível (ex.: ◆◆◇◇◇ 2/5)
-            var rankPill = new Label(FormatSkillRankWithPips(curRank, node.MaxRank))
-            {
-                pickingMode = PickingMode.Ignore,
-                name = $"skill_node_rank_{node.SkillId}"
-            };
-            rankPill.AddToClassList("pd-st-node-rank-pill");
-            rankPill.style.color = state == SkillNodeUnlockState.Maxed
-                ? CosmicTheme.Gold
-                : (curRank > 0
-                    ? new Color(0.42f, 0.98f, 0.80f, 1f)
-                    : (state == SkillNodeUnlockState.Available ? CosmicTheme.Cyan : new Color(0.62f, 0.70f, 0.82f, 0.92f)));
-            SetBorderColor(rankPill.style, isSelected ? CosmicTheme.Gold : borderColor);
+            // Cápsula de maestria AAA: gemas PNG (cheia = nível conquistado / vazia = a conquistar) + nível (ex.: 2/5)
+            var rankPill = BuildSkillRankCapsule(node.SkillId, curRank, node.MaxRank, state, isSelected, borderColor);
 
             // Eventos: Hover, Clique esquerdo (1× seleciona / 2× rápido evolui direto!), Clique direito (aprendida: atalho; não aprendida: confirma aprender)
             nodeBox.RegisterCallback<PointerEnterEvent>(_ => { hovered = true; frameOverlay.MarkDirtyRepaint(); });
@@ -2042,6 +2113,7 @@ namespace PlanetDiscover.Presentation.UI
             nameplate.AddToClassList("pd-st-node-nameplate");
             if (isSelected)
                 nameplate.AddToClassList("pd-st-node-nameplate--selected");
+            ApplySkillNameplateFrame(nameplate, isSelected, state == SkillNodeUnlockState.Locked);
 
             var shortLbl = new Label(FormatShortSkillTreeLabel(SkillTreeSystem.GetLocalizedSkillTitle(node, UiLang))) { pickingMode = PickingMode.Ignore };
             shortLbl.userData = PreLocalizedText.Marker;

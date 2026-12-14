@@ -241,6 +241,93 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(t0, crab.ClipRig.ClipTime(CrabClip.Idle), 1e-6, "Stop/Petrify congela o clipe");
         }
 
+        [Test]
+        public void EvaluateMixWithAlert_NaoTemSaltoDe90GrausAoAcelerarEmCombate()
+        {
+            // Regressão: com CombatAlert=1, cruzar WalkFullSpeed (0,90 m/s) não pode saltar SideYawTargetDeg de 0° para -90°!
+            const float scale = 1.5478903f;
+            float prevYaw = 0f;
+            for (int i = 0; i <= 150; i++)
+            {
+                float speed = i * 0.01f;
+                var m = KharDunCrabClipRules.EvaluateMixWithAlert(speed, -1f, -1f, -1f, scale, 1f, out _);
+                Assert.AreEqual(1f, m.Sum, 1e-4f, "soma 1 em " + speed);
+                if (i > 0)
+                    Assert.LessOrEqual(Mathf.Abs(m.SideYawTargetDeg - prevYaw), 4f,
+                        $"salto brusco de SideYaw em speed={speed:F2} ({prevYaw:F1} -> {m.SideYawTargetDeg:F1})");
+                prevYaw = m.SideYawTargetDeg;
+            }
+            var below = KharDunCrabClipRules.EvaluateMixWithAlert(0.89f, -1f, -1f, -1f, scale, 1f, out _);
+            var above = KharDunCrabClipRules.EvaluateMixWithAlert(0.91f, -1f, -1f, -1f, scale, 1f, out _);
+            Assert.Less(Mathf.Abs(above.SideYawTargetDeg - below.SideYawTargetDeg), 1f, "contínuo em WalkFullSpeed");
+            Assert.Less(below.SideYawTargetDeg, -85f, "a 0,89 m/s andando quase cheio já está virado de lado");
+        }
+
+        [Test]
+        public void SideYawForMove_NuncaDaPiruetaDe360AoPararOuRecuar()
+        {
+            // Parar depois de acumular giro além de ±180° escolhe o múltiplo de 360° mais próximo (≤ 90°, sem pião)
+            float stopFromNeg270 = KharDunCrabClipRules.SideYawForMove(0f, 0f, -270f);
+            Assert.LessOrEqual(Mathf.Abs(stopFromNeg270 - (-270f)), 90.01f, "menor arco de -270° até 0° mod 360°");
+            Assert.AreEqual(0f, Mathf.DeltaAngle(0f, stopFromNeg270), 1e-3f);
+
+            float stopFromPos270 = KharDunCrabClipRules.SideYawForMove(0f, 0f, 270f);
+            Assert.LessOrEqual(Mathf.Abs(stopFromPos270 - 270f), 90.01f, "menor arco de +270° até 0° mod 360°");
+            Assert.AreEqual(0f, Mathf.DeltaAngle(0f, stopFromPos270), 1e-3f);
+
+            // Recuo parcial em -170° normaliza (-90 + -170 = +100°) ANTES de multiplicar por walkW (0,5 → +50°, não -130°)
+            float halfBack = KharDunCrabClipRules.SideYawForMove(KharDunCrabClipRules.SideWalkYawDeg * 0.5f, -170f, 0f);
+            Assert.AreEqual(50f, halfBack, 1e-3f, "interpola pelo menor quadrante durante marcha parcial");
+        }
+
+        [Test]
+        public void ApplyTurnInPlaceWalk_MexePernasAoGirarNoLugarSemVazarNoIdleParado()
+        {
+            var idle = KharDunCrabClipRules.EvaluateMix(0f, -1f, -1f, -1f, 1.548f);
+            var still = KharDunCrabClipRules.ApplyTurnInPlaceWalk(idle, 0f, 1.548f, false);
+            Assert.AreEqual(1f, still.Idle, 1e-4f, "parado sem girar permanece 100% Idle");
+            Assert.AreEqual(0f, still.Walk, 1e-4f);
+
+            var turning = KharDunCrabClipRules.ApplyTurnInPlaceWalk(idle, 140f, 1.548f, false);
+            Assert.Greater(turning.Walk, 0.5f, "girando no lugar aciona passos das pernas");
+            Assert.AreEqual(1f, turning.Sum, 1e-4f, "pesos continuam somando 1");
+            Assert.AreEqual(0f, turning.SideYawTargetDeg, 1e-4f, "nunca realimenta SideYawTargetDeg");
+
+            var duringAttack = KharDunCrabClipRules.ApplyTurnInPlaceWalk(idle, 200f, 1.548f, true);
+            Assert.AreEqual(0f, duringAttack.Walk, 1e-4f, "não interfere em one-shots (attack/hit/death)");
+        }
+
+        [Test]
+        public void SyncPosition_E_AttackLunge_NaoInjetamVelocidadeDeCaminhada()
+        {
+            var clips = MakeClips();
+            KharDunCrabClipRig.ClipProvider = () => clips;
+            var parent = Track(new GameObject("Actors"));
+            var visual = Track(new GameObject(KharDunCrabRules.CommonCrabAssetId));
+            visual.transform.SetParent(parent.transform, false);
+            var body = new GameObject("body").transform; body.SetParent(visual.transform, false);
+            var animator = visual.AddComponent<Animator>();
+
+            var crab = KharDunCrabCreatureAnimator.Attach(visual.transform);
+            Assert.AreEqual(AnimatorCullingMode.AlwaysAnimate, animator.cullingMode, "nunca congela pernas na borda da câmera");
+
+            // Snap de spawn/teleporte de 4 metros sincronizado não pode disparar Walk/SideYaw
+            crab.transform.position += new Vector3(4f, 0f, 0f);
+            crab.SyncPosition();
+            crab.Step(1f / 60f);
+            Assert.Less(crab.CurrentSpeed, 0.05f, "SyncPosition zera velocidade após snap no terreno");
+            Assert.AreEqual(0f, crab.SideYawDeg, 1f);
+
+            // Deslocamento do bote (StepStrikeTowards) durante PlayAttack não pode contaminar _speed
+            crab.PlayAttack();
+            for (int i = 0; i < 20; i++)
+            {
+                crab.transform.position += crab.transform.forward * 0.06f;
+                crab.Step(1f / 60f);
+            }
+            Assert.Less(crab.CurrentSpeed, 0.1f, "avanço do bote não vira velocidade de caminhada lateral");
+        }
+
         // ===== Asset importado =====
 
         [Test]

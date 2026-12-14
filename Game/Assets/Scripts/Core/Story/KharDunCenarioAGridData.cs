@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 
 namespace PlanetDiscover.Core.Story
@@ -43,7 +44,7 @@ namespace PlanetDiscover.Core.Story
         public int GridX;
         public int GridY;
         public float YawDegrees;
-        public int SuggestedEnemyLevel; // Cenário A = Lv. 1..3 | Cenário B = Lv. 3..5 (com 1º parceiro!)
+        public int SuggestedEnemyLevel; // Cenário A = Lv. 1..5 (por profundidade) | Cenário B = Lv. 4..6 (Guerra dos Pilares)
         public string SuggestedEnemyAssetId;
         public string Notes;
     }
@@ -61,7 +62,7 @@ namespace PlanetDiscover.Core.Story
     /// Planta mestre determinística 72×44 do Cenário A de Khar-Dûn ("A Cratera da Nave"):
     /// - 1 tile = 3,2 m (v2 ampliada; era 1,6 m) | 1 degrau de altura = 0,45 m | Mapa total = 230,4 m × 140,8 m.
     /// - Eixo X = oeste -> leste (0..71). Eixo Y = norte -> sul (0..43).
-    /// - Faixa de nível vinculada ao cenário: Cenário A = Lv. 1..3 (solo) | Cenário B (Caverna) = Lv. 3..5 (com 1º parceiro!).
+    /// - Progressão de nível por profundidade (MapDepthLevelRules): Cenário A = Lv. 1..5 (quanto mais para dentro, maior o nível) | Cenário B = Lv. 4..6.
     /// - Alturas andáveis: 0..3 (com >= 2 níveis táticos em TODA arena).
     /// - Massas de rocha entre caminhos: não-andáveis, altura 3..6 degraus.
     /// </summary>
@@ -74,11 +75,11 @@ namespace PlanetDiscover.Core.Story
         public const float TileSizeMeters = 3.2f;
         public const float HeightStepMeters = 0.45f;
 
-        // Faixas oficiais de nível vinculadas por cenário (Regra do Diretor)
-        public const int CenarioAMinEnemyLevel = 1;
-        public const int CenarioAMaxEnemyLevel = 3;
-        public const int CenarioBMinEnemyLevel = 3;
-        public const int CenarioBMaxEnemyLevel = 5;
+        // Faixas oficiais de nível vinculadas por cenário e escaladas por profundidade (MapDepthLevelRules)
+        public const int CenarioAMinEnemyLevel = MapDepthLevelRules.CenarioAMinLevel; // 1
+        public const int CenarioAMaxEnemyLevel = MapDepthLevelRules.CenarioAMaxLevel; // 5
+        public const int CenarioBMinEnemyLevel = 4;
+        public const int CenarioBMaxEnemyLevel = 6;
 
         public readonly KharDunTileKind[,] Kinds = new KharDunTileKind[Width, Height];
         public readonly int[,] ElevationSteps = new int[Width, Height];
@@ -178,8 +179,8 @@ namespace PlanetDiscover.Core.Story
             // Corredor norte C1 -> Mini Chefe C (largura 6 tiles: y 3..8)
             FillWalkable(25, 34, 3, 8, KharDunTileKind.PathNorth, 1);
 
-            // Mini Chefe C (estrela): arena em x 33..43, y 1..9 (11×9 tiles, níveis 1, 2 e 3) — Lv. 3
-            RegisterArena("MiniBoss_C", true, 33, 43, 1, 9, 1, 3, 3);
+            // Mini Chefe C (estrela): arena em x 33..43, y 1..9 (11×9 tiles, níveis 1, 2 e 3) — Lv. 4 (General)
+            RegisterArena("MiniBoss_C", true, 33, 43, 1, 9, 1, 4, 4);
             RaiseTacticalPlatform(35, 42, 1, 4, 2);
             RaiseTacticalPlatform(37, 41, 1, 2, 3); // Platô de destaque do Mini Chefe C
 
@@ -206,13 +207,13 @@ namespace PlanetDiscover.Core.Story
             RegisterArena("M2", false, 30, 38, 17, 24, 1, 2, 2);
             RaiseTacticalPlatform(32, 36, 22, 24, 2);
 
-            // Encontro M3: arena x 39..47, y 17..24 (9×8 tiles, níveis 1 e 2) — Lv. 2
-            RegisterArena("M3", false, 39, 47, 17, 24, 1, 2, 2);
+            // Encontro M3: arena x 39..47, y 17..24 (9×8 tiles, níveis 1 e 2) — Lv. 3
+            RegisterArena("M3", false, 39, 47, 17, 24, 1, 3, 3);
             RaiseTacticalPlatform(41, 46, 17, 19, 2);
             RaiseTacticalPlatform(45, 47, 18, 23, 2); // Transição suave para nível 2 do Mini Chefe M
 
-            // Mini Chefe M: arena x 48..56, y 17..24 (9×8 tiles, níveis 2 e 3) — Lv. 3
-            RegisterArena("MiniBoss_M", true, 48, 56, 17, 24, 2, 3, 3);
+            // Mini Chefe M: arena x 48..56, y 17..24 (9×8 tiles, níveis 2 e 3) — Lv. 5 (General)
+            RegisterArena("MiniBoss_M", true, 48, 56, 17, 24, 2, 5, 5);
             RaiseTacticalPlatform(51, 55, 17, 19, 3); // Elevação tática do Mini Chefe M
 
             // Baú M (quadrado): bolso sem saída que desce do corredor em x 50..53, y 23..29
@@ -233,22 +234,22 @@ namespace PlanetDiscover.Core.Story
             // Curva para leste (x 16..26, y 35..40, largura 6 tiles)
             FillWalkable(16, 26, 35, 40, KharDunTileKind.PathSouth, 1);
 
-            // Encontro B2: arena em x 25..33, y 34..42 (9×9 tiles, níveis 0 e 1) — Lv. 1..2
-            RegisterArena("B2", false, 25, 33, 34, 42, 1, 1, 2);
+            // Encontro B2: arena em x 25..33, y 34..42 (9×9 tiles, níveis 0 e 1) — Lv. 2
+            RegisterArena("B2", false, 25, 33, 34, 42, 1, 2, 2);
             RaiseTacticalPlatform(27, 31, 38, 42, 0); // Cratera rasa sul (desnível tático 0 vs 1!)
 
             // Passagem B2 -> B3 (x 33..36, y 35..41)
             FillWalkable(33, 36, 35, 41, KharDunTileKind.PathSouth, 1);
 
-            // Encontro B3: arena em x 35..43, y 34..42 (9×9 tiles, níveis 1 e 2) — Lv. 2
-            RegisterArena("B3", false, 35, 43, 34, 42, 1, 2, 2);
+            // Encontro B3: arena em x 35..43, y 34..42 (9×9 tiles, níveis 1 e 2) — Lv. 3
+            RegisterArena("B3", false, 35, 43, 34, 42, 1, 3, 3);
             RaiseTacticalPlatform(37, 42, 34, 36, 2);
 
             // Trecho do Checkpoint B (x 43..49, y 35..41, largura 6 tiles) — Checkpoint B em (47, 38)
             FillWalkable(43, 49, 35, 41, KharDunTileKind.PathSouth, 1);
 
-            // Mini Chefe B: arena em x 49..57, y 34..42 (9×9 tiles, níveis 1, 2 e 3) — Lv. 3
-            RegisterArena("MiniBoss_B", true, 49, 57, 34, 42, 1, 3, 3);
+            // Mini Chefe B: arena em x 49..57, y 34..42 (9×9 tiles, níveis 1, 2 e 3) — Lv. 5 (General)
+            RegisterArena("MiniBoss_B", true, 49, 57, 34, 42, 1, 5, 5);
             RaiseTacticalPlatform(52, 57, 35, 41, 2);
             RaiseTacticalPlatform(54, 57, 39, 42, 3); // Topo rochoso do Mini Chefe B
 
@@ -431,45 +432,45 @@ namespace PlanetDiscover.Core.Story
             AddSocket("Socket_Wreckage_07", KharDunSocketCategory.Wreckage, 11, 26, -15f, "Estabilizador lateral");
             AddSocket("Socket_Wreckage_08", KharDunSocketCategory.Wreckage, 12, 19, 30f, "Destroço na saída da cratera");
 
-            // 3.2 Caminho de Cima (Norte) — Faixa Cenário A: Lv. 1..3
-            AddSocket("Socket_Encounter_C1_Enemy_01", KharDunSocketCategory.EncounterEnemy, 19, 6, 225f, "Batedor C1 #1 (Lv.1)", 1, "khardun_scout_weak");
-            AddSocket("Socket_Encounter_C1_Enemy_02", KharDunSocketCategory.EncounterEnemy, 22, 5, 240f, "Batedor C1 #2 (Lv.1)", 1, "khardun_scout_weak");
-            AddSocket("Socket_Encounter_C1_Enemy_03", KharDunSocketCategory.EncounterEnemy, 21, 9, 270f, "Batedor C1 #3 (Lv.2)", 2, "khardun_scout_strong");
+            // 3.2 Caminho de Cima (Norte) — Progressão por profundidade: Lv. 1..5
+            AddEncounterSocket("Socket_Encounter_C1_Enemy_01", 19, 6, 225f, "Batedor C1 #1", "khardun_scout_weak");
+            AddEncounterSocket("Socket_Encounter_C1_Enemy_02", 22, 5, 240f, "Batedor C1 #2", "khardun_scout_weak");
+            AddEncounterSocket("Socket_Encounter_C1_Enemy_03", 21, 9, 270f, "Batedor C1 #3", "khardun_scout_strong");
             AddSocket("Socket_Chest_C", KharDunSocketCategory.Chest, 36, 14, ChestYaw(36, 14), "Baú C (bolso sem saída sul do caminho norte)");
-            AddSocket("Socket_MiniBoss_C", KharDunSocketCategory.MiniBoss, 38, 4, 245f, "Mini Chefe C (Lv.3 · Elite da Crosta)", 3, "monster_devorador_crosta");
+            AddMiniBossSocket("Socket_MiniBoss_C", 38, 4, 245f, "Mini Chefe C · Elite da Crosta", "monster_devorador_crosta");
             AddSocket("Socket_Checkpoint_C", KharDunSocketCategory.Checkpoint, 52, 6, 180f, "Checkpoint Norte");
 
-            // 3.3 Caminho do Meio (Central) — 3 encontros seguidos Lv. 1 -> Lv. 2 -> Lv. 3
-            AddSocket("Socket_Encounter_M1_Enemy_01", KharDunSocketCategory.EncounterEnemy, 23, 19, 270f, "Batedor M1 #1 (Lv.1)", 1, "khardun_scout_weak");
-            AddSocket("Socket_Encounter_M1_Enemy_02", KharDunSocketCategory.EncounterEnemy, 25, 21, 270f, "Batedor M1 #2 (Lv.1)", 1, "khardun_scout_weak");
-            AddSocket("Socket_Encounter_M1_Enemy_03", KharDunSocketCategory.EncounterEnemy, 24, 23, 270f, "Batedor M1 #3 (Lv.1)", 1, "khardun_scout_weak");
+            // 3.3 Caminho do Meio (Central) — 3 encontros progressivos Lv. 1 → Lv. 2 → Lv. 3 → Mini Chefe Lv. 5
+            AddEncounterSocket("Socket_Encounter_M1_Enemy_01", 23, 19, 270f, "Batedor M1 #1", "khardun_scout_weak");
+            AddEncounterSocket("Socket_Encounter_M1_Enemy_02", 25, 21, 270f, "Batedor M1 #2", "khardun_scout_weak");
+            AddEncounterSocket("Socket_Encounter_M1_Enemy_03", 24, 23, 270f, "Batedor M1 #3", "khardun_scout_weak");
 
-            AddSocket("Socket_Encounter_M2_Enemy_01", KharDunSocketCategory.EncounterEnemy, 33, 19, 270f, "Batedor M2 #1 (Lv.2)", 2, "khardun_scout_weak");
-            AddSocket("Socket_Encounter_M2_Enemy_02", KharDunSocketCategory.EncounterEnemy, 35, 21, 270f, "Batedor M2 #2 (Lv.2)", 2, "khardun_scout_strong");
-            AddSocket("Socket_Encounter_M2_Enemy_03", KharDunSocketCategory.EncounterEnemy, 34, 23, 270f, "Batedor M2 #3 (Lv.2)", 2, "khardun_scout_weak");
+            AddEncounterSocket("Socket_Encounter_M2_Enemy_01", 33, 19, 270f, "Batedor M2 #1", "khardun_scout_weak");
+            AddEncounterSocket("Socket_Encounter_M2_Enemy_02", 35, 21, 270f, "Batedor M2 #2", "khardun_scout_strong");
+            AddEncounterSocket("Socket_Encounter_M2_Enemy_03", 34, 23, 270f, "Batedor M2 #3", "khardun_scout_weak");
 
-            AddSocket("Socket_Encounter_M3_Enemy_01", KharDunSocketCategory.EncounterEnemy, 42, 19, 270f, "Batedor M3 #1 (Lv.2)", 2, "khardun_scout_strong");
-            AddSocket("Socket_Encounter_M3_Enemy_02", KharDunSocketCategory.EncounterEnemy, 44, 21, 270f, "Batedor M3 #2 (Lv.2)", 2, "monster_devorador_crosta");
-            AddSocket("Socket_Encounter_M3_Enemy_03", KharDunSocketCategory.EncounterEnemy, 43, 23, 270f, "Batedor M3 #3 (Lv.2)", 2, "khardun_scout_strong");
+            AddEncounterSocket("Socket_Encounter_M3_Enemy_01", 42, 19, 270f, "Batedor M3 #1", "khardun_scout_strong");
+            AddEncounterSocket("Socket_Encounter_M3_Enemy_02", 44, 21, 270f, "Batedor M3 #2", "monster_devorador_crosta");
+            AddEncounterSocket("Socket_Encounter_M3_Enemy_03", 43, 23, 270f, "Batedor M3 #3", "khardun_scout_strong");
 
-            AddSocket("Socket_MiniBoss_M", KharDunSocketCategory.MiniBoss, 52, 20, 270f, "Mini Chefe M (Lv.3 · Campeão da Horda)", 3, "khardun_scout_strong");
+            AddMiniBossSocket("Socket_MiniBoss_M", 52, 20, 270f, "Mini Chefe M · Campeão da Horda", "khardun_scout_strong");
             AddSocket("Socket_Chest_M", KharDunSocketCategory.Chest, 51, 28, ChestYaw(51, 28), "Baú M (bolso sem saída sul do caminho central)");
 
-            // 3.4 Caminho de Baixo (Sul) — Faixa Cenário A: Lv. 1..3
-            AddSocket("Socket_Encounter_B1_Enemy_01", KharDunSocketCategory.EncounterEnemy, 17, 30, 330f, "Batedor B1 #1 (Lv.1)", 1, "khardun_scout_weak");
-            AddSocket("Socket_Encounter_B1_Enemy_02", KharDunSocketCategory.EncounterEnemy, 20, 31, 315f, "Batedor B1 #2 (Lv.1)", 1, "khardun_scout_weak");
-            AddSocket("Socket_Encounter_B1_Enemy_03", KharDunSocketCategory.EncounterEnemy, 18, 33, 0f, "Batedor B1 #3 (Lv.1)", 1, "khardun_scout_weak");
+            // 3.4 Caminho de Baixo (Sul) — Progressão por profundidade: Lv. 1 → Lv. 2 → Lv. 3 → Mini Chefe Lv. 5
+            AddEncounterSocket("Socket_Encounter_B1_Enemy_01", 17, 30, 330f, "Batedor B1 #1", "khardun_scout_weak");
+            AddEncounterSocket("Socket_Encounter_B1_Enemy_02", 20, 31, 315f, "Batedor B1 #2", "khardun_scout_weak");
+            AddEncounterSocket("Socket_Encounter_B1_Enemy_03", 18, 33, 0f, "Batedor B1 #3", "khardun_scout_weak");
 
-            AddSocket("Socket_Encounter_B2_Enemy_01", KharDunSocketCategory.EncounterEnemy, 28, 36, 270f, "Batedor B2 #1 (Lv.1)", 1, "khardun_scout_weak");
-            AddSocket("Socket_Encounter_B2_Enemy_02", KharDunSocketCategory.EncounterEnemy, 30, 38, 270f, "Batedor B2 #2 (Lv.2)", 2, "khardun_scout_strong");
-            AddSocket("Socket_Encounter_B2_Enemy_03", KharDunSocketCategory.EncounterEnemy, 29, 40, 270f, "Batedor B2 #3 (Lv.2)", 2, "khardun_scout_weak");
+            AddEncounterSocket("Socket_Encounter_B2_Enemy_01", 28, 36, 270f, "Batedor B2 #1", "khardun_scout_weak");
+            AddEncounterSocket("Socket_Encounter_B2_Enemy_02", 30, 38, 270f, "Batedor B2 #2", "khardun_scout_strong");
+            AddEncounterSocket("Socket_Encounter_B2_Enemy_03", 29, 40, 270f, "Batedor B2 #3", "khardun_scout_weak");
 
-            AddSocket("Socket_Encounter_B3_Enemy_01", KharDunSocketCategory.EncounterEnemy, 38, 36, 270f, "Batedor B3 #1 (Lv.2)", 2, "khardun_scout_strong");
-            AddSocket("Socket_Encounter_B3_Enemy_02", KharDunSocketCategory.EncounterEnemy, 40, 38, 270f, "Batedor B3 #2 (Lv.2)", 2, "monster_devorador_crosta");
-            AddSocket("Socket_Encounter_B3_Enemy_03", KharDunSocketCategory.EncounterEnemy, 39, 40, 270f, "Batedor B3 #3 (Lv.2)", 2, "khardun_scout_strong");
+            AddEncounterSocket("Socket_Encounter_B3_Enemy_01", 38, 36, 270f, "Batedor B3 #1", "khardun_scout_strong");
+            AddEncounterSocket("Socket_Encounter_B3_Enemy_02", 40, 38, 270f, "Batedor B3 #2", "monster_devorador_crosta");
+            AddEncounterSocket("Socket_Encounter_B3_Enemy_03", 39, 40, 270f, "Batedor B3 #3", "khardun_scout_strong");
 
             AddSocket("Socket_Checkpoint_B", KharDunSocketCategory.Checkpoint, 47, 38, 0f, "Checkpoint Sul");
-            AddSocket("Socket_MiniBoss_B", KharDunSocketCategory.MiniBoss, 53, 38, 270f, "Mini Chefe B (Lv.3 · Besta da Crosta)", 3, "monster_besta_crosta");
+            AddMiniBossSocket("Socket_MiniBoss_B", 53, 38, 270f, "Mini Chefe B · Besta da Crosta", "monster_besta_crosta");
 
             // 3.5 Junção & Zona Leste
             AddSocket("Socket_Checkpoint_Juncao", KharDunSocketCategory.Checkpoint, 60, 21, 270f, "Checkpoint da Junção (alfinete preto)");
@@ -478,9 +479,21 @@ namespace PlanetDiscover.Core.Story
             AddSocket("Socket_Personagem_Leste", KharDunSocketCategory.PersonagemLeste, 66, 27, 290f, "Área do Personagem Leste (a definir com Mayke)");
         }
 
+        private void AddEncounterSocket(string name, int gx, int gy, float yawDeg, string label, string enemyAsset)
+        {
+            int lv = MapDepthLevelRules.ComputeKharDunCenarioALevel(gx, gy, isMiniBoss: false);
+            AddSocket(name, KharDunSocketCategory.EncounterEnemy, gx, gy, yawDeg, $"{label} (Lv.{lv})", lv, enemyAsset);
+        }
+
+        private void AddMiniBossSocket(string name, int gx, int gy, float yawDeg, string label, string enemyAsset)
+        {
+            int lv = MapDepthLevelRules.ComputeKharDunCenarioALevel(gx, gy, isMiniBoss: true);
+            AddSocket(name, KharDunSocketCategory.MiniBoss, gx, gy, yawDeg, $"{label} (Lv.{lv})", lv, enemyAsset);
+        }
+
         // ==================== Zona A v2: bandos de monstros espalhados pelo mapa ampliado ====================
         /// <summary>Bando (3–6) ou monstro solto da Zona A v2. Sockets "Socket_Encounter_Z*" usam o mesmo fluxo dos encontros
-        /// (renascem no load com o nascimento das trevas, nível vindo do grid, caranguejo = monster_devorador_crosta).</summary>
+        /// (renascem no load com o nascimento das trevas, nível vindo do grid por profundidade, caranguejo = monster_devorador_crosta).</summary>
         public sealed class ZoneAPackDef
         {
             public string Id; public int CenterX, CenterY, Count, MinLv, MaxLv; public string[] Assets; public bool Loose;
@@ -490,24 +503,24 @@ namespace PlanetDiscover.Core.Story
 
         public static readonly ZoneAPackDef[] ZoneAPacks =
         {
-            // Norte
-            new ZoneAPackDef { Id = "N1", CenterX = 28, CenterY = 5,  Count = 4, MinLv = 1, MaxLv = 1, Assets = new[] { "khardun_scout_weak", "khardun_scout_weak", "monster_devorador_crosta" } },
-            new ZoneAPackDef { Id = "N2", CenterX = 45, CenterY = 5,  Count = 5, MinLv = 1, MaxLv = 2, Assets = new[] { "khardun_scout_weak", "khardun_scout_strong", "monster_devorador_crosta" } },
-            new ZoneAPackDef { Id = "N3", CenterX = 58, CenterY = 11, Count = 4, MinLv = 2, MaxLv = 2, Assets = new[] { "khardun_scout_strong", "monster_devorador_crosta" } },
-            // Sul
+            // Norte (progride Lv. 2 → Lv. 3 → Lv. 4 conforme entra rumo a Leste)
+            new ZoneAPackDef { Id = "N1", CenterX = 28, CenterY = 5,  Count = 4, MinLv = 2, MaxLv = 2, Assets = new[] { "khardun_scout_weak", "khardun_scout_strong", "monster_devorador_crosta" } },
+            new ZoneAPackDef { Id = "N2", CenterX = 45, CenterY = 5,  Count = 5, MinLv = 3, MaxLv = 3, Assets = new[] { "khardun_scout_strong", "khardun_scout_strong", "monster_devorador_crosta" } },
+            new ZoneAPackDef { Id = "N3", CenterX = 58, CenterY = 11, Count = 4, MinLv = 4, MaxLv = 4, Assets = new[] { "khardun_scout_strong", "monster_devorador_crosta" } },
+            // Sul (progride Lv. 1 na base → Lv. 2 na curva sul)
             new ZoneAPackDef { Id = "S1", CenterX = 17, CenterY = 25, Count = 3, MinLv = 1, MaxLv = 1, Assets = new[] { "monster_devorador_crosta", "khardun_scout_weak" } },
-            new ZoneAPackDef { Id = "S2", CenterX = 20, CenterY = 38, Count = 4, MinLv = 1, MaxLv = 2, Assets = new[] { "khardun_scout_weak", "monster_devorador_crosta" } },
-            // Corredor leste (sul -> junção) e boca da caverna
-            new ZoneAPackDef { Id = "E1", CenterX = 58, CenterY = 27, Count = 5, MinLv = 2, MaxLv = 3, Assets = new[] { "khardun_scout_strong", "monster_devorador_crosta", "khardun_scout_weak" } },
-            new ZoneAPackDef { Id = "E2", CenterX = 59, CenterY = 34, Count = 4, MinLv = 2, MaxLv = 3, Assets = new[] { "monster_devorador_crosta", "khardun_scout_strong" } },
-            new ZoneAPackDef { Id = "K1", CenterX = 65, CenterY = 16, Count = 6, MinLv = 3, MaxLv = 3, Assets = new[] { "monster_devorador_crosta", "khardun_scout_strong", "monster_devorador_crosta" } },
-            // Soltos
+            new ZoneAPackDef { Id = "S2", CenterX = 20, CenterY = 38, Count = 4, MinLv = 2, MaxLv = 2, Assets = new[] { "khardun_scout_weak", "monster_devorador_crosta" } },
+            // Corredor leste (Lv. 4) e boca da caverna / pico de Valerius (Lv. 5)
+            new ZoneAPackDef { Id = "E1", CenterX = 58, CenterY = 27, Count = 5, MinLv = 4, MaxLv = 4, Assets = new[] { "khardun_scout_strong", "monster_devorador_crosta", "khardun_scout_strong" } },
+            new ZoneAPackDef { Id = "E2", CenterX = 59, CenterY = 34, Count = 4, MinLv = 4, MaxLv = 4, Assets = new[] { "monster_devorador_crosta", "khardun_scout_strong" } },
+            new ZoneAPackDef { Id = "K1", CenterX = 65, CenterY = 16, Count = 6, MinLv = 5, MaxLv = 5, Assets = new[] { "monster_devorador_crosta", "khardun_scout_strong", "monster_devorador_crosta" } },
+            // Soltos (escalados pela distância da nave: Lv. 1 → Lv. 2 → Lv. 4 → Lv. 5)
             new ZoneAPackDef { Id = "L1", CenterX = 19, CenterY = 19, Count = 1, MinLv = 1, MaxLv = 1, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
-            new ZoneAPackDef { Id = "L2", CenterX = 57, CenterY = 15, Count = 1, MinLv = 2, MaxLv = 2, Assets = new[] { "khardun_scout_strong" }, Loose = true },
-            new ZoneAPackDef { Id = "L3", CenterX = 59, CenterY = 4,  Count = 1, MinLv = 2, MaxLv = 2, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
-            new ZoneAPackDef { Id = "L4", CenterX = 18, CenterY = 40, Count = 1, MinLv = 1, MaxLv = 1, Assets = new[] { "khardun_scout_weak" }, Loose = true },
+            new ZoneAPackDef { Id = "L2", CenterX = 57, CenterY = 15, Count = 1, MinLv = 4, MaxLv = 4, Assets = new[] { "khardun_scout_strong" }, Loose = true },
+            new ZoneAPackDef { Id = "L3", CenterX = 59, CenterY = 4,  Count = 1, MinLv = 4, MaxLv = 4, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
+            new ZoneAPackDef { Id = "L4", CenterX = 18, CenterY = 40, Count = 1, MinLv = 2, MaxLv = 2, Assets = new[] { "khardun_scout_weak" }, Loose = true },
             new ZoneAPackDef { Id = "L5", CenterX = 33, CenterY = 37, Count = 1, MinLv = 2, MaxLv = 2, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
-            new ZoneAPackDef { Id = "L6", CenterX = 70, CenterY = 17, Count = 1, MinLv = 3, MaxLv = 3, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
+            new ZoneAPackDef { Id = "L6", CenterX = 70, CenterY = 17, Count = 1, MinLv = 5, MaxLv = 5, Assets = new[] { "monster_devorador_crosta" }, Loose = true },
         };
 
         private void RegisterZoneAMonsterPacks()
@@ -530,7 +543,7 @@ namespace PlanetDiscover.Core.Story
                     if (x < 1 || y < 1 || x >= Width - 1 || y >= Height - 1 || !Walkable[x, y]) continue;
                     if (taken.Contains((x, y))) continue;
                     if (placed > 0 && ((ring[i].dx + ring[i].dy) & 1) != 0) continue; // tabuleiro: ninguém colado
-                    int lv = pk.MinLv + (pk.MaxLv > pk.MinLv ? placed % (pk.MaxLv - pk.MinLv + 1) : 0);
+                    int lv = MapDepthLevelRules.ComputeKharDunCenarioALevel(x, y, isMiniBoss: false);
                     string asset = pk.Assets[placed % pk.Assets.Length];
                     float yaw = (placed * 137f + pk.CenterX * 31f) % 360f;
                     string name = $"{ZoneAPackPrefix}{pk.Id}_Enemy_{placed + 1:00}";

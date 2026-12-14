@@ -2324,6 +2324,9 @@ namespace PlanetDiscover.Backend
             // Sai da Nave-Mãe: limpa BuyBack do Anão e desce para a superfície do planeta escolhido
             IsInsideMotherShip = false;
             KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+            // Pousar em um planeta-colônia (ex.: Terra Nova) encerra o estado de exploração do Capítulo I (Khar-Dûn),
+            // senão IsInChapter01KharDun sequestraria o PlanetSurfaceRenderer e o planeta inicial não apareceria.
+            if (Chapter01 != null) Chapter01.IsActive = false;
 
             if (Galaxy.Ship != null)
                 Galaxy.Ship.CurrentPlanetId = target.PlanetId;

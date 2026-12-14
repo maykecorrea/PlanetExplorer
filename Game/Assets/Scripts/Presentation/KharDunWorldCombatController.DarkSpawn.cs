@@ -60,6 +60,7 @@ namespace PlanetDiscover.Presentation
                 MonsterEmergenceStyleCatalog.SigilDrawSeconds, e.Emergence.RiseSeconds,
                 MonsterEmergenceStyleCatalog.RoarBeatSeconds * (profile.IsBoss ? 2f : 1f), earthOnly);
             e.EmergeFx = fx;
+            if (e.Crab != null) { e.Crab.SuppressLocomotionSampling = true; e.Crab.SyncPosition(); }
             ApplyEmergencePose(e); // já enterrado neste frame
         }
 
@@ -118,6 +119,7 @@ namespace PlanetDiscover.Presentation
             e.T.localScale = e.BaseScale;
             e.T.rotation = Quaternion.Euler(0f, e.EmergeYaw, 0f);
             SetEnemyGroundPos(e, e.EmergeGround.x, e.EmergeGround.z);
+            if (e.Crab != null) { e.Crab.SuppressLocomotionSampling = false; e.Crab.SyncPosition(); }
             e.EmergeFx = null; // o FX termina sozinho (fade) e volta ao pool
             e.Velocity = Vector3.zero;
             e.SenseTimer = 0.1f;
@@ -143,6 +145,7 @@ namespace PlanetDiscover.Presentation
                 SetEnemyGroundPos(e, e.EmergeGround.x, e.EmergeGround.z);
                 e.State = EnemyState.Idle;
             }
+            if (e.Crab != null) { e.Crab.SuppressLocomotionSampling = false; e.Crab.SyncPosition(); }
             e.Emergence.Cancel();
         }
 
@@ -283,6 +286,15 @@ namespace PlanetDiscover.Presentation
                 minRingRadiusMeters: 18.5f,
                 ringStepMeters: 1.8f);
 
+            float minRingD = float.MaxValue, maxRingD = 0f;
+            for (int i = 0; i < spawnPositions.Count; i++)
+            {
+                float d = Vector2.Distance(new Vector2(spawnPositions[i].x, spawnPositions[i].z), new Vector2(center.x, center.z));
+                if (d < minRingD) minRingD = d;
+                if (d > maxRingD) maxRingD = d;
+            }
+            if (maxRingD <= minRingD + 0.01f) { minRingD = 18.5f; maxRingD = 26.0f; }
+
             int placed = 0;
             for (int i = 0; i < spawnPositions.Count; i++)
             {
@@ -293,7 +305,8 @@ namespace PlanetDiscover.Presentation
                 float x = spawnPositions[i].x;
                 float z = spawnPositions[i].z;
 
-                int lvl = minLevel + rng.Next(0, Mathf.Max(1, maxLevel - minLevel + 1));
+                float distFromCenter = Vector2.Distance(new Vector2(x, z), new Vector2(center.x, center.z));
+                int lvl = MapDepthLevelRules.ComputePillarWarRingLevel(distFromCenter, minRingD, maxRingD, minLevel, maxLevel);
                 var rank = MonsterCombatRank.Soldier;
                 var entry = MonsterBestiaryCodex.GetMonster(species);
                 string display = entry != null ? entry.Name : "Monstro das Trevas";

@@ -913,7 +913,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 // Controles AAA de Movimento Avançado do Personagem (Exploração 360°):
-                // [Espaço] Pulo físico + animação | [V] Esquiva/Dash | [X] Agachar | [G] Combo 3-Hits!
+                // ['/~] Pulo físico + animação | [V] Esquiva/Dash | [X] Agachar | [G] Combo 3-Hits!
                 if (GameInputBindings.WasPressed(GameInputAction.Jump) && _heroJumpOffsetY <= 0.01f && _heroJumpVelocityY <= 0f)
                 {
                     _isHeroCrouching = false;
@@ -3551,6 +3551,7 @@ namespace PlanetDiscover.Presentation
             _surfaceRenderer?.MothershipController?.ConfigureConquestMode(Session.IsActivePlanetConquered);
             _dirtyVisual = true;
             RefreshVisualsNow();
+            _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, 0f));
             _hud?.RefreshAll();
             ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast);
         }

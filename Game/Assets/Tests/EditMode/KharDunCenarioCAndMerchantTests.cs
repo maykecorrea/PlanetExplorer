@@ -62,19 +62,19 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
 
-            // 15 encontros comuns (E1..E15) × 3 inimigos = 45 sockets de inimigos comuns (Lv. 4..5)
+            // 15 encontros comuns (E1..E15) × 3 inimigos = 45 sockets de inimigos comuns (Lv. 5..9 por profundidade)
             var encounters = grid.Sockets.Where(s => s.Category == KharDunCenarioCSocketCategory.EncounterEnemy).ToList();
             Assert.AreEqual(45, encounters.Count, "Cenário C 5× deve ter 15 encontros comuns (E1..E15) com 3 inimigos cada.");
             foreach (var e in encounters)
             {
-                Assert.GreaterOrEqual(e.SuggestedEnemyLevel, 4);
-                Assert.LessOrEqual(e.SuggestedEnemyLevel, 5);
+                Assert.GreaterOrEqual(e.SuggestedEnemyLevel, KharDunCenarioCGridData.MinEnemyLevel);
+                Assert.LessOrEqual(e.SuggestedEnemyLevel, KharDunCenarioCGridData.MaxNormalEnemyLevel);
                 Assert.IsTrue(grid.IsReachable(spawn.GridX, spawn.GridY, e.GridX, e.GridY));
             }
 
             // Boss removido do antigo ponto curto (LegacyOffsetX + 8) e relocado lá no extremo final Oeste (gx < 20)
             var boss = grid.Sockets.First(s => s.Category == KharDunCenarioCSocketCategory.FinalBoss);
-            Assert.AreEqual(6, boss.SuggestedEnemyLevel, "Colosso Subterrâneo (BOSS) deve ser Lv. 6.");
+            Assert.AreEqual(KharDunCenarioCGridData.BossEnemyLevel, boss.SuggestedEnemyLevel, "Colosso Subterrâneo (BOSS) deve ser Lv. 10.");
             Assert.Less(boss.GridX, 20, "Colosso Subterrâneo deve estar no extremo final oeste do mapa 5×.");
             Assert.IsFalse(grid.IsBossArenaTile(KharDunCenarioCGridData.LegacyOffsetX + 8, KharDunCenarioCGridData.LegacyOffsetY + 21),
                 "Antigo ponto curto do Boss não pode mais ser BossArena.");

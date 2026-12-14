@@ -17,6 +17,7 @@ namespace PlanetDiscover.Editor
         public const string HeroModelPath = "Assets/Resources/Models/Characters/Hero_Male_Base.fbx";
         public const string HeroFemaleModelPath = "Assets/Resources/Models/Characters/Hero_Female_Base.fbx";
         public const string HeroTPoseAvatarPath = "Assets/Resources/Animations/Hero/Hero_TPose_Avatar.fbx";
+        public const string MixamoTPoseAvatarPath = "Assets/Resources/Animations/Hero/Mixamo_TPose_Avatar.fbx";
         public const string HeroTexturesDir = "Assets/Resources/Models/Characters/Textures";
         public const string HeroPbrDir = "Assets/Resources/Models/Characters/Textures/HeroPBR";
         public const string HeroPbrV2Dir = "Assets/Resources/Textures/HeroPBR_V2";
@@ -270,12 +271,15 @@ namespace PlanetDiscover.Editor
                 if (norm.Equals(HeroModelPath, StringComparison.OrdinalIgnoreCase) || norm.Equals(HeroFemaleModelPath, StringComparison.OrdinalIgnoreCase))
                     HeroFingerMapper.EnsureFingersMapped(importer);
             }
-            else if (norm.Equals(HeroTPoseAvatarPath, StringComparison.OrdinalIgnoreCase))
+            else if (norm.Equals(HeroTPoseAvatarPath, StringComparison.OrdinalIgnoreCase)
+                     || norm.Equals(MixamoTPoseAvatarPath, StringComparison.OrdinalIgnoreCase))
             {
                 importer.animationType = ModelImporterAnimationType.Human;
                 importer.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
                 importer.importAnimation = false;
                 importer.materialImportMode = ModelImporterMaterialImportMode.None;
+                if (norm.Equals(MixamoTPoseAvatarPath, StringComparison.OrdinalIgnoreCase))
+                    HeroFingerMapper.EnsureFingersMapped(importer);
             }
             else if (norm.StartsWith(HeroAnimFolder + "/", StringComparison.OrdinalIgnoreCase) &&
                      norm.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
@@ -554,9 +558,9 @@ namespace PlanetDiscover.Editor
             return changed;
         }
 
-        private static Avatar LoadTPoseAvatar()
+        private static Avatar LoadAvatarAtPath(string fbxPath)
         {
-            var assets = AssetDatabase.LoadAllAssetsAtPath(HeroTPoseAvatarPath);
+            var assets = AssetDatabase.LoadAllAssetsAtPath(fbxPath);
             if (assets == null) return null;
             foreach (var a in assets)
             {
@@ -566,8 +570,20 @@ namespace PlanetDiscover.Editor
             return null;
         }
 
+        private static Avatar LoadTPoseAvatar() => LoadAvatarAtPath(HeroTPoseAvatarPath);
+
+        private static Avatar LoadMixamoTPoseAvatar() => LoadAvatarAtPath(MixamoTPoseAvatarPath);
+
         internal static bool IsAuthoredIdle(string path) =>
             !string.IsNullOrEmpty(path) && Path.GetFileName(path).StartsWith("Idle_Authored_", StringComparison.OrdinalIgnoreCase);
+
+        internal static bool IsPureMixamoGenderIdle(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            string name = Path.GetFileName(path);
+            return string.Equals(name, "Idle_Parado_Masculino.fbx", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "Idle_Parado_Feminino.fbx", StringComparison.OrdinalIgnoreCase);
+        }
 
         private static void ConfigureHeroAnimationImporter(ModelImporter importer, string assetNormPath = null)
         {
@@ -587,10 +603,27 @@ namespace PlanetDiscover.Editor
                 importer.materialImportMode = ModelImporterMaterialImportMode.None;
                 return;
             }
+
+            // Idles oficiais de gênero (Idle_Parado_Masculino.fbx / Idle_Parado_Feminino.fbx):
+            // rig Mixamo 65 ossos em T-Pose horizontal puro (0,00° de diferença para Mixamo_TPose_Avatar.fbx).
+            // Nunca copiar Hero_TPose_Avatar.fbx (-18° A-pose), senão Unity abre os braços +18° e torce punhos/pernas!
+            if (IsPureMixamoGenderIdle(assetNormPath))
+            {
+                var mixamoAv = LoadMixamoTPoseAvatar();
+                if (mixamoAv != null)
+                {
+                    importer.avatarSetup = ModelImporterAvatarSetup.CopyFromOther;
+                    importer.sourceAvatar = mixamoAv;
+                }
+                // Se Mixamo_TPose_Avatar ainda está na fila do AssetDatabase, preserva o sourceAvatar já gravado no .meta.
+                importer.importAnimation = true;
+                importer.materialImportMode = ModelImporterMaterialImportMode.None;
+                return;
+            }
+
             // REGRA DE OURO DO MOVIMENTO LIMPO:
-            // TODAS as 188 animações Mixamo em Animations/Hero/ compartilham o MESMO Avatar T-Pose simétrico
-            // (`Hero_TPose_Avatar.fbx`), impedindo que bind-poses tortos de frame 0 (como Running.fbx com pé 135°
-            // torcido ou parado.fbx com braços abaixados) destruam o retargeting Humanoid nos 34 personagens!
+            // Demais animações Mixamo em Animations/Hero/ compartilham o Avatar T-Pose simétrico (`Hero_TPose_Avatar.fbx`),
+            // impedindo que bind-poses tortos de frame 0 destruam o retargeting Humanoid nos personagens!
             var tposeAv = LoadTPoseAvatar();
             if (tposeAv != null)
             {
@@ -615,19 +648,25 @@ namespace PlanetDiscover.Editor
             // 1. Configura Hero_Male_Base.fbx e Hero_Female_Base.fbx (Humanoid 78-bone + URP Lit HeroPBR_V2 em disco)
             SyncPrincipalHeroesV2Batch();
 
-            // 1b. Garante Avatar T-Pose puro (Armature sem malhas) antes de reimportar Running.fbx
-            var tposeImporter = AssetImporter.GetAtPath(HeroTPoseAvatarPath) as ModelImporter;
-            if (tposeImporter != null)
+            // 1b. Garante Avatars T-Pose puros (Armature sem malhas) antes de reimportar animações
+            foreach (string avPath in new[] { HeroTPoseAvatarPath, MixamoTPoseAvatarPath })
             {
-                tposeImporter.animationType = ModelImporterAnimationType.Human;
-                tposeImporter.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
-                tposeImporter.importAnimation = false;
-                tposeImporter.materialImportMode = ModelImporterMaterialImportMode.None;
-                tposeImporter.SaveAndReimport();
+                var avImporter = AssetImporter.GetAtPath(avPath) as ModelImporter;
+                if (avImporter != null)
+                {
+                    avImporter.animationType = ModelImporterAnimationType.Human;
+                    avImporter.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                    avImporter.importAnimation = false;
+                    avImporter.materialImportMode = ModelImporterMaterialImportMode.None;
+                    if (avPath.Equals(MixamoTPoseAvatarPath, StringComparison.OrdinalIgnoreCase))
+                        HeroFingerMapper.EnsureFingersMapped(avImporter);
+                    avImporter.SaveAndReimport();
+                }
             }
 
-            // 2. Reimporta TODAS as animações em Assets/Resources/Animations/Hero/ com o Avatar T-Pose limpo compartilhado!
+            // 2. Reimporta TODAS as animações em Assets/Resources/Animations/Hero/ com o Avatar T-Pose limpo adequado!
             var tposeAvatar = LoadTPoseAvatar();
+            var mixamoTPoseAvatar = LoadMixamoTPoseAvatar();
             var allAnimFbxFiles = Directory.GetFiles(
                 Path.Combine(Directory.GetCurrentDirectory(), HeroAnimFolder),
                 "*.fbx",
@@ -637,7 +676,8 @@ namespace PlanetDiscover.Editor
             foreach (var absPath in allAnimFbxFiles)
             {
                 string fileName = Path.GetFileName(absPath);
-                if (string.Equals(fileName, "Hero_TPose_Avatar.fbx", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(fileName, "Hero_TPose_Avatar.fbx", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(fileName, "Mixamo_TPose_Avatar.fbx", StringComparison.OrdinalIgnoreCase))
                     continue;
 
                 string path = $"{HeroAnimFolder}/{fileName}";
@@ -645,7 +685,9 @@ namespace PlanetDiscover.Editor
                 if (animImporter == null) continue;
 
                 string fileLower = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-                bool wantCopyTPose = tposeAvatar != null;
+                bool isGenderIdle = IsPureMixamoGenderIdle(path);
+                Avatar expectedAvatar = isGenderIdle ? mixamoTPoseAvatar : tposeAvatar;
+                bool wantCopyTPose = expectedAvatar != null;
                 bool wantLoop = ShouldLoopClip(fileLower);
                 bool hasTrimRange = TryGetTrimmedFrameRange(fileLower, out float wantFirst, out float wantLast);
 
@@ -664,7 +706,7 @@ namespace PlanetDiscover.Editor
                 }
 
                 bool avatarOk = IsAuthoredIdle(path) ? true : wantCopyTPose
-                    ? (animImporter.avatarSetup == ModelImporterAvatarSetup.CopyFromOther && animImporter.sourceAvatar == tposeAvatar)
+                    ? (animImporter.avatarSetup == ModelImporterAvatarSetup.CopyFromOther && animImporter.sourceAvatar == expectedAvatar)
                     : (animImporter.avatarSetup == ModelImporterAvatarSetup.CreateFromThisModel && animImporter.sourceAvatar == null);
 
                 if (avatarOk && clipsOk && animImporter.animationType == ModelImporterAnimationType.Human)
@@ -983,15 +1025,20 @@ namespace PlanetDiscover.Editor
                 return;
             }
 
-            // 1. Garante Hero_TPose_Avatar.fbx válido antes de importar animações
-            var tposeImporter = AssetImporter.GetAtPath(HeroTPoseAvatarPath) as ModelImporter;
-            if (tposeImporter != null)
+            // 1. Garante Hero_TPose_Avatar.fbx e Mixamo_TPose_Avatar.fbx válidos antes de importar animações
+            foreach (string avPath in new[] { HeroTPoseAvatarPath, MixamoTPoseAvatarPath })
             {
-                tposeImporter.animationType = ModelImporterAnimationType.Human;
-                tposeImporter.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
-                tposeImporter.importAnimation = false;
-                tposeImporter.materialImportMode = ModelImporterMaterialImportMode.None;
-                tposeImporter.SaveAndReimport();
+                var avImporter = AssetImporter.GetAtPath(avPath) as ModelImporter;
+                if (avImporter != null)
+                {
+                    avImporter.animationType = ModelImporterAnimationType.Human;
+                    avImporter.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+                    avImporter.importAnimation = false;
+                    avImporter.materialImportMode = ModelImporterMaterialImportMode.None;
+                    if (avPath.Equals(MixamoTPoseAvatarPath, StringComparison.OrdinalIgnoreCase))
+                        HeroFingerMapper.EnsureFingersMapped(avImporter);
+                    avImporter.SaveAndReimport();
+                }
             }
 
             // 2. Garante importação correta de texturas RosterPBR, Legendaries/Textures e Classes/Textures
@@ -1030,8 +1077,9 @@ namespace PlanetDiscover.Editor
                 }
             }
 
-            // 6. Sincroniza TODAS as animações .fbx em Assets/Resources/Animations/Hero/ (todos os 189 clips!)
+            // 6. Sincroniza TODAS as animações .fbx em Assets/Resources/Animations/Hero/
             var tposeAvatar = LoadTPoseAvatar();
+            var mixamoTPoseAvatar = LoadMixamoTPoseAvatar();
             int animTotal = 0;
             int animUpdated = 0;
             string animFullDir = Path.Combine(Directory.GetCurrentDirectory(), HeroAnimFolder);
@@ -1040,7 +1088,8 @@ namespace PlanetDiscover.Editor
                 foreach (var fullFile in Directory.GetFiles(animFullDir, "*.fbx", SearchOption.TopDirectoryOnly))
                 {
                     string fileName = Path.GetFileName(fullFile);
-                    if (fileName.Equals("Hero_TPose_Avatar.fbx", StringComparison.OrdinalIgnoreCase))
+                    if (fileName.Equals("Hero_TPose_Avatar.fbx", StringComparison.OrdinalIgnoreCase)
+                        || fileName.Equals("Mixamo_TPose_Avatar.fbx", StringComparison.OrdinalIgnoreCase))
                         continue;
 
                     string relPath = $"{HeroAnimFolder}/{fileName}";
@@ -1049,7 +1098,9 @@ namespace PlanetDiscover.Editor
                     animTotal++;
 
                     string fileLower = Path.GetFileNameWithoutExtension(relPath).ToLowerInvariant();
-                    bool wantCopyTPose = (fileLower == "running" || fileLower == "masculinocorreepara") && tposeAvatar != null;
+                    bool isGenderIdle = IsPureMixamoGenderIdle(relPath);
+                    Avatar expectedAvatar = isGenderIdle ? mixamoTPoseAvatar : tposeAvatar;
+                    bool wantCopyTPose = (isGenderIdle || fileLower == "running" || fileLower == "masculinocorreepara") && expectedAvatar != null;
                     bool wantLoop = ShouldLoopClip(fileLower);
                     bool hasTrimRange = TryGetTrimmedFrameRange(fileLower, out float wantFirst, out float wantLast);
 
@@ -1067,8 +1118,8 @@ namespace PlanetDiscover.Editor
                         }
                     }
 
-                    bool avatarOk = wantCopyTPose
-                        ? (animImporter.avatarSetup == ModelImporterAvatarSetup.CopyFromOther && animImporter.sourceAvatar == tposeAvatar)
+                    bool avatarOk = IsAuthoredIdle(relPath) ? true : wantCopyTPose
+                        ? (animImporter.avatarSetup == ModelImporterAvatarSetup.CopyFromOther && animImporter.sourceAvatar == expectedAvatar)
                         : (animImporter.avatarSetup == ModelImporterAvatarSetup.CreateFromThisModel && animImporter.sourceAvatar == null);
 
                     if (avatarOk && clipsOk && animImporter.animationType == ModelImporterAnimationType.Human)

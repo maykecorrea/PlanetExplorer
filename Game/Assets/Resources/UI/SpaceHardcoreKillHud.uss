@@ -1,10 +1,11 @@
 /* ============================================================================
- * PLANET DISCOVER — HARDCORE SPACE KILL HUD + PLASMA XP BAR + STACKED POPUPS
+ * PLANET DISCOVER — HARDCORE SPACE KILL BANNER + BOTTOM-LEFT PLASMA XP BAR
  * - 100% compatível com Unity 6 UI Toolkit (zero propriedades web não suportadas).
- * - Moldura 21:9 (1024x438) com 3 compartimentos calibrados em % sobre a arte real:
- *   ZONA 1: Título do Abate (top 23.2%, height 16.0%, left/right 17.2%)
- *   ZONA 2: Recompensas & Sequência (top 41.2%, height 12.0%, left/right 11.0%)
- *   ZONA 3: Trilha da Barra de XP com Plasma Painter2D (top 63.4%, height 12.8%, left/right 12.8%)
+ * - Banner superior de abate/alerta usa o recorte superior (1024x190) de kill_xp_modal_frame.png:
+ *   ZONA 1: Título do Abate / Alerta (top 20.8%, height 36.9%, left/right 17.2%)
+ *   ZONA 2: Recompensas & Sequência (top 62.4%, height 27.6%, left/right 11.0%)
+ * - Barra de XP em Plasma Animado (Painter2D) posicionada no CANTO INFERIOR ESQUERDO
+ *   logo abaixo do Chat (left: 16px, bottom: 14px), emoldurada por hud_frame_space_bar_bezel.png!
  * - Popups flutuantes agrupados em pilha vertical (-4°) sem sobreposição!
  * ============================================================================ */
 
@@ -12,15 +13,15 @@
     position: absolute;
     left: 0;
     right: 0;
-    top: 6px;
+    top: 10px;
     align-items: center;
     justify-content: flex-start;
 }
 
 .kill-hud {
     position: relative;
-    width: 720px;
-    height: 308px;
+    width: 680px;
+    height: 126px;
     opacity: 0;
     scale: 0.92 0.92;
     translate: 0 -8px;
@@ -44,13 +45,13 @@
     -unity-background-scale-mode: stretch-to-fill;
 }
 
-/* ZONA 1 — TÍTULO DO ABATE (Faixa superior de vidro escuro) */
+/* ZONA 1 — TÍTULO DO ABATE / ALERTA (Faixa superior de vidro escuro) */
 .kill-hud__title-slot {
     position: absolute;
-    top: 23.2%;
+    top: 20.8%;
     left: 17.2%;
     right: 17.2%;
-    height: 16.0%;
+    height: 36.9%;
     flex-direction: row;
     align-items: center;
     justify-content: center;
@@ -60,9 +61,9 @@
 }
 
 .kill-hud__tag {
-    font-size: 24px;
+    font-size: 22px;
     -unity-font-style: bold;
-    letter-spacing: 1.6px;
+    letter-spacing: 1.5px;
     color: rgba(114, 250, 255, 1.0);
     text-shadow: 0 2px 6px rgba(0, 0, 0, 0.98);
     margin-right: 9px;
@@ -80,9 +81,9 @@
 }
 
 .kill-hud__target {
-    font-size: 22px;
+    font-size: 20px;
     -unity-font-style: bold;
-    letter-spacing: 1.3px;
+    letter-spacing: 1.2px;
     color: rgba(255, 224, 126, 1.0);
     text-shadow: 0 2px 5px rgba(0, 0, 0, 0.98);
     white-space: nowrap;
@@ -93,10 +94,10 @@
 /* ZONA 2 — RECOMPENSAS E SEQUÊNCIA */
 .kill-hud__reward-slot {
     position: absolute;
-    top: 41.2%;
+    top: 62.4%;
     left: 11.0%;
     right: 11.0%;
-    height: 12.0%;
+    height: 27.6%;
     flex-direction: row;
     align-items: center;
     justify-content: center;
@@ -130,16 +131,71 @@
     white-space: nowrap;
 }
 
-/* ZONA 3 — TRILHA DA BARRA DE XP COM PLASMA ANIMADO (Painter2D) */
-.kill-hud__xp-track {
+/* ============================================================================
+ * BARRA DE XP PERMANENTE NO CANTO INFERIOR ESQUERDO (ABAIXO DO CHAT!)
+ * - Alinhada em left: 16px, bottom: 14px (altura 64px -> topo em 78px, 10px abaixo do Chat em 88px)
+ * - Largura responsiva garantindo folga limpa antes do dock central de skills da nave (780px)
+ * ============================================================================ */
+.space-xp-dock {
     position: absolute;
-    top: 63.4%;
-    left: 12.8%;
-    right: 12.8%;
-    height: 12.8%;
-    overflow: hidden;
+    left: 16px;
+    bottom: 14px;
+    width: 538px;
+    height: 64px;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: stretch;
+}
+
+.space-xp-dock__header {
+    height: 18px;
+    margin-bottom: 2px;
+    padding-left: 6px;
+    padding-right: 6px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.space-xp-dock__title {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    color: rgba(210, 244, 255, 0.96);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 1.0);
+    margin: 0;
+    padding: 0;
+    white-space: nowrap;
+}
+
+.space-xp-dock__shell {
+    position: relative;
+    height: 44px;
+    width: 100%;
     align-items: center;
     justify-content: center;
+}
+
+.space-xp-dock__chamber {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    top: 6px;
+    bottom: 6px;
+    overflow: hidden;
+    border-radius: 5px;
+    background-color: rgba(4, 10, 22, 0.92);
+    align-items: center;
+    justify-content: center;
+}
+
+.space-xp-dock__bezel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    -unity-background-scale-mode: stretch-to-fill;
 }
 
 .kill-hud__xp-canvas {
@@ -152,39 +208,36 @@
 
 .kill-hud__xp-label-row {
     position: absolute;
-    left: 0;
-    right: 0;
+    left: 6px;
+    right: 6px;
     top: 0;
     bottom: 0;
     flex-direction: row;
     align-items: center;
     justify-content: center;
+    overflow: hidden;
 }
 
 .kill-hud__xp-main {
-    font-size: 13px;
+    font-size: 12.5px;
     -unity-font-style: bold;
-    letter-spacing: 1.0px;
-    color: rgba(244, 251, 255, 1.0);
+    letter-spacing: 0.9px;
+    color: rgba(246, 252, 255, 1.0);
     text-shadow: 0 1px 4px rgba(0, 0, 0, 1.0);
     white-space: nowrap;
-}
-
-.kill-hud__xp-sep {
-    font-size: 13px;
-    -unity-font-style: bold;
-    color: rgba(120, 236, 255, 0.85);
-    margin-left: 7px;
-    margin-right: 7px;
+    margin: 0;
+    padding: 0;
 }
 
 .kill-hud__xp-delta {
-    font-size: 13px;
+    font-size: 11px;
     -unity-font-style: bold;
     letter-spacing: 1.0px;
-    color: rgba(255, 218, 108, 1.0);
+    color: rgba(255, 222, 112, 1.0);
     text-shadow: 0 1px 5px rgba(0, 0, 0, 1.0);
     white-space: nowrap;
+    margin: 0;
+    padding: 0;
 }
 
 /* ============================================================================

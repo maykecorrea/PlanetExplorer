@@ -99,6 +99,7 @@ namespace PlanetDiscover.Presentation
             Animator = animator;
             animator.enabled = true;
             animator.applyRootMotion = false;
+            animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
             animator.runtimeAnimatorController = null;
 
             _graph = PlayableGraph.Create(string.IsNullOrEmpty(graphName) ? "KharDunCrab" : graphName);
@@ -135,11 +136,12 @@ namespace PlanetDiscover.Presentation
         /// animator (segundos desde o início, negativo = inativo): o clipe é posto em t-dt e avança dt, então o
         /// quadro mostrado é exatamente o do relógio e o evento "Impact" dispara quando o bote cruza 0,45 s.
         /// </summary>
-        public void Evaluate(CrabClipMix mix, float dt, float attackT, float hitT, float deathT)
+        public void Evaluate(CrabClipMix mix, float dt, float attackT, float hitT, float deathT, float attackRate = 1f)
         {
             if (!IsValid) return;
             LastMix = mix;
             dt = Mathf.Max(0f, dt);
+            float atkDt = dt * Mathf.Max(0.1f, attackRate);
             for (int i = 0; i < KharDunCrabClipRules.ClipCount; i++)
             {
                 var c = (CrabClip)i;
@@ -156,9 +158,9 @@ namespace PlanetDiscover.Presentation
                 // O quadro é amostrado exatamente em "now" (sem atraso de 1 quadro). O AnimationEvent Impact só pode
                 // disparar no quadro em que o relógio cruza 0,45 s (a mesma regra do AttackImpact do código), uma vez:
                 // nesse quadro o tempo anterior fica em prev e o atual um pouco depois de 0,45; nos outros, sem eventos.
-                if (c == CrabClip.Attack && KharDunCrabClipRules.CrossesImpact(t - dt, t))
+                if (c == CrabClip.Attack && KharDunCrabClipRules.CrossesImpact(t - atkDt, t))
                 {
-                    float prev = Mathf.Max(0f, Mathf.Min(KharDunCrabClipRules.AttackImpactSeconds - 1e-4f, t - dt));
+                    float prev = Mathf.Max(0f, Mathf.Min(KharDunCrabClipRules.AttackImpactSeconds - 1e-4f, t - atkDt));
                     SetTimeNoEvents(p, prev);
                     p.SetTime(Mathf.Max(now, KharDunCrabClipRules.AttackImpactSeconds + 1e-4f));
                 }
