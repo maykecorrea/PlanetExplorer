@@ -178,6 +178,8 @@ namespace PlanetDiscover.Presentation
         private System.Random _enemyPatrolRng;
         private EnemyGuardShip _lockedEnemy;
         private float _spawnGraceTimer = 6.0f;
+        private float _enemyReacquireCooldown; // t689u: atraso de reaquisicao pos-dobra
+        private bool _enemyAiWasWarping;
         private float _shieldAlertCooldown;
         private float _lowEnergyToastCooldown;
         private float _warpRingAccum;
@@ -960,11 +962,33 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>
+        /// t689u: ao dobrar (qualquer origem: [TAB], buraco negro, skill), todas as naves inimigas soltam o alvo
+        /// e voltam a patrulha; o cooldown impede readquirir o jogador logo ao chegar no destino.
+        /// </summary>
+        private void UpdateEnemyWarpAggro(float dt)
+        {
+            bool warping = PhysicsWorld != null && PhysicsWorld.Ship.WarpActive;
+            _enemyReacquireCooldown = EnemyWarpAggroRules.TickCooldown(_enemyReacquireCooldown, warping, dt);
+            if (warping && !_enemyAiWasWarping)
+            {
+                for (int i = 0; i < _enemyGuards.Count; i++)
+                    _enemyGuards[i].FireCooldown = Mathf.Max(_enemyGuards[i].FireCooldown, 1.0f);
+            }
+            if (warping)
+            {
+                for (int i = 0; i < _enemyGuards.Count; i++)
+                    _enemyGuards[i].IsChasing = false;
+            }
+            _enemyAiWasWarping = warping;
+        }
+
         private void TickEnemyPlanetGuardsAndCombat(float dt, bool readLiveInput)
         {
             if (_shipRoot == null || PhysicsWorld == null) return;
 
             if (_spawnGraceTimer > 0f) _spawnGraceTimer -= dt;
+            UpdateEnemyWarpAggro(dt);
             if (_shieldAlertCooldown > 0f) _shieldAlertCooldown -= dt;
             if (_lowEnergyToastCooldown > 0f) _lowEnergyToastCooldown -= dt;
             if (HitMarkerTimer > 0f)
@@ -1135,7 +1159,7 @@ namespace PlanetDiscover.Presentation
                             guard.Shield = Mathf.Min(guard.MaxShield, guard.Shield + (guard.IsBoss ? 9f : 5f) * dt);
                     }
 
-                    if (_spawnGraceTimer <= 0f && !PhysicsWorld.Ship.WarpActive && distToPlayerRoam <= aggroRange)
+                    if (EnemyWarpAggroRules.CanAcquire(PhysicsWorld.Ship.WarpActive, _enemyReacquireCooldown, _spawnGraceTimer, distToPlayerRoam, aggroRange))
                         guard.IsChasing = true;
                     else if (distToPlayerRoam > leashRange)
                         guard.IsChasing = false;
@@ -1209,7 +1233,7 @@ namespace PlanetDiscover.Presentation
                         guard.Shield = Mathf.Min(guard.MaxShield, guard.Shield + (guard.IsBoss ? 9f : 5f) * dt);
                 }
 
-                if (_spawnGraceTimer <= 0f && !PhysicsWorld.Ship.WarpActive && distToPlayer <= aggroRange && distPlayerToPlanet <= leashRange)
+                if (distPlayerToPlanet <= leashRange && EnemyWarpAggroRules.CanAcquire(PhysicsWorld.Ship.WarpActive, _enemyReacquireCooldown, _spawnGraceTimer, distToPlayer, aggroRange))
                     guard.IsChasing = true;
                 else if (distPlayerToPlanet > leashRange * 1.15f)
                     guard.IsChasing = false;
