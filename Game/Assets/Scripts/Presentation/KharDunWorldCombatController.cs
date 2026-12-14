@@ -2436,7 +2436,7 @@ namespace PlanetDiscover.Presentation
                 var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(e.Rank);
                 gold = Mathf.RoundToInt(28 * e.Level * prof.GoldMultiplier);
                 float dharmaLuck = Hero != null ? Hero.DropLuckMultiplier : 1.0f;
-                drops = MonsterBestiaryCodex.RollMonsterDrops(e.SpeciesId, Session.Rng, dharmaLuck);
+                drops = MonsterBestiaryCodex.RollMonsterDrops(e.SpeciesId, Session.Rng, dharmaLuck, e.Level, e.IsBoss ? MonsterCombatRank.UniqueBoss : e.Rank);
 
                 // Apenas XP vai direto! SOB (pilha 3D escalável) e itens 3D caem fisicamente no chão.
                 float fallbackFloorY = e.IsBoss ? _bossGroundY : e.GroundY;

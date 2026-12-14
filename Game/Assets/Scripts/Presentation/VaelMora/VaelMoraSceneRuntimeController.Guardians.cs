@@ -954,7 +954,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             string speciesId = "vaelmora_" + m.Kind.ToString().ToLowerInvariant();
             float luckMult = _heroUnit != null ? _heroUnit.DropLuckMultiplier : 1.0f;
-            var drops = PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.RollMonsterDrops(speciesId, Session.Rng, luckMult);
+            var drops = PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.RollMonsterDrops(speciesId, Session.Rng, luckMult, mobLv, rank);
             if ((drops == null || drops.Count == 0) && Random.value < (m.Def.IsElite ? 0.65f : 0.24f))
             {
                 if (drops == null) drops = new List<PlanetDiscover.Core.Monsters.RolledDropResult>(1);

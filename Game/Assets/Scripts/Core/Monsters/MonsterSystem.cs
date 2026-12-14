@@ -380,12 +380,12 @@ namespace PlanetDiscover.Core.Monsters
             return 1.0f;
         }
 
-        public static List<(string itemId, int quantity)> RollLoot(string speciesId, Random rng, float luckMultiplier = 1.0f)
+        public static List<(string itemId, int quantity)> RollLoot(string speciesId, Random rng, float luckMultiplier = 1.0f, int monsterLevel = 0, MonsterCombatRank? rank = null)
         {
             var drops = new List<(string, int)>();
             if (string.IsNullOrEmpty(speciesId)) return drops;
 
-            var codexDrops = MonsterBestiaryCodex.RollMonsterDrops(speciesId, rng, luckMultiplier);
+            var codexDrops = MonsterBestiaryCodex.RollMonsterDrops(speciesId, rng, luckMultiplier, monsterLevel, rank);
             if (codexDrops.Count > 0 || MonsterBestiaryCodex.GetMonster(speciesId) != null)
             {
                 for (int i = 0; i < codexDrops.Count; i++)

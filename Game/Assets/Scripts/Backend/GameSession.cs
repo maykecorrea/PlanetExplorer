@@ -3229,7 +3229,7 @@ namespace PlanetDiscover.Backend
 
                     rewardingEnemies++;
                     totalGold += 35 + u.Level * 12;
-                    var drops = MonsterCatalog.RollLoot(u.MonsterSpeciesId, Rng, luckMult);
+                    var drops = MonsterCatalog.RollLoot(u.MonsterSpeciesId, Rng, luckMult, u.Level, enemyRank);
                     foreach (var d in drops)
                     {
                         var def = ItemCatalog.Get(d.itemId);
