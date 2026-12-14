@@ -2671,6 +2671,7 @@ namespace PlanetDiscover.Presentation
             // só travam o input do herói; monstros, combate, status e spawns seguem. Só cutscene/vídeo, loading,
             // tutorial bloqueante e eventos roteirizados congelam (MenuWorldRules / Game/Docs/NO_PAUSE_MENUS.md).
             var menuWorld = UpdateMenuWorldGate(tutorialOwnsInput);
+            if (menuWorld.AnyMenuOpen || !MenuWorldRules.ShouldTickWorld(menuWorld)) _worldCombat?.ExitEngagedCombat(); // menu/diálogo/cutscene encerra o combate engajado
 
             if (!MenuWorldRules.ShouldTickWorld(menuWorld))
             {
