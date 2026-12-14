@@ -464,13 +464,36 @@ namespace PlanetDiscover.Core.Cosmos
         public const string CentralSunId = "sun_helios_anu";
         public const float EarthGravityG = 9.81f;
         public const float SunGravitationalParam = 14000f;
-        public const float SunCloseGravityWellParam = 245000f;
+        /// <summary>Escala visual/física do Sol (t689u): raio 64 m -> 1152 m; o poço próximo escala com S² para manter a mesma aceleração relativa.</summary>
+        public const float SunScale = PlanetRadiusScale * 0.1875f; // raio do Sol = 12x o fator dos planetas (64 m -> ~1,0 km)
+        public const float SunCloseGravityWellParam = 245000f * SunScale * SunScale;
         public const float SunMagneticFieldGauss = 2400f;
-        public const float SunMagnetosphereRadius = 2600f;
+        public const float SunMagnetosphereRadius = 2600f * CosmicSystemGrowth;
         public const float MaxPhysicsSubStep = 0.02f;
         /// <summary>Aumento de +1500% (16×) no espaçamento orbital para um mapa cósmico verdadeiramente gigantesco.</summary>
-        public const float CosmicDistanceScaleMultiplier = 16.0f;
-        public const float CosmicSystemPerimeterRadius = 22000f;
+        /// <summary>
+        /// t689u: layout calibrado para o voo de cruzeiro (85 m/s, sem dobra): vizinhos mais próximos a >= 10 s (superfície a superfície),
+        /// média de ~25 s e o planeta mais distante de Terra Nova a <= 2 min. Órbita = a_original * Boost + InnerOffset.
+        /// Planetas 84x maiores (raio 7-13,5 m -> 588-1134 m) sem sobreposição.
+        /// </summary>
+        public const float CosmicOrbitDistanceBoost = 0.9f;
+        public const float CosmicOrbitInnerOffset = 2500f;
+        public const float CosmicSystemGrowth = 1.5f;
+        public const float CosmicDistanceScaleMultiplier = 16.0f * CosmicOrbitDistanceBoost;
+        public const float CosmicSystemPerimeterRadius = 22000f * CosmicSystemGrowth;
+        public const float PlanetRadiusScale = 84.0f;
+        /// <summary>Altitude (m) do escudo repulsor e da órbita de acoplagem acima da superfície (fixas: a nave não escala).</summary>
+        public const float PlanetAtmosphereAltitude = 110f;
+        public const float PlanetDockAltitude = 350f;
+        /// <summary>Fração do movimento orbital original: planetas quase estáticos, o layout calibrado não se sobrepõe ao longo da sessão.</summary>
+        public const float PlanetOrbitalMotionScale = 0.03f;
+        private static readonly float[] CosmicPlanetStartAngles =
+        {
+            0.3500f, 2.7028f, 3.4150f, 3.9471f, 5.2002f, 6.0170f, 0.5663f, 2.3511f, 3.5761f, 4.2900f, 1.3539f,
+            1.9382f, 1.0363f, 4.4182f, 3.0596f, 3.9648f, 1.8563f, 0.7842f, 2.7154f, 4.6749f, 2.2751f, 1.9311f, 5.1513f, 5.6723f, 0.0297f, 1.0841f
+        };
+        private const float CosmicHubSemiMajor = 2600f;
+        private const float CosmicHubStartAngle = 0.84f;
 
         public SpaceShipPhysicsState Ship { get; } = new SpaceShipPhysicsState();
         public List<CelestialBodyPhysicsState> Bodies { get; } = new List<CelestialBodyPhysicsState>();
@@ -520,10 +543,10 @@ namespace PlanetDiscover.Core.Cosmos
                 MagneticFieldGauss = SunMagneticFieldGauss,
                 MagnetosphereRadius = SunMagnetosphereRadius,
                 MagneticDipoleTiltDeg = 7.25f,
-                SurfaceRadius = 64f,
-                AtmosphereRadius = 86f,
+                SurfaceRadius = 64f * SunScale,
+                AtmosphereRadius = 86f * SunScale,
                 DockingOrbitRadius = 0f,
-                GravityWellRadius = 16000f,
+                GravityWellRadius = 16000f * CosmicSystemGrowth,
                 GravitationalParameter = SunGravitationalParam,
                 SemiMajorAxis = 0f,
                 Eccentricity = 0f,
@@ -541,12 +564,12 @@ namespace PlanetDiscover.Core.Cosmos
                 var p = galaxy.Planets[i];
                 if (p == null) continue;
 
-                float semiMajor = (58f + i * 26f) * CosmicDistanceScaleMultiplier;
+                float semiMajor = (58f + i * 26f) * CosmicDistanceScaleMultiplier + CosmicOrbitInnerOffset;
                 float ecc = 0.02f + (i % 4) * 0.025f;
                 float incDeg = ((i % 2 == 0) ? 1f : -1f) * (2.5f + (i % 5) * 2.4f);
-                float initialAngle = (i * 1.18f) + 0.35f;
+                float initialAngle = i < CosmicPlanetStartAngles.Length ? CosmicPlanetStartAngles[i] : (i * 1.18f) + 0.35f;
 
-                float keplerOmega = (float)(Math.Sqrt(SunGravitationalParam / (semiMajor * semiMajor * semiMajor)) * 0.14f);
+                float keplerOmega = (float)(Math.Sqrt(SunGravitationalParam / (semiMajor * semiMajor * semiMajor)) * 0.14f) * PlanetOrbitalMotionScale;
 
                 float surfaceR = p.Rarity == PlanetRarity.Legendary ? 9.5f
                                : p.Rarity == PlanetRarity.Rare ? 8.2f
@@ -568,6 +591,7 @@ namespace PlanetDiscover.Core.Cosmos
                     AngularSpeedRadPerSec = keplerOmega
                 };
                 ApplyPlanetaryGravityAndMagnetosphereProfile(body, p.Rarity, i);
+                ApplyCosmicPlanetScale(body);
                 EvaluateKeplerPositionAndVelocity(body);
                 Bodies.Add(body);
             }
@@ -596,11 +620,13 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 var ep = extraPlanets[j];
                 // Espalha em todas as direções do cosmos gigante (órbitas intermediárias e exteriores, +Y e -Y 3D)
-                float semiMajor = (95f + j * 42f + (float)(cosmosRng.NextDouble() * 18.0)) * CosmicDistanceScaleMultiplier;
+                float semiMajor = (95f + j * 42f + (float)(cosmosRng.NextDouble() * 18.0)) * CosmicDistanceScaleMultiplier + CosmicOrbitInnerOffset;
                 float ecc = 0.03f + (j % 4) * 0.02f;
                 float incDeg = ((j % 2 == 0) ? 1f : -1f) * (5f + (j % 6) * 3.0f);
-                float initialAngle = (float)(cosmosRng.NextDouble() * Math.PI * 2.0);
-                float keplerOmega = (float)(Math.Sqrt(SunGravitationalParam / (semiMajor * semiMajor * semiMajor)) * 0.11f);
+                float rawAngle = (float)(cosmosRng.NextDouble() * Math.PI * 2.0);
+                int angleIdx = 11 + j;
+                float initialAngle = angleIdx < CosmicPlanetStartAngles.Length ? CosmicPlanetStartAngles[angleIdx] : rawAngle;
+                float keplerOmega = (float)(Math.Sqrt(SunGravitationalParam / (semiMajor * semiMajor * semiMajor)) * 0.11f) * PlanetOrbitalMotionScale;
 
                 var body = new CelestialBodyPhysicsState
                 {
@@ -618,6 +644,7 @@ namespace PlanetDiscover.Core.Cosmos
                     AngularSpeedRadPerSec = keplerOmega
                 };
                 AssignBodyMassGravityAndMagnetosphere(body, ep.MassEarth, ep.SurfaceG, ep.MagGauss, ep.GClass, 8f + (j % 5) * 4.5f);
+                ApplyCosmicPlanetScale(body);
                 EvaluateKeplerPositionAndVelocity(body);
                 Bodies.Add(body);
             }
@@ -625,12 +652,15 @@ namespace PlanetDiscover.Core.Cosmos
             // 3. Cinturão de Asteroides Físicos (escalado junto com o sistema 16×: 2,1 km .. 2,65 km do Sol)
             var rng = new Random(seed ^ 0x5A3F1);
             const int asteroidCount = 84;
+            // t689u: cinturão fora da órbita do planeta mais externo (os planetas agora são grandes demais para dividir o anel com rochas)
+            float outerPlanetR = 0f;
+            for (int bi = 0; bi < Bodies.Count; bi++) outerPlanetR = Math.Max(outerPlanetR, Bodies[bi].Position.Magnitude);
             for (int i = 0; i < asteroidCount; i++)
             {
-                float r = (132f + (float)rng.NextDouble() * 34f) * CosmicDistanceScaleMultiplier;
+                float r = outerPlanetR + 3500f + (float)rng.NextDouble() * 2500f;
                 float ang = (float)(rng.NextDouble() * Math.PI * 2.0);
-                float yOff = (float)((rng.NextDouble() * 2.0 - 1.0) * 96.0);
-                float rad = 1.6f + (float)rng.NextDouble() * 3.4f;
+                float yOff = (float)((rng.NextDouble() * 2.0 - 1.0) * 96.0) * CosmicSystemGrowth;
+                float rad = (1.6f + (float)rng.NextDouble() * 3.4f) * 4f; // t689u: rochas 4x maiores p/ o cinturão ficar denso no mapa 5x
                 float omega = (float)(Math.Sqrt(SunGravitationalParam / (r * r * r)) * 0.14f);
                 var ast = new AsteroidPhysicsBody
                 {
@@ -654,8 +684,8 @@ namespace PlanetDiscover.Core.Cosmos
 
             // 6. Cidades Orbitais / Hubs Galácticos (Áurea-Nexo — Vista Cósmica 3D navegável e acoplável sem alterar Bodies.Count == 27)
             OrbitalHubs.Clear();
-            float aureaSemiMajor = 72f * CosmicDistanceScaleMultiplier;
-            float aureaOmega = (float)(Math.Sqrt(SunGravitationalParam / (aureaSemiMajor * aureaSemiMajor * aureaSemiMajor)) * 0.14f);
+            float aureaSemiMajor = CosmicHubSemiMajor; // t689u: posição calibrada (>= 700 m de qualquer órbita de acoplagem)
+            float aureaOmega = (float)(Math.Sqrt(SunGravitationalParam / (aureaSemiMajor * aureaSemiMajor * aureaSemiMajor)) * 0.14f) * PlanetOrbitalMotionScale;
             var aureaHub = new CelestialBodyPhysicsState
             {
                 BodyId = PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId,
@@ -675,7 +705,7 @@ namespace PlanetDiscover.Core.Cosmos
                 SemiMajorAxis = aureaSemiMajor,
                 Eccentricity = 0.015f,
                 InclinationDeg = 1.8f,
-                OrbitalAngleRad = 0.78f,
+                OrbitalAngleRad = CosmicHubStartAngle,
                 AngularSpeedRadPerSec = aureaOmega
             };
             EvaluateKeplerPositionAndVelocity(aureaHub);
@@ -1138,7 +1168,7 @@ namespace PlanetDiscover.Core.Cosmos
                         // recarregue o mínimo para acionar a Dobra Espacial [TAB] sem nunca travar em softlock!
                         regenMult = Ship.WarpFuel < Ship.WarpFuelMinToEngage * 2.5f ? 6.5f : 2.8f;
                     }
-                    else if (Bodies.Count > 0 && Bodies[0].IsStar && CosmicVec3.Distance(Ship.Position, Bodies[0].Position) <= Bodies[0].AtmosphereRadius + 220f)
+                    else if (Bodies.Count > 0 && Bodies[0].IsStar && CosmicVec3.Distance(Ship.Position, Bodies[0].Position) <= Bodies[0].AtmosphereRadius + 220f * SunScale * 0.25f)
                     {
                         regenMult = 3.2f;
                     }
@@ -1481,7 +1511,7 @@ namespace PlanetDiscover.Core.Cosmos
                 var sun = Bodies[0];
                 CosmicVec3 fromSun = Ship.Position - sun.Position;
                 float distSun = fromSun.Magnitude;
-                float safeSunR = sun.AtmosphereRadius + 30f;
+                float safeSunR = sun.AtmosphereRadius + 30f * SunScale;
                 if (distSun < safeSunR && distSun > 0.01f)
                 {
                     CosmicVec3 outNormal = fromSun.Normalized;
@@ -1585,7 +1615,7 @@ namespace PlanetDiscover.Core.Cosmos
                     // decaindo suavemente em grandes distâncias para preservar navegação fluida no sistema 16×
                     float softenSq = (b.SurfaceRadius * 0.55f) * (b.SurfaceRadius * 0.55f);
                     float denom = (float)Math.Pow(distSq + softenSq, 1.5);
-                    float closeT = Math.Max(0f, Math.Min(1f, 1f - (dist - 120f) / 720f));
+                    float closeT = SunCloseWellT(b.SurfaceRadius, dist);
                     float effMu = (b.GravitationalParameter * 0.35f) + SunCloseGravityWellParam * closeT * closeT;
                     total = total + toBody * (effMu / Math.Max(0.001f, denom));
                 }
@@ -1595,6 +1625,9 @@ namespace PlanetDiscover.Core.Cosmos
                     float softenSq = (b.SurfaceRadius * 0.65f) * (b.SurfaceRadius * 0.65f);
                     float denom = (float)Math.Pow(distSq + softenSq, 1.5);
                     float factor = b.GravitationalParameter / Math.Max(0.001f, denom);
+                    // t689u: poço grande -> esmaece suavemente nos últimos 30% (sem degrau de gravidade na borda)
+                    float edgeT = Math.Min(1f, (1f - dist / b.GravityWellRadius) / 0.3f);
+                    factor *= edgeT * edgeT * (3f - 2f * edgeT);
                     total = total + toBody * factor;
                 }
             }
@@ -1853,9 +1886,9 @@ namespace PlanetDiscover.Core.Cosmos
                 domClass = CelestialGravityClass.BlackHoleSingularity;
                 mu = nearBh.GravitationalParameter;
             }
-            else if (dom == sun && distSun < 840f)
+            else if (dom == sun && distSun < sun.SurfaceRadius * 2.2f)
             {
-                float closeT = Math.Max(0f, Math.Min(1f, 1f - (distSun - 120f) / 720f));
+                float closeT = SunCloseWellT(sun.SurfaceRadius, distSun);
                 mu = SunGravitationalParam + SunCloseGravityWellParam * closeT * closeT;
             }
 
@@ -1878,8 +1911,8 @@ namespace PlanetDiscover.Core.Cosmos
             float gForce = properAccel.Magnitude / EarthGravityG;
 
             bool inDockOrbit = !nearBlackHole && domPlanet != null && distPlanet <= domPlanet.DockingOrbitRadius;
-            bool inAtmoWarn = !nearBlackHole && domPlanet != null && distPlanet <= domPlanet.AtmosphereRadius + 3.5f;
-            bool inSolarHeat = sun != null && distSun <= sun.AtmosphereRadius + 14f;
+            bool inAtmoWarn = !nearBlackHole && domPlanet != null && distPlanet <= domPlanet.AtmosphereRadius + 60f;
+            bool inSolarHeat = sun != null && distSun <= sun.AtmosphereRadius + 14f * SunScale;
 
             if (inDockOrbit && domPlanet != null)
             {
@@ -2010,7 +2043,7 @@ namespace PlanetDiscover.Core.Cosmos
             for (int i = 0; i < 10; i++)
             {
                 var arch = (SpaceCometArchetype)(i % 3);
-                float semiMajor = 1450f + i * 740f + (float)(_cometSectorRng.NextDouble() * 340.0);
+                float semiMajor = (1450f + i * 740f + (float)(_cometSectorRng.NextDouble() * 340.0)) * CosmicSystemGrowth;
                 float ecc = 0.36f + (float)(_cometSectorRng.NextDouble() * 0.28);
                 float semiMinor = semiMajor * (float)Math.Sqrt(Math.Max(0.12f, 1f - ecc * ecc));
                 float incRad = (float)((((i % 2 == 0) ? 1.0 : -1.0) * (7.0 + _cometSectorRng.NextDouble() * 19.0)) * Math.PI / 180.0);
@@ -2348,6 +2381,34 @@ namespace PlanetDiscover.Core.Cosmos
             }
         }
 
+        /// <summary>
+        /// t689u: escala o planeta (raio x PlanetRadiusScale). Altitudes de escudo/acoplagem são fixas (a nave não escala),
+        /// a gravidade na órbita de acoplagem mantém a aceleração original (limitada a 6 m/s²) e o poço vale 2x a órbita de acoplagem.
+        /// </summary>
+        private static void ApplyCosmicPlanetScale(CelestialBodyPhysicsState body)
+        {
+            float baseDock = Math.Max(1f, body.DockingOrbitRadius);
+            float gDock = Math.Min(6f, body.GravitationalParameter / (baseDock * baseDock));
+            float magRatio = body.GravityWellRadius > 1f ? body.MagnetosphereRadius / body.GravityWellRadius : 0.85f;
+
+            float r = body.SurfaceRadius * PlanetRadiusScale;
+            body.SurfaceRadius = r;
+            body.AtmosphereRadius = r + PlanetAtmosphereAltitude;
+            body.DockingOrbitRadius = r + PlanetDockAltitude;
+            body.GravitationalParameter = gDock * body.DockingOrbitRadius * body.DockingOrbitRadius;
+
+            body.GravityWellRadius = body.DockingOrbitRadius * 2f;
+            body.MagnetosphereRadius = body.GravityWellRadius * Math.Max(0.4f, Math.Min(1f, magRatio));
+        }
+
+        /// <summary>Fator 0..1 do poço gravitacional solar próximo (t689u: relativo ao raio do Sol, termina antes do 1º planeta).</summary>
+        private static float SunCloseWellT(float sunRadius, float dist)
+        {
+            float inner = 1.34f * sunRadius; // = AtmosphereRadius do Sol
+            float span = 0.56f * sunRadius;
+            return Math.Max(0f, Math.Min(1f, 1f - (dist - inner) / span));
+        }
+
         private static void AssignBodyMassGravityAndMagnetosphere(
             CelestialBodyPhysicsState body,
             float massEarth,
@@ -2374,6 +2435,9 @@ namespace PlanetDiscover.Core.Cosmos
 
         private void BuildCosmicBlackHoles()
         {
+            // t689u: buracos negros ficam além do planeta mais externo (marcos cósmicos fora do sistema calibrado)
+            float outerR = 0f;
+            for (int bi = 0; bi < Bodies.Count; bi++) outerR = Math.Max(outerR, Bodies[bi].Position.Magnitude);
             // 4 Singularidades de Kerr posicionadas fora da eclíptica planetária para nunca engolirem planetas
             // e servirem como marcos cósmicos AAA com campo magnético extremo (fuga APENAS com Dobra Espacial [TAB]!)
             var specs = new (string Id, string Name, int Theme, float MassSol, float EventR, float CaptureR, float WellR, float MagR, float PeakGauss, float JetLen, CosmicVec3 Pos, CosmicVec3 Spin)[]
@@ -2424,7 +2488,7 @@ namespace PlanetDiscover.Core.Cosmos
                     GravitationalParameter = s.MassSol * 420000f,
                     PolarJetLength = s.JetLen,
                     SpinAxis = s.Spin,
-                    Position = s.Pos,
+                    Position = s.Pos.Normalized * (outerR + 4500f + i * 2200f),
                     Velocity = CosmicVec3.Zero,
                     HorizonCrushCooldown = 0f
                 });

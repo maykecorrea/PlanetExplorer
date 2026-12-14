@@ -734,6 +734,8 @@ namespace PlanetDiscover.Presentation
                         : body.SurfaceRadius * 1.75f + 13f + i * 8.5f;
                     float orbitAngle = (float)(_enemyPatrolRng.NextDouble() * Math.PI * 2.0);
                     float orbitSpeed = (0.28f + (float)_enemyPatrolRng.NextDouble() * 0.22f) * (i % 2 == 0 ? 1f : -1f);
+                    // t689u: planetas 100x maiores -> mantém a velocidade tangencial de patrulha (~7-13 m/s) em órbitas largas
+                    orbitSpeed *= Mathf.Min(1f, 70f / Mathf.Max(1f, orbitRadius));
                     float elevation = ((float)_enemyPatrolRng.NextDouble() - 0.5f) * (body.SurfaceRadius * 0.72f);
 
                     Vector3 initialPos = planetTf.position + new Vector3(
@@ -1233,9 +1235,11 @@ namespace PlanetDiscover.Presentation
                         guard.Shield = Mathf.Min(guard.MaxShield, guard.Shield + (guard.IsBoss ? 9f : 5f) * dt);
                 }
 
-                if (distPlayerToPlanet <= leashRange && EnemyWarpAggroRules.CanAcquire(PhysicsWorld.Ship.WarpActive, _enemyReacquireCooldown, _spawnGraceTimer, distToPlayer, aggroRange))
+                // t689u: a trela é medida a partir da órbita do guarda (planetas agora têm centenas de metros de raio)
+                float planetLeash = guard.OrbitRadius + leashRange - 25f;
+                if (distPlayerToPlanet <= planetLeash && EnemyWarpAggroRules.CanAcquire(PhysicsWorld.Ship.WarpActive, _enemyReacquireCooldown, _spawnGraceTimer, distToPlayer, aggroRange))
                     guard.IsChasing = true;
-                else if (distPlayerToPlanet > leashRange * 1.15f)
+                else if (distPlayerToPlanet > planetLeash * 1.15f)
                     guard.IsChasing = false;
 
                 if (guard.IsChasing)

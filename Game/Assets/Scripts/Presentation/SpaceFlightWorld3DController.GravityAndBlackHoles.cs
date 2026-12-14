@@ -283,7 +283,7 @@ namespace PlanetDiscover.Presentation
                         outerApexRadius: body.SurfaceRadius * (shellScale * 1.15f),
                         startColor: new Color(0.28f, 0.92f, 1.00f, 0.34f),
                         endColor: new Color(0.62f, 0.45f, 1.00f, 0.24f),
-                        width: Mathf.Clamp(body.SurfaceRadius * 0.032f, 0.16f, 0.52f));
+                        width: Mathf.Max(0.16f, body.SurfaceRadius * 0.012f));
                 }
             }
         }

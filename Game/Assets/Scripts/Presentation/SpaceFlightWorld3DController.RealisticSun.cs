@@ -152,7 +152,7 @@ namespace PlanetDiscover.Presentation
             _sunPointLight.type = LightType.Point;
             _sunPointLight.color = new Color(1.00f, 0.90f, 0.72f);
             _sunPointLight.intensity = 4.4f;
-            _sunPointLight.range = 18000f;
+            _sunPointLight.range = 120000f; // t689u: cobre o sistema 5x
             _sunPointLight.shadows = LightShadows.None;
         }
 

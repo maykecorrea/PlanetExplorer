@@ -16,7 +16,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var world = new SpaceFlightPhysicsWorld(new StarGalaxySystem(7742), 7742);
             // Coloca longe do Sol e planetas para isolar a 1ª Lei de Newton no vácuo
-            world.Ship.Position = new CosmicVec3(0f, 380f, 0f);
+            world.Ship.Position = new CosmicVec3(45000f, 0f, 0f); // t689u: Sol e planetas agora são grandes; vácuo fica além do sistema
             world.Ship.Velocity = CosmicVec3.Zero;
             world.Ship.Orientation = CosmicQuat.Identity;
             world.Ship.FlightAssistEnabled = false;

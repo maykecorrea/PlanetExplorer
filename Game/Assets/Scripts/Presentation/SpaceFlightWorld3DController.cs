@@ -38,6 +38,8 @@ namespace PlanetDiscover.Presentation
 
         private GameSession _session;
         private PixelArtGenerator _art;
+        private const float SpaceCameraFarClip = 80000f;
+        private Transform _deepStarsRoot;
         private Transform _worldRoot;
         private GameObject _shipRoot;
         private Transform _shipVisualPivot;
@@ -635,7 +637,7 @@ namespace PlanetDiscover.Presentation
 
                 // Anel de órbita de acoplagem / conquista
                 var dockRing = BuildRingLine(pivot.transform, "DockingOrbitRing", body.DockingOrbitRadius,
-                    new Color(0.32f, 0.84f, 1.00f, 0.42f), 0.16f);
+                    new Color(0.32f, 0.84f, 1.00f, 0.42f), 0.16f * 25f);
                 _planetDockRings[body.BodyId] = dockRing;
             }
 
@@ -761,7 +763,7 @@ namespace PlanetDiscover.Presentation
             var lr = lineGo.AddComponent<LineRenderer>();
             lr.useWorldSpace = false;
             lr.loop = true;
-            lr.widthMultiplier = Mathf.Lerp(0.55f, 2.40f, Mathf.Clamp01(body.SemiMajorAxis / 11500f));
+            lr.widthMultiplier = Mathf.Lerp(0.55f, 2.40f, Mathf.Clamp01(body.SemiMajorAxis / 18000f)) * 3f;
             lr.material = _lineMat;
 
             bool isFirstBase = string.Equals(body.BodyId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
@@ -885,6 +887,7 @@ namespace PlanetDiscover.Presentation
         {
             var starsRoot = new GameObject("DeepStarfield3D").transform;
             starsRoot.SetParent(_worldRoot, false);
+            _deepStarsRoot = starsRoot; // t689u: segue a câmera (como o sky dome) para o céu estrelado cobrir o mapa 5x
 
             var unlitShader = Shader.Find("Universal Render Pipeline/Unlit") ?? _litTemplate?.shader;
             Material MakeStarMat(Color col)
@@ -1387,7 +1390,8 @@ namespace PlanetDiscover.Presentation
             if (_flightCamera == null) return;
             _flightCamera.clearFlags = CameraClearFlags.SolidColor;
             _flightCamera.backgroundColor = new Color(0.004f, 0.007f, 0.018f, 1f);
-            _flightCamera.farClipPlane = Mathf.Max(_flightCamera.farClipPlane, 36000f);
+            // t689u: mapa 5x maior (raio ~57 km, diâmetro ~115 km) -> far clip cobre o sistema inteiro
+            _flightCamera.farClipPlane = Mathf.Max(_flightCamera.farClipPlane, SpaceCameraFarClip);
             if (RenderSettings.skybox != null) RenderSettings.skybox = null;
             if (RenderSettings.fog) RenderSettings.fog = false;
         }
@@ -1400,6 +1404,7 @@ namespace PlanetDiscover.Presentation
             _flightCamera.transform.position = st.position - st.forward * 12.5f + st.up * 3.8f;
             _flightCamera.transform.LookAt(st.position + st.forward * 22f, st.up);
             if (_spaceSkyDome != null) _spaceSkyDome.position = _flightCamera.transform.position;
+            if (_deepStarsRoot != null) _deepStarsRoot.position = _flightCamera.transform.position;
             _cameraVel = Vector3.zero;
         }
 
@@ -1443,6 +1448,8 @@ namespace PlanetDiscover.Presentation
 
             if (_spaceSkyDome != null)
                 _spaceSkyDome.position = _flightCamera.transform.position;
+            if (_deepStarsRoot != null)
+                _deepStarsRoot.position = _flightCamera.transform.position;
         }
 
         private GameObject BuildRingLine(Transform parent, string objName, float radius, Color color, float width)
@@ -1456,7 +1463,7 @@ namespace PlanetDiscover.Presentation
             lr.material = _lineMat;
             lr.startColor = color;
             lr.endColor = color;
-            const int segs = 48;
+            int segs = radius > 200f ? 160 : 48; // t689u: anéis de acoplagem agora têm km de raio
             lr.positionCount = segs;
             for (int i = 0; i < segs; i++)
             {
