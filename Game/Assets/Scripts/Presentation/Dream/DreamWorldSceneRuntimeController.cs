@@ -1170,7 +1170,7 @@ namespace PlanetDiscover.Presentation.Dream
                 if (_heroAnim != null)
                 {
                     string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, 0, weaponProfile, out var st);
-                    _heroAnim.PlayTimedAction(clip, st, 0.18f, "dream_ranged_basic", aimPos, HeroAnimationController.StrikeBlendSeconds, 0.7f, 2.2f, 0.85f);
+                    _heroAnim.PlayTimedAction(clip, st, PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.18f), "dream_ranged_basic", aimPos, HeroAnimationController.StrikeBlendSeconds, PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(0.7f), PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(2.2f), PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.85f));
                 }
 
                 var wpnCtrl = _hero.GetComponent<CharacterWeaponAttachmentController>() ?? _hero.GetComponentInChildren<CharacterWeaponAttachmentController>();

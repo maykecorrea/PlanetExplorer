@@ -41,14 +41,14 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void General_KeepsOldDps_AndBossDamageIsUntouched()
         {
-            float ratio = MonsterAttackRules.GeneralAttackIntervalSeconds / MonsterAttackRules.LegacyCycleSeconds;
+            float ratio = MonsterAttackRules.GeneralDamageCadenceSeconds / MonsterAttackRules.LegacyCycleSeconds;
             foreach (int formula in new[] { 1, 4, 10, 25 })
             {
                 int g = MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.General, formula);
                 Assert.GreaterOrEqual(g, 1);
                 Assert.LessOrEqual(g, formula, "General com cadência maior não pode bater mais forte por golpe");
                 float oldDps = formula / MonsterAttackRules.LegacyCycleSeconds;
-                float newDps = g / MonsterAttackRules.GeneralAttackIntervalSeconds;
+                float newDps = g / MonsterAttackRules.GeneralDamageCadenceSeconds; // dano por golpe na cadência pré-t679u (o +50% de speed soma DPS)
                 if (formula >= 4) Assert.AreEqual(oldDps, newDps, oldDps * 0.25f, $"DPS do General preservado (fórmula {formula})");
                 Assert.AreEqual(Mathf.Max(1, Mathf.RoundToInt(formula * ratio)), g);
             }
@@ -62,14 +62,15 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 float interval = MonsterAttackRules.AttackIntervalSeconds(rank);
                 float impact = MonsterAttackRules.DesiredImpactSeconds(rank);
-                Assert.That(interval, Is.InRange(0.8f, 1.1f), $"intervalo {rank}");
-                Assert.That(impact, Is.InRange(0.15f, 0.25f), $"antecipação {rank}");
+                // t679u: +50% attack speed → intervalo 0,63–0,73 s, antecipação 0,10–0,17 s
+                Assert.That(interval, Is.InRange(0.55f, 0.75f), $"intervalo {rank}");
+                Assert.That(impact, Is.InRange(0.10f, 0.17f), $"antecipação {rank}");
                 Assert.Less(interval, MonsterAttackRules.LegacyCycleSeconds * 0.5f, "pelo menos 2x mais rápido que o ciclo antigo (2,55 s)");
             }
             Assert.GreaterOrEqual(MonsterAttackRules.MinAttackPlayback, 1f, "clip de ataque nunca mais lento que o autorado");
             Assert.LessOrEqual(MonsterAttackRules.MaxAttackActionSeconds, MonsterAttackRules.RegularAttackIntervalSeconds, "ação cabe no intervalo");
-            Assert.That(MonsterAttackRules.FirstAttackDelaySeconds, Is.InRange(0.2f, 0.5f));
-            Assert.That(MonsterAttackRules.CommonCrabImpactSeconds, Is.InRange(0.15f, 0.25f), "bote do caranguejo comum");
+            Assert.That(MonsterAttackRules.FirstAttackDelaySeconds, Is.InRange(0.15f, 0.5f));
+            Assert.That(MonsterAttackRules.CommonCrabImpactSeconds, Is.InRange(0.10f, 0.25f), "bote do caranguejo comum");
             Assert.Less(MonsterAttackRules.CommonCrabComboImpactSeconds, MonsterAttackRules.CommonCrabImpactSeconds);
         }
 
@@ -88,7 +89,7 @@ namespace PlanetDiscover.Tests.EditMode
                     MonsterAttackRules.MinAttackPlayback, MonsterAttackRules.MaxAttackPlayback, MonsterAttackRules.MaxAttackActionSeconds);
                 Assert.IsTrue(now.Valid);
                 Assert.GreaterOrEqual(now.Playback, 1f);
-                Assert.That(now.ImpactSeconds, Is.InRange(0.15f, 0.25f), "impacto dentro da antecipação");
+                Assert.That(now.ImpactSeconds, Is.InRange(0.10f, 0.25f), "impacto dentro da antecipação");
                 // o impacto devolvido é o quadro de impacto do clip no playback escolhido
                 float start = now.StartNormalized;
                 Assert.AreEqual((d.ImpactT - start) * d.LengthSeconds / now.Playback, now.ImpactSeconds, 1e-3f);
@@ -98,7 +99,7 @@ namespace PlanetDiscover.Tests.EditMode
                 var gen = HeroAnimationController.ComputeTimedAction(DownwardClip, clip, MonsterAttackRules.GeneralImpactSeconds,
                     MonsterAttackRules.MinAttackPlayback, MonsterAttackRules.MaxAttackPlayback, MonsterAttackRules.MaxAttackActionSeconds);
                 Assert.GreaterOrEqual(gen.Playback, 1f);
-                Assert.That(gen.ImpactSeconds, Is.InRange(0.15f, 0.27f));
+                Assert.That(gen.ImpactSeconds, Is.InRange(0.10f, 0.27f));
             }
             finally { Object.DestroyImmediate(clip); }
         }

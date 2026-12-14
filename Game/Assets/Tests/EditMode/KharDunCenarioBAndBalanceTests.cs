@@ -266,10 +266,12 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(2.7f, CombatLogicSettings.CreateDefaults().HeroCombatMoveSpeed, 0.01f);
 
             // 5) Attack speed do herói (-75% -> intervalo 4x) em Khar-Dûn, Vael-Mora e Mundo dos Sonhos
-            Assert.AreEqual(2.20f, PlanetDiscover.Presentation.KharDunWorldCombatController.BasicAttackInterval, 0.01f);
-            Assert.AreEqual(2.20f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.LightCooldown, 0.01f);
-            Assert.AreEqual(5.60f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.HeavyCooldown, 0.01f);
-            Assert.AreEqual(2.00f, PlanetDiscover.Presentation.Dream.DreamNightmare.HeroAttackCooldown, 0.01f);
+            //    + t679u: attack speed base +50% (CombatTuning.BaseAttackSpeedMultiplier = 1,5 → intervalo ÷ 1,5)
+            Assert.AreEqual(1.5f, CombatTuning.BaseAttackSpeedMultiplier, 0.0001f);
+            Assert.AreEqual(2.20f / 1.5f, PlanetDiscover.Presentation.KharDunWorldCombatController.BasicAttackInterval, 0.01f);
+            Assert.AreEqual(2.20f / 1.5f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.LightCooldown, 0.01f);
+            Assert.AreEqual(5.60f / 1.5f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.HeavyCooldown, 0.01f);
+            Assert.AreEqual(2.00f / 1.5f, PlanetDiscover.Presentation.Dream.DreamNightmare.HeroAttackCooldown, 0.01f);
         }
     }
 }

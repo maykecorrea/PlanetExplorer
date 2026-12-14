@@ -761,11 +761,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 ? bossAim
                 : ResolveAttackAimPoint(strikeReach);
 
-            float impact = isRanged ? (finisher ? 0.24f : 0.18f) : (finisher ? 0.44f : LightImpact);
+            float impact = isRanged ? CombatTuning.FasterSeconds(finisher ? 0.24f : 0.18f) : (finisher ? CombatTuning.FasterSeconds(0.44f) : LightImpact);
             if (_heroAnim != null)
             {
                 string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, _comboStep, profile, out var st);
-                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, aim, HeroAnimationController.StrikeBlendSeconds, 0.55f, 2.2f, isRanged ? 0.85f : 1.05f);
+                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, aim, HeroAnimationController.StrikeBlendSeconds, CombatTuning.FasterPlayback(0.55f), CombatTuning.FasterPlayback(2.2f), CombatTuning.FasterSeconds(isRanged ? 0.85f : 1.05f));
                 if (info.Valid) impact = info.ImpactSeconds;
             }
             Color? trailTint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;

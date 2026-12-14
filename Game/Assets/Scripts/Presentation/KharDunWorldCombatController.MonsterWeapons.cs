@@ -44,9 +44,12 @@ namespace PlanetDiscover.Presentation
             e.PendingArmedAction = action;
             e.HasPendingArmedAction = true;
             e.AttackOnPartner = targetPartner;
-            e.AttackCd = e.Armed.AttackInterval;
+            e.AttackCd = CombatTuning.FasterSeconds(e.Armed.AttackInterval); // t679u
 
-            float impact = action.ImpactSeconds;
+            // t679u: combo da arma 1,5x mais rápido; telegrafia de skill da arma intacta
+            bool combo = action.Kind != MonsterArmedActionKind.Skill;
+            float armedImpact = combo ? CombatTuning.FasterSeconds(action.ImpactSeconds) : action.ImpactSeconds;
+            float impact = armedImpact;
             if (e.Anim != null)
             {
                 var c = e.Anim.GetLoadedClip(action.Motion);
@@ -59,12 +62,15 @@ namespace PlanetDiscover.Presentation
                 {
                     var info = e.Anim.PlayTimedAction(
                         clipName, action.Motion,
-                        action.ImpactSeconds, action.Kind == MonsterArmedActionKind.Skill ? "enemy_skill" : "enemy_attack",
-                        targetPos, 0.10f, action.Kind == MonsterArmedActionKind.Skill ? 0.7f : 0.9f, action.Kind == MonsterArmedActionKind.Skill ? 2.0f : 1.7f, 1.0f);
+                        armedImpact, action.Kind == MonsterArmedActionKind.Skill ? "enemy_skill" : "enemy_attack",
+                        targetPos, 0.10f,
+                        combo ? CombatTuning.FasterPlayback(0.9f) : 0.7f,
+                        combo ? CombatTuning.FasterPlayback(1.7f) : 2.0f,
+                        combo ? CombatTuning.FasterSeconds(1.0f) : 1.0f);
                     if (info.Valid) impact = info.ImpactSeconds;
                 }
                 else
-                    e.Anim.TriggerActionAnimation(action.Motion, Mathf.Max(0.4f, action.ImpactSeconds + 0.25f));
+                    e.Anim.TriggerActionAnimation(action.Motion, Mathf.Max(0.4f, armedImpact + 0.25f));
             }
 
             if (action.Kind == MonsterArmedActionKind.Skill)

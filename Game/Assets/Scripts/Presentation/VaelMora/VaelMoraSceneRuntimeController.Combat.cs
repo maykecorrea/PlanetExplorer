@@ -1192,11 +1192,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             ElementType elem = isRanged ? profile.ImpactElement : ElementType.Physical;
 
             Vector3 tp = target != null && target.T != null ? target.T.position : ResolveAttackAimPoint(strikeReach);
-            float impact = isRanged ? (finisher ? 0.24f : 0.18f) : (finisher ? 0.44f : LightImpact);
+            float impact = isRanged ? CombatTuning.FasterSeconds(finisher ? 0.24f : 0.18f) : (finisher ? CombatTuning.FasterSeconds(0.44f) : LightImpact);
             if (_heroAnim != null)
             {
                 string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, _comboStep, profile, out var st);
-                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, tp, HeroAnimationController.StrikeBlendSeconds, 0.55f, 2.2f, isRanged ? 0.85f : 1.05f);
+                var info = _heroAnim.PlayTimedAction(clip, st, impact, tag, tp, HeroAnimationController.StrikeBlendSeconds, CombatTuning.FasterPlayback(0.55f), CombatTuning.FasterPlayback(2.2f), CombatTuning.FasterSeconds(isRanged ? 0.85f : 1.05f));
                 if (info.Valid) impact = info.ImpactSeconds;
             }
             Color? trailTint = isRanged ? new Color(profile.PrimaryR, profile.PrimaryG, profile.PrimaryB) : (Color?)null;
@@ -1545,9 +1545,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             _curPower = heavy ? VaelMoraCombatRules.HeavyPower : 1f;
             _curReachBonus = 0f; _curHalfAngle = isRanged ? 45f : 75f;
             _atkCd = heavy ? HeavyCooldown : LightCooldown;
-            _atkImpactT = heavy ? HeavyImpact : (isRanged ? 0.18f : LightImpact);
+            _atkImpactT = heavy ? HeavyImpact : (isRanged ? CombatTuning.FasterSeconds(0.18f) : LightImpact);
             Vector3 tp = ResolveAttackAimPoint(isRanged ? profile.ReachMeters : 2.6f);
-            if (heavy) { _comboStep = 0; _heroAnim?.TriggerWeaponComboAttack(tp, 0.85f); }
+            if (heavy) { _comboStep = 0; _heroAnim?.TriggerWeaponComboAttack(tp, 0.85f * CombatTuning.BaseAttackSpeedMultiplier); }
             else
             {
                 _comboStep = _comboWindowT > 0f ? (_comboStep + 1) % 3 : 0;
@@ -1556,7 +1556,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (_heroAnim != null)
                 {
                     string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, _comboStep, profile, out var st);
-                    var info = _heroAnim.PlayTimedAction(clip, st, isRanged ? (finisher ? 0.24f : 0.18f) : (finisher ? 0.26f : 0.20f), "basic_" + (_comboStep + 1), tp, HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 0.70f);
+                    var info = _heroAnim.PlayTimedAction(clip, st, CombatTuning.FasterSeconds(isRanged ? (finisher ? 0.24f : 0.18f) : (finisher ? 0.26f : 0.20f)), "basic_" + (_comboStep + 1), tp, HeroAnimationController.StrikeBlendSeconds, CombatTuning.FasterPlayback(0.8f), CombatTuning.FasterPlayback(2.2f), CombatTuning.FasterSeconds(0.70f));
                     if (info.Valid) _atkImpactT = info.ImpactSeconds;
                 }
                 if (finisher) _curPower = CombatFluidityRules.ComboFinisherDamageMultiplier;

@@ -17,7 +17,9 @@ namespace PlanetDiscover.Presentation.VaelMora
     public sealed partial class VaelMoraSceneRuntimeController
     {
         // ================================================================ combate global (espelha os tempos da Fase 1 / Khar-Dûn — −75% attack speed)
-        public const float LightCooldown = 2.20f, LightImpact = 0.34f, HeavyCooldown = 5.60f, HeavyImpact = 0.48f, EnemyTelegraph = 0.45f;
+        // t679u: +50% attack speed base (CombatTuning.BaseAttackSpeedMultiplier) em golpe leve/pesado e golpe telegrafado dos mobs
+        public const float LightCooldown = 2.20f / CombatTuning.BaseAttackSpeedMultiplier, LightImpact = 0.34f / CombatTuning.BaseAttackSpeedMultiplier,
+            HeavyCooldown = 5.60f / CombatTuning.BaseAttackSpeedMultiplier, HeavyImpact = 0.48f, EnemyTelegraph = 0.45f / CombatTuning.BaseAttackSpeedMultiplier;
         private float _atkCd, _atkImpactT = -1f;
         private bool _atkHeavy;
         private float _rootSnareT;
@@ -354,7 +356,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             m.T.localScale = Vector3.one * (1f + 0.12f * Mathf.Sin((EnemyTelegraph - m.Timer) * 30f));
                             if (m.Timer <= 0f)
                             {
-                                m.Telegraph = false; m.AtkCd = 1.6f; m.T.localScale = Vector3.one;
+                                m.Telegraph = false; m.AtkCd = CombatTuning.FasterSeconds(1.6f); m.T.localScale = Vector3.one;
                                 if (d < hurtR) DamageHero(MobHitOnHero(m), mp);
                             }
                         }
@@ -507,7 +509,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                 if (_valAtkCd <= 0f && Vector3.Distance(Flat(_valerius.position), Flat(partnerTarget.T.position)) <= 3.1f + partnerTarget.Body)
                 {
-                    _valAtkCd = 1.9f;
+                    _valAtkCd = CombatTuning.FasterSeconds(1.9f);
                     var mu = MobUnitFor(partnerTarget);
                     bool useSpecial = valUnit != null && PartnerAiRules.ShouldUseSkill(settings.Skill, partnerTarget.Def != null && partnerTarget.Def.IsElite, _valSkillCd, valUnit.CurrentMp, 12);
                     float power = useSpecial ? 1.8f : 1.0f;
@@ -520,7 +522,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         if (Application.isPlaying)
                             AetherMagicArtEffect3DController.PlaySkillEffect("leg_orl_solar_cleave", _valerius.position + Vector3.up, partnerTarget.T.position + Vector3.up * 0.8f, this);
                     }
-                    _valAnim?.TriggerWeaponComboAttack(partnerTarget.T.position);
+                    _valAnim?.TriggerWeaponComboAttack(partnerTarget.T.position, CombatTuning.BaseAttackSpeedMultiplier);
                     _valWeapon?.TriggerWeaponSwingTrail(useSpecial ? 0.45f : 0.30f, LavaBladeLook.LavaHot, useSpecial ? 1.55f : 1.25f);
                     int dmg = VaelMoraCombatRules.HeroHit(valLv, valAtk, mu.Level, mu.EffectiveDef, power, useSpecial, 1f);
                     partnerTarget.Aggro = true;
@@ -564,12 +566,12 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                     if (_aurAtkCd <= 0f && Vector3.Distance(Flat(_aurelia.position), Flat(partnerTarget.T.position)) <= 3.1f + partnerTarget.Body)
                     {
-                        _aurAtkCd = 2.1f;
+                        _aurAtkCd = CombatTuning.FasterSeconds(2.1f);
                         var aurUnit = AureliaUnit;
                         var mu = MobUnitFor(partnerTarget);
                         int aurAtk = aurUnit != null ? aurUnit.EffectiveAtk : (_heroUnit != null ? _heroUnit.EffectiveAtk : 40);
                         int aurLv = aurUnit != null ? aurUnit.Level : HeroLevel;
-                        _aurAnim?.TriggerWeaponComboAttack(partnerTarget.T.position);
+                        _aurAnim?.TriggerWeaponComboAttack(partnerTarget.T.position, CombatTuning.BaseAttackSpeedMultiplier);
                         _aurWeapon?.TriggerWeaponSwingTrail(0.32f, new Color(1.0f, 0.88f, 0.35f), 1.25f);
                         int dmg = VaelMoraCombatRules.HeroHit(aurLv, aurAtk, mu.Level, mu.EffectiveDef, 0.95f, false, 1f);
                         DamageMobDetailed(partnerTarget, dmg, false, false, ElementType.Light, _aurelia.position, false, fromPartner: true);

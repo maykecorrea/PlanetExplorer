@@ -109,8 +109,8 @@ namespace PlanetDiscover.Presentation
         public event Action<string, Vector3, Vector3> HeroBlink;
 
         // Golpe básico 2,20 s (−75% attack speed → 25% da velocidade original de 0,55 s); aliado a cada 2,2 s. Monstro: MonsterAttackRules (0,95 s comum / 1,1 s General, início a início).
-        public const float BasicAttackInterval = 2.20f;
-        private const float PartnerAttackInterval = 2.2f;
+        public const float BasicAttackInterval = 2.20f / CombatTuning.BaseAttackSpeedMultiplier; // t679u: +50% attack speed (2,20 → 1,47 s)
+        private const float PartnerAttackInterval = 2.2f / CombatTuning.BaseAttackSpeedMultiplier;
         private const float HeroFlinchMinGapSeconds = 1.0f;
         private float _heroFlinchAt = -99f, _partnerFlinchAt = -99f;
         private const float LeashMeters = 22f;
@@ -1220,9 +1220,10 @@ namespace PlanetDiscover.Presentation
                         ? (finisher ? 0.24f : 0.18f)
                         : (finisher ? FinisherImpactSeconds : BasicImpactSeconds);
                     maxTotal = isRangedBasic ? 0.85f : 1.05f;
+                    desired = CombatTuning.FasterSeconds(desired); maxTotal = CombatTuning.FasterSeconds(maxTotal); // t679u: golpe básico 1,5x
                 }
                 float blendSec = _combatFlow.ComputeAnimBlendSeconds(HeroAnimationController.StrikeBlendSeconds);
-                var info = anim.PlayTimedAction(clip, st, desired, tag, tp, blendSec, isSkill ? 0.8f : 0.55f, 2.2f, maxTotal);
+                var info = anim.PlayTimedAction(clip, st, desired, tag, tp, blendSec, isSkill ? 0.8f : CombatTuning.FasterPlayback(0.55f), isSkill ? 2.2f : CombatTuning.FasterPlayback(2.2f), maxTotal);
                 if (info.Valid) impactDelay = info.ImpactSeconds;
             }
             if (isSkill && !string.IsNullOrEmpty(skillId))
@@ -1499,7 +1500,7 @@ namespace PlanetDiscover.Presentation
                     st = HeroMotionState.MeleeDownwardAttack;
                 }
                 var info = !string.IsNullOrEmpty(clipName)
-                    ? pa.PlayTimedAction(clipName, st, partnerRanged ? 0.20f : 0.28f, special ? PartnerSkillId : "partner_attack", EnemyPos(e), 0.07f, 0.8f, 2.2f, 0.8f)
+                    ? pa.PlayTimedAction(clipName, st, CombatTuning.FasterSeconds(partnerRanged ? 0.20f : 0.28f), special ? PartnerSkillId : "partner_attack", EnemyPos(e), 0.07f, CombatTuning.FasterPlayback(0.8f), CombatTuning.FasterPlayback(2.2f), CombatTuning.FasterSeconds(0.8f))
                     : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }

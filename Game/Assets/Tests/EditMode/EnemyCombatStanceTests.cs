@@ -50,7 +50,7 @@ namespace PlanetDiscover.Tests.EditMode
                     for (int h = 0; h < MonsterAttackRules.HitsFor(m); h++)
                     {
                         float imp = MonsterAttackRules.DesiredImpactFor(m, h, rank);
-                        Assert.That(imp, Is.InRange(0.2f, 0.45f), m + "/" + h);
+                        Assert.That(imp, Is.InRange(0.15f, 0.30f), m + "/" + h);
                         Assert.Less(imp, MonsterAttackRules.AttackIntervalSeconds(rank));
                     }
             Assert.LessOrEqual(MonsterAttackRules.HumanoidMaxActionSeconds, MonsterAttackRules.RegularAttackIntervalSeconds);
@@ -60,7 +60,7 @@ namespace PlanetDiscover.Tests.EditMode
                 var info = HeroAnimationController.ComputeTimedAction(c, clip, MonsterAttackRules.HumanoidStrikeImpactSeconds,
                     MonsterAttackRules.MinAttackPlayback, MonsterAttackRules.HumanoidMaxPlayback, MonsterAttackRules.HumanoidMaxActionSeconds);
                 Assert.IsTrue(info.Valid, c);
-                Assert.LessOrEqual(info.Playback, MonsterAttackRules.HumanoidMaxPlayback + 1e-3f, c + " não passa de 1,6x (antes 2,2x = feio)");
+                Assert.LessOrEqual(info.Playback, MonsterAttackRules.HumanoidMaxPlayback + 1e-3f, c + " não passa de 1,6x*1,5 (t679u; antes 2,2x = feio)");
                 Assert.AreEqual(MonsterAttackRules.HumanoidStrikeImpactSeconds, info.ImpactSeconds, 0.02f, c);
                 Assert.LessOrEqual(info.DurationSeconds, MonsterAttackRules.HumanoidMaxActionSeconds + 1e-3f, c);
             }

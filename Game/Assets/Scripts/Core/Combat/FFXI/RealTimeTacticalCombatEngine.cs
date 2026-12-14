@@ -810,7 +810,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                         float globalPlayerAtkScale = c.Role == TrustAiRole.PlayerControlled
                             ? CombatEarlyGameBalanceSystem.GlobalHeroAttackSpeedMultiplier
                             : 1.0f;
-                        c.AutoAttackTimer -= dt * timeRate * gearAtkSpeedMult * globalPlayerAtkScale;
+                        c.AutoAttackTimer -= dt * timeRate * gearAtkSpeedMult * globalPlayerAtkScale * CombatTuning.BaseAttackSpeedMultiplier; // t679u: +50% base (heróis e monstros)
                         if (c.AutoAttackTimer <= 0f)
                         {
                             ExecuteAutoAttack(c, target);
