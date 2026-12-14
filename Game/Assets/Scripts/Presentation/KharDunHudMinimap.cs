@@ -1829,6 +1829,8 @@ namespace PlanetDiscover.Presentation
                 if (c == null || c.IsOpened || !c.gameObject.activeInHierarchy) continue;
                 into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Chest, WorldX = c.transform.position.x, WorldZ = c.transform.position.z });
             }
+            if (_ctrl.TryGetStartCheckpointWorldPosition(out float cpx, out float cpz)) // t673u: checkpoint inicial
+                into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Checkpoint, WorldX = cpx, WorldZ = cpz });
             if (GameSettingsManager.BaseHealHintTriggeredOnce && TryGetBaseWorldPosition(out float bx, out float bz))
             {
                 into.Add(new KharDunHudMinimap.Marker { Kind = KharDunHudMinimap.MarkerKind.Base, WorldX = bx, WorldZ = bz });

@@ -747,6 +747,7 @@ namespace PlanetDiscover.Presentation
             TickSkillRuntime(dt);
             HandleCombatInput();
             TickEngagedCombat(dt);
+            TickSafeArea(dt);
             TickPendingHits(dt);
             TickHeroEngage(dt);
             TickPartner(dt);
@@ -1675,7 +1676,7 @@ namespace PlanetDiscover.Presentation
                 {
                     case EnemyState.Idle:
                         // Percepção (cone + distância + linha de visada / proximidade 360°): atento em guarda ou engaja
-                        TickIdleAwareness(e, dt, heroPos, heroDead);
+                        TickIdleAwareness(e, dt, heroPos, heroDead || _heroInSafeArea);
                         break;
                     case EnemyState.Chase:
                     case EnemyState.Attack:
@@ -2076,6 +2077,7 @@ namespace PlanetDiscover.Presentation
             }
             _lastPartyHitLanded = false;
             if (unit == null || dmg <= 0) return;
+            if (SafeAreaBlocksDamage(isPartner)) return; // t673u: área segura da base
             if (TryEvadeWithIFrames(isPartner)) return; // i-frames da esquiva
             _lastPartyHitLanded = true;
             dmg = ModifyIncomingPartyDamage(unit, dmg);  // Protect -33% (CODEX §4.3)
