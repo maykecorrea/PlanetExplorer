@@ -1404,5 +1404,17 @@ namespace PlanetDiscover.Tests.EditMode
                 }
             }
         }
+
+        [Test]
+        public void HeadClipY_StaysAboveClosedHelmetNapeRim_PerGender()
+        {
+            // Borda traseira (nuca) dos elmos fechados/máscaras medida no Blender: M >= 1.531m, F >= 1.412m.
+            // O clip precisa ficar acima dela (pescoço preenche a borda), mas abaixo do topo do crânio.
+            Assert.Greater(AvatarCoverageRules.GetHeadClipY(AvatarGenderArchetype.Male), 1.531f + 0.01f);
+            Assert.Greater(AvatarCoverageRules.GetHeadClipY(AvatarGenderArchetype.Female), 1.412f + 0.01f);
+            Assert.Less(AvatarCoverageRules.GetHeadClipY(AvatarGenderArchetype.Male), 1.70f);
+            Assert.Less(AvatarCoverageRules.GetHeadClipY(AvatarGenderArchetype.Female), 1.60f);
+            Assert.Greater(AvatarCoverageRules.GetHeadClipY(AvatarGenderArchetype.Male), AvatarCoverageRules.GetHeadClipY(AvatarGenderArchetype.Female));
+        }
     }
 }

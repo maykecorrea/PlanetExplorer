@@ -652,6 +652,19 @@ namespace PlanetDiscover.Core.Characters
             };
         }
 
+        /// <summary>
+        /// Altura (espaço do objeto, m) acima da qual o PD_ModularBodyPBR descarta a cabeça sob elmo fechado (HideHead).
+        /// Fica ACIMA da borda traseira dos elmos/máscaras (M 1.531–1.56 / F 1.412–1.426): o pescoço preenche a borda e
+        /// não aparece mais o "toco" cortado nem o vazio dentro do elmo (antes 1.490 / 1.385 cortavam abaixo da borda da nuca).
+        /// </summary>
+        public const float MaleHeadClipY = 1.575f;
+        public const float FemaleHeadClipY = 1.455f;
+
+        public static float GetHeadClipY(AvatarGenderArchetype gender)
+        {
+            return gender == AvatarGenderArchetype.Female ? FemaleHeadClipY : MaleHeadClipY;
+        }
+
         public static string ResolveGenderedModelPath(string resourceBasePath, AvatarGenderArchetype gender)
         {
             if (string.IsNullOrWhiteSpace(resourceBasePath)) return "";

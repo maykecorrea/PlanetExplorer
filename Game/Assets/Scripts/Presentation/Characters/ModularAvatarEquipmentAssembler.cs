@@ -757,7 +757,7 @@ namespace PlanetDiscover.Presentation.Characters
                 _baseBodySmr.GetPropertyBlock(_bodyMpb);
                 _bodyMpb.SetVector(PropCoveredZones, new Vector4(covered.X, covered.Y, covered.Z, covered.W));
                 _bodyMpb.SetVector(PropDiscardMask, new Vector4(discard.X, discard.Y, discard.Z, discard.W));
-                _bodyMpb.SetFloat(PropHeadClipY, gender == AvatarGenderArchetype.Female ? 1.385f : 1.490f);
+                _bodyMpb.SetFloat(PropHeadClipY, AvatarCoverageRules.GetHeadClipY(gender));
                 _baseBodySmr.SetPropertyBlock(_bodyMpb);
             }
 
