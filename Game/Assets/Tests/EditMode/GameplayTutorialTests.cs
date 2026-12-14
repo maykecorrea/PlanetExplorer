@@ -45,6 +45,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(flow.Notify(GameplayTutorialAction.Move));
             Assert.AreEqual(GameplayTutorialStep.Camera, flow.CurrentStep);
             Assert.IsTrue(flow.Notify(GameplayTutorialAction.CameraRotate));
+            Assert.AreEqual(GameplayTutorialStep.CameraView, flow.CurrentStep);
+            Assert.IsFalse(flow.Notify(GameplayTutorialAction.CameraRotate), "Girar não conclui o passo de zoom/inclinação/reset.");
+            Assert.IsTrue(flow.Notify(GameplayTutorialAction.CameraView));
+            Assert.AreEqual(GameplayTutorialStep.Sprint, flow.CurrentStep);
+            Assert.IsTrue(flow.Notify(GameplayTutorialAction.Sprint));
             Assert.AreEqual(GameplayTutorialStep.Attack, flow.CurrentStep);
             Assert.IsTrue(flow.Notify(GameplayTutorialAction.Attack));
             Assert.AreEqual(GameplayTutorialStep.Skills, flow.CurrentStep);
@@ -55,6 +60,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(flow.Notify(GameplayTutorialAction.Interact));
             Assert.AreEqual(GameplayTutorialStep.Inventory, flow.CurrentStep);
             Assert.IsTrue(flow.Notify(GameplayTutorialAction.OpenInventoryOrCharacter));
+            Assert.AreEqual(GameplayTutorialStep.MapMenus, flow.CurrentStep);
+            Assert.IsTrue(flow.Notify(GameplayTutorialAction.MapOrMenus));
             Assert.AreEqual(GameplayTutorialStep.Save, flow.CurrentStep);
             Assert.IsTrue(flow.Notify(GameplayTutorialAction.QuickSave));
             Assert.AreEqual(GameplayTutorialStep.Summary, flow.CurrentStep);
@@ -209,6 +216,23 @@ namespace PlanetDiscover.Tests.EditMode
             var cam = GameplayTutorialCopy.Get(GameplayTutorialStep.Camera);
             CollectionAssert.Contains(cam.Keycaps, "Q");
             CollectionAssert.Contains(cam.Keycaps, "E");
+            CollectionAssert.Contains(cam.Keycaps, "Botão Dir. + arrastar");
+
+            // Zoom, inclinação e reset da câmera (t666u): teclas reais, nada inventado.
+            var camView = GameplayTutorialCopy.Get(GameplayTutorialStep.CameraView);
+            CollectionAssert.Contains(camView.Keycaps, "Roda do mouse");
+            CollectionAssert.Contains(camView.Keycaps, "Home");
+            CollectionAssert.Contains(camView.GamepadCaps, "R3");
+            StringAssert.Contains("Home", camView.Body);
+            StringAssert.Contains("inclinar", camView.Body);
+
+            var sprint = GameplayTutorialCopy.Get(GameplayTutorialStep.Sprint);
+            CollectionAssert.Contains(sprint.Keycaps, "Ctrl");
+            CollectionAssert.Contains(sprint.Keycaps, "Shift");
+
+            var mapMenus = GameplayTutorialCopy.Get(GameplayTutorialStep.MapMenus);
+            foreach (var k in new[] { "M", "N", "J", "B", "Y", "Esc" })
+                CollectionAssert.Contains(mapMenus.Keycaps, k);
 
             var move = GameplayTutorialCopy.Get(GameplayTutorialStep.Move);
             Assert.AreEqual(GameplayTutorialCopy.MoveBody, move.Body);
@@ -229,10 +253,11 @@ namespace PlanetDiscover.Tests.EditMode
 
             var grid = GameplayTutorialCopy.SummaryGrid;
             Assert.AreEqual(12, grid.Length);
-            // Resumo mostra todos os atalhos de interface: I, C, K, P, O, H, B, J, M, N, F5, Esc, Y e Tab.
+            CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Câmera").KeyboardCaps, "Home");
+            // Resumo mostra todos os atalhos de interface: I, C, K, P, O, F6 (Clã), B, J, M, N, F5, Esc, Y e Tab.
             var allCaps = new System.Collections.Generic.List<string>();
             foreach (var r in grid) if (r.Group == TutorialSummaryGroup.Interface) allCaps.AddRange(r.KeyboardCaps);
-            foreach (var k in new[] { "I", "C", "K", "P", "O", "H", "B", "J", "M", "N", "F5", "Esc", "Y", "Tab" })
+            foreach (var k in new[] { "I", "C", "K", "P", "O", "F6", "B", "J", "M", "N", "F5", "Esc", "Y", "Tab" })
                 CollectionAssert.Contains(allCaps, k, "Faltou a tecla " + k + " no resumo.");
             Assert.AreEqual(TutorialSummaryGroup.Movement, grid[0].Group);
             var potionRow = System.Array.Find(grid, r => r.ActionName == "Poção");
@@ -242,7 +267,7 @@ namespace PlanetDiscover.Tests.EditMode
             CollectionAssert.Contains(potionRow.KeyboardCaps, "T");
             CollectionAssert.Contains(potionRow.KeyboardCaps, "G");
             CollectionAssert.Contains(potionRow.KeyboardCaps, "V");
-            CollectionAssert.DoesNotContain(potionRow.KeyboardCaps, "H", "H abre a aba Itens, não é um 5º slot de poção.");
+            CollectionAssert.DoesNotContain(potionRow.KeyboardCaps, "H", "H é a detonação de minas no voo espacial, não um 5º slot de poção.");
             CollectionAssert.DoesNotContain(potionRow.KeyboardCaps, "2");
             CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Correr").KeyboardCaps, "Shift");
             CollectionAssert.Contains(System.Array.Find(grid, r => r.ActionName == "Salvar").KeyboardCaps, "F5");
@@ -446,6 +471,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(overlay.TryAutoStart(new PlayerJourneyProgressState(), true, false, false));
                 Assert.IsTrue(overlay.Notify(GameplayTutorialAction.Move));
                 Assert.IsTrue(overlay.Notify(GameplayTutorialAction.CameraRotate));
+                Assert.IsTrue(overlay.Notify(GameplayTutorialAction.CameraView));
+                Assert.IsTrue(overlay.Notify(GameplayTutorialAction.Sprint));
                 Assert.AreEqual(GameplayTutorialStep.Attack, overlay.Flow.CurrentStep);
 
                 var keys = uiMgr.Root.Q("gameplay_tutorial_keys");
@@ -519,7 +546,7 @@ namespace PlanetDiscover.Tests.EditMode
 
                 var kicker = uiMgr.Root.Q<Label>("gameplay_tutorial_kicker");
                 Assert.IsNotNull(kicker);
-                StringAssert.Contains("1 / 8", kicker.text);
+                StringAssert.Contains("1 / 11", kicker.text);
 
                 var prev = uiMgr.Root.Q<Button>(GameplayTutorialOverlay.PrevButtonName);
                 var next = uiMgr.Root.Q<Button>(GameplayTutorialOverlay.NextButtonName);
@@ -530,11 +557,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(prev.ClassListContains("pd-tw-btn"));
                 Assert.AreEqual(DisplayStyle.None, prev.style.display.value, "No passo 1 o botão Anterior fica oculto.");
 
-                // Avança até Habilidades (passo 4) e verifica Anterior + ícone vetorial △
+                // Avança até Habilidades (passo 6) e verifica Anterior + ícone vetorial △
                 Assert.IsTrue(overlay.Notify(GameplayTutorialAction.NextButton));
                 Assert.AreEqual(DisplayStyle.Flex, prev.style.display.value, "A partir do passo 2 o botão Anterior aparece.");
-                Assert.IsTrue(overlay.Notify(GameplayTutorialAction.NextButton));
-                Assert.IsTrue(overlay.Notify(GameplayTutorialAction.NextButton));
+                for (int i = 0; i < 4; i++)
+                    Assert.IsTrue(overlay.Notify(GameplayTutorialAction.NextButton));
                 Assert.AreEqual(GameplayTutorialStep.Skills, overlay.Flow.CurrentStep);
 
                 var psTriangle = uiMgr.Root.Q<Label>("gameplay_tutorial_pad_icon_pstriangle");
@@ -548,7 +575,7 @@ namespace PlanetDiscover.Tests.EditMode
                 // Valida traduções EN do tutorial atualizado
                 Assert.AreEqual("Back", PlanetDiscover.Core.EnglishTextCatalog.Translate(GameplayTutorialCopy.PreviousButton));
                 Assert.AreEqual("Replay step-by-step", PlanetDiscover.Core.EnglishTextCatalog.Translate(GameplayTutorialCopy.ReplayStepsButton));
-                Assert.AreEqual("TUTORIAL  ·  STEP 4 / 8", PlanetDiscover.Core.EnglishTextCatalog.Translate("TUTORIAL  ·  PASSO 4 / 8"));
+                Assert.AreEqual("TUTORIAL  ·  STEP 4 / 11", PlanetDiscover.Core.EnglishTextCatalog.Translate("TUTORIAL  ·  PASSO 4 / 11"));
                 Assert.AreEqual("Quick-Slot Potions", PlanetDiscover.Core.EnglishTextCatalog.Translate("Poções nos Atalhos"));
                 var potionEn = PlanetDiscover.Core.EnglishTextCatalog.Translate(GameplayTutorialCopy.Get(GameplayTutorialStep.Potion).Body);
                 StringAssert.Contains("Quick Use", potionEn);

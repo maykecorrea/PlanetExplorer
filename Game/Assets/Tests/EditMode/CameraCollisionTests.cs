@@ -66,7 +66,8 @@ namespace PlanetDiscover.Tests.EditMode
                 var ctrl = go.AddComponent<KharDunSceneRuntimeController>();
                 Assert.AreEqual(CameraOrbitRules.MinFreeZoomDistance, ctrl.MinCameraDistance);
                 Assert.AreEqual(CameraOrbitRules.MaxFreeZoomDistance, ctrl.MaxCameraDistance);
-                Assert.AreEqual(24f, ctrl.CameraDistance);
+                Assert.AreEqual(CameraDefaultPreset.Distance, ctrl.CameraDistance, "Preset padrão atrás do herói (t666u), não mais o isométrico 24 m.");
+                Assert.AreEqual(CameraDefaultPreset.PitchDegrees, ctrl.CameraPitchDegrees);
             }
             finally { Object.DestroyImmediate(go); }
         }

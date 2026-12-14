@@ -186,6 +186,7 @@ namespace PlanetDiscover.Presentation.UI
                 case GameInputAction.SprintDodge: return CosmicNeonIcons.Dodge;
                 case GameInputAction.CameraLeft: return CosmicNeonIcons.CameraLeft;
                 case GameInputAction.CameraRight: return CosmicNeonIcons.CameraRight;
+                case GameInputAction.CameraReset: return CosmicNeonIcons.CameraLeft;
                 case GameInputAction.Interact: return CosmicNeonIcons.Interact;
                 case GameInputAction.Confirm: return CosmicNeonIcons.Confirm;
                 case GameInputAction.Cancel: return CosmicNeonIcons.Menu;
