@@ -41,6 +41,7 @@ namespace PlanetDiscover.Presentation.UI
         public const float ScreenMarginPx = 8f;
         private const float ExpandedPollSeconds = 2.6f;
         private const float CollapsedPollSeconds = 6.0f;
+        private const float AutoTutorialDelaySeconds = 4f;
 
         private static GlobalOnlineChatOverlay _instance;
         public static GlobalOnlineChatOverlay Instance => _instance;
@@ -76,6 +77,12 @@ namespace PlanetDiscover.Presentation.UI
         private TextField _inputField;
         private Label _inputPlaceholder;
         private Button _sendBtn;
+        private Button _helpBtn;
+
+        // Guia interativo do chat (GlobalChatTutorial): 1ª vez automático, depois via botão ? ou /ajuda
+        private GlobalChatTutorial _tutorial;
+        private bool _tutorialAutoHandled;
+        private float _tutorialCalmSeconds;
 
         private OnlineSocialService _service;
         private GameSession _session;
@@ -109,6 +116,7 @@ namespace PlanetDiscover.Presentation.UI
         public bool HasCustomPosition => _hasCustomPosition;
         public Vector2 CustomDockPosition => _customDockPos;
         public bool IsDragging => _isDragging;
+        public bool IsTutorialOpen => _tutorial != null && _tutorial.IsOpen;
 
         /// <summary>
         /// Indica se o chat ocupa a zona padrão inferior esquerda (usado pelo card de telemetria espacial
@@ -240,6 +248,92 @@ namespace PlanetDiscover.Presentation.UI
             modal.Open(_session, onOpenClanChat: () => SwitchToChannel(OnlineChatChannel.Clan, expandIfCollapsed: true));
         }
 
+        /// <summary>Abre o guia interativo do chat (primeira vez automática, ou pelo botão ? / comando /ajuda).</summary>
+        public void StartChatTutorial()
+        {
+            if (!_built || _dock == null || _document == null) return;
+            if (_isInputFocused)
+            {
+                _inputField?.Blur();
+                SetInputFocus(false);
+            }
+            if (_isDragging) EndDrag(savePosition: false);
+            if (_collapsed) SetCollapsed(false);
+
+            if (_tutorial == null)
+            {
+                var targets = new GlobalChatTutorialTargets
+                {
+                    Dock = _dock,
+                    DragHandle = _dragHandle,
+                    TabChat = _tabChatBtn,
+                    TabTrade = _tabTradeBtn,
+                    TabClan = _tabClanBtn,
+                    ClanButton = _clanModalBtn,
+                    OnlinePill = _onlinePill,
+                    ResizeButton = _resizeBtn,
+                    CollapseButton = _collapseBtn,
+                    ChannelStrip = _channelStrip,
+                    Feed = _feedScroll,
+                    TradeBar = _tradeBar,
+                    InputBar = _inputBar,
+                    InputField = _inputField,
+                    HelpButton = _helpBtn
+                };
+                _tutorial = new GlobalChatTutorial(
+                    _document.rootVisualElement,
+                    targets,
+                    getChannel: () => ActiveChannel,
+                    setChannel: ch => SwitchToChannel(ch, expandIfCollapsed: true),
+                    ensureExpanded: () => { if (_collapsed) SetCollapsed(false); });
+            }
+            _tutorial.Open();
+        }
+
+        public void EndChatTutorial() => _tutorial?.Close();
+
+        /// <summary>
+        /// Roda o guia (se aberto) e decide o disparo automático da 1ª vez. Devolve true quando o guia é dono do teclado
+        /// neste frame (então [ENTER]/[ESC] normais do chat não valem).
+        /// </summary>
+        private bool TickChatTutorial(bool dockVisible)
+        {
+            if (_tutorial != null && _tutorial.IsOpen)
+            {
+                bool otherModal = UIInputBlocker.IsModalOpen && !_isInputFocused && !_isDragging;
+                bool suspended = !dockVisible || otherModal;
+                bool ownsKeys = !suspended && !_isInputFocused;
+                _tutorial.Tick(Time.unscaledDeltaTime, suspended, allowKeys: !_isInputFocused);
+                return ownsKeys;
+            }
+
+            if (!Application.isPlaying || _tutorialAutoHandled) return false;
+            if (GlobalChatTutorial.Seen)
+            {
+                _tutorialAutoHandled = true;
+                return false;
+            }
+            if (!dockVisible || _dock == null) return false;
+
+            bool calm = !UIInputBlocker.IsModalOpen
+                        && !_isInputFocused
+                        && !_isDragging
+                        && !PlanetDiscover.Presentation.Party.PartnerAiTutorialOverlay.AnyOpen
+                        && _dock.layout.width > 40f;
+            _tutorialCalmSeconds = calm ? _tutorialCalmSeconds + Time.unscaledDeltaTime : 0f;
+            if (_tutorialCalmSeconds < AutoTutorialDelaySeconds) return false;
+
+            var gameplayTutorial = FindFirstObjectByType<GameplayTutorialOverlay>();
+            if (gameplayTutorial != null && gameplayTutorial.IsVisible)
+            {
+                _tutorialCalmSeconds = 0f; // espera o tutorial de jogabilidade terminar
+                return false;
+            }
+            _tutorialAutoHandled = true;
+            StartChatTutorial();
+            return false;
+        }
+
         private void HookService()
         {
             if (_service == null) return;
@@ -259,6 +353,8 @@ namespace PlanetDiscover.Presentation.UI
             UnhookService();
             EndDrag(savePosition: false);
             SetInputFocus(false);
+            if (_tutorial != null && _tutorial.IsOpen) _tutorial.Close();
+            GlobalChatTutorial.CancelGuard = false;
             if (_document != null && _document.rootVisualElement != null)
                 UIInputBlocker.UnregisterPanelRoot(_document.rootVisualElement);
             if (_docGo != null)
@@ -280,10 +376,11 @@ namespace PlanetDiscover.Presentation.UI
             UpdateDockVisibility();
 
             bool dockVisible = _dock != null && _dock.style.display == DisplayStyle.Flex;
+            bool tutorialOwnsKeys = TickChatTutorial(dockVisible);
 
             // Atalho [ENTER] para abrir/focar o chat rapidamente quando nenhum modal estiver aberto
             var kb = Keyboard.current;
-            if (dockVisible && kb != null)
+            if (dockVisible && kb != null && !tutorialOwnsKeys)
             {
                 if (_isInputFocused)
                 {
@@ -468,6 +565,7 @@ namespace PlanetDiscover.Presentation.UI
             _channelHintLabel.AddToClassList("pd-chat-channel-hint");
             _channelStrip.Add(_channelTitleLabel);
             _channelStrip.Add(_channelHintLabel);
+            _channelStrip.Add(BuildHelpButton());
             RegisterDragSurface(_channelStrip);
             _dock.Add(_channelStrip);
 
@@ -563,6 +661,39 @@ namespace PlanetDiscover.Presentation.UI
                 _service.RefreshMyClan();
                 _service.PollChannel(OnlineChatChannel.Chat);
             }
+        }
+
+        /// <summary>Botão "?" discreto: reabre o guia do chat (mesmo efeito do comando /ajuda).</summary>
+        private Button BuildHelpButton()
+        {
+            _helpBtn = new Button(StartChatTutorial) { name = "GlobalChatHelpButton", text = "?" };
+            _helpBtn.userData = PreLocalizedText.Marker;
+            _helpBtn.tooltip = IsPt ? "Guia do chat (ou digite /ajuda)" : "Chat guide (or type /ajuda)";
+            _helpBtn.focusable = false;
+            var s = _helpBtn.style;
+            s.width = 20;
+            s.height = 18;
+            s.minWidth = 20;
+            s.flexShrink = 0;
+            s.marginLeft = 8;
+            s.marginRight = 0;
+            s.marginTop = 0;
+            s.marginBottom = 0;
+            s.paddingLeft = s.paddingRight = s.paddingTop = s.paddingBottom = 0;
+            s.fontSize = 11;
+            s.unityFontStyleAndWeight = FontStyle.Bold;
+            s.unityTextAlign = TextAnchor.MiddleCenter;
+            s.color = new Color(0.62f, 0.90f, 1f, 1f);
+            var idleBg = new Color(0.078f, 0.122f, 0.212f, 0.88f);
+            var hoverBg = new Color(0.165f, 0.251f, 0.416f, 0.96f);
+            s.backgroundColor = idleBg;
+            s.borderTopWidth = s.borderBottomWidth = s.borderLeftWidth = s.borderRightWidth = 1;
+            var edge = new Color(0.40f, 0.86f, 1f, 0.50f);
+            s.borderTopColor = s.borderBottomColor = s.borderLeftColor = s.borderRightColor = edge;
+            s.borderTopLeftRadius = s.borderTopRightRadius = s.borderBottomLeftRadius = s.borderBottomRightRadius = 9;
+            _helpBtn.RegisterCallback<MouseEnterEvent>(_ => _helpBtn.style.backgroundColor = hoverBg);
+            _helpBtn.RegisterCallback<MouseLeaveEvent>(_ => _helpBtn.style.backgroundColor = idleBg);
+            return _helpBtn;
         }
 
         private VisualElement BuildDragGripHandle()
@@ -847,6 +978,17 @@ namespace PlanetDiscover.Presentation.UI
                 _inputField.Blur();
                 SetInputFocus(false);
                 UpdateInputPlaceholderVisibility();
+                return;
+            }
+
+            // /ajuda (ou /help, /tutorial) reabre o guia em vez de ser enviado como mensagem
+            if (GlobalChatTutorialContent.IsHelpCommand(text))
+            {
+                _inputField.value = "";
+                _inputField.Blur();
+                SetInputFocus(false);
+                UpdateInputPlaceholderVisibility();
+                StartChatTutorial();
                 return;
             }
 
