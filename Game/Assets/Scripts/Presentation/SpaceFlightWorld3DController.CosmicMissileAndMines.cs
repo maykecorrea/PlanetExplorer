@@ -29,6 +29,43 @@ namespace PlanetDiscover.Presentation
         public const float CosmicMineBlastRadius = 46f;
         public const float CosmicMineLifetime = 48f;
 
+        /// <summary>
+        /// Distância mínima de segurança entre a Mina Cósmica e a Nave-Mãe para a detonação automática por proximidade.
+        /// Antes desta trava, a mina (ejetada a ~5 m da popa) detonava assim que uma guardiã entrava no raio de 22 m
+        /// (elas orbitam a ~25 m do jogador) e a bola de fogo cromática de 49 m de diâmetro engolia a própria nave,
+        /// parecendo que a nave do jogador explodia mesmo com Casco cheio.
+        /// </summary>
+        public const float CosmicMinePlayerSafeRadius = 16f;
+        /// <summary>Velocidade de ejeção para trás: a mina se afasta ~20 m da popa em ~1 s (amortecimento 1,85/s).</summary>
+        public const float CosmicMineEjectSpeed = 28f;
+        /// <summary>Folga visual mínima (m) entre a casca externa da explosão e o casco da nave do jogador.</summary>
+        public const float CosmicMineVisualPlayerClearance = 3.5f;
+        public const float CosmicMineVisualMinRadius = 3.5f;
+        public const float CosmicMineVisualMaxRadius = 24.5f;
+        /// <summary>A casca externa da explosão cresce até 1,24× o núcleo (ver TickCosmicMinesAndExplosions).</summary>
+        public const float CosmicMineVisualOuterShellFactor = 1.24f;
+
+        /// <summary>
+        /// Regra pura: a mina só detona sozinha por proximidade se estiver armada, com inimigo dentro do raio de gatilho
+        /// e com a Nave-Mãe fora do raio de segurança. Minas e skills do jogador nunca causam dano à própria nave.
+        /// </summary>
+        public static bool ShouldMineProximityDetonate(bool isArmed, float nearestEnemyDistance, float playerDistance)
+        {
+            if (!isArmed) return false;
+            if (nearestEnemyDistance > CosmicMineTriggerRadius) return false;
+            return playerDistance >= CosmicMinePlayerSafeRadius;
+        }
+
+        /// <summary>
+        /// Raio visual da bola de fogo cromática limitado para a casca externa nunca envolver a nave do jogador
+        /// (evita o falso "a nave explodiu" quando a mina detona perto da popa). O dano em área nos inimigos não muda.
+        /// </summary>
+        public static float ComputeMineBlastVisualRadius(float playerDistance)
+        {
+            float maxByPlayer = (Mathf.Max(0f, playerDistance) - CosmicMineVisualPlayerClearance) / CosmicMineVisualOuterShellFactor;
+            return Mathf.Clamp(maxByPlayer, CosmicMineVisualMinRadius, CosmicMineVisualMaxRadius);
+        }
+
         private sealed class ActiveCosmicMine
         {
             public GameObject Go;
@@ -457,7 +494,7 @@ namespace PlanetDiscover.Presentation
             // Ejeção suave atrás/lateral da nave (alterna bombordo/boreste/popa)
             float sideSign = (idx % 3 == 0) ? 0f : (idx % 3 == 1 ? -1f : 1f);
             Vector3 spawnPos = st.position - st.forward * 5.2f + st.right * (sideSign * 2.4f) - st.up * 0.4f;
-            Vector3 ejectVel = (-st.forward * 7.5f + st.right * (sideSign * 3.8f));
+            Vector3 ejectVel = (-st.forward * CosmicMineEjectSpeed + st.right * (sideSign * 5.5f));
 
             var mineGo = new GameObject($"CosmicProximityMine_{idx + 1}");
             mineGo.transform.SetParent(_worldRoot, false);
@@ -597,7 +634,9 @@ namespace PlanetDiscover.Presentation
             }
 
             // Explosão 3D Orgânica: Vermelho -> Verde -> Roxo -> Roxo Escuro -> Preto Pequeno -> Some!
-            SpawnCosmicMineChromaticExplosion(blastPos, maxRadius: 24.5f);
+            // Raio visual limitado pela distância da Nave-Mãe: a bola de fogo nunca envolve a nave do jogador.
+            float playerDistToBlast = _shipRoot != null ? Vector3.Distance(_shipRoot.transform.position, blastPos) : float.MaxValue;
+            SpawnCosmicMineChromaticExplosion(blastPos, maxRadius: ComputeMineBlastVisualRadius(playerDistToBlast));
 
             // Atualiza fases 4..7 da barra de skill e banner tático
             CombatState.SetSkillPhase(MothershipSkillId.CosmicMine, 3, 3.4f);
@@ -794,7 +833,8 @@ namespace PlanetDiscover.Presentation
 
             bool anyAlert = false;
             float sqrWarn = CosmicMineWarningRadius * CosmicMineWarningRadius;
-            float sqrTrig = CosmicMineTriggerRadius * CosmicMineTriggerRadius;
+            Vector3 shipPosForMines = _shipRoot != null ? _shipRoot.transform.position : Vector3.zero;
+            bool hasShipForMines = _shipRoot != null;
 
             for (int i = _activeCosmicMines.Count - 1; i >= 0; i--)
             {
@@ -847,8 +887,10 @@ namespace PlanetDiscover.Presentation
                 m.InProximityAlert = m.IsArmed && nearestSqr <= sqrWarn;
                 if (m.InProximityAlert) anyAlert = true;
 
-                // Detonação automática por aproximação!
-                if (m.IsArmed && nearestSqr <= sqrTrig)
+                // Detonação automática por aproximação — só fora do raio de segurança da Nave-Mãe!
+                float playerDist = hasShipForMines ? Vector3.Distance(shipPosForMines, pos) : float.MaxValue;
+                float nearestDist = nearestSqr < float.MaxValue ? Mathf.Sqrt(nearestSqr) : float.MaxValue;
+                if (ShouldMineProximityDetonate(m.IsArmed, nearestDist, playerDist))
                 {
                     DetonateCosmicMineAtIndex(i, triggeredByRemote: false);
                     continue;

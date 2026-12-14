@@ -729,8 +729,14 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(1, ctrl.ActiveCosmicMineCount);
                 hud.RefreshNow();
 
+                float hullBeforeOwnMine = ctrl.CombatState.CurrentHullHp;
+                float shieldBeforeOwnMine = ctrl.CombatState.CurrentShieldHp;
+                int playerExplosionsBeforeOwnMine = ctrl.TotalPlayerShipExplosions;
                 Assert.IsTrue(ctrl.DetonateAllActiveMinesRemotely(), "Detonação remota [H] deve explodir a mina flutuante.");
                 Assert.AreEqual(0, ctrl.ActiveCosmicMineCount);
+                Assert.AreEqual(hullBeforeOwnMine, ctrl.CombatState.CurrentHullHp, 0.001f, "A própria Mina Cósmica nunca pode ferir o Casco do jogador.");
+                Assert.AreEqual(shieldBeforeOwnMine, ctrl.CombatState.CurrentShieldHp, 0.001f, "A própria Mina Cósmica nunca pode ferir o Campo de Força do jogador.");
+                Assert.AreEqual(playerExplosionsBeforeOwnMine, ctrl.TotalPlayerShipExplosions, "A própria Mina Cósmica nunca pode explodir a Nave-Mãe.");
                 Assert.IsTrue(ctrl.HasActiveMineExplosion, "Detonação da mina deve gerar a explosão cromática 3D.");
                 ctrl.StepAndSync(0.15f, readLiveInput: false);
                 hud.RefreshNow();
@@ -747,7 +753,8 @@ namespace PlanetDiscover.Tests.EditMode
                 // 5. Testa Detonação Automática por Proximidade de inimigo real
                 if (ctrl.TryGetAnyAliveEnemyWorldPosition(out Vector3 enemyWorldPos))
                 {
-                    Vector3 shipLocalNearEnemy = enemyWorldPos - ctrl.transform.position - new Vector3(0f, 8000f, 0f) + new Vector3(0f, 0f, 5.2f);
+                    // Nave a 24 m à frente do inimigo: a mina é ejetada para trás, sai do raio de segurança (16 m) e detona junto ao alvo.
+                    Vector3 shipLocalNearEnemy = enemyWorldPos - ctrl.transform.position - new Vector3(0f, 8000f, 0f) + new Vector3(0f, 0f, 24f);
                     ctrl.PhysicsWorld.Ship.Position = new CosmicVec3(shipLocalNearEnemy.x, shipLocalNearEnemy.y, shipLocalNearEnemy.z);
                     ctrl.PhysicsWorld.Ship.Velocity = CosmicVec3.Zero;
                     ctrl.PhysicsWorld.Ship.Orientation = CosmicQuat.LookRotation(new CosmicVec3(0f, 0f, 1f), new CosmicVec3(0f, 1f, 0f));
@@ -760,7 +767,8 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.AreEqual(1, ctrl.ActiveCosmicMineCount);
 
                     bool explodedByProximity = false;
-                    for (int s = 0; s < 20; s++)
+                    int playerExplosionsBeforeProximity = ctrl.TotalPlayerShipExplosions;
+                    for (int s = 0; s < 60; s++)
                     {
                         ctrl.StepAndSync(0.06f, readLiveInput: false);
                         if (ctrl.HasActiveMineExplosion)
@@ -771,12 +779,57 @@ namespace PlanetDiscover.Tests.EditMode
                     }
                     Assert.IsTrue(explodedByProximity,
                         "Mina Cósmica armada perto de um inimigo espacial deve detonar automaticamente por proximidade.");
+                    Assert.AreEqual(playerExplosionsBeforeProximity, ctrl.TotalPlayerShipExplosions,
+                        "Detonação da própria mina por proximidade nunca pode explodir a Nave-Mãe.");
                 }
             }
             finally
             {
                 Object.DestroyImmediate(host);
             }
+        }
+
+        [Test]
+        public void SpaceFlight3D_PlayerShipOnlyExplodesAtZeroHull_AndOwnMineNeverEngulfsShip()
+        {
+            // Cenário reportado: órbita de Terra Nova, Casco 189/260, Campo de Força 2/140, 2 guardiãs atirando.
+            var stats = MothershipLoadoutSystem.ComputeStats(null);
+            var combat = new MothershipCombatState();
+            combat.SyncCaps(stats, refillAll: true);
+            combat.CurrentHullHp = 189f;
+            combat.CurrentShieldHp = 2f;
+            for (int shot = 0; shot < 6; shot++)
+            {
+                bool emergency = combat.ApplyIncomingDamage(16f, stats, out float dealt);
+                Assert.IsFalse(emergency, $"Tiro {shot + 1} ({dealt:0.0}) não pode destruir a nave com Casco {combat.CurrentHullHp:0} > 0.");
+                Assert.Greater(combat.CurrentHullHp, 0.1f);
+            }
+
+            // Só explode quando o Casco realmente zera.
+            combat.CurrentShieldHp = 0f;
+            combat.CurrentHullHp = 5f;
+            Assert.IsTrue(combat.ApplyIncomingDamage(9999f, stats, out _), "Casco zerado deve acionar a ruptura (explosão) da nave.");
+
+            // Mina do jogador: nunca detona por proximidade com a Nave-Mãe dentro do raio de segurança.
+            float trig = SpaceFlightWorld3DController.CosmicMineTriggerRadius;
+            float safe = SpaceFlightWorld3DController.CosmicMinePlayerSafeRadius;
+            Assert.IsFalse(SpaceFlightWorld3DController.ShouldMineProximityDetonate(true, 4f, 5.2f),
+                "Mina recém-ejetada junto à popa não pode detonar com guardiã perto.");
+            Assert.IsFalse(SpaceFlightWorld3DController.ShouldMineProximityDetonate(true, 4f, safe - 0.01f));
+            Assert.IsFalse(SpaceFlightWorld3DController.ShouldMineProximityDetonate(false, 4f, safe + 10f));
+            Assert.IsFalse(SpaceFlightWorld3DController.ShouldMineProximityDetonate(true, trig + 0.5f, safe + 10f));
+            Assert.IsTrue(SpaceFlightWorld3DController.ShouldMineProximityDetonate(true, 4f, safe));
+
+            // A casca externa da bola de fogo nunca alcança a nave quando a mina está fora do raio mínimo visual.
+            for (float d = 6f; d <= 80f; d += 0.5f)
+            {
+                float r = SpaceFlightWorld3DController.ComputeMineBlastVisualRadius(d);
+                Assert.Less(r * SpaceFlightWorld3DController.CosmicMineVisualOuterShellFactor, d,
+                    $"Explosão da mina a {d:0.0} m não pode envolver a Nave-Mãe (raio {r:0.0}).");
+                Assert.LessOrEqual(r, SpaceFlightWorld3DController.CosmicMineVisualMaxRadius);
+            }
+            Assert.AreEqual(SpaceFlightWorld3DController.CosmicMineVisualMaxRadius,
+                SpaceFlightWorld3DController.ComputeMineBlastVisualRadius(500f), 0.001f);
         }
 
         [Test]
