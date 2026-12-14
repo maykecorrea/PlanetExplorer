@@ -505,7 +505,11 @@ namespace PlanetDiscover.Presentation.Dream
             {
                 if (_deathT < 0f)
                 {
-                    hero.TickPassiveManaRegen(dt);
+                    // Regen passiva de MP: líder + companheiros ativos; pausa em menus/transição.
+                    bool mpPaused = IsDreamMenuOpen || UIInputBlocker.AreGameplayKeysBlocked;
+                    var mpSquad = _session.PlayerSquad;
+                    for (int mi = 0; mi < mpSquad.Count; mi++)
+                        if (mpSquad[mi] != null) mpSquad[mi].TickPassiveManaRegen(mpPaused ? 0f : dt);
                     PotionBuffSystem.TickPotionBuffs(_session.PlayerSquad, dt);
                 }
                 if (hero.SkillCooldowns != null)

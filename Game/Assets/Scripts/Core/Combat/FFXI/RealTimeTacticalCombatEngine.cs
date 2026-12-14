@@ -141,7 +141,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             EquippedAllElementalResistBonusPercent = src.EquippedAllElementalResistBonusPercent;
             EquippedDebuffResistPercent = src.EquippedDebuffResistPercent;
             BonusCritChanceFromUnit = src.BonusCritChance;
-            PassiveMpRegenPerSecond = src.PassiveMpRegenPerSecond;
+            PassiveMpRegenPerSecond = src.PassiveMpRegenInCombatPerSecond; // arena em tempo real = sempre em combate
             AttrResistFireBonusPct = src.GetResistanceAttributeBonusPercent(ElementalResistanceSlot.Fire);
             AttrResistIceBonusPct = src.GetResistanceAttributeBonusPercent(ElementalResistanceSlot.Ice);
             AttrResistPoisonBonusPct = src.GetResistanceAttributeBonusPercent(ElementalResistanceSlot.Poison);

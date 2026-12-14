@@ -17,7 +17,7 @@ namespace PlanetDiscover.Core.Combat
 
             return Compute(
                 unit.MaxHp, unit.MaxMp, unit.EffectiveAtk, unit.EffectiveMag, unit.EffectiveDef, unit.EffectiveSpeed,
-                unit.BonusCritChance * 100f, unit.PassiveMpRegenPerSecond, sumRes);
+                unit.BonusCritChance * 100f, unit.WisdomMpRegenPerSecond, sumRes);
         }
 
         public static int Compute(int maxHp, int maxMp, int atk, int mag, int def, int spd, float critPct, float mpRegen, float sumResistancePct)

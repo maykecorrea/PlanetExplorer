@@ -48,7 +48,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private readonly List<VmPendingHit> _vmPendingHits = new List<VmPendingHit>();
         private readonly List<VmSkillProjectile> _vmProjectiles = new List<VmSkillProjectile>();
 
-        private float _curPower = 1f, _curReachBonus, _curHalfAngle = 70f, _mpRegenAcc;
+        private float _curPower = 1f, _curReachBonus, _curHalfAngle = 70f;
         private int _comboStep;
         private float _sinceLastBasic = 99f;
         private bool _bufferedAttack;
@@ -174,6 +174,10 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void TickHeroUnitSkillCooldowns(float dt)
         {
             if (dt <= 0f) return;
+            // Regen de MP pausa em menus, vídeos/cutscenes, diálogo e morte (MP passivo roda em ManaRegenRules via CombatUnitState).
+            bool mpRegenPaused = IsVaelMoraMenuOpen || BossVideoBlocking || CutsceneVideoOverlayController.AnyPlaying
+                                 || Mode == VmMode.Dead || Mode == VmMode.Dialogue || Mode == VmMode.Tribunal;
+            float mpDt = mpRegenPaused ? 0f : dt;
             _sinceLastBasic += dt;
             for (int i = 0; i < SkillSlotsUsed; i++)
                 if (_skillCd[i] > 0f) _skillCd[i] = Mathf.Max(0f, _skillCd[i] - dt);
@@ -185,7 +189,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     var u = squad[uIdx];
                     if (u == null) continue;
-                    if (Mode != VmMode.Dead) u.TickPassiveManaRegen(dt);
+                    u.TickPassiveManaRegen(mpDt);
                     if (u.SkillCooldowns != null)
                     {
                         for (int i = u.SkillCooldowns.Count - 1; i >= 0; i--)
@@ -201,7 +205,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             else if (_heroUnit != null)
             {
-                if (Mode != VmMode.Dead) _heroUnit.TickPassiveManaRegen(dt);
+                _heroUnit.TickPassiveManaRegen(mpDt);
                 if (_heroUnit.SkillCooldowns != null)
                 {
                     for (int i = _heroUnit.SkillCooldowns.Count - 1; i >= 0; i--)
@@ -1605,10 +1609,8 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void RegenMp(float dt)
         {
-            if (_heroUnit == null || _heroUnit.CurrentMp >= _heroUnit.MaxMp) return;
-            _mpRegenAcc += _heroUnit.MaxMp * 0.025f * dt;
-            int whole = (int)_mpRegenAcc;
-            if (whole > 0) { _mpRegenAcc -= whole; _heroUnit.CurrentMp = Mathf.Min(_heroUnit.MaxMp, _heroUnit.CurrentMp + whole); }
+            // Regen de MP agora é única: CombatUnitState.TickPassiveManaRegen (ManaRegenRules) em TickHeroUnitSkillCooldowns.
+            // (Antes: +2,5% fixo/s aqui somado à passiva => dobrava a regen no Vael-Mora.)
         }
 
         // ---------------------------------------------------------------- Amuleto da Corrente Abissal (slot de Colar)

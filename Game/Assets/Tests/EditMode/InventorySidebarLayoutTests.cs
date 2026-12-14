@@ -716,10 +716,13 @@ namespace PlanetDiscover.Tests.EditMode
             // 3. Sabedoria: +0,2 mana/s por ponto (5 pts = 1,0 mana/s -> em 3s recupera +3 MP)
             for (int i = 0; i < 5; i++)
                 Assert.IsTrue(PlanetDiscover.Core.Combat.ExperienceSystem.SpendAttributePoint(unit, PlanetDiscover.Core.Combat.CoreAttributeType.Wisdom, out _));
-            Assert.AreEqual(1.0f, unit.PassiveMpRegenPerSecond, 0.0001f);
-            int mpGained = unit.TickPassiveManaRegen(3.0f);
-            Assert.AreEqual(3, mpGained);
-            Assert.AreEqual(13, unit.CurrentMp);
+            Assert.AreEqual(1.0f, unit.WisdomMpRegenPerSecond, 0.0001f);
+            Assert.Greater(unit.PassiveMpRegenPerSecond, 1.0f, "regen total = % do MP máximo + Sabedoria");
+            int mpBefore = unit.CurrentMp;
+            int mpGained = 0;
+            for (int i = 0; i < 6; i++) mpGained += unit.TickPassiveManaRegen(0.5f); // 3 s (dt máx. por passo = 0,5 s)
+            Assert.GreaterOrEqual(mpGained, 3);
+            Assert.AreEqual(mpBefore + mpGained, unit.CurrentMp);
 
             // Salvar e testar Poção do Esquecimento limpando tudo inclusive as resistências aleatórias
             Assert.IsTrue(PlanetDiscover.Core.Combat.ExperienceSystem.CommitAllocatedAttributes(unit, PlanetDiscover.Core.GameLanguage.BR, out int committed, out _));
@@ -732,7 +735,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(10, unit.Resistance);
             Assert.AreEqual(10, unit.Wisdom);
             Assert.AreEqual(0f, unit.DropBonusChancePercent, 0.0001f);
-            Assert.AreEqual(0f, unit.PassiveMpRegenPerSecond, 0.0001f);
+            Assert.AreEqual(0f, unit.WisdomMpRegenPerSecond, 0.0001f);
 
             // 4. UI da aba NÍVEL: exibe todos os 7 cards + seção de status sem encolher (flexShrink=0)
             var holder = new GameObject("NewAttributesUiTest");
