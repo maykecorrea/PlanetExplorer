@@ -70,6 +70,7 @@ namespace PlanetDiscover.Presentation
         {
             _autoRetargetSeconds = 0f;
             _autoHuntChainActive = false;
+            ExitEngagedCombat();
         }
 
         /// <summary>Próximo inimigo vivo, perto de <paramref name="from"/>, medido até a SUPERFÍCIE (o Colosso conta pelo corpo,
@@ -127,6 +128,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            if (_engagedCombat) { _autoRetargetSeconds = 0f; return; } // combate engajado escolhe só dentro do raio curto
             if (_autoRetargetSeconds <= 0f) return;
             _autoRetargetSeconds -= dt;
             if (!CombatLogicSettings.Active.AutoTargetNextEnemyOnKill) return;

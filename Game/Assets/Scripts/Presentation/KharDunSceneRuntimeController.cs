@@ -1002,6 +1002,7 @@ namespace PlanetDiscover.Presentation
             // Combate em tempo real no próprio mapa (Cenário B é puro puzzle: sem monstros, mas o componente fica inerte)
             _worldCombat = GetComponent<KharDunWorldCombatController>() ?? gameObject.AddComponent<KharDunWorldCombatController>();
             _worldCombat.Bind(this);
+            ConfigureSafeAreaForScene(); // t673u: área segura da base (Cenário A)
             { InitStep("combat"); if (sliced) { yield return null; _initSw.Restart(); } }
 
             if (createHudAndModals)
@@ -1339,6 +1340,7 @@ namespace PlanetDiscover.Presentation
 
             SyncDroppedSuperChestsNow(playSkyDrop: false);
             HideDefeatedEncounterVisuals();
+            EnsureStartCheckpointSocket(); // t673u: checkpoint inicial perto do spawn (Cenário A)
             EnsureOfficialCheckpointVisualsOnScene();
             SyncCheckpointMonoliths(instant: true);
             // TRAVA: todo interagível desta cena precisa de visual 3D (editor/dev build gritam erro se faltar)
@@ -2673,6 +2675,7 @@ namespace PlanetDiscover.Presentation
             // só travam o input do herói; monstros, combate, status e spawns seguem. Só cutscene/vídeo, loading,
             // tutorial bloqueante e eventos roteirizados congelam (MenuWorldRules / Game/Docs/NO_PAUSE_MENUS.md).
             var menuWorld = UpdateMenuWorldGate(tutorialOwnsInput);
+            if (menuWorld.AnyMenuOpen || !MenuWorldRules.ShouldTickWorld(menuWorld)) _worldCombat?.ExitEngagedCombat(); // menu/diálogo/cutscene encerra o combate engajado
 
             if (!MenuWorldRules.ShouldTickWorld(menuWorld))
             {

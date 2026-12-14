@@ -733,6 +733,7 @@ namespace PlanetDiscover.Presentation
 
             if (_heroDeathTimer > 0f)
             {
+                ExitEngagedCombat();
                 _heroDeathTimer -= dt;
                 if (_heroDeathTimer <= 0f) RespawnAfterDefeat();
                 TickEnemies(dt);
@@ -745,6 +746,8 @@ namespace PlanetDiscover.Presentation
             UpdateHover();
             TickSkillRuntime(dt);
             HandleCombatInput();
+            TickEngagedCombat(dt);
+            TickSafeArea(dt);
             TickPendingHits(dt);
             TickHeroEngage(dt);
             TickPartner(dt);
@@ -801,6 +804,7 @@ namespace PlanetDiscover.Presentation
                 _target = _hovered;
                 _queuedSlot = -1;
                 _clickedEnemyThisFrame = true;
+                EnterEngagedCombat(); // t667u/t668u: clicar para bater = combate engajado (raio curto)
                 if (intent == WorldPointerClickIntent.AttackEnemyAutoChain)
                 {
                     _autoHuntChainActive = true;
@@ -844,6 +848,7 @@ namespace PlanetDiscover.Presentation
             bool hasLivingTarget = _target != null && IsAlive(_target);
             if (!movingWithKeys && (attackKeyPressed || attackKeyHeld))
             {
+                if (attackKeyPressed) EnterEngagedCombat();
                 if (ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, hasLivingTarget))
                 {
                     float acquireRadius = Mathf.Max(attackKeyHeld ? 14f : 12f, HeroBasicReachMeters() + 3.0f);
@@ -928,9 +933,11 @@ namespace PlanetDiscover.Presentation
                     ha.CurrentTimedAction.ImpactSeconds);
                 if (ha != null && ha.IsActionCommitted && !canCancelBasic) { _queuedSupport = s; return; }
                 if (ha != null && canCancelBasic) ha.CancelTimedAction(blendToIdle: false);
+                EnterEngagedCombat();
                 ExecuteSupportSkill(s);
                 return;
             }
+            EnterEngagedCombat(); // t667u: usar habilidade = combate engajado (ataca sozinho quem estiver no raio curto)
             if (TryFreeCastSlot(s)) return; // área em volta de si / mira no chão: sem alvo
             var tgt = _hovered ?? _target;
             if (tgt == null || !IsTargetable(tgt)) tgt = FindAutoTarget(HeroPos, Mathf.Max(AutoHuntChainRadiusMeters, SlotRangeMeters(s) + 6f), false) ?? (IsAlive(tgt) ? tgt : null);
@@ -1091,7 +1098,7 @@ namespace PlanetDiscover.Presentation
                     tgt.State != EnemyState.Idle);
                 _bufferedAttack = false;
                 StartHeroStrike(tgt, 1.0f, false, ElementType.Physical, null, range);
-                if (_target == tgt && !_autoHuntChainActive && AutoCombatRules.ShouldDropTargetAfterBasic(chained, tgt.IsBoss, tgt.IsGenesisNode, tgt.State == EnemyState.Idle)) _target = null;
+                if (_target == tgt && !_autoHuntChainActive && !_engagedCombat && AutoCombatRules.ShouldDropTargetAfterBasic(chained, tgt.IsBoss, tgt.IsGenesisNode, tgt.State == EnemyState.Idle)) _target = null;
             }
         }
 
@@ -1669,7 +1676,7 @@ namespace PlanetDiscover.Presentation
                 {
                     case EnemyState.Idle:
                         // Percepção (cone + distância + linha de visada / proximidade 360°): atento em guarda ou engaja
-                        TickIdleAwareness(e, dt, heroPos, heroDead);
+                        TickIdleAwareness(e, dt, heroPos, heroDead || _heroInSafeArea);
                         break;
                     case EnemyState.Chase:
                     case EnemyState.Attack:
@@ -2070,6 +2077,7 @@ namespace PlanetDiscover.Presentation
             }
             _lastPartyHitLanded = false;
             if (unit == null || dmg <= 0) return;
+            if (SafeAreaBlocksDamage(isPartner)) return; // t673u: área segura da base
             if (TryEvadeWithIFrames(isPartner)) return; // i-frames da esquiva
             _lastPartyHitLanded = true;
             dmg = ModifyIncomingPartyDamage(unit, dmg);  // Protect -33% (CODEX §4.3)
