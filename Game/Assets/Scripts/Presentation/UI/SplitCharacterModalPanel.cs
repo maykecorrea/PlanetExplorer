@@ -2893,12 +2893,17 @@ namespace PlanetDiscover.Presentation.UI
 
             // --- Coluna 1 (Esquerda): Arte Grande em Relicário Forjado (156x156) + Título + Descrição + Métricas ---
             var leftCol = new VisualElement();
-            leftCol.style.flexGrow = 1.65f;
+            leftCol.name = "skill_inspector_col_left";
+            leftCol.style.flexGrow = 1.6f;
             leftCol.style.flexShrink = 1;
+            leftCol.style.flexBasis = 470;
+            leftCol.style.minWidth = 330;
             leftCol.style.flexDirection = FlexDirection.Row;
+            leftCol.style.flexWrap = Wrap.Wrap;
             leftCol.style.alignItems = Align.Center;
-            leftCol.style.marginRight = 18;
-            leftCol.style.minWidth = 0;
+            leftCol.style.marginRight = 14;
+            leftCol.style.marginTop = 4;
+            leftCol.style.marginBottom = 4;
 
             var bigIconWrap = new VisualElement { name = "skill_inspector_icon" };
             bigIconWrap.AddToClassList("pd-st-insp-icon-wrap");
@@ -2951,16 +2956,18 @@ namespace PlanetDiscover.Presentation.UI
             var textCol = new VisualElement();
             textCol.style.flexGrow = 1;
             textCol.style.flexShrink = 1;
+            textCol.style.flexBasis = 230;
+            textCol.style.minWidth = 200;
             textCol.style.flexDirection = FlexDirection.Column;
-            textCol.style.justifyContent = Justify.SpaceBetween;
+            textCol.style.justifyContent = Justify.Center;
             textCol.style.alignSelf = Align.Stretch;
-            textCol.style.minWidth = 0;
+            textCol.style.marginLeft = 4;
 
             var nameRow = new VisualElement();
             nameRow.style.flexDirection = FlexDirection.Row;
             nameRow.style.alignItems = Align.Center;
             nameRow.style.flexWrap = Wrap.Wrap;
-            nameRow.style.marginBottom = 6;
+            nameRow.style.marginBottom = 8;
 
             var tName = new Label(SkillTreeSystem.GetLocalizedSkillTitle(selectedNode, UiLang))
             {
@@ -2968,6 +2975,10 @@ namespace PlanetDiscover.Presentation.UI
                 userData = PreLocalizedText.Marker
             };
             tName.AddToClassList("pd-st-insp-title");
+            tName.style.whiteSpace = WhiteSpace.Normal;
+            tName.style.flexShrink = 1;
+            tName.style.minWidth = 0;
+            tName.style.marginBottom = 2;
 
             string kindLabel = selectedNode.IsCapstone
                 ? "SUPREMA"
@@ -2986,6 +2997,8 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderColor(kindPill.style, selectedNode.IsCapstone ? CosmicTheme.Gold : CosmicTheme.Cyan);
             SetBorderRadius(kindPill.style, 999f);
             kindPill.style.marginRight = 8;
+            kindPill.style.marginBottom = 2;
+            kindPill.style.flexShrink = 0;
 
             var rankBadge = new Label($"Nível {curRank}/{selectedNode.MaxRank}");
             rankBadge.style.fontSize = 13.5f;
@@ -2998,6 +3011,8 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderWidth(rankBadge.style, 1.2f);
             SetBorderColor(rankBadge.style, new Color(rankCol.r, rankCol.g, rankCol.b, 0.58f));
             SetBorderRadius(rankBadge.style, 999f);
+            rankBadge.style.marginBottom = 2;
+            rankBadge.style.flexShrink = 0;
 
             nameRow.Add(tName);
             if (SkillTreeSystem.TryGetSkillFamilyChip(
@@ -3012,6 +3027,8 @@ namespace PlanetDiscover.Presentation.UI
                 speciesPill.style.paddingLeft = speciesPill.style.paddingRight = 10;
                 speciesPill.style.paddingTop = speciesPill.style.paddingBottom = 3;
                 speciesPill.style.marginRight = 8;
+                speciesPill.style.marginBottom = 2;
+                speciesPill.style.flexShrink = 0;
                 SetBorderWidth(speciesPill.style, 1.3f);
                 SetBorderColor(speciesPill.style, CosmicTheme.Gold);
                 SetBorderRadius(speciesPill.style, 999f);
@@ -3026,6 +3043,9 @@ namespace PlanetDiscover.Presentation.UI
                 userData = PreLocalizedText.Marker
             };
             tDesc.AddToClassList("pd-st-insp-desc");
+            tDesc.style.whiteSpace = WhiteSpace.Normal;
+            tDesc.style.flexShrink = 1;
+            tDesc.style.minWidth = 0;
 
             // Faixa inferior de métricas destacadas (Poder, MP, Recarga, Custo em JP)
             var metricsRow = new VisualElement();
@@ -3043,7 +3063,10 @@ namespace PlanetDiscover.Presentation.UI
                 lbl.style.paddingLeft = lbl.style.paddingRight = 11;
                 lbl.style.paddingTop = lbl.style.paddingBottom = 4;
                 lbl.style.marginRight = 8;
-                lbl.style.marginBottom = 2;
+                lbl.style.marginBottom = 4;
+                lbl.style.whiteSpace = WhiteSpace.Normal;
+                lbl.style.flexShrink = 1;
+                lbl.style.minWidth = 0;
                 SetBorderWidth(lbl.style, 1.2f);
                 SetBorderColor(lbl.style, border);
                 SetBorderRadius(lbl.style, 6f);
@@ -3082,7 +3105,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!isMaxed)
             {
                 metricsRow.Add(MakeMetricChip(
-                    $"Evolução: {selectedNode.JpCostPerRank} JP",
+                    $"Evoluir custa {selectedNode.JpCostPerRank} JP",
                     CosmicTheme.Gold,
                     new Color(0.14f, 0.10f, 0.03f, 0.92f),
                     new Color(0.95f, 0.78f, 0.28f, 0.62f)));
@@ -3098,12 +3121,16 @@ namespace PlanetDiscover.Presentation.UI
             // --- Coluna 2 (Centro): Cofre de JP Disponível + Cartões de Requisitos de Evolução ---
             var centerCol = new VisualElement();
             centerCol.AddToClassList("pd-st-insp-divider-col");
-            centerCol.style.flexGrow = 1.05f;
+            centerCol.name = "skill_inspector_col_center";
+            centerCol.style.flexGrow = 1f;
             centerCol.style.flexShrink = 1;
-            centerCol.style.minWidth = 310;
-            centerCol.style.maxWidth = 480;
+            centerCol.style.flexBasis = 300;
+            centerCol.style.minWidth = 250;
+            centerCol.style.maxWidth = 520;
+            centerCol.style.marginTop = 4;
+            centerCol.style.marginBottom = 4;
             centerCol.style.flexDirection = FlexDirection.Column;
-            centerCol.style.justifyContent = Justify.SpaceBetween;
+            centerCol.style.justifyContent = Justify.Center;
 
             var jpBalanceBox = new VisualElement { name = "skill_inspector_jp_box" };
             jpBalanceBox.AddToClassList("pd-st-insp-jp-card");
@@ -3114,11 +3141,15 @@ namespace PlanetDiscover.Presentation.UI
                 ? new Color(0.96f, 0.80f, 0.30f, 0.66f)
                 : new Color(0.96f, 0.42f, 0.44f, 0.74f));
 
+            jpBalanceBox.style.flexWrap = Wrap.Wrap;
             var jpLeft = new VisualElement();
             jpLeft.style.flexDirection = FlexDirection.Column;
+            jpLeft.style.flexShrink = 0;
+            jpLeft.style.marginRight = 10;
 
             var jpHeader = new Label("SALDO DISPONÍVEL (JP)");
-            jpHeader.style.fontSize = 10.5f;
+            jpHeader.style.fontSize = 11.5f;
+            jpHeader.style.whiteSpace = WhiteSpace.Normal;
             jpHeader.style.letterSpacing = 1.1f;
             jpHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
             jpHeader.style.color = CosmicTheme.TextMuted;
@@ -3142,6 +3173,9 @@ namespace PlanetDiscover.Presentation.UI
             jpStatus.style.unityFontStyleAndWeight = FontStyle.Bold;
             jpStatus.style.unityTextAlign = TextAnchor.MiddleRight;
             jpStatus.style.whiteSpace = WhiteSpace.Normal;
+            jpStatus.style.flexShrink = 1;
+            jpStatus.style.flexGrow = 1;
+            jpStatus.style.minWidth = 0;
             jpStatus.style.color = isMaxed
                 ? CosmicTheme.Gold
                 : (hasEnoughJp ? new Color(0.45f, 0.98f, 0.78f, 1f) : new Color(0.98f, 0.52f, 0.52f, 1f));
@@ -3154,26 +3188,41 @@ namespace PlanetDiscover.Presentation.UI
             var reqContainer = new VisualElement();
             reqContainer.style.flexDirection = FlexDirection.Column;
             reqContainer.style.flexGrow = 1;
+            reqContainer.style.flexShrink = 1;
+            reqContainer.style.minHeight = 0;
             reqContainer.style.justifyContent = Justify.Center;
 
             var reqHeader = new Label("REQUISITOS DE EVOLUÇÃO");
-            reqHeader.style.fontSize = 11.5f;
+            reqHeader.style.fontSize = 12f;
+            reqHeader.style.whiteSpace = WhiteSpace.Normal;
             reqHeader.style.letterSpacing = 1.2f;
             reqHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
             reqHeader.style.color = CosmicTheme.Cyan;
             reqHeader.style.marginBottom = 5;
             reqContainer.Add(reqHeader);
 
+            // Lista com rolagem interna discreta: cresce com o conteúdo até ~150px e só então rola.
+            var reqList = new ScrollView(ScrollViewMode.Vertical) { name = "skill_inspector_req_scroll" };
+            reqList.AddToClassList("pd-st-insp-req-scroll");
+            reqList.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            reqList.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            reqList.style.flexShrink = 1;
+            reqList.style.maxHeight = 150;
+            reqContainer.Add(reqList);
+
             int heroLv = _unit != null ? _unit.Level : 1;
             bool lvOk = heroLv >= selectedNode.RequiredLevel;
             var lvRow = new VisualElement();
             lvRow.AddToClassList("pd-st-insp-req-pill");
             SetBorderColor(lvRow.style, lvOk ? new Color(0.28f, 0.85f, 0.62f, 0.44f) : new Color(0.96f, 0.44f, 0.44f, 0.46f));
-            var lvLbl = new Label($"{(lvOk ? "✓" : "✗")} Nível do herói: {selectedNode.RequiredLevel} (atual: {heroLv})");
-            lvLbl.style.fontSize = 13.5f;
+            var lvLbl = new Label($"{(lvOk ? "✓" : "✗")} Nível mínimo do herói: {selectedNode.RequiredLevel} (atual: {heroLv})");
+            lvLbl.style.fontSize = 14f;
+            lvLbl.style.whiteSpace = WhiteSpace.Normal;
+            lvLbl.style.flexShrink = 1;
+            lvLbl.style.minWidth = 0;
             lvLbl.style.color = lvOk ? new Color(0.48f, 0.98f, 0.78f, 1f) : new Color(0.98f, 0.54f, 0.54f, 1f);
             lvRow.Add(lvLbl);
-            reqContainer.Add(lvRow);
+            reqList.Add(lvRow);
 
             if (selectedNode.PrerequisiteSkillIds != null && selectedNode.PrerequisiteSkillIds.Count > 0)
             {
@@ -3190,9 +3239,11 @@ namespace PlanetDiscover.Presentation.UI
                     preBox.AddToClassList("pd-st-insp-req-pill");
                     SetBorderColor(preBox.style, preOk ? new Color(0.28f, 0.85f, 0.62f, 0.44f) : new Color(0.96f, 0.76f, 0.34f, 0.50f));
 
-                    var preRow = new Label($"{(preOk ? "✓" : "▸")} Antes: {preTitle} (Nv. {preCur}/{reqPreRank})");
-                    preRow.style.fontSize = 13.5f;
+                    var preRow = new Label($"{(preOk ? "✓" : "▸")} Requer: {preTitle} (Nv. {preCur}/{reqPreRank})");
+                    preRow.style.fontSize = 14f;
                     preRow.style.whiteSpace = WhiteSpace.Normal;
+                    preRow.style.flexShrink = 1;
+                    preRow.style.minWidth = 0;
                     preRow.style.color = preOk ? new Color(0.48f, 0.98f, 0.78f, 1f) : new Color(0.98f, 0.80f, 0.40f, 1f);
                     preBox.Add(preRow);
 
@@ -3206,7 +3257,7 @@ namespace PlanetDiscover.Presentation.UI
                             RefreshActiveTabContent();
                         });
                     }
-                    reqContainer.Add(preBox);
+                    reqList.Add(preBox);
                 }
             }
             else
@@ -3214,11 +3265,14 @@ namespace PlanetDiscover.Presentation.UI
                 var rootBox = new VisualElement();
                 rootBox.AddToClassList("pd-st-insp-req-pill");
                 SetBorderColor(rootBox.style, new Color(0.28f, 0.85f, 0.62f, 0.44f));
-                var rootLbl = new Label("✓ Habilidade inicial do ramo");
-                rootLbl.style.fontSize = 13.5f;
+                var rootLbl = new Label("✓ Habilidade inicial do ramo (sem pré-requisito)");
+                rootLbl.style.fontSize = 14f;
+                rootLbl.style.whiteSpace = WhiteSpace.Normal;
+                rootLbl.style.flexShrink = 1;
+                rootLbl.style.minWidth = 0;
                 rootLbl.style.color = new Color(0.48f, 0.98f, 0.78f, 1f);
                 rootBox.Add(rootLbl);
-                reqContainer.Add(rootBox);
+                reqList.Add(rootBox);
             }
 
             centerCol.Add(reqContainer);
@@ -3226,20 +3280,24 @@ namespace PlanetDiscover.Presentation.UI
             // --- Coluna 3 (Direita): Ação Principal com Botão Cristalino Ciano AAA ---
             var rightCol = new VisualElement();
             rightCol.AddToClassList("pd-st-insp-divider-col");
-            rightCol.style.flexGrow = 0.76f;
-            rightCol.style.flexShrink = 0;
-            rightCol.style.minWidth = 286;
-            rightCol.style.maxWidth = 356;
-            rightCol.style.paddingRight = 4;
+            rightCol.name = "skill_inspector_col_right";
+            rightCol.style.flexGrow = 0.8f;
+            rightCol.style.flexShrink = 1;
+            rightCol.style.flexBasis = 270;
+            rightCol.style.minWidth = 230;
+            rightCol.style.maxWidth = 400;
+            rightCol.style.marginTop = 4;
+            rightCol.style.marginBottom = 4;
             rightCol.style.flexDirection = FlexDirection.Column;
             rightCol.style.justifyContent = Justify.Center;
             rightCol.style.alignItems = Align.Stretch;
 
             string progressHeaderText = isMaxed
                 ? "✦ Domínio Completo"
-                : $"Nível {curRank} → Nível {nextRank} / {selectedNode.MaxRank}";
+                : $"Nível {curRank} → Nível {nextRank} (máx. {selectedNode.MaxRank})";
             var progressLbl = new Label(progressHeaderText);
-            progressLbl.style.fontSize = 14.5f;
+            progressLbl.style.fontSize = 15f;
+            progressLbl.style.whiteSpace = WhiteSpace.Normal;
             progressLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             progressLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             progressLbl.style.color = isMaxed ? CosmicTheme.Gold : CosmicTheme.TextTitle;
@@ -3256,6 +3314,8 @@ namespace PlanetDiscover.Presentation.UI
                 btnText = "BLOQUEADA";
 
             var learnBtn = new Button(() => TryUpgradeSkillFromTree(selectedNode)) { name = "skill_tree_upgrade_btn", text = btnText };
+            learnBtn.style.whiteSpace = WhiteSpace.Normal;
+            learnBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
             learnBtn.style.color = canUpgrade ? Color.black : (isMaxed ? CosmicTheme.Gold : CosmicTheme.TextMuted);
             learnBtn.style.textShadow = canUpgrade
                 ? new TextShadow { offset = Vector2.zero, blurRadius = 0f, color = Color.clear }
@@ -3284,10 +3344,10 @@ namespace PlanetDiscover.Presentation.UI
             string hintText = isMaxed
                 ? "Habilidade evoluída ao máximo"
                 : (canUpgrade
-                    ? "Clique para confirmar · 2× rápido no ícone evolui direto"
-                    : (!string.IsNullOrEmpty(reason) ? reason : "Veja os requisitos ao lado"));
+                    ? "Dica: duplo clique no ícone evolui direto"
+                    : (!string.IsNullOrEmpty(reason) ? reason : "Cumpra os requisitos de evolução"));
             var hintLbl = new Label(hintText);
-            hintLbl.style.fontSize = 12f;
+            hintLbl.style.fontSize = 13f;
             hintLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             hintLbl.style.whiteSpace = WhiteSpace.Normal;
             hintLbl.style.marginTop = 6;
@@ -3308,10 +3368,88 @@ namespace PlanetDiscover.Presentation.UI
             inspFrame.AddToClassList("pd-st-inspector-frame");
             var inspFrameTex = Resources.Load<Texture2D>(SkillTreeInspectorFrameResource);
             if (inspFrameTex != null)
+            {
+                // 9-slice: cantoneiras/gemas mantêm a proporção e só o miolo estica (antes a arte inteira era esticada
+                // em 100%x100% e a moldura engolia o conteúdo). Fatias em px da textura 1440x448.
                 inspFrame.style.backgroundImage = new StyleBackground(inspFrameTex);
+                inspFrame.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                inspFrame.style.unitySliceLeft = InspectorFrameSliceX;
+                inspFrame.style.unitySliceRight = InspectorFrameSliceX;
+                inspFrame.style.unitySliceTop = InspectorFrameSliceY;
+                inspFrame.style.unitySliceBottom = InspectorFrameSliceY;
+                inspFrame.style.unitySliceScale = InspectorFrameSliceScaleMax;
+            }
             inspector.Add(inspFrame);
 
+            // Responsividade: o padding acompanha a espessura REAL da moldura (que escala com a largura) e as colunas
+            // quebram de linha quando falta espaço. Recalcula só quando a largura muda (sem laço de layout).
+            float lastInspW = -1f;
+            inspector.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                float w = inspector.layout.width;
+                if (float.IsNaN(w) || w < 40f) return;
+                if (Mathf.Abs(w - lastInspW) > 0.5f)
+                {
+                    lastInspW = w;
+                    ApplyInspectorResponsiveMetrics(inspector, inspFrame, inspBg, bigIconWrap, inspFrameTex != null, w);
+                }
+                UpdateInspectorColumnDividers(leftCol, centerCol, rightCol);
+            });
+
             return inspector;
+        }
+
+        // Geometria da textura frame_skill_inspector_console (1440x448): faixa superior/inferior ~78px até a borda interna,
+        // laterais ~60px, cantoneira com gema ~100px. Margem transparente externa ~6-20px.
+        private const int InspectorFrameSliceX = 100;
+        private const int InspectorFrameSliceY = 100;
+        private const float InspectorFrameSliceScaleMax = 0.5f;
+        private const float InspectorFrameSliceScaleMin = 0.34f;
+
+        private static void ApplyInspectorResponsiveMetrics(
+            VisualElement inspector, VisualElement frame, VisualElement bg, VisualElement iconWrap, bool hasFrameArt, float width)
+        {
+            // Escala da moldura: 0.34 em janelas estreitas até 0.5 a partir de ~2000px.
+            float scale = Mathf.Clamp(width / 4000f, InspectorFrameSliceScaleMin, InspectorFrameSliceScaleMax);
+            if (hasFrameArt)
+                frame.style.unitySliceScale = scale;
+
+            // Espessura interna da moldura em px na tela + folga para o conteúdo nunca encostar nas bordas/gemas.
+            float padX = hasFrameArt ? Mathf.Ceil(78f * scale) + 16f : 24f;
+            float padY = hasFrameArt ? Mathf.Ceil(100f * scale) + 12f : 20f;
+            inspector.style.paddingLeft = padX;
+            inspector.style.paddingRight = padX;
+            inspector.style.paddingTop = padY;
+            inspector.style.paddingBottom = padY;
+
+            // Fundo escuro encaixa exatamente na abertura interna da moldura.
+            float bgX = hasFrameArt ? Mathf.Ceil(60f * scale) : 0f;
+            float bgY = hasFrameArt ? Mathf.Ceil(78f * scale) : 0f;
+            bg.style.left = bgX;
+            bg.style.right = bgX;
+            bg.style.top = bgY;
+            bg.style.bottom = bgY;
+
+            // Ícone um pouco menor em telas estreitas para sobrar espaço ao texto (mantém >=140 quando há largura).
+            float icon = width < 900f ? 124f : 156f;
+            iconWrap.style.width = icon;
+            iconWrap.style.height = icon;
+        }
+
+        /// <summary>Divisor lateral só nas colunas que NÃO abrem uma linha (quando quebram de linha o divisor some).</summary>
+        private static void UpdateInspectorColumnDividers(params VisualElement[] cols)
+        {
+            float firstX = float.MaxValue;
+            for (int i = 0; i < cols.Length; i++)
+                firstX = Mathf.Min(firstX, cols[i].layout.x);
+            for (int i = 1; i < cols.Length; i++)
+            {
+                var c = cols[i];
+                bool startsRow = c.layout.x <= firstX + 2f;
+                c.style.borderLeftWidth = startsRow ? 0f : 1f;
+                c.style.paddingLeft = startsRow ? 4f : 20f;
+                c.style.paddingRight = startsRow ? 4f : 18f;
+            }
         }
 
         private static string FormatShortSkillTreeLabel(string title)
