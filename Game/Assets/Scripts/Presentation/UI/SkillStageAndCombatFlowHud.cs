@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -61,12 +62,32 @@ namespace PlanetDiscover.Presentation.UI
         private Label _chipEnv;
         private Label _chipTemporal;
 
+        // Medidor de combo (Fluxo): sem caixa, ancorado no canto inferior-direito acima do dock de itens.
         private VisualElement _flowWidget;
-        private Label _flowRankBadge;
+        private VisualElement _flowComboBlock;
+        private Label _flowComboCaption;
         private Label _flowComboLabel;
+        private Label _flowRankBadge;
         private VisualElement _flowBarCanvas;
+        private VisualElement _flowHintRow;
+        private Label _flowKeyChip;
         private Label _flowStatusLine;
         private Label _flowBufferPill;
+        private float _flowAlpha;
+        private float _comboPunch;
+        private float _rankPunch;
+        private int _lastCombo;
+        private int _lastRankIdx;
+        private int _appliedRankIdx = -1;
+        private int _hintKey = -1;
+        private string _lastBufferRaw;
+        private Color _flowRankColor = new Color(0.62f, 0.72f, 0.84f, 1f);
+
+        // Posição (referência 1920x1080, o painel escala com a tela): livre de chat (esq.), hotbar (centro),
+        // dock ITENS + minimapa + feed de loot (dir.), barra de boss e banners (topo).
+        private const float FlowRightMargin = 168f;
+        private const float FlowBottomMargin = 208f;
+        private const float FlowWidth = 264f;
 
         private readonly Dictionary<string, Texture2D> _thumbCache = new Dictionary<string, Texture2D>(24);
         private string _lastArtKey = "";
@@ -215,33 +236,111 @@ namespace PlanetDiscover.Presentation.UI
             _stageCard.style.display = DisplayStyle.None;
             _root.Add(_stageCard);
 
-            // 3. Widget AAA de Fluidez & Fluxo de Combate (com moldura obsidiana-ouro dedicada)
-            _flowWidget = new VisualElement { name = "CombatFlowFluidityWidget", pickingMode = PickingMode.Ignore };
-            var flowFrameTex = Resources.Load<Texture2D>(SkillCinematicsAndUxCatalog.CombatFlowFrameResourcePath);
-            if (flowFrameTex != null)
-                _flowWidget.style.backgroundImage = new StyleBackground(flowFrameTex);
+            // 3. Medidor de Fluxo/Combo — AAA, sem caixa pesada, não bloqueia clique, responsivo (painel escala com a tela)
+            BuildFlowWidget();
+        }
 
-            var fHead = new VisualElement { name = "CombatFlowHeaderRow", pickingMode = PickingMode.Ignore };
-            _flowRankBadge = new Label("FLUXO D") { name = "CombatFlowRankBadge", pickingMode = PickingMode.Ignore };
+        private void BuildFlowWidget()
+        {
+            _flowWidget = new VisualElement { name = "CombatFlowFluidityWidget", pickingMode = PickingMode.Ignore };
+            var ws = _flowWidget.style;
+            ws.position = Position.Absolute;
+            ws.right = FlowRightMargin;
+            ws.bottom = FlowBottomMargin;
+            ws.width = FlowWidth;
+            ws.flexDirection = FlexDirection.Column;
+            ws.alignItems = Align.FlexEnd;
+            ws.opacity = 0f;
+            ws.display = DisplayStyle.None;
+
+            var top = new VisualElement { name = "CombatFlowTopRow", pickingMode = PickingMode.Ignore };
+            top.style.flexDirection = FlexDirection.Row;
+            top.style.alignItems = Align.Center;
+            top.style.justifyContent = Justify.FlexEnd;
+
+            _flowComboBlock = new VisualElement { name = "CombatFlowComboBlock", pickingMode = PickingMode.Ignore };
+            _flowComboBlock.style.flexDirection = FlexDirection.Column;
+            _flowComboBlock.style.alignItems = Align.FlexEnd;
+            _flowComboBlock.style.marginRight = 10f;
+            _flowComboBlock.style.transformOrigin = new TransformOrigin(Length.Percent(100f), Length.Percent(50f), 0f);
+
+            _flowComboLabel = new Label("") { name = "CombatFlowComboLabel", pickingMode = PickingMode.Ignore };
+            ApplyTitleFont(_flowComboLabel);
+            StyleFlowText(_flowComboLabel, 40f, new Color(0.92f, 0.98f, 1f, 1f), 0f);
+            _flowComboLabel.style.transformOrigin = new TransformOrigin(Length.Percent(100f), Length.Percent(60f), 0f);
+
+            _flowComboCaption = new Label("COMBO") { name = "CombatFlowComboCaption", pickingMode = PickingMode.Ignore };
+            ApplyBodyFont(_flowComboCaption);
+            StyleFlowText(_flowComboCaption, 12f, new Color(0.62f, 0.78f, 0.9f, 0.9f), 4f);
+            _flowComboCaption.style.marginTop = -4f;
+            _flowComboBlock.Add(_flowComboLabel);
+            _flowComboBlock.Add(_flowComboCaption);
+
+            _flowRankBadge = new Label("D") { name = "CombatFlowRankBadge", pickingMode = PickingMode.Ignore };
             ApplyTitleFont(_flowRankBadge);
-            _flowComboLabel = new Label("0 COMBO") { name = "CombatFlowComboLabel", pickingMode = PickingMode.Ignore };
-            ApplyBodyFont(_flowComboLabel);
-            fHead.Add(_flowRankBadge);
-            fHead.Add(_flowComboLabel);
-            _flowWidget.Add(fHead);
+            StyleFlowText(_flowRankBadge, 72f, _flowRankColor, 0f);
+            _flowRankBadge.style.transformOrigin = new TransformOrigin(Length.Percent(100f), Length.Percent(55f), 0f);
+
+            top.Add(_flowComboBlock);
+            top.Add(_flowRankBadge);
+            _flowWidget.Add(top);
 
             _flowBarCanvas = new VisualElement { name = "CombatFlowBarCanvas", pickingMode = PickingMode.Ignore };
+            _flowBarCanvas.style.width = FlowWidth;
+            _flowBarCanvas.style.height = 12f;
+            _flowBarCanvas.style.marginTop = -2f;
             _flowBarCanvas.generateVisualContent += PaintFlowMeterBar;
             _flowWidget.Add(_flowBarCanvas);
 
+            _flowHintRow = new VisualElement { name = "CombatFlowHintRow", pickingMode = PickingMode.Ignore };
+            _flowHintRow.style.flexDirection = FlexDirection.Row;
+            _flowHintRow.style.alignItems = Align.Center;
+            _flowHintRow.style.justifyContent = Justify.FlexEnd;
+            _flowHintRow.style.marginTop = 5f;
+
+            _flowKeyChip = new Label("SHIFT") { name = "CombatFlowKeyChip", pickingMode = PickingMode.Ignore };
+            ApplyBodyFont(_flowKeyChip);
+            StyleFlowText(_flowKeyChip, 11f, new Color(0.04f, 0.07f, 0.12f, 1f), 1f);
+            var ks = _flowKeyChip.style;
+            ks.backgroundColor = CosmicTheme.Gold;
+            ks.paddingLeft = 6f; ks.paddingRight = 6f; ks.paddingTop = 1f; ks.paddingBottom = 1f;
+            ks.borderTopLeftRadius = 3f; ks.borderTopRightRadius = 3f; ks.borderBottomLeftRadius = 3f; ks.borderBottomRightRadius = 3f;
+            ks.marginRight = 7f;
+            ks.unityFontStyleAndWeight = FontStyle.Bold;
+            ks.textShadow = new TextShadow();
+
             _flowStatusLine = new Label { name = "CombatFlowStatusLine", pickingMode = PickingMode.Ignore };
             ApplyBodyFont(_flowStatusLine);
+            StyleFlowText(_flowStatusLine, 13f, CosmicTheme.Gold, 2f);
+
+            _flowHintRow.Add(_flowKeyChip);
+            _flowHintRow.Add(_flowStatusLine);
+            _flowWidget.Add(_flowHintRow);
+
             _flowBufferPill = new Label { name = "CombatFlowBufferPill", pickingMode = PickingMode.Ignore };
             ApplyBodyFont(_flowBufferPill);
-            _flowWidget.Add(_flowStatusLine);
+            StyleFlowText(_flowBufferPill, 11f, new Color(0.72f, 0.88f, 1f, 0.92f), 1.5f);
+            _flowBufferPill.style.marginTop = 2f;
+            _flowBufferPill.style.display = DisplayStyle.None;
             _flowWidget.Add(_flowBufferPill);
-            _flowWidget.style.display = DisplayStyle.None;
+
             _root.Add(_flowWidget);
+        }
+
+        /// <summary>Texto de uma linha só, nunca cortado (sem wrap/ellipsis), com contorno suave para ler sobre qualquer fundo.</summary>
+        private static void StyleFlowText(Label l, float size, Color color, float letterSpacing)
+        {
+            var st = l.style;
+            st.fontSize = size;
+            st.color = color;
+            st.whiteSpace = WhiteSpace.NoWrap;
+            st.overflow = Overflow.Visible;
+            st.unityTextAlign = TextAnchor.MiddleRight;
+            st.unityFontStyleAndWeight = FontStyle.Bold;
+            st.letterSpacing = letterSpacing;
+            st.marginLeft = 0f; st.marginRight = 0f; st.marginTop = 0f; st.marginBottom = 0f;
+            st.paddingLeft = 0f; st.paddingRight = 0f; st.paddingTop = 0f; st.paddingBottom = 0f;
+            st.textShadow = new TextShadow { offset = new Vector2(0f, 1.5f), blurRadius = 4f, color = new Color(0f, 0.01f, 0.04f, 0.95f) };
         }
 
         private static Label MakeChip(VisualElement parent, string variantClass)
@@ -342,41 +441,160 @@ namespace PlanetDiscover.Presentation.UI
             UpdateFlowWidget();
         }
 
+        private static int FlowRankIndex(string rk)
+        {
+            switch (rk)
+            {
+                case "ANU": return 6;
+                case "SS": return 5;
+                case "S": return 4;
+                case "A": return 3;
+                case "B": return 2;
+                case "C": return 1;
+                default: return 0;
+            }
+        }
+
+        /// <summary>D cinza-azulado → C azul → B ciano → A ouro → S laranja → SS magenta → ANU violeta-branco.</summary>
+        private static Color FlowRankColor(int idx)
+        {
+            switch (idx)
+            {
+                case 6: return new Color(0.86f, 0.74f, 1f, 1f);
+                case 5: return new Color(1f, 0.30f, 0.62f, 1f);
+                case 4: return new Color(1f, 0.55f, 0.18f, 1f);
+                case 3: return new Color(1f, 0.84f, 0.32f, 1f);
+                case 2: return new Color(0.22f, 0.92f, 1f, 1f);
+                case 1: return new Color(0.42f, 0.70f, 1f, 1f);
+                default: return new Color(0.64f, 0.72f, 0.84f, 1f);
+            }
+        }
+
         private void UpdateFlowWidget()
         {
+            float dt = Time.unscaledDeltaTime;
             var f = _flowSnapshot;
             bool show = f.Visible && (f.ComboChain > 0 || f.Flow01 > 0.02f || f.PerfectDodgeCounterActive || f.DodgeCooldownRemaining > 0.05f || !string.IsNullOrEmpty(f.BufferedActionLabel));
-            if (!show)
+
+            // Entrada/saída: fade + slide a partir da direita (ease-out cúbico)
+            _flowAlpha = Mathf.MoveTowards(_flowAlpha, show ? 1f : 0f, dt * (show ? 6.5f : 3.2f));
+            if (_flowAlpha <= 0.002f)
             {
                 if (_flowWidget.style.display != DisplayStyle.None)
                     _flowWidget.style.display = DisplayStyle.None;
+                _lastCombo = 0;
+                _lastRankIdx = 0;
                 return;
             }
-
             if (_flowWidget.style.display != DisplayStyle.Flex)
                 _flowWidget.style.display = DisplayStyle.Flex;
 
-            string rk = string.IsNullOrEmpty(f.RankLabel) ? "D" : f.RankLabel;
-            _flowRankBadge.text = $"FLUXO {rk}";
-            _flowRankBadge.style.color = rk == "ANU" || rk == "SS"
-                ? new Color(1f, 0.86f, 0.36f)
-                : (rk == "S" || rk == "A" ? new Color(0.28f, 0.96f, 1f) : new Color(0.85f, 0.94f, 1f));
-            _flowComboLabel.text = f.ComboChain > 0 ? $"×{f.ComboChain} COMBO" : "PRONTO";
+            if (show)
+            {
+                int rIdx = FlowRankIndex(string.IsNullOrEmpty(f.RankLabel) ? "D" : f.RankLabel);
+                if (rIdx != _lastRankIdx)
+                {
+                    _rankPunch = rIdx > _lastRankIdx ? 1f : 0.35f;
+                    _lastRankIdx = rIdx;
+                }
+                if (f.ComboChain > _lastCombo) _comboPunch = 1f;
+                _lastCombo = f.ComboChain;
 
-            if (f.PerfectDodgeCounterActive)
-                _flowStatusLine.text = _useEnglish ? "✦ PERFECT DODGE COUNTER (+25%)" : "✦ CONTRA-ATAQUE PERFEITO (+25%)";
-            else if (f.DodgeInvulnerable)
-                _flowStatusLine.text = _useEnglish ? "◈ I-FRAMES ACTIVE" : "◈ ESQUIVA INVULNERÁVEL";
-            else if (f.DodgeCooldownRemaining > 0.05f)
-                _flowStatusLine.text = _useEnglish ? $"DODGE CD: {f.DodgeCooldownRemaining:0.0}s" : $"ESQUIVA: {f.DodgeCooldownRemaining:0.0}s";
-            else
-                _flowStatusLine.text = _useEnglish ? "◈ DODGE-CANCEL READY [SHIFT]" : "◈ ESQUIVA-CANCEL PRONTA [SHIFT]";
+                _flowRankColor = FlowRankColor(rIdx);
+                if (_appliedRankIdx != rIdx)
+                {
+                    _appliedRankIdx = rIdx;
+                    _flowRankBadge.text = f.RankLabel;
+                    _flowRankBadge.style.fontSize = rIdx >= 6 ? 54f : 72f;
+                    float glowBlur = 6f + rIdx * 3f;
+                    _flowRankBadge.style.textShadow = new TextShadow
+                    {
+                        offset = new Vector2(0f, 0f),
+                        blurRadius = glowBlur,
+                        color = new Color(_flowRankColor.r, _flowRankColor.g, _flowRankColor.b, 0.55f + rIdx * 0.05f)
+                    };
+                    _flowRankBadge.style.unityTextOutlineWidth = 0.6f;
+                    _flowRankBadge.style.unityTextOutlineColor = new Color(0.01f, 0.02f, 0.06f, 0.9f);
+                }
 
-            bool hasBuf = !string.IsNullOrEmpty(f.BufferedActionLabel);
-            _flowBufferPill.style.display = hasBuf ? DisplayStyle.Flex : DisplayStyle.None;
-            if (hasBuf) _flowBufferPill.text = "▸ " + f.BufferedActionLabel;
+                bool hasCombo = f.ComboChain > 0;
+                _flowComboBlock.style.display = hasCombo ? DisplayStyle.Flex : DisplayStyle.None;
+                if (hasCombo)
+                {
+                    string c = "×" + f.ComboChain;
+                    if (_flowComboLabel.text != c) _flowComboLabel.text = c;
+                }
+
+                UpdateFlowHint(f);
+            }
+
+            _comboPunch = Mathf.Max(0f, _comboPunch - dt * 4.8f);
+            _rankPunch = Mathf.Max(0f, _rankPunch - dt * 2.4f);
+
+            // Punch a cada hit (contador) e a cada mudança de rank (letra); S+ "respira" levemente
+            float cs = 1f + 0.36f * _comboPunch * _comboPunch;
+            _flowComboLabel.style.scale = new Scale(new Vector3(cs, cs, 1f));
+            float breath = _lastRankIdx >= 4 ? 0.03f * Mathf.Sin(_animTime * 4.2f) : 0f;
+            float rs = 1f + 0.55f * _rankPunch * _rankPunch + breath;
+            _flowRankBadge.style.scale = new Scale(new Vector3(rs, rs, 1f));
+            Color rc = Color.Lerp(_flowRankColor, Color.white, Mathf.Clamp01(_rankPunch * 0.75f));
+            _flowRankBadge.style.color = rc;
+            _flowComboLabel.style.color = Color.Lerp(new Color(0.92f, 0.98f, 1f, 1f), _flowRankColor, 0.35f + 0.65f * _comboPunch);
+
+            float e = 1f - Mathf.Pow(1f - _flowAlpha, 3f);
+            _flowWidget.style.opacity = e;
+            _flowWidget.style.translate = new Translate(new Length((1f - e) * 36f), new Length(0f));
 
             _flowBarCanvas.MarkDirtyRepaint();
+        }
+
+        /// <summary>Linha de dica curta e inteira: [TECLA] ESQUIVA-CANCEL, contra-ataque, i-frames ou recarga + fila de input.</summary>
+        private void UpdateFlowHint(CombatFlowHudSnapshot f)
+        {
+            int state;
+            int tenths = 0;
+            if (f.PerfectDodgeCounterActive) state = 1;
+            else if (f.DodgeInvulnerable) state = 2;
+            else if (f.DodgeCooldownRemaining > 0.05f) { state = 3; tenths = Mathf.CeilToInt(f.DodgeCooldownRemaining * 10f); }
+            else state = 4;
+            int key = state * 10000 + tenths;
+            if (key != _hintKey)
+            {
+                _hintKey = key;
+                bool chip = false;
+                Color col;
+                string txt;
+                switch (state)
+                {
+                    case 1: txt = _useEnglish ? "COUNTER +25%" : "CONTRA-ATAQUE +25%"; col = CosmicTheme.Gold; break;
+                    case 2: txt = _useEnglish ? "I-FRAMES" : "INVULNERÁVEL"; col = CosmicTheme.Cyan; break;
+                    case 3: txt = (_useEnglish ? "DODGE " : "ESQUIVA ") + (tenths / 10f).ToString("0.0") + "s"; col = new Color(0.62f, 0.72f, 0.84f, 0.9f); break;
+                    default:
+                        txt = _useEnglish ? "DODGE-CANCEL" : "ESQUIVA-CANCEL";
+                        col = CosmicTheme.Gold;
+                        chip = true;
+                        string kc = GameInputBindings.KeycapOf(GameInputAction.SprintDodge);
+                        _flowKeyChip.text = string.IsNullOrEmpty(kc) ? "?" : kc.ToUpperInvariant();
+                        break;
+                }
+                _flowKeyChip.style.display = chip ? DisplayStyle.Flex : DisplayStyle.None;
+                _flowStatusLine.text = txt;
+                _flowStatusLine.style.color = col;
+            }
+
+            string raw = f.BufferedActionLabel;
+            if (raw != _lastBufferRaw)
+            {
+                _lastBufferRaw = raw;
+                bool has = !string.IsNullOrEmpty(raw);
+                _flowBufferPill.style.display = has ? DisplayStyle.Flex : DisplayStyle.None;
+                if (has)
+                {
+                    string kc = GameInputBindings.KeycapOf(GameInputAction.SprintDodge);
+                    string t = string.IsNullOrEmpty(kc) ? raw : raw.Replace("[SHIFT]", "[" + kc.ToUpperInvariant() + "]");
+                    _flowBufferPill.text = "▸ " + t;
+                }
+            }
         }
 
         // ==================== PAINTER2D AAA: BRILHO DO CARTÃO, 17 ARQUÉTIPOS & STEPPER PLASMA ====================
@@ -1469,79 +1687,81 @@ namespace PlanetDiscover.Presentation.UI
             p.Stroke();
         }
 
+        private static void FlowSlant(Painter2D p, float x0, float x1, float y0, float y1, float skew)
+        {
+            p.BeginPath();
+            p.MoveTo(new Vector2(x0 + skew, y0));
+            p.LineTo(new Vector2(x1 + skew, y0));
+            p.LineTo(new Vector2(x1, y1));
+            p.LineTo(new Vector2(x0, y1));
+            p.ClosePath();
+        }
+
+        /// <summary>Barra fina e elegante: trilho translúcido, preenchimento na cor do rank com halo, ponta incandescente e marcas dos patamares.</summary>
         private void PaintFlowMeterBar(MeshGenerationContext ctx)
         {
             Rect r = _flowBarCanvas.contentRect;
             if (r.width < 20f || r.height < 4f) return;
             var p = ctx.painter2D;
             float flow01 = Mathf.Clamp01(_flowSnapshot.Flow01);
-            float fillW = r.width * flow01;
+            const float pad = 4f;
+            float x0 = pad, x1 = r.width - pad;
+            float w = x1 - x0;
+            float cy = r.height * 0.5f;
+            float th = 4f, skew = 3f;
+            float y0 = cy - th * 0.5f, y1 = cy + th * 0.5f;
+            Color rc = _flowSnapshot.PerfectDodgeCounterActive ? CosmicTheme.Gold : _flowRankColor;
 
-            // Canaleta obsidiana escura com borda metálica
-            p.fillColor = new Color(0.03f, 0.06f, 0.12f, 0.96f);
-            p.BeginPath();
-            p.MoveTo(new Vector2(0f, 1f)); p.LineTo(new Vector2(r.width, 1f));
-            p.LineTo(new Vector2(r.width, r.height - 1f)); p.LineTo(new Vector2(0f, r.height - 1f));
-            p.ClosePath(); p.Fill();
+            // Trilho
+            p.fillColor = new Color(0.02f, 0.04f, 0.09f, 0.62f);
+            FlowSlant(p, x0, x1, y0, y1, skew); p.Fill();
+            p.lineWidth = 0.8f;
+            p.strokeColor = new Color(rc.r, rc.g, rc.b, 0.38f);
+            FlowSlant(p, x0, x1, y0, y1, skew); p.Stroke();
 
-            p.lineWidth = 1.0f;
-            p.strokeColor = new Color(0.32f, 0.62f, 0.84f, 0.50f);
-            p.BeginPath();
-            p.MoveTo(new Vector2(0f, 1f)); p.LineTo(new Vector2(r.width, 1f));
-            p.MoveTo(new Vector2(0f, r.height - 1f)); p.LineTo(new Vector2(r.width, r.height - 1f));
-            p.Stroke();
-
+            float fillW = w * flow01;
             if (fillW > 1.5f)
             {
-                Color barCol = _flowSnapshot.PerfectDodgeCounterActive
-                    ? new Color(1f, 0.86f, 0.36f, 1f)
-                    : Color.Lerp(new Color(0.18f, 0.88f, 1f, 1f), new Color(1f, 0.82f, 0.30f, 1f), flow01);
+                // Aviso de decay: pulsa quando o fluxo está quase acabando
+                float warn = flow01 < 0.12f ? 0.55f + 0.45f * Mathf.Sin(_animTime * 14f) : 1f;
+                float xe = x0 + fillW;
 
-                // Corpo de plasma
-                p.fillColor = barCol;
-                p.BeginPath();
-                p.MoveTo(new Vector2(1f, 2.2f)); p.LineTo(new Vector2(fillW, 2.2f));
-                p.LineTo(new Vector2(fillW, r.height - 2.2f)); p.LineTo(new Vector2(1f, r.height - 2.2f));
-                p.ClosePath(); p.Fill();
-
-                // Reflexo especular vítreo na metade superior
-                p.fillColor = new Color(1f, 1f, 1f, 0.28f);
-                p.BeginPath();
-                p.MoveTo(new Vector2(1f, 2.2f)); p.LineTo(new Vector2(fillW, 2.2f));
-                p.LineTo(new Vector2(fillW, r.height * 0.48f)); p.LineTo(new Vector2(1f, r.height * 0.48f));
-                p.ClosePath(); p.Fill();
-
-                // Faixas diagonais de energia em movimento
-                float offset = (_animTime * 34f) % 14f;
-                p.lineWidth = 1.6f;
-                p.strokeColor = new Color(1f, 1f, 1f, 0.22f);
-                for (float sx = -10f + offset; sx < fillW; sx += 14f)
+                // Halo
+                p.fillColor = new Color(rc.r, rc.g, rc.b, 0.16f * warn);
+                FlowSlant(p, x0, xe, y0 - 3f, y1 + 3f, skew); p.Fill();
+                // Corpo
+                p.fillColor = new Color(rc.r, rc.g, rc.b, 0.95f * warn);
+                FlowSlant(p, x0, xe, y0, y1, skew); p.Fill();
+                // Brilho especular na metade de cima
+                p.fillColor = new Color(1f, 1f, 1f, 0.34f * warn);
+                FlowSlant(p, x0, xe, y0, cy - 0.2f, skew * 0.5f); p.Fill();
+                // Varredura de energia
+                float sx = x0 + ((_animTime * 70f) % (fillW + 30f)) - 15f;
+                float sa = Mathf.Max(x0, sx), sb = Mathf.Min(xe, sx + 14f);
+                if (sb > sa)
                 {
-                    float x0 = Mathf.Max(1f, sx);
-                    float x1 = Mathf.Min(fillW, sx + 5f);
-                    if (x1 > x0)
-                    {
-                        p.BeginPath();
-                        p.MoveTo(new Vector2(x0, r.height - 2.2f));
-                        p.LineTo(new Vector2(x1, 2.2f));
-                        p.Stroke();
-                    }
+                    p.fillColor = new Color(1f, 1f, 1f, 0.38f * warn);
+                    FlowSlant(p, sa, sb, y0, y1, skew); p.Fill();
                 }
-
                 // Ponta incandescente
-                p.fillColor = Color.white;
-                DrawFilledCircle(p, new Vector2(fillW, r.height * 0.5f), 2.4f);
+                float hx = xe + skew * 0.5f;
+                p.fillColor = new Color(rc.r, rc.g, rc.b, 0.30f * warn);
+                DrawFilledCircle(p, new Vector2(hx, cy), 6.5f);
+                p.fillColor = new Color(1f, 1f, 1f, 0.95f * warn);
+                DrawFilledCircle(p, new Vector2(hx, cy), 2.2f);
             }
 
-            // Divisórias de patamar de Rank (D / C / B / A / S / ANU)
-            p.lineWidth = 1.0f;
-            p.strokeColor = new Color(0.02f, 0.04f, 0.08f, 0.72f);
-            for (int seg = 1; seg < 5; seg++)
+            // Marcas dos patamares reais de rank (C 12 · B 28 · A 46 · S 64 · SS 80 · ANU 94)
+            p.lineWidth = 1f;
+            float[] marks = { 0.12f, 0.28f, 0.46f, 0.64f, 0.80f, 0.94f };
+            for (int i = 0; i < marks.Length; i++)
             {
-                float x = r.width * (seg / 5f);
+                float mx = x0 + w * marks[i] + skew * 0.5f;
+                bool passed = flow01 >= marks[i];
+                p.strokeColor = passed ? new Color(0.02f, 0.04f, 0.08f, 0.75f) : new Color(rc.r, rc.g, rc.b, 0.5f);
                 p.BeginPath();
-                p.MoveTo(new Vector2(x, 1.5f));
-                p.LineTo(new Vector2(x, r.height - 1.5f));
+                p.MoveTo(new Vector2(mx, y0 - (passed ? 0f : 2f)));
+                p.LineTo(new Vector2(mx, y1 + (passed ? 0f : 2f)));
                 p.Stroke();
             }
         }
