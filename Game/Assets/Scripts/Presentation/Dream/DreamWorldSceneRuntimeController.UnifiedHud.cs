@@ -407,7 +407,7 @@ namespace PlanetDiscover.Presentation.Dream
                 if (u == null) continue;
                 bool isLeader = i == 0;
                 bool isProtag = PartyLeaderSwitchRules.IsProtagonistUnit(u);
-                string portraitKey = PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(u, heroPortraitId, female);
+                string portraitKey = PlanetDiscover.Presentation.UI.PartyPortraitResolver.ResolveKey(u, heroPortraitId, female, _session?.Avatar, i);
                 string name = isProtag ? heroName : (!string.IsNullOrWhiteSpace(u.Name) ? u.Name.Trim() : PartyCompanionIds.ValeriusDisplayName);
                 string role = isProtag
                     ? ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(female)

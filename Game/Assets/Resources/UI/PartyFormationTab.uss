@@ -1305,3 +1305,470 @@
 .pd-root.pd-lowspec .pd-party-reserve-card {
     transition-duration: 0s;
 }
+
+
+/* ============================================================================
+ * LAYOUT LATERAL AAA (v2): card do herói + ações + abas (Formações / Reserva / Comando)
+ * Tudo cabe ao lado do palco 3D, sem rolar a página. Classes pd-pi-* = "party inspector".
+ * Estas regras vêm por último de propósito (sobrescrevem as antigas de mesma especificidade).
+ * ============================================================================ */
+.pd-party-page-content { padding-bottom: 4px; }
+.pd-party-hero-deck { min-height: 0; margin-bottom: 0; }
+
+.pd-party-inspector-col {
+    width: 500px;
+    min-width: 440px;
+    max-width: 560px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+.pd-pi-fixed { flex-direction: column; flex-shrink: 0; }
+
+/* ----- Card do herói ----- */
+.pd-party-hero-hdr {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    flex-shrink: 0;
+    padding-top: 18px;
+    padding-bottom: 14px;
+    padding-left: 18px;
+    padding-right: 18px;
+    margin-bottom: 8px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+.pd-pi-head-row { flex-direction: row; align-items: center; }
+.pd-party-portrait-box {
+    width: 104px;
+    height: 104px;
+    border-radius: 14px;
+    border-width: 2.5px;
+    margin-right: 14px;
+}
+#party_management_root Label.pd-pi-level-gem {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    min-width: 24px;
+    height: 24px;
+    padding-left: 3px;
+    padding-right: 3px;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-radius: 12px;
+    background-color: rgba(70, 50, 10, 0.96);
+    border-width: 1.5px;
+    border-color: #ffd866;
+    color: #fff2be;
+    font-size: 12px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+#party_management_root Label.pd-party-hero-name { font-size: 18px; }
+#party_management_root Label.pd-party-hero-role { font-size: 12px; margin-bottom: 7px; }
+.pd-pi-bars { flex-direction: column; }
+.pd-pi-bars .pd-party-vital-bar-col { margin-right: 0; margin-bottom: 5px; flex-grow: 0; }
+.pd-party-bar-track { height: 18px; border-radius: 6px; }
+#party_management_root Label.pd-party-bar-lbl { font-size: 11px; letter-spacing: 0.6px; }
+
+.pd-pi-stats {
+    flex-direction: row;
+    margin-top: 10px;
+    margin-left: -3px;
+    margin-right: -3px;
+}
+.pd-pi-stat {
+    flex-grow: 1;
+    flex-basis: 0;
+    flex-direction: row;
+    align-items: center;
+    min-width: 0;
+    margin-left: 3px;
+    margin-right: 3px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    padding-left: 9px;
+    padding-right: 9px;
+    border-radius: 8px;
+    background-color: rgba(4, 10, 22, 0.72);
+    border-width: 1px;
+    border-color: rgba(120, 190, 236, 0.28);
+}
+.pd-pi-stat-icon { width: 8px; height: 8px; margin-right: 8px; flex-shrink: 0; rotate: 45deg; }
+.pd-pi-stat-col { flex-direction: column; flex-shrink: 1; min-width: 0; }
+#party_management_root Label.pd-pi-stat-label {
+    font-size: 8.5px;
+    letter-spacing: 1.2px;
+    -unity-font-style: bold;
+    color: #8fb4d6;
+}
+#party_management_root Label.pd-pi-stat-value { font-size: 14px; -unity-font-style: bold; }
+
+/* ----- Grade uniforme de ações ----- */
+.pd-pi-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    margin-left: -3px;
+    margin-right: -3px;
+}
+#party_management_root Button.pd-party-action-btn.pd-pi-act {
+    flex-grow: 1;
+    flex-basis: 30%;
+    height: 36px;
+    margin-top: 3px;
+    margin-bottom: 3px;
+    margin-left: 3px;
+    margin-right: 3px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 6px;
+    padding-right: 6px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 8px;
+}
+#party_management_root Button.pd-party-action-btn.pd-pi-act:hover {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+#party_management_root Button.pd-party-action-btn.pd-pi-act--half { flex-basis: 44%; }
+#party_management_root Button.pd-party-action-btn.pd-pi-act--full {
+    flex-grow: 1;
+    flex-basis: 100%;
+    height: 36px;
+    margin-top: 3px;
+    margin-bottom: 3px;
+    margin-left: 3px;
+    margin-right: 3px;
+}
+.pd-pi-act .pd-ornate-btn-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ----- Abas ----- */
+.pd-pi-tabs {
+    flex-direction: row;
+    flex-shrink: 0;
+    margin-top: 6px;
+    margin-bottom: 8px;
+    margin-left: -3px;
+    margin-right: -3px;
+}
+#party_management_root Button.pd-pi-tab {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 34px;
+    margin-left: 3px;
+    margin-right: 3px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 4px;
+    padding-right: 4px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+#party_management_root Button.pd-pi-tab:hover { background-color: rgba(0, 0, 0, 0); border-width: 0; }
+
+/* ----- Painéis das abas ----- */
+.pd-pi-pane { flex-direction: column; padding-top: 2px; padding-bottom: 8px; padding-left: 2px; padding-right: 2px; }
+.pd-pi-pane-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    padding-bottom: 5px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(242, 204, 104, 0.24);
+}
+#party_management_root Label.pd-pi-pane-title {
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: #f6d278;
+}
+#party_management_root Label.pd-pi-pane-tag {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: #96ecff;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 999px;
+    background-color: rgba(12, 34, 58, 0.94);
+    border-width: 1px;
+    border-color: rgba(92, 214, 255, 0.48);
+}
+#party_management_root Label.pd-pi-pane-hint {
+    font-size: 10px;
+    color: #9ec4e4;
+    white-space: normal;
+    margin-bottom: 8px;
+}
+
+/* ----- Formações: grade 2x2 compacta ----- */
+.pd-pi-form-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-left: -3px;
+    margin-right: -3px;
+    margin-bottom: 8px;
+}
+#party_management_root Button.pd-party-form-card.pd-pi-form-card {
+    flex-grow: 1;
+    flex-basis: 46%;
+    width: auto;
+    min-height: 68px;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 3px;
+    margin-bottom: 3px;
+    margin-left: 3px;
+    margin-right: 3px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 10px;
+    padding-right: 9px;
+    border-radius: 11px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    scale: 1 1;
+}
+#party_management_root Button.pd-party-form-card.pd-pi-form-card:hover {
+    background-color: rgba(30, 60, 110, 0.28);
+    border-width: 0;
+    scale: 1.01 1.01;
+}
+#party_management_root Button.pd-party-form-card.pd-party-form-card--active.pd-pi-form-card {
+    background-color: rgba(70, 50, 12, 0.34);
+    border-width: 2px;
+    border-color: #ffd866;
+}
+.pd-pi-form-card .pd-party-form-thumb {
+    width: 52px;
+    height: 52px;
+    margin-right: 9px;
+    margin-bottom: 0;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 2px;
+    padding-right: 2px;
+    flex-shrink: 0;
+}
+#party_management_root .pd-pi-form-card Label.pd-party-form-active-ribbon {
+    font-size: 7.5px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    padding-left: 3px;
+    padding-right: 3px;
+}
+.pd-pi-form-text { flex-grow: 1; flex-shrink: 1; min-width: 0; flex-direction: column; }
+#party_management_root .pd-pi-form-card Label.pd-party-form-card-arch { font-size: 8.5px; margin-bottom: 1px; }
+#party_management_root .pd-pi-form-card Label.pd-party-form-card-title {
+    font-size: 12px;
+    margin-bottom: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#party_management_root .pd-pi-form-card Label.pd-party-form-card-summary {
+    font-size: 9.5px;
+    max-height: 26px;
+    overflow: hidden;
+}
+
+/* Mapa holotático (compacto) + vantagens/desvantagens lado a lado */
+.pd-party-holomap-layout { flex-direction: column; }
+.pd-party-holomap-stage {
+    flex-grow: 0;
+    flex-basis: auto;
+    height: 190px;
+    margin-right: 0;
+    margin-bottom: 8px;
+}
+#party_management_root Label.pd-party-front-tag {
+    font-size: 8.5px;
+    letter-spacing: 1px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 6px;
+    padding-right: 6px;
+}
+#party_management_root Label.pd-party-map-name-tag {
+    font-size: 9.5px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 6px;
+    padding-right: 6px;
+}
+.pd-party-map-pin {
+    width: 30px;
+    height: 30px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 0;
+    padding-right: 0;
+    justify-content: center;
+}
+.pd-party-map-pin-meta { display: none; }
+#party_management_root Label.pd-party-map-pin-num { margin-right: 0; }
+.pd-party-tactics-brief { min-width: 0; flex-grow: 0; flex-basis: auto; justify-content: flex-start; }
+.pd-party-brief-head { margin-bottom: 6px; }
+#party_management_root Label.pd-party-brief-title { font-size: 14px; }
+#party_management_root Label.pd-party-brief-tagline { font-size: 10px; }
+.pd-pi-proscons { flex-direction: row; align-items: stretch; margin-left: -3px; margin-right: -3px; }
+.pd-party-pros-box, .pd-party-cons-box {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin-left: 3px;
+    margin-right: 3px;
+    margin-bottom: 6px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    padding-left: 9px;
+    padding-right: 9px;
+}
+#party_management_root Label.pd-party-pros-hdr, #party_management_root Label.pd-party-cons-hdr { font-size: 9px; letter-spacing: 0.8px; }
+#party_management_root Label.pd-party-pros-item, #party_management_root Label.pd-party-cons-item { font-size: 10px; }
+.pd-party-ideal-box { padding-top: 6px; padding-bottom: 6px; }
+#party_management_root Label.pd-party-ideal-lbl { font-size: 10px; }
+
+/* ----- Reserva: cartões com retrato real ----- */
+.pd-pi-reserve-grid { flex-direction: row; flex-wrap: wrap; margin-left: -3px; margin-right: -3px; }
+.pd-party-reserve-card.pd-pi-res-card {
+    position: relative;
+    flex-grow: 1;
+    flex-basis: 44%;
+    width: auto;
+    min-width: 0;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    margin-top: 3px;
+    margin-bottom: 3px;
+    margin-left: 3px;
+    margin-right: 3px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 12px;
+    padding-right: 12px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+.pd-party-reserve-card.pd-pi-res-card.pd-party-reserve-card--selected {
+    background-color: rgba(70, 50, 12, 0.28);
+    border-width: 2px;
+    border-color: #ffd866;
+}
+.pd-pi-res-top { flex-direction: row; align-items: center; margin-bottom: 8px; }
+.pd-party-reserve-portrait.pd-pi-res-portrait { width: 60px; height: 60px; border-radius: 12px; }
+#party_management_root Label.pd-pi-res-pc { font-size: 11px; -unity-font-style: bold; color: #ffe8a0; }
+.pd-pi-res-card .pd-party-mini-bar { height: 6px; margin-bottom: 4px; }
+#party_management_root Button.pd-party-action-btn.pd-pi-res-activate {
+    flex-grow: 0;
+    flex-shrink: 0;
+    height: 30px;
+    margin-top: 6px;
+    margin-bottom: 0;
+    margin-left: 0;
+    margin-right: 0;
+}
+.pd-pi-res-empty { align-items: center; padding-top: 8px; padding-bottom: 8px; }
+.pd-pi-slot-row { flex-direction: row; flex-wrap: wrap; justify-content: center; margin-bottom: 8px; }
+.pd-pi-slot {
+    position: relative;
+    width: 92px;
+    height: 112px;
+    margin-top: 4px;
+    margin-bottom: 4px;
+    margin-left: 4px;
+    margin-right: 4px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: rgba(110, 168, 214, 0.30);
+    background-color: rgba(8, 16, 34, 0.50);
+}
+.pd-pi-sil { width: 52px; height: 62px; align-items: center; }
+.pd-pi-sil-head { width: 24px; height: 24px; border-radius: 12px; background-color: rgba(120, 160, 206, 0.30); }
+.pd-pi-sil-body {
+    width: 50px;
+    height: 34px;
+    margin-top: 3px;
+    border-top-left-radius: 24px;
+    border-top-right-radius: 24px;
+    background-color: rgba(120, 160, 206, 0.22);
+}
+#party_management_root Label.pd-pi-slot-label { font-size: 9px; letter-spacing: 1.2px; color: #7fa6cc; margin-top: 6px; }
+#party_management_root Label.pd-pi-res-empty-lbl { font-size: 11px; color: #98bade; -unity-text-align: middle-center; }
+
+/* ----- Comando tático / IA ----- */
+.pd-pi-cmd-grid { margin-left: -3px; margin-right: -3px; }
+#party_management_root Button.pd-party-ai-chip.pd-pi-cmd {
+    flex-grow: 1;
+    flex-basis: 44%;
+    height: 40px;
+    margin-top: 3px;
+    margin-bottom: 3px;
+    margin-left: 3px;
+    margin-right: 3px;
+    font-size: 12px;
+    letter-spacing: 0.8px;
+}
+.pd-pi-ally-grid { flex-direction: row; flex-wrap: wrap; margin-left: -3px; margin-right: -3px; }
+#party_management_root Button.pd-pi-ally {
+    flex-grow: 1;
+    flex-basis: 44%;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 3px;
+    margin-bottom: 3px;
+    margin-left: 3px;
+    margin-right: 3px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 10px;
+    background-color: rgba(9, 17, 36, 0.94);
+    border-width: 1.2px;
+    border-color: rgba(102, 160, 214, 0.34);
+}
+#party_management_root Button.pd-pi-ally:hover { background-color: rgba(18, 36, 68, 0.98); border-color: rgba(114, 224, 255, 0.80); }
+.pd-pi-ally-portrait {
+    width: 40px;
+    height: 40px;
+    margin-right: 8px;
+    flex-shrink: 0;
+    border-radius: 9px;
+    border-width: 1.5px;
+    border-color: rgba(242, 204, 104, 0.60);
+    background-color: #060b18;
+    background-size: cover;
+    background-position: center;
+}
+.pd-pi-ally-info { flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0; }
+#party_management_root Label.pd-pi-ally-name {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: #eef6ff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#party_management_root Label.pd-pi-ally-sub { font-size: 10px; color: #8cc4e8; }
+
+/* ----- Modo compacto (janelas baixas, ex.: 1280x720) ----- */
+.pd-pi-compact .pd-party-portrait-box { width: 76px; height: 76px; }
+.pd-pi-compact .pd-party-hero-hdr { padding-top: 14px; padding-bottom: 10px; padding-left: 16px; padding-right: 16px; }
+.pd-pi-compact .pd-pi-stats { margin-top: 6px; }
+.pd-pi-compact .pd-party-bar-track { height: 15px; }
+#party_management_root .pd-pi-compact Button.pd-party-action-btn.pd-pi-act { height: 30px; }
+#party_management_root .pd-pi-compact Button.pd-pi-tab { height: 30px; }
+.pd-pi-compact .pd-party-holomap-stage { height: 150px; }

@@ -282,13 +282,13 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(PlanetDiscover.Core.Story.PartnerAiMode.Passive, session.GetPartnerAiSettings(valerius.UnitId).Mode);
                 Assert.AreEqual(PlanetDiscover.Core.Story.PartnerAiMode.Passive, session.GetPartnerAiSettings(aurelia.UnitId).Mode);
 
-                // Central Tática de Formações rolável + 4 mapas oficiais + Vantagens & Desvantagens + 5 pins
+                // Central Tática de Formações lateral + 4 mapas oficiais + Vantagens & Desvantagens + 5 pins
                 Assert.IsNotNull(panel.Q("party_page_scroll"), "Aba GRUPO deve ter página rolável principal.");
-                Assert.IsNotNull(panel.Q("party_formation_tactical_section"), "Seção tática de formações abaixo da dobra deve existir.");
+                Assert.IsNotNull(panel.Q("party_formation_tactical_section"), "Seção tática de formações deve existir na coluna lateral.");
                 Assert.IsNotNull(panel.Q("party_formation_map_stage"), "Mapa holotático de posicionamento deve existir.");
                 Assert.IsNotNull(panel.Q("party_formation_advantages_box"), "Quadro de Vantagens deve existir.");
                 Assert.IsNotNull(panel.Q("party_formation_disadvantages_box"), "Quadro de Desvantagens deve existir.");
-                Assert.IsNotNull(panel.Q("party_reserve_section"), "Seção de Reserva abaixo das formações deve existir.");
+                Assert.IsNotNull(panel.Q("party_reserve_section"), "Seção de Reserva deve existir na coluna lateral.");
                 for (int p = 0; p < PlanetDiscover.Core.Story.PartyFormationLayoutRules.MaxFormationSlots; p++)
                     Assert.IsNotNull(panel.Q($"party_map_pin_{p}"), $"Pin {p} do mapa tático deve existir.");
 
@@ -309,7 +309,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(2, stage.OccupiedSlotCount, "Personagem colocado em Reserva deve sumir imediatamente do palco 3D.");
                 Assert.AreEqual(1, session.ReserveSquad.Count, "Reserva deve conter exatamente 1 entrada sem duplicatas.");
                 Assert.IsFalse(session.IsUnitActiveInParty(valerius.UnitId));
-                Assert.IsNotNull(panel.Q($"party_reserve_card_{valerius.UnitId}"), "Card do herói em Reserva deve aparecer na seção inferior.");
+                Assert.IsNotNull(panel.Q($"party_reserve_card_{valerius.UnitId}"), "Card do herói em Reserva deve aparecer na aba Reserva.");
 
                 // Reativar traz de volta para o palco 3D sem deixar cópia na reserva
                 Assert.IsTrue(session.SetUnitActiveInParty(valerius.UnitId, true).Ok);
