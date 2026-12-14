@@ -95,6 +95,7 @@ namespace PlanetDiscover.Presentation.UI
             public Label Fallback;
             public Label Name;
             public Label Amount;
+            public VisualElement Texts;
             public ChamferRowGraphic Graphic;
             public LootFeedEntry Bound;
             public float EstHeight = LootFeedLayout.RowHeight;
@@ -457,7 +458,13 @@ namespace PlanetDiscover.Presentation.UI
             name.style.marginLeft = 0; name.style.marginRight = 0;
             name.style.paddingLeft = 0; name.style.paddingRight = 0;
             name.style.textShadow = new TextShadow { offset = new Vector2(0f, 1.5f), blurRadius = 3f, color = new Color(0f, 0f, 0f, 0.90f) };
-            root.Add(name);
+            var texts = new VisualElement { name = "texts", pickingMode = PickingMode.Ignore };
+            texts.style.flexDirection = FlexDirection.Row;
+            texts.style.alignItems = Align.Center;
+            texts.style.flexShrink = 0;
+            texts.style.flexGrow = 0;
+            texts.Add(name);
+            root.Add(texts);
 
             var amount = new Label { name = "amount", pickingMode = PickingMode.Ignore };
             amount.style.flexShrink = 0;
@@ -467,7 +474,7 @@ namespace PlanetDiscover.Presentation.UI
             amount.style.fontSize = LootFeedLayout.AmountFontSize;
             amount.style.unityFontStyleAndWeight = FontStyle.Bold;
             amount.style.unityTextAlign = TextAnchor.MiddleRight;
-            root.Add(amount);
+            texts.Add(amount);
 
             return new RowView
             {
@@ -479,6 +486,7 @@ namespace PlanetDiscover.Presentation.UI
                 Fallback = fallback,
                 Name = name,
                 Amount = amount,
+                Texts = texts,
                 DisplayY = 0f,
                 InUse = false
             };
@@ -519,7 +527,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else if (entry.WantsPulse)
                 {
-                    view.Amount.text = entry.FormatAmount();
+                    view.Amount.text = entry.FormatFeedAmount();
                     view.PulseT = PulseDuration;
                     entry.WantsPulse = false;
                 }
@@ -679,6 +687,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (entry.Kind == LootFeedEntryKind.Item)
             {
+                SetTextColumnStacked(view, false);
                 view.Name.text = entry.DisplayName ?? "";
                 view.Name.style.color = accent;
                 view.Name.style.display = DisplayStyle.Flex;
@@ -691,12 +700,43 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                view.Name.text = "";
-                view.Name.style.display = DisplayStyle.None;
-                view.Amount.style.flexGrow = 1;
+                // XP / moedas: título pequeno em cima ("EXPERIÊNCIA") e valor com unidade embaixo ("+80 XP").
+                SetTextColumnStacked(view, true);
+                view.Name.text = entry.RewardTitle() ?? "";
+                view.Name.style.color = new Color(accent.r, accent.g, accent.b, 0.82f);
+                view.Name.style.display = DisplayStyle.Flex;
+                view.Name.style.maxWidth = LootFeedLayout.NameMaxWidth(0f);
+                view.Amount.style.flexGrow = 0;
                 view.EstHeight = LootFeedLayout.RowHeight;
-                view.Amount.text = entry.FormatAmount();
+                view.Amount.text = entry.FormatFeedAmount();
                 view.Amount.style.color = accent;
+            }
+        }
+
+        /// <summary>Empilha título (linha pequena) sobre o valor para XP/moedas; itens voltam ao layout lado a lado.</summary>
+        private static void SetTextColumnStacked(RowView view, bool stacked)
+        {
+            if (view.Texts == null) return;
+            view.Texts.style.flexDirection = stacked ? FlexDirection.Column : FlexDirection.Row;
+            view.Texts.style.alignItems = stacked ? Align.FlexStart : Align.Center;
+            view.Texts.style.justifyContent = Justify.Center;
+            if (stacked)
+            {
+                view.Name.style.fontSize = LootFeedLayout.RewardTitleFontSize;
+                view.Name.style.letterSpacing = 1.6f;
+                view.Name.style.whiteSpace = WhiteSpace.NoWrap;
+                view.Name.style.marginBottom = 1f;
+                view.Amount.style.marginLeft = 0;
+                view.Amount.style.unityTextAlign = TextAnchor.MiddleLeft;
+            }
+            else
+            {
+                view.Name.style.fontSize = LootFeedLayout.NameFontSize;
+                view.Name.style.letterSpacing = 0f;
+                view.Name.style.whiteSpace = WhiteSpace.Normal;
+                view.Name.style.marginBottom = 0f;
+                view.Amount.style.marginLeft = LootFeedLayout.AmountGap;
+                view.Amount.style.unityTextAlign = TextAnchor.MiddleRight;
             }
         }
 

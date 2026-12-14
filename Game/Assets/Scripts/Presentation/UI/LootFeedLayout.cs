@@ -31,6 +31,8 @@ namespace PlanetDiscover.Presentation.UI
         public const float AmountGap = HudRightRailStyle.PadL;           // 16
         public const float NameFontSize = 22f;
         public const float AmountFontSize = 23f;
+        /// <summary>Título pequeno ("EXPERIÊNCIA") acima do valor em linhas de XP/moeda.</summary>
+        public const float RewardTitleFontSize = 13f;
         public const float NameLineHeight = 30f;
         public const float Chamfer = 11f;
         public const float RowGap = 6f;
