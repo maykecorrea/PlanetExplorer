@@ -36,6 +36,9 @@ namespace PlanetDiscover.Presentation.Dream
 
         private VisualElement _sleepCard;
         private Label _sleepKicker;
+        private Label _sleepIsland;
+        private VisualElement _sleepTitleBlock;
+        private Label _titleTip;
         private VisualElement[] _digitBoxes;
         private Label[] _digitChars;
         private string _lastDigits = "0000";
@@ -205,19 +208,29 @@ namespace PlanetDiscover.Presentation.Dream
             beam.Add(bGold); beam.Add(bCyan); beam.Add(bViol);
             _sleepCard.Add(beam);
 
+            // Linha 1: [lua + título / ilha] ......... [cronômetro mm:ss]  (áreas separadas, sem sobreposição)
             var sleepHeader = new VisualElement { pickingMode = PickingMode.Ignore };
             sleepHeader.AddToClassList("dreamhud-sleep-header");
 
-            var leftTag = new VisualElement { pickingMode = PickingMode.Ignore };
-            leftTag.AddToClassList("dreamhud-sleep-left");
+            _sleepTitleBlock = new VisualElement { name = "DreamSleepTitleBlock", pickingMode = PickingMode.Position };
+            _sleepTitleBlock.AddToClassList("dreamhud-sleep-left");
+            var titleLine = new VisualElement { pickingMode = PickingMode.Ignore };
+            titleLine.AddToClassList("dreamhud-sleep-title-line");
             var moonLbl = new Label("☾") { pickingMode = PickingMode.Ignore };
             moonLbl.AddToClassList("dreamhud-sleep-moon");
             _sleepKicker = new Label(LocalizationCatalog.T("SONHO RESTANTE", "DREAM REMAINING")) { pickingMode = PickingMode.Ignore };
             _sleepKicker.AddToClassList("dreamhud-sleep-kicker");
-            leftTag.Add(moonLbl);
-            leftTag.Add(_sleepKicker);
+            titleLine.Add(moonLbl);
+            titleLine.Add(_sleepKicker);
+            _sleepIsland = new Label("") { name = "DreamSleepIsland", pickingMode = PickingMode.Ignore };
+            _sleepIsland.AddToClassList("dreamhud-sleep-island");
+            _sleepIsland.style.display = DisplayStyle.None;
+            _sleepTitleBlock.Add(titleLine);
+            _sleepTitleBlock.Add(_sleepIsland);
+            _sleepTitleBlock.RegisterCallback<PointerEnterEvent>(_ => ShowTitleTip(true));
+            _sleepTitleBlock.RegisterCallback<PointerLeaveEvent>(_ => ShowTitleTip(false));
 
-            // Caixas estilizadas de números [0][3] : [0][0]
+            // Caixas estilizadas de números [0][3] : [4][7] — área própria à direita
             var digitsStrip = new VisualElement { name = "DreamDigitsStrip", pickingMode = PickingMode.Ignore };
             digitsStrip.AddToClassList("dreamhud-digits-strip");
             _digitBoxes = new VisualElement[4];
@@ -240,13 +253,13 @@ namespace PlanetDiscover.Presentation.Dream
                 _digitChars[i] = ch;
             }
 
-            _pctPillLbl = new Label("100%") { name = "DreamSleepPctPill", pickingMode = PickingMode.Ignore };
-            _pctPillLbl.AddToClassList("dreamhud-pct-pill");
-
-            sleepHeader.Add(leftTag);
+            sleepHeader.Add(_sleepTitleBlock);
             sleepHeader.Add(digitsStrip);
-            sleepHeader.Add(_pctPillLbl);
             _sleepCard.Add(sleepHeader);
+
+            // Linha 2: [barra de progresso ................] [88%]  — % alinhado ao eixo da barra
+            var sleepFooter = new VisualElement { name = "DreamSleepFooter", pickingMode = PickingMode.Ignore };
+            sleepFooter.AddToClassList("dreamhud-sleep-footer");
 
             _sleepBarCanvas = new VisualElement { name = "DreamSleepBarCanvas", pickingMode = PickingMode.Ignore };
             _sleepBarCanvas.AddToClassList("dreamhud-sleep-bar-shell");
@@ -261,7 +274,11 @@ namespace PlanetDiscover.Presentation.Dream
                     _barSecondary,
                     _sleepUrgent);
             };
-            _sleepCard.Add(_sleepBarCanvas);
+            _pctPillLbl = new Label("100%") { name = "DreamSleepPctPill", pickingMode = PickingMode.Ignore };
+            _pctPillLbl.AddToClassList("dreamhud-pct-pill");
+            sleepFooter.Add(_sleepBarCanvas);
+            sleepFooter.Add(_pctPillLbl);
+            _sleepCard.Add(sleepFooter);
             topBar.Add(_sleepCard);
 
             // 2c) Direita: Botão ACORDAR
@@ -272,6 +289,12 @@ namespace PlanetDiscover.Presentation.Dream
             topBar.Add(_wakeButton);
 
             _root.Add(topBar);
+
+            // Tooltip com o nome completo (tier · ilha) quando o título/ilha é cortado com reticências
+            _titleTip = new Label("") { name = "DreamSleepTitleTip", pickingMode = PickingMode.Ignore };
+            _titleTip.AddToClassList("dreamhud-title-tip");
+            _titleTip.style.display = DisplayStyle.None;
+            _root.Add(_titleTip);
 
             // 3) Toast central superior
             _toastPill = new VisualElement { name = "DreamToastPill", pickingMode = PickingMode.Ignore };
@@ -373,9 +396,40 @@ namespace PlanetDiscover.Presentation.Dream
             string tier = string.IsNullOrWhiteSpace(_tierTitleCache)
                 ? LocalizationCatalog.T("SONHO", "DREAM")
                 : _tierTitleCache;
-            _sleepKicker.text = string.IsNullOrWhiteSpace(_regionCache)
-                ? tier
-                : $"{tier} · {_regionCache.ToUpperInvariant()}";
+            // Título e ilha em linhas próprias: o nome longo da ilha nunca invade o cronômetro.
+            _sleepKicker.text = tier;
+            if (_sleepIsland != null)
+            {
+                bool hasRegion = !string.IsNullOrWhiteSpace(_regionCache);
+                _sleepIsland.text = hasRegion ? _regionCache.Trim().ToUpperInvariant() : "";
+                _sleepIsland.style.display = hasRegion ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+        }
+
+        private string FullTitleText()
+        {
+            string tier = (_sleepKicker != null ? _sleepKicker.text : _tierTitleCache) ?? "";
+            string island = _unifiedHudMode ? (_regionCache ?? "").Trim().ToUpperInvariant() : "";
+            return string.IsNullOrEmpty(island) ? tier : $"{tier} · {island}";
+        }
+
+        private void ShowTitleTip(bool show)
+        {
+            if (_titleTip == null || _sleepCard == null || _root == null) return;
+            if (!show)
+            {
+                _titleTip.style.display = DisplayStyle.None;
+                return;
+            }
+            string full = FullTitleText();
+            if (string.IsNullOrWhiteSpace(full)) { _titleTip.style.display = DisplayStyle.None; return; }
+            _titleTip.text = full;
+            Rect card = _sleepCard.worldBound;
+            Rect root = _root.worldBound;
+            _titleTip.style.left = card.xMin - root.xMin;
+            _titleTip.style.top = card.yMax - root.yMin + 6f;
+            _titleTip.style.maxWidth = Mathf.Max(240f, card.width);
+            _titleTip.style.display = DisplayStyle.Flex;
         }
 
         public void SetTier(string title, Color color)

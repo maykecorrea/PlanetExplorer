@@ -46,7 +46,7 @@
     right: 26px;
     top: 20px;
     flex-direction: row;
-    align-items: flex-start;
+    align-items: stretch;
     justify-content: space-between;
 }
 
@@ -164,43 +164,94 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 10px;
+    margin-bottom: 9px;
 }
 
+/* Área do título: lua + tier em cima, nome da ilha embaixo (reticências se não couber) */
 .dreamhud-sleep-left {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin-right: 16px;
+    overflow: hidden;
+}
+
+.dreamhud-sleep-title-line {
     flex-direction: row;
     align-items: center;
+    width: 100%;
+    min-width: 0;
 }
 
 .dreamhud-sleep-moon {
-    font-size: 16px;
+    font-size: 18px;
     color: rgb(247, 202, 105);
     text-shadow: 0 0 10px rgba(247, 202, 105, 0.85);
     margin: 0 8px 0 0;
     padding: 0;
+    flex-shrink: 0;
 }
 
 .dreamhud-sleep-kicker {
-    font-size: 11px;
-    letter-spacing: 2.1px;
+    font-size: 15px;
+    letter-spacing: 1.8px;
     -unity-font-style: bold;
-    color: rgb(188, 214, 246);
+    color: rgb(255, 236, 184);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.90);
     margin: 0;
     padding: 0;
+    flex-shrink: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-/* ---- Cronômetro com Números Estilizados em Caixas Glassmórficas AAA ---- */
+.dreamhud-sleep-island {
+    font-size: 12.5px;
+    letter-spacing: 1.2px;
+    -unity-font-style: bold;
+    color: rgb(176, 214, 248);
+    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.90);
+    margin: 3px 0 0 26px;
+    padding: 0;
+    align-self: stretch;
+    margin-left: 26px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ---- Cronômetro mm:ss com Números Estilizados em Caixas Glassmórficas AAA ---- */
 .dreamhud-digits-strip {
     flex-direction: row;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-end;
+    flex-grow: 0;
+    flex-shrink: 0;
+    padding: 3px 5px;
+    border-radius: 11px;
+    background-color: rgba(10, 14, 34, 0.55);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(155, 123, 255, 0.22);
+    border-bottom-color: rgba(66, 224, 255, 0.18);
+    border-left-color: rgba(155, 123, 255, 0.18);
+    border-right-color: rgba(247, 202, 105, 0.18);
 }
 
 .dreamhud-digit-box {
-    width: 34px;
-    height: 40px;
-    margin: 0 3px;
-    border-radius: 9px;
+    width: 32px;
+    height: 38px;
+    margin: 0 2px;
+    flex-shrink: 0;
+    border-radius: 8px;
     background-color: rgba(12, 18, 42, 0.96);
     border-top-width: 1.5px;
     border-bottom-width: 1.5px;
@@ -212,6 +263,7 @@
     border-right-color: rgba(155, 123, 255, 0.36);
     align-items: center;
     justify-content: center;
+    overflow: hidden;
     transition-property: scale, border-color, background-color;
     transition-duration: 0.14s;
 }
@@ -231,7 +283,9 @@
 }
 
 .dreamhud-digit-char {
-    font-size: 24px;
+    width: 100%;
+    height: 100%;
+    font-size: 23px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     color: rgb(255, 244, 204);
@@ -246,16 +300,31 @@
 }
 
 .dreamhud-digit-colon {
+    width: 12px;
+    height: 38px;
+    flex-shrink: 0;
     font-size: 24px;
     -unity-font-style: bold;
+    -unity-text-align: middle-center;
     color: rgb(66, 224, 255);
     text-shadow: 0 0 10px rgba(66, 224, 255, 0.85);
-    margin: 0 4px;
+    margin: 0 1px;
     padding: 0;
 }
 
+/* Linha 2: barra + percentual alinhados no mesmo eixo */
+.dreamhud-sleep-footer {
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+}
+
 .dreamhud-pct-pill {
-    padding: 5px 12px;
+    min-width: 54px;
+    height: 24px;
+    padding: 0 10px;
+    margin: 0 0 0 10px;
+    flex-shrink: 0;
     border-radius: 999px;
     background-color: rgba(14, 24, 52, 0.92);
     border-top-width: 1px;
@@ -267,10 +336,10 @@
     border-left-color: rgba(66, 224, 255, 0.42);
     border-right-color: rgba(66, 224, 255, 0.42);
     font-size: 13px;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.6px;
     -unity-font-style: bold;
+    -unity-text-align: middle-center;
     color: rgb(164, 242, 255);
-    margin: 0;
 }
 
 .dreamhud-pct-pill--urgent {
@@ -282,20 +351,45 @@
     color: rgb(255, 184, 198);
 }
 
+/* Tooltip com o nome completo do sonho/ilha */
+.dreamhud-title-tip {
+    position: absolute;
+    padding: 6px 14px;
+    border-radius: 9px;
+    background-color: rgba(6, 9, 24, 0.96);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 1px;
+    border-right-width: 1px;
+    border-top-color: rgba(247, 202, 105, 0.70);
+    border-bottom-color: rgba(66, 224, 255, 0.45);
+    border-left-color: rgba(155, 123, 255, 0.40);
+    border-right-color: rgba(155, 123, 255, 0.40);
+    font-size: 13px;
+    letter-spacing: 1px;
+    -unity-font-style: bold;
+    color: rgb(255, 240, 200);
+    white-space: normal;
+}
+
 /* ---- Barra Líquida Astral Painter2D ---- */
 .dreamhud-sleep-bar-shell {
-    width: 100%;
-    height: 22px;
-    border-radius: 11px;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    height: 18px;
+    border-radius: 9px;
     overflow: hidden;
 }
 
 /* ---- Topo Direito: Botão ACORDAR AAA ---- */
 Button.dreamhud-wake-btn {
     min-width: 210px;
-    height: 54px;
+    min-height: 54px;
+    align-self: stretch;
     padding: 0 24px;
-    margin: 0;
+    margin: 0 0 0 18px;
+    flex-shrink: 0;
     border-radius: 13px;
     background-color: rgba(16, 12, 38, 0.90);
     border-top-width: 1.5px;
@@ -495,7 +589,7 @@ Button.dreamhud-wake-btn:active {
     right: 340px;
     top: 14px;
     justify-content: center;
-    align-items: center;
+    align-items: stretch;
 }
 
 .dreamhud-root--unified .dreamhud-tier-card {
@@ -503,27 +597,40 @@ Button.dreamhud-wake-btn:active {
 }
 
 .dreamhud-root--unified .dreamhud-sleep-card {
-    width: 510px;
-    max-width: 72%;
-    padding: 9px 18px 12px 18px;
+    width: 560px;
+    max-width: 74%;
+    flex-shrink: 1;
+    min-width: 0;
+    padding: 10px 18px 12px 18px;
 }
 
 .dreamhud-root--unified .dreamhud-digit-box {
-    width: 30px;
-    height: 36px;
+    width: 28px;
+    height: 34px;
 }
 
 .dreamhud-root--unified .dreamhud-digit-char {
+    font-size: 20px;
+}
+
+.dreamhud-root--unified .dreamhud-digit-colon {
+    height: 34px;
     font-size: 21px;
 }
 
 .dreamhud-root--unified .dreamhud-sleep-bar-shell {
-    height: 18px;
+    height: 16px;
+}
+
+.dreamhud-root--unified .dreamhud-pct-pill {
+    height: 22px;
+    min-width: 50px;
+    font-size: 12.5px;
 }
 
 .dreamhud-root--unified Button.dreamhud-wake-btn {
     min-width: 158px;
-    height: 50px;
+    min-height: 50px;
     padding: 0 18px;
     margin-left: 12px;
     font-size: 15px;
