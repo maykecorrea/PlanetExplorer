@@ -621,7 +621,10 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsFalse(confirmAccept.text.IndexOf("pacto", StringComparison.OrdinalIgnoreCase) >= 0, confirmAccept.text);
 
                 Assert.IsTrue(root.Q<Button>("cc_start_journey_cta").ClassListContains("pd-has-art-bg"));
-                Assert.IsTrue(root.Q<Button>("cc_open_22_classes_tree_btn").ClassListContains("pd-has-art-bg"));
+                Assert.IsNull(root.Q<Button>("cc_open_22_classes_tree_btn"),
+                    "Botão '+ VER EVOLUÇÕES: 22 CLASSES' deve estar removido do Modal Direito.");
+                Assert.IsNull(root.Q<VisualElement>("cc_22_classes_tree_scrim"),
+                    "Modal 'ÁRVORE DAS 22 CLASSES ARCANAS' deve estar removido da Tela de Criação de Avatar.");
                 Assert.IsTrue(root.Q<Button>("cc_ally_kael_btn").ClassListContains("pd-has-art-bg"));
                 Assert.IsTrue(root.Q<Button>("cc_save_slot_badge").ClassListContains("pd-has-art-bg"));
 
