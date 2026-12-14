@@ -942,7 +942,9 @@ namespace PlanetDiscover.Presentation
             bool isFemaleFrame = IsFemaleProtagonistFrame();
             bool isGlove = resourcePath.IndexOf("luva", StringComparison.OrdinalIgnoreCase) >= 0;
             bool isPistol = !isShield && resourcePath.IndexOf("pistola", StringComparison.OrdinalIgnoreCase) >= 0;
-            bool isFloatingOrb = !isShield && resourcePath.IndexOf("orbe_safira", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isTwinOrbs = !isShield && resourcePath.IndexOf("gemeos", StringComparison.OrdinalIgnoreCase) >= 0;
+            // Gêmeos (esfera armilar ~40cm): antes era empunhada como cajado e a mão ficava DENTRO da esfera -> flutua como o orbe.
+            bool isFloatingOrb = !isShield && (isTwinOrbs || resourcePath.IndexOf("orbe_safira", StringComparison.OrdinalIgnoreCase) >= 0);
             bool isFloatingGrimoire = !isShield && resourcePath.IndexOf("grimorio", StringComparison.OrdinalIgnoreCase) >= 0;
 
             if (isShield)
@@ -980,6 +982,7 @@ namespace PlanetDiscover.Presentation
                     0.048f * invY * rootScale,
                     0.026f * invZ * rootScale);
                 inst.transform.localRotation = Quaternion.Euler(0f, 0f, -82f);
+                WeaponGripCalibration.ApplyGripCenter(inst.transform, resourcePath);
             }
             else if (isFloatingOrb || isFloatingGrimoire)
             {
@@ -989,25 +992,31 @@ namespace PlanetDiscover.Presentation
                 inst.transform.localScale = targetScale * relicScale;
                 Vector3 baseLocalPos = new Vector3(
                     (isLeftHand ? 0.035f : -0.035f) * invX * rootScale,
-                    0.155f * invY * rootScale,
+                    (isTwinOrbs ? 0.215f : 0.155f) * invY * rootScale,
                     0.075f * invZ * rootScale);
                 inst.transform.localPosition = baseLocalPos;
                 inst.transform.localRotation = Quaternion.Euler(14f, isFloatingGrimoire ? (isLeftHand ? -24f : 24f) : 0f, isLeftHand ? -16f : 16f);
+                WeaponGripCalibration.ApplyGripCenter(inst.transform, resourcePath);
+                baseLocalPos = inst.transform.localPosition;
                 var hover = inst.AddComponent<WeaponRelicHoverAnimator>();
                 hover.Configure(baseLocalPos, bobAmplitude: 0.028f * invY * rootScale, spinDegPerSec: isFloatingOrb ? 38f : 12f, spinAroundY: isFloatingOrb);
             }
             else if (isGlove)
             {
-                inst.transform.localScale = isLeftHand
-                    ? new Vector3(-Mathf.Abs(targetScale.x), targetScale.y, targetScale.z)
-                    : targetScale;
-                inst.transform.localPosition = new Vector3(0f, 0.04f * invY * rootScale, 0f);
-                inst.transform.localRotation = Quaternion.Euler(0f, isLeftHand ? 180f : 0f, 0f);
+                // Manopla lendária (42cm, pulso em z=+0.06 do FBX, garras na ponta estreita): estava invertida (punho do lado
+                // dos dedos) e ao lado da mão. Euler Z 180 leva o punho da peça ao punho da mão, cano sobre o antebraço e
+                // garras sobre os nós dos dedos; escala ajustada ao antebraço M/F (auditoria de grip).
+                float gloveScale = isFemaleFrame ? 0.80f : 0.90f;
+                Vector3 gs = targetScale * gloveScale;
+                inst.transform.localScale = isLeftHand ? new Vector3(-Mathf.Abs(gs.x), gs.y, gs.z) : gs;
+                inst.transform.localPosition = new Vector3(0f, 0.05f * invY * rootScale, 0f);
+                inst.transform.localRotation = Quaternion.Euler(0f, isLeftHand ? 180f : 0f, 0f) * Quaternion.Euler(0f, 0f, 180f);
             }
             else if (isPistol)
             {
-                // Pistolas alienígenas (1M ou Gêmeas): cano (+Y) sai pelo lado do polegar apontando para frente,
-                // crista superior sempre para cima e coronha encaixada na palma (espelhando X na mão esquerda em dual wield!).
+                // Pistolas alienígenas (1M ou Gêmeas): coronha atravessando o punho fechado e cano (+Y) ao longo dos dedos
+                // (Euler 0): no idle aponta para o chão junto à coxa e no disparo (mão na altura do rosto) aponta para o alvo.
+                // O antigo +78° (cano saindo pelo polegar, como espada) cravava o corpo da pistola na coxa/quadril.
                 float pistolScale = isFemaleFrame ? 0.88f : 0.96f;
                 Vector3 s = targetScale * pistolScale;
                 if (isLeftHand) s.x = -Mathf.Abs(s.x);
@@ -1016,7 +1025,7 @@ namespace PlanetDiscover.Presentation
                     (isLeftHand ? 0.010f : -0.010f) * invX * rootScale,
                     0.046f * invY * rootScale,
                     0.032f * invZ * rootScale);
-                inst.transform.localRotation = Quaternion.Euler(0f, 0f, isLeftHand ? -78f : 78f);
+                inst.transform.localRotation = Quaternion.identity;
             }
             else
             {
@@ -1028,7 +1037,12 @@ namespace PlanetDiscover.Presentation
                     (isLeftHand ? 0.008f : -0.008f) * invX * rootScale,
                     0.042f * invY * rootScale,
                     0.028f * invZ * rootScale);
-                inst.transform.localRotation = Quaternion.Euler(0f, 0f, isLeftHand ? -78f : 78f);
+                // Rifles/canhões: cano ao longo dos dedos (como a pistola) para mirar no disparo e descansar apontado ao chão;
+                // lâminas/cajados/2 mãos: lâmina saindo pelo polegar (+78°).
+                inst.transform.localRotation = IsLongGunPath(resourcePath)
+                    ? Quaternion.identity
+                    : Quaternion.Euler(0f, 0f, isLeftHand ? -78f : 78f);
+                WeaponGripCalibration.ApplyGripCenter(inst.transform, resourcePath);
             }
 
             IM("pose");
@@ -1465,6 +1479,15 @@ namespace PlanetDiscover.Presentation
 
             if (needsFallbackUpgrade && validEmbeddedCount == 0)
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, resourcePath);
+        }
+
+        /// <summary>Armas de fogo longas (rifle/canhão/engenheiro) seguram o cano ao longo dos dedos.</summary>
+        public static bool IsLongGunPath(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return false;
+            return resourcePath.IndexOf("rifle", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("canhao", StringComparison.OrdinalIgnoreCase) >= 0
+                || resourcePath.IndexOf("engenheiro", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static string ExtractWeaponBaseName(string resourcePath)

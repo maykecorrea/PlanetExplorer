@@ -26,10 +26,10 @@ namespace PlanetDiscover.Presentation
             return lingerTimer > 0f;
         }
 
+        // Toda arma usa a guarda do próprio preset: na guarda de boxe (Idle_Combate_Guarda) a lâmina/cajado de 1 mão,
+        // dupla, haste e relíquia atravessavam a cabeça (auditoria de grip). Só desarmado/punho usa a guarda de boxe.
         public static bool UsesWeaponOwnGuard(WeaponMotionStyle style) =>
-            style == WeaponMotionStyle.SwordAndShield
-            || style == WeaponMotionStyle.TwoHandHeavy
-            || style == WeaponMotionStyle.RangedRifleOrBow;
+            style != WeaponMotionStyle.UnarmedOrFist;
 
         /// <summary>Nome (Resources/Animations/Hero) do idle de guarda para o estilo de arma; sempre não vazio.</summary>
         public static string ResolveClipName(WeaponMotionStyle style, string presetCombatIdleClip) =>

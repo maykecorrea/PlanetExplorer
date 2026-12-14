@@ -28,7 +28,10 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("B", HeroCombatReadyRules.ResolveClipName(WeaponMotionStyle.TwoHandHeavy, "B"));
             Assert.AreEqual("C", HeroCombatReadyRules.ResolveClipName(WeaponMotionStyle.RangedRifleOrBow, "C"));
             Assert.AreEqual(HeroCombatReadyRules.GuardClipName, HeroCombatReadyRules.ResolveClipName(WeaponMotionStyle.UnarmedOrFist, "A"));
-            Assert.AreEqual(HeroCombatReadyRules.GuardClipName, HeroCombatReadyRules.ResolveClipName(WeaponMotionStyle.OneHandBlade, "A"));
+            Assert.AreEqual("D", HeroCombatReadyRules.ResolveClipName(WeaponMotionStyle.OneHandBlade, "D"));
+            Assert.AreEqual("E", HeroCombatReadyRules.ResolveClipName(WeaponMotionStyle.DualFansOrChakram, "E"));
+            Assert.AreEqual("F", HeroCombatReadyRules.ResolveClipName(WeaponMotionStyle.ArcaneStaffOrOrb, "F"));
+            Assert.AreEqual("G", HeroCombatReadyRules.ResolveClipName(WeaponMotionStyle.TridentOrPolearm, "G"));
             Assert.AreEqual(HeroCombatReadyRules.GuardClipName, HeroCombatReadyRules.ResolveClipName(WeaponMotionStyle.SwordAndShield, null));
         }
 
