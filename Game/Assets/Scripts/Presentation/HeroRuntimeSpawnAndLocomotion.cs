@@ -587,7 +587,7 @@ namespace PlanetDiscover.Presentation
             var ctrl = go.GetComponent<HeroAnimationController>() ?? go.AddComponent<HeroAnimationController>();
             ctrl.LoadAllClipsFromResources();
 
-            bool isMonsterIdle = initialState == HeroMotionState.MonsterIdle || initialState == HeroMotionState.MonsterIdle2;
+            bool isMonsterIdle = initialState == HeroMotionState.MonsterIdle1 || initialState == HeroMotionState.MonsterIdle2;
             string lookupId = !string.IsNullOrEmpty(optionalProfileId) ? optionalProfileId : go.name;
             string genderIdle = isMonsterIdle
                 ? null

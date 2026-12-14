@@ -202,7 +202,7 @@ namespace PlanetDiscover.Presentation
                 if (_attackT > KharDunCrabRules.AttackTotalSeconds) _attackT = -1f;
             }
             if (_hitT >= 0f) { _hitT += dt; if (_hitT > KharDunCrabRules.HitReactSeconds) _hitT = -1f; }
-            if (_hitClipT >= 0f) { _hitClipT += dt; if (_hitClipT > KharDunCrabRules.HitClipSeconds) _hitClipT = -1f; }
+            if (_hitClipT >= 0f) { _hitClipT += dt; if (_hitClipT > KharDunCrabClipRules.HitClipSeconds) _hitClipT = -1f; }
             if (_deathT >= 0f) _deathT += dt;
 
             _alert = Mathf.MoveTowards(_alert, CombatAlert && _deathT < 0f ? 1f : 0f, KharDunCrabClipRules.CombatAlertBlendRate * dt);
