@@ -385,6 +385,21 @@ namespace PlanetDiscover.Tests.EditMode
             float refHalfH = Mathf.Atan(Mathf.Tan(PartyFormation3DStage.StageFieldOfView * 0.5f * Mathf.Deg2Rad) * PartyFormation3DStage.ReferenceStageAspect);
             float tallHalfH = Mathf.Atan(Mathf.Tan(tallFov * 0.5f * Mathf.Deg2Rad) * 1.2f);
             Assert.AreEqual(refHalfH, tallHalfH, 0.001f, "Abertura horizontal deve ser preservada em viewports mais altos.");
+
+            // Câmera real: FOV limitado (sem grande-angular que deforma o corpo); a largura é compensada afastando a câmera.
+            foreach (float a in new[] { 0.6f, 0.8f, 1.0f, 1.2f, 1.6f, 2.4f })
+            {
+                float camFov = PartyFormation3DStage.ComputeCameraFovForAspect(a);
+                Assert.LessOrEqual(camFov, PartyFormation3DStage.MaxCameraFov + 0.001f, "FOV da câmera não pode passar do máximo.");
+                float dist = PartyFormation3DStage.ComputeDistanceFactorForAspect(a);
+                Assert.GreaterOrEqual(dist, 1f);
+                float halfH = Mathf.Tan(camFov * 0.5f * Mathf.Deg2Rad) * a * dist;
+                float refTan = Mathf.Tan(PartyFormation3DStage.StageFieldOfView * 0.5f * Mathf.Deg2Rad) * PartyFormation3DStage.ReferenceStageAspect;
+                Assert.GreaterOrEqual(halfH, refTan - 0.001f, "Largura horizontal de referência precisa continuar visível.");
+                float spread = PartyFormation3DStage.ComputeSpreadFactorForAspect(a);
+                Assert.That(spread, Is.InRange(0.8f, 1f));
+            }
+            Assert.AreEqual(1f, PartyFormation3DStage.ComputeDistanceFactorForAspect(2.4f), 0.001f);
         }
     }
 }

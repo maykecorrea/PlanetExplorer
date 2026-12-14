@@ -31,6 +31,11 @@ namespace PlanetDiscover.Presentation.UI
         public const float MinZoomFactor = 0.62f;
         public const float MaxZoomFactor = 1.38f;
 
+        /// <summary>FOV vertical máximo da câmera do palco. Acima disso a perspectiva "estica" os personagens das pontas (efeito grande-angular).</summary>
+        public const float MaxCameraFov = 36f;
+        /// <summary>Inclinação da câmera (graus). Baixa para os personagens ficarem retos, sem convergência vertical.</summary>
+        public const float CameraPitchDeg = 9f;
+
         public const string GoldPedestalResource = "Textures/UI/party/pedestal_party_slot_gold";
         public const string CyanPedestalResource = "Textures/UI/party/pedestal_party_slot_cyan";
 
@@ -76,6 +81,8 @@ namespace PlanetDiscover.Presentation.UI
         private float _selectPulseRemaining;
         private bool _stageVisible;
         private int _occupiedCount;
+        private float _spreadFactor = 1f;
+        private float _distanceFactor = 1f;
 
         private const float SelectPulseDuration = 0.55f;
         private const float BaseKeyIntensity = 1.95f;
@@ -134,7 +141,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var slot = _slots[i];
                 var pose = PartyFormationLayoutRules.GetSlotPose(_formation, i);
-                slot.TargetLocalPos = new Vector3(pose.X, 0f, pose.Z);
+                slot.TargetLocalPos = new Vector3(pose.X * _spreadFactor, 0f, pose.Z);
                 slot.TargetYawDeg = pose.YawDeg;
 
                 CombatUnitState unit = i < count ? activeSquad[i] : null;
@@ -239,7 +246,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (_slots[i] == null) continue;
                 var pose = PartyFormationLayoutRules.GetSlotPose(_formation, i);
-                _slots[i].TargetLocalPos = new Vector3(pose.X, 0f, pose.Z);
+                _slots[i].TargetLocalPos = new Vector3(pose.X * _spreadFactor, 0f, pose.Z);
                 _slots[i].TargetYawDeg = pose.YawDeg;
                 if (!Application.isPlaying)
                 {
@@ -579,6 +586,64 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
+        /// FOV efetivamente usado pela câmera: o de <see cref="ComputeVerticalFovForAspect"/> limitado a <see cref="MaxCameraFov"/>.
+        /// O que faltar de abertura horizontal é compensado afastando a câmera (<see cref="ComputeDistanceFactorForAspect"/>),
+        /// em vez de um grande-angular que deforma o corpo.
+        /// </summary>
+        public static float ComputeCameraFovForAspect(float aspect)
+        {
+            return Mathf.Min(ComputeVerticalFovForAspect(aspect), MaxCameraFov);
+        }
+
+        /// <summary>Multiplicador de distância da câmera (>= 1) que mantém a largura horizontal de referência com o FOV limitado.</summary>
+        public static float ComputeDistanceFactorForAspect(float aspect)
+        {
+            if (float.IsNaN(aspect) || aspect <= 0.01f) return 1f;
+            float fov = ComputeCameraFovForAspect(aspect);
+            float tanHalfH = Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) * aspect;
+            float tanRefHalfH = Mathf.Tan(StageFieldOfView * 0.5f * Mathf.Deg2Rad) * ReferenceStageAspect;
+            return Mathf.Max(1f, tanRefHalfH / Mathf.Max(0.0001f, tanHalfH));
+        }
+
+        /// <summary>Fator (0.8..1) que aproxima as vagas lateralmente quando o viewport é estreito, só no palco (a lógica de combate não muda).</summary>
+        public static float ComputeSpreadFactorForAspect(float aspect)
+        {
+            float dist = ComputeDistanceFactorForAspect(aspect);
+            return Mathf.Clamp(1f / Mathf.Sqrt(dist), 0.8f, 1f);
+        }
+
+        /// <summary>Aplica FOV, afastamento e abertura das vagas para o aspecto do viewport. Retorna true se algo mudou.</summary>
+        private bool ApplyAspectFraming(float aspect)
+        {
+            float fov = ComputeCameraFovForAspect(aspect);
+            float spread = ComputeSpreadFactorForAspect(aspect);
+            float dist = Mathf.Max(1f, ComputeDistanceFactorForAspect(aspect) * spread);
+
+            bool changed = !Mathf.Approximately(_spreadFactor, spread)
+                           || !Mathf.Approximately(_distanceFactor, dist)
+                           || (_stageCam != null && !Mathf.Approximately(_stageCam.fieldOfView, fov));
+
+            _spreadFactor = spread;
+            _distanceFactor = dist;
+            if (_stageCam != null)
+                _stageCam.fieldOfView = fov;
+
+            if (changed)
+            {
+                for (int i = 0; i < _slots.Length; i++)
+                {
+                    var slot = _slots[i];
+                    if (slot == null || slot.Anchor == null) continue;
+                    var pose = PartyFormationLayoutRules.GetSlotPose(_formation, i);
+                    slot.TargetLocalPos = new Vector3(pose.X * _spreadFactor, 0f, pose.Z);
+                    slot.Anchor.localPosition = slot.TargetLocalPos;
+                }
+                ApplyCameraTransform();
+            }
+            return changed;
+        }
+
+        /// <summary>
         /// Calcula o tamanho do RenderTexture com o MESMO aspecto do viewport UI (evita esticar o personagem
         /// com ScaleMode.StretchToFill). Retorna false quando o viewport é pequeno demais para decidir.
         /// </summary>
@@ -589,7 +654,7 @@ namespace PlanetDiscover.Presentation.UI
             if (float.IsNaN(widthPx) || float.IsNaN(heightPx) || widthPx < 32f || heightPx < 32f)
                 return false;
 
-            float aspect = Mathf.Clamp(widthPx / heightPx, 0.6f, 3.2f);
+            float aspect = Mathf.Clamp(widthPx / heightPx, 0.35f, 4.0f);
             int h = Mathf.Clamp(Mathf.RoundToInt(heightPx * 1.25f), MinDynamicTextureHeight, MaxDynamicTextureHeight);
             int w = Mathf.RoundToInt(h * aspect);
             if (w > MaxDynamicTextureWidth)
@@ -612,11 +677,14 @@ namespace PlanetDiscover.Presentation.UI
                 return false;
 
             float aspect = (float)w / h;
-            if (_stageCam != null)
-                _stageCam.fieldOfView = ComputeVerticalFovForAspect(aspect);
+            bool framingChanged = ApplyAspectFraming(aspect);
 
             if (_renderTex != null && _renderTex.width == w && _renderTex.height == h)
+            {
+                if (framingChanged && (!Application.isPlaying || !_stageVisible))
+                    RenderSingleFrame();
                 return false;
+            }
 
             var old = _renderTex;
             _renderTex = CreateStageRenderTexture(w, h);
@@ -651,7 +719,7 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam.clearFlags = CameraClearFlags.SolidColor;
             _stageCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
             _stageCam.fieldOfView = _renderTex != null && _renderTex.height > 0
-                ? ComputeVerticalFovForAspect((float)_renderTex.width / _renderTex.height)
+                ? ComputeCameraFovForAspect((float)_renderTex.width / _renderTex.height)
                 : StageFieldOfView;
             _stageCam.nearClipPlane = 0.1f;
             _stageCam.farClipPlane = 28f;
@@ -705,7 +773,7 @@ namespace PlanetDiscover.Presentation.UI
                 var pose = PartyFormationLayoutRules.GetSlotPose(_formation, i);
                 var anchorGo = new GameObject($"FormationSlot_{i}");
                 anchorGo.transform.SetParent(_stageRoot.transform, false);
-                anchorGo.transform.localPosition = new Vector3(pose.X, 0f, pose.Z);
+                anchorGo.transform.localPosition = new Vector3(pose.X * _spreadFactor, 0f, pose.Z);
 
                 var padGo = new GameObject($"FormationPad_{i}");
                 padGo.transform.SetParent(anchorGo.transform, false);
@@ -727,7 +795,7 @@ namespace PlanetDiscover.Presentation.UI
                     PadTransform = padGo.transform,
                     PadRenderer = mr,
                     PadMaterial = mat,
-                    TargetLocalPos = new Vector3(pose.X, 0f, pose.Z),
+                    TargetLocalPos = new Vector3(pose.X * _spreadFactor, 0f, pose.Z),
                     TargetYawDeg = pose.YawDeg
                 };
             }
@@ -738,9 +806,10 @@ namespace PlanetDiscover.Presentation.UI
         private void ApplyCameraTransform()
         {
             if (_stageCam == null) return;
-            Vector3 pivot = new Vector3(0f, 0.98f, 0.12f);
-            float dist = 6.55f * Mathf.Clamp(_zoomFactor, MinZoomFactor, MaxZoomFactor);
-            float pitchDeg = 12.0f;
+            // Corpo inteiro de pé: pivô no meio do personagem, pouca inclinação (sem convergência vertical) e FOV moderado.
+            Vector3 pivot = new Vector3(0f, 1.0f, 0.12f);
+            float dist = 6.55f * _distanceFactor * Mathf.Clamp(_zoomFactor, MinZoomFactor, MaxZoomFactor);
+            float pitchDeg = CameraPitchDeg;
             Quaternion rot = Quaternion.Euler(pitchDeg, 180f + _orbitYawDeg, 0f);
             _stageCam.transform.localPosition = pivot - (rot * Vector3.forward) * dist;
             _stageCam.transform.localRotation = rot;

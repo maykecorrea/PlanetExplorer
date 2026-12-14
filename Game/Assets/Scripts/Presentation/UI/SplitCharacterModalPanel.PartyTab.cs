@@ -88,6 +88,21 @@ namespace PlanetDiscover.Presentation.UI
             _partyFormation3DImage.MarkDirtyRepaint();
         }
 
+        public const float PartyStageMinHeightPx = 900f;
+        public const float PartyStageMaxHeightPx = 1240f;
+        private float _partyStageAppliedHeight;
+
+        /// <summary>Altura do viewport 3D = área visível da aba menos a barra superior (limitada). Evita ficar largo e baixo.</summary>
+        private void FitPartyStageViewportHeight(float scrollHeightPx)
+        {
+            if (_partyStageViewport == null || float.IsNaN(scrollHeightPx) || scrollHeightPx < 100f) return;
+            float target = Mathf.Clamp(scrollHeightPx - 78f, PartyStageMinHeightPx, PartyStageMaxHeightPx);
+            if (Mathf.Abs(target - _partyStageAppliedHeight) < 2f) return;
+            _partyStageAppliedHeight = target;
+            _partyStageViewport.style.height = target;
+            _partyStageViewport.style.minHeight = target;
+        }
+
         private void UpdatePartyFormationTabVisuals()
         {
             if (_activeTab != CharacterModalTab.Party || _partyFormationStage == null) return;
@@ -147,6 +162,8 @@ namespace PlanetDiscover.Presentation.UI
             _partyPageScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             _partyPageScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
             _partyPageScroll.mouseWheelScrollSize = 72f;
+            // Viewport 3D ocupa quase toda a altura visível do modal (mínimo 900px; rola o resto da aba).
+            _partyPageScroll.RegisterCallback<GeometryChangedEvent>(evt => FitPartyStageViewportHeight(evt.newRect.height));
 
             var pageContent = new VisualElement { name = "party_page_content" };
             pageContent.AddToClassList("pd-party-page-content");
@@ -206,6 +223,7 @@ namespace PlanetDiscover.Presentation.UI
             // Viewport 3D GIGANTE com fundo observatório + RenderTexture 3D transparente + placas flutuantes
             _partyStageViewport = new VisualElement { name = "party_formation_3d_viewport" };
             _partyStageViewport.AddToClassList("pd-party-stage-viewport");
+            _partyStageAppliedHeight = 0f;
 
             var bgLayer = new VisualElement { name = "party_formation_bg_art", pickingMode = PickingMode.Ignore };
             bgLayer.AddToClassList("pd-party-stage-bg");
@@ -221,7 +239,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 name = "party_formation_3d_rt",
                 image = stage.StageTexture,
-                scaleMode = ScaleMode.StretchToFill,
+                // O RT acompanha o aspecto do viewport; ScaleAndCrop garante que NUNCA estica o personagem (nem no 1º frame).
+                scaleMode = ScaleMode.ScaleAndCrop,
                 pickingMode = PickingMode.Ignore
             };
             _partyFormation3DImage.AddToClassList("pd-party-stage-rt");
@@ -846,7 +865,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_partyStageViewport == null || _partyFormationStage == null) return;
             Rect r = _partyStageViewport.layout;
             float w = r.width > 10f ? r.width : 1140f;
-            float h = r.height > 10f ? r.height : 562f;
+            float h = r.height > 10f ? r.height : PartyStageMinHeightPx;
 
             for (int i = 0; i < _partySlotPlates.Length; i++)
             {
@@ -859,7 +878,9 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 plate.style.display = DisplayStyle.Flex;
                 bool occupied = _partyFormationStage.IsSlotOccupied(i);
-                float plateW = occupied ? 184f : 138f;
+                // Placas encolhem em viewports estreitos para as 5 vagas não se sobreporem.
+                float plateW = occupied ? Mathf.Clamp(w / 6.2f, 132f, 184f) : Mathf.Clamp(w / 7.5f, 100f, 138f);
+                plate.style.width = plateW;
                 float plateH = occupied ? 60f : 26f;
                 float anchorX = occupied ? headUv.x * w : feetUv.x * w;
                 float anchorY = occupied ? (headUv.y * h - plateH - 10f) : (feetUv.y * h - plateH * 0.5f);
