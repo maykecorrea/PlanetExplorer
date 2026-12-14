@@ -737,6 +737,7 @@ namespace PlanetDiscover.Presentation
                 if (_heroDeathTimer <= 0f) RespawnAfterDefeat();
                 TickEnemies(dt);
                 TickPillarWar(dt);
+                UpdateHeroCombatReady(dt);
                 UpdateUi(dt);
                 UpdateGenesisHud();
                 return;
@@ -751,6 +752,7 @@ namespace PlanetDiscover.Presentation
             TickEnemies(dt);
             TickPillarWar(dt);
             TickBoss(dt);
+            UpdateHeroCombatReady(dt);
             UpdateUi(dt);
             UpdateGenesisHud();
         }

@@ -1,0 +1,61 @@
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Postura de combate do herói e do parceiro em campo (t653u): guarda enquanto há alvo travado, golpe recente, dano
+    /// recebido ou inimigo agressivo por perto; volta ao idle normal ~4 s depois (blend em <see cref="HeroAnimationController"/>).
+    /// </summary>
+    public sealed partial class KharDunWorldCombatController
+    {
+        private float _combatReadyLinger;
+        private int _combatReadyLastHp = -1;
+
+        /// <summary>
+        /// Ponto de integração: sinal de combate externo (ex.: IsInCombat da branch feat/auto-combat-radius).
+        /// No merge, trocar por <c>IsInCombat</c>. Retorna false por padrão.
+        /// </summary>
+        private bool ExternalCombatSignal() => false;
+
+        private void UpdateHeroCombatReady(float dt)
+        {
+            var ha = _scene != null ? _scene.HeroAnimator : null;
+            var pa = _scene != null ? _scene.PartnerAnimator : null;
+            if (ha == null && pa == null) return;
+
+            bool signal = false;
+            if (_heroDeathTimer <= 0f && Hero != null)
+            {
+                int hp = Hero.CurrentHp;
+                if (_combatReadyLastHp >= 0 && hp < _combatReadyLastHp) signal = true; // levou dano
+                _combatReadyLastHp = hp;
+
+                signal |= HasLiveTarget;
+                signal |= _sinceLastBasic <= 1.5f;
+                signal |= ExternalCombatSignal();
+                if (!signal)
+                {
+                    Vector3 hpos = HeroPos;
+                    float r2 = HeroCombatReadyRules.AggroSenseMeters * HeroCombatReadyRules.AggroSenseMeters;
+                    for (int i = 0; i < _enemies.Count; i++)
+                    {
+                        var e = _enemies[i];
+                        if (!IsAlive(e) || e.T == null) continue;
+                        if (e.State != EnemyState.Chase && e.State != EnemyState.Attack) continue;
+                        Vector3 d = e.T.position - hpos; d.y = 0f;
+                        if (d.sqrMagnitude <= r2) { signal = true; break; }
+                    }
+                }
+            }
+            else
+            {
+                _combatReadyLastHp = -1;
+                _combatReadyLinger = 0f;
+            }
+
+            bool on = HeroCombatReadyRules.Step(signal, ref _combatReadyLinger, dt);
+            if (ha != null) ha.SetCombatReadyIdle(on);
+            if (pa != null) pa.SetCombatReadyIdle(on);
+        }
+    }
+}
