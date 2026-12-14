@@ -89,6 +89,16 @@ namespace PlanetDiscover.Presentation.UI
         private float _targetCamDistance = DefaultCamDistance;
         private float _autoSpinPauseTimer;
 
+        // Enquadramento automático (esfera envolvente + FOV/aspect): ver Item3DFraming
+        public const float StageFieldOfView = 34f;
+        private float _fitDistance = DefaultCamDistance;
+        private float _minCamDistance = MinCamDistance;
+        private float _maxCamDistance = MaxCamDistance;
+        private float _boundsRadius;
+        private Vector3 _boundsExtents;
+        private float _displayAspect;
+        private bool _displayCrop;
+
         private readonly List<Material> _ownedRuntimeMaterials = new List<Material>(8);
 
         public RenderTexture StageTexture { get { EnsureBuilt(); return _renderTex; } }
@@ -100,6 +110,16 @@ namespace PlanetDiscover.Presentation.UI
         public float YawDegrees => _yawDeg;
         public float PitchDegrees => _pitchDeg;
         public float CameraDistance => _camDistance;
+        /// <summary>Distância em que a esfera envolvente do item atual cabe com ~12% de margem (zoom 1×).</summary>
+        public float FitDistance => _fitDistance;
+        public float MinCameraDistance => _minCamDistance;
+        public float MaxCameraDistance => _maxCamDistance;
+        public float BoundingRadius => _boundsRadius;
+        /// <summary>Fração vertical (0 = topo, 1 = base) do RenderTexture onde fica o chão, logo abaixo do item.</summary>
+        public float FloorFractionInTexture => _boundsRadius > 0f
+            ? Item3DFraming.ComputeFloorFraction(_boundsExtents, DefaultPitchDegrees, _fitDistance, StageFieldOfView)
+            : Item3DFraming.FloorFallbackFraction;
+        public float TextureAspect => (float)StageTextureWidth / StageTextureHeight;
         public Item3DLightingPreset LightingPreset => _lightingPreset;
         public GameObject CurrentModelObject => _currentModel;
 
@@ -202,7 +222,8 @@ namespace PlanetDiscover.Presentation.UI
         public void AddZoomDelta(float scrollDeltaY)
         {
             if (Mathf.Approximately(scrollDeltaY, 0f)) return;
-            _targetCamDistance = Mathf.Clamp(_targetCamDistance + scrollDeltaY * 0.22f, MinCamDistance, MaxCamDistance);
+            float zoomStep = 0.22f * (_fitDistance / DefaultCamDistance);
+            _targetCamDistance = Mathf.Clamp(_targetCamDistance + scrollDeltaY * zoomStep, _minCamDistance, _maxCamDistance);
             if (!Application.isPlaying)
             {
                 _camDistance = _targetCamDistance;
@@ -249,7 +270,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _targetYawDeg = DefaultYawDegrees;
             _targetPitchDeg = DefaultPitchDegrees;
-            _targetCamDistance = DefaultCamDistance;
+            _targetCamDistance = _fitDistance;
             _autoSpinPauseTimer = 0f;
             if (immediate || !Application.isPlaying)
             {
@@ -475,7 +496,7 @@ namespace PlanetDiscover.Presentation.UI
             _stageCam = camGo.AddComponent<Camera>();
             _stageCam.clearFlags = CameraClearFlags.SolidColor;
             _stageCam.backgroundColor = new Color(0f, 0f, 0f, 0f);
-            _stageCam.fieldOfView = 34f;
+            _stageCam.fieldOfView = StageFieldOfView;
             _stageCam.nearClipPlane = 0.05f;
             _stageCam.farClipPlane = 18f;
             _stageCam.allowHDR = true;
@@ -539,6 +560,9 @@ namespace PlanetDiscover.Presentation.UI
             if (!resolved.IsValid || _itemPivot == null) return;
 
             _activeIsMock = resolved.IsProceduralMock;
+            // Mede os bounds SEMPRE com o pivô na pose neutra (o AABB do mundo depende da rotação do turntable).
+            _itemPivot.localPosition = Vector3.zero;
+            _itemPivot.localRotation = Quaternion.identity;
 
             if (resolved.Prefab != null)
             {
@@ -564,6 +588,87 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             FitAndCenterModel(_currentModel, TargetModelExtentMeters);
+            MeasureCurrentModel();
+            RefitCamera(resetZoom: true);
+            ApplyTransformImmediate();
+        }
+
+        /// <summary>Mede a esfera envolvente do modelo já escalado/centralizado no pivô.</summary>
+        private void MeasureCurrentModel()
+        {
+            _boundsRadius = 0f;
+            _boundsExtents = Vector3.zero;
+            if (_currentModel == null) return;
+            var list = new List<Bounds>(16);
+            CollectRendererBounds(_currentModel, list);
+            Vector3 pivotWorld = _itemPivot != null ? _itemPivot.position : Vector3.zero;
+            if (!Item3DFraming.TryComputeSphere(list, out Vector3 centerWorld, out float radius)) return;
+            // O modelo foi centralizado no pivô; qualquer resíduo vira folga no raio (a esfera gira em torno do pivô).
+            _boundsRadius = radius + Vector3.Distance(centerWorld, pivotWorld);
+            Bounds all = list[0];
+            for (int i = 1; i < list.Count; i++) all.Encapsulate(list[i]);
+            _boundsExtents = all.extents;
+        }
+
+        /// <summary>
+        /// Recalcula distância de enquadramento, faixa de zoom e planos near/far.
+        /// Chamado ao trocar de item, ao mudar o formato do viewport (tooltip/tela cheia) e no reset.
+        /// </summary>
+        private void RefitCamera(bool resetZoom)
+        {
+            if (_boundsRadius <= 0f) return;
+            const float hoverBob = 0.032f;
+            float prevFit = Mathf.Max(0.0001f, _fitDistance);
+            float ratio = resetZoom ? 1f : _targetCamDistance / prevFit;
+
+            _fitDistance = Item3DFraming.ComputeFitDistance(_boundsRadius + hoverBob, StageFieldOfView, TextureAspect, _displayAspect, _displayCrop);
+            Item3DFraming.ComputeZoomRange(_fitDistance, out _minCamDistance, out _maxCamDistance);
+            _targetCamDistance = Mathf.Clamp(_fitDistance * ratio, _minCamDistance, _maxCamDistance);
+            if (resetZoom || !Application.isPlaying) _camDistance = _targetCamDistance;
+            else _camDistance = Mathf.Clamp(_camDistance / prevFit * _fitDistance, _minCamDistance, _maxCamDistance);
+
+            if (_stageCam != null)
+            {
+                Item3DFraming.ComputeClipPlanes(_minCamDistance, _maxCamDistance, _boundsRadius + hoverBob, out float near, out float far);
+                _stageCam.nearClipPlane = near;
+                _stageCam.farClipPlane = far;
+            }
+        }
+
+        /// <summary>
+        /// Informa o formato do retângulo onde o RenderTexture é exibido (viewport do tooltip, tela cheia, forja).
+        /// Reenquadra se o aspect/modo de corte mudou, preservando o zoom relativo do jogador.
+        /// </summary>
+        public void SetDisplayInfo(float displayAspect, bool cropToFill)
+        {
+            if (displayAspect <= 0.01f || float.IsNaN(displayAspect) || float.IsInfinity(displayAspect)) return;
+            if (Mathf.Abs(displayAspect - _displayAspect) < 0.01f && cropToFill == _displayCrop) return;
+            _displayAspect = displayAspect;
+            _displayCrop = cropToFill;
+            if (_boundsRadius <= 0f) return;
+            RefitCamera(resetZoom: false);
+            ApplyTransformImmediate();
+            if (_stageVisible) RenderSingleFrame();
+        }
+
+        /// <summary>Volta ao enquadramento ideal (zoom 1×) mantendo yaw/pitch (ex.: ao abrir a tela cheia).</summary>
+        public void ReframeToFit()
+        {
+            if (_boundsRadius <= 0f) return;
+            RefitCamera(resetZoom: true);
+            ApplyTransformImmediate();
+            if (_stageVisible) RenderSingleFrame();
+        }
+
+        private static void CollectRendererBounds(GameObject model, List<Bounds> into)
+        {
+            var renderers = model.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || !r.enabled || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                into.Add(r.bounds);
+            }
         }
 
         private void BindExternalPbrMaterialsIfAvailable(
@@ -702,17 +807,11 @@ namespace PlanetDiscover.Presentation.UI
 
         private static void FitAndCenterModel(GameObject model, float targetExtent)
         {
-            var renderers = model.GetComponentsInChildren<Renderer>(true);
-            bool hasBounds = false;
-            Bounds bounds = default;
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                var r = renderers[i];
-                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
-                if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
-                else bounds.Encapsulate(r.bounds);
-            }
-            if (!hasBounds) return;
+            var list = new List<Bounds>(16);
+            CollectRendererBounds(model, list);
+            if (list.Count == 0) return;
+            Bounds bounds = list[0];
+            for (int i = 1; i < list.Count; i++) bounds.Encapsulate(list[i]);
 
             float maxDim = Mathf.Max(bounds.size.x, Mathf.Max(bounds.size.y, bounds.size.z));
             if (maxDim < 0.0001f) maxDim = 1f;
@@ -720,20 +819,15 @@ namespace PlanetDiscover.Presentation.UI
             model.transform.localScale = Vector3.one * scale;
 
             // Recalcula após escalar para centralizar perfeitamente no pivô (rotação 360° e visão inferior sem desvio!)
-            hasBounds = false;
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                var r = renderers[i];
-                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
-                if (!hasBounds) { bounds = r.bounds; hasBounds = true; }
-                else bounds.Encapsulate(r.bounds);
-            }
-            if (hasBounds)
-            {
-                Vector3 pivotWorld = model.transform.parent != null ? model.transform.parent.position : Vector3.zero;
-                Vector3 offsetWorld = bounds.center - pivotWorld;
-                model.transform.position -= offsetWorld;
-            }
+            list.Clear();
+            CollectRendererBounds(model, list);
+            if (list.Count == 0) return;
+            bounds = list[0];
+            for (int i = 1; i < list.Count; i++) bounds.Encapsulate(list[i]);
+
+            Vector3 pivotWorld = model.transform.parent != null ? model.transform.parent.position : Vector3.zero;
+            Vector3 offsetWorld = bounds.center - pivotWorld;
+            model.transform.position -= offsetWorld;
         }
     }
 }
