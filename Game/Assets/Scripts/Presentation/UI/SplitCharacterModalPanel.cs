@@ -989,16 +989,17 @@ namespace PlanetDiscover.Presentation.UI
             if (rect.width <= 8f || rect.height <= 8f) return;
             var p = ctx.painter2D;
             Vector2 c = rect.center;
-            float r = Mathf.Min(rect.width, rect.height) * 0.52f;
+            // Halo contido no próprio retângulo do glow (que já fica antes da margem até o texto)
+            float r = Mathf.Min(rect.width, rect.height) * 0.5f * TabHaloFit;
             float t = Application.isPlaying ? Time.unscaledTime : 0.4f;
             float breath = 0.78f + 0.22f * Mathf.Sin(t * 3.1f);
 
             // Halo difuso suave atrás do emblema ativo
             p.fillColor = new Color(0.98f, 0.80f, 0.34f, 0.14f * breath);
-            p.BeginPath(); p.Arc(c, r * 1.12f, 0f, 360f); p.Fill();
+            p.BeginPath(); p.Arc(c, r, 0f, 360f); p.Fill();
 
             p.fillColor = new Color(0.36f, 0.94f, 1.00f, 0.12f * breath);
-            p.BeginPath(); p.Arc(c, r * 0.84f, 0f, 360f); p.Fill();
+            p.BeginPath(); p.Arc(c, r * 0.75f, 0f, 360f); p.Fill();
 
             // Anel astrolábio fino rotacionando lentamente em torno do emblema ativo
             p.lineWidth = 1.1f;
@@ -1008,7 +1009,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 float a0 = baseAng + k * 180f;
                 p.BeginPath();
-                p.Arc(c, r * 1.06f, a0, a0 + 112f);
+                p.Arc(c, r * 0.94f, a0, a0 + 112f);
                 p.Stroke();
             }
         }
@@ -1061,7 +1062,11 @@ namespace PlanetDiscover.Presentation.UI
 
             var glow = new VisualElement { name = "character_tab_glow", pickingMode = PickingMode.Ignore };
             glow.style.position = Position.Absolute;
-            glow.style.left = -6; glow.style.top = -6; glow.style.right = -6; glow.style.bottom = -6;
+            // Expande só 4 px: com a escala 1.10 do emblema ativo, a borda direita fica em
+            // (27+4)*1.10 = 34,1 px do centro, antes do texto (27 + 8 px de margem = 35 px).
+            glow.style.left = -TabHaloExpand; glow.style.top = -TabHaloExpand;
+            glow.style.right = -TabHaloExpand; glow.style.bottom = -TabHaloExpand;
+            glow.style.overflow = Overflow.Hidden;
             glow.style.backgroundColor = Color.clear;
             glow.style.display = DisplayStyle.None;
             glow.generateVisualContent += ctx => PaintActiveTabAstralHalo(ctx, glow.contentRect);
@@ -1107,6 +1112,10 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         public const float TabIconSize = 54f;
+        /// <summary>Expansão do halo da aba ativa além do emblema (px). Limitada para nunca alcançar o texto.</summary>
+        public const float TabHaloExpand = 4f;
+        /// <summary>Fração do raio do glow usada pelo halo (deixa folga para o antialias do Painter2D).</summary>
+        public const float TabHaloFit = 0.97f;
         public const float TabLabelFontSize = 16.5f;
 
         private static void SetRadius(VisualElement el, float r)
