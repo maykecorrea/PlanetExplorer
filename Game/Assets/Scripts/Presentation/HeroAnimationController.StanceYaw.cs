@@ -31,6 +31,7 @@ namespace PlanetDiscover.Presentation
             // tronco a mais de 8° do rumo também entram (ex.: IdleSOLDADOPARADO do inquisidor_psionico, tronco -18°).
             CharacterIdlePersonalityCatalog.IdleParadoMasculino,
             CharacterIdlePersonalityCatalog.IdleParadoFeminino,
+            HeroCombatReadyRules.GuardClipName, // guarda de combate (Drive do Mayke): gravada com o corpo ~65° virado
             "parado",
             "IdleSOLDADOPARADO",
             "MONSTROPARADO",

@@ -2112,6 +2112,8 @@ namespace PlanetDiscover.Presentation
             _activeDynamicClipName = null;
             if (!_loadedClips.TryGetValue(CurrentState, out var clip) || clip == null)
                 return;
+            if (_combatReadyIdle && CurrentState == HeroMotionState.IdleOrStop)
+                clip = ResolveCombatReadyClip() ?? clip; // guarda de combate no parado (HeroAnimationController.CombatReady.cs)
 
             float blend = instant ? 0f : ResolveBlendDuration(previousState, CurrentState);
             PlaySpecificClip(clip, 1.0f, instant, IsLoopingLocomotionState(CurrentState), blend, startNormalizedTime);

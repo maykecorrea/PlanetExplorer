@@ -582,7 +582,8 @@ namespace PlanetDiscover.Editor
             if (string.IsNullOrEmpty(path)) return false;
             string name = Path.GetFileName(path);
             return string.Equals(name, "Idle_Parado_Masculino.fbx", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "Idle_Parado_Feminino.fbx", StringComparison.OrdinalIgnoreCase);
+                || string.Equals(name, "Idle_Parado_Feminino.fbx", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "Idle_Combate_Guarda.fbx", StringComparison.OrdinalIgnoreCase);
         }
 
         private static void ConfigureHeroAnimationImporter(ModelImporter importer, string assetNormPath = null)
