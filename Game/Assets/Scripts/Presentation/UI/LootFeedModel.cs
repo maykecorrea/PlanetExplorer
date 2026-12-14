@@ -64,6 +64,30 @@ namespace PlanetDiscover.Presentation.UI
                 return sign + Math.Round(Amount).ToString("0");
             return sign + Amount.ToString("0.##");
         }
+
+        /// <summary>Título pequeno acima do valor em linhas de XP/moeda (null para itens, que já mostram o nome).</summary>
+        public string RewardTitle()
+        {
+            if (Kind == LootFeedEntryKind.Experience)
+                return PlanetDiscover.Core.LocalizationCatalog.T("EXPERIÊNCIA", "EXPERIENCE");
+            if (Kind == LootFeedEntryKind.Currency)
+            {
+                if (string.Equals(Key, LootFeedKeys.CrystalDust, StringComparison.Ordinal))
+                    return PlanetDiscover.Core.LocalizationCatalog.T("PÓ DE CRISTAL", "CRYSTAL DUST");
+                return PlanetDiscover.Core.LocalizationCatalog.T("SOBERANOS", "SOVEREIGNS");
+            }
+            return null;
+        }
+
+        /// <summary>Valor exibido: itens "xN"; XP "+80 XP"; moedas "+12 SOB"; pó "+3".</summary>
+        public string FormatFeedAmount()
+        {
+            string a = FormatAmount();
+            if (Kind == LootFeedEntryKind.Experience) return a + " XP";
+            if (Kind == LootFeedEntryKind.Currency && !string.Equals(Key, LootFeedKeys.CrystalDust, StringComparison.Ordinal))
+                return a + " SOB";
+            return a;
+        }
     }
 
     /// <summary>
