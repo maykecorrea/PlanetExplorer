@@ -586,8 +586,8 @@ namespace PlanetDiscover.Presentation
                 {
                     _shieldAlertCooldown = 6.0f;
                     OnToastMessage?.Invoke(TLocal(
-                        "CASCO ROMPIDO POR COMETA! IA Regenerativa reconstruiu a Nave-Mãe.",
-                        "HULL SHATTERED BY COMET! Regenerative AI rebuilt the mothership."));
+                        "CASCO ROMPIDO POR COMETA! IA Regenerativa ativa.",
+                        "HULL SHATTERED BY COMET! Regen AI active."));
                 }
             }
         }

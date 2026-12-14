@@ -932,7 +932,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_bossTopWrap != null)
             {
                 bool killActive = _hardcoreKillHud != null && _hardcoreKillHud.IsModalVisible;
-                _bossTopWrap.style.top = killActive ? 156 : 14;
+                _bossTopWrap.style.top = killActive ? 88 : 14;
             }
             if (_bossBarCard != null)
             {

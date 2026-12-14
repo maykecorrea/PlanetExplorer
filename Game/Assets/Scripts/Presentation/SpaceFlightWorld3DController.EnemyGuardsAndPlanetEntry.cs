@@ -2535,8 +2535,8 @@ namespace PlanetDiscover.Presentation
                                 {
                                     _shieldAlertCooldown = 8.0f;
                                     OnToastMessage?.Invoke(TLocal(
-                                        "CASCO ROMPIDO! IA Regenerativa ativou reconstrução de emergência! Use [3] Campo de Força ou [5] IA Regen!",
-                                        "HULL BREACHED! Regenerative AI emergency rebuild active! Use [3] Force Field or [5] AI Regen!"));
+                                        "CASCO ROMPIDO! IA Regenerativa ativa · [3] Campo · [5] IA Regen",
+                                        "HULL BREACHED! Regen AI active · [3] Field · [5] AI Regen"));
                                 }
                             }
                         }

@@ -302,7 +302,17 @@ namespace PlanetDiscover.Presentation.UI
         public const float XpDockMinWidthPx = 200f;
         public const float XpDockMaxWidthPx = 540f;
 
-        private const float ModalAutoHideSeconds = 3.60f;
+        private const float ModalAutoHideSeconds = 2.60f;
+        private const float ModalFadeOutSeconds = 0.55f;
+
+        // Banner superior compacto e discreto (~50% do tamanho anterior de 760 px em 1920 px)
+        private const float BannerWidthFraction = 0.20f;
+        private const float BannerMinWidthPx = 320f;
+        private const float BannerMaxWidthPx = 400f;
+        private const float BannerGlyphEm = 0.64f;
+        private const float BannerLetterSpacingPx = 0.5f;
+        private const float BannerTitleZoneSideFraction = 0.172f;
+        private const float BannerRewardZoneSideFraction = 0.110f;
         private const float XpDeltaHoldSeconds = 4.50f;
         private const float SlamDurationSeconds = 0.34f;
         private const float PopupLifetimeSeconds = 1.85f;
@@ -349,6 +359,7 @@ namespace PlanetDiscover.Presentation.UI
         private static Sprite _cachedTopBannerSprite;
 
         private float _activeRemainingTimer;
+        private float _bannerWidthPx = 380f;
         private float _xpDeltaTimer;
         private float _slamAnimAge = 99f;
         private float _critPulseTime;
@@ -699,8 +710,12 @@ namespace PlanetDiscover.Presentation.UI
             if (evt.IsPlayerShipBreakup)
             {
                 _tagLbl.text = LocalizationCatalog.T("CASCO ROMPIDO!", "HULL BREACHED!");
-                _targetLbl.text = LocalizationCatalog.T("IA REGENERATIVA RECONSTRUINDO NAVE", "REGEN AI REBUILDING MOTHERSHIP");
-                _coinsLbl.text = LocalizationCatalog.T("DESTROÇOS EJETADOS", "DEBRIS EJECTED");
+                _targetLbl.text = LocalizationCatalog.T("IA REGENERATIVA ATIVA", "REGEN AI ACTIVE");
+                _coinsLbl.style.display = DisplayStyle.None;
+                _dot1Lbl.style.display = DisplayStyle.None;
+                _xpGainLbl.style.display = DisplayStyle.Flex;
+                _dot2Lbl.style.display = DisplayStyle.Flex;
+                _streakLbl.style.display = DisplayStyle.Flex;
                 _xpGainLbl.text = LocalizationCatalog.T("PROTOCOLO EMERGÊNCIA", "EMERGENCY PROTOCOL");
                 _streakLbl.text = LocalizationCatalog.T("CASCO ESTABILIZADO", "HULL STABILIZED");
                 _critBadgeLbl.style.display = DisplayStyle.None;
@@ -714,6 +729,11 @@ namespace PlanetDiscover.Presentation.UI
                     ? LocalizationCatalog.T("NAVE HOSTIL", "HOSTILE SHIP")
                     : evt.TargetName.ToUpperInvariant();
                 _targetLbl.text = LocalizationCatalog.T($"{cleanTarget} DESTRUÍDO", $"{cleanTarget} DESTROYED");
+                _coinsLbl.style.display = DisplayStyle.Flex;
+                _dot1Lbl.style.display = DisplayStyle.Flex;
+                _xpGainLbl.style.display = DisplayStyle.Flex;
+                _dot2Lbl.style.display = DisplayStyle.Flex;
+                _streakLbl.style.display = DisplayStyle.Flex;
 
                 _coinsLbl.text = LocalizationCatalog.T($"+{evt.Coins.ToString("N0", ptBr)} SOB", $"+{evt.Coins:N0} SOB");
                 _xpGainLbl.text = $"+{evt.XpGain} XP";
@@ -728,13 +748,78 @@ namespace PlanetDiscover.Presentation.UI
             ApplyXpBarReadout(safeLv, safeCurXp, safeMaxXp, evt.XpGain, evt.LevelsGained,
                 triggerImpactPulse: true, snapImmediate: false, preserveActiveDelta: false);
 
+            FitBannerText();
+
             _hudModal.style.display = DisplayStyle.Flex;
+            _hudModal.style.opacity = 1f;
             _hudModal.AddToClassList("kill-hud--active");
             _activeRemainingTimer = ModalAutoHideSeconds;
             _slamAnimAge = 0f;
 
             // Spawna o bloco agrupado flutuante sobre a explosão (zero salada de textos!)
             SpawnGroupedKillPopup(evt, projectedPanelPos);
+        }
+
+        private static float FitBannerFontSize(float availablePx, float weightedChars, float maxSize, float minSize)
+        {
+            if (weightedChars < 1f || availablePx <= 1f) return minSize;
+            float perChar = availablePx / weightedChars;
+            return Mathf.Clamp((perChar - BannerLetterSpacingPx) / BannerGlyphEm, minSize, maxSize);
+        }
+
+        private static string TruncateBannerText(string text, int maxChars)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            if (maxChars < 4) maxChars = 4;
+            if (text.Length <= maxChars) return text;
+            return text.Substring(0, maxChars - 3).TrimEnd() + "...";
+        }
+
+        /// <summary>
+        /// Ajusta o tamanho das fontes ao banner compacto: o texto nunca estoura a moldura
+        /// (reduz a fonte e, em último caso, abrevia o alvo com reticências).
+        /// </summary>
+        private void FitBannerText()
+        {
+            const float titleMin = 8.5f;
+            const float titleMax = 12f;
+            const float tagScale = 1.12f;
+            float titleAvail = _bannerWidthPx * (1f - 2f * BannerTitleZoneSideFraction) - 16f - 5f;
+            string tag = _tagLbl.text ?? string.Empty;
+            string target = _targetLbl.text ?? string.Empty;
+            float tagWeight = tag.Length * tagScale;
+            float minPerChar = titleMin * BannerGlyphEm + BannerLetterSpacingPx;
+            int maxTargetChars = Mathf.FloorToInt(titleAvail / minPerChar - tagWeight);
+            if (target.Length > maxTargetChars)
+            {
+                target = TruncateBannerText(target, maxTargetChars);
+                _targetLbl.text = target;
+            }
+            float titleFont = FitBannerFontSize(titleAvail, tagWeight + target.Length, titleMax, titleMin);
+            _tagLbl.style.fontSize = titleFont * tagScale;
+            _targetLbl.style.fontSize = titleFont;
+
+            float rewardAvail = _bannerWidthPx * (1f - 2f * BannerRewardZoneSideFraction) - 6f;
+            float rewardWeight = 0f;
+            rewardWeight += AccumulateRewardWeight(_coinsLbl);
+            rewardWeight += AccumulateRewardWeight(_xpGainLbl);
+            rewardWeight += AccumulateRewardWeight(_streakLbl);
+            rewardWeight += AccumulateRewardWeight(_critBadgeLbl);
+            rewardWeight += AccumulateRewardWeight(_dot1Lbl) * 2.4f;
+            rewardWeight += AccumulateRewardWeight(_dot2Lbl) * 2.4f;
+            float rewardFont = FitBannerFontSize(rewardAvail, rewardWeight, 10f, 7.5f);
+            _coinsLbl.style.fontSize = rewardFont;
+            _xpGainLbl.style.fontSize = rewardFont;
+            _streakLbl.style.fontSize = rewardFont;
+            _critBadgeLbl.style.fontSize = rewardFont;
+            _dot1Lbl.style.fontSize = rewardFont;
+            _dot2Lbl.style.fontSize = rewardFont;
+        }
+
+        private static float AccumulateRewardWeight(Label lbl)
+        {
+            if (lbl == null || lbl.style.display == DisplayStyle.None) return 0f;
+            return string.IsNullOrEmpty(lbl.text) ? 0f : 1f * lbl.text.Length;
         }
 
         private void SpawnGroupedKillPopup(SpaceHardcoreKillEvent evt, Vector2? projectedPanelPos)
@@ -822,8 +907,9 @@ namespace PlanetDiscover.Presentation.UI
             // Escala responsiva do banner superior (1024x190) e da barra de XP no canto inferior esquerdo
             if (panelWidth > 320f)
             {
-                float targetW = Mathf.Clamp(panelWidth * 0.40f, 520f, 760f);
+                float targetW = Mathf.Clamp(panelWidth * BannerWidthFraction, BannerMinWidthPx, BannerMaxWidthPx);
                 float targetH = targetW / TopBannerAspectRatio;
+                _bannerWidthPx = targetW;
                 _hudModal.style.width = targetW;
                 _hudModal.style.height = targetH;
                 _xpBottomDock.style.width = ComputeBottomLeftXpWidth(panelWidth);
@@ -886,9 +972,9 @@ namespace PlanetDiscover.Presentation.UI
                     _hudModal.RemoveFromClassList("kill-hud--active");
                     _hudModal.style.display = DisplayStyle.None;
                 }
-                else if (_activeRemainingTimer < 0.35f)
+                else if (_activeRemainingTimer < ModalFadeOutSeconds)
                 {
-                    _hudModal.style.opacity = Mathf.Clamp01(_activeRemainingTimer / 0.35f);
+                    _hudModal.style.opacity = Mathf.Clamp01(_activeRemainingTimer / ModalFadeOutSeconds);
                 }
                 else
                 {
@@ -967,8 +1053,8 @@ namespace PlanetDiscover.Presentation.UI
                 rotDeg = Mathf.Lerp(-3f, -2f, u);
             }
 
-            slot.Root.style.left = panelPos.x + slot.ScreenJitterPx.x - 140f;
-            slot.Root.style.top = panelPos.y + slot.ScreenJitterPx.y + risePx - 48f;
+            slot.Root.style.left = panelPos.x + slot.ScreenJitterPx.x - 105f;
+            slot.Root.style.top = panelPos.y + slot.ScreenJitterPx.y + risePx - 34f;
             slot.Root.style.opacity = opacity;
             slot.Root.style.scale = new Scale(new Vector3(scale, scale, 1f));
             slot.Root.style.rotate = new Rotate(Angle.Degrees(rotDeg));
