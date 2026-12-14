@@ -6518,7 +6518,7 @@ namespace PlanetDiscover.Presentation.UI
             if (has3DPreview)
             {
                 contentWidth = 376f;
-                artWidth = 384f;
+                artWidth = 416f;   // vitrine 3D maior: o item inteiro cabe com respiro
             }
             else if (isEquip)
             {
@@ -6588,7 +6588,8 @@ namespace PlanetDiscover.Presentation.UI
             if (created3DViewport != null)
             {
                 // Vitrine 3D larga + altura harmonizada (~1.5:1 widescreen — zero corredor vertical vazio!)
-                artCol.style.minHeight = Mathf.Round(artWidth * 0.66f);
+                // ~1.3:1 (próximo do RenderTexture 1024x720): a vitrine 3D fica mais alta, sem letterbox nem corte do item
+                artCol.style.minHeight = Mathf.Round(artWidth * 0.80f);
                 frame.style.paddingTop = 4; frame.style.paddingBottom = 4;
                 frame.style.paddingLeft = 4; frame.style.paddingRight = 4;
                 frame.Add(created3DViewport);

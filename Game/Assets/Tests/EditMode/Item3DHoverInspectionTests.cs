@@ -171,9 +171,11 @@ namespace PlanetDiscover.Tests.EditMode
 
             // Zoom clamp
             stage.AddZoomDelta(-100f);
-            Assert.AreEqual(Item3DInspectionStage.MinCamDistance, stage.CameraDistance, 0.01f);
+            Assert.AreEqual(stage.MinCameraDistance, stage.CameraDistance, 0.01f);
+            Assert.Less(stage.MinCameraDistance, stage.FitDistance);
             stage.AddZoomDelta(100f);
-            Assert.AreEqual(Item3DInspectionStage.MaxCamDistance, stage.CameraDistance, 0.01f);
+            Assert.AreEqual(stage.MaxCameraDistance, stage.CameraDistance, 0.01f);
+            Assert.Greater(stage.MaxCameraDistance, stage.FitDistance);
 
             // Presets de iluminação
             var p0 = stage.LightingPreset;

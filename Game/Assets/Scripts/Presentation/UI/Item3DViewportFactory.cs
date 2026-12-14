@@ -185,12 +185,15 @@ namespace PlanetDiscover.Presentation.UI
             if (!options.ShowStudioBackdrop)
                 root.style.backgroundColor = Color.clear;
 
+            // Grade do chão logo abaixo do item (atualizada pelo enquadramento automático)
+            float floorFraction = Item3DFraming.FloorFallbackFraction;
+
             // Fundo de estúdio AAA holográfico (omitido em vitrines transparentes como o Altar da Forja)
             if (options.ShowStudioBackdrop)
             {
                 Color capturedAccent = accent;
                 bool capturedCircular = options.CircularClip;
-                root.generateVisualContent += ctx => PaintStudioBackdrop(ctx.painter2D, root.contentRect, capturedAccent, capturedCircular);
+                root.generateVisualContent += ctx => PaintStudioBackdrop(ctx.painter2D, root.contentRect, capturedAccent, capturedCircular, floorFraction);
             }
 
             // Camada absoluta para o RenderTexture: impede que a resolução nativa (1024x720) do RT infle a altura do Tooltip no Yoga!
@@ -223,6 +226,30 @@ namespace PlanetDiscover.Presentation.UI
             rtImg.style.minHeight = 0;
             stageFill.Add(rtImg);
             root.Add(stageFill);
+
+            // Enquadramento automático: informa ao palco o formato real do viewport (aspect/corte) e reposiciona o chão.
+            bool cropMode = options.FillViewportCrop;
+            Action syncFraming = () =>
+            {
+                if (stage == null) return;
+                if (!(LatestOwnerTokens.TryGetValue(ownerKey, out int curToken) && curToken == claimToken)) return;
+                if (!string.Equals(stage.ActiveOwnerKey, ownerKey, StringComparison.Ordinal)) return;
+                Rect lay = rtImg.layout;
+                if (!(lay.width > 4f && lay.height > 4f) || root.layout.height < 4f) return;
+                float dispAspect = lay.width / lay.height;
+                stage.SetDisplayInfo(dispAspect, cropMode);
+                float inTex = stage.FloorFractionInTexture;
+                float inElem = Item3DFraming.MapTextureYToElement(inTex, stage.TextureAspect, dispAspect, cropMode);
+                float yRoot = (stageFill.layout.y + rtImg.layout.y + inElem * lay.height) / root.layout.height;
+                yRoot = Mathf.Clamp(yRoot, 0.5f, 0.92f);
+                if (Mathf.Abs(yRoot - floorFraction) > 0.003f)
+                {
+                    floorFraction = yRoot;
+                    root.MarkDirtyRepaint();
+                }
+            };
+            rtImg.RegisterCallback<GeometryChangedEvent>(_ => syncFraming());
+            root.RegisterCallback<GeometryChangedEvent>(_ => syncFraming());
 
             // Badge futurista "3D · LIVE" (ou "3D · MOCK") no topo esquerdo (omitido quando ShowBadge == false)
             if (options.ShowBadge)
@@ -455,6 +482,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         if (rtImg.image != stage.StageTexture)
                             rtImg.image = stage.StageTexture;
+                        syncFraming();
                         rtImg.MarkDirtyRepaint();
                     }
                 }).Every(16);
@@ -526,7 +554,7 @@ namespace PlanetDiscover.Presentation.UI
         /// ciclorama suave de 14 faixas, brilho atmosférico na cor de raridade, piso holográfico em
         /// grade perspectiva abaixo do horizonte, micro-telemetria lateral e cantoneiras de câmera.
         /// </summary>
-        internal static void PaintStudioBackdrop(Painter2D p, Rect r, Color accent, bool circularClip)
+        internal static void PaintStudioBackdrop(Painter2D p, Rect r, Color accent, bool circularClip, float floorFraction = Item3DFraming.FloorFallbackFraction)
         {
             if (r.width < 12f || r.height < 12f) return;
             float w = r.width;
@@ -555,7 +583,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // 3. Piso holográfico em grade perspectiva abaixo do horizonte (profundidade 3D sci-fi AAA)
-            float horizonY = h * 0.74f;
+            float horizonY = h * Mathf.Clamp(floorFraction, 0.5f, 0.92f);
             float floorBotY = h - 2f;
 
             // Faixa de reflexo sutil do piso
@@ -720,6 +748,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private ItemDefinition _currentDef;
         private Color _currentAccent = new Color(0.28f, 0.90f, 1.00f, 1f);
+        private float _floorFraction = Item3DFraming.FloorFallbackFraction;
         private bool _built;
         private bool _isOpen;
         private int _openedFrame = -1;
@@ -771,6 +800,8 @@ namespace PlanetDiscover.Presentation.UI
             _metaLbl.text = BuildMetaLine(def);
             _descLbl.text = BuildFooterSummary(def);
             _stageImage.image = stage.StageTexture;
+            // Tela cheia: reenquadra o item inteiro (zoom 1×, mantém yaw/pitch) para o formato real do palco.
+            SyncStageFraming(stage, forceReframe: true);
             _stageHost.MarkDirtyRepaint();
 
             _scrim.style.display = DisplayStyle.Flex;
@@ -819,6 +850,8 @@ namespace PlanetDiscover.Presentation.UI
                 if (_stageImage.image != stage.StageTexture) _stageImage.image = stage.StageTexture;
                 _stageImage.MarkDirtyRepaint();
             }
+
+            if (stage != null) SyncStageFraming(stage, forceReframe: false);
 
             if (Time.frameCount <= _openedFrame) return;
 
@@ -954,7 +987,7 @@ namespace PlanetDiscover.Presentation.UI
             _stageHost.style.marginBottom = 14;
             Item3DViewportFactory.SetBorder(_stageHost, 1.4f, new Color(0.32f, 0.78f, 0.96f, 0.42f), 10f);
             _stageHost.generateVisualContent += ctx =>
-                Item3DViewportFactory.PaintStudioBackdrop(ctx.painter2D, _stageHost.contentRect, _currentAccent, false);
+                Item3DViewportFactory.PaintStudioBackdrop(ctx.painter2D, _stageHost.contentRect, _currentAccent, false, _floorFraction);
 
             _stageImage = new Image
             {
@@ -1063,6 +1096,28 @@ namespace PlanetDiscover.Presentation.UI
             _built = true;
         }
 
+        /// <summary>Informa ao palco o formato real da imagem (ScaleToFit) e posiciona a grade do chão logo abaixo do item.</summary>
+        private void SyncStageFraming(Item3DInspectionStage stage, bool forceReframe)
+        {
+            if (_stageImage == null || _stageHost == null) return;
+            Rect lay = _stageImage.layout;
+            if (!(lay.width > 4f && lay.height > 4f) || _stageHost.layout.height < 4f)
+            {
+                if (forceReframe) stage.ReframeToFit();
+                return;
+            }
+            float dispAspect = lay.width / lay.height;
+            stage.SetDisplayInfo(dispAspect, false);
+            if (forceReframe) stage.ReframeToFit();
+            float inElem = Item3DFraming.MapTextureYToElement(stage.FloorFractionInTexture, stage.TextureAspect, dispAspect, false);
+            float y = Mathf.Clamp((lay.y + inElem * lay.height) / _stageHost.layout.height, 0.5f, 0.92f);
+            if (Mathf.Abs(y - _floorFraction) > 0.003f)
+            {
+                _floorFraction = y;
+                _stageHost.MarkDirtyRepaint();
+            }
+        }
+
         private void SyncButtonsAndTelemetry()
         {
             var stage = Item3DInspectionStage.Instance;
@@ -1070,7 +1125,7 @@ namespace PlanetDiscover.Presentation.UI
 
             int yaw = Mathf.RoundToInt(Mathf.Repeat(stage.YawDegrees, 360f));
             int pitch = Mathf.RoundToInt(stage.PitchDegrees);
-            float zoomFactor = Item3DInspectionStage.DefaultCamDistance / Mathf.Max(0.25f, stage.CameraDistance);
+            float zoomFactor = stage.FitDistance / Mathf.Max(0.25f, stage.CameraDistance);
             string angleTag = pitch <= -35 ? " (POR BAIXO)" : (pitch >= 40 ? " (TOPO)" : "");
             if (_telemetryLbl != null)
                 _telemetryLbl.text = $"YAW {yaw}°  ·  PITCH {pitch:+#;-#;0}°{angleTag}  ·  ZOOM {zoomFactor:F1}×";
