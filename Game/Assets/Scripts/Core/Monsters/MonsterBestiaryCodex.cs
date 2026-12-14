@@ -324,38 +324,59 @@ namespace PlanetDiscover.Core.Monsters
         /// avalia cada item da lista de possíveis drops com bônus de patente (Soldado / General / Único) + bônus de sorte.
         /// </summary>
         public static List<RolledDropResult> RollMonsterDrops(string speciesId, Random rng, float luckMultiplier = 1.0f)
+            => RollMonsterDrops(speciesId, rng, luckMultiplier, 0, null);
+
+        /// <summary>
+        /// Versão consciente de nível (t670u). Com <paramref name="monsterLevel"/> &gt; 0, o equipamento deixa de ser rolado item a item
+        /// e passa pela regra única <see cref="MonsterEquipmentDropRules"/> (Nv.1: nenhum; Nv.2+: chance por nível; General/Único: garantido).
+        /// Consumíveis/materiais seguem a tabela da espécie. <paramref name="rankOverride"/> cobre espécies sem entrada no Bestiário (ex.: Vael-Mora).
+        /// Com <paramref name="monsterLevel"/> &lt;= 0 mantém o comportamento legado.
+        /// </summary>
+        public static List<RolledDropResult> RollMonsterDrops(string speciesId, Random rng, float luckMultiplier, int monsterLevel, MonsterCombatRank? rankOverride)
         {
             EnsureInitialized();
             var results = new List<RolledDropResult>();
             var entry = GetMonster(speciesId);
-            if (entry == null || entry.Drops == null || entry.Drops.Count == 0)
+            bool levelAware = monsterLevel > 0;
+            if (!levelAware && (entry == null || entry.Drops == null || entry.Drops.Count == 0))
                 return results;
 
             Random safeRng = rng ?? new Random();
-            float rankDropMult = GetRankDropChanceMultiplier(entry.Rank);
+            MonsterCombatRank rank = rankOverride ?? (entry != null ? entry.Rank : MonsterCombatRank.Soldier);
+            float rankDropMult = GetRankDropChanceMultiplier(rank);
             float mult = Math.Max(0.25f, Math.Min(4.0f, luckMultiplier * rankDropMult));
 
-            for (int i = 0; i < entry.Drops.Count; i++)
+            if (entry != null && entry.Drops != null)
             {
-                var d = entry.Drops[i];
-                if (d == null || string.IsNullOrWhiteSpace(d.ItemId)) continue;
-                double effectiveChance = Math.Min(1.0, d.DropChance * mult);
-                if (safeRng.NextDouble() <= effectiveChance)
+                for (int i = 0; i < entry.Drops.Count; i++)
                 {
-                    int minQ = Math.Max(1, d.MinQty);
-                    int maxQ = Math.Max(minQ, d.MaxQty);
-                    int qty = minQ == maxQ ? minQ : safeRng.Next(minQ, maxQ + 1);
-                    results.Add(new RolledDropResult
+                    var d = entry.Drops[i];
+                    if (d == null || string.IsNullOrWhiteSpace(d.ItemId)) continue;
+                    if (levelAware && MonsterEquipmentDropRules.IsEquipmentItem(d.ItemId)) continue; // equipamento: regra única abaixo
+                    double effectiveChance = Math.Min(1.0, d.DropChance * mult);
+                    if (safeRng.NextDouble() <= effectiveChance)
                     {
-                        ItemId = d.ItemId,
-                        Quantity = qty,
-                        RarityTier = ResolveDropTier(d)
-                    });
+                        int minQ = Math.Max(1, d.MinQty);
+                        int maxQ = Math.Max(minQ, d.MaxQty);
+                        int qty = minQ == maxQ ? minQ : safeRng.Next(minQ, maxQ + 1);
+                        results.Add(new RolledDropResult
+                        {
+                            ItemId = d.ItemId,
+                            Quantity = qty,
+                            RarityTier = ResolveDropTier(d)
+                        });
+                    }
                 }
             }
 
+            if (levelAware)
+            {
+                results.AddRange(MonsterEquipmentDropRules.RollEquipment(entry, monsterLevel, rank, safeRng, luckMultiplier));
+                return results;
+            }
+
             // General e Único (BOSS) garantem pelo menos 1 drop de qualidade elevada se a rolagem padrão vier vazia
-            if ((entry.Rank == MonsterCombatRank.General || entry.Rank == MonsterCombatRank.UniqueBoss) && results.Count == 0)
+            if ((rank == MonsterCombatRank.General || rank == MonsterCombatRank.UniqueBoss) && results.Count == 0)
             {
                 var best = entry.Drops[entry.Drops.Count - 1];
                 results.Add(new RolledDropResult
