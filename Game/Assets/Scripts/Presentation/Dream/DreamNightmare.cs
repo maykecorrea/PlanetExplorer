@@ -11,8 +11,8 @@ namespace PlanetDiscover.Presentation.Dream
     public sealed class DreamNightmare
     {
         public const int MaxAlive = 5;
-        public const float EchoHp = 175f, EchoSpeed = 4.3f, EchoAttackRange = 2.65f, EchoDamage = 14f, EchoWindup = 0.55f, EchoCooldown = 1.5f;
-        public const float HeroAttackRange = 2.9f, HeroAttackDamage = 26f, HeroAttackCooldown = 2.0f;
+        public const float EchoHp = 175f, EchoSpeed = 4.3f, EchoAttackRange = 2.65f, EchoDamage = 14f, EchoWindup = 0.55f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier, EchoCooldown = 1.5f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier; // t679u +50%
+        public const float HeroAttackRange = 2.9f, HeroAttackDamage = 26f, HeroAttackCooldown = 2.0f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier; // t679u +50% (2,0 → 1,33 s)
         public const float WaveInterval = 22f;
 
         private sealed class Echo

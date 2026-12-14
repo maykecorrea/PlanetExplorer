@@ -25,31 +25,31 @@ namespace PlanetDiscover.Core.Monsters
         public const int RegularMonsterHitDamage = 1;
 
         /// <summary>Intervalo início-a-início do golpe do monstro comum (s).</summary>
-        public const float RegularAttackIntervalSeconds = 0.95f;
+        public const float RegularAttackIntervalSeconds = 0.95f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
         /// <summary>General (mini-chefe) é um pouco mais pesado.</summary>
-        public const float GeneralAttackIntervalSeconds = 1.10f;
+        public const float GeneralAttackIntervalSeconds = 1.10f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
 
         /// <summary>Antecipação: do início do golpe até o impacto (curta e legível; Mayke t414u: "severo e letal").</summary>
-        public const float RegularImpactSeconds = 0.22f;
-        public const float GeneralImpactSeconds = 0.25f;
+        public const float RegularImpactSeconds = 0.22f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
+        public const float GeneralImpactSeconds = 0.25f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
         /// <summary>2º golpe do combo duplo: sai no impacto do 1º e acerta em 0,20 s.</summary>
-        public const float ComboSecondImpactSeconds = 0.20f;
+        public const float ComboSecondImpactSeconds = 0.20f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
         /// <summary>Investida (bote): antecipação.</summary>
-        public const float LungeImpactSeconds = 0.20f;
+        public const float LungeImpactSeconds = 0.20f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
 
         /// <summary>Primeiro golpe depois de nascer/renascer e chegar no alcance.</summary>
-        public const float FirstAttackDelaySeconds = 0.35f;
+        public const float FirstAttackDelaySeconds = 0.35f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
 
         /// <summary>O clip de ataque nunca toca mais lento que o autorado (era 0,7x).</summary>
         public const float MinAttackPlayback = 1.0f;
-        public const float MaxAttackPlayback = 2.2f;
+        public const float MaxAttackPlayback = 2.2f * PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
         /// <summary>Teto da ação de ataque (volta para idle/locomoção) — cabe no intervalo.</summary>
-        public const float MaxAttackActionSeconds = 0.75f;
+        public const float MaxAttackActionSeconds = 0.75f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
 
         /// <summary>Caranguejo comum: o bote rigado (impacto no frame 27 = 0,45 s) toca a 1,9x → impacto ~0,24 s
         /// (pinça com aceleração forte); no combo, o 2º beliscão a 2,2x.</summary>
-        public const float CommonCrabAttackRate = 1.9f;
-        public const float CommonCrabComboRate = 2.2f;
+        public const float CommonCrabAttackRate = 1.9f * PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
+        public const float CommonCrabComboRate = 2.2f * PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
 
         // ===== Impacto no herói: hit-stop curto + tremor leve (limitado para bando não travar o jogo) =====
         public const float IncomingHitStopSeconds = 0.06f;
@@ -105,6 +105,8 @@ namespace PlanetDiscover.Core.Monsters
         public const float LegacyImpactSeconds = 0.45f;
         /// <summary>Ciclo real antigo: a recarga parava durante o telegrafado (2,1 + 0,45).</summary>
         public const float LegacyCycleSeconds = LegacyAttackIntervalSeconds + LegacyImpactSeconds;
+        /// <summary>Cadência do General usada só para o dano por golpe (não muda com BaseAttackSpeedMultiplier).</summary>
+        public const float GeneralDamageCadenceSeconds = 1.10f;
 
         public static float AttackIntervalSeconds(MonsterCombatRank rank) =>
             rank == MonsterCombatRank.General ? GeneralAttackIntervalSeconds : RegularAttackIntervalSeconds;
@@ -129,7 +131,8 @@ namespace PlanetDiscover.Core.Monsters
                     return RegularMonsterHitDamage;
                 case MonsterCombatRank.General:
                 {
-                    float scaled = Math.Max(1, formulaDamage) * (GeneralAttackIntervalSeconds / LegacyCycleSeconds);
+                    // dano por golpe fixado na cadência de 1,10 s (antes do +50% de t679u): mais golpes = +50% DPS, não dano menor
+                    float scaled = Math.Max(1, formulaDamage) * (GeneralDamageCadenceSeconds / LegacyCycleSeconds);
                     return Math.Max(1, (int)Math.Round(scaled));
                 }
                 default:

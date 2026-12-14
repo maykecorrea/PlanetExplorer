@@ -1604,7 +1604,7 @@ namespace PlanetDiscover.Presentation
                 switch (ce.Kind)
                 {
                     case CharacterMotionEventKind.AutoAttack:
-                        uAnim.TriggerWeaponComboAttack(targetPos);
+                        uAnim.TriggerWeaponComboAttack(targetPos, CombatTuning.BaseAttackSpeedMultiplier);
                         TrySpawnArenaRangedAutoAttackProjectile(session, ce.UnitId, uAnim, targetPos);
                         break;
                     case CharacterMotionEventKind.WeaponSkill:

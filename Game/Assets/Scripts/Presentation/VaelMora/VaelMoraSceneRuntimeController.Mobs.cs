@@ -491,7 +491,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         m.Timer -= dt; m.Rig?.SetMove(0f);
                         if (m.Timer <= 0f)
                         {
-                            m.Telegraph = false; m.ActiveSkillName = null; m.AtkCd = 1.9f;
+                            m.Telegraph = false; m.ActiveSkillName = null; m.AtkCd = CombatTuning.FasterSeconds(1.9f);
                             if (d < GuardiaoReach && Vector3.Angle(m.T.forward, dir) < 70f) DamageHero(MobHitOnHero(m, 1.25f), mp);
                         }
                         return;
