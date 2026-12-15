@@ -29,8 +29,8 @@ namespace PlanetDiscover.Core.Dream
     public static class DreamWorldRules
     {
         public const string SceneName = "Scene_DreamWorld";
-        public const float MinSleepSeconds = 20f;
-        public const float MaxSleepSeconds = 300f;
+        public const float MinSleepSeconds = 10f;
+        public const float MaxSleepSeconds = 60f;
         public const float WakeWarningSeconds = 8f;
         /// <summary>Cada pulso lúcido do Anel Dimensional estende o sono até este teto total.</summary>
         public const float LucidRingExtensionSeconds = 30f;
@@ -73,12 +73,22 @@ namespace PlanetDiscover.Core.Dream
         public static string VideoFileForTier(DreamTier tier) => MapIdForTier(tier) + ".mp4";
         public static string WakeVideoFile => MapIdWake + ".mp4";
 
-        /// <summary>Tempo de sono aleatório 20 s – 5 min. <paramref name="random01"/> em [0,1].</summary>
+        /// <summary>Tempo de sono aleatório 10 s – 1 min (t725u). <paramref name="random01"/> em [0,1].</summary>
         public static float RollSleepSeconds(double random01)
         {
             if (double.IsNaN(random01)) random01 = 0.5;
             double r = Math.Max(0.0, Math.Min(1.0, random01));
             return (float)(MinSleepSeconds + (MaxSleepSeconds - MinSleepSeconds) * r);
+        }
+
+        /// <summary>Chance de entrar no Mundo dos Sonhos ao dormir/descansar (t727u): 15%.</summary>
+        public const double DreamEntryChance = 0.15;
+
+        /// <summary>Sorteia se este sono leva ao sonho. <paramref name="random01"/> em [0,1).</summary>
+        public static bool RollDreamEntry(double random01)
+        {
+            if (double.IsNaN(random01)) return false;
+            return random01 >= 0.0 && random01 < DreamEntryChance;
         }
 
         /// <summary>Extensão lúcida do sono: soma no máximo <see cref="LucidMaxTotalExtensionSeconds"/> no total do sonho.</summary>
@@ -87,6 +97,8 @@ namespace PlanetDiscover.Core.Dream
             if (tier != DreamTier.Lucido) return remainingSeconds;
             float room = Math.Max(0f, LucidMaxTotalExtensionSeconds - totalExtendedSoFar);
             float add = Math.Min(LucidRingExtensionSeconds, room);
+            // t725u: o sonho nunca passa de MaxSleepSeconds (1 min).
+            add = Math.Max(0f, Math.Min(add, MaxSleepSeconds - remainingSeconds));
             totalExtendedSoFar += add;
             return remainingSeconds + add;
         }

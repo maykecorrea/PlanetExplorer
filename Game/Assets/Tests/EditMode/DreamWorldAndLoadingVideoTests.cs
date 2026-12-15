@@ -53,17 +53,32 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(0, DreamWorldRules.CountCollectedCrystals(null));
         }
 
-        // ------------------------------------------------------------ timer 20 s – 5 min
+        // ------------------------------------------------------------ timer 10 s – 1 min
         [Test]
-        public void SleepTimer_AlwaysWithin20And300Seconds()
+        public void SleepTimer_AlwaysWithin10And60Seconds()
         {
-            Assert.AreEqual(20f, DreamWorldRules.RollSleepSeconds(0.0), 1e-4);
-            Assert.AreEqual(300f, DreamWorldRules.RollSleepSeconds(1.0), 1e-4);
-            Assert.AreEqual(20f, DreamWorldRules.RollSleepSeconds(-5.0), 1e-4);
-            Assert.AreEqual(300f, DreamWorldRules.RollSleepSeconds(7.0), 1e-4);
-            Assert.That(DreamWorldRules.RollSleepSeconds(double.NaN), Is.InRange(20f, 300f));
+            Assert.AreEqual(10f, DreamWorldRules.RollSleepSeconds(0.0), 1e-4);
+            Assert.AreEqual(60f, DreamWorldRules.RollSleepSeconds(1.0), 1e-4);
+            Assert.AreEqual(10f, DreamWorldRules.RollSleepSeconds(-5.0), 1e-4);
+            Assert.AreEqual(60f, DreamWorldRules.RollSleepSeconds(7.0), 1e-4);
+            Assert.That(DreamWorldRules.RollSleepSeconds(double.NaN), Is.InRange(10f, 60f));
             var rng = new System.Random(42);
-            for (int i = 0; i < 500; i++) Assert.That(DreamWorldRules.RollSleepSeconds(rng.NextDouble()), Is.InRange(20f, 300f));
+            for (int i = 0; i < 500; i++) Assert.That(DreamWorldRules.RollSleepSeconds(rng.NextDouble()), Is.InRange(10f, 60f));
+        }
+
+        [Test]
+        public void DreamEntry_OnlyFifteenPercentChance()
+        {
+            Assert.AreEqual(0.15, DreamWorldRules.DreamEntryChance, 1e-9);
+            Assert.IsTrue(DreamWorldRules.RollDreamEntry(0.0));
+            Assert.IsTrue(DreamWorldRules.RollDreamEntry(0.1499));
+            Assert.IsFalse(DreamWorldRules.RollDreamEntry(0.15));
+            Assert.IsFalse(DreamWorldRules.RollDreamEntry(0.9));
+            Assert.IsFalse(DreamWorldRules.RollDreamEntry(double.NaN));
+            Assert.IsFalse(DreamWorldRules.RollDreamEntry(-0.1));
+            var rng = new System.Random(7); int hits = 0; const int n = 200000;
+            for (int i = 0; i < n; i++) if (DreamWorldRules.RollDreamEntry(rng.NextDouble())) hits++;
+            Assert.That(hits / (double)n, Is.InRange(0.145, 0.155));
         }
 
         [Test]
@@ -71,8 +86,8 @@ namespace PlanetDiscover.Tests.EditMode
         {
             float total = 0f; float rem = 50f;
             for (int i = 0; i < 10; i++) rem = DreamWorldRules.ApplyLucidExtension(DreamTier.Lucido, rem, ref total);
-            Assert.AreEqual(DreamWorldRules.LucidMaxTotalExtensionSeconds, total, 1e-4);
-            Assert.AreEqual(50f + DreamWorldRules.LucidMaxTotalExtensionSeconds, rem, 1e-4);
+            Assert.AreEqual(10f, total, 1e-4);
+            Assert.AreEqual(DreamWorldRules.MaxSleepSeconds, rem, 1e-4, "extensao lucida nao passa de 1 min");
             float t2 = 0f;
             Assert.AreEqual(50f, DreamWorldRules.ApplyLucidExtension(DreamTier.Errante, 50f, ref t2));
             Assert.AreEqual(0f, t2);
