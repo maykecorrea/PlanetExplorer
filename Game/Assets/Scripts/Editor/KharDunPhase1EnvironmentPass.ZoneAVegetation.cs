@@ -205,6 +205,8 @@ namespace PlanetDiscover.EditorTools
             for (int i = 0; i < tri.Count; i += 3) mb.Tri(idx[tri[i]], idx[tri[i + 1]], idx[tri[i + 2]]);
         }
 
+        // OBSOLETO no jogo: em runtime os tipos 'Arbusto seco *' sao redirecionados para o DesertShrubKit (Blender, BlenderSource/Scripts/desert_shrubs).
+        // Esta malha antiga (galho de palito + triangulos chapados) so permanece como reserva caso o kit nao carregue.
         private static Mesh MakeShrub(int seed, int variant)
         {
             var r = new System.Random(seed);

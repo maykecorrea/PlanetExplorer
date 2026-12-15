@@ -66,7 +66,7 @@ def draw_leaf(d, ox, oy, ang, L, W, curv, base_col, ao=1.0, fold=True, round_sha
     else:
         left, right, axis = leaf_poly(L, W, curv)
     pl = xform(left, ang, ox, oy, sc); pr = xform(right, ang, ox, oy, sc); pa = xform(axis, ang, ox, oy, sc)
-    c_main = shade(base_col, ao * rng.uniform(0.9, 1.08))
+    c_main = shade(base_col, ao * rng.uniform(1.0, 1.18))
     c_a = shade(c_main, 1.07) if fold else c_main     # metade iluminada
     c_b = shade(c_main, 0.86) if fold else c_main     # metade em dobra
     d.polygon(pl + pa[::-1], fill=c_a + (255,))

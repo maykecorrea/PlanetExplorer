@@ -216,7 +216,8 @@ def card_candidates(branches, prm, seed):
             q = pts[idx]; d = nrm(pts[idx + 1] - pts[idx])
             cands.append((q, d, br.level, t))
         # cartao terminal
-        cands.append((pts[-1], nrm(pts[-1] - pts[-2]), br.level, 1.0))
+        if pts[-1][1] > 0.25:
+            cands.append((pts[-1], nrm(pts[-1] - pts[-2]), br.level, 1.0))
     rng.shuffle(cands)
     return cands, centre
 
@@ -307,6 +308,31 @@ def export_bytes(meshes, path):
         for t in m.T: out += struct.pack("<3i", *t)
     open(path, "wb").write(bytes(out))
     return len(out)
+
+
+def load_bytes(path):
+    """Le o .bytes exportado (mesmo formato do C# DesertShrubKit.Parse) -> {nome: Mesh}."""
+    import struct
+    b = open(path, "rb").read()
+    mg, ver, cnt = struct.unpack_from("<iii", b, 0); o = 12
+    assert mg == 0x4D485A53 and ver == 1
+    out = {}
+    for _ in range(cnt):
+        ln = b[o]; o += 1; name = b[o:o + ln].decode(); o += ln
+        nv, ni = struct.unpack_from("<ii", b, o); o += 8
+        m = Mesh(name)
+        P = struct.unpack_from("<%df" % (3 * nv), b, o); o += 12 * nv
+        N = struct.unpack_from("<%df" % (3 * nv), b, o); o += 12 * nv
+        U = struct.unpack_from("<%df" % (2 * nv), b, o); o += 8 * nv
+        C = b[o:o + 4 * nv]; o += 4 * nv
+        I = struct.unpack_from("<%di" % ni, b, o); o += 4 * ni
+        for i in range(nv):
+            m.P.append(P[3 * i:3 * i + 3]); m.N.append(N[3 * i:3 * i + 3]); m.UV.append(U[2 * i:2 * i + 2])
+            m.C.append(tuple(c / 255.0 for c in C[4 * i:4 * i + 4]))
+        m.T = [tuple(I[i:i + 3]) for i in range(0, ni, 3)]
+        out[name] = m
+    assert o == len(b), (o, len(b))
+    return out
 
 
 if __name__ == "__main__":

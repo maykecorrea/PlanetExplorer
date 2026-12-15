@@ -13,6 +13,15 @@ TEX, OUT, MODE = argv[0], argv[1], argv[2]
 RX = int(argv[3]) if len(argv) > 3 else 1400
 RY = int(argv[4]) if len(argv) > 4 else 700
 SAMPLES = int(argv[5]) if len(argv) > 5 else 48
+BYTES = argv[6] if len(argv) > 6 else None
+CACHE = G.load_bytes(BYTES) if BYTES else None
+
+
+def get(v, l):
+    if CACHE:
+        return CACHE[G.Mesh and f"S{v+1}_L{l}_Wood"], CACHE[f"S{v+1}_L{l}_Leaf"]
+    return G.build_shrub(v, l)
+
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -140,23 +149,51 @@ def camera(loc, target, lens=50):
     return ob
 
 
+def mat_vcol():
+    m = bpy.data.materials.new("VC"); m.use_nodes = True; nt = m.node_tree
+    for n in list(nt.nodes): nt.nodes.remove(n)
+    out = nt.nodes.new("ShaderNodeOutputMaterial"); col = nt.nodes.new("ShaderNodeVertexColor"); col.layer_name = "Col"
+    d = nt.nodes.new("ShaderNodeBsdfDiffuse"); nt.links.new(col.outputs[0], d.inputs[0]); nt.links.new(d.outputs[0], out.inputs[0])
+    return m
+
+
+import random as _rnd
+import old_shrub_port as OLD
 atlas = os.path.join(TEX, "zoneA_shrub_leaf_atlas.png"); bark = os.path.join(TEX, "zoneA_shrub_bark.png")
 ML, MW = mat_leaf(atlas), mat_wood(bark)
 ground(); sun()
 if MODE == "variants":
     for v in range(3):
-        w_, l_ = G.build_shrub(v, 0)
+        w_, l_ = get(v, 0)
         x = (v - 1) * 2.6
         to_obj(w_, MW, (x, 0, 0), 0.0, 1.8); to_obj(l_, ML, (x, 0, 0), 0.0, 1.8)
     camera((0.0, -8.5, 1.6), (0, 0, 1.0), 42)
 elif MODE == "lods":
     for l in range(3):
-        w_, l_ = G.build_shrub(0, l)
+        w_, l_ = get(0, l)
         x = (l - 1) * 2.6
         to_obj(w_, MW, (x, 0, 0), 0.0, 1.8); to_obj(l_, ML, (x, 0, 0), 0.0, 1.8)
     camera((0.0, -8.5, 1.6), (0, 0, 1.0), 42)
+elif MODE in ("field", "field_old"):
+    rr = _rnd.Random(11)
+    olds = [OLD.build_old(303, 0), OLD.build_old(331, 1)]
+    MV = mat_vcol()
+    spots = []
+    for i in range(16):
+        spots.append(((rr.random() - 0.5) * 16, 2.0 + rr.random() * 22, rr.uniform(1.3, 2.5), rr.random() * 6.28))
+    for (x, y, scl, rot) in spots:
+        d = math.hypot(x - 0, y + 6.0)
+        if MODE == "field_old":
+            o = olds[int(abs(x * 7 + y * 3)) % 2]
+            to_obj(o, MV, (x, y, 0), rot, scl)
+        else:
+            v = int(abs(x * 7 + y * 3)) % 3
+            lod = 0 if d < 14 else (1 if d < 22 else 2)
+            w_, l_ = get(v, lod)
+            to_obj(w_, MW, (x, y, 0), rot, scl); to_obj(l_, ML, (x, y, 0), rot, scl)
+    camera((0.0, -6.0, 1.5), (0.0, 8.0, 0.9), 36)
 elif MODE == "closeup":
-    w_, l_ = G.build_shrub(0, 0)
+    w_, l_ = get(0, 0)
     to_obj(w_, MW, (0, 0, 0), 0.4, 2.0); to_obj(l_, ML, (0, 0, 0), 0.4, 2.0)
     camera((2.2, -5.0, 1.3), (0, 0, 1.0), 50)
 bpy.ops.render.render(write_still=True)
