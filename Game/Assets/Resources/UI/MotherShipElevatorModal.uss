@@ -1030,3 +1030,91 @@ Scroller .unity-repeat-button {
     background-color: transparent;
     background-image: none;
 }
+
+/* ---- Hangar das Naves (4º item): variante âmbar + modo compacto para 4 cards + placeholder sem arte ---- */
+.elev-backdrop .elev-deck-card--amber:hover {
+    border-top-color: rgba(255, 154, 60, 0.88);
+    border-bottom-color: rgba(54, 224, 255, 0.70);
+    border-left-color: rgba(255, 154, 60, 0.88);
+    border-right-color: rgba(255, 154, 60, 0.65);
+}
+
+.elev-backdrop .elev-card-blade--amber {
+    background-color: rgb(255, 154, 60);
+}
+
+.elev-backdrop .elev-deck-thumb-frame--amber {
+    border-color: rgba(255, 154, 60, 0.54);
+}
+
+.elev-backdrop .elev-key-pill--amber {
+    border-color: rgba(255, 154, 60, 0.82);
+    color: rgb(255, 204, 150);
+}
+
+.elev-backdrop .elev-deck-code--amber {
+    color: rgb(255, 170, 80);
+}
+
+.elev-backdrop .elev-feature-tag--amber {
+    color: rgb(255, 222, 184);
+    background-color: rgba(34, 20, 8, 0.88);
+    border-color: rgba(255, 154, 60, 0.32);
+}
+
+.elev-backdrop .elev-cta-pill--amber {
+    background-color: rgba(40, 22, 8, 0.94);
+    border-color: rgba(255, 154, 60, 0.70);
+}
+
+.elev-backdrop .elev-deck-card:hover .elev-cta-pill--amber {
+    background-color: rgba(86, 46, 12, 0.98);
+    border-color: rgb(255, 206, 150);
+}
+
+.elev-backdrop .elev-cta-text--amber {
+    color: rgb(255, 236, 214);
+}
+
+.elev-backdrop .elev-deck-thumb-frame--amber {
+    border-color: rgba(255, 154, 60, 0.58);
+}
+
+.elev-backdrop .elev-deck-thumb-fallback {
+    width: 100%;
+    height: 100%;
+    -unity-text-align: middle-center;
+    font-size: 30px;
+    letter-spacing: 6px;
+    -unity-font-style: bold;
+    color: rgba(120, 236, 255, 0.55);
+    background-color: rgba(6, 14, 32, 0.98);
+    white-space: normal;
+}
+
+.elev-backdrop .elev-deck-thumb-fallback--violet { color: rgba(206, 180, 255, 0.55); }
+.elev-backdrop .elev-deck-thumb-fallback--emerald { color: rgba(126, 248, 214, 0.55); }
+.elev-backdrop .elev-deck-thumb-fallback--amber { color: rgba(255, 204, 150, 0.62); background-color: rgba(26, 14, 6, 0.98); }
+.elev-backdrop .elev-deck-thumb-fallback--active { color: rgba(255, 228, 140, 0.62); }
+
+.elev-backdrop .elev-window--compact .elev-deck-card {
+    min-height: 128px;
+    margin-bottom: 10px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+}
+
+.elev-backdrop .elev-window--compact .elev-deck-card--last {
+    margin-bottom: 0;
+}
+
+.elev-backdrop .elev-window--compact .elev-deck-thumb-frame {
+    width: 168px;
+    height: 112px;
+    margin-right: 16px;
+}
+
+.elev-backdrop .elev-window--compact .elev-rail-node {
+    padding-top: 8px;
+    padding-bottom: 8px;
+}

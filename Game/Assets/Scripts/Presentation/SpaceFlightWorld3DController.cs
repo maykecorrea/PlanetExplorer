@@ -650,7 +650,8 @@ namespace PlanetDiscover.Presentation
                     meshObj.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f);
                 }
 
-                ApplyPlanetPbr2KMaterial(meshObj, idx, isCosmosGlb);
+                var planetMat = ApplyPlanetPbr2KMaterial(meshObj, idx, isCosmosGlb, body.BodyId);
+                meshObj = EnsurePlanetRenderable(meshObj, pivot.transform, body, planetMat);
                 _planetSpinTargets[body.BodyId] = meshObj.transform;
 
                 // Anel de órbita de acoplagem / conquista
@@ -709,25 +710,84 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private void ApplyPlanetPbr2KMaterial(GameObject planetObj, int idx, bool isCosmosGlb)
+        /// <summary>
+        /// Garante que o planeta realmente aparece: raio medido sano (senão troca por esfera com o mesmo material),
+        /// renderers ligados, na layer do pivô e sem culling por oclusão dinâmica.
+        /// Antes Terra Nova podia sair sem nenhum renderer visível e só restava o prompt de órbita.
+        /// </summary>
+        private GameObject EnsurePlanetRenderable(GameObject meshObj, Transform pivot, CelestialBodyPhysicsState body, Material mat)
+        {
+            float measured = MeasureRendererRadius(meshObj);
+            if (!PlanetVisualRules.IsRenderedRadiusSane(measured, body.SurfaceRadius))
+            {
+                Debug.LogWarning($"[SpaceFlight3D] Planeta {body.BodyId} com raio visual {measured:0.0} (esperado {body.SurfaceRadius:0.0}); recriando como esfera.");
+                if (meshObj != null) SafeDestroy(meshObj);
+                meshObj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                meshObj.name = $"PlanetFallbackSphere_{body.BodyId}";
+                SafeDestroy(meshObj.GetComponent<Collider>());
+                meshObj.transform.SetParent(pivot, false);
+                meshObj.transform.localPosition = Vector3.zero;
+                meshObj.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f);
+                if (mat != null)
+                    foreach (var fr in meshObj.GetComponentsInChildren<Renderer>(true)) fr.sharedMaterial = mat;
+            }
+
+            foreach (var r in meshObj.GetComponentsInChildren<Renderer>(true))
+            {
+                r.enabled = true;
+                r.forceRenderingOff = false;
+                r.allowOcclusionWhenDynamic = false;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                if (mat != null && r.sharedMaterial != mat) r.sharedMaterial = mat;
+                r.gameObject.layer = pivot.gameObject.layer;
+            }
+            meshObj.SetActive(true);
+            return meshObj;
+        }
+
+        /// <summary>Raio visual a partir dos meshes (independe de o mundo estar ativo/inativo na hora da montagem).</summary>
+        private static float MeasureRendererRadius(GameObject root)
+        {
+            if (root == null) return 0f;
+            float best = 0f;
+            foreach (var mf in root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                if (mf == null || mf.sharedMesh == null) continue;
+                var mr = mf.GetComponent<Renderer>();
+                if (mr == null) continue;
+                Vector3 e = mf.sharedMesh.bounds.extents;
+                Vector3 s = mf.transform.lossyScale;
+                float r = Mathf.Max(Mathf.Abs(e.x * s.x), Mathf.Max(Mathf.Abs(e.y * s.y), Mathf.Abs(e.z * s.z)));
+                if (r > best) best = r;
+            }
+            return best;
+        }
+
+        private Material ApplyPlanetPbr2KMaterial(GameObject planetObj, int idx, bool isCosmosGlb, string bodyId)
         {
             string cosmosTexPrefix = idx == 26
                 ? "Textures/Planets/Cosmos/planet_cosmos_jupiter"
                 : $"Textures/Planets/Cosmos/planet_cosmos_{idx:00}";
             int legacyIdx = ((idx - 1) % 11) + 1;
 
-            var albedo = Resources.Load<Texture2D>($"{cosmosTexPrefix}_albedo")
-                      ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_albedo")
-                      ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_tex");
-            var normal = Resources.Load<Texture2D>($"{cosmosTexPrefix}_normal")
+            bool legacySet = PlanetVisualRules.UsesLegacyTextureSet(bodyId, isCosmosGlb);
+            var legacyAlbedo = Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_albedo")
+                            ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_tex");
+            var albedo = (legacySet ? legacyAlbedo : null)
+                      ?? Resources.Load<Texture2D>($"{cosmosTexPrefix}_albedo")
+                      ?? legacyAlbedo;
+            var normal = (legacySet ? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_normal") : null)
+                      ?? Resources.Load<Texture2D>($"{cosmosTexPrefix}_normal")
                       ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_normal");
-            var emissive = Resources.Load<Texture2D>($"{cosmosTexPrefix}_emissive")
+            var emissive = (legacySet ? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_emissive") : null)
+                        ?? Resources.Load<Texture2D>($"{cosmosTexPrefix}_emissive")
                         ?? Resources.Load<Texture2D>($"Textures/Planets/planet_{legacyIdx}_emissive");
 
             Material mat;
             // Modelos planet_cosmos_* possuem UVs próprias do GLB original -> usar URP/Lit para exibir 100% das texturas reais!
             // Modelos legados/esferas podem usar PD_RealisticPlanet com _SunWorldPos corrigido para SpaceOriginOffset (Y=1800)!
-            if (!isCosmosGlb && _realisticPlanetShader != null && albedo != null)
+            if (!isCosmosGlb && _realisticPlanetShader != null && _realisticPlanetShader.isSupported && albedo != null)
             {
                 mat = new Material(_realisticPlanetShader);
                 mat.SetTexture("_BaseMap", albedo);
@@ -737,7 +797,7 @@ namespace PlanetDiscover.Presentation
                 mat.SetColor("_BaseColor", Color.white);
                 mat.SetFloat("_BumpScale", 0.9f);
                 mat.SetFloat("_CloudOpacity", 0.22f);
-                mat.SetFloat("_AmbientSpace", 0.32f);
+                mat.SetFloat("_AmbientSpace", PlanetVisualRules.AmbientFor(bodyId));
                 mat.SetFloat("_AtmosphereIntensity", 0.45f);
                 mat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
             }
@@ -772,6 +832,7 @@ namespace PlanetDiscover.Presentation
 
             foreach (var r in planetObj.GetComponentsInChildren<Renderer>(true))
                 r.sharedMaterial = mat;
+            return mat;
         }
 
         private void BuildOrbitPathLine(CelestialBodyPhysicsState body)

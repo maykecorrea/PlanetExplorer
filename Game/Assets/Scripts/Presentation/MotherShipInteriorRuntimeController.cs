@@ -735,6 +735,7 @@ namespace PlanetDiscover.Presentation
                 else if (DesktopInputRouter.WasDigitPressed(1)) SelectDeckFromElevatorModal(MotherShipDeckLevel.Level1_Cockpit);
                 else if (DesktopInputRouter.WasDigitPressed(2)) SelectDeckFromElevatorModal(MotherShipDeckLevel.Level2_EngineRoom);
                 else if (DesktopInputRouter.WasDigitPressed(3)) SelectDeckFromElevatorModal(MotherShipDeckLevel.Level3_CrewQuarters);
+                else if (DesktopInputRouter.WasDigitPressed(MotherShipElevatorModalView.HangarDeckIndex)) EnterShipHangarFromElevator();
                 return;
             }
 
@@ -773,6 +774,7 @@ namespace PlanetDiscover.Presentation
                 if (DesktopInputRouter.WasDigitPressed(1)) SwitchToDeck(MotherShipDeckLevel.Level1_Cockpit);
                 else if (DesktopInputRouter.WasDigitPressed(2)) SwitchToDeck(MotherShipDeckLevel.Level2_EngineRoom);
                 else if (DesktopInputRouter.WasDigitPressed(3)) SwitchToDeck(MotherShipDeckLevel.Level3_CrewQuarters);
+                else if (DesktopInputRouter.WasDigitPressed(MotherShipElevatorModalView.HangarDeckIndex)) EnterShipHangarFromElevator();
             }
 
             HandleShipPointerInput();
@@ -1578,6 +1580,35 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>Entrada escolhida no modal do Teletransporte: 1..3 = conveses internos; 4 = Hangar das Naves (cena própria).</summary>
+        private void OnElevatorEntryChosen(int entryIndex)
+        {
+            if (entryIndex == MotherShipElevatorModalView.HangarDeckIndex)
+            {
+                EnterShipHangarFromElevator();
+                return;
+            }
+            SelectDeckFromElevatorModal((MotherShipDeckLevel)Mathf.Clamp(entryIndex, 1, 3));
+        }
+
+        /// <summary>
+        /// Hangar das Naves: a Nave-Mãe não tem hangar interno; o hangar existente é a cena <c>Scene_Hangar_360</c>
+        /// (<see cref="HangarInteriorRuntimeController.EnterHangar360"/>), que devolve o jogador para a Nave-Mãe.
+        /// Se a cena não estiver disponível (build sem ela / edit mode), cai na Sala de Máquinas (Deck 2) em vez de quebrar.
+        /// </summary>
+        private void EnterShipHangarFromElevator()
+        {
+            CloseElevatorModal();
+            if (_session == null) return;
+            ShowToast("Teletransporte Quântico: HANGAR DAS NAVES");
+            if (HangarInteriorRuntimeController.EnterHangar360(_session, "Scene_MotherShip_Base"))
+                return;
+
+            ShowToast("Hangar das Naves indisponível agora — levando você à Sala de Máquinas (Deck 2).");
+            if (ActiveDeck != MotherShipDeckLevel.Level2_EngineRoom)
+                SwitchToDeck(MotherShipDeckLevel.Level2_EngineRoom);
+        }
+
         private void SelectDeckFromElevatorModal(MotherShipDeckLevel targetDeck)
         {
             if (targetDeck == ActiveDeck)
@@ -2308,7 +2339,7 @@ namespace PlanetDiscover.Presentation
                 _elevatorModal = GetComponent<MotherShipElevatorModalView>() ?? gameObject.AddComponent<MotherShipElevatorModalView>();
                 _elevatorModal.Initialize(
                     _uiTheme,
-                    deckIdx => SelectDeckFromElevatorModal((MotherShipDeckLevel)deckIdx),
+                    OnElevatorEntryChosen,
                     CloseElevatorModal);
             }
 
@@ -3120,7 +3151,7 @@ namespace PlanetDiscover.Presentation
                     _elevatorModal = GetComponent<MotherShipElevatorModalView>() ?? gameObject.AddComponent<MotherShipElevatorModalView>();
                     _elevatorModal.Initialize(
                         _uiTheme,
-                        deckIdx => SelectDeckFromElevatorModal((MotherShipDeckLevel)deckIdx),
+                        OnElevatorEntryChosen,
                         CloseElevatorModal);
                 }
                 if (_kitchenModal == null || !_kitchenModal.IsReady)

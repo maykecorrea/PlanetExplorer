@@ -14,12 +14,16 @@ namespace PlanetDiscover.Presentation.UI
     /// - Monta diretamente na raiz compartilhada de <see cref="UIThemeAndPanelManager"/> (zero UIDocument aninhado,
     ///   eliminando o AssertionException <c>parentUI.panelSettings == value</c> que impedia a tecla [F] de abrir o modal).
     /// - Caso usado isoladamente sem UIThemeAndPanelManager, cria um UIDocument raiz fora da hierarquia pai.
-    /// - Esquemático vertical holográfico do poço do elevador (01 · 02 · 03) + 3 cards neon responsivos + botão X clean.
+    /// - Esquemático vertical holográfico do poço do elevador (01 · 02 · 03 · 04 Hangar) + 4 cards neon responsivos + botão X clean.
     /// - Suporte completo aos 7 idiomas via <see cref="LocalizationCatalog"/>.
     /// </summary>
     public sealed class MotherShipElevatorModalView : MonoBehaviour
     {
         public const string StyleSheetResourcePath = "UI/MotherShipElevatorModal";
+        /// <summary>Índice do 4º item do teletransporte: Hangar das Naves (cena Scene_Hangar_360, não é um MotherShipDeckLevel).</summary>
+        public const int HangarDeckIndex = 4;
+        /// <summary>Total de entradas (conveses 1..3 + Hangar).</summary>
+        public const int DeckEntryCount = 4;
 
         private readonly struct DeckCardMeta
         {
@@ -92,7 +96,21 @@ namespace PlanetDiscover.Presentation.UI
                 new[] { "Cozinha & Receitas", "Dormir · Mundo dos Sonhos", "Descanso 100%" },
                 new[] { "Kitchen & Recipes", "Sleep · Dream World", "100% Rest" },
                 "Textures/UI/MotherShip/deck_03_habitation",
-                "emerald")
+                "emerald"),
+            // Deck 04: Hangar das Naves = cena própria Scene_Hangar_360 (a Nave-Mãe não tem hangar interno); o controlador da
+            // Nave-Mãe trata o índice 4 entrando nessa cena e voltando para a Nave-Mãe. Arte: Textures/UI/MotherShip/deck_04_hangar
+            // (se ainda não existir, o card mostra o placeholder holográfico em vez de ficar quebrado).
+            new DeckCardMeta(
+                HangarDeckIndex,
+                "HGR", "HGR",
+                "DECK 04 // HANGAR", "DECK 04 // HANGAR",
+                "HANGAR DAS NAVES", "SHIP HANGAR",
+                "Hangar espacial 360°: arsenal e equipamentos da nave, preparação da frota e decolagem para o Espaço 3D.",
+                "360° space hangar: ship arsenal and equipment, fleet prep and launch into 3D Space.",
+                new[] { "Arsenal da Nave", "Equipar Nave", "Decolagem" },
+                new[] { "Ship Arsenal", "Equip Ship", "Launch" },
+                "Textures/UI/MotherShip/deck_04_hangar",
+                "amber")
         };
 
         private UIThemeAndPanelManager _uiTheme;
@@ -149,7 +167,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Open(int activeDeckIndex)
         {
-            _currentDeck = Mathf.Clamp(activeDeckIndex, 1, 3);
+            _currentDeck = Mathf.Clamp(activeDeckIndex, 1, DeckEntryCount);
             EnsureBuilt();
             if (_backdrop == null) return;
 
@@ -321,6 +339,7 @@ namespace PlanetDiscover.Presentation.UI
             _window.AddToClassList(CosmicThemeApplier.SkipClass);
             _window.AddToClassList(SolidTextBackdrop.SkipClass);
             _window.AddToClassList("elev-window");
+            if (DeckEntryCount > 3) _window.AddToClassList("elev-window--compact"); // 4 cards cabem em 1080p sem cortar o último
             _shell.Add(_window);
 
             // Feixe laser neon superior (ciano + violeta + ouro)
@@ -401,7 +420,7 @@ namespace PlanetDiscover.Presentation.UI
             _closeBtn.AddToClassList("elev-close-btn");
             headerRight.Add(_closeBtn);
 
-            // Corpo em 2 colunas: Poço Holográfico (Esq) + 3 Cards Neon (Dir)
+            // Corpo em 2 colunas: Poço Holográfico (Esq) + 4 Cards Neon (Dir)
             var body = new VisualElement();
             body.AddToClassList("elev-body");
             _window.Add(body);
@@ -438,7 +457,7 @@ namespace PlanetDiscover.Presentation.UI
             footerKeys.AddToClassList("elev-footer-keys");
             footer.Add(footerKeys);
 
-            for (int k = 1; k <= 3; k++)
+            for (int k = 1; k <= DeckEntryCount; k++)
             {
                 var kc = new Label(k.ToString()) { pickingMode = PickingMode.Ignore };
                 kc.AddToClassList("elev-keycap");
@@ -601,6 +620,15 @@ namespace PlanetDiscover.Presentation.UI
                     var img = new Image { image = artTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
                     img.AddToClassList("elev-deck-thumb-img");
                     thumbFrame.Add(img);
+                }
+                else
+                {
+                    // Sem arte ainda (ex.: deck_04_hangar): placeholder holográfico com o mesmo enquadramento, nunca um quadrado vazio.
+                    var ph = new Label($"{deck.ShortCodePt}\n0{deck.DeckIndex}") { pickingMode = PickingMode.Ignore };
+                    ph.AddToClassList("elev-deck-thumb-fallback");
+                    if (!string.IsNullOrEmpty(variant))
+                        ph.AddToClassList($"elev-deck-thumb-fallback--{variant}");
+                    thumbFrame.Add(ph);
                 }
 
                 var keyPill = new Label($"[{deck.DeckIndex}]") { pickingMode = PickingMode.Ignore };

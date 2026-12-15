@@ -578,7 +578,7 @@ namespace PlanetDiscover.Tests.EditMode
                     var tex = Resources.Load<Texture2D>(resPath);
                     Assert.IsNotNull(tex, $"Arte real do convés ausente em Resources: {resPath}");
                 }
-                for (int deck = 1; deck <= 3; deck++)
+                for (int deck = 1; deck <= MotherShipElevatorModalView.DeckEntryCount; deck++)
                 {
                     Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.VisualElement>($"ElevatorDeckCard_{deck}"),
                         $"Cartão do Deck {deck} deve estar montado no modal do Teletransporte Quântico.");

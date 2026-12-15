@@ -31,6 +31,9 @@ namespace PlanetDiscover.Presentation.UI
         private float _previewTime;
         private bool _previewSuppress;
         private bool _previewSnapHide;
+        private LowHpBloodOverlayRules.VitalsSource _lastSource = LowHpBloodOverlayRules.VitalsSource.OnFoot;
+        private SpaceFlightWorld3DController _shipCtrl;
+        private float _nextShipCtrlScan;
 
         public bool IsBuilt => _built;
         public bool IsLatched => _latched;
@@ -120,6 +123,28 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var session = _boundSession ?? ResolveSession();
+
+            // Modo nave: a vida que importa é o CASCO da nave, nunca o HP do personagem a pé.
+            if (TryResolveShipHull(session, out bool shipMode, out float hullPct, out bool hullReady))
+            {
+                SwitchSource(LowHpBloodOverlayRules.VitalsSource.ShipHull);
+                bool vVideo = CutsceneVideoOverlayController.AnyPlaying;
+                bool vRewind = TimeLoopRewindOverlay.IsPlaying;
+                bool vLoading = MapTransitionLoadingController.IsAnyTransitioning;
+                bool vSnap = vVideo || vRewind || vLoading;
+                bool vSuppress = LowHpBloodOverlayRules.ShouldSuppress(!hullReady, false, vVideo, vRewind, vLoading);
+                ApplyTick(hullReady ? hullPct : 1f, Time.unscaledTime, Time.unscaledDeltaTime, vSuppress, vSnap || !hullReady);
+                return;
+            }
+            if (shipMode)
+            {
+                // Modo nave sem controlador pronto: não usa HP do herói; apaga o overlay.
+                SwitchSource(LowHpBloodOverlayRules.VitalsSource.ShipHull);
+                ApplyTick(1f, Time.unscaledTime, Time.unscaledDeltaTime, suppress: true, snapHide: true);
+                return;
+            }
+            SwitchSource(LowHpBloodOverlayRules.VitalsSource.OnFoot);
+
             if (session == null || !TryResolveControlledVitals(session, out int curHp, out int maxHp, out bool dead))
             {
                 ApplyTick(1f, Time.unscaledTime, Time.unscaledDeltaTime, suppress: true, snapHide: true);
@@ -133,6 +158,42 @@ namespace PlanetDiscover.Presentation.UI
             bool snap = video || rewind || loading;
             bool suppress = LowHpBloodOverlayRules.ShouldSuppress(false, dead, video, rewind, loading);
             ApplyTick(hp, Time.unscaledTime, Time.unscaledDeltaTime, suppress, snap);
+        }
+
+        /// <summary>Ao trocar herói ↔ nave zera trava/fade para o estado de uma fonte não vazar na outra.</summary>
+        private void SwitchSource(LowHpBloodOverlayRules.VitalsSource src)
+        {
+            if (src == _lastSource) return;
+            _lastSource = src;
+            _latched = false;
+            _visibility = 0f;
+            _lastAlpha = 0f;
+            _lastPulse = 0f;
+            ApplyVisuals();
+        }
+
+        /// <summary>
+        /// Detecta o modo nave (SpaceFlight3D / controlador 3D ativo) e lê o casco atual em 0..1.
+        /// Retorna true somente quando o casco é legível.
+        /// </summary>
+        private bool TryResolveShipHull(GameSession session, out bool shipMode, out float hullPct, out bool hullReady)
+        {
+            hullPct = 1f;
+            hullReady = false;
+            if (_shipCtrl == null && Time.unscaledTime >= _nextShipCtrlScan)
+            {
+                _nextShipCtrlScan = Time.unscaledTime + 0.5f;
+                _shipCtrl = FindFirstObjectByType<SpaceFlightWorld3DController>();
+            }
+            bool ctrlActive = _shipCtrl != null && _shipCtrl.IsActive;
+            bool modeShip = session != null && session.CurrentMode == GameModeState.SpaceFlight3D;
+            shipMode = ctrlActive || modeShip;
+            if (!shipMode) return false;
+            if (_shipCtrl == null || _shipCtrl.CombatState == null) return false;
+            var stats = _shipCtrl.CurrentStats;
+            hullPct = LowHpBloodOverlayRules.HullPercent(_shipCtrl.CombatState.CurrentHullHp, stats.MaxHullHp);
+            hullReady = true;
+            return true;
         }
 
         private void ApplyTick(float hpPercent, float unscaledTime, float dt, bool suppress, bool snapHide)

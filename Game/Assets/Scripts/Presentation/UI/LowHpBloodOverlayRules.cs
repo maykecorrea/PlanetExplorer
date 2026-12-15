@@ -20,6 +20,23 @@ namespace PlanetDiscover.Presentation.UI
         public const string TextureResourcePath = "Textures/UI/LowHp/hud_low_hp_blood_overlay";
         public const int SortingOrder = 185;
 
+        /// <summary>Fonte de vida que alimenta o overlay: herói a pé ou casco (CASCO) da nave no modo nave.</summary>
+        public enum VitalsSource { OnFoot = 0, ShipHull = 1 }
+
+        /// <summary>Modo nave (Nave-Mãe 3D 6-DOF) usa o casco; qualquer outro modo usa o HP do personagem.</summary>
+        public static VitalsSource ResolveSource(bool shipModeActive)
+        {
+            return shipModeActive ? VitalsSource.ShipHull : VitalsSource.OnFoot;
+        }
+
+        /// <summary>Casco da nave em 0..1 (maxHull inválido = cheio, nunca dispara o overlay).</summary>
+        public static float HullPercent(float currentHull, float maxHull)
+        {
+            if (maxHull <= 0.1f) return 1f;
+            if (currentHull <= 0f) return 0f;
+            return Mathf.Clamp01(currentHull / maxHull);
+        }
+
         public static float HpPercent(int currentHp, int maxHp)
         {
             if (maxHp <= 0) return 1f;
