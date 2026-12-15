@@ -308,7 +308,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                     Hunger01 = u.Hunger01,
                     Thirst01 = u.Thirst01,
                     HasSurvivalData = true,
-                    DiedFromSurvival = u.DiedFromStarvationOrDehydration
+                    DiedFromSurvival = u.DiedFromStarvationOrDehydration,
+                    Level = u != null ? u.Level : 0,
+                    Buffs = PlanetDiscover.Presentation.Party.HudPartyFrame.CollectBuffs(u)
                 });
             }
             return list;

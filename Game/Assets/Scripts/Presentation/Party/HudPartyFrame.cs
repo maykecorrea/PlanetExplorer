@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
@@ -58,7 +59,28 @@ namespace PlanetDiscover.Presentation.Party
             public Image HungerFillImg, ThirstFillImg;
             public Image HpFillImg, Role, Mode;
             public string LastPortraitKey;
+            public RectTransform Body;
+            public Text LevelText;
+            public RectTransform LevelBadge;
+            public RectTransform BuffStrip;
+            public readonly List<BuffIcon> BuffIcons = new List<BuffIcon>();
+            public int BuffCount;
+            public float Height = RowHeight;
         }
+
+        private sealed class BuffIcon
+        {
+            public RectTransform Root;
+            public RawImage Icon;
+            public Image Frame;
+            public Text Timer;
+            public string Key;
+        }
+
+        public const float BuffIconSize = 22f;
+        public const float BuffIconGap = 3f;
+        public const float BuffStripHeight = BuffIconSize + 4f;
+        public const int MaxBuffIcons = 6;
 
         public static HudPartyFrame Build(Transform canvasRoot)
         {
@@ -91,8 +113,13 @@ namespace PlanetDiscover.Presentation.Party
             btn.transition = Selectable.Transition.None;
             btn.onClick.AddListener(() => Clicked?.Invoke());
 
+            // Corpo (62 px, topo): retrato + barras. Abaixo dele vive a faixa de buffs (só aparece com buffs).
+            var body = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Body"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                Vector2.zero, new Vector2(Width, RowHeight));
+            r.Body = body;
+
             // Busto recortado (sem fundo, sem moldura): um pouco mais alto que a linha para "sair" por cima.
-            var face = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Face"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+            var face = PartyUiKit.Place(PartyUiKit.Rect(body, "Face"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(4f, 2f), new Vector2(FaceSize, FaceSize));
             r.Face = face.gameObject.AddComponent<RawImage>();
             r.Face.raycastTarget = false;
@@ -100,18 +127,18 @@ namespace PlanetDiscover.Presentation.Party
             PartyUiKit.Stretch((RectTransform)r.Initial.transform);
 
             // Ícone de papel no canto inferior esquerdo do rosto.
-            var role = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Role"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+            var role = PartyUiKit.Place(PartyUiKit.Rect(body, "Role"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(0f, 1f), new Vector2(22f, 22f));
             r.Role = role.gameObject.AddComponent<Image>();
             r.Role.raycastTarget = false;
             r.Role.preserveAspect = true;
 
             // Nome (branco, sombra leve) e o ícone pequeno do modo da IA à direita.
-            r.Name = PartyUiKit.Label(r.Root, "Name", "", PartyUiKit.BodyFont, 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold, shadow: true);
+            r.Name = PartyUiKit.Label(body, "Name", "", PartyUiKit.BodyFont, 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold, shadow: true);
             r.Name.horizontalOverflow = HorizontalWrapMode.Overflow;
             PartyUiKit.Place((RectTransform)r.Name.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(BarLeft, -4f), new Vector2(BarWidth - 26f, 18f));
-            var mode = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Mode"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+            var mode = PartyUiKit.Place(PartyUiKit.Rect(body, "Mode"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(BarLeft + BarWidth - 22f, -4f), new Vector2(18f, 18f));
             r.Mode = mode.gameObject.AddComponent<Image>();
             r.Mode.raycastTarget = false;
@@ -119,8 +146,8 @@ namespace PlanetDiscover.Presentation.Party
 
             // HP: paralelogramo vermelho com o número alinhado à direita por cima.
             float hpY = 23f;
-            BuildSlantBar(r.Root, "Hp", new Vector2(BarLeft, hpY), new Vector2(BarWidth, HpBarHeight), HpColor, out r.HpFill, out r.HpFillImg);
-            r.HpText = PartyUiKit.Label(r.Root, "HpTxt", "", PartyUiKit.LegacyFont, 11, NumberColor, TextAnchor.MiddleRight, FontStyle.Bold, shadow: false);
+            BuildSlantBar(body, "Hp", new Vector2(BarLeft, hpY), new Vector2(BarWidth, HpBarHeight), HpColor, out r.HpFill, out r.HpFillImg);
+            r.HpText = PartyUiKit.Label(body, "HpTxt", "", PartyUiKit.LegacyFont, 11, NumberColor, TextAnchor.MiddleRight, FontStyle.Bold, shadow: false);
             var ol = r.HpText.gameObject.AddComponent<Outline>();
             ol.effectColor = new Color(0f, 0f, 0f, 0.9f);
             ol.effectDistance = new Vector2(1f, -1f);
@@ -128,13 +155,16 @@ namespace PlanetDiscover.Presentation.Party
                 new Vector2(BarLeft, hpY - 1f), new Vector2(BarWidth - 18f, HpBarHeight + 2f));
 
             // MP: fio azul fino abaixo do HP.
-            r.MpTrack = BuildSlantBar(r.Root, "Mp", new Vector2(BarLeft, hpY - MpBarHeight - 3f), new Vector2(BarWidth - 8f, MpBarHeight), MpColor, out r.MpFill, out _);
+            r.MpTrack = BuildSlantBar(body, "Mp", new Vector2(BarLeft, hpY - MpBarHeight - 3f), new Vector2(BarWidth - 8f, MpBarHeight), MpColor, out r.MpFill, out _);
 
             // Fome (âmbar) e Sede (ciano) do personagem secundário logo abaixo do MP.
-            r.NeedsRow = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "NeedsRow"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+            r.NeedsRow = PartyUiKit.Place(PartyUiKit.Rect(body, "NeedsRow"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
                 new Vector2(BarLeft, 5f), new Vector2(BarWidth - 10f, NeedsBarHeight));
             r.HungerFillImg = BuildMiniNeedBar(r.NeedsRow, "Hunger", 0f, 0.48f, HungerColor);
             r.ThirstFillImg = BuildMiniNeedBar(r.NeedsRow, "Thirst", 0.52f, 1f, ThirstColor);
+
+            BuildLevelBadge(r, body);
+            BuildBuffStrip(r);
 
             // Fio dourado separando as linhas.
             var sep = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Separator"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
@@ -145,6 +175,122 @@ namespace PlanetDiscover.Presentation.Party
             sepImg.raycastTarget = false;
             return r;
         }
+
+        /// <summary>Selo "Nv. X" no canto inferior direito do retrato (sempre visível quando há nível).</summary>
+        private static void BuildLevelBadge(Row r, RectTransform body)
+        {
+            var badge = PartyUiKit.Place(PartyUiKit.Rect(body, "LevelBadge"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(30f, 0f), new Vector2(40f, 16f));
+            var bg = badge.gameObject.AddComponent<Image>();
+            bg.color = new Color(0.03f, 0.04f, 0.08f, 0.94f);
+            bg.raycastTarget = false;
+            var ol = badge.gameObject.AddComponent<Outline>();
+            ol.effectColor = new Color(0.96f, 0.80f, 0.38f, 0.95f);
+            ol.effectDistance = new Vector2(1f, -1f);
+            r.LevelText = PartyUiKit.Label(badge, "LevelTxt", "", PartyUiKit.LegacyFont, 11, new Color(1f, 0.92f, 0.62f), TextAnchor.MiddleCenter, FontStyle.Bold, shadow: false);
+            PartyUiKit.Stretch((RectTransform)r.LevelText.transform);
+            r.LevelBadge = badge;
+            badge.gameObject.SetActive(false);
+        }
+
+        /// <summary>Faixa de ícones pequenos (com duração) logo abaixo do retrato.</summary>
+        private static void BuildBuffStrip(Row r)
+        {
+            r.BuffStrip = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "BuffStrip"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(4f, -(RowHeight + 1f)), new Vector2(MaxBuffIcons * (BuffIconSize + BuffIconGap), BuffIconSize));
+            for (int i = 0; i < MaxBuffIcons; i++)
+            {
+                var root = PartyUiKit.Place(PartyUiKit.Rect(r.BuffStrip, "Buff" + i), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                    new Vector2(i * (BuffIconSize + BuffIconGap), 0f), new Vector2(BuffIconSize, BuffIconSize));
+                var frame = root.gameObject.AddComponent<Image>();
+                frame.color = new Color(0.04f, 0.07f, 0.14f, 0.92f);
+                frame.raycastTarget = false;
+                var outline = root.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color(0.45f, 0.96f, 1f, 0.85f);
+                outline.effectDistance = new Vector2(1f, -1f);
+                var iconRt = PartyUiKit.Place(PartyUiKit.Rect(root, "Icon"), new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
+                PartyUiKit.Stretch(iconRt, 1.5f, 1.5f, 1.5f, 1.5f);
+                var icon = iconRt.gameObject.AddComponent<RawImage>();
+                icon.raycastTarget = false;
+                var timer = PartyUiKit.Label(root, "Timer", "", PartyUiKit.LegacyFont, 9, Color.white, TextAnchor.LowerCenter, FontStyle.Bold, shadow: false);
+                PartyUiKit.Stretch((RectTransform)timer.transform, 0f, -1f, 0f, 0f);
+                var tol = timer.gameObject.AddComponent<Outline>();
+                tol.effectColor = new Color(0f, 0f, 0f, 0.95f);
+                tol.effectDistance = new Vector2(1f, -1f);
+                root.gameObject.SetActive(false);
+                r.BuffIcons.Add(new BuffIcon { Root = root, Icon = icon, Frame = frame, Timer = timer });
+            }
+            r.BuffStrip.gameObject.SetActive(false);
+        }
+
+        private static void PaintBuffs(Row r, PartyMemberView m)
+        {
+            int n = m.Buffs == null ? 0 : Mathf.Min(MaxBuffIcons, m.Buffs.Count);
+            r.BuffCount = n;
+            if (r.BuffStrip != null && r.BuffStrip.gameObject.activeSelf != (n > 0)) r.BuffStrip.gameObject.SetActive(n > 0);
+            for (int i = 0; i < r.BuffIcons.Count; i++)
+            {
+                var ic = r.BuffIcons[i];
+                bool on = i < n;
+                if (ic.Root.gameObject.activeSelf != on) ic.Root.gameObject.SetActive(on);
+                if (!on) continue;
+                var d = m.Buffs[i];
+                if (!string.Equals(ic.Key, d.Key, StringComparison.Ordinal))
+                {
+                    ic.Key = d.Key;
+                    var tex = HeroStatusEffectsTray.LoadEffectTexture(d);
+                    ic.Icon.texture = tex;
+                    ic.Icon.color = tex != null ? Color.white : new Color(d.Accent.r, d.Accent.g, d.Accent.b, 0.85f);
+                    var ol = ic.Root.GetComponent<Outline>();
+                    if (ol != null) ol.effectColor = new Color(d.Accent.r, d.Accent.g, d.Accent.b, 0.9f);
+                }
+                string t = d.FormatBadgeTimer();
+                if (ic.Timer.text != t) ic.Timer.text = t;
+            }
+            r.Height = RowHeight + (n > 0 ? BuffStripHeight : 0f);
+        }
+
+        /// <summary>Empilha as linhas visíveis (altura variável quando há buffs) e ajusta a altura da raiz.</summary>
+        private void LayoutRows()
+        {
+            if (Root == null) return;
+            float y = 0f;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var r = _rows[i];
+                if (!r.Root.gameObject.activeSelf) continue;
+                r.Root.anchoredPosition = new Vector2(0f, -y);
+                r.Root.sizeDelta = new Vector2(r.Root.sizeDelta.x, r.Height);
+                y += r.Height + RowGap;
+            }
+            float total = Mathf.Max(RowHeight, y - RowGap);
+            Root.sizeDelta = new Vector2(Root.sizeDelta.x, total);
+        }
+
+        private static readonly Dictionary<string, KeyValuePair<float, List<HeroActiveEffectViewData>>> BuffCache =
+            new Dictionary<string, KeyValuePair<float, List<HeroActiveEffectViewData>>>(8);
+        private static readonly List<HeroActiveEffectViewData> NegScratch = new List<HeroActiveEffectViewData>(8);
+
+        /// <summary>
+        /// Buffs/poções/comidas ativos do membro para os ícones do card (cache de 0,2 s por unidade; null quando não há nenhum).
+        /// </summary>
+        public static List<HeroActiveEffectViewData> CollectBuffs(CombatUnitState u)
+        {
+            if (u == null) return null;
+            string key = u.UnitId ?? "";
+            float now = Time.unscaledTime;
+            if (BuffCache.TryGetValue(key, out var hit) && now - hit.Key < 0.2f && now >= hit.Key)
+                return hit.Value;
+            var list = new List<HeroActiveEffectViewData>(4);
+            NegScratch.Clear();
+            HeroStatusEffectsTray.CollectEffects(u, null, null, list, NegScratch);
+            if (list.Count == 0) list = null;
+            BuffCache[key] = new KeyValuePair<float, List<HeroActiveEffectViewData>>(now, list);
+            return list;
+        }
+
+        /// <summary>Altura total atual da lista (linhas + buffs).</summary>
+        public float CurrentHeight => Root != null ? Root.sizeDelta.y : 0f;
 
         private static Image BuildMiniNeedBar(RectTransform parent, string name, float leftAnchor, float rightAnchor, Color fillColor)
         {
@@ -226,6 +372,7 @@ namespace PlanetDiscover.Presentation.Party
             SetRowCount(n);
             var modeSprite = LoadSprite(PartyUiKit.ModeIconPath(mode));
             for (int i = 0; i < n; i++) Paint(_rows[i], members[i], modeSprite, mode);
+            LayoutRows();
         }
 
         private void SetRowCount(int n)
@@ -246,7 +393,8 @@ namespace PlanetDiscover.Presentation.Party
             for (int i = 0; i < _rows.Count; i++)
             {
                 var r = _rows[i];
-                r.Root.sizeDelta = new Vector2(width, RowHeight);
+                r.Root.sizeDelta = new Vector2(width, r.Height);
+                if (r.Body != null) r.Body.sizeDelta = new Vector2(width, RowHeight);
                 if (r.Name != null)
                     PartyUiKit.Place((RectTransform)r.Name.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                         new Vector2(BarLeft, -4f), new Vector2(barW - 26f, 18f));
@@ -282,6 +430,13 @@ namespace PlanetDiscover.Presentation.Party
             r.Role.enabled = r.Role.sprite != null;
 
             r.Name.text = m.Name ?? "";
+            bool hasLevel = m.Level > 0;
+            if (r.LevelBadge != null)
+            {
+                if (r.LevelBadge.gameObject.activeSelf != hasLevel) r.LevelBadge.gameObject.SetActive(hasLevel);
+                if (hasLevel) r.LevelText.text = "Nv. " + m.Level;
+            }
+            PaintBuffs(r, m);
             r.Mode.sprite = m.IsLeader ? null : modeSprite;
             r.Mode.enabled = r.Mode.sprite != null;
             r.Mode.color = PartyUiKit.ModeColor(mode);
