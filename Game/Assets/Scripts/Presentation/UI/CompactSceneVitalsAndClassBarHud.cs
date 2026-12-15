@@ -1017,8 +1017,8 @@ namespace PlanetDiscover.Presentation.UI
         private void PositionStatusEffectsTray()
         {
             if (_statusTray == null) return;
-            float left = HudTopLeftLayout.Margin + HudTopLeftLayout.CurrentCardWidth + CosmicTheme.Space12;
-            _statusTray.SetAnchorPosition(left, -HudTopLeftLayout.Margin);
+            // Buffs logo abaixo do cartão do herói; a lista de aliados desce abaixo deles.
+            _statusTray.SetAnchorPosition(HudTopLeftLayout.Margin, -HudTopLeftLayout.BuffTrayTop);
         }
 
         private Text CreateLeftLabel(Transform parent, string name, string text, int size, FontStyle style, Color col)
