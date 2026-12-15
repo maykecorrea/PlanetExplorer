@@ -1083,7 +1083,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
 
             float impact = PlayVmSkillGesture(s.SkillId, center, s.Element);
-            ShowVmRingTelegraph(s.SkillId, center, spec.RadiusMeters, impact);
+            ShowVmRingTelegraph(s.SkillId, center, spec.VisualRadiusMeters, impact);
             if (Application.isPlaying)
                 AetherMagicArtEffect3DController.PlaySkillEffect(s.SkillId, _hero.position + Vector3.up, center + Vector3.up * 0.6f, this);
 
@@ -1132,7 +1132,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case SkillDeliveryType.AreaAroundSelf:
                 {
                     Vector3 c = feet;
-                    ShowVmRingTelegraph(s.SkillId, c, spec.RadiusMeters, impact);
+                    ShowVmRingTelegraph(s.SkillId, c, spec.VisualRadiusMeters, impact);
                     _vmPendingHits.Add(new VmPendingHit { Timer = impact, Apply = () => ApplySurfaceAreaSkill(s, spec, c) });
                     break;
                 }
@@ -1140,7 +1140,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case SkillDeliveryType.GroundTarget:
                 {
                     Vector3 c = tp;
-                    ShowVmRingTelegraph(s.SkillId, c, spec.RadiusMeters, impact);
+                    ShowVmRingTelegraph(s.SkillId, c, spec.VisualRadiusMeters, impact);
                     _vmPendingHits.Add(new VmPendingHit { Timer = impact, Apply = () => ApplySurfaceAreaSkill(s, spec, c) });
                     break;
                 }
@@ -1348,7 +1348,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             Color primary = chor != null ? chor.PrimaryColor : new Color(0.35f, 0.92f, 1f);
             Color secondary = chor != null ? chor.SecondaryColor : Color.white;
             if (Application.isPlaying)
-                SkillWorldVfx.GroundShockwave(center, spec.RadiusMeters, primary, secondary, 0.35f);
+                SkillWorldVfx.GroundShockwave(center, spec.VisualRadiusMeters, primary, secondary, 0.35f);
             _audio?.Play(_audio.Impact, 0.85f, 0.85f);
         }
 
@@ -1433,7 +1433,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (p.Spec.RadiusMeters > 0f)
                         ApplySurfaceAreaSkill(p.Slot, p.Spec, at);
                     else if (m.Alive)
+                    {
                         ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.8f, p.Slot.PowerMultiplier), true, VaelMoraCombatRules.IsHeavySkill(p.Slot.PowerMultiplier), p.Slot.Element, p.Slot.SkillId, p.Slot.InflictsStatus);
+                        ApplyVmProjectileChain(p, hitIdx);
+                    }
                     continue;
                 }
 
@@ -1463,6 +1466,28 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (p.Spec.RadiusMeters > 0f)
                         ApplySurfaceAreaSkill(p.Slot, p.Spec, endPos);
                 }
+            }
+        }
+
+        /// <summary>"ricocheteia em até N alvos": a partir do 1º acertado, salta para o mais próximo ainda não atingido (mesma regra do Khar-Dûn).</summary>
+        private void ApplyVmProjectileChain(VmSkillProjectile p, int firstIdx)
+        {
+            int chain = SkillHitRules.ParseChainTargets(p.Slot.Description);
+            if (chain <= 1) return;
+            var order = new List<int>(chain);
+            SkillHitRules.ResolveChain(firstIdx, chain, SkillHitRules.ChainJumpRadiusMeters, _vmSkillPos, null, order);
+            var mobs = new List<SurfaceMob>(order.Count);
+            var from = new List<Vector3>(order.Count);
+            for (int j = 1; j < order.Count; j++) { mobs.Add(_vmSkillCands[order[j]]); from.Add(_vmSkillPos[order[j - 1]]); }
+            var chor = CharacterActionProfileCatalog.GetSkillChoreography(p.Slot.SkillId);
+            Color c1 = chor != null ? chor.PrimaryColor : new Color(0.35f, 0.92f, 1f);
+            bool heavy = VaelMoraCombatRules.IsHeavySkill(p.Slot.PowerMultiplier);
+            for (int j = 0; j < mobs.Count; j++)
+            {
+                var m = mobs[j];
+                if (m == null || !m.Alive || m.T == null) continue;
+                if (Application.isPlaying) SkillWorldVfx.ChainArc(from[j] + Vector3.up * 1.1f, m.T.position + Vector3.up * 1.1f, c1);
+                ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.8f, p.Slot.PowerMultiplier), true, heavy, p.Slot.Element, p.Slot.SkillId, p.Slot.InflictsStatus);
             }
         }
 

@@ -1533,7 +1533,7 @@ namespace PlanetDiscover.Presentation
                         var runner = WeaponBasicProjectileRunner.EnsureFor(this);
                         if (runner == null)
                         {
-                            ApplyPartnerHit(target, special, partnerProfile);
+                            ApplyPartnerStrike(target, special, partnerProfile);
                             return;
                         }
                         runner.LaunchWeaponBurst(
@@ -1541,23 +1541,62 @@ namespace PlanetDiscover.Presentation
                             useOffHand => WeaponBasicProjectileRunner.ResolveWeaponLaunchOrigin(curPt, _scene.PartnerWeapon, _scene.PartnerAnimator, partnerProfile, aimPos, useOffHand),
                             aimPos,
                             () => IsAlive(target) ? EnemyPos(target) + Vector3.up * Mathf.Clamp(target.Height * 0.55f, 0.85f, 2.4f) : (Vector3?)null,
-                            (shotIdx, totalShots, _) => ApplyPartnerHit(target, special && shotIdx == totalShots - 1, partnerProfile, totalShots > 1 ? 1.12f / totalShots : 1f));
+                            (shotIdx, totalShots, _) => ApplyPartnerStrike(target, special && shotIdx == totalShots - 1, partnerProfile, totalShots > 1 ? 1.12f / totalShots : 1f));
                     }
                 });
             }
             else
             {
-                _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyPartnerHit(target, special, partnerProfile) });
+                _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyPartnerStrike(target, special, partnerProfile) });
             }
         }
 
-        private void ApplyPartnerHit(WorldEnemy e, bool special = false, WeaponBasicAttackProfile partnerProfile = null, float shotScale = 1f)
+        /// <summary>Golpe do parceiro. A skill dele (Corte Solar em cruz) é de ÁREA: além do alvo, acerta todo inimigo
+        /// dentro do raio da cruz em volta do alvo (antes só o alvo levava o dano ×1,8).</summary>
+        private void ApplyPartnerStrike(WorldEnemy target, bool special, WeaponBasicAttackProfile partnerProfile, float shotScale = 1f)
+        {
+            if (target == null) return;
+            Vector3 center = GroundAt(target);
+            ApplyPartnerHit(target, special, partnerProfile, shotScale);
+            if (special) ApplyPartnerSkillSplash(target, center, partnerProfile, shotScale);
+        }
+
+        private SkillDeliverySpec _partnerSkillSpec;
+        private SkillDeliverySpec PartnerSkillSpec
+        {
+            get
+            {
+                if (_partnerSkillSpec != null) return _partnerSkillSpec;
+                var def = PartnerSkillDef;
+                _partnerSkillSpec = SkillDeliveryRules.ForSlot(new ClassSkillBarSlotData
+                {
+                    HasSkill = true, SkillId = PartnerSkillId,
+                    Description = def != null ? def.Mechanics : "em cruz",
+                    RangeMax = def != null ? Mathf.Max(1, def.RangeMax) : 3
+                });
+                return _partnerSkillSpec;
+            }
+        }
+
+        private void ApplyPartnerSkillSplash(WorldEnemy primary, Vector3 center, WeaponBasicAttackProfile partnerProfile, float shotScale)
+        {
+            var d = PartnerSkillSpec;
+            if (d == null || d.RadiusMeters <= 0f) return;
+            CollectSkillCandidates();
+            SkillDeliveryRules.ResolveAreaHits(center, d.RadiusMeters, _skillPos, _skillBody, GridLineClear, _skillHits);
+            if (_skillHits.Count == 0) return;
+            var others = new List<WorldEnemy>(_skillHits.Count);
+            foreach (int i in _skillHits) { var c = _skillCands[i]; if (c != primary) others.Add(c); }
+            foreach (var foe in others) ApplyPartnerHit(foe, true, partnerProfile, shotScale, true);
+        }
+
+        private void ApplyPartnerHit(WorldEnemy e, bool special = false, WeaponBasicAttackProfile partnerProfile = null, float shotScale = 1f, bool areaSplash = false)
         {
             var p = PartnerUnit;
             var pt = _scene.PartnerTransform;
             if (p == null || pt == null || p.IsDowned || p.CurrentHp <= 0 || !IsAlive(e)) return;
             bool partnerRanged = partnerProfile != null && partnerProfile.IsRanged;
-            if (!partnerRanged && FlatDist(pt.position, EnemyPos(e)) > (e.IsBoss ? 5.5f : 3.5f) + WhiffExtraMeters) return;
+            if (!areaSplash && !partnerRanged && FlatDist(pt.position, EnemyPos(e)) > (e.IsBoss ? 5.5f : 3.5f) + WhiffExtraMeters) return;
 
             ElementType el = special ? ElementType.Lightning : (partnerRanged ? partnerProfile.ImpactElement : ElementType.Physical);
             int offense = WeaponBasicAttackDynamics.ResolveOffenseStat(p, el, partnerProfile != null && partnerProfile.UsesMagicStat);
