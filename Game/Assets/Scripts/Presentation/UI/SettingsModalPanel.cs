@@ -137,6 +137,9 @@ namespace PlanetDiscover.Presentation.UI
             backdrop.pickingMode = PickingMode.Position;
             _settingsBackdrop = backdrop;
 
+            var aaaSheet = Resources.Load<StyleSheet>("UI/SettingsModalAaa");
+            if (aaaSheet != null) backdrop.styleSheets.Add(aaaSheet);
+
             var window = new VisualElement { name = "SettingsModalWindow" };
             window.AddToClassList("pd-glass");
             window.AddToClassList("pd-settings-window");
@@ -286,6 +289,16 @@ namespace PlanetDiscover.Presentation.UI
 
             window.Add(footer);
             backdrop.Add(window);
+
+            // Breakpoints responsivos (720p → 4K): classes no root, histerese pequena para não oscilar
+            backdrop.RegisterCallback<GeometryChangedEvent>(evt =>
+            {
+                float w = evt.newRect.width;
+                float h = evt.newRect.height;
+                if (w < 1 || h < 1) return;
+                backdrop.EnableInClassList("pd-settings-root--narrow", w < (backdrop.ClassListContains("pd-settings-root--narrow") ? 1040f : 1000f));
+                backdrop.EnableInClassList("pd-settings-root--short", h < (backdrop.ClassListContains("pd-settings-root--short") ? 670f : 640f));
+            });
             PanelTransitionAnimator.SetZoomTarget(backdrop, window);
 
             // Pulso luminoso suave nas barras cósmicas de %/sliders somente enquanto o modal está visível
@@ -1210,6 +1223,13 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < _tabPages.Count; i++)
                 _tabPages[i].style.display = i == index ? DisplayStyle.Flex : DisplayStyle.None;
 
+            if (index >= 0 && index < _tabPages.Count)
+            {
+                var activePage = _tabPages[index];
+                activePage.AddToClassList("pd-settings-page--enter");
+                activePage.schedule.Execute(() => activePage.RemoveFromClassList("pd-settings-page--enter")).ExecuteLater(30);
+            }
+
             if (_contentScroll != null)
                 _contentScroll.scrollOffset = Vector2.zero;
         }
@@ -1430,6 +1450,7 @@ namespace PlanetDiscover.Presentation.UI
                 bool listening = GameInputBindings.IsListening && GameInputBindings.ListeningAction == kv.Key;
                 kv.Value.text = listening ? "…" : GameInputBindings.KeycapOf(kv.Key);
                 kv.Value.EnableInClassList("pd-settings-keycap--listening", listening);
+                kv.Value.parent?.EnableInClassList("pd-settings-keyrow--listening", listening);
                 if (kv.Value.ClassListContains("pd-frame-keycap"))
                     ApplyKeycapMetrics(kv.Value, listening);
             }
@@ -1865,6 +1886,21 @@ namespace PlanetDiscover.Presentation.UI
                     // Reflexo especular de vidro na faixa superior da barra preenchida
                     p.fillColor = new Color(1f, 1f, 1f, _hovered ? 0.46f : 0.34f);
                     DrawCapsule(p, padX + 2.2f, y0 + 1.7f, Mathf.Max(2f, fillW - 4.4f), 2.3f, 1.15f);
+                    p.Fill();
+
+                    // Halo do pino (knob) brilhante: dois anéis suaves pulsando atrás do pino dourado
+                    float knobPulse = 0.80f + 0.20f * Mathf.Sin(_pulse * 3.1f + _phase);
+                    float knobX = padX + fillW;
+                    float knobY = y0 + radius;
+                    p.fillColor = new Color(tipColor.r, tipColor.g, tipColor.b, (_hovered ? 0.26f : 0.16f) * knobPulse);
+                    p.BeginPath();
+                    p.Arc(new Vector2(knobX, knobY), _hovered ? 13.5f : 12f, Angle.Degrees(0f), Angle.Degrees(360f));
+                    p.ClosePath();
+                    p.Fill();
+                    p.fillColor = new Color(1f, 0.93f, 0.66f, (_hovered ? 0.30f : 0.20f) * knobPulse);
+                    p.BeginPath();
+                    p.Arc(new Vector2(knobX, knobY), 9.5f, Angle.Degrees(0f), Angle.Degrees(360f));
+                    p.ClosePath();
                     p.Fill();
 
                     // Centelha luminosa na ponta onde encosta o pino dourado

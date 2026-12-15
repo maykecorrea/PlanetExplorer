@@ -1,0 +1,126 @@
+/* Configurações do Sistema — camada AAA responsiva (carregada por SettingsModalPanel sobre PlanetDiscoverDesignSystem.uss).
+   Breakpoints via classes no #SettingsModalRoot: --narrow (<1000px de janela), --short (<640px de altura). */
+
+/* Transição de entrada das abas */
+#SettingsModalRoot .pd-settings-page {
+    opacity: 1;
+    translate: 0 0;
+    transition-property: opacity, translate;
+    transition-duration: 0.22s, 0.22s;
+    transition-timing-function: ease-out, ease-out;
+}
+#SettingsModalRoot .pd-settings-page--enter {
+    opacity: 0;
+    translate: 0 10px;
+}
+
+/* Linha de atalho em escuta: moldura dourada pulsante (via classe) */
+#SettingsModalRoot .pd-settings-keyrow--listening {
+    background-color: #1E1A0C;
+    border-color: #F2CB63;
+    border-width: 1.5px;
+}
+#SettingsModalRoot .pd-settings-keyrow--listening .pd-settings-keyrow-name {
+    color: #FFE9A6;
+}
+#SettingsModalRoot .pd-settings-keyrow {
+    transition-property: background-color, border-color, translate;
+    transition-duration: 0.14s, 0.14s, 0.12s;
+}
+#SettingsModalRoot .pd-settings-keyrow:hover {
+    translate: 0 -1px;
+}
+
+/* Toggles: largura fixa que nunca quebra DESATIVADO/DESLIGADO em duas linhas */
+#SettingsModalRoot Button.pd-settings-toggle {
+    width: 140px;
+    min-width: 140px;
+    max-width: 140px;
+    white-space: nowrap;
+    text-overflow: clip;
+}
+#SettingsModalRoot Button.pd-settings-toggle--on {
+    border-bottom-width: 2px;
+}
+
+/* Linhas de opção: texto cede espaço antes do toggle */
+#SettingsModalRoot .pd-settings-row-text {
+    min-width: 0;
+    flex-shrink: 1;
+}
+
+/* ── Estreito: colunas empilhadas, atalhos em 1 coluna ───────────────────── */
+#SettingsModalRoot.pd-settings-root--narrow .pd-settings-window {
+    width: 98%;
+    height: 96%;
+    max-height: 98%;
+    padding: 14px 14px 12px 14px;
+}
+#SettingsModalRoot.pd-settings-root--narrow .pd-settings-cols {
+    flex-direction: column;
+    align-items: stretch;
+}
+#SettingsModalRoot.pd-settings-root--narrow .pd-settings-col-left,
+#SettingsModalRoot.pd-settings-root--narrow .pd-settings-col-right {
+    flex-grow: 0;
+    flex-basis: auto;
+    margin-right: 0;
+    width: 100%;
+}
+#SettingsModalRoot.pd-settings-root--narrow .pd-settings-keygrid-row {
+    flex-direction: column;
+}
+#SettingsModalRoot.pd-settings-root--narrow .pd-settings-keygrid-row .pd-settings-keyrow {
+    margin-right: 0;
+    margin-bottom: 5px;
+    flex-grow: 0;
+    flex-basis: auto;
+    width: 100%;
+}
+#SettingsModalRoot.pd-settings-root--narrow .pd-settings-keygrid-row .pd-settings-spacer {
+    display: none;
+}
+#SettingsModalRoot.pd-settings-root--narrow Button.pd-settings-tab {
+    padding: 0 6px;
+}
+#SettingsModalRoot.pd-settings-root--narrow .pd-settings-tab-label {
+    font-size: 11px;
+    letter-spacing: 0.3px;
+}
+#SettingsModalRoot.pd-settings-root--narrow .pd-settings-title {
+    font-size: 21px;
+}
+
+/* ── Baixo (720p e menos): densidade compacta ────────────────────────────── */
+#SettingsModalRoot.pd-settings-root--short .pd-settings-window {
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+#SettingsModalRoot.pd-settings-root--short .pd-settings-subtitle,
+#SettingsModalRoot.pd-settings-root--short .pd-settings-kicker-row {
+    display: none;
+}
+#SettingsModalRoot.pd-settings-root--short .pd-settings-tabs-bar {
+    margin-bottom: 8px;
+}
+#SettingsModalRoot.pd-settings-root--short Button.pd-settings-tab {
+    height: 38px;
+}
+#SettingsModalRoot.pd-settings-root--short .pd-settings-card {
+    padding: 10px 14px;
+    margin-bottom: 8px;
+}
+#SettingsModalRoot.pd-settings-root--short .pd-settings-row {
+    min-height: 40px;
+    padding: 5px 9px;
+}
+#SettingsModalRoot.pd-settings-root--short .pd-settings-row-desc {
+    font-size: 10.5px;
+}
+#SettingsModalRoot.pd-settings-root--short .pd-settings-keyrow {
+    height: 36px;
+    min-height: 36px;
+}
+#SettingsModalRoot.pd-settings-root--short .pd-settings-slider-block {
+    padding: 7px 11px 6px 11px;
+}
