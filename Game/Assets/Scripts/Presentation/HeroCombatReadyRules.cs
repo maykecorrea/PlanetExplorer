@@ -18,12 +18,17 @@ namespace PlanetDiscover.Presentation
         public const float BlendInSeconds = 0.28f;
         public const float BlendOutSeconds = 0.35f;
 
+        /// <summary>Herói em combate: enquanto o temporizador de permanência (<see cref="Step"/>) ainda não zerou.
+        /// Ao contrário do combate engajado de raio curto, sobrevive a abrir inventário/ficha (inimigos agressivos por perto,
+        /// dano recebido ou golpe recente renovam o sinal) e some ~<see cref="LingerSeconds"/> s depois da luta.</summary>
+        public static bool IsInCombat(float lingerTimer) => lingerTimer > 0f;
+
         /// <summary>Avança o temporizador de permanência; devolve true enquanto o herói deve estar em guarda.</summary>
         public static bool Step(bool combatSignal, ref float lingerTimer, float dt)
         {
             if (combatSignal) lingerTimer = LingerSeconds;
             else lingerTimer = Mathf.Max(0f, lingerTimer - Mathf.Max(0f, dt));
-            return lingerTimer > 0f;
+            return IsInCombat(lingerTimer);
         }
 
         // Toda arma usa a guarda do próprio preset: na guarda de boxe (Idle_Combate_Guarda) a lâmina/cajado de 1 mão,
