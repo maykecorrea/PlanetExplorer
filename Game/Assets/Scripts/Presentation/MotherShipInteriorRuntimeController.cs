@@ -226,6 +226,9 @@ namespace PlanetDiscover.Presentation
         {
             SplitCharacterModalPanel.OnUnitEquipmentChanged += OnModalUnitEquipmentChanged;
             LevelUpCelestialVfxController.RegisterTargetResolver(ResolveLevelUpTarget);
+            EquipmentVisualSyncWatcher.Attach(gameObject,
+                () => _session != null && _session.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null,
+                OnModalUnitEquipmentChanged);
         }
 
         private void OnDisable()

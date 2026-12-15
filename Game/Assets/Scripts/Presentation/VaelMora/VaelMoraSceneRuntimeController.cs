@@ -227,6 +227,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             SyncRuntimeMachinesFromRestoredProgress();
             PlanetDiscover.Presentation.UI.SplitCharacterModalPanel.OnUnitEquipmentChanged -= OnModalUnitEquipmentChanged;
             PlanetDiscover.Presentation.UI.SplitCharacterModalPanel.OnUnitEquipmentChanged += OnModalUnitEquipmentChanged;
+            EquipmentVisualSyncWatcher.Attach(gameObject,
+                () => Session != null && Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null,
+                OnModalUnitEquipmentChanged);
             LevelUpCelestialVfxController.RegisterTargetResolver(ResolveLevelUpTarget);
             Progress.HasCristalDaGeneseViva = DebugAssumeGenesisCrystal ||
                 (Session != null && Session.Inventory != null && Session.Inventory.GetCount(VaelMoraIds.CristalDaGeneseVivaItemId) > 0);
