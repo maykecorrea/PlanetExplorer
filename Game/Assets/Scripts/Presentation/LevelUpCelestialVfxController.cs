@@ -156,7 +156,7 @@ namespace PlanetDiscover.Presentation
     /// Sistema universal de VFX 3D de Level Up (5 Estágios Celestes + Raio de Luz descendo do Céu):
     /// - Reproduz as 5 artes em sequência em torno do personagem (1 → 2 → 3 → 4 → 5).
     /// - Raio de luz volumétrico desce de 45 m de altura no céu até os pés do personagem.
-    /// - Selo mágico rúnico girando no chão + Estrela de 8 pontas mergulhando + Explosão estelar de impacto + Partículas.
+    /// - Selo mágico rúnico girando no chão + Estrela de 8 pontas mergulhando + Explosão estelar de impacto.
     /// - Escuta automaticamente <see cref="ExperienceSystem.OnUnitLeveledUp"/> em todas as fases (Khar-Dûn, Vael-Mora, Nave-Mãe, Superfície).
     /// </summary>
     public sealed class LevelUpCelestialVfxController : MonoBehaviour
@@ -222,7 +222,6 @@ namespace PlanetDiscover.Presentation
         private Material _groundShockwaveMat;
 
         private Light _dynamicLight;
-        private ParticleSystem _stardustParticles;
         private readonly List<Material> _ownedMaterials = new List<Material>(16);
 
         public float ElapsedSeconds => _elapsed;
@@ -416,63 +415,6 @@ namespace PlanetDiscover.Presentation
             _dynamicLight.range = 10.5f;
             _dynamicLight.intensity = 0f;
             _dynamicLight.shadows = LightShadows.None;
-
-            // 7. Partículas ascendentes de poeira estelar ao redor do personagem
-            BuildStardustParticles();
-        }
-
-        private void BuildStardustParticles()
-        {
-            var psGo = new GameObject("CelestialStardustParticles");
-            psGo.transform.SetParent(transform, false);
-            psGo.transform.localPosition = new Vector3(0f, 0.15f, 0f);
-            _stardustParticles = psGo.AddComponent<ParticleSystem>();
-            var main = _stardustParticles.main;
-            main.duration = 2.0f;
-            main.loop = false;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.85f, 1.55f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, 4.6f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.24f);
-            main.maxParticles = 90;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startColor = new ParticleSystem.MinMaxGradient(GoldCoreColor, CyanOuterColor);
-
-            var emission = _stardustParticles.emission;
-            emission.rateOverTime = 42f;
-            emission.SetBursts(new[]
-            {
-                new ParticleSystem.Burst(0.05f, 18),
-                new ParticleSystem.Burst(LevelUpVfxTimeline.ImpactTimeSeconds, 36)
-            });
-
-            var shape = _stardustParticles.shape;
-            shape.shapeType = ParticleSystemShapeType.Circle;
-            shape.radius = 1.65f;
-            shape.rotation = new Vector3(-90f, 0f, 0f);
-
-            var vel = _stardustParticles.velocityOverLifetime;
-            vel.enabled = true;
-            vel.orbitalY = new ParticleSystem.MinMaxCurve(2.2f);
-            vel.y = new ParticleSystem.MinMaxCurve(1.6f, 3.2f);
-
-            var colLife = _stardustParticles.colorOverLifetime;
-            colLife.enabled = true;
-            var grad = new Gradient();
-            grad.SetKeys(
-                new[] { new GradientColorKey(GoldCoreColor, 0f), new GradientColorKey(CyanOuterColor, 0.55f), new GradientColorKey(VioletAccentColor, 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
-            colLife.color = grad;
-
-            var pr = psGo.GetComponent<ParticleSystemRenderer>();
-            if (pr != null)
-            {
-                var pMat = CreateVfxMaterial(null, additive: true, renderQueue: 3130, name: "LvlUpStardustMat");
-                SetMaterialTint(pMat, Color.white);
-                pr.sharedMaterial = pMat;
-                pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                pr.receiveShadows = false;
-            }
-            _stardustParticles.Play();
         }
 
         private void LateUpdate()
