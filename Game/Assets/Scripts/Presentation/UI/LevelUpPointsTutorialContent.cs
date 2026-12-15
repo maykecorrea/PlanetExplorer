@@ -147,8 +147,8 @@ namespace PlanetDiscover.Presentation.UI
                     s.ElementNames = new[] { ElAttrList };
                     s.Title = T("O QUE CADA ATRIBUTO FAZ", "WHAT EACH ATTRIBUTE DOES");
                     s.Body = T(
-                        "FORÇA: +2 dano físico e +2,5 kg de peso\nINTELIGÊNCIA: +2 dano mágico e +4 MP\nDESTREZA: +1 velocidade e +1% crítico a cada 2 pontos\nVITALIDADE: +8 HP, +1 defesa física e +1,5 kg de peso\nDARMA: +0,5% crítico e +0,1% de drop bônus\nRESISTÊNCIA: +0,5% de resistência elemental\nSABEDORIA: +0,2 de mana por segundo\nSPEED: +1% movimento, +1,5% estudo arcano, +2% coleta e fazenda",
-                        "STRENGTH: +2 physical damage and +2.5 kg weight\nINTELLIGENCE: +2 magic damage and +4 MP\nDEXTERITY: +1 speed and +1% crit every 2 points\nSTAMINA: +8 HP, +1 physical defense and +1.5 kg weight\nDHARMA: +0.5% crit and +0.1% bonus drop\nRESISTANCE: +0.5% elemental resistance\nWISDOM: +0.2 mana per second\nSPEED: +1% movement, +1.5% arcane study, +2% gathering and farming");
+                        "FORÇA: +2 dano físico e +2,5 kg de peso\nINTELIGÊNCIA: +2 dano mágico e +4 MP\nDESTREZA: +0,02/s de velocidade de ataque por ponto e +1% crítico a cada 2 pontos\nVITALIDADE: +8 HP, +1 defesa física e +1,5 kg de peso\nDARMA: +0,5% crítico e +0,1% de drop bônus\nRESISTÊNCIA: +0,5% de resistência elemental\nSABEDORIA: +0,2 de mana por segundo\nSPEED: +1% movimento, +1,5% estudo arcano, +2% coleta e fazenda",
+                        "STRENGTH: +2 physical damage and +2.5 kg weight\nINTELLIGENCE: +2 magic damage and +4 MP\nDEXTERITY: +0.02/s attack speed per point and +1% crit every 2 points\nSTAMINA: +8 HP, +1 physical defense and +1.5 kg weight\nDHARMA: +0.5% crit and +0.1% bonus drop\nRESISTANCE: +0.5% elemental resistance\nWISDOM: +0.2 mana per second\nSPEED: +1% movement, +1.5% arcane study, +2% gathering and farming");
                     s.Tip = T("Valores por ponto investido.", "Values per invested point.");
                     break;
                 case 7:

@@ -5781,7 +5781,7 @@ namespace PlanetDiscover.Presentation.UI
             if (def.BonusMaxMp > 0) tokens.Add($"+{def.BonusMaxMp} MP");
             if (def.BonusCritChance > 0f) tokens.Add($"+{Mathf.RoundToInt(def.BonusCritChance * 100f)}% Crítico");
             if (def.BonusHitChance > 0f) tokens.Add($"+{Mathf.RoundToInt(def.BonusHitChance * 100f)}% Precisão");
-            if (def.BonusAttackSpeedPercent > 0f) tokens.Add($"+{Mathf.RoundToInt(def.BonusAttackSpeedPercent * 100f)}% Vel.Atq");
+            if (def.BonusAttackSpeedPercent > 0f) tokens.Add($"{AttackSpeedRules.FormatSigned(AttackSpeedRules.PercentBonusAsAttacksPerSecond(def.BonusAttackSpeedPercent), PlanetDiscover.Core.GameLanguage.BR)} {AttackSpeedRules.ShortPt}");
             if (def.BonusElementalResistPercent > 0f) tokens.Add($"+{Mathf.RoundToInt(def.BonusElementalResistPercent * 100f)}% Res.Elem");
             if (def.BonusDebuffResistPercent > 0f) tokens.Add($"+{Mathf.RoundToInt(def.BonusDebuffResistPercent * 100f)}% Res.Debuff");
             return tokens;

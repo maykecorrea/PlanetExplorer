@@ -228,7 +228,7 @@ namespace PlanetDiscover.Presentation
             Hero.CurrentMp -= s.MpCost;
             if (s.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
             // Weaving fluido: permite emendar golpe básico logo após a skill em vez de travar por 2.20s!
-            _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(BasicAttackInterval, _combatFlow.Flow01);
+            _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(HeroBasicAttackInterval, _combatFlow.Flow01);
             _combatFlow.RegisterSkillCast(s.SkillId, s.CooldownTotalSeconds >= 60f, cancelledRecovery);
             RegisterCast(s);
             _scene.ClearClickMove();

@@ -757,7 +757,7 @@ namespace PlanetDiscover.Presentation
                         ? "Nenhuma"
                         : (JobCatalog.GetSkill(unit.EquippedPassiveId)?.Name ?? unit.EquippedPassiveId);
                     AddDrawerLabel($"EXP {unit.Experience}/{ExperienceSystem.XpForNextLevel(unit.Level)} · Sub: {JobCatalog.Get(unit.SecondaryJob).Name} · Passiva: {passiveName}");
-                    AddDrawerLabel($"HP {unit.CurrentHp}/{unit.MaxHp} · MP {unit.CurrentMp}/{unit.MaxMp} · ATK {unit.EffectiveAtk} · MAG (Int) {unit.EffectiveMag} · DEF {unit.EffectiveDef} · SPD {unit.EffectiveSpeed} · Crit +{(int)(unit.BonusCritChance * 100)}%");
+                    AddDrawerLabel($"HP {unit.CurrentHp}/{unit.MaxHp} · MP {unit.CurrentMp}/{unit.MaxMp} · ATK {unit.EffectiveAtk} · MAG (Int) {unit.EffectiveMag} · DEF {unit.EffectiveDef} · SPD {unit.EffectiveSpeed} · {AttackSpeedRules.ShortPt} {AttackSpeedRules.Format(AttackSpeedRules.AttacksPerSecond(unit), PlanetDiscover.Core.GameLanguage.BR)} · Crit +{(int)(unit.BonusCritChance * 100)}%");
 
                     AddDrawerLabel("─── Equipamentos (Armas, Armaduras & Acessórios) ───");
                     foreach (var eqSlot in EquipmentManager.CharacterArmorAndAccessorySlots)

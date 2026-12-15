@@ -56,19 +56,34 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void Summary_Dexterity_AttackSpeedInAttacksPerSecond_ChangesEveryPoint()
+        {
+            var u = NewHero();
+            float before = AttackSpeedRules.AttacksPerSecond(u);
+            Assert.AreEqual(CombatTuning.BaseAttackSpeedMultiplier / 2.2f, before, 0.001f, "Herói base: 1,5 / 2,2 ≈ 0,68 ataques/s.");
+            Assert.IsTrue(ExperienceSystem.SpendAttributePoint(u, CoreAttributeType.Dexterity, out _));
+            var s = AttributeChangeSummary.Build(u, CoreAttributeType.Dexterity);
+            var aps = s.Lines.Find(l => l.Kind == AttributeStatKind.AttackSpeed);
+            Assert.IsTrue(aps.Changed, "Cada ponto de Destreza muda a Velocidade de Ataque.");
+            Assert.AreEqual(1, aps.StepEvery);
+            Assert.Greater(AttackSpeedRules.AttacksPerSecond(u), before);
+            Assert.AreEqual("0,68/s", AttributeChangeSummary.FormatValue(AttributeStatKind.AttackSpeed, before, PlanetDiscover.Core.GameLanguage.BR));
+        }
+
+        [Test]
         public void Summary_Dexterity_ShowsStepwiseEffectsEvenWhenOddPointDoesNotChangeSpeed()
         {
             var u = NewHero();
             Assert.IsTrue(ExperienceSystem.SpendAttributePoint(u, CoreAttributeType.Dexterity, out _));
             var s = AttributeChangeSummary.Build(u, CoreAttributeType.Dexterity);
-            Assert.AreEqual(3, s.Lines.Count, "Velocidade, Crítico e Acerto sempre listados.");
-            var spd = s.Lines.Find(l => l.Kind == AttributeStatKind.Speed);
-            Assert.IsFalse(spd.Changed, "1 ponto de Destreza ainda não completa o degrau de +1 Velocidade (a cada 2 pts).");
-            Assert.AreEqual(2, spd.StepEvery);
+            Assert.AreEqual(3, s.Lines.Count, "Velocidade de Ataque, Crítico e Acerto sempre listados.");
+            var crit = s.Lines.Find(l => l.Kind == AttributeStatKind.CritChance);
+            Assert.IsFalse(crit.Changed, "1 ponto de Destreza ainda não completa o degrau de +1% Crítico (a cada 2 pts).");
+            Assert.AreEqual(2, crit.StepEvery);
 
             Assert.IsTrue(ExperienceSystem.SpendAttributePoint(u, CoreAttributeType.Dexterity, out _));
             s = AttributeChangeSummary.Build(u, CoreAttributeType.Dexterity);
-            Assert.IsTrue(s.Lines.Find(l => l.Kind == AttributeStatKind.Speed).Changed);
+            Assert.IsTrue(s.Lines.Find(l => l.Kind == AttributeStatKind.CritChance).Changed);
             Assert.AreEqual(1f, s.Lines.Find(l => l.Kind == AttributeStatKind.CritChance).Delta, 0.001f);
         }
 

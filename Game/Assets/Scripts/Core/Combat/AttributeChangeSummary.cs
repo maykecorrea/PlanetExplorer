@@ -18,14 +18,16 @@ namespace PlanetDiscover.Core.Combat
         DropBonus = 8,
         ManaRegen = 9,
         MaxWeight = 10,
-        Resistance = 11
+        Resistance = 11,
+        /// <summary>Velocidade de Ataque em ataques/s (<see cref="AttackSpeedRules"/>).</summary>
+        AttackSpeed = 12
     }
 
     /// <summary>Valores de combate relevantes aos atributos, lidos do herói (exatos: incluem multiplicadores de classe/passivas).</summary>
     public struct AttributeStatSnapshot
     {
         public int MaxHp, MaxMp, Atk, Mag, Def, Speed;
-        public float CritPct, HitPct, DropPct, ManaRegen, WeightBonus;
+        public float CritPct, HitPct, DropPct, ManaRegen, WeightBonus, AttackSpeed;
 
         public static AttributeStatSnapshot Capture(CombatUnitState u) => new AttributeStatSnapshot
         {
@@ -39,7 +41,8 @@ namespace PlanetDiscover.Core.Combat
             HitPct = u.BonusHitChance * 100f,
             DropPct = u.DropBonusChancePercent,
             ManaRegen = u.PassiveMpRegenPerSecond,
-            WeightBonus = u.MaxCarryWeightBonus
+            WeightBonus = u.MaxCarryWeightBonus,
+            AttackSpeed = AttackSpeedRules.AttacksPerSecond(u)
         };
 
         public float Get(AttributeStatKind kind)
@@ -57,6 +60,7 @@ namespace PlanetDiscover.Core.Combat
                 case AttributeStatKind.DropBonus: return DropPct;
                 case AttributeStatKind.ManaRegen: return ManaRegen;
                 case AttributeStatKind.MaxWeight: return WeightBonus;
+                case AttributeStatKind.AttackSpeed: return AttackSpeed;
                 default: return 0f;
             }
         }
@@ -164,7 +168,7 @@ namespace PlanetDiscover.Core.Combat
                 case CoreAttributeType.Intelligence:
                     return new[] { (AttributeStatKind.MagicDamage, 2f, 1), (AttributeStatKind.MaxMp, 4f, 1) };
                 case CoreAttributeType.Dexterity:
-                    return new[] { (AttributeStatKind.Speed, 1f, 2), (AttributeStatKind.CritChance, 1f, 2), (AttributeStatKind.HitChance, 1f, 2) };
+                    return new[] { (AttributeStatKind.AttackSpeed, AttackSpeedRules.BaseAttacksPerSecond * AttackSpeedRules.DexBonusPerPoint, 1), (AttributeStatKind.CritChance, 1f, 2), (AttributeStatKind.HitChance, 1f, 2) };
                 case CoreAttributeType.Stamina:
                     return new[] { (AttributeStatKind.MaxHp, 8f, 1), (AttributeStatKind.Defense, 1f, 1), (AttributeStatKind.MaxWeight, 1.5f, 1) };
                 case CoreAttributeType.Dharma:
@@ -256,7 +260,8 @@ namespace PlanetDiscover.Core.Combat
                 HitPct = now.HitPct - baseSnap.HitPct,
                 DropPct = now.DropPct - baseSnap.DropPct,
                 ManaRegen = now.ManaRegen - baseSnap.ManaRegen,
-                WeightBonus = now.WeightBonus - baseSnap.WeightBonus
+                WeightBonus = now.WeightBonus - baseSnap.WeightBonus,
+                AttackSpeed = now.AttackSpeed - baseSnap.AttackSpeed
             };
         }
 
@@ -279,7 +284,8 @@ namespace PlanetDiscover.Core.Combat
                 HitPct = next.HitPct - now.HitPct,
                 DropPct = next.DropPct - now.DropPct,
                 ManaRegen = next.ManaRegen - now.ManaRegen,
-                WeightBonus = next.WeightBonus - now.WeightBonus
+                WeightBonus = next.WeightBonus - now.WeightBonus,
+                AttackSpeed = next.AttackSpeed - now.AttackSpeed
             };
         }
 
@@ -316,6 +322,7 @@ namespace PlanetDiscover.Core.Combat
                 case AttributeStatKind.DropBonus: return LocalizationCatalog.T("Bônus de Drop", "Drop Bonus", lang);
                 case AttributeStatKind.ManaRegen: return LocalizationCatalog.T("Regen. de Mana", "Mana Regen", lang);
                 case AttributeStatKind.MaxWeight: return LocalizationCatalog.T("Peso Máximo", "Max Weight", lang);
+                case AttributeStatKind.AttackSpeed: return LocalizationCatalog.T(AttackSpeedRules.NamePt, AttackSpeedRules.NameEn, lang);
                 default: return LocalizationCatalog.T("Resistência", "Resistance", lang);
             }
         }
@@ -346,6 +353,8 @@ namespace PlanetDiscover.Core.Combat
                     return "+" + v.ToString("0.0", c) + "%";
                 case AttributeStatKind.ManaRegen:
                     return "+" + v.ToString("0.0", c) + "/s";
+                case AttributeStatKind.AttackSpeed:
+                    return v.ToString("0.00", c) + "/s";
                 case AttributeStatKind.MaxWeight:
                     return "+" + v.ToString("0.#", c) + " kg";
                 default:
@@ -368,6 +377,8 @@ namespace PlanetDiscover.Core.Combat
                     return sign + a.ToString("0.0", c) + "%";
                 case AttributeStatKind.ManaRegen:
                     return sign + a.ToString("0.0", c) + "/s";
+                case AttributeStatKind.AttackSpeed:
+                    return sign + a.ToString("0.00", c) + "/s";
                 case AttributeStatKind.MaxWeight:
                     return sign + a.ToString("0.#", c) + " kg";
                 default:
