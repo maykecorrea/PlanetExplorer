@@ -123,7 +123,7 @@ namespace PlanetDiscover.Presentation
             }
 
             SunLight.shadows = LightShadows.Soft;
-            SunLight.shadowStrength = 0.78f;
+            SunLight.shadowStrength = EnchantedLookRules.OpenShadowStrength;
             SunLight.shadowBias = 0.04f;
             SunLight.shadowNormalBias = 0.35f;
 
@@ -150,9 +150,9 @@ namespace PlanetDiscover.Presentation
             _bloom.active = true;
             // Calibração HDR Harmonizada AAA (threshold alto = ZERO chão/armadura estourada de brilho; só VFX/cristais reais brilham!)
             float bloomScale = GameSettingsManager.BloomIntensityScale;
-            _bloom.threshold.Override(1.42f);
-            _bloom.intensity.Override(0.24f * bloomScale);
-            _bloom.scatter.Override(0.44f);
+            _bloom.threshold.Override(EnchantedLookRules.OpenBloomThreshold);
+            _bloom.intensity.Override(EnchantedLookRules.OpenBloomIntensity * bloomScale);
+            _bloom.scatter.Override(EnchantedLookRules.OpenBloomScatter);
             _bloom.highQualityFiltering.Override(true);
 
             // Desativa o Gaussian DoF que desfocava as construções e árvores ao fundo (visual AAA ultra-nítido!)
@@ -161,13 +161,13 @@ namespace PlanetDiscover.Presentation
 
             if (!profile.TryGet(out _colorAdj)) _colorAdj = profile.Add<ColorAdjustments>(true);
             _colorAdj.active = true;
-            _colorAdj.postExposure.Override(-0.02f);
-            _colorAdj.saturation.Override(5f);
-            _colorAdj.contrast.Override(7f);
+            _colorAdj.postExposure.Override(EnchantedLookRules.OpenPostExposure);
+            _colorAdj.saturation.Override(EnchantedLookRules.OpenSaturation);
+            _colorAdj.contrast.Override(EnchantedLookRules.OpenContrast);
 
             if (!profile.TryGet(out _vignette)) _vignette = profile.Add<Vignette>(true);
             _vignette.active = true;
-            _vignette.intensity.Override(0.14f);
+            _vignette.intensity.Override(EnchantedLookRules.OpenVignette);
             _vignette.smoothness.Override(0.48f);
             _vignette.color.Override(new Color(0.02f, 0.04f, 0.09f));
 
@@ -211,9 +211,9 @@ namespace PlanetDiscover.Presentation
 
                 if (!profile.TryGet(out Bloom bloom)) bloom = profile.Add<Bloom>(true);
                 bloom.active = bloomScale > 0.01f;
-                bloom.threshold.Override(isDark ? 1.24f : 1.42f);
-                bloom.intensity.Override((isDark ? 0.36f : 0.24f) * bloomScale);
-                bloom.scatter.Override(isDark ? 0.48f : 0.44f);
+                bloom.threshold.Override(isDark ? EnchantedLookRules.CaveBloomThreshold : EnchantedLookRules.OpenBloomThreshold);
+                bloom.intensity.Override((isDark ? EnchantedLookRules.CaveBloomIntensity : EnchantedLookRules.OpenBloomIntensity) * bloomScale);
+                bloom.scatter.Override(isDark ? EnchantedLookRules.CaveBloomScatter : EnchantedLookRules.OpenBloomScatter);
                 bloom.highQualityFiltering.Override(true);
 
                 if (profile.TryGet(out ScreenSpaceLensFlare flare))
@@ -222,20 +222,28 @@ namespace PlanetDiscover.Presentation
                 if (profile.TryGet(out DepthOfField dof))
                     dof.active = false;
 
+                // Perfil ENCANTADO: nada de aberração cromática, grão, distorção de lente ou vinheta pesada herdados de cenas salvas.
+                if (profile.TryGet(out ChromaticAberration chroma)) chroma.active = false;
+                if (profile.TryGet(out FilmGrain grain)) grain.active = false;
+                if (profile.TryGet(out LensDistortion lens)) lens.active = false;
+                if (profile.TryGet(out PaniniProjection panini)) panini.active = false;
+                if (profile.TryGet(out Vignette vig) && vig.intensity.overrideState)
+                    vig.intensity.Override(isDark ? EnchantedLookRules.CaveVignette : EnchantedLookRules.Vignette(vig.intensity.value));
+
                 if (!profile.TryGet(out ColorAdjustments adj)) adj = profile.Add<ColorAdjustments>(true);
                 adj.active = true;
                 if (isDark)
                 {
-                    adj.postExposure.Override(-0.24f);
-                    adj.saturation.Override(-22f);
-                    adj.contrast.Override(20f);
-                    adj.colorFilter.Override(new Color(0.86f, 0.90f, 0.97f));
+                    adj.postExposure.Override(EnchantedLookRules.CavePostExposure);
+                    adj.saturation.Override(EnchantedLookRules.CaveSaturation);
+                    adj.contrast.Override(EnchantedLookRules.CaveContrast);
+                    adj.colorFilter.Override(EnchantedLookRules.CaveColorFilter);
                 }
                 else
                 {
-                    adj.postExposure.Override(-0.02f);
-                    adj.saturation.Override(5f);
-                    adj.contrast.Override(7f);
+                    adj.postExposure.Override(EnchantedLookRules.OpenPostExposure);
+                    adj.saturation.Override(EnchantedLookRules.OpenSaturation);
+                    adj.contrast.Override(EnchantedLookRules.OpenContrast);
                     adj.colorFilter.Override(Color.white);
                 }
             }
@@ -614,11 +622,11 @@ namespace PlanetDiscover.Presentation
                 if (_colorAdj != null)
                 {
                     _colorAdj.postExposure.Override(0.06f);
-                    _colorAdj.saturation.Override(14f);
-                    _colorAdj.contrast.Override(14f);
+                    _colorAdj.saturation.Override(6f);
+                    _colorAdj.contrast.Override(8f);
                     _colorAdj.colorFilter.Override(Color.white);
                 }
-                if (_vignette != null) _vignette.intensity.Override(0.18f);
+                if (_vignette != null) _vignette.intensity.Override(0.16f);
                 if (_dof != null) _dof.active = false;
                 ApplySkyboxAndProbe(_nightSkyTex, new Color(0.55f, 0.68f, 0.95f), 0.85f, Time.time * 0.6f, new Color(0.02f, 0.03f, 0.08f), _nightSkyTex != null);
                 return;
@@ -634,53 +642,54 @@ namespace PlanetDiscover.Presentation
             {
                 SyncDynamicCloudAndRain(biome, allowOutdoorWeather: allowDynamicWeather && !isDarkCavern, weatherAnchor, standingInWater);
                 SunLight.transform.rotation = Quaternion.Euler(isDarkCavern ? 58f : 44f, isDarkCavern ? -40f : 135f, 0f);
+                // Perfil ENCANTADO: caverna mágica (ciano/violeta), não breu Diablo — luz-lua suave e sombras macias.
                 SunLight.color = isDarkCavern
-                    ? new Color(0.32f, 0.38f, 0.48f)
-                    : new Color(0.38f, 0.36f, 0.52f);
-                SunLight.intensity = isDarkCavern ? 0.34f : 0.44f;
-                SunLight.shadowStrength = 0.92f;
+                    ? EnchantedLookRules.CaveSunColor
+                    : new Color(0.66f, 0.62f, 0.86f);
+                SunLight.intensity = isDarkCavern ? EnchantedLookRules.CaveSunIntensity : 0.70f;
+                SunLight.shadowStrength = EnchantedLookRules.ShadowStrengthMax;
 
                 RenderSettings.ambientMode = AmbientMode.Trilight;
                 RenderSettings.ambientSkyColor = isDarkCavern
-                    ? new Color(0.045f, 0.055f, 0.080f)
-                    : new Color(0.065f, 0.060f, 0.095f);
+                    ? EnchantedLookRules.CaveAmbientSky
+                    : new Color(0.24f, 0.20f, 0.36f);
                 RenderSettings.ambientEquatorColor = isDarkCavern
-                    ? new Color(0.028f, 0.034f, 0.048f)
-                    : new Color(0.038f, 0.036f, 0.058f);
-                RenderSettings.ambientGroundColor = new Color(0.012f, 0.015f, 0.022f);
-                RenderSettings.reflectionIntensity = 0.55f;
+                    ? EnchantedLookRules.CaveAmbientEquator
+                    : new Color(0.16f, 0.13f, 0.25f);
+                RenderSettings.ambientGroundColor = EnchantedLookRules.CaveAmbientGround;
+                RenderSettings.reflectionIntensity = 0.62f;
 
                 Color darkFog = isDarkCavern
-                    ? new Color(0.025f, 0.032f, 0.046f)
-                    : new Color(0.032f, 0.030f, 0.052f);
+                    ? EnchantedLookRules.CaveFog
+                    : new Color(0.12f, 0.10f, 0.22f);
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.ExponentialSquared;
                 RenderSettings.fogColor = darkFog;
-                RenderSettings.fogDensity = isDarkCavern ? 0.022f : 0.017f;
+                RenderSettings.fogDensity = isDarkCavern ? EnchantedLookRules.CaveFogDensity : 0.008f;
 
                 if (_colorAdj != null)
                 {
                     _colorAdj.active = true;
-                    _colorAdj.postExposure.Override(isDarkCavern ? -0.30f : -0.22f);
-                    _colorAdj.saturation.Override(isDarkCavern ? -28f : -24f);
-                    _colorAdj.contrast.Override(24f);
-                    _colorAdj.colorFilter.Override(new Color(0.84f, 0.88f, 0.96f));
+                    _colorAdj.postExposure.Override(EnchantedLookRules.CavePostExposure);
+                    _colorAdj.saturation.Override(EnchantedLookRules.CaveSaturation);
+                    _colorAdj.contrast.Override(EnchantedLookRules.CaveContrast);
+                    _colorAdj.colorFilter.Override(EnchantedLookRules.CaveColorFilter);
                 }
                 if (_vignette != null)
                 {
                     _vignette.active = true;
-                    _vignette.intensity.Override(isDarkCavern ? 0.54f : 0.48f);
+                    _vignette.intensity.Override(EnchantedLookRules.CaveVignette);
                     _vignette.smoothness.Override(0.48f);
-                    _vignette.color.Override(new Color(0.008f, 0.010f, 0.018f));
+                    _vignette.color.Override(EnchantedLookRules.CaveVignetteColor);
                 }
                 if (_bloom != null)
                 {
                     // Escuridão Eterna harmonizada: glow contido e elegante em magias/cristais sem estourar a tela!
                     float bloomScale = GameSettingsManager.BloomIntensityScale;
                     _bloom.active = bloomScale > 0.01f;
-                    _bloom.threshold.Override(1.22f);
-                    _bloom.intensity.Override(0.38f * bloomScale);
-                    _bloom.scatter.Override(0.48f);
+                    _bloom.threshold.Override(EnchantedLookRules.CaveBloomThreshold);
+                    _bloom.intensity.Override(EnchantedLookRules.CaveBloomIntensity * bloomScale);
+                    _bloom.scatter.Override(EnchantedLookRules.CaveBloomScatter);
                 }
                 if (_dof != null) _dof.active = false;
 
@@ -698,27 +707,27 @@ namespace PlanetDiscover.Presentation
             // Planetas normais: grading equilibrado, natural e descansado (zero saturação/brilho estourado!)
             SyncDynamicCloudAndRain(biome, allowOutdoorWeather: allowDynamicWeather, weatherAnchor, standingInWater);
             SetDarkAbyssRigActive(false, null, false);
-            SunLight.shadowStrength = 0.72f;
+            SunLight.shadowStrength = EnchantedLookRules.OpenShadowStrength;
             RenderSettings.reflectionIntensity = 0.72f;
             float globalBloomScale = GameSettingsManager.BloomIntensityScale;
             if (_colorAdj != null)
             {
-                _colorAdj.postExposure.Override(-0.02f);
-                _colorAdj.saturation.Override(5f);
-                _colorAdj.contrast.Override(7f);
+                _colorAdj.postExposure.Override(EnchantedLookRules.OpenPostExposure);
+                _colorAdj.saturation.Override(EnchantedLookRules.OpenSaturation);
+                _colorAdj.contrast.Override(EnchantedLookRules.OpenContrast);
                 _colorAdj.colorFilter.Override(Color.white);
             }
             if (_vignette != null)
             {
-                _vignette.intensity.Override(0.14f);
+                _vignette.intensity.Override(EnchantedLookRules.OpenVignette);
                 _vignette.smoothness.Override(0.48f);
                 _vignette.color.Override(new Color(0.02f, 0.04f, 0.09f));
             }
             if (_bloom != null)
             {
                 _bloom.active = globalBloomScale > 0.01f;
-                _bloom.threshold.Override(1.42f);
-                _bloom.scatter.Override(0.44f);
+                _bloom.threshold.Override(EnchantedLookRules.OpenBloomThreshold);
+                _bloom.scatter.Override(EnchantedLookRules.OpenBloomScatter);
             }
 
             if (_dof != null) _dof.active = false;
@@ -771,7 +780,7 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.ambientEquatorColor = new Color(0.22f, 0.16f, 0.34f);
                 RenderSettings.ambientGroundColor = new Color(0.10f, 0.08f, 0.16f);
                 skyBg = new Color(0.10f, 0.06f, 0.18f);
-                if (_bloom != null) _bloom.intensity.Override(0.34f * globalBloomScale);
+                if (_bloom != null) _bloom.intensity.Override(EnchantedLookRules.BloomIntensity(0.30f) * globalBloomScale);
             }
             else if (phase == PlanetaryDayPhase.Night)
             {
@@ -781,7 +790,7 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.ambientEquatorColor = new Color(0.16f, 0.24f, 0.38f);
                 RenderSettings.ambientGroundColor = new Color(0.08f, 0.10f, 0.16f);
                 skyBg = Color.Lerp(skyBg, new Color(0.06f, 0.11f, 0.24f), 0.78f);
-                if (_bloom != null) _bloom.intensity.Override(0.32f * globalBloomScale);
+                if (_bloom != null) _bloom.intensity.Override(EnchantedLookRules.BloomIntensity(0.28f) * globalBloomScale);
             }
             else if (phase == PlanetaryDayPhase.Dawn || phase == PlanetaryDayPhase.Dusk)
             {
@@ -794,7 +803,7 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.ambientEquatorColor = goldenTint * 0.42f;
                 RenderSettings.ambientGroundColor = new Color(0.18f, 0.14f, 0.12f);
                 skyBg = Color.Lerp(skyBg, new Color(0.45f, 0.32f, 0.52f), 0.42f);
-                if (_bloom != null) _bloom.intensity.Override(0.28f * globalBloomScale);
+                if (_bloom != null) _bloom.intensity.Override(EnchantedLookRules.BloomIntensity(0.26f) * globalBloomScale);
             }
             else
             {
@@ -804,7 +813,7 @@ namespace PlanetDiscover.Presentation
                 RenderSettings.ambientSkyColor = new Color(0.46f, 0.64f, 0.88f);
                 RenderSettings.ambientEquatorColor = new Color(0.38f, 0.44f, 0.48f);
                 RenderSettings.ambientGroundColor = new Color(0.18f, 0.22f, 0.16f);
-                if (_bloom != null) _bloom.intensity.Override(0.24f * globalBloomScale);
+                if (_bloom != null) _bloom.intensity.Override(EnchantedLookRules.OpenBloomIntensity * globalBloomScale);
             }
 
             RenderSettings.fog = true;

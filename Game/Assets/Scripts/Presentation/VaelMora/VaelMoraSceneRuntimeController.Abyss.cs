@@ -49,11 +49,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             _abyssVolume.isGlobal = false; _abyssVolume.blendDistance = 4f; _abyssVolume.priority = 10f;
             var prof = ScriptableObject.CreateInstance<VolumeProfile>();
             var tm = prof.Add<Tonemapping>(true); tm.mode.value = TonemappingMode.ACES;
-            var ca = prof.Add<ColorAdjustments>(true); ca.colorFilter.value = Hex("C4F7EA"); ca.contrast.value = 12f; ca.saturation.value = 10f;
-            var st = prof.Add<SplitToning>(true); st.shadows.value = Hex("142442"); st.highlights.value = Hex("88FFE2"); st.balance.value = -8f;
-            var vg = prof.Add<Vignette>(true); vg.color.value = Hex("031A14"); vg.intensity.value = 0.32f;
+            var ca = prof.Add<ColorAdjustments>(true); ca.colorFilter.value = Color.Lerp(Color.white, Hex("C4F7EA"), 0.5f); ca.contrast.value = 7f; ca.saturation.value = 6f;
+            var st = prof.Add<SplitToning>(true); st.shadows.value = EnchantedLookRules.SplitTone(Hex("142442")); st.highlights.value = EnchantedLookRules.SplitTone(Hex("88FFE2")); st.balance.value = -8f;
+            var vg = prof.Add<Vignette>(true); vg.color.value = Hex("031A14"); vg.intensity.value = 0.18f;
             var dof = prof.Add<DepthOfField>(true); dof.mode.value = DepthOfFieldMode.Bokeh; dof.focusDistance.value = 16f;
-            var bl = prof.Add<Bloom>(true); bl.threshold.value = 0.92f; bl.intensity.value = 0.52f; bl.scatter.value = 0.68f;
+            var bl = prof.Add<Bloom>(true); bl.threshold.value = EnchantedLookRules.BloomThresholdMin; bl.intensity.value = EnchantedLookRules.BloomIntensityMax * GameSettingsManager.BloomIntensityScale; bl.scatter.value = EnchantedLookRules.CaveBloomScatter;
             _abyssVolume.sharedProfile = prof;
             var camData = _cam.GetUniversalAdditionalCameraData();
             if (camData != null) camData.renderPostProcessing = true;

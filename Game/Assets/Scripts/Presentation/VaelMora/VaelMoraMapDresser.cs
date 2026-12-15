@@ -178,9 +178,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             _volume = vgo.AddComponent<Volume>(); _volume.isGlobal = true; _volume.priority = 1f;
             var prof = ScriptableObject.CreateInstance<VolumeProfile>();
             var tm = prof.Add<Tonemapping>(true); tm.mode.value = TonemappingMode.ACES;
-            var ca = prof.Add<ColorAdjustments>(true); ca.postExposure.value = -0.1f; ca.contrast.value = 20f; ca.saturation.value = 2f;
-            var bl = prof.Add<Bloom>(true); bl.threshold.value = 1.05f; bl.intensity.value = 0.55f; bl.scatter.value = 0.65f;
-            var vg = prof.Add<Vignette>(true); vg.intensity.value = 0.24f; vg.color.value = new Color(0.05f, 0.03f, 0.08f);
+            var ca = prof.Add<ColorAdjustments>(true); ca.postExposure.value = -0.02f; ca.contrast.value = 7f; ca.saturation.value = 4f;
+            var bl = prof.Add<Bloom>(true); bl.threshold.value = EnchantedLookRules.CaveBloomThreshold; bl.intensity.value = 0.28f * GameSettingsManager.BloomIntensityScale; bl.scatter.value = EnchantedLookRules.CaveBloomScatter;
+            var vg = prof.Add<Vignette>(true); vg.intensity.value = 0.14f; vg.color.value = new Color(0.05f, 0.03f, 0.08f);
             var smh = prof.Add<ShadowsMidtonesHighlights>(true); smh.shadows.value = new Vector4(0.92f, 0.9f, 1.08f, 0f); smh.highlights.value = new Vector4(1.04f, 1f, 0.96f, 0f);
             _volume.sharedProfile = prof;
             foreach (var cam in Camera.allCameras) EnableCameraFeatures(cam);

@@ -1994,7 +1994,7 @@ namespace PlanetDiscover.Presentation
                 if (pm.MainTex != null) mpb.SetTexture(PropMainTex, pm.MainTex);
                 if (pm.NoiseTex != null) mpb.SetTexture(PropNoiseTex, pm.NoiseTex);
                 mpb.SetColor(PropColor, pm.Color);
-                mpb.SetFloat(PropEmissionPower, pm.EmissionPower);
+                mpb.SetFloat(PropEmissionPower, EnchantedLookRules.MagicEmissionPower(pm.Color, pm.EmissionPower)); // magia sempre acima do limiar do Bloom
                 mpb.SetFloat(PropAlpha, alpha);
                 if (pm.ShaderKind == VfxShaderKind.ErosionSlash || pm.ShaderKind == VfxShaderKind.ShockwaveRing)
                 {

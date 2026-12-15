@@ -682,8 +682,11 @@ namespace PlanetDiscover.Presentation
             _beamGo.transform.localScale = new Vector3(beamRadius, beamHeight * 0.5f, beamRadius);
             Item3DMockFactory.StripPhysicsComponents(_beamGo);
 
-            _ownedBeamMat = CreateTransparentAdditiveMaterial(unlit, "PD_LootBeam_" + DropUid,
-                new Color(color.r, color.g, color.b, Mathf.Clamp(0.18f * intensity, 0.08f, 0.34f)));
+            float beamAlpha = Mathf.Clamp(0.18f * intensity, 0.08f, 0.34f);
+            Color beamCol = new Color(color.r, color.g, color.b, beamAlpha);
+            // Perfil ENCANTADO: feixe Raro+ com núcleo HDR para florescer acima do limiar 1,10 (Normal/Mágico ficam discretos)
+            if (intensity >= 0.60f) beamCol = EnchantedLookRules.MagicAdditive(beamCol, beamAlpha);
+            _ownedBeamMat = CreateTransparentAdditiveMaterial(unlit, "PD_LootBeam_" + DropUid, beamCol);
             var beamMr = _beamGo.GetComponent<MeshRenderer>();
             if (beamMr != null)
             {

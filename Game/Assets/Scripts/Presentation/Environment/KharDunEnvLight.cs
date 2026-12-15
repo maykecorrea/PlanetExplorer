@@ -149,7 +149,7 @@ namespace PlanetDiscover.Presentation
                 {
                     bool torch = LightMode == Mode.Torch;
                     KharDunLightingProfile.FireFlicker(_seed, t, torch, out float im, out float rm, out float ember);
-                    _light.intensity = BaseIntensity * im * area;
+                    _light.intensity = BaseIntensity * im * area * EnchantedLookRules.EnvironmentLightScale;
                     _light.range = BaseRange * rm;
                     _light.color = Color.Lerp(_baseColor, _emberColor, ember * 0.35f);
                     // Chama "dança": desloca a luz alguns centímetros (as sombras de contato dos props mexem junto).
@@ -162,14 +162,14 @@ namespace PlanetDiscover.Presentation
                 case Mode.Magma:
                 {
                     float n = Mathf.PerlinNoise(_seed, t * 1.4f);
-                    _light.intensity = BaseIntensity * (0.82f + 0.30f * n) * area;
+                    _light.intensity = BaseIntensity * (0.82f + 0.30f * n) * area * EnchantedLookRules.EnvironmentLightScale;
                     break;
                 }
                 case Mode.CrystalPulse:
                 {
                     Vector3 pivot = PulseAnchor != null ? PulseAnchor.position : transform.position;
                     float k = Mathf.Clamp01(PulseAmount);
-                    _light.intensity = BaseIntensity * (1f - k + k * CrystalPulse01(t, pivot)) * area;
+                    _light.intensity = BaseIntensity * (1f - k + k * CrystalPulse01(t, pivot)) * area * EnchantedLookRules.EnvironmentLightScale;
                     break;
                 }
                 case Mode.EmergencyBeacon:
@@ -180,7 +180,7 @@ namespace PlanetDiscover.Presentation
                         ? Mathf.SmoothStep(0f, 1f, cycle / 0.18f)
                         : (cycle < 0.34f ? 1f : Mathf.SmoothStep(1f, 0f, Mathf.Clamp01((cycle - 0.34f) / 0.32f)));
                     float level = Mathf.Lerp(0.12f, 1.15f, pulse);
-                    _light.intensity = BaseIntensity * level * area;
+                    _light.intensity = BaseIntensity * level * area * EnchantedLookRules.EnvironmentLightScale;
                     _light.range = BaseRange * Mathf.Lerp(0.78f, 1.06f, pulse);
                     break;
                 }

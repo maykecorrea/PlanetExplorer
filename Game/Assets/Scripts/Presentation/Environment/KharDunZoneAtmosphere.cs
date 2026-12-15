@@ -192,6 +192,8 @@ namespace PlanetDiscover.Presentation
 
         private void Apply(KharDunAtmosphereKey k, bool forceVolumeRefresh)
         {
+            // Perfil ENCANTADO: doma grading/luz/névoa da chave (cenas salvas + ajustes de runtime) sem tocar em _current.
+            k = EnchantedLookRules.Tame(k);
             if (Sun != null)
             {
                 Sun.color = k.SunColor;

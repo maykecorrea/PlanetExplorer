@@ -527,7 +527,7 @@ namespace PlanetDiscover.Presentation.Vfx
             headGo.transform.localPosition = new Vector3(0f, 0f, 0.47f);
             headGo.transform.localScale = new Vector3(0.095f, 0.095f, 0.28f);
             headGo.AddComponent<MeshFilter>().sharedMesh = _arrowHeadMesh;
-            headGo.AddComponent<MeshRenderer>().sharedMaterial = CreateLitMetallicMaterial(new Color(0.86f, 0.90f, 0.96f), coreCol * 1.4f, 0.92f, 0.85f);
+            headGo.AddComponent<MeshRenderer>().sharedMaterial = CreateLitMetallicMaterial(new Color(0.86f, 0.90f, 0.96f), EnchantedLookRules.MagicEmission(coreCol * 1.4f), 0.92f, 0.85f);
 
             // 3. Halo cortante ao redor da ponta (brilho cinético de flecha cósmica)
             var tipGlow = CreateCleanPrimitive(PrimitiveType.Sphere, "ArrowTipGlow", body);

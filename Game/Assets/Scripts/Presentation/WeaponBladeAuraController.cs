@@ -450,6 +450,7 @@ namespace PlanetDiscover.Presentation
             Color rim = new Color(col.r * 2.2f + 0.7f, col.g * 2.2f + 0.7f, col.b * 2.4f + 0.8f, 1f);
 
             float emission = (_profile.BaseEmission + flareFactor * (1.25f + _enhanceLevel * 0.14f)) * breath;
+            emission = EnchantedLookRules.MagicEmissionPower(col, emission); // aura encantada floresce acima do limiar 1,10
             float alpha = Mathf.Clamp01(_profile.BaseAlpha + flareFactor * 0.22f);
 
             _sheathMpb.Clear();

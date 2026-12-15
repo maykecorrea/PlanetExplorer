@@ -810,9 +810,9 @@ namespace PlanetDiscover.Presentation
                         Mathf.Max(k.AmbientGround.g, isCenarioB ? 0.15f : 0.12f),
                         Mathf.Max(k.AmbientGround.b, isCenarioB ? 0.24f : 0.22f),
                         1f);
-                    k.Contrast = Mathf.Max(k.Contrast, 13f);
-                    k.Saturation = Mathf.Max(k.Saturation, 10f);
-                    k.Vignette = Mathf.Max(k.Vignette, 0.24f);
+                    k.Contrast = Mathf.Max(k.Contrast, 6f);
+                    k.Saturation = Mathf.Max(k.Saturation, 5f);
+                    k.Vignette = Mathf.Max(k.Vignette, 0.16f);
                     k.GradeEnabled = true;
                     k.SplitShadows = splitShadow;
                     k.SplitHighlights = splitHighlight;
@@ -835,9 +835,10 @@ namespace PlanetDiscover.Presentation
                 for (int i = 0; i < lightDir.Keys.Length; i++)
                 {
                     var pk = lightDir.Keys[i];
-                    pk.BloomThreshold = Mathf.Min(pk.BloomThreshold, 0.92f);
-                    pk.BloomIntensity = Mathf.Max(pk.BloomIntensity, 0.38f);
-                    pk.BloomScatter = Mathf.Max(pk.BloomScatter, 0.64f);
+                    // Perfil ENCANTADO: só cristais/tochas/magia (emissivo HDR) passam do limiar — rocha e névoa não brilham.
+                    pk.BloomThreshold = EnchantedLookRules.CaveBloomThreshold;
+                    pk.BloomIntensity = EnchantedLookRules.CaveBloomIntensity;
+                    pk.BloomScatter = EnchantedLookRules.CaveBloomScatter;
                     lightDir.Keys[i] = pk;
                 }
             }

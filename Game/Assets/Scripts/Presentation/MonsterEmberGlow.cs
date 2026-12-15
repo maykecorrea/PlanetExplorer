@@ -32,8 +32,9 @@ namespace PlanetDiscover.Presentation
         public const float BeatsPerMinute = 48f;
         public const float EmissionMin = 0.80f;
         public const float EmissionMax = 1.35f;
-        public const float LightIntensityMin = 1.5f;
-        public const float LightIntensityMax = 3.1f;
+        // Perfil ENCANTADO: luz de entorno −40% (o emissivo HDR das ranhuras/coração continua igual e floresce)
+        public const float LightIntensityMin = 1.5f * EnchantedLookRules.EnvironmentLightScale;
+        public const float LightIntensityMax = 3.1f * EnchantedLookRules.EnvironmentLightScale;
         public const float LightRangeModelMeters = 2.7f; // × escala do monstro no mundo
         public static readonly Color LightColor = new Color(1.0f, 0.20f, 0.30f);
         public const float DeathFadeSeconds = 1.2f;
@@ -44,8 +45,8 @@ namespace PlanetDiscover.Presentation
         public const float CavernBreathSeconds = 5.2f;
         public const float CavernEmissionMin = 0.45f;
         public const float CavernEmissionMax = 1.30f;
-        public const float CavernLightIntensityMin = 1.0f;
-        public const float CavernLightIntensityMax = 2.3f;
+        public const float CavernLightIntensityMin = 1.0f * EnchantedLookRules.EnvironmentLightScale;
+        public const float CavernLightIntensityMax = 2.3f * EnchantedLookRules.EnvironmentLightScale;
         public const float CavernLightRangeModelMeters = 2.4f;
         public static readonly Color CavernLightColor = new Color(0.18f, 0.85f, 1.0f);
 

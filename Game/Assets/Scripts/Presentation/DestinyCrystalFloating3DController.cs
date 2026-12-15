@@ -231,7 +231,7 @@ namespace PlanetDiscover.Presentation
                             mat.EnableKeyword("_EMISSION");
                             Color existing = mat.GetColor("_EmissionColor");
                             if (existing.maxColorComponent < 0.08f)
-                                mat.SetColor("_EmissionColor", glow * (def.EmissionStrength * 0.35f));
+                                mat.SetColor("_EmissionColor", EnchantedLookRules.MagicEmission(glow * (def.EmissionStrength * 0.35f)));
                         }
                         clones[m] = mat;
                     }
@@ -276,7 +276,7 @@ namespace PlanetDiscover.Presentation
                 crystalMat.EnableKeyword("_EMISSION");
                 if (albedo != null && crystalMat.HasProperty("_EmissionMap"))
                     crystalMat.SetTexture("_EmissionMap", albedo);
-                crystalMat.SetColor("_EmissionColor", glow * (def.EmissionStrength * 0.55f));
+                crystalMat.SetColor("_EmissionColor", EnchantedLookRules.MagicEmission(glow * (def.EmissionStrength * 0.55f)));
             }
 
             for (int r = 0; r < renderers.Length; r++)

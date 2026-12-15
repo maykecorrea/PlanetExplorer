@@ -196,7 +196,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_lavaMats.Count == 0) return;
             float k = PulseAt(Time.time);
-            var c = LavaHot * (EmissionIntensity * k);
+            var c = EnchantedLookRules.MagicEmission(LavaHot * (EmissionIntensity * k)); // vale do pulso não cai abaixo do limiar
             for (int i = 0; i < _lavaMats.Count; i++) if (_lavaMats[i] != null) _lavaMats[i].SetColor("_EmissionColor", c);
             if (_glow != null) _glow.intensity = 1.6f * k;
         }
