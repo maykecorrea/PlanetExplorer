@@ -1197,7 +1197,7 @@ namespace PlanetDiscover.Presentation.Dream
                             {
                                 _nightmare.ApplyRangedHeroHit(capturedEcho, capturedFeet, shotDmg);
                                 FloatingDamageNumberSystem.Spawn(hitPos + Vector3.up * 0.45f, Mathf.RoundToInt(shotDmg),
-                                    FloatingDamageNumberSystem.ResolveKindFromElement(weaponProfile.ImpactElement));
+                                    FloatingDamageNumberSystem.ResolveKindFromHit(null, weaponProfile.ImpactElement, weaponProfile.UsesMagicStat));
                                 if (wetMod.IsModified && !string.IsNullOrEmpty(wetMod.ShortTagPt))
                                     FloatingDamageNumberSystem.Spawn(hitPos + Vector3.up * 1.05f, 0,
                                         wetMod.Affinity == PlanetDiscover.Core.World.WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,

@@ -38,6 +38,8 @@ namespace PlanetDiscover.Core.Combat
         public bool AppliesKnockback;
         public ElementType Element = ElementType.Physical;
         public StatusEffectType InflictsStatus = StatusEffectType.None;
+        /// <summary>Físico / Mágico / Misto (Cura/Suporte quando não causa dano) — mesma classificação da árvore.</summary>
+        public SkillDamageType DamageType = SkillDamageType.Physical;
         /// <summary>
         /// True se a habilidade só resolve na arena tática (grid). Na exploração do mapa o uso deve
         /// avisar com <c>hotbar.tactical_only</c> em vez de falhar em silêncio.
@@ -699,7 +701,8 @@ namespace PlanetDiscover.Core.Combat
                     IsAreaOfEffect = isAoeOrUlt,
                     AppliesKnockback = knockback,
                     Element = sk.Element,
-                    InflictsStatus = sk.InflictsStatus
+                    InflictsStatus = sk.InflictsStatus,
+                    DamageType = isBasic ? SkillDamageType.Physical : ResolveDamageType(sk.Id, isHeal, isBuff, sk.Element)
                 });
             }
         }
@@ -766,6 +769,34 @@ namespace PlanetDiscover.Core.Combat
             // Todas as skills (incluindo as 8 do Herdeiro de ANU `anu_*`, as 4 do Arconte do Éter `eter_*`
             // e as 21 da Raiz do Clone `sol_*`/`vaz_*`/`ete_*`) possuem ícone próprio 256×256 exclusivo — zero repetição!
             return skillId;
+        }
+
+        /// <summary>Tipo de dano da skill: o da árvore quando existir; fora da árvore segue o elemento.</summary>
+        public static SkillDamageType ResolveDamageType(string skillId, bool isHeal, bool isBuff, ElementType element)
+        {
+            var node = SkillTreeSystem.GetNode(skillId);
+            if (node != null) return node.DamageType;
+            if (isHeal) return SkillDamageType.Heal;
+            if (isBuff) return SkillDamageType.Support;
+            return element == ElementType.Physical ? SkillDamageType.Physical : SkillDamageType.Magical;
+        }
+
+        /// <summary>
+        /// Poder de combate (antes do multiplicador de nível da árvore) que a barra entrega ao combate no mundo:
+        /// mesma regra de ComputeSkillPowerMultiplier com o nível exigido e o MP da skill.
+        /// </summary>
+        public static float ResolveCombatPowerMultiplier(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId) || IsBasicFreeSkill(skillId)) return 1.0f;
+            var node = SkillTreeSystem.GetNode(skillId);
+            var job = JobCatalog.GetSkill(skillId);
+            var entry = new ArcanaSkillEntry
+            {
+                Id = skillId,
+                RequiredLevel = node != null ? Math.Max(1, node.RequiredLevel) : 1,
+                MpCost = Math.Max(MinBasicMpCost, job != null ? job.MpCost : (node != null ? node.MpCost : MinBasicMpCost))
+            };
+            return ComputeSkillPowerMultiplier(entry, false);
         }
 
         private static float ComputeSkillPowerMultiplier(ArcanaSkillEntry sk, bool isBasic)

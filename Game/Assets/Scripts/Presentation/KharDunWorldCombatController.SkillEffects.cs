@@ -327,6 +327,8 @@ namespace PlanetDiscover.Presentation
         private float SkillPowerAgainst(ClassSkillBarSlotData s, WorldEnemy e)
         {
             float power = s.PowerMultiplier;
+            // Nível da skill na árvore (x1,00 / x1,15 / x1,30 ...): o painel da árvore mostra exatamente este valor.
+            if (!s.IsBasicFreeSkill && Hero != null) power *= SkillTreeSystem.GetRankPowerMultiplier(Hero.GetSkillRank(s.SkillId));
             if (s.Element != ElementType.Physical && Hero != null) power *= MapStatusRules.MagicPowerMultiplier(Hero.Statuses); // Faith +20%
             var u = EnemyStatus(e, false);
             if (u != null && string.Equals(s.SkillId, SpecialCosmicMageClassSystem.SkillChain2Id, StringComparison.OrdinalIgnoreCase) &&
@@ -839,7 +841,7 @@ namespace PlanetDiscover.Presentation
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Hero, hp, dealt);
 
             Vector3 popAt = ep + Vector3.up * (Mathf.Min(e.Height, 3.2f) + 0.18f * (k % 4));
-            FloatingDamageNumberSystem.Spawn(popAt, dealt, ElementToPopup(element), crit);
+            FloatingDamageNumberSystem.Spawn(popAt, dealt, FloatingDamageNumberSystem.ResolveKindFromHit(tag, element), crit);
             if (last)
             {
                 string arcTag = TacticalTerrainRules.ArcLabel(arc);

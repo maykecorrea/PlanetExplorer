@@ -39,6 +39,11 @@ namespace PlanetDiscover.Presentation
         public static readonly Color Block = new Color(0.54f, 0.82f, 0.98f, 1f);
         public static readonly Color Status = new Color(0.91f, 0.85f, 0.63f, 1f); // âmbar, não magenta cósmico
 
+        // Tipo de dano da skill (Físico/Mágico/Misto) — tokens únicos em PDDesignSystem.
+        public static readonly Color TypePhysical = PlanetDiscover.Presentation.UI.PDDesignSystem.DamagePhysical;
+        public static readonly Color TypeMagical = PlanetDiscover.Presentation.UI.PDDesignSystem.DamageMagical;
+        public static readonly Color TypeMixed = PlanetDiscover.Presentation.UI.PDDesignSystem.DamageMixed;
+
         public static Color Hex(int rgb, float a = 1f)
         {
             return new Color(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, a);
@@ -93,6 +98,9 @@ namespace PlanetDiscover.Presentation
                 case DamagePopupKind.Dodge: return Dodge;
                 case DamagePopupKind.Block: return Block;
                 case DamagePopupKind.Status: return Status;
+                case DamagePopupKind.TypePhysical: return TypePhysical;
+                case DamagePopupKind.TypeMagical: return TypeMagical;
+                case DamagePopupKind.TypeMixed: return TypeMixed;
                 default: return Physical;
             }
         }
