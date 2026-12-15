@@ -74,6 +74,22 @@ namespace PlanetDiscover.Presentation
         public const float OpenBloomScatter = 0.44f;
         public const float OpenShadowStrength = 0.68f;
 
+        // ---------------------------------------------------------------- Magia que DEVE brilhar (acima do limiar 1,10)
+        /// <summary>Luminância HDR mínima de magia/skill/loot/cristal para florescer com folga acima do limiar do Bloom.</summary>
+        public const float MagicLuminanceMin = 1.40f;
+        /// <summary>Alvo quando é preciso subir (um pouco acima do mínimo, para o pulso não cair abaixo do limiar).</summary>
+        public const float MagicLuminanceTarget = 1.55f;
+        /// <summary>Abaixo disto o emissivo é intencionalmente escuro/apagado (fumaça, sombra, desligado): não mexe.</summary>
+        public const float MagicLuminanceIgnoreBelow = 0.05f;
+        /// <summary>Média do padrão de energia dos shaders VFX (0,55 + 0,75 × padrão ≈ 0,9).</summary>
+        public const float VfxPatternAverage = 0.9f;
+        /// <summary>Teto do _EmissionPower dos shaders VFX (Range 0,5–8).</summary>
+        public const float VfxEmissionPowerMax = 8f;
+        /// <summary>Luminância somada mínima do núcleo de um feixe aditivo (loot Raro+) para o feixe florescer.</summary>
+        public const float AdditiveBeamAddedLuminance = 0.9f;
+        /// <summary>Luzes de ambiente sempre ligadas (lanternas/cristais/fogo do cenário, luz do coração dos monstros de brasa): −40%.</summary>
+        public const float EnvironmentLightScale = 0.6f;
+
         public static readonly Color SplitNeutral = new Color(0.5f, 0.5f, 0.5f, 1f);
         public static readonly Vector4 LggNeutral = new Vector4(1f, 1f, 1f, 0f);
 
@@ -121,6 +137,38 @@ namespace PlanetDiscover.Presentation
             Color lifted = hue * (minLum / hl);
             lifted.a = 1f;
             return lifted;
+        }
+
+        /// <summary>Cor emissiva HDR de magia: garante luminância ≥ 1,40 (sobe para 1,55 mantendo o matiz). Escuro/apagado fica como está.</summary>
+        public static Color MagicEmission(Color c)
+        {
+            float lum = Luminance(c);
+            if (lum < MagicLuminanceIgnoreBelow || lum >= MagicLuminanceMin) return c;
+            float k = Mathf.Min(MagicLuminanceTarget / lum, 6f);
+            return new Color(c.r * k, c.g * k, c.b * k, c.a);
+        }
+
+        /// <summary>_EmissionPower dos shaders VFX (cor × padrão × potência): sobe a potência até a magia florescer, sem passar de 8.</summary>
+        public static float MagicEmissionPower(Color color, float power)
+        {
+            if (power <= 0.01f) return power;
+            float lum = Luminance(color);
+            if (lum < MagicLuminanceIgnoreBelow) return power;
+            float effective = lum * VfxPatternAverage * power;
+            if (effective >= MagicLuminanceMin) return power;
+            float need = MagicLuminanceTarget / (lum * VfxPatternAverage);
+            return Mathf.Min(Mathf.Max(power, need), Mathf.Max(power, VfxEmissionPowerMax));
+        }
+
+        /// <summary>Cor de feixe aditivo (SrcAlpha, One): sobe o RGB até o núcleo somar <see cref="AdditiveBeamAddedLuminance"/> (alfa intacto).</summary>
+        public static Color MagicAdditive(Color c, float alpha)
+        {
+            float lum = Luminance(c);
+            if (lum < MagicLuminanceIgnoreBelow || alpha <= 0.001f) return c;
+            float added = lum * alpha;
+            if (added >= AdditiveBeamAddedLuminance) return c;
+            float k = Mathf.Min(AdditiveBeamAddedLuminance / added, 12f);
+            return new Color(c.r * k, c.g * k, c.b * k, alpha);
         }
 
         /// <summary>Intensidade de luz de acento do cenário: escala global e pulso mais calmo (wave ≈ 1 ± x).</summary>

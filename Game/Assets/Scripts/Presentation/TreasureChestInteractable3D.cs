@@ -384,7 +384,7 @@ namespace PlanetDiscover.Presentation
                 if (ChestKind == TreasureChestKind.Super)
                 {
                     GlowLight.intensity = Mathf.Lerp(4.6f, 7.6f, pulse);
-                    ApplyEmissionBoost(Mathf.Lerp(1.2f, 2.1f, pulse));
+                    ApplyEmissionBoost(Mathf.Lerp(2.1f, 3.0f, pulse)); // perfil ENCANTADO: pulso do baú sempre acima do limiar do Bloom
                 }
                 else
                 {

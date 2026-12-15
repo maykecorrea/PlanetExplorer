@@ -90,5 +90,36 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Less(EnchantedLookRules.AccentLight(72f, 1.1f), 72f * 1.1f * 0.6f);
             Assert.AreEqual(72f * EnchantedLookRules.EnvironmentAccentLightScale, EnchantedLookRules.AccentLight(72f, 1f), 1e-4f);
         }
+            [Test]
+        public void MagicEmission_LiftsDimMagicAboveBloomThreshold_KeepsHueAndDarkUntouched()
+        {
+            var dim = new Color(0.28f, 0.86f, 1.0f, 1f) * 0.6f;
+            var up = EnchantedLookRules.MagicEmission(dim);
+            Assert.GreaterOrEqual(EnchantedLookRules.Luminance(up), EnchantedLookRules.MagicLuminanceMin);
+            Assert.AreEqual(dim.g / dim.b, up.g / up.b, 1e-4f);
+            var hot = new Color(3f, 2f, 1f, 1f);
+            Assert.AreEqual(hot, EnchantedLookRules.MagicEmission(hot));
+            Assert.AreEqual(Color.black, EnchantedLookRules.MagicEmission(Color.black));
+        }
+
+        [Test]
+        public void MagicEmissionPower_RaisesVfxPowerOnlyWhenNeeded_AndRespectsShaderRange()
+        {
+            var cyan = new Color(0.28f, 0.85f, 1.0f, 1f);
+            float p = EnchantedLookRules.MagicEmissionPower(cyan, 1.2f);
+            Assert.GreaterOrEqual(EnchantedLookRules.Luminance(cyan) * EnchantedLookRules.VfxPatternAverage * p, EnchantedLookRules.MagicLuminanceMin);
+            Assert.AreEqual(4f, EnchantedLookRules.MagicEmissionPower(cyan, 4f), 1e-5f);
+            Assert.AreEqual(0f, EnchantedLookRules.MagicEmissionPower(cyan, 0f), 1e-5f);
+            Assert.LessOrEqual(EnchantedLookRules.MagicEmissionPower(new Color(0.06f, 0.06f, 0.06f), 1f), EnchantedLookRules.VfxEmissionPowerMax);
+        }
+
+        [Test]
+        public void MagicAdditive_LootBeamCoreBlooms_AlphaUnchanged()
+        {
+            var c = EnchantedLookRules.MagicAdditive(new Color(0.30f, 0.80f, 1.00f, 0.11f), 0.11f);
+            Assert.AreEqual(0.11f, c.a, 1e-5f);
+            Assert.GreaterOrEqual(EnchantedLookRules.Luminance(c) * 0.11f, EnchantedLookRules.AdditiveBeamAddedLuminance - 1e-3f);
+            Assert.AreEqual(0.6f, EnchantedLookRules.EnvironmentLightScale, 1e-5f);
+        }
     }
 }

@@ -204,7 +204,7 @@ namespace PlanetDiscover.Presentation
                 EndScale = Vector3.one * (k * 1.08f),
                 PrimaryColor = new Color(tint.r, tint.g, tint.b, 0.92f),
                 CoreColor = new Color(2.6f, 2.6f, 2.9f, 1f),
-                EmissionPower = Mathf.Clamp(emissionPower, 1.2f, 3.2f),
+                EmissionPower = EnchantedLookRules.MagicEmissionPower(tint, Mathf.Clamp(emissionPower, 1.2f, 3.2f)),
                 MainTex = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.SlashBrush),
                 NoiseTex = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.SmokeDissolve),
                 Elapsed = 0f,
