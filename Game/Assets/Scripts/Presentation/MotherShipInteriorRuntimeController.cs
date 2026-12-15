@@ -369,6 +369,9 @@ namespace PlanetDiscover.Presentation
             }
             SwitchToDeck(ActiveDeck);
             _questTrackerCard?.Refresh(_session);
+            // Chegada pelo feixe (botão TELETRANSPORTE → NAVE): o herói se materializa em energia após a tela de loading.
+            if (Application.isPlaying && PlanetDiscover.Presentation.Vfx.TransporterBeamFx.ConsumePendingArrival())
+                PlayTransporterMaterialize(0.25f, PlanetDiscover.Presentation.Vfx.TransporterBeamTimeline.DefaultDuration, waitForLoading: true);
 
             if (wakingFromDream)
             {
@@ -521,6 +524,7 @@ namespace PlanetDiscover.Presentation
 
         public void SwitchToDeck(MotherShipDeckLevel deck)
         {
+            var previousDeck = ActiveDeck;
             ActiveDeck = deck;
             _activeNavBounds = MotherShipInteriorGridData.GetNavBounds(deck);
             if (_session != null) _session.EnterMotherShipDeck(deck);
@@ -631,6 +635,28 @@ namespace PlanetDiscover.Presentation
             UpdateSmartShipCamera(0f, instant: true);
             CheckNearestInteraction(allowInputTrigger: false);
             ShowToast($"Teletransporte Quântico: {deckLabel}");
+
+            // Elevador quântico: o herói (e o pet) se materializam no novo deck — teletransporte estilo Star Trek.
+            if (Application.isPlaying && _deckSwitchedOnce && previousDeck != deck)
+                PlayTransporterMaterialize(0f, 1.6f, waitForLoading: false);
+            _deckSwitchedOnce = true;
+        }
+
+        private bool _deckSwitchedOnce;
+        private static readonly List<Transform> TransporterTargets = new List<Transform>(4);
+
+        private void PlayTransporterMaterialize(float delay, float duration, bool waitForLoading)
+        {
+            TransporterTargets.Clear();
+            if (_heroActor != null) TransporterTargets.Add(_heroActor);
+            _petController?.CollectVisualRoots(TransporterTargets);
+            for (int i = 0; i < TransporterTargets.Count; i++)
+            {
+                PlanetDiscover.Presentation.Vfx.TransporterBeamFx.Play(
+                    TransporterTargets[i], PlanetDiscover.Presentation.Vfx.TransporterBeamMode.Materialize, duration,
+                    startDelay: delay + 0.16f * i, playSound: i == 0, waitForLoadingOverlay: waitForLoading);
+            }
+            TransporterTargets.Clear();
         }
 
         private void EnsurePetController()
