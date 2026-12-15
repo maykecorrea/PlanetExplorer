@@ -1406,6 +1406,18 @@ namespace PlanetDiscover.Core.Combat
                 return;
             }
 
+            // 0. Herói criado pelo jogador (Avatar, slot 1): SEMPRE a Raiz do Clone escolhida na criação.
+            // Nunca herda a árvore do Herdeiro de ANU (Kael/Aelira) nem de um Herói Único (ex.: Grão-Arquiteto da Lâmina / Valerius).
+            if (IsPlayerCreatedAvatarUnit(unit))
+            {
+                var avatarPath = ClonePathCatalog.GetPath(ClonePathCatalog.IsClonePathId(unit.BaseLineageId) ? unit.BaseLineageId : null);
+                tierKind = CharacterBaseTierKind.ClonePath;
+                baseLineageId = avatarPath.PathId;
+                baseTitlePt = avatarPath.TitleUpperPt;
+                baseSubtitlePt = avatarPath.SubtitlePt;
+                return;
+            }
+
             // 1. BaseLineageId já gravado de forma permanente no personagem
             if (!string.IsNullOrWhiteSpace(unit.BaseLineageId))
             {
@@ -1512,6 +1524,83 @@ namespace PlanetDiscover.Core.Combat
             baseLineageId = CloneSoldierBaseLineageId;
             baseTitlePt = "CLONE · SOLDADO";
             baseSubtitlePt = "TIER BASE · CLONE (SOLDADO)";
+        }
+
+        /// <summary>Herói criado pelo jogador (Avatar customizável, UnitId <c>hero_avatar</c>).</summary>
+        public static bool IsPlayerCreatedAvatarUnit(CombatUnitState unit)
+        {
+            return unit != null && !unit.IsCanonicalAlly &&
+                   string.Equals(unit.UnitId, PlanetDiscover.Core.Characters.AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Migração de saves: devolve o JP investido em nós de Tier Base que NÃO pertencem mais à linhagem do personagem
+        /// (Herdeiro de ANU, Herói Único, Raiz do Clone de outro caminho ou Clone/Soldado) e remove esses ranks.
+        /// Ranks das 22 Classes Arcanas nunca são tocados. Ranks gratuitos (inicial do Herdeiro, formatura e espécie Nv.1) não geram JP.
+        /// O JP volta para o pool da classe ativa (que pode ser gasto na Tier Base atual). Idempotente: retorna o JP devolvido.
+        /// </summary>
+        public static int RefundOffLineageBaseTierRanks(CombatUnitState unit)
+        {
+            if (unit == null || unit.SkillRanks == null || unit.SkillRanks.Count == 0) return 0;
+            EnsureInitialized();
+            int refund = 0;
+            var removed = new List<string>();
+            for (int i = unit.SkillRanks.Count - 1; i >= 0; i--)
+            {
+                var sr = unit.SkillRanks[i];
+                if (sr == null || sr.Rank <= 0 || string.IsNullOrEmpty(sr.SkillId)) continue;
+                // Golpe básico universal: nunca removido (ataque padrão de qualquer unidade).
+                if (string.Equals(sr.SkillId, "skill_basic_strike", StringComparison.OrdinalIgnoreCase)) continue;
+                var node = GetNode(sr.SkillId);
+                if (node == null || !IsAnyBaseTierNode(node)) continue;
+                if (IsBaseTierNodeForUnit(unit, node)) continue;
+                int freeRanks = IsFreeStarterRankSkill(unit, sr.SkillId) ? 1 : 0;
+                int paidRanks = Math.Max(0, Math.Min(sr.Rank, node.MaxRank) - freeRanks);
+                refund += paidRanks * Math.Max(0, node.JpCostPerRank);
+                removed.Add(sr.SkillId);
+                unit.SkillRanks.RemoveAt(i);
+            }
+            if (removed.Count == 0) return 0;
+
+            for (int i = 0; i < removed.Count; i++)
+            {
+                string id = removed[i];
+                unit.UnlockedSkillIds?.RemoveAll(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase));
+                int slot = SkillHotbarBindings.FindSlot(unit, id);
+                if (slot >= 0) SkillHotbarBindings.Clear(unit, slot);
+                if (string.Equals(unit.EquippedPassiveId, id, StringComparison.OrdinalIgnoreCase)) unit.EquippedPassiveId = null;
+            }
+
+            if (refund > 0)
+            {
+                var prog = unit.GetOrCreateJobProgress(unit.ActiveJob);
+                prog.AvailableJp = Math.Max(prog.AvailableJp, unit.JobPoints) + refund;
+                unit.JobPoints = prog.AvailableJp;
+            }
+            return refund;
+        }
+
+        private static bool IsAnyBaseTierNode(SkillTreeNodeDefinition node)
+        {
+            if (!string.IsNullOrEmpty(node.LegendaryId)) return true;
+            if (!string.IsNullOrEmpty(node.ArcanaClassId))
+                return ClassSkillBarAndCooldownSystem.IsProtagonistClassName(node.ArcanaClassId) || ClonePathCatalog.IsClonePathId(node.ArcanaClassId);
+            return node.JobOwner == JobType.Colonist;
+        }
+
+        private static bool IsFreeStarterRankSkill(CombatUnitState unit, string skillId)
+        {
+            if (string.Equals(skillId, "anu_corte_soberano", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(skillId, "anu_lamina_astral", StringComparison.OrdinalIgnoreCase)
+                || skillId.StartsWith("skill_grad_", StringComparison.OrdinalIgnoreCase)
+                || skillId.StartsWith("skill_species_", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (ClonePathCatalog.TryGetSkill(skillId, out _))
+            {
+                foreach (var p in ClonePathCatalog.AllPaths)
+                    if (p != null && string.Equals(p.StarterSkillId, skillId, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return unit.GraduatedSpecialSkillIds != null && unit.GraduatedSpecialSkillIds.Contains(skillId);
         }
 
         private static bool ResolveHeirIsFemale(CombatUnitState unit, bool fallbackFemale)

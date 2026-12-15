@@ -1953,6 +1953,8 @@ namespace PlanetDiscover.Backend
         {
             if (unit == null) return;
             unit.BaseLineageId = ClassSkillBarAndCooldownSystem.ProtagonistClassId;
+            // Saves antigos: Kael/Aelira mostravam a árvore CLONE · SOLDADO; devolve o JP investido nela (idempotente).
+            SkillTreeSystem.RefundOffLineageBaseTierRanks(unit);
 
             bool hasTrainedSucateiro = false;
             if (unit.SkillRanks != null)
@@ -2052,6 +2054,7 @@ namespace PlanetDiscover.Backend
             unit.SeasonalEventId = cleanEventId;
             unit.BaseLineageId = leg != null ? leg.Id : legendaryId.Trim().ToLowerInvariant();
             unit.ArcanaClassId = unit.BaseLineageId;
+            if (IsValeriusKorrUnit(unit)) EnsureValeriusUniqueSword(unit);
             AddEventCompanionToSquadOrReserve(unit);
 
             Log($"✦ [Evento: {cleanEventId}] Herói Lendário {unit.Name} entrou na Party!");
@@ -2305,15 +2308,21 @@ namespace PlanetDiscover.Backend
                     string savedPathId = ClonePathCatalog.NormalizePathId(Avatar.ClonePathId);
                     Avatar.ClonePathId = savedPathId;
                     if (string.IsNullOrWhiteSpace(avatarUnit.BaseLineageId)
-                        || ClassSkillBarAndCooldownSystem.IsProtagonistClassName(avatarUnit.BaseLineageId)
-                        || string.Equals(avatarUnit.BaseLineageId, SkillTreeSystem.CloneSoldierBaseLineageId, StringComparison.OrdinalIgnoreCase))
+                        || !ClonePathCatalog.IsClonePathId(avatarUnit.BaseLineageId))
                     {
+                        // Herói criado nunca usa Herdeiro de ANU, Herói Único (ex.: Grão-Arquiteto da Lâmina) nem Clone/Soldado.
                         avatarUnit.BaseLineageId = savedPathId;
+                        if (AetherChroniclesCatalog.GetLegendary(avatarUnit.ArcanaClassId) != null
+                            || ClassSkillBarAndCooldownSystem.IsProtagonistClassName(avatarUnit.ArcanaClassId))
+                            avatarUnit.ArcanaClassId = string.IsNullOrWhiteSpace(Avatar.ArcanaClassId) ? AvatarCustomizationData.StarterClassSucateiro : Avatar.ArcanaClassId;
                     }
                     else if (ClonePathCatalog.IsClonePathId(avatarUnit.BaseLineageId))
                     {
                         Avatar.ClonePathId = ClonePathCatalog.NormalizePathId(avatarUnit.BaseLineageId);
                     }
+                    int avatarRefund = SkillTreeSystem.RefundOffLineageBaseTierRanks(avatarUnit);
+                    if (avatarRefund > 0)
+                        Log($"✦ Árvore do herói corrigida para a Raiz do Clone: {avatarRefund} JP devolvidos.");
                     var pathDef = ClonePathCatalog.GetPath(Avatar.ClonePathId);
                     if (pathDef != null && !string.IsNullOrEmpty(pathDef.StarterSkillId) && avatarUnit.GetSkillRank(pathDef.StarterSkillId) <= 0)
                     {
@@ -6630,6 +6639,48 @@ namespace PlanetDiscover.Backend
                 ReserveSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, "hero_aria", StringComparison.OrdinalIgnoreCase));
         }
 
+        /// <summary>Espada única canônica do Valerius Korr (SixTierEquipmentCatalog, OwnerHero = grao_arquiteto_lamina).</summary>
+        public const string ValeriusUniqueSwordItemId = "wpn_leg_grao_arquiteto";
+
+        /// <summary>
+        /// Valerius Korr entra (e saves antigos são migrados) com a espada única dele na Mão Direita.
+        /// Nunca duplica: se já existe em outro herói ou na mochila, move essa mesma cópia; só cria se não existir em lugar nenhum.
+        /// Só age com a Mão Direita vazia (não substitui uma arma escolhida pelo jogador). Item histórico: não vende nem descarta.
+        /// </summary>
+        public void EnsureValeriusUniqueSword(CombatUnitState valerius)
+        {
+            if (valerius == null || ItemCatalog.Get(ValeriusUniqueSwordItemId) == null) return;
+            if (string.Equals(valerius.EquippedWeaponId, ValeriusUniqueSwordItemId, StringComparison.OrdinalIgnoreCase)) return;
+            if (!string.IsNullOrEmpty(valerius.EquippedWeaponId)) return;
+
+            CombatUnitState holder = null;
+            foreach (var list in new[] { PlayerSquad, ReserveSquad })
+            {
+                if (list == null) continue;
+                foreach (var u in list)
+                {
+                    if (u != null && !ReferenceEquals(u, valerius)
+                        && string.Equals(u.EquippedWeaponId, ValeriusUniqueSwordItemId, StringComparison.OrdinalIgnoreCase))
+                    { holder = u; break; }
+                }
+                if (holder != null) break;
+            }
+
+            if (holder != null)
+                holder.EquippedWeaponId = null;
+            else if (Inventory != null && Inventory.GetCount(ValeriusUniqueSwordItemId) > 0)
+                Inventory.RemoveItem(ValeriusUniqueSwordItemId, 1);
+
+            // Espada de 2 mãos: a secundária volta para a mochila (sem perder o item).
+            if (!string.IsNullOrEmpty(valerius.EquippedShieldOrOffhandId))
+            {
+                string off = valerius.EquippedShieldOrOffhandId;
+                if (Inventory != null && Inventory.AddItem(off, 1))
+                    valerius.EquippedShieldOrOffhandId = null;
+            }
+            valerius.EquippedWeaponId = ValeriusUniqueSwordItemId;
+        }
+
         private static bool IsValeriusKorrUnit(CombatUnitState u)
         {
             if (u == null) return false;
@@ -6830,6 +6881,7 @@ namespace PlanetDiscover.Backend
                     existing.BaseLineageId = PartyCompanionIds.ValeriusLegendaryId;
                 if (string.IsNullOrEmpty(existing.ArcanaClassId))
                     existing.ArcanaClassId = PartyCompanionIds.ValeriusLegendaryId;
+                EnsureValeriusUniqueSword(existing);
                 RemoveLegacyStarterMockAllyFromSquad();
                 return existing;
             }
@@ -6863,6 +6915,7 @@ namespace PlanetDiscover.Backend
                 for (int i = 0; i < valSkills.Length; i++)
                     if (!legacyAria.UnlockedSkillIds.Contains(valSkills[i]))
                         legacyAria.UnlockedSkillIds.Add(valSkills[i]);
+                EnsureValeriusUniqueSword(legacyAria);
                 return legacyAria;
             }
 
@@ -6898,6 +6951,7 @@ namespace PlanetDiscover.Backend
             valerius.CurrentHp = valerius.MaxHp;
             valerius.CurrentMp = valerius.MaxMp;
             ExperienceSystem.GrantJobPoints(valerius, JobType.Vanguard, 150);
+            EnsureValeriusUniqueSword(valerius);
 
             if (PlayerSquad != null && PlayerSquad.Count < MaxActivePartySize)
             {
