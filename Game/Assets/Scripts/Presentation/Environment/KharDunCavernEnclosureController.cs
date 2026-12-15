@@ -39,6 +39,12 @@ namespace PlanetDiscover.Presentation
         public const float PerimeterWallHeightMeters = 28.5f;
         public const float OuterHorizonRingHeightMeters = 46.0f;
         public const int ChunkSizeCells = 8;
+        /// <summary>Escala uniforme (xz) das formacoes de rocha; altura = xz x ate <see cref="CliffMaxVerticalStretch"/>.</summary>
+        public const float CliffUniformScaleMin = 3.4f;
+        public const float CliffUniformScaleMax = 5.6f;
+        public const float CliffMaxVerticalStretch = 1.22f;
+        /// <summary>Repeticoes da textura de estratos sobre o UV 0-1 da malha (mesma densidade dos paredoes: ~0,22/m).</summary>
+        public const float CliffTextureTiling = 2.2f;
 
         public int BuiltWallChunkCount { get; private set; }
         public int SpawnedObsidianCliffCount { get; private set; }
@@ -590,7 +596,7 @@ namespace PlanetDiscover.Presentation
             var parent = new GameObject("CavernObsidianCliffAccents").transform;
             parent.SetParent(transform, false);
 
-            Material obsidianMat = CreateObsidianCrystalCliffMaterial(isCenarioB);
+            Material cliffMat = CreateCavernRockAccentMaterial(isCenarioB);
 
             // Espaça formações de obsidiana com veios cristalinos ao longo dos paredões expostos (quebra silhueta reta!)
             int step = width > 100 ? 5 : 4;
@@ -614,8 +620,10 @@ namespace PlanetDiscover.Presentation
 
                 float wx = originX + (x + 0.5f) * tileSize;
                 float wz = originZ + ((height - 1) - y + 0.5f) * tileSize;
-                float hScale = Mathf.Lerp(5.8f, 10.8f, Hash01(x, y, 809));
-                float xzScale = hScale * Mathf.Lerp(0.42f, 0.58f, Hash01(x, y, 911));
+                // Escala QUASE uniforme: o UV da malha foi desenhado para ~1:1:1. A escala antiga (xz = 0,42-0,58 x altura)
+                // esticava a textura 1,7-2,4x na vertical (borrao/risco ciano) e dobrava a emissiva. Estiramento maximo 1,22x.
+                float xzScale = Mathf.Lerp(CliffUniformScaleMin, CliffUniformScaleMax, Hash01(x, y, 809));
+                float hScale = xzScale * Mathf.Lerp(1.0f, CliffMaxVerticalStretch, Hash01(x, y, 911));
                 float yaw = Hash01(x, y, 613) * 360f;
 
                 var inst = Instantiate(cliffPrefab, parent);
@@ -639,7 +647,7 @@ namespace PlanetDiscover.Presentation
                 {
                     var r = renderers[i];
                     if (r == null) continue;
-                    if (obsidianMat != null) r.sharedMaterial = obsidianMat;
+                    if (cliffMat != null) r.sharedMaterial = cliffMat;
                     r.shadowCastingMode = ShadowCastingMode.On;
                     r.receiveShadows = true;
                     if (r.GetComponent<Collider>() == null)
@@ -945,52 +953,18 @@ namespace PlanetDiscover.Presentation
             return mat;
         }
 
-        private static Material CreateObsidianCrystalCliffMaterial(bool isCenarioB)
+        /// <summary>
+        /// Material das formacoes de rocha: MESMOS estratos/normal/emissiva (e tint) dos paredoes, para casar com a pedra
+        /// azul em volta. O material antigo (albedo obsidiana ~2,8x mais escuro + emissiva HDR (0,6;1,75;2,05) sobre manchas
+        /// brancas) saia preto chapado com um risco ciano/branco estourado no meio da caverna.
+        /// </summary>
+        private static Material CreateCavernRockAccentMaterial(bool isCenarioB)
         {
-            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            var mat = new Material(sh) { name = "Mat_CavernObsidianCliff_A" };
-            mat.enableInstancing = true;
-
-            var alb = Resources.Load<Texture2D>("Textures/KharDun/cavern_obsidian_cliff_a_albedo");
-            var nrm = Resources.Load<Texture2D>("Textures/KharDun/cavern_obsidian_cliff_a_normal");
-            var ms = Resources.Load<Texture2D>("Textures/KharDun/cavern_obsidian_cliff_a_metallic_smoothness");
-            var emi = Resources.Load<Texture2D>("Textures/KharDun/cavern_obsidian_cliff_a_emissive");
-
-            if (alb != null)
-            {
-                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", alb);
-                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", alb);
-            }
-            if (nrm != null && mat.HasProperty("_BumpMap"))
-            {
-                mat.SetTexture("_BumpMap", nrm);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.35f);
-                mat.EnableKeyword("_NORMALMAP");
-            }
-            if (ms != null && mat.HasProperty("_MetallicGlossMap"))
-            {
-                mat.SetTexture("_MetallicGlossMap", ms);
-                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
-                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.90f);
-                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.72f);
-            }
-            else
-            {
-                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.16f);
-                if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.42f);
-            }
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.95f, 0.96f, 1.0f, 1f));
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(0.95f, 0.96f, 1.0f, 1f));
-            if (emi != null && mat.HasProperty("_EmissionColor"))
-            {
-                mat.EnableKeyword("_EMISSION");
-                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
-                if (mat.HasProperty("_EmissionMap")) mat.SetTexture("_EmissionMap", emi);
-                Color emTint = isCenarioB
-                    ? new Color(0.62f, 1.75f, 2.05f, 1f)
-                    : new Color(0.85f, 1.45f, 1.95f, 1f);
-                mat.SetColor("_EmissionColor", emTint);
-            }
+            var mat = CreateCavernCliffMaterial(isCenarioB);
+            mat.name = isCenarioB ? "Mat_CavernRockAccent_B" : "Mat_CavernRockAccent_C";
+            var tiling = new Vector2(CliffTextureTiling, CliffTextureTiling);
+            if (mat.HasProperty("_BaseMap")) mat.SetTextureScale("_BaseMap", tiling);
+            if (mat.HasProperty("_MainTex")) mat.SetTextureScale("_MainTex", tiling);
             return mat;
         }
 
