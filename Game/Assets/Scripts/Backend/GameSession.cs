@@ -2788,6 +2788,30 @@ namespace PlanetDiscover.Backend
             return ActionResult.Success("Decolagem concluída! Assumindo controle 6-DOF da Nave-Mãe.");
         }
 
+        /// <summary>
+        /// Pouso em Terra Nova pela órbita do Voo 3D (o bloqueio de naves já foi vencido no espaço):
+        /// trava a órbita como limpa e desce para a superfície jogável (FarmAndExplore), sem passar pelo
+        /// Marechal Orbital legado nem pelo Mapa Cósmico 2D.
+        /// </summary>
+        public ActionResult LandOnTerraNovaFromOrbit(bool devOverride = false)
+        {
+            if (Galaxy == null) return ActionResult.Fail("Sistema estelar indisponível.");
+            string id = TerraNovaOrbitalEntryRules.TerraNovaPlanetId;
+            PlanetConquest?.EnsureInitializedForGalaxy(Galaxy);
+            if (TerraNovaFlowRules.ShouldClearOrbitBeforeLanding(id, true))
+                PlanetConquest?.MarkOrbitalPhaseCleared(id, Galaxy, out _);
+            var res = StartPlanetConquestFromMotherShip(id, devOverride);
+            if (res.Ok) CurrentMode = GameModeState.FarmAndExplore;
+            return res;
+        }
+
+        /// <summary>Volta da superfície (Terra Nova ou outra colônia) para a Nave-Mãe no Voo Espacial 3D.</summary>
+        public ActionResult ReturnToShipFromPlanet()
+        {
+            if (CurrentMode == GameModeState.StarMap) CurrentMode = GameModeState.FarmAndExplore;
+            return LaunchIntoSpaceFlight3D();
+        }
+
         private LocalJsonSaveRepository EnsureSaveRepository(string customDirectory = null)
         {
             if (!string.IsNullOrEmpty(customDirectory))

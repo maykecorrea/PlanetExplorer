@@ -46,13 +46,11 @@ namespace PlanetDiscover.Presentation
 
         private GameObject _hudCanvasObj;
         private GameObject _combatBar;
-        private GameObject _starMapPanel;
         private GameObject _orbitalPanel;
         private GameObject _drawerPanel;
         private Transform _drawerContent;
         private Text _drawerTitle;
         private Text _combatOrderText;
-        private Text _starMapDetailText;
         private Text _orbitalDetailText;
         private Text _pauseBtnText;
         private Text _sigSkillBtnText;
@@ -123,7 +121,6 @@ namespace PlanetDiscover.Presentation
             BuildEventBanner(canvasGo.transform);
             BuildBottomCombatBar(canvasGo.transform);
             BuildFreeRoamArenaPanel(canvasGo.transform);
-            BuildStarMapPanel(canvasGo.transform);
             BuildOrbitalMarshalPanel(canvasGo.transform);
             BuildSideDrawer(canvasGo.transform);
             BuildLogAndInspector(canvasGo.transform);
@@ -295,37 +292,6 @@ namespace PlanetDiscover.Presentation
             _freeRoamArenaPanel.SetActive(false);
         }
 
-        private void BuildStarMapPanel(Transform root)
-        {
-            _starMapPanel = CreatePanel(root, "StarMapPanel", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f), new Vector2(0f, 16f), new Vector2(920f, 150f), new Color(0.05f, 0.08f, 0.16f, 0.94f));
-
-            _starMapDetailText = CreateText(_starMapPanel.transform, "PlanetDetail", "Selecione um planeta para viajar...", 18, TextAnchor.UpperLeft,
-                new Vector2(0f, 0.36f), new Vector2(1f, 1f), new Vector2(16f, 4f), new Vector2(-16f, -10f));
-
-            var row = new GameObject("StarButtons", typeof(RectTransform), typeof(HorizontalLayoutGroup));
-            row.transform.SetParent(_starMapPanel.transform, false);
-            var rt = (RectTransform)row.transform;
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(1f, 0.36f);
-            rt.offsetMin = new Vector2(12f, 8f);
-            rt.offsetMax = new Vector2(-12f, -4f);
-            var hl = row.GetComponent<HorizontalLayoutGroup>();
-            hl.spacing = 8f;
-            hl.childForceExpandWidth = true;
-            hl.childForceExpandHeight = true;
-
-            CreateButton(row.transform, "Terra Nova", new Color(0.18f, 0.42f, 0.26f), () => _ctrl.SelectPlanetOnMap("planet_terra_verde"));
-            CreateButton(row.transform, "Oceania", new Color(0.16f, 0.38f, 0.62f), () => _ctrl.SelectPlanetOnMap("planet_oceania"));
-            CreateButton(row.transform, "Aetherion", new Color(0.26f, 0.28f, 0.62f), () => _ctrl.SelectPlanetOnMap("planet_cristal"));
-            CreateButton(row.transform, "Pyros IV", new Color(0.56f, 0.22f, 0.16f), () => _ctrl.SelectPlanetOnMap("planet_vulcan"));
-            CreateButton(row.transform, "Kharak Duna", new Color(0.52f, 0.36f, 0.16f), () => _ctrl.SelectPlanetOnMap("planet_duna"));
-            CreateButton(row.transform, "Reabastecer Nave", new Color(0.26f, 0.34f, 0.42f), () => _ctrl.RefuelStarship());
-            CreateButton(row.transform, "VOO ESPACIAL (NAVE)", new Color(0.14f, 0.48f, 0.68f), () => _ctrl.LaunchSpaceFlight3D());
-
-            _starMapPanel.SetActive(false);
-        }
-
         private void BuildOrbitalMarshalPanel(Transform root)
         {
             _orbitalPanel = CreatePanel(root, "OrbitalMarshalPanel", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
@@ -355,24 +321,107 @@ namespace PlanetDiscover.Presentation
             _orbitalPanel.SetActive(false);
         }
 
+        private GameObject _drawerBackdrop;
+
+        /// <summary>
+        /// Painéis de sistema (Missões/Crônicas, Inventário, Jobs, Base, Comércio, Animais, PvP, Hangar) num modal
+        /// central único: fundo escurecido (clique fora fecha), moldura dourada dupla, faixa de cabeçalho,
+        /// botão fechar e [ESC]. Âncoras proporcionais = responsivo de 1280×720 a ultrawide.
+        /// Substitui a gaveta lateral crua do layout antigo.
+        /// </summary>
         private void BuildSideDrawer(Transform root)
         {
-            _drawerPanel = CreatePanel(root, "SideDrawer", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(460f, 660f), new Color(0.06f, 0.09f, 0.15f, 0.95f));
+            _drawerBackdrop = new GameObject("SystemsModalBackdrop", typeof(RectTransform), typeof(Image), typeof(Button));
+            _drawerBackdrop.transform.SetParent(root, false);
+            var brt = (RectTransform)_drawerBackdrop.transform;
+            brt.anchorMin = Vector2.zero;
+            brt.anchorMax = Vector2.one;
+            brt.offsetMin = Vector2.zero;
+            brt.offsetMax = Vector2.zero;
+            _drawerBackdrop.GetComponent<Image>().color = new Color(0.01f, 0.015f, 0.035f, 0.62f);
+            var bbtn = _drawerBackdrop.GetComponent<Button>();
+            bbtn.transition = Selectable.Transition.None;
+            bbtn.onClick.AddListener(() => ToggleTab(HudTab.None));
+            _drawerBackdrop.SetActive(false);
 
-            _drawerTitle = CreateText(_drawerPanel.transform, "DrawerTitle", "Painel", 22, TextAnchor.MiddleLeft,
-                new Vector2(0f, 1f), new Vector2(0.82f, 1f), new Vector2(16f, -48f), new Vector2(0f, -6f));
+            _drawerPanel = new GameObject("SystemsModal", typeof(RectTransform), typeof(Image), typeof(Outline), typeof(Shadow));
+            _drawerPanel.transform.SetParent(root, false);
+            var prt = (RectTransform)_drawerPanel.transform;
+            prt.anchorMin = new Vector2(0.22f, 0.09f);
+            prt.anchorMax = new Vector2(0.78f, 0.91f);
+            prt.offsetMin = Vector2.zero;
+            prt.offsetMax = Vector2.zero;
+            _drawerPanel.GetComponent<Image>().color = new Color(0.035f, 0.05f, 0.095f, 0.97f);
+            var outline = _drawerPanel.GetComponent<Outline>();
+            outline.effectColor = new Color(0.86f, 0.68f, 0.30f, 0.85f);
+            outline.effectDistance = new Vector2(2f, -2f);
+            var shadow = _drawerPanel.GetComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.75f);
+            shadow.effectDistance = new Vector2(0f, -10f);
 
-            CreateButton(_drawerPanel.transform, "X", new Color(0.45f, 0.18f, 0.20f), () => ToggleTab(HudTab.None),
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-44f, -44f), new Vector2(-10f, -10f));
+            // Filete interno ciano (segunda moldura)
+            var inner = new GameObject("InnerFrame", typeof(RectTransform), typeof(Image), typeof(Outline));
+            inner.transform.SetParent(_drawerPanel.transform, false);
+            var irt = (RectTransform)inner.transform;
+            irt.anchorMin = Vector2.zero;
+            irt.anchorMax = Vector2.one;
+            irt.offsetMin = new Vector2(6f, 6f);
+            irt.offsetMax = new Vector2(-6f, -6f);
+            var iimg = inner.GetComponent<Image>();
+            iimg.color = new Color(0f, 0f, 0f, 0f);
+            iimg.raycastTarget = false;
+            var iol = inner.GetComponent<Outline>();
+            iol.effectColor = new Color(0.30f, 0.80f, 0.95f, 0.35f);
+            iol.effectDistance = new Vector2(1f, -1f);
+
+            // Faixa de cabeçalho
+            var header = new GameObject("HeaderBand", typeof(RectTransform), typeof(Image));
+            header.transform.SetParent(_drawerPanel.transform, false);
+            var hrt = (RectTransform)header.transform;
+            hrt.anchorMin = new Vector2(0f, 1f);
+            hrt.anchorMax = new Vector2(1f, 1f);
+            hrt.pivot = new Vector2(0.5f, 1f);
+            hrt.offsetMin = new Vector2(8f, -62f);
+            hrt.offsetMax = new Vector2(-8f, -8f);
+            var himg = header.GetComponent<Image>();
+            himg.color = new Color(0.10f, 0.13f, 0.22f, 0.95f);
+            himg.raycastTarget = false;
+            var accent = new GameObject("HeaderAccent", typeof(RectTransform), typeof(Image));
+            accent.transform.SetParent(header.transform, false);
+            var art = (RectTransform)accent.transform;
+            art.anchorMin = new Vector2(0f, 0f);
+            art.anchorMax = new Vector2(1f, 0f);
+            art.pivot = new Vector2(0.5f, 0f);
+            art.sizeDelta = new Vector2(0f, 2f);
+            var aimg = accent.GetComponent<Image>();
+            aimg.color = new Color(0.86f, 0.68f, 0.30f, 0.9f);
+            aimg.raycastTarget = false;
+
+            _drawerTitle = CreateText(header.transform, "DrawerTitle", "Painel", 24, TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, new Vector2(20f, 0f), new Vector2(-70f, 0f));
+            _drawerTitle.color = new Color(0.98f, 0.88f, 0.62f);
+            _drawerTitle.fontStyle = FontStyle.Bold;
+            _drawerTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _drawerTitle.resizeTextForBestFit = true;
+            _drawerTitle.resizeTextMinSize = 14;
+            _drawerTitle.resizeTextMaxSize = 24;
+
+            var closeBtn = CreateButton(header.transform, "✕", new Color(0.52f, 0.16f, 0.18f, 0.95f), () => ToggleTab(HudTab.None),
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-52f, -20f), new Vector2(-12f, 20f));
+            var cb = closeBtn.colors;
+            cb.highlightedColor = new Color(1f, 0.55f, 0.55f);
+            cb.pressedColor = new Color(0.7f, 0.25f, 0.25f);
+            closeBtn.colors = cb;
+            var closeLbl = closeBtn.GetComponentInChildren<Text>();
+            if (closeLbl != null) { closeLbl.fontSize = 20; closeLbl.fontStyle = FontStyle.Bold; }
 
             var scrollGo = new GameObject("ScrollArea", typeof(RectTransform), typeof(RectMask2D), typeof(ScrollRect));
             scrollGo.transform.SetParent(_drawerPanel.transform, false);
             var srt = (RectTransform)scrollGo.transform;
             srt.anchorMin = new Vector2(0f, 0f);
             srt.anchorMax = new Vector2(1f, 1f);
-            srt.offsetMin = new Vector2(12f, 12f);
-            srt.offsetMax = new Vector2(-12f, -54f);
+            srt.offsetMin = new Vector2(22f, 18f);
+            srt.offsetMax = new Vector2(-22f, -74f);
 
             var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
             contentGo.transform.SetParent(scrollGo.transform, false);
@@ -383,7 +432,10 @@ namespace PlanetDiscover.Presentation
             crt.offsetMin = Vector2.zero;
             crt.offsetMax = Vector2.zero;
             var vl = contentGo.GetComponent<VerticalLayoutGroup>();
-            vl.spacing = 6f;
+            vl.spacing = 8f;
+            vl.padding = new RectOffset(4, 4, 4, 12);
+            vl.childControlWidth = true;
+            vl.childControlHeight = true;
             vl.childForceExpandWidth = true;
             vl.childForceExpandHeight = false;
             var fitter = contentGo.GetComponent<ContentSizeFitter>();
@@ -481,7 +533,7 @@ namespace PlanetDiscover.Presentation
             if (_openTab != tab)
             {
                 _openTab = tab;
-                _drawerPanel.SetActive(true);
+                SetSystemsModalOpen(true);
             }
             RefreshDrawerContent();
         }
@@ -494,9 +546,28 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             _openTab = (_openTab == tab || tab == HudTab.None) ? HudTab.None : tab;
-            _drawerPanel.SetActive(_openTab != HudTab.None);
+            SetSystemsModalOpen(_openTab != HudTab.None);
             RefreshDrawerContent();
         }
+
+        public bool IsSystemsModalOpen => _drawerPanel != null && _drawerPanel.activeSelf;
+
+        private void SetSystemsModalOpen(bool open)
+        {
+            if (_drawerBackdrop != null)
+            {
+                _drawerBackdrop.SetActive(open);
+                if (open) _drawerBackdrop.transform.SetAsLastSibling();
+            }
+            if (_drawerPanel != null)
+            {
+                _drawerPanel.SetActive(open);
+                if (open) _drawerPanel.transform.SetAsLastSibling();
+            }
+            PlanetDiscover.Presentation.Input.UIInputBlocker.SetModalOpen("HudSystemsModal", open);
+            GameCursorTheme.SetUiPointerRequired("HudSystemsModal", open);
+        }
+
 
         public void RefreshAll()
         {
@@ -530,7 +601,6 @@ namespace PlanetDiscover.Presentation
             if (_arenaRow3SandboxDev != null) _arenaRow3SandboxDev.SetActive(s.IsWhiteboxSandboxArena && DevModeController.IsDevModeEnabled);
             if (_orbitalSkipDevBtn != null) _orbitalSkipDevBtn.SetActive(DevModeController.IsDevModeEnabled);
             if (_forfeitPvpBtn != null) _forfeitPvpBtn.SetActive(s.CurrentMode == GameModeState.PvPArena);
-            _starMapPanel.SetActive(s.CurrentMode == GameModeState.StarMap);
             if (_orbitalPanel != null) _orbitalPanel.SetActive(s.CurrentMode == GameModeState.OrbitalCombat);
             RefreshInteractPrompt();
 
@@ -619,18 +689,6 @@ namespace PlanetDiscover.Presentation
                     parts.Add($"{marker}{u.Name}: HP {u.CurrentHp}/{u.MaxHp} CT {(int)u.ChargeTime}%");
                 }
                 _combatOrderText.text = string.Join("  |  ", parts);
-            }
-
-            if (s.CurrentMode == GameModeState.StarMap)
-            {
-                var target = s.Galaxy.GetPlanet(_ctrl.SelectedStarMapPlanetId) ?? p;
-                s.Galaxy.CanTravelTo(target.PlanetId, s.Upgrades.WarpDockLevel, s.Upgrades.PlanetaryShieldLevel, out int fuel, out string reason);
-                int rep = s.Trade.GetReputation(target.ControllingFaction);
-                string resList = ResourceMineSystem.FormatPlanetResources(target.AvailableResources);
-                int defenders = ResourceMineSystem.GetDefenderMonsterCount(target.Rarity, target.DangerLevel);
-                string orbitalTag = (target.IsColonized && !target.OrbitalDefenseCleared) ? " [FROTA ORBITAL ATIVA]" : " [Órbita Livre]";
-                _starMapDetailText.text = $"{target.Name} ({target.Biome}){orbitalTag} · Raridade: {ResourceMineSystem.GetRarityDisplayName(target.Rarity)} · Monstros: {defenders}\n" +
-                                          $"Recursos da Mina (1–3): {resList} | Facção: {target.ControllingFaction} (Rep {rep})\nStatus: {reason}";
             }
 
             if (s.CurrentMode == GameModeState.OrbitalCombat && s.ActiveOrbitalBattle != null && _orbitalDetailText != null)
@@ -973,7 +1031,7 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case HudTab.StoryCampaign:
-                    _drawerTitle.text = $"Central de Missões · Pó de Estrela: {s.CrystalDust}";
+                    _drawerTitle.text = $"Crônicas & Missões  ·  ✦ Pó de Estrela: {s.CrystalDust}";
                     CreateButton(_drawerContent, $"{(_missionSubTab == 0 ? "▶ " : "")}1. História Principal (Crônicas de ANU)",
                         _missionSubTab == 0 ? new Color(0.56f, 0.38f, 0.14f) : new Color(0.20f, 0.24f, 0.32f),
                         () => { _missionSubTab = 0; RefreshAll(); });
@@ -990,10 +1048,13 @@ namespace PlanetDiscover.Presentation
                         var ch = MainStoryChroniclesCatalog.GetCurrentChapter(ms);
                         AddDrawerLabel($"Portador: {ms.ActiveBearerName} · Espada do Destino: {ms.SwordFragmentsCollected}/{MainStoryChroniclesCatalog.TotalSwordFragments} Fragmentos · Lendários: {ms.RecruitedLegendaryIds.Count}/9");
                         AddDrawerLabel($"Vidas Salvas (Epílogo): {ms.SavedAnchorNpcs.Count} · Cicatrizes no Memorial: {ms.FallenAnchorMemorial.Count} · Lições da Borboleta: {ms.UnlockedLifeLessons.Count}");
-                        CreateButton(_drawerContent, "✦ Entrar na Arena Livre 360° (FFXI + FFT · Patrulha)",
-                            new Color(0.18f, 0.44f, 0.58f), () => _ctrl.StartFreeRoamArenaBattle(false));
-                        CreateButton(_drawerContent, "🐉 Desafiar Wyrm Abissal na Arena Livre 360° (Chefe + Spike Flail!)",
-                            new Color(0.62f, 0.16f, 0.22f), () => _ctrl.StartFreeRoamArenaBattle(true));
+                        if (DevModeController.IsDevModeEnabled)
+                        {
+                            CreateButton(_drawerContent, "[DEV] ✦ Arena Livre 360° (Patrulha)",
+                                new Color(0.18f, 0.44f, 0.58f), () => _ctrl.StartFreeRoamArenaBattle(false));
+                            CreateButton(_drawerContent, "[DEV] 🐉 Wyrm Abissal na Arena Livre 360°",
+                                new Color(0.62f, 0.16f, 0.22f), () => _ctrl.StartFreeRoamArenaBattle(true));
+                        }
 
                         if (ch == null)
                         {
@@ -1331,13 +1392,24 @@ namespace PlanetDiscover.Presentation
         {
             var go = new GameObject("Lbl", typeof(RectTransform), typeof(LayoutElement));
             go.transform.SetParent(_drawerContent, false);
-            go.GetComponent<LayoutElement>().preferredHeight = 26f;
+            var le = go.GetComponent<LayoutElement>();
+            le.minHeight = 24f;
             var txt = go.AddComponent<Text>();
             txt.font = _font;
-            txt.fontSize = 15;
+            txt.fontSize = 16;
+            txt.lineSpacing = 1.1f;
             txt.color = new Color(0.85f, 0.90f, 0.96f);
             txt.text = text;
             txt.alignment = TextAnchor.MiddleLeft;
+            txt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
+            txt.raycastTarget = false;
+            if (text != null && (text.StartsWith("═") || text.StartsWith("─")))
+            {
+                txt.color = new Color(0.98f, 0.82f, 0.48f);
+                txt.fontStyle = FontStyle.Bold;
+                txt.alignment = TextAnchor.MiddleCenter;
+            }
         }
 
         private GameObject CreatePanel(Transform parent, string name, Vector2 anchorMin, Vector2 anchorMax,
@@ -1395,8 +1467,12 @@ namespace PlanetDiscover.Presentation
             var btn = go.GetComponent<Button>();
             btn.onClick.AddListener(() => onClick?.Invoke());
 
-            CreateText(go.transform, "Label", label, 15, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
+            var lbl = CreateText(go.transform, "Label", label, 15, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
                 new Vector2(6f, 2f), new Vector2(-6f, -2f));
+            lbl.horizontalOverflow = HorizontalWrapMode.Wrap;
+            lbl.resizeTextForBestFit = true;
+            lbl.resizeTextMinSize = 11;
+            lbl.resizeTextMaxSize = 15;
             return btn;
         }
 

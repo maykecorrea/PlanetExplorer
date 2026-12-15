@@ -58,7 +58,6 @@ namespace PlanetDiscover.Presentation
         private HD2DCameraRig _cameraRig;
         private HD2DEnvironmentController _env;
         private PlanetSurfaceRenderer _surfaceRenderer;
-        private StarMapRenderer _starMapRenderer;
         private OrbitalCombatRenderer _orbitalRenderer;
         private CosmicCombatHudOverlay _cosmicCombatHud;
         private SpaceFlightWorld3DController _spaceFlightWorld;
@@ -151,9 +150,6 @@ namespace PlanetDiscover.Presentation
             _surfaceRenderer.Initialize(_art);
             if (Application.isPlaying && !resumingFromOtherScene)
                 _surfaceRenderer.SetWorldVisible(false);
-
-            _starMapRenderer = gameObject.AddComponent<StarMapRenderer>();
-            _starMapRenderer.Initialize(_art);
 
             _orbitalRenderer = gameObject.AddComponent<OrbitalCombatRenderer>();
             _orbitalRenderer.Initialize(_art);
@@ -829,14 +825,10 @@ namespace PlanetDiscover.Presentation
                                || UIInputBlocker.AreGameplayKeysBlocked;
                 _spaceFlightWorld.StepAndSync(Time.deltaTime, readLiveInput: !blockingUi);
             }
-            else if (Session.CurrentMode == GameModeState.StarMap && _starMapRenderer != null && _cameraRig != null)
+            else if (Session.CurrentMode == GameModeState.StarMap)
             {
-                var prevPhase = _starMapRenderer.CurrentPhase;
-                _starMapRenderer.SetZoomDistance(_cameraRig.Distance);
-                if (_starMapRenderer.CurrentPhase != prevPhase)
-                {
-                    Session.Log($"[Mapa Cósmico] {StarMapRenderer.GetPhaseTitle(_starMapRenderer.CurrentPhase)}");
-                }
+                // Mapa Cósmico 2D legado aposentado: qualquer estado preso nele vira o Mapa do Universo 3D.
+                OpenUniverseMapFromAnywhere();
             }
 
             if (_dirtyVisual)
@@ -970,14 +962,6 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
-            else if (Session.CurrentMode == GameModeState.StarMap && _cameraRig != null)
-            {
-                if (GameInputBindings.WasPressed(GameInputAction.Skill1)) SetCosmicMapPhase(CosmicZoomPhase.Phase1_LocalSolarSystem);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill2)) SetCosmicMapPhase(CosmicZoomPhase.Phase2_NeighborSolarSystems);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill3)) SetCosmicMapPhase(CosmicZoomPhase.Phase3_GalaxyCluster);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill4)) SetCosmicMapPhase(CosmicZoomPhase.Phase4_UniversalQuadrant);
-                if (GameInputBindings.WasPressed(GameInputAction.Skill5)) SetCosmicMapPhase(CosmicZoomPhase.Phase5_FullUniverseMystery);
-            }
             else if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat)
             {
                 if (GameInputBindings.WasPressed(GameInputAction.Attack)) ToggleFreeRoamArenaPause();
@@ -1060,9 +1044,13 @@ namespace PlanetDiscover.Presentation
                         _spaceFlightHud?.ToggleRadarCollapsed();
                         return;
                     }
-                    SwitchMode(Session.CurrentMode == GameModeState.StarMap
-                        ? GameModeState.FarmAndExplore
-                        : GameModeState.StarMap);
+                    // Na superfície o [M] abre/fecha o mapa grande do planeta (padrão AAA do minimapa);
+                    // o Mapa do Universo fica no espaço (botão Espaço / Plataforma Estelar).
+                    var mm = _hud?.Minimap;
+                    if (mm != null)
+                        mm.SetDisplayMode(mm.DisplayMode == MinimapDisplayMode.BigOverlay
+                            ? MinimapDisplayMode.SmallRight
+                            : MinimapDisplayMode.BigOverlay);
                 },
                 CycleMinimap = () =>
                 {
@@ -1073,6 +1061,12 @@ namespace PlanetDiscover.Presentation
                 TryCloseLegacyMenus = TryCloseLegacyShortcutMenus,
                 OpenSettings = () =>
                 {
+                    // [ESC] fecha primeiro o modal de sistemas (Crônicas & Missões / Inventário / ...).
+                    if (_hud != null && _hud.IsSystemsModalOpen)
+                    {
+                        _hud.ToggleTab(HudTab.None);
+                        return;
+                    }
                     if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D)
                     {
                         ReturnToMotherShipScene();
@@ -1229,16 +1223,6 @@ namespace PlanetDiscover.Presentation
             if (_baseKitchenModal != null) _baseKitchenModal.Hide();
             UIInputBlocker.SetModalOpen("BaseKitchenModal", false);
             GameCursorTheme.SetUiPointerRequired("BaseKitchenModal", false);
-            _hud?.RefreshAll();
-        }
-
-        public void SetCosmicMapPhase(CosmicZoomPhase phase)
-        {
-            if (_cameraRig == null || _starMapRenderer == null) return;
-            float targetDist = StarMapRenderer.GetTargetCameraDistanceForPhase(phase);
-            _cameraRig.SetStarMapZoomDistance(targetDist);
-            _starMapRenderer.SetZoomDistance(targetDist);
-            Session?.Log($"[Mapa Cósmico] {StarMapRenderer.GetPhaseTitle(phase)} (Scroll do mouse ou teclas 1-5 para zoom)");
             _hud?.RefreshAll();
         }
 
@@ -1454,14 +1438,7 @@ namespace PlanetDiscover.Presentation
                 return;
 
             if (Session.CurrentMode == GameModeState.StarMap)
-            {
-                var pTag = hit.collider.GetComponent<PlanetMarkerTag>();
-                if (pTag != null && mouse.leftButton.wasPressedThisFrame)
-                {
-                    SelectPlanetOnMap(pTag.PlanetId);
-                }
                 return;
-            }
 
             // Clique esquerdo em qualquer Baú do Tesouro 3D (Comum ou Super Baú): balança pros lados + brilha -> abre Tela de Loot!
             if (Session.CurrentMode == GameModeState.FarmAndExplore && mouse.leftButton.wasPressedThisFrame)
@@ -1586,7 +1563,6 @@ namespace PlanetDiscover.Presentation
                 _cameraRig.SetMonsterMapCameraLock(false, 48f, 19.5f);
             }
             _surfaceRenderer.SetVisible(!isStarMap && !isOrbital && !isSpaceFlight);
-            _starMapRenderer.SetVisible(isStarMap);
             _orbitalRenderer.SetVisible(isOrbital);
             _cosmicCombatHud?.SetVisible(isOrbital);
             if (_spaceFlightWorld != null && _spaceFlightWorld.IsActive != isSpaceFlight)
@@ -1608,12 +1584,7 @@ namespace PlanetDiscover.Presentation
             {
                 return;
             }
-            if (isStarMap)
-            {
-                _starMapRenderer.BuildOrRefresh(Session.Galaxy, SelectedStarMapPlanetId);
-                _starMapRenderer.ApplyConquestMarkers(Session.PlanetConquest);
-            }
-            else if (isOrbital && Session.ActiveOrbitalBattle != null)
+            if (isOrbital && Session.ActiveOrbitalBattle != null)
             {
                 var targetPlanet = Session.Galaxy.GetPlanet(Session.ActiveOrbitalBattle.TargetPlanetId);
                 _orbitalRenderer.BuildOrSync(Session.ActiveOrbitalBattle, targetPlanet);
@@ -1779,8 +1750,8 @@ namespace PlanetDiscover.Presentation
 
                 case "starship_pad":
                     _surfaceRenderer.LiveHeroAnimator?.TriggerActionAnimation(HeroMotionState.PickupFactoryItems, 0.8f);
-                    SwitchMode(GameModeState.StarMap);
-                    Session.Log("[F] Plataforma Estelar ativada: Abrindo Mapa da Galáxia!");
+                    Session.Log("[F] Plataforma Estelar: embarcando na Nave-Mãe e abrindo o Mapa do Universo!");
+                    OpenUniverseMapFromAnywhere();
                     break;
 
                 case "planetary_mine":
@@ -1824,6 +1795,13 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            // Mapa Cósmico 2D legado removido: pedir o mapa leva ao Voo 3D com o Mapa do Universo holográfico.
+            if (TerraNovaFlowRules.ShouldOpenUniverseMapOnArrival(mode))
+            {
+                OpenUniverseMapFromAnywhere();
+                return;
+            }
+
             // A Tela da Base Planetária (Terra Nova / Produção) fica reservada até conquistar o 1º planeta!
             if (mode == GameModeState.FarmAndExplore &&
                 !Session.IsInChapter01KharDun &&
@@ -1841,14 +1819,11 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            bool isMapTransition = Session.CurrentMode != mode
-                && (mode == GameModeState.StarMap || mode == GameModeState.FarmAndExplore);
+            bool isMapTransition = Session.CurrentMode != mode && mode == GameModeState.FarmAndExplore;
 
             Action applySwitch = () =>
             {
                 Session.CurrentMode = mode;
-                if (mode == GameModeState.StarMap)
-                    SelectedStarMapPlanetId = Session.ActivePlanet.PlanetId;
                 _dirtyVisual = true;
                 RefreshVisualsNow();
                 _hud.RefreshAll();
@@ -1856,9 +1831,7 @@ namespace PlanetDiscover.Presentation
 
             if (isMapTransition && ExclusiveUI?.MapLoading != null && Application.isPlaying)
             {
-                string loadingMapId = mode == GameModeState.StarMap
-                    ? "cosmic_universe_map"
-                    : (Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : "planet_terra_verde");
+                string loadingMapId = TerraNovaFlowRules.ResolveLoadingMapId(Session.ActivePlanet?.PlanetId);
                 ExclusiveUI.MapLoading.TransitionToMap(Session, loadingMapId, applySwitch);
             }
             else
@@ -2028,6 +2001,41 @@ namespace PlanetDiscover.Presentation
             Session.Galaxy.RefuelFromInventory(Session.Inventory, out string msg);
             Session.Log(msg);
             _hud.RefreshAll();
+        }
+
+        /// <summary>
+        /// Único caminho para "mapa"/"espaço" fora do voo: embarca na Nave-Mãe (Voo Espacial 3D) e abre o
+        /// Mapa do Universo holográfico com piloto automático. Substitui o Mapa Cósmico 2D legado.
+        /// </summary>
+        public void OpenUniverseMapFromAnywhere()
+        {
+            if (Session == null) return;
+            if (Session.CurrentMode == GameModeState.SpaceFlight3D)
+            {
+                _spaceFlightHud?.SetStarMapExpanded(true);
+                return;
+            }
+            if (Session.Journey != null && !Session.Journey.MotherShipUnlocked && !DevModeController.IsDevModeEnabled)
+            {
+                if (Session.CurrentMode == GameModeState.StarMap)
+                    Session.CurrentMode = TerraNovaFlowRules.SanitizeRestoredMode(Session.CurrentMode);
+                ExclusiveUI?.Feedback?.ShowToast("A Nave-Mãe ainda não foi liberada na sua jornada.", CombatFeedbackStyle.NormalDamage, 2.6f);
+                _dirtyVisual = true;
+                return;
+            }
+            _hud?.ToggleTab(HudTab.None);
+            var res = Session.ReturnToShipFromPlanet();
+            if (!res.Ok)
+            {
+                if (Session.CurrentMode == GameModeState.StarMap)
+                    Session.CurrentMode = TerraNovaFlowRules.SanitizeRestoredMode(Session.CurrentMode);
+                ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
+                _dirtyVisual = true;
+                return;
+            }
+            _dirtyVisual = true;
+            RefreshVisualsNow();
+            _spaceFlightHud?.SetStarMapExpanded(true);
         }
 
         public void TravelToSelectedPlanet()
@@ -3554,7 +3562,9 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            var rec = Session.PlanetConquest?.GetOrCreateRecord(Session.Galaxy?.GetPlanet(planetId));
+            _spaceFlightHud?.SetStarMapExpanded(false);
+            bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planetId);
+            var rec = isTerraNova ? null : Session.PlanetConquest?.GetOrCreateRecord(Session.Galaxy?.GetPlanet(planetId));
             if (rec != null && rec.Stage == PlanetConquestStage.OrbitalContested && !DevModeController.IsDevModeEnabled)
             {
                 var combatRes = Session.StartOrbitalCombatFromSpace(planetId);
@@ -3569,13 +3579,17 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            var res = Session.StartPlanetConquestFromMotherShip(planetId, DevModeController.IsDevModeEnabled);
+            // Terra Nova: o bloqueio orbital já foi vencido no Voo 3D; pousa direto na superfície (sem Marechal 2D legado).
+            var res = isTerraNova
+                ? Session.LandOnTerraNovaFromOrbit(DevModeController.IsDevModeEnabled)
+                : Session.StartPlanetConquestFromMotherShip(planetId, DevModeController.IsDevModeEnabled);
             if (!res.Ok)
             {
                 ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
                 return;
             }
 
+            _hud?.ToggleTab(HudTab.None);
             _hud?.SetGameplayHudVisible(true);
             _surfaceRenderer?.SetWorldVisible(true);
             _surfaceRenderer?.MothershipController?.ConfigureConquestMode(Session.IsActivePlanetConquered);

@@ -389,7 +389,7 @@ namespace PlanetDiscover.Presentation
             _topMapaBtnObj = mapaBtn.gameObject;
             _topMapaBtnText = mapaBtn.GetComponentInChildren<Text>();
 
-            CreateHeaderButton(actionsRow.transform, "Espaço", new Color(0.14f, 0.28f, 0.50f), () => { CloseAllMenus(); _ctrl?.SwitchMode(GameModeState.StarMap); });
+            CreateHeaderButton(actionsRow.transform, "Espaço", new Color(0.14f, 0.28f, 0.50f), () => { CloseAllMenus(); _ctrl?.OpenUniverseMapFromAnywhere(); });
             var dev34Btn = CreateHeaderButton(actionsRow.transform, "34 Heróis", new Color(0.52f, 0.38f, 0.12f), () => { CloseAllMenus(); _ctrl?.ExclusiveUI?.ToggleLive3DCharacterClassSwitcher(); });
             _dev34HeroesBtnObj = dev34Btn.gameObject;
             _dev34HeroesBtnObj.SetActive(DevModeController.IsDevModeEnabled);
