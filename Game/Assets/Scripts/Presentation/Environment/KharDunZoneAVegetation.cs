@@ -15,7 +15,7 @@ namespace PlanetDiscover.Presentation
     /// Funciona em play e no editor (capturas com camera.Render) pelo beginCameraRendering do URP.
     /// </summary>
     [ExecuteAlways]
-    public sealed class KharDunZoneAVegetation : MonoBehaviour
+    public sealed partial class KharDunZoneAVegetation : MonoBehaviour
     {
         public const float ChunkSize = 24f;
         public const int Magic = 0x4741565A; // "ZVAG"
@@ -41,6 +41,7 @@ namespace PlanetDiscover.Presentation
         {
             public Bounds Bounds;
             public Matrix4x4[] M;
+            public byte[] V; // variação de forma do arbusto (kit novo), só nos pedaços de arbusto
         }
 
         private List<Chunk>[] _chunks;
@@ -164,12 +165,13 @@ namespace PlanetDiscover.Presentation
                 }
                 _chunks[t] = chunks;
             }
+            PrepareShrubs();
         }
 
         // ------------------------------------------------------------------ desenho
         private void OnEnable()
         {
-            _chunks = null;
+            _chunks = null; _shrubChunks = null;
             RenderPipelineManager.beginCameraRendering += OnBeginCamera;
         }
 
@@ -178,7 +180,7 @@ namespace PlanetDiscover.Presentation
             RenderPipelineManager.beginCameraRendering -= OnBeginCamera;
         }
 
-        private void OnValidate() { _chunks = null; }
+        private void OnValidate() { _chunks = null; _shrubChunks = null; }
 
         private void OnBeginCamera(ScriptableRenderContext ctx, Camera cam)
         {
@@ -220,6 +222,7 @@ namespace PlanetDiscover.Presentation
                         Graphics.RenderMeshInstanced(rp, td.Mesh, 0, c.M, Mathf.Min(1023, count - start), start);
                 }
             }
+            DrawShrubs(cam, cp);
         }
     }
 }
