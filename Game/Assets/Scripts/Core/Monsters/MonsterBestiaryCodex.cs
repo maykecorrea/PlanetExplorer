@@ -343,8 +343,7 @@ namespace PlanetDiscover.Core.Monsters
 
             Random safeRng = rng ?? new Random();
             MonsterCombatRank rank = rankOverride ?? (entry != null ? entry.Rank : MonsterCombatRank.Soldier);
-            float rankDropMult = GetRankDropChanceMultiplier(rank);
-            float mult = Math.Max(0.25f, Math.Min(4.0f, luckMultiplier * rankDropMult));
+            float mult = KillDropRules.ComputeChanceMultiplier(luckMultiplier, rank); // taxa base × (Sorte de quem matou × patente)
 
             if (entry != null && entry.Drops != null)
             {

@@ -2558,6 +2558,10 @@ namespace PlanetDiscover.Presentation
             MigrateLegacyCameraPreset();
             SplitCharacterModalPanel.OnUnitEquipmentChanged += OnModalUnitEquipmentChanged;
             LevelUpCelestialVfxController.RegisterTargetResolver(ResolveLevelUpTarget);
+            // Item removido fora da ficha (rewind da morte, troca de set...) também some do modelo 3D.
+            EquipmentVisualSyncWatcher.Attach(gameObject,
+                () => Session != null && Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null,
+                OnModalUnitEquipmentChanged);
         }
 
         private void OnDisable()

@@ -251,6 +251,13 @@ namespace PlanetDiscover.Backend
         public event Action<InventoryRejectReason, string, GameLanguage> OnInventoryOverloaded;
         public event Action<string, bool> OnCheckpointSaveAttempted;
         public event Action<string> OnPlayerRespawnedFromDeath;
+        /// <summary>Relatório da última morte (XP/nível antes e depois do rewind). Nulo até a primeira morte.</summary>
+        public DeathRewindReport LastDeathRewindReport { get; private set; }
+        /// <summary>
+        /// Disparado em TODA morte do jogador, de qualquer cena (Khar-Dûn, Vael-Mora, Nave-Mãe, sobrevivência), logo após o rewind.
+        /// A apresentação (modal de morte) assina aqui para não depender de quem chamou <see cref="TryRewindToLastCheckpoint"/>.
+        /// </summary>
+        public static event Action<GameSession, DeathRewindReport> AnyPlayerRewoundFromDeath;
         public event Action<string> OnSurvivalGameOver;
         public event Action<string> OnSurvivalWarning;
 
@@ -1037,6 +1044,9 @@ namespace PlanetDiscover.Backend
             CheckpointDiscNode respawnDisc = null;
             CosmicVec3? vaultPos = null;
             string currentCampaignId = EnsureCampaignId();
+            var deathLeaderBefore = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
+            int deathLevelBefore = deathLeaderBefore != null ? deathLeaderBefore.Level : 1;
+            int deathExpBefore = deathLeaderBefore != null ? deathLeaderBefore.Experience : 0;
 
             if (!string.IsNullOrEmpty(_lastCheckpointPlainJson))
             {
@@ -1127,6 +1137,13 @@ namespace PlanetDiscover.Backend
                 : LocalizationCatalog.Get("checkpoint.rewind.nosave", ActiveLanguage);
             Log(status);
             OnPlayerRespawnedFromDeath?.Invoke(status);
+            var deathLeaderAfter = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
+            LastDeathRewindReport = DeathRewindNoticeRules.BuildReport(
+                restored,
+                deathLevelBefore, deathExpBefore,
+                deathLeaderAfter != null ? deathLeaderAfter.Level : deathLevelBefore,
+                deathLeaderAfter != null ? deathLeaderAfter.Experience : deathExpBefore);
+            AnyPlayerRewoundFromDeath?.Invoke(this, LastDeathRewindReport);
             OnStateChanged?.Invoke();
             return true;
         }
