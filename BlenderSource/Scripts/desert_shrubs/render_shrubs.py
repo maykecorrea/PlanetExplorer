@@ -46,7 +46,7 @@ try:
     w.node_tree.links.new(sky.outputs[0], bg.inputs[0])
 except Exception:
     bg.inputs[0].default_value = (0.30, 0.45, 0.75, 1)
-bg.inputs[1].default_value = 1.5
+bg.inputs[1].default_value = 1.9
 
 
 def img_node(nt, path, cs="sRGB"):

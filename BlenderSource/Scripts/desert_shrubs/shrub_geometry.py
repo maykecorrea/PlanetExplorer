@@ -37,15 +37,15 @@ VARIANTS = {
     # 0: cupula densa de salvia (redondo, muitos talos)
     0: dict(seed=4101, stems=9, ang=(16, 40), length=(0.60, 0.84), r0=0.0215, kids=((4, 5), (3, 3), (1, 2)),
             kid_ang=(28, 62), up=0.55, curl=0.55, droop=0.0, cards=400, cells=((0, .55), (1, .30), (3, .15)),
-            tone=(1.0, 0.98, 0.90), bark=1.0, kid_len=(0.42, 0.62), rise=1.0),
+            tone=(1.04, 0.96, 0.84), bark=1.0, kid_len=(0.42, 0.62), rise=1.0),
     # 1: alto e desgrenhado (ferrugem/palha, poucas folhas)
     1: dict(seed=5207, stems=6, ang=(5, 20), length=(1.00, 1.32), r0=0.0185, kids=((3, 4), (2, 3), (1, 2)),
             kid_ang=(20, 46), up=0.80, curl=0.45, droop=0.0, cards=230, cells=((2, .50), (3, .30), (0, .20)),
-            tone=(1.06, 0.95, 0.78), bark=0.92, kid_len=(0.40, 0.58), rise=0.6),
+            tone=(1.08, 0.94, 0.76), bark=0.92, kid_len=(0.40, 0.58), rise=0.6),
     # 2: espalhado em arco (galhos caem nas pontas)
     2: dict(seed=6311, stems=7, ang=(46, 68), length=(0.70, 1.00), r0=0.0205, kids=((3, 4), (3, 3), (1, 2)),
             kid_ang=(30, 66), up=0.30, curl=0.60, droop=0.75, cards=350, cells=((1, .45), (0, .30), (3, .25)),
-            tone=(0.98, 1.0, 0.88), bark=1.08, kid_len=(0.42, 0.60), rise=3.2),
+            tone=(1.02, 0.97, 0.82), bark=1.08, kid_len=(0.42, 0.60), rise=3.2),
 }
 
 
@@ -250,7 +250,7 @@ def build_leaves(branches, prm, n_cards, size_mul, rows, cols, name, seed, cands
         # tom por manchas (copa seca irregular)
         patch = 0.5 + 0.5 * math.sin(q[0] * 5.1 + q[2] * 3.7) * math.sin(q[1] * 4.3 + 1.3)
         tone = np.array(prm["tone"]) * (0.90 + 0.20 * rng.random())
-        tone = tone * 1.08 * (1.0 + (patch - 0.5) * np.array([0.22, 0.08, -0.14]))
+        tone = tone * 1.04 * (1.0 + (patch - 0.5) * np.array([0.22, 0.08, -0.14]))
         stA = stiff_at(q)
         bent_base = nrm(out * 0.75 + nn * 0.35)
         ids = []

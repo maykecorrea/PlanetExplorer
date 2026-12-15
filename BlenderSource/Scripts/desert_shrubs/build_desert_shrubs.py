@@ -182,6 +182,7 @@ Material:
     - _WindStrength: {wind}
     - _Wrap: 0.5
     m_Colors:
+    - _LodFade: {{r: -100, g: -99, b: 100000, a: 100001}}
     - _BaseColor: {{r: {tint[0]}, g: {tint[1]}, b: {tint[2]}, a: 1}}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
@@ -196,7 +197,7 @@ folder_meta(TEX_DIR, GUID["dirTex"]); folder_meta(MESH_DIR, GUID["dirMesh"])
 tex_meta(os.path.join(TEX_DIR, "zoneA_shrub_leaf_atlas.png"), GUID["atlas"], srgb=1, alpha_cov=1, alpha_transp=1, aniso=4, max_size=1024)
 tex_meta(os.path.join(TEX_DIR, "zoneA_shrub_bark.png"), GUID["bark"], srgb=1, alpha_cov=0, alpha_transp=0, aniso=4, max_size=256)
 
-mat(os.path.join(MAT_DIR, "Mat_ZoneA_Shrub_Leaf.mat"), "Mat_ZoneA_Shrub_Leaf", GUID["atlas"], 0.5, 0, (1, 1, 1), 0.075, 0.55, 0.5)
+mat(os.path.join(MAT_DIR, "Mat_ZoneA_Shrub_Leaf.mat"), "Mat_ZoneA_Shrub_Leaf", GUID["atlas"], 0.5, 0, (1, 1, 1), 0.075, 0.55, 0.30)
 mat(os.path.join(MAT_DIR, "Mat_ZoneA_Shrub_Wood.mat"), "Mat_ZoneA_Shrub_Wood", GUID["bark"], 0.0, 1, (1, 1, 1), 0.04, 0.0, 0.55)
 mat_meta(os.path.join(MAT_DIR, "Mat_ZoneA_Shrub_Leaf.mat"), GUID["leafMat"]); mat_meta(os.path.join(MAT_DIR, "Mat_ZoneA_Shrub_Wood.mat"), GUID["woodMat"])
 

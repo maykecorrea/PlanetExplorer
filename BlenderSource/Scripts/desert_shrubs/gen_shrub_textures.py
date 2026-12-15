@@ -68,7 +68,7 @@ def draw_leaf(d, ox, oy, ang, L, W, curv, base_col, ao=1.0, fold=True, round_sha
     pl = xform(left, ang, ox, oy, sc); pr = xform(right, ang, ox, oy, sc); pa = xform(axis, ang, ox, oy, sc)
     c_main = shade(base_col, ao * rng.uniform(1.0, 1.18))
     c_a = shade(c_main, 1.07) if fold else c_main     # metade iluminada
-    c_b = shade(c_main, 0.86) if fold else c_main     # metade em dobra
+    c_b = shade(c_main, 0.90) if fold else c_main     # metade em dobra
     d.polygon(pl + pa[::-1], fill=c_a + (255,))
     d.polygon(pr + pa[::-1], fill=c_b + (255,))
     d.line(pa, fill=shade(mix(c_main, (210, 190, 130), 0.35), 1.0) + (255,), width=max(1, int(1.4 * sc)))
@@ -95,13 +95,13 @@ def curve_pts(x0, y0, x1, y1, bend, n=24):
 
 PALETTES = {
     # salvia acinzentada / oliva seco
-    0: [(150, 144, 104), (168, 152, 106), (134, 132, 94), (188, 162, 110), (122, 122, 86), (172, 130, 86)],
+    0: [(198, 166, 106), (178, 136, 76), (152, 100, 60), (210, 182, 122), (134, 86, 54), (186, 152, 92)],
     # folhinhas pequenas de creosoto, verde-oliva queimado e palha
-    1: [(140, 132, 80), (174, 152, 92), (152, 132, 76), (190, 162, 102), (124, 118, 72), (180, 124, 74)],
+    1: [(192, 152, 84), (170, 120, 64), (208, 174, 106), (146, 94, 54), (182, 130, 72), (160, 112, 66)],
     # agulhas secas: palha e ferrugem
-    2: [(176, 148, 86), (160, 118, 64), (142, 96, 56), (188, 160, 98), (118, 84, 50)],
+    2: [(208, 178, 112), (186, 142, 82), (162, 108, 62), (216, 190, 126), (142, 94, 58)],
     # folhas largas enrolando: tostado e ferrugem
-    3: [(172, 130, 80), (148, 106, 64), (190, 154, 98), (126, 94, 60), (164, 142, 86)],
+    3: [(178, 128, 72), (154, 102, 60), (198, 158, 96), (134, 90, 56), (170, 122, 70)],
 }
 
 
@@ -145,7 +145,7 @@ def cell_spray(kind):
                 else:
                     L, W = rng.uniform(60, 92) * size * taper, rng.uniform(26, 38) * size
                 col = rng.choice(pal)
-                ao = 0.78 + 0.28 * (1.0 - t) if kind != 2 else 0.85 + 0.2 * (1.0 - t)
+                ao = 0.93 + 0.10 * (1.0 - t)
                 curv = rng.uniform(-0.22, 0.22) if kind != 3 else rng.uniform(-0.45, 0.45)
                 draw_leaf(d, x, y, ang, L * SS / SS, W, curv, col, ao, fold=(kind != 2), round_shape=(kind in (1, 3)))
         # folha terminal

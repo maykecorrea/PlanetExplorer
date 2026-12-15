@@ -17,7 +17,8 @@ Shader "PlanetDiscover/KharDun/DesertFoliage"
         _WindScale("Vento: escala das rajadas (m)", Float) = 9
         _Translucency("Translucidez contra o sol", Range(0,1)) = 0.5
         _Wrap("Wrap da luz", Range(0,1)) = 0.5
-        _AOBase("Escurece a base / miolo", Range(0,1)) = 0.5
+        _AOBase("Escurece so a base (AO)", Range(0,1)) = 0.5
+        _LodFade("LOD fade (inStart, inEnd, outStart, outEnd) m", Vector) = (-100,-99,100000,100001)
         _FadeStart("Some a partir de (m)", Float) = 95
         _FadeEnd("Sumiu em (m)", Float) = 120
     }
@@ -45,6 +46,7 @@ Shader "PlanetDiscover/KharDun/DesertFoliage"
             half _AOBase;
             float _FadeStart;
             float _FadeEnd;
+            float4 _LodFade;
         CBUFFER_END
 
         // vento sutil: rajada lenta em 2 escalas + tremor curto; so as pontas (rigidez^2) se mexem
@@ -65,6 +67,27 @@ Shader "PlanetDiscover/KharDun/DesertFoliage"
             float2 p = floor(positionCS.xy);
             half dither = frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));
             return f - dither;
+        }
+
+        // cross-fade de LOD por dither: visibilidade (entra, sai) pela distancia da ORIGEM da instancia ate a camera.
+        // O LOD que entra usa o ruido invertido, entao os dois se completam sem buraco nem sobreposicao.
+        half2 LodVis(float3 originWS)
+        {
+            float d = distance(originWS, _WorldSpaceCameraPos);
+            half vin = saturate((d - _LodFade.x) / max(0.01, _LodFade.y - _LodFade.x));
+            half vout = 1.0h - saturate((d - _LodFade.z) / max(0.01, _LodFade.w - _LodFade.z));
+            return half2(vin, vout);
+        }
+        half DitherNoise(float4 positionCS)
+        {
+            float2 p = floor(positionCS.xy);
+            return frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));
+        }
+        void LodClip(half2 vis, float4 positionCS)
+        {
+            half n = DitherNoise(positionCS);
+            clip(vis.x - (1.0h - n));   // entrando: ruido invertido
+            clip(vis.y - n);            // saindo
         }
         ENDHLSL
 
@@ -102,6 +125,7 @@ Shader "PlanetDiscover/KharDun/DesertFoliage"
                 half4  color      : TEXCOORD2;
                 float2 uv         : TEXCOORD3;
                 half   fogFactor  : TEXCOORD4;
+                half2  lodVis     : TEXCOORD5;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -120,6 +144,7 @@ Shader "PlanetDiscover/KharDun/DesertFoliage"
                 o.color = v.color;
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 o.fogFactor = ComputeFogFactor(o.positionCS.z);
+                o.lodVis = LodVis(TransformObjectToWorld(float3(0, 0, 0)));
                 return o;
             }
 
@@ -127,6 +152,7 @@ Shader "PlanetDiscover/KharDun/DesertFoliage"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 clip(DitherFade(i.positionCS, i.positionWS));
+                LodClip(i.lodVis, i.positionCS);
                 half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
                 half outAlpha = 1.0h;
             #if defined(_ALPHATOCOVERAGE)
@@ -139,7 +165,7 @@ Shader "PlanetDiscover/KharDun/DesertFoliage"
                 half3 N = normalize(i.normalWS);
                 N *= (_BackNormalFlip > 0.5h) ? (front ? 1.0h : -1.0h) : 1.0h;
                 half3 albedo = tex.rgb * (i.color.rgb * _TintGain) * _BaseColor.rgb;
-                half ao = lerp(1.0h - _AOBase, 1.0h, saturate(i.color.a * 1.5h + 0.15h));
+                half ao = lerp(1.0h - _AOBase, 1.0h, saturate(i.color.a * 4.0h));
             #if defined(_MAIN_LIGHT_SHADOWS) || defined(_MAIN_LIGHT_SHADOWS_CASCADE) || defined(_MAIN_LIGHT_SHADOWS_SCREEN)
                 float4 sc = TransformWorldToShadowCoord(i.positionWS);
             #else
@@ -229,7 +255,7 @@ Shader "PlanetDiscover/KharDun/DesertFoliage"
             #pragma fragment DFrag
             #pragma multi_compile_instancing
             struct A { float4 positionOS : POSITION; float2 uv : TEXCOORD0; half4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct V { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float2 uv : TEXCOORD1; };
+            struct V { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float2 uv : TEXCOORD1; half2 lodVis : TEXCOORD2; };
             V DVert(A v)
             {
                 V o; UNITY_SETUP_INSTANCE_ID(v);
@@ -237,11 +263,13 @@ Shader "PlanetDiscover/KharDun/DesertFoliage"
                 ws += WindOffset(ws, v.color.a);
                 o.positionWS = ws; o.positionCS = TransformWorldToHClip(ws);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
+                o.lodVis = LodVis(TransformObjectToWorld(float3(0, 0, 0)));
                 return o;
             }
             half DFrag(V i) : SV_Target
             {
                 clip(DitherFade(i.positionCS, i.positionWS));
+                LodClip(i.lodVis, i.positionCS);
                 clip(SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).a - _Cutoff);
                 return 0;
             }

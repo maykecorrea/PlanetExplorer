@@ -16,6 +16,8 @@ namespace PlanetDiscover.Presentation
         public const string ShrubTypePrefix = "Arbusto seco";
         /// <summary>Distâncias (m) de troca de LOD por instância (LOD0 perto, LOD1 médio, LOD2 longe).</summary>
         public const float ShrubLod0Distance = 26f, ShrubLod1Distance = 58f;
+        /// <summary>Meia largura (m) da faixa de cross-fade entre LODs: nela a instância é desenhada nos dois LODs e o dither mistura.</summary>
+        public const float ShrubLodFadeHalfWidth = 6f;
         private const int BatchSize = 1023;
 
         private List<Chunk> _shrubChunks;
@@ -24,6 +26,7 @@ namespace PlanetDiscover.Presentation
         private Matrix4x4[][] _shrubBuf;
         private int[] _shrubCnt;
         private int _shrubAlphaCheckFrame = -999;
+        private float _lodFadeL0 = -1f, _lodFadeL1 = -1f;
 
         /// <summary>Quantas instâncias de arbusto são desenhadas pelo kit novo (0 = kit indisponível, desenho antigo).</summary>
         public int ShrubKitInstances
@@ -91,7 +94,13 @@ namespace PlanetDiscover.Presentation
             float far = _shrubFar * DistanceScale, full = _shrubFull * DistanceScale;
             float sc = Mathf.Clamp(DistanceScale, 0.6f, 1.5f);
             float l0 = ShrubLod0Distance * sc, l1 = ShrubLod1Distance * sc;
-            float l0sq = l0 * l0, l1sq = l1 * l1, farSq = far * far;
+            float hw = ShrubLodFadeHalfWidth;
+            if (!Mathf.Approximately(l0, _lodFadeL0) || !Mathf.Approximately(l1, _lodFadeL1))
+            {
+                _lodFadeL0 = l0; _lodFadeL1 = l1;
+                _kit.SetLodFade(l0, l1, hw);
+            }
+            float farSq = far * far;
             var bounds = new Bounds(cp, Vector3.one * (far * 2f + 16f));
             foreach (var c in _shrubChunks)
             {
@@ -106,10 +115,15 @@ namespace PlanetDiscover.Presentation
                     float dx = p.x - cp.x, dy = p.y - cp.y, dz = p.z - cp.z;
                     float dsq = dx * dx + dy * dy + dz * dz;
                     if (dsq > farSq) continue;
-                    int lod = dsq < l0sq ? 0 : (dsq < l1sq ? 1 : 2);
-                    int slot = c.V[i] * DesertShrubKit.Lods + lod;
-                    _shrubBuf[slot][_shrubCnt[slot]++] = c.M[i];
-                    if (_shrubCnt[slot] == BatchSize) FlushShrub(cam, slot, bounds);
+                    float dist = Mathf.Sqrt(dsq);
+                    // cada LOD recebe a instância enquanto sua visibilidade > 0 (na faixa de cross-fade entra nos dois)
+                    for (int lod = 0; lod < DesertShrubKit.Lods; lod++)
+                    {
+                        if (DesertShrubKit.LodVisibility(lod, dist, l0, l1, hw) <= 0f) continue;
+                        int slot = c.V[i] * DesertShrubKit.Lods + lod;
+                        _shrubBuf[slot][_shrubCnt[slot]++] = c.M[i];
+                        if (_shrubCnt[slot] == BatchSize) FlushShrub(cam, slot, bounds);
+                    }
                 }
             }
             for (int s = 0; s < _shrubCnt.Length; s++) if (_shrubCnt[s] > 0) FlushShrub(cam, s, bounds);
@@ -122,8 +136,8 @@ namespace PlanetDiscover.Presentation
             if (n <= 0) return;
             int lod = slot % DesertShrubKit.Lods;
             var shadows = lod <= 1 ? ShadowCastingMode.On : ShadowCastingMode.Off;
-            var rpWood = new RenderParams(_kit.WoodMaterial) { camera = cam, layer = gameObject.layer, shadowCastingMode = shadows, receiveShadows = true, worldBounds = bounds };
-            var rpLeaf = new RenderParams(_kit.LeafMaterial) { camera = cam, layer = gameObject.layer, shadowCastingMode = shadows, receiveShadows = true, worldBounds = bounds };
+            var rpWood = new RenderParams(_kit.WoodMaterials[lod]) { camera = cam, layer = gameObject.layer, shadowCastingMode = shadows, receiveShadows = true, worldBounds = bounds };
+            var rpLeaf = new RenderParams(_kit.LeafMaterials[lod]) { camera = cam, layer = gameObject.layer, shadowCastingMode = shadows, receiveShadows = true, worldBounds = bounds };
             Graphics.RenderMeshInstanced(rpWood, _kit.Wood[slot], 0, _shrubBuf[slot], n);
             Graphics.RenderMeshInstanced(rpLeaf, _kit.Leaf[slot], 0, _shrubBuf[slot], n);
         }

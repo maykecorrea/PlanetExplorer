@@ -39,8 +39,9 @@ namespace PlanetDiscover.Presentation
         /// <summary>Índice = variante * 3 + lod.</summary>
         public readonly Mesh[] Wood = new Mesh[Variants * Lods];
         public readonly Mesh[] Leaf = new Mesh[Variants * Lods];
-        public Material WoodMaterial { get; private set; }
-        public Material LeafMaterial { get; private set; }
+        /// <summary>Um material por LOD (cada um com a sua janela de cross-fade em _LodFade).</summary>
+        public readonly Material[] WoodMaterials = new Material[Lods];
+        public readonly Material[] LeafMaterials = new Material[Lods];
         public bool AlphaToCoverage { get; private set; }
 
         public static string MeshName(int variant, int lod, bool leaf) => $"S{variant + 1}_L{lod}_{(leaf ? "Leaf" : "Wood")}";
@@ -77,8 +78,11 @@ namespace PlanetDiscover.Presentation
                     kit.Wood[v * Lods + l] = ToMesh(w);
                     kit.Leaf[v * Lods + l] = ToMesh(f);
                 }
-            kit.WoodMaterial = new Material(woodSrc) { name = woodSrc.name + " (runtime)", enableInstancing = true, hideFlags = HideFlags.DontSave };
-            kit.LeafMaterial = new Material(leafSrc) { name = leafSrc.name + " (runtime)", enableInstancing = true, hideFlags = HideFlags.DontSave };
+            for (int l = 0; l < Lods; l++)
+            {
+                kit.WoodMaterials[l] = new Material(woodSrc) { name = $"{woodSrc.name} LOD{l} (runtime)", enableInstancing = true, hideFlags = HideFlags.DontSave };
+                kit.LeafMaterials[l] = new Material(leafSrc) { name = $"{leafSrc.name} LOD{l} (runtime)", enableInstancing = true, hideFlags = HideFlags.DontSave };
+            }
             return kit;
         }
 
@@ -86,9 +90,48 @@ namespace PlanetDiscover.Presentation
         public void SetAlphaToCoverage(bool on)
         {
             AlphaToCoverage = on;
-            if (LeafMaterial == null) return;
-            if (on) LeafMaterial.EnableKeyword(AlphaToCoverageKeyword); else LeafMaterial.DisableKeyword(AlphaToCoverageKeyword);
+            foreach (var m in LeafMaterials)
+            {
+                if (m == null) continue;
+                if (on) m.EnableKeyword(AlphaToCoverageKeyword); else m.DisableKeyword(AlphaToCoverageKeyword);
+            }
         }
+
+        // ------------------------------------------------------------------ cross-fade de LOD (dither)
+        /// <summary>
+        /// Janela de cross-fade: o LOD l entra em [in0, in1] e sai em [out0, out1] (distancia da origem da instancia, m).
+        /// LOD0 nunca "entra" e LOD2 nunca "sai". O shader sorteia o dither com ruido invertido no que entra, entao os dois se completam.
+        /// </summary>
+        public static Vector4 LodFadeWindow(int lod, float l0, float l1, float half)
+        {
+            const float never = 100000f;
+            float in0 = lod == 0 ? -100f : (lod == 1 ? l0 - half : l1 - half);
+            float in1 = lod == 0 ? -99f : (lod == 1 ? l0 + half : l1 + half);
+            float out0 = lod == 0 ? l0 - half : (lod == 1 ? l1 - half : never);
+            float out1 = lod == 0 ? l0 + half : (lod == 1 ? l1 + half : never + 1f);
+            return new Vector4(in0, in1, out0, out1);
+        }
+
+        /// <summary>Visibilidade (0..1) do LOD à distância d, igual ao que o shader calcula (usada pelo scatter e pelos testes).</summary>
+        public static float LodVisibility(int lod, float d, float l0, float l1, float half)
+        {
+            var w = LodFadeWindow(lod, l0, l1, half);
+            float vin = Mathf.Clamp01((d - w.x) / Mathf.Max(0.01f, w.y - w.x));
+            float vout = 1f - Mathf.Clamp01((d - w.z) / Mathf.Max(0.01f, w.w - w.z));
+            return vin * vout;
+        }
+
+        /// <summary>Aplica as janelas de cross-fade nos 6 materiais (chamado quando as distâncias mudam).</summary>
+        public void SetLodFade(float l0, float l1, float half)
+        {
+            for (int l = 0; l < Lods; l++)
+            {
+                var w = LodFadeWindow(l, l0, l1, half);
+                if (WoodMaterials[l] != null) WoodMaterials[l].SetVector(LodFadeId, w);
+                if (LeafMaterials[l] != null) LeafMaterials[l].SetVector(LodFadeId, w);
+            }
+        }
+        private static readonly int LodFadeId = Shader.PropertyToID("_LodFade");
 
         private static Mesh ToMesh(MeshData d)
         {
