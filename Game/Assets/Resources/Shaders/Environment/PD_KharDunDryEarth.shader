@@ -91,6 +91,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
         _CharAshMap("Cinza vulcanica A4/A5 (Flow)", 2D) = "grey" {}
         [Normal] _CharAshNormal("Cinza vulcanica Normal", 2D) = "bump" {}
         _CharAshScale("Cinza vulcanica: metros por repeticao", Float) = 6.0
+        _CharAshTint("Cinza vulcanica: tint (a arte do Flow e quase preta; >1 clareia)", Color) = (1,1,1,1)
         [HDR] _CharVeinGlow("Veios ciano A4 (abaixo do bloom)", Color) = (0.03,0.18,0.26,1)
 
         [Header(Kit de rochas (props sem cor de vertice))]
@@ -177,6 +178,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
             float _TrailScale;
             half _TrailStrength;
             float _CharAshScale;
+            half4 _CharAshTint;
         CBUFFER_END
         ENDHLSL
 
@@ -437,7 +439,7 @@ Shader "PlanetDiscover/KharDun/DryEarth"
                     half3 nCA = UnpackNormalScale(SAMPLE_TEXTURE2D(_CharAshNormal, sampler_AshMap, uvCA), 0.9h);
                     nCA = half3(Rot(nCA.xy, -1.21), nCA.z);
                     half caW = saturate(0.25h + (macro.g - 0.5h) * 1.1h + bW5 * 0.25h) * ashCover;
-                    charCol = lerp(charCol, cash * 1.35h, caW);
+                    charCol = lerp(charCol, cash * 1.35h * _CharAshTint.rgb, caW);
                     charN = normalize(lerp(charN, nCA, caW));
                     groundCol = lerp(groundCol, charCol, wChar);
                     groundTN = normalize(lerp(groundTN, charN, wChar));
