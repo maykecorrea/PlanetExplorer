@@ -36,12 +36,12 @@ namespace PlanetDiscover.Presentation
 
         private static readonly string[][] Keywords =
         {
-            /* Crystal  */ new[] { "crystal", "cristal", "shard" },
+            /* Crystal  */ new[] { "crystal", "cristal", "shard", "destino" },
             /* Pillar   */ new[] { "pillar", "pilar", "column", "coluna", "stalag", "estalag", "pylon" },
-            /* Gate     */ new[] { "gate", "portal", "portao", "portão", "arch", "arco", "door", "porta" },
-            /* Statue   */ new[] { "statue", "estatua", "estátua", "obelisk", "obelisco", "monolith", "monolito", "totem", "altar" },
+            /* Gate     */ new[] { "gate", "portal", "portao", "portão", "arch", "arco", "door", "porta", "entrance" },
+            /* Statue   */ new[] { "statue", "estatua", "estátua", "obelisk", "obelisco", "monolith", "monolito", "totem", "altar", "sword", "tablet", "inscription" },
             /* Tree     */ new[] { "tree", "arvore", "árvore" },
-            /* Building */ new[] { "tower", "torre", "house", "casa", "hut", "building", "predio", "prédio", "forge", "forja", "castle", "castelo", "fort" },
+            /* Building */ new[] { "tower", "torre", "house", "casa", "hut", "building", "predio", "prédio", "forge", "forja", "castle", "castelo", "fort", "shelter", "abrigo", "ship", "nave" },
         };
 
         private static readonly string[] Reject =
@@ -102,11 +102,20 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        /// <summary>Varre os renderers ativos da cena atual e devolve os marcos dentro da caixa de mundo dada (maiores primeiro, até <see cref="MaxLandmarks"/>).</summary>
+        private const int MaxAncestorLevels = 6;
+        private const int MaxRenderersPerProp = 24;
+
+        private struct PropAcc { public KharDunLandmarkKind Kind; public Bounds Bounds; public int Count; }
+
+        /// <summary>
+        /// Varre os renderers ativos da cena e agrupa por PROP: sobe a hierarquia (até 6 níveis) até achar o ancestral cujo nome é de um marco
+        /// (ex.: "prop_crystal_cluster_5x_03", "prop_stalagmite_a", "cave_entrance_arch_khardun", "cristal_destino_01").
+        /// Posição, pegada e altura vêm dos bounds reais dos renderers. Maiores primeiro, até <see cref="MaxLandmarks"/>.
+        /// </summary>
         public static void ScanScene(Rect worldXZ, List<KharDunMapLandmark> into)
         {
             into.Clear();
-            var found = new Dictionary<long, KharDunMapLandmark>();
+            var props = new Dictionary<int, PropAcc>();
             var renderers = UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -114,18 +123,24 @@ namespace PlanetDiscover.Presentation
                 if (r == null || !r.enabled) continue;
                 var b = r.bounds;
                 if (!worldXZ.Contains(new Vector2(b.center.x, b.center.z))) continue;
-                if (b.extents.x > 14f || b.extents.z > 14f) continue; // cenário inteiro, não marco
                 var t = r.transform;
-                string n = t.name;
-                if (t.parent != null) n += "/" + t.parent.name;
-                if (!TryClassify(n, out var kind)) continue;
-                AddClustered(found, kind, b);
+                for (int lvl = 0; lvl <= MaxAncestorLevels && t != null; lvl++, t = t.parent)
+                {
+                    if (!TryClassify(t.name, out var kind)) continue;
+                    int id = t.GetInstanceID();
+                    if (props.TryGetValue(id, out var acc)) { acc.Bounds.Encapsulate(b); acc.Count++; props[id] = acc; }
+                    else props[id] = new PropAcc { Kind = kind, Bounds = b, Count = 1 };
+                    break;
+                }
             }
-            foreach (var kv in found)
+            foreach (var kv in props)
             {
-                var l = kv.Value;
-                if (l.Radius < 0.25f || l.Height < 0.5f || l.Height > 60f) continue;
-                into.Add(l);
+                var a = kv.Value;
+                if (a.Count > MaxRenderersPerProp) continue;                       // raiz de grupo (ex.: "...GatePylons"), não um prop
+                if (a.Bounds.extents.x > 14f || a.Bounds.extents.z > 14f) continue; // cenário inteiro, não marco
+                float rad = Mathf.Max(a.Bounds.extents.x, a.Bounds.extents.z);
+                if (rad < 0.25f || a.Bounds.size.y < 0.5f || a.Bounds.size.y > 60f) continue;
+                into.Add(new KharDunMapLandmark { Kind = a.Kind, WorldX = a.Bounds.center.x, WorldZ = a.Bounds.center.z, Radius = rad, Height = a.Bounds.size.y });
             }
             Finish(into);
         }

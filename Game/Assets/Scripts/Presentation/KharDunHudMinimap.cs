@@ -307,7 +307,7 @@ namespace PlanetDiscover.Presentation
         {
             bool enteringExpanded = mode == KharDunMinimapMode.Expanded && _mode != KharDunMinimapMode.Expanded;
             _mode = mode;
-            if (enteringExpanded) { ResetExpandedView(); EnsureLandmarks(); }
+            if (enteringExpanded) { ResetExpandedView(); _landmarksDirty = true; EnsureLandmarks(); } // re-lê a cena a cada abertura (props do dressing/ponte nascem depois do HUD)
             ApplyMode();
             Tick(0f, forceMarkers: true);
         }

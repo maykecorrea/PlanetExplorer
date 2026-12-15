@@ -112,6 +112,17 @@ namespace PlanetDiscover.Tests.EditMode
         [TestCase("Cavern5x_FinalBossGatePylons", KharDunLandmarkKind.Pillar)]
         [TestCase("BossGate", KharDunLandmarkKind.Gate)]
         [TestCase("OldTree", KharDunLandmarkKind.Tree)]
+        [TestCase("prop_crystal_cluster_5x_03(Clone)", KharDunLandmarkKind.Crystal)]
+        [TestCase("prop_crystal_lantern_5x_1", KharDunLandmarkKind.Crystal)]
+        [TestCase("prop_crystal_pedestal_5x_2", KharDunLandmarkKind.Crystal)]
+        [TestCase("cristal_destino_01", KharDunLandmarkKind.Crystal)]
+        [TestCase("prop_basalt_columns", KharDunLandmarkKind.Pillar)]
+        [TestCase("prop_stalagmite_a", KharDunLandmarkKind.Pillar)]
+        [TestCase("cave_entrance_arch_khardun", KharDunLandmarkKind.Gate)]
+        [TestCase("prop_mine_support_arch", KharDunLandmarkKind.Gate)]
+        [TestCase("prop_sword_rock_a", KharDunLandmarkKind.Statue)]
+        [TestCase("floor_inscription_tablet", KharDunLandmarkKind.Statue)]
+        [TestCase("camp_shelter_khardun", KharDunLandmarkKind.Building)]
         public void Landmarks_ClassifiedByName(string name, KharDunLandmarkKind expected)
         {
             Assert.IsTrue(KharDunMapLandmarks.TryClassify(name, out var k), name);
