@@ -12,7 +12,7 @@ namespace PlanetDiscover.Presentation.UI
     /// Painéis exclusivos do Menu RPG Pré-Luta (UI Toolkit USS/CSS):
     /// - Painel 3: Grupo &amp; Trusts IA (Herói + até 5 Trusts com papel Tank/Healer/Support/DD/MagicBurster)
     /// - Painel 4: Classes (1-100), Subjob (até 59 via Master Levels) &amp; 22 Supremas Divindades (Lv. 100)
-    /// - Painel 5: Personagem 3D Real em Idle + Armas Únicas (5 Tiers / 100 Níveis com Pó de Cristal) &amp; GearSwap
+    /// - Painel 5: Personagem 3D Real em Idle + Armas Únicas (5 Tiers / 100 Níveis com Pó de Estrela) &amp; GearSwap
     /// </summary>
     public sealed class RpgPreBattlePanels : MonoBehaviour
     {
@@ -516,7 +516,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildEquipmentAndWeaponTierPanel()
         {
-            var overlay = CreateModalShell("PERSONAGEM 3D, ARMAS (5 TIERS / PÓ DE CRISTAL) & GEARSWAP", "bg_panel_clean_dark", 1220, 740, out var body);
+            var overlay = CreateModalShell("PERSONAGEM 3D, ARMAS (5 TIERS / PÓ DE ESTRELA) & GEARSWAP", "bg_panel_clean_dark", 1220, 740, out var body);
 
             var split = new VisualElement();
             split.style.flexDirection = FlexDirection.Row;
@@ -577,7 +577,7 @@ namespace PlanetDiscover.Presentation.UI
                 stageCol.Add(b);
             }
 
-            // Direita: Evolução da Arma Única com Pó de Cristal + 5 Abas de GearSwap
+            // Direita: Evolução da Arma Única com Pó de Estrela + 5 Abas de GearSwap
             var rightCol = new VisualElement();
             rightCol.style.flexGrow = 1;
 
@@ -622,7 +622,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (ok && _activeWeapon.Tier > prevTier)
                     _feedback?.ShowToast($"ARMA EVOLUIU PARA TIER {_activeWeapon.Tier}!", CombatFeedbackStyle.AchievementToast);
                 RefreshWeaponPanel();
-            }) { text = "UPAR NÍVEL DA ARMA (GASTAR PÓ DE CRISTAL)" };
+            }) { text = "UPAR NÍVEL DA ARMA (GASTAR PÓ DE ESTRELA)" };
             btnUpgrade.AddToClassList("pd-tw-btn");
             btnUpgrade.AddToClassList("pd-tw-btn-forge");
 
@@ -713,8 +713,8 @@ namespace PlanetDiscover.Presentation.UI
             int dmg = _activeWeapon.ComputeEffectiveWeaponDamage(def != null ? def.BaseDamage : 42);
             _weaponTierInfoLabel.text = _activeWeapon.IsLegendaryUniqueTier
                 ? $"Dano Base Efetivo: {dmg} · Arma Lendária de Tier Único (roupa fixa; evolução visual exclusiva de armas)"
-                : $"Dano Base Efetivo: {dmg} · Próximo nível custa {cost} Pó de Cristal (T3 +150%, T4 +250%, T5 +500%)";
-            _crystalDustLabel.text = $"Seu Pó de Cristal disponível: {dust:N0}";
+                : $"Dano Base Efetivo: {dmg} · Próximo nível custa {cost} Pó de Estrela (T3 +150%, T4 +250%, T5 +500%)";
+            _crystalDustLabel.text = $"Seu Pó de Estrela disponível: {dust:N0}";
         }
 
         private VisualElement CreateModalShell(string titleText, string bgAsset, float width, float height, out VisualElement body)

@@ -58,7 +58,7 @@ namespace PlanetDiscover.Core.Items
         public float XpMultiplierBonus;          // ex: 0.50f = +50% XP
         public float JpMultiplierBonus;          // ex: 0.50f = +50% JP
         public float GoldMultiplierBonus;        // ex: 0.35f = +35% Ouro
-        public float CrystalDustMultiplierBonus; // ex: 0.40f = +40% Pó de Cristal
+        public float CrystalDustMultiplierBonus; // ex: 0.40f = +40% Pó de Estrela
 
         // Status Effects 3D aplicados ao beber (Protect, Shell, Haste, Regen, Reraise, Reflect, Faith...)
         public List<StatusEffectType> InflictedBuffStatuses = new List<StatusEffectType>();
@@ -136,7 +136,7 @@ namespace PlanetDiscover.Core.Items
             if (XpMultiplierBonus > 0f)
                 parts.Add($"+{XpMultiplierBonus * 100f:0}% XP/JP");
             if (CrystalDustMultiplierBonus > 0f)
-                parts.Add($"+{CrystalDustMultiplierBonus * 100f:0}% Pó Cristal");
+                parts.Add($"+{CrystalDustMultiplierBonus * 100f:0}% Pó de Estrela");
             if (GoldMultiplierBonus > 0f)
                 parts.Add($"+{GoldMultiplierBonus * 100f:0}% SOB");
             if (parts.Count == 0)
@@ -153,7 +153,7 @@ namespace PlanetDiscover.Core.Items
     /// - 15 Poções de Buff (9 categorias distintas que empilham entre si sem conflito!)
     /// - Regra inteligente de renovação/upgrade dentro da mesma categoria
     /// - Integração em tempo real (Regen HP/s + contagem regressiva), por combate, limpeza de debuffs,
-    ///   imunidade a debuffs, Reraise/Revive e multiplicadores de XP/JP/Ouro/Pó de Cristal.
+    ///   imunidade a debuffs, Reraise/Revive e multiplicadores de XP/JP/Ouro/Pó de Estrela.
     /// </summary>
     public static class PotionBuffSystem
     {
@@ -392,7 +392,7 @@ namespace PlanetDiscover.Core.Items
                 VfxSkillId = "lum_reraise"
             });
 
-            // 9. Progressão & Loot (XP / JP / Pó de Cristal / Soberanos)
+            // 9. Progressão & Loot (XP / JP / Pó de Estrela / Soberanos)
             Add(new PotionBuffDefinition
             {
                 ItemId = "pot_xp_boost",
@@ -410,7 +410,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_crystal_luck",
                 DisplayName = "Elixir Ressonância de Cristal",
-                Description = "+40% Pó de Cristal e +35% SOB obtidos em batalhas e diárias por 10 min (6 combates).",
+                Description = "+40% Pó de Estrela e +35% SOB obtidos em batalhas e diárias por 10 min (6 combates).",
                 Category = PotionBuffCategory.ProgressionAndLoot,
                 Tier = 2,
                 CrystalDustMultiplierBonus = 0.40f,

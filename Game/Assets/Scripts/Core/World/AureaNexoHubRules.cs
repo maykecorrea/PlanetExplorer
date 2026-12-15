@@ -162,8 +162,8 @@ namespace PlanetDiscover.Core.World
                 new AureaNexoBankExchangeRate
                 {
                     Resource = AureaNexoBankResourceKind.CrystalDust,
-                    NamePt = "Pó de Cristal",
-                    NameEn = "Crystal Dust",
+                    NamePt = "Pó de Estrela",
+                    NameEn = "Star Dust",
                     BundleAmount = 10,
                     SellToBankSob = 180,
                     BuyFromBankSob = 240
@@ -179,7 +179,7 @@ namespace PlanetDiscover.Core.World
                 new AureaNexoApothecaryOffer { ItemId = "pot_mana_rare",           DisplayNamePt = "Elixir de Mana Astral",             DisplayNameEn = "Astral Mana Elixir",            BenefitNotePt = "Restaura alta reserva de MP para habilidades",          PriceSob = 155 },
                 new AureaNexoApothecaryOffer { ItemId = "pot_panacea",             DisplayNamePt = "Panacéia Estelar",                  DisplayNameEn = "Stellar Panacea",               BenefitNotePt = "Purifica efeitos negativos + imunidade",                PriceSob = 190 },
                 new AureaNexoApothecaryOffer { ItemId = "pot_phoenix_serum",       DisplayNamePt = "Soro Fênix de ANU",                 DisplayNameEn = "ANU Phoenix Serum",             BenefitNotePt = "Revive aliado caído (50% HP) ou Backup Vital",          PriceSob = 320 },
-                new AureaNexoApothecaryOffer { ItemId = "pot_crystal_luck",        DisplayNamePt = "Elixir Ressonância de Cristal",     DisplayNameEn = "Crystal Resonance Elixir",      BenefitNotePt = "+40% Pó de Cristal e +35% SOB por 10 min",              PriceSob = 310 },
+                new AureaNexoApothecaryOffer { ItemId = "pot_crystal_luck",        DisplayNamePt = "Elixir Ressonância de Cristal",     DisplayNameEn = "Crystal Resonance Elixir",      BenefitNotePt = "+40% Pó de Estrela e +35% SOB por 10 min",              PriceSob = 310 },
                 new AureaNexoApothecaryOffer { ItemId = "pot_xp_boost",            DisplayNamePt = "Tônico Neural de Sabedoria",        DisplayNameEn = "Neural Wisdom Tonic",           BenefitNotePt = "+50% XP e +50% JP por 10 min",                          PriceSob = 290 },
                 new AureaNexoApothecaryOffer { ItemId = "drink_void_lotus_elixir", DisplayNamePt = "Elixir Lótus do Vazio",             DisplayNameEn = "Void Lotus Elixir",             BenefitNotePt = "Bebida rara de hidratação cósmica e foco arcano",       PriceSob = 210 },
                 new AureaNexoApothecaryOffer { ItemId = "drink_anu_royal_mead",    DisplayNamePt = "Hidromel Real de ANU",              DisplayNameEn = "Royal Mead of ANU",             BenefitNotePt = "Bebida lendária imperial de energia e vigor",           PriceSob = 260 },
@@ -263,8 +263,8 @@ namespace PlanetDiscover.Core.World
                     IssuerFaction = FactionId.CrystalConclave,
                     TitlePt = "Auditoria do Cofre Quântico Imperial",
                     TitleEn = "Imperial Quantum Vault Audit",
-                    DescriptionPt = "Valide o lastro em Pó de Cristal do Banco Quântico (Nordeste) com o Alto Conclave.",
-                    DescriptionEn = "Validate the Crystal Dust reserve at the Quantum Bank (Northeast) with the High Conclave.",
+                    DescriptionPt = "Valide o lastro em Pó de Estrela do Banco Quântico (Nordeste) com o Alto Conclave.",
+                    DescriptionEn = "Validate the Star Dust reserve at the Quantum Bank (Northeast) with the High Conclave.",
                     RewardSob = 1280,
                     RewardXp = 620,
                     MinLevel = 4

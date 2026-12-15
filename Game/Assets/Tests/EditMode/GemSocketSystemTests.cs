@@ -158,13 +158,13 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual(0, inv.GetCount("gem_rubi_t3"));
             Assert.AreEqual(sobBeforeFail - GemSocketManager.GetFusionSovereignCost(2), inv.Gold, "Na falha, o recurso investido deve ser perdido.");
 
-            // 4. FALHA e SUCESSO com Pó de Cristal (T4 -> T5 = 20%):
+            // 4. FALHA e SUCESSO com Pó de Estrela (T4 -> T5 = 20%):
             inv.AddItem("gem_opala_t4", 2);
             int dust = 500;
             var dustFail = GemSocketManager.TryFuseTwoGemsWithDust("gem_opala_t4", inv, ref dust, out _, out _, forcedRoll: 0.50);
             Assert.AreEqual(GemFusionOutcome.Failed, dustFail);
-            Assert.AreEqual(1, inv.GetCount("gem_opala_t4"), "Falha com Pó de Cristal preserva 1 gema.");
-            Assert.AreEqual(500 - GemSocketManager.GetFusionDustCost(4), dust, "Falha com Pó de Cristal consome o Pó investido.");
+            Assert.AreEqual(1, inv.GetCount("gem_opala_t4"), "Falha com Pó de Estrela preserva 1 gema.");
+            Assert.AreEqual(500 - GemSocketManager.GetFusionDustCost(4), dust, "Falha com Pó de Estrela consome o Pó investido.");
 
             inv.AddItem("gem_opala_t4", 1); // volta para 2x T4
             var dustOk = GemSocketManager.TryFuseTwoGemsWithDust("gem_opala_t4", inv, ref dust, out string t5Id, out _, forcedRoll: 0.15);

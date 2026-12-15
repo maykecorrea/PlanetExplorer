@@ -376,7 +376,7 @@ namespace PlanetDiscover.Core
             new GlossaryEntry("resistência elemental", "Elementarwiderstand"),
             new GlossaryEntry("ponto de controle", "Kontrollpunkt"),
             new GlossaryEntry("habilidade única", "einzigartige Fähigkeit"),
-            new GlossaryEntry("pó de cristal", "Kristallstaub"),
+            new GlossaryEntry("pó de estrela", "Kristallstaub"),
             new GlossaryEntry("poção de vida", "Heiltrank"),
             new GlossaryEntry("poção de mana", "Manatrank"),
             new GlossaryEntry("espada longa", "Langschwert"),

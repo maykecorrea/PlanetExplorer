@@ -15,7 +15,7 @@ import {
 import { CORS_HEADERS, createAccountHttpHandler, createAccountStore, openAccountDatabase } from './account_store.mjs';
 import { createSocialHttpHandler, createSocialStore } from './social_chat_clans.mjs';
 import { createFactionConflictHttpHandler, createFactionConflictStore } from './faction_conflict.mjs';
-import { getDefaultGemRules } from './gem_sockets.mjs';
+import { evaluateGemWorkbenchAccess, getDefaultGemRules, isPremiumActive } from './gem_sockets.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PORT = Number(process.env.PORT || 4180);
@@ -246,6 +246,17 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
           const st = body?.state;
           if (!st || typeof st !== 'object') return sendJson(res, 400, { ok: false, code: 'invalid_state' });
           const state = { level: Number(st.level) || 1, equipped: st.equipped || {}, sockets: Array.isArray(st.sockets) ? st.sockets : [], bag: st.bag || {} };
+          // Regra Premium: venue 'menu' exige conta Premium (Bearer); 'dwarf_workshop' é livre. Sem venue = cliente antigo.
+          if (body.venue !== undefined && body.venue !== null && body.action !== 'unequip') {
+            let isPremium = false;
+            const authHdr = /^Bearer\s+([A-Za-z0-9_\-]{20,200})$/.exec(req.headers.authorization || '');
+            if (authHdr && options.accountStore) {
+              const auth = options.accountStore.authenticate(authHdr[1]);
+              isPremium = !!auth && isPremiumActive(auth.account);
+            }
+            const access = evaluateGemWorkbenchAccess({ isPremium, venue: body.venue });
+            if (!access.ok) return sendJson(res, 403, access);
+          }
           let out;
           if (body.action === 'socket') out = gemRules.socket(state, { slot: body.slot, index: Number(body.index), gem: String(body.gem || '').toLowerCase() });
           else if (body.action === 'unsocket') out = gemRules.unsocket(state, { slot: body.slot, index: Number(body.index) });
@@ -488,7 +499,7 @@ async function startStandalone() {
   setInterval(() => { try { factionConflictStore.resolveExpiredWars(); } catch { /* ignore */ } }, 5 * 60 * 1000).unref();
   const factionConflictHandler = createFactionConflictHttpHandler(accountStore, factionConflictStore, { trustProxy });
 
-  const server = createMatchApp(state, persist, { accountHandler, socialHandler, factionConflictHandler });
+  const server = createMatchApp(state, persist, { accountHandler, socialHandler, factionConflictHandler, accountStore });
   const host = process.env.HOST || '0.0.0.0';
   server.listen(DEFAULT_PORT, host, () => {
     console.log(`Planet Discover PvP, Chat Global, Clãs, Conflito de Facções, Codex, Voice & Cloud Server ativo em http://${host}:${DEFAULT_PORT}`);

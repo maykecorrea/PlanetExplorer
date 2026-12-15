@@ -225,7 +225,7 @@ namespace PlanetDiscover.Core.Items
     /// - Armas Únicas T6 despertam slots progressivamente pelo nível do herói:
     ///     Lv.1–14 = 0 | Lv.15–29 = 1 | Lv.30–49 = 2 | Lv.50–69 = 3 | Lv.70–84 = 4 | Lv.85–100 = 5.
     /// - Demais equipamentos respeitam def.GemSlots.
-    /// - Combinação 2→1: 2× Runa/Gema T(n) + custo em Soberanos (ou Pó de Cristal) -> chance real de 1× T(n+1):
+    /// - Combinação 2→1: 2× Runa/Gema T(n) + custo em Soberanos (ou Pó de Estrela) -> chance real de 1× T(n+1):
     ///     T1→T2: 75% | T2→T3: 60% | T3→T4: 45% | T4→T5: 20% | T5→T6: 10%.
     ///   Se falhar: perde apenas 1 gema/runa (mantém 1) e perde o recurso investido!
     /// - Todas as gemas engastadas somam status automaticamente via CombatUnitState.EnumerateEquippedItemIds().
@@ -236,7 +236,7 @@ namespace PlanetDiscover.Core.Items
         public const int FusionRequiredCount = 2;
 
         private static readonly int[] FusionSovereignCosts = { 150, 450, 1200, 3500, 9000 }; // T1->T2 .. T5->T6
-        private static readonly int[] FusionDustCosts = { 10, 25, 60, 140, 320 };            // Alternativa c/ Pó de Cristal
+        private static readonly int[] FusionDustCosts = { 10, 25, 60, 140, 320 };            // Alternativa c/ Pó de Estrela
         private static readonly float[] FusionSuccessChances = { 0.75f, 0.60f, 0.45f, 0.20f, 0.10f }; // T1->T2..T5->T6
         private static readonly Random DefaultFusionRng = new Random();
 
@@ -487,7 +487,7 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Combinação/Fusão 2→1 alternativa usando Pó de Cristal (mesmas probabilidades e regra de falha).
+        /// Combinação/Fusão 2→1 alternativa usando Pó de Estrela (mesmas probabilidades e regra de falha).
         /// </summary>
         public static GemFusionOutcome TryFuseTwoGemsWithDust(
             string sourceGemId,
@@ -526,7 +526,7 @@ namespace PlanetDiscover.Core.Items
             int dustCost = GetFusionDustCost(tier);
             if (crystalDust < dustCost)
             {
-                message = $"Pó de Cristal insuficiente (necessário: {dustCost}, atual: {crystalDust}).";
+                message = $"Pó de Estrela insuficiente (necessário: {dustCost}, atual: {crystalDust}).";
                 return GemFusionOutcome.Invalid;
             }
 
@@ -543,7 +543,7 @@ namespace PlanetDiscover.Core.Items
                     return GemFusionOutcome.Invalid;
                 }
                 crystalDust -= dustCost;
-                message = $"✖ Combinação T{tier}→T{tier + 1} falhou ({pct}% de chance)! Você perdeu 1× {sourceName} e {dustCost} Pó de Cristal (1× preservada).";
+                message = $"✖ Combinação T{tier}→T{tier + 1} falhou ({pct}% de chance)! Você perdeu 1× {sourceName} e {dustCost} Pó de Estrela (1× preservada).";
                 return GemFusionOutcome.Failed;
             }
 
@@ -563,7 +563,7 @@ namespace PlanetDiscover.Core.Items
             crystalDust -= dustCost;
             upgradedGemId = targetId;
             string targetName = ItemCatalog.Get(targetId)?.Name ?? targetId;
-            message = $"✦ Combinação bem-sucedida ({pct}%)! 2× T{tier} + {dustCost} Pó de Cristal → {targetName}!";
+            message = $"✦ Combinação bem-sucedida ({pct}%)! 2× T{tier} + {dustCost} Pó de Estrela → {targetName}!";
             return GemFusionOutcome.Succeeded;
         }
 

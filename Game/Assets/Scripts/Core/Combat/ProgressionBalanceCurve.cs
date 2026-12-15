@@ -293,7 +293,7 @@ namespace PlanetDiscover.Core.Combat
             int xpBase = ComputeNormalEnemyKillXp(lv);
             int xpReward = (int)Math.Round(xpBase * rankProfile.XpMultiplier);
 
-            // Recompensas em Soberanos & Pó de Cristal escalam com a dificuldade p/ sustentar poções e forja +2..+11 sem sufoco artificial
+            // Recompensas em Soberanos & Pó de Estrela escalam com a dificuldade p/ sustentar poções e forja +2..+11 sem sufoco artificial
             double bandRewardBonus = diff.Band == ProgressionDifficultyBand.Band4_Extreme ? 1.45
                 : (diff.Band == ProgressionDifficultyBand.Band3_VeryHard ? 1.25
                 : (diff.Band == ProgressionDifficultyBand.Band2_Hard ? 1.10 : 1.00));

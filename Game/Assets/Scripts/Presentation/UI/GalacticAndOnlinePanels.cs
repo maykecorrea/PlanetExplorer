@@ -802,7 +802,7 @@ namespace PlanetDiscover.Presentation.UI
                 var info = new Label(
                     $"{c.Title}\n" +
                     $"   Carga: {c.RequiredQuantity}x {itemDef?.Name ?? c.RequiredItemId}{originTxt}\n" +
-                    $"   Prêmio: +{c.RewardSovereigns:N0} SOB · +{c.RewardCrystalDust} Pó de Cristal · +{c.RewardReputation} Rep ({c.RemainingDays}d)");
+                    $"   Prêmio: +{c.RewardSovereigns:N0} SOB · +{c.RewardCrystalDust} Pó de Estrela · +{c.RewardReputation} Rep ({c.RemainingDays}d)");
                 info.style.fontSize = 11;
                 info.style.color = Color.white;
                 info.style.whiteSpace = WhiteSpace.Normal;

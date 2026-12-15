@@ -161,7 +161,7 @@ namespace PlanetDiscover.Core.Items
     ///     1.0%  (0.010) -> Épico
     ///     5.0%  (0.050) -> Raro
     ///     25.0% (0.250) -> Normal
-    ///     68.9% (resto) -> Loot Comum (materiais, minérios, poções, ouro & Pó de Cristal)
+    ///     68.9% (resto) -> Loot Comum (materiais, minérios, poções, ouro & Pó de Estrela)
     /// </summary>
     public static class TreasureChestCatalog
     {

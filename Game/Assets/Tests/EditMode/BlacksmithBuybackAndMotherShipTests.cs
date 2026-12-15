@@ -418,7 +418,7 @@ namespace PlanetDiscover.Tests.EditMode
 
                 // Alimenta XP cheio e executa o upgrade mesmo com Anão sobrevivente solo (IsPresentInShipEngineRoom == true)
                 var cost = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost("w2m_t1_machado_orbital", 0);
-                Assert.Greater(cost.CrystalDustCost, 0, "Custo da Forja deve exigir Pó de Cristal.");
+                Assert.Greater(cost.CrystalDustCost, 0, "Custo da Forja deve exigir Pó de Estrela.");
                 int dustBefore = session.CrystalDust;
                 session.WeaponEnchants.GetOrCreate("w2m_t1_machado_orbital").CurrentXp = cost.XpRequired;
 
@@ -426,8 +426,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(okRes);
                 Assert.IsTrue(okRes.Ok, okRes.Message);
                 Assert.AreEqual(1, session.WeaponEnchants.GetEnhanceLevel("w2m_t1_machado_orbital"));
-                Assert.AreEqual(cost.CrystalDustCost, okRes.CrystalDustSpent, "Forja deve consumir exatamente o Pó de Cristal exigido.");
-                Assert.AreEqual(dustBefore - cost.CrystalDustCost, session.CrystalDust, "Saldo de Pó de Cristal na sessão deve diminuir após forjar.");
+                Assert.AreEqual(cost.CrystalDustCost, okRes.CrystalDustSpent, "Forja deve consumir exatamente o Pó de Estrela exigido.");
+                Assert.AreEqual(dustBefore - cost.CrystalDustCost, session.CrystalDust, "Saldo de Pó de Estrela na sessão deve diminuir após forjar.");
                 Assert.IsTrue(modal.IsEnchantResultModalOpen, "Resultado positivo deve abrir o modal personalizado de sucesso.");
                 Assert.IsTrue(modal.LastEnchantResultWasSuccess);
                 var okCard = ui.Root.Q<UnityEngine.UIElements.VisualElement>("enchant_result_modal_card_success");
@@ -468,7 +468,7 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.AreEqual(ScaleMode.ScaleAndCrop, focalImg.scaleMode, "RenderTexture 3D na Forja deve usar ScaleAndCrop para maximizar o tamanho da arma.");
                 }
 
-                // Cartões de recursos do próximo nível (Pó de Cristal, Metais, Minerais) com ícones bem ampliados (>= 64px)
+                // Cartões de recursos do próximo nível (Pó de Estrela, Metais, Minerais) com ícones bem ampliados (>= 64px)
                 var resBoxes = ui.Root.Query<VisualElement>("forge_resource_req_icon_box").ToList();
                 Assert.GreaterOrEqual(resBoxes.Count, 3, "Coluna de recursos da Forja deve exibir os 3 cartões de recurso.");
                 foreach (var rb in resBoxes)
@@ -1105,9 +1105,9 @@ namespace PlanetDiscover.Tests.EditMode
             if (session.PlayerSquad.Count > 0)
                 session.PlayerSquad[0].EquippedWeaponId = weaponId;
 
-            // 1. Pó de Cristal inicial (50) permite evoluir diretamente arma T1 de +0 -> +1 (custa 35 Pó de Cristal)
+            // 1. Pó de Estrela inicial (50) permite evoluir diretamente arma T1 de +0 -> +1 (custa 35 Pó de Estrela)
             int costLv1 = BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(session.WeaponEnchants, weaponId);
-            Assert.AreEqual(35, costLv1, "Arma T1 (+0 -> +1, 350 XP) deve custar 35 Pó de Cristal.");
+            Assert.AreEqual(35, costLv1, "Arma T1 (+0 -> +1, 350 XP) deve custar 35 Pó de Estrela.");
             Assert.GreaterOrEqual(session.CrystalDust, costLv1);
 
             int dustStart = session.CrystalDust;
@@ -1119,30 +1119,30 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(1, session.WeaponEnchants.GetEnhanceLevel(weaponId));
             Assert.AreEqual(1, session.WeaponEnchants.GetTypeMasteryLevel(BlacksmithEnchantAndDismantleSystem.ResolveWeaponKind(weaponId)));
 
-            // 2. Com Pó de Cristal insuficiente para +2 (15 < 88), evolução direta bloqueia sem gastar
+            // 2. Com Pó de Estrela insuficiente para +2 (15 < 88), evolução direta bloqueia sem gastar
             int dustBeforeFail = session.CrystalDust;
             var failInsufficient = session.TryLevelUpWeaponWithCrystalDust(weaponId);
             Assert.IsFalse(failInsufficient.Ok);
-            StringAssert.Contains("Pó de Cristal insuficiente", failInsufficient.Message);
+            StringAssert.Contains("Pó de Estrela insuficiente", failInsufficient.Message);
             Assert.AreEqual(dustBeforeFail, session.CrystalDust);
 
-            // 3. Infusão parcial de Pó de Cristal converte em XP e reduz o custo restante para o próximo nível
+            // 3. Infusão parcial de Pó de Estrela converte em XP e reduz o custo restante para o próximo nível
             int costLv2Full = BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(session.WeaponEnchants, weaponId);
             var infuseRes = session.TryInfuseCrystalDustToWeapon(weaponId, 10);
             Assert.IsTrue(infuseRes.Ok, infuseRes.Message);
             Assert.AreEqual(10, infuseRes.CrystalDustSpent);
             Assert.AreEqual(100, session.WeaponEnchants.GetOrCreate(weaponId).CurrentXp);
             int costLv2AfterInfuse = BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(session.WeaponEnchants, weaponId);
-            Assert.Less(costLv2AfterInfuse, costLv2Full, "Infundir Pó de Cristal reduz o custo restante para subir de nível.");
+            Assert.Less(costLv2AfterInfuse, costLv2Full, "Infundir Pó de Estrela reduz o custo restante para subir de nível.");
 
             // 4. Com Pó suficiente, sobe +1 -> +2 e libera a 1ª Runa!
             session.CrystalDust = 500;
             var up2 = session.TryLevelUpWeaponWithCrystalDust(weaponId);
             Assert.IsTrue(up2.Ok, up2.Message);
             Assert.AreEqual(2, up2.NewLevel);
-            Assert.AreEqual(1, up2.UnlockedRuneSlots, "Subir arma para +2 via Pó de Cristal deve liberar o 1º Slot de Runa.");
+            Assert.AreEqual(1, up2.UnlockedRuneSlots, "Subir arma para +2 via Pó de Estrela deve liberar o 1º Slot de Runa.");
 
-            // 5. Forja do Anão bloqueia quando Pó de Cristal == 0 e consome Pó de Cristal quando suficiente
+            // 5. Forja do Anão bloqueia quando Pó de Estrela == 0 e consome Pó de Estrela quando suficiente
             session.KoorDwarfMerchant.RelocateToShipEngineRoomAfterRescue();
             session.Inventory.Gold = 50000;
             session.ResourceMine.Metals = 500;
@@ -1153,7 +1153,7 @@ namespace PlanetDiscover.Tests.EditMode
             session.CrystalDust = 0;
             var forgeNoDust = session.TryEnhanceWeaponAtBlacksmith(weaponId, forcedSuccessRoll: 0.05);
             Assert.IsFalse(forgeNoDust.Ok);
-            StringAssert.Contains("Pó de Cristal insuficiente", forgeNoDust.Message);
+            StringAssert.Contains("Pó de Estrela insuficiente", forgeNoDust.Message);
 
             session.CrystalDust = 500;
             var forgeWithDust = session.TryEnhanceWeaponAtBlacksmith(weaponId, forcedSuccessRoll: 0.05);
@@ -1162,7 +1162,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(forgeCostLv3.CrystalDustCost, forgeWithDust.CrystalDustSpent);
             Assert.AreEqual(500 - forgeCostLv3.CrystalDustCost, session.CrystalDust);
 
-            // 6. Modal da Forja exibe botão dedicado de Evoluir com Pó de Cristal e executa +3 -> +4
+            // 6. Modal da Forja exibe botão dedicado de Evoluir com Pó de Estrela e executa +3 -> +4
             var go = new GameObject("TestCrystalDustForgeModal");
             try
             {
@@ -1175,8 +1175,8 @@ namespace PlanetDiscover.Tests.EditMode
                 modal.Open(DwarfModalView.BlacksmithForge);
 
                 var dustBtn = ui.Root.Q<Button>("btn_forge_crystal_levelup");
-                Assert.IsNotNull(dustBtn, "Forja deve exibir botão dedicado para evoluir arma com Pó de Cristal.");
-                StringAssert.Contains("PÓ DE CRISTAL", dustBtn.text);
+                Assert.IsNotNull(dustBtn, "Forja deve exibir botão dedicado para evoluir arma com Pó de Estrela.");
+                StringAssert.Contains("PÓ DE ESTRELA", dustBtn.text);
 
                 var directModalRes = modal.ExecuteForgeCrystalDustLevelUp();
                 Assert.IsNotNull(directModalRes);
@@ -1240,7 +1240,7 @@ namespace PlanetDiscover.Tests.EditMode
 
                 var resStrip = ui.Root.Q<VisualElement>("dwarf_hub_resource_strip");
                 Assert.IsNotNull(resStrip, "Cabeçalho do ChoiceHub deve exibir telemetria de recursos ao vivo.");
-                Assert.AreEqual(4, resStrip.childCount, "Telemetria deve mostrar SOB, Pó de Cristal, Metais e Minerais.");
+                Assert.AreEqual(4, resStrip.childCount, "Telemetria deve mostrar SOB, Pó de Estrela, Metais e Minerais.");
 
                 // Nenhum label ou botão do ChoiceHub pode conter emojis que viram tofu na fonte do jogo
                 foreach (var lbl in hubRoot.Query<Label>().ToList())
@@ -1331,7 +1331,11 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_backdrop_art"), "Fundo da catedral de lapidação deve estar montado.");
                 Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_equipment_col"), "Coluna esquerda de equipamentos deve estar montada.");
                 Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_crucible_col"), "Coluna central do Altar/Crisol deve estar montada.");
-                Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_altar_frame"), "Moldura esculpida do Altar deve estar montada.");
+                Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_unified_frame"), "Modal único: uma só moldura com divisões internas.");
+                Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_divider_left"), "Divisor ornamental entre Equipamentos e Altar.");
+                Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_divider_right"), "Divisor ornamental entre Altar e Cofre.");
+                Assert.IsNotNull(gwRoot.Q<DropdownField>("gem_workshop_hero_dropdown"), "Seletor de herói em dropdown.");
+                Assert.IsNull(gwRoot.Q<VisualElement>("gem_workshop_premium_lock"), "No Anão o engaste é livre: sem faixa Premium.");
                 Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_bag_col"), "Coluna direita do Cofre deve estar montada.");
                 Assert.IsNotNull(gwRoot.Q<VisualElement>("gem_workshop_hero_bar"), "Barra de retratos dos heróis deve estar montada.");
                 Assert.IsNotNull(gwRoot.Q<VisualElement>("GemWorkshopUpgradeVfxLayer"), "Camada VFX de fusão deve ser preservada.");
@@ -1359,13 +1363,13 @@ namespace PlanetDiscover.Tests.EditMode
                     StringAssert.DoesNotContain("⚠", lbl.text);
                 }
 
-                // Agora adiciona 2x gem_rubi_t1 na bolsa -> Altar entra no Modo Crisol com CTAs de Fusão 2->1 (SOB e Pó de Cristal) e Engaste Direto
+                // Agora adiciona 2x gem_rubi_t1 na bolsa -> Altar entra no Modo Crisol com CTAs de Fusão 2->1 (SOB e Pó de Estrela) e Engaste Direto
                 session.Inventory.AddItem("gem_rubi_t1", 2);
                 modal.SelectForgeTab(BlacksmithSubTab.GemWorkshop);
 
                 gwRoot = ui.Root.Q<VisualElement>("gem_workshop_root");
                 Assert.IsNotNull(gwRoot.Q<Button>("btn_gem_fuse_cta"), "Com 2+ gemas iguais na bolsa, CTA esculpido de Fusão 2->1 (SOB) deve aparecer.");
-                Assert.IsNotNull(gwRoot.Q<Button>("btn_gem_fuse_dust_cta"), "CTA alternativo de Fusão 2->1 com Pó de Cristal deve aparecer.");
+                Assert.IsNotNull(gwRoot.Q<Button>("btn_gem_fuse_dust_cta"), "CTA alternativo de Fusão 2->1 com Pó de Estrela deve aparecer.");
                 Assert.IsNotNull(gwRoot.Q<Button>("btn_gem_quick_socket_cta"), "CTA de engaste direto no equipamento selecionado deve aparecer.");
                 Assert.IsNotNull(gwRoot.Q<Button>("gem_vault_card_gem_rubi_t1"), "Card da Rubi T1 deve estar visível no Cofre à direita.");
             }

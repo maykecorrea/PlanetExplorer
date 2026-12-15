@@ -37,7 +37,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
         }
 
         /// <summary>
-        /// Multiplicador de dificuldade em Pó de Cristal por Tier:
+        /// Multiplicador de dificuldade em Pó de Estrela por Tier:
         /// - Até Tier 2: tranquilo (1.0x)
         /// - Tier 3: +150% mais difícil (2.5x)
         /// - Tier 4: +250% mais difícil (3.5x)
@@ -56,7 +56,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             }
         }
 
-        /// <summary>Custo em Pó de Cristal para subir 1 nível (de Level para Level+1).</summary>
+        /// <summary>Custo em Pó de Estrela para subir 1 nível (de Level para Level+1).</summary>
         public int GetCrystalDustCostForNextLevel()
         {
             if (IsLegendaryUniqueTier || Level >= MaxWeaponLevel) return 0;
@@ -117,7 +117,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
     /// <summary>
     /// Catálogo de Armas Únicas (22 Classes Arcanas com 5 Tiers/100 Níveis + 9 Lendários de Tier Único)
-    /// e Processador de Recompensas de Batalha (Pó de Cristal, Moedas, Loots de Cristal e Herança Lendária).
+    /// e Processador de Recompensas de Batalha (Pó de Estrela, Moedas, Loots de Cristal e Herança Lendária).
     /// </summary>
     public static class WeaponTierAndCrystalLootSystem
     {
@@ -213,7 +213,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
         /// <summary>
         /// Processa as 4 recompensas oficiais de fim de batalha:
-        /// 1º Pó de Cristal | 2º Moedas &amp; Recursos | 3º Loots de Cristal | 4º Herança de Cristal Lendário.
+        /// 1º Pó de Estrela | 2º Moedas &amp; Recursos | 3º Loots de Cristal | 4º Herança de Cristal Lendário.
         /// </summary>
         public static BattleEndRewards ResolveBattleRewards(
             int enemyDangerLevel,

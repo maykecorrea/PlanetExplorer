@@ -376,7 +376,7 @@ namespace PlanetDiscover.Core
             new GlossaryEntry("resistência elemental", "元素抗性"),
             new GlossaryEntry("ponto de controle", "检查点"),
             new GlossaryEntry("habilidade única", "专属技能"),
-            new GlossaryEntry("pó de cristal", "水晶粉尘"),
+            new GlossaryEntry("pó de estrela", "水晶粉尘"),
             new GlossaryEntry("poção de vida", "生命药水"),
             new GlossaryEntry("poção de mana", "法力药水"),
             new GlossaryEntry("espada longa", "长剑"),

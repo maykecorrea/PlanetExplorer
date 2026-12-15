@@ -74,15 +74,15 @@ namespace PlanetDiscover.Core.Quests
         public bool IsFullChestReady =>
             TodayMissions.Count > 0 && !FullCompletionChestClaimed && ClaimedCountToday >= TodayMissions.Count;
 
-        /// <summary>Bônus de sequência diária: +10% Pó de Cristal por dia consecutivo (até +50%).</summary>
+        /// <summary>Bônus de sequência diária: +10% Pó de Estrela por dia consecutivo (até +50%).</summary>
         public float StreakCrystalDustMultiplier => 1.0f + Math.Min(0.50f, Math.Max(0, DailyStreakDays) * 0.10f);
     }
 
     /// <summary>
-    /// Sistema Oficial do 3º Pilar: Missões Diárias com Recompensa em Pó de Cristal e Coisas do Dia a Dia.
+    /// Sistema Oficial do 3º Pilar: Missões Diárias com Recompensa em Pó de Estrela e Coisas do Dia a Dia.
     /// - Gera 5 tarefas diárias variadas toda virada de dia (sincronizado ao GalacticClock / 24h)
-    /// - Recompensa principal em Pó de Cristal (para evoluir Armas Tier 1..5!), Ouro, JP e Poções/Recursos
-    /// - Baú Cósmico Diário 5/5 (+150 Pó de Cristal + 500G + Elixir Supremo) + Sequência Diária (Streak até +50%)!
+    /// - Recompensa principal em Pó de Estrela (para evoluir Armas Tier 1..5!), Ouro, JP e Poções/Recursos
+    /// - Baú Cósmico Diário 5/5 (+150 Pó de Estrela + 500G + Elixir Supremo) + Sequência Diária (Streak até +50%)!
     /// </summary>
     public static class DailyMissionSystem
     {

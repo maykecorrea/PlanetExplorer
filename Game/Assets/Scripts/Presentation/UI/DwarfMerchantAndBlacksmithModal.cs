@@ -115,6 +115,10 @@ namespace PlanetDiscover.Presentation.UI
         private int _selectedGemFilterFamily = -1;
         private GemFamily _selectedCodexGemFamily = GemFamily.Rubi;
         private bool _gemAltarShowCodex;
+        /// <summary>Onde este modal de gemas está aberto: no Anão (padrão, livre) ou pelo menu (só Premium).</summary>
+        public GemWorkbenchVenue GemVenue { get; set; } = GemWorkbenchVenue.DwarfWorkshop;
+        private float _gwArtTime;
+        private IVisualElementScheduledItem _gwArtTicker;
         private int _dwarfTalkIndex;
         private string _activeDwarfSpeech;
         private bool _showEnchantGlowGuidePopup;
@@ -708,7 +712,7 @@ namespace PlanetDiscover.Presentation.UI
                 bodyFont));
             resStrip.Add(BuildHubResourcePill(
                 CosmicTheme.IconCrystalDust,
-                $"Pó {(_session?.CrystalDust ?? 0):N0}",
+                $"Pó de Estrela {(_session?.CrystalDust ?? 0):N0}",
                 new Color(0.84f, 0.66f, 1.00f),
                 "pd-dh-res-pill--dust",
                 bodyFont));
@@ -937,7 +941,7 @@ namespace PlanetDiscover.Presentation.UI
                 keyBadge: "[2]  ·  OFICINA",
                 topTag: "FORJA +0 → +17",
                 title: "2º · OFICINA DO FERREIRO",
-                subtitle: "Tempere armas com Pó de Cristal, desbloqueie 6 Runas, funda Gemas 2→1 e desmonte peças.",
+                subtitle: "Tempere armas com Pó de Estrela, desbloqueie 6 Runas, funda Gemas 2→1 e desmonte peças.",
                 chips: new[] { "Forja +0 → +17", "6 Runas", "Gemas 2→1", "Desmontar" },
                 ctaText: "◈ ABRIR OFICINA DA FORJA  ▸",
                 texPath: "Textures/UI/panels/card_npc_blacksmith_forge",
@@ -1331,7 +1335,7 @@ namespace PlanetDiscover.Presentation.UI
             resBar.style.paddingLeft = 10; resBar.style.paddingRight = 6;
             resBar.style.paddingTop = 4; resBar.style.paddingBottom = 4;
             SetForgeBorder(resBar, 1.2f, new Color(0.38f, 0.50f, 0.64f, 0.85f), 5f);
-            resBar.Add(BuildResourceBadge(CosmicTheme.IconCrystalDust, $"Pó de Cristal: {(_session?.CrystalDust ?? 0):N0}", new Color(0.76f, 0.48f, 1.0f)));
+            resBar.Add(BuildResourceBadge(CosmicTheme.IconCrystalDust, $"Pó de Estrela: {(_session?.CrystalDust ?? 0):N0}", new Color(0.76f, 0.48f, 1.0f)));
             resBar.Add(BuildResourceBadge("Textures/UI/panels/loot_screen_04_icon_sovereign_coins", $"SOB: {(_session?.Inventory?.Gold ?? 0):N0}", new Color(0.98f, 0.85f, 0.36f)));
             resBar.Add(BuildResourceBadge("Textures/UI/panels/icon_resource_metal", $"Metais: {(_session?.ResourceMine?.Metals ?? 0):N0}", new Color(0.76f, 0.88f, 0.98f)));
             resBar.Add(BuildResourceBadge("Textures/UI/panels/icon_resource_mineral", $"Minerais: {(_session?.ResourceMine?.Minerals ?? 0):N0}", new Color(0.42f, 0.94f, 1.0f)));
@@ -2352,8 +2356,8 @@ namespace PlanetDiscover.Presentation.UI
                 "Espadas, Machados, Cajados, Arcos e cada tipo têm Maestria própria! Vale 100% na arma equipada e compartilha bônus de ATQ/MAG, Crítico e Precisão com TODAS as outras armas daquele tipo.",
                 new Color(0.32f, 0.88f, 1.00f)));
             howGrid.Add(BuildForgeRuleStepCard(
-                "3. PÓ DE CRISTAL, FORJA & 6 RUNAS",
-                "Use Pó de Cristal diretamente para subir o nível das armas (+0 → +17) ou como catalisador na bigorna (junto a SOB, Metais e Minerais). Nos marcos +2, +4, +6, +8, +10 e +11 você libera até 6 espaços de Runa e acende a aura 3D da lâmina!",
+                "3. PÓ DE ESTRELA, FORJA & 6 RUNAS",
+                "Use Pó de Estrela diretamente para subir o nível das armas (+0 → +17) ou como catalisador na bigorna (junto a SOB, Metais e Minerais). Nos marcos +2, +4, +6, +8, +10 e +11 você libera até 6 espaços de Runa e acende a aura 3D da lâmina!",
                 new Color(0.72f, 0.54f, 1.00f)));
             howGrid.Add(BuildForgeRuleStepCard(
                 "4. GEMAS (2→1) & DESMONTAR SOBRAS",
@@ -3104,7 +3108,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var missing = new List<string>(5);
                 if (!hasReqXp) missing.Add($"XP ({curXp:N0}/{cost.XpRequired:N0})");
-                if (!hasReqDust) missing.Add("Pó de Cristal");
+                if (!hasReqDust) missing.Add("Pó de Estrela");
                 if (!hasReqSov) missing.Add("SOB");
                 if (!hasReqMet) missing.Add("Metais");
                 if (!hasReqMin) missing.Add("Minerais");
@@ -3201,7 +3205,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // Texto inferior limpo e bem legível (custo / requisito)
             var forgeCtaSub = new Label(cost != null
-                ? $"{cost.CrystalDustCost:N0} Pó de Cristal · {cost.SovereignCost:N0} SOB · {cost.MetalCost:N0} Metais · {cost.MineralCost:N0} Minerais{missingHint}"
+                ? $"{cost.CrystalDustCost:N0} Pó de Estrela · {cost.SovereignCost:N0} SOB · {cost.MetalCost:N0} Metais · {cost.MineralCost:N0} Minerais{missingHint}"
                 : "Maestria Suprema (+17) e todos os 6 slots de Runa liberados!");
             forgeCtaSub.pickingMode = PickingMode.Ignore;
             forgeCtaSub.style.fontSize = 11f;
@@ -3422,7 +3426,7 @@ namespace PlanetDiscover.Presentation.UI
                 fodScroll.Add(emptyCard);
             }
 
-            // Recursos de Forja logo abaixo na coluna Fodder & Recursos (Pó de Cristal + Metais + Minerais)
+            // Recursos de Forja logo abaixo na coluna Fodder & Recursos (Pó de Estrela + Metais + Minerais)
             if (cost != null)
             {
                 var resHdrRow = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -3456,7 +3460,7 @@ namespace PlanetDiscover.Presentation.UI
                 int haveDust = _session?.CrystalDust ?? 0;
                 int haveMetals = _session?.ResourceMine?.Metals ?? 0;
                 int haveMinerals = _session?.ResourceMine?.Minerals ?? 0;
-                fodScroll.Add(BuildForgeResourceRequirementRow(CosmicTheme.IconCrystalDust, "Pó de Cristal", haveDust, cost.CrystalDustCost, forgeBodyFont));
+                fodScroll.Add(BuildForgeResourceRequirementRow(CosmicTheme.IconCrystalDust, "Pó de Estrela", haveDust, cost.CrystalDustCost, forgeBodyFont));
                 fodScroll.Add(BuildForgeResourceRequirementRow("Textures/UI/panels/icon_resource_metal", "Metais", haveMetals, cost.MetalCost, forgeBodyFont));
                 fodScroll.Add(BuildForgeResourceRequirementRow("Textures/UI/panels/icon_resource_mineral", "Minerais", haveMinerals, cost.MineralCost, forgeBodyFont));
             }
@@ -3464,7 +3468,7 @@ namespace PlanetDiscover.Presentation.UI
             fodderCard.Add(fodScroll);
             rightCol.Add(fodderCard);
 
-            // Botão Direto de Evolução com Pó de Cristal (sobe +1 nível diretamente consumindo Pó de Cristal)
+            // Botão Direto de Evolução com Pó de Estrela (sobe +1 nível diretamente consumindo Pó de Estrela)
             int directDustCost = (_session != null && !string.IsNullOrEmpty(_selectedForgeWeaponId) && cost != null)
                 ? BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(_session.WeaponEnchants, _selectedForgeWeaponId)
                 : 0;
@@ -3475,8 +3479,8 @@ namespace PlanetDiscover.Presentation.UI
                 text = cost == null
                     ? $"NÍVEL MÁXIMO (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})"
                     : (canDirectDustLevelUp
-                        ? $"EVOLUIR (+{cost.TargetLevel}) · {directDustCost:N0} PÓ DE CRISTAL"
-                        : $"PÓ DE CRISTAL (+{cost.TargetLevel}) · {curDust:N0}/{directDustCost:N0}")
+                        ? $"EVOLUIR (+{cost.TargetLevel}) · {directDustCost:N0} PÓ DE ESTRELA"
+                        : $"PÓ DE ESTRELA (+{cost.TargetLevel}) · {curDust:N0}/{directDustCost:N0}")
             };
             dustLevelCta.AddToClassList("pd-tw-btn");
             dustLevelCta.AddToClassList("pd-tw-btn-cyan");
@@ -3540,7 +3544,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (_session == null || string.IsNullOrEmpty(_selectedForgeWeaponId))
             {
-                _forgeStatusMessage = "Selecione uma arma válida para evoluir com Pó de Cristal.";
+                _forgeStatusMessage = "Selecione uma arma válida para evoluir com Pó de Estrela.";
                 _forgeStatusIsSuccess = false;
                 _forgeStatusWeaponId = _selectedForgeWeaponId;
                 _feedback?.ShowToast(_forgeStatusMessage, CombatFeedbackStyle.NormalDamage, 2.5f);
@@ -3553,7 +3557,7 @@ namespace PlanetDiscover.Presentation.UI
             var targetDef = ItemCatalog.Get(_selectedForgeWeaponId);
 
             var res = _session.TryLevelUpWeaponWithCrystalDust(_selectedForgeWeaponId);
-            _forgeStatusMessage = res?.Message ?? "Não foi possível evoluir a arma com Pó de Cristal.";
+            _forgeStatusMessage = res?.Message ?? "Não foi possível evoluir a arma com Pó de Estrela.";
             _forgeStatusIsSuccess = res != null && res.Ok;
             _forgeStatusWeaponId = _selectedForgeWeaponId;
 
@@ -3567,7 +3571,7 @@ namespace PlanetDiscover.Presentation.UI
                 int newLv = _session.WeaponEnchants?.GetEnhanceLevel(_selectedForgeWeaponId) ?? (prevLv + 1);
                 float newMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(newLv);
                 bool unlockedRune = newLv == 2 || newLv == 4 || newLv == 6 || newLv == 8 || newLv == 10 || newLv == 11;
-                string kicker = unlockedRune ? "✦  SLOT DE RUNA DESBLOQUEADO  ✦" : "✦  EVOLUÇÃO COM PÓ DE CRISTAL  ✦";
+                string kicker = unlockedRune ? "✦  SLOT DE RUNA DESBLOQUEADO  ✦" : "✦  EVOLUÇÃO COM PÓ DE ESTRELA  ✦";
                 string title = $"+{newLv} EVOLUÍDO";
                 string sub = $"{weaponLabel}  ·  Dano ×{prevMult:0.00} → ×{newMult:0.00}";
 
@@ -4419,74 +4423,58 @@ namespace PlanetDiscover.Presentation.UI
             bgScrim.AddToClassList("pd-gw-backdrop-scrim");
             sanctumRoot.Add(bgScrim);
 
-            var sideFrameTex = Resources.Load<Texture2D>(GemWorkshopSideFramePath);
-            var altarFrameTex = Resources.Load<Texture2D>(GemWorkshopAltarFramePath);
+            // ===== MODAL ÚNICO: UMA moldura procedural com divisões ornamentais internas =====
+            sanctumRoot.AddToClassList("pd-gw-unified");
+            bool gemMenuLocked = GemVenue == GemWorkbenchVenue.MenuAnywhere && GemWorkbenchAccess.IsMenuLocked();
+            sanctumRoot.EnableInClassList("pd-gw--locked", gemMenuLocked);
+            sanctumRoot.RegisterCallback<GeometryChangedEvent>(e => GemModalFrameArt.ApplyResponsiveClasses(sanctumRoot, e.newRect.width));
 
-            // Grade Monumental de 3 Colunas
-            var columns = new VisualElement();
+            var frame = new VisualElement { name = "gem_workshop_unified_frame" };
+            frame.AddToClassList("pd-gw-frame");
+            frame.generateVisualContent += ctx => GemModalFrameArt.PaintFrame(ctx, GemModalFrameArt.LocalRect(frame), _gwArtTime);
+            sanctumRoot.Add(frame);
+
+            frame.Add(BuildGemWorkshopTopBar(unit, inv, ownedGems, gemMenuLocked, titleFont, bodyFont));
+
+            var columns = new VisualElement { name = "gem_workshop_columns" };
             columns.AddToClassList("pd-gw-columns");
+            var animated = new List<VisualElement> { frame };
 
             // ---- COLUNA ESQUERDA: GRUPO & EQUIPAMENTOS COM SOCKETS ----
-            var leftCol = new VisualElement { name = "gem_workshop_equipment_col" };
-            leftCol.AddToClassList("pd-gw-col-left");
-            var leftScrim = new VisualElement { pickingMode = PickingMode.Ignore };
-            leftScrim.AddToClassList("pd-gw-side-scrim");
-            leftCol.Add(leftScrim);
-
+            var leftCol = BuildGemWorkshopPane("gem_workshop_equipment_col", "pd-gw-col-left", new Color(0.38f, 0.90f, 1f, 1f));
             var leftSafe = new VisualElement();
-            leftSafe.AddToClassList("pd-gw-side-safe");
+            leftSafe.AddToClassList("pd-gw-pane-safe");
             leftCol.Add(leftSafe);
-
             BuildGemWorkshopLeftEquipmentColumn(leftSafe, squad, unit, inv, titleFont, bodyFont);
-
-            var leftFrame = new VisualElement { pickingMode = PickingMode.Ignore };
-            leftFrame.AddToClassList("pd-gw-side-frame");
-            if (sideFrameTex != null)
-                leftFrame.style.backgroundImage = new StyleBackground(sideFrameTex);
-            leftCol.Add(leftFrame);
             columns.Add(leftCol);
+            columns.Add(BuildGemWorkshopColumnDivider("gem_workshop_divider_left", animated));
 
-            // ---- COLUNA CENTRAL: ALTAR DE LAPIDAÇÃO, PEDESTAL & FUSÃO 2→1 (OU CÓDICE 6 GEMAS) ----
-            var centerCol = new VisualElement { name = "gem_workshop_crucible_col" };
-            centerCol.AddToClassList("pd-gw-col-center");
-            var altarScrim = new VisualElement { pickingMode = PickingMode.Ignore };
-            altarScrim.AddToClassList("pd-gw-altar-scrim");
-            centerCol.Add(altarScrim);
-
+            // ---- COLUNA CENTRAL: ALTAR DE LAPIDAÇÃO & FUSÃO 2→1 (OU CÓDICE 6 GEMAS) ----
+            var centerCol = BuildGemWorkshopPane("gem_workshop_crucible_col", "pd-gw-col-center", new Color(0.95f, 0.76f, 0.40f, 1f));
             var altarSafe = new VisualElement();
-            altarSafe.AddToClassList("pd-gw-altar-safe");
+            altarSafe.AddToClassList("pd-gw-pane-safe");
             centerCol.Add(altarSafe);
-
             BuildGemWorkshopCenterCrucibleColumn(altarSafe, unit, inv, ownedGems, titleFont, bodyFont);
-
-            var altarFrame = new VisualElement { name = "gem_workshop_altar_frame", pickingMode = PickingMode.Ignore };
-            altarFrame.AddToClassList("pd-gw-altar-frame");
-            if (altarFrameTex != null)
-                altarFrame.style.backgroundImage = new StyleBackground(altarFrameTex);
-            centerCol.Add(altarFrame);
             columns.Add(centerCol);
+            columns.Add(BuildGemWorkshopColumnDivider("gem_workshop_divider_right", animated));
 
-            // ---- COLUNA DIREITA: COFRE DE GEMAS DA MOCHILA & TABELA DE FUSÃO ----
-            var rightCol = new VisualElement { name = "gem_workshop_bag_col" };
-            rightCol.AddToClassList("pd-gw-col-right");
-            var rightScrim = new VisualElement { pickingMode = PickingMode.Ignore };
-            rightScrim.AddToClassList("pd-gw-side-scrim");
-            rightCol.Add(rightScrim);
-
+            // ---- COLUNA DIREITA: COFRE DE GEMAS & TABELA DE FUSÃO ----
+            var rightCol = BuildGemWorkshopPane("gem_workshop_bag_col", "pd-gw-col-right", new Color(0.70f, 0.48f, 1f, 1f));
             var rightSafe = new VisualElement();
-            rightSafe.AddToClassList("pd-gw-side-safe");
+            rightSafe.AddToClassList("pd-gw-pane-safe");
             rightCol.Add(rightSafe);
-
             BuildGemWorkshopRightVaultColumn(rightSafe, inv, ownedGems, titleFont, bodyFont);
-
-            var rightFrame = new VisualElement { pickingMode = PickingMode.Ignore };
-            rightFrame.AddToClassList("pd-gw-side-frame");
-            if (sideFrameTex != null)
-                rightFrame.style.backgroundImage = new StyleBackground(sideFrameTex);
-            rightCol.Add(rightFrame);
             columns.Add(rightCol);
 
-            sanctumRoot.Add(columns);
+            frame.Add(columns);
+
+            // Shimmer da moldura + pulso dos divisores (~30 fps, para sozinho quando o modal sai do painel)
+            _gwArtTicker?.Pause();
+            _gwArtTicker = frame.schedule.Execute(() =>
+            {
+                _gwArtTime += 0.033f;
+                for (int i = 0; i < animated.Count; i++) animated[i].MarkDirtyRepaint();
+            }).Every(33);
 
             // Camada de VFX de Fusão Cristalina centrada sobre o Pedestal do Altar
             var gemBurst = new VisualElement { name = "GemWorkshopUpgradeVfxLayer", pickingMode = PickingMode.Ignore };
@@ -4529,6 +4517,154 @@ namespace PlanetDiscover.Presentation.UI
 
             root.Add(sanctumRoot);
             ApplyForgeVfxVisualState();
+        }
+
+        // =====================================================================
+        // MODAL ÚNICO DE GEMAS — peças de layout (moldura, painéis, divisores, barra superior, gate Premium)
+        // =====================================================================
+
+        private VisualElement BuildGemWorkshopPane(string name, string colClass, Color accent)
+        {
+            var pane = new VisualElement { name = name };
+            pane.AddToClassList(colClass);
+            pane.AddToClassList("pd-gw-pane");
+            pane.generateVisualContent += ctx => GemModalFrameArt.PaintPane(ctx, GemModalFrameArt.LocalRect(pane), accent);
+            return pane;
+        }
+
+        private VisualElement BuildGemWorkshopColumnDivider(string name, List<VisualElement> animated)
+        {
+            var div = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
+            div.AddToClassList("pd-gw-col-divider");
+            div.generateVisualContent += ctx =>
+            {
+                GemModalFrameArt.PaintColumnDivider(ctx, GemModalFrameArt.LocalRect(div), _gwArtTime);
+            };
+            animated?.Add(div);
+            return div;
+        }
+
+        private VisualElement BuildGemWorkshopTopBar(CombatUnitState unit, InventorySystem inv, List<GemVaultEntry> ownedGems, bool menuLocked, Font titleFont, Font bodyFont)
+        {
+            var wrap = new VisualElement { name = "gem_workshop_topbar_wrap" };
+            wrap.AddToClassList("pd-gw-topbar-wrap");
+
+            var bar = new VisualElement { name = "gem_workshop_topbar" };
+            bar.AddToClassList("pd-gw-topbar");
+
+            var titleStack = new VisualElement();
+            titleStack.AddToClassList("pd-gw-topbar-titles");
+            var kicker = new Label(GemVenue == GemWorkbenchVenue.DwarfWorkshop
+                ? "OFICINA DO ANÃO · SALA DE MÁQUINAS · DECK 02"
+                : "MENU DO HERÓI · ENGASTE REMOTO");
+            kicker.AddToClassList("pd-gw-kicker");
+            ApplyHubFont(kicker, bodyFont);
+            titleStack.Add(kicker);
+            var title = new Label("SANTUÁRIO DAS GEMAS");
+            title.AddToClassList("pd-gw-topbar-title");
+            ApplyHubFont(title, titleFont);
+            titleStack.Add(title);
+            bar.Add(titleStack);
+
+            var chips = new VisualElement();
+            chips.AddToClassList("pd-gw-topbar-chips");
+            int totalGemUnits = 0;
+            for (int i = 0; i < ownedGems.Count; i++) totalGemUnits += ownedGems[i].Quantity;
+            chips.Add(BuildGemTopChip("gem_workshop_chip_sob", $"{(inv?.Gold ?? 0):N0} SOB", "pd-gw-top-chip--gold", bodyFont));
+            chips.Add(BuildGemTopChip("gem_workshop_chip_stardust", $"{(_session?.CrystalDust ?? 0):N0} Pó de Estrela", "pd-gw-top-chip--violet", bodyFont));
+            chips.Add(BuildGemTopChip("gem_workshop_chip_gems", $"{totalGemUnits} gema{(totalGemUnits == 1 ? "" : "s")} no Cofre", "pd-gw-top-chip--cyan", bodyFont));
+
+            string accessText;
+            string accessClass;
+            if (GemVenue == GemWorkbenchVenue.DwarfWorkshop)
+            {
+                accessText = PlayerEntitlements.IsPremium ? "◆ PREMIUM · ANÃO" : "◆ ANÃO · ACESSO LIVRE";
+                accessClass = "pd-gw-top-chip--ok";
+            }
+            else if (!menuLocked)
+            {
+                accessText = "◆ PREMIUM · QUALQUER LUGAR";
+                accessClass = "pd-gw-top-chip--premium";
+            }
+            else
+            {
+                accessText = "◈ SÓ VISUALIZAÇÃO";
+                accessClass = "pd-gw-top-chip--locked";
+            }
+            chips.Add(BuildGemTopChip("gem_workshop_access_badge", accessText, accessClass, bodyFont));
+            bar.Add(chips);
+            wrap.Add(bar);
+
+            if (menuLocked)
+            {
+                var lockBox = new VisualElement { name = "gem_workshop_premium_lock" };
+                lockBox.AddToClassList("pd-gw-premium-lock");
+                var lt = new Label(GemWorkbenchAccess.LockedTitlePt);
+                lt.AddToClassList("pd-gw-premium-lock-title");
+                ApplyHubFont(lt, bodyFont);
+                lockBox.Add(lt);
+                var ld = new Label("Contas Premium engastam, removem e fundem gemas de qualquer lugar. " + GemWorkbenchAccess.DwarfHintPt);
+                ld.AddToClassList("pd-gw-premium-lock-desc");
+                ApplyHubFont(ld, bodyFont);
+                lockBox.Add(ld);
+                wrap.Add(lockBox);
+            }
+
+            var shimmer = new VisualElement { pickingMode = PickingMode.Ignore };
+            shimmer.AddToClassList("pd-gw-topbar-rule");
+            wrap.Add(shimmer);
+            return wrap;
+        }
+
+        private static Label BuildGemTopChip(string name, string text, string modClass, Font bodyFont)
+        {
+            var chip = new Label(text) { name = name };
+            chip.AddToClassList("pd-gw-top-chip");
+            if (!string.IsNullOrEmpty(modClass)) chip.AddToClassList(modClass);
+            ApplyHubFont(chip, bodyFont);
+            return chip;
+        }
+
+        /// <summary>Regra Premium do engaste: no Anão é livre; pelo menu, só Premium. Mostra o motivo quando bloqueia.</summary>
+        private bool PassGemWorkbenchGate(GemWorkbenchOperation op)
+        {
+            var d = GemWorkbenchAccess.Check(GemVenue, op);
+            if (d.Allowed) return true;
+            _feedback?.ShowToast(d.MessagePt, CombatFeedbackStyle.NormalDamage, 3.2f);
+            return false;
+        }
+
+        private static readonly List<string> s_gemFamilyFilterChoices = new List<string>
+        {
+            "TODAS AS FAMÍLIAS", "RUBI", "SAFIRA", "ESMERALDA", "DIAMANTE", "AMETISTA", "OPALA",
+        };
+
+        private static int GemFamilyFilterToChoice(int family)
+        {
+            switch (family)
+            {
+                case (int)GemFamily.Rubi: return 1;
+                case (int)GemFamily.Safira: return 2;
+                case (int)GemFamily.Esmeralda: return 3;
+                case (int)GemFamily.Diamante: return 4;
+                case (int)GemFamily.Ametista: return 5;
+                case (int)GemFamily.Opala: return 6;
+                default: return 0;
+            }
+        }
+
+        private static int GemChoiceToFamilyFilter(int choice)
+        {
+            switch (choice)
+            {
+                case 1: return (int)GemFamily.Rubi;
+                case 2: return (int)GemFamily.Safira;
+                case 3: return (int)GemFamily.Esmeralda;
+                case 4: return (int)GemFamily.Diamante;
+                case 5: return (int)GemFamily.Ametista;
+                case 6: return (int)GemFamily.Opala;
+                default: return -1;
+            }
         }
 
         private static List<GemVaultEntry> CollectOwnedGemVaultEntries(InventorySystem inv)
@@ -4612,58 +4748,52 @@ namespace PlanetDiscover.Presentation.UI
         {
             var bonusTotals = unit != null ? GemSocketRules.AggregateActiveGemBonuses(unit) : new GemBonusTotals();
             string activeBadge = bonusTotals.Count == 1 ? "1 GEMA ATIVA" : $"{bonusTotals.Count} GEMAS ATIVAS";
-            safe.Add(BuildGemWorkshopColumnHeader("ENGASTE & RUNAS DO GRUPO", "EQUIPAMENTOS", activeBadge, centered: false, titleFont, bodyFont));
+            safe.Add(BuildGemWorkshopColumnHeader("EQUIPAMENTOS DO GRUPO", "ENGASTE & RUNAS", activeBadge, centered: false, titleFont, bodyFont));
             safe.Add(BuildGemWorkshopDivider());
 
-            // Seletor de Heróis com Retratos Reais
+            // Seletor de Herói: retrato do herói ativo + dropdown com o grupo inteiro (sem pílulas cortadas)
             if (squad != null && squad.Count > 0)
             {
                 var heroBar = new VisualElement { name = "gem_workshop_hero_bar" };
                 heroBar.AddToClassList("pd-gw-hero-bar");
+                heroBar.AddToClassList("pd-gw-hero-bar--dropdown");
+
+                var avatarBox = new VisualElement { pickingMode = PickingMode.Ignore };
+                avatarBox.AddToClassList("pd-gw-hero-avatar-box");
+                var pTex = unit != null ? ResolveGemWorkshopHeroPortrait(unit) : null;
+                if (pTex != null)
+                {
+                    var pImg = new Image { image = pTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
+                    pImg.AddToClassList("pd-gw-hero-avatar-img");
+                    avatarBox.Add(pImg);
+                }
+                heroBar.Add(avatarBox);
+
+                var heroChoices = new List<string>();
+                var heroIndexMap = new List<int>();
+                int selChoice = 0;
                 for (int i = 0; i < squad.Count; i++)
                 {
                     var hero = squad[i];
                     if (hero == null) continue;
-                    int capIdx = i;
-                    bool isActive = i == _selectedGemUnitIndex;
                     int heroGemCount = GemSocketRules.AggregateActiveGemBonuses(hero).Count;
-
-                    var pill = new Button(() =>
-                    {
-                        _selectedGemUnitIndex = capIdx;
-                        _selectedGemSocketIndex = 0;
-                        RebuildView();
-                    });
-                    pill.AddToClassList("pd-gw-hero-pill");
-                    if (isActive) pill.AddToClassList("pd-gw-hero-pill--active");
-
-                    var avatarBox = new VisualElement { pickingMode = PickingMode.Ignore };
-                    avatarBox.AddToClassList("pd-gw-hero-avatar-box");
-                    var pTex = ResolveGemWorkshopHeroPortrait(hero);
-                    if (pTex != null)
-                    {
-                        var pImg = new Image { image = pTex, scaleMode = ScaleMode.ScaleAndCrop, pickingMode = PickingMode.Ignore };
-                        pImg.AddToClassList("pd-gw-hero-avatar-img");
-                        avatarBox.Add(pImg);
-                    }
-                    pill.Add(avatarBox);
-
-                    var meta = new VisualElement { pickingMode = PickingMode.Ignore };
-                    meta.AddToClassList("pd-gw-hero-meta");
-
-                    var nameLbl = new Label(hero.Name ?? "Herói") { pickingMode = PickingMode.Ignore };
-                    nameLbl.AddToClassList("pd-gw-hero-name");
-                    ApplyHubFont(nameLbl, bodyFont);
-                    meta.Add(nameLbl);
-
-                    var subLbl = new Label($"Nv.{hero.Level} · {heroGemCount} gema{(heroGemCount == 1 ? "" : "s")}") { pickingMode = PickingMode.Ignore };
-                    subLbl.AddToClassList("pd-gw-hero-sub");
-                    ApplyHubFont(subLbl, bodyFont);
-                    meta.Add(subLbl);
-
-                    pill.Add(meta);
-                    heroBar.Add(pill);
+                    if (i == _selectedGemUnitIndex) selChoice = heroChoices.Count;
+                    heroChoices.Add($"{hero.Name ?? "Herói"}  ·  Nv.{hero.Level}  ·  {heroGemCount} gema{(heroGemCount == 1 ? "" : "s")}");
+                    heroIndexMap.Add(i);
                 }
+                var heroDrop = new DropdownField(heroChoices, selChoice) { name = "gem_workshop_hero_dropdown" };
+                heroDrop.AddToClassList("pd-gw-dropdown");
+                heroDrop.AddToClassList("pd-gw-hero-dropdown");
+                ApplyHubFont(heroDrop, bodyFont);
+                heroDrop.RegisterValueChangedCallback(evt =>
+                {
+                    int ci = heroChoices.IndexOf(evt.newValue);
+                    if (ci < 0 || ci >= heroIndexMap.Count || heroIndexMap[ci] == _selectedGemUnitIndex) return;
+                    _selectedGemUnitIndex = heroIndexMap[ci];
+                    _selectedGemSocketIndex = 0;
+                    RebuildView();
+                });
+                heroBar.Add(heroDrop);
                 safe.Add(heroBar);
             }
 
@@ -4832,9 +4962,11 @@ namespace PlanetDiscover.Presentation.UI
                         _selectedGemSocketIndex = capSock;
                         if (hasGem)
                         {
+                            if (!PassGemWorkbenchGate(GemWorkbenchOperation.Unsocket)) { RebuildView(); return; }
                             bool ok = GemSocketManager.UnsocketGem(unit, capSlot, capSock, inv, out string msg);
                             if (ok)
                             {
+                                GemWorkbenchAccess.RecordMutation(GemVenue);
                                 _selectedGemId = sockGemId;
                                 _gemAltarShowCodex = false;
                                 OnForgeActionPerformed?.Invoke(false);
@@ -4843,7 +4975,9 @@ namespace PlanetDiscover.Presentation.UI
                         }
                         else if (!string.IsNullOrEmpty(_selectedGemId) && inv != null && inv.GetCount(_selectedGemId) > 0)
                         {
+                            if (!PassGemWorkbenchGate(GemWorkbenchOperation.Socket)) { RebuildView(); return; }
                             bool ok = GemSocketManager.SocketGem(unit, capSlot, capSock, _selectedGemId, inv, out string msg);
+                            if (ok) GemWorkbenchAccess.RecordMutation(GemVenue);
                             _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
                             if (ok) OnForgeActionPerformed?.Invoke(true);
                         }
@@ -5094,7 +5228,9 @@ namespace PlanetDiscover.Presentation.UI
                     int capIdx = targetSocketIdx;
                     var quickSocketBtn = new Button(() =>
                     {
+                        if (!PassGemWorkbenchGate(GemWorkbenchOperation.Socket)) return;
                         bool ok = GemSocketManager.SocketGem(unit, capSlot, capIdx, capGem, inv, out string msg);
+                        if (ok) GemWorkbenchAccess.RecordMutation(GemVenue);
                         _feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.2f);
                         if (ok) OnForgeActionPerformed?.Invoke(true);
                         RebuildView();
@@ -5121,7 +5257,7 @@ namespace PlanetDiscover.Presentation.UI
                 scroll.Add(sockBox);
             }
 
-            // 3. Crisol de Fusão Cristalina 2 → 1 (Soberanos OU Pó de Cristal)
+            // 3. Crisol de Fusão Cristalina 2 → 1 (Soberanos OU Pó de Estrela)
             var fusionBox = new VisualElement();
             fusionBox.AddToClassList("pd-gw-altar-box");
             fusionBox.AddToClassList("pd-gw-altar-box--fusion");
@@ -5234,11 +5370,11 @@ namespace PlanetDiscover.Presentation.UI
                 fuseSobBtn.Add(ctaSub);
                 fusionBox.Add(fuseSobBtn);
 
-                // Botão Alternativo: Fundir com Pó de Cristal (lógica oficial do GemSocketManager!)
+                // Botão Alternativo: Fundir com Pó de Estrela (lógica oficial do GemSocketManager!)
                 var fuseDustBtn = new Button(() => ExecuteGemWorkshopFusion(capSourceId, capTier, useCrystalDust: true, inv))
                 {
                     name = "btn_gem_fuse_dust_cta",
-                    text = $"◈ FUNDIR COM {dustCost:N0} PÓ DE CRISTAL  ({chancePct}%)"
+                    text = $"◈ FUNDIR COM {dustCost:N0} PÓ DE ESTRELA  ({chancePct}%)"
                 };
                 fuseDustBtn.AddToClassList("pd-gw-action-btn");
                 fuseDustBtn.AddToClassList("pd-gw-action-btn--dust");
@@ -5420,19 +5556,23 @@ namespace PlanetDiscover.Presentation.UI
                 bodyFont));
             rightSafe.Add(BuildGemWorkshopDivider());
 
-            // Barra de Filtro por Família quando houver gemas
+            // Filtro por Família em dropdown (substitui 7 chips apertados)
             if (ownedGems.Count > 0)
             {
-                var filterBar = new VisualElement();
+                var filterBar = new VisualElement { name = "gem_workshop_family_filter_bar" };
                 filterBar.AddToClassList("pd-gw-filter-bar");
-
-                filterBar.Add(BuildGemFilterChip("TODAS", -1, bodyFont));
-                filterBar.Add(BuildGemFilterChip("RUBI", (int)GemFamily.Rubi, bodyFont));
-                filterBar.Add(BuildGemFilterChip("SAFIRA", (int)GemFamily.Safira, bodyFont));
-                filterBar.Add(BuildGemFilterChip("ESMER.", (int)GemFamily.Esmeralda, bodyFont));
-                filterBar.Add(BuildGemFilterChip("DIAM.", (int)GemFamily.Diamante, bodyFont));
-                filterBar.Add(BuildGemFilterChip("AMET.", (int)GemFamily.Ametista, bodyFont));
-                filterBar.Add(BuildGemFilterChip("OPALA", (int)GemFamily.Opala, bodyFont));
+                filterBar.AddToClassList("pd-gw-filter-bar--dropdown");
+                var famDrop = new DropdownField("FAMÍLIA", s_gemFamilyFilterChoices, GemFamilyFilterToChoice(_selectedGemFilterFamily)) { name = "gem_workshop_family_filter" };
+                famDrop.AddToClassList("pd-gw-dropdown");
+                ApplyHubFont(famDrop, bodyFont);
+                famDrop.RegisterValueChangedCallback(evt =>
+                {
+                    int fam = GemChoiceToFamilyFilter(s_gemFamilyFilterChoices.IndexOf(evt.newValue));
+                    if (fam == _selectedGemFilterFamily) return;
+                    _selectedGemFilterFamily = fam;
+                    RebuildView();
+                });
+                filterBar.Add(famDrop);
                 rightSafe.Add(filterBar);
             }
 
@@ -5584,7 +5724,7 @@ namespace PlanetDiscover.Presentation.UI
                 tLbl.AddToClassList("pd-gw-rates-tier");
                 ApplyHubFont(tLbl, bodyFont);
 
-                var costLbl = new Label($"{sob:N0} SOB · {dust} Pó");
+                var costLbl = new Label($"{sob:N0} SOB · {dust} Pó de Estrela");
                 costLbl.AddToClassList("pd-gw-rates-cost");
                 ApplyHubFont(costLbl, bodyFont);
 
@@ -5610,6 +5750,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ExecuteGemWorkshopFusion(string sourceGemId, int tier, bool useCrystalDust, InventorySystem inv)
         {
+            if (!PassGemWorkbenchGate(GemWorkbenchOperation.Fuse)) return;
             string upgradedId;
             string msg;
             GemFusionOutcome outcome;
@@ -5626,6 +5767,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             bool ok = outcome == GemFusionOutcome.Succeeded;
+            if (outcome != GemFusionOutcome.Invalid) GemWorkbenchAccess.RecordMutation(GemVenue);
             if (ok && !string.IsNullOrEmpty(upgradedId))
             {
                 _selectedGemId = upgradedId;

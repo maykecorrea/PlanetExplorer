@@ -115,7 +115,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             int dustBeforeCap1 = session.CrystalDust;
             Assert.IsTrue(session.ClaimCurrentMainStoryChapter().Ok);
-            Assert.Greater(session.CrystalDust, dustBeforeCap1 + 120, "Salvar Mako na Horda Brutal deve conceder grande bônus de Pó de Cristal.");
+            Assert.Greater(session.CrystalDust, dustBeforeCap1 + 120, "Salvar Mako na Horda Brutal deve conceder grande bônus de Pó de Estrela.");
             Assert.AreEqual(1, session.MainStory.SwordFragmentsCollected, "Cap. I deve encaixar o Fragmento 1/7 (Matéria).");
             Assert.AreEqual(1, session.MainStory.SavedAnchorNpcs.Count, "Ferreiro Mako deve sobreviver para o Epílogo!");
             Assert.AreEqual("npc_mako", session.MainStory.SavedAnchorNpcs[0].AnchorNpcId);
@@ -222,7 +222,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(session.ClaimDailyMission(dm.TemplateId).Ok);
             }
 
-            Assert.Greater(session.CrystalDust, dustStart + 100, "As 5 diárias devem conceder Pó de Cristal substancial.");
+            Assert.Greater(session.CrystalDust, dustStart + 100, "As 5 diárias devem conceder Pó de Estrela substancial.");
             Assert.IsTrue(session.DailyMissions.IsFullChestReady);
 
             int dustBeforeChest = session.CrystalDust;
@@ -232,7 +232,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(supremeBefore + 1, session.Inventory.GetCount("pot_supreme_anu"));
             Assert.AreEqual(1, session.DailyMissions.DailyStreakDays);
 
-            // Vira o dia -> gera novo quadro mantendo a sequência (Streak = 1 -> +10% Pó de Cristal)
+            // Vira o dia -> gera novo quadro mantendo a sequência (Streak = 1 -> +10% Pó de Estrela)
             int dayBefore = session.Clock.Day;
             session.SleepAndAdvanceDay();
             Assert.AreEqual(dayBefore + 1, session.Clock.Day);

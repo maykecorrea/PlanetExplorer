@@ -11,7 +11,7 @@ namespace PlanetDiscover.Presentation.UI
     /// Painéis exclusivos de Combate FFXI em Tempo Real (UI Toolkit USS/CSS):
     /// - HUD de Combate RT (Alvo, Janela 10s Magic Burst, TP 0-3000, Weapon Skills, Magias)
     /// - Painel ADM de Combate (Tabela CE/VE/TE ao vivo, Haste/Delay, Overcap Dual Wield, botões de teste)
-    /// - Tela de Vitória &amp; Recompensas (4 Pilares: Pó de Cristal, Moedas, Loots de Cristal, Herança Lendária)
+    /// - Tela de Vitória &amp; Recompensas (4 Pilares: Pó de Estrela, Moedas, Loots de Cristal, Herança Lendária)
     /// </summary>
     public sealed class FFXICombatAndAdminPanels : MonoBehaviour
     {
@@ -372,12 +372,12 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _victoryPillarsContainer.Clear();
 
-                // 1º Pilar: Pó de Cristal
+                // 1º Pilar: Pó de Estrela
                 _victoryPillarsContainer.Add(BuildLootPillarRow(
                     "loot_slot_tier2_rare",
                     "icon_crystal_dust",
-                    "1º PILAR — PÓ DE CRISTAL (EVOLUÇÃO DE ARMAS TIER 1–5)",
-                    $"+{rewards.CrystalDustEarned} Pó de Cristal puro extraído dos inimigos cristalizados",
+                    "1º PILAR — PÓ DE ESTRELA (EVOLUÇÃO DE ARMAS TIER 1–5)",
+                    $"+{rewards.CrystalDustEarned} Pó de Estrela puro extraído dos inimigos cristalizados",
                     new Color(0.20f, 0.92f, 1.0f)));
 
                 // 2º Pilar: Moedas Soberanas & Recursos
@@ -414,7 +414,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var sb = new StringBuilder();
-            sb.Append($"Resumo: +{rewards.CrystalDustEarned} Pó de Cristal | +{rewards.GoldEarned:N0} SOB | {rewards.CollectedLootItems.Count} Loots | {rewards.InheritedLegendaryWeapons.Count} Herança(s) Lendária(s).");
+            sb.Append($"Resumo: +{rewards.CrystalDustEarned} Pó de Estrela | +{rewards.GoldEarned:N0} SOB | {rewards.CollectedLootItems.Count} Loots | {rewards.InheritedLegendaryWeapons.Count} Herança(s) Lendária(s).");
             _victorySummaryLabel.text = sb.ToString();
             PanelTransitionAnimator.Show(_victoryOverlay);
         }

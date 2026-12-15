@@ -128,7 +128,7 @@ namespace PlanetDiscover.Core
             ["+36% dano mágico total e ignora 30% da MDEF inimiga."] = "+36% total magic damage and ignores 30% of the enemy's MDEF.",
             ["+4 VEL, +18% de Aceleração, +1 Movimento + Aceleração por 3 min (3 combates)."] = "+4 SPD, +18% Haste, +1 Movement + Haste for 3 min (3 battles).",
             ["+4% ATK e +4% DEF ao iniciar o combate."] = "+4% ATK and +4% DEF at the start of combat.",
-            ["+40% Pó de Cristal e +35% SOB por 10 min (6 combates)."] = "+40% Crystal Dust and +35% SOB for 10 min (6 battles).",
+            ["+40% Pó de Estrela e +35% SOB por 10 min (6 combates)."] = "+40% Star Dust and +35% SOB for 10 min (6 battles).",
             ["+42% Resist. Elemental · +70% Debuff Resist"] = "+42% Resist. Elemental · +70% Debuff Resist",
             ["+45 HP Máx, cura 40 HP, +6 HP/seg + Nanoregeneração por 4 min (4 combates)."] = "+45 Max HP, heals 40 HP, +6 HP/sec + Nanoregeneration for 4 min (4 battles).",
             ["+45% dano físico e crítico; todo crítico causa sangramento cósmico e +200 TP."] = "+45% physical and critical damage; every critical inflicts cosmic bleed and +200 TP.",

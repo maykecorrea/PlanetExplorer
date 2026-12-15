@@ -13,7 +13,7 @@ namespace PlanetDiscover.Presentation.UI
     /// - Abre automaticamente no clímax do balanço + brilho do baú 3D clicado!
     /// - Exibe a faixa sorteada (Jackpot Lendário / Épico / Raro / Normal / Comum),
     ///   os cards dos itens com miniatura 2D real, quantidade, raridade e descrição,
-    ///   além de Soberanos e Pó de Cristal obtidos.
+    ///   além de Soberanos e Pó de Estrela obtidos.
     /// </summary>
     public sealed class TreasureChestLootModalPanel : MonoBehaviour
     {
@@ -103,7 +103,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_sovereignsLabel != null)
                 _sovereignsLabel.text = $"+{result.GoldEarned:N0} SOB";
             if (_dustLabel != null)
-                _dustLabel.text = $"+{result.CrystalDustEarned:N0} Pó de Cristal";
+                _dustLabel.text = $"+{result.CrystalDustEarned:N0} Pó de Estrela";
 
             RebuildItemCards(result.DroppedItems);
 
@@ -174,7 +174,7 @@ namespace PlanetDiscover.Presentation.UI
             _subtitleLabel.style.marginBottom = 0;
             _modalCard.Add(_subtitleLabel);
 
-            // Recursos em linha, com as imagens reais (moedas de Soberano / frasco de Pó de Cristal).
+            // Recursos em linha, com as imagens reais (moedas de Soberano / frasco de Pó de Estrela).
             var currencyRow = new VisualElement { name = "ChestCurrencies" };
             currencyRow.style.flexDirection = FlexDirection.Row;
             currencyRow.style.justifyContent = Justify.Center;
@@ -183,7 +183,7 @@ namespace PlanetDiscover.Presentation.UI
             var sov = CosmicUi.ResourceChip(CosmicTheme.IconSovereigns, "+0 SOB", "SOB", CosmicTheme.Gold, out _sovereignsLabel, ResourceIconSize);
             sov.style.marginRight = CosmicTheme.Space12;
             currencyRow.Add(sov);
-            currencyRow.Add(CosmicUi.ResourceChip(CosmicTheme.IconCrystalDust, "+0 Pó de Cristal", "Pó de Cristal", CosmicTheme.Cyan, out _dustLabel, ResourceIconSize));
+            currencyRow.Add(CosmicUi.ResourceChip(CosmicTheme.IconCrystalDust, "+0 Pó de Estrela", "Pó de Estrela", CosmicTheme.Cyan, out _dustLabel, ResourceIconSize));
             _modalCard.Add(currencyRow);
 
             // Itens: até 3 linhas visíveis; acima disso rola (o painel não cresce para o centro da tela).

@@ -19,7 +19,9 @@ CREATE TABLE IF NOT EXISTS accounts (
     tamper_strikes              INTEGER DEFAULT 0,
     last_packet_sequence        BIGINT DEFAULT 0,
     created_at_utc              TIMESTAMP NOT NULL,
-    last_login_utc              TIMESTAMP NOT NULL
+    last_login_utc              TIMESTAMP NOT NULL,
+    is_premium                  BOOLEAN NOT NULL DEFAULT FALSE,  -- Premium: engaste/fusão de gemas pelo menu em qualquer lugar
+    premium_until               TIMESTAMP                        -- NULL = sem validade; vencido = volta a só no Anão
 );
 
 CREATE TABLE IF NOT EXISTS activation_keys_vault (

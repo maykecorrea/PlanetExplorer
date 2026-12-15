@@ -1000,7 +1000,7 @@ namespace PlanetDiscover.Presentation.Dream
                 PushDreamChestToLootFeed(rw);
                 string name = L(rare ? DreamLines.ChestRare : DreamLines.ChestOpened);
                 string item = string.IsNullOrEmpty(rw.ItemId) ? "" : $" · {rw.ItemCount}× {rw.ItemId}";
-                _hud?.Toast($"{name}: +{rw.Gold} {(_pt ? "Soberanos" : "Sovereigns")} · +{rw.CrystalDust} {(_pt ? "Pó de Cristal" : "Crystal Dust")}{item}", 4f);
+                _hud?.Toast($"{name}: +{rw.Gold} {(_pt ? "Soberanos" : "Sovereigns")} · +{rw.CrystalDust} {(_pt ? "Pó de Estrela" : "Star Dust")}{item}", 4f);
             }
             else _hud?.ShowLine(L(DreamLines.CocoonLine), 6f);
         }

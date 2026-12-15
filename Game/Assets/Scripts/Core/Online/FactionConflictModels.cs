@@ -287,8 +287,8 @@ namespace PlanetDiscover.Core.Online
                 "Sabedoria Arcana e Energia do Éter",
                 "Arcane Wisdom and Aether Energy",
                 "+8% MAG · +10% CRISTAL",
-                "Concede +8% de Poder Mágico e +10% na coleta de Pó de Cristal.",
-                "Grants +8% Magic Power and +10% Crystal Dust yield."),
+                "Concede +8% de Poder Mágico e +10% na coleta de Pó de Estrela.",
+                "Grants +8% Magic Power and +10% Star Dust yield."),
             new GalacticFactionDefinition(
                 "nomad_freefolk", "NLD",
                 "Nômades Livres das Dunas", "Dune Nomad Freefolk",

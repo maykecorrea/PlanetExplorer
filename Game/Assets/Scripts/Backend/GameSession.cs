@@ -2505,7 +2505,7 @@ namespace PlanetDiscover.Backend
             }
 
             CurrentSaveLocationLabel = "Vael-Mora — Arena Cósmica (Concluída)";
-            string msg = "💎 FRAGMENTO 2/7 (CRISTAL DA CHAMA SOLAR) CONQUISTADO! +650 SOB · +140 Pó de Cristal · Capítulo II (Vael-Mora) concluído!";
+            string msg = "💎 FRAGMENTO 2/7 (CRISTAL DA CHAMA SOLAR) CONQUISTADO! +650 SOB · +140 Pó de Estrela · Capítulo II (Vael-Mora) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -2718,7 +2718,7 @@ namespace PlanetDiscover.Backend
 
             if (reward != null)
             {
-                Log($"{msg} Recompensa de Fundação: +{reward.Sovereigns:N0} SOB, +{reward.Metals} Metais, +{reward.Minerals} Minerais, +{reward.Organic} Orgânicos, +{reward.CrystalDust} Pó de Cristal!");
+                Log($"{msg} Recompensa de Fundação: +{reward.Sovereigns:N0} SOB, +{reward.Metals} Metais, +{reward.Minerals} Minerais, +{reward.Organic} Orgânicos, +{reward.CrystalDust} Pó de Estrela!");
                 OnPlanetConquestStageChanged?.Invoke(planet.PlanetId, PlanetConquestStage.Conquered);
                 OnPlanetConquestCompleted?.Invoke(reward);
             }
@@ -3294,7 +3294,7 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Usa Pó de Cristal diretamente para subir 1 nível (+0 → +17) de uma arma/escudo,
+        /// Usa Pó de Estrela diretamente para subir 1 nível (+0 → +17) de uma arma/escudo,
         /// sincronizando a Maestria compartilhada do tipo (`WeaponKind`) e os bônus de combate do grupo.
         /// </summary>
         public BlacksmithUpgradeResult TryLevelUpWeaponWithCrystalDust(string targetWeaponId)
@@ -3314,7 +3314,7 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Infunde uma quantidade de Pó de Cristal como XP na arma (sobe de nível automaticamente quando a barra enche).
+        /// Infunde uma quantidade de Pó de Estrela como XP na arma (sobe de nível automaticamente quando a barra enche).
         /// </summary>
         public BlacksmithUpgradeResult TryInfuseCrystalDustToWeapon(string targetWeaponId, int dustAmount)
         {
@@ -3333,7 +3333,7 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Tenta forjar o próximo nível (+1..+17) da arma no Ferreiro, consumindo Pó de Cristal + Soberanos + Metais + Minerais.
+        /// Tenta forjar o próximo nível (+1..+17) da arma no Ferreiro, consumindo Pó de Estrela + Soberanos + Metais + Minerais.
         /// </summary>
         public BlacksmithUpgradeResult TryEnhanceWeaponAtBlacksmith(string targetWeaponId, double? forcedSuccessRoll = null, double? forcedRegressionRoll = null)
         {
@@ -3420,7 +3420,7 @@ namespace PlanetDiscover.Backend
         /// Abre um Baú do Tesouro (Comum 1x ou Super Baú 3x!) no mapa atual:
         /// - Comum (1x): 0.1% Lendário | 1% Épico | 5% Raro | 25% Normal | 68.9% Comum
         /// - Super (3x): 0.3% Lendário | 3% Épico | 15% Raro | 75% Normal | 6.7% Comum + 2.5x Soberanos/Pó + item extra!
-        /// Credita Soberanos, Pó de Cristal e Itens na Bag e registra como aberto no Save.
+        /// Credita Soberanos, Pó de Estrela e Itens na Bag e registra como aberto no Save.
         /// </summary>
         public ActionResult TryOpenTreasureChest(string chestId, out TreasureChestOpenResult result)
         {
@@ -3616,11 +3616,11 @@ namespace PlanetDiscover.Backend
                         MainStory.ChapterHordeCleared = true;
                         var activeCh = MainStoryChroniclesCatalog.GetCurrentChapter(MainStory);
                         string anchorName = activeCh?.AnchorSpec?.AnchorNpcName ?? "os inocentes";
-                        Log($"PROVAÇÃO DA HORDA VENCIDA! {defeatedEnemies} monstros abatidos! Você sangrou no tabuleiro e salvou {anchorName}! +{totalGold:N0} SOB · +{earnedCrystalDust} Pó de Cristal!");
+                        Log($"PROVAÇÃO DA HORDA VENCIDA! {defeatedEnemies} monstros abatidos! Você sangrou no tabuleiro e salvou {anchorName}! +{totalGold:N0} SOB · +{earnedCrystalDust} Pó de Estrela!");
                     }
                     else
                     {
-                        Log($"CHEFE DA HISTÓRIA DERROTADO! +{totalGold:N0} SOB · +{earnedCrystalDust} Pó de Cristal! Reivindique o Capítulo no painel Missões!");
+                        Log($"CHEFE DA HISTÓRIA DERROTADO! +{totalGold:N0} SOB · +{earnedCrystalDust} Pó de Estrela! Reivindique o Capítulo no painel Missões!");
                     }
                     _isStoryBossEncounter = false;
                     _activeStoryEncounterStance = ChapterConsequenceStance.None;
@@ -3629,11 +3629,11 @@ namespace PlanetDiscover.Backend
                 {
                     Events.MarkCurrentEventResolved();
                     Trade.ModifyReputation(ActivePlanet.ControllingFaction, 10);
-                    Log($"Invasão Pirata repelida! +{totalGold:N0} SOB · +{earnedCrystalDust} Pó de Cristal e +10 reputação!");
+                    Log($"Invasão Pirata repelida! +{totalGold:N0} SOB · +{earnedCrystalDust} Pó de Estrela e +10 reputação!");
                 }
                 else
                 {
-                    Log($"Vitória tática! +{totalGold:N0} SOB · +{earnedCrystalDust} Pó de Cristal obtidos.");
+                    Log($"Vitória tática! +{totalGold:N0} SOB · +{earnedCrystalDust} Pó de Estrela obtidos.");
                 }
 
                 Combat.EndEncounter();
@@ -4112,9 +4112,9 @@ namespace PlanetDiscover.Backend
             if (Upgrades.WarpDockLevel >= 2 && Galaxy.Ship.Fuel < Galaxy.Ship.MaxFuel)
                 Galaxy.Ship.Fuel++;
 
-            // 6. Renova automaticamente as 5 Missões Diárias de Pó de Cristal no novo dia!
+            // 6. Renova automaticamente as 5 Missões Diárias de Pó de Estrela no novo dia!
             if (DailyMissionSystem.EnsureBoardForDay(DailyMissions, Clock.Day, Galaxy.GalaxySeed))
-                Log($"[Missões Diárias] 5 novas tarefas do dia disponíveis (Recompensas em Pó de Cristal · Sequência: {DailyMissions.DailyStreakDays} dia(s))!");
+                Log($"[Missões Diárias] 5 novas tarefas do dia disponíveis (Recompensas em Pó de Estrela · Sequência: {DailyMissions.DailyStreakDays} dia(s))!");
 
             Log($"☀ Sol Central · Dia {Clock.CosmicCycleDay:00} (Ano {Clock.Year}) — Energia restaurada. Animais: {prodCount} | Mina: +{minedCount} recursos.");
             if (!string.IsNullOrEmpty(evOutcome.LogMessage))
@@ -4443,7 +4443,7 @@ namespace PlanetDiscover.Backend
                     SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.WinOrbitalBattles, 1);
                     ResourceMine.AddResource(PlanetResourceType.Metals, salvageMetals, Inventory);
                     ResourceMine.AddResource(PlanetResourceType.Minerals, salvageMinerals, Inventory);
-                    Log($"Destroços orbitais coletados: +{goldReward:N0} SOB, +{orbitalDust} Pó de Cristal, +{salvageMetals} Metais, +{salvageMinerals} Minerais! Pouso em {target.Name} liberado.");
+                    Log($"Destroços orbitais coletados: +{goldReward:N0} SOB, +{orbitalDust} Pó de Estrela, +{salvageMetals} Metais, +{salvageMinerals} Minerais! Pouso em {target.Name} liberado.");
                 }
             }
         }
@@ -4929,7 +4929,7 @@ namespace PlanetDiscover.Backend
         /// <summary>
         /// 4º PILAR — Sistema Completo de Buff das Poções:
         /// Consome e aplica poções de buff (9 categorias empilháveis, duração em tempo real + combates,
-        /// limpeza/imunidade de debuffs, Regen HP/s, Reraise e multiplicadores de XP/JP/Ouro/Pó de Cristal).
+        /// limpeza/imunidade de debuffs, Regen HP/s, Reraise e multiplicadores de XP/JP/Ouro/Pó de Estrela).
         /// </summary>
         public ActionResult DrinkBuffPotion(string unitId, string potionItemId)
         {
@@ -5500,7 +5500,7 @@ namespace PlanetDiscover.Backend
             if (MainStory.CurrentChapterIndex >= MainStoryChroniclesCatalog.Chapters.Count)
                 MainStory.ChroniclesCompleted = true;
 
-            string msg = $"[{ch.ActLabel}] '{ch.Title}' concluído! +{gold:N0} SOB · +{dust} Pó de Cristal · +{xp} XP · +{jp} JP.{unlockExtra}{consequenceNote}";
+            string msg = $"[{ch.ActLabel}] '{ch.Title}' concluído! +{gold:N0} SOB · +{dust} Pó de Estrela · +{xp} XP · +{jp} JP.{unlockExtra}{consequenceNote}";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -6287,7 +6287,7 @@ namespace PlanetDiscover.Backend
                 DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.DefeatMonsters, Math.Max(1, enemiesDefeated));
                 ConsumableAndFoodRules.AdvanceCombatBuffs(PlayerSquad);
 
-                Log($"★ VITÓRIA NA ARENA LIVRE 360°! +{gold:N0} SOB · +{dust} Pó de Cristal!");
+                Log($"★ VITÓRIA NA ARENA LIVRE 360°! +{gold:N0} SOB · +{dust} Pó de Estrela!");
 
                 var summaryRewards = new BattleEndRewards
                 {
@@ -6603,7 +6603,7 @@ namespace PlanetDiscover.Backend
             }
             Inventory.Gold += 320;
             CrystalDust += 70;
-            string msg = "💎 FRAGMENTO 1/7 (CRISTAL DA MATÉRIA) COLETADO! +320 SOB · +70 Pó de Cristal · Capítulo I concluído!";
+            string msg = "💎 FRAGMENTO 1/7 (CRISTAL DA MATÉRIA) COLETADO! +320 SOB · +70 Pó de Estrela · Capítulo I concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -7205,7 +7205,7 @@ namespace PlanetDiscover.Backend
             if (SideQuests.TrackedSideQuestId == questId)
                 SideQuests.TrackedSideQuestId = "";
 
-            string msg = $"Missão Secundária '{def.Title}' concluída! +{gold:N0} SOB · +{dust} Pó de Cristal · +{xp} XP · +{jp} JP.{classMsg}{bonusGearMsg}";
+            string msg = $"Missão Secundária '{def.Title}' concluída! +{gold:N0} SOB · +{dust} Pó de Estrela · +{xp} XP · +{jp} JP.{classMsg}{bonusGearMsg}";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -7237,7 +7237,7 @@ namespace PlanetDiscover.Backend
         }
 
         // =========================================================================
-        // 3º PILAR — MISSÕES DIÁRIAS (RECOMPENSAS EM PÓ DE CRISTAL & DIA A DIA)
+        // 3º PILAR — MISSÕES DIÁRIAS (RECOMPENSAS EM PÓ DE ESTRELA & DIA A DIA)
         // =========================================================================
         public ActionResult ClaimDailyMission(string templateId)
         {
@@ -7268,7 +7268,7 @@ namespace PlanetDiscover.Backend
             DailyMissions.TotalDailiesCompletedEver++;
 
             string chestHint = DailyMissions.IsFullChestReady ? " [BAÚ CÓSMICO DIÁRIO 5/5 PRONTO!]" : "";
-            string msg = $"[Diária Concluída] {m.Title}: +{dust} Pó de Cristal · +{gold:N0} SOB · +{jp} JP!{chestHint}";
+            string msg = $"[Diária Concluída] {m.Title}: +{dust} Pó de Estrela · +{gold:N0} SOB · +{jp} JP!{chestHint}";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
@@ -7294,7 +7294,7 @@ namespace PlanetDiscover.Backend
             Inventory.Gold += gold;
             Inventory.AddItem(DailyMissionSystem.DailyChestBonusItemId, 1);
 
-            string msg = $"[BAÚ CÓSMICO DIÁRIO 5/5] +{dust} Pó de Cristal · +{gold:N0} SOB · 1x Elixir Supremo da Borboleta de ANU! (Sequência: {DailyMissions.DailyStreakDays} dia(s)!)";
+            string msg = $"[BAÚ CÓSMICO DIÁRIO 5/5] +{dust} Pó de Estrela · +{gold:N0} SOB · 1x Elixir Supremo da Borboleta de ANU! (Sequência: {DailyMissions.DailyStreakDays} dia(s)!)";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);

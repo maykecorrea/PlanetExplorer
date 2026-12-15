@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace PlanetDiscover.Backend
 {
-    [Serializable] public sealed class VpsAccountDto { public string accountId; public string username; public string displayName; public string email; public string createdAt; }
+    [Serializable] public sealed class VpsAccountDto { public string accountId; public string username; public string displayName; public string email; public string createdAt; public bool isPremium; public string premiumUntil; }
 
     [Serializable]
     public sealed class VpsAuthResponseDto
@@ -35,7 +35,7 @@ namespace PlanetDiscover.Backend
     }
 
     /// <summary>gems = manifesto de engastes em texto (validado pela VPS); o content segue cifrado.</summary>
-    [Serializable] public sealed class VpsSaveDataDto { public string format; public string content; public PlanetDiscover.Core.Items.GemLoadoutManifest gems; }
+    [Serializable] public sealed class VpsSaveDataDto { public string format; public string content; public PlanetDiscover.Core.Items.GemLoadoutManifest gems; public string gemsVenue; }
 
     [Serializable]
     public sealed class VpsSaveSummaryDto
@@ -286,7 +286,7 @@ namespace PlanetDiscover.Backend
             }
             return Req("PUT", SlotPath(slot), token, new VpsPutSaveBody
             {
-                data = new VpsSaveDataDto { format = SaveFormat, content = rawContent, gems = gems },
+                data = new VpsSaveDataDto { format = SaveFormat, content = rawContent, gems = gems, gemsVenue = PlanetDiscover.Core.Items.GemWorkbenchAccess.VenueId(PlanetDiscover.Core.Items.GemWorkbenchAccess.LastMutationVenue) },
                 baseVersion = baseVersion,
                 meta = meta,
                 autoCheckpoint = autoCheckpoint

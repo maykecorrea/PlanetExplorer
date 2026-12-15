@@ -102,7 +102,7 @@ namespace PlanetDiscover.Core.Quests
     /// Sistema Oficial da 2ª Pilar: Missões Secundárias para Ganhar Recompensas &amp; Desbloquear Classes Arcanas.
     /// Contém:
     /// - 20 Provas de Desbloqueio de Classe (completando todas as 22 Classes Arcanas oficiais + Arma Única T1)
-    /// - 6 Contratos Secundários do Mundo (recompensas de Ouro, Pó de Cristal, Poções, Recursos e Mochila)
+    /// - 6 Contratos Secundários do Mundo (recompensas de Ouro, Pó de Estrela, Poções, Recursos e Mochila)
     /// </summary>
     public static class SideQuestCatalog
     {
@@ -260,7 +260,7 @@ namespace PlanetDiscover.Core.Quests
                 QuestId = "sq_world_deep_vein_mining",
                 Title = "Veio Profundo de Cristais",
                 GiverName = "Engenheiro Orin",
-                Description = "Extraia minérios brutos da Mina Planetária para refinar Pó de Cristal puro.",
+                Description = "Extraia minérios brutos da Mina Planetária para refinar Pó de Estrela puro.",
                 Category = SideQuestCategory.WorldRewardContract,
                 RequiredStoryChapter = 0,
                 ObjectiveType = SideQuestObjectiveType.MineResources,

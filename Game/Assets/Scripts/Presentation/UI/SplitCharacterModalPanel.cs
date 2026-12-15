@@ -4103,7 +4103,7 @@ namespace PlanetDiscover.Presentation.UI
             chip.style.paddingLeft = CosmicTheme.Space8;
             chip.style.paddingRight = CosmicTheme.Space12;
             chip.style.paddingTop = chip.style.paddingBottom = CosmicTheme.Space4;
-            chip.tooltip = "Pó de Cristal — usado para evoluir o nível das armas (+0 → +17)";
+            chip.tooltip = "Pó de Estrela — usado para evoluir o nível das armas (+0 → +17)";
             CosmicSkin.Attach(chip, CosmicSurface.Badge, crystalAccent).Chamfer = CosmicTheme.ChamferBadge;
 
             var crysIcon = CosmicUi.ResourceIcon(CosmicTheme.IconCrystalDust, 24f, crystalAccent);
@@ -4111,7 +4111,7 @@ namespace PlanetDiscover.Presentation.UI
             crysIcon.style.marginRight = CosmicTheme.Space8;
             chip.Add(crysIcon);
 
-            valueLabel = new Label("0 Pó de Cristal") { name = "header_crystals_label" };
+            valueLabel = new Label("0 Pó de Estrela") { name = "header_crystals_label" };
             valueLabel.style.fontSize = CosmicTheme.FontValue;
             valueLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
             valueLabel.style.color = crystalAccent;
@@ -4226,7 +4226,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_headerCrystalsLabel != null)
             {
                 int crystalDust = _session != null ? _session.CrystalDust : 0;
-                _headerCrystalsLabel.text = $"{crystalDust:N0} Pó de Cristal";
+                _headerCrystalsLabel.text = $"{crystalDust:N0} Pó de Estrela";
             }
 
             bool showSkillHeaderBadges = _activeTab == CharacterModalTab.SkillTree;
@@ -4957,7 +4957,7 @@ namespace PlanetDiscover.Presentation.UI
                 equipBtn.style.marginBottom = 8;
                 actionsList.Add(equipBtn);
 
-                // 2. Evoluir Arma com Pó de Cristal (somente armas/escudos quando há sessão ativa)
+                // 2. Evoluir Arma com Pó de Estrela (somente armas/escudos quando há sessão ativa)
                 var dustSession = ResolveSession();
                 if (dustSession != null && BlacksmithEnchantAndDismantleSystem.IsWeaponOrShield(def))
                 {
@@ -4970,8 +4970,8 @@ namespace PlanetDiscover.Presentation.UI
                     string dustBtnText = isMaxLv
                         ? $"{eqActionNo++}. Nível Máximo (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})"
                         : (canAfford
-                            ? $"{eqActionNo++}. Evoluir +{curLv + 1} ({dustCost:N0} Pó de Cristal)"
-                            : $"{eqActionNo++}. Evoluir +{curLv + 1} ({haveDust:N0}/{dustCost:N0} Pó)");
+                            ? $"{eqActionNo++}. Evoluir +{curLv + 1} ({dustCost:N0} Pó de Estrela)"
+                            : $"{eqActionNo++}. Evoluir +{curLv + 1} ({haveDust:N0}/{dustCost:N0} Pó de Estrela)");
 
                     var dustLevelBtn = CreateCleanContextButton(dustBtnText, "pd-ctx-btn-cyan", () =>
                     {
@@ -5441,7 +5441,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (buffDef.GoldMultiplierBonus > 0f)
                     lines.Add(($"★ Bônus de SOB: +{buffDef.GoldMultiplierBonus * 100f:0}%", goldCol, true));
                 if (buffDef.CrystalDustMultiplierBonus > 0f)
-                    lines.Add(($"★ Bônus de Pó de Cristal: +{buffDef.CrystalDustMultiplierBonus * 100f:0}%", cosmicCol, true));
+                    lines.Add(($"★ Bônus de Pó de Estrela: +{buffDef.CrystalDustMultiplierBonus * 100f:0}%", cosmicCol, true));
 
                 if (buffDef.DurationSeconds > 0f || buffDef.DurationCombats > 0)
                     lines.Add(($"⏱ Duração: {buffDef.DurationSeconds:0}s ou {buffDef.DurationCombats} combate(s)", neutral, false));
@@ -7523,8 +7523,10 @@ namespace PlanetDiscover.Presentation.UI
 
                     var removeBtn = new Button(() =>
                     {
+                        if (!PassMenuGemGate(GemWorkbenchOperation.Unsocket)) return;
                         if (GemSocketManager.UnsocketGem(_unit, capturedSlot, capturedIdx, _inventory, out string msg))
                         {
+                            GemWorkbenchAccess.RecordMutation(GemWorkbenchVenue.MenuAnywhere);
                             _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.8f);
                             RefreshActiveTabContent();
                         }
@@ -7559,8 +7561,10 @@ namespace PlanetDiscover.Presentation.UI
                             _feedback?.ShowToast("Nenhuma Gema na bolsa! Encontre gemas em Baús do Tesouro ou batalhas.", CombatFeedbackStyle.NormalDamage, 2.0f);
                             return;
                         }
+                        if (!PassMenuGemGate(GemWorkbenchOperation.Socket)) return;
                         if (GemSocketManager.SocketGem(_unit, capturedSlot, capturedIdx, targetGem, _inventory, out string msg))
                         {
+                            GemWorkbenchAccess.RecordMutation(GemWorkbenchVenue.MenuAnywhere);
                             _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.0f);
                             RefreshActiveTabContent();
                         }
@@ -7687,7 +7691,9 @@ namespace PlanetDiscover.Presentation.UI
                     int chancePct = GemSocketManager.GetFusionSuccessChancePercent(tier);
                     var fuseBtn = new Button(() =>
                     {
+                        if (!PassMenuGemGate(GemWorkbenchOperation.Fuse)) return;
                         var outcome = GemSocketManager.TryFuseTwoGems(capturedGemId, _inventory, out string upgradedId, out string msg);
+                        if (outcome != GemFusionOutcome.Invalid) GemWorkbenchAccess.RecordMutation(GemWorkbenchVenue.MenuAnywhere);
                         if (outcome == GemFusionOutcome.Succeeded)
                         {
                             _selectedGemIdForSocket = upgradedId;

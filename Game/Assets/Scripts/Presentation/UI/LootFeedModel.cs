@@ -73,7 +73,7 @@ namespace PlanetDiscover.Presentation.UI
             if (Kind == LootFeedEntryKind.Currency)
             {
                 if (string.Equals(Key, LootFeedKeys.CrystalDust, StringComparison.Ordinal))
-                    return PlanetDiscover.Core.LocalizationCatalog.T("PÓ DE CRISTAL", "CRYSTAL DUST");
+                    return PlanetDiscover.Core.LocalizationCatalog.T("PÓ DE ESTRELA", "STAR DUST");
                 return PlanetDiscover.Core.LocalizationCatalog.T("SOBERANOS", "SOVEREIGNS");
             }
             return null;
@@ -148,7 +148,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 Kind = LootFeedEntryKind.Currency,
                 Key = LootFeedKeys.CrystalDust,
-                DisplayName = "Pó de Cristal",
+                DisplayName = "Pó de Estrela",
                 Amount = amount,
                 IconResourcePath = LootFeedKeys.CrystalDustIconPath
             };

@@ -77,7 +77,7 @@ namespace PlanetDiscover.Core.Combat
         /// <summary>Tempo (s) de respiro cinematográfico após o último monstro cair antes de abrir a Tela de Vitória.</summary>
         public float VictoryBeatSeconds = 1.20f;
 
-        /// <summary>Exibe o modal de Vitória &amp; Despojos (Soberanos, Pó de Cristal, Loots e Super Baú) ao vencer a arena.</summary>
+        /// <summary>Exibe o modal de Vitória &amp; Despojos (Soberanos, Pó de Estrela, Loots e Super Baú) ao vencer a arena.</summary>
         public bool ShowVictoryLootModal = true;
 
         public static CombatLogicSettings CreateDefaults() => new CombatLogicSettings();
