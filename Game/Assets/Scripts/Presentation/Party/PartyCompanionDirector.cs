@@ -679,7 +679,8 @@ namespace PlanetDiscover.Presentation.Party
         public void AdoptValeriusAsPartner(bool snapNearHero)
         {
             if (Scene == null) return;
-            if (Scene.PartnerTransform == null)
+            // O protagonista (Kael/Aelira) ocupa o slot de parceiro até o Valerius entrar: aí ele passa a seguidor extra.
+            if (Scene.PartnerTransform == null || Scene.IsPartnerProtagonistActor)
             {
                 var existing = CompanionEscortService.FindExistingPartnerActor(null);
                 if (existing != null)
@@ -727,6 +728,18 @@ namespace PlanetDiscover.Presentation.Party
         /// <summary>Oculta o modelo 3D do companheiro no mundo imediatamente quando movido para Reserva e reativa quando volta à formação.</summary>
         private void SyncWorldPartnerReserveVisibility()
         {
+            // Protagonista (Kael/Aelira) como parceiro de mundo: some se for para a Reserva (OFF), volta ao lado do herói ao reativar
+            if (Scene != null && Scene.PartnerTransform != null && !IsValeriusInParty && Scene.IsPartnerProtagonistActor)
+            {
+                bool allyActive = Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1;
+                var allyGo = Scene.PartnerTransform.gameObject;
+                if (allyGo.activeSelf != allyActive)
+                {
+                    allyGo.SetActive(allyActive);
+                    if (allyActive) Scene.SnapPartnerNearHero();
+                }
+                return;
+            }
             if (Scene == null || Scene.PartnerTransform == null || !IsValeriusInParty) return;
             bool shouldBeVisible = HasActiveCompanionInSquad;
             var partnerGo = Scene.PartnerTransform.gameObject;

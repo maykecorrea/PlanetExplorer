@@ -649,6 +649,11 @@ namespace PlanetDiscover.Presentation
         private HeroAnimationController _partnerAnim;
         private CharacterWeaponAttachmentController _partnerWeapon;
         private float _partnerFootOffsetY;
+        // Protagonista oficial (Kael/Aelira) quando o slot de parceiro já é do Valerius: segue o herói sem IA de combate de mundo
+        private Transform _extraAllyActor;
+        private HeroAnimationController _extraAllyAnim;
+        private float _extraAllyFootOffsetY;
+        private float _extraAllyVy;
         private float _fallbackPartnerVy;
         private PetCompanionController _petController;
         public PetCompanionController PetController => _petController;
@@ -2238,6 +2243,9 @@ namespace PlanetDiscover.Presentation
                 SnapPartnerNearHero();
             }
 
+            // Protagonista oficial (Kael/Aelira) na PT desde o início: parceiro de mundo (ou seguidor extra com o Valerius)
+            EnsureProtagonistWorldActor();
+
             // Conecta animações Humanoid vivas em TODOS os inimigos e NPCs da cena (ZERO T-Pose!)
             AttachAmbientAnimationsToSceneHumanoids();
         }
@@ -2595,6 +2603,12 @@ namespace PlanetDiscover.Presentation
             {
                 target = _partnerActor;
                 footOffsetY = _partnerFootOffsetY;
+                return true;
+            }
+            if (_extraAllyActor != null && GameSession.IsPermanentProtagonistCompanion(unit))
+            {
+                target = _extraAllyActor;
+                footOffsetY = _extraAllyFootOffsetY;
                 return true;
             }
             return false;
@@ -2987,67 +3001,87 @@ namespace PlanetDiscover.Presentation
             bool partyMovesPartner = _party != null && _party.OwnsPartnerMovement;
             bool partnerHeld = _worldCombat != null && _worldCombat.IsPartnerHeldInPlace; // raízes / Pausa Tática
             if (!partyMovesPartner && !partnerHeld && _partnerActor != null && _heroActor != null && (_partnerAnim == null || !_partnerAnim.IsDead))
+                StepCompanionFollow(_partnerActor, _partnerAnim, _partnerFootOffsetY, ref _fallbackPartnerVy, 2.1f, 0f, dt, isSprinting);
+
+            // Protagonista oficial (Kael/Aelira) como 2º acompanhante: ao lado oposto, sem IA de combate de mundo
+            if (_extraAllyActor != null && _heroActor != null && (_extraAllyAnim == null || !_extraAllyAnim.IsDead))
             {
-                Vector3 desiredP = new Vector3(
-                    _heroActor.position.x - _heroActor.forward.x * 2.1f,
-                    _currentHeroGroundY,
-                    _heroActor.position.z - _heroActor.forward.z * 2.1f);
-                Vector3 partnerFlat = new Vector3(_partnerActor.position.x, 0f, _partnerActor.position.z);
-                Vector3 desiredFlat = new Vector3(desiredP.x, 0f, desiredP.z);
-                float curFeetY = _partnerActor.position.y - _partnerFootOffsetY;
-                float dist = Vector3.Distance(partnerFlat, desiredFlat);
-                float heroFlatDist = Vector2.Distance(
-                    new Vector2(_heroActor.position.x, _heroActor.position.z),
-                    new Vector2(partnerFlat.x, partnerFlat.z));
-                Vector3 partnerVel = Vector3.zero;
-                Vector3 newFlat = partnerFlat;
-
-                if (dist > 0.45f || heroFlatDist < PartnerFollowRules.MinHeroSeparationMeters)
-                {
-                    Vector3 candFlat = dist > 0.45f
-                        ? Vector3.Lerp(partnerFlat, desiredFlat, Mathf.Clamp01(dt * 5.2f))
-                        : partnerFlat;
-                    float cx = candFlat.x, cz = candFlat.z;
-                    PartnerFollowRules.ResolveHeroSeparation(_heroActor.position.x, _heroActor.position.z, ref cx, ref cz);
-                    candFlat = new Vector3(cx, 0f, cz);
-
-                    if (IsWorldPointWalkable(new Vector3(candFlat.x, curFeetY, candFlat.z), out float pgY)
-                        && pgY - curFeetY <= ExplorationMaxStepUpMeters + 0.25f)
-                    {
-                        CharacterCollisionSweep.TrySweep(
-                            partnerFlat, candFlat, Mathf.Max(curFeetY, pgY), out Vector3 stopped,
-                            CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
-                            ExplorationMaxStepUpMeters, CharacterCollisionSweep.DefaultSkinMeters,
-                            _partnerActor, _heroActor);
-                        newFlat = new Vector3(stopped.x, 0f, stopped.z);
-                        if (dt > 0.0001f) partnerVel = (newFlat - partnerFlat) / dt;
-                    }
-                    Vector3 toHero = new Vector3(_heroActor.position.x - newFlat.x, 0f, _heroActor.position.z - newFlat.z);
-                    if (toHero.sqrMagnitude > 0.01f)
-                        _partnerActor.rotation = Quaternion.Slerp(_partnerActor.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));
-                }
-
-                float fallbackGridY = IsWorldPointWalkable(new Vector3(newFlat.x, curFeetY, newFlat.z), out float fgY) ? fgY : curFeetY;
-                float targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(newFlat.x, fallbackGridY, newFlat.z), fallbackGridY, _partnerActor, _heroActor);
-                float resolvedFeetY;
-                if (targetGroundY < curFeetY - 0.12f && curFeetY - targetGroundY < 6.0f)
-                {
-                    _fallbackPartnerVy = Mathf.Max(_fallbackPartnerVy - 24f * dt, -36f);
-                    resolvedFeetY = curFeetY + _fallbackPartnerVy * dt;
-                    if (resolvedFeetY <= targetGroundY) { resolvedFeetY = targetGroundY; _fallbackPartnerVy = 0f; }
-                }
+                float extraFlat = CompanionEscortRules.FlatDistance(_extraAllyActor.position.x, _extraAllyActor.position.z, _heroActor.position.x, _heroActor.position.z);
+                if (extraFlat > CompanionEscortRules.SoftTeleportMeters)
+                    PlaceExtraAllyBesideHero();
                 else
-                {
-                    resolvedFeetY = Mathf.Abs(targetGroundY - curFeetY) > 6.0f
-                        ? targetGroundY
-                        : Mathf.MoveTowards(curFeetY, targetGroundY, 10f * dt);
-                    _fallbackPartnerVy = 0f;
-                }
-                _partnerActor.position = new Vector3(newFlat.x, resolvedFeetY + _partnerFootOffsetY, newFlat.z);
-                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_partnerAnim, partnerVel, resolvedFeetY, dt, isSprinting, EffectiveHeroMoveSpeed);
+                    StepCompanionFollow(_extraAllyActor, _extraAllyAnim, _extraAllyFootOffsetY, ref _extraAllyVy, 2.5f, -1.5f, dt, isSprinting);
             }
 
             return moved;
+        }
+
+        /// <summary>
+        /// Seguir suave e aterrado no piso 3D (sem IA do diretor): usado pelo parceiro de mundo e pelo seguidor extra
+        /// (protagonista Kael/Aelira quando o Valerius ocupa o slot de parceiro).
+        /// </summary>
+        private void StepCompanionFollow(Transform actor, HeroAnimationController anim, float footOffsetY, ref float fallbackVy,
+            float behindMeters, float lateralMeters, float dt, bool sprinting)
+        {
+            if (actor == null || _heroActor == null) return;
+            Vector3 heroRight = new Vector3(_heroActor.forward.z, 0f, -_heroActor.forward.x);
+            Vector3 desiredP = new Vector3(
+                _heroActor.position.x - _heroActor.forward.x * behindMeters + heroRight.x * lateralMeters,
+                _currentHeroGroundY,
+                _heroActor.position.z - _heroActor.forward.z * behindMeters + heroRight.z * lateralMeters);
+            Vector3 partnerFlat = new Vector3(actor.position.x, 0f, actor.position.z);
+            Vector3 desiredFlat = new Vector3(desiredP.x, 0f, desiredP.z);
+            float curFeetY = actor.position.y - footOffsetY;
+            float dist = Vector3.Distance(partnerFlat, desiredFlat);
+            float heroFlatDist = Vector2.Distance(
+                new Vector2(_heroActor.position.x, _heroActor.position.z),
+                new Vector2(partnerFlat.x, partnerFlat.z));
+            Vector3 partnerVel = Vector3.zero;
+            Vector3 newFlat = partnerFlat;
+
+            if (dist > 0.45f || heroFlatDist < PartnerFollowRules.MinHeroSeparationMeters)
+            {
+                Vector3 candFlat = dist > 0.45f
+                    ? Vector3.Lerp(partnerFlat, desiredFlat, Mathf.Clamp01(dt * 5.2f))
+                    : partnerFlat;
+                float cx = candFlat.x, cz = candFlat.z;
+                PartnerFollowRules.ResolveHeroSeparation(_heroActor.position.x, _heroActor.position.z, ref cx, ref cz);
+                candFlat = new Vector3(cx, 0f, cz);
+
+                if (IsWorldPointWalkable(new Vector3(candFlat.x, curFeetY, candFlat.z), out float pgY)
+                    && pgY - curFeetY <= ExplorationMaxStepUpMeters + 0.25f)
+                {
+                    CharacterCollisionSweep.TrySweep(
+                        partnerFlat, candFlat, Mathf.Max(curFeetY, pgY), out Vector3 stopped,
+                        CharacterCollisionSweep.DefaultRadius, CharacterCollisionSweep.DefaultHeight,
+                        ExplorationMaxStepUpMeters, CharacterCollisionSweep.DefaultSkinMeters,
+                        actor, _heroActor);
+                    newFlat = new Vector3(stopped.x, 0f, stopped.z);
+                    if (dt > 0.0001f) partnerVel = (newFlat - partnerFlat) / dt;
+                }
+                Vector3 toHero = new Vector3(_heroActor.position.x - newFlat.x, 0f, _heroActor.position.z - newFlat.z);
+                if (toHero.sqrMagnitude > 0.01f)
+                    actor.rotation = Quaternion.Slerp(actor.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), Mathf.Clamp01(dt * 10f));
+            }
+
+            float fallbackGridY = IsWorldPointWalkable(new Vector3(newFlat.x, curFeetY, newFlat.z), out float fgY) ? fgY : curFeetY;
+            float targetGroundY = HeroRuntimeSpawnAndLocomotion.SampleGroundY(new Vector3(newFlat.x, fallbackGridY, newFlat.z), fallbackGridY, actor, _heroActor);
+            float resolvedFeetY;
+            if (targetGroundY < curFeetY - 0.12f && curFeetY - targetGroundY < 6.0f)
+            {
+                fallbackVy = Mathf.Max(fallbackVy - 24f * dt, -36f);
+                resolvedFeetY = curFeetY + fallbackVy * dt;
+                if (resolvedFeetY <= targetGroundY) { resolvedFeetY = targetGroundY; fallbackVy = 0f; }
+            }
+            else
+            {
+                resolvedFeetY = Mathf.Abs(targetGroundY - curFeetY) > 6.0f
+                    ? targetGroundY
+                    : Mathf.MoveTowards(curFeetY, targetGroundY, 10f * dt);
+                fallbackVy = 0f;
+            }
+            actor.position = new Vector3(newFlat.x, resolvedFeetY + footOffsetY, newFlat.z);
+            HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(anim, partnerVel, resolvedFeetY, dt, sprinting, EffectiveHeroMoveSpeed);
         }
 
         // Degrau máximo que o herói sobe andando: 1 degrau do grid (0,45 m) + folga. Blocos/rochas mais altos que isso
@@ -4192,6 +4226,7 @@ namespace PlanetDiscover.Presentation
         public void AdoptPartnerActor(Transform actor, string profileId)
         {
             if (actor == null || _partnerActor == actor) return;
+            DemoteProtagonistPartnerToExtraFollower();
             _partnerActor = actor;
             _ambientHumanoidAnimators.RemoveAll(a => a == null || a.transform == actor || a.transform.IsChildOf(actor));
             _partnerAnim = HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor(
@@ -4232,13 +4267,121 @@ namespace PlanetDiscover.Presentation
                 (pos, gridY) => HeroRuntimeSpawnAndLocomotion.SampleGroundY(pos, gridY, _partnerActor, _heroActor));
         }
 
+        /// <summary>True quando o ator de parceiro atual é o protagonista oficial (Kael/Aelira), ainda sem Valerius no grupo.</summary>
+        public bool IsPartnerProtagonistActor =>
+            _partnerActor != null
+            && string.Equals(_partnerActor.name, HeroRuntimeSpawnAndLocomotion.RuntimeProtagonistPartnerName, StringComparison.Ordinal);
+
+        /// <summary>
+        /// Kael/Aelira (companheiro permanente da PT) ganha corpo no mundo: é o parceiro de mundo (IA de combate) enquanto o Valerius
+        /// não entrou; com o Valerius no grupo, segue como acompanhante extra. Só aparece se estiver na PT ativa (não na reserva).
+        /// </summary>
+        private void EnsureProtagonistWorldActor()
+        {
+            if (_heroActor == null || Session?.PlayerSquad == null) return;
+            var ally = Session.FindProtagonistCompanion();
+            bool active = ally != null && Session.PlayerSquad.Contains(ally);
+            if (!active)
+            {
+                ReleaseProtagonistWorldActors();
+                return;
+            }
+
+            bool valeriusInParty = Session.Chapter01Trilogy != null
+                && Session.Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr);
+            bool slot2IsAlly = Session.PlayerSquad.Count > 1 && ReferenceEquals(Session.PlayerSquad[1], ally);
+
+            if (!valeriusInParty && slot2IsAlly)
+            {
+                if (_partnerActor != null) return; // já há parceiro de mundo (ex.: protagonista, ou troca de líder via TAB)
+                if (!SpawnProtagonistActor(ally, out var go, out float foot)) return;
+                AdoptPartnerActor(go.transform, ally.UnitId);
+                SnapPartnerNearHero();
+                return;
+            }
+
+            if (_extraAllyActor != null) return;
+            if (_partnerActor != null && IsPartnerProtagonistActor) return;
+            if (!SpawnProtagonistActor(ally, out var extraGo, out float extraFoot)) return;
+            _extraAllyActor = extraGo.transform;
+            _extraAllyFootOffsetY = extraFoot;
+            _extraAllyAnim = _extraAllyActor.GetComponent<HeroAnimationController>();
+            _extraAllyVy = 0f;
+            PlaceExtraAllyBesideHero();
+        }
+
+        private bool SpawnProtagonistActor(CombatUnitState ally, out GameObject go, out float footOffsetY)
+        {
+            go = null;
+            footOffsetY = 0f;
+            if (_heroActor == null || ally == null) return false;
+            CompanionEscortRules.ComputeEscortSlot(
+                _heroActor.position.x, _heroActor.position.z, _heroActor.forward.x, _heroActor.forward.z,
+                out float sx, out float sz);
+            Vector3 hint = new Vector3(sx, _currentHeroGroundY, sz);
+            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(hint, IsWorldPointStandable, out Vector3 valid, out float gridY);
+            go = CompanionEscortService.SpawnRuntimeProtagonist(
+                ally, Session.Avatar, valid, _heroActor.eulerAngles.y, _heroActor.parent, gridY, out footOffsetY, _heroActor);
+            return go != null;
+        }
+
+        /// <summary>O protagonista era o parceiro de mundo e o Valerius vai assumir o slot: ele vira acompanhante extra (continua visível).</summary>
+        private void DemoteProtagonistPartnerToExtraFollower()
+        {
+            if (!IsPartnerProtagonistActor || _extraAllyActor != null) return;
+            _extraAllyActor = _partnerActor;
+            _extraAllyAnim = _partnerAnim;
+            _extraAllyFootOffsetY = _partnerFootOffsetY;
+            _extraAllyVy = 0f;
+            _partnerActor = null;
+            _partnerAnim = null;
+            _partnerWeapon = null;
+            _partnerFootOffsetY = 0f;
+        }
+
+        private void PlaceExtraAllyBesideHero()
+        {
+            if (_extraAllyActor == null || _heroActor == null) return;
+            CompanionEscortRules.ComputeEscortSlot(
+                _heroActor.position.x, _heroActor.position.z, _heroActor.forward.x, _heroActor.forward.z,
+                out float sx, out float sz);
+            // Lado oposto ao do Valerius: espelha o ponto lateral em relação ao herói
+            float mx = _heroActor.position.x * 2f - sx, mz = _heroActor.position.z * 2f - sz;
+            Vector3 hint = new Vector3(mx, _currentHeroGroundY, mz);
+            HeroRuntimeSpawnAndLocomotion.SnapToNearestWalkable(hint, IsWorldPointStandable, out Vector3 valid, out float gridY);
+            float y = HeroRuntimeSpawnAndLocomotion.SampleGroundY(valid, gridY, _extraAllyActor, _heroActor);
+            _extraAllyActor.position = new Vector3(valid.x, y + _extraAllyFootOffsetY, valid.z);
+            Vector3 face = _heroActor.position - _extraAllyActor.position;
+            face.y = 0f;
+            if (face.sqrMagnitude > 0.0001f)
+                _extraAllyActor.rotation = Quaternion.LookRotation(face.normalized, Vector3.up);
+            _extraAllyVy = 0f;
+        }
+
+        private void ReleaseProtagonistWorldActors()
+        {
+            if (IsPartnerProtagonistActor)
+            {
+                var gone = _partnerActor;
+                _partnerActor = null; _partnerAnim = null; _partnerWeapon = null; _partnerFootOffsetY = 0f;
+                if (gone != null) Destroy(gone.gameObject);
+            }
+            if (_extraAllyActor != null)
+            {
+                Destroy(_extraAllyActor.gameObject);
+                _extraAllyActor = null; _extraAllyAnim = null; _extraAllyFootOffsetY = 0f;
+            }
+        }
+
         /// <summary>
         /// Instancia Valerius quando a cena não tem NPC/placeholder (saída da caverna no Cenário A,
         /// mapas futuros). Já o coloca andável ao lado do herói.
         /// </summary>
         public void SpawnRuntimePartnerBesideHero()
         {
-            if (_heroActor == null || _partnerActor != null) return;
+            if (_heroActor == null) return;
+            DemoteProtagonistPartnerToExtraFollower();
+            if (_partnerActor != null) return;
             CompanionEscortRules.ComputeEscortSlot(
                 _heroActor.position.x, _heroActor.position.z, _heroActor.forward.x, _heroActor.forward.z,
                 out float sx, out float sz);
@@ -4268,6 +4411,12 @@ namespace PlanetDiscover.Presentation
 
             bool inParty = Session?.Chapter01Trilogy != null &&
                 Session.Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr);
+            if (CompanionEscortRules.ShouldFollow(CompanionEscortLocation.Exploration))
+            {
+                EnsureProtagonistWorldActor();
+                if (IsPartnerProtagonistActor) SnapPartnerNearHero();
+                PlaceExtraAllyBesideHero();
+            }
             if (!inParty) return;
             if (!CompanionEscortRules.ShouldFollow(CompanionEscortLocation.Exploration)) return;
 

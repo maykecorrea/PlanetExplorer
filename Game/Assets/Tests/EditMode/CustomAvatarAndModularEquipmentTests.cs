@@ -110,16 +110,18 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(session.Avatar.IsConfigured);
             Assert.AreEqual("F04", session.Avatar.BodyPresetId);
 
-            // Início 100% SOLO: APENAS o Avatar escolhido pelo jogador na PT (sem Kael, sem Aelira, sem Valerius Korr, sem Aria!)
-            Assert.AreEqual(1, session.PlayerSquad.Count, "Campanha nova deve começar estritamente SOLO com apenas o Avatar escolhido.");
+            // Início: Avatar escolhido + protagonista oficial (Aelira, escolhida na criação) no Nv. 1; sem Valerius Korr nem Aria!
+            Assert.AreEqual(2, session.PlayerSquad.Count, "Campanha nova começa com o Avatar + o protagonista oficial (Kael/Aelira).");
             Assert.AreEqual(0, session.ReserveSquad.Count);
-            Assert.AreEqual(1, session.Party.Count, "Party FFXI deve iniciar solo (sem party_valerius default).");
+            Assert.AreEqual(2, session.Party.Count, "Party FFXI deve iniciar com Líder + protagonista (sem party_valerius default).");
+            Assert.AreEqual(AvatarCustomizationData.CanonicalAllyUnitIdAelira, session.PlayerSquad[1].UnitId);
+            Assert.AreEqual(1, session.PlayerSquad[1].Level);
 
-            // SyncStoryPartySquadForChapter01 e StartChapter01KharDunCampaign NÃO podem enfiar Kael/Aelira nem Valerius antes dos eventos!
+            // SyncStoryPartySquadForChapter01 e StartChapter01KharDunCampaign NÃO duplicam o protagonista nem injetam Valerius antes do evento!
             session.SyncStoryPartySquadForChapter01();
-            Assert.AreEqual(1, session.PlayerSquad.Count, "SyncStoryPartySquadForChapter01 não pode injetar Valerius Korr nem Kael/Aelira antes dos eventos.");
+            Assert.AreEqual(2, session.PlayerSquad.Count, "SyncStoryPartySquadForChapter01 não pode duplicar o protagonista nem injetar Valerius Korr.");
             session.StartChapter01KharDunCampaign();
-            Assert.AreEqual(1, session.PlayerSquad.Count, "Início do Capítulo 1 deve permanecer solo até o jogador encontrar os NPCs.");
+            Assert.AreEqual(2, session.PlayerSquad.Count, "Início do Capítulo 1 permanece com Avatar + protagonista até o jogador encontrar o Valerius.");
 
             // Slot PT 1: Avatar Customizado
             var slot1 = session.PlayerSquad[0];
@@ -141,16 +143,14 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(eventAelira);
             Assert.AreEqual(AvatarCustomizationData.CanonicalAllyUnitIdAelira, eventAelira.UnitId);
             Assert.IsTrue(eventAelira.IsCanonicalAlly);
-            Assert.IsTrue(eventAelira.IsSeasonalEventMember);
-            Assert.AreEqual("evt_eclipse_anu", eventAelira.SeasonalEventId);
-            Assert.AreEqual(DestinyCrystalGems.SwordOfDestinyItemId, eventAelira.EquippedWeaponId);
-            Assert.AreEqual("key_anel_dimensional", eventAelira.EquippedRingId);
+            Assert.IsTrue(GameSession.IsPermanentProtagonistCompanion(eventAelira), "Aelira já é companheira permanente: o evento não a torna sazonal.");
+            Assert.IsFalse(eventAelira.IsSeasonalEventMember);
 
             var eventAngelica = session.JoinSeasonalLegendaryForEvent("paladina_solar", "evt_eclipse_anu");
             var eventVanguarda = session.JoinSeasonalClassNpcForEvent("vanguarda", "Sentinela Orbital", "evt_eclipse_anu");
             Assert.IsNotNull(eventAngelica);
             Assert.IsNotNull(eventVanguarda);
-            Assert.AreEqual(4, session.PlayerSquad.Count, "Avatar + 3 aliados sazonais do evento devem estar ativos.");
+            Assert.AreEqual(4, session.PlayerSquad.Count, "Avatar + protagonista permanente + 2 aliados sazonais do evento devem estar ativos.");
 
             // Equipa item do jogador no aliado sazonal e simula TAB para ele antes do evento encerrar
             eventVanguarda.EquippedGlovesId = "luv_t1_luvas_taticas";
@@ -158,18 +158,20 @@ namespace PlanetDiscover.Tests.EditMode
 
             // Fim do evento: todos os aliados sazonais saem, item volta à bolsa e Avatar volta a liderar solo!
             int left = session.LeaveSeasonalEventCompanions("evt_eclipse_anu");
-            Assert.AreEqual(3, left);
-            Assert.AreEqual(1, session.PlayerSquad.Count, "Ao encerrar o evento, a PT deve voltar a ter apenas o Avatar.");
+            Assert.AreEqual(2, left, "Só Angelica e a Vanguarda saem; a Aelira permanente fica.");
+            Assert.AreEqual(2, session.PlayerSquad.Count, "Ao encerrar o evento, a PT volta a ter Avatar + protagonista.");
             Assert.AreEqual(AvatarCustomizationData.AvatarLeaderUnitId, session.PlayerSquad[0].UnitId);
+            Assert.AreEqual(AvatarCustomizationData.CanonicalAllyUnitIdAelira, session.PlayerSquad[1].UnitId);
             Assert.GreaterOrEqual(session.Inventory.GetCount("luv_t1_luvas_taticas"), 1,
                 "Equipamento do jogador no aliado sazonal deve retornar com segurança à bolsa ao sair do evento.");
 
             // Valerius Korr só entra quando realmente recrutado pelo evento narrativo
             session.Chapter01Trilogy.RecruitValeriusKorrAtEastGate();
             session.SyncStoryPartySquadForChapter01();
-            Assert.AreEqual(2, session.PlayerSquad.Count);
+            Assert.AreEqual(3, session.PlayerSquad.Count);
             Assert.AreEqual(AvatarCustomizationData.AvatarLeaderUnitId, session.PlayerSquad[0].UnitId);
-            Assert.AreEqual("party_valerius", session.PlayerSquad[1].UnitId);
+            Assert.AreEqual("party_valerius", session.PlayerSquad[1].UnitId, "Valerius assume o slot 2 (parceiro de mundo).");
+            Assert.AreEqual(AvatarCustomizationData.CanonicalAllyUnitIdAelira, session.PlayerSquad[2].UnitId, "O protagonista continua na PT, no slot 3.");
         }
 
         [Test]
@@ -203,10 +205,12 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual("Caelum", restored5.Avatar.DisplayName);
             Assert.AreEqual(AvatarCustomizationData.CanonicalAllyKael, restored5.Avatar.CanonicalAllyId);
             Assert.AreEqual(3, restored5.Avatar.PreferredSaveSlot);
-            Assert.AreEqual(1, restored5.PlayerSquad.Count, "Save solo restaurado NÃO pode injetar Kael nem Valerius Korr.");
+            Assert.AreEqual(2, restored5.PlayerSquad.Count, "Save restaurado: Avatar + Kael permanente (uma vez), sem Valerius Korr.");
             Assert.AreEqual("Caelum", restored5.PlayerSquad[0].Name);
+            Assert.IsTrue(GameSession.IsPermanentProtagonistCompanion(restored5.PlayerSquad[1]));
 
             // 1b. Auto-cura de save antigo afetado pelo bug (tinha Kael fixo não-sazonal + Valerius não recrutado)
+            s5.PlayerSquad.RemoveRange(1, s5.PlayerSquad.Count - 1);
             s5.PlayerSquad.Add(new CombatUnitState
             {
                 UnitId = AvatarCustomizationData.CanonicalAllyUnitIdKael,
@@ -226,20 +230,24 @@ namespace PlanetDiscover.Tests.EditMode
             string buggyJson = repo.SerializeToJson(s5);
             var autoHealed = new GameSession(2222);
             repo.DeserializeFromJson(autoHealed, buggyJson);
-            Assert.AreEqual(1, autoHealed.PlayerSquad.Count,
-                "Save afetado pelo bug antigo (Kael fixo + Valerius não recrutado) deve auto-curar para apenas o Avatar escolhido.");
+            Assert.AreEqual(2, autoHealed.PlayerSquad.Count,
+                "Save afetado pelo bug antigo (Kael sem marca + Valerius não recrutado) deve auto-curar para Avatar + um único Kael permanente.");
             Assert.AreEqual("Caelum", autoHealed.PlayerSquad[0].Name);
+            Assert.IsTrue(GameSession.IsPermanentProtagonistCompanion(autoHealed.PlayerSquad[1]));
+            Assert.IsNull(autoHealed.FindRosterUnit("party_valerius"));
 
             // 1c. Aliado sazonal de evento ativo sobrevive intacto ao Save/Load
             s5.PlayerSquad.RemoveRange(1, s5.PlayerSquad.Count - 1);
-            s5.JoinSeasonalCanonicalAllyForEvent("evt_star_conclave", forceFemale: false);
+            s5.JoinSeasonalLegendaryForEvent("paladina_solar", "evt_star_conclave");
             string seasonalJson = repo.SerializeToJson(s5);
             var restoredSeasonal = new GameSession(3333);
             repo.DeserializeFromJson(restoredSeasonal, seasonalJson);
-            Assert.AreEqual(2, restoredSeasonal.PlayerSquad.Count, "Aliado sazonal de evento ativo deve persistir no Save/Load.");
-            Assert.AreEqual("Kael", restoredSeasonal.PlayerSquad[1].Name);
-            Assert.IsTrue(restoredSeasonal.PlayerSquad[1].IsSeasonalEventMember);
-            Assert.AreEqual("evt_star_conclave", restoredSeasonal.PlayerSquad[1].SeasonalEventId);
+            var restoredAngelica = restoredSeasonal.FindRosterUnit("party_paladina_solar");
+            Assert.IsNotNull(restoredAngelica, "Aliado sazonal de evento ativo deve persistir no Save/Load.");
+            Assert.IsTrue(restoredAngelica.IsSeasonalEventMember);
+            Assert.AreEqual("evt_star_conclave", restoredAngelica.SeasonalEventId);
+            Assert.AreEqual(3, restoredSeasonal.PlayerSquad.Count, "Avatar + Kael permanente + aliado do evento.");
+            Assert.IsTrue(GameSession.IsPermanentProtagonistCompanion(restoredSeasonal.FindRosterUnit(AvatarCustomizationData.CanonicalAllyUnitIdKael)));
 
             // 2. Migração retrocompatível de save antigo (sem campo Avatar / Version 4)
             var legacySession = new GameSession(3003);
@@ -1197,7 +1205,7 @@ namespace PlanetDiscover.Tests.EditMode
                     PreferredSaveSlot = 1
                 };
                 Assert.IsTrue(session.ConfigureNewGameAvatar(chosenAvatar).Ok);
-                Assert.AreEqual(1, session.PlayerSquad.Count, "Novo jogo com Avatar deve iniciar estritamente solo (apenas o Avatar escolhido).");
+                Assert.AreEqual(2, session.PlayerSquad.Count, "Novo jogo com Avatar inicia com o Avatar + o protagonista oficial (Kael).");
 
                 // Simula evento trazendo Kael (sazonal) + evento de história recrutando Valerius Korr
                 var pt2Kael = session.JoinSeasonalCanonicalAllyForEvent("evt_verify_identity", forceFemale: false);
@@ -1271,15 +1279,15 @@ namespace PlanetDiscover.Tests.EditMode
                     PlanetDiscover.Presentation.GameCursorTheme.ResetUiPointerForTests();
                 }
 
-                // 3) Troca de líder via [TAB] alterna retratos: Avatar (M04) -> Kael (bb900844) -> Valerius (18b24b36) -> Avatar (M04)
-                Assert.IsTrue(PartyLeaderSwitchRules.TryCycleNextAliveLeader(session.PlayerSquad, out _, out var ledKael, out _));
-                Assert.AreSame(pt2Kael, ledKael);
-                Assert.AreEqual("char_portrait_" + CharacterPortraitCatalog.DefaultMalePortraitId,
-                    PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(session.PlayerSquad[0], session.HeroPortraitId, session.Journey.HeroIsFemale));
-
+                // 3) Troca de líder via [TAB] alterna retratos: Avatar (M04) -> Valerius (slot 2) -> Kael (slot 3) -> Avatar (M04)
                 Assert.IsTrue(PartyLeaderSwitchRules.TryCycleNextAliveLeader(session.PlayerSquad, out _, out var ledVal, out _));
                 Assert.AreSame(pt3Valerius, ledVal);
                 StringAssert.Contains(CharacterPortraitCatalog.ValeriusPortraitId,
+                    PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(session.PlayerSquad[0], session.HeroPortraitId, session.Journey.HeroIsFemale));
+
+                Assert.IsTrue(PartyLeaderSwitchRules.TryCycleNextAliveLeader(session.PlayerSquad, out _, out var ledKael, out _));
+                Assert.AreSame(pt2Kael, ledKael);
+                Assert.AreEqual("char_portrait_" + CharacterPortraitCatalog.DefaultMalePortraitId,
                     PartyLeaderSwitchRules.ResolvePortraitKeyForUnit(session.PlayerSquad[0], session.HeroPortraitId, session.Journey.HeroIsFemale));
 
                 Assert.IsTrue(PartyLeaderSwitchRules.TryCycleNextAliveLeader(session.PlayerSquad, out _, out var backToAvatar, out _));

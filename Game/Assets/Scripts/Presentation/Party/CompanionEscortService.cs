@@ -98,6 +98,38 @@ namespace PlanetDiscover.Presentation.Party
             return true;
         }
 
+        /// <summary>
+        /// Instancia o protagonista oficial (Kael/Aelira) como ator de mundo, com o modelo/perfil canônico dele
+        /// (Hero_Male_Base/Hero_Female_Base + hero_prince_anu/hero_princess_anu).
+        /// </summary>
+        public static GameObject SpawnRuntimeProtagonist(
+            PlanetDiscover.Core.Combat.CombatUnitState unit,
+            PlanetDiscover.Core.Characters.AvatarCustomizationData avatar,
+            Vector3 position,
+            float yawDegrees,
+            Transform parent,
+            float fallbackGroundY,
+            out float footOffsetY,
+            Transform ignoreOther = null)
+        {
+            footOffsetY = 0f;
+            if (unit == null) return null;
+            PartyLeaderSwitchRules.IsCanonicalAllyUnit(unit, out bool female);
+            CharacterActionProfileCatalog.ResolveStageModelAndProfileForUnit(
+                unit, avatar, isMainHero: false, isFemaleHero: female, out string model, out string profile);
+            return HeroRuntimeSpawnAndLocomotion.SpawnRuntimePartnerActor(
+                model,
+                HeroRuntimeSpawnAndLocomotion.RuntimeProtagonistPartnerName,
+                position,
+                yawDegrees,
+                parent,
+                profile,
+                fallbackGroundY,
+                out footOffsetY,
+                ignoreOther,
+                female ? HeroRuntimeSpawnAndLocomotion.DefaultFemaleHeightMeters : HeroRuntimeSpawnAndLocomotion.DefaultMaleHeightMeters);
+        }
+
         public static GameObject SpawnRuntimeValerius(
             Vector3 position,
             float yawDegrees,

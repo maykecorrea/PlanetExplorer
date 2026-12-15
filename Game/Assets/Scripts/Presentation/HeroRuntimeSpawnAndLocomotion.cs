@@ -19,6 +19,8 @@ namespace PlanetDiscover.Presentation
         public const float DefaultPartnerHeightMeters = 2.02f;
         public const string ValeriusModelResourcePath = "Models/Characters/Legendaries/Legendary_02_ValeriusKorr";
         public const string RuntimeValeriusPartnerName = "Runtime_Partner_ValeriusKorr";
+        /// <summary>Ator do protagonista oficial (Kael/Aelira) que acompanha o herói desde o início (companheiro permanente da PT).</summary>
+        public const string RuntimeProtagonistPartnerName = "Runtime_Partner_ProtagonistAnu";
 
         public delegate bool WalkableQuery(Vector3 worldPos, out float gridGroundY);
 
@@ -536,7 +538,8 @@ namespace PlanetDiscover.Presentation
             string profileId,
             float fallbackGroundY,
             out float footOffsetY,
-            Transform ignoreOther = null)
+            Transform ignoreOther = null,
+            float targetHeightMeters = 0f)
         {
             footOffsetY = 0f;
             var prefab = !string.IsNullOrEmpty(modelResourcePath) ? Resources.Load<GameObject>(modelResourcePath) : null;
@@ -561,7 +564,7 @@ namespace PlanetDiscover.Presentation
             go.transform.rotation = Quaternion.Euler(0f, yawDegrees, 0f);
             go.transform.localScale = Vector3.one;
             if (prefab != null)
-                ScaleUprightToTargetHeight(go.transform, DefaultPartnerHeightMeters);
+                ScaleUprightToTargetHeight(go.transform, targetHeightMeters > 0.05f ? targetHeightMeters : DefaultPartnerHeightMeters);
             ConfigureExistingPartnerActor(go.transform, profileId, fallbackGroundY, out footOffsetY, ignoreOther);
             return go;
         }

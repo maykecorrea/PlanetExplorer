@@ -581,6 +581,7 @@ namespace PlanetDiscover.Backend
             static bool IsGhostLegacyProtagonistClone(CombatUnitState u)
             {
                 if (u == null || u.IsSeasonalEventMember) return false;
+                if (IsPermanentProtagonistCompanion(u)) return false; // Kael/Aelira da PT desde o início (não é fantasma)
                 string uid = (u.UnitId ?? string.Empty).Trim();
                 if (string.Equals(uid, AvatarCustomizationData.AvatarLeaderUnitId, StringComparison.OrdinalIgnoreCase))
                     return false;
@@ -1580,6 +1581,7 @@ namespace PlanetDiscover.Backend
             Chapter01Trilogy = new Chapter01TrilogyProgressState();
 
             CurrentSaveLocationLabel = "Prólogo — Cidadela de ANU";
+            EnsureProtagonistInParty();
             Log($"✦ Novo Portador criado: {cleanName} ({(isFemale ? "Princesa de ANU" : "Príncipe de ANU")}). Prólogo iniciado!");
             OnStateChanged?.Invoke();
             return ActionResult.Success($"Herói {cleanName} criado! Avançando para o Prólogo.");
@@ -1587,9 +1589,10 @@ namespace PlanetDiscover.Backend
 
         /// <summary>
         /// Criação de Avatar Customizável (14 Corpos M01..M07 / F01..F07 — Início 100% Solo):
-        /// - A campanha começa APENAS com o Avatar escolhido pelo jogador na PT (1/5 ativos).
-        /// - Personagens Principais (Kael / Aelira), Heróis Lendários (Valerius Korr, Angelica, etc.) e
-        ///   Personagens de Classes atuam como NPCs e Membros Sazonais que ENTRAM e SAEM da PT conforme eventos.
+        /// - A campanha começa com o Avatar escolhido pelo jogador + o protagonista oficial (Kael/Aelira) na PT (2/5 ativos).
+        /// - O Personagem Principal da história (Kael / Aelira) entra na PT desde o início como companheiro permanente (Nv. 1);
+        ///   Heróis Lendários (Valerius Korr, Angelica, etc.) e Personagens de Classes atuam como NPCs e Membros Sazonais
+        ///   que ENTRAM e SAEM da PT conforme eventos.
         /// </summary>
         public ActionResult ConfigureNewGameAvatar(AvatarCustomizationData customization)
         {
@@ -1666,10 +1669,14 @@ namespace PlanetDiscover.Backend
             ApplyStarterClassDefaultsToAvatarUnit(leader, avatar.ArcanaClassId);
             PlayerSquad.Add(leader);
 
+            // O protagonista oficial da história (Kael / Aelira, Príncipe/Princesa de ANU) entra na PT desde o início, no Nv. 1,
+            // ao lado do herói criado. Lendários (Valerius etc.) e classes continuam entrando por eventos.
+            var protagonistAlly = EnsureProtagonistInParty();
+
             CurrentSaveLocationLabel = "Prólogo — Cidadela de ANU";
-            Log($"✦ Avatar {avatar.DisplayName} ({avatar.BodyPresetId} · {avatar.ArcanaClassId}) pronto para iniciar a jornada solo. Personagens principais, lendários e de classes entrarão na PT por eventos!");
+            Log($"✦ Avatar {avatar.DisplayName} ({avatar.BodyPresetId} · {avatar.ArcanaClassId}) pronto! {(protagonistAlly != null ? protagonistAlly.Name : "O protagonista")} já está na sua PT desde o Nv. 1. Lendários e classes entrarão por eventos!");
             OnStateChanged?.Invoke();
-            return ActionResult.Success($"Avatar {avatar.DisplayName} criado! Sua jornada começa solo — aliados entram na PT conforme os eventos.");
+            return ActionResult.Success($"Avatar {avatar.DisplayName} criado! {(protagonistAlly != null ? protagonistAlly.Name : "O protagonista")} acompanha você desde o início — demais aliados entram na PT conforme os eventos.");
         }
 
         private void ResetPartyGroupToSoloLeader()
@@ -1731,8 +1738,8 @@ namespace PlanetDiscover.Backend
             string oppositeId = allyFemale
                 ? AvatarCustomizationData.CanonicalAllyUnitIdKael
                 : AvatarCustomizationData.CanonicalAllyUnitIdAelira;
-            PlayerSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase));
-            ReserveSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase));
+            PlayerSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase) && !IsPermanentProtagonistCompanion(u));
+            ReserveSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase) && !IsPermanentProtagonistCompanion(u));
 
             CombatUnitState ally = FindRosterUnit(allyUnitId);
             int targetLv = PlayerSquad.Count > 0 && PlayerSquad[0] != null ? Math.Max(1, PlayerSquad[0].Level) : 1;
@@ -1764,6 +1771,11 @@ namespace PlanetDiscover.Backend
                 ally.CurrentMp = ally.MaxMp;
                 AddEventCompanionToSquadOrReserve(ally);
             }
+            else if (IsPermanentProtagonistCompanion(ally))
+            {
+                // Já é companheiro permanente da PT: o evento não o torna sazonal (não sai quando o evento acabar).
+                return ally;
+            }
             else
             {
                 ally.Name = allyName;
@@ -1789,6 +1801,165 @@ namespace PlanetDiscover.Backend
         {
             if (Avatar == null || !Avatar.IsConfigured) return null;
             return JoinSeasonalCanonicalAllyForEvent("story_canonical_ally", Avatar.CanonicalAllyIsFemale);
+        }
+
+        // =========================================================================
+        // PROTAGONISTA OFICIAL DA HISTÓRIA (Kael / Aelira) — COMPANHEIRO PERMANENTE DA PT DESDE O NV. 1
+        // =========================================================================
+
+        /// <summary>Marca (em <see cref="CombatUnitState.SeasonalEventId"/>) o Kael/Aelira permanente da PT, que NÃO é sazonal.</summary>
+        public const string ProtagonistPartyEventId = "story_protagonist_party";
+        public const string ProtagonistPartyMemberIdKael = "party_kael";
+        public const string ProtagonistPartyMemberIdAelira = "party_aelira";
+
+        /// <summary>True para o Kael/Aelira permanente da PT (IsCanonicalAlly, fora de evento, com a marca <see cref="ProtagonistPartyEventId"/>).</summary>
+        public static bool IsPermanentProtagonistCompanion(CombatUnitState u) =>
+            u != null
+            && u.IsCanonicalAlly
+            && !u.IsSeasonalEventMember
+            && string.Equals(u.SeasonalEventId, ProtagonistPartyEventId, StringComparison.Ordinal);
+
+        /// <summary>O Kael/Aelira permanente do elenco (PT ativa ou reserva), se existir.</summary>
+        public CombatUnitState FindProtagonistCompanion()
+        {
+            CombatUnitState Find(List<CombatUnitState> list) =>
+                list?.Find(IsPermanentProtagonistCompanion);
+            return Find(PlayerSquad) ?? Find(ReserveSquad);
+        }
+
+        private bool IsRealCampaignForProtagonistParty() =>
+            IsInChapter01KharDun
+            || (Avatar != null && Avatar.IsConfigured)
+            || (Journey != null && (Journey.HeroCreated || Journey.CurrentStage == PlayerJourneyStage.Chapter01_KharDun));
+
+        /// <summary>
+        /// Regra de escolha do companheiro oficial:
+        /// 1) Avatar configurado: respeita a escolha "Herdeiro da Crônica" da criação (Kael por padrão, ou Aelira);
+        /// 2) saves antigos / herói legado (sem escolha): o de gênero OPOSTO ao herói criado;
+        /// 3) se o herói criado tem o mesmo nome do escolhido (ex.: herói "Kael"), usa o outro, para nunca haver dois com o mesmo nome.
+        /// </summary>
+        public bool ResolveProtagonistAllyIsFemale()
+        {
+            bool heroFemale = Avatar != null ? Avatar.IsFemale : (Journey != null && Journey.HeroIsFemale);
+            bool allyFemale = Avatar != null && Avatar.IsConfigured
+                ? Avatar.CanonicalAllyIsFemale
+                : !heroFemale;
+
+            string heroName = Avatar != null && !string.IsNullOrWhiteSpace(Avatar.DisplayName)
+                ? Avatar.DisplayName
+                : (Journey != null ? Journey.HeroName : null);
+            if (!string.IsNullOrWhiteSpace(heroName))
+            {
+                string allyName = allyFemale ? AvatarCustomizationData.CanonicalAllyAelira : AvatarCustomizationData.CanonicalAllyKael;
+                if (string.Equals(heroName.Trim(), allyName, StringComparison.OrdinalIgnoreCase))
+                    allyFemale = !allyFemale;
+            }
+            return allyFemale;
+        }
+
+        /// <summary>
+        /// Garante o protagonista oficial (Kael ou Aelira) como companheiro PERMANENTE da PT, separado do herói criado, uma única vez:
+        /// novo jogo → Nv. 1; save antigo → entra com o nível do líder. Idempotente. Não fica no lugar do Valerius (que assume o slot 2 ao entrar).
+        /// Só age em campanha real (Avatar configurado, herói criado ou Capítulo I ativo).
+        /// </summary>
+        public CombatUnitState EnsureProtagonistInParty()
+        {
+            if (PlayerSquad == null || ReserveSquad == null || PlayerSquad.Count == 0) return null;
+            if (!IsRealCampaignForProtagonistParty()) return null;
+
+            bool allyFemale = ResolveProtagonistAllyIsFemale();
+            string unitId = allyFemale ? AvatarCustomizationData.CanonicalAllyUnitIdAelira : AvatarCustomizationData.CanonicalAllyUnitIdKael;
+            string oppositeId = allyFemale ? AvatarCustomizationData.CanonicalAllyUnitIdKael : AvatarCustomizationData.CanonicalAllyUnitIdAelira;
+            string name = allyFemale ? AvatarCustomizationData.CanonicalAllyAelira : AvatarCustomizationData.CanonicalAllyKael;
+            string memberId = allyFemale ? ProtagonistPartyMemberIdAelira : ProtagonistPartyMemberIdKael;
+            string oppositeMemberId = allyFemale ? ProtagonistPartyMemberIdKael : ProtagonistPartyMemberIdAelira;
+
+            // Nunca os dois ao mesmo tempo (a escolha do Avatar pode ter mudado)
+            PlayerSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase) && !u.IsSeasonalEventMember);
+            ReserveSquad.RemoveAll(u => u != null && string.Equals(u.UnitId, oppositeId, StringComparison.OrdinalIgnoreCase) && !u.IsSeasonalEventMember);
+
+            CombatUnitState leader = PlayerSquad[0];
+            int leaderLevel = leader != null ? Math.Max(1, leader.Level) : 1;
+
+            CombatUnitState ally = FindRosterUnit(unitId);
+            bool created = false;
+            if (ally == null)
+            {
+                ally = CreateProtagonistCompanionUnit(unitId, name, allyFemale, leaderLevel);
+                created = true;
+            }
+            // Adota (sem recriar) um Kael/Aelira legado ou de evento já presente: vira permanente e mantém nível/itens.
+            ally.IsCanonicalAlly = true;
+            ally.IsSeasonalEventMember = false;
+            ally.SeasonalEventId = ProtagonistPartyEventId;
+            ally.IsPlayerTeam = true;
+            ally.Name = name;
+            if (string.IsNullOrEmpty(ally.BodyPresetId))
+                ally.BodyPresetId = allyFemale ? AvatarCustomizationData.DefaultBodyPresetFemale : AvatarCustomizationData.DefaultBodyPresetMale;
+
+            if (created)
+            {
+                // Slot 2 da PT (logo após o líder); atrás do Valerius se ele já estiver no slot 2 (save antigo)
+                bool inSquad = PlayerSquad.Contains(ally) || ReserveSquad.Contains(ally);
+                if (!inSquad)
+                {
+                    if (PlayerSquad.Count < MaxActivePartySize)
+                    {
+                        int at = PlayerSquad.Count > 1 && IsValeriusKorrUnit(PlayerSquad[1]) ? 2 : 1;
+                        PlayerSquad.Insert(Math.Min(at, PlayerSquad.Count), ally);
+                    }
+                    else
+                    {
+                        ReserveSquad.Add(ally);
+                    }
+                }
+                Log($"✦ {name}, o {(allyFemale ? "Princesa" : "Príncipe")} de ANU, juntou-se à sua PT (Nv. {ally.Level}).");
+            }
+
+            // Party FFXI (arena/IA de aliados): espelha o membro, sem passar do limite de 5.
+            if (Party != null)
+            {
+                if (Party.Contains(oppositeMemberId)) Party.TryRemoveMember(oppositeMemberId, out _);
+                if (!Party.Contains(memberId))
+                    Party.TryAddMember(memberId, leaderLevel, out _);
+                var spec = Party.Members.Find(m => string.Equals(m.MemberId, memberId, StringComparison.OrdinalIgnoreCase));
+                if (spec != null) spec.Level = Math.Max(1, ally.Level);
+            }
+
+            if (created) OnStateChanged?.Invoke();
+            return ally;
+        }
+
+        private static CombatUnitState CreateProtagonistCompanionUnit(string unitId, string name, bool female, int level)
+        {
+            var unit = new CombatUnitState
+            {
+                UnitId = unitId,
+                Name = name,
+                BodyPresetId = female ? AvatarCustomizationData.DefaultBodyPresetFemale : AvatarCustomizationData.DefaultBodyPresetMale,
+                IsCanonicalAlly = true,
+                IsSeasonalEventMember = false,
+                SeasonalEventId = ProtagonistPartyEventId,
+                IsPlayerTeam = true,
+                Level = 1,
+                ArcanaClassId = AvatarCustomizationData.StarterClassSucateiro
+            };
+            // Mesmos atributos e equipamento T1 do herói no Nv. 1 (sem itens históricos/únicos, para nunca duplicar relíquias)
+            ApplyStarterClassDefaultsToAvatarUnit(unit, AvatarCustomizationData.StarterClassSucateiro);
+            unit.EquippedPetId = "";
+            unit.CurrentHp = unit.MaxHp;
+            unit.CurrentMp = unit.MaxMp;
+            // Save antigo: entra no nível do líder, subindo como qualquer outro membro
+            while (unit.Level < level)
+            {
+                int needed = Math.Max(1, ExperienceSystem.XpForNextLevel(unit.Level) - unit.Experience);
+                int before = unit.Level;
+                ExperienceSystem.AwardExperience(unit, needed, 0, null);
+                if (unit.Level <= before) break;
+            }
+            unit.CurrentHp = unit.MaxHp;
+            unit.CurrentMp = unit.MaxMp;
+            return unit;
         }
 
         /// <summary>
@@ -1929,6 +2100,7 @@ namespace PlanetDiscover.Backend
             }
 
             EnsurePlayerAvatarAtLeaderSlotIfPresent();
+            EnsureProtagonistInParty();
             if (removed > 0)
             {
                 Log($"✦ [Evento: {cleanEventId}] {removed} aliado(s) sazonal(is) deixaram a Party ao encerrar o evento.");
@@ -2109,6 +2281,7 @@ namespace PlanetDiscover.Backend
             static bool IsNonSeasonalCanonicalAlly(CombatUnitState u) =>
                 u != null
                 && !u.IsSeasonalEventMember
+                && !IsPermanentProtagonistCompanion(u)
                 && PartyLeaderSwitchRules.IsCanonicalAllyUnit(u, out _);
 
             PlayerSquad?.RemoveAll(IsNonSeasonalCanonicalAlly);
@@ -6518,6 +6691,13 @@ namespace PlanetDiscover.Backend
 
         public void SyncStoryPartySquadForChapter01()
         {
+            SyncStoryPartySquadForChapter01Core();
+            // Novo jogo e saves antigos: o protagonista oficial (Kael/Aelira) sempre presente, uma única vez.
+            EnsureProtagonistInParty();
+        }
+
+        private void SyncStoryPartySquadForChapter01Core()
+        {
             EnsureProtagonistStarterGear();
 
             bool inRealCampaign =
@@ -6644,7 +6824,11 @@ namespace PlanetDiscover.Backend
             ExperienceSystem.GrantJobPoints(valerius, JobType.Vanguard, 150);
 
             if (PlayerSquad != null && PlayerSquad.Count < MaxActivePartySize)
-                PlayerSquad.Add(valerius);
+            {
+                // Valerius assume o slot 2 (parceiro de mundo/IA); o protagonista Kael/Aelira desce para o slot 3.
+                int at = PlayerSquad.Count > 1 && IsPermanentProtagonistCompanion(PlayerSquad[1]) ? 1 : PlayerSquad.Count;
+                PlayerSquad.Insert(at, valerius);
+            }
             else if (ReserveSquad != null)
                 ReserveSquad.Add(valerius);
 

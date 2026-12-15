@@ -223,6 +223,37 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 PreferredWeaponSkillId = "ws_leaden_salute",
                 BaseMaxHp = 1640, BaseMaxMp = 560, Str = 96, Dex = 112, Vit = 90, Int = 100, Mnd = 96,
                 Attack = 960, Defense = 800, WeaponDamage = 144, WeaponDelay = 250
+            },
+            // Protagonista oficial da história (companheiro permanente da PT desde o Nv. 1; ver GameSession.EnsureProtagonistInParty)
+            new PartyMemberSpec
+            {
+                MemberId = "party_kael",
+                DisplayName = "Kael (Príncipe de ANU)",
+                ArcanaClassId = "sucateiro",
+                ModelResourcePath = "Models/Characters/Hero_Male_Base",
+                Role = TrustAiRole.DamageDealer,
+                IsRanged = false,
+                AttackRange = 2.8f,
+                JumpHeight = 1.8f,
+                PhysicalWeaponType = PhysicalDamageType.Slashing,
+                PreferredWeaponSkillId = "ws_savage_blade",
+                BaseMaxHp = 2200, BaseMaxMp = 620, Str = 112, Dex = 104, Vit = 102, Int = 102, Mnd = 96,
+                Attack = 1120, Defense = 920, WeaponDamage = 168, WeaponDelay = 240
+            },
+            new PartyMemberSpec
+            {
+                MemberId = "party_aelira",
+                DisplayName = "Aelira (Princesa de ANU)",
+                ArcanaClassId = "sucateiro",
+                ModelResourcePath = "Models/Characters/Hero_Female_Base",
+                Role = TrustAiRole.DamageDealer,
+                IsRanged = false,
+                AttackRange = 2.8f,
+                JumpHeight = 1.8f,
+                PhysicalWeaponType = PhysicalDamageType.Slashing,
+                PreferredWeaponSkillId = "ws_savage_blade",
+                BaseMaxHp = 2200, BaseMaxMp = 620, Str = 112, Dex = 104, Vit = 102, Int = 102, Mnd = 96,
+                Attack = 1120, Defense = 920, WeaponDamage = 168, WeaponDelay = 240
             }
         };
 
