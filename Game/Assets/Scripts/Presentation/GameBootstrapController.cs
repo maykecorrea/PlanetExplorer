@@ -1097,6 +1097,11 @@ namespace PlanetDiscover.Presentation
 
         private bool TryCloseLegacyShortcutMenus()
         {
+            if (_spaceFlightHud != null && _spaceFlightHud.IsStarMapExpanded)
+            {
+                _spaceFlightHud.SetStarMapExpanded(false);
+                return true;
+            }
             if (_spaceFlightHud != null && _spaceFlightHud.IsPropulsionModalOpen)
             {
                 _spaceFlightHud.SetPropulsionModalOpen(false);
@@ -1132,6 +1137,11 @@ namespace PlanetDiscover.Presentation
 
         private void HandleSpaceFlightReturnOrCloseMenu()
         {
+            if (_spaceFlightHud != null && _spaceFlightHud.IsStarMapExpanded)
+            {
+                _spaceFlightHud.SetStarMapExpanded(false);
+                return;
+            }
             if (IsMothershipEquipmentModalOpen)
             {
                 CloseMothershipEquipmentModal();
@@ -3520,6 +3530,26 @@ namespace PlanetDiscover.Presentation
                     Session))
                 {
                     UnityEngine.SceneManagement.SceneManager.LoadScene(MotherShipInteriorRuntimeController.VaelMoraSceneName, UnityEngine.SceneManagement.LoadSceneMode.Single);
+                }
+                return;
+            }
+
+            // Capítulo I — Khar-Dûn (planet_khardun): planeta de origem, não é colonizável; pousar pela Nave-Mãe
+            // volta para a cena oficial da Cratera (Scene_KharDun_CenarioA), o mesmo destino do retorno da caverna.
+            if (TerraNovaOrbitalEntryRules.IsKharDunPlanetId(planetId)
+                && Application.CanStreamedLevelBeLoaded(KharDunSceneRuntimeController.SceneNameA))
+            {
+                Session?.NotifyWorldPlanetVisited(planetId);
+                Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                if (Session?.Chapter01Trilogy != null)
+                    Session.Chapter01Trilogy.ActiveMap = Chapter01MapId.Map1_KharDunSurface;
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (!MapTransitionLoadingController.TransitionToScene(
+                    KharDunSceneRuntimeController.SceneNameA,
+                    "chapter01_khardun_crater",
+                    Session))
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(KharDunSceneRuntimeController.SceneNameA, UnityEngine.SceneManagement.LoadSceneMode.Single);
                 }
                 return;
             }

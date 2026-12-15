@@ -3081,7 +3081,7 @@ namespace PlanetDiscover.Presentation
             }
 
             // Planetas com mapa jogável já implementado (Terra Nova, Khar-Dûn, Vael-Mora) entram no fluxo padrão
-            if (IsPlayableMappedPlanet(body.BodyId))
+            if (IsPlayableMappedPlanet(body.BodyId) && IsMappedPlanetOpenNow(body.BodyId))
             {
                 OnRequestLandOrConquerPlanet?.Invoke(body.BodyId);
                 return;
@@ -3094,6 +3094,15 @@ namespace PlanetDiscover.Presentation
         private static bool IsPlayableMappedPlanet(string planetId)
         {
             return TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId(planetId);
+        }
+
+        /// <summary>Vael-Mora (Oceania Prime) só abre a cena real depois do Capítulo I (ou no Dev Mode); antes disso segue o interior mock.</summary>
+        private bool IsMappedPlanetOpenNow(string planetId)
+        {
+            if (!string.Equals(planetId, TerraNovaOrbitalEntryRules.VaelMoraSpacePlanetId, StringComparison.OrdinalIgnoreCase))
+                return true;
+            bool ch1Done = _session?.Journey != null && _session.Journey.Chapter01Completed;
+            return PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.IsUnlockedByStory(ch1Done) || DevModeController.IsDevModeEnabled;
         }
 
         private void OpenMockPlanetInterior(CelestialBodyPhysicsState body)
