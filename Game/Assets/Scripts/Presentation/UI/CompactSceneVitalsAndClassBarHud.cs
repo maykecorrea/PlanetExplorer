@@ -1101,6 +1101,7 @@ namespace PlanetDiscover.Presentation.UI
                 var slotGo = HudUiKit.CreateFramedRect(dock.transform, $"ClassSlot_{i + 1}",
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                     new Vector2(x, 16f), new Vector2(HudUiKit.ActionSlotSize, HudUiKit.ActionSlotSize), HudUiKit.TexLootSlotCommon);
+                HudUiKit.ApplyCombatUiAlpha(slotGo);
 
                 // Área clicável do slot (transparente): conta como UI para o mundo (sem andar/atacar por baixo) e liga a mãozinha.
                 var hit = slotGo.AddComponent<Image>();

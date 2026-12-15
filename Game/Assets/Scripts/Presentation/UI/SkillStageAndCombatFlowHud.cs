@@ -172,6 +172,7 @@ namespace PlanetDiscover.Presentation.UI
             // 1. Véu Periférico Full-Screen (Painter2D exclusivo por arquétipo de UI-UX + Flash Esquiva Perfeita)
             _screenVeil = new VisualElement { name = "SkillScreenAtmosphereVeil", pickingMode = PickingMode.Ignore };
             _screenVeil.generateVisualContent += PaintScreenAtmosphereVeil;
+            HudUiKit.ApplyCombatUiAlpha(_screenVeil);
             _root.Add(_screenVeil);
 
             // 2. Cartão Panorâmico AAA de Teatro dos 5..7 Estágios da Skill
@@ -374,7 +375,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (_stageCard.style.display != DisplayStyle.Flex)
                     _stageCard.style.display = DisplayStyle.Flex;
-                _stageCard.style.opacity = _cardAlpha;
+                _stageCard.style.opacity = _cardAlpha * HudUiKit.CombatUiAlpha;
 
                 var p = snap.Profile;
                 int sIdx = Mathf.Clamp(snap.CurrentStageIndex, 0, p.StageCount - 1);
@@ -542,7 +543,7 @@ namespace PlanetDiscover.Presentation.UI
             _flowComboLabel.style.color = Color.Lerp(new Color(0.92f, 0.98f, 1f, 1f), _flowRankColor, 0.35f + 0.65f * _comboPunch);
 
             float e = 1f - Mathf.Pow(1f - _flowAlpha, 3f);
-            _flowWidget.style.opacity = e;
+            _flowWidget.style.opacity = e * HudUiKit.CombatUiAlpha;
             _flowWidget.style.translate = new Translate(new Length((1f - e) * 36f), new Length(0f));
 
             _flowBarCanvas.MarkDirtyRepaint();

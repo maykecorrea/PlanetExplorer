@@ -5625,6 +5625,7 @@ namespace PlanetDiscover.Presentation
             var toastGo = HudUiKit.CreateFramedRect(cGo.transform, "ToastText",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -148f), new Vector2(700f, 126f), HudUiKit.TexBanner);
+            HudUiKit.ApplyCombatUiAlpha(toastGo);
             var toastHost = HudUiKit.CreateInsetHost(toastGo.transform, "ToastInner", HudUiKit.InsetBanner);
             _toastText = CreateHudText(toastHost, "Toast", "", font, 18, new Color(0.45f, 0.96f, 1f), Vector2.zero);
             _toastText.resizeTextForBestFit = true;

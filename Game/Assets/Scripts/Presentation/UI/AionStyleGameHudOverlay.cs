@@ -426,6 +426,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _centerDockRoot = new GameObject("AionBottomCenterDock", typeof(RectTransform));
             _centerDockRoot.transform.SetParent(root, false);
+            HudUiKit.ApplyCombatUiAlpha(_centerDockRoot);
             var drt = (RectTransform)_centerDockRoot.transform;
             drt.anchorMin = new Vector2(0.5f, 0f);
             drt.anchorMax = new Vector2(0.5f, 0f);
