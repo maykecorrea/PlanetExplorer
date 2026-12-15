@@ -155,7 +155,7 @@ namespace PlanetDiscover.Presentation
         {
             float delta = 0f;
             var mouse = Mouse.current;
-            if (mouse != null)
+            if (mouse != null && !KharDunHudMinimap.PointerCapturesScroll) // mapa de área aberto sob o mouse: a roda dá zoom no mapa
                 delta += mouse.scroll.ReadValue().y * 0.015f;
 
             Vector2 rs = GetRightStickVector();
