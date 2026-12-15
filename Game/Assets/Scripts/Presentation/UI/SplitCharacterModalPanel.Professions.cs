@@ -749,8 +749,8 @@ namespace PlanetDiscover.Presentation.UI
             pillarsRow.style.flexDirection = FlexDirection.Row;
             pillarsRow.style.alignItems = Align.Stretch;
             pillarsRow.style.flexGrow = 1;
-            pillarsRow.style.flexShrink = 1;
-            pillarsRow.style.minHeight = 0;
+            pillarsRow.style.flexShrink = 0;
+            pillarsRow.style.minHeight = 430; // altura mínima legível; abaixo disso a tela rola (seção Heróis Únicos vem depois)
             pillarsRow.style.marginBottom = 10;
 
             var groups = new[] { ArcanaProfessionGroup.Ordem, ArcanaProfessionGroup.Equilibrio, ArcanaProfessionGroup.Caos };
@@ -825,7 +825,19 @@ namespace PlanetDiscover.Presentation.UI
 
                 pillarsRow.Add(col);
             }
-            container.Add(pillarsRow);
+
+            // Corpo rolável: 22 Arcanos (3 pilares) + seção "HERÓIS ÚNICOS" logo abaixo (responsivo)
+            var bodyScroll = new ScrollView(ScrollViewMode.Vertical) { name = "professions_mural_scroll" };
+            bodyScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            bodyScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            bodyScroll.style.flexGrow = 1;
+            bodyScroll.style.flexShrink = 1;
+            bodyScroll.style.minHeight = 0;
+            bodyScroll.style.marginBottom = 10;
+            bodyScroll.contentContainer.style.flexGrow = 1;
+            bodyScroll.Add(pillarsRow);
+            BuildUniqueHeroClassesSection(bodyScroll);
+            container.Add(bodyScroll);
 
             // Barra inferior do Mural (Print 3): Nome + Arcano + Função + Vida/Escudo/Poder + Botão CONFIRMAR/INSPECIONAR
             var footer = new VisualElement { name = "professions_mural_footer" };
