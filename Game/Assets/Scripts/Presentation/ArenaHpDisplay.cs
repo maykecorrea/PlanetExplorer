@@ -27,7 +27,12 @@ namespace PlanetDiscover.Presentation
             if (cur <= 0) Pending.Remove(unitId); else Pending[unitId] = cur;
         }
 
+        /// <summary>Fim de luta / nova arena: nada de dano segurado passa para a próxima.</summary>
         public static void Clear() => Pending.Clear();
+
+        /// <summary>Vivo para a UI/visual: o motor já matou, mas o golpe ainda não conectou (morte sai no impacto).</summary>
+        public static bool IsDisplayedAlive(FFXICombatant c) =>
+            c != null && (c.IsAlive || PendingOf(c.UnitId) > 0);
 
         public static int PendingOf(string unitId) =>
             !string.IsNullOrEmpty(unitId) && Pending.TryGetValue(unitId, out var v) ? v : 0;

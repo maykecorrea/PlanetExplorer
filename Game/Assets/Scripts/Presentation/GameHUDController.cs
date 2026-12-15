@@ -611,7 +611,7 @@ namespace PlanetDiscover.Presentation
             {
                 var arena = s.ArenaCombat;
                 var hero = arena.Get(s.ArenaLeaderUnitId);
-                var target = arena.Get(s.ArenaSelectedTargetId) ?? arena.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+                var target = arena.Get(s.ArenaSelectedTargetId) ?? arena.Combatants.Find(c => !c.IsPlayerTeam && ArenaHpDisplay.IsDisplayedAlive(c));
                 if (_freeRoamPauseText != null)
                     _freeRoamPauseText.text = arena.IsTacticalPaused ? "PAUSADO (Espaço)" : "Tempo Real (Espaço)";
                 if (_arenaWsBtnIcon != null && hero != null)
