@@ -68,6 +68,38 @@ namespace PlanetDiscover.Presentation
             return true;
         }
 
+        /// <summary>Inclinação máxima (normal.y mínima, ~63°) que ainda é chão pisável; igual ao corte de <see cref="HeroRuntimeSpawnAndLocomotion.SampleGroundY"/>.</summary>
+        public const float MinWalkableNormalY = 0.45f;
+
+        private static readonly RaycastHit[] SurfaceHit = new RaycastHit[1];
+
+        /// <summary>
+        /// O collider tem bounds altos (rampa, laje ou rocha em camadas: o AABB sobe até o ponto mais alto), mas a SUPERFÍCIE
+        /// sob a cápsula está a no máximo um degrau do chão do herói e o ponto central não é paredão? Raios para baixo no
+        /// centro e em 4 pontos do pé testam o collider real (estratos/ressaltos baixos deixam de ser parede invisível).
+        /// Sem acerto algum (parede lateral, origem dentro do volume) ou qualquer acerto acima do degrau: continua bloqueando.
+        /// </summary>
+        public static bool IsWalkableSurfaceUnder(
+            Collider col, Vector3 position, float groundY, float radius, float height, float maxStepUp)
+        {
+            if (col == null) return false;
+            float r = Mathf.Max(0.05f, radius) * 0.9f;
+            float originY = groundY + Mathf.Max(height, maxStepUp + 0.5f);
+            float limitY = groundY + maxStepUp + 0.02f;
+            int hits = 0;
+            for (int i = 0; i < 5; i++)
+            {
+                float ox = i == 1 ? r : (i == 2 ? -r : 0f);
+                float oz = i == 3 ? r : (i == 4 ? -r : 0f);
+                var ray = new Ray(new Vector3(position.x + ox, originY, position.z + oz), Vector3.down);
+                if (!col.Raycast(ray, out RaycastHit hit, originY - groundY + 1f)) continue;
+                if (hit.point.y > limitY) return false;
+                if (i == 0 && hit.normal.y < MinWalkableNormalY) return false;
+                hits++;
+            }
+            return hits > 0;
+        }
+
         public static bool IsBlockedAt(
             Vector3 position, float groundY,
             float radius = DefaultRadius, float height = DefaultHeight,
@@ -78,7 +110,8 @@ namespace PlanetDiscover.Presentation
                 bottom, top, Mathf.Max(0.05f, radius), OverlapBuffer, ObstacleLayerMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
             {
-                if (ColliderBlocksStanding(OverlapBuffer[i], groundY, maxStepUp, ignore))
+                if (ColliderBlocksStanding(OverlapBuffer[i], groundY, maxStepUp, ignore) &&
+                    !IsWalkableSurfaceUnder(OverlapBuffer[i], position, groundY, radius, height, maxStepUp))
                     return true;
             }
             return false;
@@ -104,7 +137,8 @@ namespace PlanetDiscover.Presentation
             bool anyBlockingAtTo = false;
             for (int i = 0; i < toN; i++)
             {
-                if (ColliderBlocksStanding(ToOverlapBuffer[i], groundY, maxStepUp, ignore))
+                if (ColliderBlocksStanding(ToOverlapBuffer[i], groundY, maxStepUp, ignore) &&
+                    !IsWalkableSurfaceUnder(ToOverlapBuffer[i], to, groundY, r, height, maxStepUp))
                 {
                     anyBlockingAtTo = true;
                     break;
@@ -119,7 +153,8 @@ namespace PlanetDiscover.Presentation
             bool anyBlockingAtFrom = false;
             for (int i = 0; i < fromN; i++)
             {
-                if (ColliderBlocksStanding(OverlapBuffer[i], groundY, maxStepUp, ignore))
+                if (ColliderBlocksStanding(OverlapBuffer[i], groundY, maxStepUp, ignore) &&
+                    !IsWalkableSurfaceUnder(OverlapBuffer[i], from, groundY, r, height, maxStepUp))
                 {
                     anyBlockingAtFrom = true;
                     break;
@@ -132,7 +167,8 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < toN; i++)
             {
                 Collider col = ToOverlapBuffer[i];
-                if (!ColliderBlocksStanding(col, groundY, maxStepUp, ignore)) continue;
+                if (!ColliderBlocksStanding(col, groundY, maxStepUp, ignore) ||
+                    IsWalkableSurfaceUnder(col, to, groundY, r, height, maxStepUp)) continue;
 
                 bool wasBlockingFrom = false;
                 for (int j = 0; j < fromN; j++)
@@ -190,6 +226,9 @@ namespace PlanetDiscover.Presentation
             {
                 RaycastHit hit = CastBuffer[i];
                 if (!ColliderBlocksStanding(hit.collider, groundY, maxStepUp, ignore)) continue;
+                // rampa/estrato de rocha: logo adiante do contato a superfície está a até um degrau do chão = sobe, não é parede
+                Vector3 ahead = from + dir * (Mathf.Max(0f, hit.distance) + Mathf.Max(0.05f, radius));
+                if (IsWalkableSurfaceUnder(hit.collider, ahead, groundY, radius, height, maxStepUp)) continue;
                 if (hit.distance < best)
                 {
                     best = hit.distance;
