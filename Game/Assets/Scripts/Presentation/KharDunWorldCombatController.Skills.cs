@@ -487,11 +487,16 @@ namespace PlanetDiscover.Presentation
             {
                 Slot = s, Spec = d, Pos = o, Dir = dir,
                 Left = SkillDeliveryRules.FlatDistance(o, end),
-                Lr = TakeLine(s.SkillId, false),
+                Lr = TakeLine(s.SkillId, false, false, 2),
                 Ledger = ledger, Part = part,
                 Vfx = SpawnProjectileVfx(s.SkillId, o + Vector3.up * 1.1f, dir)
             };
-            if (p.Lr != null) { p.Lr.positionCount = 2; p.Lr.loop = false; }
+            if (p.Lr != null)
+            {
+                p.Lr.positionCount = 2; p.Lr.loop = false;
+                p.Lr.SetPosition(0, o + Vector3.up * 1.1f);
+                p.Lr.SetPosition(1, o + Vector3.up * 1.1f);
+            }
             _projectiles.Add(p);
             ProjectileSpawn?.Invoke(s.SkillId, o + Vector3.up * 1.2f, dir, SkillDeliveryRules.ProjectileSpeedMetersPerSecond);
         }
@@ -582,7 +587,7 @@ namespace PlanetDiscover.Presentation
         }
 
         // ===== Telegraph no chão (linhas, sem textura nova) =====
-        private LineRenderer TakeLine(string skillId, bool loop, bool secondaryColor = false)
+        private LineRenderer TakeLine(string skillId, bool loop, bool secondaryColor = false, int points = 40)
         {
             if (!Application.isPlaying) return null;
             LineRenderer lr = null;
@@ -594,7 +599,10 @@ namespace PlanetDiscover.Presentation
             lr.startColor = lr.endColor = c;
             lr.widthMultiplier = 0.07f * Mathf.Clamp(spec != null ? spec.Scale : 1f, 0.6f, 1.6f);
             lr.loop = loop;
-            lr.positionCount = 40;
+            // contagem exata de pontos do uso; todos colapsados num ponto (degenerado = invisivel) para nao
+            // reaproveitar geometria velha do uso anterior (fios ciano atravessando a tela). Quem usa preenche tudo.
+            lr.positionCount = Mathf.Max(2, points);
+            CollapseLine(lr);
             // o pool mistura anel (deitado na normal, TransformZ) e cone/linha (View): volta ao padrão a cada uso
             lr.alignment = LineAlignment.View;
             lr.transform.rotation = Quaternion.identity;
@@ -605,8 +613,15 @@ namespace PlanetDiscover.Presentation
         private void ReturnLine(LineRenderer lr)
         {
             if (lr == null) return;
+            lr.positionCount = 0; // sem pontos guardados: nada de geometria velha ao reutilizar
             lr.gameObject.SetActive(false);
             _linePool.Push(lr);
+        }
+
+        private void CollapseLine(LineRenderer lr)
+        {
+            Vector3 at = _scene != null && _scene.HeroTransform != null ? _scene.HeroTransform.position : lr.transform.position;
+            for (int i = 0, n = lr.positionCount; i < n; i++) lr.SetPosition(i, at);
         }
 
         private void ShowRingTelegraph(string skillId, Vector3 center, float radius, float seconds)
@@ -637,7 +652,7 @@ namespace PlanetDiscover.Presentation
 
         private void ShowLineTelegraph(string skillId, Vector3 from, Vector3 to, float halfWidth, float seconds, bool secondary = false)
         {
-            var lr = TakeLine(skillId, true, secondary);
+            var lr = TakeLine(skillId, true, secondary, 4);
             if (lr == null) return;
             Vector3 d = to - from; d.y = 0f;
             Vector3 side = d.sqrMagnitude > 0.0001f ? new Vector3(-d.z, 0f, d.x).normalized * halfWidth : Vector3.right * halfWidth;

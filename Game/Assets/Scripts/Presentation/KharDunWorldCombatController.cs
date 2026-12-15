@@ -3019,6 +3019,7 @@ namespace PlanetDiscover.Presentation
             if (_clickMarker == null) return;
             _clickMarkerTimer = 0.6f;
             _clickMarkerPos = p;
+            PlaceRing(_clickMarker, p, 0.7f); // pontos validos antes de ligar (o anel recem-criado nasce todo na origem)
             _clickMarker.gameObject.SetActive(true);
         }
 
