@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Story;
 using UnityEngine;
@@ -100,6 +101,16 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
 
+                // Anel de bordas assado da planta 60×44 (Edge_*): são blocos de 12-14 m esticados na vertical (escala não
+                // uniforme) pensados para ficar FORA do mapa antigo. Na planta 5× (X -192..96, Z -24..94) o anel antigo cai
+                // dentro das galerias novas: o bloco gigante escuro com fendas brilhantes. Os paredões novos já são
+                // recriados pelo KharDunCavernEnclosureController, então o anel antigo some se tocar chão andável.
+                if (IsLegacyBakedEdgeRing(n) && LegacyEdgeIntrudesWalkable(tr, grid))
+                {
+                    tr.gameObject.SetActive(false);
+                    continue;
+                }
+
                 // Desativa props de parede/pilares antigos que agora ficam dentro de passagens andáveis abertas
                 bool isLegacyBlockerProp =
                     n.StartsWith("cave_wall_", StringComparison.OrdinalIgnoreCase) ||
@@ -124,6 +135,44 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
+        }
+
+        /// <summary>Raiz de prop do anel de bordas assado pelo passe de ambiente da Fase 1 (<c>Edge_prop_*</c>, <c>Edge_cave_wall_*</c>).</summary>
+        public static bool IsLegacyBakedEdgeRing(string objectName)
+        {
+            if (string.IsNullOrEmpty(objectName)) return false;
+            if (!objectName.StartsWith("Edge_", StringComparison.Ordinal)) return false;
+            return objectName.StartsWith("Edge_prop_", StringComparison.Ordinal)
+                   || objectName.StartsWith("Edge_cave_wall_", StringComparison.Ordinal);
+        }
+
+        /// <summary>Margem (m) além da pegada do prop em que ainda conta como "tocando" chão andável.</summary>
+        public const float LegacyEdgeWalkableMarginMeters = 0.8f;
+
+        private static bool LegacyEdgeIntrudesWalkable(Transform root, KharDunCenarioCGridData grid)
+        {
+            if (root == null || grid == null) return false;
+            var renderers = root.GetComponentsInChildren<Renderer>(false);
+            if (renderers.Length == 0) return false;
+            Bounds b = renderers[0].bounds;
+            for (int i = 1; i < renderers.Length; i++) b.Encapsulate(renderers[i].bounds);
+            return BoundsTouchWalkable(b, grid, LegacyEdgeWalkableMarginMeters);
+        }
+
+        /// <summary>O retângulo XZ de <paramref name="b"/> (+margem) cobre alguma célula andável do grid?</summary>
+        public static bool BoundsTouchWalkable(Bounds b, KharDunCenarioCGridData grid, float margin)
+        {
+            const float ts = KharDunCenarioCGridData.TileSizeMeters;
+            float x0 = b.min.x - margin, x1 = b.max.x + margin;
+            float z0 = b.min.z - margin, z1 = b.max.z + margin;
+            for (float x = x0; x <= x1 + ts * 0.5f; x += ts * 0.5f)
+            for (float z = z0; z <= z1 + ts * 0.5f; z += ts * 0.5f)
+            {
+                if (KharDunCenarioCGridData.TryWorldToCell(Mathf.Min(x, x1), Mathf.Min(z, z1), out int gx, out int gy)
+                    && grid.Walkable[gx, gy])
+                    return true;
+            }
+            return false;
         }
 
         private void BuildExpandedFloorChunks(KharDunCenarioCGridData grid, Material floorMat, Material bossFloorMat)
@@ -372,14 +421,16 @@ namespace PlanetDiscover.Presentation
 
         private void SpawnChestVisualForSocket(Transform parent, Vector3 pos, Quaternion rot)
         {
-            var prefab = Resources.Load<GameObject>("Models/Props/treasure_chest_anu")
-                      ?? Resources.Load<GameObject>("Models/KharDun/treasure_chest_anu")
+            // Models/KharDun/ primeiro: só esse FBX tem o remap de material do importer (o de Props/ vinha branco liso).
+            var prefab = Resources.Load<GameObject>("Models/KharDun/treasure_chest_anu")
+                      ?? Resources.Load<GameObject>("Models/Props/treasure_chest_anu")
                       ?? Resources.Load<GameObject>("Models/Stage01Props/treasure_chest_anu");
             if (prefab == null) return;
 
             var inst = Instantiate(prefab, pos, rot, parent);
             inst.name = "treasure_chest_anu";
             TreasureChestModelFit.ApplyUniformWorldScale(inst.transform, TreasureChestModelFit.CommonWorldScale);
+            AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, TreasureChestCatalog.CommonClosedChestModelName);
             SpawnedExpansionPropCount++;
         }
 
