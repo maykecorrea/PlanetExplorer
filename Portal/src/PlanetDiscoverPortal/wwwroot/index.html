@@ -216,6 +216,15 @@
       <!-- CONTEÚDO PRINCIPAL DA PRIMEIRA DOBRA -->
       <div class="stage-main-area" id="homeMainArea">
         <div class="first-fold">
+          <!-- BOTÃO PLAY GRANDE CENTRAL: TRAZ O VÍDEO PARA A FRENTE (MODO TEATRO COM SOM) -->
+          <button id="bigPlayBtn" class="big-video-play" type="button" aria-label="Assistir ao vídeo com som" title="Assistir ao vídeo (com som)">
+            <span class="bvp-ring" aria-hidden="true"></span>
+            <span class="bvp-ring r2" aria-hidden="true"></span>
+            <span class="bvp-core" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="38%" height="38%"><path d="M8 5.2v13.6L19.2 12 8 5.2Z" fill="currentColor"/></svg>
+            </span>
+            <span class="bvp-label">ASSISTIR</span>
+          </button>
           <!-- COLUNA ESQUERDA: HERO + BOTÃO JOGAR + CARROSSEL EDITORIAL -->
           <section class="left-hero-col">
             <div class="hero-brand-block">
@@ -561,6 +570,46 @@
         <div class="modal-foot">
           <span id="portalVersionFoot" class="muted-foot">Portal Éter Partido v1.0.0</span>
           <button class="store-buy-btn" data-close-modal="portalSettingsBackdrop">Salvar &amp; Fechar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CAMADA Z-55: MODO TEATRO — VÍDEO EM PRIMEIRO PLANO COM SOM ENQUANTO O JOGO ATUALIZA -->
+    <div id="videoTheater" class="video-theater hidden" role="dialog" aria-modal="true" aria-label="Vídeo — Crônicas do Éter Partido">
+      <div class="vt-backdrop" id="vtBackdrop"></div>
+      <div class="vt-stage">
+        <div class="vt-frame" id="vtFrame">
+          <video id="theaterVideo" class="vt-video" loop playsinline preload="auto"></video>
+          <div class="vt-topbar">
+            <div class="vt-title"><span class="vt-eyebrow">CRÔNICAS DO ÉTER PARTIDO</span><strong>Planets Discover</strong></div>
+            <div class="vt-top-actions">
+              <button id="vtMini" class="vt-icon-btn" type="button" title="Minimizar vídeo" aria-label="Minimizar vídeo">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path id="vtMiniIcon" d="M2.5 9.5h9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              </button>
+              <button id="vtClose" class="vt-icon-btn vt-close" type="button" title="Fechar vídeo (Esc)" aria-label="Fechar vídeo">
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="vt-controls">
+            <button id="vtPlay" class="vt-icon-btn" type="button" title="Pausar / Reproduzir (Espaço)" aria-label="Pausar ou reproduzir">
+              <svg id="vtPlayIcon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="2.5" width="3.2" height="11" rx="1"/><rect x="9.8" y="2.5" width="3.2" height="11" rx="1"/></svg>
+            </button>
+            <span id="vtTime" class="vt-time">0:00</span>
+            <input id="vtSeek" class="vt-range vt-seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Posição do vídeo" />
+            <button id="vtMute" class="vt-icon-btn" type="button" title="Mudo (M)" aria-label="Alternar mudo">
+              <svg id="vtMuteIcon" width="17" height="17" viewBox="0 0 16 16" fill="none"></svg>
+            </button>
+            <input id="vtVol" class="vt-range vt-vol" type="range" min="0" max="100" value="80" step="1" aria-label="Volume" />
+          </div>
+        </div>
+        <div class="vt-dock" id="vtDock" aria-live="polite">
+          <span id="vtDockState" class="vt-dock-state">PRONTO</span>
+          <div class="vt-dock-body">
+            <div class="vt-dock-bar"><i id="vtDockFill" style="width:0%"></i></div>
+            <div class="vt-dock-meta"><span id="vtDockStatus">Pronto para jogar</span><span id="vtDockSpeed"></span></div>
+          </div>
+          <button id="vtDockAction" class="vt-dock-action hidden" type="button">JOGAR</button>
         </div>
       </div>
     </div>

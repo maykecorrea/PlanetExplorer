@@ -495,6 +495,8 @@
       <li><strong>Memória:</strong> ${req.ram || '8 GB RAM'} · <strong>GPU:</strong> ${req.gpu || 'DX11/12 (4 GB)'}</li>
     `;
 
+    syncBigPlay();
+    syncTheaterProgress();
     syncBackgroundVideo();
   }
 
@@ -759,13 +761,14 @@
   // =========================================================================
   // VÍDEO DE ABERTURA 1080P EM 2º PLANO (PAUSA EM BACKGROUND / JOGANDO)
   // =========================================================================
+  let theaterOpen = false; // modo teatro (vídeo em primeiro plano)
   const bgVideoEl = $('stageBgVideo');
   let bgVideoReady = false;
 
   function syncBackgroundVideo() {
     if (!bgVideoEl) return;
     const shouldShow = !!prefs.bgVideo && selectedGameId === 'planet-discover';
-    const shouldPlay = shouldShow && !document.hidden && !isGameRunning;
+    const shouldPlay = shouldShow && !document.hidden && !isGameRunning && !theaterOpen;
 
     if (!shouldShow) {
       bgVideoEl.classList.remove('is-visible');
@@ -805,6 +808,217 @@
   }
 
   document.addEventListener('visibilitychange', syncBackgroundVideo);
+
+  // =========================================================================
+  // MODO TEATRO: BOTÃO PLAY GRANDE → VÍDEO EM PRIMEIRO PLANO, COM SOM
+  // (o download/verificação continua e aparece numa barra compacta no teatro)
+  // =========================================================================
+  const theaterEl = $('videoTheater');
+  const tVid = $('theaterVideo');
+  const bigPlayBtn = $('bigPlayBtn');
+  const THEATER_SRC = 'assets/bg_abertura_loop.mp4';
+  let theaterCloseTimer = 0;
+  let tUserPaused = false;
+  if (typeof prefs.theaterVolume !== 'number') prefs.theaterVolume = 0.8;
+  prefs.theaterMuted = !!prefs.theaterMuted;
+
+  const fmtClock = s => {
+    if (!isFinite(s) || s < 0) s = 0;
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60);
+    return m + ':' + String(sec).padStart(2, '0');
+  };
+  const setRangeFill = (el, pct) => el.style.setProperty('--p', pct + '%');
+
+  function syncBigPlay() {
+    if (!bigPlayBtn) return;
+    bigPlayBtn.classList.toggle('hidden', selectedGameId !== 'planet-discover' || theaterOpen);
+  }
+
+  function updateVolumeUi() {
+    if (!tVid) return;
+    const muted = prefs.theaterMuted || prefs.theaterVolume === 0;
+    const vol = $('vtVol');
+    vol.value = String(Math.round((muted ? 0 : prefs.theaterVolume) * 100));
+    setRangeFill(vol, vol.value);
+    const wave = muted
+      ? '<path d="M10.5 6l4 4M14.5 6l-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'
+      : '<path d="M10.6 5.6a3.6 3.6 0 0 1 0 4.8M12.3 3.9a6 6 0 0 1 0 8.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>';
+    $('vtMuteIcon').innerHTML = '<path d="M2 6v4h2.8L8.4 13V3L4.8 6H2Z" fill="currentColor"/>' + wave;
+    $('vtMute').title = muted ? 'Ativar som (M)' : 'Mudo (M)';
+    tVid.volume = prefs.theaterVolume;
+    tVid.muted = prefs.theaterMuted;
+  }
+
+  function updatePlayUi() {
+    const paused = tVid.paused;
+    $('vtPlayIcon').innerHTML = paused
+      ? '<path d="M4.5 2.8v10.4L13 8 4.5 2.8Z"/>'
+      : '<rect x="3" y="2.5" width="3.2" height="11" rx="1"/><rect x="9.8" y="2.5" width="3.2" height="11" rx="1"/>';
+    $('vtFrame').classList.toggle('is-paused', paused);
+  }
+
+  function syncTheaterProgress() {
+    if (!theaterEl) return;
+    if (isGameRunning && theaterOpen) { closeTheater(); return; }
+    if (!theaterOpen) return;
+    const busy = !$('deltaProgressBox').classList.contains('hidden');
+    const dock = $('vtDock');
+    const action = $('vtDockAction');
+    const primary = $('primaryActionBtn');
+    dock.classList.toggle('is-ready', !busy);
+    if (busy) {
+      const label = $('primaryActionLabel').textContent.trim();
+      $('vtDockState').textContent = /VERIFIC/i.test(label) ? 'VERIFICANDO' : 'ATUALIZANDO';
+      $('vtDockFill').style.width = $('progressFill').style.width || '0%';
+      $('vtDockStatus').textContent = $('statusText').textContent;
+      $('vtDockSpeed').textContent = $('speedText').textContent;
+      action.classList.add('hidden');
+    } else {
+      $('vtDockState').textContent = 'PRONTO';
+      $('vtDockFill').style.width = '100%';
+      $('vtDockStatus').textContent = $('inlineStatusHint').textContent;
+      $('vtDockSpeed').textContent = '';
+      const usable = primary && !primary.disabled;
+      action.textContent = primary ? primary.textContent.trim() : 'JOGAR';
+      action.classList.toggle('hidden', !usable);
+    }
+  }
+
+  function openTheater() {
+    if (!theaterEl || theaterOpen || isGameRunning) return;
+    playUiSfx('play');
+    theaterOpen = true;
+    tUserPaused = false;
+    clearTimeout(theaterCloseTimer);
+    theaterEl.classList.remove('hidden', 'is-mini');
+    if (!tVid.getAttribute('src')) tVid.src = THEATER_SRC;
+    const startAt = bgVideoEl && isFinite(bgVideoEl.currentTime) ? bgVideoEl.currentTime : 0;
+    const seekStart = () => { try { tVid.currentTime = startAt; } catch { } };
+    if (tVid.readyState >= 1) seekStart(); else tVid.addEventListener('loadedmetadata', seekStart, { once: true });
+    updateVolumeUi();
+    const p = tVid.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        // Política de autoplay recusou o som: toca mudo e deixa o jogador ativar no volume
+        prefs.theaterMuted = true;
+        updateVolumeUi();
+        tVid.play().catch(() => {});
+        showToast('Clique no ícone de volume para ativar o som.');
+      });
+    }
+    requestAnimationFrame(() => theaterEl.classList.add('is-open'));
+    syncBigPlay();
+    syncBackgroundVideo();
+    syncTheaterProgress();
+    updatePlayUi();
+    $('vtMiniIcon').setAttribute('d', 'M2.5 9.5h9');
+    $('vtClose').focus({ preventScroll: true });
+  }
+
+  function closeTheater() {
+    if (!theaterEl || !theaterOpen) return;
+    theaterOpen = false;
+    theaterEl.classList.remove('is-open');
+    try {
+      if (bgVideoEl && isFinite(tVid.currentTime) && tVid.currentTime > 0) bgVideoEl.currentTime = tVid.currentTime;
+    } catch { }
+    tVid.pause();
+    theaterCloseTimer = setTimeout(() => {
+      theaterEl.classList.add('hidden');
+      theaterEl.classList.remove('is-mini');
+      tVid.removeAttribute('src');
+      tVid.load();
+    }, 300);
+    syncBigPlay();
+    syncBackgroundVideo();
+  }
+
+  function toggleMini() {
+    const mini = theaterEl.classList.toggle('is-mini');
+    $('vtMini').title = mini ? 'Expandir vídeo' : 'Minimizar vídeo';
+    $('vtMiniIcon').setAttribute('d', mini ? 'M3 3h8v8H3z' : 'M2.5 9.5h9');
+  }
+
+  function toggleTheaterPlay() {
+    if (tVid.paused) { tUserPaused = false; tVid.play().catch(() => {}); }
+    else { tUserPaused = true; tVid.pause(); }
+  }
+
+  if (theaterEl && tVid && bigPlayBtn) {
+    bigPlayBtn.onclick = openTheater;
+    $('vtClose').onclick = closeTheater;
+    $('vtBackdrop').onclick = closeTheater;
+    $('vtMini').onclick = toggleMini;
+    $('vtPlay').onclick = toggleTheaterPlay;
+    tVid.addEventListener('click', toggleTheaterPlay);
+    tVid.addEventListener('play', updatePlayUi);
+    tVid.addEventListener('pause', updatePlayUi);
+    tVid.addEventListener('error', () => {
+      if (!theaterOpen) return;
+      showToast('Não foi possível carregar o vídeo.');
+      closeTheater();
+    });
+    tVid.addEventListener('timeupdate', () => {
+      const d = tVid.duration;
+      const seek = $('vtSeek');
+      if (isFinite(d) && d > 0 && document.activeElement !== seek) {
+        seek.value = String(Math.round((tVid.currentTime / d) * 1000));
+        setRangeFill(seek, (tVid.currentTime / d) * 100);
+      }
+      $('vtTime').textContent = fmtClock(tVid.currentTime);
+    });
+    $('vtSeek').addEventListener('input', e => {
+      const d = tVid.duration;
+      setRangeFill(e.target, e.target.value / 10);
+      if (isFinite(d) && d > 0) tVid.currentTime = (e.target.value / 1000) * d;
+    });
+    $('vtVol').addEventListener('input', e => {
+      prefs.theaterVolume = e.target.value / 100;
+      prefs.theaterMuted = prefs.theaterVolume === 0;
+      savePrefs();
+      updateVolumeUi();
+    });
+    $('vtMute').onclick = () => {
+      if (prefs.theaterMuted && prefs.theaterVolume === 0) prefs.theaterVolume = 0.6;
+      prefs.theaterMuted = !prefs.theaterMuted;
+      savePrefs();
+      updateVolumeUi();
+    };
+    $('vtDockAction').onclick = () => {
+      const primary = $('primaryActionBtn');
+      closeTheater();
+      if (primary && !primary.disabled) primary.click();
+    };
+
+    // Teclado (fase de captura: tem prioridade sobre o handler global de Esc/Enter)
+    document.addEventListener('keydown', e => {
+      if (!theaterOpen) return;
+      const tag = (document.activeElement && document.activeElement.tagName) || '';
+      const onControl = tag === 'INPUT' || tag === 'BUTTON';
+      if (e.key === 'Escape') {
+        e.preventDefault(); e.stopImmediatePropagation(); closeTheater();
+      } else if (e.key === 'Enter' && !onControl) {
+        e.preventDefault(); e.stopImmediatePropagation();
+      } else if ((e.key === ' ' || e.key === 'k') && tag !== 'BUTTON') {
+        e.preventDefault(); toggleTheaterPlay();
+      } else if (e.key.toLowerCase() === 'm' && tag !== 'INPUT') {
+        $('vtMute').click();
+      } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && tag !== 'INPUT' && isFinite(tVid.duration)) {
+        tVid.currentTime = Math.max(0, Math.min(tVid.duration, tVid.currentTime + (e.key === 'ArrowRight' ? 5 : -5)));
+      }
+    }, true);
+
+    document.addEventListener('visibilitychange', () => {
+      if (!theaterOpen) return;
+      if (document.hidden) tVid.pause();
+      else if (!tUserPaused) tVid.play().catch(() => {});
+    });
+    updateVolumeUi();
+  }
+  syncBigPlay();
+
+
 
   // =========================================================================
   // PARALAXE SUTIL DO FUNDO (±8px) & PARTÍCULAS DE ÉTER LEVES (<canvas>)
