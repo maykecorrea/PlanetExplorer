@@ -188,6 +188,10 @@ namespace PlanetDiscover.Presentation.UI
             "\"Meu ofício é arma, armadura, gema e comércio — controle, criação e reparo de naves da frota ficam lá no Hangar do Planeta Base!\""
         };
 
+        private static DwarfMerchantAndBlacksmithModal s_instance;
+        /// <summary>Modal do Anão aberto (qualquer vista): o chat global se esconde para não sobrepor o modal.</summary>
+        public static bool IsAnyOpen => s_instance != null && s_instance.IsOpen;
+
         public DwarfModalView CurrentView => _view;
         public BlacksmithSubTab CurrentForgeTab => _forgeTab;
         public string LastForgeStatusMessage => _forgeStatusMessage;
@@ -241,6 +245,7 @@ namespace PlanetDiscover.Presentation.UI
             _ui.EnsureInitialized();
             _session = session;
             _feedback = feedback;
+            s_instance = this;
             BuildShell();
         }
 
@@ -492,8 +497,39 @@ namespace PlanetDiscover.Presentation.UI
             _contentRoot.style.paddingTop = 14;
             _contentRoot.style.paddingBottom = 14;
             _overlay.Add(_contentRoot);
+            _overlay.RegisterCallback<GeometryChangedEvent>(_ => ApplyHubFitScale());
 
             _ui.RegisterPanel(ExclusivePanelId.DwarfMerchantAndBlacksmith, _overlay);
+        }
+
+        // Hub (ChoiceHub): o modal tem tamanho de design FIXO (mesma proporção da moldura esculpida, 1600x960) e é
+        // escalado uniformemente para caber na tela (720p -> 1440p -> ultrawide). Assim moldura, cabeçalho, recursos,
+        // cards e rodapé nunca se cortam nem se sobrepõem, em nenhuma resolução/aspect.
+        public const float HubDesignWidth = 1600f;
+        public const float HubDesignHeight = 960f;
+        public const float HubFitMarginX = 0.96f;
+        public const float HubFitMarginY = 0.94f;
+
+        public static float ComputeHubFitScale(float overlayWidth, float overlayHeight)
+        {
+            if (overlayWidth <= 1f || overlayHeight <= 1f) return 1f;
+            float s = Mathf.Min(overlayWidth * HubFitMarginX / HubDesignWidth, overlayHeight * HubFitMarginY / HubDesignHeight);
+            return Mathf.Clamp(s, 0.2f, 2.5f);
+        }
+
+        private void ApplyHubFitScale()
+        {
+            if (_overlay == null || _contentRoot == null) return;
+            if (_view != DwarfModalView.ChoiceHub || !_contentRoot.ClassListContains("pd-dh-shell"))
+            {
+                _contentRoot.style.scale = StyleKeyword.Null;
+                return;
+            }
+            float w = _overlay.resolvedStyle.width;
+            float h = _overlay.resolvedStyle.height;
+            if (float.IsNaN(w) || float.IsNaN(h) || w <= 1f || h <= 1f) return;
+            float s = ComputeHubFitScale(w, h);
+            _contentRoot.style.scale = new StyleScale(new Scale(new Vector3(s, s, 1f)));
         }
 
         private void EnsureHubStyleSheet()
@@ -529,6 +565,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_view == DwarfModalView.MerchantShop)
             {
                 // Modal da Loja Universal (3 colunas) 100% responsivo em qualquer resolução (720p -> 4K) sem cortes
+                _contentRoot.style.scale = StyleKeyword.Null;
+                _contentRoot.style.flexShrink = StyleKeyword.Null;
                 _overlay.style.backgroundColor = StyleKeyword.Null;
                 _contentRoot.RemoveFromClassList("pd-panel");
                 _contentRoot.RemoveFromClassList("pd-dh-shell");
@@ -552,6 +590,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_view == DwarfModalView.BlacksmithForge)
             {
                 // Modal AAA do Ferreiro quase full-screen, 100% sólido/opaco (sem transparência) e protegido contra re-skin no clique
+                _contentRoot.style.scale = StyleKeyword.Null;
+                _contentRoot.style.flexShrink = StyleKeyword.Null;
                 _overlay.style.backgroundColor = new Color(0.014f, 0.020f, 0.036f, 1.0f);
                 _contentRoot.RemoveFromClassList("pd-panel");
                 _contentRoot.RemoveFromClassList("pd-dh-shell");
@@ -586,12 +626,14 @@ namespace PlanetDiscover.Presentation.UI
             if (!_contentRoot.ClassListContains("pd-dh-shell"))
                 _contentRoot.AddToClassList("pd-dh-shell");
 
-            _contentRoot.style.width = StyleKeyword.Null;
-            _contentRoot.style.height = StyleKeyword.Null;
-            _contentRoot.style.maxWidth = StyleKeyword.Null;
-            _contentRoot.style.maxHeight = StyleKeyword.Null;
-            _contentRoot.style.minWidth = StyleKeyword.Null;
-            _contentRoot.style.minHeight = StyleKeyword.Null;
+            _contentRoot.style.width = HubDesignWidth;
+            _contentRoot.style.height = HubDesignHeight;
+            _contentRoot.style.maxWidth = StyleKeyword.None;
+            _contentRoot.style.maxHeight = StyleKeyword.None;
+            _contentRoot.style.minWidth = 0;
+            _contentRoot.style.minHeight = 0;
+            _contentRoot.style.flexShrink = 0;
+            _contentRoot.style.flexGrow = 0;
             _contentRoot.style.backgroundImage = StyleKeyword.Null;
             _contentRoot.style.backgroundColor = StyleKeyword.Null;
             _contentRoot.style.borderTopWidth = StyleKeyword.Null; _contentRoot.style.borderBottomWidth = StyleKeyword.Null;
@@ -605,6 +647,8 @@ namespace PlanetDiscover.Presentation.UI
             _contentRoot.style.overflow = StyleKeyword.Null;
 
             BuildChoiceHubView(_contentRoot);
+            ApplyHubFitScale();
+            _overlay.schedule.Execute(ApplyHubFitScale);
         }
 
         // =========================================================================
