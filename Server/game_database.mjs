@@ -217,7 +217,7 @@ export function createCompleteGameDatabase(initialVault = null) {
     activationKeysVault: initialVault?.activationKeysVault || {}, // keyFingerprint -> record
     checkpointDiscSaves: initialVault?.checkpointDiscSaves || {}, // accountId -> encrypted checkpoint record
     playerProgressionFfxi: initialVault?.playerProgressionFfxi || {}, // accountId -> FFXI 1-119, 22 classes 1-100, 22 Deities, 5 GearSwaps
-    playerWeaponsAndCrystals: initialVault?.playerWeaponsAndCrystals || {}, // accountId -> Crystal Dust, 22 Class Weapons Tier 1-5, Legendary Inheritances
+    playerWeaponsAndCrystals: initialVault?.playerWeaponsAndCrystals || {}, // accountId -> Star Dust, 22 Class Weapons Tier 1-5, Legendary Inheritances
     cosmic4LayersAndPlanets: initialVault?.cosmic4LayersAndPlanets || {}, // accountId -> 4 Layers, 11 Planets, Quests, 9 Legendary Unlocks
     storyAndPlanetaryBase: initialVault?.storyAndPlanetaryBase || {}, // accountId -> Story Chronicles, Puzzles, Base Buildings, Pet
     securityAuditLog: initialVault?.securityAuditLog || [],
@@ -510,7 +510,7 @@ export function createCompleteGameDatabase(initialVault = null) {
         };
       }
 
-      // Validação Anti-Cheat dos limites de nível, Divindade e Pó de Cristal no payload
+      // Validação Anti-Cheat dos limites de nível, Divindade e Pó de Estrela no payload
       if (statePayload) {
         const charLv = Number(statePayload.characterLevel ?? 1);
         const clsLv = Number(statePayload.classLevel ?? 1);

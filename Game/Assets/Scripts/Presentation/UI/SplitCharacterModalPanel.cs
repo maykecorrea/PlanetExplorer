@@ -5407,7 +5407,7 @@ namespace PlanetDiscover.Presentation.UI
                     lines.Add(("★ Pode ressuscitar aliado caído em combate", goldCol, true));
 
                 if (buffDef.BonusAtkFlat > 0 || buffDef.BonusAtkPercent > 0f)
-                    lines.Add(($"⚔ Ataque (ATQ): {(buffDef.BonusAtkFlat > 0 ? $"+{buffDef.BonusAtkFlat} " : "")}{(buffDef.BonusAtkPercent > 0f ? $"(+{buffDef.BonusAtkPercent * 100f:0}%)" : "")}".Trim(), buffCol, true));
+                    lines.Add(($"✦ Ataque (ATQ): {(buffDef.BonusAtkFlat > 0 ? $"+{buffDef.BonusAtkFlat} " : "")}{(buffDef.BonusAtkPercent > 0f ? $"(+{buffDef.BonusAtkPercent * 100f:0}%)" : "")}".Trim(), buffCol, true));
                 if (buffDef.BonusMagFlat > 0 || buffDef.BonusMagPercent > 0f)
                     lines.Add(($"✦ Magia (MAG): {(buffDef.BonusMagFlat > 0 ? $"+{buffDef.BonusMagFlat} " : "")}{(buffDef.BonusMagPercent > 0f ? $"(+{buffDef.BonusMagPercent * 100f:0}%)" : "")}".Trim(), cosmicCol, true));
                 if (buffDef.BonusDefFlat > 0 || buffDef.DamageReductionPct > 0f)
