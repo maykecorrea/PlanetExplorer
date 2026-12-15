@@ -1028,11 +1028,11 @@ namespace PlanetDiscover.Presentation.UI
             string massSuffix = FormatBodyMassTag(tel.DominantBodyMassEarthUnits, tel.DominantGravityClass);
             _hudOrbitMain.text = tel.IsNearBlackHole
                 ? LocalizationCatalog.T(
-                    $"SINGULARIDADE: {tel.DominantBodyName} ({formatDistance(tel.DistanceToDominantBody)})",
-                    $"SINGULARITY: {tel.DominantBodyName} ({formatDistance(tel.DistanceToDominantBody)})")
+                    $"SINGULARIDADE: {tel.DominantBodyName} ({formatDistance(tel.AltitudeAboveDominantBody)})",
+                    $"SINGULARITY: {tel.DominantBodyName} ({formatDistance(tel.AltitudeAboveDominantBody)})")
                 : LocalizationCatalog.T(
-                    $"ÓRBITA: {tel.DominantBodyName} ({formatDistance(tel.DistanceToDominantBody)}){massSuffix}",
-                    $"ORBIT: {tel.DominantBodyName} ({formatDistance(tel.DistanceToDominantBody)}){massSuffix}");
+                    $"ÓRBITA: {tel.DominantBodyName} ({formatDistance(tel.AltitudeAboveDominantBody)}){massSuffix}",
+                    $"ORBIT: {tel.DominantBodyName} ({formatDistance(tel.AltitudeAboveDominantBody)}){massSuffix}");
             _hudOrbitSub.text = tel.IsWarpEscapeRequired
                 ? LocalizationCatalog.T($"ESCAPE IMPOSSÍVEL SEM DOBRA  |  MAG {magFormatted}", $"WARP ESCAPE ONLY  |  MAG {magFormatted}")
                 : $"V.ORB {tel.CircularOrbitalVelocity:0}  |  ESC {tel.EscapeVelocity:0} m/s";

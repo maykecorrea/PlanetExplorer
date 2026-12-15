@@ -226,7 +226,9 @@ namespace PlanetDiscover.Presentation
 
                 var shell = CreateMagnetosphereShell(
                     magPivot.transform, "DipoleShellInner", dipoleSphereMesh, magShader, fluxTex,
-                    radius: body.SurfaceRadius * shellScale,
+                    // t731u: com planetas 84x o escudo (raio x 1,5..3,95) virava um domo de até 4,5 km engolindo a nave e os vizinhos;
+                    // agora fica colado ao planeta (superfície + 115..200 m), abaixo da órbita de acoplagem (+350 m).
+                    radius: PlanetOrbitZoneRules.MagnetosphereShellRadius(body.SurfaceRadius, shellScale),
                     primaryHdr: primaryCol,
                     auroraHdr: auroraCol,
                     flowSpeed: 0.36f + (int)body.GravityClass * 0.08f,
@@ -241,7 +243,7 @@ namespace PlanetDiscover.Presentation
                 {
                     var outer = CreateMagnetosphereShell(
                         magPivot.transform, "DipoleShellOuter", dipoleSphereMesh, magShader, fluxTex,
-                        radius: body.SurfaceRadius * (shellScale * 1.38f),
+                        radius: PlanetOrbitZoneRules.MagnetosphereOuterShellRadius(body.SurfaceRadius, shellScale),
                         primaryHdr: auroraCol * 0.85f,
                         auroraHdr: primaryCol * 0.90f,
                         flowSpeed: -0.28f,
@@ -256,7 +258,7 @@ namespace PlanetDiscover.Presentation
                 // Pequena deformação do espaço-tempo envolvendo o limite externo do campo magnético planetário
                 if (distShader != null)
                 {
-                    float distScale = body.SurfaceRadius * (addOuterShell ? shellScale * 1.48f : shellScale * 1.18f) * 2f;
+                    float distScale = PlanetOrbitZoneRules.MagnetosphereDistortionRadius(body.SurfaceRadius, shellScale, addOuterShell) * 2f;
                     CreateMagneticSpacetimeDistortionShell(
                         magPivot.transform,
                         "PlanetMagneticSpacetimeWarp",
@@ -280,7 +282,7 @@ namespace PlanetDiscover.Presentation
                         $"PlanetDipoleLoop_{l + 1}",
                         azDeg,
                         innerRadius: body.SurfaceRadius * 1.04f,
-                        outerApexRadius: body.SurfaceRadius * (shellScale * 1.15f),
+                        outerApexRadius: PlanetOrbitZoneRules.MagnetosphereOuterShellRadius(body.SurfaceRadius, shellScale),
                         startColor: new Color(0.28f, 0.92f, 1.00f, 0.34f),
                         endColor: new Color(0.62f, 0.45f, 1.00f, 0.24f),
                         width: Mathf.Max(0.16f, body.SurfaceRadius * 0.012f));
