@@ -915,10 +915,10 @@ namespace PlanetDiscover.Presentation.UI
             FFXICombatant target = null;
             if (!string.IsNullOrEmpty(selectedTargetId))
                 target = arena.Get(selectedTargetId);
-            if ((target == null || !target.IsAlive || target.IsPlayerTeam) && leader != null && !string.IsNullOrEmpty(leader.EngagedTargetId))
+            if ((target == null || !ArenaHpDisplay.IsDisplayedAlive(target) || target.IsPlayerTeam) && leader != null && !string.IsNullOrEmpty(leader.EngagedTargetId))
                 target = arena.Get(leader.EngagedTargetId);
-            if (target == null || !target.IsAlive || target.IsPlayerTeam)
-                target = arena.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+            if (target == null || !ArenaHpDisplay.IsDisplayedAlive(target) || target.IsPlayerTeam)
+                target = arena.Combatants.Find(c => !c.IsPlayerTeam && ArenaHpDisplay.IsDisplayedAlive(c));
 
             if (target == null)
             {

@@ -187,32 +187,32 @@ namespace PlanetDiscover.Presentation.UI
 
             AddActionBtn(actions, "ENGAGE", () =>
             {
-                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && ArenaHpDisplay.IsDisplayedAlive(c));
                 if (enemy != null) _engine.Engage("hero", enemy.UnitId);
             }, "action_engage");
             AddActionBtn(actions, "SAVAGE BLADE", () =>
             {
-                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && ArenaHpDisplay.IsDisplayedAlive(c));
                 if (enemy != null) _engine.ExecuteWeaponSkill("hero", enemy.UnitId, "ws_savage_blade");
             }, "ws_savage_blade");
             AddActionBtn(actions, "BLADE SHUN", () =>
             {
-                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && ArenaHpDisplay.IsDisplayedAlive(c));
                 if (enemy != null) _engine.ExecuteWeaponSkill("hero", enemy.UnitId, "ws_blade_shun");
             }, "ws_blade_shun");
             AddActionBtn(actions, "FOGO (MB)", () =>
             {
-                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && ArenaHpDisplay.IsDisplayedAlive(c));
                 if (enemy != null) _engine.CastElementalMagic("hero", enemy.UnitId, ElementType.Fire, 220, 24);
             }, "arc_fire");
             AddActionBtn(actions, "GELO (MB)", () =>
             {
-                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && ArenaHpDisplay.IsDisplayedAlive(c));
                 if (enemy != null) _engine.CastElementalMagic("hero", enemy.UnitId, ElementType.Ice, 220, 24);
             }, "arc_bliz");
             AddActionBtn(actions, "RAIO (MB)", () =>
             {
-                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+                var enemy = _engine?.Combatants.Find(c => !c.IsPlayerTeam && ArenaHpDisplay.IsDisplayedAlive(c));
                 if (enemy != null) _engine.CastElementalMagic("hero", enemy.UnitId, ElementType.Lightning, 220, 24);
             }, "arc_thun");
             AddActionBtn(actions, "UTSUSEMI", () =>
@@ -468,7 +468,7 @@ namespace PlanetDiscover.Presentation.UI
         public void RefreshLiveCombatData()
         {
             if (_engine == null) return;
-            var enemy = _engine.Combatants.Find(c => !c.IsPlayerTeam && c.IsAlive);
+            var enemy = _engine.Combatants.Find(c => !c.IsPlayerTeam && ArenaHpDisplay.IsDisplayedAlive(c));
             if (enemy != null && _targetInfoLabel != null)
             {
                 string aggroHolder = enemy.Enmity.GetTopHateUnitId() ?? "—";

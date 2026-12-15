@@ -563,6 +563,14 @@ namespace PlanetDiscover.Presentation
             _combatUnitPositions.Clear();
             _arenaCombatantObjects.Clear();
             _arenaDeathFluidTriggered.Clear();
+            // Nova arena / fim de luta: descarta dano e números segurados (sem herança para a próxima luta)
+            ArenaHpDisplay.Clear();
+            _arenaDeferredPopups.Clear();
+            _arenaDeferredActions.Clear();
+            _arenaImpactDeferFrame.Clear();
+            _arenaImpactReleaseAt.Clear();
+            _arenaLastAutoAttackAt.Clear();
+            _arenaComboStep.Clear();
 
             if (session.CurrentMode == GameModeState.FreeRoamArenaCombat && session.ArenaCombat != null)
             {
@@ -1664,7 +1672,7 @@ namespace PlanetDiscover.Presentation
             foreach (var c in session.ArenaCombat.Combatants)
             {
                 if (!_arenaCombatantObjects.TryGetValue(c.UnitId, out var go) || go == null) continue;
-                if (!c.IsAlive)
+                if (!ArenaHpDisplay.IsDisplayedAlive(c)) // morte (anim/sangue/sumir) só no quadro do impacto do golpe
                 {
                     if (!c.IsPlayerTeam && !string.IsNullOrEmpty(c.UnitId) && _arenaDeathFluidTriggered.Add(c.UnitId) && Application.isPlaying)
                     {
@@ -1877,7 +1885,7 @@ namespace PlanetDiscover.Presentation
 
             string tid = session.ArenaSelectedTargetId;
             var target = !string.IsNullOrEmpty(tid) ? session.ArenaCombat.Get(tid) : null;
-            if (target == null || !target.IsAlive || !_arenaCombatantObjects.TryGetValue(target.UnitId, out var tGo) || tGo == null)
+            if (target == null || !ArenaHpDisplay.IsDisplayedAlive(target) || !_arenaCombatantObjects.TryGetValue(target.UnitId, out var tGo) || tGo == null)
             {
                 if (_arenaTargetRing.activeSelf) _arenaTargetRing.SetActive(false);
                 return;
