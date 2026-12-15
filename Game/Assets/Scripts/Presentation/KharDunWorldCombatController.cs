@@ -1598,7 +1598,7 @@ namespace PlanetDiscover.Presentation
                 _targetHeader.TriggerHitFeedback(dmg, false);
             FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,
                 ElementToPopup(el));
-            if (e.Hp <= 0) OnEnemyKilled(e);
+            if (e.Hp <= 0) OnEnemyKilled(e, p); // o parceiro matou: o drop usa a Sorte DELE
         }
 
         /// <summary>
@@ -2363,7 +2363,9 @@ namespace PlanetDiscover.Presentation
         }
 
         // ===== Morte do inimigo / recompensas (portado de ParallelCombatArenaController.FinishBattle, por inimigo) =====
-        private void OnEnemyKilled(WorldEnemy e)
+        /// <param name="killer">Quem deu o golpe final (herói, parceiro/aliado). Nulo = sem autor (veneno, controle mental...): vale o líder.
+        /// Todo personagem que mata gera drop; a Sorte usada é a de quem matou (<see cref="KillDropRules"/>).</param>
+        private void OnEnemyKilled(WorldEnemy e, CombatUnitState killer = null)
         {
             if (e.State == EnemyState.Dying || e.State == EnemyState.Dead) return;
             if (TryHandleGenesisNodeKilled(e)) return; // Nódulo Vital: sem loot/XP/renascer (a poça nasce na Genesis)
@@ -2449,8 +2451,7 @@ namespace PlanetDiscover.Presentation
 
                 var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(e.Rank);
                 gold = Mathf.RoundToInt(28 * e.Level * prof.GoldMultiplier);
-                float dharmaLuck = Hero != null ? Hero.DropLuckMultiplier : 1.0f;
-                drops = MonsterBestiaryCodex.RollMonsterDrops(e.SpeciesId, Session.Rng, dharmaLuck, e.Level, e.IsBoss ? MonsterCombatRank.UniqueBoss : e.Rank);
+                drops = KillDropRules.Roll(e.SpeciesId, Session.Rng, killer, Hero, e.Level, e.IsBoss ? MonsterCombatRank.UniqueBoss : e.Rank);
 
                 // Apenas XP vai direto! SOB (pilha 3D escalável) e itens 3D caem fisicamente no chão.
                 float fallbackFloorY = e.IsBoss ? _bossGroundY : e.GroundY;

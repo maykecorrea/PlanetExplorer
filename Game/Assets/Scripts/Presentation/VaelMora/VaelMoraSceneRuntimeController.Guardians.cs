@@ -527,7 +527,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     int dmg = VaelMoraCombatRules.HeroHit(valLv, valAtk, mu.Level, mu.EffectiveDef, power, useSpecial, 1f);
                     partnerTarget.Aggro = true;
                     partnerTarget.LastAttackerIsPartner = true;
-                    DamageMobDetailed(partnerTarget, dmg, useSpecial, useSpecial, useSpecial ? ElementType.Fire : ElementType.Physical, _valerius.position, useSpecial, fromPartner: true);
+                    DamageMobDetailed(partnerTarget, dmg, useSpecial, useSpecial, useSpecial ? ElementType.Fire : ElementType.Physical, _valerius.position, useSpecial, fromPartner: true, attacker: valUnit);
                 }
             }
             else if (!_pendingChain && _valeriusOverride.HasValue && Mode == VmMode.Surface && !InGuardianFight())
@@ -574,7 +574,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         _aurAnim?.TriggerWeaponComboAttack(partnerTarget.T.position, CombatTuning.BaseAttackSpeedMultiplier);
                         _aurWeapon?.TriggerWeaponSwingTrail(0.32f, new Color(1.0f, 0.88f, 0.35f), 1.25f);
                         int dmg = VaelMoraCombatRules.HeroHit(aurLv, aurAtk, mu.Level, mu.EffectiveDef, 0.95f, false, 1f);
-                        DamageMobDetailed(partnerTarget, dmg, false, false, ElementType.Light, _aurelia.position, false, fromPartner: true);
+                        DamageMobDetailed(partnerTarget, dmg, false, false, ElementType.Light, _aurelia.position, false, fromPartner: true, attacker: aurUnit);
                     }
                 }
                 else if (_aureliaOverride.HasValue && Mode == VmMode.Surface && !InGuardianFight())
@@ -828,7 +828,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private void DamageMob(SurfaceMob m, int dmg, bool heavy, Vector3 from)
             => DamageMobDetailed(m, dmg, heavy, heavy, heavy ? ElementType.Cosmic : ElementType.Physical, from, _lastHitWasCrit, fromPartner: false);
 
-        private void DamageMobDetailed(SurfaceMob m, int dmg, bool heavy, bool isSkill, ElementType element, Vector3 from, bool isCrit, bool fromPartner)
+        private void DamageMobDetailed(SurfaceMob m, int dmg, bool heavy, bool isSkill, ElementType element, Vector3 from, bool isCrit, bool fromPartner, CombatUnitState attacker = null)
         {
             if (m == null || !m.Alive) return;
             m.Hp -= dmg;
@@ -888,11 +888,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (!fromPartner || _lockedTarget == m)
                 _vmTargetHeader?.TriggerHitFeedback(dmg, isCrit);
 
-            if (m.Hp <= 0) KillMob(m);
+            if (m.Hp <= 0) KillMob(m, fromPartner ? attacker : null);
             else m.Rig?.PlayHit();
         }
 
-        private void KillMob(SurfaceMob m)
+        private void KillMob(SurfaceMob m, CombatUnitState killer = null)
         {
             m.Alive = false; m.Telegraph = false; m.DashT = 0f; m.ShowBarTimer = 0f; m.ActiveSkillName = null; m.Statuses.Clear();
             if (_lockedTarget == m)
@@ -923,10 +923,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (m.Rig != null && m.T.gameObject.activeInHierarchy) { m.Rig.enabled = true; m.Rig.PlayDeath(); m.DeathT = VaelMoraMobRig.DeathSeconds; }
             else m.T.gameObject.SetActive(false);
 
-            GrantVaelMoraMobKillRewards(m);
+            GrantVaelMoraMobKillRewards(m, killer);
         }
 
-        private void GrantVaelMoraMobKillRewards(SurfaceMob m)
+        private void GrantVaelMoraMobKillRewards(SurfaceMob m, CombatUnitState killer = null)
         {
             if (Session == null || m == null || m.Def == null) return;
             var squad = Session.PlayerSquad;
@@ -955,8 +955,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
 
             string speciesId = "vaelmora_" + m.Kind.ToString().ToLowerInvariant();
-            float luckMult = _heroUnit != null ? _heroUnit.DropLuckMultiplier : 1.0f;
-            var drops = PlanetDiscover.Core.Monsters.MonsterBestiaryCodex.RollMonsterDrops(speciesId, Session.Rng, luckMult, mobLv, rank);
+            // Todo personagem que mata gera drop: a Sorte é a de quem matou (Valerius, Aurelia...), senão a do herói.
+            var drops = PlanetDiscover.Core.Monsters.KillDropRules.Roll(speciesId, Session.Rng, killer, _heroUnit, mobLv, rank);
             if ((drops == null || drops.Count == 0) && Random.value < (m.Def.IsElite ? 0.65f : 0.24f))
             {
                 if (drops == null) drops = new List<PlanetDiscover.Core.Monsters.RolledDropResult>(1);
