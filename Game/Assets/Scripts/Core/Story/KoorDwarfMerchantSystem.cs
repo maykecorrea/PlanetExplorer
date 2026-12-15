@@ -517,6 +517,15 @@ namespace PlanetDiscover.Core.Story
         public const int CuratedMaxItemsPerType = 5;
         public const int CuratedMaxRareItemsTotal = 1;
         public const int CuratedBuyLimitPerItem = 1;
+
+        // Mayke (15/12/2026): o Anão sempre vende Poção de Vida e Poção de Mana com estoque ILIMITADO.
+        public const string AlwaysHealthPotionId = "pot_heal";
+        public const string AlwaysManaPotionId = "pot_mana";
+        public const int UnlimitedStock = -1;
+
+        public static bool IsAlwaysUnlimitedPotion(string itemId) =>
+            string.Equals(itemId, AlwaysHealthPotionId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(itemId, AlwaysManaPotionId, StringComparison.OrdinalIgnoreCase);
         public const int CuratedMaxRequiredLevel = 15;
 
         public DwarfMerchantLocation Location = DwarfMerchantLocation.KharDunCavern;
@@ -574,7 +583,16 @@ namespace PlanetDiscover.Core.Story
         /// </summary>
         public bool IsCurrentStockValidCuratedRotation()
         {
-            if (Stock == null || Stock.Count < CuratedMinItemsPerType * 3 || Stock.Count > CuratedMaxItemsPerType * 3)
+            if (Stock == null)
+                return false;
+            int alwaysPotions = 0;
+            for (int i = 0; i < Stock.Count; i++)
+                if (Stock[i] != null && IsAlwaysUnlimitedPotion(Stock[i].ItemId)) alwaysPotions++;
+            // As 2 poções fixas podem ter vindo da própria rotação (contam como consumíveis) ou ser extras:
+            // por isso o total curado aceita até 2 itens a menos.
+            int curatedCount = Stock.Count - alwaysPotions;
+            int curatedMin = CuratedMinItemsPerType * 3 - alwaysPotions;
+            if (curatedCount < curatedMin || curatedCount > CuratedMaxItemsPerType * 3)
                 return false;
 
             int consumables = 0;
@@ -585,7 +603,15 @@ namespace PlanetDiscover.Core.Story
             for (int i = 0; i < Stock.Count; i++)
             {
                 var entry = Stock[i];
-                if (entry == null || entry.MaxStock != CuratedBuyLimitPerItem)
+                if (entry == null)
+                    return false;
+                if (IsAlwaysUnlimitedPotion(entry.ItemId))
+                {
+                    // Limitada (save antigo) ou ilimitada: EnsureAlwaysUnlimitedPotions normaliza logo em seguida.
+                    consumables++;
+                    continue;
+                }
+                if (entry.MaxStock != CuratedBuyLimitPerItem)
                     return false;
                 var def = ItemCatalog.Get(entry.ItemId);
                 if (!IsEligibleForCuratedDwarfShop(def))
@@ -601,7 +627,7 @@ namespace PlanetDiscover.Core.Story
             }
 
             return rareCount <= CuratedMaxRareItemsTotal
-                   && consumables >= CuratedMinItemsPerType && consumables <= CuratedMaxItemsPerType
+                   && consumables >= CuratedMinItemsPerType && consumables <= CuratedMaxItemsPerType + alwaysPotions
                    && equipment >= CuratedMinItemsPerType && equipment <= CuratedMaxItemsPerType
                    && materials >= CuratedMinItemsPerType && materials <= CuratedMaxItemsPerType;
         }
@@ -628,6 +654,7 @@ namespace PlanetDiscover.Core.Story
             if (LastRotationCosmicDay == day && IsCurrentStockValidCuratedRotation())
             {
                 RepriceCurrentStockForLocation();
+                EnsureAlwaysUnlimitedPotions(); // migra saves antigos sem rerrolar a vitrine
                 return 0;
             }
 
@@ -796,7 +823,59 @@ namespace PlanetDiscover.Core.Story
             {
                 AddStockEntry(chosen[i].Id, maxStock: CuratedBuyLimitPerItem);
             }
+            EnsureAlwaysUnlimitedPotions();
             return Stock.Count;
+        }
+
+        /// <summary>
+        /// Garante que a Poção de Vida (pot_heal) e a Poção de Mana (pot_mana) estejam sempre na vitrine do Anão
+        /// (Cidade do Koor e Sala de Máquinas da Nave-Mãe) com estoque ilimitado, sem duplicatas.
+        /// Idempotente: pode ser chamada em qualquer sincronização.
+        /// </summary>
+        public void EnsureAlwaysUnlimitedPotions()
+        {
+            if (Stock == null) Stock = new List<MerchantStockEntry>();
+            EnsureOneUnlimitedPotion(AlwaysManaPotionId);
+            EnsureOneUnlimitedPotion(AlwaysHealthPotionId);
+        }
+
+        private void EnsureOneUnlimitedPotion(string itemId)
+        {
+            MerchantStockEntry found = null;
+            for (int i = Stock.Count - 1; i >= 0; i--)
+            {
+                var e = Stock[i];
+                if (e == null) { Stock.RemoveAt(i); continue; }
+                if (!string.Equals(e.ItemId, itemId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (found == null) found = e;
+                else Stock.RemoveAt(i); // remove duplicata
+            }
+
+            var def = ItemCatalog.Get(itemId);
+            if (found == null)
+            {
+                int basePrice = def != null ? Math.Max(1, def.BasePrice) : 40;
+                found = new MerchantStockEntry
+                {
+                    ItemId = itemId,
+                    DisplayName = def != null ? def.Name : itemId,
+                    NormalBasePrice = basePrice
+                };
+            }
+            else
+            {
+                Stock.Remove(found);
+            }
+
+            found.MaxStock = UnlimitedStock;
+            found.RemainingStock = UnlimitedStock;
+            if (def != null)
+            {
+                found.DisplayName = def.Name;
+                found.NormalBasePrice = Math.Max(1, def.BasePrice);
+            }
+            found.MerchantUnitPrice = ComputeBuyPrice(found.NormalBasePrice, BuyMarkupMultiplier);
+            Stock.Add(found);
         }
 
         private void RepriceCurrentStockForLocation()
@@ -838,6 +917,7 @@ namespace PlanetDiscover.Core.Story
                 RotateDailyCuratedStock(LastRotationCosmicDay > 0 ? LastRotationCosmicDay : 1, forceReroll: true);
             else
                 RepriceCurrentStockForLocation();
+            EnsureAlwaysUnlimitedPotions();
         }
 
         /// <summary>
@@ -858,6 +938,7 @@ namespace PlanetDiscover.Core.Story
                 RotateDailyCuratedStock(LastRotationCosmicDay > 0 ? LastRotationCosmicDay : 1, forceReroll: true);
             else
                 RepriceCurrentStockForLocation();
+            EnsureAlwaysUnlimitedPotions();
         }
 
         /// <summary>

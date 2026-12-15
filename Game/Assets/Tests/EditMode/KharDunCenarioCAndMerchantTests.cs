@@ -134,7 +134,7 @@ namespace PlanetDiscover.Tests.EditMode
             var inv = new InventorySystem { Gold = 5000 };
 
             Assert.IsTrue(merchant.IsCurrentStockValidCuratedRotation(), "Vitrine inicial do Anão deve respeitar a curadoria 3..5 por tipo, low-lvl, máx 1 raro e 1×/item.");
-            var firstEntry = merchant.Stock[0];
+            var firstEntry = merchant.Stock.Find(e => e.MaxStock > 0);
             var firstDef = ItemCatalog.Get(firstEntry.ItemId);
             Assert.NotNull(firstDef);
 
@@ -169,7 +169,7 @@ namespace PlanetDiscover.Tests.EditMode
             using (var sessionB = new GameSession())
             {
                 sessionA.Inventory.Gold = 5000;
-                string buyId = sessionA.KoorDwarfMerchant.Stock[0].ItemId;
+                string buyId = sessionA.KoorDwarfMerchant.Stock.Find(e => e.MaxStock > 0).ItemId;
                 Assert.IsTrue(sessionA.TryBuyFromKoorDwarf(buyId, 1).Ok);
                 Assert.AreEqual(0, sessionA.KoorDwarfMerchant.GetRemainingStock(buyId));
 
@@ -528,7 +528,7 @@ namespace PlanetDiscover.Tests.EditMode
                 using (var session = new GameSession())
                 using (var restored = new GameSession())
                 {
-                    var sampleEntry = session.KoorDwarfMerchant.Stock[0];
+                    var sampleEntry = session.KoorDwarfMerchant.Stock.Find(e => e.MaxStock > 0);
                     var sampleDef = ItemCatalog.Get(sampleEntry.ItemId);
 
                     // Na caverna: +50% juros e limite 1×
@@ -549,7 +549,7 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.AreEqual(1.0f, session.KoorDwarfMerchant.BuyMarkupMultiplier, 0.0001f);
                     Assert.IsTrue(session.KoorDwarfMerchant.IsCurrentStockValidCuratedRotation());
 
-                    var shipEntry = session.KoorDwarfMerchant.Stock[0];
+                    var shipEntry = session.KoorDwarfMerchant.Stock.Find(e => e.MaxStock > 0);
                     var shipDef = ItemCatalog.Get(shipEntry.ItemId);
                     Assert.AreEqual(shipDef.BasePrice, session.KoorDwarfMerchant.GetBuyPrice(shipEntry.ItemId), "Na Sala de Máquinas não há juros (+0%).");
                     Assert.AreEqual(1, session.KoorDwarfMerchant.GetRemainingStock(shipEntry.ItemId), "Limite 1× de compra por item na rotação 24h.");

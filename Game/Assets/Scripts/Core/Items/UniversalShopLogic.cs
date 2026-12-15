@@ -288,13 +288,17 @@ namespace PlanetDiscover.Core.Items
             });
         }
 
+        /// <summary>Teto técnico para compras de estoque ilimitado (evita overflow); na prática ouro/mochila limitam antes.</summary>
+        public const int UnlimitedBuyCap = 9999;
+
         public static int ComputeMaxActionQuantity(UniversalShopRowModel row, InventorySystem inventory)
         {
             if (row == null) return 1;
             if (row.Mode == ShopModeTab.Sell)
                 return Math.Max(1, row.AvailableQuantity);
 
-            int maxByStock = row.MaxStock > 0 ? Math.Max(0, row.AvailableQuantity) : 99;
+            bool unlimited = row.MaxStock <= 0;
+            int maxByStock = row.MaxStock > 0 ? Math.Max(0, row.AvailableQuantity) : UnlimitedBuyCap;
             if (maxByStock <= 0) return 0;
 
             int unitPrice = Math.Max(1, row.EffectiveUnitPrice);
@@ -308,7 +312,8 @@ namespace PlanetDiscover.Core.Items
             }
 
             int limit = Math.Min(maxByStock, Math.Min(maxByGold, maxByWeight));
-            return Math.Max(1, Math.Min(99, limit));
+            // Estoque ilimitado: só ouro e mochila limitam (teto técnico alto apenas por segurança).
+            return Math.Max(1, Math.Min(unlimited ? UnlimitedBuyCap : 99, limit));
         }
 
         /// <summary>
