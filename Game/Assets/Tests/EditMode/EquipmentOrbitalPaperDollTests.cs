@@ -54,8 +54,16 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(mandala);
                 Assert.IsNotNull(platform);
                 Assert.IsNotNull(heroRt);
-                Assert.Less(stage.IndexOf(mandala), stage.IndexOf(platform), "Mandala deve ficar ATRÁS da plataforma.");
-                Assert.Less(stage.IndexOf(platform), stage.IndexOf(heroRt), "Personagem 3D deve ficar EM CIMA da plataforma.");
+                // Mandala + plataforma vivem na camada de cenário (escala/gira com o zoom da câmera), que fica ATRÁS do herói.
+                var envBack = stage.Q("hero_stage_env_back");
+                Assert.IsNotNull(envBack);
+                Assert.AreSame(envBack, mandala.parent);
+                Assert.AreSame(envBack, platform.parent);
+                Assert.Less(envBack.IndexOf(mandala), envBack.IndexOf(platform), "Mandala deve ficar ATRÁS da plataforma.");
+                Assert.Less(stage.IndexOf(envBack), stage.IndexOf(heroRt), "Plataforma e mandala ficam ATRÁS do personagem 3D.");
+                var envFront = stage.Q("hero_stage_env_front");
+                Assert.IsNotNull(envFront);
+                Assert.Less(stage.IndexOf(heroRt), stage.IndexOf(envFront), "Pulso e placa ficam NA FRENTE do personagem.");
                 Assert.LessOrEqual(Hero3DInspectionStage.FeetViewportFromTop, 0.77f, "Pés do Kael pousam no centro do disco da plataforma.");
                 Assert.IsNotNull(panel.Q("hero_pedestal_energy_pulse"));
 
