@@ -56,6 +56,12 @@ namespace PlanetDiscover.Presentation
             bool on = HeroCombatReadyRules.Step(signal, ref _combatReadyLinger, dt);
             if (ha != null) ha.SetCombatReadyIdle(on);
             if (pa != null) pa.SetCombatReadyIdle(on);
+
+            // Aura vermelha nas bordas: em combate com inventário/ficha/diário/loja em tela cheia aberto.
+            UI.CombatEdgeAuraOverlay.Drive(
+                HeroCombatReadyRules.IsInCombat(_combatReadyLinger),
+                _scene != null && _scene.IsFullScreenPanelOpen,
+                _heroDeathTimer > 0f);
         }
     }
 }

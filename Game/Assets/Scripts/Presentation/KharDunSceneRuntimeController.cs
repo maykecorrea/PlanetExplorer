@@ -2757,6 +2757,19 @@ namespace PlanetDiscover.Presentation
             return host;
         }
 
+        /// <summary>Painel em tela cheia cobrindo o mundo (ficha/inventário/diário/bestiário, loja, saves, baú): a aura de combate aparece.</summary>
+        public bool IsFullScreenPanelOpen
+        {
+            get
+            {
+                var gameplayUi = GetComponent<GameplayUiRuntime>();
+                return (gameplayUi != null && gameplayUi.IsGameplayMenuOpen()) ||
+                       (_dwarfShopPanel != null && _dwarfShopPanel.IsVisibleOrClosing) ||
+                       (_saveSlotsPanel != null && _saveSlotsPanel.IsVisibleOrClosing) ||
+                       (_chestLootModal != null && _chestLootModal.IsVisibleOrClosing);
+            }
+        }
+
         /// <summary>Algum modal do mapa (vídeo, dilema, loja, saves, baú) que não é da party está aberto.</summary>
         public bool IsAnyNonPartyModalOpen
         {

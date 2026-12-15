@@ -61,6 +61,14 @@ namespace PlanetDiscover.Presentation.UI
         private Image _hero3DImage;
         private VisualElement _heroStageHost;
         private VisualElement _heroStageSquare;
+        // Cenário da ficha (fundo + anel zodiacal + plataforma) e camada frontal (pulso + placa): acompanham o zoom/giro da câmera 3D.
+        private VisualElement _heroStageEnvBack;
+        private VisualElement _heroStageEnvFront;
+        private VisualElement _heroStageRing;
+        private float _appliedHeroEnvScale = -1f;
+        private float _appliedHeroEnvOffsetPx = float.NaN;
+        private float _heroRingAngle;
+        private float _appliedHeroRingAngle = float.NaN;
         private Label _heroInfoName;
         private Label _heroInfoLevel;
         private CombatPowerPlaque _combatPowerPlaque;
@@ -385,6 +393,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (IsPedestalPulseActive)
                 _heroPedestalPulseOverlay?.MarkDirtyRepaint();
+            SyncHeroStageEnvironmentWithCamera();
             // Garante redesenho contínuo do RenderTexture 3D no UI Toolkit mesmo com o mouse parado.
             _hero3DImage?.MarkDirtyRepaint();
             _professionDetail3DImage?.MarkDirtyRepaint();
@@ -755,6 +764,60 @@ namespace PlanetDiscover.Presentation.UI
             _heroStageSquare.style.width = size;
             _heroStageSquare.style.height = size;
             SyncHeroPedestalPlatformMaskSize(size);
+        }
+
+        /// <summary>
+        /// A câmera 3D "voa": ao dar zoom a plataforma holográfica inteira (fundo, anel zodiacal, base e placa de Poder
+        /// de Combate) recebe a mesma ampliação/deslocamento do dolly no plano dos pés (mesma conta da Criação de
+        /// Avatar), e o anel gira junto com o herói. Sem isso só o personagem crescia/encolhia sobre um pedestal parado.
+        /// </summary>
+        private void SyncHeroStageEnvironmentWithCamera()
+        {
+            if (_heroStageEnvBack == null || _heroStage == null) return;
+            if (!_heroStage.TryGetEnvironmentZoomTransform(out float scale, out float offsetV))
+            {
+                scale = 1f;
+                offsetV = 0f;
+            }
+            scale = Mathf.Clamp(scale, 0.3f, 4f);
+            float h = _heroStageSquare != null ? _heroStageSquare.layout.height : 0f;
+            if (float.IsNaN(h) || h <= 1f) h = _heroStageSquare != null && _heroStageSquare.style.height.value.unit == LengthUnit.Pixel ? _heroStageSquare.style.height.value.value : 480f;
+            float offsetPx = offsetV * h;
+            if (Mathf.Abs(scale - _appliedHeroEnvScale) > 0.0005f || Mathf.Abs(offsetPx - _appliedHeroEnvOffsetPx) > 0.25f || float.IsNaN(_appliedHeroEnvOffsetPx))
+            {
+                _appliedHeroEnvScale = scale;
+                _appliedHeroEnvOffsetPx = offsetPx;
+                ApplyHeroEnvTransform(_heroStageEnvBack, scale, offsetPx);
+                ApplyHeroEnvTransform(_heroStageEnvFront, scale, offsetPx);
+            }
+
+            // Giro: o anel zodiacal acompanha o yaw do herói (suavizado; caminho mais curto ao voltar para "Frente").
+            if (_heroStageRing != null)
+            {
+                float target = Mathf.DeltaAngle(Hero3DInspectionStage.DefaultYawDegrees, _heroStage.YawDegrees);
+                _heroRingAngle = Mathf.MoveTowardsAngle(_heroRingAngle, target, Mathf.Max(60f, Mathf.Abs(Mathf.DeltaAngle(_heroRingAngle, target)) * 8f) * Time.unscaledDeltaTime);
+                if (float.IsNaN(_appliedHeroRingAngle) || Mathf.Abs(Mathf.DeltaAngle(_heroRingAngle, _appliedHeroRingAngle)) > 0.02f)
+                {
+                    _appliedHeroRingAngle = _heroRingAngle;
+                    _heroStageRing.style.rotate = new Rotate(new Angle(-_heroRingAngle, AngleUnit.Degree));
+                }
+            }
+        }
+
+        private static void ApplyHeroEnvTransform(VisualElement layer, float scale, float offsetPx)
+        {
+            if (layer == null) return;
+            layer.style.scale = new Scale(new Vector3(scale, scale, 1f));
+            layer.style.translate = new Translate(0f, offsetPx, 0f);
+        }
+
+        private static VisualElement NewHeroEnvLayer(string layerName)
+        {
+            var layer = new VisualElement { name = layerName, pickingMode = PickingMode.Ignore };
+            layer.style.position = Position.Absolute;
+            layer.style.left = 0; layer.style.right = 0; layer.style.top = 0; layer.style.bottom = 0;
+            layer.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50), 0f);
+            return layer;
         }
 
         private void SyncHeroPedestalPlatformMaskSize(float stageSize)
@@ -7813,14 +7876,21 @@ namespace PlanetDiscover.Presentation.UI
             stage.style.overflow = Overflow.Hidden;
             stage.tooltip = "Arraste para girar o personagem 3D";
             var pedestalTex = Resources.Load<Texture2D>("Textures/UI/panels/bg_hero_pedestal_sidebar");
+            // Cenário que acompanha o zoom/giro da câmera 3D: arte de fundo do pedestal + mandala + plataforma (+ faísca da placa).
+            // Fica numa camada própria (e não no background do palco) para poder escalar/deslocar junto com o herói.
+            var envBack = NewHeroEnvLayer("hero_stage_env_back");
+            _heroStageEnvBack = envBack;
+            stage.style.backgroundColor = new Color(0.016f, 0.043f, 0.102f, 1f); // azul-noite: borda suave quando o zoom afasta o cenário
             if (pedestalTex != null)
             {
-                stage.style.backgroundImage = new StyleBackground(pedestalTex);
-                stage.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                envBack.style.backgroundImage = new StyleBackground(pedestalTex);
+                envBack.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             }
+            stage.Add(envBack);
 
             // CAMADA 1 (MAIS ATRÁS DE TUDO): Mandala cósmica atrás da plataforma e atrás do personagem
-            stage.Add(BuildHeroCosmicConstellationHalo());
+            _heroStageRing = BuildHeroCosmicConstellationHalo();
+            envBack.Add(_heroStageRing);
 
             // CAMADA 2 (NA FRENTE DA MANDALA, EMBAIXO DOS PÉS): Plataforma física do pedestal.
             // Se existir PNG isolado "pedestal_platform_only", usa direto; senão recorta a faixa da plataforma
@@ -7851,7 +7921,7 @@ namespace PlanetDiscover.Presentation.UI
                 innerPlatform.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
                 platformLayer.Add(innerPlatform);
             }
-            stage.Add(platformLayer);
+            envBack.Add(platformLayer);
 
             // Arrastar com o botão esquerdo ou direito diretamente sobre o pedestal move a câmera/herói 3D em qualquer direção
             stage.RegisterCallback<PointerDownEvent>(evt =>
@@ -7893,18 +7963,30 @@ namespace PlanetDiscover.Presentation.UI
                 _hero3DImage.image = _heroStage.StageTexture;
             stage.Add(_hero3DImage);
 
+            // Camada frontal (pulso das runas + placa de Poder de Combate): também grudada na plataforma.
+            var envFront = NewHeroEnvLayer("hero_stage_env_front");
+            _heroStageEnvFront = envFront;
+            stage.Add(envFront);
+
             // CAMADA 4: Pulso ascendente de energia pelas runas do pedestal ao equipar qualquer peça
             _heroPedestalPulseOverlay = new VisualElement { name = "hero_pedestal_energy_pulse", pickingMode = PickingMode.Ignore };
             _heroPedestalPulseOverlay.style.position = Position.Absolute;
             _heroPedestalPulseOverlay.style.left = 0; _heroPedestalPulseOverlay.style.right = 0;
             _heroPedestalPulseOverlay.style.top = 0; _heroPedestalPulseOverlay.style.bottom = 0;
             _heroPedestalPulseOverlay.generateVisualContent += ctx => PaintPedestalEquipEnergyPulse(ctx, _heroPedestalPulseOverlay.contentRect);
-            stage.Add(_heroPedestalPulseOverlay);
+            envFront.Add(_heroPedestalPulseOverlay);
 
             // CAMADA 5 (t510u): PLACA DE PODER DE COMBATE gravada no lábio frontal do pedestal; a faísca do anel
             // zodiacal passa ATRÁS do herói e à frente da plataforma.
             _combatPowerPlaque = new CombatPowerPlaque(() => _unit);
             _combatPowerPlaque.AttachTo(stage, _hero3DImage);
+            // A faísca (atrás do herói, à frente da plataforma) e a placa viajam com o cenário no zoom.
+            envBack.Add(_combatPowerPlaque.SparkLayer);
+            envFront.Add(_combatPowerPlaque);
+            _appliedHeroEnvScale = -1f;
+            _appliedHeroEnvOffsetPx = float.NaN;
+            _heroRingAngle = 0f;
+            _appliedHeroRingAngle = float.NaN;
 
             // Coluna direita limpa: SÓ o personagem no palco (sem colunas de equipamentos ao redor do herói)
             _orbitalLeftCol = null;
