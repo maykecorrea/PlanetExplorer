@@ -211,6 +211,7 @@ namespace PlanetDiscover.Presentation.UI
                 case GameInputAction.QuickSave: return CosmicNeonIcons.Save;
                 case GameInputAction.PartyAI: return CosmicNeonIcons.PartyAI;
                 case GameInputAction.CycleUnit: return CosmicNeonIcons.Cycle;
+                case GameInputAction.CycleNearestTarget: return CosmicNeonIcons.Attack;
                 default: return CosmicNeonIcons.Skills;
             }
         }

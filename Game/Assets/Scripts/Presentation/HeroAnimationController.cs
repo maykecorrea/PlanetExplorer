@@ -1271,6 +1271,48 @@ namespace PlanetDiscover.Presentation
             }
             var info = ComputeTimedAction(clipName, clip, desiredImpactSeconds, minPlayback, maxPlayback, maxTotalSeconds);
             if (!info.Valid) return info;
+            return BeginTimedAction(clip, clipName, state, info, tag, faceTarget, blendSeconds);
+        }
+
+        /// <summary>Encaixa um clip medido no ciclo do golpe básico (AttackTimingRules): impacto no quadro do clip,
+        /// a ação preenche o ciclo inteiro e a recuperação é cancelável logo após o impacto.</summary>
+        public static TimedActionInfo ComputeCycleAction(string clipName, AnimationClip clip, float desiredImpactSeconds, float cycleSeconds)
+        {
+            var info = new TimedActionInfo { ClipName = clipName, Playback = 1f, Valid = clip != null };
+            if (clip == null) return info;
+            float len = clip.length;
+            if (!ClipMotionTable.TryGet(clipName, out var d) || d.ImpactT <= 0.01f)
+                d = new ClipMotionData(len, 0f, -1f, 0.25f, 0.40f, 0.60f, "");
+            float start = StartNormalizedFor(d, len);
+            var t = PlanetDiscover.Core.Combat.AttackTimingRules.FitClip(len, start, d.ImpactT, d.RecoveryStartT, cycleSeconds, desiredImpactSeconds);
+            if (!t.Valid) { info.Valid = false; return info; }
+            info.Playback = t.Playback;
+            info.StartNormalized = start;
+            info.ImpactSeconds = t.ImpactSeconds;
+            info.RecoverySeconds = t.CancelSeconds;
+            info.DurationSeconds = t.DurationSeconds;
+            return info;
+        }
+
+        /// <summary>Golpe básico com ciclo cheio (sem ficar parado entre golpes). Ver <see cref="ComputeCycleAction"/>.</summary>
+        public TimedActionInfo PlayCycleAction(string clipName, HeroMotionState state, float desiredImpactSeconds, float cycleSeconds, string tag,
+            Vector3? faceTarget = null, float blendSeconds = 0.07f)
+        {
+            if (IsDead) return default;
+            var clip = LoadClipByResourceName(clipName);
+            if (clip == null && _loadedClips.TryGetValue(state, out var stClip) && stClip != null)
+            {
+                clip = stClip;
+                clipName = GetResourceNameOfClip(stClip);
+            }
+            var info = ComputeCycleAction(clipName, clip, desiredImpactSeconds, cycleSeconds);
+            if (!info.Valid) return info;
+            return BeginTimedAction(clip, clipName, state, info, tag, faceTarget, blendSeconds);
+        }
+
+        private TimedActionInfo BeginTimedAction(AnimationClip clip, string clipName, HeroMotionState state, TimedActionInfo info, string tag,
+            Vector3? faceTarget, float blendSeconds)
+        {
 
             if (_timedActive) RaiseActionEvent(ActionEventKind.End, _timedTag); // toda ação interrompida fecha com End (VFX/som não ficam pendurados)
             float start = info.StartNormalized;
