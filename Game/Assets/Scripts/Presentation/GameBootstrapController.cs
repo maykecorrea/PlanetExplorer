@@ -2397,7 +2397,7 @@ namespace PlanetDiscover.Presentation
             _hud.RefreshAll();
         }
 
-        // --- 4 Pilares Oficiais: Crônicas de ANU, Secundárias/Classes, Diárias (Pó de Cristal) & Buff de Poções ---
+        // --- 4 Pilares Oficiais: Crônicas de ANU, Secundárias/Classes, Diárias (Pó de Estrela) & Buff de Poções ---
         public void DrinkBuffPotionOnUnit(string unitId, string potionItemId)
         {
             var res = Session.DrinkBuffPotion(unitId, potionItemId);

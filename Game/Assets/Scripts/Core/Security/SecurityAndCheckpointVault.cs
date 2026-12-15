@@ -9,7 +9,7 @@ namespace PlanetDiscover.Core.Security
 {
     /// <summary>
     /// Proteção de Memória RAM contra Cheat Engine / Memory Scanners:
-    /// Armazena inteiros críticos (Pó de Cristal, Moedas, Nível, HP, MP, TP) mascarados com XOR dinâmico
+    /// Armazena inteiros críticos (Pó de Estrela, Moedas, Nível, HP, MP, TP) mascarados com XOR dinâmico
     /// + Hash de integridade sombreado. Qualquer alteração direta na memória RAM dispara detecção de fraude.
     /// </summary>
     [Serializable]
@@ -789,7 +789,7 @@ namespace PlanetDiscover.Core.Security
 
     /// <summary>
     /// Auditor Anti-Hacking em Tempo Real:
-    /// Bloqueia Speedhack, Teleporte ilegal, Injeção de Pó de Cristal/Moedas, Nível > 100/119 e Replay de Pacotes.
+    /// Bloqueia Speedhack, Teleporte ilegal, Injeção de Pó de Estrela/Moedas, Nível > 100/119 e Replay de Pacotes.
     /// </summary>
     public sealed class AntiCheatRuntimeAuditor
     {
@@ -873,7 +873,7 @@ namespace PlanetDiscover.Core.Security
             if (crystalDustDelta > maxSingleBattleCrystalDust)
             {
                 TamperStrikes++;
-                reason = $"Injeção ilegal de Pó de Cristal bloqueada (+{crystalDustDelta} excede teto +{maxSingleBattleCrystalDust}).";
+                reason = $"Injeção ilegal de Pó de Estrela bloqueada (+{crystalDustDelta} excede teto +{maxSingleBattleCrystalDust}).";
                 return false;
             }
 

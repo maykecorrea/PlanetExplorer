@@ -738,7 +738,7 @@ namespace PlanetDiscover.Core.World
                 SolidCollider = true,
                 DisplayNamePt = "Banco de Câmbio & Cofre Quântico",
                 DisplayNameEn = "Quantum Exchange Bank & Vault",
-                RoleNotePt = "Câmbio oficial de Metais, Minerais, Orgânicos e Pó de Cristal em SOB"
+                RoleNotePt = "Câmbio oficial de Metais, Minerais, Orgânicos e Pó de Estrela em SOB"
             });
 
             // NOROESTE (-83.4, +83.4): Botica de Relíquias Cósmicas
@@ -1522,8 +1522,8 @@ namespace PlanetDiscover.Core.World
                  "Imperial contracts sealed in gold and paid in pure SOB. Enter the Chamber to accept new charters!"),
                 ("Npc_Bank_Magister_NE", "npc_elven_noble_diplomat", AureaNexoDistrict.BancoCofreQuantico, 78.5f, 2.0f, 79.5f, -135f, AureaNexoStationKind.QuantumBankExchange,
                  "Magister Orion · Banco Quântico", "Magister Orion · Quantum Bank",
-                 "Converta Metais, Minerais, Matéria Orgânica e Pó de Cristal em SOB com lastro garantido pelo Conclave.",
-                 "Exchange Metals, Minerals, Organic Matter, and Crystal Dust into SOB backed by the Conclave."),
+                 "Converta Metais, Minerais, Matéria Orgânica e Pó de Estrela em SOB com lastro garantido pelo Conclave.",
+                 "Exchange Metals, Minerals, Organic Matter, and Star Dust into SOB backed by the Conclave."),
                 ("Npc_Apothecary_Alchemist_NW", "npc_cosmic_imperial_scholar", AureaNexoDistrict.BoticaReliquiasCosmicas, -79.5f, 2.0f, 78.5f, 135f, AureaNexoStationKind.CosmicApothecary,
                  "Alquimista Lyria · Botica Cósmica", "Alchemist Lyria · Cosmic Apothecary",
                  "Elixires supremos, Panacéia Estelar e bebidas raras destiladas com néctar de cristal ciano!",

@@ -436,7 +436,7 @@ namespace PlanetDiscover.Core.Items
             AddPot("pot_panacea", "Panacéia Estelar", "Purifica todos os efeitos negativos + Imunidade a Efeitos Negativos por 2 min (2 combates).", 180, healHp: 35, weight: 0.25f, reqLv: 2);
             AddPot("pot_phoenix_serum", "Soro Fênix de ANU", "Revive aliado caído (50% HP) ou aplica Backup Vital preventivo + 30 HP Máx.", 320, healHp: 60, weight: 0.30f, reqLv: 3);
             AddPot("pot_xp_boost", "Tônico Neural de Sabedoria", "+50% XP e +50% JP por 10 min (6 combates).", 290, weight: 0.30f, reqLv: 2);
-            AddPot("pot_crystal_luck", "Elixir Ressonância de Cristal", "+40% Pó de Cristal e +35% SOB por 10 min (6 combates).", 310, weight: 0.30f, reqLv: 2);
+            AddPot("pot_crystal_luck", "Elixir Ressonância de Cristal", "+40% Pó de Estrela e +35% SOB por 10 min (6 combates).", 310, weight: 0.30f, reqLv: 2);
             AddPot("pot_supreme_anu", "Elixir Supremo da Borboleta de ANU", "Bônus Supremo multi-atributo + Aceleração + Nanoregeneração + 25% XP/JP/Cristal por 6 min!", 950, healHp: 100, rare: true, weight: 0.40f, reqLv: 5);
 
             Add(new ItemDefinition

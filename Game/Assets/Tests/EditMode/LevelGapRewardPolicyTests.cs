@@ -171,7 +171,7 @@ namespace PlanetDiscover.Tests.EditMode
             farmPay.Tick(0.1f);
             Assert.AreEqual(GameModeState.FarmAndExplore, farmPay.CurrentMode);
             Assert.Greater(farmPay.Inventory.Gold, payGold, "Gap 0 deve pagar Soberanos na vitória tática.");
-            Assert.Greater(farmPay.CrystalDust, payDust, "Gap 0 deve pagar Pó de Cristal na vitória tática.");
+            Assert.Greater(farmPay.CrystalDust, payDust, "Gap 0 deve pagar Pó de Estrela na vitória tática.");
 
             // Corte: gap 2 zera ouro e pó, independente da fórmula de nível da escaramuça.
             var farm = new GameSession(8802);
@@ -190,7 +190,7 @@ namespace PlanetDiscover.Tests.EditMode
             farm.Tick(0.1f);
             Assert.AreEqual(GameModeState.FarmAndExplore, farm.CurrentMode);
             Assert.AreEqual(goldBefore, farm.Inventory.Gold, "Escaramuça comum com gap >= 2 não deve pagar Soberanos.");
-            Assert.AreEqual(dustBefore, farm.CrystalDust, "Escaramuça comum com gap >= 2 não deve pagar Pó de Cristal.");
+            Assert.AreEqual(dustBefore, farm.CrystalDust, "Escaramuça comum com gap >= 2 não deve pagar Pó de Estrela.");
 
             // História: o encontro inteiro fica de fora do corte, mesmo com herói bem acima.
             var story = new GameSession(8803);
@@ -207,7 +207,7 @@ namespace PlanetDiscover.Tests.EditMode
             story.Tick(0.1f);
             Assert.AreEqual(GameModeState.FarmAndExplore, story.CurrentMode);
             Assert.Greater(story.Inventory.Gold, storyGold, "Recompensa de história/chefe não entra no corte de gap.");
-            Assert.Greater(story.CrystalDust, storyDust, "Pó de Cristal da história/chefe não entra no corte de gap.");
+            Assert.Greater(story.CrystalDust, storyDust, "Pó de Estrela da história/chefe não entra no corte de gap.");
         }
 
         private static void AssertXpOnSoldierKill(int playerLevel, int monsterLevel, bool expectXp)

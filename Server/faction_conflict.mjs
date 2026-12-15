@@ -67,7 +67,7 @@ export const OFFICIAL_FACTIONS = [
     accentHex: '#B983FF',
     motto: 'Sabedoria Arcana e Energia do Éter',
     perkBadge: '+8% MAG · +10% CRISTAL',
-    perkDescription: 'Concede +8% de Poder Mágico e +10% na coleta de Pó de Cristal.',
+    perkDescription: 'Concede +8% de Poder Mágico e +10% na coleta de Pó de Estrela.',
   },
   {
     factionId: 'nomad_freefolk',

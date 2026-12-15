@@ -194,7 +194,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(classWpn.IsLegendaryUniqueTier);
             Assert.IsTrue(legWpn.IsLegendaryUniqueTier);
 
-            // 2. Curva de dificuldade em Pó de Cristal: T2 (1.0x), T3 (+150% = 2.5x), T4 (+250% = 3.5x), T5 (+500% = 6.0x)
+            // 2. Curva de dificuldade em Pó de Estrela: T2 (1.0x), T3 (+150% = 2.5x), T4 (+250% = 3.5x), T5 (+500% = 6.0x)
             Assert.AreEqual(1.0f, WeaponEvolutionState.GetTierDifficultyMultiplier(2), 0.001f);
             Assert.AreEqual(2.5f, WeaponEvolutionState.GetTierDifficultyMultiplier(3), 0.001f);
             Assert.AreEqual(3.5f, WeaponEvolutionState.GetTierDifficultyMultiplier(4), 0.001f);
@@ -559,7 +559,7 @@ namespace PlanetDiscover.Tests.EditMode
             for (int i = 0; i < 200 && session.CurrentMode == PlanetDiscover.Backend.GameModeState.FreeRoamArenaCombat; i++)
                 session.Tick(0.1f);
             Assert.AreEqual(PlanetDiscover.Backend.GameModeState.FarmAndExplore, session.CurrentMode);
-            Assert.Greater(session.CrystalDust, dustBefore, "Vitória na Arena Livre 360° deve premiar Pó de Cristal!");
+            Assert.Greater(session.CrystalDust, dustBefore, "Vitória na Arena Livre 360° deve premiar Pó de Estrela!");
         }
 
         [Test]

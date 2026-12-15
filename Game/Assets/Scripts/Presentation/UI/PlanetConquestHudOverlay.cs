@@ -105,7 +105,7 @@ namespace PlanetDiscover.Presentation.UI
             AddRewardChip($"+{reward.Metals} Metais", new Color(0.76f, 0.88f, 1.00f));
             AddRewardChip($"+{reward.Minerals} Minerais", new Color(0.45f, 0.94f, 1.00f));
             AddRewardChip($"+{reward.Organic} Orgânicos", new Color(0.38f, 0.96f, 0.58f));
-            AddRewardChip($"+{reward.CrystalDust} Pó de Cristal", new Color(0.84f, 0.56f, 1.00f));
+            AddRewardChip($"+{reward.CrystalDust} Pó de Estrela", new Color(0.84f, 0.56f, 1.00f));
 
             _victoryTimer = 0f;
             _victoryVisible = true;

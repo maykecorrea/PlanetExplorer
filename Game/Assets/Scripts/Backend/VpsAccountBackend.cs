@@ -279,6 +279,7 @@ namespace PlanetDiscover.Backend
                 ? body.account.username
                 : typedIdentifier;
             var account = Db.UpsertRemoteMirrorAccount(username, password, remoteId, display, email);
+            PlanetDiscover.Core.Items.PlayerEntitlements.Apply(body.account != null && body.account.isPremium, body.account?.premiumUntil, "vps_login");
             _playToken = body.token;
             _remoteEmail = email;
             _activeLocalAccountId = account.AccountId;
@@ -359,6 +360,7 @@ namespace PlanetDiscover.Backend
                 {
                     var account = ActivateResumed(local, credential.AccountId, token, "online");
                     _remoteEmail = r.Body.account != null ? r.Body.account.email : null;
+                    PlanetDiscover.Core.Items.PlayerEntitlements.Apply(r.Body.account != null && r.Body.account.isPremium, r.Body.account?.premiumUntil, "vps_resume");
                     if (!string.IsNullOrEmpty(_remoteEmail) && string.IsNullOrEmpty(account.Email))
                         account = Db.UpsertRemoteMirrorAccount(account.Username, null, null, null, _remoteEmail);
                     MaybeSlideSession(account, credential, r.Body.expiresAt, blocking, () =>
@@ -428,6 +430,7 @@ namespace PlanetDiscover.Backend
         /// <summary>Logout sem congelar: envia pendências e encerra a sessão no servidor em segundo plano.</summary>
         public void SignOut()
         {
+            PlanetDiscover.Core.Items.PlayerEntitlements.Clear("signout");
             string token = _playToken;
             _playToken = null;
             _remoteEmail = null;

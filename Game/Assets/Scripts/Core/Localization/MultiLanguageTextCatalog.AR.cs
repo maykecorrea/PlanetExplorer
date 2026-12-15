@@ -376,7 +376,7 @@ namespace PlanetDiscover.Core
             new GlossaryEntry("resistência elemental", "مقاومة عنصرية"),
             new GlossaryEntry("ponto de controle", "نقطة تفتيش"),
             new GlossaryEntry("habilidade única", "مهارة فريدة"),
-            new GlossaryEntry("pó de cristal", "غبار الكريستال"),
+            new GlossaryEntry("pó de estrela", "غبار الكريستال"),
             new GlossaryEntry("poção de vida", "جرعة صحة"),
             new GlossaryEntry("poção de mana", "جرعة مانا"),
             new GlossaryEntry("espada longa", "سيف طويل"),

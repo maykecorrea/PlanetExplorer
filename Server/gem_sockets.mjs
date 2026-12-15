@@ -384,3 +384,43 @@ export function gemValidationMode(env = process.env) {
   const m = String(env.PD_GEM_VALIDATION || 'enforce').toLowerCase();
   return m === 'report' || m === 'off' ? m : 'enforce';
 }
+
+// =============================================================================
+// Regra Premium do engaste (Dez/2026): engastar/remover/fundir gemas pelo MENU, em qualquer lugar,
+// é exclusivo Premium (accounts.is_premium). Sem Premium, só no Anão (venue 'dwarf_workshop').
+// Espelho do cliente: Game/Assets/Scripts/Core/Items/GemWorkbenchAccess.cs.
+// =============================================================================
+export const GEM_WORKBENCH_VENUES = Object.freeze(['menu', 'dwarf_workshop']);
+export const GEM_PREMIUM_REQUIRED_ERROR = 'Engastar, remover e fundir gemas pelo menu é exclusivo Premium. Visite o Anão na Oficina (Sala de Máquinas, Deck 02).';
+
+/** undefined/null = cliente antigo (sem o campo); qualquer outro valor desconhecido conta como 'menu'. */
+export function normalizeGemVenue(venue) {
+  if (venue === undefined || venue === null || venue === '') return null;
+  return String(venue).toLowerCase() === 'dwarf_workshop' ? 'dwarf_workshop' : 'menu';
+}
+
+export function isPremiumActive(row, now = new Date()) {
+  if (!row || !(row.is_premium === 1 || row.is_premium === true)) return false;
+  if (!row.premium_until) return true;
+  const t = Date.parse(row.premium_until);
+  return Number.isFinite(t) ? t > now.getTime() : false;
+}
+
+export function evaluateGemWorkbenchAccess({ isPremium = false, venue } = {}) {
+  const v = normalizeGemVenue(venue) ?? 'menu';
+  if (v === 'dwarf_workshop' || isPremium === true) return { ok: true, code: 'ok', venue: v };
+  return { ok: false, code: 'premium_required', venue: v, error: GEM_PREMIUM_REQUIRED_ERROR };
+}
+
+/** Assinatura canônica dos engastes (herói/slot/índice/gema) para detectar mudança entre dois saves. */
+export function gemSocketSignature(manifest) {
+  if (!manifest || typeof manifest !== 'object' || !Array.isArray(manifest.heroes)) return '';
+  const out = [];
+  for (const h of manifest.heroes) {
+    const heroId = typeof h?.heroId === 'string' ? h.heroId : '';
+    for (const s of Array.isArray(h?.sockets) ? h.sockets : []) {
+      out.push([heroId, s?.slot, Number(s?.index), String(s?.gem ?? '').toLowerCase()].join('|'));
+    }
+  }
+  return out.sort().join(';');
+}

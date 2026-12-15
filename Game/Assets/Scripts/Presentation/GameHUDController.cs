@@ -952,7 +952,7 @@ namespace PlanetDiscover.Presentation
                         if (c.Completed) continue;
                         string cid = c.ContractId;
                         var reqDef = ItemCatalog.Get(c.RequiredItemId);
-                        CreateButton(_drawerContent, $"Entregar {c.RequiredQuantity}x {reqDef?.Name} em {c.TargetPlanetId} (+{c.RewardSovereigns:N0} SOB · +{c.RewardCrystalDust} Pó)",
+                        CreateButton(_drawerContent, $"Entregar {c.RequiredQuantity}x {reqDef?.Name} em {c.TargetPlanetId} (+{c.RewardSovereigns:N0} SOB · +{c.RewardCrystalDust} Pó de Estrela)",
                             new Color(0.22f, 0.40f, 0.50f), () => _ctrl.CompleteTradeContract(cid));
                     }
                     break;
@@ -973,14 +973,14 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case HudTab.StoryCampaign:
-                    _drawerTitle.text = $"Central de Missões · Pó de Cristal: {s.CrystalDust}";
+                    _drawerTitle.text = $"Central de Missões · Pó de Estrela: {s.CrystalDust}";
                     CreateButton(_drawerContent, $"{(_missionSubTab == 0 ? "▶ " : "")}1. História Principal (Crônicas de ANU)",
                         _missionSubTab == 0 ? new Color(0.56f, 0.38f, 0.14f) : new Color(0.20f, 0.24f, 0.32f),
                         () => { _missionSubTab = 0; RefreshAll(); });
                     CreateButton(_drawerContent, $"{(_missionSubTab == 1 ? "▶ " : "")}2. Secundárias & Classes ({s.SideQuests.UnlockedArcanaClassIds.Count}/22)",
                         _missionSubTab == 1 ? new Color(0.22f, 0.44f, 0.56f) : new Color(0.20f, 0.24f, 0.32f),
                         () => { _missionSubTab = 1; RefreshAll(); });
-                    CreateButton(_drawerContent, $"{(_missionSubTab == 2 ? "▶ " : "")}3. Diárias · Pó de Cristal ({s.DailyMissions.ClaimedCountToday}/{s.DailyMissions.TodayMissions.Count})",
+                    CreateButton(_drawerContent, $"{(_missionSubTab == 2 ? "▶ " : "")}3. Diárias · Pó de Estrela ({s.DailyMissions.ClaimedCountToday}/{s.DailyMissions.TodayMissions.Count})",
                         _missionSubTab == 2 ? new Color(0.36f, 0.22f, 0.54f) : new Color(0.20f, 0.24f, 0.32f),
                         () => { _missionSubTab = 2; RefreshAll(); });
 
@@ -1013,7 +1013,7 @@ namespace PlanetDiscover.Presentation
                                 AddDrawerLabel($"Espelho da Consciência — {ch.LifeLessonTitle}: \"{ch.LifeLessonTeaching}\"");
 
                             AddDrawerLabel($"Objetivo Linear: {ch.ObjectiveSummary} ({cCurr}/{cReq})");
-                            AddDrawerLabel($"Recompensa Base: +{ch.RewardCrystalDust} Pó Cristal · +{ch.RewardGold:N0} SOB · +{ch.RewardXp} XP/JP");
+                            AddDrawerLabel($"Recompensa Base: +{ch.RewardCrystalDust} Pó de Estrela · +{ch.RewardGold:N0} SOB · +{ch.RewardXp} XP/JP");
 
                             // Enigma Integrado do Capítulo (desbloqueia Terceira Via!)
                             if (!string.IsNullOrEmpty(ch.PuzzleTitle))
@@ -1135,7 +1135,7 @@ namespace PlanetDiscover.Presentation
                             int prog = activeEntry != null ? activeEntry.Progress : 0;
                             string unlockTag = !string.IsNullOrEmpty(sq.UnlocksClassDisplayName) ? $" ★ LIBERA {sq.UnlocksClassDisplayName}" : "";
                             AddDrawerLabel($"• {sq.Title}{unlockTag}");
-                            AddDrawerLabel($"  {sq.ObjectiveSummary} ({prog}/{sq.RequiredCount}) · +{sq.RewardCrystalDust} Pó Cristal · +{sq.RewardGold:N0} SOB");
+                            AddDrawerLabel($"  {sq.ObjectiveSummary} ({prog}/{sq.RequiredCount}) · +{sq.RewardCrystalDust} Pó de Estrela · +{sq.RewardGold:N0} SOB");
 
                             if (st == SideQuestStatus.Available)
                             {
@@ -1162,17 +1162,17 @@ namespace PlanetDiscover.Presentation
                     {
                         DailyMissionSystem.EnsureBoardForDay(s.DailyMissions, s.Clock.Day, s.Galaxy.GalaxySeed);
                         AddDrawerLabel($"═══ Missões Diárias — Dia {s.Clock.Day} ═══");
-                        AddDrawerLabel($"Pó de Cristal: {s.CrystalDust} · Sequência: {s.DailyMissions.DailyStreakDays} dia(s) (Bônus +{Mathf.RoundToInt((s.DailyMissions.StreakCrystalDustMultiplier - 1f) * 100f)}%)");
+                        AddDrawerLabel($"Pó de Estrela: {s.CrystalDust} · Sequência: {s.DailyMissions.DailyStreakDays} dia(s) (Bônus +{Mathf.RoundToInt((s.DailyMissions.StreakCrystalDustMultiplier - 1f) * 100f)}%)");
 
                         foreach (var dm in s.DailyMissions.TodayMissions)
                         {
                             string tId = dm.TemplateId;
                             string statusTag = dm.Claimed ? "[RESGATADA]" : (dm.IsReadyToClaim ? "[PRONTA!]" : $"[{dm.CurrentCount}/{dm.TargetCount}]");
                             AddDrawerLabel($"• {dm.Title} {statusTag} — {dm.Description}");
-                            AddDrawerLabel($"  Recompensa: +{dm.RewardCrystalDust} Pó Cristal · +{dm.RewardGold:N0} SOB · +{dm.RewardJp} JP");
+                            AddDrawerLabel($"  Recompensa: +{dm.RewardCrystalDust} Pó de Estrela · +{dm.RewardGold:N0} SOB · +{dm.RewardJp} JP");
                             if (dm.IsReadyToClaim)
                             {
-                                CreateButton(_drawerContent, $"  ★ Resgatar {dm.Title} (+{dm.RewardCrystalDust} Pó Cristal)",
+                                CreateButton(_drawerContent, $"  ★ Resgatar {dm.Title} (+{dm.RewardCrystalDust} Pó de Estrela)",
                                     new Color(0.36f, 0.22f, 0.58f), () => _ctrl.ClaimDailyMission(tId));
                             }
                         }
@@ -1183,7 +1183,7 @@ namespace PlanetDiscover.Presentation
                         }
                         else if (s.DailyMissions.IsFullChestReady)
                         {
-                            CreateButton(_drawerContent, "★ ABRIR BAÚ CÓSMICO DIÁRIO 5/5 (+150 Pó Cristal + 500 SOB + Elixir Supremo!)",
+                            CreateButton(_drawerContent, "★ ABRIR BAÚ CÓSMICO DIÁRIO 5/5 (+150 Pó de Estrela + 500 SOB + Elixir Supremo!)",
                                 new Color(0.58f, 0.42f, 0.12f), () => _ctrl.ClaimDailyCompletionChest());
                         }
                         else

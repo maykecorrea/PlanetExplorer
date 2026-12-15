@@ -274,7 +274,7 @@ namespace PlanetDiscover.Core.Cosmos
                     "leg_09_darian_locke", "Darian Locke", "Models/Characters/Legendaries/Legendary_09_DarianLocke"),
 
                 ("planet_10_aurelia_relic", "Aurélia Dourada (Mundo Secreto I)", 10, "gal_valkyria_gold", "neb_prisma_anu", new CosmicVec3(72f, 8f, 12f),
-                    "sq_10_mina_po_cristal", "Extrair Pó de Cristal Ancestral (+2.500 Pó)",
+                    "sq_10_mina_po_cristal", "Extrair Pó de Estrela Ancestral (+2.500 Pó de Estrela)",
                     "hm_10_memoria_anu", "Legado da Primeira Borboleta Cósmica",
                     null, null, null),
 

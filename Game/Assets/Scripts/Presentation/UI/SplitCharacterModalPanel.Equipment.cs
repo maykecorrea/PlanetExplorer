@@ -1000,8 +1000,8 @@ namespace PlanetDiscover.Presentation.UI
                             text = isMaxLv
                                 ? $"★ ARMA NO NÍVEL MÁXIMO (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})"
                                 : (canAffordDust
-                                    ? $"✦ EVOLUIR PARA +{curEqLv + 1} · {dustCost:N0} PÓ DE CRISTAL"
-                                    : $"✦ EVOLUIR PARA +{curEqLv + 1} · {haveDust:N0}/{dustCost:N0} PÓ DE CRISTAL")
+                                    ? $"✦ EVOLUIR PARA +{curEqLv + 1} · {dustCost:N0} PÓ DE ESTRELA"
+                                    : $"✦ EVOLUIR PARA +{curEqLv + 1} · {haveDust:N0}/{dustCost:N0} PÓ DE ESTRELA")
                         };
                         lvlUpBtn.style.marginTop = 6;
                         lvlUpBtn.style.height = 30;

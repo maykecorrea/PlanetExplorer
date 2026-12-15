@@ -198,7 +198,7 @@ namespace PlanetDiscover.Tests.EditMode
             int goldBefore = session.Inventory.Gold;
             Assert.IsTrue(HudQuestTrackerModel.TryClaimEntry(session, readyDaily, out string claimMsg, out bool openJournal), claimMsg);
             Assert.IsFalse(openJournal);
-            Assert.Greater(session.CrystalDust, dustBefore, "Resgate direto deve creditar Pó de Cristal.");
+            Assert.Greater(session.CrystalDust, dustBefore, "Resgate direto deve creditar Pó de Estrela.");
             Assert.Greater(session.Inventory.Gold, goldBefore, "Resgate direto deve creditar SOB.");
 
             // Completa e resgata todas as 5 diárias -> Baú Cósmico Diário 5/5 aparece no rastreador e pode ser resgatado direto!

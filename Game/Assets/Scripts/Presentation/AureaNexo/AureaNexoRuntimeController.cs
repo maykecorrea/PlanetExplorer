@@ -817,7 +817,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             int dust = _session != null ? _session.CrystalDust : 0;
 
             var sb = new StringBuilder();
-            sb.AppendLine($"Saldo SOB: {gold}  |  Pó de Cristal: {dust}");
+            sb.AppendLine($"Saldo SOB: {gold}  |  Pó de Estrela: {dust}");
             sb.AppendLine($"Metais: {metals}  |  Minerais: {minerals}  |  Orgânicos: {organic}\n");
             sb.AppendLine("Câmbio Oficial Lastreado pelo Conclave (lotes de 10 unidades):");
             var buttons = new List<(string, Action)>();

@@ -115,8 +115,8 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(header.Q("header_organic_chip"), "Orgânicos deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
                 Assert.IsNotNull(header.Q("header_minerals_chip"), "Minerais deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
                 Assert.IsNotNull(header.Q("header_minerals_icon"), "Minerais deve ter ícone real.");
-                Assert.IsNotNull(header.Q("header_crystals_chip"), "Pó de Cristal deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
-                Assert.IsNotNull(header.Q("header_crystals_icon"), "Pó de Cristal deve ter ícone real.");
+                Assert.IsNotNull(header.Q("header_crystals_chip"), "Pó de Estrela deve estar no cabeçalho ao lado de FICHA / INVENTÁRIO.");
+                Assert.IsNotNull(header.Q("header_crystals_icon"), "Pó de Estrela deve ter ícone real.");
 
                 var weightLbl = header.Q<Label>("header_weight_label");
                 var coinsLbl = header.Q<Label>("header_sovereigns_label");
@@ -126,7 +126,7 @@ namespace PlanetDiscover.Tests.EditMode
                 StringAssert.Contains("736", coinsLbl.text);
                 StringAssert.Contains("SOB", coinsLbl.text);
                 StringAssert.Contains("Minerais", mineralsLbl.text);
-                StringAssert.Contains("Pó de Cristal", crystalsLbl.text);
+                StringAssert.Contains("Pó de Estrela", crystalsLbl.text);
                 StringAssert.DoesNotContain("Cristais", crystalsLbl.text);
 
                 // Confirma que a antiga barra inferior ("Selecionado: ... [USAR] [DESMARCAR]") foi removida
@@ -295,9 +295,9 @@ namespace PlanetDiscover.Tests.EditMode
                 var crystalsLbl = ui.Root.Q<Label>("header_crystals_label");
                 Assert.IsNotNull(crystalsLbl);
                 StringAssert.Contains("50", crystalsLbl.text);
-                StringAssert.Contains("Pó de Cristal", crystalsLbl.text);
+                StringAssert.Contains("Pó de Estrela", crystalsLbl.text);
                 StringAssert.DoesNotContain("Cristais", crystalsLbl.text);
-                Assert.AreEqual("50 Crystal Dust", EnglishTextCatalog.Translate("50 Pó de Cristal"));
+                Assert.AreEqual("50 Star Dust", EnglishTextCatalog.Translate("50 Pó de Estrela"));
 
                 var placement = session.Inventory.GridPlacements.Find(p => p.ItemId == "w2m_t1_machado_orbital");
                 Assert.IsNotNull(placement);
@@ -306,8 +306,8 @@ namespace PlanetDiscover.Tests.EditMode
                 var menu = modal.ItemContextMenuElement;
                 Assert.IsNotNull(menu);
                 var dustBtn = menu.Q<Button>("ctx_btn_levelup_weapon_dust");
-                Assert.IsNotNull(dustBtn, "Menu de contexto de arma deve oferecer evolução com Pó de Cristal.");
-                StringAssert.Contains("Pó de Cristal", CosmicUi.ButtonText(dustBtn));
+                Assert.IsNotNull(dustBtn, "Menu de contexto de arma deve oferecer evolução com Pó de Estrela.");
+                StringAssert.Contains("Pó de Estrela", CosmicUi.ButtonText(dustBtn));
             }
             finally
             {

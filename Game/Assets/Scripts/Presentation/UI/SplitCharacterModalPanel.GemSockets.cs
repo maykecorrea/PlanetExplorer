@@ -341,6 +341,9 @@ namespace PlanetDiscover.Presentation.UI
             title.style.color = CosmicTheme.Gold;
             title.style.marginBottom = 6;
             parent.Add(title);
+            var premiumLock = BuildMenuGemPremiumLockBanner();
+            if (premiumLock != null) parent.Add(premiumLock);
+            bool menuLocked = premiumLock != null;
 
             int count = 0;
             foreach (var slot in GemSocketRules.SocketableSlots)
@@ -383,8 +386,12 @@ namespace PlanetDiscover.Presentation.UI
                 col.Add(pips);
                 row.Add(col);
 
-                var btn = new Button(() => OpenGemSocketOverlay(slot, -1)) { text = GT("ENGASTAR ▸", "SOCKET ▸") };
-                StyleGemButton(btn, CosmicTheme.Cyan, false);
+                var btn = new Button(() => OpenGemSocketOverlay(slot, -1))
+                {
+                    text = menuLocked ? GT("VER ◈ PREMIUM", "VIEW ◈ PREMIUM") : GT("ENGASTAR ▸", "SOCKET ▸"),
+                    tooltip = menuLocked ? GT(GemWorkbenchAccess.DwarfHintPt, GemWorkbenchAccess.DwarfHintEn) : null,
+                };
+                StyleGemButton(btn, menuLocked ? new Color(0.78f, 0.60f, 1f, 1f) : CosmicTheme.Cyan, false);
                 row.Add(btn);
                 row.RegisterCallback<PointerEnterEvent>(_ => row.style.backgroundColor = GemCardHoverBg);
                 row.RegisterCallback<PointerLeaveEvent>(_ => row.style.backgroundColor = GemCardSolidBg);
@@ -642,7 +649,9 @@ namespace PlanetDiscover.Presentation.UI
                 RebuildGemSocketOverlay();
                 return false;
             }
+            if (!PassMenuGemGate(GemWorkbenchOperation.Socket)) return false;
             var r = GemSocketRules.TrySocket(_unit, _gemOverlaySlot, OverlayRealSocketIndex(), _gemOverlayGemId, _inventory);
+            if (r.Success) GemWorkbenchAccess.RecordMutation(GemWorkbenchVenue.MenuAnywhere);
             ApplyGemResult(r);
             return r.Success;
         }
@@ -651,9 +660,57 @@ namespace PlanetDiscover.Presentation.UI
         public bool RemoveGemInOverlay()
         {
             if (!IsGemSocketOverlayOpen || _unit == null) return false;
+            if (!PassMenuGemGate(GemWorkbenchOperation.Unsocket)) return false;
             var r = GemSocketRules.TryUnsocket(_unit, _gemOverlaySlot, OverlayRealSocketIndex(), _inventory);
+            if (r.Success) GemWorkbenchAccess.RecordMutation(GemWorkbenchVenue.MenuAnywhere);
             ApplyGemResult(r);
             return r.Success;
+        }
+
+        /// <summary>
+        /// Regra Premium: engastar/remover/fundir pelo menu do herói é exclusivo Premium; sem Premium,
+        /// só no Anão (Oficina do Anão, Sala de Máquinas, Deck 02). Mostra o motivo e não mexe em nada.
+        /// </summary>
+        private bool PassMenuGemGate(GemWorkbenchOperation op)
+        {
+            var d = GemWorkbenchAccess.Check(GemWorkbenchVenue.MenuAnywhere, op);
+            if (d.Allowed) return true;
+            string msg = d.Message(GemUiPt);
+            if (IsGemSocketOverlayOpen)
+            {
+                SetGemOverlayStatus(msg, true);
+                RebuildGemSocketOverlay();
+            }
+            _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 3.2f);
+            return false;
+        }
+
+        /// <summary>Faixa "Engaste pelo menu · exclusivo Premium" com a dica do Anão (só para quem não é Premium).</summary>
+        private VisualElement BuildMenuGemPremiumLockBanner()
+        {
+            if (!GemWorkbenchAccess.IsMenuLocked()) return null;
+            var box = new VisualElement { name = "gem_menu_premium_lock" };
+            box.style.backgroundColor = new Color(0.10f, 0.06f, 0.16f, 1f);
+            box.style.paddingLeft = 12; box.style.paddingRight = 12; box.style.paddingTop = 8; box.style.paddingBottom = 9;
+            box.style.marginBottom = 8;
+            SetBorderWidth(box.style, 1f);
+            SetBorderColor(box.style, new Color(0.85f, 0.66f, 1f, 0.75f));
+            SetBorderRadius(box.style, 8f);
+            box.style.borderLeftWidth = 4f;
+            box.style.borderLeftColor = CosmicTheme.Gold;
+            var t = new Label(GT("◈ " + GemWorkbenchAccess.LockedTitlePt, "◈ " + GemWorkbenchAccess.LockedTitleEn));
+            t.style.fontSize = 13.5f;
+            t.style.unityFontStyleAndWeight = FontStyle.Bold;
+            t.style.color = CosmicTheme.Gold;
+            t.style.whiteSpace = WhiteSpace.Normal;
+            box.Add(t);
+            var d = new Label(GT(GemWorkbenchAccess.DwarfHintPt, GemWorkbenchAccess.DwarfHintEn));
+            d.style.fontSize = 12.5f;
+            d.style.color = new Color(0.90f, 0.86f, 1f, 1f);
+            d.style.whiteSpace = WhiteSpace.Normal;
+            d.style.marginTop = 3;
+            box.Add(d);
+            return box;
         }
 
         private void ApplyGemResult(GemSocketResult r)

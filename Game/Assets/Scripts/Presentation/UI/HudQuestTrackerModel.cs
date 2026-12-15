@@ -323,7 +323,7 @@ namespace PlanetDiscover.Presentation.UI
                 CategoryTag = "BAÚ DIÁRIO 5/5",
                 Title = "Baú Cósmico Diário Pronto!",
                 Objective = "Todas as 5 diárias de hoje foram concluídas. Resgate seu grande prêmio!",
-                RewardHint = $"+{dust} Pó · +{DailyMissionSystem.DailyChestBaseGold} SOB · Elixir",
+                RewardHint = $"+{dust} Pó de Estrela · +{DailyMissionSystem.DailyChestBaseGold} SOB · Elixir",
                 Current = board.TodayMissions.Count,
                 Required = board.TodayMissions.Count,
                 Ready = true,
@@ -399,7 +399,7 @@ namespace PlanetDiscover.Presentation.UI
         public static string FormatRewardHint(int crystalDust, int gold, int jp)
         {
             var parts = new List<string>(3);
-            if (crystalDust > 0) parts.Add($"+{crystalDust} Pó");
+            if (crystalDust > 0) parts.Add($"+{crystalDust} Pó de Estrela");
             if (gold > 0) parts.Add($"+{gold} SOB");
             if (jp > 0 && parts.Count < 2) parts.Add($"+{jp} JP");
             return parts.Count > 0 ? string.Join(" · ", parts) : string.Empty;

@@ -12,7 +12,7 @@ namespace PlanetDiscover.Core.Cosmos
         Neutral = 2,          // 0    .. 24  (Preço padrão)
         Friendly = 3,         // 25   .. 54  (-8% compra / +8% venda · libera Pacto Comercial)
         Allied = 4,           // 55   .. 84  (-15% compra / +15% venda · Contratos Prioritários)
-        SovereignPatron = 5   // 85   .. 100 (-22% compra / +24% venda · Contratos Soberanos + Pó de Cristal)
+        SovereignPatron = 5   // 85   .. 100 (-22% compra / +24% venda · Contratos Soberanos + Pó de Estrela)
     }
 
     public enum TradeContractTier
@@ -42,7 +42,7 @@ namespace PlanetDiscover.Core.Cosmos
         public string RequiredItemId;
         public int RequiredQuantity;
         public int RewardGold;         // Mantido para compatibilidade JSON — representa Soberanos
-        public int RewardCrystalDust;  // Bônus em Pó de Cristal (Contratos Prioritários / Soberanos)
+        public int RewardCrystalDust;  // Bônus em Pó de Estrela (Contratos Prioritários / Soberanos)
         public int RewardReputation;
         public int RemainingDays;
         public bool Completed;
@@ -81,7 +81,7 @@ namespace PlanetDiscover.Core.Cosmos
     /// - 6 Patamares Diplomáticos (Hostil → Soberania Aliada) + Pactos Comerciais por facção.
     /// - Unifica Commodities Comerciais (margem dinâmica por demanda/qualidade/reputação) com a regra global de
     ///   recompra 25% (`NpcMerchantShop`) para equipamentos/itens comuns sem demanda planetária.
-    /// - Contratos Interplanetários em 3 Tiers (Padrão, Prioritário e Soberano) pagando Soberanos + Pó de Cristal + Reputação.
+    /// - Contratos Interplanetários em 3 Tiers (Padrão, Prioritário e Soberano) pagando Soberanos + Pó de Estrela + Reputação.
     /// </summary>
     [Serializable]
     public class TradeDiplomacyEngine
@@ -553,7 +553,7 @@ namespace PlanetDiscover.Core.Cosmos
             TotalTradeVolumeSovereigns += c.RewardGold;
             ModifyReputation(c.Faction, c.RewardReputation);
 
-            string dustPart = crystalDustEarned > 0 ? $" · +{crystalDustEarned} Pó de Cristal" : "";
+            string dustPart = crystalDustEarned > 0 ? $" · +{crystalDustEarned} Pó de Estrela" : "";
             reason = $"Contrato concluído! +{c.RewardGold:N0} SOB{dustPart} e +{c.RewardReputation} reputação com {GetFactionDisplayName(c.Faction)}.";
             return true;
         }

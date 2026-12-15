@@ -8,7 +8,7 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import argon2 from 'argon2';
 import { sendPasswordRecoveryEmail } from './resend_email.mjs';
-import { gemValidationMode, getDefaultGemRules } from './gem_sockets.mjs';
+import { evaluateGemWorkbenchAccess, gemSocketSignature, gemValidationMode, getDefaultGemRules, isPremiumActive, normalizeGemVenue } from './gem_sockets.mjs';
 
 export const PASSWORD_RESET_TTL_MS = 15 * 60 * 1000;          // 15 minutos
 export const PASSWORD_RESET_MAX_ATTEMPTS = 5;
@@ -191,6 +191,9 @@ export function migrateAccountsSchema(db) {
   const tx = db.transaction(() => {
     if (!cols.has('email')) db.exec('ALTER TABLE accounts ADD COLUMN email TEXT');
     if (!cols.has('steam_id')) db.exec('ALTER TABLE accounts ADD COLUMN steam_id TEXT');
+    // Premium (Dez/2026): libera engaste/fusão de gemas pelo menu em qualquer lugar. Sem Premium = só no Anão.
+    if (!cols.has('is_premium')) db.exec('ALTER TABLE accounts ADD COLUMN is_premium INTEGER NOT NULL DEFAULT 0');
+    if (!cols.has('premium_until')) db.exec('ALTER TABLE accounts ADD COLUMN premium_until TEXT');
 
     if (hasSavesTable) {
       if (!saveCols.has('campaign_id')) db.exec('ALTER TABLE saves ADD COLUMN campaign_id TEXT');
@@ -310,7 +313,10 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
   const iso = () => now().toISOString();
 
   function publicAccount(row) {
-    return { accountId: row.id, username: row.username, displayName: row.display_name, email: row.email ?? null, createdAt: row.created_at };
+    return {
+      accountId: row.id, username: row.username, displayName: row.display_name, email: row.email ?? null, createdAt: row.created_at,
+      isPremium: isPremiumActive(row, now()), premiumUntil: row.premium_until ?? null,
+    };
   }
 
   function issueSession(accountId, remember) {
@@ -409,6 +415,15 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
       if (!acc) return null;
       q.touchSess.run(iso(), s.id);
       return { session: s, account: acc };
+    },
+
+    /** Uso administrativo (painel/loja): liga ou desliga o Premium. premiumUntil ISO opcional (null = sem validade). */
+    setPremium(accountId, { isPremium, premiumUntil = null } = {}) {
+      const row = q.accById.get(accountId);
+      if (!row) return { ok: false, code: 'not_found' };
+      db.prepare('UPDATE accounts SET is_premium = ?, premium_until = ?, updated_at = ? WHERE id = ?')
+        .run(isPremium ? 1 : 0, premiumUntil ? String(premiumUntil) : null, iso(), accountId);
+      return { ok: true, account: publicAccount(q.accById.get(accountId)) };
     },
 
     validateSession(auth) {
@@ -544,6 +559,28 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
           };
         }
       }
+      // Regra Premium: engaste mudou desde o último save deste slot e o cliente diz que foi pelo menu.
+      // Sem Premium isso só pode acontecer no Anão (gemsVenue = 'dwarf_workshop'). Cliente antigo sem o campo = só aviso.
+      let gemVenueWarning = null;
+      if (gems && gemsMode !== 'off' && typeof data === 'object' && data.gems && typeof data.gems === 'object') {
+        const prevRow = q.getSave.get(auth.account.id, slot);
+        let prevGems = null;
+        if (prevRow) { try { prevGems = JSON.parse(prevRow.data)?.gems ?? null; } catch { prevGems = null; } }
+        if (prevGems && gemSocketSignature(prevGems) !== gemSocketSignature(data.gems)) {
+          const venue = normalizeGemVenue(data.gemsVenue);
+          if (venue === null) {
+            gemVenueWarning = 'legacy_client_without_gems_venue';
+          } else {
+            const access = evaluateGemWorkbenchAccess({ isPremium: isPremiumActive(auth.account, now()), venue });
+            if (!access.ok) {
+              if (gemsMode === 'enforce') {
+                return { status: 403, body: { ok: false, code: access.code, error: access.error } };
+              }
+              gemVenueWarning = access.code;
+            }
+          }
+        }
+      }
       const text = JSON.stringify(data);
       const size = Buffer.byteLength(text, 'utf8');
       if (size > MAX_SAVE_BYTES) return { status: 413, body: { ok: false, error: 'Save grande demais.', code: 'too_large' } };
@@ -643,6 +680,7 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
         };
       }
       const okBody = { ok: true, slot, version: r.version, updatedAt: t, campaignId: r.campaignId ?? null };
+      if (gemVenueWarning) okBody.gemVenueWarning = gemVenueWarning;
       if (gemReport && (gemReport.warnings.length || gemReport.errors.length)) {
         okBody.gemWarnings = [...gemReport.errors, ...gemReport.warnings].slice(0, 20);
       }

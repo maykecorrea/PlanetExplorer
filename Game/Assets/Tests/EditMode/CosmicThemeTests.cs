@@ -190,7 +190,7 @@ namespace PlanetDiscover.Tests.EditMode
                 }
                 var labels = currencies.Query<Label>().ToList();
                 Assert.IsTrue(labels.Exists(l => l.text == "+80 SOB"));
-                Assert.IsTrue(labels.Exists(l => l.text == "+20 Pó de Cristal"));
+                Assert.IsTrue(labels.Exists(l => l.text == "+20 Pó de Estrela"));
 
                 var slots = chest.ModalCard.Query("CosmicItemSlot").ToList();
                 Assert.AreEqual(2, slots.Count);

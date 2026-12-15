@@ -319,7 +319,7 @@ namespace PlanetDiscover.Presentation.Input
             var (backdrop, _, body) = UI.PDDesignSystem.CreateModalShell(
                 "✦ CRÔNICAS DE ANU ✦",
                 "DIÁRIO DE MISSÕES",
-                "História Principal, Missões Diárias (Pó de Cristal) e Secundárias de Classe.",
+                "História Principal, Missões Diárias (Pó de Estrela) e Secundárias de Classe.",
                 maxWidthPx: 860f,
                 onClose: () => Theme.CloseAll());
             backdrop.name = "journal_overlay";
@@ -490,7 +490,7 @@ namespace PlanetDiscover.Presentation.Input
 
             mainCard.Add(CreateJournalLabel($"Objetivo ({curr}/{req}): {ch.ObjectiveSummary}", 13, FontStyle.Bold, ready ? new Color(0.46f, 1.00f, 0.78f, 1f) : new Color(0.92f, 0.96f, 1f, 1f), marginTop: 10));
             mainCard.Add(CreateJournalProgressBar(req > 0 ? Mathf.Clamp01(curr / (float)req) : 0f, ready ? new Color(0.28f, 0.96f, 0.70f, 1f) : new Color(0.94f, 0.76f, 0.32f, 1f)));
-            mainCard.Add(CreateJournalLabel($"✦ Recompensas: +{ch.RewardCrystalDust} Pó de Cristal · +{ch.RewardGold:N0} SOB · +{ch.RewardXp} XP · +{ch.RewardJp} JP", 11.5f, FontStyle.Bold, new Color(0.98f, 0.86f, 0.50f, 1f), marginTop: 6));
+            mainCard.Add(CreateJournalLabel($"✦ Recompensas: +{ch.RewardCrystalDust} Pó de Estrela · +{ch.RewardGold:N0} SOB · +{ch.RewardXp} XP · +{ch.RewardJp} JP", 11.5f, FontStyle.Bold, new Color(0.98f, 0.86f, 0.50f, 1f), marginTop: 6));
 
             // Enigma integrado do capítulo
             if (!string.IsNullOrWhiteSpace(ch.PuzzleTitle))
@@ -618,7 +618,7 @@ namespace PlanetDiscover.Presentation.Input
                 card.Add(CreateJournalLabel(d.Description, 11.5f, FontStyle.Normal, new Color(0.80f, 0.88f, 0.95f, 0.94f), marginTop: 3));
                 card.Add(CreateJournalProgressBar(d.TargetCount > 0 ? Mathf.Clamp01(d.CurrentCount / (float)d.TargetCount) : 1f, ready ? new Color(0.30f, 0.96f, 0.72f, 1f) : new Color(0.28f, 0.70f, 0.98f, 1f)));
                 int dust = Mathf.Max(1, Mathf.RoundToInt(d.RewardCrystalDust * board.StreakCrystalDustMultiplier));
-                card.Add(CreateJournalLabel($"✦ +{dust} Pó de Cristal  ·  +{d.RewardGold:N0} SOB  ·  +{d.RewardJp} JP", 10.5f, FontStyle.Bold, new Color(0.96f, 0.84f, 0.50f, 0.95f), marginTop: 4));
+                card.Add(CreateJournalLabel($"✦ +{dust} Pó de Estrela  ·  +{d.RewardGold:N0} SOB  ·  +{d.RewardJp} JP", 10.5f, FontStyle.Bold, new Color(0.96f, 0.84f, 0.50f, 0.95f), marginTop: 4));
                 _journalScrollHost.Add(card);
             }
         }

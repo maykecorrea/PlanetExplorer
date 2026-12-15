@@ -467,7 +467,7 @@ namespace PlanetDiscover.Core.Combat
                 ActiveSkills = new List<ArcanaSkillEntry>
                 {
                     Sk("saq_backstab",      "Corte nas Costas",         "Ataque cirúrgico com dano massivo (+60% bônus pelas costas/flanco).", "Corte duplo relâmpago em arco prateado-ciano.", 5, 1, ElementType.Physical, StatusEffectType.None, 1),
-                    Sk("saq_steal_gold",    "Sifão de Créditos & EXP",  "Rouba créditos, Pó de Cristal e drena EXP tático do alvo.", "Cabo magnético dourado extrai partículas brilhantes do alvo.", 6, 2, ElementType.Physical, StatusEffectType.None, 5),
+                    Sk("saq_steal_gold",    "Sifão de Créditos & EXP",  "Rouba créditos, Pó de Estrela e drena EXP tático do alvo.", "Cabo magnético dourado extrai partículas brilhantes do alvo.", 6, 2, ElementType.Physical, StatusEffectType.None, 5),
                     Sk("saq_smoke_dash",    "Passo de Fumaça",          "Desaparece em cortina óptica ganhando Camuflagem (Invisible) e reposicionamento.", "Nuvem de fumaça prateada com refração óptica.", 12, 2, ElementType.Dark, StatusEffectType.Invisible, 15),
                     Sk("saq_steal_gear",    "Extração de Equipamento",  "Arranca item/equipamento equipado do inimigo enfraquecendo-o na hora.", "Gancho magnético de precisão puxa a peça brilhando.", 14, 2, ElementType.Physical, StatusEffectType.None, 30),
                     Sk("saq_charm",         "Sedução Neural",           "Aplica Sedução Neural (Charm) fazendo o inimigo lutar pelo seu grupo.", "Sopro de poeira estelar rosa-dourada envolve a mente do alvo.", 20, 3, ElementType.Cosmic, StatusEffectType.Charm, 55),

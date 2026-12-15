@@ -16,7 +16,7 @@ namespace PlanetDiscover.Presentation.UI
     /// - Todos os botões ([J] Diário e recolher/expandir) 100% contidos dentro da área segura do cabeçalho;
     /// - Tipografia de altíssimo contraste (Cinzel Decorative no cabeçalho, corpo limpo sem neon borrado);
     /// - Sub-cartões individuais de vidro obsidiana por missão com tag de categoria, barra de progresso,
-    ///   prévia de recompensas (+Pó de Cristal / +SOB) e botão interativo <b>✦ RESGATAR</b> em missões prontas;
+    ///   prévia de recompensas (+Pó de Estrela / +SOB) e botão interativo <b>✦ RESGATAR</b> em missões prontas;
     /// - Assinatura automática em <see cref="GameSession.OnStateChanged"/> para atualização ao vivo.
     /// </summary>
     public sealed class HudQuestTrackerCard : MonoBehaviour
