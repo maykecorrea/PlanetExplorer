@@ -757,7 +757,7 @@ namespace PlanetDiscover.Presentation.Dream
             float stopReach = weaponProfile != null && weaponProfile.IsRanged
                 ? Mathf.Max(DreamNightmare.HeroAttackRange - 0.35f, weaponProfile.ReachMeters - 0.65f)
                 : DreamNightmare.HeroAttackRange - 0.35f;
-            float chainSearch = Mathf.Max(18.0f, stopReach + 6.0f);
+            float chainSearch = Mathf.Max(5.0f, Mathf.Min(stopReach + 1.0f, 6.5f));
 
             if (_dreamTargetEcho != null && !_nightmare.IsEchoAlive(_dreamTargetEcho))
             {
@@ -1131,15 +1131,17 @@ namespace PlanetDiscover.Presentation.Dream
                 }
                 else
                 {
-                    _dreamTargetEcho = _dreamAutoHuntChain ? _nightmare.FindNearestAliveEcho(heroFeet, Mathf.Max(18.0f, heroAttackReach + 6.0f)) : null;
+                    float dreamChainR = Mathf.Max(5.0f, Mathf.Min(heroAttackReach + 1.0f, 6.5f));
+                    _dreamTargetEcho = _dreamAutoHuntChain ? _nightmare.FindNearestAliveEcho(heroFeet, dreamChainR) : null;
                     if (_dreamTargetEcho == null) _dreamAutoHuntChain = false;
                 }
             }
 
             if (allowAttack && (GameInputBindings.WasPressed(GameInputAction.Attack) || DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld()))
             {
+                float dreamAcquireR = Mathf.Max(4.5f, Mathf.Min(heroAttackReach + 0.5f, 6.5f));
                 if (_dreamTargetEcho == null || !_nightmare.IsEchoAlive(_dreamTargetEcho))
-                    _dreamTargetEcho = _nightmare.FindNearestAliveEcho(heroFeet, Mathf.Max(14.0f, heroAttackReach + 4.0f));
+                    _dreamTargetEcho = _nightmare.FindNearestAliveEcho(heroFeet, dreamAcquireR);
                 if (_dreamTargetEcho != null)
                     _dreamAutoHuntChain = true;
                 attack = true;

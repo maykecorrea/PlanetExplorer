@@ -23,7 +23,9 @@ namespace PlanetDiscover.Presentation
         private const float AutoStuckCheckSeconds = 0.6f;
         private const float AutoStuckMinProgressMeters = 0.12f;
         private const float AutoTargetMovedRepathMeters = 1.0f;
-        public const float AutoHuntChainRadiusMeters = 18.0f;
+        public const float AutoHuntChainRadiusMeters = 5.0f;
+        public const float AutoAttackTapAcquireRadiusMeters = 4.0f;
+        public const float AutoAttackMaxRangedAcquireMeters = 6.5f;
 
         private bool _autoHuntChainActive;
         private float _autoRetargetSeconds;
@@ -106,7 +108,7 @@ namespace PlanetDiscover.Presentation
                 _autoRetargetSeconds = 0f;
                 return;
             }
-            if (_heroDeathTimer > 0f)
+            if (_heroDeathTimer > 0f || IsHeroInSafeArea)
             {
                 _autoHuntChainActive = false;
                 _autoRetargetSeconds = 0f;

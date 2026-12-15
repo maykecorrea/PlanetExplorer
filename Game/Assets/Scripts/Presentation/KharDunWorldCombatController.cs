@@ -853,7 +853,9 @@ namespace PlanetDiscover.Presentation
                 if (attackKeyPressed) EnterEngagedCombat();
                 if (ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, hasLivingTarget))
                 {
-                    float acquireRadius = Mathf.Max(attackKeyHeld ? 14f : 12f, HeroBasicReachMeters() + 3.0f);
+                    float acquireRadius = Mathf.Max(
+                        attackKeyHeld ? AutoHuntChainRadiusMeters : AutoAttackTapAcquireRadiusMeters,
+                        Mathf.Min(HeroBasicReachMeters() + 0.5f, AutoAttackMaxRangedAcquireMeters));
                     var acquired = FindAutoTarget(HeroPos, acquireRadius, false);
                     if (acquired != null)
                     {
@@ -942,7 +944,8 @@ namespace PlanetDiscover.Presentation
             EnterEngagedCombat(); // t667u: usar habilidade = combate engajado (ataca sozinho quem estiver no raio curto)
             if (TryFreeCastSlot(s)) return; // área em volta de si / mira no chão: sem alvo
             var tgt = _hovered ?? _target;
-            if (tgt == null || !IsTargetable(tgt)) tgt = FindAutoTarget(HeroPos, Mathf.Max(AutoHuntChainRadiusMeters, SlotRangeMeters(s) + 6f), false) ?? (IsAlive(tgt) ? tgt : null);
+            float skillAutoRadius = Mathf.Max(AutoHuntChainRadiusMeters, Mathf.Min(SlotRangeMeters(s) + 1.0f, 8.0f));
+            if (tgt == null || !IsTargetable(tgt)) tgt = FindAutoTarget(HeroPos, skillAutoRadius, false) ?? (IsAlive(tgt) ? tgt : null);
             if (tgt == null) { _scene.Toast($"Sem alvo para {s.DisplayName}."); return; }
             _target = tgt;
             _queuedSlot = slotIndex;

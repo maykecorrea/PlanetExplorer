@@ -397,73 +397,194 @@
     scale: 1.12 1.12;
 }
 
-/* Scrollbar Discreta Moderna (alinhada sem caixa vazia do slider padrão) */
+/* Scrollbar Cósmica Personalizada AAA (Obsidiana + Ouro Celestial + Éter Ciano — vertical e horizontal) */
+Scroller.unity-scroller--vertical,
 .pd-root Scroller.unity-scroller--vertical {
     background-color: transparent;
-    width: 10px;
-    min-width: 10px;
-    max-width: 10px;
-    margin-left: 6px;
+    background-image: none;
+    width: 14px;
+    min-width: 14px;
+    max-width: 14px;
+    margin-left: 8px;
     margin-right: 0;
-    margin-top: 2px;
-    margin-bottom: 2px;
+    margin-top: 4px;
+    margin-bottom: 4px;
     padding: 0;
     border-width: 0;
 }
 
+Scroller.unity-scroller--vertical > .unity-scroller__slider,
+Scroller.unity-scroller--vertical .unity-base-slider__input,
+Scroller.unity-scroller--vertical .unity-base-slider__drag-container,
 .pd-root Scroller.unity-scroller--vertical > .unity-scroller__slider,
 .pd-root Scroller.unity-scroller--vertical .unity-base-slider__input,
 .pd-root Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
-    width: 10px;
-    min-width: 10px;
-    max-width: 10px;
+    width: 14px;
+    min-width: 14px;
+    max-width: 14px;
+    top: 0;
+    bottom: 0;
     margin: 0;
     padding: 0;
     background-color: transparent;
+    background-image: none;
     border-width: 0;
 }
 
+Scroller.unity-scroller--vertical .unity-base-slider__tracker,
 .pd-root Scroller.unity-scroller--vertical .unity-base-slider__tracker {
-    width: 4px;
-    min-width: 4px;
-    max-width: 4px;
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
     left: 3px;
     right: auto;
     top: 0;
     bottom: 0;
     margin: 0;
-    background-color: rgba(10, 16, 36, 0.80);
-    border-width: 0;
+    background-color: rgba(6, 12, 26, 0.92);
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(214, 176, 88, 0.36);
     border-radius: 999px;
 }
 
+Scroller.unity-scroller--vertical .unity-base-slider__dragger,
 .pd-root Scroller.unity-scroller--vertical .unity-base-slider__dragger {
-    background-color: rgba(54, 198, 232, 0.50);
+    background-color: rgba(42, 148, 204, 0.84);
+    background-image: none;
     border-radius: 999px;
-    border-width: 0;
-    width: 6px;
-    min-width: 6px;
-    max-width: 6px;
+    border-width: 1.5px;
+    border-color: rgba(244, 206, 108, 0.90);
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
+    min-height: 36px;
     left: 2px;
     right: auto;
     margin: 0;
-    transition-property: background-color, width, left;
-    transition-duration: 0.18s, 0.16s, 0.16s;
+    transition-property: background-color, border-color, width, left;
+    transition-duration: 0.16s, 0.16s, 0.14s, 0.14s;
 }
 
+Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover,
 .pd-root Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
-    width: 8px;
-    min-width: 8px;
-    max-width: 8px;
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
     left: 1px;
-    background-color: rgba(218, 178, 78, 0.86);
+    background-color: rgba(244, 204, 102, 0.96);
+    border-color: #96f2ff;
 }
 
+Scroller.unity-scroller--vertical .unity-base-slider__dragger:active,
+.pd-root Scroller.unity-scroller--vertical .unity-base-slider__dragger:active {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    left: 1px;
+    background-color: #ffe490;
+    border-color: #d6fbff;
+}
+
+Scroller.unity-scroller--horizontal,
+.pd-root Scroller.unity-scroller--horizontal {
+    background-color: transparent;
+    background-image: none;
+    height: 14px;
+    min-height: 14px;
+    max-height: 14px;
+    margin-top: 6px;
+    margin-bottom: 0;
+    padding: 0;
+    border-width: 0;
+}
+
+Scroller.unity-scroller--horizontal > .unity-scroller__slider,
+Scroller.unity-scroller--horizontal .unity-base-slider__input,
+Scroller.unity-scroller--horizontal .unity-base-slider__drag-container,
+.pd-root Scroller.unity-scroller--horizontal > .unity-scroller__slider,
+.pd-root Scroller.unity-scroller--horizontal .unity-base-slider__input,
+.pd-root Scroller.unity-scroller--horizontal .unity-base-slider__drag-container {
+    height: 14px;
+    min-height: 14px;
+    max-height: 14px;
+    left: 0;
+    right: 0;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+    background-image: none;
+    border-width: 0;
+}
+
+Scroller.unity-scroller--horizontal .unity-base-slider__tracker,
+.pd-root Scroller.unity-scroller--horizontal .unity-base-slider__tracker {
+    height: 8px;
+    min-height: 8px;
+    max-height: 8px;
+    top: 3px;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    margin: 0;
+    background-color: rgba(6, 12, 26, 0.92);
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(214, 176, 88, 0.36);
+    border-radius: 999px;
+}
+
+Scroller.unity-scroller--horizontal .unity-base-slider__dragger,
+.pd-root Scroller.unity-scroller--horizontal .unity-base-slider__dragger {
+    background-color: rgba(42, 148, 204, 0.84);
+    background-image: none;
+    border-radius: 999px;
+    border-width: 1.5px;
+    border-color: rgba(244, 206, 108, 0.90);
+    height: 10px;
+    min-height: 10px;
+    max-height: 10px;
+    min-width: 36px;
+    top: 2px;
+    bottom: auto;
+    margin: 0;
+    transition-property: background-color, border-color, height, top;
+    transition-duration: 0.16s, 0.16s, 0.14s, 0.14s;
+}
+
+Scroller.unity-scroller--horizontal .unity-base-slider__dragger:hover,
+.pd-root Scroller.unity-scroller--horizontal .unity-base-slider__dragger:hover {
+    height: 12px;
+    min-height: 12px;
+    max-height: 12px;
+    top: 1px;
+    background-color: rgba(244, 204, 102, 0.96);
+    border-color: #96f2ff;
+}
+
+Scroller .unity-base-slider__dragger-border,
+.pd-root Scroller .unity-base-slider__dragger-border {
+    display: none;
+    border-width: 0;
+    background-color: transparent;
+}
+
+Scroller .unity-scroller__low-button,
+Scroller .unity-scroller__high-button,
 .pd-root Scroller .unity-scroller__low-button,
-.pd-root Scroller .unity-scroller__high-button {
+.pd-root Scroller .unity-scroller__high-button,
+Scroller .unity-repeat-button,
+.pd-root Scroller .unity-repeat-button {
     display: none;
     width: 0;
     height: 0;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border-width: 0;
+    background-color: transparent;
+    background-image: none;
 }
 
 /* --- 2. SUPERFÍCIES GLASSMORPHISM & MODAIS --- */

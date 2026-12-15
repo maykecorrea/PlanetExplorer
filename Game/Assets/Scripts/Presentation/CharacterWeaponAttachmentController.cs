@@ -1253,7 +1253,7 @@ namespace PlanetDiscover.Presentation
             {
                 // 7 Avatars Masculinos Customizados (medidos diretamente em Blender, boneLen = 0.259m)
                 case "avatar_m01": centerX = -0.024f; forearmAttachY = 0.160f; outerNegZ = 0.049f; return;
-                case "avatar_m02": centerX = -0.026f; forearmAttachY = 0.160f; outerNegZ = 0.052f; return;
+                case "avatar_m02": centerX = -0.015f; forearmAttachY = 0.160f; outerNegZ = 0.029f; return;
                 case "avatar_m03": centerX = -0.026f; forearmAttachY = 0.160f; outerNegZ = 0.052f; return;
                 case "avatar_m04": centerX = -0.022f; forearmAttachY = 0.160f; outerNegZ = 0.045f; return;
                 case "avatar_m05": centerX = -0.015f; forearmAttachY = 0.160f; outerNegZ = 0.029f; return;

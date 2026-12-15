@@ -81,14 +81,14 @@
 /* Janela central do alerta AAA (Safe-Area medida 19.7% topo / 19.6% base / 8.1% laterais) */
 .pd-sl-window {
     position: relative;
-    width: 86%;
-    max-width: 780px;
-    min-width: 520px;
-    min-height: 500px;
+    width: 90%;
+    max-width: 860px;
+    min-width: 540px;
+    min-height: 540px;
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: 98px 74px 92px 74px;
+    padding: 96px 76px 92px 76px;
     overflow: visible;
     scale: 1 1;
     opacity: 1;

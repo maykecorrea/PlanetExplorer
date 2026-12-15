@@ -81,14 +81,14 @@
 /* Janela central do modal de poção (Safe-Area compatível com frame_saveload_alert_*) */
 .pd-pa-window {
     position: relative;
-    width: 86%;
-    max-width: 780px;
-    min-width: 520px;
-    min-height: 520px;
+    width: 90%;
+    max-width: 860px;
+    min-width: 540px;
+    min-height: 560px;
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: 96px 76px 90px 76px;
+    padding: 96px 76px 92px 76px;
     overflow: visible;
     scale: 1 1;
     opacity: 1;

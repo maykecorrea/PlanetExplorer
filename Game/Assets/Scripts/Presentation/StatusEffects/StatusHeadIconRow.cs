@@ -454,7 +454,8 @@ namespace PlanetDiscover.Presentation
         private static Material GetMaterial()
         {
             if (_mat != null) return _mat;
-            Shader sh = Shader.Find(ShaderName)
+            Shader sh = Resources.Load<Shader>("Shaders/VFX/PD_StatusHeadIcon")
+                        ?? Shader.Find(ShaderName)
                         ?? Shader.Find("Universal Render Pipeline/Unlit")
                         ?? Shader.Find("Sprites/Default");
             _mat = new Material(sh) { name = "pd_status_head_icon", hideFlags = HideFlags.HideAndDontSave };

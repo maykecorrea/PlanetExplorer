@@ -50,7 +50,7 @@ namespace PlanetDiscover.Presentation
         public const float MinStandoffMeters = 0.35f;
         /// <summary>Janela depois de abater o alvo atual em que o herói procura o próximo inimigo engajado.</summary>
         public const float RetargetWindowSeconds = 2.0f;
-        public const float RetargetSearchSurfaceMeters = 9f;
+        public const float RetargetSearchSurfaceMeters = 4.5f;
 
         /// <summary>Distância no plano XZ da posição até a superfície do corpo circular (0 = encostado/dentro).</summary>
         public static float SurfaceDistance(Vector2 from, Vector2 bodyCenter, float bodyRadius)

@@ -315,7 +315,7 @@ namespace PlanetDiscover.Core.Combat
     {
         public const float EarlyWindupDodgeCancelMaxSeconds = 0.16f;
         public const float PostSkillWeaveBasicCooldownFloor = 0.34f;
-        public const float SoftLockMaxBreakDistanceMeters = 14.5f;
+        public const float SoftLockMaxBreakDistanceMeters = 9.0f;
         public const float MinHitStopGapSeconds = 0.095f;
         public const float ComboFinisherDamageMultiplier = 1.28f;
 

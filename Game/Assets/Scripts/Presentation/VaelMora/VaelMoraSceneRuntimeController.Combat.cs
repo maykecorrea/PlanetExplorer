@@ -56,7 +56,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private float _comboWindowT;
         private int _queuedSkillSlot = -1;
         private ClassSkillBarSlotData _queuedSupportSlot;
-        private const float AutoHuntChainRadiusMeters = 18.0f;
+        private const float AutoHuntChainRadiusMeters = 5.0f;
         private bool _autoHuntChainActive;
         private float _autoRetargetSeconds;
         private bool _autoInReach;
@@ -523,7 +523,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (!movingWithKeys && _lockedTarget == null && _lockedBossKind == VmBossTargetKind.None && _autoHuntChainActive)
             {
-                if (FindAutoBossTarget(feet, AutoHuntChainRadiusMeters, out var nextBoss, out int nextBossIdx, out _))
+                if (FindAutoBossTarget(feet, AutoHuntChainRadiusMeters + 2.5f, out var nextBoss, out int nextBossIdx, out _))
                 {
                     _lockedBossKind = nextBoss;
                     _lockedBossIndex = nextBossIdx;
@@ -551,7 +551,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _autoRetargetSeconds -= dt;
                 if (_lockedTarget == null && _lockedBossKind == VmBossTargetKind.None && CombatLogicSettings.Active.AutoTargetNextEnemyOnKill)
                 {
-                    if (FindAutoBossTarget(feet, AutoCombatRules.RetargetSearchSurfaceMeters + 6f, out var nextBoss, out int nextBossIdx, out _))
+                    if (FindAutoBossTarget(feet, AutoCombatRules.RetargetSearchSurfaceMeters + 3.0f, out var nextBoss, out int nextBossIdx, out _))
                     {
                         _lockedBossKind = nextBoss;
                         _lockedBossIndex = nextBossIdx;
@@ -598,9 +598,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (!movingWithKeys && KharDunWorldCombatController.ShouldAcquireHoldAttackTarget(attackKeyPressed, attackKeyHeld, hasLiveTarget))
                 {
                     float weaponReach = ResolveHeroBasicWeaponProfile().ReachMeters;
-                    float searchR = Mathf.Max(attackKeyHeld ? 14.0f : 12.0f, weaponReach + 3.0f);
+                    float searchR = Mathf.Max(
+                        attackKeyHeld ? AutoHuntChainRadiusMeters : KharDunWorldCombatController.AutoAttackTapAcquireRadiusMeters,
+                        Mathf.Min(weaponReach + 0.5f, KharDunWorldCombatController.AutoAttackMaxRangedAcquireMeters));
                     var acquiredMob = FindAutoSurfaceMob(feet, searchR, engagedOnly: false);
-                    bool foundBoss = FindAutoBossTarget(feet, searchR + 6f, out var acquiredBoss, out int acquiredBossIdx, out float bossScore);
+                    bool foundBoss = FindAutoBossTarget(feet, searchR + 2.5f, out var acquiredBoss, out int acquiredBossIdx, out float bossScore);
                     float mobScore = acquiredMob != null
                         ? AutoCombatRules.TargetScore(AutoCombatRules.SurfaceDistance(new Vector2(feet.x, feet.z), new Vector2(acquiredMob.T.position.x, acquiredMob.T.position.z), Mathf.Max(0.5f, acquiredMob.Body)), acquiredMob.Def != null && acquiredMob.Def.IsElite, false, acquiredMob.Aggro)
                         : float.MaxValue;
@@ -881,9 +883,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return true;
             }
 
-            float searchR = Mathf.Max(AutoHuntChainRadiusMeters, ResolveHeroSlotRangeMeters(s) + 6f);
+            float searchR = Mathf.Max(AutoHuntChainRadiusMeters, Mathf.Min(ResolveHeroSlotRangeMeters(s) + 1.0f, 8.0f));
             var autoMob = FindAutoSurfaceMob(feet, searchR, engagedOnly: false);
-            bool foundBoss = FindAutoBossTarget(feet, searchR + 8f, out var autoBoss, out int autoBossIdx, out float bossScore);
+            bool foundBoss = FindAutoBossTarget(feet, searchR + 3.0f, out var autoBoss, out int autoBossIdx, out float bossScore);
             float mobScore = autoMob != null
                 ? AutoCombatRules.TargetScore(AutoCombatRules.SurfaceDistance(new Vector2(feet.x, feet.z), new Vector2(autoMob.T.position.x, autoMob.T.position.z), Mathf.Max(0.5f, autoMob.Body)), autoMob.Def != null && autoMob.Def.IsElite, false, autoMob.Aggro)
                 : float.MaxValue;

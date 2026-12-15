@@ -8,7 +8,7 @@
 # Shape keys: Shrink_Torso (domínio do tronco + área coberta por >=75% dos peitorais, até 50mm p/ caber no envelope do corpo 01),
 #   Shrink_Shoulders (novo: só deltoide, ligado pelo flag Shoulders).
 # Cabelo: cachos/franjas finos (raio interno < 3cm) ao redor de cabeça/pescoço (acima de pescoço-6cm, qualquer peso) viram 0.35.
-# Dedos: pesos de Thumb/Index/Middle/Ring/Pinky 1-3 (antes a mão inteira era 100% Hand -> mão "remo", sem fechar no cabo).
+# Dedos: mão mantida 100% no osso Hand (igual às luvas); os ossos Mixamo das falanges ficam fora dos dedos esculpidos nos 14 avatares.
 # uso: blender -b -P fix_avatar_coverage_zones_all_slots.py -- <Avatar_M01 ref> <out_dir> <equip_dir> <Avatar_*.fbx...>
 import bpy, sys, os, glob, numpy as np, mathutils
 from mathutils.bvhtree import BVHTree
@@ -228,15 +228,10 @@ for body in bodies:
     except Exception: pass
     uvd=np.zeros((L,2),dtype=np.float32); uvd[:,0]=hide[lv]; uvh.data.foreach_set('uv',uvd.ravel())
     # ---- dedos ----
+    # Mantém a mão 100% no osso Hand (igual às luvas): o esqueleto Mixamo normalizado não acompanha os dedos
+    # esculpidos dos 14 avatares (Ring/Pinky ficam 2–6 cm fora da malha), então distribuir peso nas falanges
+    # rasgava/entortava a mão nos idles oficiais e em combate.
     added=0
-    for side in ('Left','Right'):
-        hw=g_(side+'Hand').copy()
-        idx,names,E=finger_weights(V,hw,bonepos,side)
-        full={b.name.split(':')[-1]:b.name for b in arm.data.bones}
-        for j,nm in enumerate(names):
-            grp=me.vertex_groups.get(full[nm]) or me.vertex_groups.new(name=full[nm])
-            for q,i in enumerate(idx):
-                if E[q,j]>0.001: grp.add([int(i)],float(E[q,j]),'REPLACE'); added+=1
     m.update()
     out=os.path.join(out_dir,os.path.basename(body))
     bpy.ops.object.select_all(action='SELECT')

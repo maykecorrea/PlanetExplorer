@@ -663,8 +663,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             Vector3 feet = _hero.position - Vector3.up * _heroFoot;
             var weaponProfile = ResolveHeroBasicWeaponProfile();
             float autoFaceRadius = weaponProfile != null && weaponProfile.IsRanged
-                ? Mathf.Max(11f, weaponProfile.ReachMeters + 2.5f)
-                : 7.5f;
+                ? Mathf.Min(weaponProfile.ReachMeters, KharDunWorldCombatController.AutoAttackMaxRangedAcquireMeters)
+                : 4.5f;
 
             if (_lockedBossKind != VmBossTargetKind.None && TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, feet, out Vector3 bPos, out _, out _, out _, out _))
             {
@@ -677,7 +677,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             SurfaceMob aim = (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null && _lockedTarget.T.gameObject.activeInHierarchy)
                 ? _lockedTarget
                 : null;
-            if (aim != null && Vector3.Distance(Flat(_hero.position), Flat(aim.T.position)) > Mathf.Max(11f, autoFaceRadius))
+            if (aim != null && Vector3.Distance(Flat(_hero.position), Flat(aim.T.position)) > Mathf.Max(KharDunWorldCombatController.AutoAttackMaxRangedAcquireMeters, autoFaceRadius))
                 aim = null;
 
             if (aim == null)
@@ -700,7 +700,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return;
             }
 
-            if (FindAutoBossTarget(feet, Mathf.Max(22f, autoFaceRadius + 6f), out var bossKind, out int bossIdx, out _)
+            if (FindAutoBossTarget(feet, Mathf.Max(9.0f, autoFaceRadius + 2.5f), out var bossKind, out int bossIdx, out _)
                 && TryGetBossTargetInfo(bossKind, bossIdx, feet, out Vector3 autoBossPos, out _, out _, out _, out _))
             {
                 var dir = Flat(autoBossPos - _hero.position);

@@ -71,7 +71,7 @@ namespace PlanetDiscover.Presentation
             if (inside != _heroInSafeArea)
             {
                 _heroInSafeArea = inside;
-                if (inside) ExitEngagedCombat();
+                if (inside) CancelAutoRetarget();
                 FloatingDamageNumberSystem.Spawn(hp + Vector3.up * 2.4f, 0, DamagePopupKind.Status, false, false,
                     inside ? LocalizationCatalog.T("Área segura", "Safe area") : LocalizationCatalog.T("Fora da área segura", "Leaving safe area"));
                 SafeAreaChanged?.Invoke(inside);

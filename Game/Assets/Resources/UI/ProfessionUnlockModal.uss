@@ -23,10 +23,10 @@
 
 #profession_unlock_popup_card {
     position: relative;
-    width: 1060px;
+    width: 1180px;
     max-width: 96%;
-    min-height: 672px;
-    max-height: 95%;
+    min-height: 720px;
+    max-height: 96%;
     flex-direction: column;
     overflow: visible;
     background-color: rgba(0, 0, 0, 0);
