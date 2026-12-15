@@ -156,6 +156,8 @@ namespace PlanetDiscover.Presentation
                     for (int i = 0; i < l.Count; i++)
                     {
                         var ins = l[i];
+                        // Fase 1 AAA: fora do grid o chão desceu (paredão -> borda baixa); o mato da margem acompanha o chão novo
+                        ins.Pos.y = KharDunPhase1SkylineRules.LoweredOuterHeight(ins.Pos.x, ins.Pos.z, ins.Pos.y);
                         c.M[i] = Matrix4x4.TRS(ins.Pos, Quaternion.Euler(ins.TiltX, ins.Yaw, ins.TiltZ), Vector3.one * ins.Scale);
                         mn = Vector3.Min(mn, ins.Pos); mx = Vector3.Max(mx, ins.Pos);
                     }

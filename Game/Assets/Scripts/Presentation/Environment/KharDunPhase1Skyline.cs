@@ -1,0 +1,630 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// FASE 1 AAA (Khar-Dûn Cenário A): luz/cor limpa + horizonte aberto em camadas de profundidade.
+    /// - Troca o paredão de cratera (malha "ZA_Montanhas_ForaDoGrid", 10–46 m, textura repetida) por uma borda baixa com brechas
+    ///   e uma planície de cinza que some na bruma (cópia da malha original rebaixada; a original só é escondida).
+    /// - 4 camadas de silhueta (morros, mesas, picos, cordilheira com vulcão) + 3 faixas de bruma com parallax por camada.
+    /// - Céu procedural (sol, luas, nuvens altas) no lugar do fundo de cor sólida marrom.
+    /// - Clima por zona novo (<see cref="KharDunPhase1SkylineRules.BuildAtmosphereKeys"/>), sombra suave, luz de preenchimento fria
+    ///   do céu e limpeza do pós (sem grão/aberração/distorção, balanço de branco leve).
+    /// - Limites invisíveis (colisores) onde era o paredão; o grid continua sendo a regra de onde se anda.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class KharDunPhase1Skyline : MonoBehaviour
+    {
+        public const string RootName = "ZA_HorizonteAAA";
+        private const string OuterMountainsName = "ZA_Montanhas_ForaDoGrid";
+        private const string OuterMountainsResource = "Meshes/KharDun/ZoneA/ZoneA_OuterMountains";
+
+        private struct ParallaxLayer { public Transform T; public float Factor; }
+
+        private readonly List<ParallaxLayer> _parallax = new List<ParallaxLayer>(8);
+        private readonly List<Object> _owned = new List<Object>(16);
+        private readonly List<Material> _hazeMats = new List<Material>(8);
+        private readonly List<Volume> _volumes = new List<Volume>(4);
+        private KharDunZoneAtmosphere _zone;
+        private KharDunSceneRuntimeController _runtime;
+        private Material _skyMat;
+        private Light _fill;
+        private float _nextPostRefresh;
+
+        public bool HasLoweredRim { get; private set; }
+        public int LayerCount { get; private set; }
+
+        public static KharDunPhase1Skyline EnsureInScene(KharDunSceneRuntimeController runtime)
+        {
+            if (runtime == null || runtime.SceneKind != KharDunSceneKind.CenarioA_CrateraDaNave) return null;
+            var existing = FindFirstObjectByType<KharDunPhase1Skyline>();
+            if (existing != null) return existing;
+            var go = new GameObject(RootName);
+            if (runtime.gameObject.scene.IsValid()) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(go, runtime.gameObject.scene);
+            var sky = go.AddComponent<KharDunPhase1Skyline>();
+            sky._runtime = runtime;
+            sky.Build();
+            return sky;
+        }
+
+        private void Build()
+        {
+            _zone = FindFirstObjectByType<KharDunZoneAtmosphere>();
+            var layerShader = LoadShader("Shaders/Environment/PD_KharDunSkylineLayer", "PlanetDiscover/KharDun/SkylineLayer");
+            var mistShader = LoadShader("Shaders/Environment/PD_KharDunSkylineMist", "PlanetDiscover/KharDun/SkylineMist");
+            var skyShader = LoadShader("Shaders/Environment/PD_KharDunSkyAAA", "PlanetDiscover/KharDun/SkyAAA");
+
+            ApplyAtmosphere();
+            Material groundMat = LowerOuterMountains();
+            if (layerShader != null)
+            {
+                BuildSkirt(groundMat, layerShader);
+                BuildLayers(layerShader);
+                if (mistShader != null) BuildMist(mistShader);
+            }
+            BuildPerimeterColliders();
+            SetupSky(skyShader);
+            SetupSunAndFill();
+            CleanPost(true);
+        }
+
+        private static Shader LoadShader(string res, string name)
+        {
+            var s = Resources.Load<Shader>(res);
+            if (s == null) s = Shader.Find(name);
+            return s != null && s.isSupported ? s : null;
+        }
+
+        private T Own<T>(T o) where T : Object { if (o != null) _owned.Add(o); return o; }
+
+        // ------------------------------------------------------------------ clima
+        private void ApplyAtmosphere()
+        {
+            if (_zone == null) return;
+            _zone.Keys = KharDunPhase1SkylineRules.BuildAtmosphereKeys();
+            _zone.SmoothSeconds = 2.2f;
+            _zone.SnapToFocus();
+        }
+
+        // ------------------------------------------------------------------ paredão -> borda baixa
+        /// <summary>
+        /// Rebaixa o paredão: a malha das montanhas de fora do grid e a margem de 8 m dos pedaços do chão fino ("ZA_Chao_NN").
+        /// Cópia legível da malha original (Resources) -> renderer novo; o renderer antigo só é desligado (pode estar em
+        /// static batching). O MeshCollider original do chão fica como está (o grid continua mandando em onde se anda).
+        /// </summary>
+        private Material LowerOuterMountains()
+        {
+            var old = GameObject.Find(OuterMountainsName);
+            Material mat = null;
+            if (old != null)
+            {
+                var mr = old.GetComponent<MeshRenderer>();
+                mat = mr != null ? mr.sharedMaterial : null;
+                if (LowerRenderer(old, Resources.Load<Mesh>(OuterMountainsResource), recolorPlain: true)) HasLoweredRim = true;
+            }
+            var chunks = new List<MeshRenderer>(48);
+            foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                if (r != null && r.gameObject.scene == gameObject.scene && r.name.StartsWith("ZA_Chao_", System.StringComparison.Ordinal)) chunks.Add(r);
+            foreach (var r in chunks)
+            {
+                string idx = r.name.Substring("ZA_Chao_".Length);
+                var src = Resources.Load<Mesh>("Meshes/KharDun/ZoneA/ZoneA_Terrain_" + idx);
+                LowerRenderer(r.gameObject, src, recolorPlain: false);
+            }
+            return mat;
+        }
+
+        private bool LowerRenderer(GameObject old, Mesh src, bool recolorPlain)
+        {
+            var oldMr = old != null ? old.GetComponent<MeshRenderer>() : null;
+            if (oldMr == null || !oldMr.enabled) return false;
+            if (src == null || !src.isReadable)
+            {
+                var mf = old.GetComponent<MeshFilter>();
+                src = mf != null && mf.sharedMesh != null && mf.sharedMesh.isReadable && !mf.sharedMesh.name.StartsWith("Combined") ? mf.sharedMesh : null;
+            }
+            if (src == null) return false;
+            var srcV = src.vertices;
+            var t = old.transform;
+            bool any = false;
+            for (int i = 0; i < srcV.Length && !any; i++)
+            {
+                Vector3 w = t.TransformPoint(srcV[i]);
+                if (KharDunPhase1SkylineRules.LoweringBlend(KharDunPhase1SkylineRules.OutsideDistance(w.x, w.z)) > 0f
+                    && KharDunPhase1SkylineRules.LoweredOuterHeight(w.x, w.z, w.y) < w.y - 0.01f) any = true;
+            }
+            if (!any) return false;
+
+            var mesh = Own(Instantiate(src));
+            mesh.name = src.name + "_AAA";
+            var v = mesh.vertices;
+            var nrm = mesh.normals;
+            var c = mesh.colors;
+            bool hasN = nrm != null && nrm.Length == v.Length;
+            bool hasCol = c != null && c.Length == v.Length;
+            for (int i = 0; i < v.Length; i++)
+            {
+                Vector3 w = t.TransformPoint(v[i]);
+                float s = KharDunPhase1SkylineRules.OutsideDistance(w.x, w.z);
+                float blend = KharDunPhase1SkylineRules.LoweringBlend(s);
+                if (blend <= 0f) continue;
+                float ny = KharDunPhase1SkylineRules.LoweredOuterHeight(w.x, w.z, w.y);
+                float drop = w.y - ny;
+                if (drop <= 0.001f) continue;
+                v[i] = t.InverseTransformPoint(new Vector3(w.x, ny, w.z));
+                if (hasN)
+                {
+                    float k = blend * Mathf.Clamp01(drop / 0.6f);
+                    Vector3 nT = t.InverseTransformDirection(KharDunPhase1SkylineRules.RimTargetNormal(w.x, w.z));
+                    nrm[i] = Vector3.Slerp(nrm[i], nT, k).normalized;
+                }
+                if (hasCol)
+                {
+                    float r = recolorPlain ? KharDunPhase1SkylineRules.Smooth(14f, 34f, s) : 0f;
+                    // menos "rocha" onde o paredão virou chão baixo (a textura de rocha esticada era o padrão repetido)
+                    float k = Mathf.Max(r, blend * Mathf.Clamp01(drop / 4f) * 0.6f);
+                    c[i].r = Mathf.Lerp(c[i].r, Mathf.Min(c[i].r, 0.32f), k);
+                }
+            }
+            mesh.vertices = v;
+            if (hasN) mesh.normals = nrm; else mesh.RecalculateNormals();
+            if (hasCol) mesh.colors = c;
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+
+            var go = new GameObject(old.name + "_AAA");
+            go.layer = old.layer;
+            go.transform.SetParent(t.parent, false);
+            go.transform.SetPositionAndRotation(t.position, t.rotation);
+            go.transform.localScale = t.localScale;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr2 = go.AddComponent<MeshRenderer>();
+            mr2.sharedMaterials = oldMr.sharedMaterials;
+            mr2.shadowCastingMode = oldMr.shadowCastingMode;
+            mr2.receiveShadows = true;
+            mr2.lightProbeUsage = oldMr.lightProbeUsage;
+            oldMr.enabled = false;
+            return true;
+        }
+
+        // ------------------------------------------------------------------ planície de cinza até o horizonte
+        private void BuildSkirt(Material groundMat, Shader layerShader)
+        {
+            Vector2 c = KharDunPhase1SkylineRules.MapCenter;
+            float reach = KharDunPhase1SkylineRules.OuterMeshReach - 6f;
+            float[] nearD = { 0f, 6f, 14f, 26f, 42f, 64f, 92f, 130f, 180f };
+            float[] farD = { 170f, 230f, 310f, 420f, 560f, 740f, 960f, 1220f, 1500f };
+            const int seg = 256;
+
+            if (groundMat != null)
+            {
+                var near = BuildSkirtMesh("ZoneA_Skirt_Near", c, reach, nearD, seg, true);
+                var go = new GameObject("ZA_Planicie_Perto");
+                go.transform.SetParent(transform, false);
+                go.AddComponent<MeshFilter>().sharedMesh = near;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = groundMat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = true;
+            }
+            var far = BuildSkirtMesh("ZoneA_Skirt_Far", c, reach, groundMat != null ? farD : Concat(nearD, farD), seg, false);
+            var fgo = new GameObject("ZA_Planicie_Longe");
+            fgo.transform.SetParent(transform, false);
+            fgo.AddComponent<MeshFilter>().sharedMesh = far;
+            var fmr = fgo.AddComponent<MeshRenderer>();
+            var fm = Own(new Material(layerShader) { name = "MAT_ZA_PlanicieLonge" });
+            fm.SetFloat("_FogMix", 1f);
+            fm.SetFloat("_StreakAmount", 0.15f);
+            fm.SetFloat("_RimStrength", 0f);
+            _hazeMats.Add(fm);
+            fmr.sharedMaterial = fm;
+            fmr.shadowCastingMode = ShadowCastingMode.Off;
+            fmr.receiveShadows = false;
+        }
+
+        private static float[] Concat(float[] a, float[] b)
+        {
+            var r = new float[a.Length + b.Length - 1];
+            a.CopyTo(r, 0);
+            for (int i = 1; i < b.Length; i++) r[a.Length + i - 1] = b[i];
+            return r;
+        }
+
+        private Mesh BuildSkirtMesh(string name, Vector2 c, float reach, float[] dist, int seg, bool dryEarthLayout)
+        {
+            int rings = dist.Length;
+            var verts = new Vector3[(seg + 1) * rings];
+            var norms = new Vector3[verts.Length];
+            var cols = new Color[verts.Length];
+            var uv0 = new Vector2[verts.Length];
+            var uv1 = new Vector2[verts.Length];
+            float x0 = -reach, z0 = -reach, x1 = KharDunPhase1SkylineRules.MapWidth + reach, z1 = KharDunPhase1SkylineRules.MapHeight + reach;
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = i / (float)seg * Mathf.PI * 2f;
+                var dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                // raio até a borda do retângulo expandido (onde a malha rebaixada termina)
+                float tx = dir.x > 1e-4f ? (x1 - c.x) / dir.x : dir.x < -1e-4f ? (x0 - c.x) / dir.x : float.MaxValue;
+                float tz = dir.y > 1e-4f ? (z1 - c.y) / dir.y : dir.y < -1e-4f ? (z0 - c.y) / dir.y : float.MaxValue;
+                float r0 = Mathf.Min(tx, tz);
+                for (int k = 0; k < rings; k++)
+                {
+                    float d = dist[k];
+                    Vector2 p = c + dir * (r0 + d);
+                    float inner = KharDunPhase1SkylineRules.LoweredOuterHeight(p.x, p.y, 999f) - 0.06f;
+                    float dune = (KharDunPhase1SkylineRules.Noise2(p.x * 0.012f, p.y * 0.012f) - 0.5f) * 2.4f
+                                 * KharDunPhase1SkylineRules.Smooth(0f, 40f, d) * (1f - KharDunPhase1SkylineRules.Smooth(300f, 700f, d));
+                    float y = Mathf.Lerp(inner, KharDunPhase1SkylineRules.SkirtHeight(d) + dune, KharDunPhase1SkylineRules.Smooth(0f, 40f, d));
+                    if (!dryEarthLayout && dist[0] > 0f && k == 0) y -= 0.08f; // por baixo da planície de perto (sem z-fight)
+                    int idx = i * rings + k;
+                    verts[idx] = new Vector3(p.x, y, p.y);
+                    norms[idx] = Vector3.up;
+                    if (dryEarthLayout)
+                    {
+                        cols[idx] = new Color(0.22f, 0f, 0f, 0.92f);
+                        uv0[idx] = p;
+                        uv1[idx] = new Vector2(KharDunZoneAHeightField.BandCoord(p.x, p.y), 1f);
+                    }
+                    else
+                    {
+                        float tone = 0.9f + 0.2f * KharDunPhase1SkylineRules.Noise2(p.x * 0.02f, p.y * 0.02f);
+                        cols[idx] = KharDunPhase1SkylineRules.SkirtAsh * tone;
+                        cols[idx].a = 0f;
+                        float haze = Mathf.Pow(KharDunPhase1SkylineRules.Smooth(120f, 1450f, d), 0.8f) * 0.9f;
+                        uv0[idx] = new Vector2(haze, 0f);
+                        uv1[idx] = new Vector2(a * 40f, 0f);
+                    }
+                }
+            }
+            var tris = new int[seg * (rings - 1) * 6];
+            int t = 0;
+            for (int i = 0; i < seg; i++)
+            for (int k = 0; k < rings - 1; k++)
+            {
+                int a0 = i * rings + k, a1 = a0 + 1, b0 = (i + 1) * rings + k, b1 = b0 + 1;
+                // normal para cima (horário visto de cima)
+                tris[t++] = a0; tris[t++] = a1; tris[t++] = b0;
+                tris[t++] = b0; tris[t++] = a1; tris[t++] = b1;
+            }
+            var m = Own(new Mesh { name = name, indexFormat = IndexFormat.UInt32 });
+            m.vertices = verts;
+            m.colors = cols;
+            m.SetUVs(0, uv0);
+            m.SetUVs(1, uv1);
+            m.triangles = tris;
+            m.RecalculateNormals();
+            var n = m.normals;
+            for (int i = 0; i < n.Length; i++) if (n[i].y < 0f) n[i] = -n[i];
+            m.normals = n;
+            if (dryEarthLayout) m.RecalculateTangents();
+            m.RecalculateBounds();
+            return m;
+        }
+
+        // ------------------------------------------------------------------ camadas de silhueta
+        private static readonly float[] Rows = { -1f, 0f, 0.3f, 0.6f, 0.85f, 1f };
+
+        private void BuildLayers(Shader layerShader)
+        {
+            Vector2 c = KharDunPhase1SkylineRules.MapCenter;
+            var specs = KharDunPhase1SkylineRules.Layers;
+            for (int l = 0; l < specs.Length; l++)
+            {
+                var spec = specs[l];
+                var mesh = BuildLayerMesh(spec);
+                var go = new GameObject(spec.Name);
+                go.transform.SetParent(transform, false);
+                go.transform.position = new Vector3(c.x, 0f, c.y);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                var mat = Own(new Material(layerShader) { name = "MAT_" + spec.Name });
+                mat.SetFloat("_StreakAmount", Mathf.Lerp(0.45f, 0.15f, spec.Haze));
+                mat.SetFloat("_RimStrength", Mathf.Lerp(0.9f, 0.3f, spec.Haze));
+                mat.SetColor("_EmberColor", KharDunPhase1SkylineRules.EmberColor);
+                _hazeMats.Add(mat);
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                mr.lightProbeUsage = LightProbeUsage.Off;
+                mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                _parallax.Add(new ParallaxLayer { T = go.transform, Factor = spec.Parallax });
+            }
+            LayerCount = specs.Length;
+        }
+
+        private Mesh BuildLayerMesh(KharDunPhase1SkylineRules.LayerSpec spec)
+        {
+            int seg = spec.Segments, rows = Rows.Length;
+            var verts = new Vector3[(seg + 1) * rows];
+            var cols = new Color[verts.Length];
+            var uv0 = new Vector2[verts.Length];
+            var uv1 = new Vector2[verts.Length];
+            var heights = new float[seg + 1];
+            for (int i = 0; i <= seg; i++)
+            {
+                float a = (i % seg) / (float)seg * Mathf.PI * 2f;
+                float p01 = KharDunPhase1SkylineRules.LayerProfile01(spec, a, out float ember);
+                float h = Mathf.Lerp(spec.MinHeight, spec.MaxHeight, p01);
+                heights[i] = h;
+                float jitter = (KharDunPhase1SkylineRules.Noise2(Mathf.Cos(a) * 4f + spec.Seed, Mathf.Sin(a) * 4f - spec.Seed) - 0.5f) * 0.07f;
+                float r = spec.Radius * (1f + jitter);
+                float cosA = Mathf.Cos(a), sinA = Mathf.Sin(a);
+                for (int k = 0; k < rows; k++)
+                {
+                    float f = Rows[k];
+                    float y = f < 0f ? -110f : f * h;
+                    float rr = r + (f < 0f ? 0f : f * h * spec.Lean);
+                    int idx = i * rows + k;
+                    verts[idx] = new Vector3(cosA * rr, y, sinA * rr);
+                    float tone = KharDunPhase1SkylineRules.LayerTone(spec, a, Mathf.Max(0f, f));
+                    var col = spec.Albedo * tone;
+                    col.a = f >= 1f ? ember : (f >= 0.85f ? ember * 0.35f : 0f);
+                    cols[idx] = col;
+                    uv0[idx] = new Vector2(spec.Haze, Mathf.Max(0f, f));
+                    uv1[idx] = new Vector2(a * spec.Radius * 0.05f, f >= 1f ? 1f : (f >= 0.85f ? 0.55f : 0f));
+                }
+            }
+            // normais: perpendiculares à encosta, viradas para o centro, com "facetas" (variação de luz como rocha esculpida)
+            var norms = new Vector3[verts.Length];
+            for (int i = 0; i <= seg; i++)
+            {
+                int ip = Mathf.Min(seg, i + 1), im = Mathf.Max(0, i - 1);
+                for (int k = 0; k < rows; k++)
+                {
+                    int kp = Mathf.Min(rows - 1, k + 1), km = Mathf.Max(1, k - 1);
+                    Vector3 da = verts[ip * rows + k] - verts[im * rows + k];
+                    Vector3 dv = verts[i * rows + kp] - verts[i * rows + Mathf.Min(km, kp - 1)];
+                    if (dv.sqrMagnitude < 1e-6f) dv = Vector3.up;
+                    Vector3 n = Vector3.Cross(da, dv).normalized;
+                    Vector3 inward = -new Vector3(verts[i * rows + k].x, 0f, verts[i * rows + k].z).normalized;
+                    if (Vector3.Dot(n, inward) < 0f) n = -n;
+                    float a = (i % seg) / (float)seg * Mathf.PI * 2f;
+                    float facet = KharDunPhase1SkylineRules.LayerFacet(spec, a, Mathf.Max(0f, Rows[k]));
+                    n = Quaternion.AngleAxis(facet * Mathf.Rad2Deg, Vector3.up) * n;
+                    n = (n + Vector3.up * Mathf.Max(0f, Rows[k]) * 0.6f).normalized;
+                    norms[i * rows + k] = n;
+                }
+            }
+            var tris = new int[seg * (rows - 1) * 6];
+            int t = 0;
+            for (int i = 0; i < seg; i++)
+            for (int k = 0; k < rows - 1; k++)
+            {
+                int a0 = i * rows + k, a1 = a0 + 1, b0 = (i + 1) * rows + k, b1 = b0 + 1;
+                tris[t++] = a0; tris[t++] = b0; tris[t++] = a1;
+                tris[t++] = a1; tris[t++] = b0; tris[t++] = b1;
+            }
+            var m = Own(new Mesh { name = "Mesh_" + spec.Name, indexFormat = IndexFormat.UInt32 });
+            m.vertices = verts;
+            m.normals = norms;
+            m.colors = cols;
+            m.SetUVs(0, uv0);
+            m.SetUVs(1, uv1);
+            m.triangles = tris;
+            m.RecalculateBounds();
+            // o anel segue a câmera em parte (parallax): limites largos para nunca sumir por culling
+            m.bounds = new Bounds(new Vector3(0f, spec.MaxHeight * 0.5f, 0f), new Vector3(spec.Radius * 3f, spec.MaxHeight * 3f + 240f, spec.Radius * 3f));
+            return m;
+        }
+
+        // ------------------------------------------------------------------ faixas de bruma
+        private void BuildMist(Shader mistShader)
+        {
+            Vector2 c = KharDunPhase1SkylineRules.MapCenter;
+            var bands = KharDunPhase1SkylineRules.MistBands;
+            var specs = KharDunPhase1SkylineRules.Layers;
+            for (int b = 0; b < bands.Length; b++)
+            {
+                float radius = bands[b].x, height = bands[b].y, opacity = bands[b].z;
+                const int seg = 192;
+                float[] rowsF = { 0f, 0.25f, 1f };
+                var verts = new Vector3[(seg + 1) * rowsF.Length];
+                var uv = new Vector2[verts.Length];
+                for (int i = 0; i <= seg; i++)
+                {
+                    float a = (i % seg) / (float)seg * Mathf.PI * 2f;
+                    for (int k = 0; k < rowsF.Length; k++)
+                    {
+                        int idx = i * rowsF.Length + k;
+                        verts[idx] = new Vector3(Mathf.Cos(a) * radius, -12f + rowsF[k] * (height + 12f), Mathf.Sin(a) * radius);
+                        uv[idx] = new Vector2(i / (float)seg * radius * 0.012f, rowsF[k]);
+                    }
+                }
+                var tris = new int[seg * (rowsF.Length - 1) * 6];
+                int t = 0;
+                for (int i = 0; i < seg; i++)
+                for (int k = 0; k < rowsF.Length - 1; k++)
+                {
+                    int a0 = i * rowsF.Length + k, a1 = a0 + 1, b0 = (i + 1) * rowsF.Length + k, b1 = b0 + 1;
+                    tris[t++] = a0; tris[t++] = b0; tris[t++] = a1;
+                    tris[t++] = a1; tris[t++] = b0; tris[t++] = b1;
+                }
+                var m = Own(new Mesh { name = "Mesh_ZA_Bruma_" + b });
+                m.vertices = verts;
+                m.SetUVs(0, uv);
+                m.triangles = tris;
+                m.bounds = new Bounds(new Vector3(0f, height * 0.5f, 0f), new Vector3(radius * 3f, height * 3f + 200f, radius * 3f));
+                var go = new GameObject("ZA_Horizonte_Bruma_" + (b + 1));
+                go.transform.SetParent(transform, false);
+                go.transform.position = new Vector3(c.x, 0f, c.y);
+                go.AddComponent<MeshFilter>().sharedMesh = m;
+                var mr = go.AddComponent<MeshRenderer>();
+                var mat = Own(new Material(mistShader) { name = "MAT_ZA_Bruma_" + b });
+                mat.SetFloat("_Opacity", opacity);
+                mat.SetFloat("_Speed", 0.010f + 0.006f * b);
+                _hazeMats.Add(mat);
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                float f = Mathf.Lerp(specs[Mathf.Min(b, specs.Length - 1)].Parallax, specs[Mathf.Min(b + 1, specs.Length - 1)].Parallax, 0.5f);
+                _parallax.Add(new ParallaxLayer { T = go.transform, Factor = f });
+            }
+        }
+
+        // ------------------------------------------------------------------ limites invisíveis
+        private void BuildPerimeterColliders()
+        {
+            var root = new GameObject("ZA_Limites_Invisiveis");
+            root.transform.SetParent(transform, false);
+            root.layer = 2; // Ignore Raycast: não pega clique, câmera nem raycast de chão
+            float w = KharDunPhase1SkylineRules.MapWidth, h = KharDunPhase1SkylineRules.MapHeight;
+            const float pad = 2.5f, thick = 4f, height = 40f;
+            void Wall(string n, Vector3 center, Vector3 size)
+            {
+                var go = new GameObject(n);
+                go.layer = 2;
+                go.transform.SetParent(root.transform, false);
+                go.transform.position = center;
+                var bc = go.AddComponent<BoxCollider>();
+                bc.size = size;
+            }
+            Wall("Limite_Sul", new Vector3(w * 0.5f, height * 0.5f - 5f, -pad - thick * 0.5f), new Vector3(w + 2f * (pad + thick), height, thick));
+            Wall("Limite_Norte", new Vector3(w * 0.5f, height * 0.5f - 5f, h + pad + thick * 0.5f), new Vector3(w + 2f * (pad + thick), height, thick));
+            Wall("Limite_Oeste", new Vector3(-pad - thick * 0.5f, height * 0.5f - 5f, h * 0.5f), new Vector3(thick, height, h + 2f * pad));
+            Wall("Limite_Leste", new Vector3(w + pad + thick * 0.5f, height * 0.5f - 5f, h * 0.5f), new Vector3(thick, height, h + 2f * pad));
+        }
+
+        // ------------------------------------------------------------------ céu, sol e preenchimento
+        private void SetupSky(Shader skyShader)
+        {
+            if (skyShader == null) return; // sem shader: fica o fundo antigo (cor da névoa)
+            _skyMat = Own(new Material(skyShader) { name = "MAT_ZA_CeuAAA" });
+            _skyMat.SetColor("_ZenithColor", KharDunPhase1SkylineRules.SkyZenith);
+            _skyMat.SetColor("_HorizonCool", KharDunPhase1SkylineRules.SkyHorizonCool);
+            _skyMat.SetColor("_HorizonWarm", KharDunPhase1SkylineRules.SkyHorizonWarm);
+            _skyMat.SetColor("_BelowColor", KharDunPhase1SkylineRules.SkyBelow);
+            _skyMat.SetColor("_CloudLit", KharDunPhase1SkylineRules.CloudLit);
+            _skyMat.SetColor("_CloudShadow", KharDunPhase1SkylineRules.CloudShadow);
+            _skyMat.SetColor("_MoonTint", KharDunPhase1SkylineRules.MoonTint);
+            RenderSettings.skybox = _skyMat;
+            if (_zone != null) _zone.DriveCameraBackground = false;
+            var cam = _runtime != null && _runtime.TacticalCamera != null ? _runtime.TacticalCamera : Camera.main;
+            if (cam != null) cam.clearFlags = CameraClearFlags.Skybox;
+            foreach (var m in _hazeMats)
+            {
+                if (m.HasProperty("_HazeColor")) m.SetColor("_HazeColor", KharDunPhase1SkylineRules.SkyHorizonCool);
+                if (m.HasProperty("_HazeSunColor")) m.SetColor("_HazeSunColor", KharDunPhase1SkylineRules.SkyHorizonWarm);
+            }
+        }
+
+        private void SetupSunAndFill()
+        {
+            Light sun = _zone != null ? _zone.Sun : RenderSettings.sun;
+            if (sun == null) return;
+            RenderSettings.sun = sun;
+            sun.shadows = LightShadows.Soft;
+            var go = new GameObject("ZA_LuzCeu_Preenchimento");
+            go.transform.SetParent(transform, false);
+            _fill = go.AddComponent<Light>();
+            _fill.type = LightType.Directional;
+            _fill.shadows = LightShadows.None;
+            _fill.color = KharDunPhase1SkylineRules.SkyFillColor;
+            _fill.intensity = KharDunPhase1SkylineRules.SkyFillIntensity;
+            _fill.renderMode = LightRenderMode.ForcePixel;
+            UpdateSunDependents();
+        }
+
+        private void UpdateSunDependents()
+        {
+            Light sun = _zone != null ? _zone.Sun : RenderSettings.sun;
+            if (sun == null) return;
+            Vector3 f = sun.transform.forward;
+            if (_skyMat != null)
+            {
+                _skyMat.SetVector("_SunDir", -f);
+                _skyMat.SetColor("_SunColor", sun.color * Mathf.Clamp(sun.intensity / 2.6f, 0.6f, 1.2f));
+                // luas no céu oposto ao sol
+                Vector3 anti = new Vector3(f.x, 0f, f.z);
+                anti = anti.sqrMagnitude > 1e-6f ? anti.normalized : Vector3.forward;
+                Vector3 side = Vector3.Cross(Vector3.up, anti);
+                _skyMat.SetVector("_MoonDir", (anti + side * 0.35f + Vector3.up * 0.42f).normalized);
+                _skyMat.SetVector("_Moon2Dir", (anti + side * 0.75f + Vector3.up * 0.26f).normalized);
+            }
+            if (_fill != null)
+            {
+                float yaw = sun.transform.eulerAngles.y + 180f;
+                _fill.transform.rotation = Quaternion.Euler(28f, yaw, 0f);
+            }
+        }
+
+        // ------------------------------------------------------------------ pós limpo
+        private void CleanPost(bool force)
+        {
+            if (!force && Time.unscaledTime < _nextPostRefresh) return;
+            _nextPostRefresh = Time.unscaledTime + 2f;
+            _volumes.Clear();
+            _volumes.AddRange(FindObjectsByType<Volume>(FindObjectsSortMode.None));
+            for (int i = 0; i < _volumes.Count; i++)
+            {
+                var vol = _volumes[i];
+                if (vol == null || !vol.isGlobal) continue;
+                var profile = vol.profile;
+                if (profile == null) continue;
+                if (profile.TryGet(out FilmGrain grain)) grain.active = false;
+                if (profile.TryGet(out ChromaticAberration ca)) ca.active = false;
+                if (profile.TryGet(out LensDistortion ld)) ld.active = false;
+                if (profile.TryGet(out PaniniProjection pp)) pp.active = false;
+                if (!profile.TryGet(out WhiteBalance wb)) wb = profile.Add<WhiteBalance>(true);
+                wb.active = true;
+                wb.temperature.Override(3f);
+                wb.tint.Override(1.5f);
+                if (profile.TryGet(out Vignette vig))
+                {
+                    vig.color.Override(new Color(0.06f, 0.05f, 0.07f));
+                    vig.smoothness.Override(0.45f);
+                    vig.rounded.Override(false);
+                }
+                if (profile.TryGet(out Tonemapping tm) && tm.mode.value != TonemappingMode.ACES) tm.mode.Override(TonemappingMode.ACES);
+            }
+        }
+
+        // ------------------------------------------------------------------ ciclo
+        private void OnEnable()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+        }
+
+        private void OnDisable()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+        }
+
+        private void LateUpdate()
+        {
+            UpdateSunDependents();
+            CleanPost(false);
+        }
+
+        private void OnBeginCameraRendering(ScriptableRenderContext ctx, Camera cam)
+        {
+            if (cam == null || cam.cameraType != CameraType.Game) return;
+            if (cam != Camera.main && (_runtime == null || cam != _runtime.TacticalCamera)) return;
+            if (cam.farClipPlane < KharDunPhase1SkylineRules.MinFarClip) cam.farClipPlane = KharDunPhase1SkylineRules.MinFarClip;
+            if (_skyMat != null && cam.clearFlags == CameraClearFlags.SolidColor) cam.clearFlags = CameraClearFlags.Skybox;
+            Vector2 c = KharDunPhase1SkylineRules.MapCenter;
+            Vector3 p = cam.transform.position;
+            for (int i = 0; i < _parallax.Count; i++)
+            {
+                var l = _parallax[i];
+                if (l.T == null) continue;
+                l.T.position = new Vector3(c.x + (p.x - c.x) * l.Factor, 0f, c.y + (p.z - c.y) * l.Factor);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            if (RenderSettings.skybox == _skyMat && _skyMat != null) RenderSettings.skybox = null;
+            for (int i = 0; i < _owned.Count; i++)
+            {
+                if (_owned[i] == null) continue;
+                if (Application.isPlaying) Destroy(_owned[i]); else DestroyImmediate(_owned[i]);
+            }
+            _owned.Clear();
+        }
+    }
+}

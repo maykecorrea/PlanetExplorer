@@ -949,6 +949,8 @@ namespace PlanetDiscover.Presentation
             { InitStep("volumes"); if (sliced) { yield return null; _initSw.Restart(); } }
             EnsureDarkCavernRuntimeAtmosphere();
             KharDunCavernEnclosureController.EnsureInScene(this);
+            // Fase 1 AAA: luz/cor limpa + horizonte aberto em camadas (troca o paredão da cratera).
+            KharDunPhase1Skyline.EnsureInScene(this);
             {
                 var zoneAtmoWeather = FindFirstObjectByType<KharDunZoneAtmosphere>();
                 RealisticWaterInteractionController waterCtrl = null;

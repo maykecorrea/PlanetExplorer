@@ -272,7 +272,8 @@ namespace PlanetDiscover.EditorTools
                 if (m.HasProperty("_CharAshMap")) { m.SetTexture("_CharAshMap", Tex(FlowAsh)); m.SetTexture("_CharAshNormal", Tex(FlowAshN)); }
                 if (m.HasProperty("_SandScale")) m.SetFloat("_SandScale", 9f);
                 // a areia do Flow é laranja saturada (média 234/176/104): baixa para ocre de entardecer (sat desert 0..+8 no grade)
-                if (m.HasProperty("_SandTint")) m.SetColor("_SandTint", new Color(0.82f, 0.76f, 0.70f, 1f));
+                if (m.HasProperty("_SandTint")) m.SetColor("_SandTint", new Color(0.74f, 0.84f, 1.0f, 1f)); // Fase 1 AAA: bege limpo, não laranja
+                if (m.HasProperty("_CharAshTint")) m.SetColor("_CharAshTint", new Color(3.2f, 3.1f, 3.0f, 1f)); // cinza vulcânica não preta
                 if (m.HasProperty("_StoneScale")) m.SetFloat("_StoneScale", 6.5f);
                 m.SetTexture("_CliffMap", Tex(TexTerracotta));
                 m.SetTexture("_CliffNormal", Tex(TexTerracottaN));
