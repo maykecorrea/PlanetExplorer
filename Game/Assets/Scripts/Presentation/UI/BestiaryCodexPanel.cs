@@ -17,36 +17,42 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public sealed class BestiaryCodexPanel : MonoBehaviour
     {
-        // Medidas (unidades do painel 1920×1080; escala 8/12/16)
-        public const int GridColumns = 5;
-        public const float CardWidth = 128f;
-        public const float CardHeight = 156f;
+        // Layout 100% responsivo: a janela ocupa uma fração da tela (com teto), a grade calcula as colunas
+        // pela largura real do viewport e os cartões se esticam para preencher (uniformes, sem sobras).
+        public const float MinCardWidth = 120f;
+        public const float MaxCardWidth = 190f;
         public const float CardGap = 10f;
-        public const float DetailWidth = 400f;
         public const float Pad = 16f;
-        public const float ScrollGutter = 12f;
         public const float HeaderHeight = 44f;
-        public const float TabsHeight = 30f;
-        public const float MaxScreenHeightFraction = 0.85f;
-        public const int MinRows = 2;
-        public const int MaxRows = 6;
+        public const float WindowWidthFraction = 0.92f;
+        public const float WindowHeightFraction = 0.90f;
+        public const float WindowMaxWidth = 1560f;
+        public const float WindowMaxHeight = 1000f;
+        /// <summary>Abaixo desta largura de janela a ficha da criatura vai para BAIXO da grade (layout empilhado).</summary>
+        public const float StackedBelowWidth = 860f;
+        public const float DetailMinWidth = 300f;
+        public const float DetailMaxWidth = 470f;
+        public const float CardExtraHeight = 62f;
 
-        public static float GridWidth => GridColumns * CardWidth + (GridColumns - 1) * CardGap;
-        public static float WindowWidth => Pad * 2f + GridWidth + ScrollGutter + Pad + DetailWidth;
-        /// <summary>Altura de tudo que não é a grade (padding, cabeçalho, linha neon, abas e respiros).</summary>
-        public static float ChromeHeight => Pad + HeaderHeight + 12f + 1.5f + 12f + TabsHeight + 12f + Pad;
-        public static float RowPitch => CardHeight + CardGap;
-
-        /// <summary>Quantas linhas inteiras cabem até 85% da altura disponível.</summary>
-        public static int RowsThatFit(float screenHeight)
+        /// <summary>Quantas colunas cabem na largura útil da grade (mínimo 2).</summary>
+        public static int ColumnsThatFit(float gridWidth)
         {
-            float maxH = Mathf.Max(200f, screenHeight * MaxScreenHeightFraction);
-            int rows = Mathf.FloorToInt((maxH - ChromeHeight + CardGap) / RowPitch);
-            return Mathf.Clamp(rows, MinRows, MaxRows);
+            int cols = Mathf.FloorToInt((gridWidth + CardGap) / (MinCardWidth + CardGap));
+            return Mathf.Max(2, cols);
         }
 
-        public static float GridViewHeight(int rows) => rows * CardHeight + (rows - 1) * CardGap;
-        public static float WindowHeight(int rows) => ChromeHeight + GridViewHeight(rows);
+        /// <summary>Largura de cada cartão para preencher exatamente a linha (limitada a <see cref="MaxCardWidth"/>).</summary>
+        public static float CardWidthFor(float gridWidth, int columns)
+        {
+            if (columns < 1) columns = 1;
+            float w = (gridWidth - (columns - 1) * CardGap) / columns;
+            return Mathf.Clamp(Mathf.Floor(w), 64f, MaxCardWidth);
+        }
+
+        public static float CardHeightFor(float cardWidth) => Mathf.Round(Mathf.Clamp(cardWidth - 16f, 56f, 160f) + CardExtraHeight);
+
+        /// <summary>Largura da ficha (lado a lado): ~34% da janela, entre o mínimo e o máximo.</summary>
+        public static float DetailWidthFor(float windowWidth) => Mathf.Clamp(windowWidth * 0.34f, DetailMinWidth, DetailMaxWidth);
 
         private UIThemeAndPanelManager _ui;
         private BestiaryDiscoveryState _bestiaryState;
@@ -58,16 +64,19 @@ namespace PlanetDiscover.Presentation.UI
         private ScrollView _detailScroll;
         private VisualElement _detailHost;
         private VisualElement _detailContainer;
-        private ScrollView _tabsScroll;
-        private Button _tabLeft;
-        private Button _tabRight;
+        private VisualElement _tabsRow;
+        private VisualElement _split;
         private readonly Dictionary<string, Button> _filterButtons = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
         private string _activePlanetFilter = "ALL";
         private string _selectedSpeciesId = "";
         private bool _showConcept3D = true;
-        private int _rows = -1;
+        private int _cols = -1;
+        private float _cardW = -1f;
+        private float _detailW = DetailMinWidth;
+        private bool _stacked;
+        private bool _responsiveApplied;
 
-        public int VisibleRows => _rows;
+        public int VisibleColumns => _cols;
         public VisualElement Window => _window;
 
         private static readonly Dictionary<string, Texture2D> BestiaryTexCache =
@@ -138,12 +147,18 @@ namespace PlanetDiscover.Presentation.UI
             var neonUss = Resources.Load<StyleSheet>(CosmicNeonTheme.UssResource);
             if (neonUss != null) overlay.styleSheets.Add(neonUss);
 
+            // Janela: fração da tela com teto. Nada aqui tem altura/largura fixa em px → a moldura sempre abraça o conteúdo.
             var window = new VisualElement();
             _window = window;
             window.AddToClassList("pd-zoom-target");
-            window.style.flexShrink = 0;
-            window.style.width = WindowWidth;
-            window.style.height = WindowHeight(4);
+            window.style.flexDirection = FlexDirection.Column;
+            window.style.flexShrink = 1;
+            window.style.width = Length.Percent(WindowWidthFraction * 100f);
+            window.style.height = Length.Percent(WindowHeightFraction * 100f);
+            window.style.maxWidth = WindowMaxWidth;
+            window.style.maxHeight = WindowMaxHeight;
+            window.style.minWidth = 320;
+            window.style.minHeight = 300;
             CosmicNeonFrameElement.Wrap(window, CosmicNeonFrameElement.Mode.Panel);
 
             // ---------- cabeçalho: ícone + título/subtítulo à esquerda, FECHAR à direita ----------
@@ -151,12 +166,14 @@ namespace PlanetDiscover.Presentation.UI
             header.style.flexDirection = FlexDirection.Row;
             header.style.alignItems = Align.Center;
             header.style.justifyContent = Justify.SpaceBetween;
-            header.style.height = HeaderHeight;
+            header.style.minHeight = HeaderHeight;
             header.style.flexShrink = 0;
 
             var titleRow = new VisualElement();
             titleRow.style.flexDirection = FlexDirection.Row;
             titleRow.style.alignItems = Align.Center;
+            titleRow.style.flexShrink = 1;
+            titleRow.style.minWidth = 0;
             Texture2D bookIconTex = LoadBestiaryTexture(MonsterBestiaryCodex.BestiaryBookIconPath);
             if (bookIconTex != null)
             {
@@ -164,14 +181,20 @@ namespace PlanetDiscover.Presentation.UI
                 bookIcon.style.width = 40;
                 bookIcon.style.height = 40;
                 bookIcon.style.marginRight = 12;
+                bookIcon.style.flexShrink = 0;
                 titleRow.Add(bookIcon);
             }
             var titleBox = new VisualElement();
+            titleBox.style.flexShrink = 1;
+            titleBox.style.minWidth = 0;
             var title = NeonLabel("CÓDICE BESTIÁRIO", 20, CosmicNeonTheme.TextTitle, true);
             title.AddToClassList("pd-neon-title");
             _progressLabel = NeonLabel($"Livro Bestiário de ANU  ·  Descobertos: 0 / {MonsterBestiaryCodex.AllMonsters.Count}", 12, CosmicNeonTheme.TextMuted);
             _progressLabel.AddToClassList("pd-neon-subtitle");
             _progressLabel.style.marginTop = 2;
+            _progressLabel.style.whiteSpace = WhiteSpace.NoWrap;
+            _progressLabel.style.overflow = Overflow.Hidden;
+            _progressLabel.style.textOverflow = TextOverflow.Ellipsis;
             titleBox.Add(title);
             titleBox.Add(_progressLabel);
             titleRow.Add(titleBox);
@@ -179,82 +202,78 @@ namespace PlanetDiscover.Presentation.UI
             var closeBtn = new Button(() => _ui.CloseAll()) { text = "FECHAR  ✕" };
             closeBtn.AddToClassList("pd-neon-btn");
             closeBtn.style.color = new Color(0.89f, 0.93f, 1f);
+            closeBtn.style.flexShrink = 0;
+            closeBtn.style.marginLeft = 12;
             header.Add(titleRow);
             header.Add(closeBtn);
             window.Add(header);
 
             var underline = new CosmicNeonLineElement(10f);
             underline.style.marginTop = 12;
-            underline.style.marginBottom = 12;
+            underline.style.marginBottom = 10;
+            underline.style.flexShrink = 0;
             window.Add(underline);
 
-            // ---------- abas de planeta: uma linha; setas neon só se não couber ----------
+            // ---------- abas de planeta: quebram em 2+ linhas quando a janela é estreita (nunca vazam da moldura) ----------
             var tabsRow = new VisualElement();
+            _tabsRow = tabsRow;
             tabsRow.style.flexDirection = FlexDirection.Row;
-            tabsRow.style.alignItems = Align.Center;
-            tabsRow.style.height = TabsHeight;
+            tabsRow.style.flexWrap = Wrap.Wrap;
+            tabsRow.style.alignItems = Align.Stretch;
             tabsRow.style.flexShrink = 0;
-            tabsRow.style.marginBottom = 12;
-
-            _tabLeft = new Button(() => ScrollTabs(-1)) { text = "‹" };
-            _tabLeft.AddToClassList("pd-neon-arrow");
-            _tabLeft.style.color = CosmicNeonTheme.TextAccent;
-            _tabLeft.style.marginRight = 6;
-            _tabRight = new Button(() => ScrollTabs(1)) { text = "›" };
-            _tabRight.AddToClassList("pd-neon-arrow");
-            _tabRight.style.color = CosmicNeonTheme.TextAccent;
-            _tabRight.style.marginLeft = 6;
-
-            _tabsScroll = new ScrollView(ScrollViewMode.Horizontal);
-            _tabsScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            _tabsScroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
-            _tabsScroll.style.flexGrow = 1;
-            _tabsScroll.style.height = TabsHeight;
-            _tabsScroll.contentContainer.style.flexDirection = FlexDirection.Row;
-            _tabsScroll.contentContainer.style.flexGrow = 1;
+            tabsRow.style.marginBottom = 6;
 
             MonsterBestiaryCodex.EnsureInitialized();
             _filterButtons.Clear();
             AddTab("ALL", $"TODOS ({MonsterBestiaryCodex.AllMonsters.Count})");
             foreach (var f in PlanetFilters) AddTab(f.id, f.label);
-
-            tabsRow.Add(_tabLeft);
-            tabsRow.Add(_tabsScroll);
-            tabsRow.Add(_tabRight);
             window.Add(tabsRow);
-            _tabsScroll.RegisterCallback<GeometryChangedEvent>(_ => UpdateTabArrows());
 
-            // ---------- corpo: grade (linhas inteiras) | ficha da criatura em vidro neon ----------
+            // ---------- corpo: grade (rolagem recortada pela moldura) | ficha da criatura em vidro neon ----------
             var split = new VisualElement();
+            _split = split;
             split.style.flexDirection = FlexDirection.Row;
             split.style.flexGrow = 1;
             split.style.flexShrink = 1;
+            split.style.flexBasis = 0;
+            split.style.minHeight = 0;
+            split.style.overflow = Overflow.Hidden;
 
             _gridScroll = new ScrollView(ScrollViewMode.Vertical);
             _gridScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             _gridScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
-            _gridScroll.style.width = GridWidth + ScrollGutter;
-            _gridScroll.style.flexShrink = 0;
+            _gridScroll.style.flexGrow = 1;
+            _gridScroll.style.flexShrink = 1;
+            _gridScroll.style.flexBasis = 0;
+            _gridScroll.style.minWidth = 0;
+            _gridScroll.style.minHeight = 0;
             _gridScroll.style.marginRight = Pad;
-            _gridScroll.mouseWheelScrollSize = RowPitch;
-            _gridScroll.RegisterCallback<WheelEvent>(OnGridWheel, TrickleDown.TrickleDown);
+            _gridScroll.mouseWheelScrollSize = 70f;
             _gridContainer = new VisualElement();
             _gridContainer.style.flexDirection = FlexDirection.Row;
             _gridContainer.style.flexWrap = Wrap.Wrap;
-            _gridContainer.style.width = GridWidth;
+            _gridContainer.style.alignContent = Align.FlexStart;
+            _gridContainer.style.paddingTop = 2;
             _gridScroll.Add(_gridContainer);
+            _gridScroll.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => OnGridGeometry());
 
             _detailHost = new VisualElement();
-            _detailHost.style.width = DetailWidth;
+            _detailHost.style.width = _detailW;
             _detailHost.style.flexShrink = 0;
+            _detailHost.style.minHeight = 0;
+            _detailHost.style.overflow = Overflow.Hidden;
             CosmicNeonFrameElement.Wrap(_detailHost, CosmicNeonFrameElement.Mode.Card);
             _detailScroll = new ScrollView(ScrollViewMode.Vertical);
             _detailScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             _detailScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
             _detailScroll.style.flexGrow = 1;
-            _detailScroll.style.paddingLeft = Pad; _detailScroll.style.paddingRight = 10;
-            _detailScroll.style.paddingTop = Pad; _detailScroll.style.paddingBottom = 12;
+            _detailScroll.style.flexShrink = 1;
+            _detailScroll.style.flexBasis = 0;
+            _detailScroll.style.minHeight = 0;
+            _detailScroll.style.paddingLeft = 18; _detailScroll.style.paddingRight = 12;
+            _detailScroll.style.paddingTop = 18; _detailScroll.style.paddingBottom = 16;
             _detailContainer = new VisualElement();
+            _detailContainer.style.flexShrink = 0;
             _detailScroll.Add(_detailContainer);
             _detailHost.Add(_detailScroll);
 
@@ -263,9 +282,9 @@ namespace PlanetDiscover.Presentation.UI
             window.Add(split);
 
             overlay.Add(window);
-            overlay.RegisterCallback<GeometryChangedEvent>(evt => ApplySizing(evt.newRect.height));
+            window.RegisterCallback<GeometryChangedEvent>(evt => ApplyResponsive(evt.newRect.width));
             _ui.RegisterPanel(ExclusivePanelId.BestiaryCodex, overlay);
-            ApplySizing(1080f);
+            ApplyResponsive(1500f);
             RefreshFilterButtonStyles();
             RefreshAll();
         }
@@ -281,56 +300,68 @@ namespace PlanetDiscover.Presentation.UI
             }) { text = label };
             fBtn.AddToClassList("pd-neon-tab");
             fBtn.style.flexGrow = 1;
-            fBtn.style.paddingLeft = 8; fBtn.style.paddingRight = 8;
-            fBtn.style.marginRight = 4;
+            fBtn.style.flexShrink = 0;
+            fBtn.style.minHeight = 30;
+            fBtn.style.paddingLeft = 10; fBtn.style.paddingRight = 10;
+            fBtn.style.marginRight = 5;
+            fBtn.style.marginBottom = 5;
             fBtn.style.letterSpacing = 0.5f;
+            fBtn.style.whiteSpace = WhiteSpace.NoWrap;
             _filterButtons[fid] = fBtn;
-            _tabsScroll.Add(fBtn);
+            _tabsRow.Add(fBtn);
         }
 
-        /// <summary>Recalcula linhas inteiras que cabem e o tamanho exato da janela (sem espaço morto).</summary>
-        private void ApplySizing(float screenHeight)
+        /// <summary>Adapta a ficha (lado a lado ou empilhada) e o tamanho do texto à largura real da janela.</summary>
+        private void ApplyResponsive(float windowWidth)
         {
-            if (_window == null) return;
-            if (screenHeight < 100f) screenHeight = 1080f;
-            int rows = RowsThatFit(screenHeight);
-            if (rows == _rows) return;
-            _rows = rows;
-            float gridH = GridViewHeight(rows);
-            _window.style.width = WindowWidth;
-            _window.style.height = WindowHeight(rows);
-            _gridScroll.style.height = gridH;
-            _detailHost.style.height = gridH;
+            if (_window == null || _split == null) return;
+            if (windowWidth < 50f) windowWidth = 1500f;
+            bool stacked = windowWidth < StackedBelowWidth;
+            float dw = DetailWidthFor(windowWidth);
+            bool changed = stacked != _stacked || (!stacked && !Mathf.Approximately(dw, _detailW));
+            _stacked = stacked;
+            _detailW = dw;
+            if (!changed && _responsiveApplied) return;
+            _responsiveApplied = true;
+
+            if (stacked)
+            {
+                _split.style.flexDirection = FlexDirection.Column;
+                _gridScroll.style.marginRight = 0;
+                _gridScroll.style.marginBottom = 10;
+                _gridScroll.style.flexBasis = 0;
+                _gridScroll.style.flexGrow = 1.4f;
+                _detailHost.style.width = Length.Percent(100);
+                _detailHost.style.flexGrow = 1;
+                _detailHost.style.flexBasis = 0;
+                _detailHost.style.flexShrink = 1;
+            }
+            else
+            {
+                _split.style.flexDirection = FlexDirection.Row;
+                _gridScroll.style.marginRight = Pad;
+                _gridScroll.style.marginBottom = 0;
+                _gridScroll.style.flexGrow = 1;
+                _detailHost.style.width = dw;
+                _detailHost.style.flexGrow = 0;
+                _detailHost.style.flexBasis = StyleKeyword.Auto;
+                _detailHost.style.flexShrink = 0;
+            }
+            RebuildDetailPanel();
         }
 
-        private void OnGridWheel(WheelEvent evt)
+        /// <summary>Recalcula colunas/largura dos cartões quando o viewport da grade muda (qualquer resolução).</summary>
+        private void OnGridGeometry()
         {
             if (_gridScroll == null) return;
-            float dir = Mathf.Sign(evt.delta.y);
-            if (Mathf.Approximately(evt.delta.y, 0f)) return;
-            float contentH = _gridContainer.layout.height;
-            float viewH = _gridScroll.contentViewport.layout.height;
-            float max = Mathf.Max(0f, contentH - viewH);
-            float y = _gridScroll.scrollOffset.y;
-            float snapped = Mathf.Round(y / RowPitch) * RowPitch + dir * RowPitch;
-            _gridScroll.scrollOffset = new Vector2(0f, Mathf.Clamp(snapped, 0f, max));
-            evt.StopPropagation();
-        }
-
-        private void ScrollTabs(int dir)
-        {
-            if (_tabsScroll == null) return;
-            float max = Mathf.Max(0f, _tabsScroll.contentContainer.layout.width - _tabsScroll.contentViewport.layout.width);
-            float x = Mathf.Clamp(_tabsScroll.scrollOffset.x + dir * 240f, 0f, max);
-            _tabsScroll.scrollOffset = new Vector2(x, 0f);
-        }
-
-        private void UpdateTabArrows()
-        {
-            if (_tabsScroll == null) return;
-            bool overflow = _tabsScroll.contentContainer.layout.width > _tabsScroll.contentViewport.layout.width + 1f;
-            var d = overflow ? DisplayStyle.Flex : DisplayStyle.None;
-            if (_tabLeft.style.display != d) { _tabLeft.style.display = d; _tabRight.style.display = d; }
+            float vw = _gridScroll.contentViewport.layout.width;
+            if (float.IsNaN(vw) || vw < 40f) return;
+            int cols = ColumnsThatFit(vw);
+            float cw = CardWidthFor(vw, cols);
+            if (cols == _cols && Mathf.Abs(cw - _cardW) < 0.5f) return;
+            _cols = cols;
+            _cardW = cw;
+            RebuildGrid();
         }
 
         private void RefreshFilterButtonStyles()
@@ -355,6 +386,10 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrEmpty(_selectedSpeciesId) && list.Count > 0)
                 _selectedSpeciesId = list[0].SpeciesId;
 
+            float cardW = _cardW > 0f ? _cardW : MinCardWidth;
+            int cols = _cols > 0 ? _cols : 5;
+            float cardH = CardHeightFor(cardW);
+            float portraitSize = Mathf.Clamp(cardW - 16f, 56f, 160f);
             for (int i = 0; i < list.Count; i++)
             {
                 var m = list[i];
@@ -369,9 +404,11 @@ namespace PlanetDiscover.Presentation.UI
                 });
                 cardBtn.AddToClassList("pd-neon-cell");
                 cardBtn.EnableInClassList("pd-neon-cell--selected", selected);
-                cardBtn.style.width = CardWidth;
-                cardBtn.style.height = CardHeight;
-                cardBtn.style.marginRight = (i % GridColumns) == GridColumns - 1 ? 0f : CardGap;
+                cardBtn.style.width = cardW;
+                cardBtn.style.height = cardH;
+                cardBtn.style.flexShrink = 0;
+                cardBtn.style.overflow = Overflow.Hidden;
+                cardBtn.style.marginRight = (i % cols) == cols - 1 ? 0f : CardGap;
                 cardBtn.style.marginBottom = CardGap;
                 cardBtn.style.paddingLeft = 8; cardBtn.style.paddingRight = 8;
                 cardBtn.style.paddingTop = 8; cardBtn.style.paddingBottom = 8;
@@ -387,24 +424,30 @@ namespace PlanetDiscover.Presentation.UI
                     cardBtn.style.backgroundColor = new Color(0.08f, 0.17f, 0.38f, 0.94f);
                 }
 
-                var portrait = BuildMonsterPortraitElement(m, discovered, 96);
+                var portrait = BuildMonsterPortraitElement(m, discovered, portraitSize);
                 portrait.style.marginBottom = 6;
+                portrait.style.flexShrink = 0;
                 portrait.pickingMode = PickingMode.Ignore;
                 cardBtn.Add(portrait);
 
-                var nameLbl = NeonLabel(discovered ? m.Name : "???", 11, discovered ? Color.white : new Color(0.55f, 0.62f, 0.78f), true);
+                var nameLbl = NeonLabel(discovered ? m.Name : "???", 12, discovered ? Color.white : new Color(0.55f, 0.62f, 0.78f), true);
                 nameLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
                 nameLbl.style.whiteSpace = WhiteSpace.NoWrap;
                 nameLbl.style.overflow = Overflow.Hidden;
                 nameLbl.style.textOverflow = TextOverflow.Ellipsis;
-                nameLbl.style.width = CardWidth - 16f;
+                nameLbl.style.alignSelf = Align.Stretch;
+                nameLbl.style.minWidth = 0;
                 nameLbl.pickingMode = PickingMode.Ignore;
                 cardBtn.Add(nameLbl);
 
-                var subLbl = NeonLabel(discovered ? $"{m.LevelRangeLabel} · {MonsterBestiaryCodex.GetMonsterTierLabel(m.Tier)}" : "não descoberto", 9,
+                var subLbl = NeonLabel(discovered ? $"{m.LevelRangeLabel} · {MonsterBestiaryCodex.GetMonsterTierLabel(m.Tier)}" : "não descoberto", 10,
                     discovered ? SplitCharacterModalPanel.GetTierHighlightColor(m.AsEquipmentTier) : new Color(0.36f, 0.44f, 0.60f));
                 subLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
                 subLbl.style.marginTop = 2;
+                subLbl.style.alignSelf = Align.Stretch;
+                subLbl.style.whiteSpace = WhiteSpace.NoWrap;
+                subLbl.style.overflow = Overflow.Hidden;
+                subLbl.style.textOverflow = TextOverflow.Ellipsis;
                 subLbl.pickingMode = PickingMode.Ignore;
                 cardBtn.Add(subLbl);
 
@@ -428,7 +471,10 @@ namespace PlanetDiscover.Presentation.UI
             var chip = new VisualElement();
             chip.AddToClassList("pd-neon-chip");
             chip.style.marginRight = 6; chip.style.marginBottom = 6;
-            var l = NeonLabel(text, 11, color, true);
+            chip.style.paddingLeft = 9; chip.style.paddingRight = 9;
+            chip.style.paddingTop = 4; chip.style.paddingBottom = 4;
+            var l = NeonLabel(text, 12, color, true);
+            l.style.whiteSpace = WhiteSpace.Normal;
             chip.Add(l);
             return chip;
         }
@@ -436,10 +482,11 @@ namespace PlanetDiscover.Presentation.UI
         private static VisualElement SectionTitle(string text)
         {
             var box = new VisualElement();
-            box.style.marginTop = 4;
-            box.style.marginBottom = 8;
-            var l = NeonLabel(text, 11, CosmicNeonTheme.TextAccent, true);
+            box.style.marginTop = 8;
+            box.style.marginBottom = 10;
+            var l = NeonLabel(text, 12, CosmicNeonTheme.TextAccent, true);
             l.AddToClassList("pd-neon-section");
+            l.style.letterSpacing = 1.5f;
             box.Add(l);
             var line = new CosmicNeonLineElement(6f);
             line.style.marginTop = 4;
@@ -467,10 +514,11 @@ namespace PlanetDiscover.Presentation.UI
             bool showingConcept3D = discovered && _showConcept3D && concept3DTex != null;
 
             var art = new VisualElement();
-            art.style.alignSelf = Align.Center;
-            art.style.width = DetailWidth - Pad - 10f - 8f;
-            art.style.height = 220;
-            art.style.marginBottom = 12;
+            float artH = Mathf.Clamp((_stacked ? 200f : _detailW * 0.62f), 150f, 300f);
+            art.style.alignSelf = Align.Stretch;
+            art.style.height = artH;
+            art.style.flexShrink = 0;
+            art.style.marginBottom = 14;
             art.style.alignItems = Align.Center;
             art.style.justifyContent = Justify.Center;
             art.style.overflow = Overflow.Hidden;
@@ -495,7 +543,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                var bigPortrait = BuildMonsterPortraitElement(m, discovered, 196);
+                var bigPortrait = BuildMonsterPortraitElement(m, discovered, artH - 12f);
                 art.Add(bigPortrait);
             }
             _detailContainer.Add(art);
@@ -505,12 +553,14 @@ namespace PlanetDiscover.Presentation.UI
                 var viewToggleRow = new VisualElement();
                 viewToggleRow.style.flexDirection = FlexDirection.Row;
                 viewToggleRow.style.justifyContent = Justify.Center;
-                viewToggleRow.style.marginBottom = 12;
+                viewToggleRow.style.marginBottom = 14;
+                viewToggleRow.style.flexWrap = Wrap.Wrap;
 
                 var btn3d = new Button(() => { _showConcept3D = true; RebuildDetailPanel(); }) { text = "CONCEITO 3D" };
                 btn3d.AddToClassList("pd-neon-btn");
                 btn3d.EnableInClassList("pd-neon-btn--on", _showConcept3D);
                 btn3d.style.marginRight = 8;
+                btn3d.style.marginBottom = 4;
                 btn3d.style.color = Color.white;
                 var btn2d = new Button(() => { _showConcept3D = false; RebuildDetailPanel(); }) { text = "RETRATO 2D" };
                 btn2d.AddToClassList("pd-neon-btn");
@@ -523,9 +573,10 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!discovered)
             {
-                var unkTitle = NeonLabel("CRIATURA DESCONHECIDA", 17, CosmicNeonTheme.TextTitle, true);
+                var unkTitle = NeonLabel("CRIATURA DESCONHECIDA", 18, CosmicNeonTheme.TextTitle, true);
                 unkTitle.style.unityTextAlign = TextAnchor.MiddleCenter;
                 unkTitle.style.letterSpacing = 2f;
+                unkTitle.style.whiteSpace = WhiteSpace.Normal;
                 _detailContainer.Add(unkTitle);
 
                 var chips = new VisualElement();
@@ -539,16 +590,17 @@ namespace PlanetDiscover.Presentation.UI
                 chips.Add(NeonChip("Raridade ???", CosmicNeonTheme.TextMuted));
                 _detailContainer.Add(chips);
 
-                var lockTxt = NeonLabel("Nenhuma informação revelada ainda. Derrote esta criatura pelo menos 1 vez em combate para desbloquear a imagem, as fraquezas elementais e a tabela completa de drops.", 12, CosmicNeonTheme.TextBody);
+                var lockTxt = NeonLabel("Nenhuma informação revelada ainda. Derrote esta criatura pelo menos 1 vez em combate para desbloquear a imagem, as fraquezas elementais e a tabela completa de drops.", 13, CosmicNeonTheme.TextBody);
                 lockTxt.style.whiteSpace = WhiteSpace.Normal;
+                lockTxt.style.paddingLeft = 8; lockTxt.style.paddingRight = 8;
                 lockTxt.style.unityTextAlign = TextAnchor.MiddleCenter;
-                lockTxt.style.marginTop = 6;
+                lockTxt.style.marginTop = 10;
                 _detailContainer.Add(lockTxt);
                 return;
             }
 
             Color tierCol = SplitCharacterModalPanel.GetTierHighlightColor(m.AsEquipmentTier);
-            var title = NeonLabel(m.IsBoss ? $"★ {m.Name} (CHEFE)" : m.Name, 18, tierCol, true);
+            var title = NeonLabel(m.IsBoss ? $"★ {m.Name} (CHEFE)" : m.Name, 20, tierCol, true);
             title.style.unityTextAlign = TextAnchor.MiddleCenter;
             title.style.whiteSpace = WhiteSpace.Normal;
             _detailContainer.Add(title);
@@ -557,8 +609,8 @@ namespace PlanetDiscover.Presentation.UI
             metaChips.style.flexDirection = FlexDirection.Row;
             metaChips.style.justifyContent = Justify.Center;
             metaChips.style.flexWrap = Wrap.Wrap;
-            metaChips.style.marginTop = 8;
-            metaChips.style.marginBottom = 4;
+            metaChips.style.marginTop = 10;
+            metaChips.style.marginBottom = 8;
             metaChips.Add(NeonChip(m.PlanetDisplayName, Color.white));
             metaChips.Add(NeonChip(m.LevelRangeLabel, Color.white));
             metaChips.Add(NeonChip(MonsterBestiaryCodex.GetMonsterTierLabel(m.Tier), tierCol));
@@ -567,10 +619,11 @@ namespace PlanetDiscover.Presentation.UI
             metaChips.Add(NeonChip($"Abatidos: {kills}×", CosmicNeonTheme.TextAccent));
             _detailContainer.Add(metaChips);
 
-            var lore = NeonLabel(m.HabitatNote, 12, CosmicNeonTheme.TextBody);
+            var lore = NeonLabel(m.HabitatNote, 13, CosmicNeonTheme.TextBody);
+            lore.style.paddingLeft = 6; lore.style.paddingRight = 6;
             lore.style.whiteSpace = WhiteSpace.Normal;
             lore.style.unityTextAlign = TextAnchor.MiddleCenter;
-            lore.style.marginBottom = 12;
+            lore.style.marginBottom = 16;
             _detailContainer.Add(lore);
 
             _detailContainer.Add(SectionTitle("POSSÍVEIS DROPS · CHANCE REAL"));
@@ -585,9 +638,9 @@ namespace PlanetDiscover.Presentation.UI
                 row.style.flexDirection = FlexDirection.Row;
                 row.style.justifyContent = Justify.SpaceBetween;
                 row.style.alignItems = Align.Center;
-                row.style.marginBottom = 6;
-                row.style.paddingLeft = 8; row.style.paddingRight = 8;
-                row.style.paddingTop = 4; row.style.paddingBottom = 4;
+                row.style.marginBottom = 7;
+                row.style.paddingLeft = 10; row.style.paddingRight = 10;
+                row.style.paddingTop = 6; row.style.paddingBottom = 6;
                 PDDesignSystem.SetUniformRadius(row, 4);
                 row.style.backgroundColor = new Color(0.04f + dCol.r * 0.06f, 0.06f + dCol.g * 0.06f, 0.13f + dCol.b * 0.06f, 0.85f);
                 row.style.borderLeftWidth = 2f; row.style.borderLeftColor = dCol;
@@ -595,19 +648,28 @@ namespace PlanetDiscover.Presentation.UI
                 var leftPart = new VisualElement();
                 leftPart.style.flexDirection = FlexDirection.Row;
                 leftPart.style.alignItems = Align.Center;
+                leftPart.style.flexShrink = 1;
+                leftPart.style.minWidth = 0;
                 Texture2D itemTex = SplitCharacterModalPanel.ResolveItemIconTexture(d.ItemId);
                 if (itemTex != null)
                 {
                     var ic = new Image { image = itemTex, scaleMode = ScaleMode.ScaleToFit };
-                    ic.style.width = 24;
-                    ic.style.height = 24;
-                    ic.style.marginRight = 8;
+                    ic.style.width = 28;
+                    ic.style.height = 28;
+                    ic.style.marginRight = 10;
+                    ic.style.flexShrink = 0;
                     leftPart.Add(ic);
                 }
 
                 string qtyLabel = d.MaxQty > d.MinQty ? $"{d.MinQty}–{d.MaxQty}× " : "";
-                leftPart.Add(NeonLabel($"{qtyLabel}{(def != null ? def.Name : d.ItemId)}", 11, Color.white));
-                var pctLbl = NeonLabel($"{Mathf.RoundToInt(d.DropChance * 100f)}%", 11, dCol, true);
+                var dropName = NeonLabel($"{qtyLabel}{(def != null ? def.Name : d.ItemId)}", 12, Color.white);
+                dropName.style.whiteSpace = WhiteSpace.Normal;
+                dropName.style.flexShrink = 1;
+                dropName.style.minWidth = 0;
+                leftPart.Add(dropName);
+                var pctLbl = NeonLabel($"{Mathf.RoundToInt(d.DropChance * 100f)}%", 13, dCol, true);
+                pctLbl.style.marginLeft = 8;
+                pctLbl.style.flexShrink = 0;
 
                 row.Add(leftPart);
                 row.Add(pctLbl);

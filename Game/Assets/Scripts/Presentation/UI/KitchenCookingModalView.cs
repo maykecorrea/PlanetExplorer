@@ -1352,7 +1352,7 @@ namespace PlanetDiscover.Presentation.UI
             // Chips estruturados (Buff · Cura/Duração · Fome & Sede)
             string combatPt = KitchenCookingSystem.FormatCombatStatsOnly(info.ResultDef, english: false);
             string combatEn = KitchenCookingSystem.FormatCombatStatsOnly(info.ResultDef, english: true);
-            _dishCombatChipLbl.text = "⚔ " + LocalizationCatalog.T(combatPt, combatEn);
+            _dishCombatChipLbl.text = "✦ " + LocalizationCatalog.T(combatPt, combatEn);
             _dishCombatChipLbl.style.display = string.IsNullOrEmpty(combatPt) ? DisplayStyle.None : DisplayStyle.Flex;
 
             string vitalPt = info.ResultDef.HealHp > 0

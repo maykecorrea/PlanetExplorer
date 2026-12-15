@@ -1318,7 +1318,7 @@ namespace PlanetDiscover.Presentation.UI
                 case TrustAiRole.Healer: return "✚";
                 case TrustAiRole.Support: return "♪";
                 case TrustAiRole.MagicBurster: return "✦";
-                default: return "⚔";
+                default: return "✦";
             }
         }
 

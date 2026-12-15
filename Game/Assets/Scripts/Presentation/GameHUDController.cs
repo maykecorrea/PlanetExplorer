@@ -990,7 +990,7 @@ namespace PlanetDiscover.Presentation
                         var ch = MainStoryChroniclesCatalog.GetCurrentChapter(ms);
                         AddDrawerLabel($"Portador: {ms.ActiveBearerName} · Espada do Destino: {ms.SwordFragmentsCollected}/{MainStoryChroniclesCatalog.TotalSwordFragments} Fragmentos · Lendários: {ms.RecruitedLegendaryIds.Count}/9");
                         AddDrawerLabel($"Vidas Salvas (Epílogo): {ms.SavedAnchorNpcs.Count} · Cicatrizes no Memorial: {ms.FallenAnchorMemorial.Count} · Lições da Borboleta: {ms.UnlockedLifeLessons.Count}");
-                        CreateButton(_drawerContent, "⚔ Entrar na Arena Livre 360° (FFXI + FFT · Patrulha)",
+                        CreateButton(_drawerContent, "✦ Entrar na Arena Livre 360° (FFXI + FFT · Patrulha)",
                             new Color(0.18f, 0.44f, 0.58f), () => _ctrl.StartFreeRoamArenaBattle(false));
                         CreateButton(_drawerContent, "🐉 Desafiar Wyrm Abissal na Arena Livre 360° (Chefe + Spike Flail!)",
                             new Color(0.62f, 0.16f, 0.22f), () => _ctrl.StartFreeRoamArenaBattle(true));

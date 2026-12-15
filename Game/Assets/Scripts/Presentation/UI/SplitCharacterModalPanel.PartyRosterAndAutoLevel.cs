@@ -513,7 +513,7 @@ namespace PlanetDiscover.Presentation.UI
             cardsRow.Add(BuildAutoLevelDestinyCard(
                 AutoLevelUpDestinyMode.Aggressive,
                 "auto_destiny_card_aggressive",
-                "⚔  1º AGRESSIVO",
+                "✦  1º AGRESSIVO",
                 "OFENSIVA & CRÍTICO",
                 new Color(1.00f, 0.36f, 0.38f, 1f),
                 "• Atributos: Força/Inteligência, Destreza e Darma (Crítico)\n• Habilidades: prioriza ataques ativos de maior multiplicador e Supremas\n• Ideal para: explodir chefes e limpar ondas rápido",

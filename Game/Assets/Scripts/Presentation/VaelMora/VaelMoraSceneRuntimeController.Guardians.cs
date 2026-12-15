@@ -950,7 +950,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (wpnXpRes != null && (wpnXpRes.WeaponLeveledUp || wpnXpRes.MasteryLeveledUp))
             {
                 string kindName = PlanetDiscover.Core.Items.BlacksmithEnchantAndDismantleSystem.GetWeaponKindDisplayName(wpnXpRes.WeaponKind);
-                _hud?.Toast($"⚔ {wpnXpRes.WeaponName} +{wpnXpRes.NewWeaponLevel}! Maestria {kindName}: Nv. {wpnXpRes.NewMasteryLevel}/17", 3.2f);
+                _hud?.Toast($"✦ {wpnXpRes.WeaponName} +{wpnXpRes.NewWeaponLevel}! Maestria {kindName}: Nv. {wpnXpRes.NewMasteryLevel}/17", 3.2f);
                 if (_heroUnit != null) OnModalUnitEquipmentChanged(_heroUnit);
             }
 

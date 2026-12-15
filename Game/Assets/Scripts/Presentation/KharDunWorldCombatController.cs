@@ -2488,7 +2488,7 @@ namespace PlanetDiscover.Presentation
                     Vector3 heroPos = _scene != null && _scene.HeroTransform != null ? _scene.HeroTransform.position : ep;
                     FloatingDamageNumberSystem.SpawnDiscreetNotice(
                         heroPos + Vector3.up * 2.45f,
-                        $"⚔ {wpnXpRes.WeaponName} +{wpnXpRes.NewWeaponLevel} · Maestria {kindName} Nv.{wpnXpRes.NewMasteryLevel}!");
+                        $"✦ {wpnXpRes.WeaponName} +{wpnXpRes.NewWeaponLevel} · Maestria {kindName} Nv.{wpnXpRes.NewMasteryLevel}!");
                     _scene?.RefreshHeroWeaponVisuals();
                 }
 

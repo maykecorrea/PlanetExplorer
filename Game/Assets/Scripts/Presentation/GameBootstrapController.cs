@@ -951,7 +951,7 @@ namespace PlanetDiscover.Presentation
                     _isHeroCrouching = false;
                     int hitStep = _surfaceRenderer.LiveHeroAnimator.TriggerWeaponComboAttack();
                     if (hitStep > 0)
-                        ExclusiveUI?.Feedback?.ShowToast($"⚔️ COMBO {hitStep}/3 ({_surfaceRenderer.LiveHeroAnimator.ActiveWeaponStyle})", CombatFeedbackStyle.AchievementToast);
+                        ExclusiveUI?.Feedback?.ShowToast($"✦ COMBO {hitStep}/3 ({_surfaceRenderer.LiveHeroAnimator.ActiveWeaponStyle})", CombatFeedbackStyle.AchievementToast);
                 }
                 if (GameInputBindings.WasPressed(GameInputAction.ShipLanding) && _surfaceRenderer != null && _surfaceRenderer.MothershipController != null)
                 {
