@@ -171,6 +171,20 @@ namespace PlanetDiscover.Core.Cosmos
         public float CurrentShieldHp = 140f;
         public float CurrentAttackEnergy = 100f;
 
+        /// <summary>Duração (s, tempo real) da ruptura do casco: HP fica em 0 enquanto a nave se desfaz e a IA a reconstrói.</summary>
+        public const float HullBreachRebuildSeconds = 1.6f;
+        /// <summary>Proteção (s) após a reconstrução: evita nova ruptura em cadeia por projéteis já em voo.</summary>
+        public const float PostRebuildGraceSeconds = 2.5f;
+        public const float RebuildHullRatio = 0.45f;
+        public const float RebuildShieldRatio = 0.65f;
+
+        public float HullBreachTimer;
+        public float PostRebuildGraceTimer;
+        /// <summary>Casco realmente zerado e a nave em ruptura/reconstrução (HP exibido = 0).</summary>
+        public bool IsHullBreached => HullBreachTimer > 0f;
+        /// <summary>Durante ruptura e logo após a reconstrução nenhum dano é aplicado (nem nova explosão).</summary>
+        public bool IsDamageImmune => HullBreachTimer > 0f || PostRebuildGraceTimer > 0f;
+
         public float ForceFieldOverchargeTimer;
         public float RegenPulseTimer;
         public float WarpSurgeTimer;
@@ -215,9 +229,11 @@ namespace PlanetDiscover.Core.Cosmos
                 CurrentHullHp = stats.MaxHullHp;
                 CurrentShieldHp = stats.MaxShieldHp;
                 CurrentAttackEnergy = stats.MaxAttackEnergy;
+                HullBreachTimer = 0f;
+                PostRebuildGraceTimer = 0f;
                 return;
             }
-            CurrentHullHp = Math.Max(1f, Math.Min(CurrentHullHp, stats.MaxHullHp));
+            CurrentHullHp = Math.Max(IsHullBreached ? 0f : 1f, Math.Min(CurrentHullHp, stats.MaxHullHp));
             CurrentShieldHp = Math.Max(0f, Math.Min(CurrentShieldHp, stats.MaxShieldHp));
             CurrentAttackEnergy = Math.Max(0f, Math.Min(CurrentAttackEnergy, stats.MaxAttackEnergy));
         }
@@ -383,6 +399,7 @@ namespace PlanetDiscover.Core.Cosmos
 
             // IA Regenerativa: regeneração passiva contínua de Vida (Casco), Escudo e Força/Energia para Atacar!
             float regenMult = IsRegenPulseActive ? 2.20f : 1.0f;
+            if (IsHullBreached) return; // nave em ruptura: sem regeneração até a reconstrução
             if (CurrentHullHp < stats.MaxHullHp)
                 CurrentHullHp = Math.Min(stats.MaxHullHp, CurrentHullHp + stats.HullRegenPerSec * regenMult * dt);
             if (CurrentShieldHp < stats.MaxShieldHp)
@@ -593,6 +610,11 @@ namespace PlanetDiscover.Core.Cosmos
         /// </summary>
         public bool ApplyIncomingDamage(float rawDamage, MothershipComputedStats stats, out float finalDamage)
         {
+            if (IsDamageImmune)
+            {
+                finalDamage = 0f;
+                return false;
+            }
             float defFactor = 100f / (100f + Math.Max(0f, stats.Defense) * 2.4f);
             float overchargeFactor = IsForceFieldOvercharged ? 0.50f : 1.0f;
             finalDamage = Math.Max(1f, rawDamage * defFactor * overchargeFactor);
@@ -609,13 +631,42 @@ namespace PlanetDiscover.Core.Cosmos
                 CurrentHullHp = Math.Max(0f, CurrentHullHp - rem);
             }
 
-            if (CurrentHullHp <= 0.1f)
+            return BeginHullBreachIfZero();
+        }
+
+        /// <summary>
+        /// Só rompe a nave quando o Casco REALMENTE chegou a 0. O HP fica em 0 durante a ruptura
+        /// (a explosão sempre coincide com a barra zerada) e a IA Regenerativa reconstrói depois,
+        /// em <see cref="TickHullBreach"/>. Retorna true uma única vez por ruptura.
+        /// </summary>
+        private bool BeginHullBreachIfZero()
+        {
+            if (CurrentHullHp > 0.1f) return false;
+            CurrentHullHp = 0f;
+            CurrentShieldHp = 0f;
+            HullBreachTimer = HullBreachRebuildSeconds;
+            return true;
+        }
+
+        /// <summary>
+        /// Avança a ruptura/reconstrução em TEMPO REAL (não escalado pelo slow-mo da kill cam).
+        /// Retorna true no frame em que a IA Regenerativa reconstrói a nave.
+        /// </summary>
+        public bool TickHullBreach(float realDt, MothershipComputedStats stats)
+        {
+            if (realDt <= 0f) return false;
+            if (HullBreachTimer > 0f)
             {
-                // Protocolo de emergência da IA Regenerativa impede perda permanente em voo livre
-                CurrentHullHp = stats.MaxHullHp * 0.45f;
-                CurrentShieldHp = stats.MaxShieldHp * 0.65f;
+                HullBreachTimer -= realDt;
+                if (HullBreachTimer > 0f) return false;
+                HullBreachTimer = 0f;
+                CurrentHullHp = Math.Max(CurrentHullHp, stats.MaxHullHp * RebuildHullRatio);
+                CurrentShieldHp = Math.Max(CurrentShieldHp, stats.MaxShieldHp * RebuildShieldRatio);
+                PostRebuildGraceTimer = PostRebuildGraceSeconds;
                 return true;
             }
+            if (PostRebuildGraceTimer > 0f)
+                PostRebuildGraceTimer = Math.Max(0f, PostRebuildGraceTimer - realDt);
             return false;
         }
 
@@ -633,6 +684,13 @@ namespace PlanetDiscover.Core.Cosmos
             out bool hitShield,
             out bool shieldBroken)
         {
+            if (IsDamageImmune)
+            {
+                damageDealt = 0f;
+                hitShield = false;
+                shieldBroken = false;
+                return false;
+            }
             hitShield = CurrentShieldHp > 0.01f && stats.MaxShieldHp > 0.01f;
             shieldBroken = false;
 
@@ -661,13 +719,7 @@ namespace PlanetDiscover.Core.Cosmos
                 damageDealt = targetHullDmg;
             }
 
-            if (CurrentHullHp <= 0.1f)
-            {
-                CurrentHullHp = stats.MaxHullHp * 0.45f;
-                CurrentShieldHp = stats.MaxShieldHp * 0.65f;
-                return true;
-            }
-            return false;
+            return BeginHullBreachIfZero();
         }
     }
 

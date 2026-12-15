@@ -572,6 +572,7 @@ namespace PlanetDiscover.Presentation
         private void HandleBlackHoleHorizonCrush(BlackHoleHorizonCrushEvent evt)
         {
             if (!IsActive || PhysicsWorld == null) return;
+            if (CombatState.IsDamageImmune) return; // nave em ruptura/reconstrução: sem dano nem nova explosão
 
             SyncMothershipStatsToPhysics(refillVitals: false);
             float rawTidalDamage = (CurrentStats.MaxShieldHp + CurrentStats.MaxHullHp) * Mathf.Clamp(evt.TidalDamageRatio, 0.15f, 0.65f);

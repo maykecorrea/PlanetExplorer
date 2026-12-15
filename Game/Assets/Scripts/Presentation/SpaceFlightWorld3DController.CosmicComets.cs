@@ -515,6 +515,7 @@ namespace PlanetDiscover.Presentation
         private void HandleCometCollision(SpaceCometCollisionEvent evt)
         {
             if (!IsActive || PhysicsWorld == null) return;
+            if (CombatState.IsDamageImmune) return; // nave em ruptura/reconstrução: sem dano nem nova explosão
 
             SyncMothershipStatsToPhysics(refillVitals: false);
             bool emergency = CombatState.ApplyCometPercentDamage(

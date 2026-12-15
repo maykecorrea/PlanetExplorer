@@ -2543,7 +2543,7 @@ namespace PlanetDiscover.Presentation
                 {
                     if ((playerPos - pos).sqrMagnitude <= 12.2f)
                     {
-                        if (_spawnGraceTimer <= 0f)
+                        if (_spawnGraceTimer <= 0f && !CombatState.IsDamageImmune)
                         {
                             bool emergency = CombatState.ApplyIncomingDamage(bolt.Damage, CurrentStats, out float finalDmg);
                             _shieldImpactFlashTimer = 0.45f;
