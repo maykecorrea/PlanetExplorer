@@ -73,6 +73,8 @@ namespace PlanetDiscover.Presentation.UI
         private string _currentThemeClass = "";
         private Color _themePrimary = new Color(0.24f, 0.90f, 1.00f, 1f);
         private Color _themeGold = new Color(0.96f, 0.80f, 0.38f, 1f);
+        private VisualElement _bg;
+        private Color? _accentOverride;
         private float _estimatedWidth = 310f;
         private float _estimatedHeight = 90f;
 
@@ -156,6 +158,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var bg = new VisualElement { pickingMode = PickingMode.Ignore };
             bg.AddToClassList("pd-wip-bg");
+            _bg = bg;
             _card.Add(bg);
 
             // Varredura suave de brilho + cantos sutis em Painter2D
@@ -202,6 +205,74 @@ namespace PlanetDiscover.Presentation.UI
             if (_frameTex != null)
                 _frameArt.style.backgroundImage = new StyleBackground(_frameTex);
             _card.Add(_frameArt);
+        }
+
+        /// <summary>
+        /// Cor de raridade do item no chão: borda, glow, anel do medalhão [F], nome e chips seguem essa cor.
+        /// null volta ao tema padrão (dourado para loot/moedas).
+        /// </summary>
+        public void SetAccentOverride(Color? accent)
+        {
+            if (_accentOverride.HasValue == accent.HasValue
+                && (!accent.HasValue || (Vector4)_accentOverride.Value == (Vector4)accent.Value))
+                return;
+            _accentOverride = accent;
+            ApplyAccentStyles();
+        }
+
+        public Color? AccentOverride => _accentOverride;
+
+        private void ApplyAccentStyles()
+        {
+            if (_card == null) return;
+            if (_accentOverride.HasValue)
+            {
+                Color c = _accentOverride.Value;
+                _themePrimary = c;
+                _themeGold = Color.Lerp(c, Color.white, 0.28f);
+                var border = new Color(c.r, c.g, c.b, 0.95f);
+                if (_bg != null)
+                {
+                    _bg.style.borderTopColor = border;
+                    _bg.style.borderRightColor = border;
+                    _bg.style.borderBottomColor = border;
+                    _bg.style.borderLeftColor = border;
+                    _bg.style.borderTopWidth = 1.5f;
+                    _bg.style.borderRightWidth = 1.5f;
+                    _bg.style.borderBottomWidth = 1.5f;
+                    _bg.style.borderLeftWidth = 1.5f;
+                    _bg.style.backgroundColor = new Color(c.r * 0.07f + 0.02f, c.g * 0.07f + 0.02f, c.b * 0.07f + 0.03f, 0.95f);
+                }
+                if (_frameArt != null) _frameArt.style.unityBackgroundImageTintColor = Color.Lerp(Color.white, c, 0.6f);
+                if (_aura != null) _aura.style.unityBackgroundImageTintColor = c;
+                if (_titleLbl != null) _titleLbl.style.color = c;
+                if (_keycapLbl != null) _keycapLbl.style.color = _themeGold;
+            }
+            else
+            {
+                ResolveThemeColors(_currentThemeClass, out _themePrimary, out _themeGold);
+                if (_bg != null)
+                {
+                    _bg.style.borderTopColor = StyleKeyword.Null;
+                    _bg.style.borderRightColor = StyleKeyword.Null;
+                    _bg.style.borderBottomColor = StyleKeyword.Null;
+                    _bg.style.borderLeftColor = StyleKeyword.Null;
+                    _bg.style.borderTopWidth = StyleKeyword.Null;
+                    _bg.style.borderRightWidth = StyleKeyword.Null;
+                    _bg.style.borderBottomWidth = StyleKeyword.Null;
+                    _bg.style.borderLeftWidth = StyleKeyword.Null;
+                    _bg.style.backgroundColor = StyleKeyword.Null;
+                }
+                if (_frameArt != null) _frameArt.style.unityBackgroundImageTintColor = StyleKeyword.Null;
+                if (_aura != null) _aura.style.unityBackgroundImageTintColor = _themePrimary;
+                if (_titleLbl != null) _titleLbl.style.color = StyleKeyword.Null;
+                if (_keycapLbl != null) _keycapLbl.style.color = StyleKeyword.Null;
+            }
+            if (_chipsRow != null)
+                foreach (var ch in _chipsRow.Children())
+                    ch.style.color = _accentOverride.HasValue ? (StyleColor)Color.Lerp(_accentOverride.Value, Color.white, 0.45f) : StyleKeyword.Null;
+            _keycapCanvas?.MarkDirtyRepaint();
+            _cardFx?.MarkDirtyRepaint();
         }
 
         public void Tick(Camera cam, Vector3 worldPos, string text, bool visible, float dt)
@@ -319,6 +390,7 @@ namespace PlanetDiscover.Presentation.UI
             _anchor = null;
             _aura = null;
             _card = null;
+            _bg = null;
             _cardFx = null;
             _frameArt = null;
             _keycapCanvas = null;
@@ -452,9 +524,12 @@ namespace PlanetDiscover.Presentation.UI
                 _currentThemeClass = theme;
                 for (int i = 0; i < ThemeModifierClasses.Length; i++)
                     _card?.EnableInClassList(ThemeModifierClasses[i], string.Equals(ThemeModifierClasses[i], theme, StringComparison.Ordinal));
-                ResolveThemeColors(theme, out _themePrimary, out _themeGold);
-                if (_aura != null)
-                    _aura.style.unityBackgroundImageTintColor = _themePrimary;
+                if (!_accentOverride.HasValue)
+                {
+                    ResolveThemeColors(theme, out _themePrimary, out _themeGold);
+                    if (_aura != null)
+                        _aura.style.unityBackgroundImageTintColor = _themePrimary;
+                }
             }
 
             if (_chipsRow != null)
@@ -481,6 +556,8 @@ namespace PlanetDiscover.Presentation.UI
                     _chipsRow.Add(hint);
                 }
             }
+
+            if (_accentOverride.HasValue) ApplyAccentStyles();
 
             int longest = Math.Max(title.Length, chips.Length > 0 ? Math.Min(34, string.Join("  ", chips).Length) : 22);
             _estimatedWidth = Mathf.Clamp(116f + longest * 9.8f, 268f, 444f);

@@ -223,6 +223,17 @@ namespace PlanetDiscover.Presentation
             EnsureTriggerCollider(Mathf.Max(0.58f, targetExtent * 0.72f), 0.38f);
         }
 
+        /// <summary>
+        /// Cor da raridade para o prompt [F] de pegar item (borda, glow, anel do [F], nome).
+        /// Moedas SOB não têm tier: null mantém o dourado padrão do prompt. Comum = branco.
+        /// </summary>
+        public Color? PromptAccentColor => Kind == WorldLootKind.SobCoins ? (Color?)null : ResolvePromptAccent(RarityTier);
+
+        public static Color ResolvePromptAccent(EquipmentRarityTier tier)
+        {
+            return tier == EquipmentRarityTier.Normal ? new Color(0.96f, 0.97f, 1.00f, 1f) : ResolveRarityColor(tier);
+        }
+
         public string BuildPromptText(GameLanguage lang)
         {
             return WorldLootDropRules.FormatPickupPrompt(
