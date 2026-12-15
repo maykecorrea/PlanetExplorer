@@ -1,5 +1,6 @@
 using System.Text;
 using PlanetDiscover.Core.Combat;
+using UnityEngine;
 
 namespace PlanetDiscover.Presentation.UI
 {
@@ -28,6 +29,26 @@ namespace PlanetDiscover.Presentation.UI
             else if (d.IsSelfOrPartyBuff) Append(sb, "Bênção");
             if (d.AppliesKnockback) Append(sb, "Empurra");
             return sb.ToString();
+        }
+
+        /// <summary>Rótulo do tipo de dano ("Físico", "Mágico", "Misto", "Cura", "Suporte").</summary>
+        public static string DamageTypeLabel(SkillDamageType type, bool english = false)
+            => english ? SkillDamageTypeRules.LabelEn(type) : SkillDamageTypeRules.LabelPt(type);
+
+        /// <summary>
+        /// Linha do tipo de dano com a cor do tipo (rich text do HUD): "■ Mágico · Dano base 124".
+        /// Cura/Suporte mostram só o rótulo (sem número). <paramref name="baseDamage"/> vem de
+        /// <see cref="SkillDamageTypeRules.PreviewBaseDamage"/>.
+        /// </summary>
+        public static string DamageTypeLine(ClassSkillBarSlotData d, int baseDamage, bool english = false)
+        {
+            if (d == null || !d.HasSkill) return "";
+            string hex = ColorUtility.ToHtmlStringRGB(PDDesignSystem.DamageTypeColor(d.DamageType));
+            string label = DamageTypeLabel(d.DamageType, english);
+            string text = d.DamageType.DealsDamage()
+                ? (english ? $"{label} · Base damage {baseDamage}" : $"{label} · Dano base {baseDamage}")
+                : label;
+            return $"<color=#{hex}>■ {text}</color>";
         }
 
         /// <summary>Linha de estado (vazia quando pronta): bloqueio por nível ou recarga restante.</summary>

@@ -480,6 +480,14 @@ namespace PlanetDiscover.Presentation.UI
             if (IsQuickUseSlotPickerOpen) { CloseQuickUseSlotPicker(); _subModalClosedFrame = Time.frameCount; return true; }
             if (IsItemContextMenuOpen) { CloseItemContextMenu(); _subModalClosedFrame = Time.frameCount; return true; }
             if (_activeTab == CharacterModalTab.Equipment && _equipSlotDrawerOpen) { CloseRightSideEquipPicker(); _subModalClosedFrame = Time.frameCount; return true; }
+            if (_activeTab == CharacterModalTab.SkillTree && !string.IsNullOrEmpty(_selectedSkillId))
+            {
+                _selectedSkillId = "";
+                _lastSkillNodeClickedId = string.Empty;
+                RefreshActiveTabContent();
+                _subModalClosedFrame = Time.frameCount;
+                return true;
+            }
             return false;
         }
 
@@ -1677,8 +1685,9 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // Garante seleção válida (raiz da classe ativa por padrão)
-            if (string.IsNullOrEmpty(_selectedSkillId) || !allVisibleNodes.Exists(n => n.SkillId == _selectedSkillId))
-                _selectedSkillId = allVisibleNodes.Count > 0 ? allVisibleNodes[0].SkillId : "";
+            // O painel de detalhes só aparece quando o jogador clica numa skill: sem seleção padrão.
+            if (!string.IsNullOrEmpty(_selectedSkillId) && !allVisibleNodes.Exists(n => n.SkillId == _selectedSkillId))
+                _selectedSkillId = "";
 
             // Atualiza os 2 selos da árvore direto no cabeçalho superior (ao lado de Peso e Soberanos)
             int jp = _unit != null ? _unit.JobPoints : 0;
@@ -1774,11 +1783,21 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             treeScroll.Add(treeCanvasFrame);
+            // Clique em área vazia da árvore (fora dos nós e da barra de rolagem) fecha o painel de detalhes.
+            treeScroll.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                if (evt.button != 0 || string.IsNullOrEmpty(_selectedSkillId)) return;
+                if (evt.target is VisualElement tv && (tv is Scroller || tv.GetFirstAncestorOfType<Scroller>() != null)) return;
+                _selectedSkillId = "";
+                _lastSkillNodeClickedId = string.Empty;
+                RefreshActiveTabContent();
+            });
             sanctumRoot.Add(treeScroll);
 
             // --- Console Inferior de Telemetria & Evolução AAA (sempre fixo abaixo da rolagem) ---
-            var selectedNode = allVisibleNodes.Find(s => s.SkillId == _selectedSkillId)
-                               ?? (allVisibleNodes.Count > 0 ? allVisibleNodes[0] : null);
+            var selectedNode = string.IsNullOrEmpty(_selectedSkillId)
+                ? null
+                : allVisibleNodes.Find(s => s.SkillId == _selectedSkillId);
             if (selectedNode != null)
             {
                 var inspector = BuildSkillTreeInspector(selectedNode, allVisibleNodes);
@@ -2184,8 +2203,8 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         _lastSkillNodeClickedId = capturedNode.SkillId;
                         _lastSkillNodeClickTime = now;
-                        if (!wasAlreadySelected)
-                            RefreshActiveTabContent();
+                        if (wasAlreadySelected) _selectedSkillId = ""; // clicar de novo na mesma skill fecha o painel
+                        RefreshActiveTabContent();
                     }
                 }
             });
@@ -2992,6 +3011,7 @@ namespace PlanetDiscover.Presentation.UI
             bool hasEnoughJp = isMaxed || availableJp >= selectedNode.JpCostPerRank;
 
             var inspector = new VisualElement { name = "skill_tree_inspector" };
+            inspector.style.minHeight = 0; // painel compacto (a regra do USS exigia 236 px)
 
             // 1) Fundo obsidiana encaixado atrás da moldura metálica do console
             var inspBg = new VisualElement { pickingMode = PickingMode.Ignore };
@@ -3003,19 +3023,20 @@ namespace PlanetDiscover.Presentation.UI
             leftCol.name = "skill_inspector_col_left";
             leftCol.style.flexGrow = 1.6f;
             leftCol.style.flexShrink = 1;
-            leftCol.style.flexBasis = 470;
-            leftCol.style.minWidth = 330;
+            leftCol.style.flexBasis = 400;
+            leftCol.style.minWidth = 300;
             leftCol.style.flexDirection = FlexDirection.Row;
             leftCol.style.flexWrap = Wrap.Wrap;
             leftCol.style.alignItems = Align.Center;
-            leftCol.style.marginRight = 14;
-            leftCol.style.marginTop = 4;
-            leftCol.style.marginBottom = 4;
+            leftCol.style.marginRight = 10;
+            leftCol.style.marginTop = 2;
+            leftCol.style.marginBottom = 2;
 
             var bigIconWrap = new VisualElement { name = "skill_inspector_icon" };
             bigIconWrap.AddToClassList("pd-st-insp-icon-wrap");
-            bigIconWrap.style.width = 156;
-            bigIconWrap.style.height = 156;
+            bigIconWrap.style.width = 84;
+            bigIconWrap.style.height = 84;
+            bigIconWrap.style.marginRight = 14;
 
             var bigIconArt = new VisualElement { pickingMode = PickingMode.Ignore };
             bigIconArt.AddToClassList("pd-st-insp-icon-art");
@@ -3074,7 +3095,7 @@ namespace PlanetDiscover.Presentation.UI
             nameRow.style.flexDirection = FlexDirection.Row;
             nameRow.style.alignItems = Align.Center;
             nameRow.style.flexWrap = Wrap.Wrap;
-            nameRow.style.marginBottom = 8;
+            nameRow.style.marginBottom = 3;
 
             var tName = new Label(SkillTreeSystem.GetLocalizedSkillTitle(selectedNode, UiLang))
             {
@@ -3082,6 +3103,7 @@ namespace PlanetDiscover.Presentation.UI
                 userData = PreLocalizedText.Marker
             };
             tName.AddToClassList("pd-st-insp-title");
+            tName.style.fontSize = 18f;
             tName.style.whiteSpace = WhiteSpace.Normal;
             tName.style.flexShrink = 1;
             tName.style.minWidth = 0;
@@ -3091,15 +3113,15 @@ namespace PlanetDiscover.Presentation.UI
                 ? "SUPREMA"
                 : (selectedNode.Kind == SkillKind.Passive ? "PASSIVA" : "ATIVA");
             var kindPill = new Label(kindLabel);
-            kindPill.style.fontSize = 11.5f;
+            kindPill.style.fontSize = 10.5f;
             kindPill.style.unityFontStyleAndWeight = FontStyle.Bold;
             kindPill.style.letterSpacing = 1.0f;
             kindPill.style.color = selectedNode.IsCapstone ? CosmicTheme.Gold : CosmicTheme.Cyan;
             kindPill.style.backgroundColor = selectedNode.IsCapstone
                 ? new Color(0.16f, 0.12f, 0.03f, 0.94f)
                 : new Color(0.04f, 0.12f, 0.24f, 0.94f);
-            kindPill.style.paddingLeft = kindPill.style.paddingRight = 10;
-            kindPill.style.paddingTop = kindPill.style.paddingBottom = 3;
+            kindPill.style.paddingLeft = kindPill.style.paddingRight = 8;
+            kindPill.style.paddingTop = kindPill.style.paddingBottom = 2;
             SetBorderWidth(kindPill.style, 1.3f);
             SetBorderColor(kindPill.style, selectedNode.IsCapstone ? CosmicTheme.Gold : CosmicTheme.Cyan);
             SetBorderRadius(kindPill.style, 999f);
@@ -3108,13 +3130,13 @@ namespace PlanetDiscover.Presentation.UI
             kindPill.style.flexShrink = 0;
 
             var rankBadge = new Label($"Nível {curRank}/{selectedNode.MaxRank}");
-            rankBadge.style.fontSize = 13.5f;
+            rankBadge.style.fontSize = 12f;
             rankBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
             Color rankCol = isMaxed ? CosmicTheme.Gold : new Color(0.45f, 0.98f, 0.78f, 1f);
             rankBadge.style.color = rankCol;
             rankBadge.style.backgroundColor = new Color(0.03f, 0.10f, 0.16f, 0.92f);
-            rankBadge.style.paddingLeft = rankBadge.style.paddingRight = 10;
-            rankBadge.style.paddingTop = rankBadge.style.paddingBottom = 3;
+            rankBadge.style.paddingLeft = rankBadge.style.paddingRight = 8;
+            rankBadge.style.paddingTop = rankBadge.style.paddingBottom = 2;
             SetBorderWidth(rankBadge.style, 1.2f);
             SetBorderColor(rankBadge.style, new Color(rankCol.r, rankCol.g, rankCol.b, 0.58f));
             SetBorderRadius(rankBadge.style, 999f);
@@ -3127,12 +3149,12 @@ namespace PlanetDiscover.Presentation.UI
                     UiLang, out string speciesChip))
             {
                 var speciesPill = new Label(speciesChip) { name = "skill_inspector_species_chip", userData = PreLocalizedText.Marker };
-                speciesPill.style.fontSize = 11.5f;
+                speciesPill.style.fontSize = 10.5f;
                 speciesPill.style.unityFontStyleAndWeight = FontStyle.Bold;
                 speciesPill.style.color = CosmicTheme.Gold;
                 speciesPill.style.backgroundColor = new Color(0.10f, 0.08f, 0.03f, 0.95f);
-                speciesPill.style.paddingLeft = speciesPill.style.paddingRight = 10;
-                speciesPill.style.paddingTop = speciesPill.style.paddingBottom = 3;
+                speciesPill.style.paddingLeft = speciesPill.style.paddingRight = 8;
+                speciesPill.style.paddingTop = speciesPill.style.paddingBottom = 2;
                 speciesPill.style.marginRight = 8;
                 speciesPill.style.marginBottom = 2;
                 speciesPill.style.flexShrink = 0;
@@ -3164,6 +3186,8 @@ namespace PlanetDiscover.Presentation.UI
                 userData = PreLocalizedText.Marker
             };
             tDesc.AddToClassList("pd-st-insp-desc");
+            tDesc.style.fontSize = 12.5f;
+            tDesc.style.marginBottom = 4;
             tDesc.style.whiteSpace = WhiteSpace.Normal;
             tDesc.style.flexShrink = 1;
             tDesc.style.minWidth = 0;
@@ -3177,14 +3201,14 @@ namespace PlanetDiscover.Presentation.UI
             VisualElement MakeMetricChip(string text, Color fg, Color bg, Color border)
             {
                 var lbl = new Label(text);
-                lbl.style.fontSize = 13.5f;
+                lbl.style.fontSize = 12f;
                 lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                 lbl.style.color = fg;
                 lbl.style.backgroundColor = bg;
-                lbl.style.paddingLeft = lbl.style.paddingRight = 11;
-                lbl.style.paddingTop = lbl.style.paddingBottom = 4;
-                lbl.style.marginRight = 8;
-                lbl.style.marginBottom = 4;
+                lbl.style.paddingLeft = lbl.style.paddingRight = 8;
+                lbl.style.paddingTop = lbl.style.paddingBottom = 2;
+                lbl.style.marginRight = 6;
+                lbl.style.marginBottom = 3;
                 lbl.style.whiteSpace = WhiteSpace.Normal;
                 lbl.style.flexShrink = 1;
                 lbl.style.minWidth = 0;
@@ -3192,6 +3216,31 @@ namespace PlanetDiscover.Presentation.UI
                 SetBorderColor(lbl.style, border);
                 SetBorderRadius(lbl.style, 6f);
                 return lbl;
+            }
+
+            // Dano base (mesma fórmula do combate no mundo) + tipo de dano, na cor do tipo.
+            {
+                var dmgType = selectedNode.DamageType;
+                Color dmgCol = PDDesignSystem.DamageTypeColor(dmgType);
+                string typeLabel = selectedNode.Kind == SkillKind.Passive
+                    ? LocalizationCatalog.Get("skills.dmgtype.passive", UiLang)
+                    : LocalizationCatalog.Get(SkillDamageTypeRules.LocalizationKey(dmgType), UiLang);
+                string dmgText = typeLabel;
+                if (dmgType.DealsDamage() && selectedNode.Kind != SkillKind.Passive)
+                {
+                    string curDmgTxt = SkillDamageTypeRules.PreviewBaseDamage(_unit, selectedNode.SkillId, selectedNode.Element, Mathf.Max(1, curRank)).ToString("N0", PtBr);
+                    if (isMaxed)
+                        dmgText = LocalizationCatalog.Format("skills.dmg.chip", UiLang, curDmgTxt, typeLabel);
+                    else
+                    {
+                        string nextDmgTxt = SkillDamageTypeRules.PreviewBaseDamage(_unit, selectedNode.SkillId, selectedNode.Element, nextRank).ToString("N0", PtBr);
+                        dmgText = LocalizationCatalog.Format("skills.dmg.chip_next", UiLang, curDmgTxt, typeLabel, nextRank, nextDmgTxt);
+                    }
+                }
+                var dmgChip = MakeMetricChip("■ " + dmgText, dmgCol, PDDesignSystem.DamageTypeFill(dmgType), PDDesignSystem.DamageTypeBorder(dmgType));
+                dmgChip.name = "skill_inspector_damage_chip";
+                dmgChip.userData = PreLocalizedText.Marker;
+                metricsRow.Add(dmgChip);
             }
 
             string powerText = isMaxed
@@ -3245,16 +3294,18 @@ namespace PlanetDiscover.Presentation.UI
             centerCol.name = "skill_inspector_col_center";
             centerCol.style.flexGrow = 1f;
             centerCol.style.flexShrink = 1;
-            centerCol.style.flexBasis = 300;
-            centerCol.style.minWidth = 250;
-            centerCol.style.maxWidth = 520;
-            centerCol.style.marginTop = 4;
-            centerCol.style.marginBottom = 4;
+            centerCol.style.flexBasis = 240;
+            centerCol.style.minWidth = 210;
+            centerCol.style.maxWidth = 420;
+            centerCol.style.marginTop = 2;
+            centerCol.style.marginBottom = 2;
             centerCol.style.flexDirection = FlexDirection.Column;
             centerCol.style.justifyContent = Justify.Center;
 
             var jpBalanceBox = new VisualElement { name = "skill_inspector_jp_box" };
             jpBalanceBox.AddToClassList("pd-st-insp-jp-card");
+            jpBalanceBox.style.paddingTop = jpBalanceBox.style.paddingBottom = 4;
+            jpBalanceBox.style.marginBottom = 5;
             jpBalanceBox.style.backgroundColor = hasEnoughJp
                 ? new Color(0.05f, 0.10f, 0.20f, 0.95f)
                 : new Color(0.16f, 0.05f, 0.08f, 0.95f);
@@ -3269,7 +3320,7 @@ namespace PlanetDiscover.Presentation.UI
             jpLeft.style.marginRight = 10;
 
             var jpHeader = new Label("SALDO DISPONÍVEL (JP)");
-            jpHeader.style.fontSize = 11.5f;
+            jpHeader.style.fontSize = 10f;
             jpHeader.style.whiteSpace = WhiteSpace.Normal;
             jpHeader.style.letterSpacing = 1.1f;
             jpHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -3277,7 +3328,7 @@ namespace PlanetDiscover.Presentation.UI
             jpHeader.style.marginBottom = 1;
 
             var jpValue = new Label($"{availableJp.ToString("N0", PtBr)} JP") { name = "skill_inspector_jp_value" };
-            jpValue.style.fontSize = 22f;
+            jpValue.style.fontSize = 17f;
             jpValue.style.unityFontStyleAndWeight = FontStyle.Bold;
             jpValue.style.color = hasEnoughJp ? CosmicTheme.Gold : new Color(0.98f, 0.50f, 0.50f, 1f);
 
@@ -3290,7 +3341,7 @@ namespace PlanetDiscover.Presentation.UI
                     ? $"✓ Restam {(availableJp - selectedNode.JpCostPerRank).ToString("N0", PtBr)} JP"
                     : $"Faltam {(selectedNode.JpCostPerRank - availableJp).ToString("N0", PtBr)} JP");
             var jpStatus = new Label(jpStatusText) { name = "skill_inspector_jp_status" };
-            jpStatus.style.fontSize = 13f;
+            jpStatus.style.fontSize = 12f;
             jpStatus.style.unityFontStyleAndWeight = FontStyle.Bold;
             jpStatus.style.unityTextAlign = TextAnchor.MiddleRight;
             jpStatus.style.whiteSpace = WhiteSpace.Normal;
@@ -3314,12 +3365,12 @@ namespace PlanetDiscover.Presentation.UI
             reqContainer.style.justifyContent = Justify.Center;
 
             var reqHeader = new Label("REQUISITOS DE EVOLUÇÃO");
-            reqHeader.style.fontSize = 12f;
+            reqHeader.style.fontSize = 10.5f;
             reqHeader.style.whiteSpace = WhiteSpace.Normal;
             reqHeader.style.letterSpacing = 1.2f;
             reqHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
             reqHeader.style.color = CosmicTheme.Cyan;
-            reqHeader.style.marginBottom = 5;
+            reqHeader.style.marginBottom = 3;
             reqContainer.Add(reqHeader);
 
             // Lista com rolagem interna discreta: cresce com o conteúdo até ~150px e só então rola.
@@ -3328,7 +3379,7 @@ namespace PlanetDiscover.Presentation.UI
             reqList.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             reqList.verticalScrollerVisibility = ScrollerVisibility.Auto;
             reqList.style.flexShrink = 1;
-            reqList.style.maxHeight = 150;
+            reqList.style.maxHeight = 78;
             reqContainer.Add(reqList);
 
             int heroLv = _unit != null ? _unit.Level : 1;
@@ -3337,7 +3388,7 @@ namespace PlanetDiscover.Presentation.UI
             lvRow.AddToClassList("pd-st-insp-req-pill");
             SetBorderColor(lvRow.style, lvOk ? new Color(0.28f, 0.85f, 0.62f, 0.44f) : new Color(0.96f, 0.44f, 0.44f, 0.46f));
             var lvLbl = new Label($"{(lvOk ? "✓" : "✗")} Nível mínimo do herói: {selectedNode.RequiredLevel} (atual: {heroLv})");
-            lvLbl.style.fontSize = 14f;
+            lvLbl.style.fontSize = 12f;
             lvLbl.style.whiteSpace = WhiteSpace.Normal;
             lvLbl.style.flexShrink = 1;
             lvLbl.style.minWidth = 0;
@@ -3361,7 +3412,7 @@ namespace PlanetDiscover.Presentation.UI
                     SetBorderColor(preBox.style, preOk ? new Color(0.28f, 0.85f, 0.62f, 0.44f) : new Color(0.96f, 0.76f, 0.34f, 0.50f));
 
                     var preRow = new Label($"{(preOk ? "✓" : "▸")} Requer: {preTitle} (Nv. {preCur}/{reqPreRank})");
-                    preRow.style.fontSize = 14f;
+                    preRow.style.fontSize = 12f;
                     preRow.style.whiteSpace = WhiteSpace.Normal;
                     preRow.style.flexShrink = 1;
                     preRow.style.minWidth = 0;
@@ -3387,7 +3438,7 @@ namespace PlanetDiscover.Presentation.UI
                 rootBox.AddToClassList("pd-st-insp-req-pill");
                 SetBorderColor(rootBox.style, new Color(0.28f, 0.85f, 0.62f, 0.44f));
                 var rootLbl = new Label("✓ Habilidade inicial do ramo (sem pré-requisito)");
-                rootLbl.style.fontSize = 14f;
+                rootLbl.style.fontSize = 12f;
                 rootLbl.style.whiteSpace = WhiteSpace.Normal;
                 rootLbl.style.flexShrink = 1;
                 rootLbl.style.minWidth = 0;
@@ -3404,11 +3455,11 @@ namespace PlanetDiscover.Presentation.UI
             rightCol.name = "skill_inspector_col_right";
             rightCol.style.flexGrow = 0.8f;
             rightCol.style.flexShrink = 1;
-            rightCol.style.flexBasis = 270;
-            rightCol.style.minWidth = 230;
-            rightCol.style.maxWidth = 400;
-            rightCol.style.marginTop = 4;
-            rightCol.style.marginBottom = 4;
+            rightCol.style.flexBasis = 210;
+            rightCol.style.minWidth = 190;
+            rightCol.style.maxWidth = 320;
+            rightCol.style.marginTop = 2;
+            rightCol.style.marginBottom = 2;
             rightCol.style.flexDirection = FlexDirection.Column;
             rightCol.style.justifyContent = Justify.Center;
             rightCol.style.alignItems = Align.Stretch;
@@ -3417,12 +3468,12 @@ namespace PlanetDiscover.Presentation.UI
                 ? "✦ Domínio Completo"
                 : $"Nível {curRank} → Nível {nextRank} (máx. {selectedNode.MaxRank})";
             var progressLbl = new Label(progressHeaderText);
-            progressLbl.style.fontSize = 15f;
+            progressLbl.style.fontSize = 13f;
             progressLbl.style.whiteSpace = WhiteSpace.Normal;
             progressLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             progressLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             progressLbl.style.color = isMaxed ? CosmicTheme.Gold : CosmicTheme.TextTitle;
-            progressLbl.style.marginBottom = 8;
+            progressLbl.style.marginBottom = 4;
 
             string btnText;
             if (isMaxed)
@@ -3436,6 +3487,9 @@ namespace PlanetDiscover.Presentation.UI
 
             var learnBtn = new Button(() => TryUpgradeSkillFromTree(selectedNode)) { name = "skill_tree_upgrade_btn", text = btnText };
             learnBtn.style.whiteSpace = WhiteSpace.Normal;
+            learnBtn.style.minHeight = 36;
+            learnBtn.style.paddingTop = learnBtn.style.paddingBottom = 4;
+            learnBtn.style.fontSize = 14f;
             learnBtn.style.unityTextAlign = TextAnchor.MiddleCenter;
             learnBtn.style.color = canUpgrade ? Color.black : (isMaxed ? CosmicTheme.Gold : CosmicTheme.TextMuted);
             learnBtn.style.textShadow = canUpgrade
@@ -3468,10 +3522,10 @@ namespace PlanetDiscover.Presentation.UI
                     ? "Dica: duplo clique no ícone evolui direto"
                     : (!string.IsNullOrEmpty(reason) ? reason : "Cumpra os requisitos de evolução"));
             var hintLbl = new Label(hintText);
-            hintLbl.style.fontSize = 13f;
+            hintLbl.style.fontSize = 11f;
             hintLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             hintLbl.style.whiteSpace = WhiteSpace.Normal;
-            hintLbl.style.marginTop = 6;
+            hintLbl.style.marginTop = 3;
             hintLbl.style.color = !canUpgrade && !isMaxed
                 ? new Color(0.98f, 0.64f, 0.56f, 0.96f)
                 : CosmicTheme.TextMuted;
@@ -3524,8 +3578,8 @@ namespace PlanetDiscover.Presentation.UI
         // laterais ~60px, cantoneira com gema ~100px. Margem transparente externa ~6-20px.
         private const int InspectorFrameSliceX = 100;
         private const int InspectorFrameSliceY = 100;
-        private const float InspectorFrameSliceScaleMax = 0.5f;
-        private const float InspectorFrameSliceScaleMin = 0.34f;
+        private const float InspectorFrameSliceScaleMax = 0.30f;
+        private const float InspectorFrameSliceScaleMin = 0.24f;
 
         private static void ApplyInspectorResponsiveMetrics(
             VisualElement inspector, VisualElement frame, VisualElement bg, VisualElement iconWrap, bool hasFrameArt, float width)
@@ -3536,8 +3590,8 @@ namespace PlanetDiscover.Presentation.UI
                 frame.style.unitySliceScale = scale;
 
             // Espessura interna da moldura em px na tela + folga para o conteúdo nunca encostar nas bordas/gemas.
-            float padX = hasFrameArt ? Mathf.Ceil(78f * scale) + 16f : 24f;
-            float padY = hasFrameArt ? Mathf.Ceil(100f * scale) + 12f : 20f;
+            float padX = hasFrameArt ? Mathf.Ceil(60f * scale) + 12f : 16f;
+            float padY = hasFrameArt ? Mathf.Ceil(78f * scale) + 6f : 10f;
             inspector.style.paddingLeft = padX;
             inspector.style.paddingRight = padX;
             inspector.style.paddingTop = padY;
@@ -3552,7 +3606,7 @@ namespace PlanetDiscover.Presentation.UI
             bg.style.bottom = bgY;
 
             // Ícone um pouco menor em telas estreitas para sobrar espaço ao texto (mantém >=140 quando há largura).
-            float icon = width < 900f ? 124f : 156f;
+            float icon = width < 900f ? 72f : 88f;
             iconWrap.style.width = icon;
             iconWrap.style.height = icon;
         }

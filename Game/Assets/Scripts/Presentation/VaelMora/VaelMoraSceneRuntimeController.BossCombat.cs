@@ -714,7 +714,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (spawnDamagePopup && dealt > 0)
             {
-                var popKind = FloatingDamageNumberSystem.ResolveKindFromElement(element);
+                var popKind = FloatingDamageNumberSystem.ResolveKindFromHit(null, element);
                 FloatingDamageNumberSystem.Spawn(impactPos, dealt, popKind, isCrit);
                 if (_lastWetElementalMod.IsModified && !string.IsNullOrEmpty(_lastWetElementalMod.ShortTagPt))
                     FloatingDamageNumberSystem.Spawn(impactPos + Vector3.up * 0.65f, 0,

@@ -839,7 +839,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 Vector3 ep = m.T.position;
                 Vector3 popPos = ep + Vector3.up * Mathf.Clamp(MobHeight(m.Kind) + 0.25f, 1.4f, 3.5f);
-                var kind = FloatingDamageNumberSystem.ResolveKindFromElement(element);
+                var kind = FloatingDamageNumberSystem.ResolveKindFromHit(null, element);
                 FloatingDamageNumberSystem.Spawn(popPos, Mathf.Max(1, dmg), kind, isCrit);
 
                 // Impacto visceral + flash + hit-stop + knockback (idênticos a KharDunWorldCombatController.PerformHeroStrike)

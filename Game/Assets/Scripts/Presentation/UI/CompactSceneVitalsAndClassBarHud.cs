@@ -560,6 +560,11 @@ namespace PlanetDiscover.Presentation.UI
                     _ttTitle.text = en ? LocalizationCatalog.TranslateText(SkillTooltipFormatter.Title(d)) : SkillTooltipFormatter.Title(d);
                     string meta = SkillTooltipFormatter.MetaLine(d);
                     string cine = SkillTooltipFormatter.CinematicsLine(d, en);
+                    var tipHero = (_session != null && _session.PlayerSquad != null && _session.PlayerSquad.Count > 0) ? _session.PlayerSquad[0] : null;
+                    int tipRank = tipHero != null ? tipHero.GetSkillRank(d.SkillId) : 1;
+                    int tipDmg = SkillDamageTypeRules.PreviewBaseDamage(tipHero, d.SkillId, d.Element, tipRank);
+                    string dmgLine = SkillTooltipFormatter.DamageTypeLine(d, tipDmg, en);
+                    meta = string.IsNullOrEmpty(dmgLine) ? meta : (dmgLine + "\n" + meta);
                     _ttMeta.text = string.IsNullOrEmpty(cine) ? meta : (meta + "\n" + cine);
                     string desc = d.Description ?? "";
                     if (en) desc = LocalizationCatalog.TranslateText(desc);

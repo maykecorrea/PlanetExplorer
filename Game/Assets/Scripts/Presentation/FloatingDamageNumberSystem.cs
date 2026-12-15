@@ -33,7 +33,13 @@ namespace PlanetDiscover.Presentation
         Dodge = 12,
         Block = 13,
         Status = 14,
-        Mana = 15
+        Mana = 15,
+        /// <summary>Dano de skill/golpe Físico (âmbar) — cor pelo TIPO de dano, não pelo elemento.</summary>
+        TypePhysical = 16,
+        /// <summary>Dano Mágico (azul-violeta arcano).</summary>
+        TypeMagical = 17,
+        /// <summary>Dano Misto (rosa-coral: ATK + MAG).</summary>
+        TypeMixed = 18
     }
 
     /// <summary>
@@ -112,6 +118,25 @@ namespace PlanetDiscover.Presentation
                 default:                    return DamagePopupKind.Physical;
             }
         }
+
+        /// <summary>Tipo de dano -> categoria de cor do número flutuante (Cura/Suporte não são dano).</summary>
+        public static DamagePopupKind ResolveKindFromDamageType(SkillDamageType type)
+        {
+            switch (type)
+            {
+                case SkillDamageType.Magical: return DamagePopupKind.TypeMagical;
+                case SkillDamageType.Mixed: return DamagePopupKind.TypeMixed;
+                case SkillDamageType.Heal: return DamagePopupKind.Heal;
+                default: return DamagePopupKind.TypePhysical;
+            }
+        }
+
+        /// <summary>
+        /// Número de dano de um golpe do herói/parceiro/monstro: cor pelo TIPO de dano (Físico/Mágico/Misto).
+        /// Skill da árvore usa o tipo catalogado; golpe sem skill é Físico (elemento Físico) ou Mágico.
+        /// </summary>
+        public static DamagePopupKind ResolveKindFromHit(string skillId, ElementType element, bool forceMagicStat = false)
+            => ResolveKindFromDamageType(SkillDamageTypeRules.ResolveForHit(skillId, element, forceMagicStat));
 
         public static DamagePopupKind ResolveKindFromSkillAndElement(string skillId, ElementType element, bool isHeal = false)
         {
@@ -214,6 +239,8 @@ namespace PlanetDiscover.Presentation
             var kind = ResolveKindFromElement(ev.Element, ev.IsHeal, ev.IsPoison, ev.IsDodge, ev.IsBlock);
             if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && !string.IsNullOrEmpty(ev.SkillId))
                 kind = ResolveKindFromSkillAndElement(ev.SkillId, ev.Element, false);
+            if (!ev.IsHeal && !ev.IsDodge && !ev.IsBlock && !ev.IsPoison && string.IsNullOrEmpty(ev.CustomLabel) && ev.Amount > 0)
+                kind = ResolveKindFromHit(ev.SkillId, ev.Element);
             bool merge = ShouldMergeTinyTick(ev.Amount, ev.IsCritical, ev.IsHeadshot, ev.CustomLabel)
                          && (ev.IsPoison || kind == DamagePopupKind.Fire || kind == DamagePopupKind.Ice
                              || kind == DamagePopupKind.Lightning || kind == DamagePopupKind.Poison
@@ -284,6 +311,9 @@ namespace PlanetDiscover.Presentation
             int layers = Mathf.Clamp(_style.OutlineLayers, 0, OutlineOffsets.Length);
             _outlineTexts = new TextMesh[layers];
             Color outlineCol = new Color(0.03f, 0.03f, 0.05f, 0.96f);
+            // Crítico: contorno com um brilho do matiz do tipo (tamanho/tremor já distinguem o crítico).
+            if (_style.Category == DamagePopupCategory.Critical)
+                outlineCol = new Color(0.03f + _mainColor.r * 0.22f, 0.03f + _mainColor.g * 0.22f, 0.05f + _mainColor.b * 0.22f, 0.96f);
             for (int i = 0; i < layers; i++)
             {
                 Vector3 off = new Vector3(OutlineOffsets[i].x, OutlineOffsets[i].y, 0.012f);
@@ -405,7 +435,9 @@ namespace PlanetDiscover.Presentation
             }
             if (_outlineTexts != null)
             {
-                Color oc = new Color(0.03f, 0.03f, 0.05f, alpha * 0.96f);
+                Color oc = _style.Category == DamagePopupCategory.Critical
+                    ? new Color(0.03f + _mainColor.r * 0.22f, 0.03f + _mainColor.g * 0.22f, 0.05f + _mainColor.b * 0.22f, alpha * 0.96f)
+                    : new Color(0.03f, 0.03f, 0.05f, alpha * 0.96f);
                 for (int i = 0; i < _outlineTexts.Length; i++)
                 {
                     if (_outlineTexts[i] != null)

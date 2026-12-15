@@ -92,6 +92,8 @@ namespace PlanetDiscover.Core.Combat
         public int RangeMax = 1;
         public ElementType Element = ElementType.Physical;
         public StatusEffectType InflictsStatus = StatusEffectType.None;
+        /// <summary>Físico / Mágico / Misto (ou Cura/Suporte quando não causa dano). Preenchido por AssignDamageTypes.</summary>
+        public SkillDamageType DamageType = SkillDamageType.Physical;
         public float BasePowerMultiplier = 1.0f;
         public string ThumbnailResourcePath = SkillTreeSystem.DefaultWhiteMockPath;
     }
@@ -506,6 +508,24 @@ namespace PlanetDiscover.Core.Combat
                     };
                     RegisterNode(node);
                 }
+            }
+
+            AssignDamageTypes();
+        }
+
+        /// <summary>Define o tipo de dano (Físico/Mágico/Misto/Cura/Suporte) de cada nó a partir dos dados do catálogo.</summary>
+        private static void AssignDamageTypes()
+        {
+            for (int i = 0; i < _nodes.Count; i++)
+            {
+                var n = _nodes[i];
+                var job = JobCatalog.GetSkill(n.SkillId);
+                bool? catalogMagic = job != null ? (bool?)job.IsMagical : null;
+                string mech = !string.IsNullOrEmpty(n.DescriptionPt) ? n.DescriptionPt : (job != null ? job.Description : "");
+                bool isHeal = job != null && job.IsHeal;
+                bool isBuff = false;
+                n.DamageType = SkillDamageTypeRules.Classify(
+                    n.SkillId, n.Element, n.Kind == SkillKind.Passive, isHeal, isBuff, catalogMagic, n.TitlePt, mech);
             }
         }
 

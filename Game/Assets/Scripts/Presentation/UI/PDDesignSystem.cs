@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Core.Combat;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -49,6 +50,42 @@ namespace PlanetDiscover.Presentation.UI
         public static readonly Color TextMuted = new Color(0.706f, 0.776f, 0.871f, 1.00f);
         public static readonly Color Emerald = new Color(0.431f, 0.906f, 0.718f, 1.00f);
         public static readonly Color Rose = new Color(0.988f, 0.647f, 0.647f, 1.00f);
+
+        // ---- Tipos de dano das skills (painel, tooltips e números flutuantes usam SEMPRE estes tokens) ----
+        /// <summary>Físico: âmbar quente (aço aquecido / ATK).</summary>
+        public static readonly Color DamagePhysical = new Color(1.000f, 0.690f, 0.220f, 1.00f);   // #FFB038
+        /// <summary>Mágico: azul-violeta arcano (MAG).</summary>
+        public static readonly Color DamageMagical = new Color(0.498f, 0.545f, 1.000f, 1.00f);    // #7F8BFF
+        /// <summary>Misto: rosa-coral, a mistura de âmbar quente + violeta frio (ATK e MAG).</summary>
+        public static readonly Color DamageMixed = new Color(1.000f, 0.373f, 0.635f, 1.00f);      // #FF5FA2
+        /// <summary>Cura usa a mesma menta dos números de cura; Suporte, um cinza-azulado neutro.</summary>
+        public static readonly Color DamageHeal = new Color(0.302f, 1.000f, 0.776f, 1.00f);       // #4DFFC6
+        public static readonly Color DamageSupport = new Color(0.690f, 0.769f, 0.871f, 1.00f);    // #B0C4DE
+
+        public static Color DamageTypeColor(SkillDamageType type)
+        {
+            switch (type)
+            {
+                case SkillDamageType.Physical: return DamagePhysical;
+                case SkillDamageType.Magical: return DamageMagical;
+                case SkillDamageType.Mixed: return DamageMixed;
+                case SkillDamageType.Heal: return DamageHeal;
+                default: return DamageSupport;
+            }
+        }
+
+        /// <summary>Fundo escuro do chip do tipo (mesmo matiz, bem escurecido).</summary>
+        public static Color DamageTypeFill(SkillDamageType type)
+        {
+            Color c = DamageTypeColor(type);
+            return new Color(c.r * 0.14f + 0.02f, c.g * 0.14f + 0.02f, c.b * 0.14f + 0.03f, 0.94f);
+        }
+
+        public static Color DamageTypeBorder(SkillDamageType type)
+        {
+            Color c = DamageTypeColor(type);
+            return new Color(c.r, c.g, c.b, 0.66f);
+        }
 
         public static void SetUniformBorder(VisualElement el, float width, Color color)
         {

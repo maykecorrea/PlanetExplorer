@@ -1434,7 +1434,7 @@ namespace PlanetDiscover.Presentation
             RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Hero, hp, dealt);
 
             Vector3 popAt = ep + Vector3.up * Mathf.Min(e.Height, 3.2f);
-            FloatingDamageNumberSystem.Spawn(popAt, dealt, ElementToPopup(element), crit);
+            FloatingDamageNumberSystem.Spawn(popAt, dealt, FloatingDamageNumberSystem.ResolveKindFromHit(isSkill ? tag : null, element, forceMagicStat), crit);
             string arcTag = TacticalTerrainRules.ArcLabel(arc);
             if (!string.IsNullOrEmpty(arcTag))
                 FloatingDamageNumberSystem.Spawn(popAt + Vector3.up * 0.6f, 0, DamagePopupKind.Status, false, false, arcTag);
@@ -1601,7 +1601,7 @@ namespace PlanetDiscover.Presentation
             if (dmg > 0 && e == _headerShownEnemy && _targetHeader != null)
                 _targetHeader.TriggerHitFeedback(dmg, false);
             FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,
-                ElementToPopup(el));
+                FloatingDamageNumberSystem.ResolveKindFromHit(special ? PartnerSkillId : null, el, partnerProfile != null && partnerProfile.UsesMagicStat));
             if (e.Hp <= 0) OnEnemyKilled(e, p); // o parceiro matou: o drop usa a Sorte DELE
         }
 
@@ -2097,7 +2097,7 @@ namespace PlanetDiscover.Presentation
             Transform t = isPartner ? _scene.PartnerTransform : _scene.HeroTransform;
             if (t != null)
             {
-                var popupKind = ElementToPopup(element);
+                var popupKind = FloatingDamageNumberSystem.ResolveKindFromHit(null, element);
                 bool merge = FloatingDamageNumberSystem.ShouldMergeTinyTick(dmg, false, false, null);
                 FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 1.6f, dmg, popupKind, mergeTicks: merge);
                 if (partyWetMod.IsModified && !string.IsNullOrEmpty(partyWetMod.ShortTagPt))
