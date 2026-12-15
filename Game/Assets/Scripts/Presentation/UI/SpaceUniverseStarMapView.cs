@@ -423,7 +423,9 @@ namespace PlanetDiscover.Presentation.UI
             bool en = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
             float dist = (float)Math.Sqrt((m.Wx - _shipX) * (m.Wx - _shipX) + (m.Wz - _shipZ) * (m.Wz - _shipZ));
             float cruise = Math.Max(1f, pw.Ship.MaxNormalSpeed * Math.Max(0.15f, pw.Ship.SpeedLimiterRatio));
-            string distTxt = UniverseStarMapRules.FormatDistance(dist, en);
+            // Planetas/hubs: mostra altitude acima da superficie (PlanetOrbitZoneRules.Altitude), nao distancia ao centro.
+            float shownDist = (m.Kind == KindPlanet || m.Kind == KindHub) ? Math.Max(0f, PlanetDiscover.Core.Cosmos.PlanetOrbitZoneRules.Altitude(dist, m.SurfaceR)) : dist;
+            string distTxt = UniverseStarMapRules.FormatDistance(shownDist, en);
             _tooltipTitle.text = string.IsNullOrEmpty(m.Chapter) ? m.Name.ToUpperInvariant() : $"{m.Name.ToUpperInvariant()} · {m.Chapter}";
 
             string body;
