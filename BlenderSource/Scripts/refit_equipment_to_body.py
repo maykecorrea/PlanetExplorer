@@ -1,6 +1,9 @@
 
 # Re-encaixe AAA generalizado de TODOS os slots skinned (_M/_F) no MasterSkeleton (DS-127).
 # Uso: blender -b -P refit_equipment_to_body.py -- <dir_avatares> <out_dir> <peca.fbx> ...
+# v4 (DS-137) ENTRADAS: rode SEMPRE a partir das malhas originais, nunca de uma saída já refitada (refit em cima de refit
+#   acumula deformação): peitorais eq_* = b88f625e; botas/calças/luvas = 4f8ffbbe; elmos = saída atual (só borda/nuca).
+#   O deslocamento é um campo VETORIAL suavizado (VS por slot) e o peitoral assenta em baixa frequência (EQ_LF).
 # Por peça:
 #  1) envelope = TODOS os 7 corpos do gênero com o Shrink_* do slot aplicado (como o jogo faz);
 #  2) push-out: nenhuma parte da casca fica a menos de C_MIN do envelope (campo espacial suave -> preserva relevo/espessura);
@@ -13,6 +16,11 @@ from mathutils.kdtree import KDTree
 a=sys.argv[sys.argv.index('--')+1:]
 av_dir, out_dir, pieces = a[0], a[1], a[2:]
 SHRINK={'eq':'Shrink_Torso','cal':'Shrink_Legs','bot':'Shrink_Feet','luv':'Shrink_Hands','elm':None}
+EQ_LF=float(os.environ.get('EQ_LF','0.08'))
+# v4 (DS-137): o VETOR de deslocamento (normal do corpo x módulo) é suavizado no espaço com este raio por slot.
+# A normal do ponto mais próximo do corpo muda de direção entre vértices vizinhos (axila/ombro/dedos); sem isso os
+# triângulos de poucos mm viravam do avesso (v3: 4-13% das faces dos peitorais e 3-9% das luvas) = casca em 'cacos'.
+VS={'eq':EQ_LF*0.5,'luv':float(os.environ.get('LUV_VS','0.022')),'bot':0.025,'cal':0.03,'elm':0.0}
 C_MIN={'eq':0.007,'cal':0.006,'bot':0.006,'luv':0.005,'elm':0.006}
 EXPORT=dict(use_selection=True,apply_unit_scale=True,apply_scale_options="FBX_SCALE_UNITS",bake_space_transform=False,object_types={"ARMATURE","MESH"},use_mesh_modifiers=False,mesh_smooth_type="FACE",add_leaf_bones=False,bake_anim=False,path_mode="AUTO",embed_textures=False,axis_forward="-Z",axis_up="Y")
 def smoothstep(e0,e1,x):
@@ -25,7 +33,7 @@ def spatial(P,tree,vals,r,mode):
     out=vals.copy()
     for i,p in enumerate(P):
         idx=[j for (_,j,_) in tree.find_range(mathutils.Vector(p),r)]
-        if idx: out[i]=vals[idx].max(axis=0) if mode=='max' else vals[idx].mean(axis=0)
+        if idx: out[i]=vals[idx].max(axis=0) if mode=='max' else (vals[idx].min(axis=0) if mode=='min' else vals[idx].mean(axis=0))
     return out
 env_cache={}
 def envelope(gender,shrink,headonly=False,refonly=False):
@@ -152,8 +160,14 @@ for pf in pieces:
     # --- 3) assentar onde flutua ---
     pull=np.zeros(n)
     if slot=='eq':
+        # v4 (DS-137): entrada = peitoral ORIGINAL (b88f625e, nunca uma saída já assentada). O assentamento é um campo de
+        # BAIXA frequência (raio EQ_LF ~8cm, maior que qualquer placa): a casca inteira desliza junto, sem amassar relevo.
+        # v3 usava média de 1.4-3.5cm por vértice sobre uma malha já assentada -> placas dobradas em 'cacos'.
         region=(V[:,2]>B['Hips'][2]-0.30)&(V[:,2]<B['Neck'][2]+0.09)
-        pull=np.where(region,np.clip(s0-0.008,0,0.022),0)
+        d=np.where(region,np.clip(s0-0.008,0,0.022),0)
+        d=spatial(V,tree,d,0.02,'min')  # min: casca externa nunca anda mais que a interna (espessura preservada)
+        for _ in range(3): d=spatial(V,tree,d,EQ_LF,'mean')
+        pull=d
     elif slot=='luv':
         # boca da luva: 6cm mais próximos do cotovelo, ao longo do antebraço
         for side in ('Left','Right'):
@@ -188,24 +202,45 @@ for pf in pieces:
         m=1-smoothstep(h+0.02,h+0.06,V[:,2])
         pull=m*np.clip(s0f-0.007,0,0.06); N0=np.where((m>0)[:,None],N0f,N0)
         if not closed: pull[:]=0
-    pull=spatial(V,tree,pull,0.014,'mean')
-    for _ in range(2): pull=spatial(V,tree,pull,0.035,'mean')
-    V1=V-N0*pull[:,None]
+    if slot!='eq':
+        pull=spatial(V,tree,pull,0.014,'mean')
+        for _ in range(2): pull=spatial(V,tree,pull,0.035,'mean')
+    D1=-N0*pull[:,None]
+    if VS[slot]>0:
+        for _ in range(2): D1=spatial(V,tree,D1,VS[slot],'mean')
+    V1=V+D1
     # --- 2) push-out contra o envelope ---
     s1,N1=signed_env(V1,trees)
     cm=C_MIN[slot]
     push=np.clip(cm-s1,0,0.035)*(s1>-0.08)
     if slot=='elm': push[:]=0  # elmo: campo assinado da cabeça cortada no clip é instável -> não deformar (só aperta a borda)
-    push=spatial(V1,tree,push,0.012,'max')
-    for _ in range(2): push=np.maximum(push*0.7,spatial(V1,tree,push,0.03,'mean'))
-    V2=V1+N1*push[:,None]
+    if slot=='eq':
+        # peitoral: empurrão também em baixa frequência (o 'max' local de 1.2cm criava degraus entre placas vizinhas)
+        push=spatial(V1,tree,push,0.03,'max')
+        for _ in range(3): push=spatial(V1,tree,push,EQ_LF*0.75,'mean')
+    else:
+        push=spatial(V1,tree,push,0.012,'max')
+        for _ in range(2): push=np.maximum(push*0.7,spatial(V1,tree,push,0.03,'mean'))
+    D2=N1*push[:,None]
+    if VS[slot]>0:
+        for _ in range(2): D2=spatial(V1,tree,D2,VS[slot],'mean')
+    V2=V1+D2
     s2,_=signed_env(V2,trees)
     # segunda passada para resíduos
     res=np.clip(cm-s2,0,0.035)*(s2>-0.08)
     if slot=='elm': res[:]=0
     if res.max()>0.0005:
-        res=spatial(V2,tree,res,0.012,'max'); res=spatial(V2,tree,res,0.02,'mean')
-        _,N2=signed_env(V2,trees); V2=V2+N2*res[:,None]*1.2; s2,_=signed_env(V2,trees)
+        if slot=='eq': res=spatial(V2,tree,res,0.03,'max'); res=spatial(V2,tree,res,0.05,'mean'); res=spatial(V2,tree,res,0.05,'mean')
+        else: res=spatial(V2,tree,res,0.012,'max'); res=spatial(V2,tree,res,0.02,'mean')
+        _,N2=signed_env(V2,trees); D3=N2*res[:,None]*1.2
+        if VS[slot]>0: D3=spatial(V2,tree,D3,VS[slot],'mean')
+        V2=V2+D3; s2,_=signed_env(V2,trees)
+    # métrica de amassado: desvio angular das normais de face (original -> refit); 'cacos' = p95 alto
+    _F=[tuple(p.vertices)[:3] for p in me.polygons]; _F=np.array(_F)
+    def _fn(P):
+        nn=np.cross(P[_F[:,1]]-P[_F[:,0]],P[_F[:,2]]-P[_F[:,0]]); return nn/np.maximum(1e-12,np.linalg.norm(nn,axis=1))[:,None]
+    _ang=np.degrees(np.arccos(np.clip((_fn(V)*_fn(V2)).sum(1),-1,1)))
+    print('DISTORT %-36s p50=%.1f p95=%.1f p99=%.1f deg'%(base,np.percentile(_ang,50),np.percentile(_ang,95),np.percentile(_ang,99)))
     me.vertices.foreach_set('co',((np.c_[V2,np.ones(n)]@PMi.T)[:,:3]).astype(np.float32).ravel()); me.update()
     if slot=='eq' and not os.environ.get('NOLINER'):
         body=[o for o in bpy.data.objects if o.type=='MESH' and o!=pm][0]
@@ -253,13 +288,20 @@ for pf in pieces:
             t=k if k in ks else remap.get(k)
             if t in ks: W[:,ks.index(t)]+=Wt[:,j]
         lost=np.clip(1-W.sum(1),0,1); W[:,ks.index('Spine2')]+=lost
+        # v4 (DS-137): ombreira segue a CLAVÍCULA; só a ponta lateral (além do ombro) recebe parte do braço.
+        # Com o peso cru do braço (v3) a ombreira descia junto com o úmero no idle e se dobrava sobre o tronco ('cacos').
+        armX=abs(B['LeftArm'][0]); ax=np.abs(V2[:,0])
+        armMul=smoothstep(0.80*armX,1.02*armX,ax)*0.85
+        for side in ('Left','Right'):
+            ia=ks.index(side+'Arm'); ish=ks.index(side+'Shoulder')
+            mv=W[:,ia]*(1-armMul); W[:,ia]-=mv; W[:,ish]+=mv
         for side,sgn in (('Left',1),('Right',-1)):
             wrong=(V2[:,0]*sgn)<-0.01
             for k in (side+'Arm',side+'Shoulder'):
                 j=ks.index(k); W[wrong,ks.index('Spine2')]+=W[wrong,j]; W[wrong,j]=0
             j=ks.index(side+'UpLeg'); W[wrong,ks.index('Hips')]+=W[wrong,j]; W[wrong,j]=0
         # cascas interna/externa com o mesmo peso; ilhas minúsculas (<5cm: rebites/gemas) rígidas
-        W=spatial(V2,tree,W,0.022,'mean')
+        W=spatial(V2,tree,W,0.03,'mean')
         bm=bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
         comp=-np.ones(n,dtype=int); c=0
         for v0 in bm.verts:
@@ -274,7 +316,7 @@ for pf in pieces:
         bm.free()
         for ci in range(c):
             idx=np.where(comp==ci)[0]
-            if np.linalg.norm(np.ptp(V2[idx],axis=0))<0.05: W[idx]=W[idx].mean(0)
+            if np.linalg.norm(np.ptp(V2[idx],axis=0))<0.10: W[idx]=W[idx].mean(0)  # placas de até 10cm rígidas (v4)
         order=np.argsort(-W,axis=1)
         for i in range(n): W[i,order[i,4:]]=0
         W[W<0.01]=0; W/=np.maximum(1e-9,W.sum(1))[:,None]
