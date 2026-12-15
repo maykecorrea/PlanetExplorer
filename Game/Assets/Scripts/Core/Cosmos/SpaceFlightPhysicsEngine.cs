@@ -408,6 +408,8 @@ namespace PlanetDiscover.Core.Cosmos
         public string DominantBodyId;
         public string DominantBodyName;
         public float DistanceToDominantBody;
+        /// <summary>Altitude (m) acima da superfície do corpo dominante (horizonte de eventos para buracos negros). Use nos rótulos do HUD.</summary>
+        public float AltitudeAboveDominantBody;
         public float RelativeSpeedToDominantBody;
         public float CircularOrbitalVelocity;
         public float EscapeVelocity;
@@ -1813,17 +1815,25 @@ namespace PlanetDiscover.Core.Cosmos
             }
         }
 
+        /// <summary>
+        /// Corpo dominante = o de MENOR ALTITUDE (distância à superfície), não o de centro mais próximo (t731u: com raios 588..1134 m
+        /// o critério por centro escolhia o planeta pequeno mesmo com a nave colada no grande). <paramref name="closestDist"/> segue
+        /// sendo a distância ao CENTRO do corpo escolhido (usada por acoplagem, poço gravitacional e órbita).
+        /// </summary>
         private CelestialBodyPhysicsState FindDominantPlanet(CosmicVec3 pos, out float closestDist)
         {
             CelestialBodyPhysicsState best = null;
             closestDist = float.MaxValue;
+            float bestAlt = float.MaxValue;
             for (int i = 0; i < Bodies.Count; i++)
             {
                 var b = Bodies[i];
                 if (b.IsStar) continue;
                 float d = CosmicVec3.Distance(pos, b.Position);
-                if (d < closestDist)
+                float alt = d - b.SurfaceRadius;
+                if (alt < bestAlt)
                 {
+                    bestAlt = alt;
                     closestDist = d;
                     best = b;
                 }
@@ -1833,8 +1843,10 @@ namespace PlanetDiscover.Core.Cosmos
                 var h = OrbitalHubs[i];
                 if (h == null) continue;
                 float d = CosmicVec3.Distance(pos, h.Position);
-                if (d < closestDist)
+                float alt = d - h.SurfaceRadius;
+                if (alt < bestAlt)
                 {
+                    bestAlt = alt;
                     closestDist = d;
                     best = h;
                 }
@@ -1871,6 +1883,7 @@ namespace PlanetDiscover.Core.Cosmos
             CosmicVec3 domVel = dom != null ? dom.Velocity : CosmicVec3.Zero;
             string domId = dom != null ? dom.BodyId : "";
             string domName = dom != null ? dom.Name : "Espaço Profundo";
+            float domSurfaceR = dom != null ? dom.SurfaceRadius : 0f;
             float domMassEarth = dom != null ? dom.MassEarthUnits : 0f;
             CelestialGravityClass domClass = dom != null ? dom.GravityClass : CelestialGravityClass.Terrestrial;
             float mu = dom != null ? dom.GravitationalParameter : SunGravitationalParam;
@@ -1881,6 +1894,7 @@ namespace PlanetDiscover.Core.Cosmos
                 domId = nearBh.BodyId;
                 domName = nearBh.Name;
                 domDist = distBh;
+                domSurfaceR = nearBh.EventHorizonRadius;
                 domVel = nearBh.Velocity;
                 domMassEarth = nearBh.MassSolarUnits * 333000f;
                 domClass = CelestialGravityClass.BlackHoleSingularity;
@@ -1982,6 +1996,7 @@ namespace PlanetDiscover.Core.Cosmos
                 DominantBodyId = domId,
                 DominantBodyName = domName,
                 DistanceToDominantBody = domDist,
+                AltitudeAboveDominantBody = Math.Max(0f, domDist - domSurfaceR),
                 RelativeSpeedToDominantBody = relSpeed,
                 CircularOrbitalVelocity = vOrb,
                 EscapeVelocity = vEsc,

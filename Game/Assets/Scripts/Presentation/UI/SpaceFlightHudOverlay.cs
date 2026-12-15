@@ -653,10 +653,10 @@ namespace PlanetDiscover.Presentation.UI
                 int guards = _flightCtrl.CountAliveEnemiesNearPlanet(tel.DominantBodyId);
                 _dockTitle.text = LocalizationCatalog.T($"ÓRBITA DE {tel.DominantBodyName.ToUpperInvariant()}", $"ORBIT OF {tel.DominantBodyName.ToUpperInvariant()}");
                 _dockSub.text = conquered
-                    ? LocalizationCatalog.T($"Colônia ativa · Distância: {tel.DistanceToDominantBody:0} m", $"Active colony · Distance: {tel.DistanceToDominantBody:0} m")
+                    ? LocalizationCatalog.T($"Colônia ativa · Altitude: {tel.AltitudeAboveDominantBody:0} m", $"Active colony · Altitude: {tel.AltitudeAboveDominantBody:0} m")
                     : (guards > 0
-                        ? LocalizationCatalog.T($"Guardiãs inimigas: {guards} · Distância: {tel.DistanceToDominantBody:0} m", $"Hostile guards: {guards} · Distance: {tel.DistanceToDominantBody:0} m")
-                        : LocalizationCatalog.T($"Órbita livre · Distância: {tel.DistanceToDominantBody:0} m", $"Clear orbit · Distance: {tel.DistanceToDominantBody:0} m"));
+                        ? LocalizationCatalog.T($"Guardiãs inimigas: {guards} · Altitude: {tel.AltitudeAboveDominantBody:0} m", $"Hostile guards: {guards} · Altitude: {tel.AltitudeAboveDominantBody:0} m")
+                        : LocalizationCatalog.T($"Órbita livre · Altitude: {tel.AltitudeAboveDominantBody:0} m", $"Clear orbit · Altitude: {tel.AltitudeAboveDominantBody:0} m"));
                 _dockLandBtn.text = LocalizationCatalog.T($"[F] ENTRAR EM {tel.DominantBodyName.ToUpperInvariant()}", $"[F] LAND ON {tel.DominantBodyName.ToUpperInvariant()}");
 
                 // Portão orbital de Terra Nova: botão travado até destruir TODAS as naves em órbita
@@ -673,8 +673,8 @@ namespace PlanetDiscover.Presentation.UI
                     _dockLandBtn.style.color = canEnter ? new Color(1.00f, 0.94f, 0.62f) : new Color(1.00f, 0.72f, 0.72f);
                     if (canEnter)
                         _dockSub.text = LocalizationCatalog.T(
-                            $"Órbita limpa! Planeta inicial liberado · Distância: {tel.DistanceToDominantBody:0} m",
-                            $"Orbit cleared! Starter planet unlocked · Distance: {tel.DistanceToDominantBody:0} m");
+                            $"Órbita limpa! Planeta inicial liberado · Altitude: {tel.AltitudeAboveDominantBody:0} m",
+                            $"Orbit cleared! Starter planet unlocked · Altitude: {tel.AltitudeAboveDominantBody:0} m");
                 }
                 else
                 {

@@ -715,28 +715,30 @@ namespace PlanetDiscover.Presentation
                 if (body == null || body.IsStar) continue;
                 if (!_planetRoots.TryGetValue(body.BodyId, out var planetTf) || planetTf == null) continue;
                 planetIndex++;
+                // t731u: anel de patrulha limitado à metade do vão até o vizinho mais próximo (nunca cruza a órbita do vizinho)
+                float nnGap = PlanetOrbitZoneRules.NearestSurfaceGap(PhysicsWorld.Bodies, body);
 
                 bool isConquered = _session?.PlanetConquest?.GetRecord(body.BodyId)?.IsConquered ?? false;
                 bool isStarterBase = string.Equals(body.BodyId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
 
                 // Todos os 26 planetas (INCLUINDO Terra Nova!) possuem esquadrões hostis ativos;
                 // planetas já conquistados mantêm 2 invasores orbitais no perímetro externo para manter o espaço vivo!
-                int guardCount = isConquered ? 2 : (body.SurfaceRadius >= 8.2f || planetIndex % 3 == 0 ? 4 : 3);
-                bool spawnBossFlagship = !isConquered && !isStarterBase && (body.SurfaceRadius >= 8.6f || planetIndex % 4 == 0);
+                // t731u: composição usa o raio ORIGINAL (pré-84x); antes todo planeta virava 4 naves + capitânia.
+                int guardCount = PlanetOrbitZoneRules.GuardCountFor(body.SurfaceRadius, planetIndex, isConquered);
+                bool spawnBossFlagship = PlanetOrbitZoneRules.SpawnsFlagship(body.SurfaceRadius, planetIndex, isConquered, isStarterBase);
 
                 for (int i = 0; i < guardCount; i++)
                 {
                     bool isBoss = spawnBossFlagship && i == 0;
                     int variant = isBoss ? 1 : (i + Math.Abs(body.BodyId.GetHashCode())) % EnemyShipResources.Length;
 
-                    float orbitRadius = isConquered
-                        ? body.DockingOrbitRadius + 46f + i * 18f
-                        : body.SurfaceRadius * 1.75f + 13f + i * 8.5f;
+                    // t731u: órbita do esquadrão por ALTITUDE (superfície + 420..555 m), sempre dentro da zona orbital do planeta
+                    float orbitRadius = PlanetOrbitZoneRules.GuardOrbitRadius(body.SurfaceRadius, i, isConquered, nnGap);
                     float orbitAngle = (float)(_enemyPatrolRng.NextDouble() * Math.PI * 2.0);
                     float orbitSpeed = (0.28f + (float)_enemyPatrolRng.NextDouble() * 0.22f) * (i % 2 == 0 ? 1f : -1f);
                     // t689u: planetas 100x maiores -> mantém a velocidade tangencial de patrulha (~7-13 m/s) em órbitas largas
                     orbitSpeed *= Mathf.Min(1f, 70f / Mathf.Max(1f, orbitRadius));
-                    float elevation = ((float)_enemyPatrolRng.NextDouble() - 0.5f) * (body.SurfaceRadius * 0.72f);
+                    float elevation = PlanetOrbitZoneRules.GuardElevation((float)_enemyPatrolRng.NextDouble());
 
                     Vector3 initialPos = planetTf.position + new Vector3(
                         Mathf.Cos(orbitAngle) * orbitRadius,
@@ -759,8 +761,8 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            // 12 Naves Piratas de Patrulha em Espaço Profundo (4 esquadrões de 3 com 1 Capitânia Dreadnought)
-            // que acompanham o setor atual do jogador no mapa gigante 16× (+1500%) para sempre haver ação no cosmos!
+            // 12 Naves Corsárias (4 esquadrões de 3 com 1 Capitânia Dreadnought). t734u: cada esquadrão pertence a UM planeta
+            // e patrulha a órbita externa dele (não seguem mais o jogador pelo mapa nem atacam todos juntos).
             BuildDeepSpacePiratePatrolSquadrons();
         }
 
@@ -769,39 +771,73 @@ namespace PlanetDiscover.Presentation
             if (_enemyGuardsContainer == null || PhysicsWorld == null) return;
             if (_enemyPatrolRng == null) _enemyPatrolRng = new System.Random(90421);
 
-            Vector3 shipOriginWorld = _worldRoot != null
-                ? _worldRoot.TransformPoint(ToV3(PhysicsWorld.Ship.Position))
-                : SpaceOriginOffset;
-
+            var homes = PickCorsairHomePlanets(4);
             const int roamerCount = 12;
             for (int i = 0; i < roamerCount; i++)
             {
-                bool isBoss = (i == 9); // 1 Capitânia Pirata de Espaço Profundo patrulhando o setor
-                int variant = isBoss ? 1 : (i % EnemyShipResources.Length);
                 int squadIdx = i / 3;
-                float squadAngle = (squadIdx / 4f) * Mathf.PI * 2f + 0.42f;
-                float dist = 96f + squadIdx * 42f + (i % 3) * 14f;
-                float elev = ((i % 3) - 1) * 22f + (squadIdx % 2 == 0 ? 10f : -14f);
+                if (squadIdx >= homes.Count) break;
+                var home = homes[squadIdx];
+                if (!_planetRoots.TryGetValue(home.BodyId, out var homeTf) || homeTf == null) continue;
 
-                Vector3 anchorOffset = new Vector3(
-                    Mathf.Cos(squadAngle) * dist + ((i % 3) - 1) * 16f,
+                bool isBoss = (i == 9); // 1 Capitânia Corsária
+                int variant = isBoss ? 1 : (i % EnemyShipResources.Length);
+                int slot = i % 3;
+                float orbitRadius = PlanetOrbitZoneRules.CorsairOrbitRadius(home.SurfaceRadius, slot, PlanetOrbitZoneRules.NearestSurfaceGap(PhysicsWorld.Bodies, home));
+                // Formação solta: mesmo sentido/velocidade angular do esquadrão, separados por ~12°
+                float orbitAngle = squadIdx * 1.31f + slot * 0.21f;
+                float orbitSpeed = 0.38f * Mathf.Min(1f, 70f / Mathf.Max(1f, orbitRadius)) * (squadIdx % 2 == 0 ? 1f : -1f);
+                float elev = (slot - 1) * 30f;
+
+                Vector3 initialPos = homeTf.position + new Vector3(
+                    Mathf.Cos(orbitAngle) * orbitRadius,
                     elev,
-                    Mathf.Sin(squadAngle) * dist + ((i % 3) - 1) * 12f);
+                    Mathf.Sin(orbitAngle) * orbitRadius);
 
                 SpawnEnemyGuardInstance(
-                    planetId: "deep_space_patrol",
-                    planetDisplayName: "Frota Corsária",
+                    planetId: home.BodyId,
+                    planetDisplayName: home.Name,
                     variant: variant,
                     isBoss: isBoss,
                     isSectorRoamer: true,
-                    initialWorldPos: shipOriginWorld + anchorOffset,
-                    orbitRadius: 48f + (i % 3) * 18f,
-                    orbitAngle: squadAngle + i * 0.75f,
-                    orbitSpeed: (0.34f + (i % 3) * 0.09f) * (i % 2 == 0 ? 1f : -1f),
+                    initialWorldPos: initialPos,
+                    orbitRadius: orbitRadius,
+                    orbitAngle: orbitAngle,
+                    orbitSpeed: orbitSpeed,
                     elevation: elev,
-                    roamAnchorOffset: anchorOffset,
+                    roamAnchorOffset: Vector3.zero,
                     slotIndex: i);
             }
+        }
+
+        /// <summary>
+        /// t734u: planetas-base dos esquadrões corsários, espalhados por distância a Terra Nova (quartis),
+        /// nunca no planeta inicial; determinístico para o mesmo layout.
+        /// </summary>
+        private List<CelestialBodyPhysicsState> PickCorsairHomePlanets(int count)
+        {
+            var result = new List<CelestialBodyPhysicsState>(count);
+            if (PhysicsWorld == null || count <= 0) return result;
+            var terra = PhysicsWorld.GetBody(TerraNovaOrbitalEntryRules.TerraNovaPlanetId);
+            CosmicVec3 refPos = terra != null ? terra.Position : CosmicVec3.Zero;
+            var candidates = new List<CelestialBodyPhysicsState>();
+            foreach (var b in PhysicsWorld.Bodies)
+            {
+                if (b == null || b.IsStar) continue;
+                if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(b.BodyId)) continue;
+                if (string.Equals(b.BodyId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!_planetRoots.ContainsKey(b.BodyId)) continue;
+                if (PlanetOrbitZoneRules.NearestSurfaceGap(PhysicsWorld.Bodies, b) < PlanetOrbitZoneRules.CorsairHomeMinSurfaceGap) continue;
+                candidates.Add(b);
+            }
+            if (candidates.Count == 0) return result;
+            candidates.Sort((x, y) => CosmicVec3.Distance(x.Position, refPos).CompareTo(CosmicVec3.Distance(y.Position, refPos)));
+            for (int k = 0; k < count; k++)
+            {
+                int idx = Mathf.Clamp(((k + 1) * candidates.Count) / (count + 1), 0, candidates.Count - 1);
+                if (!result.Contains(candidates[idx])) result.Add(candidates[idx]);
+            }
+            return result;
         }
 
         private void SpawnEnemyGuardInstance(
@@ -925,38 +961,28 @@ namespace PlanetDiscover.Presentation
             });
         }
 
+        /// <summary>
+        /// t734u: ao (re)entrar no voo, os corsários renascem na órbita do SEU planeta (não mais em arco à frente da nave).
+        /// </summary>
         private void RelocateSectorRoamersAroundShip(bool reviveDead = false)
         {
-            if (_shipRoot == null) return;
-            Vector3 playerPos = _shipRoot.transform.position;
-            Vector3 fwd = _shipRoot.transform.forward;
-            if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
-            Vector3 right = Vector3.Cross(Vector3.up, fwd);
-            if (right.sqrMagnitude < 0.001f) right = Vector3.right;
-            else right.Normalize();
-
-            int roamerIdx = 0;
             for (int i = 0; i < _enemyGuards.Count; i++)
             {
                 var g = _enemyGuards[i];
                 if (!g.IsSectorRoamer || g.Root == null) continue;
-                int idx = roamerIdx++;
-
                 if (!g.IsAlive && !reviveDead) continue;
+                if (!_planetRoots.TryGetValue(g.PlanetId, out var homeTf) || homeTf == null) continue;
 
-                // Posiciona 6 naves em arco panorâmico à frente da proa (86–170 m) e 6 nos flancos/retaguarda para visibilidade imediata!
-                float arc = Mathf.Lerp(-0.95f, 0.95f, (idx % 6) / 5f) + (idx >= 6 ? Mathf.PI : 0f);
-                float dist = 86f + (idx % 4) * 28f;
-                float yOff = ((idx % 3) - 1) * 16f;
-                Vector3 dir = (fwd * Mathf.Cos(arc) + right * Mathf.Sin(arc)).normalized;
-                Vector3 targetPos = playerPos + dir * dist + Vector3.up * yOff;
+                Vector3 targetPos = homeTf.position + new Vector3(
+                    Mathf.Cos(g.OrbitAngle) * g.OrbitRadius,
+                    g.OrbitElevation,
+                    Mathf.Sin(g.OrbitAngle) * g.OrbitRadius);
 
                 g.IsAlive = true;
                 g.IsChasing = false;
                 g.Hp = g.MaxHp;
                 g.Shield = g.MaxShield;
                 g.RespawnTimer = 0f;
-                g.RoamAnchorOffset = targetPos - playerPos;
                 g.Root.position = targetPos;
                 g.LastPos = targetPos;
                 g.Root.gameObject.SetActive(true);
@@ -984,6 +1010,55 @@ namespace PlanetDiscover.Presentation
             }
             _enemyAiWasWarping = warping;
         }
+
+        // =====================================================================
+        // ZONAS ORBITAIS (t731u/t734u): altitude do jogador sobre cada planeta, recalculada 1x por frame (sem GC)
+        // =====================================================================
+        private readonly Dictionary<string, float> _playerAltitudeByPlanet = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, float> _planetSurfaceRadiusById = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        private string _closestPlanetBySurfaceId = "";
+        private float _closestPlanetAltitude = float.MaxValue;
+        private float _secondClosestPlanetAltitude = float.MaxValue;
+
+        private void RefreshPlayerPlanetAltitudes(Vector3 playerPos)
+        {
+            _closestPlanetBySurfaceId = "";
+            _closestPlanetAltitude = float.MaxValue;
+            _secondClosestPlanetAltitude = float.MaxValue;
+            if (PhysicsWorld == null) return;
+            var bodies = PhysicsWorld.Bodies;
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                var b = bodies[i];
+                if (b == null || b.IsStar) continue;
+                if (!_planetRoots.TryGetValue(b.BodyId, out var tf) || tf == null) continue;
+                _planetSurfaceRadiusById[b.BodyId] = b.SurfaceRadius;
+                float alt = PlanetOrbitZoneRules.Altitude(Vector3.Distance(playerPos, tf.position), b.SurfaceRadius);
+                _playerAltitudeByPlanet[b.BodyId] = alt;
+                if (alt < _closestPlanetAltitude)
+                {
+                    _secondClosestPlanetAltitude = _closestPlanetAltitude;
+                    _closestPlanetAltitude = alt;
+                    _closestPlanetBySurfaceId = b.BodyId;
+                }
+                else if (alt < _secondClosestPlanetAltitude)
+                {
+                    _secondClosestPlanetAltitude = alt;
+                }
+            }
+        }
+
+        /// <summary>Altitude do jogador sobre o planeta MAIS PRÓXIMO que não seja <paramref name="planetId"/>.</summary>
+        private float NearestOtherPlanetAltitude(string planetId)
+        {
+            return string.Equals(planetId, _closestPlanetBySurfaceId, StringComparison.OrdinalIgnoreCase)
+                ? _secondClosestPlanetAltitude
+                : _closestPlanetAltitude;
+        }
+
+        /// <summary>Planeta cuja zona orbital contém o jogador agora (menor altitude, até superfície + 900 m) ou "" no espaço aberto.</summary>
+        public string CurrentOrbitZonePlanetId =>
+            _closestPlanetAltitude <= PlanetOrbitZoneRules.ZoneAltitude ? _closestPlanetBySurfaceId : "";
 
         private void TickEnemyPlanetGuardsAndCombat(float dt, bool readLiveInput)
         {
@@ -1073,11 +1148,10 @@ namespace PlanetDiscover.Presentation
             }
 
             Vector3 playerPos = _shipRoot.transform.position;
-            Vector3 playerFwd = _shipRoot.transform.forward;
-            const float aggroRange = 210f;
-            const float leashRange = 360f;
             const float fireRange = 165f;
             float now = Time.time;
+            // t731u/t734u: altitude do jogador sobre cada planeta (zona orbital por planeta, medida à superfície)
+            RefreshPlayerPlanetAltitudes(playerPos);
 
             for (int i = 0; i < _enemyGuards.Count; i++)
             {
@@ -1098,14 +1172,7 @@ namespace PlanetDiscover.Presentation
                         if (guard.RespawnTimer <= 0f && !PhysicsWorld.Ship.WarpActive)
                         {
                             Vector3 respawnPos;
-                            if (guard.IsSectorRoamer)
-                            {
-                                float ang = (float)((_enemyPatrolRng?.NextDouble() ?? 0.3) * Math.PI * 2.0);
-                                float dist = 175f + (i % 4) * 28f;
-                                respawnPos = playerPos + new Vector3(Mathf.Cos(ang) * dist, guard.OrbitElevation, Mathf.Sin(ang) * dist);
-                                guard.RoamAnchorOffset = respawnPos - playerPos;
-                            }
-                            else if (_planetRoots.TryGetValue(guard.PlanetId, out var rPlanet) && rPlanet != null)
+                            if (_planetRoots.TryGetValue(guard.PlanetId, out var rPlanet) && rPlanet != null)
                             {
                                 respawnPos = rPlanet.position + new Vector3(
                                     Mathf.Cos(guard.OrbitAngle) * guard.OrbitRadius,
@@ -1134,92 +1201,7 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
 
-                // Patrulhas piratas de espaço profundo acompanham o setor atual no mapa gigante 16×
-                if (guard.IsSectorRoamer)
-                {
-                    Vector3 prevRoam = guard.Root.position;
-                    float distToPlayerRoam = Vector3.Distance(prevRoam, playerPos);
-
-                    // Se o jogador dobrou para outro setor (> 540 m), realoca suavemente à frente/flanco no novo setor!
-                    if (distToPlayerRoam > 540f && !PhysicsWorld.Ship.WarpActive)
-                    {
-                        float ang = ((i % 6) / 6f) * Mathf.PI * 2f + 0.35f;
-                        float newDist = 145f + (i % 4) * 34f;
-                        Vector3 newPos = playerPos + playerFwd * 85f + new Vector3(Mathf.Cos(ang) * newDist, guard.OrbitElevation, Mathf.Sin(ang) * newDist);
-                        guard.Root.position = newPos;
-                        guard.LastPos = newPos;
-                        guard.IsChasing = false;
-                        guard.Trail?.Clear();
-                        prevRoam = newPos;
-                        distToPlayerRoam = Vector3.Distance(prevRoam, playerPos);
-                    }
-
-                    if (guard.MaxShield > 0f)
-                    {
-                        if (guard.ShieldRegenDelay > 0f) guard.ShieldRegenDelay -= dt;
-                        else if (guard.Shield < guard.MaxShield)
-                            guard.Shield = Mathf.Min(guard.MaxShield, guard.Shield + (guard.IsBoss ? 9f : 5f) * dt);
-                    }
-
-                    if (EnemyWarpAggroRules.CanAcquire(PhysicsWorld.Ship.WarpActive, _enemyReacquireCooldown, _spawnGraceTimer, distToPlayerRoam, aggroRange))
-                        guard.IsChasing = true;
-                    else if (distToPlayerRoam > leashRange)
-                        guard.IsChasing = false;
-
-                    if (guard.IsChasing)
-                    {
-                        Vector3 toPlayer = playerPos - guard.Root.position;
-                        Vector3 dir = toPlayer.sqrMagnitude > 0.01f ? toPlayer.normalized : guard.Root.forward;
-                        guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, Quaternion.LookRotation(dir, Vector3.up), Mathf.Clamp01(dt * 4.5f));
-
-                        float desiredStandOff = guard.IsBoss ? 36f : 26f;
-                        float chaseSpd = guard.IsBoss ? 31f : 42f;
-                        if (distToPlayerRoam > desiredStandOff)
-                            guard.Root.position += guard.Root.forward * (chaseSpd * dt);
-                        else
-                            guard.Root.position += guard.Root.right * ((guard.IsBoss ? 14f : 19f) * dt);
-
-                        guard.FireCooldown -= dt;
-                        if (guard.FireCooldown <= 0f && distToPlayerRoam <= fireRange)
-                        {
-                            if (guard.IsBoss)
-                            {
-                                FireEnemyLaser(guard.Root.position + guard.Root.forward * 4.0f, dir, 16f);
-                                FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.5f + guard.Root.right * 2.5f, (dir + guard.Root.right * 0.05f).normalized, 14f);
-                                FireEnemyLaser(guard.Root.position + guard.Root.forward * 3.5f - guard.Root.right * 2.5f, (dir - guard.Root.right * 0.05f).normalized, 14f);
-                                guard.FireCooldown = 1.65f;
-                            }
-                            else
-                            {
-                                FireEnemyLaser(guard.Root.position + guard.Root.forward * 2.5f, dir, 11f);
-                                guard.FireCooldown = 1.35f;
-                            }
-                        }
-                        guard.ThrusterRig?.ApplyState(1.18f, 0f, guard.Root.position, now, 0.35f);
-                    }
-                    else
-                    {
-                        guard.OrbitAngle += guard.OrbitSpeed * dt;
-                        Vector3 patrolCenter = playerPos + guard.RoamAnchorOffset * 0.35f;
-                        Vector3 desiredPos = patrolCenter + new Vector3(
-                            Mathf.Cos(guard.OrbitAngle) * (guard.OrbitRadius + 65f),
-                            guard.OrbitElevation,
-                            Mathf.Sin(guard.OrbitAngle) * (guard.OrbitRadius + 65f));
-                        Vector3 moveDir = desiredPos - guard.Root.position;
-                        if (moveDir.sqrMagnitude > 0.04f)
-                        {
-                            guard.Root.position = Vector3.MoveTowards(guard.Root.position, desiredPos, 34f * dt);
-                            guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, Quaternion.LookRotation(moveDir.normalized, Vector3.up), Mathf.Clamp01(dt * 3.5f));
-                        }
-                        guard.ThrusterRig?.ApplyState(0.82f, 0f, guard.Root.position, now, 0f);
-                    }
-
-                    if (dt > 0.0001f)
-                        guard.Velocity = (guard.Root.position - prevRoam) / dt;
-                    guard.LastPos = guard.Root.position;
-                    continue;
-                }
-
+                // t734u: corsários também pertencem a um planeta e seguem a MESMA regra de zona orbital (sem seguir o jogador).
                 if (!_planetRoots.TryGetValue(guard.PlanetId, out var planetTf) || planetTf == null) continue;
 
                 Vector3 prevPos = guard.Root.position;
@@ -1235,12 +1217,14 @@ namespace PlanetDiscover.Presentation
                         guard.Shield = Mathf.Min(guard.MaxShield, guard.Shield + (guard.IsBoss ? 9f : 5f) * dt);
                 }
 
-                // t689u: a trela é medida a partir da órbita do guarda (planetas agora têm centenas de metros de raio)
-                float planetLeash = guard.OrbitRadius + leashRange - 25f;
-                if (distPlayerToPlanet <= planetLeash && EnemyWarpAggroRules.CanAcquire(PhysicsWorld.Ship.WarpActive, _enemyReacquireCooldown, _spawnGraceTimer, distToPlayer, aggroRange))
-                    guard.IsChasing = true;
-                else if (distPlayerToPlanet > planetLeash * 1.15f)
-                    guard.IsChasing = false;
+                // t731u/t734u: o esquadrão só engaja com o jogador DENTRO da zona orbital do SEU planeta (superfície + 900 m),
+                // solta o alvo ao sair (trela 1,2x / vizinho mais perto) e volta à órbita; a dobra derruba o aggro.
+                float surfR = _planetSurfaceRadiusById.TryGetValue(guard.PlanetId, out float sr) ? sr : 0f;
+                float playerAltOwn = PlanetOrbitZoneRules.Altitude(distPlayerToPlanet, surfR);
+                float guardAltOwn = PlanetOrbitZoneRules.Altitude(Vector3.Distance(prevPos, planetPos), surfR);
+                guard.IsChasing = PlanetOrbitZoneRules.ShouldEngage(
+                    guard.IsChasing, playerAltOwn, NearestOtherPlanetAltitude(guard.PlanetId), guardAltOwn,
+                    PhysicsWorld.Ship.WarpActive, _enemyReacquireCooldown, _spawnGraceTimer);
 
                 if (guard.IsChasing)
                 {
@@ -1285,7 +1269,9 @@ namespace PlanetDiscover.Presentation
                     Vector3 moveDir = desiredPos - guard.Root.position;
                     if (moveDir.sqrMagnitude > 0.04f)
                     {
-                        guard.Root.position = Vector3.MoveTowards(guard.Root.position, desiredPos, 32f * dt);
+                        // Volta à órbita mais rápido quando foi arrastada para longe pela perseguição
+                        float returnSpd = moveDir.sqrMagnitude > 150f * 150f ? 58f : 32f;
+                        guard.Root.position = Vector3.MoveTowards(guard.Root.position, desiredPos, returnSpd * dt);
                         Quaternion rot = Quaternion.LookRotation(moveDir.normalized, Vector3.up);
                         guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, rot, Mathf.Clamp01(dt * 3.5f));
                     }
