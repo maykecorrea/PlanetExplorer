@@ -424,7 +424,8 @@ namespace PlanetDiscover.Presentation.UI
                 || CutsceneVideoOverlayController.AnyPlaying
                 || ClanManagementModalPanel.IsAnyOpen
                 || SaveLoadAlertModal.IsAnyOpen
-                || PotionActivationAlertModal.IsAnyOpen;
+                || PotionActivationAlertModal.IsAnyOpen
+                || DwarfMerchantAndBlacksmithModal.IsAnyOpen;
             _dock.style.display = blockedByOverlay ? DisplayStyle.None : DisplayStyle.Flex;
             if (blockedByOverlay)
             {
