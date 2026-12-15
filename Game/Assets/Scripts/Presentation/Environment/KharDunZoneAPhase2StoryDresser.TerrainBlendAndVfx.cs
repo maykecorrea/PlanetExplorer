@@ -143,8 +143,8 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < zoneAtmo.Keys.Length; i++)
             {
                 var k = zoneAtmo.Keys[i];
-                k.Contrast = Mathf.Max(k.Contrast, 10f);
-                k.Saturation = Mathf.Max(k.Saturation, 8f);
+                k.Contrast = Mathf.Max(k.Contrast, 6f);
+                k.Saturation = Mathf.Max(k.Saturation, 5f);
                 if (!k.GradeEnabled)
                 {
                     k.GradeEnabled = true;

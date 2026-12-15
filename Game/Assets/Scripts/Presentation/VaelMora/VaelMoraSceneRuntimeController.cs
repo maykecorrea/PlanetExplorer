@@ -328,20 +328,20 @@ namespace PlanetDiscover.Presentation.VaelMora
             var tm = postProf.Add<Tonemapping>(true);
             tm.mode.Override(TonemappingMode.ACES);
             _globalBloom = postProf.Add<Bloom>(true);
-            _globalBloom.threshold.Override(0.92f);
-            _globalBloom.intensity.Override(0.42f * GameSettingsManager.BloomIntensityScale);
-            _globalBloom.scatter.Override(0.66f);
+            _globalBloom.threshold.Override(EnchantedLookRules.CaveBloomThreshold);
+            _globalBloom.intensity.Override(0.26f * GameSettingsManager.BloomIntensityScale);
+            _globalBloom.scatter.Override(EnchantedLookRules.CaveBloomScatter);
             _globalColorAdj = postProf.Add<ColorAdjustments>(true);
             _globalColorAdj.postExposure.Override(0.04f);
-            _globalColorAdj.contrast.Override(12f);
-            _globalColorAdj.saturation.Override(10f);
+            _globalColorAdj.contrast.Override(7f);
+            _globalColorAdj.saturation.Override(6f);
             _globalSplitToning = postProf.Add<SplitToning>(true);
-            _globalSplitToning.shadows.Override(new Color(0.18f, 0.28f, 0.34f, 1f));
-            _globalSplitToning.highlights.Override(new Color(1.00f, 0.94f, 0.78f, 1f));
+            _globalSplitToning.shadows.Override(EnchantedLookRules.SplitTone(new Color(0.18f, 0.28f, 0.34f, 1f)));
+            _globalSplitToning.highlights.Override(EnchantedLookRules.SplitTone(new Color(1.00f, 0.94f, 0.78f, 1f)));
             _globalSplitToning.balance.Override(-4f);
             _globalVignette = postProf.Add<Vignette>(true);
             _globalVignette.color.Override(new Color(0.05f, 0.04f, 0.09f, 1f));
-            _globalVignette.intensity.Override(0.16f);
+            _globalVignette.intensity.Override(0.12f);
             _globalVignette.smoothness.Override(0.45f);
             _globalPostVolume.sharedProfile = postProf;
 
@@ -414,25 +414,25 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (_globalBloom != null)
             {
-                _globalBloom.threshold.Override(Mathf.Lerp(0.92f, 0.80f, s));
-                _globalBloom.intensity.Override(Mathf.Lerp(0.42f, 0.72f, s) * GameSettingsManager.BloomIntensityScale);
-                _globalBloom.scatter.Override(Mathf.Lerp(0.64f, 0.72f, s));
+                _globalBloom.threshold.Override(Mathf.Lerp(EnchantedLookRules.CaveBloomThreshold, EnchantedLookRules.BloomThresholdMin, s));
+                _globalBloom.intensity.Override(Mathf.Lerp(0.26f, EnchantedLookRules.BossBloomIntensityMax, s) * GameSettingsManager.BloomIntensityScale);
+                _globalBloom.scatter.Override(Mathf.Lerp(EnchantedLookRules.CaveBloomScatter, EnchantedLookRules.BloomScatterMax, s));
             }
             if (_globalColorAdj != null)
             {
                 _globalColorAdj.postExposure.Override(Mathf.Lerp(0.04f, -0.06f, s));
-                _globalColorAdj.contrast.Override(Mathf.Lerp(12f, 18f, s));
-                _globalColorAdj.saturation.Override(Mathf.Lerp(10f, 15f, s));
+                _globalColorAdj.contrast.Override(Mathf.Lerp(7f, EnchantedLookRules.ContrastMax, s));
+                _globalColorAdj.saturation.Override(Mathf.Lerp(6f, EnchantedLookRules.SaturationMax, s));
             }
             if (_globalSplitToning != null)
             {
-                _globalSplitToning.shadows.Override(Color.Lerp(new Color(0.18f, 0.28f, 0.34f, 1f), new Color(0.24f, 0.15f, 0.44f, 1f), s));
-                _globalSplitToning.highlights.Override(Color.Lerp(new Color(1.00f, 0.94f, 0.78f, 1f), new Color(0.86f, 1.00f, 0.80f, 1f), s));
+                _globalSplitToning.shadows.Override(EnchantedLookRules.SplitTone(Color.Lerp(new Color(0.18f, 0.28f, 0.34f, 1f), new Color(0.24f, 0.15f, 0.44f, 1f), s)));
+                _globalSplitToning.highlights.Override(EnchantedLookRules.SplitTone(Color.Lerp(new Color(1.00f, 0.94f, 0.78f, 1f), new Color(0.86f, 1.00f, 0.80f, 1f), s)));
                 _globalSplitToning.balance.Override(Mathf.Lerp(-4f, -10f, s));
             }
             if (_globalVignette != null)
             {
-                _globalVignette.intensity.Override(Mathf.Lerp(0.16f, 0.30f, s));
+                _globalVignette.intensity.Override(Mathf.Lerp(0.12f, EnchantedLookRules.VignetteMax, s));
             }
         }
 

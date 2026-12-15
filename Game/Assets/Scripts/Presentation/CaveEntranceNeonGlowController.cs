@@ -371,10 +371,10 @@ namespace PlanetDiscover.Presentation
                 float sunWave = 0.94f + 0.06f * Mathf.Sin(t * 0.65f) + 0.02f * Mathf.Sin(t * 1.45f);
                 float skyWave = 0.95f + 0.05f * Mathf.Cos(t * 0.52f + 0.8f);
 
-                if (_purplePoint != null) _purplePoint.intensity = 48f * sunWave;
-                if (_redPoint != null) _redPoint.intensity = 22f * skyWave;
-                if (_purpleSpillSpot != null) _purpleSpillSpot.intensity = 72f * sunWave;
-                if (_redSpillSpot != null) _redSpillSpot.intensity = 34f * skyWave;
+                if (_purplePoint != null) _purplePoint.intensity = EnchantedLookRules.AccentLight(48f, sunWave);
+                if (_redPoint != null) _redPoint.intensity = EnchantedLookRules.AccentLight(22f, skyWave);
+                if (_purpleSpillSpot != null) _purpleSpillSpot.intensity = EnchantedLookRules.AccentLight(72f, sunWave);
+                if (_redSpillSpot != null) _redSpillSpot.intensity = EnchantedLookRules.AccentLight(34f, skyWave);
 
                 if (_coreMat != null)
                 {
@@ -407,10 +407,10 @@ namespace PlanetDiscover.Presentation
             float pWave = 0.88f + 0.22f * Mathf.Sin(t * 1.85f) + 0.06f * Mathf.Sin(t * 5.3f);
             float rWave = 0.85f + 0.26f * Mathf.Sin(t * 2.55f + 1.3f) + 0.07f * Mathf.Cos(t * 6.1f);
 
-            if (_purplePoint != null) _purplePoint.intensity = 34f * boost * pWave;
-            if (_redPoint != null) _redPoint.intensity = 30f * boost * rWave;
-            if (_purpleSpillSpot != null) _purpleSpillSpot.intensity = 48f * boost * pWave;
-            if (_redSpillSpot != null) _redSpillSpot.intensity = 42f * boost * rWave;
+            if (_purplePoint != null) _purplePoint.intensity = EnchantedLookRules.AccentLight(34f * boost, pWave);
+            if (_redPoint != null) _redPoint.intensity = EnchantedLookRules.AccentLight(30f * boost, rWave);
+            if (_purpleSpillSpot != null) _purpleSpillSpot.intensity = EnchantedLookRules.AccentLight(48f * boost, pWave);
+            if (_redSpillSpot != null) _redSpillSpot.intensity = EnchantedLookRules.AccentLight(42f * boost, rWave);
 
             if (_coreMat != null)
             {
@@ -452,7 +452,7 @@ namespace PlanetDiscover.Presentation
             l.type = type;
             l.color = color;
             l.range = range;
-            l.intensity = intensity;
+            l.intensity = intensity * EnchantedLookRules.EnvironmentAccentLightScale; // perfil ENCANTADO: acento, não holofote
             l.shadows = LightShadows.None;
             l.renderMode = LightRenderMode.ForcePixel;
             if (type == LightType.Spot)

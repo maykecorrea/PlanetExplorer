@@ -584,14 +584,14 @@ namespace PlanetDiscover.Presentation
 
                 if (profile.TryGet(out ColorAdjustments adj))
                 {
-                    adj.postExposure.Override(-0.06f);
-                    adj.saturation.Override(-8f);
-                    adj.contrast.Override(14f);
-                    adj.colorFilter.Override(new Color(0.90f, 0.94f, 1.0f));
+                    adj.postExposure.Override(EnchantedLookRules.CavePostExposure);
+                    adj.saturation.Override(EnchantedLookRules.CaveSaturation);
+                    adj.contrast.Override(EnchantedLookRules.CaveContrast);
+                    adj.colorFilter.Override(EnchantedLookRules.CaveColorFilter);
                 }
                 if (profile.TryGet(out Vignette vig))
                 {
-                    vig.intensity.Override(0.24f);
+                    vig.intensity.Override(0.18f);
                 }
             }
         }

@@ -108,6 +108,7 @@ namespace PlanetDiscover.Presentation
         private void Apply(KharDunLightingProfile.PostKey k, bool forceVolumeRefresh)
         {
             _lastApplied = k;
+            k = EnchantedLookRules.Tame(k); // perfil ENCANTADO: bloom só no emissivo HDR
             _nextForcedApply = Time.unscaledTime + 1f;
             float scale = GameSettingsManager.BloomIntensityScale;
             _lastBloomScale = scale;

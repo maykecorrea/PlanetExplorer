@@ -261,18 +261,18 @@ namespace PlanetDiscover.Presentation.Dream
             _volume = vgo.AddComponent<Volume>(); _volume.isGlobal = true; _volume.priority = 50;
             _profile = ScriptableObject.CreateInstance<VolumeProfile>(); _profile.name = "DreamProfile";
             var bloom = _profile.Add<Bloom>(true);
-            bloom.intensity.Override(p.BloomIntensity); bloom.threshold.Override(1.0f); bloom.scatter.Override(0.7f); bloom.tint.Override(p.BloomTint);
+            bloom.intensity.Override(p.BloomIntensity * GameSettingsManager.BloomIntensityScale); bloom.threshold.Override(EnchantedLookRules.BloomThresholdMin); bloom.scatter.Override(EnchantedLookRules.BloomScatterMax); bloom.tint.Override(p.BloomTint);
             var tone = _profile.Add<Tonemapping>(true); tone.mode.Override(TonemappingMode.ACES);
             var ca = _profile.Add<ColorAdjustments>(true);
-            ca.postExposure.Override(p.Exposure); ca.contrast.Override(p.Contrast); ca.saturation.Override(p.Saturation); ca.colorFilter.Override(p.ColorFilter);
+            ca.postExposure.Override(p.Exposure); ca.contrast.Override(Mathf.Min(p.Contrast, 12f)); ca.saturation.Override(EnchantedLookRules.Saturation(p.Saturation)); ca.colorFilter.Override(p.ColorFilter);
             // tom dividido: sombras na cor-base da fase, luzes no acento complementar (dourado / prata / âmbar)
             var split = _profile.Add<SplitToning>(true);
-            split.shadows.Override(p.SplitShadows); split.highlights.Override(p.SplitHighlights); split.balance.Override(-15f);
+            split.shadows.Override(Color.Lerp(EnchantedLookRules.SplitNeutral, p.SplitShadows, 0.55f)); split.highlights.Override(Color.Lerp(EnchantedLookRules.SplitNeutral, p.SplitHighlights, 0.55f)); split.balance.Override(-10f);
             var smh = _profile.Add<ShadowsMidtonesHighlights>(true);
             smh.shadows.Override(new Vector4(0.92f, 0.92f, 0.96f, -0.12f)); smh.midtones.Override(new Vector4(1f, 1f, 1f, 0.02f)); smh.highlights.Override(new Vector4(1f, 1f, 1f, 0f));
             _vignette = _profile.Add<Vignette>(true);
-            _vignette.intensity.Override(p.Vignette); _vignette.smoothness.Override(0.5f); _vignette.color.Override(p.VignetteColor);
-            var chroma = _profile.Add<ChromaticAberration>(true); chroma.intensity.Override(p.Chroma);
+            _vignette.intensity.Override(Mathf.Min(p.Vignette, 0.22f)); _vignette.smoothness.Override(0.5f); _vignette.color.Override(p.VignetteColor);
+            var chroma = _profile.Add<ChromaticAberration>(true); chroma.intensity.Override(EnchantedLookRules.ChromaticAberration(p.Chroma));
             _volume.sharedProfile = _profile;
         }
 
@@ -1496,7 +1496,7 @@ namespace PlanetDiscover.Presentation.Dream
                 _hud.SetWarning(warn);
                 if (SleepRemaining < DreamWorldRules.WakeWarningSeconds && SleepRemaining + dt >= DreamWorldRules.WakeWarningSeconds) _hud.ShowLine(L(DreamLines.WakeSoon), 2.5f);
             }
-            if (_vignette != null) _vignette.intensity.Override((_pal != null ? _pal.Vignette : 0.3f) + 0.25f * warn);
+            if (_vignette != null) _vignette.intensity.Override(Mathf.Min(_pal != null ? _pal.Vignette : 0.22f, 0.22f) + 0.25f * warn);
             if (DreamWorldRules.ShouldWake(SleepRemaining)) BeginWake(DreamWakeReason.Timer);
         }
 
