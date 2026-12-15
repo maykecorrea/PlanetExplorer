@@ -143,6 +143,8 @@ namespace PlanetDiscover.Presentation.Input
             if (host.BlocksShortcuts) return false;
             // Guia do chat aberto: o [ESC] é dele (pula o guia) e não pode abrir Configurações no mesmo frame.
             if (UI.GlobalChatTutorial.ConsumesCancelNow && GameInputBindings.WasPressed(GameInputAction.Cancel)) return false;
+            // Modal de morte aberto: o [ESC] é dele (fecha o modal) e não abre Configurações no mesmo frame.
+            if (UI.DeathRewindNoticeDriver.ConsumesCancelNow && GameInputBindings.WasPressed(GameInputAction.Cancel)) return false;
             if (UI.HudShortcutsMenu.TryConsumeCancel()) return true;
 
             for (int i = 0; i < CharacterTabActions.Length; i++)
@@ -203,6 +205,7 @@ namespace PlanetDiscover.Presentation.Input
             {
                 // Guia de pontos do nível 2 aberto: o [ESC] é dele (pula o guia) e não abre Configurações no mesmo frame.
                 if (UI.LevelUpPointsTutorial.ConsumesCancelNow) return false;
+                if (UI.DeathRewindNoticeDriver.ConsumesCancelNow) return false;
                 if (host.TryCloseSubModal != null && host.TryCloseSubModal())
                     return true;
 
