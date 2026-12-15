@@ -597,6 +597,16 @@ namespace PlanetDiscover.Presentation.UI
             };
         }
 
+        /// <summary>
+        /// Painéis que mostram o palco 3D do herói (RenderTexture do <see cref="Hero3DInspectionStage"/>). Este Update liga/desliga
+        /// a câmera do palco a cada frame pelo painel ativo: se a Criação de Personagem não estiver aqui, a câmera é desligada
+        /// logo depois do <c>SetStageVisible(true)</c> da própria tela e o RT só tem o 1º quadro (idle "travado" em pose estática).
+        /// </summary>
+        public static bool PanelUsesHeroStage(ExclusivePanelId id)
+            => id == ExclusivePanelId.EquipmentAndGearSwap
+               || id == ExclusivePanelId.SplitCharacterModal
+               || id == ExclusivePanelId.HeroCreation;
+
         private void Update()
         {
             if (FFXIEngine != null && (ThemeManager.ActivePanel == ExclusivePanelId.FFXICombatHUD || ThemeManager.ActivePanel == ExclusivePanelId.CombatAdmin))
@@ -610,8 +620,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            bool showHeroStage = ThemeManager.ActivePanel == ExclusivePanelId.EquipmentAndGearSwap
-                                 || ThemeManager.ActivePanel == ExclusivePanelId.SplitCharacterModal;
+            bool showHeroStage = PanelUsesHeroStage(ThemeManager.ActivePanel);
             HeroStage3D?.SetStageVisible(showHeroStage);
 
             if (_quickDockWrapper != null && ThemeManager != null)

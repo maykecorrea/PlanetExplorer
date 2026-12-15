@@ -486,6 +486,8 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
                 return;
 
             DesktopInputRouter.PollActiveDeviceAndRumble();
+            // Painel ativo: a câmera do palco precisa ficar ligada para o idle animar (o ExclusiveUISuiteController também a mantém).
+            if (_stage != null && !_stage.IsStageVisible) _stage.SetStageVisible(true);
             if (_stage != null && _stage.IsStageVisible && _stageImage != null)
             {
                 if (_stageImage.image != _stage.StageTexture)
