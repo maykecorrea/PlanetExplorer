@@ -313,7 +313,10 @@ namespace PlanetDiscover.Presentation.Environment
             var sconceRoot = CreateChild("ZoneA_CavernEntranceBraziers");
             var fxRoot = CreateChild("ZoneA_GoldenDustMotes");
 
-            // 3 feixes solares diagonais dourados cortando a boca da caverna
+            // 3 feixes de luz dourados que DESCEM DO CÉU, na vertical (sem inclinação), até o chão da boca da caverna.
+            // O topo fica logo acima do ponto de impacto (mesmo X/Z) e bem acima da câmera, então o feixe nasce do céu
+            // e nunca do cenário/parede, qualquer que seja a câmera ou a rotação. A poça luminosa no chão é o impacto.
+            const float SkyBeamHeight = 56f;
             Vector3[] rayHits =
             {
                 caveMouthPos + new Vector3(-4.2f, 0.1f, -0.4f),
@@ -326,7 +329,7 @@ namespace PlanetDiscover.Presentation.Environment
                     raysRoot,
                     $"ZoneA_CaveSunShaft_{i}",
                     groundHitLocal: rayHits[i],
-                    topLocal: rayHits[i] + new Vector3(-9.5f, 24.0f, 6.2f),
+                    topLocal: rayHits[i] + new Vector3(0f, SkyBeamHeight, 0f),
                     width: 6.2f + i * 0.8f,
                     primaryColor: new Color(1.00f, 0.86f, 0.56f, 1f),
                     coreStreakColor: new Color(1.00f, 0.96f, 0.80f, 1f),
