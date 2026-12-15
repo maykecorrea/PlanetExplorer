@@ -93,7 +93,7 @@ namespace PlanetDiscover.Presentation
         private const float SkillImpactSeconds = 0.34f;     // habilidades (próximo do ImpactDelay 0,35 do catálogo)
         private const float EnemyImpactSeconds = 0.45f;     // telegrafado: dá para sair do alcance
         private const float ComboResetSeconds = 0.60f;      // pausa maior que isso recomeça no golpe 1
-        private const float HitStopNormal = 0.045f, HitStopFinisher = 0.065f, HitStopCrit = 0.075f;
+        private const float HitStopNormal = AttackTimingRules.HeroHitStopSeconds, HitStopFinisher = AttackTimingRules.HeroFinisherHitStopSeconds, HitStopCrit = AttackTimingRules.HeroCritHitStopSeconds; // 45/55/60 ms, só o herói do jogador
         private const float WhiffExtraMeters = 1.0f;        // alvo que saiu do alcance antes do impacto = golpe no ar
         private const float EnemyDodgeExtraMeters = 0.6f;
 
@@ -174,6 +174,12 @@ namespace PlanetDiscover.Presentation
         private readonly List<ActiveStatusEffect> _uiStatusScratch = new List<ActiveStatusEffect>(EnemyCombatBarRules.MaxHeaderDebuffSlots);
         private LineRenderer _hoverRing;
         private LineRenderer _targetRing;
+        private LineRenderer _targetHalo; // brilho suave largo sob o anel fino do alvo (visual encantado)
+        private readonly NearestTargetCycler _targetCycler = new NearestTargetCycler();
+        private readonly List<TargetCandidate> _targetCandidates = new List<TargetCandidate>(48);
+        private static readonly Color TargetRingNormal = new Color(1f, 0.84f, 0.50f, 0.92f);
+        private static readonly Color TargetRingElite = new Color(0.80f, 0.56f, 1f, 0.95f);
+        private static readonly Color TargetRingBoss = new Color(1f, 0.42f, 0.36f, 0.95f);
         private LineRenderer _clickMarker;
         private float _clickMarkerTimer;
         private Vector3 _clickMarkerPos;
@@ -845,6 +851,7 @@ namespace PlanetDiscover.Presentation
             if (slot >= 0) TryUseSlot(slot);
 
             if (GameInputBindings.WasPressed(GameInputAction.GenesisRoots)) TryCastGenesisRoots();
+            if (DesktopInputRouter.WasCycleNearestTargetPressed()) CycleNearestTarget();
 
             // Auto-Ataque no [Espaço] (ou botão de ataque do controle): aperta ou segura para travar e encadear ataques contínuos!
             bool attackKeyHeld = DesktopInputRouter.IsPrimaryAttackKeyOrGamepadHeld();
@@ -1193,13 +1200,18 @@ namespace PlanetDiscover.Presentation
         {
             var anim = _scene.HeroAnimator;
             Vector3 tp = EnemyPos(e);
+            // Ciclo cheio (AttackTimingRules): antecipação → impacto no quadro do clip → recuperação até o próximo golpe.
+            // Velocidade de Ataque alta (≥1,4x) vira combo de 2 golpes; ≥1,8x de 3. Média de dano do combo preservada.
+            float basicCycle = HeroBasicAttackInterval;
+            int comboLen = AttackTimingRules.ComboLength(AttackTimingRules.RawSpeedFactor(basicCycle, BasicAttackInterval));
             if (!isSkill)
             {
-                _comboStep = _sinceLastBasic <= ComboResetSeconds + HeroBasicAttackInterval ? (_comboStep + 1) % 3 : 0;
+                _comboStep = AttackTimingRules.NextComboStep(_comboStep, _sinceLastBasic, basicCycle, comboLen);
                 _sinceLastBasic = 0f;
             }
             int step = isSkill ? -1 : _comboStep;
-            bool finisher = step == 2;
+            bool finisher = !isSkill && AttackTimingRules.IsFinisher(step, comboLen);
+            if (!isSkill) power *= AttackTimingRules.ComboPowerMultiplier(step, comboLen) / (finisher ? AttackTimingRules.FinisherDamageMultiplier : 1f);
             string tag = isSkill ? (skillId ?? "skill") : "basic_" + (step + 1);
 
             WeaponBasicAttackProfile basicProfile = !isSkill ? ResolveHeroBasicWeaponProfile() : null;
@@ -1224,14 +1236,14 @@ namespace PlanetDiscover.Presentation
                 else
                 {
                     clip = ResolveWeaponAwareComboClip(anim, step, basicProfile, out st);
-                    desired = isRangedBasic
-                        ? (finisher ? 0.24f : 0.18f)
-                        : (finisher ? FinisherImpactSeconds : BasicImpactSeconds);
-                    maxTotal = isRangedBasic ? 0.85f : 1.05f;
-                    desired = CombatTuning.FasterSeconds(desired); maxTotal = CombatTuning.FasterSeconds(maxTotal); // t679u: golpe básico 1,5x
+                    var tempo = basicProfile != null ? AttackTimingRules.TempoFor(basicProfile.WeaponKind) : AttackTempoClass.Standard;
+                    desired = AttackTimingRules.ImpactSecondsFor(basicCycle, BasicAttackInterval, tempo, finisher);
+                    maxTotal = basicCycle;
                 }
                 float blendSec = _combatFlow.ComputeAnimBlendSeconds(HeroAnimationController.StrikeBlendSeconds);
-                var info = anim.PlayTimedAction(clip, st, desired, tag, tp, blendSec, isSkill ? 0.8f : CombatTuning.FasterPlayback(0.55f), isSkill ? 2.2f : CombatTuning.FasterPlayback(2.2f), maxTotal);
+                var info = isSkill
+                    ? anim.PlayTimedAction(clip, st, desired, tag, tp, blendSec, 0.8f, 2.2f, maxTotal)
+                    : anim.PlayCycleAction(clip, st, desired, basicCycle, tag, tp, blendSec);
                 if (info.Valid) impactDelay = info.ImpactSeconds;
             }
             if (isSkill && !string.IsNullOrEmpty(skillId))
@@ -1509,7 +1521,10 @@ namespace PlanetDiscover.Presentation
                     st = HeroMotionState.MeleeDownwardAttack;
                 }
                 var info = !string.IsNullOrEmpty(clipName)
-                    ? pa.PlayTimedAction(clipName, st, CombatTuning.FasterSeconds(partnerRanged ? 0.20f : 0.28f), special ? PartnerSkillId : "partner_attack", EnemyPos(e), 0.07f, CombatTuning.FasterPlayback(0.8f), CombatTuning.FasterPlayback(2.2f), CombatTuning.FasterSeconds(0.8f))
+                    ? pa.PlayCycleAction(clipName, st,
+                        AttackTimingRules.ImpactSecondsFor(PartnerAttackInterval, BasicAttackInterval,
+                            partnerProfile != null ? AttackTimingRules.TempoFor(partnerProfile.WeaponKind) : AttackTempoClass.Standard, special),
+                        PartnerAttackInterval, special ? PartnerSkillId : "partner_attack", EnemyPos(e), 0.10f) // mesmo ritmo do herói (ciclo cheio)
                     : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }
@@ -2036,6 +2051,11 @@ namespace PlanetDiscover.Presentation
         private static float StartEnemyAttackAnimation(WorldEnemy e, Vector3 tp, MonsterAttackMove move, int hitIndex)
         {
             float impact = MonsterAttackRules.DesiredImpactFor(move, hitIndex, e.Rank);
+            // Mesmas regras de ritmo do herói: o golpe de abertura preenche o ciclo do monstro (sem pausa parada) e o
+            // impacto fica numa fração legível do ciclo; investida e 2º golpe do combo mantêm o tempo próprio.
+            float enemyCycle = MonsterAttackRules.AttackIntervalSeconds(e.Rank);
+            bool cycleFill = move != MonsterAttackMove.Investida && hitIndex == 0;
+            if (cycleFill) impact = Mathf.Max(impact, AttackTimingRules.ImpactSecondsFor(enemyCycle, enemyCycle, AttackTempoClass.Standard, false));
             if (e.Anim != null)
             {
                 string clipName = MonsterAttackRules.HumanoidClipFor(move, hitIndex, e.StrikeCounter);
@@ -2045,7 +2065,9 @@ namespace PlanetDiscover.Presentation
                     var c = e.Anim.GetLoadedClip(HeroMotionState.MeleeDownwardAttack);
                     clipName = c != null ? HeroAnimationController.GetResourceNameOfClip(c) : null;
                 }
-                var info = clipName != null
+                var info = clipName != null && cycleFill
+                    ? e.Anim.PlayCycleAction(clipName, HeroMotionState.MeleeDownwardAttack, impact, enemyCycle, "enemy_attack", tp, 0.08f)
+                    : clipName != null
                     ? e.Anim.PlayTimedAction(clipName, HeroMotionState.MeleeDownwardAttack,
                         impact, "enemy_attack", tp, hitIndex > 0 ? 0.06f : 0.08f,
                         MonsterAttackRules.MinAttackPlayback, MonsterAttackRules.HumanoidMaxPlayback, MonsterAttackRules.HumanoidMaxActionSeconds)
@@ -2873,7 +2895,12 @@ namespace PlanetDiscover.Presentation
             CelestialManaCursorOverlay.Ensure();
 
             _hoverRing = MakeRing("HoverRing", new Color(1f, 0.25f, 0.2f, 0.9f));
-            _targetRing = MakeRing("TargetRing", new Color(1f, 0.62f, 0.15f, 0.95f));
+            _targetRing = MakeRing("TargetRing", TargetRingNormal);
+            _targetRing.widthMultiplier = 0.045f; // fino e elegante
+            _targetRing.positionCount = 64;
+            _targetHalo = MakeRing("TargetRingHalo", new Color(TargetRingNormal.r, TargetRingNormal.g, TargetRingNormal.b, 0.22f));
+            _targetHalo.widthMultiplier = 0.17f;
+            _targetHalo.positionCount = 64;
             _clickMarker = MakeRing("ClickMarker", new Color(0.35f, 0.9f, 1f, 0.95f));
         }
 
@@ -3055,6 +3082,57 @@ namespace PlanetDiscover.Presentation
             VfxGroundAlign.ConformLineRing(lr, center, radius, n, 0.08f);
         }
 
+        /// <summary>Anel de alvo encantado: fino, com halo suave que respira; raio pelo corpo do inimigo; cor por faixa
+        /// (comum dourado-suave, elite violeta, chefe rubi). Some sozinho quando o alvo morre ou muda.</summary>
+        private void UpdateTargetHighlight(WorldEnemy t)
+        {
+            var tier = t.IsBoss ? TargetHighlightTier.Boss : (t.Rank == MonsterCombatRank.General ? TargetHighlightTier.Elite : TargetHighlightTier.Normal);
+            float baseR = TargetHighlightRules.RingRadius(TargetBodyRadius(t), tier);
+            float pulse = TargetHighlightRules.Pulse01(Time.time);
+            float r = baseR * (1f + TargetHighlightRules.PulseRadiusAmplitude * (pulse - 0.5f) * 2f);
+            Color c = tier == TargetHighlightTier.Boss ? TargetRingBoss : (tier == TargetHighlightTier.Elite ? TargetRingElite : TargetRingNormal);
+            Vector3 g = GroundAt(t);
+            _targetRing.startColor = _targetRing.endColor = new Color(c.r, c.g, c.b, c.a * Mathf.Lerp(0.78f, 1f, pulse));
+            PlaceRing(_targetRing, g, r);
+            if (_targetHalo != null)
+            {
+                _targetHalo.startColor = _targetHalo.endColor = new Color(c.r, c.g, c.b, Mathf.Lerp(0.12f, 0.26f, pulse));
+                PlaceRing(_targetHalo, g, r);
+            }
+        }
+
+        /// <summary>Próximo alvo (Caps Lock / Mouse 4): do inimigo vivo e visível mais perto para fora (NearestTargetCycler).</summary>
+        private void CycleNearestTarget()
+        {
+            _targetCandidates.Clear();
+            Vector3 hp = HeroPos;
+            Camera cam = ActiveCamera;
+            for (int i = 0; i < _enemies.Count; i++) AddTargetCandidate(_enemies[i], cam);
+            if (_boss != null && _bossEngaged) AddTargetCandidate(_boss, cam);
+            string next = _targetCycler.Next(_targetCandidates, hp.x, hp.z, NearestTargetCycler.DefaultMaxRangeMeters,
+                IsTargetable(_target) ? _target.Id : null, Time.time);
+            if (next == null) return;
+            WorldEnemy picked = null;
+            for (int i = 0; i < _enemies.Count && picked == null; i++) if (_enemies[i] != null && _enemies[i].Id == next) picked = _enemies[i];
+            if (picked == null && _boss != null && _boss.Id == next) picked = _boss;
+            if (picked == null) return;
+            _target = picked;
+            _queuedSlot = -1;
+            _bufferedAttack = false;
+        }
+
+        private void AddTargetCandidate(WorldEnemy e, Camera cam)
+        {
+            if (e == null || string.IsNullOrEmpty(e.Id) || !IsTargetable(e) || IsEmerging(e)) return;
+            Vector3 p = EnemyPos(e);
+            if (cam != null)
+            {
+                Vector3 v = cam.WorldToViewportPoint(p + Vector3.up * 0.8f);
+                if (v.z <= 0f || v.x < -0.02f || v.x > 1.02f || v.y < -0.02f || v.y > 1.02f) return; // fora da tela
+            }
+            _targetCandidates.Add(new TargetCandidate(e.Id, p.x, p.z, true));
+        }
+
         private void ShowClickMarker(Vector3 p)
         {
             if (_clickMarker == null) return;
@@ -3086,9 +3164,10 @@ namespace PlanetDiscover.Presentation
                 bool showHover = _hovered != null && _hovered != _target;
                 _hoverRing.gameObject.SetActive(showHover);
                 if (showHover) PlaceRing(_hoverRing, GroundAt(_hovered), _hovered.IsBoss ? 3.2f : 0.9f);
-                bool showTarget = IsAlive(_target);
+                bool showTarget = IsTargetable(_target);
                 _targetRing.gameObject.SetActive(showTarget);
-                if (showTarget) PlaceRing(_targetRing, GroundAt(_target), _target.IsBoss ? 3.4f : 1.0f);
+                if (_targetHalo != null) _targetHalo.gameObject.SetActive(showTarget);
+                if (showTarget) UpdateTargetHighlight(_target);
             }
             if (_clickMarker != null && _clickMarkerTimer > 0f)
             {

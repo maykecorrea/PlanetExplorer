@@ -72,6 +72,17 @@ namespace PlanetDiscover.Presentation
         public HeroAnimationController LiveHeroAnimator { get; private set; }
         public GameObject LiveHeroObject => _liveHeroObject;
         private readonly Dictionary<string, HeroAnimationController> _combatUnitAnimators = new Dictionary<string, HeroAnimationController>();
+        // Ataque básico de ciclo cheio dos 5 heróis da Arena 360° (AttackTimingRules): ritmo medido entre golpes,
+        // combo por velocidade, e números/sangue/projétil soltos no quadro do impacto do clip.
+        private readonly Dictionary<string, float> _arenaLastAutoAttackAt = new Dictionary<string, float>();
+        private readonly Dictionary<string, int> _arenaComboStep = new Dictionary<string, int>();
+        private readonly Dictionary<string, int> _arenaImpactDeferFrame = new Dictionary<string, int>();
+        private readonly Dictionary<string, float> _arenaImpactReleaseAt = new Dictionary<string, float>();
+        private struct ArenaDeferredPopup { public float At; public CombatDamagePopupEvent Ev; }
+        private readonly List<ArenaDeferredPopup> _arenaDeferredPopups = new List<ArenaDeferredPopup>();
+        private readonly List<CombatDamagePopupEvent> _arenaPopupWork = new List<CombatDamagePopupEvent>();
+        private struct ArenaDeferredAction { public float At; public System.Action Run; }
+        private readonly List<ArenaDeferredAction> _arenaDeferredActions = new List<ArenaDeferredAction>();
         private readonly Dictionary<string, MonsterAnimationController> _arenaMonsterAnimators = new Dictionary<string, MonsterAnimationController>();
         private readonly Dictionary<string, Vector3> _combatUnitPositions = new Dictionary<string, Vector3>();
         private readonly Dictionary<string, Vector3> _arenaPrevPositions = new Dictionary<string, Vector3>();
@@ -1572,6 +1583,7 @@ namespace PlanetDiscover.Presentation
         {
             if (session == null || session.ArenaCombat == null || _arenaCombatantObjects.Count == 0) return;
             var grid = session.ActiveGrid;
+            TickArenaDeferredActions();
 
             // Drena eventos de ações/habilidades dos monstros -> dispara animações 3D (Attack/Skill/Hit/Death) + VFX AAA!
             var evList = session.ArenaCombat.PendingMonsterActionEvents;
@@ -1604,8 +1616,7 @@ namespace PlanetDiscover.Presentation
                 switch (ce.Kind)
                 {
                     case CharacterMotionEventKind.AutoAttack:
-                        uAnim.TriggerWeaponComboAttack(targetPos, CombatTuning.BaseAttackSpeedMultiplier);
-                        TrySpawnArenaRangedAutoAttackProjectile(session, ce.UnitId, uAnim, targetPos);
+                        PlayArenaCycleAutoAttack(session, ce.UnitId, uAnim, targetPos);
                         break;
                     case CharacterMotionEventKind.WeaponSkill:
                         uAnim.PlaySkillChoreography(!string.IsNullOrEmpty(ce.SkillOrActionId) ? ce.SkillOrActionId : "skill_basic_strike", targetPos);
@@ -1907,9 +1918,39 @@ namespace PlanetDiscover.Presentation
                 return 0;
             }
             int spawned = 0;
-            for (int i = 0; i < popups.Count; i++)
+            // Golpe básico de ciclo cheio: o dano do motor sai no início do golpe; número, sangue e reação esperam o
+            // quadro do impacto do clip do atacante (mesmo frame do evento AutoAttack).
+            _arenaPopupWork.Clear();
+            float nowT = Time.time;
+            for (int k = 0; k < _arenaDeferredPopups.Count; )
             {
-                var ev = popups[i];
+                if (_arenaDeferredPopups[k].At <= nowT)
+                {
+                    var de = _arenaDeferredPopups[k].Ev;
+                    if (de != null && !de.IsHeal && !de.IsDodge && de.Amount > 0) ArenaHpDisplay.ReleasePending(de.TargetUnitId, de.Amount);
+                    _arenaPopupWork.Add(de);
+                    _arenaDeferredPopups.RemoveAt(k);
+                }
+                else k++;
+            }
+            for (int k = 0; k < popups.Count; k++)
+            {
+                var pe = popups[k];
+                if (pe != null && !string.IsNullOrEmpty(pe.AttackerUnitId)
+                    && _arenaImpactDeferFrame.TryGetValue(pe.AttackerUnitId, out var deferFrame) && deferFrame == Time.frameCount
+                    && _arenaImpactReleaseAt.TryGetValue(pe.AttackerUnitId, out var releaseAt) && releaseAt > nowT)
+                {
+                    _arenaDeferredPopups.Add(new ArenaDeferredPopup { At = releaseAt, Ev = pe });
+                    if (!pe.IsHeal && !pe.IsDodge && pe.Amount > 0) ArenaHpDisplay.AddPending(pe.TargetUnitId, pe.Amount); // barra cai no impacto
+                }
+                else
+                    _arenaPopupWork.Add(pe);
+            }
+            popups.Clear();
+            for (int i = 0; i < _arenaPopupWork.Count; i++)
+            {
+                var ev = _arenaPopupWork[i];
+                if (ev == null) continue;
                 Vector3 pos;
                 if (!string.IsNullOrEmpty(ev.TargetUnitId) && _combatUnitPositions.TryGetValue(ev.TargetUnitId, out var trackedPos))
                 {
@@ -1935,7 +1976,10 @@ namespace PlanetDiscover.Presentation
                         isCritical: ev.IsCritical || ev.IsHeadshot,
                         spawnBlood: true,
                         intensity: (ev.IsCritical || ev.IsHeadshot) ? 1.25f : 0.95f,
-                        bloodArchetype: bloodArch);
+                        bloodArchetype: bloodArch,
+                        // hit-stop só nos golpes do líder controlado (ou nele): 5 aliados × 35 monstros não travam a tela
+                        allowHitStop: !string.IsNullOrEmpty(session.ArenaLeaderUnitId)
+                            && (ev.AttackerUnitId == session.ArenaLeaderUnitId || ev.TargetUnitId == session.ArenaLeaderUnitId));
                     if (tgtC != null && !tgtC.IsPlayerTeam && tgtC.IsAlive && Application.isPlaying)
                     {
                         EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
@@ -2011,6 +2055,68 @@ namespace PlanetDiscover.Presentation
             }
             popups.Clear();
             return spawned;
+        }
+
+        private void TickArenaDeferredActions()
+        {
+            float now = Time.time;
+            for (int k = 0; k < _arenaDeferredActions.Count; )
+            {
+                if (_arenaDeferredActions[k].At <= now)
+                {
+                    var run = _arenaDeferredActions[k].Run;
+                    _arenaDeferredActions.RemoveAt(k);
+                    try { run?.Invoke(); } catch (System.Exception ex) { Debug.LogException(ex); }
+                }
+                else k++;
+            }
+        }
+
+        /// <summary>Golpe básico de um herói da party na Arena 360° com as mesmas regras do herói do mapa (AttackTimingRules).</summary>
+        private void PlayArenaCycleAutoAttack(GameSession session, string unitId, HeroAnimationController uAnim, Vector3 targetPos)
+        {
+            if (uAnim == null || string.IsNullOrEmpty(unitId)) return;
+            float now = Time.time;
+            float baseCycle = AttackSpeedRules.BaseIntervalSeconds / CombatTuning.BaseAttackSpeedMultiplier;
+            float since = 99f;
+            float cycle = baseCycle;
+            if (_arenaLastAutoAttackAt.TryGetValue(unitId, out var last))
+            {
+                since = now - last;
+                if (since < 3.0f) cycle = Mathf.Clamp(since, 0.45f, 2.6f); // ritmo real medido entre golpes (motor FFXI)
+            }
+            _arenaLastAutoAttackAt[unitId] = now;
+
+            CombatUnitState unit = null;
+            if (session?.PlayerSquad != null)
+                for (int i = 0; i < session.PlayerSquad.Count; i++)
+                    if (session.PlayerSquad[i] != null && session.PlayerSquad[i].UnitId == unitId) { unit = session.PlayerSquad[i]; break; }
+            var wpnCtrl = uAnim.GetComponent<CharacterWeaponAttachmentController>() ?? uAnim.GetComponentInChildren<CharacterWeaponAttachmentController>();
+            var profile = WeaponBasicAttackDynamics.ResolveForUnit(unit, wpnCtrl?.ActiveRightModelPath);
+
+            int len = AttackTimingRules.ComboLength(AttackTimingRules.RawSpeedFactor(cycle, baseCycle));
+            _arenaComboStep.TryGetValue(unitId, out var prevStep);
+            int step = AttackTimingRules.NextComboStep(prevStep, since, cycle, len);
+            _arenaComboStep[unitId] = step;
+            bool finisher = AttackTimingRules.IsFinisher(step, len);
+            string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(uAnim, step, profile, out var st);
+            var tempo = profile != null ? AttackTimingRules.TempoFor(profile.WeaponKind) : AttackTempoClass.Standard;
+            float impact = AttackTimingRules.ImpactSecondsFor(cycle, baseCycle, tempo, finisher);
+            var info = uAnim.PlayCycleAction(clip, st, impact, cycle, "arena_basic_" + (step + 1), targetPos, 0.10f);
+            if (!info.Valid)
+            {
+                uAnim.TriggerWeaponComboAttack(targetPos, CombatTuning.BaseAttackSpeedMultiplier);
+                TrySpawnArenaRangedAutoAttackProjectile(session, unitId, uAnim, targetPos);
+                return;
+            }
+            float releaseAt = now + info.ImpactSeconds;
+            _arenaImpactDeferFrame[unitId] = Time.frameCount;
+            _arenaImpactReleaseAt[unitId] = releaseAt;
+            _arenaDeferredActions.Add(new ArenaDeferredAction
+            {
+                At = releaseAt,
+                Run = () => { if (uAnim != null) TrySpawnArenaRangedAutoAttackProjectile(session, unitId, uAnim, targetPos); }
+            });
         }
 
         private void TrySpawnArenaRangedAutoAttackProjectile(GameSession session, string unitId, HeroAnimationController uAnim, Vector3 targetPos)

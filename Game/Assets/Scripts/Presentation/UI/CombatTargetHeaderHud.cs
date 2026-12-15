@@ -946,7 +946,7 @@ namespace PlanetDiscover.Presentation.UI
             int allyMaxHp = allyToShow != null ? Math.Max(1, allyToShow.MaxHp) : 1;
 
             bool showTelegraph = target.ActiveTelegraph != null && target.ActiveTelegraph.RemainingSeconds > 0f && target.ActiveTelegraph.Skill != null;
-            ApplyCoreTargetVisuals(target.UnitId, target.Name, Mathf.Max(1, target.Level), target.CurrentHp, target.MaxHp, distM, elevDelta, isBoss,
+            ApplyCoreTargetVisuals(target.UnitId, target.Name, Mathf.Max(1, target.Level), ArenaHpDisplay.Displayed(target), target.MaxHp, distM, elevDelta, isBoss,
                 allyId, aggroName, aggroLv, allyCurHp, allyMaxHp, showTelegraph);
 
             if (showTelegraph)

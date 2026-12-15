@@ -472,21 +472,21 @@ namespace PlanetDiscover.Presentation.UI
             if (enemy != null && _targetInfoLabel != null)
             {
                 string aggroHolder = enemy.Enmity.GetTopHateUnitId() ?? "—";
-                _targetInfoLabel.text = $"Alvo: {enemy.Name} · HP {enemy.CurrentHp:N0}/{enemy.MaxHp:N0} · Aggro: {aggroHolder}";
+                _targetInfoLabel.text = $"Alvo: {enemy.Name} · HP {ArenaHpDisplay.Displayed(enemy):N0}/{enemy.MaxHp:N0} · Aggro: {aggroHolder}";
                 _mbCountdownLabel.text = enemy.SkillchainState.IsMagicBurstOpen
                     ? $"MAGIC BURST [{enemy.SkillchainState.LastFormedSkillchain}] — {enemy.SkillchainState.MagicBurstWindowRemaining:0.0}s!"
                     : "Magic Burst: Inativo";
 
                 if (_topBossTitleLabel != null && _topBossHpFill != null)
                 {
-                    float pct = enemy.MaxHp > 0 ? Mathf.Clamp01((float)enemy.CurrentHp / enemy.MaxHp) * 100f : 0f;
-                    _topBossTitleLabel.text = $"Nv.{enemy.Level}  {enemy.Name}  ·  {enemy.CurrentHp:N0} / {enemy.MaxHp:N0} ({pct:0}%)  [Aggro: {aggroHolder}]";
+                    float pct = enemy.MaxHp > 0 ? Mathf.Clamp01((float)ArenaHpDisplay.Displayed(enemy) / enemy.MaxHp) * 100f : 0f;
+                    _topBossTitleLabel.text = $"Nv.{enemy.Level}  {enemy.Name}  ·  {ArenaHpDisplay.Displayed(enemy):N0} / {enemy.MaxHp:N0} ({pct:0}%)  [Aggro: {aggroHolder}]";
                     _topBossHpFill.style.width = Length.Percent(pct);
 
                     // Efeito CSS/Tailwind USS: tremidinha + flash branco-dourado quando o monstro toma dano!
-                    if (_lastBossHp > enemy.CurrentHp && _lastBossHp > 0)
+                    if (_lastBossHp > ArenaHpDisplay.Displayed(enemy) && _lastBossHp > 0)
                         TriggerUssBossHitShakeAndFlash();
-                    _lastBossHp = enemy.CurrentHp;
+                    _lastBossHp = ArenaHpDisplay.Displayed(enemy);
                 }
             }
 

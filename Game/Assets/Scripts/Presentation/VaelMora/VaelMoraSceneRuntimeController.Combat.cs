@@ -1611,7 +1611,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (_heroAnim != null)
                 {
                     string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, _comboStep, profile, out var st);
-                    var info = _heroAnim.PlayTimedAction(clip, st, CombatTuning.FasterSeconds(isRanged ? (finisher ? 0.24f : 0.18f) : (finisher ? 0.26f : 0.20f)), "basic_" + (_comboStep + 1), tp, HeroAnimationController.StrikeBlendSeconds, CombatTuning.FasterPlayback(0.8f), CombatTuning.FasterPlayback(2.2f), CombatTuning.FasterSeconds(0.70f));
+                    var info = _heroAnim.PlayCycleAction(clip, st, AttackTimingRules.ImpactSecondsFor(_atkCd, LightCooldown, profile != null ? AttackTimingRules.TempoFor(profile.WeaponKind) : AttackTempoClass.Standard, finisher), _atkCd, "basic_" + (_comboStep + 1), tp, HeroAnimationController.StrikeBlendSeconds);
                     if (info.Valid) _atkImpactT = info.ImpactSeconds;
                 }
                 if (finisher) _curPower = CombatFluidityRules.ComboFinisherDamageMultiplier;

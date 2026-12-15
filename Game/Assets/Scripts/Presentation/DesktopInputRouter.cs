@@ -206,6 +206,18 @@ namespace PlanetDiscover.Presentation
             return gp != null && gp.selectButton.wasPressedThisFrame;
         }
 
+        /// <summary>
+        /// Próximo alvo: tecla configurável (padrão Caps Lock) ou Mouse 4 (botão lateral "voltar").
+        /// Nunca dispara enquanto um campo de texto tem o foco (Caps Lock só muda maiúsculas ali) nem durante um rebind.
+        /// </summary>
+        public static bool WasCycleNearestTargetPressed()
+        {
+            if (GameInputBindings.IsListening || GameInputBindings.IsTextInputFocused()) return false;
+            if (GameInputBindings.WasPressed(GameInputAction.CycleNearestTarget)) return true;
+            var mouse = Mouse.current;
+            return mouse != null && mouse.backButton.wasPressedThisFrame;
+        }
+
         public static bool WasInteractOrConfirmPressed()
         {
             if (GameInputBindings.WasPressed(GameInputAction.Interact) || GameInputBindings.WasPressed(GameInputAction.Confirm))

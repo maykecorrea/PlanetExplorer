@@ -1196,6 +1196,8 @@ namespace PlanetDiscover.Presentation
             public float RecoverySeconds;   // do início até a janela de cancelamento
             public float DurationSeconds;   // fim da ação (volta para locomoção)
             public float StartNormalized;   // onde o clip começa (pula a entrada parada do FBX)
+            /// <summary>&gt;0: no impacto o clip troca para esta velocidade (recuperação esticada até o fim do ciclo).</summary>
+            public float PostImpactPlayback;
             public bool Valid;
         }
 
@@ -1271,6 +1273,49 @@ namespace PlanetDiscover.Presentation
             }
             var info = ComputeTimedAction(clipName, clip, desiredImpactSeconds, minPlayback, maxPlayback, maxTotalSeconds);
             if (!info.Valid) return info;
+            return BeginTimedAction(clip, clipName, state, info, tag, faceTarget, blendSeconds);
+        }
+
+        /// <summary>Encaixa um clip medido no ciclo do golpe básico (AttackTimingRules): impacto no quadro do clip,
+        /// a ação preenche o ciclo inteiro e a recuperação é cancelável logo após o impacto.</summary>
+        public static TimedActionInfo ComputeCycleAction(string clipName, AnimationClip clip, float desiredImpactSeconds, float cycleSeconds)
+        {
+            var info = new TimedActionInfo { ClipName = clipName, Playback = 1f, Valid = clip != null };
+            if (clip == null) return info;
+            float len = clip.length;
+            if (!ClipMotionTable.TryGet(clipName, out var d) || d.ImpactT <= 0.01f)
+                d = new ClipMotionData(len, 0f, -1f, 0.25f, 0.40f, 0.60f, "");
+            float start = StartNormalizedFor(d, len);
+            var t = PlanetDiscover.Core.Combat.AttackTimingRules.FitClip(len, start, d.ImpactT, d.RecoveryStartT, cycleSeconds, desiredImpactSeconds);
+            if (!t.Valid) { info.Valid = false; return info; }
+            info.Playback = t.Playback;
+            info.StartNormalized = start;
+            info.ImpactSeconds = t.ImpactSeconds;
+            info.RecoverySeconds = t.CancelSeconds;
+            info.DurationSeconds = t.DurationSeconds;
+            info.PostImpactPlayback = t.PostImpactPlayback;
+            return info;
+        }
+
+        /// <summary>Golpe básico com ciclo cheio (sem ficar parado entre golpes). Ver <see cref="ComputeCycleAction"/>.</summary>
+        public TimedActionInfo PlayCycleAction(string clipName, HeroMotionState state, float desiredImpactSeconds, float cycleSeconds, string tag,
+            Vector3? faceTarget = null, float blendSeconds = 0.07f)
+        {
+            if (IsDead) return default;
+            var clip = LoadClipByResourceName(clipName);
+            if (clip == null && _loadedClips.TryGetValue(state, out var stClip) && stClip != null)
+            {
+                clip = stClip;
+                clipName = GetResourceNameOfClip(stClip);
+            }
+            var info = ComputeCycleAction(clipName, clip, desiredImpactSeconds, cycleSeconds);
+            if (!info.Valid) return info;
+            return BeginTimedAction(clip, clipName, state, info, tag, faceTarget, blendSeconds);
+        }
+
+        private TimedActionInfo BeginTimedAction(AnimationClip clip, string clipName, HeroMotionState state, TimedActionInfo info, string tag,
+            Vector3? faceTarget, float blendSeconds)
+        {
 
             if (_timedActive) RaiseActionEvent(ActionEventKind.End, _timedTag); // toda ação interrompida fecha com End (VFX/som não ficam pendurados)
             float start = info.StartNormalized;
@@ -1324,6 +1369,12 @@ namespace PlanetDiscover.Presentation
             if (!_timedImpactFired && _timedElapsed >= _timed.ImpactSeconds)
             {
                 _timedImpactFired = true;
+                // Fase 2 do golpe de ciclo cheio: a recuperação estica (ou encolhe) até o próximo golpe — sem pose parada.
+                if (_timed.PostImpactPlayback > 0.01f && ActivePlayable.IsValid())
+                {
+                    ActivePlayable.SetSpeed(_timed.PostImpactPlayback);
+                    CurrentPlaybackSpeed = _timed.PostImpactPlayback;
+                }
                 RaiseActionEvent(ActionEventKind.Impact, _timedTag);
             }
             if (!_timedRecoveryFired && _timedElapsed >= _timed.RecoverySeconds)
@@ -1853,6 +1904,9 @@ namespace PlanetDiscover.Presentation
             _lastSurfaceY = currentSurfaceY;
             _hasLastSurfaceY = true;
 
+            // Andar na janela de recuperação cancela o resto do golpe (parceiro/aliados também, não só o herói)
+            if (_actionOverrideTimer > 0f && _timedActive && IsInCancelWindow && (rawInputX * rawInputX + rawInputZ * rawInputZ) > 0.01f)
+                CancelTimedAction(blendToIdle: false);
             if (_actionOverrideTimer > 0f)
             {
                 _actionOverrideTimer -= dt;
@@ -2004,6 +2058,10 @@ namespace PlanetDiscover.Presentation
             IsInCombatStance = true;
             _lastArenaLocomotionFrame = Time.frameCount;
 
+            // Aliado da Arena andando na recuperação do golpe: cancela o resto (não desliza com a pose do ataque)
+            if (_actionOverrideTimer > 0f && _timedActive && IsInCancelWindow
+                && new Vector3(worldVelocity.x, 0f, worldVelocity.z).sqrMagnitude >= 0.22f * 0.22f)
+                CancelTimedAction(blendToIdle: false);
             // NÃO decrementa _actionOverrideTimer aqui — ele já é decrementado UMA ÚNICA VEZ em Update()!
             if (_actionOverrideTimer > 0f)
                 return;

@@ -631,7 +631,7 @@ namespace PlanetDiscover.Presentation
                     : "Posicionamento Tático: aguarde alvo";
 
                 string enemyLine = target != null
-                    ? $"Alvo: {target.Name} · HP {target.CurrentHp}/{target.MaxHp} · TP {target.Tp}/3000{(target.CurrentHp <= target.MaxHp * 0.25f ? " [!<25% TP MOVE!]" : "")}" +
+                    ? $"Alvo: {target.Name} · HP {ArenaHpDisplay.Displayed(target)}/{target.MaxHp} · TP {target.Tp}/3000{(target.CurrentHp <= target.MaxHp * 0.25f ? " [!<25% TP MOVE!]" : "")}" +
                       $" · Ódio Top: {target.Enmity.GetTopHateUnitId() ?? "Nenhum"}" +
                       (target.SkillchainState.IsMagicBurstOpen ? $" · ★ MAGIC BURST [{target.SkillchainState.LastFormedSkillchain}] ({target.SkillchainState.MagicBurstWindowRemaining:0.0}s)!" : "")
                     : "Sem alvo vivo";

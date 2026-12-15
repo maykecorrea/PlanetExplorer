@@ -253,8 +253,8 @@ namespace PlanetDiscover.Core.Story
                         new[] { L(TutorialKeyAction.AttackClick), L(TutorialKeyAction.Attack) },
                         new[] { L(TutorialKeyAction.PadAttack), L(TutorialKeyAction.PadAttackPs) },
                         Tx(
-                            $"Dica: segure {L(TutorialKeyAction.Attack)} (ou {L(TutorialKeyAction.PadAttack)} / Quadrado no controle) para atacar continuamente e travar o inimigo mais próximo; ao derrotá-lo, o auto-ataque foca o próximo.",
-                            $"Tip: hold {L(TutorialKeyAction.Attack)} (or {L(TutorialKeyAction.PadAttack)} / Square on a controller) to attack continuously and lock onto the nearest enemy; once it falls, auto-attack focuses the next one."));
+                            $"Dica: segure {L(TutorialKeyAction.Attack)} (ou {L(TutorialKeyAction.PadAttack)} / Quadrado no controle) para atacar continuamente e travar o inimigo mais próximo; ao derrotá-lo, o auto-ataque foca o próximo. Aperte {L(TutorialKeyAction.CycleNearestTarget)} (ou Mouse 4) para pular para o próximo inimigo mais próximo — o alvo atual ganha um anel no chão.",
+                            $"Tip: hold {L(TutorialKeyAction.Attack)} (or {L(TutorialKeyAction.PadAttack)} / Square on a controller) to attack continuously and lock onto the nearest enemy; once it falls, auto-attack focuses the next one. Press {L(TutorialKeyAction.CycleNearestTarget)} (or Mouse 4) to jump to the next nearest enemy — your current target gets a ring on the ground."));
                 case GameplayTutorialStep.Skills:
                     return new GameplayTutorialStepCopy(
                         step, Tx("Habilidades", "Skills"),

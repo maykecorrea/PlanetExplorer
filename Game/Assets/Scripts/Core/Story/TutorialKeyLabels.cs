@@ -57,6 +57,8 @@ namespace PlanetDiscover.Core.Story
         TacticalPause = 42,
         GenesisRoots = 43,
         CameraReset = 44,
+        /// <summary>Próximo alvo (Caps Lock), espelha GameInputAction.CycleNearestTarget.</summary>
+        CycleNearestTarget = 45,
 
         // Somente exibição (não existem em GameInputAction).
         ClickMove = 100,
@@ -192,6 +194,7 @@ namespace PlanetDiscover.Core.Story
                 case TutorialKeyAction.TacticalPause: return "Z";
                 case TutorialKeyAction.GenesisRoots: return "X";
                 case TutorialKeyAction.CameraReset: return "Home";
+                case TutorialKeyAction.CycleNearestTarget: return "Caps Lock";
 
                 case TutorialKeyAction.ClickMove: return "Clique (mover)";
                 case TutorialKeyAction.AttackClick: return "Clique";

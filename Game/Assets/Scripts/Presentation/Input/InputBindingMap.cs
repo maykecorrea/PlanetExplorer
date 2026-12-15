@@ -59,7 +59,9 @@ namespace PlanetDiscover.Presentation.Input
         /// <summary>Relíquia Raízes da Gênese (X). Fora da barra 1–8; não conflita com Agachar (X só na superfície).</summary>
         GenesisRoots = 43,
         /// <summary>Resetar câmera (Home / clique no analógico direito): volta ao ângulo padrão atrás do herói.</summary>
-        CameraReset = 44
+        CameraReset = 44,
+        /// <summary>Próximo alvo (Caps Lock; Mouse 4 como alternativa fixa): cicla do inimigo vivo mais perto para fora.</summary>
+        CycleNearestTarget = 45
     }
 
     [Flags]
@@ -138,6 +140,7 @@ namespace PlanetDiscover.Presentation.Input
             new GameInputActionInfo(GameInputAction.Skill8, "Habilidade 8", "Combate", Key.Digit8, GameInputContext.WorldCombat | GameInputContext.TacticalArena | GameInputContext.StarMap, "", "Usa a habilidade do slot 8 da barra da classe."),
             new GameInputActionInfo(GameInputAction.GenesisRoots, "Raízes da Gênese (relíquia)", "Combate", Key.X, GameInputContext.WorldCombat, "Tecla própria, fora da barra 1–8. X não conflita com Agachar (só na superfície).", "Solta a habilidade de relíquia da Espada do Destino (Raízes da Gênese), liberada ao derrotar o Devorador de Crosta. Padrão: [X]."),
             new GameInputActionInfo(GameInputAction.TacticalPause, "Pausa Tática", "Combate", Key.Z, GameInputContext.WorldCombat, "Só em combate.", "Congela o combate do mapa: clique num alvo ou no ponto fraco esmeralda (pinça em regeneração) para focar e enfileire habilidades [1–8] ou a relíquia [X]. Aperte de novo para retomar."),
+            new GameInputActionInfo(GameInputAction.CycleNearestTarget, "Próximo alvo", "Combate", Key.CapsLock, GameInputContext.WorldCombat, "Mouse 4 (botão lateral de voltar) também troca de alvo. Ignorado enquanto você digita.", "Mira no inimigo vivo mais perto que não é o alvo atual; apertando de novo, passa para o próximo mais distante. O alvo ganha um anel no chão."),
             new GameInputActionInfo(GameInputAction.Potion, "Poção de Vida", "Combate", Key.R, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "", "Bebe uma poção de vida da mochila ou inventário."),
             new GameInputActionInfo(GameInputAction.ManaPotion, "Poção de Mana", "Combate", Key.T, GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "", "Bebe uma poção de mana da mochila ou inventário."),
             new GameInputActionInfo(GameInputAction.Jump, "Pular", "Movimento", Key.Backquote, GameInputContext.Movement | GameInputContext.WorldCombat | GameInputContext.PlanetSurface, "Tecla ['/~] (acima do Tab, ao lado do 1) pula em todos os mapas (Khar-Dûn, Vael-Mora, Mundo dos Sonhos, Nave-Mãe, Hangar, Áurea-Nexo e superfície).", "Pula no mundo com a tecla ['/~] (remapeável em Configurações)."),
@@ -274,6 +277,7 @@ namespace PlanetDiscover.Presentation.Input
                 case Key.Space: return "Espaço";
                 case Key.Backquote: return "'/~";
                 case Key.Tab: return "Tab";
+                case Key.CapsLock: return "Caps Lock";
                 case Key.Digit1: case Key.Numpad1: return "1";
                 case Key.Digit2: case Key.Numpad2: return "2";
                 case Key.Digit3: case Key.Numpad3: return "3";
