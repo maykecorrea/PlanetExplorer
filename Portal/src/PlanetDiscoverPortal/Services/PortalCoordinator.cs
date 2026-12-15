@@ -154,21 +154,33 @@ public sealed class PortalCoordinator
                 : $"Baixando instalação inicial ({FormatBytes(plan.DownloadCompressedBytes)})...";
             PushGameState(st);
 
-            await _patcher.ApplyDeltaUpdateAsync(
-                installDir,
-                remote,
-                plan,
-                (pct, done, total, speed, etaSec, msg) =>
-                {
-                    st.ProgressPercent = pct;
-                    st.DownloadedBytes = done;
-                    st.DeltaDownloadBytes = total;
-                    st.SpeedBytesPerSec = speed;
-                    st.EtaSeconds = etaSec;
-                    st.StatusText = msg;
-                    PushGameStateThrottled(st);
-                },
-                cts.Token);
+            void OnApplyProgress(double pct, long done, long total, double speed, double etaSec, string msg)
+            {
+                st.ProgressPercent = pct;
+                st.DownloadedBytes = done;
+                st.DeltaDownloadBytes = total;
+                st.SpeedBytesPerSec = speed;
+                st.EtaSeconds = etaSec;
+                st.StatusText = msg;
+                PushGameStateThrottled(st);
+            }
+
+            try
+            {
+                await _patcher.ApplyDeltaUpdateAsync(installDir, remote, plan, OnApplyProgress, cts.Token);
+            }
+            catch (LocalDataMismatchException)
+            {
+                // Algum arquivo local mudou fora do Portal: refaz a análise com verificação completa (só rebaixa o que for preciso)
+                st.State = "verifying";
+                st.StatusText = "Arquivo local alterado — verificando tudo e reparando...";
+                PushGameState(st);
+                var repairPlan = await _patcher.AnalyzeDeltaAsync(installDir, remote, true, analyzeProgress, cts.Token);
+                st.State = "downloading";
+                st.DeltaDownloadBytes = repairPlan.DownloadCompressedBytes;
+                PushGameState(st);
+                await _patcher.ApplyDeltaUpdateAsync(installDir, remote, repairPlan, OnApplyProgress, cts.Token);
+            }
 
             st.State = "ready";
             st.InstalledVersion = remote.Version;
@@ -422,9 +434,12 @@ public sealed class PortalCoordinator
                     .GroupBy(c => c.Sha256)
                     .Sum(g => (long)g.First().CompressedSize);
 
+                // Instalação feita pelo launcher antigo (blocos fixos): os hashes não são comparáveis com os blocos novos.
+                // O tamanho real só é conhecido após varrer os arquivos locais (acontece ao clicar em atualizar).
+                bool migrating = installed.Chunking == null && remote.Chunking != null;
                 st.State = "update_available";
                 st.InstalledVersion = installed.Version;
-                st.DeltaDownloadBytes = deltaEst;
+                st.DeltaDownloadBytes = migrating ? 0 : deltaEst;
                 st.HasResumeData = cachedResume > 0;
                 st.ResumedBytes = cachedResume;
                 if (cachedResume > 0)
@@ -432,6 +447,10 @@ public sealed class PortalCoordinator
                     st.DownloadedBytes = Math.Min(cachedResume, deltaEst);
                     long remaining = Math.Max(0, deltaEst - cachedResume);
                     st.StatusText = $"Atualização v{remote.Version} em andamento ({FormatBytes(cachedResume)} salvos · faltam {FormatBytes(remaining)}).";
+                }
+                else if (migrating)
+                {
+                    st.StatusText = $"Atualização v{remote.Version} disponível — o Portal vai comparar seus arquivos e baixar só o que mudou (Delta).";
                 }
                 else
                 {
@@ -449,6 +468,26 @@ public sealed class PortalCoordinator
     private async Task<DeltaManifest?> FetchRemoteManifestAsync(string url, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(url)) return null;
+
+        // 1) Manifesto v2 (blocos de conteúdo variável em packs) — atualizações rápidas
+        if (url.EndsWith("/manifest.json", StringComparison.OrdinalIgnoreCase))
+        {
+            string v2Url = url.Substring(0, url.Length - "manifest.json".Length) + "manifest.v2.json";
+            try
+            {
+                var v2 = await FetchManifestJsonAsync(v2Url, ct);
+                if (v2 != null && v2.SchemaVersion >= 2 && v2.Files.Count > 0) return v2;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { /* cai para o manifesto antigo */ }
+        }
+
+        // 2) Fallback: manifesto schema 1 (blocos fixos)
+        return await FetchManifestJsonAsync(url, ct);
+    }
+
+    private async Task<DeltaManifest?> FetchManifestJsonAsync(string url, CancellationToken ct)
+    {
         string busted = url.Contains('?') ? $"{url}&t={DateTimeOffset.UtcNow.ToUnixTimeSeconds()}" : $"{url}?t={DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
         using var resp = await _http.GetAsync(busted, ct);
         if (!resp.IsSuccessStatusCode) return null;

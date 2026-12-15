@@ -51,7 +51,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Generate Delta Chunks & Publish to GitHub Releases
+      - name: Generate Delta Packs (content-defined chunks) & Publish to GitHub Releases
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -66,8 +66,9 @@ jobs:
 
           mkdir -p delta_prev delta_out
 
-          # Tenta baixar o manifest.json da versão anterior para reaproveitar chunks intactos
-          gh release download "${LATEST_TAG}" -p "manifest.json" -D delta_prev || true
+          # Manifesto v2 da versão anterior: blocos (por SHA-256) que já existem num pack antigo NÃO são re-enviados.
+          # NUNCA apague releases game-win64-v* antigas: o manifesto novo aponta para packs delas.
+          gh release download "${LATEST_TAG}" -p "manifest.v2.json" -D delta_prev || true
 
           BUILD_SUBDIR="build/StandaloneWindows64"
           if [ ! -d "${BUILD_SUBDIR}" ]; then
@@ -80,37 +81,34 @@ jobs:
             --version "${VERSION}" \
             --build-number "${{ github.run_number }}" \
             --release-base-url "${RELEASE_BASE_URL}" \
-            --prev-manifest "delta_prev/manifest.json" \
+            --prev-manifest "delta_prev/manifest.v2.json" \
             --changelog "${CHANGELOG}"
 
-          # Cria o release versionado com os chunks novos + manifest.json desta versão
+          # Cria o release versionado (packs novos + manifest.v2.json desta versão)
           gh release create "${TAG}" \
             --title "Planet Discover Win64 v${VERSION}" \
             --notes "${CHANGELOG}" \
             --prerelease=false || true
 
-          # Faz upload dos chunks novos em lotes de 10 com retry automático (evita rate-limit / falha parcial do GitHub Releases)
-          mapfile -t ASSETS < <(find delta_out -maxdepth 1 -type f \( -name "chunk_*.gz" -o -name "manifest.json" \) | sort)
-          TOTAL=${#ASSETS[@]}
-          echo "[Delta] Enviando ${TOTAL} assets para ${TAG}..."
-          BATCH=10
-          for ((i=0; i<TOTAL; i+=BATCH)); do
-            SLICE=("${ASSETS[@]:i:BATCH}")
+          # Sobe os packs novos (poucos arquivos de ~1 GB) com retry; o manifesto só vai DEPOIS dos packs.
+          mapfile -t PACKS < <(find delta_out -maxdepth 1 -type f -name "pack_*.bin" | sort)
+          echo "[Delta] Enviando ${#PACKS[@]} pack(s) para ${TAG}..."
+          for PACK in "${PACKS[@]}"; do
             ATTEMPT=1
-            until gh release upload "${TAG}" "${SLICE[@]}" --clobber; do
+            until gh release upload "${TAG}" "${PACK}" --clobber; do
               if [ $ATTEMPT -ge 4 ]; then
-                echo "[Delta] Falha persistente no lote $((i/BATCH + 1)) após ${ATTEMPT} tentativas."
+                echo "[Delta] Falha persistente ao enviar ${PACK} após ${ATTEMPT} tentativas."
                 exit 1
               fi
-              SLEEP_SEC=$((ATTEMPT * 5))
-              echo "[Delta] Lote $((i/BATCH + 1)) falhou (tentativa ${ATTEMPT}); tentando novamente em ${SLEEP_SEC}s..."
+              SLEEP_SEC=$((ATTEMPT * 10))
+              echo "[Delta] ${PACK} falhou (tentativa ${ATTEMPT}); tentando novamente em ${SLEEP_SEC}s..."
               sleep "${SLEEP_SEC}"
               ATTEMPT=$((ATTEMPT + 1))
             done
-            sleep 1
           done
+          gh release upload "${TAG}" "delta_out/manifest.v2.json" --clobber
 
-          # Garante e atualiza o ponteiro estável game-win64-latest com o novo manifest.json
+          # Ponteiro estável game-win64-latest -> novo manifest.v2.json (o Portal lê este arquivo)
           if ! gh release view "${LATEST_TAG}" >/dev/null 2>&1; then
             gh release create "${LATEST_TAG}" \
               --title "Planet Discover Win64 — Latest Manifest" \
@@ -119,4 +117,4 @@ jobs:
             gh release edit "${LATEST_TAG}" \
               --notes "Última versão publicada: v${VERSION} (${TAG})."
           fi
-          gh release upload "${LATEST_TAG}" "delta_out/manifest.json" --clobber
+          gh release upload "${LATEST_TAG}" "delta_out/manifest.v2.json" --clobber

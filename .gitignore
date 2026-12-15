@@ -58,3 +58,9 @@ BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/planet_discover_3
 # Masters brutos locais dos vídeos de abertura (~808 MB cada — mantidos como backup local fora do Git;
 # versões otimizadas 1080p 2-pass ~87,6 MB em Game/Assets/StreamingAssets/Videos/ ficam versionadas normalmente no Git)
 video/
+
+# Portal (.NET)
+Portal/src/PlanetDiscoverPortal/obj/
+Portal/src/PlanetDiscoverPortal/bin/
+Portal/tests/DeltaE2E/obj/
+Portal/tests/DeltaE2E/bin/
