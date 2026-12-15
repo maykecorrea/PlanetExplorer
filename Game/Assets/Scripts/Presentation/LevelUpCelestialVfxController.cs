@@ -161,6 +161,8 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public sealed class LevelUpCelestialVfxController : MonoBehaviour
     {
+        /// <summary>Escala global do efeito (0.75 = 25% menor que o original): anel, brilho, raio, estrela e luz.</summary>
+        public const float EffectScale = 0.75f;
         public const string TextureFolder = "Textures/VFX/LevelUp/";
         public static readonly string[] StageTexturePaths =
         {
@@ -353,8 +355,8 @@ namespace PlanetDiscover.Presentation
             colGo.transform.localPosition = Vector3.zero;
             _columnPivot = colGo.transform;
 
-            const float colWidth = 5.9f;
-            const float colHeight = 10.5f; // 576x1024 exact 9:16
+            const float colWidth = 5.9f * EffectScale;
+            const float colHeight = 10.5f * EffectScale; // 576x1024 exact 9:16
             for (int i = 0; i < LevelUpVfxTimeline.StageCount; i++)
             {
                 var tex = Resources.Load<Texture2D>(StageTexturePaths[i]);
@@ -362,7 +364,7 @@ namespace PlanetDiscover.Presentation
                 var mat = CreateVfxMaterial(tex, additive, 3110 + i, $"LvlUpStage_{i + 1}");
                 var planeGo = CreateMeshChild(colGo.transform, $"Stage_{i + 1}", quad, mat);
                 // Base alinhada aos pés do herói (y = -0.35m p/ anel da base abraçar o chão)
-                planeGo.transform.localPosition = new Vector3(0f, colHeight * 0.5f - 0.35f, (i - 2) * 0.015f);
+                planeGo.transform.localPosition = new Vector3(0f, colHeight * 0.5f - 0.35f * EffectScale, (i - 2) * 0.015f);
                 planeGo.transform.localScale = new Vector3(colWidth, colHeight, 1f);
                 _stageRenderers[i] = planeGo.GetComponent<MeshRenderer>();
                 _stageMaterials[i] = mat;
@@ -396,7 +398,7 @@ namespace PlanetDiscover.Presentation
             var burstTex = Resources.Load<Texture2D>(ImpactBurstTexturePath);
             _impactBurstMat = CreateVfxMaterial(burstTex, additive: true, renderQueue: 3125, name: "LvlUpImpactBurst");
             var burstGo = CreateMeshChild(transform, "ImpactStarburst", quad, _impactBurstMat);
-            burstGo.transform.localPosition = new Vector3(0f, 1.25f, 0f);
+            burstGo.transform.localPosition = new Vector3(0f, 1.25f * EffectScale, 0f);
             _impactBurst = burstGo.transform;
 
             _groundShockwaveMat = CreateVfxMaterial(burstTex ?? sealTex, additive: true, renderQueue: 3101, name: "LvlUpGroundShockwave");
@@ -408,11 +410,11 @@ namespace PlanetDiscover.Presentation
             // 6. Luz pontual dinâmica iluminando o herói e o chão
             var lightGo = new GameObject("CelestialPointLight");
             lightGo.transform.SetParent(transform, false);
-            lightGo.transform.localPosition = new Vector3(0f, 2.2f, 0f);
+            lightGo.transform.localPosition = new Vector3(0f, 2.2f * EffectScale, 0f);
             _dynamicLight = lightGo.AddComponent<Light>();
             _dynamicLight.type = LightType.Point;
             _dynamicLight.color = new Color(1.0f, 0.90f, 0.65f, 1f);
-            _dynamicLight.range = 10.5f;
+            _dynamicLight.range = 10.5f * EffectScale;
             _dynamicLight.intensity = 0f;
             _dynamicLight.shadows = LightShadows.None;
         }
@@ -494,7 +496,7 @@ namespace PlanetDiscover.Presentation
                 {
                     _skyBeamCore.localPosition = new Vector3(0f, beamMidY, 0f);
                     _skyBeamCore.localRotation = Quaternion.Euler(0f, _elapsed * 85f, 0f);
-                    float rCore = 0.58f * state.SkyBeamWidthScale;
+                    float rCore = 0.58f * EffectScale * state.SkyBeamWidthScale;
                     _skyBeamCore.localScale = new Vector3(rCore, beamH, rCore);
                     float cA = state.SkyBeamAlpha * 0.92f;
                     SetMaterialTint(_skyBeamCoreMat, new Color(GoldCoreColor.r * cA, GoldCoreColor.g * cA, GoldCoreColor.b * cA, cA));
@@ -508,7 +510,7 @@ namespace PlanetDiscover.Presentation
                 {
                     _skyBeamOuter.localPosition = new Vector3(0f, beamMidY, 0f);
                     _skyBeamOuter.localRotation = Quaternion.Euler(0f, -_elapsed * 55f, 0f);
-                    float rOuter = 1.32f * state.SkyBeamWidthScale;
+                    float rOuter = 1.32f * EffectScale * state.SkyBeamWidthScale;
                     _skyBeamOuter.localScale = new Vector3(rOuter, beamH, rOuter);
                     float oA = state.SkyBeamAlpha * 0.48f;
                     SetMaterialTint(_skyBeamOuterMat, new Color(CyanOuterColor.r * oA, CyanOuterColor.g * oA, CyanOuterColor.b * oA, oA));
@@ -523,7 +525,7 @@ namespace PlanetDiscover.Presentation
                 _groundSeal.gameObject.SetActive(showSeal);
                 if (showSeal)
                 {
-                    float s = 4.6f * state.GroundSealScale;
+                    float s = 4.6f * EffectScale * state.GroundSealScale;
                     _groundSeal.localScale = new Vector3(s, s, 1f);
                     _groundSeal.localRotation = Quaternion.Euler(90f, state.GroundSealRotationDeg, 0f);
                     float gA = state.GroundSealAlpha * 1.15f;
@@ -538,9 +540,9 @@ namespace PlanetDiscover.Presentation
                 _celestialStar.gameObject.SetActive(showStar);
                 if (showStar)
                 {
-                    float starY = Mathf.Lerp(1.25f, 11.2f, state.StarHeight01);
+                    float starY = Mathf.Lerp(1.25f, 11.2f, state.StarHeight01) * EffectScale;
                     _celestialStar.localPosition = new Vector3(0f, starY, 0f);
-                    float sc = 2.6f * state.StarScale;
+                    float sc = 2.6f * EffectScale * state.StarScale;
                     _celestialStar.localScale = new Vector3(sc, sc, 1f);
                     if (cam != null)
                         _celestialStar.rotation = cam.transform.rotation * Quaternion.Euler(0f, 0f, state.StarRotationDeg);
@@ -558,7 +560,8 @@ namespace PlanetDiscover.Presentation
                 _impactBurst.gameObject.SetActive(showBurst);
                 if (showBurst)
                 {
-                    _impactBurst.localScale = new Vector3(state.ImpactBurstScale, state.ImpactBurstScale, 1f);
+                    float bs = state.ImpactBurstScale * EffectScale;
+                    _impactBurst.localScale = new Vector3(bs, bs, 1f);
                     if (cam != null)
                         _impactBurst.rotation = cam.transform.rotation * Quaternion.Euler(0f, 0f, _elapsed * 32f);
                     float bA = state.ImpactBurstAlpha * 1.45f;
@@ -572,7 +575,8 @@ namespace PlanetDiscover.Presentation
                 _groundShockwave.gameObject.SetActive(showWave);
                 if (showWave)
                 {
-                    _groundShockwave.localScale = new Vector3(state.ShockwaveScale, state.ShockwaveScale, 1f);
+                    float ws = state.ShockwaveScale * EffectScale;
+                    _groundShockwave.localScale = new Vector3(ws, ws, 1f);
                     float wA = state.ShockwaveAlpha * 0.95f;
                     SetMaterialTint(_groundShockwaveMat, new Color(CyanOuterColor.r * wA, CyanOuterColor.g * wA, CyanOuterColor.b * wA, state.ShockwaveAlpha));
                 }
