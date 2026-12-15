@@ -237,7 +237,7 @@ namespace PlanetDiscover.Presentation
             float impact = PlaySkillGesture(s.SkillId, d.Type == SkillDeliveryType.GroundTarget ? center : (Vector3?)null, s.Element);
             PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, hp, center, center.y);
             SkillCastStart?.Invoke(s.SkillId, d.Type, hp, center);
-            ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
+            ShowRingTelegraph(s.SkillId, center, d.VisualRadiusMeters, impact);
             Vector3 castFwd = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
             OnClonePathOffensiveCastStarted(s, d, hp, center, castFwd, impact);
             var slot = s;
@@ -293,7 +293,7 @@ namespace PlanetDiscover.Presentation
                 {
                     // Cai onde foi mirado no início do gesto: dá para sair da área (Diablo)
                     Vector3 center = GroundAt(e);
-                    ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
+                    ShowRingTelegraph(s.SkillId, center, d.VisualRadiusMeters, impact);
                     OnClonePathOffensiveCastStarted(s, d, hp, center, dir, impact);
                     _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkillWaves(slot, d, center) });
                     break;
@@ -392,7 +392,7 @@ namespace PlanetDiscover.Presentation
             Vector3 center = d.Type == SkillDeliveryType.GroundTarget && e != null ? GroundAt(e) : new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
             float impact = PlaySkillGesture(s.SkillId, center, s.Element);
             SkillCastStart?.Invoke(s.SkillId, d.Type, hp, center);
-            ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
+            ShowRingTelegraph(s.SkillId, center, d.VisualRadiusMeters, impact);
             Vector3 castFwd = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
             OnClonePathOffensiveCastStarted(s, d, hp, center, castFwd, impact);
             var slot = s;
@@ -452,7 +452,7 @@ namespace PlanetDiscover.Presentation
             CollectSkillCandidates();
             SkillDeliveryRules.ResolveAreaHits(center, d.RadiusMeters, _skillPos, _skillBody, GridLineClear, _skillHits);
             ApplySkillHits(s);
-            OnSkillImpactFeedback(s.SkillId, d.Type, center, d.RadiusMeters);
+            OnSkillImpactFeedback(s.SkillId, d.Type, center, d.VisualRadiusMeters);
         }
 
         private void ApplyConeSkill(ClassSkillBarSlotData s, SkillDeliverySpec d, Vector3 dir)

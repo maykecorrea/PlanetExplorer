@@ -861,7 +861,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case SkillDeliveryType.AreaAroundSelf:
                 {
                     Vector3 c = feet;
-                    ShowVmRingTelegraph(s.SkillId, c, spec.RadiusMeters, impact);
+                    ShowVmRingTelegraph(s.SkillId, c, spec.VisualRadiusMeters, impact);
                     _vmPendingHits.Add(new VmPendingHit { Timer = impact, Apply = () => ApplySurfaceAreaSkill(s, spec, c) });
                     break;
                 }
@@ -869,7 +869,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case SkillDeliveryType.GroundTarget:
                 {
                     Vector3 c = worldPos;
-                    ShowVmRingTelegraph(s.SkillId, c, spec.RadiusMeters, impact);
+                    ShowVmRingTelegraph(s.SkillId, c, spec.VisualRadiusMeters, impact);
                     _vmPendingHits.Add(new VmPendingHit { Timer = impact, Apply = () => ApplySurfaceAreaSkill(s, spec, c) });
                     break;
                 }

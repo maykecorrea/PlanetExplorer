@@ -33,6 +33,8 @@ namespace PlanetDiscover.Presentation
         public float ConeCosHalfAngle;
         public float HalfWidthMeters;     // feixe / projétil
         public string Keyword;            // palavra do registro que decidiu o tipo (auditoria)
+        /// <summary>Raio só para telegraph/VFX: skills globais (40 m) desenham um anel de no máx. 12 m; o acerto usa <see cref="RadiusMeters"/>.</summary>
+        public float VisualRadiusMeters => RadiusMeters > 12f ? 12f : RadiusMeters;
     }
 
     /// <summary>
@@ -57,10 +59,15 @@ namespace PlanetDiscover.Presentation
         public const float ProjectileHitRadiusMeters = 0.5f * TileMeters;
         public const float GridProbeStepMeters = 0.2f;                // passo da validação no grid 1/0
 
+        /// <summary>Raio das skills "em todos os inimigos / pelo mapa / em toda a arena" (global): cobre qualquer luta da zona.
+        /// Antes elas caíam em alvo único (ou numa cruz de 4 m) e só acertavam o alvo atual.</summary>
+        public const float GlobalRadiusMeters = 40f;
+
         // ===== Palavras do registro (Mechanics) =====
         private static readonly string[] KOffensiveInBuff = { "ataca", "devastand", "inimigo", "corte" };
         private static readonly string[] KSummon = { "invoca" };
-        private static readonly string[] KLine = { "em linha", "feixe" };
+        private static readonly string[] KGlobal = { "todos os inimigos", "pelo mapa", "área global", "area global", "toda a arena" };
+        private static readonly string[] KLine = { "em linha", "feixe", "railgun" };
         private static readonly string[] KGround = { "saraivada", "chuva", "bombardeio", "cometas", "despencam", "meteoro" };
         private static readonly string[] KCone = { "leque", "cone", "frontal" };
         private static readonly string[] KDash = { "avanço", "avanco", "investida", "arremet" };
@@ -139,8 +146,8 @@ namespace PlanetDiscover.Presentation
             int radiusTiles = jobAoeRadiusTiles > 0 ? jobAoeRadiusTiles : (Hit(t, KBigArea) != null ? 2 : 1);
             float radiusM = (radiusTiles + 0.5f) * TileMeters;
 
+            if (TryClassifyClonePathSkill(skillId, spec)) return spec; // antes do blink: a Dobra da Realidade leva o raio da pós-imagem
             if (IsBlinkBehindSkill(skillId)) { spec.Type = SkillDeliveryType.BlinkStrike; spec.Keyword = "blink"; return spec; }
-            if (TryClassifyClonePathSkill(skillId, spec)) return spec;
             if (SpecialCosmicMageClassSystem.IsDualMeteorSkill(skillId))
             {
                 // Meteoro de Luz e Escuridão: SEMPRE alvo único marcado (nunca AoE no chão!)
@@ -167,6 +174,14 @@ namespace PlanetDiscover.Presentation
             }
 
             string k;
+            if ((k = Hit(t, KGlobal)) != null)
+            {
+                // "todos os inimigos" / "pelo mapa" / "toda a arena": área global em volta do herói (não só o alvo atual)
+                spec.Type = SkillDeliveryType.AreaAroundSelf;
+                spec.RadiusMeters = GlobalRadiusMeters;
+                spec.Keyword = "global:" + k;
+                return spec;
+            }
             if ((k = Hit(t, KLine)) != null) { spec.Type = SkillDeliveryType.LineBeam; spec.Keyword = k; return spec; }
             if ((k = Hit(t, KGround)) != null) { spec.Type = SkillDeliveryType.GroundTarget; spec.RadiusMeters = radiusM; spec.Keyword = k; return spec; }
             if ((k = Hit(t, KCone)) != null) { spec.Type = SkillDeliveryType.Cone; spec.Keyword = k; return spec; }
@@ -183,6 +198,8 @@ namespace PlanetDiscover.Presentation
                 return spec;
             }
             k = Hit(t, KArea);
+            if (k == null && t.IndexOf("ultimate", StringComparison.Ordinal) >= 0 && t.IndexOf("inimigos", StringComparison.Ordinal) >= 0)
+                k = "ultimate_inimigos"; // "Ultimate ... transforma inimigos em estátua": plural = grupo em volta do alvo, não alvo único
             if (k != null || jobShape != TargetShape.Single)
             {
                 spec.Type = rangeTiles <= 1 ? SkillDeliveryType.AreaAroundSelf : SkillDeliveryType.AreaAtTarget;
