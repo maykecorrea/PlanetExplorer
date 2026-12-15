@@ -487,7 +487,7 @@ namespace PlanetDiscover.Presentation
 
             hero.CurrentMp -= GenesisRootsSkill.MpCost;
             hero.SetSkillCooldown(GenesisRootsSkill.SkillId, GenesisRootsSkill.CooldownSeconds);
-            _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(BasicAttackInterval, _combatFlow.Flow01);
+            _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(HeroBasicAttackInterval, _combatFlow.Flow01);
             _combatFlow.RegisterSkillCast(GenesisRootsSkill.SkillId, isUltimate: false, cancelledRecovery: canCancelBasic);
             _scene.ClearClickMove();
             _scene.FaceHeroTowards(hp + dir * 4f);

@@ -12,6 +12,8 @@ namespace PlanetDiscover.Presentation.UI
         public string Label;
         public float Delta;
         public bool IsPercent;
+        /// <summary>Delta em ataques/s (Velocidade de Ataque).</summary>
+        public bool IsAttacksPerSecond;
         public bool IsGain => Delta > 0f;
 
         public string FormatLine() => FormatLine(Label);
@@ -24,6 +26,8 @@ namespace PlanetDiscover.Presentation.UI
             string arrow = IsGain ? "▲" : "▼";
             string sign = IsGain ? "+" : "-";
             float abs = Mathf.Abs(Delta);
+            if (IsAttacksPerSecond)
+                return $"{arrow}  {sign}{abs.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')}/s  {label}";
             if (IsPercent)
                 return $"{arrow}  {sign}{Mathf.RoundToInt(abs * 100f)}%  {label}";
             return $"{arrow}  {sign}{Mathf.RoundToInt(abs)}  {label}";
@@ -46,7 +50,8 @@ namespace PlanetDiscover.Presentation.UI
                 case "DES": return "DEX";
                 case "VIT": return "VIT";
                 case "Crítico": return "Crit";
-                case "Vel. Ataque": return "Attack Speed";
+                case "Vel. Ataque":
+                case "Velocidade de Ataque": return "Attack Speed";
                 case "Res. Elemental": return "Elemental Res.";
                 case "Res. Efeitos": return "Effect Res.";
                 case "Poder Habilidade": return "Skill Power";
@@ -157,7 +162,14 @@ namespace PlanetDiscover.Presentation.UI
             AddInt("DES", before.Dex, after.Dex);
             AddInt("VIT", before.Sta, after.Sta);
             AddPct("Crítico", before.CritChance, after.CritChance);
-            AddPct("Vel. Ataque", before.AttackSpeedPct, after.AttackSpeedPct);
+            {
+                float dAps = AttackSpeedRules.PercentBonusAsAttacksPerSecond(after.AttackSpeedPct - before.AttackSpeedPct);
+                if (Mathf.Abs(dAps) >= 0.005f)
+                {
+                    var d = new EquipStatDelta { Label = AttackSpeedRules.NamePt, Delta = dAps, IsAttacksPerSecond = true };
+                    if (dAps > 0f) gains.Add(d); else losses.Add(d);
+                }
+            }
             AddPct("Res. Elemental", before.ElemResistPct, after.ElemResistPct);
             AddPct("Res. Efeitos", before.DebuffResistPct, after.DebuffResistPct);
             AddPct("Poder Habilidade", before.SkillPowerPct, after.SkillPowerPct);

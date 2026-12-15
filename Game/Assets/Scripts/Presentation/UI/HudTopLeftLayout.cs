@@ -40,7 +40,19 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Largura atual do cartão (e da party), atualizada quando o texto muda.</summary>
         public static float CurrentCardWidth { get; private set; } = 360f;
 
-        public static float PartyTop => Margin + CardHeight + StackGap;
+        /// <summary>Topo da faixa de buffs: logo abaixo do cartão do herói.</summary>
+        public static float BuffTrayTop => Margin + CardHeight + StackGap;
+
+        /// <summary>Altura reservada pela bandeja de buffs (0 quando vazia; inclui o espaço até a party).</summary>
+        public static float BuffTrayReserved { get; private set; }
+
+        public static void SetBuffTrayReserved(float height)
+        {
+            BuffTrayReserved = Mathf.Max(0f, height);
+        }
+
+        /// <summary>A party fica logo abaixo da lista de buffs (ou do cartão, se não houver buffs).</summary>
+        public static float PartyTop => BuffTrayTop + BuffTrayReserved;
         public static float PartyWidth => CurrentCardWidth;
 
         public static float WidthForTextColumn(float textWidth)

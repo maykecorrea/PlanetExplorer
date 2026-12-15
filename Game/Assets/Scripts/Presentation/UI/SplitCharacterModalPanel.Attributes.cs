@@ -1021,9 +1021,11 @@ namespace PlanetDiscover.Presentation.UI
                 "Defesa Física", def.ToString(),
                 Pv(AttributeStatKind.Defense, def, nextPt.Def), Hl(AttributeStatKind.Defense), Bn(AttributeStatKind.Defense, attrBonus.Def));
 
+            // Velocidade de Ataque em ataques/s (fórmula única do combate: AttackSpeedRules).
+            float atkSpd = AttackSpeedRules.AttacksPerSecond(_unit);
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Speed, CosmicTheme.Hex(0x3EE5D4),
-                "Velocidade", spd.ToString(),
-                Pv(AttributeStatKind.Speed, spd, nextPt.Speed), Hl(AttributeStatKind.Speed), Bn(AttributeStatKind.Speed, attrBonus.Speed));
+                AttributeChangeSummary.KindLabel(AttributeStatKind.AttackSpeed, lang), AttributeChangeSummary.FormatValue(AttributeStatKind.AttackSpeed, atkSpd, lang),
+                Pv(AttributeStatKind.AttackSpeed, atkSpd, nextPt.AttackSpeed), Hl(AttributeStatKind.AttackSpeed), Bn(AttributeStatKind.AttackSpeed, attrBonus.AttackSpeed));
 
             AddCosmicStatListRow(combatPanel, rowIdx++, StatMicroIconKind.Crit, CosmicTheme.Hex(0xFFB84D),
                 "Chance de Crítico", $"{critPct.ToString("F1", PtBr)}%",
@@ -1524,7 +1526,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 case CoreAttributeType.Strength: return "+2 Dano Físico  ·  +2,5 kg Peso Máx.";
                 case CoreAttributeType.Intelligence: return "+2 Dano Mágico  ·  +4 MP Máx.";
-                case CoreAttributeType.Dexterity: return "+1 Velocidade  ·  +1% Crítico (a cada 2 pts)";
+                case CoreAttributeType.Dexterity: return $"{AttributeChangeSummary.FormatDelta(AttributeStatKind.AttackSpeed, AttackSpeedRules.BaseAttacksPerSecond * AttackSpeedRules.DexBonusPerPoint, PlanetDiscover.Core.GameLanguage.BR)} Vel. de Ataque  ·  +1% Crítico (a cada 2 pts)";
                 case CoreAttributeType.Stamina: return "+8 HP Máx.  ·  +1 Defesa Física  ·  +1,5 kg Peso Máx.";
                 case CoreAttributeType.Dharma: return "+0,1% Drop Bônus  ·  +0,5% Crítico";
                 case CoreAttributeType.Resistance: return "+0,5% Resist. Elemental (aleatória)";

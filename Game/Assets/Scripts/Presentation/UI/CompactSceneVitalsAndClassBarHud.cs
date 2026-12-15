@@ -1017,8 +1017,8 @@ namespace PlanetDiscover.Presentation.UI
         private void PositionStatusEffectsTray()
         {
             if (_statusTray == null) return;
-            float left = HudTopLeftLayout.Margin + HudTopLeftLayout.CurrentCardWidth + CosmicTheme.Space12;
-            _statusTray.SetAnchorPosition(left, -HudTopLeftLayout.Margin);
+            // Buffs logo abaixo do cartão do herói; a lista de aliados desce abaixo deles.
+            _statusTray.SetAnchorPosition(HudTopLeftLayout.Margin, -HudTopLeftLayout.BuffTrayTop);
         }
 
         private Text CreateLeftLabel(Transform parent, string name, string text, int size, FontStyle style, Color col)
@@ -1101,6 +1101,7 @@ namespace PlanetDiscover.Presentation.UI
                 var slotGo = HudUiKit.CreateFramedRect(dock.transform, $"ClassSlot_{i + 1}",
                     new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                     new Vector2(x, 16f), new Vector2(HudUiKit.ActionSlotSize, HudUiKit.ActionSlotSize), HudUiKit.TexLootSlotCommon);
+                HudUiKit.ApplyCombatUiAlpha(slotGo);
 
                 // Área clicável do slot (transparente): conta como UI para o mundo (sem andar/atacar por baixo) e liga a mãozinha.
                 var hit = slotGo.AddComponent<Image>();

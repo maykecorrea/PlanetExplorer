@@ -1341,9 +1341,18 @@ namespace PlanetDiscover.Presentation
             {
                 _pathTimer = 0.28f;
                 _missionPathPoints.Clear();
-                if (_hasActiveMission && nav != null)
+                if (_hasActiveMission)
                 {
-                    nav.FindPathWorld(hp.x, hp.z, _missionWorldX, _missionWorldZ, _missionPathPoints, snapRadius: 4);
+                    bool found = nav != null
+                        && nav.FindPathWorld(hp.x, hp.z, _missionWorldX, _missionWorldZ, _missionPathPoints, snapRadius: 4)
+                        && _missionPathPoints.Count >= 2;
+                    if (!found)
+                    {
+                        // Sem caminho andável (objetivo fora da malha / sem nav): trilha em linha reta até o objetivo.
+                        _missionPathPoints.Clear();
+                        _missionPathPoints.Add(new NavPoint(hp.x, hp.y, hp.z, 0, 0));
+                        _missionPathPoints.Add(new NavPoint(_missionWorldX, hp.y, _missionWorldZ, 0, 0));
+                    }
                 }
             }
             Vector2 missionLocal = ToLocal(_missionWorldX, _missionWorldZ);
@@ -1368,8 +1377,12 @@ namespace PlanetDiscover.Presentation
                     const float spacingPx = 11.5f;
                     const float heroClearancePx = 13.5f;
                     const float missionClearancePx = 16.0f;
+                    const float FlowSpeedPx = 18f;
+                    Color goldA = new Color(1f, 0.82f, 0.34f, 0.55f);   // mesmo dourado do marcador do objetivo
+                    Color goldB = new Color(1f, 0.93f, 0.62f, 0.95f);
 
-                    float carry = spacingPx * 0.5f;
+                    // Fluxo: os pontos escorrem do herói para o objetivo (fase avança com o tempo) e somem suavemente nas pontas.
+                    float carry = (now * FlowSpeedPx) % spacingPx;
                     Vector2 prevWorld = new Vector2(_missionPathPoints[0].X, _missionPathPoints[0].Z);
                     Vector2 prev = toLocal(prevWorld.x, prevWorld.y);
                     for (int i = 1; i < _missionPathPoints.Count && used < maxDots; i++)
@@ -1385,9 +1398,8 @@ namespace PlanetDiscover.Presentation
                             float t = d / segLen;
                             Vector2 p = Vector2.Lerp(prev, curr, t);
                             Vector2 wp = Vector2.Lerp(prevWorld, currWorld, t);
-                            // Não entrega corredores ocultos: pontos da rota só aparecem em áreas já reveladas!
-                            if (IsRevealed(nav, wp.x, wp.y)
-                                && Mathf.Abs(p.x) <= limW && Mathf.Abs(p.y) <= limH
+                            // A trilha guia mesmo por áreas ainda não exploradas (pedido do dono): sem filtro de neblina.
+                            if (Mathf.Abs(p.x) <= limW && Mathf.Abs(p.y) <= limH
                                 && p.magnitude >= heroClearancePx
                                 && Vector2.Distance(p, missionLocalPos) >= missionClearancePx)
                             {
@@ -1395,10 +1407,15 @@ namespace PlanetDiscover.Presentation
                                 dot.gameObject.SetActive(true);
                                 var rt = (RectTransform)dot.transform;
                                 rt.anchoredPosition = p;
-                                float wave = 0.5f + 0.5f * Mathf.Sin(now * 6.0f - used * 0.65f);
-                                float sz = 4.2f + wave * 1.4f;
+                                float wave = 0.5f + 0.5f * Mathf.Sin(now * 5.0f - used * 0.55f);
+                                float sz = 4.4f + wave * 1.3f;
                                 rt.sizeDelta = new Vector2(sz, sz);
-                                dot.color = Color.Lerp(new Color(1f, 0.80f, 0.26f, 0.58f), new Color(1f, 0.96f, 0.68f, 0.92f), wave);
+                                // fade perto do herói e perto do objetivo
+                                float fadeHero = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(heroClearancePx, heroClearancePx + 26f, p.magnitude));
+                                float fadeGoal = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(missionClearancePx, missionClearancePx + 30f, Vector2.Distance(p, missionLocalPos)));
+                                Color c = Color.Lerp(goldA, goldB, wave);
+                                c.a *= fadeHero * fadeGoal;
+                                dot.color = c;
                                 used++;
                             }
                             d += spacingPx;

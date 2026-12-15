@@ -110,6 +110,8 @@ namespace PlanetDiscover.Presentation
 
         // Golpe básico 2,20 s (−75% attack speed → 25% da velocidade original de 0,55 s); aliado a cada 2,2 s. Monstro: MonsterAttackRules (0,95 s comum / 1,1 s General, início a início).
         public const float BasicAttackInterval = 2.20f / CombatTuning.BaseAttackSpeedMultiplier; // t679u: +50% attack speed (2,20 → 1,47 s)
+        /// <summary>Intervalo do golpe básico do herói: fórmula única de ataques/s (base 1,5/2,2 + Destreza + arma + itens).</summary>
+        private float HeroBasicAttackInterval => AttackSpeedRules.IntervalSeconds(Hero);
         private const float PartnerAttackInterval = 2.2f / CombatTuning.BaseAttackSpeedMultiplier;
         private const float HeroFlinchMinGapSeconds = 1.0f;
         private float _heroFlinchAt = -99f, _partnerFlinchAt = -99f;
@@ -1087,18 +1089,18 @@ namespace PlanetDiscover.Presentation
                 if (slot.IsBasicFreeSkill || !TryStartTypedSkill(slot, _target, range))
                     StartHeroStrike(_target, slot.IsBasicFreeSkill ? slot.PowerMultiplier : SkillPowerAgainst(slot, _target), !slot.IsBasicFreeSkill, slot.Element, slot.SkillId, range);
                 // Weaving fluido: libera o próximo golpe básico em 0.34s..0.52s em vez de travar por 2.20s!
-                _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(BasicAttackInterval, _combatFlow.Flow01);
+                _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(HeroBasicAttackInterval, _combatFlow.Flow01);
                 _queuedSlot = -1;
                 return;
             }
 
             if (_basicCd <= 0f)
             {
-                _basicCd = BasicAttackInterval;
+                _basicCd = HeroBasicAttackInterval;
                 var tgt = _target;
                 bool chained = ShouldChainContinuousBasicAttack(
                     _bufferedAttack,
-                    _sinceLastBasic <= ComboResetSeconds + BasicAttackInterval,
+                    _sinceLastBasic <= ComboResetSeconds + HeroBasicAttackInterval,
                     holding,
                     tgt.State != EnemyState.Idle);
                 _bufferedAttack = false;
@@ -1192,7 +1194,7 @@ namespace PlanetDiscover.Presentation
             Vector3 tp = EnemyPos(e);
             if (!isSkill)
             {
-                _comboStep = _sinceLastBasic <= ComboResetSeconds + BasicAttackInterval ? (_comboStep + 1) % 3 : 0;
+                _comboStep = _sinceLastBasic <= ComboResetSeconds + HeroBasicAttackInterval ? (_comboStep + 1) % 3 : 0;
                 _sinceLastBasic = 0f;
             }
             int step = isSkill ? -1 : _comboStep;

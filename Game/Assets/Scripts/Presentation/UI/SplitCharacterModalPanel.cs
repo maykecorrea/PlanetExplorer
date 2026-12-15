@@ -7583,7 +7583,7 @@ namespace PlanetDiscover.Presentation.UI
             if (def.BonusSpeed != 0) sb.Append($"VEL +{def.BonusSpeed}  ");
             if (def.BonusMaxHp != 0) sb.Append($"HP +{def.BonusMaxHp}  ");
             if (def.BonusMaxMp != 0) sb.Append($"MP +{def.BonusMaxMp}  ");
-            if (def.BonusAttackSpeedPercent > 0f) sb.Append($"VEL.ATQ +{(int)Math.Round(def.BonusAttackSpeedPercent * 100f)}%  ");
+            if (def.BonusAttackSpeedPercent > 0f) sb.Append($"{AttackSpeedRules.ShortPt} {AttackSpeedRules.FormatSigned(AttackSpeedRules.PercentBonusAsAttacksPerSecond(def.BonusAttackSpeedPercent), PlanetDiscover.Core.GameLanguage.BR)}  ");
             if (def.BonusElementalResistPercent > 0f) sb.Append($"Res. Elem. +{(int)Math.Round(def.BonusElementalResistPercent * 100f)}%  ");
             if (def.BonusDebuffResistPercent > 0f) sb.Append($"Res. Efeitos +{(int)Math.Round(def.BonusDebuffResistPercent * 100f)}%  ");
             if (def.BoostedSkillPowerBonusPercent > 0f) sb.Append($"Habilidade +{(int)Math.Round(def.BoostedSkillPowerBonusPercent * 100f)}%  ");
@@ -7600,7 +7600,7 @@ namespace PlanetDiscover.Presentation.UI
             if (g.PhysicalDamageBonusPercent > 0f) parts.Append($"ATQ +{(int)Math.Round(g.PhysicalDamageBonusPercent * 100f)}%  ");
             if (g.MagicalDamageBonusPercent > 0f) parts.Append($"MAG +{(int)Math.Round(g.MagicalDamageBonusPercent * 100f)}%  ");
             if (g.CritDamageBonusPercent > 0f) parts.Append($"Crít +{(int)Math.Round(g.CritDamageBonusPercent * 100f)}%  ");
-            if (g.BonusAttackSpeedPercent > 0f) parts.Append($"VEL.ATQ +{(int)Math.Round(g.BonusAttackSpeedPercent * 100f)}%  ");
+            if (g.BonusAttackSpeedPercent > 0f) parts.Append($"{AttackSpeedRules.ShortPt} {AttackSpeedRules.FormatSigned(AttackSpeedRules.PercentBonusAsAttacksPerSecond(g.BonusAttackSpeedPercent), PlanetDiscover.Core.GameLanguage.BR)}  ");
             if (g.AllElementalResistPercent > 0f) parts.Append($"Res. Elem. +{(int)Math.Round(g.AllElementalResistPercent * 100f)}%  ");
             if (g.DebuffResistPercent > 0f) parts.Append($"Res. Efeitos +{(int)Math.Round(g.DebuffResistPercent * 100f)}%  ");
             if (g.FlatHpRegenPerRound > 0) parts.Append($"Regeneração +{g.FlatHpRegenPerRound} HP/turno  ");

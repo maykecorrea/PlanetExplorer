@@ -3510,11 +3510,13 @@ namespace PlanetDiscover.Presentation
                 ? ResolveInteractPromptAnchor(_nearestInteractable.transform)
                 : Vector3.zero;
             string text = "";
+            Color? promptAccent = null;
             if (show)
             {
                 var lootDrop = _nearestInteractable.GetComponent<WorldLootDrop3D>();
                 if (lootDrop != null)
                 {
+                    promptAccent = lootDrop.PromptAccentColor;
                     var lang = Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
                     text = WorldInteractPromptView.CurrentInteractText(lootDrop.BuildPromptText(lang), socketIsName: false);
                 }
@@ -3547,6 +3549,7 @@ namespace PlanetDiscover.Presentation
                     text = WorldInteractPromptView.CurrentInteractText(_nearestInteractableName, socketIsName: true);
                 }
             }
+            _worldPrompt.SetAccentOverride(promptAccent);
             _worldPrompt.Tick(cam, world, text, show, Time.unscaledDeltaTime);
         }
 
@@ -5622,6 +5625,7 @@ namespace PlanetDiscover.Presentation
             var toastGo = HudUiKit.CreateFramedRect(cGo.transform, "ToastText",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(0f, -148f), new Vector2(700f, 126f), HudUiKit.TexBanner);
+            HudUiKit.ApplyCombatUiAlpha(toastGo);
             var toastHost = HudUiKit.CreateInsetHost(toastGo.transform, "ToastInner", HudUiKit.InsetBanner);
             _toastText = CreateHudText(toastHost, "Toast", "", font, 18, new Color(0.45f, 0.96f, 1f), Vector2.zero);
             _toastText.resizeTextForBestFit = true;

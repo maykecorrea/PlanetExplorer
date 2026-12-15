@@ -396,7 +396,7 @@ namespace PlanetDiscover.Presentation
             transform.localScale = Vector3.one * (_baseScale * popScale);
 
             // Fade-out suave nos últimos 35% da vida
-            float alpha = t < 0.65f ? 1f : Mathf.Clamp01(1f - (t - 0.65f) / 0.35f);
+            float alpha = (t < 0.65f ? 1f : Mathf.Clamp01(1f - (t - 0.65f) / 0.35f)) * PlanetDiscover.Presentation.UI.HudUiKit.CombatUiAlpha;
             if (_mainText != null)
             {
                 Color c = _mainColor;

@@ -44,12 +44,16 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(HeroEffectKind.Buff, hud.StatusEffectsTray.ActivePositiveEffects[1].Kind);
                 Assert.AreEqual(HeroEffectKind.Debuff, hud.StatusEffectsTray.ActiveNegativeEffects[0].Kind);
 
-                // Posição ancorada logo à direita do cartão do herói (sem alterar largura do cartão)
+                // Posição ancorada logo ABAIXO do cartão do herói, alinhada à esquerda (sem alterar largura do cartão)
                 var cardRt = canvasGo.transform.Find("CompactHeroIdentityCard") as RectTransform;
                 Assert.IsNotNull(cardRt);
-                Assert.Greater(hud.StatusEffectsTray.Root.anchoredPosition.x,
-                    cardRt.anchoredPosition.x + cardRt.sizeDelta.x,
-                    "Bandeja de efeitos deve ficar imediatamente à direita do cartão do herói.");
+                Assert.AreEqual(cardRt.anchoredPosition.x, hud.StatusEffectsTray.Root.anchoredPosition.x, 0.51f,
+                    "Bandeja de efeitos alinhada à esquerda com o cartão do herói.");
+                Assert.LessOrEqual(hud.StatusEffectsTray.Root.anchoredPosition.y,
+                    cardRt.anchoredPosition.y - cardRt.sizeDelta.y + 0.01f,
+                    "Bandeja de efeitos deve ficar logo abaixo do cartão do herói.");
+                Assert.Greater(HudTopLeftLayout.BuffTrayReserved, 0f, "A party deve descer abaixo dos buffs.");
+                Assert.GreaterOrEqual(HudTopLeftLayout.PartyTop, HudTopLeftLayout.BuffTrayTop + HudTopLeftLayout.BuffTrayReserved - 0.01f);
             }
             finally
             {

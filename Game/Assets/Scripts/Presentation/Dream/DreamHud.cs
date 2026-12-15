@@ -299,6 +299,7 @@ namespace PlanetDiscover.Presentation.Dream
             // 3) Toast central superior
             _toastPill = new VisualElement { name = "DreamToastPill", pickingMode = PickingMode.Ignore };
             _toastPill.AddToClassList("dreamhud-toast-pill");
+            HudUiKit.ApplyCombatUiAlpha(_toastPill);
             _toastText = new Label("") { pickingMode = PickingMode.Ignore };
             _toastText.AddToClassList("dreamhud-toast-txt");
             _toastPill.Add(_toastText);

@@ -28,6 +28,10 @@ namespace PlanetDiscover.Presentation.Party
         public float Thirst01;
         public bool HasSurvivalData;
         public bool DiedFromSurvival;
+        /// <summary>Nível do membro (selo "Nv. X" no card da party); &lt;= 0 = sem dado (selo oculto).</summary>
+        public int Level;
+        /// <summary>Buffs/poções ativos do membro (ícones pequenos com duração logo abaixo do retrato); null/vazio = nenhum.</summary>
+        public System.Collections.Generic.List<PlanetDiscover.Presentation.UI.HeroActiveEffectViewData> Buffs;
     }
 
     /// <summary>

@@ -58,6 +58,7 @@ namespace PlanetDiscover.Presentation.UI
             var badge = new Label(PlanetDiscover.Core.LocalizationCatalog.TranslateText(message, GameSettingsManager.CurrentLanguage));
             badge.pickingMode = PickingMode.Ignore;
             badge.AddToClassList("pd-panel");
+            HudUiKit.ApplyCombatUiAlpha(badge);
             badge.style.position = Position.Absolute;
             badge.style.top = 96 + (_activeItems.Count * 48);
             badge.style.fontSize = style == CombatFeedbackStyle.SkillchainBurst || style == CombatFeedbackStyle.MagicBurst ? 20 : 16;

@@ -528,7 +528,9 @@ namespace PlanetDiscover.Presentation.Party
                 Hunger01 = u != null ? u.Hunger01 : 1f,
                 Thirst01 = u != null ? u.Thirst01 : 1f,
                 HasSurvivalData = u != null,
-                DiedFromSurvival = u != null && u.DiedFromStarvationOrDehydration
+                DiedFromSurvival = u != null && u.DiedFromStarvationOrDehydration,
+                Level = u != null ? u.Level : 0,
+                Buffs = PlanetDiscover.Presentation.Party.HudPartyFrame.CollectBuffs(u)
             };
         }
 
@@ -596,7 +598,9 @@ namespace PlanetDiscover.Presentation.Party
                 Hunger01 = u != null ? u.Hunger01 : 1f,
                 Thirst01 = u != null ? u.Thirst01 : 1f,
                 HasSurvivalData = u != null,
-                DiedFromSurvival = u != null && u.DiedFromStarvationOrDehydration
+                DiedFromSurvival = u != null && u.DiedFromStarvationOrDehydration,
+                Level = u != null ? u.Level : 0,
+                Buffs = PlanetDiscover.Presentation.Party.HudPartyFrame.CollectBuffs(u)
             };
         }
 

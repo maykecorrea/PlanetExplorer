@@ -241,6 +241,7 @@ namespace PlanetDiscover.Presentation
                 $"• Inteligência (MAG): {unit.EffectiveMag}\n" +
                 $"• Defesa (DEF): {unit.EffectiveDef}\n" +
                 $"• Velocidade (SPD): {unit.EffectiveSpeed}\n" +
+                $"• {AttackSpeedRules.NamePt}: {AttackSpeedRules.Format(AttackSpeedRules.AttacksPerSecond(unit), PlanetDiscover.Core.GameLanguage.BR)}\n" +
                 $"• Crítico: +{(int)(unit.BonusCritChance * 100)}% | Acerto: +{(int)(unit.BonusHitChance * 100)}%\n" +
                 $"• Mover: {unit.MoveRange} | Pulo: {unit.JumpHeight} | Alcance+: {unit.EquippedWeaponBonusRange}\n\n" +
                 $"── Combate & Equip ──\n" +

@@ -162,7 +162,8 @@ namespace PlanetDiscover.Presentation.UI
 
             BuildPartyListPanel(canvasRoot);
             _heroEffectsTray = HeroStatusEffectsTray.Build(canvasRoot, _font, "AionHeroStatusEffectsTray");
-            _heroEffectsTray?.SetAnchorPosition(12f + 276f + CosmicTheme.Space12, -54f);
+            _heroEffectsTray?.SetAnchorPosition(12f, -54f);   // buffs no topo da coluna; a lista de aliados desce logo abaixo
+            if (_heroEffectsTray != null) _heroEffectsTray.SetPublishLayout(false);
             BuildQuestTrackerPanel(canvasRoot);
             BuildBottomLeftChatLog(canvasRoot);
             BuildBottomRightDpsMeter(canvasRoot);
@@ -425,6 +426,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _centerDockRoot = new GameObject("AionBottomCenterDock", typeof(RectTransform));
             _centerDockRoot.transform.SetParent(root, false);
+            HudUiKit.ApplyCombatUiAlpha(_centerDockRoot);
             var drt = (RectTransform)_centerDockRoot.transform;
             drt.anchorMin = new Vector2(0.5f, 0f);
             drt.anchorMax = new Vector2(0.5f, 0f);
@@ -755,6 +757,11 @@ namespace PlanetDiscover.Presentation.UI
                 _wasInCombat = false;
             }
 
+            if (_partyPanel != null)
+            {
+                float buffH = _heroEffectsTray != null ? _heroEffectsTray.ReservedHeight : 0f;
+                ((RectTransform)_partyPanel.transform).anchoredPosition = new Vector2(12f, -(54f + buffH));
+            }
             RefreshPartyList(session, isFreeArena, isTactical);
             RefreshQuestTracker(session);
             RefreshBottomLeftChat(session);

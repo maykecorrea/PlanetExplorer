@@ -159,13 +159,22 @@ namespace PlanetDiscover.Presentation.UI
             ConsumableAndFoodRules.MedicalItemUsed -= HandleMedicalItemUsed;
             ConsumableAndFoodRules.MedicalItemUsed += HandleMedicalItemUsed;
 
-            SetAnchorPosition(HudTopLeftLayout.Margin + HudTopLeftLayout.CurrentCardWidth + CosmicTheme.Space12, -HudTopLeftLayout.Margin);
+            // Buffs logo ABAIXO do cartão do herói, alinhados à esquerda com ele.
+            SetAnchorPosition(HudTopLeftLayout.Margin, -HudTopLeftLayout.BuffTrayTop);
         }
 
         private void OnDestroy()
         {
             ConsumableAndFoodRules.MedicalItemUsed -= HandleMedicalItemUsed;
         }
+
+        /// <summary>Altura (com espaço) ocupada abaixo do ponto de ancoragem; 0 sem efeitos.</summary>
+        public float ReservedHeight { get; private set; }
+
+        private bool _publishLayout = true;
+
+        /// <summary>Desliga a publicação em HudTopLeftLayout (bandejas que não ficam sob o cartão do herói).</summary>
+        public void SetPublishLayout(bool publish) { _publishLayout = publish; }
 
         public void SetAnchorPosition(float x, float y)
         {
@@ -432,6 +441,11 @@ namespace PlanetDiscover.Presentation.UI
             BindRow(_positiveSlots, _positiveItems, posRowY);
             BindRow(_negativeSlots, _negativeItems, negRowY);
 
+            // Reserva a altura ocupada para a lista de aliados descer junto (sem sobreposição).
+            int rows = (hasPos ? 1 : 0) + (hasNeg ? 1 : 0);
+            ReservedHeight = rows == 0 ? 0f : rows * SlotSize + (rows - 1) * SlotGap + HudTopLeftLayout.StackGap;
+            if (_publishLayout) HudTopLeftLayout.SetBuffTrayReserved(ReservedHeight);
+
             if (!hasPos && !hasNeg && _tooltipRt != null && _tooltipRt.gameObject.activeSelf)
                 _tooltipRt.gameObject.SetActive(false);
         }
@@ -523,6 +537,7 @@ namespace PlanetDiscover.Presentation.UI
             _tooltipRt.anchoredPosition = new Vector2(
                 hovered.Rt.anchoredPosition.x,
                 hovered.Rt.anchoredPosition.y - SlotSize - CosmicTheme.Space8);
+            _rootRt.SetAsLastSibling();   // o tooltip desce sobre a lista de aliados: precisa ficar por cima
             _tooltipRt.SetAsLastSibling();
             if (!_tooltipRt.gameObject.activeSelf) _tooltipRt.gameObject.SetActive(true);
         }

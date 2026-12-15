@@ -308,7 +308,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                     Hunger01 = u.Hunger01,
                     Thirst01 = u.Thirst01,
                     HasSurvivalData = true,
-                    DiedFromSurvival = u.DiedFromStarvationOrDehydration
+                    DiedFromSurvival = u.DiedFromStarvationOrDehydration,
+                    Level = u != null ? u.Level : 0,
+                    Buffs = PlanetDiscover.Presentation.Party.HudPartyFrame.CollectBuffs(u)
                 });
             }
             return list;
@@ -341,8 +343,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool canShow = Mode == VmMode.Surface && !IsVaelMoraMenuOpen;
             string promptText = null;
             Vector3 worldPos = Vector3.zero;
+            Color? promptAccent = null;
             if (canShow && _focusLootDrop != null && _focusLootDrop.CanCollect)
             {
+                promptAccent = _focusLootDrop.PromptAccentColor;
                 promptText = WorldInteractPromptView.CurrentInteractText(_focusLootDrop.BuildPromptText(Lang), socketIsName: false);
                 worldPos = _focusLootDrop.GetPromptAnchorWorldPosition();
             }
@@ -352,6 +356,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 worldPos = _focus.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset;
             }
             bool show = canShow && !string.IsNullOrEmpty(promptText);
+            _vmWorldPrompt.SetAccentOverride(promptAccent);
             _vmWorldPrompt.Tick(_cam != null ? _cam : Camera.main, worldPos, promptText, show, dt);
         }
 

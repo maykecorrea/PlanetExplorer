@@ -17,6 +17,25 @@ namespace PlanetDiscover.Presentation.UI
     /// </summary>
     public static class HudUiKit
     {
+        /// <summary>Opacidade dos efeitos UI/UX de combate e habilidades gerais (10% de transparência = alpha 0,9).</summary>
+        public const float CombatUiAlpha = 0.9f;
+
+        /// <summary>Aplica <see cref="CombatUiAlpha"/> a um painel uGUI (CanvasGroup; não mexe em raycast).</summary>
+        public static void ApplyCombatUiAlpha(GameObject go)
+        {
+            if (go == null) return;
+            var cg = go.GetComponent<CanvasGroup>();
+            if (cg == null) cg = go.AddComponent<CanvasGroup>();
+            cg.alpha = Mathf.Min(cg.alpha, CombatUiAlpha);
+        }
+
+        /// <summary>Aplica <see cref="CombatUiAlpha"/> a um elemento UI Toolkit.</summary>
+        public static void ApplyCombatUiAlpha(UnityEngine.UIElements.VisualElement ve)
+        {
+            if (ve == null) return;
+            ve.style.opacity = CombatUiAlpha;
+        }
+
         public const string TexWing = "Textures/UI/hud_header/hud_action_wing_frame";
         public const string TexOrb = "Textures/UI/hud_header/hud_side_orb_frame";
         public const string TexCrest = "Textures/UI/hud_header/hud_center_diamond_crest";

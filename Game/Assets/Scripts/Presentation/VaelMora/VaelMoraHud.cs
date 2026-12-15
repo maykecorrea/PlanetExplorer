@@ -246,6 +246,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     _toastFrameRoot = HudUiKit.CreateFramedRect(transform, "UnifiedToastBanner",
                         new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                         new Vector2(0f, -148f), new Vector2(700f, 118f), HudUiKit.TexBanner);
+                    HudUiKit.ApplyCombatUiAlpha(_toastFrameRoot);
                     var inner = HudUiKit.CreateInsetHost(_toastFrameRoot.transform, "ToastInner", HudUiKit.InsetBanner);
                     _toast.transform.SetParent(inner, false);
                     var trt = _toast.rectTransform;
