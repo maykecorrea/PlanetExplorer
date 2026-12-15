@@ -74,7 +74,7 @@ namespace PlanetDiscover.Core.Items
             if (mode == ShopModeTab.Buy)
                 return maxStock > 0
                     ? T("Estoque: ", "Stock: ") + available + "/" + maxStock
-                    : T("Estoque: Ilimitado", "Stock: Unlimited");
+                    : T("Estoque: ∞", "Stock: ∞");
             if (mode == ShopModeTab.Sell) return T("Na mochila: ×", "In backpack: ×") + available;
             return T("Disponível: ×", "Available: ×") + available;
         }

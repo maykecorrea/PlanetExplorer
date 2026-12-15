@@ -208,7 +208,7 @@ namespace PlanetDiscover.Tests.EditMode
             merchant.SyncShipBlacksmithEquipmentStock(heroLevel: 40, highestChapterUnlocked: 5, cosmicDayNumber: 2);
             Assert.IsTrue(merchant.IsCurrentStockValidCuratedRotation(), "Vitrine da nave deve seguir estritamente a curadoria 24h.");
 
-            var sampleEntry = merchant.Stock[0];
+            var sampleEntry = merchant.Stock.Find(e => e.MaxStock > 0);
             var sampleDef = ItemCatalog.Get(sampleEntry.ItemId);
             Assert.AreEqual(sampleDef.BasePrice, merchant.GetBuyPrice(sampleEntry.ItemId), "Itens no Anão da Nave têm 0% de juros!");
             Assert.AreEqual(1, merchant.GetRemainingStock(sampleEntry.ItemId), "Todo item da vitrine do Anão tem limite estrito de 1× por rotação 24h.");

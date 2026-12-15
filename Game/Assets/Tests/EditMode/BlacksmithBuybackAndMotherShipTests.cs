@@ -309,9 +309,13 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(1, searchMana.Count, "Busca por 'Mana' deve filtrar exatamente a poção de mana.");
             Assert.AreEqual("pot_mana", searchMana[0].ItemId);
 
-            // 2. Quantidade MÁX respeita estoque restante (5/5) e ouro disponível
+            // 2. Poção de Mana do Anão é ilimitada: MÁX depende só de ouro e mochila
+            Assert.LessOrEqual(searchMana[0].MaxStock, 0, "Poção de Mana do Anão deve ter estoque ilimitado.");
             int maxQty = UniversalShopLogic.ComputeMaxActionQuantity(searchMana[0], session.Inventory);
-            Assert.AreEqual(5, maxQty, "MÁX deve respeitar o estoque limitado de 5/5 na caverna.");
+            int unit = Math.Max(1, searchMana[0].EffectiveUnitPrice);
+            Assert.AreEqual(Math.Min(UniversalShopLogic.UnlimitedBuyCap, session.Inventory.Gold / unit), maxQty,
+                "MÁX da poção ilimitada deve ser limitado pelo ouro (mochila com folga).");
+            Assert.Greater(maxQty, 5);
 
             // 3. Afinidade do Mercador evolui com compras/vendas e aplica desconto de 5% no Nível 2
             Assert.AreEqual(1, shop.AffinityLevel);

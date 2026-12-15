@@ -33,8 +33,15 @@ namespace PlanetDiscover.Tests.EditMode
 
                 foreach (var entry in shop.Stock)
                 {
-                    Assert.AreEqual(1, entry.MaxStock, "Todo item do Anão deve ter limite 1× de compra.");
-                    Assert.AreEqual(1, entry.RemainingStock, "Rotação nova deve começar com 1/1 disponível.");
+                    if (KoorDwarfMerchantSystem.IsAlwaysUnlimitedPotion(entry.ItemId))
+                    {
+                        Assert.LessOrEqual(entry.MaxStock, 0, "Poções de Vida/Mana do Anão têm estoque ilimitado.");
+                    }
+                    else
+                    {
+                        Assert.AreEqual(1, entry.MaxStock, "Todo item do Anão (exceto poções de Vida/Mana) deve ter limite 1× de compra.");
+                        Assert.AreEqual(1, entry.RemainingStock, "Rotação nova deve começar com 1/1 disponível.");
+                    }
 
                     var def = ItemCatalog.Get(entry.ItemId);
                     Assert.NotNull(def);
@@ -56,7 +63,7 @@ namespace PlanetDiscover.Tests.EditMode
                 }
 
                 Assert.GreaterOrEqual(consumables, 3, "Mínimo 3 Consumíveis.");
-                Assert.LessOrEqual(consumables, 5, "Máximo 5 Consumíveis.");
+                Assert.LessOrEqual(consumables, 7, "Máximo 5 Consumíveis da rotação + 2 poções fixas ilimitadas.");
                 Assert.GreaterOrEqual(equipment, 3, "Mínimo 3 Equipamentos.");
                 Assert.LessOrEqual(equipment, 5, "Máximo 5 Equipamentos.");
                 Assert.GreaterOrEqual(materials, 3, "Mínimo 3 Materiais.");
@@ -72,7 +79,7 @@ namespace PlanetDiscover.Tests.EditMode
 
             // Limite de 1× de compra: compra 1 funciona, 2ª compra falha
             var inv = new InventorySystem { Gold = 5000 };
-            string targetId = shop.Stock[0].ItemId;
+            string targetId = shop.Stock.First(e => e.MaxStock > 0).ItemId;
             Assert.IsTrue(shop.TryBuyItem(inv, targetId, 1, out _, out _));
             Assert.AreEqual(0, shop.GetRemainingStock(targetId));
             Assert.IsFalse(shop.TryBuyItem(inv, targetId, 1, out _, out _), "Segunda compra do mesmo item deve ser bloqueada.");
@@ -90,7 +97,7 @@ namespace PlanetDiscover.Tests.EditMode
 
                 // Compra 1 item no Dia 1 -> esgota (0/1)
                 session.Inventory.Gold = 5000;
-                string day1Item = session.KoorDwarfMerchant.Stock[0].ItemId;
+                string day1Item = session.KoorDwarfMerchant.Stock.Find(e => e.MaxStock > 0).ItemId;
                 Assert.IsTrue(session.TryBuyFromKoorDwarf(day1Item, 1).Ok);
                 Assert.AreEqual(0, session.KoorDwarfMerchant.GetRemainingStock(day1Item));
 
@@ -105,7 +112,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(6, session.Clock.Hour);
                 Assert.AreEqual(2, session.Clock.CosmicCycleDay);
                 Assert.AreEqual(2, session.KoorDwarfMerchant.LastRotationCosmicDay);
-                Assert.IsTrue(session.KoorDwarfMerchant.Stock.All(e => e.RemainingStock == 1),
+                Assert.IsTrue(session.KoorDwarfMerchant.Stock.Where(e => !KoorDwarfMerchantSystem.IsAlwaysUnlimitedPotion(e.ItemId)).All(e => e.RemainingStock == 1),
                     "Após virada de 24h do Sol Central, todos os itens da nova rotação começam em 1/1!");
             }
         }
@@ -265,6 +272,53 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual("drink_starfruit_juice_superior", brewGreat.SuperiorItemId);
                 Assert.GreaterOrEqual(session.Inventory.GetCount("drink_starfruit_juice_superior"), 1);
             }
+        }
+    
+        [Test]
+        public void DwarfMerchant_AlwaysSellsHealthAndManaPotions_WithUnlimitedStock_InCavernAndMotherShip()
+        {
+            foreach (bool ship in new[] { false, true })
+            {
+                var shop = new KoorDwarfMerchantSystem();
+                if (ship) shop.RelocateToShipEngineRoomAfterRescue();
+
+                for (int day = 1; day <= 6; day++)
+                {
+                    shop.EnsureCuratedStockForCosmicDay(day);
+                    Assert.IsTrue(shop.IsCurrentStockValidCuratedRotation(), $"Dia {day} inválido.");
+                    foreach (var id in new[] { KoorDwarfMerchantSystem.AlwaysHealthPotionId, KoorDwarfMerchantSystem.AlwaysManaPotionId })
+                    {
+                        var e = shop.GetEntry(id);
+                        Assert.IsNotNull(e, $"{id} deve estar sempre à venda (nave={ship}, dia={day}).");
+                        Assert.LessOrEqual(e.MaxStock, 0, $"{id} deve ter estoque ilimitado.");
+                        Assert.AreEqual(1, shop.Stock.Count(x => x.ItemId == id), $"{id} não pode duplicar.");
+                    }
+
+                    var inv = new InventorySystem { Gold = 1000000 };
+                    Assert.IsTrue(shop.TryBuyItem(inv, "pot_heal", 25, out _, out string m1), m1);
+                    Assert.IsTrue(shop.TryBuyItem(inv, "pot_mana", 25, out _, out string m2), m2);
+                    Assert.AreEqual(25, inv.GetCount("pot_heal"));
+                    Assert.AreEqual(25, inv.GetCount("pot_mana"));
+                    Assert.LessOrEqual(shop.GetEntry("pot_heal").MaxStock, 0);
+                }
+            }
+
+            // Save antigo: poções ausentes ou limitadas -> migradas sem perder o resto da vitrine.
+            var legacy = new KoorDwarfMerchantSystem();
+            legacy.Stock.RemoveAll(e => KoorDwarfMerchantSystem.IsAlwaysUnlimitedPotion(e.ItemId));
+            int before = legacy.Stock.Count;
+            legacy.EnsureCuratedStockForCosmicDay(legacy.LastRotationCosmicDay);
+            Assert.AreEqual(before + 2, legacy.Stock.Count);
+            Assert.IsNotNull(legacy.GetEntry("pot_heal"));
+            Assert.IsNotNull(legacy.GetEntry("pot_mana"));
+
+            // UI: estoque ilimitado mostra ∞ e MAX só depende de ouro/mochila.
+            Assert.AreEqual("Estoque: ∞", ShopText.StockLine(ShopModeTab.Buy, 99, -1));
+            var rows = UniversalShopLogic.BuildRows(legacy, new InventorySystem { Gold = 1000000 }, ShopModeTab.Buy,
+                ShopCategoryFilter.All, ShopSortMode.Name, null);
+            var healRow = rows.First(r => r.ItemId == "pot_heal");
+            int maxQty = UniversalShopLogic.ComputeMaxActionQuantity(healRow, new InventorySystem { Gold = 1000000 });
+            Assert.Greater(maxQty, 99, "MAX das poções ilimitadas não pode ficar preso no teto de 99.");
         }
     }
 }
