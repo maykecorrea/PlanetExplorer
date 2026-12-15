@@ -816,7 +816,8 @@
   const theaterEl = $('videoTheater');
   const tVid = $('theaterVideo');
   const bigPlayBtn = $('bigPlayBtn');
-  const THEATER_SRC = 'assets/bg_abertura_loop.mp4';
+  // Abertura cinematográfica COM ÁUDIO (AAC), 720p — o fundo continua usando o loop silencioso
+  const THEATER_SRC = 'assets/abertura_planet_discover_PTBR_720p.mp4';
   let theaterCloseTimer = 0;
   let tUserPaused = false;
   if (typeof prefs.theaterVolume !== 'number') prefs.theaterVolume = 0.8;
@@ -893,9 +894,7 @@
     clearTimeout(theaterCloseTimer);
     theaterEl.classList.remove('hidden', 'is-mini');
     if (!tVid.getAttribute('src')) tVid.src = THEATER_SRC;
-    const startAt = bgVideoEl && isFinite(bgVideoEl.currentTime) ? bgVideoEl.currentTime : 0;
-    const seekStart = () => { try { tVid.currentTime = startAt; } catch { } };
-    if (tVid.readyState >= 1) seekStart(); else tVid.addEventListener('loadedmetadata', seekStart, { once: true });
+    try { tVid.currentTime = 0; } catch { } // sempre começa do início
     updateVolumeUi();
     const p = tVid.play();
     if (p && typeof p.catch === 'function') {
@@ -920,9 +919,6 @@
     if (!theaterEl || !theaterOpen) return;
     theaterOpen = false;
     theaterEl.classList.remove('is-open');
-    try {
-      if (bgVideoEl && isFinite(tVid.currentTime) && tVid.currentTime > 0) bgVideoEl.currentTime = tVid.currentTime;
-    } catch { }
     tVid.pause();
     theaterCloseTimer = setTimeout(() => {
       theaterEl.classList.add('hidden');

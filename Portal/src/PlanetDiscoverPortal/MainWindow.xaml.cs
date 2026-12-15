@@ -85,7 +85,12 @@ public partial class MainWindow : Window
             "WebView2Data");
         Directory.CreateDirectory(userDataFolder);
 
-        var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+        // Autoplay com som: o clique no botão play do Portal inicia o vídeo do teatro já com áudio
+        var envOptions = new CoreWebView2EnvironmentOptions
+        {
+            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required"
+        };
+        var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder, envOptions);
         await PortalWebView.EnsureCoreWebView2Async(env);
 
         var core = PortalWebView.CoreWebView2;
