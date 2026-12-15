@@ -385,6 +385,7 @@ namespace PlanetDiscover.Presentation
 
             SyncMothershipStatsToPhysics(refillVitals: false);
             CombatState.Tick(deltaTime, CurrentStats);
+            CombatState.TickHullBreach(unscaledDt, CurrentStats);
 
             SpaceFlightControlInput input = default;
             if (readLiveInput)

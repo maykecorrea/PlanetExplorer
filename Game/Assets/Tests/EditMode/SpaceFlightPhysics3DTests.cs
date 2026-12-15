@@ -790,6 +790,71 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void SpaceFlight3D_HullBreach_OnlyAtZeroHull_HpStaysZeroDuringBreakup_NoChainExplosions()
+        {
+            var stats = MothershipLoadoutSystem.ComputeStats(null);
+            var combat = new MothershipCombatState();
+            combat.SyncCaps(stats, refillAll: true);
+
+            // 1. Do cheio, nem a maré do buraco negro no teto (65% de Campo+Casco) nem um cometa rompem a nave.
+            float tidalMax = (stats.MaxShieldHp + stats.MaxHullHp) * 0.65f;
+            Assert.IsFalse(combat.ApplyIncomingDamage(tidalMax, stats, out _), "Maré máxima do horizonte não pode zerar a nave cheia.");
+            Assert.Greater(combat.CurrentHullHp, 0.1f);
+            combat.SyncCaps(stats, refillAll: true);
+            Assert.IsFalse(combat.ApplyCometPercentDamage(stats, out _, out _, out _), "Um cometa nunca zera a nave cheia.");
+            Assert.IsFalse(combat.IsHullBreached);
+            Assert.IsFalse(combat.IsDamageImmune, "Sem ruptura não há imunidade.");
+
+            // 2. Casco alto (CASCO 179/260, Campo 6/140): rajadas de tiros nunca disparam ruptura enquanto sobra casco.
+            combat.CurrentHullHp = 179f;
+            combat.CurrentShieldHp = 6f;
+            for (int i = 0; i < 8; i++)
+                Assert.IsFalse(combat.ApplyIncomingDamage(16f, stats, out _), "Tiro com casco alto não pode romper a nave.");
+            Assert.Greater(combat.CurrentHullHp, 0.1f);
+            Assert.IsFalse(combat.IsHullBreached);
+
+            // 3. Ruptura real: HP exibido vai a 0, dispara UMA vez, e dano seguinte é ignorado (sem explosão em cadeia).
+            combat.CurrentShieldHp = 0f;
+            combat.CurrentHullHp = 5f;
+            Assert.IsTrue(combat.ApplyIncomingDamage(9999f, stats, out _));
+            Assert.IsTrue(combat.IsHullBreached);
+            Assert.AreEqual(0f, combat.CurrentHullHp, 0.001f, "Explosão só com a barra de Casco em 0 (sem recarga instantânea).");
+            Assert.AreEqual(0f, combat.CurrentShieldHp, 0.001f);
+            Assert.IsFalse(combat.ApplyIncomingDamage(9999f, stats, out float ignored), "Segundo dano durante a ruptura não explode de novo.");
+            Assert.AreEqual(0f, ignored, 0.001f);
+            Assert.IsFalse(combat.ApplyCometPercentDamage(stats, out float cometDmg, out _, out _));
+            Assert.AreEqual(0f, cometDmg, 0.001f);
+
+            // 4. SyncCaps/Tick não puxam o Casco para 1 nem regeneram durante a ruptura.
+            combat.SyncCaps(stats, refillAll: false);
+            combat.Tick(0.5f, stats);
+            Assert.AreEqual(0f, combat.CurrentHullHp, 0.001f);
+
+            // 5. Reconstrução em tempo real: só no fim da duração; depois 45% Casco / 65% Campo e janela de proteção.
+            Assert.IsFalse(combat.TickHullBreach(MothershipCombatState.HullBreachRebuildSeconds * 0.5f, stats));
+            Assert.AreEqual(0f, combat.CurrentHullHp, 0.001f);
+            Assert.IsTrue(combat.TickHullBreach(MothershipCombatState.HullBreachRebuildSeconds * 0.6f, stats));
+            Assert.IsFalse(combat.IsHullBreached);
+            Assert.AreEqual(stats.MaxHullHp * MothershipCombatState.RebuildHullRatio, combat.CurrentHullHp, 0.01f);
+            Assert.AreEqual(stats.MaxShieldHp * MothershipCombatState.RebuildShieldRatio, combat.CurrentShieldHp, 0.01f);
+            Assert.IsTrue(combat.IsDamageImmune, "Janela pós-reconstrução protege de projéteis já em voo.");
+            Assert.IsFalse(combat.ApplyIncomingDamage(9999f, stats, out _));
+
+            combat.TickHullBreach(MothershipCombatState.PostRebuildGraceSeconds + 0.1f, stats);
+            Assert.IsFalse(combat.IsDamageImmune);
+            Assert.IsFalse(combat.ApplyIncomingDamage(10f, stats, out float real));
+            Assert.Greater(real, 0f, "Depois da janela o dano volta a valer.");
+
+            // 6. Recarga total (nova sessão de voo) limpa qualquer ruptura pendente.
+            combat.CurrentHullHp = 0f;
+            combat.CurrentShieldHp = 0f;
+            combat.HullBreachTimer = 1f;
+            combat.SyncCaps(stats, refillAll: true);
+            Assert.IsFalse(combat.IsHullBreached);
+            Assert.IsFalse(combat.IsDamageImmune);
+        }
+
+        [Test]
         public void SpaceFlight3D_PlayerShipOnlyExplodesAtZeroHull_AndOwnMineNeverEngulfsShip()
         {
             // Cenário reportado: órbita de Terra Nova, Casco 189/260, Campo de Força 2/140, 2 guardiãs atirando.
