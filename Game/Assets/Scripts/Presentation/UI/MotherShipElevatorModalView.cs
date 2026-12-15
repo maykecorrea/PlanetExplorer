@@ -99,7 +99,7 @@ namespace PlanetDiscover.Presentation.UI
                 "emerald"),
             // Deck 04: Hangar das Naves = cena própria Scene_Hangar_360 (a Nave-Mãe não tem hangar interno); o controlador da
             // Nave-Mãe trata o índice 4 entrando nessa cena e voltando para a Nave-Mãe. Arte: Textures/UI/MotherShip/deck_04_hangar
-            // (se ainda não existir, o card mostra o placeholder holográfico em vez de ficar quebrado).
+            // (arte pronta; o placeholder holográfico abaixo é só rede de segurança caso algum card fique sem textura).
             new DeckCardMeta(
                 HangarDeckIndex,
                 "HGR", "HGR",
@@ -623,7 +623,7 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
-                    // Sem arte ainda (ex.: deck_04_hangar): placeholder holográfico com o mesmo enquadramento, nunca um quadrado vazio.
+                    // Rede de segurança (todos os 4 decks têm arte): placeholder holográfico com o mesmo enquadramento, nunca um quadrado vazio.
                     var ph = new Label($"{deck.ShortCodePt}\n0{deck.DeckIndex}") { pickingMode = PickingMode.Ignore };
                     ph.AddToClassList("elev-deck-thumb-fallback");
                     if (!string.IsNullOrEmpty(variant))

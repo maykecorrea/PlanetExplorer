@@ -735,17 +735,7 @@ namespace PlanetDiscover.Core.Combat
                 ["leg_cld_ult"] = "leg_cld_omnislash",
                 ["leg_gem_storm"] = "leg_gem_eclipse",
                 ["leg_bal_snipe"] = "leg_bal_leg_snipe",
-                // Weapon Skills FFXI (10 técnicas de TP 1000–3000)
-                ["ws_savage_blade"] = "leg_orl_solar_cleave",
-                ["ws_blade_shun"] = "ron_kiku",
-                ["ws_solar_cleave"] = "leg_pal_crush",
-                ["ws_torcleaver"] = "cav_rupt",
-                ["ws_void_torcleaver"] = "cav_colap",
-                ["ws_victory_smite"] = "mon_aura",
-                ["ws_leaden_salute"] = "leg_bal_star_salvo",
-                ["ws_photon_apex"] = "ati_photon_rain",
-                ["ws_requiescat"] = "leg_beo_dispel",
-                ["ws_cataclysm"] = "nuc_big_bang",
+                // Weapon Skills FFXI (10 técnicas de TP 1000–3000): cada uma tem ícone próprio Textures/UI/Skills/ws_*.png (sem alias)
                 // Ações Táticas & Atalhos do HUD de Combate / Arena 360°
                 ["action_engage"] = "skill_basic_strike",
                 ["action_move"] = "passive_move_plus",

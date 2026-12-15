@@ -201,10 +201,9 @@ namespace PlanetDiscover.Presentation.UI
             SetUniqueCardSelected(card, selected);
             card.tooltip = $"{e.DisplayName} — {e.ClassName} ({UniqueHeroStateLabel(state)}). Classe de party: clique para ver a ficha.";
 
-            // Retrato oficial (CharacterPortraitCatalog) ou silhueta elegante se o herói ainda não tem arte própria
-            Texture2D tex = null;
-            string path = e.PortraitResourcePath;
-            if (!string.IsNullOrEmpty(path)) tex = Resources.Load<Texture2D>(path);
+            // Mesmo padrão dos cards de classe (Arcanos): card dedicado quando em campanha, silhueta dedicada quando bloqueado;
+            // sem arte dedicada cai no retrato oficial e, por fim, na silhueta procedural.
+            Texture2D tex = LoadUniqueHeroCardTexture(e, owned);
             var art = new VisualElement { name = tex != null ? "unique_hero_card_art" : "unique_hero_card_silhouette", pickingMode = PickingMode.Ignore };
             art.style.position = Position.Absolute;
             art.style.left = 2; art.style.top = 2; art.style.right = 2; art.style.bottom = 2;
@@ -214,7 +213,6 @@ namespace PlanetDiscover.Presentation.UI
                 art.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
                 art.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
                 art.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Top);
-                art.style.unityBackgroundImageTintColor = owned ? Color.white : new Color(0.30f, 0.36f, 0.46f, 1f);
             }
             else
             {
@@ -312,8 +310,7 @@ namespace PlanetDiscover.Presentation.UI
             pic.style.width = 96; pic.style.height = 96; pic.style.flexShrink = 0; pic.style.marginRight = 16;
             SetBorderRadius(pic.style, 8f); SetBorderWidth(pic.style, 2f); SetBorderColor(pic.style, UniquePlatinum);
             pic.style.backgroundColor = new Color(0.02f, 0.03f, 0.05f, 1f);
-            string path = e.PortraitResourcePath;
-            var tex = string.IsNullOrEmpty(path) ? null : Resources.Load<Texture2D>(path);
+            var tex = LoadUniqueHeroCardTexture(e, state != UniqueHeroState.NotRecruited);
             if (tex != null)
             {
                 pic.style.backgroundImage = new StyleBackground(tex);
@@ -378,6 +375,24 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>Silhueta elegante (cabeça + ombros) para heróis únicos ainda sem retrato oficial.</summary>
+        public const string UniqueHeroCardsRoot = "Textures/UI/Professions/Cards/card_hero_";
+        public const string UniqueHeroSilhouettesRoot = "Textures/UI/Professions/Silhouettes/silhouette_hero_";
+
+        /// <summary>Arte do card: card dedicado (em campanha) ou silhueta dedicada (bloqueado), igual aos cards de classe dos Arcanos.</summary>
+        public static Texture2D LoadUniqueHeroCardTexture(UniqueHeroClassEntry e, bool unlocked)
+        {
+            if (e == null) return null;
+            var tex = Resources.Load<Texture2D>((unlocked ? UniqueHeroCardsRoot : UniqueHeroSilhouettesRoot) + e.HeroKey);
+            if (tex != null) return tex;
+            // Fallback: card dedicado (nunca o retrato tingido) e, sem nada, o retrato oficial só para quem já está em campanha.
+            tex = Resources.Load<Texture2D>(UniqueHeroCardsRoot + e.HeroKey);
+            if (tex != null && !unlocked) return null;
+            if (tex != null) return tex;
+            if (!unlocked) return null;
+            string path = e.PortraitResourcePath;
+            return string.IsNullOrEmpty(path) ? null : Resources.Load<Texture2D>(path);
+        }
+
         private static void PaintUniqueHeroSilhouette(Painter2D p, Rect r, bool owned)
         {
             if (r.width < 4f || r.height < 4f) return;
