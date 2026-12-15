@@ -104,7 +104,41 @@ namespace PlanetDiscover.Presentation
             TreasureChestFacingTransforms.AlignModelLocalYawToSocket(closed);
             ApplyUniformWorldScale(closed, WorldScaleFor(kind));
             closed.gameObject.SetActive(true);
+            EnsureTexturedMaterials(closed.gameObject, TreasureChestCatalog.CommonClosedChestModelName);
             return closed;
+        }
+
+        /// <summary>
+        /// Baú sem textura (branco liso): o FBX <c>Models/Props/treasure_chest_anu</c> não tem o remap de material do
+        /// importer (o de <c>Models/KharDun/</c> tem), então instanciado direto ele vem com o material padrão branco.
+        /// Se algum slot do modelo estiver sem material ou sem textura de base, aplica o material PBR oficial do baú.
+        /// </summary>
+        public static bool EnsureTexturedMaterials(GameObject model, string modelHint)
+        {
+            if (model == null || !NeedsTexturedMaterials(model)) return false;
+            AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(model, modelHint);
+            return true;
+        }
+
+        public static bool NeedsTexturedMaterials(GameObject model)
+        {
+            if (model == null) return false;
+            var renderers = model.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var mats = renderers[i] != null ? renderers[i].sharedMaterials : null;
+                if (mats == null) continue;
+                for (int m = 0; m < mats.Length; m++)
+                    if (!MaterialHasBaseTexture(mats[m])) return true;
+            }
+            return false;
+        }
+
+        private static bool MaterialHasBaseTexture(Material mat)
+        {
+            if (mat == null) return false;
+            return (mat.HasProperty("_BaseMap") && mat.GetTexture("_BaseMap") != null)
+                   || (mat.HasProperty("_MainTex") && mat.GetTexture("_MainTex") != null);
         }
 
         /// <summary>Bounds das malhas (MeshFilter/Skinned) de <paramref name="root"/> no espaço local de <paramref name="space"/>.</summary>
