@@ -83,6 +83,7 @@ namespace PlanetDiscover.Presentation
         private readonly List<CombatDamagePopupEvent> _arenaPopupWork = new List<CombatDamagePopupEvent>();
         private struct ArenaDeferredAction { public float At; public System.Action Run; }
         private readonly List<ArenaDeferredAction> _arenaDeferredActions = new List<ArenaDeferredAction>();
+        private readonly List<string> _arenaHeldDeaths = new List<string>();
         private readonly Dictionary<string, MonsterAnimationController> _arenaMonsterAnimators = new Dictionary<string, MonsterAnimationController>();
         private readonly Dictionary<string, Vector3> _combatUnitPositions = new Dictionary<string, Vector3>();
         private readonly Dictionary<string, Vector3> _arenaPrevPositions = new Dictionary<string, Vector3>();
@@ -567,6 +568,7 @@ namespace PlanetDiscover.Presentation
             ArenaHpDisplay.Clear();
             _arenaDeferredPopups.Clear();
             _arenaDeferredActions.Clear();
+            _arenaHeldDeaths.Clear();
             _arenaImpactDeferFrame.Clear();
             _arenaImpactReleaseAt.Clear();
             _arenaLastAutoAttackAt.Clear();
@@ -1599,7 +1601,13 @@ namespace PlanetDiscover.Presentation
             {
                 var ev = evList[i];
                 if (_arenaMonsterAnimators.TryGetValue(ev.MonsterUnitId, out var mAnim) && mAnim != null)
-                    mAnim.TriggerAction(ev.AnimationClip);
+                {
+                    // Morto por um golpe que ainda não conectou: a animação de morte espera o quadro do impacto
+                    if (ev.AnimationClip == "Death" && ArenaHpDisplay.PendingOf(ev.MonsterUnitId) > 0)
+                        _arenaHeldDeaths.Add(ev.MonsterUnitId);
+                    else
+                        mAnim.TriggerAction(ev.AnimationClip);
+                }
 
                 if (_combatUnitPositions.TryGetValue(ev.MonsterUnitId, out var srcPos))
                 {
@@ -2067,6 +2075,13 @@ namespace PlanetDiscover.Presentation
 
         private void TickArenaDeferredActions()
         {
+            for (int k = 0; k < _arenaHeldDeaths.Count; )
+            {
+                string id = _arenaHeldDeaths[k];
+                if (ArenaHpDisplay.PendingOf(id) > 0) { k++; continue; }
+                _arenaHeldDeaths.RemoveAt(k);
+                if (_arenaMonsterAnimators.TryGetValue(id, out var dAnim) && dAnim != null) dAnim.TriggerAction("Death");
+            }
             float now = Time.time;
             for (int k = 0; k < _arenaDeferredActions.Count; )
             {
