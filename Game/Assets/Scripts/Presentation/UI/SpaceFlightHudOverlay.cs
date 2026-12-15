@@ -133,6 +133,19 @@ namespace PlanetDiscover.Presentation.UI
         private ScrollView _radarList;
         private Button _warpBtn;
         private bool _radarExpanded = true;
+        // Mapa do Universo holográfico (compacto sempre ligado + vista expandida [M])
+        private SpaceUniverseStarMapView _compactMap;
+        private SpaceUniverseStarMapView _expandedMap;
+        private VisualElement _expandedMapOverlay;
+        private VisualElement _expandedMapPanel;
+        private Label _mapInfoLabel;
+        private Label _expandedInfoLabel;
+        private Label _autopilotPill;
+        private Button _expandedAutopilotBtn;
+        private Button _expandedWarpBtn;
+        private bool _starMapExpandedOpen;
+        public bool IsStarMapExpanded => _starMapExpandedOpen;
+        public VisualElement ExpandedStarMapElement => _expandedMapOverlay;
         private readonly Dictionary<string, (Button RowBtn, Label NameLbl, Label DistLbl)> _radarRows =
             new Dictionary<string, (Button, Label, Label)>();
         private int _lastTerraNovaGateGuards = -1;
@@ -302,6 +315,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _hardcoreKillHud?.HideImmediate();
                 _propulsionControl?.SetModalOpen(false);
+                _starMapExpandedOpen = false;
+                if (_expandedMapOverlay != null) _expandedMapOverlay.style.display = DisplayStyle.None;
+                if (_flightCtrl != null) _flightCtrl.StarMapWantsCursor = false;
             }
             SyncPickAreas(visible);
             if (visible)
@@ -311,11 +327,26 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        /// <summary>[M] abre/fecha o Mapa do Universo expandido (o compacto continua sempre ligado no canto).</summary>
         public void ToggleRadarCollapsed()
         {
-            _radarExpanded = !_radarExpanded;
-            if (_radarCard != null)
-                _radarCard.style.display = _radarExpanded ? DisplayStyle.Flex : DisplayStyle.None;
+            SetStarMapExpanded(!_starMapExpandedOpen);
+        }
+
+        public void SetStarMapExpanded(bool open)
+        {
+            if (open && !_isVisible) return;
+            EnsureBuilt();
+            _starMapExpandedOpen = open;
+            if (_expandedMapOverlay != null)
+                _expandedMapOverlay.style.display = open ? DisplayStyle.Flex : DisplayStyle.None;
+            if (_flightCtrl != null)
+                _flightCtrl.StarMapWantsCursor = open;
+            if (open)
+            {
+                RebuildRadarList();
+                _expandedMap?.ResetView();
+            }
             SyncPickAreas(_isVisible);
             RefreshNow();
         }
@@ -698,8 +729,9 @@ namespace PlanetDiscover.Presentation.UI
             if (_radarRefreshAccum >= 0.18f)
             {
                 _radarRefreshAccum = 0f;
-                UpdateRadarDistances();
+                if (_starMapExpandedOpen) UpdateRadarDistances();
             }
+            RefreshStarMaps(pw);
         }
 
         private void RefreshLivePhaseRibbon(MothershipCombatState combat)
@@ -1114,7 +1146,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void SyncPickAreas(bool register)
         {
-            VisualElement[] panels = { _shortcutsBar, _aiAimSideCard, _radarCard, _telCard, _mineRemoteDock, _combatDock, _dockCard };
+            VisualElement[] panels = { _shortcutsBar, _aiAimSideCard, _radarCard, _telCard, _mineRemoteDock, _combatDock, _dockCard, _expandedMapOverlay };
             for (int i = 0; i < panels.Length; i++)
             {
                 if (panels[i] == null) continue;
@@ -1173,7 +1205,7 @@ namespace PlanetDiscover.Presentation.UI
                         ? new Color(0.08f, 0.24f, 0.28f, 0.92f)
                         : new Color(0.06f, 0.10f, 0.18f, 0.90f);
 
-                string tag = isFirst ? "★ 1ª BASE " : (isConq ? "[BASE] " : "");
+                string tag = isFirst ? "1ª BASE · " : (isConq ? "[BASE] " : "");
                 var nameLbl = new Label($"{tag}{b.Name}");
                 nameLbl.pickingMode = PickingMode.Ignore;
                 nameLbl.style.fontSize = 11;
@@ -1197,16 +1229,9 @@ namespace PlanetDiscover.Presentation.UI
                 rowBtn.clicked += () =>
                 {
                     UIInputBlocker.SwallowPointer();
-                    // Terra Nova liberada (órbita limpa): 1 clique abre direto o planeta inicial básico
-                    if (isTerraNova && _flightCtrl != null && _flightCtrl.CanEnterPlanetNow(bodyId, out _))
-                    {
-                        _flightCtrl.TryEnterPlanetFromRadarOrOrbit(bodyId);
-                        RefreshNow();
-                        return;
-                    }
-                    pw.SelectTargetBody(bodyId);
-                    UpdateRadarDistances();
-                    RefreshNow();
+                    // Clique = piloto automático até o planeta e entrada automática ao chegar na órbita
+                    // (antes o clique só selecionava o alvo, então nada entrava — exceto Terra Nova já liberada)
+                    ActivateStarMapBody(bodyId);
                 };
 
                 _radarList.Add(rowBtn);
@@ -1293,8 +1318,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_radarTitle != null)
             {
                 _radarTitle.text = LocalizationCatalog.T(
-                    $"RADAR ESTELAR ({planetCount} PLANETAS · {pw.BlackHoles.Count} BN)",
-                    $"STAR RADAR ({planetCount} PLANETS · {pw.BlackHoles.Count} BH)");
+                    $"MAPA DO UNIVERSO · {planetCount} PLANETAS · {pw.BlackHoles.Count} BN",
+                    $"UNIVERSE MAP · {planetCount} PLANETS · {pw.BlackHoles.Count} BH");
             }
 
             UpdateRadarDistances();
@@ -1313,7 +1338,8 @@ namespace PlanetDiscover.Presentation.UI
                 if (!_radarRows.TryGetValue(b.BodyId, out var entry)) continue;
 
                 float d = CosmicVec3.Distance(pw.Ship.Position, b.Position);
-                entry.DistLbl.text = FormatSpaceDistance(d);
+                float cruiseV = Mathf.Max(1f, pw.Ship.MaxNormalSpeed * Mathf.Max(0.15f, pw.Ship.SpeedLimiterRatio));
+                entry.DistLbl.text = $"{FormatSpaceDistance(d)} · {UniverseStarMapRules.FormatEta(d / cruiseV)}";
 
                 bool selected = string.Equals(b.BodyId, selId, StringComparison.OrdinalIgnoreCase);
                 Color borderCol = selected ? new Color(1.00f, 0.82f, 0.26f, 0.96f) : new Color(0.24f, 0.56f, 0.80f, 0.35f);
@@ -1770,10 +1796,10 @@ namespace PlanetDiscover.Presentation.UI
             _controlsCard.Add(ctrlTitle);
 
             var ctrlText = new Label(LocalizationCatalog.T(
-                "WASD: Voar  ·  Espaço/Ctrl: Subir/Descer  ·  Q/E: Roll  ·  Mouse: Pilotar Jato  ·  ALT: Cursor HUD\n" +
-                "1–7: Skills  ·  7: Mina · H: Detonar  ·  WASD+TAB: Dobra Livre  ·  TAB parado: Base  ·  U: Propulsão  ·  R: Alvo  ·  V: Mira IA  ·  F: Pousar",
-                "WASD: Fly  ·  Space/Ctrl: Up/Down  ·  Q/E: Roll  ·  Mouse: Jet Steer  ·  ALT: HUD Cursor\n" +
-                "1–7: Skills  ·  7: Mine · H: Detonate  ·  WASD+TAB: Free Warp  ·  Idle TAB: Base  ·  U: Propulsion  ·  R: Lock  ·  V: AI Aim  ·  F: Land"));
+                "WASD: Voar  ·  Espaço/Ctrl: Subir/Descer  ·  Q/E: Roll  ·  Mouse: Pilotar Jato  ·  SHIFT/ALT: Cursor (Mapa)  ·  B: Turbo  ·  M: Mapa\n" +
+                "1–7: Skills  ·  7: Mina · H: Detonar  ·  WASD+TAB: Dobra Livre  ·  TAB parado: Alvo do Mapa ou Base  ·  U: Propulsão  ·  R: Alvo  ·  V: Mira IA  ·  F: Pousar",
+                "WASD: Fly  ·  Space/Ctrl: Up/Down  ·  Q/E: Roll  ·  Mouse: Jet Steer  ·  SHIFT/ALT: Cursor (Map)  ·  B: Boost  ·  M: Map\n" +
+                "1–7: Skills  ·  7: Mine · H: Detonate  ·  WASD+TAB: Free Warp  ·  Idle TAB: Map Target or Base  ·  U: Propulsion  ·  R: Lock  ·  V: AI Aim  ·  F: Land"));
             ctrlText.pickingMode = PickingMode.Ignore;
             ctrlText.style.fontSize = 10;
             ctrlText.style.marginTop = 3;
@@ -1851,7 +1877,7 @@ namespace PlanetDiscover.Presentation.UI
             _shipMenuBtn.clicked += () => _onOpenShipMenu?.Invoke();
             _shortcutsBar.Add(_shipMenuBtn);
 
-            _toggleRadarBtn = CreateHudButton(LocalizationCatalog.T("[M] RADAR", "[M] RADAR"), new Color(0.08f, 0.26f, 0.44f, 0.94f));
+            _toggleRadarBtn = CreateHudButton(LocalizationCatalog.T("[M] MAPA", "[M] MAP"), new Color(0.08f, 0.26f, 0.44f, 0.94f));
             _toggleRadarBtn.name = "SpaceBtnToggleRadar";
             _toggleRadarBtn.style.height = 34;
             _toggleRadarBtn.style.marginRight = 6;
@@ -1872,50 +1898,100 @@ namespace PlanetDiscover.Presentation.UI
             _returnBtn.clicked += () => _onReturnToMotherShip?.Invoke();
             _shortcutsBar.Add(_returnBtn);
 
-            // ==================== RIGHT: RADAR ESTELAR CONTIDO (ZERO VAZAMENTO!) ====================
+            // ==================== RIGHT: MAPA DO UNIVERSO COMPACTO (SEMPRE LIGADO) ====================
             _radarCard = CreateGlassPanel();
             _radarCard.name = "SpaceRadarCard";
             _radarCard.style.position = Position.Absolute;
             _radarCard.style.top = 56;
             _radarCard.style.right = 18;
             _radarCard.style.width = 320;
-            _radarCard.style.height = 410;
             _radarCard.style.flexDirection = FlexDirection.Column;
             _radarCard.style.overflow = Overflow.Hidden;
-            _radarCard.style.paddingLeft = 10;
-            _radarCard.style.paddingRight = 10;
-            _radarCard.style.paddingTop = 9;
+            _radarCard.style.paddingLeft = 9;
+            _radarCard.style.paddingRight = 9;
+            _radarCard.style.paddingTop = 8;
             _radarCard.style.paddingBottom = 9;
             _container.Add(_radarCard);
 
-            _radarTitle = new Label("RADAR ESTELAR");
+            var mapHeader = new VisualElement();
+            mapHeader.style.flexDirection = FlexDirection.Row;
+            mapHeader.style.alignItems = Align.Center;
+            mapHeader.style.marginBottom = 6;
+            mapHeader.style.flexShrink = 0;
+            _radarCard.Add(mapHeader);
+
+            _radarTitle = new Label("MAPA DO UNIVERSO");
             _radarTitle.pickingMode = PickingMode.Ignore;
             _radarTitle.style.fontSize = 11;
             _radarTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
             _radarTitle.style.color = new Color(0.32f, 0.92f, 1.00f);
-            _radarTitle.style.marginBottom = 6;
-            _radarTitle.style.flexShrink = 0;
-            _radarCard.Add(_radarTitle);
+            _radarTitle.style.flexGrow = 1;
+            _radarTitle.style.flexShrink = 1;
+            _radarTitle.style.overflow = Overflow.Hidden;
+            mapHeader.Add(_radarTitle);
 
-            // CRÍTICO Unity 6 Flexbox: minHeight=0 + flexShrink=1 + overflow=Hidden impede os 25 planetas de vazarem do card!
-            _radarList = new ScrollView(ScrollViewMode.Vertical) { name = "SpaceRadarScrollView" };
-            _radarList.style.flexGrow = 1;
-            _radarList.style.flexShrink = 1;
-            _radarList.style.minHeight = 0;
-            _radarList.style.overflow = Overflow.Hidden;
-            _radarCard.Add(_radarList);
+            _compactMap = new SpaceUniverseStarMapView(() => _flightCtrl, () => _session, expanded: false);
+            _compactMap.Root.style.height = 292;
+            _compactMap.Root.style.minHeight = 292;
+            _compactMap.Root.style.flexGrow = 0;
+            _compactMap.Root.style.flexShrink = 0;
+            WireStarMapEvents(_compactMap);
+
+            mapHeader.Add(CreateMapIconButton("-", LocalizationCatalog.T("Afastar", "Zoom out"), () => _compactMap.ZoomBy(1f / 1.35f)));
+            mapHeader.Add(CreateMapIconButton("+", LocalizationCatalog.T("Aproximar", "Zoom in"), () => _compactMap.ZoomBy(1.35f)));
+            mapHeader.Add(CreateMapIconButton("NAVE", LocalizationCatalog.T("Centralizar na Nave-Mãe", "Center on mothership"), () => _compactMap.CenterOnShip()));
+            mapHeader.Add(CreateMapIconButton("[M]", LocalizationCatalog.T("[M] Abrir mapa expandido", "[M] Open expanded map"), () => SetStarMapExpanded(true)));
+
+            _radarCard.Add(_compactMap.Root);
+
+            _mapInfoLabel = new Label();
+            _mapInfoLabel.pickingMode = PickingMode.Ignore;
+            _mapInfoLabel.enableRichText = true;
+            _mapInfoLabel.style.fontSize = 10;
+            _mapInfoLabel.style.whiteSpace = WhiteSpace.Normal;
+            _mapInfoLabel.style.color = new Color(0.84f, 0.93f, 1.00f);
+            _mapInfoLabel.style.marginTop = 6;
+            _mapInfoLabel.style.flexShrink = 0;
+            _radarCard.Add(_mapInfoLabel);
 
             _warpBtn = CreateHudButton("[TAB] DOBRA QUÂNTICA", new Color(0.74f, 0.52f, 0.10f, 0.96f));
             _warpBtn.name = "SpaceBtnWarp";
             _warpBtn.style.height = 34;
             _warpBtn.style.flexShrink = 0;
-            _warpBtn.style.marginTop = 8;
+            _warpBtn.style.marginTop = 6;
             _warpBtn.clicked += () =>
             {
                 _flightCtrl?.TriggerShipSkill(MothershipSkillId.QuantumWarp);
                 RefreshNow();
             };
             _radarCard.Add(_warpBtn);
+
+            // ==================== TOP-CENTER: INDICADOR DO PILOTO AUTOMÁTICO ====================
+            _autopilotPill = new Label();
+            _autopilotPill.name = "SpaceAutopilotPill";
+            _autopilotPill.pickingMode = PickingMode.Ignore;
+            _autopilotPill.enableRichText = true;
+            _autopilotPill.style.position = Position.Absolute;
+            _autopilotPill.style.top = 52;
+            _autopilotPill.style.left = Length.Percent(50);
+            _autopilotPill.style.translate = new Translate(Length.Percent(-50f), Length.Percent(0f));
+            _autopilotPill.style.fontSize = 12;
+            _autopilotPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _autopilotPill.style.color = new Color(1.00f, 0.90f, 0.56f);
+            _autopilotPill.style.backgroundColor = new Color(0.10f, 0.07f, 0.01f, 0.88f);
+            _autopilotPill.style.paddingLeft = 16; _autopilotPill.style.paddingRight = 16;
+            _autopilotPill.style.paddingTop = 5; _autopilotPill.style.paddingBottom = 5;
+            _autopilotPill.style.borderTopLeftRadius = 14; _autopilotPill.style.borderTopRightRadius = 14;
+            _autopilotPill.style.borderBottomLeftRadius = 14; _autopilotPill.style.borderBottomRightRadius = 14;
+            _autopilotPill.style.borderTopWidth = 1.4f; _autopilotPill.style.borderBottomWidth = 1.4f;
+            _autopilotPill.style.borderLeftWidth = 1.4f; _autopilotPill.style.borderRightWidth = 1.4f;
+            Color apRim = new Color(1.00f, 0.80f, 0.26f, 0.95f);
+            _autopilotPill.style.borderTopColor = apRim; _autopilotPill.style.borderBottomColor = apRim;
+            _autopilotPill.style.borderLeftColor = apRim; _autopilotPill.style.borderRightColor = apRim;
+            _autopilotPill.style.display = DisplayStyle.None;
+            _container.Add(_autopilotPill);
+
+            BuildExpandedStarMap();
 
             // ==================== BOTTOM-LEFT: TELEMETRIA AAA EMOLDURADA & CONTROLE DE PROPULSÃO ([U]) ====================
             _propulsionControl = new SpacePropulsionControlView(_container, _container, () => _flightCtrl, RefreshNow);
@@ -2491,6 +2567,339 @@ namespace PlanetDiscover.Presentation.UI
             wrap.Add(lblOut);
 
             parent.Add(wrap);
+        }
+
+        private Button CreateMapIconButton(string glyph, string tooltip, Action onClick)
+        {
+            var b = CreateHudButton(glyph, new Color(0.05f, 0.16f, 0.30f, 0.94f));
+            b.tooltip = tooltip;
+            b.style.minWidth = 24;
+            b.style.height = 22;
+            b.style.paddingLeft = glyph.Length > 1 ? 6 : 0;
+            b.style.paddingRight = glyph.Length > 1 ? 6 : 0;
+            b.style.marginLeft = 3;
+            b.style.fontSize = glyph.Length > 1 ? 10 : 13;
+            b.style.flexShrink = 0;
+            b.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                onClick?.Invoke();
+            };
+            return b;
+        }
+
+        private void WireStarMapEvents(SpaceUniverseStarMapView map)
+        {
+            map.OnBodyActivated += ActivateStarMapBody;
+            map.OnBodySelected += id =>
+            {
+                _flightCtrl?.SelectStarMapTarget(id);
+                UpdateRadarDistances();
+                RefreshNow();
+            };
+            map.OnBlackHoleActivated += id =>
+            {
+                _flightCtrl?.CancelAutopilot(silent: true);
+                _flightCtrl?.TryWarpToBlackHoleFromRadar(id);
+                RefreshNow();
+            };
+        }
+
+        /// <summary>Clique num planeta (mapa ou lista): piloto automático até ele + entrada automática na chegada.</summary>
+        private void ActivateStarMapBody(string bodyId)
+        {
+            if (_flightCtrl == null || string.IsNullOrEmpty(bodyId)) return;
+            _flightCtrl.EngageAutopilotToBody(bodyId);
+            UpdateRadarDistances();
+            RefreshNow();
+        }
+
+        private void BuildExpandedStarMap()
+        {
+            _expandedMapOverlay = new VisualElement { name = "SpaceUniverseMapOverlay" };
+            _expandedMapOverlay.style.position = Position.Absolute;
+            _expandedMapOverlay.style.left = 0; _expandedMapOverlay.style.right = 0;
+            _expandedMapOverlay.style.top = 0; _expandedMapOverlay.style.bottom = 0;
+            _expandedMapOverlay.style.backgroundColor = new Color(0.0f, 0.01f, 0.04f, 0.55f);
+            _expandedMapOverlay.style.alignItems = Align.Center;
+            _expandedMapOverlay.style.justifyContent = Justify.Center;
+            _expandedMapOverlay.style.display = DisplayStyle.None;
+            _expandedMapOverlay.RegisterCallback<PointerDownEvent>(evt =>
+            {
+                UIInputBlocker.SwallowPointer();
+                if (evt.target == _expandedMapOverlay) SetStarMapExpanded(false);
+            });
+            _container.Add(_expandedMapOverlay);
+
+            _expandedMapPanel = CreateGlassPanel();
+            _expandedMapPanel.name = "SpaceUniverseMapPanel";
+            _expandedMapPanel.style.width = Length.Percent(84);
+            _expandedMapPanel.style.height = Length.Percent(84);
+            _expandedMapPanel.style.maxWidth = 1500;
+            _expandedMapPanel.style.flexDirection = FlexDirection.Column;
+            _expandedMapPanel.style.paddingLeft = 12; _expandedMapPanel.style.paddingRight = 12;
+            _expandedMapPanel.style.paddingTop = 10; _expandedMapPanel.style.paddingBottom = 12;
+            Color gold = new Color(1.00f, 0.80f, 0.26f, 0.90f);
+            _expandedMapPanel.style.borderTopColor = gold; _expandedMapPanel.style.borderBottomColor = gold;
+            _expandedMapPanel.style.borderLeftColor = gold; _expandedMapPanel.style.borderRightColor = gold;
+            _expandedMapPanel.style.borderTopWidth = 2f; _expandedMapPanel.style.borderBottomWidth = 2f;
+            _expandedMapPanel.style.overflow = Overflow.Hidden;
+            _expandedMapOverlay.Add(_expandedMapPanel);
+
+            var header = new VisualElement();
+            header.style.flexDirection = FlexDirection.Row;
+            header.style.alignItems = Align.Center;
+            header.style.flexShrink = 0;
+            header.style.marginBottom = 8;
+            _expandedMapPanel.Add(header);
+
+            var title = new Label(LocalizationCatalog.T("MAPA DO UNIVERSO · SISTEMA HELIOS-ANU", "UNIVERSE MAP · HELIOS-ANU SYSTEM"));
+            title.pickingMode = PickingMode.Ignore;
+            title.style.fontSize = 17;
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            title.style.color = new Color(1.00f, 0.86f, 0.42f);
+            header.Add(title);
+
+            var sub = new Label(LocalizationCatalog.T(
+                "Roda: zoom · Arrastar: mover · Duplo clique: enquadrar · Clique: piloto automático + pouso · Botão direito: selecionar",
+                "Wheel: zoom · Drag: pan · Double-click: fit · Click: autopilot + land · Right-click: select"));
+            sub.pickingMode = PickingMode.Ignore;
+            sub.style.fontSize = 10;
+            sub.style.color = new Color(0.66f, 0.86f, 1.00f);
+            sub.style.marginLeft = 14;
+            sub.style.flexGrow = 1;
+            sub.style.flexShrink = 1;
+            sub.style.overflow = Overflow.Hidden;
+            header.Add(sub);
+
+            _expandedMap = new SpaceUniverseStarMapView(() => _flightCtrl, () => _session, expanded: true);
+            WireStarMapEvents(_expandedMap);
+
+            header.Add(CreateMapIconButton("-", LocalizationCatalog.T("Afastar", "Zoom out"), () => _expandedMap.ZoomBy(1f / 1.35f)));
+            header.Add(CreateMapIconButton("+", LocalizationCatalog.T("Aproximar", "Zoom in"), () => _expandedMap.ZoomBy(1.35f)));
+            header.Add(CreateMapIconButton("NAVE", LocalizationCatalog.T("Centralizar na Nave-Mãe", "Center on mothership"), () => _expandedMap.CenterOnShip()));
+            header.Add(CreateMapIconButton("TUDO", LocalizationCatalog.T("Enquadrar sistema", "Fit system"), () => _expandedMap.ResetView()));
+            var closeBtn = CreateMapIconButton("X", LocalizationCatalog.T("[M] Fechar", "[M] Close"), () => SetStarMapExpanded(false));
+            closeBtn.style.marginLeft = 10;
+            closeBtn.style.backgroundColor = new Color(0.42f, 0.10f, 0.12f, 0.96f);
+            header.Add(closeBtn);
+
+            var body = new VisualElement();
+            body.style.flexDirection = FlexDirection.Row;
+            body.style.flexGrow = 1;
+            body.style.flexShrink = 1;
+            body.style.minHeight = 0;
+            _expandedMapPanel.Add(body);
+
+            _expandedMap.Root.style.flexGrow = 1;
+            _expandedMap.Root.style.marginRight = 10;
+            body.Add(_expandedMap.Root);
+
+            var side = new VisualElement();
+            side.style.width = 290;
+            side.style.flexShrink = 0;
+            side.style.flexDirection = FlexDirection.Column;
+            side.style.minHeight = 0;
+            body.Add(side);
+
+            side.Add(BuildStarMapLegend());
+
+            var listHdr = new Label(LocalizationCatalog.T("DESTINOS · DISTÂNCIA · ETA (85 m/s)", "DESTINATIONS · DISTANCE · ETA (85 m/s)"));
+            listHdr.pickingMode = PickingMode.Ignore;
+            listHdr.style.fontSize = 10;
+            listHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
+            listHdr.style.color = new Color(0.32f, 0.92f, 1.00f);
+            listHdr.style.marginTop = 8;
+            listHdr.style.marginBottom = 4;
+            listHdr.style.flexShrink = 0;
+            side.Add(listHdr);
+
+            // CRÍTICO Unity 6 Flexbox: minHeight=0 + flexShrink=1 + overflow=Hidden impede os 26 planetas de vazarem do painel!
+            _radarList = new ScrollView(ScrollViewMode.Vertical) { name = "SpaceRadarScrollView" };
+            _radarList.style.flexGrow = 1;
+            _radarList.style.flexShrink = 1;
+            _radarList.style.minHeight = 0;
+            _radarList.style.overflow = Overflow.Hidden;
+            side.Add(_radarList);
+
+            _expandedInfoLabel = new Label();
+            _expandedInfoLabel.pickingMode = PickingMode.Ignore;
+            _expandedInfoLabel.enableRichText = true;
+            _expandedInfoLabel.style.fontSize = 11;
+            _expandedInfoLabel.style.whiteSpace = WhiteSpace.Normal;
+            _expandedInfoLabel.style.color = new Color(0.90f, 0.95f, 1.00f);
+            _expandedInfoLabel.style.marginTop = 8;
+            _expandedInfoLabel.style.flexShrink = 0;
+            side.Add(_expandedInfoLabel);
+
+            _expandedAutopilotBtn = CreateHudButton(LocalizationCatalog.T("PILOTO AUTOMÁTICO", "AUTOPILOT"), new Color(0.10f, 0.40f, 0.56f, 0.96f));
+            _expandedAutopilotBtn.style.height = 32;
+            _expandedAutopilotBtn.style.marginTop = 6;
+            _expandedAutopilotBtn.style.flexShrink = 0;
+            _expandedAutopilotBtn.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                if (_flightCtrl == null || _flightCtrl.PhysicsWorld == null) return;
+                if (_flightCtrl.IsAutopilotEngaged) _flightCtrl.CancelAutopilot();
+                else _flightCtrl.EngageAutopilotToBody(_flightCtrl.PhysicsWorld.SelectedTargetBodyId);
+                RefreshNow();
+            };
+            side.Add(_expandedAutopilotBtn);
+
+            _expandedWarpBtn = CreateHudButton("[TAB] DOBRA", new Color(0.74f, 0.52f, 0.10f, 0.96f));
+            _expandedWarpBtn.style.height = 32;
+            _expandedWarpBtn.style.marginTop = 6;
+            _expandedWarpBtn.style.flexShrink = 0;
+            _expandedWarpBtn.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                _flightCtrl?.TriggerShipSkill(MothershipSkillId.QuantumWarp);
+                RefreshNow();
+            };
+            side.Add(_expandedWarpBtn);
+        }
+
+        private static void SetRadius(VisualElement e, float r)
+        {
+            e.style.borderTopLeftRadius = r; e.style.borderTopRightRadius = r;
+            e.style.borderBottomLeftRadius = r; e.style.borderBottomRightRadius = r;
+        }
+
+        private static void SetBorder(VisualElement e, float w, Color c)
+        {
+            e.style.borderTopWidth = w; e.style.borderBottomWidth = w; e.style.borderLeftWidth = w; e.style.borderRightWidth = w;
+            e.style.borderTopColor = c; e.style.borderBottomColor = c; e.style.borderLeftColor = c; e.style.borderRightColor = c;
+        }
+
+        private VisualElement BuildStarMapLegend()
+        {
+            var box = new VisualElement();
+            box.style.flexShrink = 0;
+            box.style.backgroundColor = new Color(0.02f, 0.05f, 0.12f, 0.80f);
+            box.style.paddingLeft = 8; box.style.paddingRight = 8; box.style.paddingTop = 6; box.style.paddingBottom = 6;
+            box.style.borderTopLeftRadius = 6; box.style.borderTopRightRadius = 6;
+            box.style.borderBottomLeftRadius = 6; box.style.borderBottomRightRadius = 6;
+            var hdr = new Label(LocalizationCatalog.T("LEGENDA", "LEGEND"));
+            hdr.pickingMode = PickingMode.Ignore;
+            hdr.style.fontSize = 10;
+            hdr.style.unityFontStyleAndWeight = FontStyle.Bold;
+            hdr.style.color = new Color(1.00f, 0.86f, 0.42f);
+            hdr.style.marginBottom = 3;
+            box.Add(hdr);
+            // Amostras desenhadas em CSS (a fonte do HUD não tem glifos como ★ ◆ ⬡ e mostraria quadrados)
+            void Row(int shape, Color c, string pt, string en)
+            {
+                var row = new VisualElement();
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                row.style.marginTop = 2;
+                var holder = new VisualElement();
+                holder.style.width = 18;
+                holder.style.height = 12;
+                holder.style.alignItems = Align.Center;
+                holder.style.justifyContent = Justify.Center;
+                var sw = new VisualElement();
+                sw.pickingMode = PickingMode.Ignore;
+                switch (shape)
+                {
+                    case 0: sw.style.width = 9; sw.style.height = 9; SetRadius(sw, 5f); sw.style.backgroundColor = c; break;      // disco
+                    case 1: sw.style.width = 10; sw.style.height = 10; SetRadius(sw, 5f); SetBorder(sw, 1.6f, c); break;           // anel
+                    case 2: sw.style.width = 5; sw.style.height = 5; SetRadius(sw, 3f); sw.style.backgroundColor = c; break;      // pip
+                    case 3: sw.style.width = 6; sw.style.height = 6; sw.style.rotate = new Rotate(45f); sw.style.backgroundColor = c; break; // losango
+                    case 4: sw.style.width = 9; sw.style.height = 9; SetRadius(sw, 2f); SetBorder(sw, 1.4f, c); break;             // hub
+                    case 5: sw.style.width = 9; sw.style.height = 9; SetRadius(sw, 5f); sw.style.backgroundColor = Color.black; SetBorder(sw, 2f, c); break; // buraco negro
+                    case 6: sw.style.width = 14; sw.style.height = 2; sw.style.backgroundColor = c; break;                        // rota
+                    default: sw.style.width = 0; sw.style.height = 0; sw.style.borderLeftWidth = 5; sw.style.borderRightWidth = 5; sw.style.borderBottomWidth = 10;
+                        sw.style.borderLeftColor = Color.clear; sw.style.borderRightColor = Color.clear; sw.style.borderBottomColor = c; break; // nave (triângulo)
+                }
+                holder.Add(sw);
+                row.Add(holder);
+                var t = new Label(LocalizationCatalog.T(pt, en));
+                t.pickingMode = PickingMode.Ignore;
+                t.style.fontSize = 10;
+                t.style.marginLeft = 4;
+                t.style.color = new Color(0.84f, 0.93f, 1.00f);
+                row.Add(t);
+                box.Add(row);
+            }
+            Row(7, new Color(0.86f, 1f, 1f), "Nave-Mãe (rumo)", "Mothership (heading)");
+            Row(0, new Color(1.00f, 0.86f, 0.40f), "Sol Helios-Anu", "Helios-Anu sun");
+            Row(0, new Color(0.44f, 0.90f, 0.62f), "Planeta (cor do bioma)", "Planet (biome color)");
+            Row(1, new Color(1.00f, 0.80f, 0.26f), "1ª Base / alvo selecionado", "1st Base / selected target");
+            Row(1, new Color(0.30f, 1.00f, 0.90f), "Colônia conquistada", "Conquered colony");
+            Row(2, new Color(1.00f, 0.28f, 0.34f), "Naves inimigas em órbita", "Enemy ships in orbit");
+            Row(3, new Color(1.00f, 0.28f, 0.34f), "Corsários do setor", "Sector raiders");
+            Row(4, new Color(1.00f, 0.80f, 0.26f), "Hub orbital Áurea-Nexo", "Áurea-Nexo orbital hub");
+            Row(5, new Color(0.92f, 0.30f, 0.66f), "Buraco negro (zona sem retorno)", "Black hole (no-escape zone)");
+            Row(6, new Color(1.00f, 0.82f, 0.30f), "Rota do piloto automático", "Autopilot route");
+            return box;
+        }
+
+        /// <summary>Texto do alvo/piloto automático compartilhado pelo cartão compacto, pela vista expandida e pela pílula.</summary>
+        private string BuildStarMapTargetInfo(SpaceFlightPhysicsWorld pw, bool en, out string pillText)
+        {
+            pillText = null;
+            if (pw == null) return "";
+            var ctrl = _flightCtrl;
+            string selId = ctrl != null && ctrl.IsAutopilotEngaged ? ctrl.AutopilotTargetBodyId : pw.SelectedTargetBodyId;
+            var body = pw.GetBody(selId);
+            if (body == null)
+                return en ? "<color=#9FD8FF>[SHIFT] hold for cursor · click a planet to fly there</color>"
+                          : "<color=#9FD8FF>[SHIFT] segure p/ cursor · clique num planeta para voar até ele</color>";
+            string name = UniverseStarMapRules.SplitChapterLabel(body.Name, out string ch);
+            string chTxt = string.IsNullOrEmpty(ch) ? "" : $" <color=#FFCC55>{ch}</color>";
+            float dist = CosmicVec3.Distance(pw.Ship.Position, body.Position);
+            int enemies = ctrl != null ? ctrl.CountAliveEnemiesNearPlanet(body.BodyId) : 0;
+            string enemyTxt = enemies > 0 ? (en ? $" · <color=#FF5A64>{enemies} enemies!</color>" : $" · <color=#FF5A64>{enemies} inimigos!</color>") : "";
+            if (ctrl != null && ctrl.IsAutopilotEngaged)
+            {
+                string eta = UniverseStarMapRules.FormatEta(ctrl.AutopilotEtaSeconds);
+                string dTxt = UniverseStarMapRules.FormatDistance(ctrl.AutopilotDistanceToArrival, en);
+                bool warp = ctrl.AutopilotPhase == SpaceAutopilotPhase.WarpTransit;
+                pillText = en
+                    ? $"{(warp ? "WARP" : "AUTOPILOT")} -> {name.ToUpperInvariant()}{chTxt} · {dTxt} · ETA {eta}  <color=#9FD8FF><size=85%>[WASD/mouse] take over</size></color>"
+                    : $"{(warp ? "DOBRA" : "PILOTO AUTOMÁTICO")} -> {name.ToUpperInvariant()}{chTxt} · {dTxt} · ETA {eta}  <color=#9FD8FF><size=85%>[WASD/mouse] assumir</size></color>";
+                return en
+                    ? $"<color=#FFD866>AUTOPILOT</color> -> <b>{name}</b>{chTxt}\n{dTxt} · ETA {eta}{enemyTxt} · lands on arrival"
+                    : $"<color=#FFD866>PILOTO AUTOMÁTICO</color> -> <b>{name}</b>{chTxt}\n{dTxt} · ETA {eta}{enemyTxt} · pousa ao chegar";
+            }
+            float cruise = Mathf.Max(1f, pw.Ship.MaxNormalSpeed * Mathf.Max(0.15f, pw.Ship.SpeedLimiterRatio));
+            string etaIdle = UniverseStarMapRules.FormatEta(dist / cruise);
+            return en
+                ? $"TARGET <b>{name}</b>{chTxt} · {UniverseStarMapRules.FormatDistance(dist, true)} · ETA {etaIdle}{enemyTxt}\n<color=#9FD8FF>[SHIFT] cursor · click = autopilot · [M] map · [B] turbo</color>"
+                : $"ALVO <b>{name}</b>{chTxt} · {UniverseStarMapRules.FormatDistance(dist, false)} · ETA {etaIdle}{enemyTxt}\n<color=#9FD8FF>[SHIFT] cursor · clique = piloto auto · [M] mapa · [B] turbo</color>";
+        }
+
+        private void RefreshStarMaps(SpaceFlightPhysicsWorld pw)
+        {
+            float dt = Time.unscaledDeltaTime;
+            _compactMap?.Tick(dt);
+            if (_starMapExpandedOpen) _expandedMap?.Tick(dt);
+
+            bool en = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+            string info = BuildStarMapTargetInfo(pw, en, out string pill);
+            if (_mapInfoLabel != null) _mapInfoLabel.text = info;
+            if (_expandedInfoLabel != null && _starMapExpandedOpen) _expandedInfoLabel.text = info;
+            if (_autopilotPill != null)
+            {
+                _autopilotPill.style.display = string.IsNullOrEmpty(pill) ? DisplayStyle.None : DisplayStyle.Flex;
+                if (!string.IsNullOrEmpty(pill))
+                {
+                    _autopilotPill.text = pill;
+                    _autopilotPill.style.opacity = 0.82f + 0.18f * Mathf.Sin(Time.unscaledTime * 3.2f);
+                }
+            }
+            if (_expandedAutopilotBtn != null && _starMapExpandedOpen && _flightCtrl != null)
+            {
+                _expandedAutopilotBtn.text = _flightCtrl.IsAutopilotEngaged
+                    ? LocalizationCatalog.T("DESLIGAR PILOTO AUTOMÁTICO", "DISENGAGE AUTOPILOT")
+                    : LocalizationCatalog.T("PILOTO AUTOMÁTICO ATÉ O ALVO", "AUTOPILOT TO TARGET");
+            }
+            if (_expandedWarpBtn != null && _warpBtn != null && _starMapExpandedOpen)
+            {
+                _expandedWarpBtn.text = _warpBtn.text;
+                _expandedWarpBtn.style.backgroundColor = _warpBtn.style.backgroundColor;
+            }
         }
 
         private static VisualElement CreateGlassPanel()

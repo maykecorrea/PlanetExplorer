@@ -148,6 +148,7 @@ namespace PlanetDiscover.Presentation
             PhysicsWorld.OnBlackHoleHorizonCrush += HandleBlackHoleHorizonCrush;
             PhysicsWorld.OnWarpArrived += body =>
             {
+                HandleAutopilotWarpArrivedDeferred(body);
                 TriggerWormholeExitBurst();
                 CombatState.SetSkillPhase(MothershipSkillId.QuantumWarp, 6, 2.8f);
                 if (_shipRoot != null)
@@ -180,6 +181,11 @@ namespace PlanetDiscover.Presentation
                 BuildSpaceWorld3D();
 
             IsActive = active;
+            if (!active)
+            {
+                CancelAutopilot(silent: true);
+                StarMapWantsCursor = false;
+            }
             if (_worldRoot != null)
                 _worldRoot.gameObject.SetActive(active);
 
@@ -380,7 +386,10 @@ namespace PlanetDiscover.Presentation
 
             var kbNow = Keyboard.current;
             bool altFreeCursor = kbNow != null && (kbNow.leftAltKey.isPressed || kbNow.rightAltKey.isPressed);
-            bool wantJetLock = readLiveInput && !altFreeCursor && !GameCursorTheme.IsUiPointerRequired;
+            // SHIFT (segurar) libera o cursor para clicar no Mapa do Universo / HUD; ALT continua valendo; Mapa expandido [M] também libera
+            bool shiftFreeCursor = kbNow != null && (kbNow.leftShiftKey.isPressed || kbNow.rightShiftKey.isPressed);
+            bool wantJetLock = readLiveInput && !UniverseStarMapRules.ShouldFreeFlightCursor(
+                shiftFreeCursor, altFreeCursor, StarMapWantsCursor, GameCursorTheme.IsUiPointerRequired);
             ApplyJetFlightCursorLock(wantJetLock);
 
             SyncMothershipStatsToPhysics(refillVitals: false);
@@ -391,7 +400,9 @@ namespace PlanetDiscover.Presentation
             if (readLiveInput)
                 input = ReadPilotControls();
 
-            ApplyAiAimAssistToSteering(ref input, deltaTime);
+            ApplyAutopilot(ref input, readLiveInput);
+            if (!IsAutopilotEngaged)
+                ApplyAiAimAssistToSteering(ref input, deltaTime);
 
             PhysicsWorld.Step(input, deltaTime);
             SyncAllVisuals(deltaTime);
@@ -430,7 +441,8 @@ namespace PlanetDiscover.Presentation
                 if (kb.leftArrowKey.isPressed) input.Yaw -= 1f;
                 if (kb.rightArrowKey.isPressed) input.Yaw += 1f;
 
-                input.Afterburner = kb.leftShiftKey.isPressed || CombatState.IsWarpSurgeActive;
+                // Turbo iônico saiu do SHIFT (agora SHIFT libera o cursor do Mapa do Universo) e foi para [B] (Boost)
+                input.Afterburner = kb.bKey.isPressed || CombatState.IsWarpSurgeActive;
                 input.Brake = kb.xKey.isPressed;
 
                 // Atalhos de skills da Nave-Mãe (1..7) + Detonação Remota de Minas [H]
@@ -491,6 +503,10 @@ namespace PlanetDiscover.Presentation
                 if (gp.leftTrigger.ReadValue() > 0.3f) input.Brake = true;
             }
 
+            // Comando manual (teclado/analógico) antes do mouse: usado pelo piloto automático para devolver o controle
+            _lastManualPilotInput = input;
+            _lastMouseSteerMagnitude = 0f;
+
             // Despacha [TAB] / [6] ANTES do delta do mouse para que micro-movimento do cursor não dispare dobra direcional por acidente:
             // - Segurando W/A/S/D/Espaço/Ctrl/Setas/Analógico -> dobra livre na direção pressionada!
             // - Sem direcionar -> dobra direto para o Planeta Base!
@@ -525,6 +541,7 @@ namespace PlanetDiscover.Presentation
 
                         input.Yaw = Mathf.Clamp(input.Yaw + _jetMouseSteer.x, -1f, 1f);
                         input.Pitch = Mathf.Clamp(input.Pitch + _jetMouseSteer.y, -1f, 1f);
+                        _lastMouseSteerMagnitude = _jetMouseSteer.magnitude;
 
                         // Inclinação aerodinâmica sutil (banking de jato) ao virar com o mouse quando Q/E não estiverem pressionados
                         if (Mathf.Abs(input.Roll) < 0.05f && Mathf.Abs(_jetMouseSteer.x) > 0.04f)

@@ -130,6 +130,22 @@ namespace PlanetDiscover.Presentation
                 return true;
             }
 
+            // Sem direcionamento + alvo escolhido no Mapa do Universo (ou piloto automático ativo): dobra até esse alvo
+            string chosen = IsAutopilotEngaged ? AutopilotTargetBodyId : PlayerChosenWarpTargetId;
+            if (!string.IsNullOrEmpty(chosen) && PhysicsWorld.GetBody(chosen) != null)
+            {
+                PhysicsWorld.SelectTargetBody(chosen);
+                _wormholeWasBaseReturn = string.Equals(chosen, ResolveBasePlanetId(), StringComparison.OrdinalIgnoreCase);
+                PhysicsWorld.TryEngageWarpToTarget(out string tgtMsg);
+                if (PhysicsWorld.Ship.WarpActive)
+                {
+                    TriggerWormholeEntryBurst();
+                    PlayQuantumWarpStartPhases();
+                }
+                OnToastMessage?.Invoke(tgtMsg);
+                return true;
+            }
+
             // Sem direcionamento: [TAB] retorna diretamente para o Planeta Base!
             string baseId = ResolveBasePlanetId();
             _wormholeWasBaseReturn = true;

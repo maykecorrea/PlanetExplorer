@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Cosmos;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Piloto Automático do Mapa do Universo: clique num planeta -> a Nave-Mãe voa sozinha no cruzeiro iônico (85 m/s base,
+    /// sem dobra/turbo), desvia de planetas/Sol/buracos negros e, ao chegar na órbita de acoplagem, ENTRA no planeta
+    /// pelo mesmo fluxo do [F]/Radar. Comando manual ou nova seleção cancela/substitui. [TAB] continua dobrando até o alvo.
+    /// </summary>
+    public sealed partial class SpaceFlightWorld3DController
+    {
+        public struct StarMapEnemyBlip
+        {
+            public float X;
+            public float Z;
+            public bool IsBoss;
+            public bool IsRoamer;
+        }
+
+        public SpaceAutopilotPhase AutopilotPhase { get; private set; } = SpaceAutopilotPhase.Idle;
+        public string AutopilotTargetBodyId { get; private set; }
+        public bool IsAutopilotEngaged => AutopilotPhase == SpaceAutopilotPhase.Cruising || AutopilotPhase == SpaceAutopilotPhase.WarpTransit;
+        public float AutopilotEtaSeconds { get; private set; }
+        public float AutopilotDistanceToArrival { get; private set; }
+
+        /// <summary>Alvo escolhido explicitamente pelo jogador no Mapa do Universo: o [TAB] parado dobra até ele (e não até a Base).</summary>
+        public string PlayerChosenWarpTargetId { get; private set; }
+
+        /// <summary>O Mapa expandido ([M]) pede o cursor livre enquanto estiver aberto.</summary>
+        public bool StarMapWantsCursor { get; set; }
+
+        private SpaceFlightControlInput _lastManualPilotInput;
+        private float _lastMouseSteerMagnitude;
+        private readonly List<AutopilotObstacle> _autopilotObstacles = new List<AutopilotObstacle>(48);
+
+        /// <summary>Seleciona o planeta e liga o piloto automático rumo a ele (substitui qualquer rota anterior).</summary>
+        public bool EngageAutopilotToBody(string bodyId)
+        {
+            if (PhysicsWorld == null || string.IsNullOrEmpty(bodyId)) return false;
+            var body = PhysicsWorld.GetBody(bodyId);
+            if (body == null || body.IsStar) return false;
+
+            PhysicsWorld.SelectTargetBody(bodyId);
+            PlayerChosenWarpTargetId = bodyId;
+
+            float dist = CosmicVec3.Distance(PhysicsWorld.Ship.Position, body.Position);
+            float arrive = SpaceAutopilotRules.ComputeArrivalRadius(body.DockingOrbitRadius, body.SurfaceRadius);
+            if (!PhysicsWorld.Ship.WarpActive && SpaceAutopilotRules.HasArrived(dist, arrive))
+            {
+                // Já está na órbita: entra direto
+                CancelAutopilot(silent: true);
+                TryEnterPlanetFromRadarOrOrbit(bodyId);
+                return true;
+            }
+
+            // Dobra em curso para outro destino (livre/base/buraco negro): sai dela para seguir a nova rota
+            if (PhysicsWorld.Ship.WarpActive && !IsWarpHeadingTo(bodyId))
+            {
+                PhysicsWorld.DisengageWarp();
+                TriggerWormholeExitBurst();
+            }
+
+            AutopilotTargetBodyId = bodyId;
+            AutopilotPhase = PhysicsWorld.Ship.WarpActive ? SpaceAutopilotPhase.WarpTransit : SpaceAutopilotPhase.Cruising;
+            PhysicsWorld.Ship.OrbitMatchActive = false;
+            UpdateAutopilotTelemetry(body);
+            OnToastMessage?.Invoke(TLocal(
+                $"PILOTO AUTOMÁTICO -> {body.Name} · {UniverseStarMapRules.FormatDistance(dist, false)} · ETA {UniverseStarMapRules.FormatEta(AutopilotEtaSeconds)}  (mexa nos comandos para assumir)",
+                $"AUTOPILOT -> {body.Name} · {UniverseStarMapRules.FormatDistance(dist, true)} · ETA {UniverseStarMapRules.FormatEta(AutopilotEtaSeconds)}  (use any control to take over)"));
+            return true;
+        }
+
+        /// <summary>Seleciona sem ligar o piloto automático (o [TAB] passa a dobrar até ele).</summary>
+        public void SelectStarMapTarget(string bodyId)
+        {
+            if (PhysicsWorld == null || string.IsNullOrEmpty(bodyId) || PhysicsWorld.GetBody(bodyId) == null) return;
+            PhysicsWorld.SelectTargetBody(bodyId);
+            PlayerChosenWarpTargetId = bodyId;
+        }
+
+        public void CancelAutopilot(bool silent = false)
+        {
+            bool was = IsAutopilotEngaged;
+            _pendingAutopilotWarpArrivalId = null;
+            AutopilotPhase = SpaceAutopilotPhase.Idle;
+            AutopilotTargetBodyId = null;
+            AutopilotEtaSeconds = 0f;
+            AutopilotDistanceToArrival = 0f;
+            if (was && !silent)
+                OnToastMessage?.Invoke(TLocal("Piloto automático desligado — controle manual.", "Autopilot disengaged — manual control."));
+        }
+
+        /// <summary>Chamado no StepAndSync depois de ler os comandos: troca o input pelo do piloto automático ou cancela.</summary>
+        private void ApplyAutopilot(ref SpaceFlightControlInput input, bool readLiveInput)
+        {
+            if (!IsAutopilotEngaged || PhysicsWorld == null) return;
+            if (!string.IsNullOrEmpty(_pendingAutopilotWarpArrivalId))
+            {
+                var arrived = PhysicsWorld.GetBody(_pendingAutopilotWarpArrivalId);
+                _pendingAutopilotWarpArrivalId = null;
+                if (arrived != null)
+                {
+                    CompleteAutopilotArrival(arrived);
+                    input = default;
+                    return;
+                }
+            }
+            var body = PhysicsWorld.GetBody(AutopilotTargetBodyId);
+            if (body == null)
+            {
+                CancelAutopilot(silent: true);
+                return;
+            }
+
+            if (readLiveInput && SpaceAutopilotRules.ShouldCancelForManualInput(_lastManualPilotInput, _lastMouseSteerMagnitude))
+            {
+                CancelAutopilot();
+                return;
+            }
+
+            var ship = PhysicsWorld.Ship;
+            if (ship.WarpActive && !IsWarpHeadingTo(body.BodyId))
+            {
+                // O piloto disparou uma dobra livre/para outro destino: o piloto automático entrega o controle
+                CancelAutopilot();
+                return;
+            }
+            if (ship.WarpActive)
+            {
+                // Em dobra até o alvo: zero comando para não derrubar a dobra; a chegada da dobra entra no planeta
+                AutopilotPhase = SpaceAutopilotPhase.WarpTransit;
+                input = default;
+                UpdateAutopilotTelemetry(body);
+                return;
+            }
+
+            AutopilotPhase = SpaceAutopilotPhase.Cruising;
+            float dist = CosmicVec3.Distance(ship.Position, body.Position);
+            float arrive = SpaceAutopilotRules.ComputeArrivalRadius(body.DockingOrbitRadius, body.SurfaceRadius);
+            if (SpaceAutopilotRules.HasArrived(dist, arrive))
+            {
+                CompleteAutopilotArrival(body);
+                input = default;
+                return;
+            }
+
+            CollectAutopilotObstacles(body.BodyId);
+            float lookAhead = Mathf.Max(600f, ship.Velocity.Magnitude * 12f);
+            CosmicVec3 heading = SpaceAutopilotRules.ComputeDesiredHeading(ship.Position, body.Position, _autopilotObstacles, lookAhead);
+            var ap = SpaceAutopilotRules.ComputeSteeringInput(ship.Orientation, ship.LocalAngularVelocity, ship.Velocity - body.Velocity * 0.5f, heading);
+            input = ap;
+            UpdateAutopilotTelemetry(body);
+        }
+
+        private bool IsWarpHeadingTo(string bodyId)
+        {
+            var ship = PhysicsWorld.Ship;
+            return ship.WarpActive && ship.WarpMode == SpaceWarpMode.ToPlanet
+                && string.Equals(ship.WarpTargetBodyId, bodyId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private void CompleteAutopilotArrival(CelestialBodyPhysicsState body)
+        {
+            var ship = PhysicsWorld.Ship;
+            ship.Velocity = body.Velocity;
+            ship.LocalAngularVelocity = CosmicVec3.Zero;
+            ship.OrbitMatchActive = true;
+            ship.OrbitMatchBodyId = body.BodyId;
+            AutopilotPhase = SpaceAutopilotPhase.Arrived;
+            AutopilotTargetBodyId = null;
+            AutopilotEtaSeconds = 0f;
+            AutopilotDistanceToArrival = 0f;
+            TryEnterPlanetFromRadarOrOrbit(body.BodyId);
+        }
+
+        private string _pendingAutopilotWarpArrivalId;
+
+        /// <summary>A dobra chegou no alvo do piloto automático: a entrada acontece no próximo quadro (fora do passo de física).</summary>
+        private void HandleAutopilotWarpArrivedDeferred(CelestialBodyPhysicsState body)
+        {
+            if (body == null || !IsAutopilotEngaged) return;
+            if (!string.Equals(body.BodyId, AutopilotTargetBodyId, StringComparison.OrdinalIgnoreCase)) return;
+            _pendingAutopilotWarpArrivalId = body.BodyId;
+        }
+
+        private void UpdateAutopilotTelemetry(CelestialBodyPhysicsState body)
+        {
+            var ship = PhysicsWorld.Ship;
+            CosmicVec3 toT = body.Position - ship.Position;
+            float dist = toT.Magnitude;
+            float arrive = SpaceAutopilotRules.ComputeArrivalRadius(body.DockingOrbitRadius, body.SurfaceRadius);
+            float closing = dist > 1e-3f ? CosmicQuat.Dot(ship.Velocity - body.Velocity, toT * (1f / dist)) : 0f;
+            float cruise = Mathf.Max(1f, ship.MaxNormalSpeed * Mathf.Max(0.15f, ship.SpeedLimiterRatio));
+            AutopilotDistanceToArrival = Mathf.Max(0f, dist - arrive);
+            AutopilotEtaSeconds = SpaceAutopilotRules.EstimateEtaSeconds(AutopilotDistanceToArrival, closing, cruise);
+        }
+
+        private void CollectAutopilotObstacles(string targetId)
+        {
+            _autopilotObstacles.Clear();
+            var pw = PhysicsWorld;
+            for (int i = 0; i < pw.Bodies.Count; i++)
+            {
+                var b = pw.Bodies[i];
+                if (b == null || string.Equals(b.BodyId, targetId, StringComparison.OrdinalIgnoreCase)) continue;
+                float r = b.IsStar
+                    ? Mathf.Max(b.AtmosphereRadius, b.SurfaceRadius * 1.6f) + 400f
+                    : SpaceAutopilotRules.PlanetClearance(b.SurfaceRadius, b.AtmosphereRadius);
+                _autopilotObstacles.Add(new AutopilotObstacle(b.Position, r));
+            }
+            for (int i = 0; i < pw.BlackHoles.Count; i++)
+            {
+                var bh = pw.BlackHoles[i];
+                if (bh == null) continue;
+                _autopilotObstacles.Add(new AutopilotObstacle(bh.Position,
+                    SpaceAutopilotRules.BlackHoleClearance(bh.NoEscapeCaptureRadius, bh.AccretionOuterRadius)));
+            }
+        }
+
+        /// <summary>Posições XZ (metros do mundo físico) das naves inimigas vivas para o Mapa do Universo.</summary>
+        public void CollectStarMapEnemyBlips(List<StarMapEnemyBlip> into)
+        {
+            if (into == null) return;
+            into.Clear();
+            for (int i = 0; i < _enemyGuards.Count; i++)
+            {
+                var g = _enemyGuards[i];
+                if (g == null || !g.IsAlive || g.Root == null) continue;
+                Vector3 p = g.Root.position - SpaceOriginOffset;
+                into.Add(new StarMapEnemyBlip { X = p.x, Z = p.z, IsBoss = g.IsBoss, IsRoamer = g.IsSectorRoamer });
+            }
+        }
+    }
+}

@@ -23,12 +23,28 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>Planetas com mapa de superfície jogável real (não abrem o interior mock).</summary>
+        /// <summary>Corpo do Voo Espacial 3D que abre a cena oficial de Vael-Mora (Oceania Prime).</summary>
+        public const string VaelMoraSpacePlanetId = "planet_oceania";
+
+        public static bool IsKharDunPlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string id = planetId.Trim();
+            return string.Equals(id, PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "khar-dun", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "khardun", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool IsPlayableSurfacePlanetId(string planetId)
         {
             if (string.IsNullOrWhiteSpace(planetId)) return false;
             if (IsTerraNovaPlanetId(planetId)) return true;
             string id = planetId.Trim();
-            return string.Equals(id, "khar-dun", StringComparison.OrdinalIgnoreCase)
+            // IDs reais do Voo Espacial 3D (StarGalaxySystem): planet_khardun (Cap. I) e planet_oceania (Vael-Mora, Cap. II).
+            // Antes só os apelidos "khar-dun"/"vael-mora" batiam, e esses planetas caíam no interior mock "Em breve".
+            return string.Equals(id, PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, VaelMoraSpacePlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "khar-dun", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(id, "khardun", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(id, "vael-mora", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(id, "vaelmora", StringComparison.OrdinalIgnoreCase);
