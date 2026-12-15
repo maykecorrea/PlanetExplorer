@@ -426,14 +426,25 @@
 .pd-sl-btn.pd-qlm--active {
     background-color: rgb(4, 18, 48);
     border-width: 2px;
-    color: #f2fbff;
+    color: #0b0b0f;
     letter-spacing: 2.2px;
 }
 
 .pd-sl-btn.pd-qlm--active:hover {
     background-color: rgb(6, 26, 64);
-    color: #ffffff;
+    color: #0b0b0f;
     scale: 1.06 1.06;
+}
+
+/* Texto preto do "CONTINUAR JORNADA": contorno claro sutil para leitura sobre o metal liquido. */
+.pd-sl-btn.pd-qlm--active #QlmLabel {
+    color: #0b0b0f;
+    -unity-text-outline-width: 0.6px;
+    -unity-text-outline-color: rgba(226, 244, 255, 0.85);
+}
+
+.pd-sl-btn.pd-qlm--active:hover #QlmLabel {
+    color: #0b0b0f;
 }
 
 .pd-sl-btn.pd-qlm--active:active {
