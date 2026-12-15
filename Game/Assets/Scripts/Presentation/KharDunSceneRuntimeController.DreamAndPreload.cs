@@ -48,6 +48,7 @@ namespace PlanetDiscover.Presentation
         {
             if (!Application.isPlaying || HeroTransform == null || Session == null) return false;
             if (MapTransitionLoadingController.IsAnyTransitioning || DreamWorldState.IsDreaming) return false;
+            if (!DreamWorldRules.RollDreamEntry(Random.value)) return false; // t727u: 15% de chance de sonhar
             if (!Application.CanStreamedLevelBeLoaded(DreamWorldRules.SceneName)) return false;
 
             int crystals = DreamWorldRules.CountCollectedCrystals(Session.MainStory?.CollectedSwordFragmentNames);
