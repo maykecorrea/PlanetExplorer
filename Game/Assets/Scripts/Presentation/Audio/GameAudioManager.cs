@@ -68,7 +68,9 @@ namespace PlanetDiscover.Presentation.Audio
         LevelUp = 11,
         CheckpointSave = 12,
         TargetLock = 13,
-        TimeLoopRewind = 14
+        TimeLoopRewind = 14,
+        /// <summary>Teletransporte estilo Star Trek: cintilação de energia que cresce e se dissolve (~2,2 s).</summary>
+        TransporterBeam = 15
     }
 
     /// <summary>
@@ -1527,6 +1529,9 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameSfxKind.TimeLoopRewind:
                     duration = 0.85f;
                     break;
+                case GameSfxKind.TransporterBeam:
+                    duration = 2.2f;
+                    break;
                 case GameSfxKind.LevelUp:
                 case GameSfxKind.CheckpointSave:
                 case GameSfxKind.SkillchainBurst:
@@ -1551,7 +1556,9 @@ namespace PlanetDiscover.Presentation.Audio
             {
                 float t = (float)i / SampleRate;
                 float u = (float)i / total;
-                float env = Mathf.Pow(1f - u, 1.8f);
+                float env = kind == GameSfxKind.TransporterBeam
+                    ? Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Clamp01(u * 1.1f)), 0.7f)
+                    : Mathf.Pow(1f - u, 1.8f);
                 float s = 0f;
 
                 switch (kind)
@@ -1599,6 +1606,20 @@ namespace PlanetDiscover.Presentation.Audio
                         float goldChime = u < 0.22f ? Mathf.Sin(2f * Mathf.PI * 523.25f * t) * (1f - u / 0.22f) : 0f;
                         float grit = (float)(rng.NextDouble() * 2.0 - 1.0) * (1f - u) * 0.18f;
                         s = (whoosh * 0.38f + cyan * 0.28f + goldChime * 0.22f + grit) * 0.72f;
+                        break;
+                    }
+                    case GameSfxKind.TransporterBeam:
+                    {
+                        // Cintilação de energia: parciais agudas com tremolo rápido + sopro suave + zumbido grave (sem ataque seco).
+                        float trem = 0.55f + 0.45f * Mathf.Sin(2f * Mathf.PI * (22f + 10f * u) * t);
+                        float shimmer = Mathf.Sin(2f * Mathf.PI * 1760f * t) * 0.30f
+                                      + Mathf.Sin(2f * Mathf.PI * 2217.5f * t + 1.3f) * 0.24f
+                                      + Mathf.Sin(2f * Mathf.PI * 2637f * t + 2.1f) * 0.20f
+                                      + Mathf.Sin(2f * Mathf.PI * 3520f * t + 0.7f) * 0.12f;
+                        float air = (float)(rng.NextDouble() * 2.0 - 1.0) * 0.10f;
+                        float hum = Mathf.Sin(2f * Mathf.PI * 220f * t) * 0.18f + Mathf.Sin(2f * Mathf.PI * 330f * t) * 0.10f;
+                        float goldChime = u > 0.70f ? Mathf.Sin(2f * Mathf.PI * 1046.5f * t) * (u - 0.70f) * 0.9f : 0f;
+                        s = (shimmer * trem + air + hum + goldChime) * 0.62f;
                         break;
                     }
                     case GameSfxKind.LevelUp:

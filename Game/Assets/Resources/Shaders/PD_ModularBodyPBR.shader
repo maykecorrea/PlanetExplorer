@@ -25,6 +25,10 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
         [Header(Natural Skin Readability and Studio Fill)]
         _SkinAmbientFloor ("Skin Minimum Ambient Floor", Range(0.0, 0.5)) = 0.22
         _SkinSubsurfaceWrap ("Skin Warm Subsurface Wrap", Range(0.0, 0.5)) = 0.20
+
+        [Header(Transporter Beam Dematerialize (runtime via MaterialPropertyBlock))]
+        [HideInInspector] _PDBeamParams ("Beam Params (x=dissolve y=edge z=minY w=maxY)", Vector) = (0, 0.08, 0, 2)
+        [HideInInspector][HDR] _PDBeamColor ("Beam Edge Color (a=shimmer)", Color) = (0, 0, 0, 0)
     }
 
     SubShader
@@ -56,7 +60,11 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
             float  _HeadClipY;
             half   _SkinAmbientFloor;
             half   _SkinSubsurfaceWrap;
+            float4 _PDBeamParams;
+            half4  _PDBeamColor;
         CBUFFER_END
+
+        #include "VFX/PD_TransporterBeam.hlsl"
 
         // Avalia descarte de vértices/fragmentos nas bandas do canal A da Vertex Color:
         // 0.00 = cabeça/corpo, 0.35 = cabelo acima do crânio, 0.70 = mãos/dedos, 1.00 = pés/dedos.
@@ -166,6 +174,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
 
                 // 1. Alpha Discard nas extremidades (cabelo / mãos / pés / elmo fechado)
                 ApplyModularDiscard(IN.vertColor.a, IN.posOSY);
+                PDBeamClip(IN.positionWS); // teletransporte: desmaterialização (no-op quando inativo)
 
                 // 2. Amostragem PBR 2K da pele / traje base
                 half4 albedoSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv) * _BaseColor;
@@ -234,7 +243,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 surfaceData.specular = half3(0, 0, 0);
                 surfaceData.smoothness = finalSmoothness;
                 surfaceData.occlusion = finalOcclusion;
-                surfaceData.emission = finalEmission + sssScatter;
+                surfaceData.emission = finalEmission + sssScatter + PDBeamEmission(IN.positionWS, normalWS, viewDirWS);
                 surfaceData.alpha = 1.0h;
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);
@@ -278,6 +287,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 float4 positionCS : SV_POSITION;
                 half   vertAlpha  : TEXCOORD0;
                 float  posOSY     : TEXCOORD1;
+                float3 positionWS : TEXCOORD2;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -289,6 +299,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 float3 posWS = TransformObjectToWorld(IN.positionOS.xyz);
                 float3 normWS = TransformObjectToWorldNormal(IN.normalOS);
                 OUT.positionCS = TransformWorldToHClip(ApplyShadowBias(posWS, normWS, _LightDirection));
+                OUT.positionWS = posWS;
                 OUT.vertAlpha = IN.color.a;
                 OUT.posOSY = IN.positionOS.y + IN.uv2.x * 100.0; // HeadHide: marcado some junto com a cabeça
                 return OUT;
@@ -297,6 +308,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
             half4 ShadowFrag(ShadowVar IN) : SV_Target
             {
                 ApplyModularDiscard(IN.vertAlpha, IN.posOSY);
+                PDBeamClip(IN.positionWS);
                 return 0;
             }
             ENDHLSL
@@ -330,6 +342,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 float4 positionCS : SV_POSITION;
                 half   vertAlpha  : TEXCOORD0;
                 float  posOSY     : TEXCOORD1;
+                float3 positionWS : TEXCOORD2;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -338,7 +351,8 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
                 DepthVar OUT = (DepthVar)0;
                 UNITY_SETUP_INSTANCE_ID(IN);
                 UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
-                OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
+                OUT.positionWS = TransformObjectToWorld(IN.positionOS.xyz);
+                OUT.positionCS = TransformWorldToHClip(OUT.positionWS);
                 OUT.vertAlpha = IN.color.a;
                 OUT.posOSY = IN.positionOS.y + IN.uv2.x * 100.0; // HeadHide: marcado some junto com a cabeça
                 return OUT;
@@ -347,6 +361,7 @@ Shader "PlanetDiscover/Characters/ModularBodyPBR"
             half DepthFrag(DepthVar IN) : SV_Target
             {
                 ApplyModularDiscard(IN.vertAlpha, IN.posOSY);
+                PDBeamClip(IN.positionWS);
                 return 0;
             }
             ENDHLSL

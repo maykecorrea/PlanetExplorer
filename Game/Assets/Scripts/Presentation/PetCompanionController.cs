@@ -336,6 +336,19 @@ namespace PlanetDiscover.Presentation
             _wasVisible = false;
         }
 
+        /// <summary>Raízes visuais dos pets ativos (para o teletransporte estilo Star Trek desmaterializá-los junto do herói).</summary>
+        public void CollectVisualRoots(List<Transform> into)
+        {
+            if (into == null) return;
+            for (int i = 0; i < _pets.Count; i++)
+            {
+                var p = _pets[i];
+                if (p == null || p.Root == null || !p.Root.activeInHierarchy) continue;
+                var t = p.Root.transform;
+                if (!into.Contains(t)) into.Add(t);
+            }
+        }
+
         // ------------------------------------------------------------------
         // Matemática pura (testável em EditMode)
         // ------------------------------------------------------------------

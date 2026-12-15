@@ -521,107 +521,53 @@ namespace PlanetDiscover.Presentation
             StartCoroutine(RunStarTrekBeamUpSequence());
         }
 
+        private static readonly List<Transform> BeamTargets = new List<Transform>(6);
+
         private IEnumerator RunStarTrekBeamUpSequence()
         {
             _beamingToShip = true;
             if (_beamTooltip != null) _beamTooltip.SetActive(false);
             Time.timeScale = 1f;
 
-            // Som sci-fi de teletransporte
-            PlanetDiscover.Presentation.Audio.GameAudioManager.PlaySfxGlobal(
-                PlanetDiscover.Presentation.Audio.GameSfxKind.TimeLoopRewind, 0.9f);
+            // Teletransporte AAA estilo Star Trek: herói, parceiro e pets se desfazem em energia (sem cilindro/domo).
+            CollectBeamTargets(_src, BeamTargets);
+            float duration = PlanetDiscover.Presentation.Vfx.TransporterBeamTimeline.DefaultDuration;
+            bool leadDone = false;
+            PlanetDiscover.Presentation.Vfx.TransporterBeamFx.PlayGroup(
+                BeamTargets, PlanetDiscover.Presentation.Vfx.TransporterBeamMode.Dematerialize, duration, () => leadDone = true);
+            float tail = BeamTargets.Count > 1 ? 0.16f * (BeamTargets.Count - 1) : 0f;
+            BeamTargets.Clear();
 
-            // Feixe 3D cilíndrico estilo Star Trek + partículas quânticas subindo ao redor do herói
-            GameObject beamRoot = SpawnHeroTransporterBeam3D(_src?.Hero);
-            float duration = 0.78f;
             float elapsed = 0f;
-            while (elapsed < duration)
+            float safety = duration + 1.5f;
+            while (!leadDone && elapsed < safety)
             {
                 elapsed += Time.unscaledDeltaTime;
-                float k = Mathf.Clamp01(elapsed / duration);
-                if (beamRoot != null && _src?.Hero != null)
-                {
-                    beamRoot.transform.position = _src.Hero.position;
-                    float pulse = 1f + 0.14f * Mathf.Sin(elapsed * 28f);
-                    float radiusScale = Mathf.Lerp(0.85f, 1.35f, k) * pulse;
-                    beamRoot.transform.localScale = new Vector3(radiusScale, 1f + k * 0.4f, radiusScale);
-                }
                 if (_beamGlow != null)
                     _beamGlow.color = new Color(0.45f, 0.96f, 1f, 0.45f + 0.45f * Mathf.Sin(elapsed * 24f));
                 yield return null;
             }
+            // Deixa o último companheiro terminar de virar energia antes de trocar de cena.
+            float t2 = 0f;
+            while (t2 < tail) { t2 += Time.unscaledDeltaTime; yield return null; }
 
-            if (beamRoot != null) Destroy(beamRoot);
             _beamingToShip = false;
+            PlanetDiscover.Presentation.Vfx.TransporterBeamFx.RequestArrivalOnNextScene();
             _onTeleportToShip?.Invoke();
         }
 
-        private static GameObject SpawnHeroTransporterBeam3D(Transform hero)
+        /// <summary>Herói primeiro (dono do som), depois parceiro e pets ativos — sem duplicatas.</summary>
+        public static void CollectBeamTargets(IKharDunMinimapSource src, List<Transform> into)
         {
-            if (hero == null) return null;
-            var root = new GameObject("FX_StarTrekBeamUp");
-            root.transform.position = hero.position;
-
-            // Coluna holográfica translúcida ciano-branca envolvendo a silhueta do personagem
-            var col = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            col.name = "TransporterColumn";
-            col.transform.SetParent(root.transform, false);
-            col.transform.localPosition = new Vector3(0f, 1.8f, 0f);
-            col.transform.localScale = new Vector3(1.15f, 2.6f, 1.15f);
-            var cCollider = col.GetComponent<Collider>();
-            if (cCollider != null) Destroy(cCollider);
-
-            var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Particles/Standard Unlit") ?? Shader.Find("Sprites/Default");
-            var colMat = new Material(sh) { name = "StarTrekBeamCol" };
-            var colTint = new Color(0.24f, 0.90f, 1.0f, 0.28f);
-            colMat.color = colTint;
-            if (colMat.HasProperty("_BaseColor")) colMat.SetColor("_BaseColor", colTint);
-            if (colMat.HasProperty("_Surface")) colMat.SetFloat("_Surface", 1f);
-            if (colMat.HasProperty("_Blend")) colMat.SetFloat("_Blend", 2f); // Additive
-            if (colMat.HasProperty("_SrcBlend")) colMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            if (colMat.HasProperty("_DstBlend")) colMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
-            if (colMat.HasProperty("_ZWrite")) colMat.SetInt("_ZWrite", 0);
-            colMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            colMat.renderQueue = 3200;
-            var mr = col.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = colMat;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
-
-            // Partículas quânticas cintilantes subindo em espiral (desmaterialização Star Trek)
-            var psGo = new GameObject("QuantumSparkles");
-            psGo.transform.SetParent(root.transform, false);
-            psGo.transform.localPosition = new Vector3(0f, 0.2f, 0f);
-            var ps = psGo.AddComponent<ParticleSystem>();
-            var main = ps.main;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.70f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 4.8f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.18f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.30f, 0.94f, 1f, 0.95f), new Color(0.92f, 0.99f, 1f, 1f));
-            main.maxParticles = 140;
-            var em = ps.emission;
-            em.rateOverTime = 160f;
-            var shape = ps.shape;
-            shape.shapeType = ParticleSystemShapeType.Cone;
-            shape.angle = 0f;
-            shape.radius = 0.55f;
-            shape.length = 2.0f;
-            shape.rotation = new Vector3(-90f, 0f, 0f);
-            var vel = ps.velocityOverLifetime;
-            vel.enabled = true;
-            vel.x = 0f;
-            vel.y = 2.6f;
-            vel.z = 0f;
-            vel.orbitalX = 0f;
-            vel.orbitalY = 4.5f;
-            vel.orbitalZ = 0f;
-            var psr = psGo.GetComponent<ParticleSystemRenderer>();
-            psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(2)
-                ?? SkillWorldVfx.MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true);
-            psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            psr.receiveShadows = false;
-            ps.Play();
-            return root;
+            into.Clear();
+            var hero = src?.Hero;
+            if (hero != null) into.Add(hero);
+            var partner = src?.Partner;
+            if (partner != null && !into.Contains(partner)) into.Add(partner);
+            if (!Application.isPlaying) return;
+            var pets = UnityEngine.Object.FindObjectsByType<PetCompanionController>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < pets.Length; i++)
+                if (pets[i] != null) pets[i].CollectVisualRoots(into);
         }
 
         private sealed class BeamButtonHoverListener : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
