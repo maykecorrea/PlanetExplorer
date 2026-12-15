@@ -192,7 +192,7 @@ namespace PlanetDiscover.Presentation
             float theta1 = sweepLeftToRight ? 138f : 42f;
             Quaternion baseRot = VfxGroundAlign.ArcMeshRotation(arcFrame, theta0);
             float spinDegPerSec = VfxGroundAlign.ArcMeshSpinDegPerSec(theta0, theta1, dur);
-            float k = Mathf.Clamp(radius / AetherMagicArtEffect3DController.SlashArcMeshRadius, 0.55f, 1.85f);
+            float k = Mathf.Clamp(radius / MagicArtEffectRunner.SlashArcMeshRadius, 0.55f, 1.85f);
 
             var slash = new ActiveSlash
             {
