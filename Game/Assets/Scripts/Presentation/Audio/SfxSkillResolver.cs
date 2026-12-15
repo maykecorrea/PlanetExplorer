@@ -14,6 +14,8 @@ namespace PlanetDiscover.Presentation.Audio
             if (SkillSfxCatalog.TryGet(skillId, out var e) && !string.IsNullOrEmpty(e.Element)
                 && Enum.TryParse(e.Element, true, out ElementType el))
                 return el;
+            if (ClonePathCatalog.TryGetSkill(skillId, out var csk))
+                return csk.Element;
             return ElementType.Physical;
         }
 
@@ -21,6 +23,11 @@ namespace PlanetDiscover.Presentation.Audio
         public static string CastRef(string skillId)
         {
             if (SkillSfxCatalog.TryGet(skillId, out var e)) return string.IsNullOrEmpty(e.Cast) ? null : e.Cast;
+            if (ClonePathCatalog.TryGetSkill(skillId, out var csk))
+            {
+                if (csk.IsPureSupport) return null;
+                return "skills/" + SfxLibrary.CastName(csk.Element);
+            }
             return "skills/" + SfxLibrary.CastName(ElementType.Physical);
         }
 
@@ -29,6 +36,8 @@ namespace PlanetDiscover.Presentation.Audio
         {
             if (SkillSfxCatalog.TryGet(skillId, out var e) && !string.IsNullOrEmpty(e.Impact))
                 return new[] { e.Impact };
+            if (ClonePathCatalog.TryGetSkill(skillId, out var csk) && csk.IsPureSupport)
+                return new[] { csk.IsSupportHeal ? "skills/support_heal" : "skills/support_buff" };
             var names = SfxLibrary.ImpactNames(type, ElementOf(skillId));
             var refs = new string[names.Length + 1];
             for (int i = 0; i < names.Length; i++) refs[i] = "skills/" + names[i];
@@ -44,8 +53,26 @@ namespace PlanetDiscover.Presentation.Audio
             return new[] { "skills/" + SfxLibrary.ProjectileLoopName(ElementOf(skillId)), "skills/projectile_loop_physical" };
         }
 
-        public static bool HasExtra(string skillId, string reference) =>
-            SkillSfxCatalog.TryGet(skillId, out var e) && e.HasExtra(reference);
+        public static bool HasExtra(string skillId, string reference)
+        {
+            if (SkillSfxCatalog.TryGet(skillId, out var e) && e.HasExtra(reference))
+                return true;
+            if (ClonePathCatalog.TryGetSkill(skillId, out var csk))
+            {
+                if (string.Equals(csk.SkillId, ClonePathCatalog.EteDobraRealidade, StringComparison.OrdinalIgnoreCase)
+                    && (reference == "skills/blink_out" || reference == "skills/blink_in"))
+                    return true;
+                if ((string.Equals(csk.SkillId, ClonePathCatalog.SolPilaresFogo, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(csk.SkillId, ClonePathCatalog.SolSupernovaEterna, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(csk.SkillId, ClonePathCatalog.VazChuvaMeteoros, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(csk.SkillId, ClonePathCatalog.VazBuracoNegro, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(csk.SkillId, ClonePathCatalog.VazColapsoApocalipse, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(csk.SkillId, ClonePathCatalog.EteJuizoEternidade, StringComparison.OrdinalIgnoreCase))
+                    && (reference == "skills/ground_incoming" || reference == "skills/telegraph_loop"))
+                    return true;
+            }
+            return false;
+        }
 
         /// <summary>Som do status aplicado: status/{tipo}_apply; senão o status_sfx do CSV.</summary>
         public static string[] StatusApplyRefs(string skillId, StatusEffectType st)

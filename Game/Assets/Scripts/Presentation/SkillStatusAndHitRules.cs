@@ -347,18 +347,23 @@ namespace PlanetDiscover.Presentation
     /// <summary>Regras de status específicas de skill que o CODEX descreve (Oráculo Quântico).</summary>
     public static class SkillStatusSpecials
     {
-        /// <summary>ora_temporal_collapse: estende Stop em +2 turnos (+8 s) em quem já está em Stop; senão aplica Stop base.</summary>
-        public static bool ExtendsStop(string skillId) => skillId == "ora_temporal_collapse";
+        /// <summary>ora_temporal_collapse / ete_juizo_eternidade: estende Stop em +2 turnos (+8 s) em quem já está em Stop; senão aplica Stop base.</summary>
+        public static bool ExtendsStop(string skillId)
+            => skillId == "ora_temporal_collapse"
+            || string.Equals(skillId, ClonePathCatalog.EteJuizoEternidade, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
-        /// CODEX: ora_chrono_dart — quem já estava em Slow vai direto para Stop (16 s); ora_time_dilation — idem
-        /// (o doc não dá os segundos → 2 turnos = 8 s).
+        /// CODEX: ora_chrono_dart — quem já estava em Slow vai direto para Stop (16 s); ora_time_dilation / ete_campo_estase — idem (8 s).
         /// </summary>
         public static bool TryEscalateSlowToStop(string skillId, out float stopSeconds)
         {
             stopSeconds = 0f;
             if (skillId == "ora_chrono_dart") { stopSeconds = 16f; return true; }
-            if (skillId == "ora_time_dilation") { stopSeconds = MapStatusRules.DefaultEscalatedStopSeconds; return true; }
+            if (skillId == "ora_time_dilation" || string.Equals(skillId, ClonePathCatalog.EteCampoEstase, StringComparison.OrdinalIgnoreCase))
+            {
+                stopSeconds = MapStatusRules.DefaultEscalatedStopSeconds;
+                return true;
+            }
             return false;
         }
     }

@@ -980,10 +980,11 @@ namespace PlanetDiscover.Presentation
             var hero = Hero;
             if (_heroDeathTimer > 0f) return;
             HeroStrikeImpact?.Invoke(s.SkillId, HeroPos, false);
-            ApplySupportSkillStatuses(s); // Haste/Regen/Protect/Shell do registro e remove debuffs
             var supportSpec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
             if (supportSpec != null)
                 AetherMagicArtEffect3DController.SpawnNow(supportSpec, HeroPos, HeroPos, _scene != null ? _scene.HeroTransform : null);
+            if (TryApplyClonePathSupportSkill(s)) return;
+            ApplySupportSkillStatuses(s); // Haste/Regen/Protect/Shell do registro e remove debuffs
             if (!s.IsHeal) { _scene.Toast($"{s.DisplayName} ativado."); return; }
 
             // Mesma fórmula da Arena 360° (24% do HP máx. × poder), sem o piso de 180 HP do late game.
@@ -1456,6 +1457,7 @@ namespace PlanetDiscover.Presentation
                 _targetHeader.TriggerHitFeedback(dealt, crit);
             HeroStrikeImpact?.Invoke(tag ?? (isSkill ? "skill" : "basic"), ep, crit);
             OnHeroStrikeLanded(e, isSkill, element, tag, ep); // status da skill, Sleep acorda com físico, feedback
+            if (isSkill) OnClonePathEnemyHitEffects(tag, e, dealt);
 
             if (e.Hp <= 0) OnEnemyKilled(e);
         }

@@ -137,6 +137,7 @@ namespace PlanetDiscover.Core.Characters
         public AvatarGenderArchetype GenderArchetype = AvatarGenderArchetype.Male;
         public string DisplayName = "Viajante";
         public string ArcanaClassId = StarterClassSucateiro;
+        public string ClonePathId = ClonePathCatalog.PathSolId;
         public string CanonicalAllyId = CanonicalAllyKael;
         public int PreferredSaveSlot = 1;
 
@@ -155,6 +156,7 @@ namespace PlanetDiscover.Core.Characters
                 GenderArchetype = GenderArchetype,
                 DisplayName = DisplayName,
                 ArcanaClassId = ArcanaClassId,
+                ClonePathId = ClonePathCatalog.NormalizePathId(ClonePathId),
                 CanonicalAllyId = CanonicalAllyId,
                 PreferredSaveSlot = PreferredSaveSlot
             };
@@ -176,6 +178,7 @@ namespace PlanetDiscover.Core.Characters
             else
                 ArcanaClassId = ArcanaClassId.Trim().ToLowerInvariant();
 
+            ClonePathId = ClonePathCatalog.NormalizePathId(ClonePathId);
             CanonicalAllyId = NormalizeCanonicalAllyId(CanonicalAllyId);
             if (PreferredSaveSlot < 1 || PreferredSaveSlot > 4)
                 PreferredSaveSlot = 1;
@@ -302,6 +305,7 @@ namespace PlanetDiscover.Core.Characters
                 GenderArchetype = heroIsFemale ? AvatarGenderArchetype.Female : AvatarGenderArchetype.Male,
                 DisplayName = string.IsNullOrWhiteSpace(heroName) ? (heroIsFemale ? "Aelira" : "Kael") : heroName.Trim(),
                 ArcanaClassId = string.IsNullOrWhiteSpace(arcanaClassId) ? StarterClassSucateiro : arcanaClassId.Trim().ToLowerInvariant(),
+                ClonePathId = ClonePathCatalog.PathSolId,
                 CanonicalAllyId = heroIsFemale ? CanonicalAllyAelira : CanonicalAllyKael,
                 PreferredSaveSlot = 1
             };

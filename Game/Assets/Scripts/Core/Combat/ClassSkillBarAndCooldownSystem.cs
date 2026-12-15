@@ -708,6 +708,12 @@ namespace PlanetDiscover.Core.Combat
         /// <summary>Cura / suporte de aliado a partir do texto do registro (mesma regra da barra; público para os testes).</summary>
         public static void ClassifyHealOrBuff(string skillId, string mechanics, StatusEffectType inflicts, out bool isHeal, out bool isBuff)
         {
+            if (ClonePathCatalog.TryGetSkill(skillId, out var csk))
+            {
+                isHeal = csk.IsPureSupport && csk.IsSupportHeal;
+                isBuff = csk.IsPureSupport && !csk.IsSupportHeal;
+                return;
+            }
             string descLower = (mechanics ?? "").ToLowerInvariant();
             isHeal = descLower.Contains("restaura hp") || descLower.Contains("cura") || descLower.Contains("curativ") || descLower.Contains("revive") ||
                      IsHpRestoreText(descLower);
@@ -757,14 +763,15 @@ namespace PlanetDiscover.Core.Combat
         public static string ResolveIconKey(string skillId)
         {
             if (string.IsNullOrEmpty(skillId)) return "skill_basic_strike";
-            if (ProtagonistSkillIconAliases.TryGetValue(skillId, out string alias))
-                return alias;
+            // Todas as skills (incluindo as 8 do Herdeiro de ANU `anu_*`, as 4 do Arconte do Éter `eter_*`
+            // e as 21 da Raiz do Clone `sol_*`/`vaz_*`/`ete_*`) possuem ícone próprio 256×256 exclusivo — zero repetição!
             return skillId;
         }
 
         private static float ComputeSkillPowerMultiplier(ArcanaSkillEntry sk, bool isBasic)
         {
             if (isBasic) return 1.0f;
+            if (sk != null && ClonePathCatalog.TryGetSkill(sk.Id, out var csk)) return csk.PowerMultiplier;
             if (sk != null && SpecialCosmicMageClassSystem.IsDualMeteorSkill(sk.Id)) return 5.20f;
             if (sk.RequiredLevel >= 70 || sk.MpCost >= 34) return 2.45f;
             if (sk.RequiredLevel >= 35 || sk.MpCost >= 24) return 1.95f;
@@ -809,6 +816,30 @@ namespace PlanetDiscover.Core.Combat
                 ["skill_haste_pulse"]       = new[] { "HASTE", "HASTE" },
                 ["skill_holy_nova"]         = new[] { "NOVA", "NOVA" },
                 ["skill_meteor_drop"]       = new[] { "METEORO", "METEOR" },
+                // Raiz do Clone — Caminho do Sol (7)
+                [ClonePathCatalog.SolChamaAurora]        = new[] { "AURORA", "DAWN" },
+                [ClonePathCatalog.SolRaioHelio]          = new[] { "HÉLIO", "HELIOS" },
+                [ClonePathCatalog.SolBencaoAlvorada]     = new[] { "ALVORADA", "BLESSING" },
+                [ClonePathCatalog.SolPilaresFogo]        = new[] { "PILARES", "PILLARS" },
+                [ClonePathCatalog.SolMantoSolar]         = new[] { "COROA", "CROWN" },
+                [ClonePathCatalog.SolJulgamentoRadiante] = new[] { "RADIANTE", "RADIANT" },
+                [ClonePathCatalog.SolSupernovaEterna]    = new[] { "SUPERNOVA", "SUPERNOVA" },
+                // Raiz do Clone — Caminho do Vazio (7)
+                [ClonePathCatalog.VazToqueEntropia]      = new[] { "ENTROPIA", "ENTROPY" },
+                [ClonePathCatalog.VazNevoaVenenosa]      = new[] { "NÉVOA", "MIASMA" },
+                [ClonePathCatalog.VazInvocarEspectro]    = new[] { "ESPECTRO", "SPECTER" },
+                [ClonePathCatalog.VazMaldicaoAbissal]    = new[] { "MALDIÇÃO", "CURSE" },
+                [ClonePathCatalog.VazChuvaMeteoros]      = new[] { "METEOROS", "METEORS" },
+                [ClonePathCatalog.VazBuracoNegro]        = new[] { "BURACO", "BLACKHOLE" },
+                [ClonePathCatalog.VazColapsoApocalipse]  = new[] { "ECLIPSE", "ECLIPSE" },
+                // Raiz do Clone — Caminho do Eterno (7)
+                [ClonePathCatalog.EteLaminaCronos]       = new[] { "CRONOS", "CHRONOS" },
+                [ClonePathCatalog.EtePulsoAceleracao]    = new[] { "ACELERAR", "ACCEL" },
+                [ClonePathCatalog.EteCampoEstase]        = new[] { "ESTASE", "STASIS" },
+                [ClonePathCatalog.EteDobraRealidade]     = new[] { "DOBRA", "FOLD" },
+                [ClonePathCatalog.EteFraturaEspaco]      = new[] { "FRATURA", "FRACTURE" },
+                [ClonePathCatalog.EteReversaoQuantica]   = new[] { "REVERSÃO", "REWIND" },
+                [ClonePathCatalog.EteJuizoEternidade]    = new[] { "ETERNIDADE", "ETERNITY" },
             };
 
         public const int ShortLabelMaxChars = 10;

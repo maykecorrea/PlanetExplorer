@@ -705,9 +705,15 @@ namespace PlanetDiscover.Core.Combat
                     string.Equals(attacker.ArcanaClassId, "oraculo_quantico", StringComparison.OrdinalIgnoreCase) &&
                     skill.QuantumTimeEffect != QuantumTimeEffectKind.None;
                 string effClass = ClassSkillBarAndCooldownSystem.ResolveEffectiveClassId(attacker);
+                bool isHeirLineage = string.Equals(effClass, ClassSkillBarAndCooldownSystem.ProtagonistClassId, StringComparison.OrdinalIgnoreCase)
+                    || ClassSkillBarAndCooldownSystem.IsProtagonistClassName(attacker.BaseLineageId)
+                    || attacker.IsCanonicalAlly;
                 bool isProtagonistClassSkill =
-                    string.Equals(effClass, ClassSkillBarAndCooldownSystem.ProtagonistClassId, StringComparison.OrdinalIgnoreCase) &&
+                    isHeirLineage &&
                     skill.Id.StartsWith("anu_", StringComparison.OrdinalIgnoreCase) &&
+                    attacker.GetSkillRank(skill.Id) > 0;
+                bool isClonePathSkill =
+                    ClonePathCatalog.IsClonePathSkill(skill.Id) &&
                     attacker.GetSkillRank(skill.Id) > 0;
                 bool allowed = skill.Id == "skill_basic_strike" ||
                                skill.Id == "anu_corte_soberano" ||
@@ -715,6 +721,7 @@ namespace PlanetDiscover.Core.Combat
                                isGradSpecial ||
                                isOracleClassTimeSkill ||
                                isProtagonistClassSkill ||
+                               isClonePathSkill ||
                                (attacker.UnlockedSkillIds.Contains(skill.Id) &&
                                 (skill.OwnerJob == attacker.ActiveJob || skill.OwnerJob == attacker.SecondaryJob));
                 if (!allowed)

@@ -71,6 +71,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _professionRadarPulseDot;
         private readonly List<VisualElement> _professionRadarStatBars = new List<VisualElement>(6);
         private float _professionRadarStartTime;
+        private QuantumLiquidMetalButtonFx _professionActivateBtnFx;
 
         // Aura GPU AAA em tempo real (Dual-Phase Flowmap + FBM + Rim Flow + Brasas) ao redor das silhuetas bloqueadas
         private RenderTexture _silhouetteAuraRt;
@@ -264,12 +265,15 @@ namespace PlanetDiscover.Presentation.UI
             if (_activeTab != CharacterModalTab.Professions)
                 return;
 
+            float t = Time.unscaledTime;
+            if (_professionActivateBtnFx != null && _professionActivateBtnFx.IsActive && _professionActivateBtnFx.Host?.panel != null)
+                _professionActivateBtnFx.Tick(t);
+
             bool hasChassis = _professionRadarChassisLayer != null && _professionRadarChassisLayer.panel != null;
             bool hasRadar = _professionRadarCanvas != null && _professionRadarCanvas.panel != null;
             if (!hasChassis && !hasRadar)
                 return;
 
-            float t = Time.unscaledTime;
             if (hasChassis)
                 _professionRadarChassisLayer.MarkDirtyRepaint();
             if (hasRadar)
@@ -1776,6 +1780,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             // Botão de ação principal fixo na base da coluna esquerda
+            _professionActivateBtnFx = null;
             var actionBtn = new Button(() =>
             {
                 if (!eval.IsUnlocked)
@@ -1798,8 +1803,8 @@ namespace PlanetDiscover.Presentation.UI
             actionBtn.style.fontSize = 14;
             actionBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
             actionBtn.style.letterSpacing = 1.4f;
-            SetBorderRadius(actionBtn.style, 7f);
-            SetBorderWidth(actionBtn.style, 1.6f);
+            SetBorderRadius(actionBtn.style, 8.5f);
+            SetBorderWidth(actionBtn.style, 1.8f);
             if (isCurrentActive)
             {
                 actionBtn.style.color = CosmicTheme.Hex(0xFFE7A4);
@@ -1808,9 +1813,23 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (eval.IsUnlocked)
             {
-                actionBtn.style.color = Color.white;
-                actionBtn.style.backgroundColor = new Color(0.08f, 0.28f, 0.34f, 0.96f);
-                SetBorderColor(actionBtn.style, CosmicTheme.Cyan);
+                actionBtn.AddToClassList("pd-prof-activate-qlm");
+                actionBtn.AddToClassList("pd-tw-btn");
+                actionBtn.AddToClassList(SolidTextBackdrop.SkipClass);
+                actionBtn.style.backgroundColor = new Color(0.02f, 0.16f, 0.17f, 1f);
+                actionBtn.style.paddingLeft = 0;
+                actionBtn.style.paddingRight = 0;
+                actionBtn.style.paddingTop = 0;
+                actionBtn.style.paddingBottom = 0;
+                _professionActivateBtnFx = QuantumLiquidMetalButtonFx.Attach(actionBtn, QuantumLiquidMetalTheme.Aqua);
+                if (_professionActivateBtnFx?.Label != null)
+                {
+                    _professionActivateBtnFx.Label.style.fontSize = 14;
+                    _professionActivateBtnFx.Label.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    _professionActivateBtnFx.Label.style.letterSpacing = 1.8f;
+                    _professionActivateBtnFx.Label.style.color = new Color(0.96f, 1.00f, 0.99f, 1f);
+                }
+                _professionActivateBtnFx?.SetActive(true);
             }
             else
             {

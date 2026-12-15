@@ -957,13 +957,41 @@ namespace PlanetDiscover.Presentation.VaelMora
                     }
                     _audio?.Play(_audio.Chime, 0.65f, 1.15f);
 
+                    // Efeitos exclusivos da Raiz do Clone em Vael-Mora
+                    if (string.Equals(s.SkillId, ClonePathCatalog.EtePulsoAceleracao, StringComparison.OrdinalIgnoreCase) && _heroUnit?.SkillCooldowns != null)
+                    {
+                        for (int ci = _heroUnit.SkillCooldowns.Count - 1; ci >= 0; ci--)
+                        {
+                            var cd = _heroUnit.SkillCooldowns[ci];
+                            if (cd == null || string.Equals(cd.SkillId, s.SkillId, StringComparison.OrdinalIgnoreCase)) continue;
+                            cd.RemainingSeconds -= 4f;
+                            if (cd.RemainingSeconds <= 0.01f) _heroUnit.SkillCooldowns.RemoveAt(ci);
+                        }
+                        _hud?.Toast("✦ Pulso de Aceleração: Haste + -4s nas recargas!", 1.9f);
+                        return;
+                    }
+                    if (string.Equals(s.SkillId, ClonePathCatalog.SolMantoSolar, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ClonePathWorldEffectsController.SpawnSolarCrownAuraVisual(_hero, 10f);
+                        _hud?.Toast("✦ Manto da Coroa Solar ativado!", 1.9f);
+                        return;
+                    }
+                    if (string.Equals(s.SkillId, ClonePathCatalog.EteReversaoQuantica, StringComparison.OrdinalIgnoreCase) && _heroUnit != null)
+                    {
+                        ApplyPartyPositiveStatus(s.SkillId, StatusEffectType.Protect);
+                        int restoreMp = Mathf.Max(5, Mathf.RoundToInt(_heroUnit.MaxMp * 0.25f));
+                        _heroUnit.CurrentMp = Math.Min(_heroUnit.MaxMp, _heroUnit.CurrentMp + restoreMp);
+                    }
+
                     if (!s.IsHeal)
                     {
                         _hud?.Toast($"{s.DisplayName} ativado.", 1.8f);
                         return;
                     }
 
-                    int heal = Mathf.Max(1, Mathf.RoundToInt(HeroMaxHp * 0.24f * Mathf.Max(1f, s.PowerMultiplier)));
+                    float healFactor = string.Equals(s.SkillId, ClonePathCatalog.SolBencaoAlvorada, StringComparison.OrdinalIgnoreCase) ? 0.32f
+                        : (string.Equals(s.SkillId, ClonePathCatalog.EteReversaoQuantica, StringComparison.OrdinalIgnoreCase) ? 0.35f : 0.24f);
+                    int heal = Mathf.Max(1, Mathf.RoundToInt(HeroMaxHp * healFactor * Mathf.Max(1f, s.PowerMultiplier)));
                     HealUnitWithFeedback(_heroUnit, heal, _hero, isHero: true);
                     var val = ValeriusUnit;
                     if (val != null && !val.IsDowned && _valerius != null && _hero != null && Vector3.Distance(_valerius.position, _hero.position) < 12f)

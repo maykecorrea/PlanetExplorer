@@ -1116,3 +1116,174 @@
     flex-direction: row;
     justify-content: space-between;
 }
+
+/* ============================================================================
+   RAIZ DE HABILIDADES DO CLONE — 3 CAMINHOS (SOL · VAZIO · ETERNO)
+   ============================================================================ */
+#AvatarCreationScreenRoot .cc-right-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+}
+
+#AvatarCreationScreenRoot .cc-right-scroll .unity-scroller--vertical {
+    width: 6px;
+}
+
+#AvatarCreationScreenRoot .cc-right-scroll .unity-base-slider__tracker {
+    background-color: rgba(6, 14, 28, 0.55);
+    border-width: 0;
+}
+
+#AvatarCreationScreenRoot .cc-right-scroll .unity-base-slider__dragger {
+    width: 6px;
+    border-radius: 3px;
+    background-color: rgba(214, 178, 88, 0.62);
+    border-width: 0;
+}
+
+#AvatarCreationScreenRoot .cc-right-scroll .unity-repeat-button {
+    display: none;
+}
+
+#AvatarCreationScreenRoot .cc-clone-path-section {
+    flex-direction: column;
+    align-items: stretch;
+    flex-shrink: 0;
+    margin-bottom: 4px;
+}
+
+#AvatarCreationScreenRoot .cc-clone-path-row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: stretch;
+    margin-top: 3px;
+    margin-bottom: 6px;
+}
+
+#AvatarCreationScreenRoot Button.cc-path-card {
+    width: 31.8%;
+    height: 112px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 5px 4px 5px 4px;
+    background-color: rgba(7, 13, 25, 0.94);
+    border-width: 1.5px;
+    border-color: rgba(132, 166, 206, 0.36);
+    border-radius: 8px;
+    overflow: hidden;
+    opacity: 0.78;
+}
+
+#AvatarCreationScreenRoot Button.cc-path-card:hover {
+    opacity: 0.98;
+    scale: 1.03 1.03;
+    border-color: rgba(240, 212, 128, 0.85);
+}
+
+#AvatarCreationScreenRoot Button.cc-path-card--selected {
+    opacity: 1.0;
+    scale: 1.035 1.035;
+    border-width: 2px;
+}
+
+#AvatarCreationScreenRoot Button.cc-path-card--sol.cc-path-card--selected {
+    background-color: rgba(34, 22, 8, 0.96);
+    border-color: #FFD054;
+}
+
+#AvatarCreationScreenRoot Button.cc-path-card--vazio.cc-path-card--selected {
+    background-color: rgba(24, 10, 38, 0.96);
+    border-color: #C45CFF;
+}
+
+#AvatarCreationScreenRoot Button.cc-path-card--eterno.cc-path-card--selected {
+    background-color: rgba(8, 24, 38, 0.96);
+    border-color: #4CEEFF;
+}
+
+#AvatarCreationScreenRoot .cc-path-crest {
+    width: 60px;
+    height: 60px;
+    border-radius: 30px;
+    margin-bottom: 3px;
+    flex-shrink: 0;
+}
+
+#AvatarCreationScreenRoot Label.cc-path-card-title {
+    font-size: 9.8px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    color: #F8E8B8;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
+}
+
+#AvatarCreationScreenRoot Label.cc-path-card-tag {
+    font-size: 7.8px;
+    color: #9EDDF4;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    margin-top: 1px;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.98);
+}
+
+#AvatarCreationScreenRoot .cc-path-preview-box {
+    flex-direction: column;
+    padding: 8px 10px 8px 10px;
+    background-color: rgba(6, 12, 24, 0.92);
+    border-width: 1.2px;
+    border-color: rgba(196, 166, 94, 0.45);
+    border-radius: 8px;
+    margin-bottom: 2px;
+}
+
+#AvatarCreationScreenRoot Label.cc-path-preview-desc {
+    font-size: 9.2px;
+    color: #D2E8F8;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    margin-bottom: 6px;
+}
+
+#AvatarCreationScreenRoot .cc-path-skills-strip {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+}
+
+#AvatarCreationScreenRoot .cc-path-skill-mini {
+    width: 36px;
+    height: 36px;
+    border-radius: 5px;
+    border-width: 1.2px;
+    border-color: rgba(108, 212, 245, 0.52);
+    background-color: #040914;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+#AvatarCreationScreenRoot .cc-path-skill-mini--ult {
+    width: 40px;
+    height: 40px;
+    border-width: 2px;
+    border-color: #FFD054;
+}
+
+#AvatarCreationScreenRoot Label.cc-path-ult-strip {
+    font-size: 8.8px;
+    -unity-font-style: bold;
+    color: #FFE494;
+    letter-spacing: 0.45px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background-color: rgba(24, 18, 6, 0.88);
+    border-width: 1px;
+    border-color: rgba(242, 198, 86, 0.44);
+}
+

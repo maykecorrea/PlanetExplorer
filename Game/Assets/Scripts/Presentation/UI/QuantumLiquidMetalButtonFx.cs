@@ -4,12 +4,19 @@ using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.UI
 {
+    /// <summary>Paleta cromática do efeito Metal Líquido Quântico.</summary>
+    public enum QuantumLiquidMetalTheme
+    {
+        Blue = 0,
+        Aqua = 1
+    }
+
     /// <summary>
-    /// Efeito AAA "Azul Metálico Líquido Quântico" reutilizável para qualquer <see cref="Button"/> do UI Toolkit.
+    /// Efeito AAA "Metal Líquido Quântico" (Azul Safira ou Verde-Água) reutilizável para qualquer <see cref="Button"/> do UI Toolkit.
     /// O UI Toolkit (USS) não tem gradientes nem @keyframes, então o efeito é composto por camadas com texturas
     /// procedurais geradas uma única vez (cache estático, zero arquivos externos) e animadas via <see cref="Tick"/>:
-    /// 1. Aura externa 9-slice pulsante (halo de energia azul).
-    /// 2. Base de metal cromado azul (gradiente vertical com linha de horizonte refletida) que "respira".
+    /// 1. Aura externa 9-slice pulsante (halo de energia).
+    /// 2. Base de metal cromado (gradiente vertical com linha de horizonte refletida) que "respira".
     /// 3. Duas camadas de metal líquido (cáusticas finas + ondas largas) fluindo em sentidos opostos, em loop perfeito.
     /// 4. Reflexo especular diagonal varrendo o botão.
     /// 5. Partículas quânticas que "tunelam" (somem e reaparecem em outra posição).
@@ -35,11 +42,19 @@ namespace PlanetDiscover.Presentation.UI
         private static Texture2D _sheenTex;
         private static Texture2D _glowTex;
 
+        private static Texture2D _aquaMetalTex;
+        private static Texture2D _aquaCausticTex;
+        private static Texture2D _aquaFlowTex;
+        private static Texture2D _aquaGlowTex;
+
         private static readonly Color BorderCyan = new Color(0.37f, 0.85f, 1.00f, 1f);
         private static readonly Color BorderWhite = new Color(0.90f, 0.98f, 1.00f, 1f);
+        private static readonly Color BorderAqua = new Color(0.28f, 0.98f, 0.84f, 1f);
+        private static readonly Color BorderAquaWhite = new Color(0.88f, 1.00f, 0.97f, 1f);
         private static readonly Color BorderGold = new Color(1.00f, 0.90f, 0.60f, 1f);
 
         private readonly List<Mote> _motes = new List<Mote>(MoteCount);
+        private QuantumLiquidMetalTheme _theme;
         private VisualElement _glow;
         private VisualElement _clip;
         private VisualElement _base;
@@ -58,6 +73,7 @@ namespace PlanetDiscover.Presentation.UI
         public Button Host { get; private set; }
         public Label Label { get; private set; }
         public bool IsActive { get; private set; }
+        public QuantumLiquidMetalTheme Theme => _theme;
 
         public string Text
         {
@@ -65,13 +81,25 @@ namespace PlanetDiscover.Presentation.UI
             set { if (Label != null) Label.text = value ?? string.Empty; }
         }
 
-        /// <summary>Anexa as camadas do efeito ao botão. O texto do botão passa a ser renderizado por <see cref="Label"/> (acima das camadas).</summary>
+        /// <summary>Anexa as camadas do efeito ao botão (tema padrão Azul). O texto passa a ser renderizado por <see cref="Label"/> (acima das camadas).</summary>
         public static QuantumLiquidMetalButtonFx Attach(Button button)
         {
-            if (button == null) return null;
-            EnsureTextures();
+            return Attach(button, QuantumLiquidMetalTheme.Blue);
+        }
 
-            var fx = new QuantumLiquidMetalButtonFx { Host = button };
+        /// <summary>Anexa as camadas do efeito ao botão no tema escolhido (Azul Safira ou Verde-Água).</summary>
+        public static QuantumLiquidMetalButtonFx Attach(Button button, QuantumLiquidMetalTheme theme)
+        {
+            if (button == null) return null;
+            EnsureTextures(theme);
+
+            bool aqua = theme == QuantumLiquidMetalTheme.Aqua;
+            Texture2D metalTex = aqua ? _aquaMetalTex : _metalTex;
+            Texture2D causticTex = aqua ? _aquaCausticTex : _causticTex;
+            Texture2D flowTex = aqua ? _aquaFlowTex : _flowTex;
+            Texture2D glowTex = aqua ? _aquaGlowTex : _glowTex;
+
+            var fx = new QuantumLiquidMetalButtonFx { Host = button, _theme = theme };
             string initialText = button.text;
             button.text = string.Empty;
             button.style.justifyContent = Justify.Center;
@@ -80,14 +108,16 @@ namespace PlanetDiscover.Presentation.UI
 
             // 1) Aura externa (atrás de tudo; só aparece fora da área coberta pelo metal)
             fx._glow = Layer("QlmGlow");
+            fx._glow.AddToClassList(SolidTextBackdrop.SkipClass);
             fx._glow.style.left = fx._glow.style.top = fx._glow.style.right = fx._glow.style.bottom = -18f;
-            fx._glow.style.backgroundImage = new StyleBackground(_glowTex);
+            fx._glow.style.backgroundImage = new StyleBackground(glowTex);
             fx._glow.style.unitySliceLeft = fx._glow.style.unitySliceRight = 22;
             fx._glow.style.unitySliceTop = fx._glow.style.unitySliceBottom = 22;
             button.Add(fx._glow);
 
             // Container recortado com cantos arredondados para todas as camadas internas
             fx._clip = Layer("QlmClip");
+            fx._clip.AddToClassList(SolidTextBackdrop.SkipClass);
             fx._clip.style.left = fx._clip.style.top = fx._clip.style.right = fx._clip.style.bottom = 0f;
             fx._clip.style.overflow = Overflow.Hidden;
             SetRadius(fx._clip, 8.5f);
@@ -96,17 +126,20 @@ namespace PlanetDiscover.Presentation.UI
             // 2) Base metálica cromada
             fx._base = Layer("QlmMetalBase");
             Fill(fx._base);
-            fx._base.style.backgroundImage = new StyleBackground(_metalTex);
+            fx._base.style.backgroundImage = new StyleBackground(metalTex);
             fx._base.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
             fx._clip.Add(fx._base);
 
             // 3) Metal líquido: ondas largas (profundidade) + cáusticas finas (reflexos vivos)
-            fx._liquidFlow = LiquidLayer("QlmLiquidFlow", _flowTex);
+            fx._liquidFlow = LiquidLayer("QlmLiquidFlow", flowTex);
             fx._clip.Add(fx._liquidFlow);
-            fx._liquidCaustic = LiquidLayer("QlmLiquidCaustic", _causticTex);
+            fx._liquidCaustic = LiquidLayer("QlmLiquidCaustic", causticTex);
             fx._clip.Add(fx._liquidCaustic);
 
             // 5) Partículas quânticas
+            Color moteColor = aqua
+                ? new Color(0.50f, 1.00f, 0.90f, 1f)
+                : new Color(0.55f, 0.92f, 1f, 1f);
             for (int i = 0; i < MoteCount; i++)
             {
                 float size = 2.2f + Hash01(i * 13 + 7) * 2.8f;
@@ -116,7 +149,7 @@ namespace PlanetDiscover.Presentation.UI
                 SetRadius(dot, size * 0.5f);
                 dot.style.backgroundColor = i % 4 == 0
                     ? new Color(1f, 1f, 1f, 1f)
-                    : new Color(0.55f, 0.92f, 1f, 1f);
+                    : moteColor;
                 dot.style.opacity = 0f;
                 fx._clip.Add(dot);
                 fx._motes.Add(new Mote
@@ -146,7 +179,9 @@ namespace PlanetDiscover.Presentation.UI
             fx._glass.style.right = 2f;
             fx._glass.style.top = 1f;
             fx._glass.style.height = Length.Percent(44);
-            fx._glass.style.backgroundColor = new Color(1f, 1f, 1f, 0.13f);
+            fx._glass.style.backgroundColor = aqua
+                ? new Color(0.88f, 1f, 0.97f, 0.14f)
+                : new Color(1f, 1f, 1f, 0.13f);
             fx._glass.style.borderTopLeftRadius = fx._glass.style.borderTopRightRadius = 7.5f;
             fx._glass.style.borderBottomLeftRadius = fx._glass.style.borderBottomRightRadius = 18f;
             fx._clip.Add(fx._glass);
@@ -156,7 +191,9 @@ namespace PlanetDiscover.Presentation.UI
             fx._rim.style.right = Length.Percent(8);
             fx._rim.style.bottom = 1f;
             fx._rim.style.height = 1.5f;
-            fx._rim.style.backgroundColor = new Color(0.62f, 0.94f, 1f, 0.85f);
+            fx._rim.style.backgroundColor = aqua
+                ? new Color(0.56f, 1.00f, 0.90f, 0.90f)
+                : new Color(0.62f, 0.94f, 1f, 0.85f);
             fx._clip.Add(fx._rim);
 
             // Texto sempre por cima das camadas (herda fonte/tamanho/espaçamento do botão)
@@ -187,11 +224,14 @@ namespace PlanetDiscover.Presentation.UI
 
             if (active)
             {
+                bool aqua = _theme == QuantumLiquidMetalTheme.Aqua;
                 Label.style.textShadow = new TextShadow
                 {
                     offset = new Vector2(0f, 1f),
                     blurRadius = 7f,
-                    color = new Color(0.10f, 0.55f, 1f, 0.95f)
+                    color = aqua
+                        ? new Color(0.02f, 0.28f, 0.25f, 0.98f)
+                        : new Color(0.10f, 0.55f, 1f, 0.95f)
                 };
                 _lastT = -1f;
                 Tick(0f);
@@ -210,6 +250,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!IsActive || Host == null) return;
 
+            bool aqua = _theme == QuantumLiquidMetalTheme.Aqua;
             float dt = _lastT < 0f ? 0f : Mathf.Clamp(t - _lastT, 0f, 0.1f);
             _lastT = t;
             _hover = Mathf.MoveTowards(_hover, _hoverTarget ? 1f : 0f, dt * 6f);
@@ -224,10 +265,13 @@ namespace PlanetDiscover.Presentation.UI
             _liquidCaustic.style.opacity = Mathf.Clamp01(0.72f + 0.20f * Mathf.Sin(t * 2.1f) + _hover * 0.18f);
             _liquidFlow.style.opacity = Mathf.Clamp01(0.55f + 0.22f * Mathf.Sin(t * 0.95f + 1.3f) + _hover * 0.15f);
 
-            // Base cromada "respirando" (tinta entre azul-aço e cromo brilhante)
+            // Base cromada "respirando"
             float breath = 0.5f + 0.5f * Mathf.Sin(t * 1.6f);
+            Color breathLow = aqua
+                ? new Color(0.78f, 0.98f, 0.93f, 1f)
+                : new Color(0.80f, 0.88f, 1f, 1f);
             _base.style.unityBackgroundImageTintColor = Color.Lerp(
-                new Color(0.80f, 0.88f, 1f, 1f),
+                breathLow,
                 Color.white,
                 Mathf.Clamp01(breath * 0.75f + _hover * 0.4f));
 
@@ -242,8 +286,10 @@ namespace PlanetDiscover.Presentation.UI
             float gs = 1f + 0.018f * pulse + _hover * 0.02f;
             _glow.style.scale = new Scale(new Vector3(gs, gs, 1f));
 
-            // Borda cromada viva (ciano ↔ branco; dourada no hover)
-            Color border = Color.Lerp(BorderCyan, BorderWhite, pulse);
+            // Borda cromada viva (ciano/verde-água ↔ branco; dourada no hover)
+            Color border = aqua
+                ? Color.Lerp(BorderAqua, BorderAquaWhite, pulse)
+                : Color.Lerp(BorderCyan, BorderWhite, pulse);
             border = Color.Lerp(border, BorderGold, _hover);
             SetBorderColor(Host, border);
             _rim.style.opacity = 0.55f + 0.45f * pulse;
@@ -329,11 +375,26 @@ namespace PlanetDiscover.Presentation.UI
 
         public static void EnsureTextures()
         {
-            if (_metalTex == null) _metalTex = BuildMetalGradient();
-            if (_causticTex == null) _causticTex = BuildCaustics();
-            if (_flowTex == null) _flowTex = BuildFlow();
+            EnsureTextures(QuantumLiquidMetalTheme.Blue);
+        }
+
+        public static void EnsureTextures(QuantumLiquidMetalTheme theme)
+        {
             if (_sheenTex == null) _sheenTex = BuildSheen();
-            if (_glowTex == null) _glowTex = BuildGlow();
+            if (theme == QuantumLiquidMetalTheme.Aqua)
+            {
+                if (_aquaMetalTex == null) _aquaMetalTex = BuildMetalGradient(aqua: true);
+                if (_aquaCausticTex == null) _aquaCausticTex = BuildCaustics(aqua: true);
+                if (_aquaFlowTex == null) _aquaFlowTex = BuildFlow(aqua: true);
+                if (_aquaGlowTex == null) _aquaGlowTex = BuildGlow(aqua: true);
+            }
+            else
+            {
+                if (_metalTex == null) _metalTex = BuildMetalGradient(aqua: false);
+                if (_causticTex == null) _causticTex = BuildCaustics(aqua: false);
+                if (_flowTex == null) _flowTex = BuildFlow(aqua: false);
+                if (_glowTex == null) _glowTex = BuildGlow(aqua: false);
+            }
         }
 
         private static Texture2D NewTex(string name, int w, int h, TextureWrapMode wrapU)
@@ -349,23 +410,35 @@ namespace PlanetDiscover.Presentation.UI
             return tex;
         }
 
-        /// <summary>Cromo azul: aro brilhante no topo, corpo aço-safira, linha de horizonte escura no meio e rebote ciano embaixo.</summary>
-        private static Texture2D BuildMetalGradient()
+        /// <summary>Cromo azul ou verde-água: aro brilhante no topo, corpo metálico, linha de horizonte escura no meio e rebote luminoso embaixo.</summary>
+        private static Texture2D BuildMetalGradient(bool aqua)
         {
             const int h = 128;
-            var tex = NewTex("PD_QLM_MetalGradient", 4, h, TextureWrapMode.Clamp);
+            var tex = NewTex(aqua ? "PD_QLM_Aqua_MetalGradient" : "PD_QLM_MetalGradient", 4, h, TextureWrapMode.Clamp);
             float[] stops = { 0.00f, 0.06f, 0.30f, 0.49f, 0.515f, 0.62f, 0.86f, 1.00f };
-            Color[] cols =
-            {
-                new Color(0.82f, 0.94f, 1.00f, 1f),
-                new Color(0.42f, 0.70f, 0.98f, 1f),
-                new Color(0.13f, 0.38f, 0.80f, 1f),
-                new Color(0.06f, 0.20f, 0.50f, 1f),
-                new Color(0.02f, 0.09f, 0.28f, 1f),
-                new Color(0.07f, 0.29f, 0.70f, 1f),
-                new Color(0.10f, 0.42f, 0.88f, 1f),
-                new Color(0.34f, 0.66f, 0.99f, 1f),
-            };
+            Color[] cols = aqua
+                ? new[]
+                {
+                    new Color(0.78f, 1.00f, 0.95f, 1f),
+                    new Color(0.28f, 0.94f, 0.82f, 1f),
+                    new Color(0.055f, 0.69f, 0.61f, 1f),
+                    new Color(0.016f, 0.28f, 0.27f, 1f),
+                    new Color(0.008f, 0.15f, 0.16f, 1f),
+                    new Color(0.04f, 0.54f, 0.49f, 1f),
+                    new Color(0.09f, 0.74f, 0.66f, 1f),
+                    new Color(0.34f, 0.97f, 0.86f, 1f),
+                }
+                : new[]
+                {
+                    new Color(0.82f, 0.94f, 1.00f, 1f),
+                    new Color(0.42f, 0.70f, 0.98f, 1f),
+                    new Color(0.13f, 0.38f, 0.80f, 1f),
+                    new Color(0.06f, 0.20f, 0.50f, 1f),
+                    new Color(0.02f, 0.09f, 0.28f, 1f),
+                    new Color(0.07f, 0.29f, 0.70f, 1f),
+                    new Color(0.10f, 0.42f, 0.88f, 1f),
+                    new Color(0.34f, 0.66f, 0.99f, 1f),
+                };
             var px = new Color[4 * h];
             for (int y = 0; y < h; y++)
             {
@@ -388,12 +461,12 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>Cáusticas finas de metal líquido (cristas brilhantes). Periódica em X (frequências inteiras) para loop sem emenda.</summary>
-        private static Texture2D BuildCaustics()
+        private static Texture2D BuildCaustics(bool aqua)
         {
             const int w = 256, h = 64;
-            var tex = NewTex("PD_QLM_Caustics", w, h, TextureWrapMode.Repeat);
+            var tex = NewTex(aqua ? "PD_QLM_Aqua_Caustics" : "PD_QLM_Caustics", w, h, TextureWrapMode.Repeat);
             var px = new Color[w * h];
-            var cyan = new Color(0.45f, 0.86f, 1f);
+            var baseCol = aqua ? new Color(0.30f, 1.00f, 0.88f) : new Color(0.45f, 0.86f, 1f);
             for (int y = 0; y < h; y++)
             {
                 float fy = y / (float)h;
@@ -406,7 +479,7 @@ namespace PlanetDiscover.Presentation.UI
                     float ridge = Mathf.Pow(1f - Mathf.Abs(v), 7f);
                     float ridge2 = Mathf.Pow(1f - Mathf.Abs(w1 * w2), 18f) * 0.6f;
                     float a = Mathf.Clamp01(ridge * 0.85f + ridge2 * 0.5f);
-                    Color c = Color.Lerp(cyan, Color.white, Mathf.Clamp01(ridge * 1.2f));
+                    Color c = Color.Lerp(baseCol, Color.white, Mathf.Clamp01(ridge * 1.2f));
                     c.a = a;
                     px[y * w + x] = c;
                 }
@@ -416,14 +489,15 @@ namespace PlanetDiscover.Presentation.UI
             return tex;
         }
 
-        /// <summary>Ondas largas safira/violeta (profundidade do líquido). Periódica em X.</summary>
-        private static Texture2D BuildFlow()
+        /// <summary>Ondas largas (profundidade do líquido). Periódica em X.</summary>
+        private static Texture2D BuildFlow(bool aqua)
         {
             const int w = 256, h = 64;
-            var tex = NewTex("PD_QLM_Flow", w, h, TextureWrapMode.Repeat);
+            var tex = NewTex(aqua ? "PD_QLM_Aqua_Flow" : "PD_QLM_Flow", w, h, TextureWrapMode.Repeat);
             var px = new Color[w * h];
-            var deep = new Color(0.30f, 0.38f, 1.00f);
-            var bright = new Color(0.55f, 0.85f, 1.00f);
+            var deep = aqua ? new Color(0.04f, 0.64f, 0.58f) : new Color(0.30f, 0.38f, 1.00f);
+            var bright = aqua ? new Color(0.36f, 0.98f, 0.88f) : new Color(0.55f, 0.85f, 1.00f);
+            var trough = aqua ? new Color(0.01f, 0.14f, 0.15f) : new Color(0.01f, 0.05f, 0.20f);
             for (int y = 0; y < h; y++)
             {
                 float fy = y / (float)h;
@@ -435,7 +509,7 @@ namespace PlanetDiscover.Presentation.UI
                     float dark = Mathf.SmoothStep(0.3f, 1f, -v);
                     Color c = Color.Lerp(deep, bright, band);
                     c.a = Mathf.Clamp01(band * 0.55f + dark * 0.35f);
-                    if (dark > band) c = new Color(0.01f, 0.05f, 0.20f, c.a);
+                    if (dark > band) c = new Color(trough.r, trough.g, trough.b, c.a);
                     px[y * w + x] = c;
                 }
             }
@@ -463,12 +537,13 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>Halo 9-slice: retângulo interno opaco com falloff gaussiano até as bordas.</summary>
-        private static Texture2D BuildGlow()
+        private static Texture2D BuildGlow(bool aqua)
         {
             const int s = 64;
             const float inner0 = 22f, inner1 = 42f;
-            var tex = NewTex("PD_QLM_Glow", s, s, TextureWrapMode.Clamp);
+            var tex = NewTex(aqua ? "PD_QLM_Aqua_Glow" : "PD_QLM_Glow", s, s, TextureWrapMode.Clamp);
             var px = new Color[s * s];
+            Color glowRgb = aqua ? new Color(0.12f, 0.94f, 0.78f) : new Color(0.22f, 0.62f, 1f);
             for (int y = 0; y < s; y++)
             {
                 for (int x = 0; x < s; x++)
@@ -477,7 +552,7 @@ namespace PlanetDiscover.Presentation.UI
                     float dy = Mathf.Max(0f, Mathf.Max(inner0 - y, y - inner1));
                     float d = Mathf.Sqrt(dx * dx + dy * dy);
                     float a = Mathf.Exp(-(d / 9f) * (d / 9f));
-                    px[y * s + x] = new Color(0.22f, 0.62f, 1f, a * 0.85f);
+                    px[y * s + x] = new Color(glowRgb.r, glowRgb.g, glowRgb.b, a * 0.85f);
                 }
             }
             tex.SetPixels(px);

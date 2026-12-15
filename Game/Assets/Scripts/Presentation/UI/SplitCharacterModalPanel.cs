@@ -1657,7 +1657,15 @@ namespace PlanetDiscover.Presentation.UI
         {
             var session = ResolveSession();
             bool isFemaleHero = session != null && session.Journey != null && session.Journey.HeroIsFemale;
-            var branches = SkillTreeSystem.BuildDualTreeForUnit(_unit, isFemale: isFemaleHero);
+            bool isFemaleForUnit = isFemaleHero;
+            if (_unit != null)
+            {
+                if (string.Equals(_unit.UnitId, PlanetDiscover.Core.Characters.AvatarCustomizationData.CanonicalAllyUnitIdAelira, StringComparison.OrdinalIgnoreCase))
+                    isFemaleForUnit = true;
+                else if (string.Equals(_unit.UnitId, PlanetDiscover.Core.Characters.AvatarCustomizationData.CanonicalAllyUnitIdKael, StringComparison.OrdinalIgnoreCase))
+                    isFemaleForUnit = false;
+            }
+            var branches = SkillTreeSystem.BuildDualTreeForUnit(_unit, isFemale: isFemaleForUnit);
             var allVisibleNodes = new List<SkillTreeNodeDefinition>();
             int totalSpent = 0;
             int totalMax = 0;
@@ -1781,22 +1789,43 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement BuildSkillTreeBranchColumn(SkillTreePanelBranch branch, Color accent, int branchIndex)
         {
-            bool isGoldBranch = accent == CosmicTheme.Gold;
+            string clonePathSuffix = string.Empty;
+            if (!string.IsNullOrEmpty(branch.ClonePathId))
+            {
+                if (string.Equals(branch.ClonePathId, ClonePathCatalog.PathSolId, StringComparison.OrdinalIgnoreCase))
+                    clonePathSuffix = "sol";
+                else if (string.Equals(branch.ClonePathId, ClonePathCatalog.PathVazioId, StringComparison.OrdinalIgnoreCase))
+                    clonePathSuffix = "vazio";
+                else if (string.Equals(branch.ClonePathId, ClonePathCatalog.PathEternoId, StringComparison.OrdinalIgnoreCase))
+                    clonePathSuffix = "eterno";
+            }
+            if (!string.IsNullOrEmpty(branch.ThemeAccentHex) && ColorUtility.TryParseHtmlString(branch.ThemeAccentHex, out Color pathColor))
+                accent = pathColor;
+
+            bool isGoldBranch = string.IsNullOrEmpty(clonePathSuffix) && accent == CosmicTheme.Gold;
             var pane = new VisualElement { name = $"skill_tree_branch_{branchIndex}" };
             pane.AddToClassList("pd-st-branch-pane");
-            if (isGoldBranch)
+            if (!string.IsNullOrEmpty(clonePathSuffix))
+                pane.AddToClassList($"pd-st-branch-pane--{clonePathSuffix}");
+            else if (isGoldBranch)
                 pane.AddToClassList("pd-st-branch-pane--gold");
 
-            // Cabeçalho AAA com Estandarte Alado exclusivo (Ciano Linhagem / Ouro Arcano) + Barra de Maestria
+            // Cabeçalho AAA com Estandarte Alado exclusivo (Raiz do Clone Sol/Vazio/Eterno, Ciano Linhagem ou Ouro Arcano) + Barra de Maestria
             var bHeader = new VisualElement { name = $"skill_tree_branch_banner_{branchIndex}" };
             bHeader.AddToClassList("pd-st-branch-banner");
-            var bannerTex = Resources.Load<Texture2D>(isGoldBranch ? SkillTreeBranchGoldFrameResource : SkillTreeBranchCyanFrameResource);
+            string bannerRes = !string.IsNullOrEmpty(branch.BannerResourcePath)
+                ? branch.BannerResourcePath
+                : (isGoldBranch ? SkillTreeBranchGoldFrameResource : SkillTreeBranchCyanFrameResource);
+            var bannerTex = Resources.Load<Texture2D>(bannerRes)
+                ?? Resources.Load<Texture2D>(isGoldBranch ? SkillTreeBranchGoldFrameResource : SkillTreeBranchCyanFrameResource);
             if (bannerTex != null)
                 bHeader.style.backgroundImage = new StyleBackground(bannerTex);
 
             var bTitle = new Label(branch.TitlePt);
             bTitle.AddToClassList("pd-st-branch-title");
-            if (isGoldBranch)
+            if (!string.IsNullOrEmpty(clonePathSuffix))
+                bTitle.AddToClassList($"pd-st-branch-title--{clonePathSuffix}");
+            else if (isGoldBranch)
                 bTitle.AddToClassList("pd-st-branch-title--gold");
 
             var metaRow = new VisualElement();
@@ -1807,7 +1836,9 @@ namespace PlanetDiscover.Presentation.UI
 
             var bPts = new Label($"{branch.SpentPoints}/{branch.MaxPoints}");
             bPts.AddToClassList("pd-st-branch-pts");
-            if (isGoldBranch)
+            if (!string.IsNullOrEmpty(clonePathSuffix))
+                bPts.AddToClassList($"pd-st-branch-pts--{clonePathSuffix}");
+            else if (isGoldBranch)
                 bPts.AddToClassList("pd-st-branch-pts--gold");
 
             metaRow.Add(bSub);
@@ -1816,11 +1847,15 @@ namespace PlanetDiscover.Presentation.UI
             float masteryPct = branch.MaxPoints > 0 ? Mathf.Clamp01((float)branch.SpentPoints / branch.MaxPoints) : 0f;
             var progTrack = new VisualElement { pickingMode = PickingMode.Ignore };
             progTrack.AddToClassList("pd-st-branch-progress-track");
-            if (isGoldBranch)
+            if (!string.IsNullOrEmpty(clonePathSuffix))
+                progTrack.AddToClassList($"pd-st-branch-progress-track--{clonePathSuffix}");
+            else if (isGoldBranch)
                 progTrack.AddToClassList("pd-st-branch-progress-track--gold");
             var progFill = new VisualElement { pickingMode = PickingMode.Ignore };
             progFill.AddToClassList("pd-st-branch-progress-fill");
-            if (isGoldBranch)
+            if (!string.IsNullOrEmpty(clonePathSuffix))
+                progFill.AddToClassList($"pd-st-branch-progress-fill--{clonePathSuffix}");
+            else if (isGoldBranch)
                 progFill.AddToClassList("pd-st-branch-progress-fill--gold");
             progFill.style.width = Length.Percent(masteryPct * 100f);
             progTrack.Add(progFill);
@@ -3108,6 +3143,20 @@ namespace PlanetDiscover.Presentation.UI
             }
             nameRow.Add(kindPill);
             nameRow.Add(rankBadge);
+
+            if (ClonePathCatalog.TryGetSkill(selectedNode.SkillId, out var cloneSpec))
+            {
+                var pathDef = ClonePathCatalog.GetPath(cloneSpec.PathId);
+                string exText = LocalizationCatalog.IsPortuguese(UiLang) ? cloneSpec.ExclusiveTagPt : cloneSpec.ExclusiveTagEn;
+                var exChip = new Label($"✦ {exText}") { name = "skill_inspector_clone_exclusive_chip", userData = PreLocalizedText.Marker };
+                exChip.AddToClassList("pd-st-insp-exclusive-chip");
+                Color exCol = CosmicTheme.Cyan;
+                if (pathDef != null && ColorUtility.TryParseHtmlString(pathDef.AccentHex, out Color parsedEx))
+                    exCol = parsedEx;
+                exChip.style.color = exCol;
+                SetBorderColor(exChip.style, new Color(exCol.r, exCol.g, exCol.b, 0.72f));
+                nameRow.Add(exChip);
+            }
 
             var tDesc = new Label(SkillTreeSystem.GetLocalizedSkillDescription(selectedNode, UiLang))
             {

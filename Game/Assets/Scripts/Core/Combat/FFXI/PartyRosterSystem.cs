@@ -229,7 +229,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             {
                 MemberId = "party_kael",
                 DisplayName = "Kael (Príncipe de ANU)",
-                ArcanaClassId = "sucateiro",
+                ArcanaClassId = ClassSkillBarAndCooldownSystem.ProtagonistClassId,
                 ModelResourcePath = "Models/Characters/Hero_Male_Base",
                 Role = TrustAiRole.DamageDealer,
                 IsRanged = false,
@@ -244,7 +244,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             {
                 MemberId = "party_aelira",
                 DisplayName = "Aelira (Princesa de ANU)",
-                ArcanaClassId = "sucateiro",
+                ArcanaClassId = ClassSkillBarAndCooldownSystem.ProtagonistClassId,
                 ModelResourcePath = "Models/Characters/Hero_Female_Base",
                 Role = TrustAiRole.DamageDealer,
                 IsRanged = false,

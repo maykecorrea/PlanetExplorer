@@ -151,6 +151,7 @@ namespace PlanetDiscover.Presentation
             _partLedger = null;
             _partIndex = -1;
             _dodgeFromPad = false;
+            ResetClonePathEffectsOnHeroDeath();
         }
 
         // ===================== Status nos inimigos =====================
@@ -443,6 +444,7 @@ namespace PlanetDiscover.Presentation
         {
             TickPressagioAura(dt);
             TickSkillchains(dt);
+            TickClonePathEffects(dt);
             var hero = Hero;
             TickPartyStatus(hero, _scene.HeroTransform, dt);
             TickPartyStatus(PartnerUnit, _scene.PartnerTransform, dt);
@@ -856,6 +858,7 @@ namespace PlanetDiscover.Presentation
             }
             if (e.T != null) TargetHitFlash.Flash(e.T, crit ? TargetHitFlash.EnemyCritColor : TargetHitFlash.EnemyHitColor, last ? 0.11f : 0.07f, last ? 1.6f : 1.1f);
             HeroStrikeImpact?.Invoke(tag ?? "skill", ep, crit);
+            if (k == 0) OnClonePathEnemyHitEffects(tag, e, dealt);
             if (e.Hp <= 0) OnEnemyKilled(e);
         }
 

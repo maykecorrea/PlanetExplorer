@@ -27,7 +27,8 @@ namespace PlanetDiscover.Core.Combat
     {
         Heir = 0,
         UniqueHero = 1,
-        CloneSoldier = 2
+        CloneSoldier = 2,
+        ClonePath = 3
     }
 
     public sealed class SkillTreePanelBranch
@@ -35,6 +36,10 @@ namespace PlanetDiscover.Core.Combat
         public string BranchId;
         public string TitlePt;
         public string SubtitlePt;
+        public string ClonePathId = "";
+        public string BannerResourcePath = "";
+        public string CrestResourcePath = "";
+        public string ThemeAccentHex = "";
         public int SpentPoints;
         public int MaxPoints;
         public int Columns;
@@ -310,6 +315,83 @@ namespace PlanetDiscover.Core.Combat
                         existingS.PrerequisiteSkillIds.Clear();
                         if (i > 0) existingS.PrerequisiteSkillIds.Add(specialClass.ActiveSkills[i - 1].Id);
                         existingS.ThumbnailResourcePath = $"Textures/UI/Skills/{ClassSkillBarAndCooldownSystem.ResolveIconKey(ssk.Id)}";
+                    }
+                }
+            }
+
+            // 1C. Registrar Raiz de Habilidades do Personagem Principal (Clone: Sol, Vazio e Eterno — 3 × 7 = 21 nós em constelação)
+            ClonePathCatalog.EnsureInitialized();
+            foreach (var cpath in ClonePathCatalog.AllPaths)
+            {
+                if (cpath == null || cpath.Skills == null) continue;
+                for (int i = 0; i < cpath.Skills.Count; i++)
+                {
+                    var csk = cpath.Skills[i];
+                    if (csk == null || string.IsNullOrEmpty(csk.SkillId)) continue;
+                    if (_byId.TryGetValue(csk.SkillId, out var existingC))
+                    {
+                        existingC.ArcanaClassId = cpath.PathId;
+                        existingC.TitlePt = csk.TitlePt;
+                        existingC.TitleEn = csk.TitleEn;
+                        existingC.DescriptionPt = csk.DescriptionPt;
+                        existingC.DescriptionEn = csk.DescriptionEn;
+                        existingC.TreeRow = csk.TreeRow;
+                        existingC.TreeCol = csk.TreeCol;
+                        existingC.PrerequisiteSkillIds.Clear();
+                        if (csk.PrerequisiteSkillIds != null)
+                        {
+                            for (int p = 0; p < csk.PrerequisiteSkillIds.Length; p++)
+                                existingC.PrerequisiteSkillIds.Add(csk.PrerequisiteSkillIds[p]);
+                        }
+                        existingC.RequiredPrerequisiteRank = Math.Max(1, csk.RequiredPrerequisiteRank);
+                        existingC.IsCapstone = csk.IsCapstone;
+                        existingC.RequiredLevel = Math.Max(1, csk.RequiredLevel);
+                        existingC.MaxRank = Math.Max(1, csk.MaxRank);
+                        existingC.JpCostPerRank = Math.Max(0, csk.JpCostPerRank);
+                        existingC.MpCost = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, csk.MpCost);
+                        existingC.CooldownSeconds = Math.Max(5f, csk.CooldownSeconds);
+                        existingC.RangeMin = Math.Max(1, csk.RangeMin);
+                        existingC.RangeMax = Math.Max(1, csk.RangeMax);
+                        existingC.Element = csk.Element;
+                        existingC.InflictsStatus = csk.InflictsStatus;
+                        existingC.BasePowerMultiplier = csk.PowerMultiplier;
+                        existingC.ThumbnailResourcePath = csk.ThumbnailResourcePath;
+                    }
+                    else
+                    {
+                        var prereqs = new List<string>();
+                        if (csk.PrerequisiteSkillIds != null)
+                        {
+                            for (int p = 0; p < csk.PrerequisiteSkillIds.Length; p++)
+                                prereqs.Add(csk.PrerequisiteSkillIds[p]);
+                        }
+                        RegisterNode(new SkillTreeNodeDefinition
+                        {
+                            SkillId = csk.SkillId,
+                            TitlePt = csk.TitlePt,
+                            TitleEn = csk.TitleEn,
+                            DescriptionPt = csk.DescriptionPt,
+                            DescriptionEn = csk.DescriptionEn,
+                            JobOwner = JobType.Colonist,
+                            ArcanaClassId = cpath.PathId,
+                            Kind = SkillKind.Active,
+                            TreeRow = csk.TreeRow,
+                            TreeCol = csk.TreeCol,
+                            PrerequisiteSkillIds = prereqs,
+                            RequiredPrerequisiteRank = Math.Max(1, csk.RequiredPrerequisiteRank),
+                            IsCapstone = csk.IsCapstone,
+                            RequiredLevel = Math.Max(1, csk.RequiredLevel),
+                            MaxRank = Math.Max(1, csk.MaxRank),
+                            JpCostPerRank = Math.Max(0, csk.JpCostPerRank),
+                            MpCost = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, csk.MpCost),
+                            CooldownSeconds = Math.Max(5f, csk.CooldownSeconds),
+                            RangeMin = Math.Max(1, csk.RangeMin),
+                            RangeMax = Math.Max(1, csk.RangeMax),
+                            Element = csk.Element,
+                            InflictsStatus = csk.InflictsStatus,
+                            BasePowerMultiplier = csk.PowerMultiplier,
+                            ThumbnailResourcePath = csk.ThumbnailResourcePath
+                        });
                     }
                 }
             }
@@ -802,7 +884,9 @@ namespace PlanetDiscover.Core.Combat
             var list = new List<SkillTreeNodeDefinition>();
             for (int i = 0; i < _nodes.Count; i++)
             {
-                if (_nodes[i].JobOwner == job && string.IsNullOrEmpty(_nodes[i].LegendaryId))
+                if (_nodes[i].JobOwner == job
+                    && string.IsNullOrEmpty(_nodes[i].LegendaryId)
+                    && !ClonePathCatalog.IsClonePathId(_nodes[i].ArcanaClassId))
                     list.Add(_nodes[i]);
             }
             list.Sort(CompareNodeLayout);
@@ -855,8 +939,10 @@ namespace PlanetDiscover.Core.Combat
             }
 
             // Garante que nós do Job ativo/secundário apareçam mesmo que tenham ArcanaClassId (ex: VoidChronomancer + ora_*)
+            // Nunca vaza caminhos do Clone (Sol/Vazio/Eterno) que não pertençam à Tier Base da unidade.
             foreach (var n in _nodes)
             {
+                if (ClonePathCatalog.IsClonePathId(n.ArcanaClassId)) continue;
                 if (n.JobOwner == unit.ActiveJob || n.JobOwner == unit.SecondaryJob)
                     AddIfMatch(n);
             }
@@ -1303,12 +1389,22 @@ namespace PlanetDiscover.Core.Combat
             // 1. BaseLineageId já gravado de forma permanente no personagem
             if (!string.IsNullOrWhiteSpace(unit.BaseLineageId))
             {
+                if (ClonePathCatalog.IsClonePathId(unit.BaseLineageId))
+                {
+                    var pathDef = ClonePathCatalog.GetPath(unit.BaseLineageId);
+                    tierKind = CharacterBaseTierKind.ClonePath;
+                    baseLineageId = pathDef.PathId;
+                    baseTitlePt = pathDef.TitleUpperPt;
+                    baseSubtitlePt = pathDef.SubtitlePt;
+                    return;
+                }
                 if (ClassSkillBarAndCooldownSystem.IsProtagonistClassName(unit.BaseLineageId))
                 {
+                    bool heirFemale = ResolveHeirIsFemale(unit, isFemale);
                     tierKind = CharacterBaseTierKind.Heir;
                     baseLineageId = ClassSkillBarAndCooldownSystem.ProtagonistClassId;
-                    baseTitlePt = ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(isFemale).ToUpperInvariant();
-                    baseSubtitlePt = isFemale ? "TIER BASE · HERDEIRA" : "TIER BASE · HERDEIRO";
+                    baseTitlePt = ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(heirFemale).ToUpperInvariant();
+                    baseSubtitlePt = heirFemale ? "TIER BASE · HERDEIRA" : "TIER BASE · HERDEIRO";
                     return;
                 }
                 if (string.Equals(unit.BaseLineageId, CloneSoldierBaseLineageId, StringComparison.OrdinalIgnoreCase))
@@ -1364,8 +1460,13 @@ namespace PlanetDiscover.Core.Combat
                 return;
             }
 
-            // 4. Protagonista (Herdeiro / Herdeira de ANU)
-            bool isProtag = ClassSkillBarAndCooldownSystem.IsProtagonistClassName(unit.ArcanaClassId)
+            // 4. Protagonista / Herdeiro(a) de ANU (inclui Kael/Aelira canônicos `ally_kael_anu` / `ally_aelira_anu`)
+            bool isProtag = unit.IsCanonicalAlly
+                || ClassSkillBarAndCooldownSystem.IsProtagonistClassName(unit.ArcanaClassId)
+                || uid == "ally_kael_anu"
+                || uid == "ally_aelira_anu"
+                || uid == "party_kael"
+                || uid == "party_aelira"
                 || uid == "hero_lead"
                 || uid == "hero_captain"
                 || uid == "hero_main"
@@ -1378,10 +1479,11 @@ namespace PlanetDiscover.Core.Combat
                 || (uid.StartsWith("hero_", StringComparison.Ordinal) && uid != "hero_aria");
             if (isProtag)
             {
+                bool heirFemale = ResolveHeirIsFemale(unit, isFemale);
                 tierKind = CharacterBaseTierKind.Heir;
                 baseLineageId = ClassSkillBarAndCooldownSystem.ProtagonistClassId;
-                baseTitlePt = ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(isFemale).ToUpperInvariant();
-                baseSubtitlePt = isFemale ? "TIER BASE · HERDEIRA" : "TIER BASE · HERDEIRO";
+                baseTitlePt = ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(heirFemale).ToUpperInvariant();
+                baseSubtitlePt = heirFemale ? "TIER BASE · HERDEIRA" : "TIER BASE · HERDEIRO";
                 return;
             }
 
@@ -1392,9 +1494,21 @@ namespace PlanetDiscover.Core.Combat
             baseSubtitlePt = "TIER BASE · CLONE (SOLDADO)";
         }
 
+        private static bool ResolveHeirIsFemale(CombatUnitState unit, bool fallbackFemale)
+        {
+            if (unit == null) return fallbackFemale;
+            string uid = (unit.UnitId ?? string.Empty).Trim().ToLowerInvariant();
+            string nm = (unit.Name ?? string.Empty).Trim().ToLowerInvariant();
+            if (uid == "ally_aelira_anu" || uid == "party_aelira" || uid == "hero_princess_anu" || nm.Contains("aelira") || nm.Contains("princesa"))
+                return true;
+            if (uid == "ally_kael_anu" || uid == "party_kael" || uid == "hero_prince_anu" || nm == "kael" || nm.StartsWith("kael ", StringComparison.Ordinal) || nm.Contains("príncipe") || nm.Contains("principe"))
+                return false;
+            return fallbackFemale;
+        }
+
         /// <summary>
         /// Verifica se um nó da árvore pertence à Tier Base permanente do personagem
-        /// (Herdeiro de ANU, Herói Único ou Clone/Soldado), permitindo mantê-lo e evoluí-lo
+        /// (Herdeiro de ANU, Herói Único, Raiz do Clone ou Clone/Soldado), permitindo mantê-lo e evoluí-lo
         /// mesmo após ativar qualquer uma das 22 Classes Arcanas.
         /// </summary>
         public static bool IsBaseTierNodeForUnit(CombatUnitState unit, SkillTreeNodeDefinition node)
@@ -1404,6 +1518,9 @@ namespace PlanetDiscover.Core.Combat
 
             switch (tierKind)
             {
+                case CharacterBaseTierKind.ClonePath:
+                    return !string.IsNullOrEmpty(node.ArcanaClassId) &&
+                           string.Equals(node.ArcanaClassId, baseLineageId, StringComparison.OrdinalIgnoreCase);
                 case CharacterBaseTierKind.Heir:
                     return !string.IsNullOrEmpty(node.ArcanaClassId) &&
                            ClassSkillBarAndCooldownSystem.IsProtagonistClassName(node.ArcanaClassId);
@@ -1421,7 +1538,7 @@ namespace PlanetDiscover.Core.Combat
 
         /// <summary>
         /// Constrói o par de árvores de evolução para a tela de Habilidades (estilo dual-tree cósmico):
-        /// 1) Esquerda (FIXA — Tier Base do Personagem): SEMPRE Herdeiro de ANU, Herói Único ou Clone (Soldado). Nunca muda ao trocar de classe!
+        /// 1) Esquerda (FIXA — Tier Base do Personagem): SEMPRE Raiz do Clone (Sol/Vazio/Eterno), Herdeiro de ANU, Herói Único ou Clone (Soldado). Nunca muda ao trocar de classe!
         /// 2) Direita (DINÂMICA — Classe Ativa): muda dinamicamente para a Classe Arcana escolhida (22 Arcanos / Especial) ou Domínio inicial do ofício.
         /// Cada árvore garante coordenadas (TreeRow, TreeCol) sem sobreposição e pré-requisitos ordenados de cima para baixo.
         /// </summary>
@@ -1431,12 +1548,15 @@ namespace PlanetDiscover.Core.Combat
             var branches = new List<SkillTreePanelBranch>(2);
             var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // 1. Árvore da Esquerda — TIER BASE PERMANENTE DO PERSONAGEM (Herdeiro / Único / Clone Soldado)
+            // 1. Árvore da Esquerda — TIER BASE PERMANENTE DO PERSONAGEM (Raiz do Clone / Herdeiro / Único / Clone Soldado)
             ResolveCharacterBaseTier(unit, isFemale, out var baseTierKind, out string baseLineageId, out string baseTitlePt, out string baseSubtitlePt);
             var baseNodes = new List<SkillTreeNodeDefinition>();
 
             switch (baseTierKind)
             {
+                case CharacterBaseTierKind.ClonePath:
+                    baseNodes.AddRange(GetNodesForArcanaClass(baseLineageId));
+                    break;
                 case CharacterBaseTierKind.Heir:
                     baseNodes.AddRange(GetNodesForArcanaClass(ClassSkillBarAndCooldownSystem.ProtagonistClassId));
                     break;
@@ -1464,12 +1584,24 @@ namespace PlanetDiscover.Core.Combat
             if (baseNodes.Count > 0)
             {
                 foreach (var n in baseNodes) claimed.Add(n.SkillId);
-                branches.Add(FinalizeBranch(
+                var baseBranch = FinalizeBranch(
                     "base_tier_lineage",
                     baseTitlePt,
                     baseSubtitlePt,
                     baseNodes,
-                    unit));
+                    unit);
+                if (baseTierKind == CharacterBaseTierKind.ClonePath)
+                {
+                    var pathDef = ClonePathCatalog.GetPath(baseLineageId);
+                    if (pathDef != null)
+                    {
+                        baseBranch.ClonePathId = pathDef.PathId;
+                        baseBranch.BannerResourcePath = pathDef.BannerResourcePath;
+                        baseBranch.CrestResourcePath = pathDef.CrestResourcePath;
+                        baseBranch.ThemeAccentHex = pathDef.AccentHex;
+                    }
+                }
+                branches.Add(baseBranch);
             }
 
             // 2. Árvore da Direita — CLASSE ATIVA DINÂMICA (MUDA ao trocar de Classe Arcana!)

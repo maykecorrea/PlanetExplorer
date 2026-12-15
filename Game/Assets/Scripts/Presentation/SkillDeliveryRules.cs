@@ -81,7 +81,9 @@ namespace PlanetDiscover.Presentation
         }
 
         public static bool IsBlinkBehindSkill(string skillId)
-            => skillId == "anu_passo_dimensional" || skillId == "esp_shadow_step";
+            => skillId == "anu_passo_dimensional"
+            || skillId == "esp_shadow_step"
+            || string.Equals(skillId, ClonePathCatalog.EteDobraRealidade, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// A barra marca como buff qualquer texto com "concede"/"ativa " (ClassSkillBarAndCooldownSystem), inclusive
@@ -97,7 +99,9 @@ namespace PlanetDiscover.Presentation
         public static SupportGesture ClassifySupportGesture(bool isHeal, string mechanics, string skillId)
         {
             string t = (mechanics ?? "").ToLowerInvariant();
-            if (Hit(t, KSummon) != null || (skillId != null && skillId.StartsWith("inv_", StringComparison.OrdinalIgnoreCase)))
+            if (string.Equals(skillId, ClonePathCatalog.VazInvocarEspectro, StringComparison.OrdinalIgnoreCase)
+                || Hit(t, KSummon) != null
+                || (skillId != null && skillId.StartsWith("inv_", StringComparison.OrdinalIgnoreCase)))
                 return SupportGesture.Summon;
             return isHeal ? SupportGesture.Heal : SupportGesture.Buff;
         }
@@ -136,6 +140,7 @@ namespace PlanetDiscover.Presentation
             float radiusM = (radiusTiles + 0.5f) * TileMeters;
 
             if (IsBlinkBehindSkill(skillId)) { spec.Type = SkillDeliveryType.BlinkStrike; spec.Keyword = "blink"; return spec; }
+            if (TryClassifyClonePathSkill(skillId, spec)) return spec;
             if (SpecialCosmicMageClassSystem.IsDualMeteorSkill(skillId))
             {
                 // Meteoro de Luz e Escuridão: SEMPRE alvo único marcado (nunca AoE no chão!)
@@ -187,6 +192,109 @@ namespace PlanetDiscover.Presentation
             }
             spec.Keyword = "-";
             return spec;
+        }
+
+        private static bool TryClassifyClonePathSkill(string skillId, SkillDeliverySpec spec)
+        {
+            if (string.IsNullOrEmpty(skillId) || !ClonePathCatalog.TryGetSkill(skillId, out _))
+                return false;
+
+            switch (skillId.ToLowerInvariant())
+            {
+                // ---- Caminho do Sol ----
+                case ClonePathCatalog.SolChamaAurora:
+                    spec.Type = SkillDeliveryType.Projectile;
+                    spec.HalfWidthMeters = ProjectileHitRadiusMeters;
+                    spec.RadiusMeters = (1 + 0.5f) * TileMeters; // projétil solar explosivo em pequena área
+                    spec.Keyword = "clone_sol_projectile_aoe";
+                    return true;
+                case ClonePathCatalog.SolRaioHelio:
+                    spec.Type = SkillDeliveryType.LineBeam;
+                    spec.HalfWidthMeters = LineHalfWidthMeters * 1.15f;
+                    spec.Keyword = "clone_sol_beam";
+                    return true;
+                case ClonePathCatalog.SolPilaresFogo:
+                    spec.Type = SkillDeliveryType.GroundTarget;
+                    spec.RadiusMeters = (2 + 0.5f) * TileMeters; // 4.0 m
+                    spec.Keyword = "clone_sol_pillars";
+                    return true;
+                case ClonePathCatalog.SolJulgamentoRadiante:
+                    spec.Type = SkillDeliveryType.Cone;
+                    spec.ConeCosHalfAngle = 0.35f; // cone largo purificador
+                    spec.Keyword = "clone_sol_cone_heal";
+                    return true;
+                case ClonePathCatalog.SolSupernovaEterna:
+                    spec.Type = SkillDeliveryType.AreaAroundSelf;
+                    spec.RadiusMeters = (4 + 0.5f) * TileMeters; // 7.2 m ULTIMATE AoE gigante!
+                    spec.Keyword = "clone_sol_ultimate_aoe";
+                    return true;
+
+                // ---- Caminho do Vazio ----
+                case ClonePathCatalog.VazToqueEntropia:
+                    spec.Type = SkillDeliveryType.Single;
+                    spec.RadiusMeters = 0f;
+                    spec.Keyword = "clone_vaz_single";
+                    return true;
+                case ClonePathCatalog.VazNevoaVenenosa:
+                    spec.Type = SkillDeliveryType.AreaAtTarget;
+                    spec.RadiusMeters = (2 + 0.5f) * TileMeters; // 4.0 m
+                    spec.Keyword = "clone_vaz_poison_aoe";
+                    return true;
+                case ClonePathCatalog.VazMaldicaoAbissal:
+                    spec.Type = SkillDeliveryType.AreaAtTarget;
+                    spec.RadiusMeters = (2 + 0.5f) * TileMeters; // 4.0 m
+                    spec.Keyword = "clone_vaz_curse_aoe";
+                    return true;
+                case ClonePathCatalog.VazChuvaMeteoros:
+                    spec.Type = SkillDeliveryType.GroundTarget;
+                    spec.RadiusMeters = (2.5f + 0.5f) * TileMeters; // 4.8 m
+                    spec.Keyword = "clone_vaz_meteors";
+                    return true;
+                case ClonePathCatalog.VazBuracoNegro:
+                    spec.Type = SkillDeliveryType.GroundTarget;
+                    spec.RadiusMeters = (3 + 0.5f) * TileMeters; // 5.6 m vórtice gravitacional
+                    spec.Keyword = "clone_vaz_blackhole";
+                    return true;
+                case ClonePathCatalog.VazColapsoApocalipse:
+                    spec.Type = SkillDeliveryType.GroundTarget;
+                    spec.RadiusMeters = (4.2f + 0.5f) * TileMeters; // 7.52 m ULTIMATE AoE gigante!
+                    spec.Keyword = "clone_vaz_ultimate_aoe";
+                    return true;
+
+                // ---- Caminho do Eterno ----
+                case ClonePathCatalog.EteLaminaCronos:
+                    spec.Type = SkillDeliveryType.Single;
+                    spec.RadiusMeters = 0f;
+                    spec.Keyword = "clone_ete_single";
+                    return true;
+                case ClonePathCatalog.EteCampoEstase:
+                    spec.Type = SkillDeliveryType.AreaAtTarget;
+                    spec.RadiusMeters = (2 + 0.5f) * TileMeters; // 4.0 m domo temporal
+                    spec.Keyword = "clone_ete_stasis_aoe";
+                    return true;
+                case ClonePathCatalog.EteDobraRealidade:
+                    spec.Type = SkillDeliveryType.BlinkStrike;
+                    spec.RadiusMeters = (1.5f + 0.5f) * TileMeters; // raio da explosão de pós-imagem
+                    spec.Keyword = "clone_ete_blink_fold";
+                    return true;
+                case ClonePathCatalog.EteFraturaEspaco:
+                    spec.Type = SkillDeliveryType.LineBeam;
+                    spec.HalfWidthMeters = LineHalfWidthMeters * 1.25f;
+                    spec.Keyword = "clone_ete_fracture_beam";
+                    return true;
+                case ClonePathCatalog.EteJuizoEternidade:
+                    spec.Type = SkillDeliveryType.AreaAroundSelf;
+                    spec.RadiusMeters = (4.2f + 0.5f) * TileMeters; // 7.52 m ULTIMATE AoE gigante!
+                    spec.Keyword = "clone_ete_ultimate_aoe";
+                    return true;
+
+                default:
+                    // Suportes puros (sol_bencao_alvorada, sol_manto_solar, vaz_invocar_espectro, ete_pulso_aceleracao, ete_reversao_quantica)
+                    spec.Type = SkillDeliveryType.AreaAroundSelf;
+                    spec.RadiusMeters = (2 + 0.5f) * TileMeters;
+                    spec.Keyword = "clone_support";
+                    return true;
+            }
         }
 
         // ===== Resolução de acerto (plano XZ). bodyRadii: raio extra do corpo (Boss = 2,2 m). =====

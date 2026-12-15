@@ -186,6 +186,82 @@
     background-color: #f6c858;
 }
 
+/* Temas dedicados da Raiz do Clone (Sol · Vazio · Eterno) */
+.pd-st-branch-pane--sol {
+    background-color: rgba(18, 11, 4, 0.42);
+    border-color: rgba(255, 208, 84, 0.34);
+}
+#skill_tree_sanctum_root Label.pd-st-branch-title--sol {
+    color: #fff0b4;
+    text-shadow: 0 0 14px rgba(255, 196, 64, 0.72);
+}
+#skill_tree_sanctum_root Label.pd-st-branch-pts--sol {
+    color: #ffe89e;
+    background-color: rgba(42, 24, 6, 0.94);
+    border-color: rgba(255, 204, 82, 0.62);
+}
+.pd-st-branch-progress-track--sol {
+    border-color: rgba(255, 204, 82, 0.44);
+}
+.pd-st-branch-progress-fill--sol {
+    background-color: #ffd054;
+}
+
+.pd-st-branch-pane--vazio {
+    background-color: rgba(14, 5, 24, 0.44);
+    border-color: rgba(196, 92, 255, 0.36);
+}
+#skill_tree_sanctum_root Label.pd-st-branch-title--vazio {
+    color: #f2ccff;
+    text-shadow: 0 0 14px rgba(196, 92, 255, 0.76);
+}
+#skill_tree_sanctum_root Label.pd-st-branch-pts--vazio {
+    color: #ebc2ff;
+    background-color: rgba(28, 10, 44, 0.94);
+    border-color: rgba(196, 92, 255, 0.64);
+}
+.pd-st-branch-progress-track--vazio {
+    border-color: rgba(196, 92, 255, 0.44);
+}
+.pd-st-branch-progress-fill--vazio {
+    background-color: #c45cff;
+}
+
+.pd-st-branch-pane--eterno {
+    background-color: rgba(4, 14, 24, 0.44);
+    border-color: rgba(76, 238, 255, 0.36);
+}
+#skill_tree_sanctum_root Label.pd-st-branch-title--eterno {
+    color: #ccfaff;
+    text-shadow: 0 0 14px rgba(76, 238, 255, 0.74);
+}
+#skill_tree_sanctum_root Label.pd-st-branch-pts--eterno {
+    color: #a6f7ff;
+    background-color: rgba(6, 24, 38, 0.94);
+    border-color: rgba(76, 238, 255, 0.64);
+}
+.pd-st-branch-progress-track--eterno {
+    border-color: rgba(76, 238, 255, 0.44);
+}
+.pd-st-branch-progress-fill--eterno {
+    background-color: #4ceeff;
+}
+
+#skill_tree_sanctum_root Label.pd-st-insp-exclusive-chip {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    padding-left: 9px;
+    padding-right: 9px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    border-radius: 999px;
+    border-width: 1px;
+    margin-left: 6px;
+    margin-bottom: 2px;
+    background-color: rgba(12, 20, 38, 0.94);
+}
+
 /* ============================================================================
  * NÓS DE HABILIDADE — RELICÁRIOS FORJADOS DE CONSTELAÇÃO
  * ============================================================================ */

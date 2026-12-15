@@ -513,7 +513,29 @@ namespace PlanetDiscover.Core.Items
                 ["leg_rei_volt_breath"] = "leg_rei_breath",
                 // Cadeia de Entropia Harmônica (Mago Cósmico) ainda sem arte própria de amuleto:
                 // usa a arte de Presságio/Morte do Arcano até chegar neck_arc_18_espectro_fase_t6.png
-                ["arc_18_espectro_fase"] = "arc_death"
+                ["arc_18_espectro_fase"] = "arc_death",
+                // Raiz do Clone (21 skills: Sol, Vazio & Eterno) — artes T6 de amuleto temáticas
+                ["sol_chama_aurora"]        = "arc_fire",
+                ["sol_raio_helio"]          = "lum_holy",
+                ["sol_bencao_alvorada"]     = "lum_cure",
+                ["sol_pilares_fogo"]        = "arc_flare",
+                ["sol_manto_solar"]         = "lum_prot",
+                ["sol_julgamento_radiante"] = "lum_holy",
+                ["sol_supernova_eterna"]    = "arc_flare",
+                ["vaz_toque_entropia"]      = "arc_pois",
+                ["vaz_nevoa_venenosa"]      = "arc_pois",
+                ["vaz_invocar_espectro"]    = "arc_death",
+                ["vaz_maldicao_abissal"]    = "arc_death",
+                ["vaz_chuva_meteoros"]      = "cav_colap",
+                ["vaz_buraco_negro"]        = "cav_abis",
+                ["vaz_colapso_apocalipse"]  = "cav_colap",
+                ["ete_lamina_cronos"]       = "ora_chrono_dart",
+                ["ete_pulso_aceleracao"]    = "ora_accelerate_pulse",
+                ["ete_campo_estase"]        = "ora_time_dilation",
+                ["ete_dobra_realidade"]     = "ora_echo_cast",
+                ["ete_fratura_espaco"]      = "ora_stasis_prison",
+                ["ete_reversao_quantica"]   = "ora_rollback",
+                ["ete_juizo_eternidade"]    = "ora_temporal_collapse"
             };
 
         public static string ResolveSkillAmuletTexturePath(string skillId)

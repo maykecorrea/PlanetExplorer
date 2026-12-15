@@ -37,6 +37,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             GenderArchetype = AvatarGenderArchetype.Male,
             DisplayName = "Orion",
             ArcanaClassId = AvatarCustomizationData.StarterClassSucateiro,
+            ClonePathId = ClonePathCatalog.PathSolId,
             CanonicalAllyId = AvatarCustomizationData.CanonicalAllyKael,
             PreferredSaveSlot = 1
         };
@@ -74,6 +75,10 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         private Orbit360DialElement _orbitDial;
         private Label _orbitDegBadge;
         private VisualElement _orbitThumb;
+        private readonly Dictionary<string, Button> _clonePathButtons = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
+        private Label _clonePathDescLbl;
+        private VisualElement _clonePathSkillsStrip;
+        private Label _clonePathUltLbl;
         private readonly Dictionary<string, Button> _classCardButtons = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, VisualElement> _classCardFrameOverlays = new Dictionary<string, VisualElement>(StringComparer.OrdinalIgnoreCase);
         private readonly List<VisualElement[]> _statBarSegments = new List<VisualElement[]>(4);
@@ -90,6 +95,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         private VisualElement _confirmScrim;
         private Label _confirmSummaryName;
         private Label _confirmSummaryBody;
+        private Label _confirmSummaryPath;
         private Label _confirmSummaryClass;
         private Label _confirmSummaryAlly;
 
@@ -396,6 +402,12 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             RefreshAllVisuals(respawnStage: true);
         }
 
+        public void SelectClonePath(string pathId)
+        {
+            _draft.ClonePathId = ClonePathCatalog.NormalizePathId(pathId);
+            RefreshAllVisuals(respawnStage: false);
+        }
+
         public void SelectCanonicalAlly(string allyId)
         {
             _draft.CanonicalAllyId = AvatarCustomizationData.NormalizeCanonicalAllyId(allyId);
@@ -436,8 +448,12 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
 
             var bodySpec = AvatarPresetCatalog.Get(_draft.BodyPresetId);
             var classSpec = AvatarPresetCatalog.GetStarterClass(_draft.ArcanaClassId);
+            var pathDef = ClonePathCatalog.GetPath(_draft.ClonePathId);
+            string ultName = pathDef != null && ClonePathCatalog.TryGetSkill(pathDef.UltimateSkillId, out var ultSk) ? ultSk.TitlePt : "";
             if (_confirmSummaryName != null) _confirmSummaryName.text = $"✦ Avatar (Líder Solo): {_draft.DisplayName}";
             if (_confirmSummaryBody != null) _confirmSummaryBody.text = $"✦ Corpo: {(bodySpec != null ? bodySpec.DisplayLabelPt : _draft.BodyPresetId)} ({_draft.TargetHeightMeters:F2} m)";
+            if (_confirmSummaryPath != null && pathDef != null)
+                _confirmSummaryPath.text = $"✦ Raiz do Clone (7 Skills): {T(pathDef.TitlePt)}  ·  Ultimate AoE: {T(ultName)}";
             if (_confirmSummaryClass != null) _confirmSummaryClass.text = $"✦ Classe G1: {classSpec.TitlePt}  ·  Save Slot {_draft.PreferredSaveSlot}";
             if (_confirmSummaryAlly != null) _confirmSummaryAlly.text = $"✦ Herdeiro da Crônica (NPC / Eventos): {_draft.CanonicalAllyId} — {T("Portador da Espada do Destino (0/7)")}";
 
@@ -965,17 +981,102 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             // 1. Cabeçalho perfeitamente encaixado na faixa gravada superior de ui_modal_side_vertical.png
             var headerBand = new VisualElement { pickingMode = PickingMode.Ignore };
             headerBand.AddToClassList("cc-modal-header-band");
-            var hdr = new Label(T("CLASSE ARCANA INICIAL (G1)")) { pickingMode = PickingMode.Ignore };
+            var hdr = new Label(T("RAIZ DO CLONE & CLASSE (G1)")) { pickingMode = PickingMode.Ignore };
             hdr.AddToClassList("cc-section-header");
             headerBand.Add(hdr);
             _rightModal.Add(headerBand);
 
+            var bodyScroll = new ScrollView(ScrollViewMode.Vertical) { name = "cc_right_modal_scroll" };
+            bodyScroll.AddToClassList("cc-right-scroll");
+            bodyScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            bodyScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            bodyScroll.mouseWheelScrollSize = 48f;
+
             var body = new VisualElement { name = "cc_right_modal_body" };
             body.AddToClassList("cc-modal-body");
+            body.style.overflow = Overflow.Visible;
+
+            // 1.5 Seletor AAA dos 3 Caminhos da Raiz de Habilidades do Personagem Principal (Sol · Vazio · Eterno)
+            var pathSection = new VisualElement { name = "cc_clone_path_section" };
+            pathSection.AddToClassList("cc-clone-path-section");
+
+            var pathHdr = new Label(T("✦ ESCOLHA SEU CAMINHO (7 SKILLS + ULTIMATE AoE)")) { name = "cc_clone_path_header", pickingMode = PickingMode.Ignore };
+            pathHdr.AddToClassList("cc-subpanel-title");
+            pathSection.Add(pathHdr);
+
+            var pathRow = new VisualElement { name = "cc_clone_path_row" };
+            pathRow.AddToClassList("cc-clone-path-row");
+            _clonePathButtons.Clear();
+
+            ClonePathCatalog.EnsureInitialized();
+            var allClonePaths = ClonePathCatalog.AllPaths;
+            for (int p = 0; p < allClonePaths.Count; p++)
+            {
+                var pdef = allClonePaths[p];
+                string pid = pdef.PathId;
+                string suffix = pdef.Path == CloneOriginPath.Void ? "vazio" : (pdef.Path == CloneOriginPath.Eternal ? "eterno" : "sol");
+                string shortTitle = pdef.Path == CloneOriginPath.Void ? T("VAZIO") : (pdef.Path == CloneOriginPath.Eternal ? T("ETERNO") : T("SOL"));
+
+                var pCard = new Button(() => SelectClonePath(pid))
+                {
+                    name = "cc_clone_path_" + pid,
+                    tooltip = $"{T(pdef.TitlePt)} — {T(pdef.DescriptionPt)}"
+                };
+                pCard.AddToClassList("cc-path-card");
+                pCard.AddToClassList("cc-path-card--" + suffix);
+                pCard.AddToClassList("pd-has-art-bg");
+
+                var crestTex = Resources.Load<Texture2D>(pdef.CrestResourcePath);
+                if (crestTex != null)
+                {
+                    var crestImg = new Image { image = crestTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                    crestImg.AddToClassList("cc-path-crest");
+                    pCard.Add(crestImg);
+                }
+
+                var pTitle = new Label(shortTitle) { pickingMode = PickingMode.Ignore };
+                pTitle.AddToClassList("cc-path-card-title");
+                var pTag = new Label(T(pdef.RoleTagPt)) { pickingMode = PickingMode.Ignore };
+                pTag.AddToClassList("cc-path-card-tag");
+                pCard.Add(pTitle);
+                pCard.Add(pTag);
+
+                _clonePathButtons[pid] = pCard;
+                pathRow.Add(pCard);
+            }
+            pathSection.Add(pathRow);
+
+            var pathPreview = new VisualElement { name = "cc_clone_path_preview_box" };
+            pathPreview.AddToClassList("cc-path-preview-box");
+            _clonePathDescLbl = new Label("") { name = "cc_clone_path_desc_lbl", pickingMode = PickingMode.Ignore };
+            _clonePathDescLbl.AddToClassList("cc-path-preview-desc");
+            pathPreview.Add(_clonePathDescLbl);
+
+            _clonePathSkillsStrip = new VisualElement { name = "cc_clone_path_skills_strip" };
+            _clonePathSkillsStrip.AddToClassList("cc-path-skills-strip");
+            pathPreview.Add(_clonePathSkillsStrip);
+
+            _clonePathUltLbl = new Label("") { name = "cc_clone_path_ult_lbl", pickingMode = PickingMode.Ignore };
+            _clonePathUltLbl.AddToClassList("cc-path-ult-strip");
+            pathPreview.Add(_clonePathUltLbl);
+
+            pathSection.Add(pathPreview);
+            body.Add(pathSection);
+
+            var divPath = new VisualElement { pickingMode = PickingMode.Ignore };
+            divPath.AddToClassList("cc-divider");
+            if (_texDivAstrolabe != null) divPath.style.backgroundImage = new StyleBackground(_texDivAstrolabe);
+            body.Add(divPath);
+
+            var classHdr = new Label(T("CLASSE ARCANA INICIAL (G1)")) { pickingMode = PickingMode.Ignore };
+            classHdr.AddToClassList("cc-subpanel-title");
+            body.Add(classHdr);
 
             // 2. Cartões Tarô Full-Bleed AAA das 2 Classes Iniciais (Sucateiro & Bio-Alquimista)
             var cardsRow = new VisualElement { name = "cc_class_cards_row" };
             cardsRow.AddToClassList("cc-class-cards-row");
+            cardsRow.style.height = 186;
+            cardsRow.style.minHeight = 162;
             _classCardButtons.Clear();
             _classCardFrameOverlays.Clear();
 
@@ -1171,7 +1272,8 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             statsBox.Add(_classSummaryLbl);
 
             body.Add(statsBox);
-            _rightModal.Add(body);
+            bodyScroll.Add(body);
+            _rightModal.Add(bodyScroll);
             return _rightModal;
         }
 
@@ -1199,10 +1301,12 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             ApplyFramedSubPanelStyle(box);
             _confirmSummaryName = new Label(); _confirmSummaryName.AddToClassList("cc-confirm-line");
             _confirmSummaryBody = new Label(); _confirmSummaryBody.AddToClassList("cc-confirm-line");
+            _confirmSummaryPath = new Label { name = "cc_confirm_summary_path" }; _confirmSummaryPath.AddToClassList("cc-confirm-line");
             _confirmSummaryClass = new Label(); _confirmSummaryClass.AddToClassList("cc-confirm-line");
             _confirmSummaryAlly = new Label(); _confirmSummaryAlly.AddToClassList("cc-confirm-line");
             box.Add(_confirmSummaryName);
             box.Add(_confirmSummaryBody);
+            box.Add(_confirmSummaryPath);
             box.Add(_confirmSummaryClass);
             box.Add(_confirmSummaryAlly);
             popup.Add(box);
@@ -1290,6 +1394,50 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             _allyAeliraBtn?.EnableInClassList("cc-ally-btn--active", allyAelira);
             ApplySecondaryButtonTex(_allyKaelBtn, !allyAelira);
             ApplySecondaryButtonTex(_allyAeliraBtn, allyAelira);
+
+            // Raiz do Clone (3 Caminhos: Sol / Vazio / Eterno) + prévia visual das 7 skills e Ultimate AoE
+            var clonePath = ClonePathCatalog.GetPath(_draft.ClonePathId);
+            if (clonePath != null)
+            {
+                _draft.ClonePathId = clonePath.PathId;
+                foreach (var kv in _clonePathButtons)
+                {
+                    bool isSel = string.Equals(kv.Key, clonePath.PathId, StringComparison.OrdinalIgnoreCase);
+                    kv.Value.EnableInClassList("cc-path-card--selected", isSel);
+                }
+                if (_clonePathDescLbl != null)
+                    _clonePathDescLbl.text = $"{T(clonePath.TitlePt)} — {T(clonePath.DescriptionPt)}";
+
+                if (_clonePathSkillsStrip != null)
+                {
+                    _clonePathSkillsStrip.Clear();
+                    for (int si = 0; si < clonePath.Skills.Count; si++)
+                    {
+                        var sk = clonePath.Skills[si];
+                        var slotEl = new VisualElement
+                        {
+                            name = "cc_clone_path_skill_icon_" + si,
+                            tooltip = $"{T(sk.TitlePt)} (Nv.{sk.RequiredLevel} · {sk.MpCost} MP · CD {sk.CooldownSeconds:0}s)\n{T(sk.ExclusiveTagPt)}\n{T(sk.DescriptionPt)}"
+                        };
+                        slotEl.AddToClassList("cc-path-skill-mini");
+                        if (sk.IsCapstone)
+                            slotEl.AddToClassList("cc-path-skill-mini--ult");
+                        var skTex = CombatSkillIconResolver.Resolve(sk.SkillId) ?? Resources.Load<Texture2D>(sk.ThumbnailResourcePath);
+                        if (skTex != null)
+                        {
+                            slotEl.style.backgroundImage = new StyleBackground(skTex);
+                            slotEl.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                        }
+                        _clonePathSkillsStrip.Add(slotEl);
+                    }
+                }
+
+                if (_clonePathUltLbl != null)
+                {
+                    string ultTitle = ClonePathCatalog.TryGetSkill(clonePath.UltimateSkillId, out var ultSk) ? T(ultSk.TitlePt) : "";
+                    _clonePathUltLbl.text = $"★ ULTIMATE AoE: {ultTitle}";
+                }
+            }
 
             // Classes G1 + molduras AAA dos cartões + 4 barras de energia Painter2D
             var classSpec = AvatarPresetCatalog.GetStarterClass(_draft.ArcanaClassId);

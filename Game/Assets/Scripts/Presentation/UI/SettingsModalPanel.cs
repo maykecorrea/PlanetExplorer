@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
-using PlanetDiscover.Core.Story;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -13,17 +13,18 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Painel Oficial AAA de Configurações do Planet Discover (ExclusivePanelId.Settings).
-    /// Substitui completamente a antiga gaveta UGUI crua por um modal moderno em 4 abas
-    /// usando a biblioteca global PlanetDiscoverDesignSystem.uss + PDDesignSystem:
-    ///   1) Vídeo & Brilho (Tela Cheia, Qualidade, Sombras, VSync, FPS, Calibração de Brilho/Bloom HDR)
-    ///   2) Áudio (Música BGM, Efeitos SFX & Falas dos Personagens / Vozes com sliders ao vivo)
-    ///   3) Controles & Idioma (Gamepad Xbox/PlayStation + Vibração + 7 Idiomas)
-    ///   4) Conta &amp; Sistema (Menu Principal, Dicas de Combate, Restaurar Padrões, Sair — escolha do Portador de ANU ocorre apenas na Criação do Herói ao iniciar novo jogo)
+    /// Console cósmico em 5 abas blindado por #SettingsModalRoot em PlanetDiscoverDesignSystem.uss:
+    ///   1) Vídeo &amp; Brilho (Tela Cheia, Qualidade, Sombras, VSync, FPS, Calibração de Brilho/Bloom HDR, Cursor, Screen Shake)
+    ///   2) Áudio (Música BGM, Efeitos SFX &amp; Falas dos Personagens / Vozes com barras cósmicas ao vivo)
+    ///   3) Controles &amp; Atalhos (Gamepad Xbox/PlayStation + Vibração + 7 Idiomas + Grade de Atalhos do Teclado sem sobreposição)
+    ///   4) Lógica de Combate (Alvo/Auto-Attack, Alcance Real, Ritmo, Empurrão, Visibilidade 3D, Victory Beat)
+    ///   5) Conta &amp; Sistema (Sessão ativa, Menu Principal, Logout, Recuperar Senha, Dicas de Combate, Sair)
     /// </summary>
     public sealed class SettingsModalPanel : MonoBehaviour
     {
         private UIThemeAndPanelManager _ui;
         private bool _returnToMainMenuOnClose;
+        private int _activeTabIndex;
 
         private readonly List<Button> _tabButtons = new List<Button>();
         private readonly List<Label> _tabLabels = new List<Label>();
@@ -34,6 +35,18 @@ namespace PlanetDiscover.Presentation.UI
         private readonly List<(int Fps, Button Btn)> _fpsButtons = new List<(int, Button)>();
         private readonly List<(float Scale, Button Btn)> _bloomPresetButtons = new List<(float, Button)>();
         private readonly List<(GameLanguage Lang, Button Btn)> _langButtons = new List<(GameLanguage, Button)>();
+
+        private sealed class ToggleBinding
+        {
+            public Func<bool> Getter;
+            public Button Btn;
+            public string OnLabel;
+            public string OffLabel;
+            public Action<bool> ApplyVisual;
+        }
+
+        private readonly List<ToggleBinding> _allToggles = new List<ToggleBinding>();
+        private readonly List<(int TabIndex, CosmicSliderBar Bar, Slider Slider)> _cosmicSliders = new List<(int, CosmicSliderBar, Slider)>();
 
         private Slider _bloomSlider;
         private Label _bloomValueLbl;
@@ -54,7 +67,6 @@ namespace PlanetDiscover.Presentation.UI
         private bool _hasPendingConflict;
 
         // Controles ao vivo da aba "Lógica de Combate"
-        private readonly List<(Func<bool> Getter, Button Btn)> _clToggleButtons = new List<(Func<bool>, Button)>();
         private Slider _clMeleeRangeSlider;
         private Label _clMeleeRangeLbl;
         private Slider _clSwingSpeedSlider;
@@ -63,11 +75,12 @@ namespace PlanetDiscover.Presentation.UI
         private Label _clCritKbLbl;
         private Slider _clVictoryBeatSlider;
         private Label _clVictoryBeatLbl;
-        private readonly List<(Func<bool> Getter, Button Btn)> _hintToggleButtons = new List<(Func<bool>, Button)>();
-        private Button _screenShakeToggleBtn;
+
         private VisualElement _settingsBackdrop;
+        private ScrollView _contentScroll;
         private Label _accountBadgeLbl;
         private PasswordRecoveryOverlayController _passwordRecoveryOverlay;
+        private float _pulseTime;
 
         public const int CombatLogicTabIndex = 3;
 
@@ -114,25 +127,61 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildPanel()
         {
-            var (backdrop, window, body) = PDDesignSystem.CreateModalShell(
-                "✦ CONFIGURAÇÕES DO SISTEMA ✦",
-                "CONFIGURAÇÕES",
-                "Personalize gráficos, equilíbrio de brilho/Bloom, áudio, atalhos do teclado, controle Gamepad e idioma.",
-                maxWidthPx: 1520f,
-                onClose: CloseSettings);
+            _allToggles.Clear();
+            _cosmicSliders.Clear();
+
+            var backdrop = new VisualElement { name = "SettingsModalRoot" };
+            backdrop.AddToClassList("pd-modal-backdrop");
+            backdrop.AddToClassList("pd-settings-root");
+            backdrop.AddToClassList(SolidTextBackdrop.SkipClass);
+            backdrop.pickingMode = PickingMode.Position;
             _settingsBackdrop = backdrop;
 
-            // Aproveitamento widescreen AAA (ocupa bem a tela com margem elegante, sem caixa espremida no meio)
-            window.style.width = Length.Percent(94);
-            window.style.height = Length.Percent(90);
-            window.style.maxHeight = Length.Percent(92);
+            var window = new VisualElement { name = "SettingsModalWindow" };
+            window.AddToClassList("pd-glass");
+            window.AddToClassList("pd-settings-window");
+            AttachWindowCornerOrnaments(window);
+            PDDesignSystem.AttachSoftModalBacklight(backdrop, window);
 
-            // Barra de Abas estilo Tailwind Pills (5 abas simétricas distribuídas em 1 única linha full-width)
+            // ── Cabeçalho Cósmico AAA ───────────────────────────────────────────────
+            var header = new VisualElement();
+            header.AddToClassList("pd-settings-header");
+
+            var headerLeft = new VisualElement();
+            headerLeft.AddToClassList("pd-settings-header-left");
+
+            var kickerRow = new VisualElement();
+            kickerRow.AddToClassList("pd-settings-kicker-row");
+            var kicker = new Label("✦ CONFIGURAÇÕES DO SISTEMA ✦");
+            kicker.AddToClassList("pd-settings-kicker");
+            kicker.AddToClassList("pd-settings-styled");
+            kicker.AddToClassList(PDDesignSystem.TypoFixedClass);
+            kickerRow.Add(kicker);
+            headerLeft.Add(kickerRow);
+
+            var title = new Label("CONFIGURAÇÕES");
+            title.AddToClassList("pd-title");
+            title.AddToClassList("pd-settings-title");
+            title.AddToClassList("pd-settings-styled");
+            title.AddToClassList(PDDesignSystem.TypoFixedClass);
+            headerLeft.Add(title);
+
+            var subtitle = new Label("Personalize gráficos, equilíbrio de brilho/Bloom, áudio, atalhos do teclado, controle Gamepad e idioma.");
+            subtitle.AddToClassList("pd-settings-subtitle");
+            subtitle.AddToClassList("pd-settings-styled");
+            subtitle.AddToClassList(PDDesignSystem.TypoFixedClass);
+            headerLeft.Add(subtitle);
+            header.Add(headerLeft);
+
+            var closeBtn = CreateSettingsActionButton("✕  FECHAR", "pd-settings-btn-close", CloseSettings, height: 34f);
+            header.Add(closeBtn);
+            window.Add(header);
+
+            window.Add(CreateSettingsDivider());
+
+            // ── Barra de 5 Abas Simétricas ──────────────────────────────────────────
             var tabsBar = new VisualElement();
-            tabsBar.style.flexDirection = FlexDirection.Row;
-            tabsBar.style.flexWrap = Wrap.Wrap;
-            tabsBar.style.flexShrink = 0;
-            tabsBar.style.marginBottom = 10;
+            tabsBar.AddToClassList("pd-settings-tabs-bar");
 
             _tabButtons.Clear();
             _tabLabels.Clear();
@@ -152,29 +201,22 @@ namespace PlanetDiscover.Presentation.UI
             {
                 int idx = i;
                 bool isLast = i == tabDefs.Length - 1;
-                var tabBtn = new Button(() => SelectTab(idx)) { text = "" };
+                var tabBtn = new Button(() => SelectTab(idx)) { text = string.Empty };
                 tabBtn.tooltip = tabDefs[i].Title;
-                PDDesignSystem.ApplyTabPillStyle(tabBtn, active: idx == 0);
-                tabBtn.style.flexDirection = FlexDirection.Row;
-                tabBtn.style.alignItems = Align.Center;
-                tabBtn.style.justifyContent = Justify.Center;
-                tabBtn.style.flexGrow = 1;
-                tabBtn.style.flexBasis = 0;
-                tabBtn.style.minWidth = 148;
-                tabBtn.style.height = 46;
-                tabBtn.style.paddingLeft = 12;
-                tabBtn.style.paddingRight = 14;
-                tabBtn.style.marginRight = isLast ? 0 : 8;
-                tabBtn.style.marginBottom = 4;
+                tabBtn.AddToClassList("pd-settings-styled");
+                tabBtn.AddToClassList("pd-settings-tab");
+                tabBtn.AddToClassList(PDDesignSystem.TypoFixedClass);
+                if (isLast) tabBtn.AddToClassList("pd-settings-tab--last");
+                if (idx == 0) tabBtn.AddToClassList("pd-settings-tab--active");
 
                 VisualElement iconEl = null;
                 var iconTex = Resources.Load<Texture2D>(tabDefs[i].IconPath);
                 if (iconTex != null)
                 {
                     iconEl = new VisualElement { name = $"settings_tab_icon_{idx}" };
-                    iconEl.style.width = 28;
-                    iconEl.style.height = 28;
-                    iconEl.style.marginRight = 9;
+                    iconEl.style.width = 24;
+                    iconEl.style.height = 24;
+                    iconEl.style.marginRight = 8;
                     iconEl.style.flexShrink = 0;
                     iconEl.style.backgroundImage = new StyleBackground(iconTex);
                     iconEl.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
@@ -183,18 +225,9 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 var lbl = new Label(tabDefs[i].Title) { name = $"settings_tab_label_{idx}" };
-                lbl.style.fontSize = 13;
-                lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                lbl.style.whiteSpace = WhiteSpace.NoWrap;
-                lbl.style.marginLeft = 0;
-                lbl.style.marginRight = 0;
-                lbl.style.marginTop = 0;
-                lbl.style.marginBottom = 0;
-                lbl.style.paddingLeft = 0;
-                lbl.style.paddingRight = 0;
-                lbl.style.paddingTop = 0;
-                lbl.style.paddingBottom = 0;
-                lbl.style.color = idx == 0 ? PDDesignSystem.GoldTitle : PDDesignSystem.TextMuted;
+                lbl.AddToClassList("pd-settings-tab-label");
+                lbl.AddToClassList("pd-settings-styled");
+                lbl.AddToClassList(PDDesignSystem.TypoFixedClass);
                 lbl.pickingMode = PickingMode.Ignore;
                 tabBtn.Add(lbl);
 
@@ -203,18 +236,16 @@ namespace PlanetDiscover.Presentation.UI
                 _tabIcons.Add(iconEl);
                 tabsBar.Add(tabBtn);
             }
-            body.Add(tabsBar);
+            window.Add(tabsBar);
 
-            // Container com scroll responsivo (adapta-se de 720p a 4K sem cortar nem sobrar barra feia)
+            // ── Container com Scroll Responsivo Blindado (Zero Vazamento sobre Rodapé)
             var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.AddToClassList("pd-settings-scroll");
             scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             scroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
-            scroll.style.flexGrow = 1;
-            scroll.style.flexShrink = 1;
-            scroll.style.minHeight = 160;
-            scroll.style.maxHeight = StyleKeyword.None;
-            scroll.style.paddingRight = 8;
-            ConfigureSlimVerticalScrollbar(scroll);
+            scroll.contentContainer.style.flexDirection = FlexDirection.Column;
+            scroll.contentContainer.style.paddingBottom = 14;
+            _contentScroll = scroll;
 
             var pageVideo = BuildVideoAndBloomPage();
             var pageAudio = BuildAudioPage();
@@ -233,150 +264,321 @@ namespace PlanetDiscover.Presentation.UI
             scroll.Add(pageControls);
             scroll.Add(pageCombatLogic);
             scroll.Add(pageSystem);
-            body.Add(scroll);
+            window.Add(scroll);
 
-            // Rodapé padronizado
-            body.Add(PDDesignSystem.CreateDivider());
+            // ── Rodapé Padronizado AAA ──────────────────────────────────────────────
+            window.Add(CreateSettingsDivider());
             var footer = new VisualElement();
-            footer.style.flexDirection = FlexDirection.Row;
-            footer.style.justifyContent = Justify.SpaceBetween;
-            footer.style.alignItems = Align.Center;
-            footer.style.flexShrink = 0;
+            footer.AddToClassList("pd-settings-footer");
 
-            var resetBtn = PDDesignSystem.CreateButton("↺  RESTAURAR PADRÕES", PDButtonStyle.Neutral, () =>
+            var resetBtn = CreateSettingsActionButton("↺  RESTAURAR PADRÕES", "pd-settings-btn-slate", () =>
             {
                 GameSettingsManager.ResetToDefaults();
                 RefreshFromSettings();
-            }, height: 34f);
-            resetBtn.style.fontSize = 11.5f;
-            resetBtn.style.marginBottom = 0;
+            }, height: 38f);
+            resetBtn.style.minWidth = 196;
             footer.Add(resetBtn);
 
-            var saveCloseBtn = PDDesignSystem.CreateButton("SALVAR & VOLTAR  ▸", PDButtonStyle.Gold, CloseSettings, height: 36f);
-            saveCloseBtn.style.fontSize = 12f;
-            saveCloseBtn.style.minWidth = 190;
-            saveCloseBtn.style.marginBottom = 0;
+            var saveCloseBtn = CreateSettingsActionButton("SALVAR & VOLTAR  ▸", "pd-settings-btn-gold", CloseSettings, height: 40f);
+            saveCloseBtn.style.minWidth = 214;
+            saveCloseBtn.style.fontSize = 12.5f;
             footer.Add(saveCloseBtn);
 
-            body.Add(footer);
+            window.Add(footer);
+            backdrop.Add(window);
+            PanelTransitionAnimator.SetZoomTarget(backdrop, window);
+
+            // Pulso luminoso suave nas barras cósmicas de %/sliders somente enquanto o modal está visível
+            backdrop.schedule.Execute(() =>
+            {
+                if (_settingsBackdrop == null || _settingsBackdrop.panel == null) return;
+                if (_settingsBackdrop.resolvedStyle.display == DisplayStyle.None) return;
+                _pulseTime += 0.045f;
+                for (int i = 0; i < _cosmicSliders.Count; i++)
+                {
+                    if (_cosmicSliders[i].TabIndex == _activeTabIndex)
+                        _cosmicSliders[i].Bar.TickPulse(_pulseTime);
+                }
+            }).Every(45);
 
             SelectTab(0);
             RefreshFromSettings();
             _ui.RegisterPanel(ExclusivePanelId.Settings, backdrop);
         }
 
-        private static void ConfigureSlimVerticalScrollbar(ScrollView scroll)
+        private static VisualElement CreateSettingsDivider()
         {
-            if (scroll == null) return;
-            var scroller = scroll.verticalScroller;
-            if (scroller == null) return;
-
-            scroller.style.width = 10;
-            scroller.style.minWidth = 10;
-            scroller.style.maxWidth = 10;
-            scroller.style.marginLeft = 6;
-            scroller.style.marginRight = 0;
-            scroller.style.marginTop = 2;
-            scroller.style.marginBottom = 2;
-            scroller.style.paddingLeft = 0;
-            scroller.style.paddingRight = 0;
-            scroller.style.paddingTop = 0;
-            scroller.style.paddingBottom = 0;
-            scroller.style.backgroundColor = Color.clear;
-            scroller.style.borderTopWidth = 0;
-            scroller.style.borderBottomWidth = 0;
-            scroller.style.borderLeftWidth = 0;
-            scroller.style.borderRightWidth = 0;
-
-            if (scroller.lowButton != null) scroller.lowButton.style.display = DisplayStyle.None;
-            if (scroller.highButton != null) scroller.highButton.style.display = DisplayStyle.None;
-
-            var slider = scroller.slider;
-            if (slider != null)
-            {
-                slider.style.width = 10;
-                slider.style.minWidth = 10;
-                slider.style.maxWidth = 10;
-                slider.style.marginTop = 0;
-                slider.style.marginBottom = 0;
-                slider.style.marginLeft = 0;
-                slider.style.marginRight = 0;
-                slider.style.paddingTop = 0;
-                slider.style.paddingBottom = 0;
-                slider.style.paddingLeft = 0;
-                slider.style.paddingRight = 0;
-            }
+            var line = new VisualElement();
+            line.AddToClassList("pd-settings-divider");
+            return line;
         }
 
         private static (VisualElement Row, VisualElement LeftCol, VisualElement RightCol) CreateTwoColumnLayout()
         {
             var row = new VisualElement();
-            row.style.flexDirection = FlexDirection.Row;
-            row.style.flexWrap = Wrap.Wrap;
-            row.style.justifyContent = Justify.SpaceBetween;
-            row.style.alignItems = Align.FlexStart;
-            row.style.width = Length.Percent(100);
+            row.AddToClassList("pd-settings-cols");
 
             var left = new VisualElement();
-            left.style.flexDirection = FlexDirection.Column;
-            left.style.width = Length.Percent(49.2f);
-            left.style.minWidth = 360;
+            left.AddToClassList("pd-settings-col-left");
 
             var right = new VisualElement();
-            right.style.flexDirection = FlexDirection.Column;
-            right.style.width = Length.Percent(49.2f);
-            right.style.minWidth = 360;
+            right.AddToClassList("pd-settings-col-right");
 
             row.Add(left);
             row.Add(right);
             return (row, left, right);
         }
 
+        private static VisualElement CreateSectionCard(string sectionTitle, bool goldAccent = false, VisualElement headerRightAccessory = null)
+        {
+            var card = new VisualElement();
+            card.AddToClassList("pd-settings-card");
+
+            if (!string.IsNullOrEmpty(sectionTitle))
+            {
+                var head = new VisualElement();
+                head.AddToClassList("pd-settings-card-header");
+
+                var headLeft = new VisualElement();
+                headLeft.AddToClassList("pd-settings-card-header-left");
+
+                var accent = new VisualElement();
+                accent.AddToClassList("pd-settings-card-accent");
+                if (goldAccent) accent.AddToClassList("pd-settings-card-accent--gold");
+                headLeft.Add(accent);
+
+                var titleLbl = new Label(sectionTitle.ToUpperInvariant());
+                titleLbl.AddToClassList("pd-settings-card-title");
+                titleLbl.AddToClassList("pd-settings-styled");
+                titleLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+                headLeft.Add(titleLbl);
+                head.Add(headLeft);
+
+                if (headerRightAccessory != null)
+                    head.Add(headerRightAccessory);
+
+                card.Add(head);
+            }
+
+            return card;
+        }
+
+        private static Label CreateSubLabel(string text)
+        {
+            var lbl = new Label(text);
+            lbl.AddToClassList("pd-settings-sublabel");
+            lbl.AddToClassList("pd-settings-styled");
+            lbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            return lbl;
+        }
+
+        private static Label CreateHintLabel(string text)
+        {
+            var lbl = new Label(text);
+            lbl.AddToClassList("pd-settings-hint");
+            lbl.AddToClassList("pd-settings-styled");
+            lbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            return lbl;
+        }
+
+        private static Button CreateSettingsActionButton(string text, string variantClass, Action onClick, float height = 38f)
+        {
+            var btn = new Button(onClick) { text = text };
+            btn.AddToClassList("pd-settings-styled");
+            btn.AddToClassList("pd-settings-btn");
+            btn.AddToClassList(variantClass);
+            btn.AddToClassList(PDDesignSystem.TypoFixedClass);
+            btn.style.height = height;
+            btn.style.minHeight = height;
+            return btn;
+        }
+
+        private (VisualElement Row, Button ToggleBtn) CreateSettingsToggleRow(
+            string labelText,
+            string descText,
+            Func<bool> getter,
+            Action<bool> setter,
+            string onLabel = "ATIVADO",
+            string offLabel = "DESATIVADO")
+        {
+            var row = new VisualElement();
+            row.AddToClassList("pd-settings-row");
+
+            var left = new VisualElement();
+            left.AddToClassList("pd-settings-row-text");
+
+            var lbl = new Label(labelText);
+            lbl.AddToClassList("pd-settings-row-title");
+            lbl.AddToClassList("pd-settings-styled");
+            lbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            left.Add(lbl);
+
+            if (!string.IsNullOrEmpty(descText))
+            {
+                var desc = new Label(descText);
+                desc.AddToClassList("pd-settings-row-desc");
+                desc.AddToClassList("pd-settings-styled");
+                desc.AddToClassList(PDDesignSystem.TypoFixedClass);
+                left.Add(desc);
+            }
+            row.Add(left);
+
+            bool state = getter != null && getter();
+            var ledState = new ToggleLedState { IsOn = state };
+
+            Button btn = null;
+            Action<bool> applyVisual = on =>
+            {
+                ledState.IsOn = on;
+                if (btn == null) return;
+                btn.text = on ? onLabel : offLabel;
+                btn.EnableInClassList("pd-settings-toggle--on", on);
+                btn.EnableInClassList("pd-settings-toggle--off", !on);
+                btn.MarkDirtyRepaint();
+            };
+
+            btn = new Button(() =>
+            {
+                bool next = !(getter != null && getter());
+                setter?.Invoke(next);
+                applyVisual(next);
+            });
+            btn.AddToClassList("pd-settings-styled");
+            btn.AddToClassList("pd-settings-toggle");
+            btn.AddToClassList(PDDesignSystem.TypoFixedClass);
+            AttachToggleLedOrb(btn, ledState);
+            applyVisual(state);
+            row.Add(btn);
+
+            _allToggles.Add(new ToggleBinding
+            {
+                Getter = getter,
+                Btn = btn,
+                OnLabel = onLabel,
+                OffLabel = offLabel,
+                ApplyVisual = applyVisual
+            });
+
+            return (row, btn);
+        }
+
+        private (VisualElement Row, Slider Slider, Label ValueLabel) CreateCosmicSliderRow(
+            int tabIndex,
+            string labelText,
+            float min,
+            float max,
+            float initialValue,
+            Func<float, string> formatter,
+            Action<float> onChanged,
+            Color gradStart,
+            Color gradMid,
+            Color gradEnd,
+            float phaseOffset)
+        {
+            var block = new VisualElement();
+            block.AddToClassList("pd-settings-slider-block");
+
+            var head = new VisualElement();
+            head.AddToClassList("pd-settings-slider-head");
+
+            var lbl = new Label(labelText);
+            lbl.AddToClassList("pd-settings-slider-label");
+            lbl.AddToClassList("pd-settings-styled");
+            lbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            head.Add(lbl);
+
+            float clamped = Mathf.Clamp(initialValue, min, max);
+            var valLbl = new Label(formatter != null ? formatter(clamped) : $"{clamped:0}");
+            valLbl.AddToClassList("pd-settings-value-badge");
+            valLbl.AddToClassList("pd-settings-styled");
+            valLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            head.Add(valLbl);
+            block.Add(head);
+
+            var trackHost = new VisualElement();
+            trackHost.AddToClassList("pd-settings-slider-track-host");
+
+            float initialNorm = max > min ? (clamped - min) / (max - min) : 0f;
+            var bar = new CosmicSliderBar(gradStart, gradMid, gradEnd, phaseOffset);
+            bar.AddToClassList("pd-settings-slider-canvas");
+            bar.AddToClassList(SolidTextBackdrop.SkipClass);
+            bar.pickingMode = PickingMode.Ignore;
+            bar.SetNormalized(initialNorm);
+            trackHost.Add(bar);
+
+            var slider = new Slider(min, max) { value = clamped };
+            slider.AddToClassList("pd-settings-slider");
+            slider.AddToClassList("pd-settings-styled");
+            trackHost.Add(slider);
+
+            block.RegisterCallback<MouseEnterEvent>(_ => bar.SetHovered(true));
+            block.RegisterCallback<MouseLeaveEvent>(_ => bar.SetHovered(false));
+
+            slider.RegisterValueChangedCallback(evt =>
+            {
+                float norm = max > min ? (evt.newValue - min) / (max - min) : 0f;
+                bar.SetNormalized(norm);
+                valLbl.text = formatter != null ? formatter(evt.newValue) : $"{evt.newValue:0}";
+                onChanged?.Invoke(evt.newValue);
+            });
+
+            _cosmicSliders.Add((tabIndex, bar, slider));
+            block.Add(trackHost);
+            return (block, slider, valLbl);
+        }
+
+        private void SyncAllCosmicSliderBars()
+        {
+            for (int i = 0; i < _cosmicSliders.Count; i++)
+            {
+                var (_, bar, slider) = _cosmicSliders[i];
+                if (bar == null || slider == null) continue;
+                float span = slider.highValue - slider.lowValue;
+                float norm = span > 0.0001f ? (slider.value - slider.lowValue) / span : 0f;
+                bar.SetNormalized(norm);
+            }
+        }
+
         private VisualElement BuildVideoAndBloomPage()
         {
             var page = new VisualElement();
-            page.style.flexDirection = FlexDirection.Column;
+            page.AddToClassList("pd-settings-page");
             var (cols, leftCol, rightCol) = CreateTwoColumnLayout();
 
-            // Coluna Esquerda: Exibição & Performance
-            var displayCard = PDDesignSystem.CreateSectionCard("Exibição & Qualidade Gráfica (PC Desktop)");
-            var (fsRow, _) = PDDesignSystem.CreateToggleRow(
+            // ── Coluna Esquerda: Exibição & Performance ─────────────────────────────
+            var displayCard = CreateSectionCard("Exibição & Qualidade Gráfica (PC Desktop)");
+            var (fsRow, _) = CreateSettingsToggleRow(
                 "Tela Cheia sem Bordas",
                 "Usa a resolução nativa do monitor em tela cheia limpa.",
-                GameSettingsManager.FullscreenEnabled,
+                () => GameSettingsManager.FullscreenEnabled,
                 v => GameSettingsManager.SetFullscreenEnabled(v));
             displayCard.Add(fsRow);
 
-            var (vsyncRow, _) = PDDesignSystem.CreateToggleRow(
+            var (vsyncRow, _) = CreateSettingsToggleRow(
                 "Sincronização Vertical (VSync)",
                 "Elimina cortes de imagem (screen tearing) na tela.",
-                GameSettingsManager.VSyncEnabled,
+                () => GameSettingsManager.VSyncEnabled,
                 v => GameSettingsManager.SetVSyncEnabled(v));
             displayCard.Add(vsyncRow);
 
-            var (shRow, _) = PDDesignSystem.CreateToggleRow(
+            var (shRow, _) = CreateSettingsToggleRow(
                 "Sombras Dinâmicas 4K",
                 "Sombras suaves em personagens, construções e arenas.",
-                GameSettingsManager.ShadowsEnabled,
+                () => GameSettingsManager.ShadowsEnabled,
                 v => GameSettingsManager.SetShadowsEnabled(v));
             displayCard.Add(shRow);
 
-            var (hdRow, _) = PDDesignSystem.CreateToggleRow(
+            var (hdRow, _) = CreateSettingsToggleRow(
                 "Anti-Aliasing MSAA 4× & Super nitidez",
                 "Bordas mais suaves em modelos 3D e ambientes.",
-                GameSettingsManager.SuperHdEnabled,
+                () => GameSettingsManager.SuperHdEnabled,
                 v => GameSettingsManager.SetSuperHdEnabled(v));
             displayCard.Add(hdRow);
 
-            // Qualidade (Baixo / Médio / Alto)
-            var qLabel = new Label("PERFIL DE RESOLUÇÃO 3D");
-            qLabel.style.fontSize = 10.5f;
-            qLabel.style.color = PDDesignSystem.TextMuted;
-            qLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            qLabel.style.marginBottom = 6;
-            displayCard.Add(qLabel);
-
-            var qRow = new VisualElement { style = { flexDirection = FlexDirection.Row, marginBottom = 10 } };
+            // Perfil de Resolução 3D
+            displayCard.Add(CreateSubLabel("PERFIL DE RESOLUÇÃO 3D"));
+            var qRow = new VisualElement();
+            qRow.AddToClassList("pd-settings-seg-group");
             _qualityButtons.Clear();
             (GraphicsResolutionTier, string)[] tiers =
             {
@@ -384,57 +586,55 @@ namespace PlanetDiscover.Presentation.UI
                 (GraphicsResolutionTier.Medium, "EQUILIBRADO"),
                 (GraphicsResolutionTier.High, "ULTRA AAA")
             };
-            foreach (var (tier, label) in tiers)
+            for (int i = 0; i < tiers.Length; i++)
             {
+                var (tier, label) = tiers[i];
                 var t = tier;
                 var b = new Button(() =>
                 {
                     GameSettingsManager.SetResolutionTier(t);
                     RefreshOptionChips();
                 }) { text = label };
-                b.style.flexGrow = 1;
-                b.style.marginRight = 6;
+                b.AddToClassList("pd-settings-styled");
+                b.AddToClassList("pd-settings-chip");
+                b.AddToClassList(PDDesignSystem.TypoFixedClass);
+                if (i == tiers.Length - 1) b.AddToClassList("pd-settings-chip--last");
                 _qualityButtons.Add((t, b));
                 qRow.Add(b);
             }
             displayCard.Add(qRow);
 
-            // FPS
-            var fpsLabel = new Label("LIMITE DE QUADROS (QUANDO VSYNC ESTIVER DESLIGADO)");
-            fpsLabel.style.fontSize = 10.5f;
-            fpsLabel.style.color = PDDesignSystem.TextMuted;
-            fpsLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            fpsLabel.style.marginBottom = 6;
-            displayCard.Add(fpsLabel);
-
-            var fpsRow = new VisualElement { style = { flexDirection = FlexDirection.Row } };
+            // Limite de Quadros (FPS)
+            displayCard.Add(CreateSubLabel("LIMITE DE QUADROS (QUANDO VSYNC ESTIVER DESLIGADO)"));
+            var fpsRow = new VisualElement();
+            fpsRow.AddToClassList("pd-settings-seg-group");
+            fpsRow.style.marginBottom = 0;
             _fpsButtons.Clear();
-            foreach (int fps in new[] { 60, 120, 144, 240 })
+            int[] fpsList = { 60, 120, 144, 240 };
+            for (int i = 0; i < fpsList.Length; i++)
             {
-                int val = fps;
+                int val = fpsList[i];
                 var b = new Button(() =>
                 {
                     GameSettingsManager.SetTargetFrameRate(val);
                     RefreshOptionChips();
                 }) { text = $"{val} FPS" };
-                b.style.flexGrow = 1;
-                b.style.marginRight = 6;
+                b.AddToClassList("pd-settings-styled");
+                b.AddToClassList("pd-settings-chip");
+                b.AddToClassList(PDDesignSystem.TypoFixedClass);
+                if (i == fpsList.Length - 1) b.AddToClassList("pd-settings-chip--last");
                 _fpsButtons.Add((val, b));
                 fpsRow.Add(b);
             }
             displayCard.Add(fpsRow);
             leftCol.Add(displayCard);
 
-            // Coluna Direita: Calibração de Brilho & Bloom HDR + Cursor
-            var bloomCard = PDDesignSystem.CreateSectionCard("Harmonização de Brilho & Bloom HDR");
-            var bloomHint = new Label("Controla a intensidade do brilho luminoso em magias, cristais e luzes. Recomendado: Equilibrado (55%) ou Suave (35%).");
-            bloomHint.style.fontSize = 11.5f;
-            bloomHint.style.color = PDDesignSystem.TextMuted;
-            bloomHint.style.whiteSpace = WhiteSpace.Normal;
-            bloomHint.style.marginBottom = 10;
-            bloomCard.Add(bloomHint);
+            // ── Coluna Direita: Bloom HDR, Cursor & Câmera ──────────────────────────
+            var bloomCard = CreateSectionCard("Harmonização de Brilho & Bloom HDR", goldAccent: true);
+            bloomCard.Add(CreateHintLabel("Controla a intensidade do brilho luminoso em magias, cristais e luzes. Recomendado: Equilibrado (55%) ou Suave (35%)."));
 
-            var presetRow = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap, marginBottom = 10 } };
+            var presetRow = new VisualElement();
+            presetRow.AddToClassList("pd-settings-seg-group");
             _bloomPresetButtons.Clear();
             (float, string)[] presets =
             {
@@ -443,8 +643,9 @@ namespace PlanetDiscover.Presentation.UI
                 (0.55f, "EQUILIBRADO"),
                 (0.85f, "CINEMATOGRÁFICO")
             };
-            foreach (var (scale, label) in presets)
+            for (int i = 0; i < presets.Length; i++)
             {
+                var (scale, label) = presets[i];
                 float s = scale;
                 var b = new Button(() =>
                 {
@@ -452,49 +653,59 @@ namespace PlanetDiscover.Presentation.UI
                     HD2DEnvironmentController.HarmonizeActiveSceneVolumes();
                     if (_bloomSlider != null) _bloomSlider.SetValueWithoutNotify(s);
                     if (_bloomValueLbl != null) _bloomValueLbl.text = $"{Mathf.RoundToInt(s * 100f)}%";
+                    SyncAllCosmicSliderBars();
                     RefreshOptionChips();
                 }) { text = label };
-                b.style.flexGrow = 1;
-                b.style.marginRight = 6;
-                b.style.marginBottom = 4;
+                b.AddToClassList("pd-settings-styled");
+                b.AddToClassList("pd-settings-chip");
+                b.AddToClassList(PDDesignSystem.TypoFixedClass);
+                if (i == presets.Length - 1) b.AddToClassList("pd-settings-chip--last");
                 _bloomPresetButtons.Add((s, b));
                 presetRow.Add(b);
             }
             bloomCard.Add(presetRow);
 
-            var (bRow, bSlider, bLbl) = PDDesignSystem.CreateSliderRow(
-                "Ajuste Fino de Bloom",
-                0f, 1f,
-                GameSettingsManager.BloomIntensityScale,
-                v => $"{Mathf.RoundToInt(v * 100f)}%",
-                v =>
+            var (bRow, bSlider, bLbl) = CreateCosmicSliderRow(
+                tabIndex: 0,
+                labelText: "Ajuste Fino de Bloom",
+                min: 0f,
+                max: 1f,
+                initialValue: GameSettingsManager.BloomIntensityScale,
+                formatter: v => $"{Mathf.RoundToInt(v * 100f)}%",
+                onChanged: v =>
                 {
                     GameSettingsManager.SetBloomIntensityScale(v);
                     HD2DEnvironmentController.HarmonizeActiveSceneVolumes();
                     RefreshOptionChips();
-                });
+                },
+                gradStart: new Color(0.12f, 0.56f, 0.90f, 1f),
+                gradMid: new Color(0.30f, 0.88f, 0.99f, 1f),
+                gradEnd: new Color(0.98f, 0.82f, 0.36f, 1f),
+                phaseOffset: 0.2f);
+            bRow.style.marginBottom = 0;
             _bloomSlider = bSlider;
             _bloomValueLbl = bLbl;
             bloomCard.Add(bRow);
             rightCol.Add(bloomCard);
 
-            var cursorCard = PDDesignSystem.CreateSectionCard("Cursor");
-            var (auraRow, _) = PDDesignSystem.CreateToggleRow(
+            var cursorCard = CreateSectionCard("Cursor");
+            var (auraRow, _) = CreateSettingsToggleRow(
                 "Aura de mana celestial",
                 "Brilho azul animado na espada, para o cursor não se perder no cenário.",
-                GameSettingsManager.CursorManaAuraEnabled,
+                () => GameSettingsManager.CursorManaAuraEnabled,
                 v => GameSettingsManager.SetCursorManaAuraEnabled(v));
+            auraRow.style.marginBottom = 0;
             cursorCard.Add(auraRow);
             rightCol.Add(cursorCard);
 
-            var cameraCard = PDDesignSystem.CreateSectionCard("Câmera & Combate");
-            var (shakeRow, shakeBtn) = CreateLiveToggleRow(
+            var cameraCard = CreateSectionCard("Câmera & Combate");
+            var (shakeRow, shakeBtn) = CreateSettingsToggleRow(
                 "Balanço da Tela ao Bater (Screen Shake)",
                 "Ativa ou desliga o tremor/balanço da câmera ao acertar golpes, magias e impactos.",
                 () => GameSettingsManager.ScreenShakeEnabled,
                 v => GameSettingsManager.SetScreenShakeEnabled(v));
+            shakeRow.style.marginBottom = 0;
             shakeBtn.name = "settings_screen_shake_toggle";
-            _screenShakeToggleBtn = shakeBtn;
             cameraCard.Add(shakeRow);
             rightCol.Add(cameraCard);
 
@@ -505,54 +716,81 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement BuildAudioPage()
         {
             var page = new VisualElement();
-            page.style.flexDirection = FlexDirection.Column;
+            page.AddToClassList("pd-settings-page");
             var (cols, leftCol, rightCol) = CreateTwoColumnLayout();
 
-            var audioCard = PDDesignSystem.CreateSectionCard("Mixagem de Áudio");
-            var (mRow, mSlider, mLbl) = PDDesignSystem.CreateSliderRow(
-                "Música (BGM)",
-                0f, 1f,
-                GameSettingsManager.MusicVolume,
-                v => $"{Mathf.RoundToInt(v * 100f)}%",
-                v => GameSettingsManager.SetMusicVolume(v));
+            var audioCard = CreateSectionCard("Mixagem de Áudio", goldAccent: true);
+            var (mRow, mSlider, mLbl) = CreateCosmicSliderRow(
+                tabIndex: 1,
+                labelText: "Música (BGM)",
+                min: 0f,
+                max: 1f,
+                initialValue: GameSettingsManager.MusicVolume,
+                formatter: v => $"{Mathf.RoundToInt(v * 100f)}%",
+                onChanged: v => GameSettingsManager.SetMusicVolume(v),
+                gradStart: new Color(0.32f, 0.36f, 0.92f, 1f),
+                gradMid: new Color(0.24f, 0.82f, 0.98f, 1f),
+                gradEnd: new Color(0.62f, 0.97f, 0.90f, 1f),
+                phaseOffset: 0.4f);
             _musicSlider = mSlider;
             _musicValueLbl = mLbl;
             audioCard.Add(mRow);
 
-            var (sRow, sSlider, sLbl) = PDDesignSystem.CreateSliderRow(
-                "Efeitos & Combate (SFX)",
-                0f, 1f,
-                GameSettingsManager.SfxVolume,
-                v => $"{Mathf.RoundToInt(v * 100f)}%",
-                v => GameSettingsManager.SetSfxVolume(v));
+            var (sRow, sSlider, sLbl) = CreateCosmicSliderRow(
+                tabIndex: 1,
+                labelText: "Efeitos & Combate (SFX)",
+                min: 0f,
+                max: 1f,
+                initialValue: GameSettingsManager.SfxVolume,
+                formatter: v => $"{Mathf.RoundToInt(v * 100f)}%",
+                onChanged: v => GameSettingsManager.SetSfxVolume(v),
+                gradStart: new Color(0.14f, 0.56f, 0.92f, 1f),
+                gradMid: new Color(0.26f, 0.88f, 0.82f, 1f),
+                gradEnd: new Color(0.95f, 0.80f, 0.36f, 1f),
+                phaseOffset: 1.5f);
             _sfxSlider = sSlider;
             _sfxValueLbl = sLbl;
             audioCard.Add(sRow);
 
-            var (vRow, vSlider, vLbl) = PDDesignSystem.CreateSliderRow(
-                "Falas dos Personagens (Vozes)",
-                0f, 1f,
-                GameSettingsManager.VoiceVolume,
-                v => $"{Mathf.RoundToInt(v * 100f)}%",
-                v => GameSettingsManager.SetVoiceVolume(v));
+            var (vRow, vSlider, vLbl) = CreateCosmicSliderRow(
+                tabIndex: 1,
+                labelText: "Falas dos Personagens (Vozes)",
+                min: 0f,
+                max: 1f,
+                initialValue: GameSettingsManager.VoiceVolume,
+                formatter: v => $"{Mathf.RoundToInt(v * 100f)}%",
+                onChanged: v => GameSettingsManager.SetVoiceVolume(v),
+                gradStart: new Color(0.46f, 0.32f, 0.90f, 1f),
+                gradMid: new Color(0.84f, 0.56f, 0.96f, 1f),
+                gradEnd: new Color(0.99f, 0.86f, 0.54f, 1f),
+                phaseOffset: 2.6f);
+            vRow.style.marginBottom = 0;
             _voiceSlider = vSlider;
             _voiceValueLbl = vLbl;
             audioCard.Add(vRow);
             leftCol.Add(audioCard);
 
-            var infoCard = PDDesignSystem.CreateSectionCard("Dublagem, Cutscenes & Ambiente");
+            var infoCard = CreateSectionCard("Dublagem, Cutscenes & Ambiente");
+            var block1 = new VisualElement();
+            block1.AddToClassList("pd-settings-info-block");
             var note = new Label("• Controla dublagens e falas dos personagens nos diálogos.");
-            note.style.fontSize = 11.5f;
-            note.style.color = PDDesignSystem.TextPrimary;
-            note.style.whiteSpace = WhiteSpace.Normal;
-            note.style.marginBottom = 6;
-            infoCard.Add(note);
+            note.AddToClassList("pd-settings-info-text");
+            note.AddToClassList("pd-settings-styled");
+            note.AddToClassList(PDDesignSystem.TypoFixedClass);
+            block1.Add(note);
+            infoCard.Add(block1);
 
+            var block2 = new VisualElement();
+            block2.AddToClassList("pd-settings-info-block");
+            block2.AddToClassList("pd-settings-info-block--gold");
+            block2.style.marginBottom = 0;
             var note2 = new Label("• As cutscenes pós-Boss mantêm sua trilha sonora (BGM) ativa sem conflito de áudio, e os efeitos de combate respondem em tempo real ao ajuste de SFX.");
-            note2.style.fontSize = 11;
-            note2.style.color = PDDesignSystem.TextMuted;
-            note2.style.whiteSpace = WhiteSpace.Normal;
-            infoCard.Add(note2);
+            note2.AddToClassList("pd-settings-info-text");
+            note2.AddToClassList("pd-settings-info-text--muted");
+            note2.AddToClassList("pd-settings-styled");
+            note2.AddToClassList(PDDesignSystem.TypoFixedClass);
+            block2.Add(note2);
+            infoCard.Add(block2);
             rightCol.Add(infoCard);
 
             page.Add(cols);
@@ -562,239 +800,289 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement BuildControlsAndLanguagePage()
         {
             var page = new VisualElement();
-            page.style.flexDirection = FlexDirection.Column;
+            page.AddToClassList("pd-settings-page");
             var (topCols, leftCol, rightCol) = CreateTwoColumnLayout();
 
-            var padCard = PDDesignSystem.CreateSectionCard("PC Desktop · Teclado/Mouse & Controle (Gamepad)");
-            _gamepadStatusLbl = new Label("Dispositivo ativo: Teclado + Mouse (conecte um controle Xbox, PlayStation ou Steam Deck a qualquer momento)");
-            _gamepadStatusLbl.style.fontSize = 11;
-            _gamepadStatusLbl.style.color = PDDesignSystem.CyanAccent;
-            _gamepadStatusLbl.style.whiteSpace = WhiteSpace.Normal;
-            _gamepadStatusLbl.style.marginBottom = 8;
-            padCard.Add(_gamepadStatusLbl);
+            // ── Topo Esquerdo: Teclado/Mouse & Gamepad ──────────────────────────────
+            var padCard = CreateSectionCard("PC Desktop · Teclado/Mouse & Controle (Gamepad)");
 
-            var (rumbleRow, _) = PDDesignSystem.CreateToggleRow(
+            var statusBanner = new VisualElement();
+            statusBanner.AddToClassList("pd-settings-status-banner");
+            _gamepadStatusLbl = new Label("Dispositivo ativo: Teclado + Mouse (conecte um controle Xbox, PlayStation ou Steam Deck a qualquer momento)");
+            _gamepadStatusLbl.AddToClassList("pd-settings-status-text");
+            _gamepadStatusLbl.AddToClassList("pd-settings-styled");
+            _gamepadStatusLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            statusBanner.Add(_gamepadStatusLbl);
+            padCard.Add(statusBanner);
+
+            var (rumbleRow, _) = CreateSettingsToggleRow(
                 "Vibração Tátil do Controle (Rumble)",
                 "Feedback tátil em golpes críticos, STUN do Boss e explosões de arena.",
-                GameSettingsManager.GamepadRumbleEnabled,
+                () => GameSettingsManager.GamepadRumbleEnabled,
                 v => GameSettingsManager.SetGamepadRumbleEnabled(v));
             padCard.Add(rumbleRow);
 
-            var mapLbl = new Label(
+            var mapNote = CreateHintLabel(
                 "Controle: os glifos do HUD acompanham Xbox e PlayStation automaticamente. " +
                 "Setas, clique esquerdo (atacar) e direito (habilidade 2) seguem como atalhos extras.");
-            mapLbl.style.fontSize = 10.5f;
-            mapLbl.style.color = PDDesignSystem.TextMuted;
-            mapLbl.style.whiteSpace = WhiteSpace.Normal;
-            padCard.Add(mapLbl);
+            mapNote.style.marginTop = 6;
+            mapNote.style.marginBottom = 10;
+            padCard.Add(mapNote);
 
-            var reviewBtn = PDDesignSystem.CreateButton(
+            var guidesRow = new VisualElement();
+            guidesRow.style.flexDirection = FlexDirection.Row;
+            guidesRow.style.flexWrap = Wrap.NoWrap;
+            guidesRow.style.alignItems = Align.Stretch;
+            guidesRow.style.flexShrink = 0;
+
+            var reviewBtn = CreateSettingsActionButton(
                 GameplayTutorialCopy.SettingsReviewButton,
-                PDButtonStyle.Sapphire,
+                "pd-settings-btn-sapphire",
                 RequestReviewTutorial,
-                height: 32f);
+                height: 36f);
             reviewBtn.name = "settings_review_tutorial";
-            reviewBtn.style.fontSize = 11.5f;
-            reviewBtn.style.alignSelf = Align.FlexStart;
-            reviewBtn.style.paddingLeft = 18;
-            reviewBtn.style.paddingRight = 18;
-            reviewBtn.style.marginTop = 10;
-            reviewBtn.style.marginBottom = 0;
-            padCard.Add(reviewBtn);
+            reviewBtn.style.flexGrow = 1;
+            reviewBtn.style.flexBasis = 0;
+            reviewBtn.style.minWidth = 0;
+            reviewBtn.style.marginRight = 8;
+            reviewBtn.style.paddingLeft = 10;
+            reviewBtn.style.paddingRight = 10;
+            reviewBtn.style.fontSize = 11f;
+            guidesRow.Add(reviewBtn);
 
-            var pointsGuideBtn = PDDesignSystem.CreateButton(
+            var pointsGuideBtn = CreateSettingsActionButton(
                 LocalizationCatalog.T("REVER GUIA DE PONTOS (ATRIBUTOS E SKILLS)", "REPLAY POINTS GUIDE (ATTRIBUTES & SKILLS)"),
-                PDButtonStyle.Sapphire,
+                "pd-settings-btn-sapphire",
                 () => { LevelUpPointsTutorialDriver.RequestReplay(); CloseSettings(); },
-                height: 32f);
+                height: 36f);
             pointsGuideBtn.userData = PreLocalizedText.Marker;
             pointsGuideBtn.name = "settings_review_points_tutorial";
-            pointsGuideBtn.style.fontSize = 11.5f;
-            pointsGuideBtn.style.alignSelf = Align.FlexStart;
-            pointsGuideBtn.style.paddingLeft = 18;
-            pointsGuideBtn.style.paddingRight = 18;
-            pointsGuideBtn.style.marginTop = 6;
-            pointsGuideBtn.style.marginBottom = 0;
-            padCard.Add(pointsGuideBtn);
+            pointsGuideBtn.style.flexGrow = 1;
+            pointsGuideBtn.style.flexBasis = 0;
+            pointsGuideBtn.style.minWidth = 0;
+            pointsGuideBtn.style.paddingLeft = 10;
+            pointsGuideBtn.style.paddingRight = 10;
+            pointsGuideBtn.style.fontSize = 11f;
+            guidesRow.Add(pointsGuideBtn);
+
+            padCard.Add(guidesRow);
             leftCol.Add(padCard);
 
-            var langCard = PDDesignSystem.CreateSectionCard("Idioma da Interface & Legendas (7 Idiomas)");
-            var langHint = new Label("Altera textos da interface, menus e legendas em tempo real.");
-            langHint.style.fontSize = 11;
-            langHint.style.color = PDDesignSystem.TextMuted;
-            langHint.style.whiteSpace = WhiteSpace.Normal;
-            langHint.style.marginBottom = 8;
-            langCard.Add(langHint);
+            // ── Topo Direito: 7 Idiomas em 2 Linhas Explícitas (Zero Wrap/Corte) ────
+            var langCard = CreateSectionCard("Idioma da Interface & Legendas (7 Idiomas)", goldAccent: true);
+            langCard.Add(CreateHintLabel("Altera textos da interface, menus e legendas em tempo real."));
 
-            var langRow = new VisualElement { style = { flexDirection = FlexDirection.Row, flexWrap = Wrap.Wrap } };
             _langButtons.Clear();
-            foreach (GameLanguage lang in Enum.GetValues(typeof(GameLanguage)))
+            var allLangs = (GameLanguage[])Enum.GetValues(typeof(GameLanguage));
+            const int langsPerRow = 4;
+            for (int r = 0; r < allLangs.Length; r += langsPerRow)
             {
-                var l = lang;
-                var b = new Button(() =>
+                var langRow = new VisualElement();
+                langRow.AddToClassList("pd-settings-lang-row");
+                if (r + langsPerRow >= allLangs.Length)
+                    langRow.style.marginBottom = 0;
+
+                for (int c = 0; c < langsPerRow; c++)
                 {
-                    GameSettingsManager.SetLanguage(l);
-                    RefreshOptionChips();
-                }) { text = string.Empty };
-                b.name = "settings_lang_btn_" + l;
-                b.style.flexDirection = FlexDirection.Row;
-                b.style.alignItems = Align.Center;
-                b.style.justifyContent = Justify.Center;
-                b.style.minWidth = 108;
-                b.style.marginRight = 6;
-                b.style.marginBottom = 6;
+                    int idx = r + c;
+                    bool isLastCol = c == langsPerRow - 1;
+                    if (idx < allLangs.Length)
+                    {
+                        var l = allLangs[idx];
+                        var b = new Button(() =>
+                        {
+                            GameSettingsManager.SetLanguage(l);
+                            RefreshOptionChips();
+                        }) { text = string.Empty };
+                        b.name = "settings_lang_btn_" + l;
+                        b.AddToClassList("pd-settings-styled");
+                        b.AddToClassList("pd-settings-lang-btn");
+                        b.AddToClassList(PDDesignSystem.TypoFixedClass);
+                        if (isLastCol) b.AddToClassList("pd-settings-lang-btn--last");
 
-                var flag = LanguageFlagIcons.CreateToolkitFlag(l, width: 22f, height: 15f, marginRight: 7f);
-                b.Add(flag);
+                        var flag = LanguageFlagIcons.CreateToolkitFlag(l, width: 22f, height: 15f, marginRight: 7f);
+                        b.Add(flag);
 
-                var codeLbl = new Label(GameSettingsManager.GetLanguageButtonLabel(l))
-                {
-                    name = "settings_lang_lbl_" + l,
-                    pickingMode = PickingMode.Ignore
-                };
-                codeLbl.style.fontSize = 13;
-                codeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                codeLbl.style.marginLeft = 0;
-                codeLbl.style.marginRight = 0;
-                codeLbl.style.paddingLeft = 0;
-                codeLbl.style.paddingRight = 0;
-                b.Add(codeLbl);
+                        var codeLbl = new Label(GameSettingsManager.GetLanguageButtonLabel(l))
+                        {
+                            name = "settings_lang_lbl_" + l,
+                            pickingMode = PickingMode.Ignore
+                        };
+                        codeLbl.AddToClassList("pd-settings-lang-lbl");
+                        codeLbl.AddToClassList("pd-settings-styled");
+                        codeLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+                        b.Add(codeLbl);
 
-                _langButtons.Add((l, b));
-                langRow.Add(b);
+                        _langButtons.Add((l, b));
+                        langRow.Add(b);
+                    }
+                    else
+                    {
+                        var spacer = new VisualElement();
+                        spacer.AddToClassList("pd-settings-spacer");
+                        if (!isLastCol) spacer.style.marginRight = 7;
+                        langRow.Add(spacer);
+                    }
+                }
+                langCard.Add(langRow);
             }
-            langCard.Add(langRow);
             rightCol.Add(langCard);
 
             page.Add(topCols);
             page.Add(BuildKeybindCard());
-
             return page;
         }
 
         private VisualElement BuildCombatLogicPage()
         {
             var page = new VisualElement();
-            page.style.flexDirection = FlexDirection.Column;
+            page.AddToClassList("pd-settings-page");
             var (cols, leftCol, rightCol) = CreateTwoColumnLayout();
-            _clToggleButtons.Clear();
             var cfg = CombatLogicSettings.Active;
 
-            // Coluna Esquerda: Alvo & Ataque Automático + Alcance/Ritmo/Empurrão
-            var targetCard = PDDesignSystem.CreateSectionCard("Lógica de Combate — Alvo & Ataque Automático");
-            var (r1, b1) = PDDesignSystem.CreateToggleRow(
+            // ── Coluna Esquerda: Alvo & Ataque Automático + Alcance/Ritmo/Empurrão ──
+            var targetCard = CreateSectionCard("Lógica de Combate — Alvo & Ataque Automático");
+            var (r1, _) = CreateSettingsToggleRow(
                 "Clicar no Monstro → Correr e Atacar Automaticamente",
                 "Ao clicar em uma criatura, o herói se move até o alcance real e inicia combos de Normal Hit sem precisar clicar novamente.",
-                cfg.ClickEnemyAutoApproachAndAttack,
-                v => { CombatLogicSettings.Active.ClickEnemyAutoApproachAndAttack = v; GameSettingsManager.SaveCombatLogicSettings(); });
-            _clToggleButtons.Add((() => CombatLogicSettings.Active.ClickEnemyAutoApproachAndAttack, b1));
+                () => CombatLogicSettings.Active.ClickEnemyAutoApproachAndAttack,
+                v => { CombatLogicSettings.Active.ClickEnemyAutoApproachAndAttack = v; GameSettingsManager.SaveCombatLogicSettings(); },
+                onLabel: "LIGADO", offLabel: "DESLIGADO");
             targetCard.Add(r1);
 
-            var (r2, b2) = PDDesignSystem.CreateToggleRow(
+            var (r2, _) = CreateSettingsToggleRow(
                 "Ir Automaticamente para o Próximo Inimigo ao Matar",
                 "Assim que o alvo atual cai, o herói já trava e corre para atacar o próximo monstro vivo mais próximo.",
-                cfg.AutoTargetNextEnemyOnKill,
-                v => { CombatLogicSettings.Active.AutoTargetNextEnemyOnKill = v; GameSettingsManager.SaveCombatLogicSettings(); });
-            _clToggleButtons.Add((() => CombatLogicSettings.Active.AutoTargetNextEnemyOnKill, b2));
+                () => CombatLogicSettings.Active.AutoTargetNextEnemyOnKill,
+                v => { CombatLogicSettings.Active.AutoTargetNextEnemyOnKill = v; GameSettingsManager.SaveCombatLogicSettings(); },
+                onLabel: "LIGADO", offLabel: "DESLIGADO");
             targetCard.Add(r2);
 
-            var (r3, b3) = PDDesignSystem.CreateToggleRow(
+            var (r3, _) = CreateSettingsToggleRow(
                 "WASD Cancela Perseguição Automática",
                 "Permite interromper a corrida automática instantaneamente ao esquivar ou reposicionar no teclado/controle.",
-                cfg.WasdCancelsAutoApproach,
-                v => { CombatLogicSettings.Active.WasdCancelsAutoApproach = v; GameSettingsManager.SaveCombatLogicSettings(); });
-            _clToggleButtons.Add((() => CombatLogicSettings.Active.WasdCancelsAutoApproach, b3));
+                () => CombatLogicSettings.Active.WasdCancelsAutoApproach,
+                v => { CombatLogicSettings.Active.WasdCancelsAutoApproach = v; GameSettingsManager.SaveCombatLogicSettings(); },
+                onLabel: "LIGADO", offLabel: "DESLIGADO");
             targetCard.Add(r3);
 
-            var (r4, b4) = PDDesignSystem.CreateToggleRow(
+            var (r4, _) = CreateSettingsToggleRow(
                 "Reaproximação Automática Pós-Knockback",
                 "Se o monstro recuar ou for empurrado, o herói acompanha automaticamente sem travar o auto-attack.",
-                cfg.AutoChaseAfterKnockback,
-                v => { CombatLogicSettings.Active.AutoChaseAfterKnockback = v; GameSettingsManager.SaveCombatLogicSettings(); });
-            _clToggleButtons.Add((() => CombatLogicSettings.Active.AutoChaseAfterKnockback, b4));
+                () => CombatLogicSettings.Active.AutoChaseAfterKnockback,
+                v => { CombatLogicSettings.Active.AutoChaseAfterKnockback = v; GameSettingsManager.SaveCombatLogicSettings(); },
+                onLabel: "LIGADO", offLabel: "DESLIGADO");
+            r4.style.marginBottom = 0;
             targetCard.Add(r4);
             leftCol.Add(targetCard);
 
-            var physCard = PDDesignSystem.CreateSectionCard("Alcance Real, Ritmo dos Golpes & Empurrão");
-            var (mrRow, mrSlider, mrLbl) = PDDesignSystem.CreateSliderRow(
-                "Alcance Corpo-a-Corpo (m lógicos)",
-                1.20f, 2.60f,
-                cfg.MeleeAttackRangeLogical,
-                v => $"{v:0.00} ({v * 1.60f:0.0}m visuais)",
-                v => { CombatLogicSettings.Active.MeleeAttackRangeLogical = v; GameSettingsManager.SaveCombatLogicSettings(); });
+            var physCard = CreateSectionCard("Alcance Real, Ritmo dos Golpes & Empurrão", goldAccent: true);
+            var (mrRow, mrSlider, mrLbl) = CreateCosmicSliderRow(
+                tabIndex: CombatLogicTabIndex,
+                labelText: "Alcance Corpo-a-Corpo (m lógicos)",
+                min: 1.20f,
+                max: 2.60f,
+                initialValue: cfg.MeleeAttackRangeLogical,
+                formatter: v => $"{v:0.00} ({v * 1.60f:0.0}m visuais)",
+                onChanged: v => { CombatLogicSettings.Active.MeleeAttackRangeLogical = v; GameSettingsManager.SaveCombatLogicSettings(); },
+                gradStart: new Color(0.14f, 0.50f, 0.88f, 1f),
+                gradMid: new Color(0.90f, 0.72f, 0.28f, 1f),
+                gradEnd: new Color(1.00f, 0.90f, 0.56f, 1f),
+                phaseOffset: 0.3f);
             _clMeleeRangeSlider = mrSlider;
             _clMeleeRangeLbl = mrLbl;
             physCard.Add(mrRow);
 
-            var (swRow, swSlider, swLbl) = PDDesignSystem.CreateSliderRow(
-                "Velocidade das Animações de Golpe Normal",
-                0.25f, 1.65f,
-                cfg.HeroSwingSpeedMultiplier,
-                v => $"{v:0.00}×",
-                v => { CombatLogicSettings.Active.HeroSwingSpeedMultiplier = v; GameSettingsManager.SaveCombatLogicSettings(); });
+            var (swRow, swSlider, swLbl) = CreateCosmicSliderRow(
+                tabIndex: CombatLogicTabIndex,
+                labelText: "Velocidade das Animações de Golpe Normal",
+                min: 0.25f,
+                max: 1.65f,
+                initialValue: cfg.HeroSwingSpeedMultiplier,
+                formatter: v => $"{v:0.00}×",
+                onChanged: v => { CombatLogicSettings.Active.HeroSwingSpeedMultiplier = v; GameSettingsManager.SaveCombatLogicSettings(); },
+                gradStart: new Color(0.18f, 0.62f, 0.94f, 1f),
+                gradMid: new Color(0.32f, 0.92f, 0.84f, 1f),
+                gradEnd: new Color(0.98f, 0.84f, 0.42f, 1f),
+                phaseOffset: 1.4f);
             _clSwingSpeedSlider = swSlider;
             _clSwingSpeedLbl = swLbl;
             physCard.Add(swRow);
 
-            var (kbRow, kbSlider, kbLbl) = PDDesignSystem.CreateSliderRow(
-                "Empurrão em Crítico de Normal Hit",
-                0.00f, 2.00f,
-                cfg.CritNormalHitKnockbackMeters,
-                v => $"{v:0.00}m",
-                v => { CombatLogicSettings.Active.CritNormalHitKnockbackMeters = v; GameSettingsManager.SaveCombatLogicSettings(); });
+            var (kbRow, kbSlider, kbLbl) = CreateCosmicSliderRow(
+                tabIndex: CombatLogicTabIndex,
+                labelText: "Empurrão em Crítico de Normal Hit",
+                min: 0.00f,
+                max: 2.00f,
+                initialValue: cfg.CritNormalHitKnockbackMeters,
+                formatter: v => $"{v:0.00}m",
+                onChanged: v => { CombatLogicSettings.Active.CritNormalHitKnockbackMeters = v; GameSettingsManager.SaveCombatLogicSettings(); },
+                gradStart: new Color(0.76f, 0.34f, 0.24f, 1f),
+                gradMid: new Color(0.94f, 0.66f, 0.24f, 1f),
+                gradEnd: new Color(1.00f, 0.90f, 0.54f, 1f),
+                phaseOffset: 2.5f);
+            kbRow.style.marginBottom = 0;
             _clCritKbSlider = kbSlider;
             _clCritKbLbl = kbLbl;
             physCard.Add(kbRow);
             leftCol.Add(physCard);
 
-            // Coluna Direita: Criaturas, Visibilidade 3D & Encerramento
-            var mobCard = PDDesignSystem.CreateSectionCard("Criaturas, Visibilidade & Fim de Batalha");
-            var (r5, b5) = PDDesignSystem.CreateToggleRow(
+            // ── Coluna Direita: Criaturas, Visibilidade 3D & Encerramento ───────────
+            var mobCard = CreateSectionCard("Criaturas, Visibilidade & Fim de Batalha");
+            var (r5, _) = CreateSettingsToggleRow(
                 "Substituir Teleporte Seco de Criaturas por Dash Visível",
                 "Impede monstros de desaparecerem instantaneamente ao trocar de platô — usam deslocamento visível com rastro.",
-                !cfg.AllowMonsterInstantTeleport,
-                v => { CombatLogicSettings.Active.AllowMonsterInstantTeleport = !v; GameSettingsManager.SaveCombatLogicSettings(); });
-            _clToggleButtons.Add((() => !CombatLogicSettings.Active.AllowMonsterInstantTeleport, b5));
+                () => !CombatLogicSettings.Active.AllowMonsterInstantTeleport,
+                v => { CombatLogicSettings.Active.AllowMonsterInstantTeleport = !v; GameSettingsManager.SaveCombatLogicSettings(); },
+                onLabel: "LIGADO", offLabel: "DESLIGADO");
             mobCard.Add(r5);
 
-            var (r6, b6) = PDDesignSystem.CreateToggleRow(
+            var (r6, _) = CreateSettingsToggleRow(
                 "Forçar Criaturas Sempre Visíveis (Anti-Culling 3D)",
                 "Mantém animação e renderização ativas mesmo com ossos fora da bind-pose para nenhum bicho sumir.",
-                cfg.ForceMonstersAlwaysVisible,
-                v => { CombatLogicSettings.Active.ForceMonstersAlwaysVisible = v; GameSettingsManager.SaveCombatLogicSettings(); });
-            _clToggleButtons.Add((() => CombatLogicSettings.Active.ForceMonstersAlwaysVisible, b6));
+                () => CombatLogicSettings.Active.ForceMonstersAlwaysVisible,
+                v => { CombatLogicSettings.Active.ForceMonstersAlwaysVisible = v; GameSettingsManager.SaveCombatLogicSettings(); },
+                onLabel: "LIGADO", offLabel: "DESLIGADO");
             mobCard.Add(r6);
 
-            var (r7, b7) = PDDesignSystem.CreateToggleRow(
+            var (r7, _) = CreateSettingsToggleRow(
                 "Anel Holográfico 3D no Alvo Selecionado",
                 "Mostra o indicador luminoso no chão sob a criatura atualmente travada.",
-                cfg.ShowTargetGroundRing,
-                v => { CombatLogicSettings.Active.ShowTargetGroundRing = v; GameSettingsManager.SaveCombatLogicSettings(); });
-            _clToggleButtons.Add((() => CombatLogicSettings.Active.ShowTargetGroundRing, b7));
+                () => CombatLogicSettings.Active.ShowTargetGroundRing,
+                v => { CombatLogicSettings.Active.ShowTargetGroundRing = v; GameSettingsManager.SaveCombatLogicSettings(); },
+                onLabel: "LIGADO", offLabel: "DESLIGADO");
             mobCard.Add(r7);
 
-            var (r8, b8) = PDDesignSystem.CreateToggleRow(
+            var (r8, _) = CreateSettingsToggleRow(
                 "Números Flutuantes de Dano & Crítico",
                 "Exibe popups coloridos por elemento, crítico e cura em cima das unidades.",
-                cfg.ShowDamagePopups,
-                v => { CombatLogicSettings.Active.ShowDamagePopups = v; GameSettingsManager.SaveCombatLogicSettings(); });
-            _clToggleButtons.Add((() => CombatLogicSettings.Active.ShowDamagePopups, b8));
+                () => CombatLogicSettings.Active.ShowDamagePopups,
+                v => { CombatLogicSettings.Active.ShowDamagePopups = v; GameSettingsManager.SaveCombatLogicSettings(); },
+                onLabel: "LIGADO", offLabel: "DESLIGADO");
             mobCard.Add(r8);
 
-            var (r9, b9) = PDDesignSystem.CreateToggleRow(
+            var (r9, _) = CreateSettingsToggleRow(
                 "Exibir Tela de Vitória & Despojos ao Vencer",
                 "Abre o resumo completo com SOB, Pó de Cristal, itens e Super Baú do Tesouro.",
-                cfg.ShowVictoryLootModal,
-                v => { CombatLogicSettings.Active.ShowVictoryLootModal = v; GameSettingsManager.SaveCombatLogicSettings(); });
-            _clToggleButtons.Add((() => CombatLogicSettings.Active.ShowVictoryLootModal, b9));
+                () => CombatLogicSettings.Active.ShowVictoryLootModal,
+                v => { CombatLogicSettings.Active.ShowVictoryLootModal = v; GameSettingsManager.SaveCombatLogicSettings(); },
+                onLabel: "LIGADO", offLabel: "DESLIGADO");
+            r9.style.marginBottom = 10;
             mobCard.Add(r9);
 
-            var (vbRow, vbSlider, vbLbl) = PDDesignSystem.CreateSliderRow(
-                "Tempo de Respiro Pós-Morte (Victory Beat)",
-                0.30f, 2.50f,
-                cfg.VictoryBeatSeconds,
-                v => $"{v:0.0}s",
-                v => { CombatLogicSettings.Active.VictoryBeatSeconds = v; GameSettingsManager.SaveCombatLogicSettings(); });
+            var (vbRow, vbSlider, vbLbl) = CreateCosmicSliderRow(
+                tabIndex: CombatLogicTabIndex,
+                labelText: "Tempo de Respiro Pós-Morte (Victory Beat)",
+                min: 0.30f,
+                max: 2.50f,
+                initialValue: cfg.VictoryBeatSeconds,
+                formatter: v => $"{v:0.0}s",
+                onChanged: v => { CombatLogicSettings.Active.VictoryBeatSeconds = v; GameSettingsManager.SaveCombatLogicSettings(); },
+                gradStart: new Color(0.28f, 0.42f, 0.90f, 1f),
+                gradMid: new Color(0.32f, 0.84f, 0.98f, 1f),
+                gradEnd: new Color(0.98f, 0.84f, 0.44f, 1f),
+                phaseOffset: 3.1f);
+            vbRow.style.marginBottom = 0;
             _clVictoryBeatSlider = vbSlider;
             _clVictoryBeatLbl = vbLbl;
             mobCard.Add(vbRow);
@@ -807,72 +1095,96 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement BuildSystemPage()
         {
             var page = new VisualElement();
-            page.style.flexDirection = FlexDirection.Column;
+            page.AddToClassList("pd-settings-page");
             var (cols, leftCol, rightCol) = CreateTwoColumnLayout();
 
             // A escolha do Portador de ANU (Kael / Aelira) existe apenas na tela de Criação do Herói ao iniciar o jogo.
-            var sysCard = PDDesignSystem.CreateSectionCard("Sessão & Jogo");
+            var sysCard = CreateSectionCard("Sessão & Jogo", goldAccent: true);
 
+            var accountBanner = new VisualElement();
+            accountBanner.AddToClassList("pd-settings-status-banner");
+            accountBanner.AddToClassList("pd-settings-status-banner--gold");
             _accountBadgeLbl = new Label();
             _accountBadgeLbl.name = "settings_account_badge";
-            _accountBadgeLbl.style.fontSize = 11.5f;
-            _accountBadgeLbl.style.color = PDDesignSystem.TextMuted;
-            _accountBadgeLbl.style.marginBottom = 10;
-            _accountBadgeLbl.style.whiteSpace = WhiteSpace.Normal;
-            sysCard.Add(_accountBadgeLbl);
+            _accountBadgeLbl.AddToClassList("pd-settings-status-text");
+            _accountBadgeLbl.AddToClassList("pd-settings-styled");
+            _accountBadgeLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            accountBanner.Add(_accountBadgeLbl);
+            sysCard.Add(accountBanner);
 
-            var btnRow = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween } };
+            var btnRow = new VisualElement
+            {
+                style =
+                {
+                    flexDirection = FlexDirection.Row,
+                    flexWrap = Wrap.NoWrap,
+                    alignItems = Align.Stretch,
+                    flexShrink = 0
+                }
+            };
 
-            var menuBtn = PDDesignSystem.CreateButton("◂  MENU PRINCIPAL", PDButtonStyle.Sapphire, () =>
+            var menuBtn = CreateSettingsActionButton("◂  MENU PRINCIPAL", "pd-settings-btn-sapphire", () =>
             {
                 OnReturnToMainMenuRequested?.Invoke();
                 _ui.OpenExclusive(ExclusivePanelId.MainMenu);
-            }, height: 38f);
-            menuBtn.style.width = Length.Percent(48.5f);
-            menuBtn.style.marginBottom = 0;
+            }, height: 42f);
+            menuBtn.style.flexGrow = 1;
+            menuBtn.style.flexBasis = 0;
+            menuBtn.style.minWidth = 0;
+            menuBtn.style.marginRight = 10;
             btnRow.Add(menuBtn);
 
-            var quitBtn = PDDesignSystem.CreateButton("SAIR PARA O DESKTOP", PDButtonStyle.Danger, GameSettingsManager.QuitGameSafely, height: 38f);
-            quitBtn.style.width = Length.Percent(48.5f);
-            quitBtn.style.marginBottom = 0;
+            var quitBtn = CreateSettingsActionButton("SAIR PARA O DESKTOP", "pd-settings-btn-danger", GameSettingsManager.QuitGameSafely, height: 42f);
+            quitBtn.style.flexGrow = 1;
+            quitBtn.style.flexBasis = 0;
+            quitBtn.style.minWidth = 0;
             btnRow.Add(quitBtn);
-
             sysCard.Add(btnRow);
 
-            var accountRow = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween, marginTop = 10 } };
+            var accountRow = new VisualElement
+            {
+                style =
+                {
+                    flexDirection = FlexDirection.Row,
+                    flexWrap = Wrap.NoWrap,
+                    alignItems = Align.Stretch,
+                    flexShrink = 0,
+                    marginTop = 10
+                }
+            };
 
-            var logoutBtn = PDDesignSystem.CreateButton("⎋  LOGOUT", PDButtonStyle.Gold, TriggerLogoutFromSettings, height: 38f);
+            var logoutBtn = CreateSettingsActionButton("⎋  LOGOUT", "pd-settings-btn-gold", TriggerLogoutFromSettings, height: 42f);
             logoutBtn.name = "settings_logout_btn";
-            logoutBtn.style.width = Length.Percent(48.5f);
-            logoutBtn.style.marginBottom = 0;
+            logoutBtn.style.flexGrow = 1;
+            logoutBtn.style.flexBasis = 0;
+            logoutBtn.style.minWidth = 0;
+            logoutBtn.style.marginRight = 10;
             accountRow.Add(logoutBtn);
 
-            var recoverBtn = PDDesignSystem.CreateButton("🔑  RECUPERAR SENHA", PDButtonStyle.Sapphire, OpenPasswordRecoveryFromSettings, height: 38f);
+            var recoverBtn = CreateSettingsActionButton("🔑  RECUPERAR SENHA", "pd-settings-btn-sapphire", OpenPasswordRecoveryFromSettings, height: 42f);
             recoverBtn.name = "settings_recover_password_btn";
-            recoverBtn.style.width = Length.Percent(48.5f);
-            recoverBtn.style.marginBottom = 0;
+            recoverBtn.style.flexGrow = 1;
+            recoverBtn.style.flexBasis = 0;
+            recoverBtn.style.minWidth = 0;
             accountRow.Add(recoverBtn);
-
             sysCard.Add(accountRow);
             leftCol.Add(sysCard);
 
-            var hintCard = PDDesignSystem.CreateSectionCard("Dicas de combate");
-            _hintToggleButtons.Clear();
-            var (h1, b1) = PDDesignSystem.CreateToggleRow(
+            var hintCard = CreateSectionCard("Dicas de combate");
+            var (h1, _) = CreateSettingsToggleRow(
                 "Dica de Cristal de Vida",
                 "Mostra um aviso com a tecla do cristal quando a vida estiver baixa. Pode ser desligada no próprio aviso.",
-                GameSettingsManager.ShowLifeCrystalHint,
+                () => GameSettingsManager.ShowLifeCrystalHint,
                 v => GameSettingsManager.SetShowLifeCrystalHint(v));
             hintCard.Add(h1);
-            _hintToggleButtons.Add((() => GameSettingsManager.ShowLifeCrystalHint, b1));
 
-            var (h2, b2) = PDDesignSystem.CreateToggleRow(
+            var (h2, _) = CreateSettingsToggleRow(
                 "Dica de Cristal de Mana",
                 "Mostra um aviso com a tecla do cristal quando a mana estiver baixa. Independente da dica de vida.",
-                GameSettingsManager.ShowManaCrystalHint,
+                () => GameSettingsManager.ShowManaCrystalHint,
                 v => GameSettingsManager.SetShowManaCrystalHint(v));
+            h2.style.marginBottom = 0;
             hintCard.Add(h2);
-            _hintToggleButtons.Add((() => GameSettingsManager.ShowManaCrystalHint, b2));
             rightCol.Add(hintCard);
 
             page.Add(cols);
@@ -881,27 +1193,25 @@ namespace PlanetDiscover.Presentation.UI
 
         private void SelectTab(int index)
         {
+            _activeTabIndex = index;
             for (int i = 0; i < _tabButtons.Count; i++)
             {
                 bool active = i == index;
-                bool isLast = i == _tabButtons.Count - 1;
                 var btn = _tabButtons[i];
-                PDDesignSystem.ApplyTabPillStyle(btn, active: active);
-                btn.style.height = 38;
-                btn.style.paddingLeft = 10;
-                btn.style.paddingRight = 12;
-                btn.style.marginRight = isLast ? 0 : 8;
-                btn.style.marginBottom = 4;
+                btn.EnableInClassList("pd-settings-tab--active", active);
 
-                if (i < _tabLabels.Count && _tabLabels[i] != null)
-                    _tabLabels[i].style.color = active ? PDDesignSystem.GoldTitle : PDDesignSystem.TextMuted;
                 if (i < _tabIcons.Count && _tabIcons[i] != null)
+                {
                     _tabIcons[i].style.unityBackgroundImageTintColor = active
                         ? Color.white
-                        : new Color(0.88f, 0.92f, 0.98f, 0.94f);
+                        : new Color(0.84f, 0.90f, 0.98f, 0.88f);
+                }
             }
             for (int i = 0; i < _tabPages.Count; i++)
                 _tabPages[i].style.display = i == index ? DisplayStyle.Flex : DisplayStyle.None;
+
+            if (_contentScroll != null)
+                _contentScroll.scrollOffset = Vector2.zero;
         }
 
         public void RefreshFromSettings()
@@ -916,28 +1226,14 @@ namespace PlanetDiscover.Presentation.UI
             if (_voiceSlider != null) _voiceSlider.SetValueWithoutNotify(GameSettingsManager.VoiceVolume);
             if (_voiceValueLbl != null) _voiceValueLbl.text = $"{Mathf.RoundToInt(GameSettingsManager.VoiceVolume * 100f)}%";
 
+            for (int i = 0; i < _allToggles.Count; i++)
+            {
+                var t = _allToggles[i];
+                if (t?.Getter == null || t.ApplyVisual == null) continue;
+                t.ApplyVisual(t.Getter());
+            }
+
             var cl = CombatLogicSettings.Active;
-            foreach (var (getter, btn) in _clToggleButtons)
-            {
-                if (btn == null || getter == null) continue;
-                bool on = getter();
-                btn.text = on ? "LIGADO" : "DESLIGADO";
-                PDDesignSystem.ApplyTabPillStyle(btn, active: on);
-                btn.style.width = 108;
-                btn.style.height = 28;
-                btn.style.fontSize = 11;
-                btn.style.marginRight = 0;
-            }
-            foreach (var (getter, btn) in _hintToggleButtons)
-            {
-                if (btn == null || getter == null) continue;
-                bool on = getter();
-                btn.text = on ? "ATIVADO" : "DESATIVADO";
-                btn.style.backgroundImage = StyleKeyword.None;
-                btn.style.backgroundColor = on ? new Color(0.10f, 0.42f, 0.34f, 0.92f) : PDDesignSystem.NeutralBg;
-                btn.style.color = on ? PDDesignSystem.Emerald : PDDesignSystem.TextMuted;
-            }
-            ApplyToggleVisual(_screenShakeToggleBtn, GameSettingsManager.ScreenShakeEnabled);
             RefreshAccountBadge();
             if (_clMeleeRangeSlider != null) _clMeleeRangeSlider.SetValueWithoutNotify(cl.MeleeAttackRangeLogical);
             if (_clMeleeRangeLbl != null) _clMeleeRangeLbl.text = $"{cl.MeleeAttackRangeLogical:0.00} ({cl.MeleeAttackRangeLogical * 1.60f:0.0}m visuais)";
@@ -956,136 +1252,149 @@ namespace PlanetDiscover.Presentation.UI
                     : "Dispositivo ativo: Teclado + Mouse (conecte um controle Xbox, PlayStation ou Steam Deck a qualquer momento)";
             }
 
+            SyncAllCosmicSliderBars();
             RefreshOptionChips();
             RefreshBindButtons();
         }
 
         private VisualElement BuildKeybindCard()
         {
-            var card = PDDesignSystem.CreateSectionCard("Atalhos do teclado");
-            _bindButtons.Clear();
-
-            _bindHintLbl = new Label("Clique em uma tecla para redefinir. Esc cancela a escuta.");
-            _bindHintLbl.style.fontSize = 11;
-            _bindHintLbl.style.color = PDDesignSystem.TextMuted;
-            _bindHintLbl.style.whiteSpace = WhiteSpace.Normal;
-            _bindHintLbl.style.marginBottom = 6;
-            card.Add(_bindHintLbl);
-
-            _bindConflictBox = new VisualElement();
-            _bindConflictBox.style.display = DisplayStyle.None;
-            _bindConflictBox.style.marginBottom = 8;
-            _bindConflictBox.style.backgroundColor = new Color(0.11f, 0.09f, 0.04f, 0.92f);
-            PDDesignSystem.SetUniformBorder(_bindConflictBox, 1f, PDDesignSystem.GoldBorder);
-            PDDesignSystem.SetUniformRadius(_bindConflictBox, 8);
-            PDDesignSystem.SetPadding(_bindConflictBox, 10, 12);
-            _bindConflictLbl = new Label();
-            _bindConflictLbl.style.fontSize = 11.5f;
-            _bindConflictLbl.style.color = PDDesignSystem.GoldTitle;
-            _bindConflictLbl.style.whiteSpace = WhiteSpace.Normal;
-            _bindConflictLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _bindConflictBox.Add(_bindConflictLbl);
-            var conflictRow = new VisualElement { style = { flexDirection = FlexDirection.Row, marginTop = 8 } };
-            var swapBtn = CreateFramedButton("TROCAR", "btn_login_gold_primary", ConfirmPendingSwap, 32f, goldText: true);
-            swapBtn.style.marginRight = 8;
-            swapBtn.style.minWidth = 112;
-            var cancelConf = CreateFramedButton("CANCELAR", "btn_primary_9slice", HideBindConflict, 32f, goldText: false);
-            cancelConf.style.minWidth = 112;
-            conflictRow.Add(swapBtn);
-            conflictRow.Add(cancelConf);
-            _bindConflictBox.Add(conflictRow);
-            card.Add(_bindConflictBox);
-
-            string lastGroup = null;
-            VisualElement groupGrid = null;
-            Color rowIdleBg = new Color(0.043f, 0.071f, 0.141f, 0.90f);
-            Color rowHoverBg = new Color(0.075f, 0.125f, 0.235f, 0.96f);
-            Color rowIdleBorder = new Color(0.36f, 0.52f, 0.72f, 0.26f);
-            Color rowHoverBorder = new Color(0.35f, 0.85f, 0.96f, 0.55f);
-
-            for (int i = 0; i < InputBindingMap.Catalog.Length; i++)
-            {
-                var info = InputBindingMap.Catalog[i];
-                if (info.Group != lastGroup)
-                {
-                    lastGroup = info.Group;
-                    var g = new Label(info.Group.ToUpperInvariant());
-                    g.style.fontSize = 10;
-                    g.style.letterSpacing = 1.2f;
-                    g.style.unityFontStyleAndWeight = FontStyle.Bold;
-                    g.style.color = PDDesignSystem.CyanAccent;
-                    g.style.marginTop = groupGrid == null ? 4 : 9;
-                    g.style.marginBottom = 5;
-                    card.Add(g);
-
-                    groupGrid = new VisualElement();
-                    groupGrid.style.flexDirection = FlexDirection.Row;
-                    groupGrid.style.flexWrap = Wrap.Wrap;
-                    groupGrid.style.justifyContent = Justify.FlexStart;
-                    card.Add(groupGrid);
-                }
-
-                var row = new VisualElement();
-                row.style.flexDirection = FlexDirection.Row;
-                row.style.alignItems = Align.Center;
-                row.style.justifyContent = Justify.SpaceBetween;
-                row.style.width = Length.Percent(32.5f);
-                row.style.minWidth = 240;
-                row.style.height = 36;
-                row.style.minHeight = 36;
-                row.style.marginRight = Length.Percent(0.8f);
-                row.style.marginBottom = 5;
-                row.style.paddingLeft = 11;
-                row.style.paddingRight = 5;
-                row.style.backgroundColor = rowIdleBg;
-                PDDesignSystem.SetUniformBorder(row, 1f, rowIdleBorder);
-                PDDesignSystem.SetUniformRadius(row, 6);
-                row.RegisterCallback<MouseEnterEvent>(_ =>
-                {
-                    row.style.backgroundColor = rowHoverBg;
-                    PDDesignSystem.SetUniformBorder(row, 1f, rowHoverBorder);
-                });
-                row.RegisterCallback<MouseLeaveEvent>(_ =>
-                {
-                    row.style.backgroundColor = rowIdleBg;
-                    PDDesignSystem.SetUniformBorder(row, 1f, rowIdleBorder);
-                });
-
-                var name = new Label(info.Label);
-                name.style.flexGrow = 1;
-                name.style.flexShrink = 1;
-                name.style.minWidth = 0;
-                name.style.marginRight = 8;
-                name.style.fontSize = 11.5f;
-                name.style.color = PDDesignSystem.TextPrimary;
-                name.style.unityFontStyleAndWeight = FontStyle.Normal;
-                name.style.whiteSpace = WhiteSpace.NoWrap;
-                name.style.overflow = Overflow.Hidden;
-                name.style.textOverflow = TextOverflow.Ellipsis;
-                if (!string.IsNullOrEmpty(info.TooltipText))
-                    name.tooltip = info.TooltipText;
-
-                var action = info.Action;
-                var btn = CreateKeycapButton(GameInputBindings.KeycapOf(action), () => BeginRebind(action));
-                _bindButtons[action] = btn;
-                row.Add(name);
-                row.Add(btn);
-                groupGrid.Add(row);
-            }
-
-            var restore = CreateFramedButton("RESTAURAR ATALHOS PADRÃO", "btn_login_gold_primary", () =>
+            var restoreHeaderBtn = CreateSettingsActionButton("RESTAURAR ATALHOS PADRÃO", "pd-settings-btn-gold", () =>
             {
                 GameInputBindings.CancelListen();
                 HideBindConflict();
                 GameInputBindings.RestoreDefaultsAndSave();
                 RefreshBindButtons();
                 if (_bindHintLbl != null) _bindHintLbl.text = "Atalhos restaurados para o padrão desta conta.";
-            }, 34f, goldText: true);
-            restore.style.alignSelf = Align.FlexStart;
-            restore.style.paddingLeft = 18;
-            restore.style.paddingRight = 18;
-            restore.style.marginTop = 10;
-            card.Add(restore);
+            }, height: 30f);
+            restoreHeaderBtn.style.fontSize = 11f;
+            restoreHeaderBtn.style.paddingLeft = 14;
+            restoreHeaderBtn.style.paddingRight = 14;
+            restoreHeaderBtn.style.flexShrink = 0;
+
+            var card = CreateSectionCard("Atalhos do teclado", goldAccent: true, headerRightAccessory: restoreHeaderBtn);
+            card.style.marginBottom = 0;
+            _bindButtons.Clear();
+
+            _bindHintLbl = CreateHintLabel("Clique em uma tecla para redefinir. Esc cancela a escuta.");
+            _bindHintLbl.style.marginBottom = 10;
+            card.Add(_bindHintLbl);
+
+            _bindConflictBox = new VisualElement();
+            _bindConflictBox.AddToClassList("pd-settings-conflict-box");
+            _bindConflictBox.style.display = DisplayStyle.None;
+            _bindConflictLbl = new Label();
+            _bindConflictLbl.AddToClassList("pd-settings-styled");
+            _bindConflictLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+            _bindConflictLbl.style.fontSize = 12f;
+            _bindConflictLbl.style.color = PDDesignSystem.GoldTitle;
+            _bindConflictLbl.style.whiteSpace = WhiteSpace.Normal;
+            _bindConflictLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _bindConflictBox.Add(_bindConflictLbl);
+
+            var conflictRow = new VisualElement
+            {
+                style =
+                {
+                    flexDirection = FlexDirection.Row,
+                    flexWrap = Wrap.NoWrap,
+                    marginTop = 9,
+                    flexShrink = 0
+                }
+            };
+            var swapBtn = CreateSettingsActionButton("TROCAR", "pd-settings-btn-gold", ConfirmPendingSwap, height: 32f);
+            swapBtn.style.marginRight = 8;
+            swapBtn.style.minWidth = 116;
+            var cancelConf = CreateSettingsActionButton("CANCELAR", "pd-settings-btn-slate", HideBindConflict, height: 32f);
+            cancelConf.style.minWidth = 116;
+            conflictRow.Add(swapBtn);
+            conflictRow.Add(cancelConf);
+            _bindConflictBox.Add(conflictRow);
+            card.Add(_bindConflictBox);
+
+            // Agrupa o catálogo em seções preservando a ordem original e renderiza em linhas explícitas de 3 colunas
+            // (zero flexWrap = zero bug de colapso/sobreposição do Yoga dentro de ScrollView)
+            var groups = new List<(string Name, List<int> Indices)>();
+            for (int i = 0; i < InputBindingMap.Catalog.Length; i++)
+            {
+                string grpName = InputBindingMap.Catalog[i].Group;
+                if (groups.Count == 0 || groups[groups.Count - 1].Name != grpName)
+                    groups.Add((grpName, new List<int>()));
+                groups[groups.Count - 1].Indices.Add(i);
+            }
+
+            const int colsPerRow = 3;
+            for (int gIdx = 0; gIdx < groups.Count; gIdx++)
+            {
+                var (grpName, items) = groups[gIdx];
+                var grpBox = new VisualElement();
+                grpBox.AddToClassList("pd-settings-keygroup");
+                if (gIdx == groups.Count - 1)
+                    grpBox.style.marginBottom = 0;
+
+                var grpHead = new VisualElement();
+                grpHead.AddToClassList("pd-settings-keygroup-head");
+                var dot = new VisualElement();
+                dot.AddToClassList("pd-settings-keygroup-dot");
+                grpHead.Add(dot);
+
+                var grpTitle = new Label(grpName.ToUpperInvariant());
+                grpTitle.AddToClassList("pd-settings-keygroup-title");
+                grpTitle.AddToClassList("pd-settings-styled");
+                grpTitle.AddToClassList(PDDesignSystem.TypoFixedClass);
+                grpHead.Add(grpTitle);
+
+                var rule = new VisualElement();
+                rule.AddToClassList("pd-settings-keygroup-rule");
+                grpHead.Add(rule);
+                grpBox.Add(grpHead);
+
+                for (int r = 0; r < items.Count; r += colsPerRow)
+                {
+                    var gridRow = new VisualElement();
+                    gridRow.AddToClassList("pd-settings-keygrid-row");
+                    if (r + colsPerRow >= items.Count)
+                        gridRow.style.marginBottom = 2;
+
+                    for (int c = 0; c < colsPerRow; c++)
+                    {
+                        bool isLastCol = c == colsPerRow - 1;
+                        int pos = r + c;
+                        if (pos < items.Count)
+                        {
+                            var info = InputBindingMap.Catalog[items[pos]];
+                            var row = new VisualElement();
+                            row.AddToClassList("pd-settings-keyrow");
+                            if (isLastCol) row.AddToClassList("pd-settings-keyrow--last");
+
+                            var nameLbl = new Label(info.Label);
+                            nameLbl.AddToClassList("pd-settings-keyrow-name");
+                            nameLbl.AddToClassList("pd-settings-styled");
+                            nameLbl.AddToClassList(PDDesignSystem.TypoFixedClass);
+                            if (!string.IsNullOrEmpty(info.TooltipText))
+                                nameLbl.tooltip = info.TooltipText;
+
+                            var action = info.Action;
+                            var btn = CreateKeycapButton(GameInputBindings.KeycapOf(action), () => BeginRebind(action));
+                            _bindButtons[action] = btn;
+                            row.Add(nameLbl);
+                            row.Add(btn);
+                            gridRow.Add(row);
+                        }
+                        else
+                        {
+                            var spacer = new VisualElement();
+                            spacer.AddToClassList("pd-settings-spacer");
+                            if (!isLastCol) spacer.style.marginRight = 8;
+                            gridRow.Add(spacer);
+                        }
+                    }
+                    grpBox.Add(gridRow);
+                }
+
+                card.Add(grpBox);
+            }
+
             return card;
         }
 
@@ -1120,8 +1429,9 @@ namespace PlanetDiscover.Presentation.UI
                 if (kv.Value == null) continue;
                 bool listening = GameInputBindings.IsListening && GameInputBindings.ListeningAction == kv.Key;
                 kv.Value.text = listening ? "…" : GameInputBindings.KeycapOf(kv.Key);
+                kv.Value.EnableInClassList("pd-settings-keycap--listening", listening);
                 if (kv.Value.ClassListContains("pd-frame-keycap"))
-                    ApplyKeycapMetrics(kv.Value);
+                    ApplyKeycapMetrics(kv.Value, listening);
             }
         }
 
@@ -1163,12 +1473,8 @@ namespace PlanetDiscover.Presentation.UI
             GameInputBindings.CancelListen();
         }
 
-
-        private static readonly Color BindGoldTextDark = new Color(0.035f, 0.055f, 0.100f, 1f);
-
         /// <summary>
-        /// Mesmo padrão do login: backgroundImage 100%, fundo transparente, bordas CSS zeradas.
-        /// Arte de Resources/Textures/UI — nada gerado, nada Sprite.Create.
+        /// Aplica arte oficial de Resources/Textures/UI para keycaps (preserva frame_card_slot).
         /// </summary>
         private void ApplyStretchedArt(VisualElement el, string assetName)
         {
@@ -1189,36 +1495,9 @@ namespace PlanetDiscover.Presentation.UI
             el.style.borderRightWidth = 0;
         }
 
-        private Button CreateFramedButton(string text, string artKey, Action onClick, float height, bool goldText)
-        {
-            var btn = new Button(onClick) { text = text };
-            btn.AddToClassList("pd-has-art-bg");
-            btn.style.height = height;
-            btn.style.fontSize = height >= 42f ? 12.5f : 12f;
-            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
-            btn.style.whiteSpace = WhiteSpace.NoWrap;
-            btn.style.overflow = Overflow.Hidden;
-            btn.style.paddingLeft = 20;
-            btn.style.paddingRight = 20;
-            btn.style.paddingTop = 0;
-            btn.style.paddingBottom = 0;
-            btn.style.marginBottom = 0;
-            btn.style.color = goldText ? BindGoldTextDark : PDDesignSystem.TextPrimary;
-            ApplyStretchedArt(btn, artKey);
-            Color idle = Color.white;
-            Color hover = goldText
-                ? new Color(1.08f, 1.04f, 0.90f, 1f)
-                : new Color(0.92f, 1.05f, 1.10f, 1f);
-            btn.RegisterCallback<MouseEnterEvent>(_ => btn.style.unityBackgroundImageTintColor = hover);
-            btn.RegisterCallback<MouseLeaveEvent>(_ => btn.style.unityBackgroundImageTintColor = idle);
-            return btn;
-        }
-
-
-        // Keycap compacto e proporcional para a grade 2 colunas de atalhos (preserva frame_card_slot e pd-frame-keycap).
         private const int BindKeycapSize = 28;
-        private static readonly Color BindKeycapLabel = new Color(0.965f, 0.886f, 0.627f, 1f);
+        private static readonly Color BindKeycapLabel = new Color(0.985f, 0.906f, 0.647f, 1f);
+        private static readonly Color BindKeycapListening = new Color(0.490f, 0.957f, 1.000f, 1f);
 
         private Button CreateKeycapButton(string text, Action onClick)
         {
@@ -1226,20 +1505,22 @@ namespace PlanetDiscover.Presentation.UI
             btn.AddToClassList("pd-keycap");
             btn.AddToClassList("pd-frame-keycap");
             btn.AddToClassList("pd-has-art-bg");
+            btn.AddToClassList("pd-settings-styled");
+            btn.AddToClassList(PDDesignSystem.TypoFixedClass);
             ApplyStretchedArt(btn, "frame_card_slot");
-            ApplyKeycapMetrics(btn);
+            ApplyKeycapMetrics(btn, listening: false);
             Color idle = Color.white;
-            Color hover = new Color(1.06f, 1.06f, 1.08f, 1f);
+            Color hover = new Color(1.10f, 1.08f, 1.04f, 1f);
             btn.RegisterCallback<MouseEnterEvent>(_ => btn.style.unityBackgroundImageTintColor = hover);
             btn.RegisterCallback<MouseLeaveEvent>(_ => btn.style.unityBackgroundImageTintColor = idle);
             return btn;
         }
 
-        private static void ApplyKeycapMetrics(Button btn)
+        private static void ApplyKeycapMetrics(Button btn, bool listening)
         {
             if (btn == null) return;
             string labelText = btn.text ?? "";
-            int minW = Mathf.Max(34, BindKeycapSize + 6);
+            int minW = Mathf.Max(36, BindKeycapSize + 8);
             if (labelText.Length > 2)
                 minW = Mathf.Max(minW, labelText.Length * 7 + 18);
             btn.style.minWidth = minW;
@@ -1247,8 +1528,8 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.flexShrink = 0;
             btn.style.height = BindKeycapSize;
             btn.style.minHeight = BindKeycapSize;
-            btn.style.paddingLeft = 7;
-            btn.style.paddingRight = 7;
+            btn.style.paddingLeft = 8;
+            btn.style.paddingRight = 8;
             btn.style.paddingTop = 0;
             btn.style.paddingBottom = 0;
             btn.style.marginTop = 0;
@@ -1261,10 +1542,10 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.borderRightWidth = 0;
             btn.style.unityTextAlign = TextAnchor.MiddleCenter;
             btn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            btn.style.fontSize = 11;
+            btn.style.fontSize = 11.5f;
             btn.style.whiteSpace = WhiteSpace.NoWrap;
             btn.style.overflow = Overflow.Visible;
-            btn.style.color = BindKeycapLabel;
+            btn.style.color = listening ? BindKeycapListening : BindKeycapLabel;
         }
 
         public void OpenPasswordRecoveryFromSettings()
@@ -1306,75 +1587,6 @@ namespace PlanetDiscover.Presentation.UI
                 MapTransitionLoadingController.TransitionToScene("PlanetDiscover");
         }
 
-        private static (VisualElement Row, Button ToggleBtn) CreateLiveToggleRow(
-            string labelText,
-            string descText,
-            Func<bool> getter,
-            Action<bool> setter)
-        {
-            var row = new VisualElement();
-            row.style.flexDirection = FlexDirection.Row;
-            row.style.alignItems = Align.Center;
-            row.style.justifyContent = Justify.SpaceBetween;
-            row.style.marginBottom = 8;
-            row.style.paddingBottom = 7;
-            row.style.borderBottomWidth = 1;
-            row.style.borderBottomColor = new Color(0.36f, 0.50f, 0.70f, 0.16f);
-
-            var left = new VisualElement();
-            left.style.flexDirection = FlexDirection.Column;
-            left.style.flexGrow = 1;
-            left.style.flexShrink = 1;
-            left.style.minWidth = 0;
-            left.style.paddingRight = 12;
-
-            var lbl = new Label(labelText);
-            lbl.style.color = PDDesignSystem.TextPrimary;
-            lbl.style.fontSize = 12;
-            lbl.style.whiteSpace = WhiteSpace.Normal;
-            lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            left.Add(lbl);
-
-            if (!string.IsNullOrEmpty(descText))
-            {
-                var desc = new Label(descText);
-                desc.style.color = PDDesignSystem.TextMuted;
-                desc.style.fontSize = 10.5f;
-                desc.style.marginTop = 1;
-                desc.style.whiteSpace = WhiteSpace.Normal;
-                left.Add(desc);
-            }
-            row.Add(left);
-
-            Button btn = null;
-            btn = new Button(() =>
-            {
-                bool next = !(getter != null && getter());
-                setter?.Invoke(next);
-                ApplyToggleVisual(btn, next);
-            });
-            btn.style.width = 108;
-            btn.style.height = 28;
-            btn.style.flexShrink = 0;
-            btn.style.fontSize = 11;
-            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            PDDesignSystem.SetUniformRadius(btn, 6);
-            ApplyToggleVisual(btn, getter != null && getter());
-            row.Add(btn);
-
-            return (row, btn);
-        }
-
-        private static void ApplyToggleVisual(Button btn, bool on)
-        {
-            if (btn == null) return;
-            btn.text = on ? "ATIVADO" : "DESATIVADO";
-            btn.style.backgroundImage = StyleKeyword.None;
-            btn.style.backgroundColor = on ? new Color(0.10f, 0.42f, 0.34f, 0.92f) : PDDesignSystem.NeutralBg;
-            btn.style.color = on ? PDDesignSystem.Emerald : PDDesignSystem.TextMuted;
-            PDDesignSystem.SetUniformBorder(btn, 1f, on ? PDDesignSystem.Emerald : PDDesignSystem.NeutralBorder);
-        }
-
         private void RefreshAccountBadge()
         {
             if (_accountBadgeLbl == null) return;
@@ -1393,18 +1605,308 @@ namespace PlanetDiscover.Presentation.UI
         private void RefreshOptionChips()
         {
             foreach (var (tier, btn) in _qualityButtons)
-                PDDesignSystem.ApplyTabPillStyle(btn, active: GameSettingsManager.ResolutionTier == tier);
+                btn.EnableInClassList("pd-settings-chip--active", GameSettingsManager.ResolutionTier == tier);
             foreach (var (fps, btn) in _fpsButtons)
-                PDDesignSystem.ApplyTabPillStyle(btn, active: GameSettingsManager.TargetFrameRate == fps);
+                btn.EnableInClassList("pd-settings-chip--active", GameSettingsManager.TargetFrameRate == fps);
             foreach (var (scale, btn) in _bloomPresetButtons)
-                PDDesignSystem.ApplyTabPillStyle(btn, active: Mathf.Abs(GameSettingsManager.BloomIntensityScale - scale) < 0.06f);
+                btn.EnableInClassList("pd-settings-chip--active", Mathf.Abs(GameSettingsManager.BloomIntensityScale - scale) < 0.06f);
             foreach (var (lang, btn) in _langButtons)
+                btn.EnableInClassList("pd-settings-lang-btn--active", GameSettingsManager.CurrentLanguage == lang);
+        }
+
+        // ── Ornamentos Vetoriais AAA (Painter2D, zero custo de textura) ──────────
+        private sealed class ToggleLedState
+        {
+            public bool IsOn;
+        }
+
+        private static void AttachToggleLedOrb(Button btn, ToggleLedState state)
+        {
+            btn.generateVisualContent += mgc =>
             {
-                bool active = GameSettingsManager.CurrentLanguage == lang;
-                PDDesignSystem.ApplyTabPillStyle(btn, active: active);
-                var lbl = btn.Q<Label>("settings_lang_lbl_" + lang);
-                if (lbl != null)
-                    lbl.style.color = active ? PDDesignSystem.GoldTitle : PDDesignSystem.TextMuted;
+                Rect r = btn.contentRect;
+                if (r.width < 24f || r.height < 14f) return;
+                var p = mgc.painter2D;
+                var center = new Vector2(14f, r.height * 0.5f);
+
+                if (state.IsOn)
+                {
+                    // Halo esmeralda suave
+                    p.fillColor = new Color(0.24f, 0.94f, 0.72f, 0.30f);
+                    p.BeginPath();
+                    p.Arc(center, 6.4f, Angle.Degrees(0f), Angle.Degrees(360f));
+                    p.ClosePath();
+                    p.Fill();
+
+                    // Núcleo LED aceso
+                    p.fillColor = new Color(0.46f, 1.00f, 0.80f, 1.00f);
+                    p.BeginPath();
+                    p.Arc(center, 3.8f, Angle.Degrees(0f), Angle.Degrees(360f));
+                    p.ClosePath();
+                    p.Fill();
+
+                    // Brilho especular interno
+                    p.fillColor = new Color(1f, 1f, 1f, 0.85f);
+                    p.BeginPath();
+                    p.Arc(new Vector2(center.x - 1.0f, center.y - 1.0f), 1.3f, Angle.Degrees(0f), Angle.Degrees(360f));
+                    p.ClosePath();
+                    p.Fill();
+                }
+                else
+                {
+                    p.strokeColor = new Color(0.56f, 0.67f, 0.82f, 0.72f);
+                    p.lineWidth = 1.6f;
+                    p.BeginPath();
+                    p.Arc(center, 3.6f, Angle.Degrees(0f), Angle.Degrees(360f));
+                    p.ClosePath();
+                    p.Stroke();
+                }
+            };
+        }
+
+        private static void AttachWindowCornerOrnaments(VisualElement window)
+        {
+            var decor = new VisualElement { pickingMode = PickingMode.Ignore };
+            decor.AddToClassList(SolidTextBackdrop.SkipClass);
+            decor.style.position = Position.Absolute;
+            decor.style.left = 0;
+            decor.style.top = 0;
+            decor.style.right = 0;
+            decor.style.bottom = 0;
+            decor.generateVisualContent += mgc =>
+            {
+                Rect r = decor.contentRect;
+                if (r.width < 80f || r.height < 80f) return;
+                var p = mgc.painter2D;
+
+                // Brilho suave de horizonte ciano no topo interno do console
+                const int bands = 8;
+                float glowH = 44f;
+                for (int i = 0; i < bands; i++)
+                {
+                    float t0 = i / (float)bands;
+                    float t1 = (i + 1f) / bands;
+                    float alpha = (1f - t0) * (1f - t0) * 0.055f;
+                    p.fillColor = new Color(0.28f, 0.82f, 0.98f, alpha);
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(0f, glowH * t0));
+                    p.LineTo(new Vector2(r.width, glowH * t0));
+                    p.LineTo(new Vector2(r.width, glowH * t1));
+                    p.LineTo(new Vector2(0f, glowH * t1));
+                    p.ClosePath();
+                    p.Fill();
+                }
+
+                // Cantoneiras metálicas douradas sutis nos 4 cantos
+                const float inset = 7f;
+                const float leg = 18f;
+                p.strokeColor = new Color(0.94f, 0.78f, 0.36f, 0.58f);
+                p.lineWidth = 1.6f;
+
+                void DrawCorner(float cx, float cy, float dx, float dy)
+                {
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(cx, cy + dy * leg));
+                    p.LineTo(new Vector2(cx, cy));
+                    p.LineTo(new Vector2(cx + dx * leg, cy));
+                    p.Stroke();
+                }
+
+                DrawCorner(inset, inset, 1f, 1f);
+                DrawCorner(r.width - inset, inset, -1f, 1f);
+                DrawCorner(inset, r.height - inset, 1f, -1f);
+                DrawCorner(r.width - inset, r.height - inset, -1f, -1f);
+            };
+            window.Add(decor);
+        }
+
+        /// <summary>
+        /// Barra de energia cósmica vetorial (Painter2D) para todos os sliders de % e parâmetros das Configurações:
+        /// canal metálico rebaixado, marcas de calibração (25/50/75%), preenchimento em gradiente multi-stop
+        /// com halo luminoso, brilho especular de vidro no topo, onda de plasma deslizante e foco na ponta ativa.
+        /// </summary>
+        private sealed class CosmicSliderBar : VisualElement
+        {
+            private readonly Color _cStart;
+            private readonly Color _cMid;
+            private readonly Color _cEnd;
+            private readonly float _phase;
+            private float _norm;
+            private float _pulse;
+            private bool _hovered;
+
+            public CosmicSliderBar(Color cStart, Color cMid, Color cEnd, float phase)
+            {
+                _cStart = cStart;
+                _cMid = cMid;
+                _cEnd = cEnd;
+                _phase = phase;
+                generateVisualContent += OnGenerate;
+            }
+
+            public void SetNormalized(float norm)
+            {
+                float c = Mathf.Clamp01(norm);
+                if (Mathf.Approximately(_norm, c)) return;
+                _norm = c;
+                MarkDirtyRepaint();
+            }
+
+            public void SetHovered(bool hovered)
+            {
+                if (_hovered == hovered) return;
+                _hovered = hovered;
+                MarkDirtyRepaint();
+            }
+
+            public void TickPulse(float t)
+            {
+                _pulse = t;
+                MarkDirtyRepaint();
+            }
+
+            private void OnGenerate(MeshGenerationContext mgc)
+            {
+                Rect r = contentRect;
+                if (r.width < 20f || r.height < 12f) return;
+
+                var p = mgc.painter2D;
+                const float padX = 10f;
+                float trackW = Mathf.Max(8f, r.width - padX * 2f);
+                const float trackH = 10f;
+                float y0 = (r.height - trackH) * 0.5f;
+                float radius = trackH * 0.5f;
+
+                // 1) Canal metálico rebaixado (fundo escuro + borda cósmica)
+                p.fillColor = new Color(0.020f, 0.040f, 0.090f, 0.98f);
+                DrawCapsule(p, padX, y0, trackW, trackH, radius);
+                p.Fill();
+
+                // Sombra interna superior do trilho
+                p.fillColor = new Color(0f, 0f, 0f, 0.42f);
+                DrawCapsule(p, padX + 1f, y0 + 0.8f, trackW - 2f, 3.2f, 1.6f);
+                p.Fill();
+
+                // 2) Marcas de calibração discretas (25%, 50%, 75%)
+                p.strokeColor = new Color(0.45f, 0.65f, 0.88f, 0.24f);
+                p.lineWidth = 1f;
+                for (int m = 1; m <= 3; m++)
+                {
+                    float mx = padX + trackW * (m * 0.25f);
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(mx, y0 + 2f));
+                    p.LineTo(new Vector2(mx, y0 + trackH - 2f));
+                    p.Stroke();
+                }
+
+                // 3) Preenchimento luminoso em gradiente contínuo multi-stop + aura + plasma
+                float fillW = trackW * _norm;
+                if (fillW > 2.5f)
+                {
+                    float boost = _hovered ? 1.14f : 1.0f;
+                    Color tipColor = SampleGradient(_norm);
+
+                    // Aura externa suave em volta da porção preenchida
+                    p.fillColor = new Color(tipColor.r, tipColor.g, tipColor.b, (_hovered ? 0.30f : 0.20f));
+                    DrawCapsule(p, padX - 1.5f, y0 - 2.6f, fillW + 3f, trackH + 5.2f, radius + 2.6f);
+                    p.Fill();
+
+                    // Corpo do preenchimento em fatias suaves de gradiente
+                    const int strips = 18;
+                    int activeStrips = Mathf.Max(2, Mathf.CeilToInt(strips * _norm));
+                    float innerY = y0 + 1.1f;
+                    float innerH = trackH - 2.2f;
+                    float innerR = innerH * 0.5f;
+
+                    for (int i = 0; i < activeStrips; i++)
+                    {
+                        float f0 = i / (float)activeStrips;
+                        float f1 = (i + 1f) / activeStrips;
+                        float x0 = padX + 1f + (fillW - 2f) * f0;
+                        float x1 = padX + 1f + (fillW - 2f) * f1;
+                        float tGrad = Mathf.Lerp(0f, _norm, (f0 + f1) * 0.5f);
+                        Color c = SampleGradient(tGrad);
+
+                        // Onda suave de luz viajando pela barra
+                        float wavePos = Mathf.Repeat(_pulse * 0.42f + _phase, 1.6f) - 0.3f;
+                        float dist = Mathf.Abs(tGrad - wavePos);
+                        float shimmer = Mathf.Clamp01(1f - dist / 0.20f);
+                        shimmer = shimmer * shimmer * 0.28f;
+
+                        p.fillColor = new Color(
+                            Mathf.Clamp01(c.r * boost + shimmer),
+                            Mathf.Clamp01(c.g * boost + shimmer),
+                            Mathf.Clamp01(c.b * boost + shimmer),
+                            0.98f);
+
+                        if (i == 0 && activeStrips == 1)
+                        {
+                            DrawCapsule(p, x0, innerY, Mathf.Max(2f, x1 - x0), innerH, innerR);
+                        }
+                        else
+                        {
+                            p.BeginPath();
+                            p.MoveTo(new Vector2(x0, innerY));
+                            p.LineTo(new Vector2(x1 + 0.6f, innerY));
+                            p.LineTo(new Vector2(x1 + 0.6f, innerY + innerH));
+                            p.LineTo(new Vector2(x0, innerY + innerH));
+                            p.ClosePath();
+                        }
+                        p.Fill();
+                    }
+
+                    // Extremidade arredondada esquerda do preenchimento
+                    p.fillColor = SampleGradient(0f);
+                    p.BeginPath();
+                    p.Arc(new Vector2(padX + innerR + 0.6f, y0 + radius), innerR, Angle.Degrees(0f), Angle.Degrees(360f));
+                    p.ClosePath();
+                    p.Fill();
+
+                    // Reflexo especular de vidro na faixa superior da barra preenchida
+                    p.fillColor = new Color(1f, 1f, 1f, _hovered ? 0.46f : 0.34f);
+                    DrawCapsule(p, padX + 2.2f, y0 + 1.7f, Mathf.Max(2f, fillW - 4.4f), 2.3f, 1.15f);
+                    p.Fill();
+
+                    // Centelha luminosa na ponta onde encosta o pino dourado
+                    float pulseTip = 0.72f + 0.28f * Mathf.Sin(_pulse * 3.8f + _phase);
+                    p.fillColor = new Color(1f, 0.96f, 0.80f, 0.48f * pulseTip);
+                    p.BeginPath();
+                    p.Arc(new Vector2(padX + fillW, y0 + radius), 5.8f, Angle.Degrees(0f), Angle.Degrees(360f));
+                    p.ClosePath();
+                    p.Fill();
+                }
+
+                // 4) Borda metálica externa do trilho
+                p.strokeColor = _hovered
+                    ? new Color(0.46f, 0.86f, 1.00f, 0.64f)
+                    : new Color(0.36f, 0.58f, 0.82f, 0.38f);
+                p.lineWidth = 1.15f;
+                DrawCapsule(p, padX, y0, trackW, trackH, radius);
+                p.Stroke();
+            }
+
+            private Color SampleGradient(float t)
+            {
+                t = Mathf.Clamp01(t);
+                return t < 0.55f
+                    ? Color.Lerp(_cStart, _cMid, t / 0.55f)
+                    : Color.Lerp(_cMid, _cEnd, (t - 0.55f) / 0.45f);
+            }
+
+            private static void DrawCapsule(Painter2D p, float x, float y, float w, float h, float r)
+            {
+                float cr = Mathf.Clamp(r, 0f, Mathf.Min(w, h) * 0.5f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(x + cr, y));
+                p.LineTo(new Vector2(x + w - cr, y));
+                p.ArcTo(new Vector2(x + w, y), new Vector2(x + w, y + cr), cr);
+                p.LineTo(new Vector2(x + w, y + h - cr));
+                p.ArcTo(new Vector2(x + w, y + h), new Vector2(x + w - cr, y + h), cr);
+                p.LineTo(new Vector2(x + cr, y + h));
+                p.ArcTo(new Vector2(x, y + h), new Vector2(x, y + h - cr), cr);
+                p.LineTo(new Vector2(x, y + cr));
+                p.ArcTo(new Vector2(x, y), new Vector2(x + cr, y), cr);
+                p.ClosePath();
             }
         }
     }

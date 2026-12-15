@@ -1412,6 +1412,192 @@ namespace PlanetDiscover.Presentation
                     AddBurst(_target, c1, 40, 0.22f, 6.2f, 0.74f);
                     return true;
 
+                // ==================== 23. RAIZ DO CLONE — SOL, VAZIO & ETERNO (21 PADRÕES 3D EXCLUSIVOS) ====================
+                case MagicArtEffectPattern.CloneSolChamaAurora:
+                    AddProp(PrimitiveType.Sphere, _caster, _target, 0.65f, Vector3.one * 0.22f, Vector3.one * (0.56f * _scale), Vector3.zero, new Vector3(320f, 440f, 0f), c1, 0f, 0.42f);
+                    AddAaaAccent(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ImpactStar,
+                        c1, tGround + Vector3.up * 0.2f, tGround + Vector3.up * 0.25f, Quaternion.identity, new Vector3(0f, 260f, 0f),
+                        Vector3.one * 0.3f, Vector3.one * (1.8f * _scale), Vector3.one * 2.2f, 0.36f, 0.52f, 3.6f);
+                    AddBurst(_target, c2, 34, 0.18f, 5.2f, 0.68f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneSolRaioHelio:
+                    AddBeam(_caster + Vector3.up * 0.1f, _target + _dirFlat * 1.4f, 16, 0f, 0.16f, 0.34f * _scale, 0.06f, false, c1, 0f, 0.58f);
+                    AddAaaAccent(VfxMeshKind.RibbonSpiral, VfxShaderKind.ErosionSlash, VfxTextureKind.PierceStreak,
+                        c2, _caster, _target, lookRot, new Vector3(0f, 0f, 540f),
+                        Vector3.one * 0.45f, Vector3.one * (1.55f * _scale), Vector3.one * 1.9f, 0.04f, 0.54f, 3.8f);
+                    AddBurst(_target, c1, 36, 0.20f, 5.6f, 0.66f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneSolBencaoAlvorada:
+                    AddBeam(cGround + Vector3.up * 5.6f, cGround, 14, 0f, 0.24f, 0.42f * _scale, 0.14f, false, c1, 0f, 0.72f);
+                    AddAaaAccent(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.AnuCircle,
+                        c2, cGround, cGround + Vector3.up * 0.2f, Quaternion.identity, new Vector3(0f, 150f, 0f),
+                        Vector3.one * 0.35f, Vector3.one * (1.75f * _scale), Vector3.one * 2.15f, 0.08f, 0.76f, 3.2f);
+                    AddBurst(_caster, c2, 30, 0.18f, 3.4f, 0.78f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneSolPilaresFogo:
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float a = i * 120f * Mathf.Deg2Rad;
+                        Vector3 p = tGround + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (1.15f * _scale);
+                        AddBeam(p + Vector3.up * 5.0f, p, 12, 0f, 0.22f, 0.32f * _scale, 0.08f, false, i % 2 == 0 ? c1 : c2, i * 0.10f, 0.58f);
+                    }
+                    AddAaaAccent(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.ImpactStar,
+                        c1, tGround + Vector3.up * 0.05f, tGround + Vector3.up * 0.05f, Quaternion.identity, new Vector3(0f, 160f, 0f),
+                        Vector3.one * 0.4f, Vector3.one * (2.3f * _scale), Vector3.one * 2.7f, 0.05f, 0.82f, 3.6f);
+                    AddBurst(_target, c1, 42, 0.22f, 6.2f, 0.76f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneSolMantoSolar:
+                    AddAaaAccent(VfxMeshKind.ShockwaveTorus, VfxShaderKind.EnergyFresnel, VfxTextureKind.AnuCircle,
+                        c1, cGround + Vector3.up * 0.9f, cGround + Vector3.up * 1.1f, Quaternion.identity, new Vector3(0f, 300f, 0f),
+                        Vector3.one * 0.45f, Vector3.one * (1.65f * _scale), Vector3.one * 1.95f, 0f, 0.82f, 3.4f);
+                    AddHelix(cGround, 0.6f, 1.45f * _scale, 2.2f, 2.6f, 0f, 320f, 0.12f, false, c2, 0.06f, 0.84f);
+                    AddBurst(_caster, c1, 32, 0.18f, 4.0f, 0.76f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneSolJulgamentoRadiante:
+                    AddAaaAccent(VfxMeshKind.DomeHemi, VfxShaderKind.ErosionSlash, VfxTextureKind.ImpactStar,
+                        c1, cGround + Vector3.up * 0.3f, tGround + _dirFlat * 0.9f, lookRot, new Vector3(0f, 180f, 0f),
+                        Vector3.one * 0.4f, Vector3.one * (2.2f * _scale), Vector3.one * 2.7f, 0f, 0.70f, 3.8f);
+                    AddRing(tGround, Quaternion.identity, 28, 0.35f, 2.3f * _scale, 0.2f, 0.4f, 0.14f, 220f, c2, 0.12f, 0.66f);
+                    AddBurst(_target, c2, 40, 0.20f, 5.8f, 0.72f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneSolSupernovaEterna:
+                    AddAaaAccent(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.ImpactStar,
+                        c1, cGround, cGround, Quaternion.identity, new Vector3(0f, 240f, 0f),
+                        Vector3.one * 0.3f, Vector3.one * (3.2f * _scale), Vector3.one * (3.9f * _scale), 0f, 0.95f, 4.4f);
+                    AddAaaAccent(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing,
+                        c2, cGround + Vector3.up * 0.25f, cGround + Vector3.up * 0.3f, Quaternion.identity, new Vector3(0f, -320f, 0f),
+                        Vector3.one * 0.35f, Vector3.one * (3.4f * _scale), Vector3.one * (4.2f * _scale), 0.12f, 0.88f, 4.2f);
+                    AddBurst(_caster, c1, 56, 0.25f, 8.2f, 0.94f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneVazToqueEntropia:
+                    AddAaaAccent(VfxMeshKind.ShardSpike, VfxShaderKind.ErosionSlash, VfxTextureKind.PierceStreak,
+                        c1, _caster, _target, lookRot * Quaternion.Euler(90f, 0f, 25f), new Vector3(0f, 0f, 640f),
+                        Vector3.one * 0.35f, Vector3.one * (1.25f * _scale), Vector3.zero, 0f, 0.44f, 3.4f);
+                    AddBurst(_target, c2, 28, 0.18f, 4.6f, 0.60f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneVazNevoaVenenosa:
+                    AddAaaAccent(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.SmokeDissolve,
+                        c1, tGround + Vector3.up * 0.05f, tGround + Vector3.up * 0.05f, Quaternion.identity, new Vector3(0f, 120f, 0f),
+                        Vector3.one * 0.4f, Vector3.one * (2.2f * _scale), Vector3.one * 2.6f, 0f, 0.86f, 3.3f);
+                    AddAaaAccent(VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps,
+                        c2, tGround, tGround + Vector3.up * 0.7f, Quaternion.identity, new Vector3(0f, -220f, 0f),
+                        Vector3.one * 0.35f, Vector3.one * (1.65f * _scale), Vector3.one * 2.0f, 0.08f, 0.78f, 3.2f);
+                    AddBurst(_target, c1, 34, 0.19f, 4.2f, 0.76f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneVazInvocarEspectro:
+                    AddAaaAccent(VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel, VfxTextureKind.AnuCircle,
+                        c1, cGround + _dirFlat * 1.4f, cGround + _dirFlat * 1.4f + Vector3.up * 1.2f, Quaternion.identity, new Vector3(0f, 340f, 0f),
+                        Vector3.one * 0.3f, Vector3.one * (1.7f * _scale), Vector3.one * 2.1f, 0f, 0.84f, 3.6f);
+                    AddHelix(cGround + _dirFlat * 1.4f, 0.3f, 1.35f * _scale, 2.5f, 3.2f, 0f, -340f, 0.12f, false, c2, 0.06f, 0.80f);
+                    AddBurst(_caster + _dirFlat * 1.4f, c1, 36, 0.20f, 4.8f, 0.78f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneVazMaldicaoAbissal:
+                    AddAaaAccent(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.AnuCircle,
+                        c1, tGround + Vector3.up * 0.06f, tGround + Vector3.up * 0.06f, Quaternion.identity, new Vector3(0f, -190f, 0f),
+                        Vector3.one * 0.35f, Vector3.one * (2.3f * _scale), Vector3.one * 2.7f, 0f, 0.82f, 3.5f);
+                    AddBeam(_target, _caster, 12, 0.4f, 0.06f, 0.18f, 0.05f, true, c2, 0.14f, 0.56f);
+                    AddBurst(_target, c2, 34, 0.19f, 4.8f, 0.72f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneVazChuvaMeteoros:
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float a = i * 90f * Mathf.Deg2Rad;
+                        Vector3 dst = tGround + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * (1.25f * _scale);
+                        AddProp(PrimitiveType.Sphere, dst + new Vector3(-2.4f, 6.2f, -1.6f), dst, 0f, Vector3.one * 0.45f, Vector3.one * 0.65f, Vector3.zero, new Vector3(420f, 360f, 240f), i % 2 == 0 ? c1 : c2, i * 0.09f, 0.48f);
+                    }
+                    AddAaaAccent(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.GroundCrack,
+                        c1, tGround + Vector3.up * 0.1f, tGround + Vector3.up * 0.15f, Quaternion.identity, new Vector3(0f, 220f, 0f),
+                        Vector3.one * 0.4f, Vector3.one * (2.5f * _scale), Vector3.one * 3.1f, 0.24f, 0.70f, 3.8f);
+                    AddBurst(_target, c2, 46, 0.22f, 6.8f, 0.80f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneVazBuracoNegro:
+                    AddAaaAccent(VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel, VfxTextureKind.VoronoiEnergy,
+                        c1, tGround + Vector3.up * 0.7f, tGround + Vector3.up * 0.5f, Quaternion.identity, new Vector3(0f, -460f, 0f),
+                        Vector3.one * 2.4f, Vector3.one * (1.8f * _scale), Vector3.one * 0.5f, 0f, 0.88f, 4.0f);
+                    AddRing(tGround + Vector3.up * 0.4f, Quaternion.identity, 32, 2.8f * _scale, 0.25f, 0.4f, 0.4f, 0.16f, -420f, c2, 0.04f, 0.84f);
+                    AddBurst(_target, c1, 44, 0.22f, 6.4f, 0.82f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneVazColapsoApocalipse:
+                    AddAaaAccent(VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel, VfxTextureKind.VoronoiEnergy,
+                        c1, tGround + Vector3.up * 1.0f, tGround + Vector3.up * 0.6f, Quaternion.identity, new Vector3(0f, -540f, 0f),
+                        Vector3.one * 3.2f, Vector3.one * (2.6f * _scale), Vector3.one * 0.7f, 0f, 0.98f, 4.5f);
+                    AddAaaAccent(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing,
+                        c2, tGround + Vector3.up * 0.25f, tGround + Vector3.up * 0.35f, Quaternion.identity, new Vector3(0f, 360f, 0f),
+                        Vector3.one * 0.4f, Vector3.one * (3.5f * _scale), Vector3.one * (4.3f * _scale), 0.14f, 0.88f, 4.4f);
+                    AddBurst(_target, c2, 58, 0.26f, 8.6f, 0.96f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneEteLaminaCronos:
+                    AddAaaAccent(VfxMeshKind.ShardSpike, VfxShaderKind.ErosionSlash, VfxTextureKind.PierceStreak,
+                        c1, _caster, _target, lookRot * Quaternion.Euler(90f, 0f, -35f), new Vector3(0f, 0f, 720f),
+                        Vector3.one * 0.35f, Vector3.one * (1.35f * _scale), Vector3.zero, 0f, 0.44f, 3.6f);
+                    AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 20, 0.15f, 1.3f * _scale, 0f, 0f, 0.10f, 300f, c2, 0.14f, 0.42f);
+                    AddBurst(_target, c1, 28, 0.18f, 4.6f, 0.58f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneEtePulsoAceleracao:
+                    AddRing(cGround, Quaternion.identity, 28, 0.3f, 2.2f * _scale, 0.15f, 1.9f, 0.12f, 480f, c1, 0f, 0.74f);
+                    AddAaaAccent(VfxMeshKind.RibbonSpiral, VfxShaderKind.EnergyFresnel, VfxTextureKind.AnuCircle,
+                        c2, cGround, cGround + Vector3.up * 0.6f, Quaternion.identity, new Vector3(0f, 420f, 0f),
+                        Vector3.one * 0.4f, Vector3.one * (1.8f * _scale), Vector3.one * 2.2f, 0.06f, 0.72f, 3.4f);
+                    AddBurst(_caster, c1, 32, 0.18f, 4.4f, 0.70f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneEteCampoEstase:
+                    AddAaaAccent(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.AnuCircle,
+                        c1, tGround, tGround, Quaternion.identity, new Vector3(0f, -140f, 0f),
+                        Vector3.one * 0.35f, Vector3.one * (2.2f * _scale), Vector3.one * 2.5f, 0f, 0.86f, 3.5f);
+                    AddRing(tGround + Vector3.up * 0.15f, Quaternion.identity, 30, 2.3f * _scale, 0.3f, 0.15f, 0.15f, 0.14f, -240f, c2, 0.08f, 0.78f);
+                    AddBurst(_target, c2, 34, 0.19f, 4.4f, 0.76f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneEteDobraRealidade:
+                    AddAaaAccent(VfxMeshKind.VortexFunnel, VfxShaderKind.ErosionSlash, VfxTextureKind.PierceStreak,
+                        c2, cGround, cGround + Vector3.up * 1.1f, Quaternion.identity, new Vector3(0f, 520f, 0f),
+                        Vector3.one * 0.45f, Vector3.one * (1.45f * _scale), Vector3.zero, 0f, 0.56f, 3.6f);
+                    AddBeam(_caster, _target, 14, 0f, 0.14f, 0.24f * _scale, 0.05f, false, c1, 0f, 0.46f);
+                    AddBurst(_target, c1, 36, 0.20f, 5.6f, 0.64f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneEteFraturaEspaco:
+                    AddBeam(_caster, _target + _dirFlat * 1.6f, 16, 0f, 0.20f, 0.36f * _scale, 0.08f, false, c1, 0f, 0.64f);
+                    AddAaaAccent(VfxMeshKind.ShardSpike, VfxShaderKind.ErosionSlash, VfxTextureKind.LightningHeavy,
+                        c2, _caster, _target, lookRot, new Vector3(0f, 0f, -480f),
+                        Vector3.one * 0.45f, Vector3.one * (1.85f * _scale), Vector3.one * 2.3f, 0.14f, 0.62f, 3.9f);
+                    AddBurst(_target, c2, 42, 0.22f, 6.2f, 0.74f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneEteReversaoQuantica:
+                    AddHelix(cGround, 1.55f * _scale, 0.25f, 2.4f, 3.0f, 0f, -420f, 0.13f, false, c1, 0f, 0.84f);
+                    AddAaaAccent(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine,
+                        c2, cGround, cGround + Vector3.up * 0.2f, Quaternion.identity, new Vector3(0f, -240f, 0f),
+                        Vector3.one * 1.85f, Vector3.one * (1.25f * _scale), Vector3.one * 1.95f, 0.08f, 0.80f, 3.4f);
+                    AddBurst(_caster, c2, 34, 0.19f, 4.2f, 0.80f);
+                    return true;
+
+                case MagicArtEffectPattern.CloneEteJuizoEternidade:
+                    AddAaaAccent(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.AnuCircle,
+                        c1, cGround, cGround, Quaternion.identity, new Vector3(0f, -320f, 0f),
+                        Vector3.one * 0.35f, Vector3.one * (3.3f * _scale), Vector3.one * (4.1f * _scale), 0f, 0.98f, 4.5f);
+                    AddAaaAccent(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing,
+                        c2, cGround + Vector3.up * 0.35f, cGround + Vector3.up * 0.4f, Quaternion.identity, new Vector3(0f, 380f, 0f),
+                        Vector3.one * 0.4f, Vector3.one * (3.5f * _scale), Vector3.one * (4.3f * _scale), 0.12f, 0.90f, 4.4f);
+                    AddBurst(_caster, c2, 58, 0.25f, 8.4f, 0.96f);
+                    return true;
+
                 default:
                     return false;
             }

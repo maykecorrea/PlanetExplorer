@@ -793,6 +793,55 @@ namespace PlanetDiscover.Core.Combat
             RegisterAlias("skill_leg_onicorte",           "leg_cld_omnislash",    "Herança: Onicorte");
             RegisterAlias("skill_leg_tempestade_anomalia","leg_gem_eclipse",      "Herança: Tempestade da Anomalia");
             RegisterAlias("skill_leg_pirataria_espacial", "leg_bal_star_salvo",   "Herança: Pirataria Espacial");
+
+            // Raiz de Habilidades do Personagem Principal (Clone): 3 Caminhos × 7 Skills = 21 perfis explícitos (5..7 estágios!)
+            RegisterClonePathProfiles();
+        }
+
+        private static void RegisterClonePathProfiles()
+        {
+            // ---- O CAMINHO DO SOL (7 skills: Luz, Fogo & Cura Solar) ----
+            RegisterAlias(ClonePathCatalog.SolChamaAurora,        "arc_fire",             "Chama da Aurora");
+            RegisterAlias(ClonePathCatalog.SolRaioHelio,          "ter_solar_wind",       "Raio de Hélio");
+            RegisterAlias(ClonePathCatalog.SolBencaoAlvorada,     "lum_restore",          "Bênção da Alvorada");
+            RegisterAlias(ClonePathCatalog.SolPilaresFogo,        "inv_titan_solar",      "Pilares do Sol Nascente");
+            RegisterAlias(ClonePathCatalog.SolMantoSolar,         "lum_protect",          "Manto da Coroa Solar");
+            RegisterAlias(ClonePathCatalog.SolJulgamentoRadiante, "lum_holy",             "Julgamento Radiante");
+            RegisterAlias(ClonePathCatalog.SolSupernovaEterna,    "arc_flare",            "Supernova do Sol Central");
+
+            // ---- O CAMINHO DO VAZIO (7 skills: Invocações, Veneno, Debuffs, Meteoros & Buracos Negros) ----
+            RegisterAlias(ClonePathCatalog.VazToqueEntropia,      "esp_venom_blade",      "Toque da Entropia");
+            RegisterAlias(ClonePathCatalog.VazNevoaVenenosa,      "arc_pois",             "Névoa Pestilenta do Abismo");
+            RegisterAlias(ClonePathCatalog.VazInvocarEspectro,    "cav_sang",             "Invocar Espectro do Vazio");
+            RegisterAlias(ClonePathCatalog.VazMaldicaoAbissal,    "psi_confuse",          "Maldição do Abismo");
+            RegisterAlias(ClonePathCatalog.VazChuvaMeteoros,      "cro_meteor",           "Chuva de Meteoros Sombrios");
+            RegisterAlias(ClonePathCatalog.VazBuracoNegro,        "cro_gravity",          "Singularidade: Buraco Negro");
+            RegisterAlias(ClonePathCatalog.VazColapsoApocalipse,  "cav_colap",            "Eclipse do Buraco Negro Supremo");
+
+            // ---- O CAMINHO DO ETERNO (7 skills: Aceleração/Desaceleração Temporal & Realidade) ----
+            RegisterAlias(ClonePathCatalog.EteLaminaCronos,       "ora_chrono_dart",      "Lâmina de Cronos");
+            RegisterAlias(ClonePathCatalog.EtePulsoAceleracao,    "ora_accelerate_pulse", "Pulso de Aceleração");
+            RegisterAlias(ClonePathCatalog.EteCampoEstase,        "ora_time_dilation",    "Campo de Desaceleração");
+            RegisterAlias(ClonePathCatalog.EteDobraRealidade,     "anu_passo_dimensional","Dobra da Realidade");
+            RegisterAlias(ClonePathCatalog.EteFraturaEspaco,      "ora_echo_cast",        "Fratura do Espaço-Tempo");
+            RegisterAlias(ClonePathCatalog.EteReversaoQuantica,   "ora_rollback",         "Reversão Quântica");
+            RegisterAlias(ClonePathCatalog.EteJuizoEternidade,    "ora_temporal_collapse","Colapso da Realidade Eterna");
+
+            // Ajusta cores, nomes EN e dono oficial de cada um dos 21 perfis da Raiz do Clone
+            ClonePathCatalog.EnsureInitialized();
+            foreach (var sk in ClonePathCatalog.AllSkills)
+            {
+                if (!_profiles.TryGetValue(sk.SkillId, out var p)) continue;
+                var pathDef = ClonePathCatalog.GetPath(sk.PathId);
+                p.DisplayNamePt = sk.TitlePt;
+                p.DisplayNameEn = sk.TitleEn;
+                p.OwnerLabelPt = pathDef != null ? pathDef.TitlePt : "Raiz do Clone";
+                if (pathDef != null)
+                {
+                    p.PrimaryHex = pathDef.AccentHex;
+                    p.SecondaryHex = pathDef.SecondaryHex;
+                }
+            }
         }
 
         private static void RegisterAlias(string aliasId, string targetId, string displayNamePt)

@@ -297,7 +297,29 @@ namespace PlanetDiscover.Presentation
         SpeciesPrismShardCross,      // skill_species_prism_shard
         SpeciesMagmaEruptionDiamond, // skill_species_magma_eruption
         SpeciesAbyssalTidalSurge,    // skill_species_tidal_surge
-        SpeciesVoidRiftLightning     // skill_species_void_rift
+        SpeciesVoidRiftLightning,    // skill_species_void_rift
+        // Raiz de Habilidades do Personagem Principal (Clone: Sol, Vazio & Eterno — 21 padrões 3D exclusivos)
+        CloneSolChamaAurora,         // sol_chama_aurora
+        CloneSolRaioHelio,           // sol_raio_helio
+        CloneSolBencaoAlvorada,      // sol_bencao_alvorada
+        CloneSolPilaresFogo,         // sol_pilares_fogo
+        CloneSolMantoSolar,          // sol_manto_solar
+        CloneSolJulgamentoRadiante,  // sol_julgamento_radiante
+        CloneSolSupernovaEterna,     // sol_supernova_eterna
+        CloneVazToqueEntropia,       // vaz_toque_entropia
+        CloneVazNevoaVenenosa,       // vaz_nevoa_venenosa
+        CloneVazInvocarEspectro,     // vaz_invocar_espectro
+        CloneVazMaldicaoAbissal,     // vaz_maldicao_abissal
+        CloneVazChuvaMeteoros,       // vaz_chuva_meteoros
+        CloneVazBuracoNegro,         // vaz_buraco_negro
+        CloneVazColapsoApocalipse,   // vaz_colapso_apocalipse
+        CloneEteLaminaCronos,        // ete_lamina_cronos
+        CloneEtePulsoAceleracao,     // ete_pulso_aceleracao
+        CloneEteCampoEstase,         // ete_campo_estase
+        CloneEteDobraRealidade,      // ete_dobra_realidade
+        CloneEteFraturaEspaco,       // ete_fratura_espaco
+        CloneEteReversaoQuantica,    // ete_reversao_quantica
+        CloneEteJuizoEternidade      // ete_juizo_eternidade
     }
 
     public sealed class CharacterMotionProfile

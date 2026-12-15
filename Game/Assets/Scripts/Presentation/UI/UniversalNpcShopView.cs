@@ -235,6 +235,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _sellMedallionEl;
         private VisualElement _buyBackMedallionEl;
         private TextField _searchField;
+        private TextField _focusedQtyField;
 
         private readonly List<UniversalShopRowModel> _visibleRows = new List<UniversalShopRowModel>();
         private UniversalShopRowModel _inspectedRow;
@@ -263,7 +264,8 @@ namespace PlanetDiscover.Presentation.UI
         public VisualElement ListScrollElement => _listScroll;
 
         public bool IsSearchFocused =>
-            _searchField != null && _searchField.panel?.focusController?.focusedElement == _searchField;
+            (_searchField != null && _searchField.panel?.focusController?.focusedElement == _searchField)
+            || (_focusedQtyField != null && _focusedQtyField.panel?.focusController?.focusedElement == _focusedQtyField);
 
         public UniversalNpcShopView(
             VisualElement host,
@@ -1181,6 +1183,7 @@ namespace PlanetDiscover.Presentation.UI
             _listScroll.Clear();
             _visibleRows.Clear();
             _cards.Clear();
+            _focusedQtyField = null;
 
             var session = _sessionProvider?.Invoke();
             var shop = ResolveShop();
@@ -1248,11 +1251,15 @@ namespace PlanetDiscover.Presentation.UI
             public string Key;
             public UniversalShopRowModel Row;
             public int Quantity;
+            public int QtyBeforeEdit;
             public bool Hover;
+            public bool QtyHover;
+            public bool QtyFocused;
             public Color RarityBorder;
             public VisualElement Root;
             public VisualElement IconBox;
-            public Label QtyLabel;
+            public VisualElement QtyBox;
+            public TextField QtyField;
             public Label TotalCaption;
             public Label TotalValue;
             public Label PriceValue;
@@ -1406,7 +1413,7 @@ namespace PlanetDiscover.Presentation.UI
             priceCol.Add(noteLbl);
             card.Add(priceCol);
 
-            // 5. Controles: stepper [−] 01 [+] [MÁX], total e botão de ação
+            // 5. Controles: stepper [−] [digitar qtd] [+] [MÁX], total e botão de ação
             var controlsCol = new VisualElement();
             controlsCol.style.width = 206;
             controlsCol.style.flexShrink = 0;
@@ -1423,19 +1430,137 @@ namespace PlanetDiscover.Presentation.UI
             c.Minus = new ShopGlyphButton(ShopGlyphKind.Minus, 30f);
             c.Minus.Clicked = () => ChangeQuantity(c, c.Quantity - 1);
 
-            var qtyBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            var qtyBox = new VisualElement { name = "ShopQtyBox" };
             qtyBox.style.flexGrow = 1;
+            qtyBox.style.minWidth = 54;
             qtyBox.style.height = 30;
+            qtyBox.style.marginLeft = 5;
+            qtyBox.style.marginRight = 5;
             qtyBox.style.alignItems = Align.Center;
             qtyBox.style.justifyContent = Justify.Center;
-            c.QtyLabel = ShopUi.MakeLabel(ShopLayoutMath.FormatQuantity(c.Quantity), 15f, ShopUi.TextMain, true, TextAnchor.MiddleCenter);
-            qtyBox.Add(c.QtyLabel);
+            SetRadius(qtyBox, 5f);
+            qtyBox.tooltip = ShopText.IsPt ? "Clique para digitar a quantidade" : "Click to type quantity";
+            c.QtyBox = qtyBox;
+
+            var qtyField = new TextField { name = "ShopQtyField", maxLength = 5 };
+            qtyField.isDelayed = false;
+            qtyField.textSelection.selectAllOnFocus = true;
+            qtyField.textSelection.selectAllOnMouseUp = true;
+            qtyField.style.width = Length.Percent(100);
+            qtyField.style.height = 28;
+            ShopUi.ZeroBox(qtyField);
+            var qtyInput = qtyField.Q(TextField.textInputUssName);
+            if (qtyInput != null)
+            {
+                qtyInput.style.backgroundColor = Color.clear;
+                SetBorder(qtyInput, 0f, Color.clear);
+                qtyInput.style.color = ShopUi.TextMain;
+                qtyInput.style.fontSize = 15f;
+                qtyInput.style.unityFontStyleAndWeight = FontStyle.Bold;
+                qtyInput.style.unityTextAlign = TextAnchor.MiddleCenter;
+                qtyInput.style.minHeight = 26;
+                ShopUi.ZeroBox(qtyInput);
+            }
+            var qtyTextEl = qtyField.Q<TextElement>();
+            if (qtyTextEl != null)
+            {
+                qtyTextEl.style.color = ShopUi.TextMain;
+                qtyTextEl.style.fontSize = 15f;
+                qtyTextEl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                qtyTextEl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                ShopUi.ZeroBox(qtyTextEl);
+            }
+            qtyField.SetValueWithoutNotify(ShopLayoutMath.FormatQuantity(c.Quantity));
+            c.QtyField = qtyField;
+            qtyBox.Add(qtyField);
+
+            qtyBox.RegisterCallback<MouseEnterEvent>(_ => { c.QtyHover = true; ApplyQtyBoxVisual(c); });
+            qtyBox.RegisterCallback<MouseLeaveEvent>(_ => { c.QtyHover = false; ApplyQtyBoxVisual(c); });
+            qtyBox.RegisterCallback<ClickEvent>(evt =>
+            {
+                evt.StopPropagation();
+                if (!qtyField.enabledSelf) return;
+                if (!string.Equals(_selectedRowKey, c.Key, StringComparison.OrdinalIgnoreCase))
+                    SelectRow(c.Row);
+                if (!c.QtyFocused)
+                    qtyField.Focus();
+            });
+
+            qtyField.RegisterCallback<FocusInEvent>(_ =>
+            {
+                c.QtyFocused = true;
+                c.QtyBeforeEdit = c.Quantity;
+                _focusedQtyField = qtyField;
+                if (!string.Equals(_selectedRowKey, c.Key, StringComparison.OrdinalIgnoreCase))
+                    SelectRow(c.Row);
+                qtyField.SetValueWithoutNotify(c.Quantity.ToString());
+                qtyField.textSelection.SelectAll();
+                ApplyQtyBoxVisual(c);
+            });
+
+            qtyField.RegisterValueChangedCallback(evt =>
+            {
+                string raw = evt.newValue ?? string.Empty;
+                string digits = SanitizeDigitsOnly(raw);
+                if (digits != raw)
+                    qtyField.SetValueWithoutNotify(digits);
+                if (string.IsNullOrEmpty(digits))
+                    return;
+
+                int parsed = int.TryParse(digits, out int val) ? val : int.MaxValue;
+                if (parsed <= 0)
+                    return;
+
+                var liveInv = _sessionProvider?.Invoke()?.Inventory;
+                int cap = UniversalShopLogic.ComputeMaxActionQuantity(c.Row, liveInv);
+                int clamped = ShopLayoutMath.ClampQuantity(parsed, cap);
+                c.Quantity = clamped;
+                _rowQuantities[c.Key] = clamped;
+                if (parsed > cap)
+                    qtyField.SetValueWithoutNotify(clamped.ToString());
+                UpdateCardDynamic(c, syncQtyFieldText: false);
+            });
+
+            qtyField.RegisterCallback<KeyDownEvent>(evt =>
+            {
+                if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter)
+                {
+                    CommitQtyEdit(c);
+                    qtyField.Blur();
+                    evt.StopPropagation();
+                }
+                else if (evt.keyCode == KeyCode.Escape)
+                {
+                    c.Quantity = c.QtyBeforeEdit;
+                    _rowQuantities[c.Key] = c.Quantity;
+                    c.QtyFocused = false;
+                    if (_focusedQtyField == qtyField) _focusedQtyField = null;
+                    UpdateCardDynamic(c, syncQtyFieldText: true);
+                    qtyField.Blur();
+                    evt.StopPropagation();
+                }
+                else if (evt.keyCode == KeyCode.UpArrow || evt.keyCode == KeyCode.DownArrow)
+                {
+                    int delta = (evt.keyCode == KeyCode.UpArrow ? 1 : -1) * (evt.shiftKey ? 10 : 1);
+                    ChangeQuantity(c, c.Quantity + delta);
+                    qtyField.SetValueWithoutNotify(c.Quantity.ToString());
+                    qtyField.textSelection.SelectAll();
+                    evt.StopPropagation();
+                }
+            }, TrickleDown.TrickleDown);
+
+            qtyField.RegisterCallback<FocusOutEvent>(_ =>
+            {
+                c.QtyFocused = false;
+                if (_focusedQtyField == qtyField) _focusedQtyField = null;
+                CommitQtyEdit(c);
+            });
 
             c.Plus = new ShopGlyphButton(ShopGlyphKind.Plus, 30f);
             c.Plus.Clicked = () => ChangeQuantity(c, c.Quantity + 1);
 
             c.Max = new ShopChip(ShopText.MaxChip, 30f, 52f);
-            c.Max.style.marginLeft = 8;
+            c.Max.style.marginLeft = 6;
             c.Max.Clicked = () => ChangeQuantity(c, int.MaxValue);
 
             stepperRow.Add(c.Minus);
@@ -1460,6 +1585,8 @@ namespace PlanetDiscover.Presentation.UI
             c.Action = new ShopActionButton(look, ShopText.ActionVerb(row.Mode), 46f, 15f, true);
             c.Action.Clicked = () =>
             {
+                if (c.QtyFocused)
+                    CommitQtyEdit(c);
                 _selectedRowKey = c.Key;
                 ExecuteRowAction(c.Row, c.Quantity);
             };
@@ -1493,6 +1620,61 @@ namespace PlanetDiscover.Presentation.UI
             return card;
         }
 
+        private static string SanitizeDigitsOnly(string input)
+        {
+            if (string.IsNullOrEmpty(input)) return string.Empty;
+            var chars = new char[input.Length];
+            int count = 0;
+            for (int i = 0; i < input.Length; i++)
+            {
+                char ch = input[i];
+                if (ch >= '0' && ch <= '9')
+                    chars[count++] = ch;
+            }
+            return count == input.Length ? input : new string(chars, 0, count);
+        }
+
+        private void CommitQtyEdit(CardRefs c)
+        {
+            if (c == null) return;
+            string digits = SanitizeDigitsOnly(c.QtyField != null ? c.QtyField.value : string.Empty);
+            int desired = string.IsNullOrEmpty(digits)
+                ? 1
+                : (int.TryParse(digits, out int parsed) ? parsed : int.MaxValue);
+            var inv = _sessionProvider?.Invoke()?.Inventory;
+            int cap = UniversalShopLogic.ComputeMaxActionQuantity(c.Row, inv);
+            c.Quantity = ShopLayoutMath.ClampQuantity(desired, cap);
+            _rowQuantities[c.Key] = c.Quantity;
+            UpdateCardDynamic(c, syncQtyFieldText: true);
+        }
+
+        private void ApplyQtyBoxVisual(CardRefs c)
+        {
+            if (c?.QtyBox == null) return;
+            bool enabled = c.QtyField != null && c.QtyField.enabledSelf;
+            if (!enabled)
+            {
+                c.QtyBox.style.backgroundColor = new Color(0.03f, 0.04f, 0.06f, 0.65f);
+                SetBorder(c.QtyBox, 1f, new Color(0.35f, 0.42f, 0.48f, 0.25f));
+                return;
+            }
+            if (c.QtyFocused)
+            {
+                c.QtyBox.style.backgroundColor = new Color(0.035f, 0.105f, 0.145f, 1.0f);
+                SetBorder(c.QtyBox, 1.8f, ShopUi.Gold);
+            }
+            else if (c.QtyHover)
+            {
+                c.QtyBox.style.backgroundColor = new Color(0.055f, 0.125f, 0.160f, 0.98f);
+                SetBorder(c.QtyBox, 1.4f, _theme.AccentCyan);
+            }
+            else
+            {
+                c.QtyBox.style.backgroundColor = new Color(0.032f, 0.056f, 0.084f, 0.96f);
+                SetBorder(c.QtyBox, 1.2f, new Color(0.42f, 0.62f, 0.68f, 0.48f));
+            }
+        }
+
         private void ChangeQuantity(CardRefs c, int desired)
         {
             var inv = _sessionProvider?.Invoke()?.Inventory;
@@ -1501,7 +1683,7 @@ namespace PlanetDiscover.Presentation.UI
             _rowQuantities[c.Key] = c.Quantity;
             if (!string.Equals(_selectedRowKey, c.Key, StringComparison.OrdinalIgnoreCase))
                 SelectRow(c.Row);
-            UpdateCardDynamic(c);
+            UpdateCardDynamic(c, syncQtyFieldText: true);
         }
 
         private void SelectRow(UniversalShopRowModel row)
@@ -1515,7 +1697,7 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>Atualiza quantidade, total, estado (pronto / sem saldo / esgotado) e steppers de um card.</summary>
-        private void UpdateCardDynamic(CardRefs c)
+        private void UpdateCardDynamic(CardRefs c, bool syncQtyFieldText = true)
         {
             var inv = _sessionProvider?.Invoke()?.Inventory;
             var row = c.Row;
@@ -1527,7 +1709,8 @@ namespace PlanetDiscover.Presentation.UI
             int total = ShopLayoutMath.ComputeTotalPrice(row.EffectiveUnitPrice, c.Quantity);
             bool sell = row.Mode == ShopModeTab.Sell;
 
-            ShopUi.SetText(c.QtyLabel, ShopLayoutMath.FormatQuantity(c.Quantity));
+            if (syncQtyFieldText && c.QtyField != null)
+                c.QtyField.SetValueWithoutNotify(ShopLayoutMath.FormatQuantity(c.Quantity));
             ShopUi.SetText(c.TotalCaption, ShopText.TotalCaption(row.Mode) + ":");
             ShopUi.SetText(c.TotalValue, (sell ? "+" : string.Empty) + ShopText.Price(total));
             c.TotalValue.style.color = state == ShopActionState.CannotAfford ? ShopUi.Danger : (sell ? ShopUi.Jade : ShopUi.Gold);
@@ -1541,6 +1724,9 @@ namespace PlanetDiscover.Presentation.UI
             c.Minus.Interactive = stepperOn && c.Quantity > 1;
             c.Plus.Interactive = stepperOn && c.Quantity < cap;
             c.Max.Interactive = c.Plus.Interactive;
+            if (c.QtyField != null)
+                c.QtyField.SetEnabled(stepperOn);
+            ApplyQtyBoxVisual(c);
         }
 
         private void ApplyCardVisual(CardRefs c)

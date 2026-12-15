@@ -336,6 +336,9 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.height = 34;
             btn.style.fontSize = 13;
             btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+            btn.style.overflow = Overflow.Hidden;
             SetPadding(btn, 0, 14);
             SetUniformRadius(btn, 7);
             btn.style.marginRight = 6;
@@ -468,11 +471,16 @@ namespace PlanetDiscover.Presentation.UI
                 RefreshBtn();
                 onChanged?.Invoke(state);
             });
-            btn.style.width = 108;
-            btn.style.height = 28;
+            btn.style.width = 120;
+            btn.style.minWidth = 120;
+            btn.style.height = 30;
             btn.style.flexShrink = 0;
             btn.style.fontSize = 11;
             btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+            btn.style.overflow = Overflow.Hidden;
+            SetPadding(btn, 0, 10);
             SetUniformRadius(btn, 6);
             RefreshBtn();
             row.Add(btn);
@@ -692,7 +700,8 @@ namespace PlanetDiscover.Presentation.UI
                     !btn.ClassListContains("pd-btn-gold") &&
                     !btn.ClassListContains("pd-btn-primary") &&
                     !btn.ClassListContains("pd-tw-btn") &&
-                    !btn.ClassListContains("pd-tw-tab"))
+                    !btn.ClassListContains("pd-tw-tab") &&
+                    !btn.ClassListContains("pd-settings-styled"))
                 {
                     btn.style.color = TextPrimary;
                 }
@@ -705,7 +714,8 @@ namespace PlanetDiscover.Presentation.UI
                     !lbl.ClassListContains("pd-title") &&
                     !lbl.ClassListContains("pd-subtitle") &&
                     !lbl.ClassListContains("pd-gold-accent") &&
-                    !lbl.ClassListContains("pd-cyan-accent"))
+                    !lbl.ClassListContains("pd-cyan-accent") &&
+                    !lbl.ClassListContains("pd-settings-styled"))
                 {
                     lbl.style.color = TextPrimary;
                 }

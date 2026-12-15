@@ -1,0 +1,786 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.World;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Lógica exclusiva em tempo real (3D) de TODAS as 21 habilidades da Raiz do Clone (Sol, Vazio e Eterno):
+    /// - O Caminho do Sol: Cura com luz solar + limpeza de debuffs, Coroa Solar flamejante 10s (aura de dano/Queimadura),
+    ///   Julgamento Radiante híbrido (Cone ofensivo + Cegueira + Cura de luz na party) e Supernova Central AoE gigante (5 ondas + Stun/Burn + Cura/Regen).
+    /// - O Caminho do Vazio: Invocação 3D real de Espectro do Vazio (persegue e golpeia monstros autonomamente por 12s),
+    ///   Névoa Pestilenta (Veneno + Presságio + zona tóxica 4.5s), Maldição do Abismo (triplo debuff + 15% dreno de vida),
+    ///   Chuva de Meteoros Sombrios 3D, Buraco Negro Gravitacional 3D (puxa fisicamente os monstros para o centro + pulsos) e
+    ///   Eclipse Supremo AoE (Buraco Negro colossal + Meteoros + 2 Espectros + Veneno/Presságio/Stun).
+    /// - O Caminho do Eterno: Pulso de Aceleração (Haste + reduz 4s de recarga de todas as skills!), Campo de Desaceleração (Slow → Stop),
+    ///   Dobra da Realidade (teleporte espacial + Pós-Imagem explosiva na origem!), Fratura do Espaço-Tempo (feixe + Eco Temporal retardado ×2!),
+    ///   Reversão Quântica (+35% HP, +25% MP, limpa debuffs, Protect + Haste) e Colapso da Realidade Eterna AoE (Stop global + 5 ondas ×2 + Haste + -6s recarga!).
+    /// </summary>
+    public sealed partial class KharDunWorldCombatController
+    {
+        private sealed class ActiveVoidSpecter
+        {
+            public Vector3 Pos;
+            public float Remaining;
+            public float AttackCd;
+            public float PowerMult;
+            public ClonePathWorldEffectsController.VoidSpecterVisualHandle Visual;
+        }
+
+        private sealed class ActiveBlackHoleVortex
+        {
+            public Vector3 Center;
+            public float Radius;
+            public float PullSpeed;
+            public float Remaining;
+            public float PulseTimer;
+            public float PowerMult;
+            public string SkillId;
+            public bool IsUltimate;
+        }
+
+        private sealed class ActiveToxicMistZone
+        {
+            public Vector3 Center;
+            public float Radius;
+            public float Remaining;
+            public float TickTimer;
+            public float PowerMult;
+        }
+
+        private readonly List<ActiveVoidSpecter> _voidSpecters = new List<ActiveVoidSpecter>(4);
+        private readonly List<ActiveBlackHoleVortex> _blackHoles = new List<ActiveBlackHoleVortex>(3);
+        private readonly List<ActiveToxicMistZone> _toxicMistZones = new List<ActiveToxicMistZone>(3);
+        private float _solarCrownRemaining;
+        private float _solarCrownTickTimer;
+        private float _solarCrownPowerMult = 1.38f;
+
+        // =========================================================================
+        // 1. SUPORTES EXCLUSIVOS (Sol: Alvorada/Coroa | Vazio: Espectro | Eterno: Aceleração/Reversão)
+        // =========================================================================
+        /// <summary>Retorna true se a skill de suporte da Raiz do Clone consumiu toda a lógica exclusiva.</summary>
+        private bool TryApplyClonePathSupportSkill(ClassSkillBarSlotData s)
+        {
+            if (s == null || string.IsNullOrEmpty(s.SkillId) || !ClonePathCatalog.IsClonePathSkill(s.SkillId))
+                return false;
+
+            var hero = Hero;
+            if (hero == null || _heroDeathTimer > 0f) return true;
+            string sid = s.SkillId.ToLowerInvariant();
+
+            switch (sid)
+            {
+                case ClonePathCatalog.SolBencaoAlvorada:
+                {
+                    ApplySupportSkillStatuses(s);
+                    RemoveNegativeStatuses(hero);
+                    int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.32f * HeroHealPower(s)));
+                    HealUnit(hero, heal, _scene.HeroTransform);
+                    var p = PartnerUnit;
+                    if (p != null && PartnerInRange())
+                    {
+                        RemoveNegativeStatuses(p);
+                        HealUnit(p, heal, _scene.PartnerTransform);
+                    }
+                    SkillWorldVfx.Impact(HeroPos + Vector3.up * 0.5f, _scene.CurrentHeroGroundY, new Color(1f, 0.94f, 0.52f), new Color(0.38f, 1f, 0.72f), 1.45f, 3.6f, 1f);
+                    _scene.Toast($"✦ Bênção da Alvorada: +{heal} HP · Regen · Purificado!");
+                    return true;
+                }
+
+                case ClonePathCatalog.SolMantoSolar:
+                {
+                    ApplySupportSkillStatuses(s); // Protect (-33% dano)
+                    _solarCrownRemaining = 10f;
+                    _solarCrownTickTimer = 0.25f;
+                    _solarCrownPowerMult = Mathf.Max(1.0f, s.PowerMultiplier);
+                    ClonePathWorldEffectsController.SpawnSolarCrownAuraVisual(_scene.HeroTransform, 10f);
+                    if (_scene.HeroTransform != null)
+                        FloatingDamageNumberSystem.Spawn(_scene.HeroTransform.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, "✦ COROA SOLAR (10s)");
+                    _scene.Toast("✦ Manto da Coroa Solar: Protect + Aura Flamejante (10s)!");
+                    return true;
+                }
+
+                case ClonePathCatalog.VazInvocarEspectro:
+                {
+                    Vector3 spawnPos = HeroPos + (_scene.HeroTransform != null ? _scene.HeroTransform.forward * 1.8f : Vector3.forward * 1.8f);
+                    spawnPos.y = _scene.CurrentHeroGroundY;
+                    SpawnVoidSpecterEntity(spawnPos, 12f, Mathf.Max(1.0f, s.PowerMultiplier));
+                    _scene.Toast("✦ Espectro do Vazio invocado por 12s!");
+                    return true;
+                }
+
+                case ClonePathCatalog.EtePulsoAceleracao:
+                {
+                    ApplySupportSkillStatuses(s); // Haste (+50% velocidade)
+                    RefundOtherHeroCooldowns(hero, s.SkillId, 4.0f);
+                    if (_scene.HeroTransform != null)
+                        FloatingDamageNumberSystem.Spawn(_scene.HeroTransform.position + Vector3.up * 2.2f, 0, DamagePopupKind.Status, true, false, "✦ -4s RECARGA!");
+                    SkillWorldVfx.GroundShockwave(new Vector3(HeroPos.x, _scene.CurrentHeroGroundY + 0.08f, HeroPos.z), 4.2f, new Color(0.32f, 0.95f, 1f), new Color(1f, 0.88f, 0.45f), 0.45f);
+                    _scene.Toast("✦ Pulso de Aceleração: Haste + -4s nas recargas!");
+                    return true;
+                }
+
+                case ClonePathCatalog.EteReversaoQuantica:
+                {
+                    RemoveNegativeStatuses(hero);
+                    ApplyPartyStatus(s.SkillId, StatusEffectType.Haste);
+                    ApplyPartyStatus(s.SkillId, StatusEffectType.Protect);
+                    int healHp = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.35f * HeroHealPower(s)));
+                    int restoreMp = Mathf.Max(5, Mathf.RoundToInt(hero.MaxMp * 0.25f));
+                    HealUnit(hero, healHp, _scene.HeroTransform);
+                    hero.CurrentMp = Math.Min(hero.MaxMp, hero.CurrentMp + restoreMp);
+                    var p = PartnerUnit;
+                    if (p != null && PartnerInRange())
+                    {
+                        RemoveNegativeStatuses(p);
+                        HealUnit(p, Mathf.Max(1, healHp / 2), _scene.PartnerTransform);
+                    }
+                    if (Application.isPlaying)
+                        AetherMagicArtEffect3DController.PlayQuantumOracleEffect(HeroPos, isRollback: true);
+                    if (_scene.HeroTransform != null)
+                        FloatingDamageNumberSystem.Spawn(_scene.HeroTransform.position + Vector3.up * 2.25f, 0, DamagePopupKind.Status, true, false, $"✦ +{restoreMp} MP · REVERSÃO!");
+                    _scene.Toast($"✦ Reversão Quântica: +{healHp} HP · +{restoreMp} MP · Protect & Haste!");
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // =========================================================================
+        // 2. GANCHOS DE CONJURAÇÃO OFENSIVA & ULTIMATES AoE (TODOS OS 3 CAMINHOS)
+        // =========================================================================
+        private void OnClonePathOffensiveCastStarted(ClassSkillBarSlotData s, SkillDeliverySpec d, Vector3 casterPos, Vector3 targetOrCenter, Vector3 forwardDir, float impactDelay)
+        {
+            if (s == null || string.IsNullOrEmpty(s.SkillId) || !ClonePathCatalog.IsClonePathSkill(s.SkillId))
+                return;
+
+            string sid = s.SkillId.ToLowerInvariant();
+            float delay = Mathf.Max(0.05f, impactDelay);
+
+            switch (sid)
+            {
+                case ClonePathCatalog.SolJulgamentoRadiante:
+                {
+                    // Híbrida ofensiva + cura solar na party no instante do impacto do cone!
+                    var slot = s;
+                    _pendingHits.Add(new PendingHit
+                    {
+                        Timer = delay,
+                        Apply = () =>
+                        {
+                            var hero = Hero;
+                            if (hero == null || _heroDeathTimer > 0f) return;
+                            int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.18f * HeroHealPower(slot)));
+                            HealUnit(hero, heal, _scene.HeroTransform);
+                            var p = PartnerUnit;
+                            if (p != null && PartnerInRange())
+                                HealUnit(p, heal, _scene.PartnerTransform);
+                        }
+                    });
+                    break;
+                }
+
+                case ClonePathCatalog.SolSupernovaEterna:
+                {
+                    // ULTIMATE AoE SOL: Domo Supernova 7.2m + Cura de Luz + Regen na Party + Queimadura extra!
+                    var slot = s;
+                    Vector3 center = targetOrCenter;
+                    float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 7.2f;
+                    _scene.Toast("☀ SUPERNOVA DO SOL CENTRAL LIBERADA!");
+                    _pendingHits.Add(new PendingHit
+                    {
+                        Timer = delay,
+                        Apply = () =>
+                        {
+                            if (_heroDeathTimer > 0f) return;
+                            ClonePathWorldEffectsController.SpawnSupernovaDomeVisual(center, rad);
+                            HD2DCameraRig.TriggerGlobalMicroShake(0.56f, 0.36f);
+                            var hero = Hero;
+                            if (hero != null)
+                            {
+                                int heal = Mathf.Max(1, Mathf.RoundToInt(hero.MaxHp * 0.28f * HeroHealPower(slot)));
+                                HealUnit(hero, heal, _scene.HeroTransform);
+                                ApplyPartyStatus(slot.SkillId, StatusEffectType.Regen);
+                                var p = PartnerUnit;
+                                if (p != null && PartnerInRange())
+                                    HealUnit(p, heal, _scene.PartnerTransform);
+                            }
+                        }
+                    });
+                    break;
+                }
+
+                case ClonePathCatalog.VazNevoaVenenosa:
+                {
+                    // Zona tóxica persistente de 4.5s no ponto mirado!
+                    Vector3 center = targetOrCenter;
+                    float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 4.0f;
+                    float pwr = Mathf.Max(0.4f, s.PowerMultiplier * 0.34f);
+                    _pendingHits.Add(new PendingHit
+                    {
+                        Timer = delay,
+                        Apply = () =>
+                        {
+                            if (_heroDeathTimer > 0f) return;
+                            _toxicMistZones.Add(new ActiveToxicMistZone
+                            {
+                                Center = center,
+                                Radius = rad,
+                                Remaining = 4.5f,
+                                TickTimer = 1.1f,
+                                PowerMult = pwr
+                            });
+                        }
+                    });
+                    break;
+                }
+
+                case ClonePathCatalog.VazChuvaMeteoros:
+                {
+                    // 4 meteoros 3D caindo escalonados do céu sobre a área!
+                    Vector3 center = targetOrCenter;
+                    float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 4.8f;
+                    for (int m = 0; m < 4; m++)
+                    {
+                        int idx = m;
+                        float ang = idx * 1.85f;
+                        float dist = rad * (0.22f + 0.16f * idx);
+                        Vector3 dropPt = center + new Vector3(Mathf.Cos(ang) * dist, 0f, Mathf.Sin(ang) * dist);
+                        _pendingHits.Add(new PendingHit
+                        {
+                            Timer = Mathf.Max(0.02f, delay - 0.18f + idx * CometSpacingSeconds),
+                            Apply = () =>
+                            {
+                                if (_heroDeathTimer > 0f) return;
+                                ClonePathWorldEffectsController.SpawnDarkMeteorDropVisual(dropPt, 1.08f);
+                            }
+                        });
+                    }
+                    break;
+                }
+
+                case ClonePathCatalog.VazBuracoNegro:
+                {
+                    // Vórtice Gravitacional 3D por 4.2s puxando inimigos para o centro!
+                    Vector3 center = targetOrCenter;
+                    float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 5.6f;
+                    float pwr = Mathf.Max(0.55f, s.PowerMultiplier * 0.36f);
+                    _pendingHits.Add(new PendingHit
+                    {
+                        Timer = delay,
+                        Apply = () =>
+                        {
+                            if (_heroDeathTimer > 0f) return;
+                            SpawnBlackHoleVortex(center, rad, 4.2f, pullSpeed: 4.8f, pwr, ClonePathCatalog.VazBuracoNegro, isUltimate: false);
+                        }
+                    });
+                    break;
+                }
+
+                case ClonePathCatalog.VazColapsoApocalipse:
+                {
+                    // ULTIMATE AoE VAZIO: Buraco Negro Supremo (5.0s, sucção forte 7.5m) + 5 Meteoros + 2 Espectros do Vazio!
+                    Vector3 center = targetOrCenter;
+                    float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 7.5f;
+                    float pwr = Mathf.Max(0.8f, s.PowerMultiplier * 0.35f);
+                    _scene.Toast("✦ ECLIPSE DO BURACO NEGRO SUPREMO!");
+                    for (int m = 0; m < 5; m++)
+                    {
+                        int idx = m;
+                        float ang = idx * 1.45f;
+                        float dist = rad * (0.18f + 0.14f * idx);
+                        Vector3 dropPt = center + new Vector3(Mathf.Cos(ang) * dist, 0f, Mathf.Sin(ang) * dist);
+                        _pendingHits.Add(new PendingHit
+                        {
+                            Timer = Mathf.Max(0.02f, delay - 0.14f + idx * CometSpacingSeconds),
+                            Apply = () =>
+                            {
+                                if (_heroDeathTimer > 0f) return;
+                                ClonePathWorldEffectsController.SpawnDarkMeteorDropVisual(dropPt, 1.35f);
+                            }
+                        });
+                    }
+                    _pendingHits.Add(new PendingHit
+                    {
+                        Timer = delay,
+                        Apply = () =>
+                        {
+                            if (_heroDeathTimer > 0f) return;
+                            HD2DCameraRig.TriggerGlobalMicroShake(0.60f, 0.42f);
+                            SpawnBlackHoleVortex(center, rad, 5.0f, pullSpeed: 6.4f, pwr, ClonePathCatalog.VazColapsoApocalipse, isUltimate: true);
+                            SpawnVoidSpecterEntity(center + Vector3.right * 1.9f, 12f, 1.35f);
+                            SpawnVoidSpecterEntity(center - Vector3.right * 1.9f, 12f, 1.35f);
+                        }
+                    });
+                    break;
+                }
+
+                case ClonePathCatalog.EteCampoEstase:
+                {
+                    Vector3 center = targetOrCenter;
+                    float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 4.0f;
+                    _pendingHits.Add(new PendingHit
+                    {
+                        Timer = delay,
+                        Apply = () =>
+                        {
+                            if (_heroDeathTimer > 0f) return;
+                            ClonePathWorldEffectsController.SpawnEternityClockDomeVisual(center, rad, 3.2f, isUltimate: false);
+                        }
+                    });
+                    break;
+                }
+
+                case ClonePathCatalog.EteDobraRealidade:
+                {
+                    // Pós-Imagem espacial na origem que explode em área 0.38s após a dobra!
+                    Vector3 originPos = new Vector3(casterPos.x, _scene.CurrentHeroGroundY, casterPos.z);
+                    float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 3.2f;
+                    var slot = s;
+                    ClonePathWorldEffectsController.SpawnRealityAfterimageVisual(originPos, 0.48f);
+                    _pendingHits.Add(new PendingHit
+                    {
+                        Timer = delay + 0.32f,
+                        Apply = () =>
+                        {
+                            if (_heroDeathTimer > 0f) return;
+                            SkillWorldVfx.Impact(originPos + Vector3.up * 0.5f, originPos.y, new Color(0.42f, 0.94f, 1f), new Color(0.76f, 0.48f, 1f), 1.45f, rad, 1f);
+                            CollectSkillCandidates();
+                            SkillDeliveryRules.ResolveAreaHits(originPos, rad, _skillPos, _skillBody, GridLineClear, _skillHits);
+                            if (_skillHits.Count > 0)
+                            {
+                                var hitList = new List<WorldEnemy>(_skillHits.Count);
+                                foreach (int idx in _skillHits) hitList.Add(_skillCands[idx]);
+                                _suppressSkillFeedback = true;
+                                try
+                                {
+                                    foreach (var foe in hitList)
+                                    {
+                                        if (!IsAlive(foe)) continue;
+                                        PerformHeroStrike(foe, slot.PowerMultiplier * 0.72f, true, ElementType.Cosmic, false, slot.SkillId);
+                                    }
+                                }
+                                finally { _suppressSkillFeedback = false; }
+                            }
+                        }
+                    });
+                    break;
+                }
+
+                case ClonePathCatalog.EteFraturaEspaco:
+                {
+                    // Eco Temporal Retardado (0.65s depois na mesma linha, com dano dobrado em Slow/Stop!)
+                    var slot = s;
+                    var spec = d;
+                    Vector3 lineOrigin = new Vector3(casterPos.x, _scene.CurrentHeroGroundY, casterPos.z);
+                    Vector3 lineDir = forwardDir.sqrMagnitude > 0.001f ? forwardDir.normalized : Vector3.forward;
+                    _pendingHits.Add(new PendingHit
+                    {
+                        Timer = delay + 0.65f,
+                        Apply = () =>
+                        {
+                            if (_heroDeathTimer > 0f) return;
+                            Vector3 end = SkillDeliveryRules.ResolveLineEnd(lineOrigin, lineDir, spec.RangeMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+                            float len = SkillDeliveryRules.FlatDistance(lineOrigin, end);
+                            ShowLineTelegraph(slot.SkillId, lineOrigin, end, spec.HalfWidthMeters, 0.24f, true);
+                            SkillWorldVfx.Impact((lineOrigin + end) * 0.5f + Vector3.up * 0.6f, lineOrigin.y, new Color(0.76f, 0.46f, 1f), new Color(0.32f, 0.94f, 1f), 1.45f, 2.2f, 0.9f);
+                            CollectSkillCandidates();
+                            SkillDeliveryRules.ResolveLineHits(lineOrigin, lineDir, len, spec.HalfWidthMeters, _skillPos, _skillBody, GridLineClear, _skillHits);
+                            if (_skillHits.Count > 0)
+                            {
+                                var hitList = new List<WorldEnemy>(_skillHits.Count);
+                                foreach (int idx in _skillHits) hitList.Add(_skillCands[idx]);
+                                _suppressSkillFeedback = true;
+                                try
+                                {
+                                    foreach (var foe in hitList)
+                                    {
+                                        if (!IsAlive(foe)) continue;
+                                        float mult = SkillPowerAgainst(slot, foe) * 0.65f;
+                                        PerformHeroStrike(foe, mult, true, ElementType.Cosmic, false, slot.SkillId);
+                                    }
+                                }
+                                finally { _suppressSkillFeedback = false; }
+                            }
+                        }
+                    });
+                    break;
+                }
+
+                case ClonePathCatalog.EteJuizoEternidade:
+                {
+                    // ULTIMATE AoE ETERNO: Domo Astrolábio Gigante (7.5m) + Stop global + Haste + -6s recargas!
+                    var slot = s;
+                    Vector3 center = targetOrCenter;
+                    float rad = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 7.5f;
+                    _scene.Toast("✦ COLAPSO DA REALIDADE ETERNA!");
+                    _pendingHits.Add(new PendingHit
+                    {
+                        Timer = delay,
+                        Apply = () =>
+                        {
+                            if (_heroDeathTimer > 0f) return;
+                            ClonePathWorldEffectsController.SpawnEternityClockDomeVisual(center, rad, 4.2f, isUltimate: true);
+                            HD2DCameraRig.TriggerGlobalMicroShake(0.58f, 0.38f);
+                            var hero = Hero;
+                            if (hero != null)
+                            {
+                                ApplyPartyStatus(slot.SkillId, StatusEffectType.Haste);
+                                RefundOtherHeroCooldowns(hero, slot.SkillId, 6.0f);
+                                if (_scene.HeroTransform != null)
+                                    FloatingDamageNumberSystem.Spawn(_scene.HeroTransform.position + Vector3.up * 2.3f, 0, DamagePopupKind.Status, true, false, "✦ HASTE · -6s CD!");
+                            }
+                        }
+                    });
+                    break;
+                }
+            }
+        }
+
+        // =========================================================================
+        // 3. EFEITOS SECUNDÁRIOS POR ACERTO (Multi-Debuffs, Siphon de Vida, Burn extra)
+        // =========================================================================
+        private void OnClonePathEnemyHitEffects(string skillId, WorldEnemy e, int dealtDamage)
+        {
+            if (string.IsNullOrEmpty(skillId) || e == null || !IsAlive(e) || !ClonePathCatalog.IsClonePathSkill(skillId))
+                return;
+
+            string sid = skillId.ToLowerInvariant();
+            var rank = RankOf(e);
+
+            switch (sid)
+            {
+                case ClonePathCatalog.SolSupernovaEterna:
+                {
+                    // Além de Stun, garante Queimadura Solar em todos atingidos!
+                    float burnSec = MapStatusRules.ResolveDurationFor(skillId, StatusEffectType.Burn, rank);
+                    if (burnSec > 0f)
+                    {
+                        var u = EnemyStatus(e, true);
+                        MapStatusRules.ApplyOrRefresh(u.Statuses, StatusEffectType.Burn, burnSec);
+                    }
+                    break;
+                }
+
+                case ClonePathCatalog.VazNevoaVenenosa:
+                {
+                    // Além de Poison, aplica Presságio (-25% DEF Física/Mágica)!
+                    float omenSec = MapStatusRules.ResolveDurationFor(skillId, StatusEffectType.Pressagio, rank);
+                    if (omenSec > 0f)
+                    {
+                        var u = EnemyStatus(e, true);
+                        MapStatusRules.ApplyOrRefresh(u.Statuses, StatusEffectType.Pressagio, omenSec);
+                    }
+                    break;
+                }
+
+                case ClonePathCatalog.VazMaldicaoAbissal:
+                {
+                    // Triplo debuff (Presságio já é o principal + Slow + Blind) + Dreno de 15% da vida para o herói!
+                    var u = EnemyStatus(e, true);
+                    float slowSec = MapStatusRules.ResolveDurationFor(skillId, StatusEffectType.Slow, rank);
+                    if (slowSec > 0f) MapStatusRules.ApplyOrRefresh(u.Statuses, StatusEffectType.Slow, slowSec);
+                    float blindSec = MapStatusRules.ResolveDurationFor(skillId, StatusEffectType.Blind, rank);
+                    if (blindSec > 0f) MapStatusRules.ApplyOrRefresh(u.Statuses, StatusEffectType.Blind, blindSec);
+
+                    if (dealtDamage > 0 && Hero != null && !Hero.IsDowned && Hero.CurrentHp < Hero.MaxHp)
+                    {
+                        int drain = Mathf.Max(1, Mathf.RoundToInt(dealtDamage * 0.15f));
+                        HealUnit(Hero, drain, _scene.HeroTransform);
+                    }
+                    break;
+                }
+
+                case ClonePathCatalog.VazColapsoApocalipse:
+                {
+                    // Ultimate Vazio: além de Stun, aplica Poison + Presságio em toda a horda!
+                    var u = EnemyStatus(e, true);
+                    float pSec = MapStatusRules.ResolveDurationFor(skillId, StatusEffectType.Poison, rank);
+                    if (pSec > 0f) MapStatusRules.ApplyOrRefresh(u.Statuses, StatusEffectType.Poison, pSec);
+                    float oSec = MapStatusRules.ResolveDurationFor(skillId, StatusEffectType.Pressagio, rank);
+                    if (oSec > 0f) MapStatusRules.ApplyOrRefresh(u.Statuses, StatusEffectType.Pressagio, oSec);
+                    break;
+                }
+            }
+        }
+
+        // =========================================================================
+        // 4. TICK EM TEMPO REAL (Coroa Solar, Espectros do Vazio, Buracos Negros, Névoa)
+        // =========================================================================
+        private void TickClonePathEffects(float dt)
+        {
+            if (dt <= 0f || _heroDeathTimer > 0f) return;
+
+            // A) Coroa Solar Flamejante (sol_manto_solar)
+            if (_solarCrownRemaining > 0f)
+            {
+                _solarCrownRemaining -= dt;
+                _solarCrownTickTimer -= dt;
+                if (_solarCrownTickTimer <= 0f)
+                {
+                    _solarCrownTickTimer = 1.9f;
+                    TickSolarCrownAuraPulse();
+                }
+            }
+
+            // B) Espectros do Vazio Invocados (vaz_invocar_espectro / vaz_colapso_apocalipse)
+            for (int i = _voidSpecters.Count - 1; i >= 0; i--)
+            {
+                var sp = _voidSpecters[i];
+                sp.Remaining -= dt;
+                if (sp.Remaining <= 0f)
+                {
+                    sp.Visual?.Destroy();
+                    _voidSpecters.RemoveAt(i);
+                    continue;
+                }
+                TickVoidSpecter(sp, dt);
+            }
+
+            // C) Buracos Negros Gravitacionais (vaz_buraco_negro / vaz_colapso_apocalipse)
+            for (int i = _blackHoles.Count - 1; i >= 0; i--)
+            {
+                var bh = _blackHoles[i];
+                bh.Remaining -= dt;
+                if (bh.Remaining <= 0f)
+                {
+                    _blackHoles.RemoveAt(i);
+                    continue;
+                }
+                TickBlackHoleVortex(bh, dt);
+            }
+
+            // D) Zonas de Névoa Pestilenta (vaz_nevoa_venenosa)
+            for (int i = _toxicMistZones.Count - 1; i >= 0; i--)
+            {
+                var tz = _toxicMistZones[i];
+                tz.Remaining -= dt;
+                if (tz.Remaining <= 0f)
+                {
+                    _toxicMistZones.RemoveAt(i);
+                    continue;
+                }
+                tz.TickTimer -= dt;
+                if (tz.TickTimer <= 0f)
+                {
+                    tz.TickTimer = 1.45f;
+                    TickToxicMistZone(tz);
+                }
+            }
+        }
+
+        private void ResetClonePathEffectsOnHeroDeath()
+        {
+            _solarCrownRemaining = 0f;
+            _solarCrownTickTimer = 0f;
+            for (int i = _voidSpecters.Count - 1; i >= 0; i--)
+                _voidSpecters[i].Visual?.Destroy();
+            _voidSpecters.Clear();
+            _blackHoles.Clear();
+            _toxicMistZones.Clear();
+        }
+
+        private void SpawnVoidSpecterEntity(Vector3 groundPos, float duration, float powerMult)
+        {
+            // Limite de 3 espectros simultâneos para performance zero-GC
+            while (_voidSpecters.Count >= 3)
+            {
+                _voidSpecters[0].Visual?.Destroy();
+                _voidSpecters.RemoveAt(0);
+            }
+            var vis = ClonePathWorldEffectsController.SpawnVoidSpecterVisual(groundPos);
+            _voidSpecters.Add(new ActiveVoidSpecter
+            {
+                Pos = groundPos,
+                Remaining = duration,
+                AttackCd = 0.45f,
+                PowerMult = powerMult,
+                Visual = vis
+            });
+            SkillWorldVfx.Impact(groundPos + Vector3.up * 0.9f, groundPos.y, new Color(0.68f, 0.24f, 1f), new Color(0.35f, 0.98f, 0.55f), 1.15f, 1.8f, 0.85f);
+        }
+
+        private void SpawnBlackHoleVortex(Vector3 center, float radius, float duration, float pullSpeed, float powerMult, string skillId, bool isUltimate)
+        {
+            ClonePathWorldEffectsController.SpawnBlackHoleSingularityVisual(center, radius, duration, isUltimate);
+            _blackHoles.Add(new ActiveBlackHoleVortex
+            {
+                Center = center,
+                Radius = radius,
+                PullSpeed = pullSpeed,
+                Remaining = duration,
+                PulseTimer = 0.75f,
+                PowerMult = powerMult,
+                SkillId = skillId,
+                IsUltimate = isUltimate
+            });
+        }
+
+        private void TickSolarCrownAuraPulse()
+        {
+            Vector3 hp = HeroPos;
+            const float radius = 3.6f;
+            CollectSkillCandidates();
+            SkillDeliveryRules.ResolveAreaHits(hp, radius, _skillPos, _skillBody, GridLineClear, _skillHits);
+            if (_skillHits.Count == 0) return;
+            SkillWorldVfx.GroundShockwave(new Vector3(hp.x, _scene.CurrentHeroGroundY + 0.08f, hp.z), radius, new Color(1f, 0.78f, 0.18f), new Color(1f, 0.42f, 0.10f), 0.35f);
+            var hit = new List<WorldEnemy>(_skillHits.Count);
+            foreach (int idx in _skillHits) hit.Add(_skillCands[idx]);
+            foreach (var foe in hit)
+            {
+                if (!IsAlive(foe)) continue;
+                int dmg = ComputeSkillTotalDamage(foe, _solarCrownPowerMult * 0.38f, ElementType.Fire, out bool crit, out RelativeArc arc);
+                ApplyHeroDamagePart(foe, dmg, crit, arc, ElementType.Fire, true, ClonePathCatalog.SolMantoSolar, 0);
+                if (IsAlive(foe))
+                {
+                    float burnSec = MapStatusRules.ResolveDurationFor(ClonePathCatalog.SolMantoSolar, StatusEffectType.Burn, RankOf(foe));
+                    if (burnSec > 0f) MapStatusRules.ApplyOrRefresh(EnemyStatus(foe, true).Statuses, StatusEffectType.Burn, burnSec);
+                }
+            }
+        }
+
+        private void TickVoidSpecter(ActiveVoidSpecter sp, float dt)
+        {
+            // Encontra o inimigo vivo mais próximo do espectro ou do herói (raio 14 m)
+            WorldEnemy target = null;
+            float bestDist = 14f;
+            for (int i = -1; i < _enemies.Count; i++)
+            {
+                var e = i < 0 ? _boss : _enemies[i];
+                if (!IsAlive(e) || IsCharmedEnemy(e)) continue;
+                if (e.IsBoss && (!_bossEngaged || (e.Boss != null && e.Boss.Brain != null && e.Boss.Brain.IsVanishedInSpecial))) continue;
+                float d = FlatDist(sp.Pos, EnemyPos(e));
+                if (d < bestDist) { bestDist = d; target = e; }
+            }
+
+            Vector3 desiredPos = HeroPos + new Vector3(Mathf.Cos(Time.time * 1.9f) * 2.0f, 0f, Mathf.Sin(Time.time * 1.9f) * 2.0f);
+            Vector3 lookAt = HeroPos + Vector3.forward;
+
+            if (target != null)
+            {
+                Vector3 tp = EnemyPos(target);
+                lookAt = tp;
+                float engageDist = 1.85f + (target.IsBoss ? BossBodyExtra : 0f);
+                if (bestDist > engageDist)
+                {
+                    Vector3 to = tp - sp.Pos; to.y = 0f;
+                    sp.Pos += to.normalized * Mathf.Min(bestDist - engageDist * 0.85f, 7.2f * dt);
+                }
+                else
+                {
+                    sp.AttackCd -= dt;
+                    if (sp.AttackCd <= 0f)
+                    {
+                        sp.AttackCd = 1.45f;
+                        sp.Visual?.TriggerAttackSlash();
+                        int dmg = ComputeSkillTotalDamage(target, sp.PowerMult * 0.56f, ElementType.Dark, out bool crit, out RelativeArc arc);
+                        ApplyHeroDamagePart(target, dmg, crit, arc, ElementType.Dark, true, ClonePathCatalog.VazInvocarEspectro, 0);
+                        SkillWorldVfx.Impact(tp + Vector3.up * 0.9f, tp.y, new Color(0.72f, 0.24f, 1f), new Color(0.36f, 0.96f, 0.52f), 0.95f, 1.3f, 0.8f);
+                        if (IsAlive(target))
+                        {
+                            float pSec = MapStatusRules.ResolveDurationFor(ClonePathCatalog.VazInvocarEspectro, StatusEffectType.Poison, RankOf(target));
+                            if (pSec > 0f) MapStatusRules.ApplyOrRefresh(EnemyStatus(target, true).Statuses, StatusEffectType.Poison, pSec);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                Vector3 toHero = desiredPos - sp.Pos; toHero.y = 0f;
+                if (toHero.magnitude > 0.35f)
+                    sp.Pos += toHero.normalized * Mathf.Min(toHero.magnitude, 6.2f * dt);
+            }
+
+            sp.Pos.y = _scene.CurrentHeroGroundY;
+            sp.Visual?.Update(sp.Pos, lookAt, dt);
+        }
+
+        private void TickBlackHoleVortex(ActiveBlackHoleVortex bh, float dt)
+        {
+            // 1. Atração gravitacional real: puxa todos os monstros comuns/generais vivos em direção ao centro (respeitando GridCanMove!)
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (!IsAlive(e) || e.IsBoss || e.T == null || IsCharmedEnemy(e)) continue;
+                Vector3 ep = e.T.position;
+                Vector3 toCenter = new Vector3(bh.Center.x - ep.x, 0f, bh.Center.z - ep.z);
+                float dist = toCenter.magnitude;
+                if (dist > bh.Radius || dist < 0.65f) continue;
+
+                float pullFactor = Mathf.Lerp(1.25f, 0.45f, dist / Mathf.Max(0.1f, bh.Radius));
+                float step = Mathf.Min(dist - 0.55f, bh.PullSpeed * pullFactor * dt);
+                if (step <= 0.001f) continue;
+
+                Vector3 nextPos = ep + toCenter.normalized * step;
+                if (GridCanMove(ep.x, ep.z, nextPos.x, nextPos.z))
+                    e.T.position = new Vector3(nextPos.x, ep.y, nextPos.z);
+            }
+
+            // 2. Pulso periódico de dano gravitacional + Slow
+            bh.PulseTimer -= dt;
+            if (bh.PulseTimer > 0f) return;
+            bh.PulseTimer = bh.IsUltimate ? 0.80f : 0.90f;
+
+            SkillWorldVfx.GroundShockwave(new Vector3(bh.Center.x, bh.Center.y + 0.1f, bh.Center.z), bh.Radius * 0.82f, new Color(0.76f, 0.22f, 1f), new Color(1f, 0.34f, 0.78f), 0.32f);
+            CollectSkillCandidates();
+            SkillDeliveryRules.ResolveAreaHits(bh.Center, bh.Radius, _skillPos, _skillBody, GridLineClear, _skillHits);
+            if (_skillHits.Count == 0) return;
+
+            var hit = new List<WorldEnemy>(_skillHits.Count);
+            foreach (int idx in _skillHits) hit.Add(_skillCands[idx]);
+            foreach (var foe in hit)
+            {
+                if (!IsAlive(foe)) continue;
+                int dmg = ComputeSkillTotalDamage(foe, bh.PowerMult, ElementType.Dark, out bool crit, out RelativeArc arc);
+                ApplyHeroDamagePart(foe, dmg, crit, arc, ElementType.Dark, false, bh.SkillId, 0);
+                if (IsAlive(foe))
+                {
+                    float slowSec = MapStatusRules.ResolveDurationFor(bh.SkillId, StatusEffectType.Slow, RankOf(foe));
+                    if (slowSec > 0f) MapStatusRules.ApplyOrRefresh(EnemyStatus(foe, true).Statuses, StatusEffectType.Slow, slowSec);
+                }
+            }
+        }
+
+        private void TickToxicMistZone(ActiveToxicMistZone tz)
+        {
+            SkillWorldVfx.GroundShockwave(new Vector3(tz.Center.x, tz.Center.y + 0.08f, tz.Center.z), tz.Radius * 0.85f, new Color(0.32f, 0.96f, 0.46f), new Color(0.62f, 0.22f, 0.94f), 0.40f);
+            CollectSkillCandidates();
+            SkillDeliveryRules.ResolveAreaHits(tz.Center, tz.Radius, _skillPos, _skillBody, GridLineClear, _skillHits);
+            if (_skillHits.Count == 0) return;
+
+            var hit = new List<WorldEnemy>(_skillHits.Count);
+            foreach (int idx in _skillHits) hit.Add(_skillCands[idx]);
+            foreach (var foe in hit)
+            {
+                if (!IsAlive(foe)) continue;
+                int dmg = ComputeSkillTotalDamage(foe, tz.PowerMult, ElementType.Dark, out bool crit, out RelativeArc arc);
+                ApplyHeroDamagePart(foe, dmg, crit, arc, ElementType.Dark, false, ClonePathCatalog.VazNevoaVenenosa, 0);
+                if (IsAlive(foe))
+                {
+                    var u = EnemyStatus(foe, true);
+                    float pSec = MapStatusRules.ResolveDurationFor(ClonePathCatalog.VazNevoaVenenosa, StatusEffectType.Poison, RankOf(foe));
+                    if (pSec > 0f) MapStatusRules.ApplyOrRefresh(u.Statuses, StatusEffectType.Poison, pSec);
+                    float oSec = MapStatusRules.ResolveDurationFor(ClonePathCatalog.VazNevoaVenenosa, StatusEffectType.Pressagio, RankOf(foe));
+                    if (oSec > 0f) MapStatusRules.ApplyOrRefresh(u.Statuses, StatusEffectType.Pressagio, oSec);
+                }
+            }
+        }
+
+        private static void RefundOtherHeroCooldowns(CombatUnitState hero, string excludedSkillId, float refundSeconds)
+        {
+            if (hero?.SkillCooldowns == null || refundSeconds <= 0f) return;
+            for (int i = hero.SkillCooldowns.Count - 1; i >= 0; i--)
+            {
+                var cd = hero.SkillCooldowns[i];
+                if (cd == null || string.Equals(cd.SkillId, excludedSkillId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                cd.RemainingSeconds -= refundSeconds;
+                if (cd.RemainingSeconds <= 0.01f)
+                    hero.SkillCooldowns.RemoveAt(i);
+            }
+        }
+    }
+}

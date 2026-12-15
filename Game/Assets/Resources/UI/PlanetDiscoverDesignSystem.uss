@@ -1826,6 +1826,1149 @@ Scroller .unity-repeat-button,
     scale: 1.10 1.10;
 }
 
+/* ============================================================================
+ * CONFIGURAÇÕES DO SISTEMA — CONSOLE CÓSMICO AAA (#SettingsModalRoot)
+ * Blindado por seletor ID (especificidade 100+) contra .pd-root e CosmicNeon.uss:
+ * - Zero texto torto (alinhamento central preciso em todos os botões)
+ * - Zero texto branco sobre fundo claro/barrento (contraste WCAG AAA)
+ * - Zero sobreposição de layout (colunas e grades explícitas sem flex-wrap quebrado)
+ * - Barras de % e sliders cósmicos luminosos + seletor metálico-gema
+ * ============================================================================ */
+
+#SettingsModalRoot {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(2, 5, 13, 0.88);
+    justify-content: center;
+    align-items: center;
+    padding: 18px 20px;
+}
+
+#SettingsModalRoot .pd-settings-window {
+    width: 94%;
+    max-width: 1580px;
+    height: 91%;
+    max-height: 93%;
+    background-color: #070D1D;
+    border-width: 1.5px;
+    border-color: rgba(214, 174, 78, 0.56);
+    border-top-width: 2.5px;
+    border-top-color: #4AD8F8;
+    border-bottom-width: 2px;
+    border-bottom-color: rgba(138, 102, 28, 0.82);
+    border-radius: 14px;
+    padding: 18px 24px 16px 24px;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+#SettingsModalRoot .pd-settings-header {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-shrink: 0;
+    margin-bottom: 10px;
+}
+
+#SettingsModalRoot .pd-settings-header-left {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    padding-right: 16px;
+}
+
+#SettingsModalRoot .pd-settings-kicker-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 5px;
+}
+
+#SettingsModalRoot .pd-settings-kicker {
+    background-color: #0B1B34;
+    border-width: 1px;
+    border-color: rgba(74, 216, 248, 0.44);
+    border-radius: 999px;
+    padding: 2px 12px;
+    color: #7AE6FF;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    margin: 0;
+}
+
+#SettingsModalRoot .pd-settings-title {
+    color: #FAE7A6;
+    font-size: 25px;
+    -unity-font-style: bold;
+    letter-spacing: 1.6px;
+    margin: 0 0 3px 0;
+    padding: 0;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.78);
+}
+
+#SettingsModalRoot .pd-settings-subtitle {
+    color: #A6BCD8;
+    font-size: 12.5px;
+    -unity-font-style: normal;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+#SettingsModalRoot .pd-settings-divider {
+    height: 1px;
+    width: 100%;
+    background-color: rgba(214, 174, 78, 0.28);
+    margin-top: 2px;
+    margin-bottom: 12px;
+    flex-shrink: 0;
+}
+
+/* ── Barra de 5 Abas Cósmicas ────────────────────────────────────────────── */
+#SettingsModalRoot .pd-settings-tabs-bar {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    flex-shrink: 0;
+    background-color: #040814;
+    border-width: 1px;
+    border-color: rgba(94, 134, 190, 0.30);
+    border-radius: 11px;
+    padding: 5px;
+    margin-bottom: 14px;
+}
+
+#SettingsModalRoot Button.pd-settings-tab {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 44px;
+    margin: 0 6px 0 0;
+    padding: 0 12px;
+    background-color: #0B1428;
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(90, 126, 178, 0.22);
+    border-top-color: rgba(132, 168, 218, 0.22);
+    border-bottom-width: 2px;
+    border-bottom-color: #050914;
+    border-radius: 8px;
+    -unity-text-align: middle-center;
+    overflow: hidden;
+    transition-property: background-color, border-color, translate, scale;
+    transition-duration: 0.16s, 0.16s, 0.15s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+#SettingsModalRoot Button.pd-settings-tab--last {
+    margin-right: 0;
+}
+
+#SettingsModalRoot Button.pd-settings-tab:hover {
+    background-color: #132240;
+    border-color: rgba(92, 206, 246, 0.65);
+    border-top-color: rgba(160, 234, 255, 0.80);
+    border-bottom-color: rgba(42, 148, 198, 0.88);
+    translate: 0 -1px;
+    scale: 1.008 1.008;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+#SettingsModalRoot Button.pd-settings-tab:active {
+    translate: 0 1px;
+    scale: 0.99 0.99;
+}
+
+#SettingsModalRoot Button.pd-settings-tab--active,
+#SettingsModalRoot Button.pd-settings-tab--active:hover {
+    background-color: #211A0B;
+    border-width: 1.5px;
+    border-color: #E8BE52;
+    border-top-color: #FFF0B4;
+    border-bottom-width: 3px;
+    border-bottom-color: #F4C95D;
+    translate: 0 0;
+    scale: 1 1;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+#SettingsModalRoot .pd-settings-tab-label {
+    color: #B4C8E2;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin: 0;
+    padding: 0;
+    -unity-text-align: middle-center;
+}
+
+#SettingsModalRoot Button.pd-settings-tab:hover .pd-settings-tab-label {
+    color: #F2F8FF;
+}
+
+#SettingsModalRoot Button.pd-settings-tab--active .pd-settings-tab-label,
+#SettingsModalRoot Button.pd-settings-tab--active:hover .pd-settings-tab-label {
+    color: #FFEAA4;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+}
+
+/* ── Área Scrollável + Páginas & Colunas (Zero Overlap) ─────────────────── */
+#SettingsModalRoot .pd-settings-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 140px;
+    overflow: hidden;
+    padding-right: 4px;
+}
+
+#SettingsModalRoot .pd-settings-page {
+    flex-direction: column;
+    flex-shrink: 0;
+    width: 100%;
+    padding-bottom: 14px;
+}
+
+#SettingsModalRoot .pd-settings-cols {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-shrink: 0;
+    width: 100%;
+}
+
+#SettingsModalRoot .pd-settings-col-left {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin-right: 14px;
+}
+
+#SettingsModalRoot .pd-settings-col-right {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+}
+
+/* ── Cartões de Seção AAA ────────────────────────────────────────────────── */
+#SettingsModalRoot .pd-settings-card {
+    flex-direction: column;
+    flex-shrink: 0;
+    background-color: #0B1326;
+    border-width: 1px;
+    border-color: rgba(94, 134, 190, 0.28);
+    border-top-width: 1.5px;
+    border-top-color: rgba(78, 204, 244, 0.42);
+    border-bottom-width: 2px;
+    border-bottom-color: #050915;
+    border-radius: 12px;
+    padding: 14px 18px 14px 18px;
+    margin-bottom: 12px;
+}
+
+#SettingsModalRoot .pd-settings-card-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    padding-bottom: 9px;
+    margin-bottom: 10px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(94, 138, 196, 0.22);
+}
+
+#SettingsModalRoot .pd-settings-card-header-left {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+#SettingsModalRoot .pd-settings-card-accent {
+    width: 3.5px;
+    height: 15px;
+    border-radius: 2px;
+    background-color: #4AD8F8;
+    margin-right: 9px;
+    flex-shrink: 0;
+}
+
+#SettingsModalRoot .pd-settings-card-accent--gold {
+    background-color: #ECC256;
+}
+
+#SettingsModalRoot .pd-settings-card-title {
+    color: #7CE4FF;
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+#SettingsModalRoot .pd-settings-sublabel {
+    color: #8CA8CA;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    margin-top: 8px;
+    margin-bottom: 6px;
+    padding: 0;
+}
+
+#SettingsModalRoot .pd-settings-hint {
+    color: #A2B8D4;
+    font-size: 12px;
+    -unity-font-style: normal;
+    white-space: normal;
+    margin: 0 0 10px 0;
+    padding: 0;
+}
+
+/* ── Linhas de Opção & Tipografia Hierárquica ───────────────────────────── */
+#SettingsModalRoot .pd-settings-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    min-height: 46px;
+    padding: 7px 10px;
+    margin-bottom: 4px;
+    background-color: #0D172D;
+    border-width: 1px;
+    border-color: rgba(84, 122, 174, 0.16);
+    border-radius: 8px;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+#SettingsModalRoot .pd-settings-row:hover {
+    background-color: #122140;
+    border-color: rgba(94, 186, 232, 0.34);
+}
+
+#SettingsModalRoot .pd-settings-row-text {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    padding-right: 14px;
+}
+
+#SettingsModalRoot .pd-settings-row-title {
+    color: #F0F6FF;
+    font-size: 13px;
+    -unity-font-style: bold;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+#SettingsModalRoot .pd-settings-row-desc {
+    color: #9BB2CE;
+    font-size: 11px;
+    -unity-font-style: normal;
+    white-space: normal;
+    margin: 2px 0 0 0;
+    padding: 0;
+}
+
+/* ── Botões Toggle Cósmicos Unificados (ATIVADO/DESATIVADO, LIGADO/DESLIGADO) */
+#SettingsModalRoot Button.pd-settings-toggle {
+    width: 134px;
+    min-width: 134px;
+    height: 32px;
+    min-height: 32px;
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0 12px 0 24px;
+    border-radius: 999px;
+    border-width: 1.5px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    overflow: hidden;
+    background-image: none;
+    transition-property: background-color, border-color, color, scale, translate;
+    transition-duration: 0.15s, 0.15s, 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+#SettingsModalRoot Button.pd-settings-toggle--on {
+    background-color: #0B352D;
+    border-color: #36DFA6;
+    border-top-color: #82FFD5;
+    border-bottom-color: #07221D;
+    color: #C4FFEC;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72);
+}
+
+#SettingsModalRoot Button.pd-settings-toggle--on:hover {
+    background-color: #10493E;
+    border-color: #6CF6C6;
+    border-top-color: #B4FFE6;
+    color: #ECFFF8;
+    translate: 0 -1px;
+    scale: 1.025 1.025;
+}
+
+#SettingsModalRoot Button.pd-settings-toggle--off {
+    background-color: #0B1222;
+    border-color: rgba(114, 142, 184, 0.44);
+    border-top-color: rgba(148, 178, 220, 0.48);
+    border-bottom-color: #050912;
+    color: #9CB2CE;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+
+#SettingsModalRoot Button.pd-settings-toggle--off:hover {
+    background-color: #14223B;
+    border-color: rgba(102, 206, 244, 0.72);
+    color: #E6F2FF;
+    translate: 0 -1px;
+    scale: 1.025 1.025;
+}
+
+#SettingsModalRoot Button.pd-settings-toggle:active {
+    translate: 0 1px;
+    scale: 0.975 0.975;
+}
+
+/* ── Grupos de Opções Segmentadas (Resolução 3D, FPS, Bloom) ────────────── */
+#SettingsModalRoot .pd-settings-seg-group {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    flex-shrink: 0;
+    background-color: #050916;
+    border-width: 1px;
+    border-color: rgba(88, 126, 178, 0.30);
+    border-radius: 9px;
+    padding: 4px;
+    margin-bottom: 10px;
+}
+
+#SettingsModalRoot Button.pd-settings-chip {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 34px;
+    min-height: 34px;
+    margin: 0 4px 0 0;
+    padding: 0 8px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(88, 124, 174, 0.24);
+    border-top-color: rgba(132, 168, 218, 0.24);
+    border-bottom-width: 2px;
+    border-bottom-color: #050914;
+    background-color: #0C162B;
+    background-image: none;
+    color: #AEC4E0;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.15s, 0.15s, 0.14s, 0.14s, 0.13s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+#SettingsModalRoot Button.pd-settings-chip--last {
+    margin-right: 0;
+}
+
+#SettingsModalRoot Button.pd-settings-chip:hover {
+    background-color: #162848;
+    border-color: rgba(100, 212, 248, 0.72);
+    color: #F4F9FF;
+    translate: 0 -1px;
+    scale: 1.012 1.012;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+#SettingsModalRoot Button.pd-settings-chip--active,
+#SettingsModalRoot Button.pd-settings-chip--active:hover {
+    background-color: #DFB446;
+    border-width: 1px;
+    border-top-width: 1.5px;
+    border-bottom-width: 2.5px;
+    border-color: #F7DB88;
+    border-top-color: #FFF4C8;
+    border-bottom-color: #825D14;
+    color: #080D1B;
+    text-shadow: 0 1px 0 rgba(255, 250, 224, 0.38);
+    translate: 0 0;
+    scale: 1 1;
+}
+
+#SettingsModalRoot Button.pd-settings-chip:active {
+    translate: 0 1px;
+    scale: 0.985 0.985;
+}
+
+/* ── Barras Cósmicas de % & Sliders AAA ─────────────────────────────────── */
+#SettingsModalRoot .pd-settings-slider-block {
+    flex-direction: column;
+    flex-shrink: 0;
+    background-color: #0D172D;
+    border-width: 1px;
+    border-color: rgba(88, 126, 178, 0.22);
+    border-radius: 9px;
+    padding: 10px 12px 9px 12px;
+    margin-bottom: 8px;
+    transition-property: background-color, border-color;
+    transition-duration: 0.15s, 0.15s;
+}
+
+#SettingsModalRoot .pd-settings-slider-block:hover {
+    background-color: #111F3B;
+    border-color: rgba(84, 206, 246, 0.44);
+}
+
+#SettingsModalRoot .pd-settings-slider-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+}
+
+#SettingsModalRoot .pd-settings-slider-label {
+    color: #EFF6FF;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    white-space: normal;
+    padding-right: 10px;
+    margin: 0;
+}
+
+#SettingsModalRoot .pd-settings-value-badge {
+    background-color: #071022;
+    border-width: 1px;
+    border-color: rgba(232, 190, 82, 0.62);
+    border-top-color: rgba(255, 232, 152, 0.78);
+    border-radius: 999px;
+    padding: 2px 11px;
+    color: #FFE79C;
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    -unity-text-align: middle-center;
+    margin: 0;
+}
+
+#SettingsModalRoot .pd-settings-slider-track-host {
+    position: relative;
+    width: 100%;
+    height: 28px;
+    min-height: 28px;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+#SettingsModalRoot .pd-settings-slider-canvas {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+}
+
+#SettingsModalRoot Slider.pd-settings-slider {
+    width: 100%;
+    height: 28px;
+    min-height: 28px;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+}
+
+#SettingsModalRoot Slider.pd-settings-slider .unity-base-slider__input,
+#SettingsModalRoot Slider.pd-settings-slider .unity-base-slider__drag-container {
+    margin: 0;
+    padding: 0;
+    height: 28px;
+    background-color: transparent;
+}
+
+#SettingsModalRoot Slider.pd-settings-slider .unity-base-slider__tracker {
+    background-color: transparent;
+    border-width: 0;
+    border-color: transparent;
+    height: 12px;
+    margin-top: -6px;
+}
+
+#SettingsModalRoot Slider.pd-settings-slider .unity-base-slider__dragger-border {
+    display: none;
+    border-width: 0;
+}
+
+#SettingsModalRoot Slider.pd-settings-slider .unity-base-slider__dragger {
+    background-color: #F4CC62;
+    border-width: 2.5px;
+    border-color: #FFF7D6;
+    border-bottom-color: #8C6416;
+    border-radius: 999px;
+    rotate: 0deg;
+    width: 20px;
+    height: 20px;
+    margin-top: -10px;
+    transition-property: scale, background-color, border-color;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+#SettingsModalRoot Slider.pd-settings-slider .unity-base-slider__dragger:hover {
+    background-color: #FFE494;
+    border-color: #8AF2FF;
+    scale: 1.18 1.18;
+}
+
+#SettingsModalRoot Slider.pd-settings-slider .unity-base-slider__dragger:active {
+    background-color: #FFFFFF;
+    border-color: #5CE8FF;
+    scale: 1.08 1.08;
+}
+
+/* ── Botões Esculpidos AAA (Ações, Fechar, Rodapé, Conta) ────────────────── */
+#SettingsModalRoot Button.pd-settings-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    border-width: 1px;
+    border-top-width: 1.5px;
+    border-bottom-width: 2.5px;
+    padding: 0 18px;
+    margin: 0;
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background-image: none;
+    transition-property: background-color, border-color, color, translate, scale;
+    transition-duration: 0.15s, 0.15s, 0.14s, 0.14s, 0.13s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+#SettingsModalRoot Button.pd-settings-btn:hover {
+    translate: 0 -1px;
+    scale: 1.012 1.012;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+#SettingsModalRoot Button.pd-settings-btn:active {
+    translate: 0 1px;
+    scale: 0.985 0.985;
+}
+
+#SettingsModalRoot Button.pd-settings-btn-gold {
+    background-color: #DFB344;
+    border-color: #F7DA84;
+    border-top-color: #FFF4C6;
+    border-bottom-color: #7D5A12;
+    color: #080D1A;
+    text-shadow: 0 1px 0 rgba(255, 250, 224, 0.36);
+}
+
+#SettingsModalRoot Button.pd-settings-btn-gold:hover {
+    background-color: #EFC65B;
+    border-color: #FFF0B6;
+    border-top-color: #FFFBEA;
+    border-bottom-color: #9A701A;
+    color: #050812;
+}
+
+#SettingsModalRoot Button.pd-settings-btn-sapphire {
+    background-color: #0E2646;
+    border-color: rgba(74, 198, 240, 0.66);
+    border-top-color: rgba(154, 232, 255, 0.82);
+    border-bottom-color: #061428;
+    color: #E2F5FF;
+}
+
+#SettingsModalRoot Button.pd-settings-btn-sapphire:hover {
+    background-color: #163B6B;
+    border-color: #7CE8FF;
+    border-top-color: #C6F6FF;
+    color: #FFFFFF;
+}
+
+#SettingsModalRoot Button.pd-settings-btn-slate {
+    background-color: #101A30;
+    border-color: rgba(114, 146, 192, 0.48);
+    border-top-color: rgba(164, 194, 234, 0.56);
+    border-bottom-color: #060B16;
+    color: #D2E2F7;
+}
+
+#SettingsModalRoot Button.pd-settings-btn-slate:hover {
+    background-color: #192948;
+    border-color: rgba(132, 206, 246, 0.78);
+    border-top-color: #BCEBFF;
+    color: #FFFFFF;
+}
+
+#SettingsModalRoot Button.pd-settings-btn-danger {
+    background-color: #6E1624;
+    border-color: rgba(242, 114, 128, 0.72);
+    border-top-color: rgba(255, 174, 184, 0.84);
+    border-bottom-color: #3A0A12;
+    color: #FFEAEF;
+}
+
+#SettingsModalRoot Button.pd-settings-btn-danger:hover {
+    background-color: #921E30;
+    border-color: #FF9BA8;
+    border-top-color: #FFD0D6;
+    color: #FFFFFF;
+}
+
+#SettingsModalRoot Button.pd-settings-btn-close {
+    height: 34px;
+    min-width: 112px;
+    padding: 0 16px;
+    background-color: #101A30;
+    border-color: rgba(118, 148, 192, 0.44);
+    border-top-color: rgba(168, 198, 238, 0.52);
+    border-bottom-color: #060B16;
+    color: #D2E2F7;
+    font-size: 11.5px;
+    flex-shrink: 0;
+}
+
+#SettingsModalRoot Button.pd-settings-btn-close:hover {
+    background-color: #5E1826;
+    border-color: #F48696;
+    border-top-color: #FFC4CE;
+    color: #FFFFFF;
+}
+
+/* ── Cartão de Status & Info Callouts (Áudio / Gamepad / Conta) ─────────── */
+#SettingsModalRoot .pd-settings-status-banner {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    background-color: #08182E;
+    border-width: 1px;
+    border-color: rgba(74, 204, 244, 0.34);
+    border-left-width: 3.5px;
+    border-left-color: #4AD8F8;
+    border-radius: 8px;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+}
+
+#SettingsModalRoot .pd-settings-status-banner--gold {
+    background-color: #181409;
+    border-color: rgba(232, 190, 82, 0.38);
+    border-left-color: #ECC256;
+}
+
+#SettingsModalRoot .pd-settings-status-text {
+    color: #9CEBFF;
+    font-size: 12px;
+    -unity-font-style: bold;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+#SettingsModalRoot .pd-settings-status-banner--gold .pd-settings-status-text {
+    color: #FAE5A2;
+}
+
+#SettingsModalRoot .pd-settings-info-block {
+    flex-direction: column;
+    flex-shrink: 0;
+    background-color: #0D172D;
+    border-width: 1px;
+    border-color: rgba(88, 126, 178, 0.20);
+    border-left-width: 3px;
+    border-left-color: #4AD8F8;
+    border-radius: 8px;
+    padding: 10px 13px;
+    margin-bottom: 9px;
+}
+
+#SettingsModalRoot .pd-settings-info-block--gold {
+    border-left-color: #E6BC52;
+}
+
+#SettingsModalRoot .pd-settings-info-text {
+    color: #DCE9FA;
+    font-size: 12px;
+    -unity-font-style: normal;
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+#SettingsModalRoot .pd-settings-info-text--muted {
+    color: #A2B8D4;
+}
+
+/* ── Seletor de 7 Idiomas (2 Linhas Explícitas Sem Wrap Quebrado) ───────── */
+#SettingsModalRoot .pd-settings-lang-row {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    flex-shrink: 0;
+    margin-bottom: 7px;
+}
+
+#SettingsModalRoot Button.pd-settings-lang-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 38px;
+    min-height: 38px;
+    margin: 0 7px 0 0;
+    padding: 0 10px;
+    background-color: #0C162B;
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(94, 130, 180, 0.28);
+    border-top-color: rgba(138, 174, 224, 0.30);
+    border-bottom-width: 2px;
+    border-bottom-color: #050914;
+    border-radius: 8px;
+    transition-property: background-color, border-color, translate, scale;
+    transition-duration: 0.15s, 0.15s, 0.14s, 0.13s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+#SettingsModalRoot Button.pd-settings-lang-btn--last {
+    margin-right: 0;
+}
+
+#SettingsModalRoot Button.pd-settings-lang-btn:hover {
+    background-color: #162848;
+    border-color: rgba(102, 212, 248, 0.72);
+    translate: 0 -1px;
+    scale: 1.015 1.015;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+#SettingsModalRoot Button.pd-settings-lang-btn--active,
+#SettingsModalRoot Button.pd-settings-lang-btn--active:hover {
+    background-color: #251D0C;
+    border-width: 1.5px;
+    border-color: #EBC359;
+    border-top-color: #FFF0B8;
+    border-bottom-width: 2.5px;
+    border-bottom-color: #A47B1E;
+    translate: 0 0;
+    scale: 1 1;
+}
+
+#SettingsModalRoot .pd-settings-lang-lbl {
+    color: #B6CAE2;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    margin: 0;
+    padding: 0;
+}
+
+#SettingsModalRoot Button.pd-settings-lang-btn:hover .pd-settings-lang-lbl {
+    color: #F4F9FF;
+}
+
+#SettingsModalRoot Button.pd-settings-lang-btn--active .pd-settings-lang-lbl,
+#SettingsModalRoot Button.pd-settings-lang-btn--active:hover .pd-settings-lang-lbl {
+    color: #FFEBA6;
+}
+
+#SettingsModalRoot .pd-settings-spacer {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+}
+
+/* ── Grade AAA de Atalhos do Teclado (Linhas Explícitas de 3 Colunas) ───── */
+#SettingsModalRoot .pd-settings-keygroup {
+    flex-direction: column;
+    flex-shrink: 0;
+    background-color: #081020;
+    border-width: 1px;
+    border-color: rgba(84, 122, 174, 0.22);
+    border-radius: 10px;
+    padding: 10px 12px 6px 12px;
+    margin-bottom: 10px;
+}
+
+#SettingsModalRoot .pd-settings-keygroup-head {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-bottom: 8px;
+}
+
+#SettingsModalRoot .pd-settings-keygroup-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background-color: #4AD8F8;
+    margin-right: 7px;
+    flex-shrink: 0;
+}
+
+#SettingsModalRoot .pd-settings-keygroup-title {
+    color: #7BE4FF;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    margin: 0 10px 0 0;
+    padding: 0;
+    flex-shrink: 0;
+}
+
+#SettingsModalRoot .pd-settings-keygroup-rule {
+    height: 1px;
+    flex-grow: 1;
+    background-color: rgba(84, 134, 196, 0.24);
+}
+
+#SettingsModalRoot .pd-settings-keygrid-row {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    flex-shrink: 0;
+    margin-bottom: 6px;
+}
+
+#SettingsModalRoot .pd-settings-keyrow {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    height: 40px;
+    min-height: 40px;
+    margin-right: 8px;
+    padding: 0 7px 0 12px;
+    background-color: #0D172E;
+    border-width: 1px;
+    border-color: rgba(92, 132, 186, 0.26);
+    border-radius: 8px;
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s, 0.14s;
+}
+
+#SettingsModalRoot .pd-settings-keyrow--last {
+    margin-right: 0;
+}
+
+#SettingsModalRoot .pd-settings-keyrow:hover {
+    background-color: #142444;
+    border-color: rgba(88, 212, 248, 0.60);
+}
+
+#SettingsModalRoot .pd-settings-keyrow-name {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin: 0 8px 0 0;
+    padding: 0;
+    color: #EAF3FF;
+    font-size: 12px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#SettingsModalRoot Button.pd-settings-keycap--listening {
+    color: #7CF4FF;
+    scale: 1.06 1.06;
+}
+
+#SettingsModalRoot .pd-settings-conflict-box {
+    flex-direction: column;
+    flex-shrink: 0;
+    background-color: #1B1508;
+    border-width: 1.5px;
+    border-color: #EBC359;
+    border-radius: 9px;
+    padding: 11px 14px;
+    margin-bottom: 10px;
+}
+
+/* ── Rodapé & Barra de Rolagem Cósmica ──────────────────────────────────── */
+#SettingsModalRoot .pd-settings-footer {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+    padding-top: 2px;
+}
+
+#SettingsModalRoot Scroller.unity-scroller--vertical {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    margin-left: 8px;
+    margin-right: 0;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    padding: 0;
+    background-color: transparent;
+    border-width: 0;
+}
+
+#SettingsModalRoot Scroller.unity-scroller--vertical > .unity-scroller__slider,
+#SettingsModalRoot Scroller.unity-scroller--vertical .unity-base-slider__input,
+#SettingsModalRoot Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+    border-width: 0;
+}
+
+#SettingsModalRoot Scroller.unity-scroller--vertical .unity-base-slider__tracker {
+    width: 6px;
+    min-width: 6px;
+    max-width: 6px;
+    left: 3px;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    background-color: #050A17;
+    border-width: 1px;
+    border-color: rgba(214, 176, 88, 0.34);
+    border-radius: 999px;
+}
+
+#SettingsModalRoot Scroller.unity-scroller--vertical .unity-base-slider__dragger {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    min-height: 40px;
+    left: 2px;
+    right: auto;
+    margin: 0;
+    rotate: 0deg;
+    background-color: #2A96CE;
+    border-width: 1.5px;
+    border-color: #F4CE6E;
+    border-radius: 999px;
+    transition-property: background-color, border-color, width, left;
+    transition-duration: 0.15s, 0.15s, 0.13s, 0.13s;
+}
+
+#SettingsModalRoot Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
+    left: 1px;
+    background-color: #F2C85B;
+    border-color: #8CF4FF;
+}
+
+#SettingsModalRoot Scroller.unity-scroller--vertical .unity-base-slider__dragger:active {
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
+    left: 1px;
+    background-color: #FFE494;
+    border-color: #D8FCFF;
+}
+
+#SettingsModalRoot Scroller .unity-scroller__low-button,
+#SettingsModalRoot Scroller .unity-scroller__high-button,
+#SettingsModalRoot Scroller .unity-repeat-button {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+.pd-root.pd-lowspec #SettingsModalRoot Button,
+.pd-root.pd-lowspec #SettingsModalRoot .pd-settings-row,
+.pd-root.pd-lowspec #SettingsModalRoot .pd-settings-slider-block,
+.pd-root.pd-lowspec #SettingsModalRoot .pd-settings-keyrow {
+    transition-duration: 0s;
+}
+
+/* Botão "ATIVAR ESTA PROFISSÃO" — Metal Líquido Quântico Verde-Água (QuantumLiquidMetalButtonFx) */
+.pd-root Button.pd-prof-activate-qlm.pd-qlm--active {
+    background-color: #052628;
+    border-width: 2px;
+    border-radius: 9px;
+    color: #F4FFFD;
+    letter-spacing: 1.8px;
+    overflow: visible;
+    transition-property: scale, translate;
+    transition-duration: 0.16s, 0.16s;
+    transition-timing-function: ease-out, ease-out;
+}
+
+.pd-root Button.pd-prof-activate-qlm.pd-qlm--active:hover {
+    background-color: #083638;
+    color: #FFFFFF;
+    translate: 0 -1px;
+    scale: 1.028 1.028;
+}
+
+.pd-root Button.pd-prof-activate-qlm.pd-qlm--active:active {
+    translate: 0 1px;
+    scale: 0.975 0.975;
+}
+
+.pd-root Button.pd-prof-activate-qlm.pd-qlm--active #QlmLabel {
+    color: #F6FFFD;
+    -unity-text-outline-width: 0.8px;
+    -unity-text-outline-color: rgba(2, 34, 34, 0.92);
+}
+
+.pd-root Button.pd-prof-activate-qlm.pd-qlm--active:hover #QlmLabel {
+    color: #FFFFFF;
+}
+
 
 
 

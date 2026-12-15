@@ -1822,6 +1822,15 @@ namespace PlanetDiscover.Core.Combat
                     Skills.Add(sp);
             }
 
+            // Registra as 21 habilidades dos 3 Caminhos da Raiz do Personagem Principal (Clone: Sol, Vazio e Eterno)
+            var clonePathSkills = ClonePathCatalog.BuildJobCatalogSkills();
+            for (int c = 0; c < clonePathSkills.Count; c++)
+            {
+                var cp = clonePathSkills[c];
+                if (cp != null && !Skills.Exists(x => string.Equals(x.Id, cp.Id, StringComparison.OrdinalIgnoreCase)))
+                    Skills.Add(cp);
+            }
+
             // Regra universal: TODA habilidade ativa (inclusive básicas iniciais!) possui no mínimo 5 MP e 1s de recarga;
             // habilidades especiais escalam cooldown pela força (>= 5s).
             for (int i = 0; i < Skills.Count; i++)
@@ -2689,6 +2698,7 @@ namespace PlanetDiscover.Core.Combat
                 if (!unit.IsPlayerTeam ||
                     sk.Id == "skill_revive_spark" ||
                     isGradSpecial ||
+                    ClonePathCatalog.IsClonePathSkill(sk.Id) ||
                     sk.OwnerJob == unit.ActiveJob ||
                     sk.OwnerJob == unit.SecondaryJob)
                 {
@@ -2785,9 +2795,10 @@ namespace PlanetDiscover.Core.Combat
             foreach (var sk in jobSkills)
             {
                 if (sk.JpCost <= 0) continue; // Habilidades gratuitas/formatura não bloqueiam Maestria
-                // As 8 skills assinatura do Herdeiro de ANU (anu_*) estão no Colonist só como "dono" técnico;
-                // são exclusivas do protagonista e não podem travar a Maestria do Colonist das outras unidades.
+                // As 8 skills assinatura do Herdeiro de ANU (anu_*) e as 21 da Raiz do Clone (Sol/Vazio/Eterno) estão no Colonist só como "dono" técnico;
+                // são exclusivas de linhagem e não podem travar a Maestria do Colonist das outras unidades.
                 if (ClassSkillBarAndCooldownSystem.ProtagonistSkillIconAliases.ContainsKey(sk.Id)) continue;
+                if (ClonePathCatalog.IsClonePathSkill(sk.Id)) continue;
                 if (!unit.UnlockedSkillIds.Contains(sk.Id))
                 {
                     allLearned = false;

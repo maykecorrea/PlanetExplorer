@@ -1666,7 +1666,16 @@ namespace PlanetDiscover.Backend
             leader.IsPlayerTeam = true;
             leader.Level = 1;
             leader.ArcanaClassId = avatar.ArcanaClassId;
+            string clonePathId = ClonePathCatalog.NormalizePathId(avatar.ClonePathId);
+            avatar.ClonePathId = clonePathId;
+            leader.BaseLineageId = clonePathId;
             ApplyStarterClassDefaultsToAvatarUnit(leader, avatar.ArcanaClassId);
+            var clonePathDef = ClonePathCatalog.GetPath(clonePathId);
+            if (clonePathDef != null && !string.IsNullOrEmpty(clonePathDef.StarterSkillId))
+            {
+                leader.SetSkillRank(clonePathDef.StarterSkillId, 1);
+                SkillHotbarBindings.BindNewlyLearnedSkill(leader, clonePathDef.StarterSkillId);
+            }
             PlayerSquad.Add(leader);
 
             // O protagonista oficial da história (Kael / Aelira, Príncipe/Princesa de ANU) entra na PT desde o início, no Nv. 1,
@@ -1674,9 +1683,9 @@ namespace PlanetDiscover.Backend
             var protagonistAlly = EnsureProtagonistInParty();
 
             CurrentSaveLocationLabel = "Prólogo — Cidadela de ANU";
-            Log($"✦ Avatar {avatar.DisplayName} ({avatar.BodyPresetId} · {avatar.ArcanaClassId}) pronto! {(protagonistAlly != null ? protagonistAlly.Name : "O protagonista")} já está na sua PT desde o Nv. 1. Lendários e classes entrarão por eventos!");
+            Log($"✦ Avatar {avatar.DisplayName} ({avatar.BodyPresetId} · {clonePathDef?.TitlePt ?? clonePathId} · {avatar.ArcanaClassId}) pronto! {(protagonistAlly != null ? protagonistAlly.Name : "O protagonista")} já está na sua PT desde o Nv. 1. Lendários e classes entrarão por eventos!");
             OnStateChanged?.Invoke();
-            return ActionResult.Success($"Avatar {avatar.DisplayName} criado! {(protagonistAlly != null ? protagonistAlly.Name : "O protagonista")} acompanha você desde o início — demais aliados entram na PT conforme os eventos.");
+            return ActionResult.Success($"Avatar {avatar.DisplayName} criado ({clonePathDef?.TitlePt ?? clonePathId})! {(protagonistAlly != null ? protagonistAlly.Name : "O protagonista")} acompanha você desde o início — demais aliados entram na PT conforme os eventos.");
         }
 
         private void ResetPartyGroupToSoloLeader()
@@ -1762,18 +1771,21 @@ namespace PlanetDiscover.Backend
                     BaseMag = 18,
                     BaseDef = 13,
                     BaseSpeed = 12,
-                    ArcanaClassId = AvatarCustomizationData.StarterClassSucateiro,
+                    ArcanaClassId = ClassSkillBarAndCooldownSystem.ProtagonistClassId,
+                    BaseLineageId = ClassSkillBarAndCooldownSystem.ProtagonistClassId,
                     EquippedWeaponId = DestinyCrystalGems.SwordOfDestinyItemId,
                     EquippedShieldOrOffhandId = StarterShieldItemId,
                     EquippedRingId = "key_anel_dimensional"
                 };
+                EnsureProtagonistHeirLineageAndSkills(ally, allowClassMigrationFromDefaultSucateiro: true);
                 ally.CurrentHp = ally.MaxHp;
                 ally.CurrentMp = ally.MaxMp;
                 AddEventCompanionToSquadOrReserve(ally);
             }
             else if (IsPermanentProtagonistCompanion(ally))
             {
-                // Já é companheiro permanente da PT: o evento não o torna sazonal (não sai quando o evento acabar).
+                // Já é companheiro permanente da PT: garante linhagem Herdeiro de ANU e não o torna sazonal.
+                EnsureProtagonistHeirLineageAndSkills(ally, allowClassMigrationFromDefaultSucateiro: true);
                 return ally;
             }
             else
@@ -1782,6 +1794,7 @@ namespace PlanetDiscover.Backend
                 ally.IsCanonicalAlly = true;
                 ally.IsSeasonalEventMember = true;
                 ally.SeasonalEventId = cleanEventId;
+                EnsureProtagonistHeirLineageAndSkills(ally, allowClassMigrationFromDefaultSucateiro: true);
                 if (string.IsNullOrEmpty(ally.EquippedWeaponId))
                     ally.EquippedWeaponId = DestinyCrystalGems.SwordOfDestinyItemId;
                 if (string.IsNullOrEmpty(ally.EquippedRingId))
@@ -1894,6 +1907,7 @@ namespace PlanetDiscover.Backend
             ally.SeasonalEventId = ProtagonistPartyEventId;
             ally.IsPlayerTeam = true;
             ally.Name = name;
+            EnsureProtagonistHeirLineageAndSkills(ally, allowClassMigrationFromDefaultSucateiro: true);
             if (string.IsNullOrEmpty(ally.BodyPresetId))
                 ally.BodyPresetId = allyFemale ? AvatarCustomizationData.DefaultBodyPresetFemale : AvatarCustomizationData.DefaultBodyPresetMale;
 
@@ -1930,6 +1944,48 @@ namespace PlanetDiscover.Backend
             return ally;
         }
 
+        /// <summary>
+        /// Garante que o Personagem Principal canônico (Kael / Aelira) possua sua Tier Base oficial
+        /// (`herdeiro_anu`) e suas habilidades iniciais do Herdeiro de ANU (`anu_corte_soberano` e `anu_lamina_astral`),
+        /// migrando automaticamente saves antigos onde ele havia entrado com Sucateiro/Clone sem ranks investidos.
+        /// </summary>
+        private static void EnsureProtagonistHeirLineageAndSkills(CombatUnitState unit, bool allowClassMigrationFromDefaultSucateiro)
+        {
+            if (unit == null) return;
+            unit.BaseLineageId = ClassSkillBarAndCooldownSystem.ProtagonistClassId;
+
+            bool hasTrainedSucateiro = false;
+            if (unit.SkillRanks != null)
+            {
+                for (int i = 0; i < unit.SkillRanks.Count; i++)
+                {
+                    var sr = unit.SkillRanks[i];
+                    if (sr != null && sr.Rank > 0 && !string.IsNullOrEmpty(sr.SkillId)
+                        && sr.SkillId.StartsWith("suc_", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasTrainedSucateiro = true;
+                        break;
+                    }
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(unit.ArcanaClassId)
+                || (allowClassMigrationFromDefaultSucateiro
+                    && string.Equals(unit.ArcanaClassId, AvatarCustomizationData.StarterClassSucateiro, StringComparison.OrdinalIgnoreCase)
+                    && !hasTrainedSucateiro))
+            {
+                unit.ArcanaClassId = ClassSkillBarAndCooldownSystem.ProtagonistClassId;
+            }
+
+            if (unit.UnlockedSkillIds == null) unit.UnlockedSkillIds = new List<string>();
+            if (!unit.UnlockedSkillIds.Contains("anu_corte_soberano")) unit.UnlockedSkillIds.Add("anu_corte_soberano");
+            if (!unit.UnlockedSkillIds.Contains("anu_lamina_astral")) unit.UnlockedSkillIds.Add("anu_lamina_astral");
+            if (unit.GetSkillRank("anu_corte_soberano") <= 0) unit.SetSkillRank("anu_corte_soberano", 1);
+            if (unit.GetSkillRank("anu_lamina_astral") <= 0) unit.SetSkillRank("anu_lamina_astral", 1);
+            SkillHotbarBindings.BindNewlyLearnedSkill(unit, "anu_corte_soberano");
+            SkillHotbarBindings.BindNewlyLearnedSkill(unit, "anu_lamina_astral");
+        }
+
         private static CombatUnitState CreateProtagonistCompanionUnit(string unitId, string name, bool female, int level)
         {
             var unit = new CombatUnitState
@@ -1942,10 +1998,12 @@ namespace PlanetDiscover.Backend
                 SeasonalEventId = ProtagonistPartyEventId,
                 IsPlayerTeam = true,
                 Level = 1,
-                ArcanaClassId = AvatarCustomizationData.StarterClassSucateiro
+                ArcanaClassId = ClassSkillBarAndCooldownSystem.ProtagonistClassId,
+                BaseLineageId = ClassSkillBarAndCooldownSystem.ProtagonistClassId
             };
-            // Mesmos atributos e equipamento T1 do herói no Nv. 1 (sem itens históricos/únicos, para nunca duplicar relíquias)
+            // Mesmos atributos base e equipamento T1 equilibrado no Nv. 1 (sem duplicar relíquias únicas)
             ApplyStarterClassDefaultsToAvatarUnit(unit, AvatarCustomizationData.StarterClassSucateiro);
+            EnsureProtagonistHeirLineageAndSkills(unit, allowClassMigrationFromDefaultSucateiro: true);
             unit.EquippedPetId = "";
             unit.CurrentHp = unit.MaxHp;
             unit.CurrentMp = unit.MaxMp;
@@ -2244,6 +2302,24 @@ namespace PlanetDiscover.Backend
                     avatarUnit.IsCanonicalAlly = false;
                     avatarUnit.IsSeasonalEventMember = false;
                     avatarUnit.SeasonalEventId = "";
+                    string savedPathId = ClonePathCatalog.NormalizePathId(Avatar.ClonePathId);
+                    Avatar.ClonePathId = savedPathId;
+                    if (string.IsNullOrWhiteSpace(avatarUnit.BaseLineageId)
+                        || ClassSkillBarAndCooldownSystem.IsProtagonistClassName(avatarUnit.BaseLineageId)
+                        || string.Equals(avatarUnit.BaseLineageId, SkillTreeSystem.CloneSoldierBaseLineageId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        avatarUnit.BaseLineageId = savedPathId;
+                    }
+                    else if (ClonePathCatalog.IsClonePathId(avatarUnit.BaseLineageId))
+                    {
+                        Avatar.ClonePathId = ClonePathCatalog.NormalizePathId(avatarUnit.BaseLineageId);
+                    }
+                    var pathDef = ClonePathCatalog.GetPath(Avatar.ClonePathId);
+                    if (pathDef != null && !string.IsNullOrEmpty(pathDef.StarterSkillId) && avatarUnit.GetSkillRank(pathDef.StarterSkillId) <= 0)
+                    {
+                        avatarUnit.SetSkillRank(pathDef.StarterSkillId, 1);
+                        SkillHotbarBindings.BindNewlyLearnedSkill(avatarUnit, pathDef.StarterSkillId);
+                    }
                 }
 
                 // Auto-cura retrato do Avatar caso um save anterior tenha gravado o fallback de Aelira/Kael

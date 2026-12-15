@@ -1,4 +1,5 @@
 using System;
+using PlanetDiscover.Core.Combat;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -233,6 +234,34 @@ namespace PlanetDiscover.Presentation
             add("skill_species_magma_eruption","Standing Melee Attack Downward",        MagicArtEffectPattern.SpeciesMagmaEruptionDiamond, Hex("#FF5414"), Hex("#FFD038"), 0.96f, 0.42f, 1.48f, 0.28f);
             add("skill_species_tidal_surge",  "Pro_Melee_Axe_Pack_standing melee attack 360 low", MagicArtEffectPattern.SpeciesAbyssalTidalSurge, Hex("#18B8E8"), Hex("#7CEBFF"), 1.04f, 0.36f, 1.40f, 0.20f);
             add("skill_species_void_rift",    "MAGONEGRO",                              MagicArtEffectPattern.SpeciesVoidRiftLightning,    Hex("#9438FF"), Hex("#38E8FF"), 0.94f, 0.44f, 1.54f, 0.30f);
+
+            // ==================== 23. RAIZ DE HABILIDADES DO PERSONAGEM PRINCIPAL (CLONE: 3 CAMINHOS × 7 SKILLS = 21) ====================
+            // O Caminho do Sol (Luz, Fogo & Cura Solar — 7)
+            add(ClonePathCatalog.SolChamaAurora,        "magic cast 1",                             MagicArtEffectPattern.CloneSolChamaAurora,        Hex("#FFB632"), Hex("#FFF6C4"), 1.18f, 0.30f, 1.28f, 0.16f);
+            add(ClonePathCatalog.SolRaioHelio,          "Sword_and_Shield_Pack_sword and shield casting", MagicArtEffectPattern.CloneSolRaioHelio,    Hex("#FFD84D"), Hex("#FF7224"), 1.08f, 0.34f, 1.46f, 0.22f);
+            add(ClonePathCatalog.SolBencaoAlvorada,     "Magic Heal",                               MagicArtEffectPattern.CloneSolBencaoAlvorada,     Hex("#FFF2A8"), Hex("#5EFFB8"), 1.04f, 0.36f, 1.40f, 0.08f);
+            add(ClonePathCatalog.SolPilaresFogo,        "magiasummoner",                            MagicArtEffectPattern.CloneSolPilaresFogo,        Hex("#FF781E"), Hex("#FFF0A6"), 0.96f, 0.42f, 1.62f, 0.30f);
+            add(ClonePathCatalog.SolMantoSolar,         "blessing",                                 MagicArtEffectPattern.CloneSolMantoSolar,         Hex("#FFD04B"), Hex("#FF8C24"), 1.02f, 0.36f, 1.44f, 0.12f);
+            add(ClonePathCatalog.SolJulgamentoRadiante, "Standing Melee Attack Downward",           MagicArtEffectPattern.CloneSolJulgamentoRadiante, Hex("#FFE46B"), Hex("#FFFFFF"), 0.98f, 0.40f, 1.66f, 0.28f);
+            add(ClonePathCatalog.SolSupernovaEterna,    "magiasummoner",                            MagicArtEffectPattern.CloneSolSupernovaEterna,    Hex("#FFE259"), Hex("#FF5E14"), 0.84f, 0.50f, 2.25f, 0.48f);
+
+            // O Caminho do Vazio (Invocações, Veneno, Debuffs, Meteoros & Buracos Negros — 7)
+            add(ClonePathCatalog.VazToqueEntropia,      "Sword_and_Shield_Pack_sword and shield slash (4)", MagicArtEffectPattern.CloneVazToqueEntropia, Hex("#9C42FF"), Hex("#5EFF6E"), 1.20f, 0.28f, 1.22f, 0.16f);
+            add(ClonePathCatalog.VazNevoaVenenosa,      "MAGIADEDEBUFF",                            MagicArtEffectPattern.CloneVazNevoaVenenosa,      Hex("#54F56E"), Hex("#9638FF"), 1.04f, 0.36f, 1.50f, 0.18f);
+            add(ClonePathCatalog.VazInvocarEspectro,    "magiasummoner",                            MagicArtEffectPattern.CloneVazInvocarEspectro,    Hex("#AE42FF"), Hex("#3CE6FF"), 0.96f, 0.42f, 1.54f, 0.20f);
+            add(ClonePathCatalog.VazMaldicaoAbissal,    "MAGIADEDEBUFF",                            MagicArtEffectPattern.CloneVazMaldicaoAbissal,    Hex("#D442FF"), Hex("#FF3888"), 1.00f, 0.38f, 1.52f, 0.22f);
+            add(ClonePathCatalog.VazChuvaMeteoros,      "MAGONEGRO",                                MagicArtEffectPattern.CloneVazChuvaMeteoros,      Hex("#B442FF"), Hex("#FF4898"), 0.90f, 0.46f, 1.76f, 0.34f);
+            add(ClonePathCatalog.VazBuracoNegro,        "MAGONEGRO",                                MagicArtEffectPattern.CloneVazBuracoNegro,        Hex("#8C2BFF"), Hex("#FF4CD2"), 0.88f, 0.48f, 1.92f, 0.38f);
+            add(ClonePathCatalog.VazColapsoApocalipse,  "magiasummoner",                            MagicArtEffectPattern.CloneVazColapsoApocalipse,  Hex("#A238FF"), Hex("#FF2E88"), 0.82f, 0.52f, 2.35f, 0.52f);
+
+            // O Caminho do Eterno (Tempo, Aceleração/Desaceleração & Manipulação da Realidade — 7)
+            add(ClonePathCatalog.EteLaminaCronos,       "Capoeira_Pack_chapa giratoria 2",          MagicArtEffectPattern.CloneEteLaminaCronos,       Hex("#4CEEFF"), Hex("#FFE488"), 1.22f, 0.28f, 1.28f, 0.16f);
+            add(ClonePathCatalog.EtePulsoAceleracao,    "blessing",                                 MagicArtEffectPattern.CloneEtePulsoAceleracao,    Hex("#54F4FF"), Hex("#FFE074"), 1.14f, 0.30f, 1.46f, 0.12f);
+            add(ClonePathCatalog.EteCampoEstase,        "MAGIADEDEBUFF",                            MagicArtEffectPattern.CloneEteCampoEstase,        Hex("#52C8FF"), Hex("#C6F6FF"), 1.02f, 0.36f, 1.54f, 0.20f);
+            add(ClonePathCatalog.EteDobraRealidade,     "Sword_and_Shield_Pack_sword and shield attack (4)", MagicArtEffectPattern.CloneEteDobraRealidade, Hex("#6CEEFF"), Hex("#C48CFF"), 1.24f, 0.26f, 1.48f, 0.24f);
+            add(ClonePathCatalog.EteFraturaEspaco,      "Pro_Melee_Axe_Pack_standing melee attack downward", MagicArtEffectPattern.CloneEteFraturaEspaco,  Hex("#48EAFF"), Hex("#B878FF"), 1.00f, 0.38f, 1.64f, 0.28f);
+            add(ClonePathCatalog.EteReversaoQuantica,   "Magic Heal",                               MagicArtEffectPattern.CloneEteReversaoQuantica,   Hex("#5CFFD4"), Hex("#FFE88C"), 1.02f, 0.36f, 1.50f, 0.12f);
+            add(ClonePathCatalog.EteJuizoEternidade,    "magiasummoner",                            MagicArtEffectPattern.CloneEteJuizoEternidade,    Hex("#5CEEFF"), Hex("#FFE278"), 0.84f, 0.50f, 2.35f, 0.50f);
         }
     }
 }

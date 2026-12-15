@@ -238,6 +238,8 @@ namespace PlanetDiscover.Presentation
             PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, hp, center, center.y);
             SkillCastStart?.Invoke(s.SkillId, d.Type, hp, center);
             ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
+            Vector3 castFwd = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
+            OnClonePathOffensiveCastStarted(s, d, hp, center, castFwd, impact);
             var slot = s;
             var c = center;
             _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkillWaves(slot, d, c) });
@@ -254,6 +256,8 @@ namespace PlanetDiscover.Presentation
             if (d.Type == SkillDeliveryType.Single || d.Type == SkillDeliveryType.BlinkStrike)
             {
                 SkillCastStart?.Invoke(s.SkillId, d.Type, hp, tp);
+                if (d.Type == SkillDeliveryType.BlinkStrike)
+                    OnClonePathOffensiveCastStarted(s, d, hp, tp, (tp - hp).normalized, SkillImpactSeconds);
                 if (SpecialCosmicMageClassSystem.IsDualMeteorSkill(s.SkillId))
                 {
                     // Meteoro de Luz e Escuridão: cai diretamente do céu sobre o 1 único inimigo marcado!
@@ -290,12 +294,14 @@ namespace PlanetDiscover.Presentation
                     // Cai onde foi mirado no início do gesto: dá para sair da área (Diablo)
                     Vector3 center = GroundAt(e);
                     ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
+                    OnClonePathOffensiveCastStarted(s, d, hp, center, dir, impact);
                     _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkillWaves(slot, d, center) });
                     break;
                 }
                 case SkillDeliveryType.Cone:
                 {
                     ShowConeTelegraph(s.SkillId, new Vector3(hp.x, groundY, hp.z), dir, d.RangeMeters, d.ConeCosHalfAngle, impact);
+                    OnClonePathOffensiveCastStarted(s, d, hp, tp, dir, impact);
                     _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyConeSkill(slot, d, dir) });
                     break;
                 }
@@ -304,6 +310,7 @@ namespace PlanetDiscover.Presentation
                     Vector3 o = new Vector3(hp.x, groundY, hp.z);
                     Vector3 end = SkillDeliveryRules.ResolveLineEnd(o, dir, d.RangeMeters, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
                     ShowLineTelegraph(s.SkillId, o, end, d.HalfWidthMeters, impact);
+                    OnClonePathOffensiveCastStarted(s, d, hp, end, dir, impact);
                     if (SkillHitRules.IsChanneled(s.Description)) // "feixe contínuo": ticks reais, soma = fórmula
                         _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => StartChannelBeam(slot, d, dir) });
                     else
@@ -386,6 +393,8 @@ namespace PlanetDiscover.Presentation
             float impact = PlaySkillGesture(s.SkillId, center, s.Element);
             SkillCastStart?.Invoke(s.SkillId, d.Type, hp, center);
             ShowRingTelegraph(s.SkillId, center, d.RadiusMeters, impact);
+            Vector3 castFwd = _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
+            OnClonePathOffensiveCastStarted(s, d, hp, center, castFwd, impact);
             var slot = s;
             _pendingHits.Add(new PendingHit { Timer = impact, Apply = () => ApplyAreaSkillWaves(slot, d, center) });
         }
