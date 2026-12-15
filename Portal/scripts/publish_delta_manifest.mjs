@@ -1,23 +1,31 @@
 #!/usr/bin/env node
 /**
- * Gerador de Manifesto & Chunks Diferenciais (SHA-256) para GitHub Releases.
+ * Publicador de atualização diferencial v2 (manifest.v2.json + packs) para GitHub Releases.
  *
- * Como funciona:
- * 1. Percorre o diretório do build Win64 gerado pelo Unity (ex.: build/StandaloneWindows64).
- * 2. Quebra cada arquivo em blocos (chunks) de até 8 MB, calcula SHA-256 de cada chunk e do arquivo final.
- * 3. Se receber um manifest anterior (--prev-manifest), REAPROVEITA a URL dos chunks idênticos
- *    (não precisa re-enviar nem re-baixar o que não mudou!).
- * 4. Para chunks novos/alterados, gera um arquivo comprimido gzip (`chunk_<sha256_24>.gz`) em `--out-dir`
- *    e aponta a URL para o release versionado atual (`--release-base-url`).
- * 5. Salva `manifest.json` pronto para ser publicado no GitHub Release (`game-win64-latest` e `game-win64-v<ver>`).
+ * O que mudou em relação à v1 (blocos fixos de 32 MB, 1 asset por bloco):
+ *  - Cada arquivo do build é cortado em blocos de ~1 MB por CONTEÚDO (CDC). Quando o Unity insere/remove bytes no meio de
+ *    resources.assets.resS (2,5 GB) os cortes "ressincronizam" e só os blocos vizinhos mudam (antes: ~70% do arquivo mudava).
+ *  - Só os blocos NOVOS (sha256 ainda não presente no manifest.v2.json anterior) são comprimidos (gzip) e anexados a um
+ *    "pack" (pack_<build>_<n>.bin, ~1 GB cada). O manifesto guarda (pack, offset, tamanho comprimido) de cada bloco, então o Portal
+ *    baixa só as faixas necessárias com HTTP Range. Blocos antigos continuam apontando para os packs das releases anteriores.
+ *  - Poucos assets por release (1 a 3 packs + manifest) em vez de centenas.
+ *
+ * Saídas em --out-dir: pack_<build>_<n>.bin (só se houver blocos novos) e manifest.v2.json.
+ *
+ * Uso: node publish_delta_manifest.mjs --build-dir <dir> --out-dir <dir> --version <ver> --build-number <n>
+ *        --release-base-url <url até /releases/download/<tag>> [--prev-manifest <manifest.v2.json anterior>] [--changelog <txt>]
+ *
+ * IMPORTANTE: nunca apague releases antigas (game-win64-v*): o manifesto atual referencia packs delas.
  */
-
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
+import { makeChunker } from './cdc.mjs';
 
-const CHUNK_SIZE_BYTES = 32 * 1024 * 1024; // 32 MB por chunk (~100 chunks em vez de 534, evita rate-limit do GitHub Releases)
+export const CHUNKING = { min: 256 * 1024, avg: 1024 * 1024, max: 4 * 1024 * 1024 };
+const PACK_TARGET_BYTES = 1_000_000_000; // < 2 GiB (limite de asset do GitHub)
+const READ_BLOCK = 8 * 1024 * 1024;
 
 function parseArgs(argv) {
   const args = {};
@@ -34,16 +42,12 @@ function parseArgs(argv) {
 
 function walkFiles(rootDir, relBase = '') {
   const results = [];
-  const entries = fs.readdirSync(rootDir, { withFileTypes: true });
-  for (const entry of entries) {
+  for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
     const full = path.join(rootDir, entry.name);
     const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
-      // Ignora pastas de debug/símbolos pesados se não forem necessárias no cliente final
       if (entry.name.endsWith('_BurstDebugInformation_DoNotShip') ||
-          entry.name.endsWith('_BackUpThisFolder_ButDontShipItWithYourGame')) {
-        continue;
-      }
+          entry.name.endsWith('_BackUpThisFolder_ButDontShipItWithYourGame')) continue;
       results.push(...walkFiles(full, rel));
     } else if (entry.isFile()) {
       results.push({ full, rel: rel.replace(/\\/g, '/') });
@@ -56,173 +60,161 @@ function detectExecutable(files) {
   const rootExes = files
     .filter(f => !f.rel.includes('/') && f.rel.toLowerCase().endsWith('.exe'))
     .filter(f => !f.rel.toLowerCase().includes('unitycrashhandler'));
-  if (rootExes.length > 0) return rootExes[0].rel;
-  return 'PlanetDiscover.exe';
+  return rootExes.length > 0 ? rootExes[0].rel : 'PlanetDiscover.exe';
 }
 
-function loadPreviousChunkMap(prevManifestPath) {
+/** sha256 -> { packUrl, packName, packSize, packOffset, compressedSize } do manifesto anterior (schema 2). */
+function loadPrevious(prevPath) {
   const map = new Map();
-  if (!prevManifestPath || !fs.existsSync(prevManifestPath)) return map;
+  if (!prevPath || !fs.existsSync(prevPath)) return map;
   try {
-    const prev = JSON.parse(fs.readFileSync(prevManifestPath, 'utf8'));
-    for (const file of prev.files || []) {
-      for (const ch of file.chunks || []) {
-        if (ch.sha256 && ch.url) {
-          map.set(ch.sha256, {
-            url: ch.url,
-            compressedSize: ch.compressedSize || ch.size,
-            assetName: ch.assetName || `chunk_${ch.sha256.slice(0, 24)}.gz`
-          });
-        }
+    const prev = JSON.parse(fs.readFileSync(prevPath, 'utf8'));
+    if ((prev.schemaVersion || 1) < 2) { console.log('[Delta] Manifesto anterior é schema 1 (blocos fixos); publicando tudo como novo.'); return map; }
+    const c = prev.chunking || {};
+    if (c.min !== CHUNKING.min || c.avg !== CHUNKING.avg || c.max !== CHUNKING.max)
+      console.warn('[Delta] AVISO: parâmetros de chunking mudaram; blocos antigos provavelmente não baterão.');
+    for (const f of prev.files || []) for (const ch of f.chunks || []) {
+      if (ch.sha256 && ch.pack >= 0 && !map.has(ch.sha256)) {
+        const p = prev.packs[ch.pack];
+        map.set(ch.sha256, { packUrl: p.url, packName: p.name, packSize: p.size, packOffset: ch.packOffset, compressedSize: ch.compressedSize });
       }
     }
-    console.log(`[Delta] Manifesto anterior carregado: ${map.size} chunks reutilizáveis.`);
-  } catch (err) {
-    console.warn(`[Delta] Aviso ao ler manifesto anterior (${err.message}); gerando completo.`);
+    console.log(`[Delta] Manifesto anterior (v${prev.version}): ${map.size} blocos reutilizáveis.`);
+  } catch (e) {
+    console.warn(`[Delta] Aviso ao ler manifesto anterior (${e.message}); publicando tudo como novo.`);
   }
   return map;
 }
 
 function main() {
-  const args = parseArgs(process.argv);
-  const buildDir = args['build-dir'];
-  const outDir = args['out-dir'];
-  const version = args['version'] || '1.0.0';
-  const buildNumber = Number(args['build-number'] || '1');
-  const releaseBaseUrl = (args['release-base-url'] || '').replace(/\/+$/, '');
-  const prevManifestPath = args['prev-manifest'] || '';
-  const changelog = args['changelog'] || 'Atualização do Planet Discover.';
-
+  const a = parseArgs(process.argv);
+  const buildDir = a['build-dir'], outDir = a['out-dir'];
+  const version = a['version'] || '1.0.0';
+  const buildNumber = Number(a['build-number'] || '1');
+  const releaseBaseUrl = (a['release-base-url'] || '').replace(/\/+$/, '');
+  const changelog = a['changelog'] || 'Atualização do Planet Discover.';
   if (!buildDir || !outDir || !releaseBaseUrl) {
     console.error('Uso: node publish_delta_manifest.mjs --build-dir <dir> --out-dir <dir> --version <ver> --build-number <n> --release-base-url <url> [--prev-manifest <path>] [--changelog <txt>]');
     process.exit(1);
   }
-
   fs.mkdirSync(outDir, { recursive: true });
-  const prevChunks = loadPreviousChunkMap(prevManifestPath);
-  const newChunkCache = new Map(); // deduplica chunks idênticos dentro do mesmo build
+  const prev = loadPrevious(a['prev-manifest']);
 
-  const files = walkFiles(buildDir).sort((a, b) => a.rel.localeCompare(b.rel));
-  if (files.length === 0) {
-    console.error(`[Delta] Nenhum arquivo encontrado em ${buildDir}`);
-    process.exit(1);
+  // packs referenciados por este manifesto (url -> índice)
+  const packs = [];
+  const packIndexByUrl = new Map();
+  const packIdx = (url, name, size) => {
+    if (!packIndexByUrl.has(url)) { packIndexByUrl.set(url, packs.length); packs.push({ name, url, size }); }
+    return packIndexByUrl.get(url);
+  };
+
+  // pack atual (novo)
+  let curPackNo = 0, curPackFd = null, curPackName = '', curPackOffset = 0;
+  const newPackInfos = []; // {name, size}
+  function openPack() {
+    curPackNo++;
+    curPackName = `pack_${buildNumber}_${curPackNo}.bin`;
+    curPackFd = fs.openSync(path.join(outDir, curPackName), 'w');
+    curPackOffset = 0;
+    newPackInfos.push({ name: curPackName, size: 0 });
+  }
+  function closePack() {
+    if (curPackFd !== null) { fs.closeSync(curPackFd); newPackInfos[newPackInfos.length - 1].size = curPackOffset; curPackFd = null; }
   }
 
+  const files = walkFiles(buildDir).sort((x, y) => x.rel.localeCompare(y.rel));
+  if (files.length === 0) { console.error(`[Delta] Nenhum arquivo encontrado em ${buildDir}`); process.exit(1); }
+
+  const newChunks = new Map();   // sha -> {packName, packOffset, compressedSize} (blocos criados neste build)
   const manifestFiles = [];
-  let totalBytes = 0;
-  let totalCompressedBytes = 0;
-  let newChunksCount = 0;
-  let newChunksBytes = 0;
-  let reusedChunksCount = 0;
+  const seenForTotals = new Set();
+  let totalBytes = 0, totalCompressedBytes = 0, newCount = 0, newRaw = 0, newComp = 0, reusedCount = 0, reusedBytes = 0;
 
   for (const file of files) {
-    const stat = fs.statSync(file.full);
-    const fileSize = stat.size;
+    const fileSize = fs.statSync(file.full).size;
     totalBytes += fileSize;
-
     const fileHash = crypto.createHash('sha256');
     const chunks = [];
+    let offset = 0;
 
-    if (fileSize === 0) {
-      const emptySha = crypto.createHash('sha256').update(Buffer.alloc(0)).digest('hex');
-      fileHash.update(Buffer.alloc(0));
-      chunks.push({
-        index: 0,
-        offset: 0,
-        size: 0,
-        compressedSize: 0,
-        sha256: emptySha,
-        assetName: '',
-        url: ''
-      });
-    } else {
+    const ck = makeChunker(CHUNKING, (len, sha, pieces) => {
+      let ref;
+      if (prev.has(sha)) {
+        const p = prev.get(sha);
+        ref = { pack: packIdx(p.packUrl, p.packName, p.packSize), packOffset: p.packOffset, compressedSize: p.compressedSize };
+        reusedCount++; reusedBytes += len;
+      } else if (newChunks.has(sha)) {
+        const p = newChunks.get(sha);
+        ref = { pack: -1, packName: p.packName, packOffset: p.packOffset, compressedSize: p.compressedSize };
+      } else {
+        const gz = zlib.gzipSync(pieces.length === 1 ? pieces[0] : Buffer.concat(pieces), { level: 6 });
+        if (curPackFd === null || (curPackOffset > 0 && curPackOffset + gz.length > PACK_TARGET_BYTES)) { closePack(); openPack(); }
+        fs.writeSync(curPackFd, gz);
+        const info = { packName: curPackName, packOffset: curPackOffset, compressedSize: gz.length };
+        curPackOffset += gz.length;
+        newChunks.set(sha, info);
+        ref = { pack: -1, ...info };
+        newCount++; newRaw += len; newComp += gz.length;
+      }
+      chunks.push({ index: chunks.length, offset, size: len, compressedSize: ref.compressedSize, sha256: sha, pack: ref.pack, packName: ref.packName, packOffset: ref.packOffset });
+      offset += len;
+      if (!seenForTotals.has(sha)) { seenForTotals.add(sha); totalCompressedBytes += ref.compressedSize; }
+    });
+
+    if (fileSize > 0) {
       const fd = fs.openSync(file.full, 'r');
       try {
-        let offset = 0;
-        let idx = 0;
-        while (offset < fileSize) {
-          const toRead = Math.min(CHUNK_SIZE_BYTES, fileSize - offset);
-          const buf = Buffer.allocUnsafe(toRead);
-          const bytesRead = fs.readSync(fd, buf, 0, toRead, offset);
-          const slice = bytesRead === toRead ? buf : buf.subarray(0, bytesRead);
-
+        let pos = 0;
+        while (pos < fileSize) {
+          const buf = Buffer.allocUnsafe(Math.min(READ_BLOCK, fileSize - pos)); // buffer novo: os blocos guardam referências
+          const n = fs.readSync(fd, buf, 0, buf.length, pos);
+          if (n <= 0) break;
+          const slice = n === buf.length ? buf : buf.subarray(0, n);
           fileHash.update(slice);
-          const chunkSha = crypto.createHash('sha256').update(slice).digest('hex');
-          const assetName = `chunk_${chunkSha.slice(0, 24)}.gz`;
-
-          let chunkMeta;
-          if (prevChunks.has(chunkSha)) {
-            chunkMeta = prevChunks.get(chunkSha);
-            reusedChunksCount++;
-          } else if (newChunkCache.has(chunkSha)) {
-            chunkMeta = newChunkCache.get(chunkSha);
-          } else {
-            const gz = zlib.gzipSync(slice, { level: 6 });
-            const outPath = path.join(outDir, assetName);
-            fs.writeFileSync(outPath, gz);
-            chunkMeta = {
-              url: `${releaseBaseUrl}/${assetName}`,
-              compressedSize: gz.length,
-              assetName
-            };
-            newChunkCache.set(chunkSha, chunkMeta);
-            newChunksCount++;
-            newChunksBytes += gz.length;
-          }
-
-          totalCompressedBytes += chunkMeta.compressedSize;
-          chunks.push({
-            index: idx,
-            offset,
-            size: slice.length,
-            compressedSize: chunkMeta.compressedSize,
-            sha256: chunkSha,
-            assetName: chunkMeta.assetName,
-            url: chunkMeta.url
-          });
-
-          offset += slice.length;
-          idx++;
+          ck.push(slice);
+          pos += n;
         }
-      } finally {
-        fs.closeSync(fd);
-      }
+      } finally { fs.closeSync(fd); }
+      ck.end();
+    } else {
+      fileHash.update(Buffer.alloc(0));
     }
+    manifestFiles.push({ path: file.rel, size: fileSize, sha256: fileHash.digest('hex'), chunks });
+  }
+  closePack();
 
-    manifestFiles.push({
-      path: file.rel,
-      size: fileSize,
-      sha256: fileHash.digest('hex'),
-      chunks
-    });
+  // Resolve packs novos (os blocos "pack:-1" apontam para os packs deste build) e monta a URL final deles
+  for (const mf of manifestFiles) for (const ch of mf.chunks) {
+    if (ch.pack === -1) {
+      const info = newPackInfos.find(p => p.name === ch.packName);
+      ch.pack = packIdx(`${releaseBaseUrl}/${info.name}`, info.name, info.size);
+    }
+    delete ch.packName;
   }
 
   const manifest = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     gameId: 'planet-discover',
     version,
     buildNumber,
     releasedAt: new Date().toISOString(),
     changelog,
     executable: detectExecutable(files),
-    chunkSizeBytes: CHUNK_SIZE_BYTES,
+    chunkSizeBytes: CHUNKING.max,
+    codec: 'gzip',
+    chunking: { algo: 'gear-cdc-v1', ...CHUNKING },
     totalFiles: manifestFiles.length,
     totalBytes,
     totalCompressedBytes,
-    deltaStats: {
-      newChunksCount,
-      newChunksBytes,
-      reusedChunksCount
-    },
+    deltaStats: { newChunksCount: newCount, newChunksRawBytes: newRaw, newChunksBytes: newComp, reusedChunksCount: reusedCount, reusedRawBytes: reusedBytes },
+    packs,
     files: manifestFiles
   };
+  fs.writeFileSync(path.join(outDir, 'manifest.v2.json'), JSON.stringify(manifest), 'utf8');
 
-  const manifestPath = path.join(outDir, 'manifest.json');
-  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), 'utf8');
-
-  console.log(`[Delta] Manifesto gerado: ${manifestPath}`);
-  console.log(`[Delta] Arquivos: ${manifestFiles.length} | Total: ${(totalBytes / 1048576).toFixed(1)} MB`);
-  console.log(`[Delta] Chunks novos: ${newChunksCount} (${(newChunksBytes / 1048576).toFixed(1)} MB gz) | Reutilizados: ${reusedChunksCount}`);
+  console.log(`[Delta] manifest.v2.json: ${manifestFiles.length} arquivos | ${(totalBytes / 1048576).toFixed(1)} MB | packs referenciados: ${packs.length}`);
+  console.log(`[Delta] Blocos novos: ${newCount} (${(newRaw / 1048576).toFixed(1)} MB brutos -> ${(newComp / 1048576).toFixed(1)} MB gz) | reutilizados: ${reusedCount} (${(reusedBytes / 1048576).toFixed(1)} MB)`);
+  console.log(`[Delta] Packs novos: ${newPackInfos.map(p => p.name + ' ' + (p.size / 1048576).toFixed(1) + 'MB').join(', ') || '(nenhum)'}`);
 }
 
 main();

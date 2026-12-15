@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Teste ponta-a-ponta do motor de atualização diferencial (roda em Linux/Windows, sem WPF). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DeltaE2E</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\PlanetDiscoverPortal\Services\DeltaPatchEngine.cs" Link="Portal\DeltaPatchEngine.cs" />
+    <Compile Include="..\..\src\PlanetDiscoverPortal\Services\ContentDefinedChunker.cs" Link="Portal\ContentDefinedChunker.cs" />
+    <Compile Include="..\..\src\PlanetDiscoverPortal\Models\PortalModels.cs" Link="Portal\PortalModels.cs" />
+  </ItemGroup>
+</Project>

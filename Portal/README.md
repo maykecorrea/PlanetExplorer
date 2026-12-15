@@ -5,10 +5,10 @@ Instalador único e launcher multi-jogos estilo Level Up! / Riot Client / HoYoPl
 ## Como funciona o fluxo automático de atualização
 1. **Você dá `git push` na `main`**:
    - `.github/workflows/build-windows.yml` compila o jogo Unity (`StandaloneWindows64`).
-   - `Portal/scripts/publish_delta_manifest.mjs` divide os arquivos do build em chunks de 8 MB comprimidos (`.gz`), compara o `SHA-256` com a versão anterior (`game-win64-latest`), **reaproveita todos os chunks que não mudaram** e sobe apenas os novos para o GitHub Releases (`game-win64-v<N>`), atualizando `manifest.json` em `game-win64-latest`.
+   - `Portal/scripts/publish_delta_manifest.mjs` corta cada arquivo do build em blocos de ~1 MB por **conteúdo** (CDC, `Portal/scripts/cdc.mjs`, igual ao `ContentDefinedChunker.cs` do Portal), compara o `SHA-256` de cada bloco com o `manifest.v2.json` da versão anterior (`game-win64-latest`), **reaproveita todos os blocos que não mudaram** e comprime só os novos num *pack* (`pack_<build>_<n>.bin`, ~1 GB) enviado ao GitHub Releases (`game-win64-v<N>`). O `manifest.v2.json` guarda (pack, offset) de cada bloco. **Nunca apague releases `game-win64-v*` antigas** (o manifesto aponta para packs delas).
 2. **Todos os PCs com o Portal instalado**:
    - Ao abrir o **Portal Planet Discover**, o app lê `Portal/catalog.json` e o `manifest.json` de `game-win64-latest`.
-   - Compara os hashes locais chunk por chunk, mostra exatamente quantos MB mudaram (ex.: *"Atualização v0.1.42 — apenas 24 MB para baixar"*), baixa só os chunks alterados em paralelo (6 conexões), valida `SHA-256`, remonta atomicamente e libera o botão **JOGAR**.
+   - Reaproveita qualquer bloco que já exista no disco (índice sha256 → arquivo/offset; varre arquivos locais com o mesmo chunker quando necessário), baixa só os blocos que faltam via HTTP Range (6 conexões), valida `SHA-256` de cada bloco e de cada arquivo, monta tudo em `.portal_tmp` e troca os arquivos de uma vez. Teste ponta-a-ponta: `Portal/tests/DeltaE2E`.
 3. **Para adicionar novos jogos ao Portal**:
    - Basta adicionar uma nova entrada em `Portal/catalog.json` com `status: "available"` e a `manifestUrl` do novo jogo — todos os Portais instalados exibem o novo jogo automaticamente sem precisar reinstalar o launcher!
 4. **Instalador Windows (`PlanetDiscoverPortalSetup.exe`)**:

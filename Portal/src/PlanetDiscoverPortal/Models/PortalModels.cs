@@ -52,6 +52,36 @@ public sealed class DeltaManifest
     [JsonPropertyName("totalBytes")] public long TotalBytes { get; set; }
     [JsonPropertyName("totalCompressedBytes")] public long TotalCompressedBytes { get; set; }
     [JsonPropertyName("files")] public List<ManifestFile> Files { get; set; } = new();
+
+    // ---- Schema 2 (manifest.v2.json): blocos de conteúdo variável (CDC) empacotados em "packs" baixados via HTTP Range ----
+    [JsonPropertyName("codec")] public string Codec { get; set; } = "gzip";
+    [JsonPropertyName("chunking")] public ChunkingInfo? Chunking { get; set; }
+    [JsonPropertyName("packs")] public List<PackInfo> Packs { get; set; } = new();
+
+    /// <summary>Só existe no manifesto INSTALADO: tamanho + data de modificação de cada arquivo logo após aplicar a atualização
+    /// (permite confiar nos blocos locais sem recalcular SHA-256 de 4 GB a cada update).</summary>
+    [JsonPropertyName("localState")] public Dictionary<string, LocalFileState>? LocalState { get; set; }
+}
+
+public sealed class ChunkingInfo
+{
+    [JsonPropertyName("algo")] public string Algo { get; set; } = "gear-cdc-v1";
+    [JsonPropertyName("min")] public int Min { get; set; }
+    [JsonPropertyName("avg")] public int Avg { get; set; }
+    [JsonPropertyName("max")] public int Max { get; set; }
+}
+
+public sealed class PackInfo
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("url")] public string Url { get; set; } = "";
+    [JsonPropertyName("size")] public long Size { get; set; }
+}
+
+public sealed class LocalFileState
+{
+    [JsonPropertyName("size")] public long Size { get; set; }
+    [JsonPropertyName("mtimeTicks")] public long MtimeTicks { get; set; }
 }
 
 public sealed class ManifestFile
@@ -71,6 +101,10 @@ public sealed class ManifestChunk
     [JsonPropertyName("sha256")] public string Sha256 { get; set; } = "";
     [JsonPropertyName("assetName")] public string AssetName { get; set; } = "";
     [JsonPropertyName("url")] public string Url { get; set; } = "";
+    /// <summary>Schema 2: índice em DeltaManifest.Packs (-1 = schema 1, usa Url).</summary>
+    [JsonPropertyName("pack")] public int Pack { get; set; } = -1;
+    /// <summary>Schema 2: deslocamento (bytes) do bloco comprimido dentro do pack.</summary>
+    [JsonPropertyName("packOffset")] public long PackOffset { get; set; }
 }
 
 public sealed class PortalSettings
@@ -90,6 +124,16 @@ public sealed class DeltaPlan
     public List<ManifestFile> FilesNeedingUpdate { get; set; } = new();
     public List<string> ObsoleteRelativePaths { get; set; } = new();
     public Dictionary<string, HashSet<int>> IntactLocalChunkIndicesByFile { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>sha256 do bloco -> onde ele já existe no disco (qualquer arquivo/offset).</summary>
+    public Dictionary<string, LocalChunkSource> LocalIndex { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public long ReusedLocalBytes { get; set; }
+}
+
+public sealed class LocalChunkSource
+{
+    public string RelativePath { get; set; } = "";
+    public long Offset { get; set; }
+    public int Size { get; set; }
 }
 
 public sealed class GameStateSnapshot
