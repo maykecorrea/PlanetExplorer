@@ -603,7 +603,7 @@ namespace PlanetDiscover.Presentation.UI
                 "shipmenu-slot-card--warp",
                 "shipmenu-slot-card--ai"
             };
-            string[] emptyGlyphs = { "⚔", "🛡", "⚡", "✚" };
+            string[] emptyGlyphs = { "✦", "🛡", "⚡", "✚" };
 
             for (int i = 0; i < slots.Length; i++)
             {

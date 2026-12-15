@@ -1095,15 +1095,10 @@ namespace PlanetDiscover.Presentation.UI
                 return b;
             }
 
-            actionsSec.Add(MakeAct("btn_party_goto_equip", "⚔ EQUIP.", false, () => SelectTab(CharacterModalTab.Equipment)));
-            actionsSec.Add(MakeAct("btn_party_goto_attrs", "✦ ATRIBUTOS", false, () => SelectTab(CharacterModalTab.Attributes)));
-            actionsSec.Add(MakeAct("btn_party_goto_skills", "✧ MAGIAS", false, () => SelectTab(CharacterModalTab.SkillTree)));
-            actionsSec.Add(MakeAct("btn_party_goto_prof", "❖ PROFISSÕES", false, () => SelectTab(CharacterModalTab.Professions)));
-            actionsSec.Add(MakeAct("btn_party_open_autolevel",
-                unit.AutoLevelUpEnabled
-                    ? $"★ AUTO: {ExperienceSystem.GetAutoLevelUpDestinyTitle(unit.AutoLevelUpDestiny, GameLanguage.BR)}"
-                    : "★ AUTO EVOLUÇÃO",
+            // Atalhos EQUIP./ATRIBUTOS/MAGIAS/PROFISSÕES removidos daqui: seguem acessíveis pela barra de abas da Ficha.
+            actionsSec.Add(BuildAutoEvolutionButton("btn_party_open_autolevel",
                 unit.AutoLevelUpEnabled,
+                unit.AutoLevelUpEnabled ? ExperienceSystem.GetAutoLevelUpDestinyTitle(unit.AutoLevelUpDestiny, GameLanguage.BR) : string.Empty,
                 OpenAutoLevelUpDestinyModal));
 
             if (!isLeader && session != null)
@@ -1180,7 +1175,7 @@ namespace PlanetDiscover.Presentation.UI
             var tabBar = new VisualElement { name = "party_inspector_tabs" };
             tabBar.AddToClassList("pd-pi-tabs");
             int reserveTotal = session != null && session.ReserveSquad != null ? session.ReserveSquad.Count : 0;
-            string[] tabText = { "✦ FORMAÇÕES", $"◈ RESERVA ({reserveTotal})", isLeader ? "⚔ COMANDO" : "⚔ IA" };
+            string[] tabText = { "✦ FORMAÇÕES", $"◈ RESERVA ({reserveTotal})", isLeader ? "❖ COMANDO" : "❖ IA BOT" };
             string[] tabName = { "btn_party_tab_formations", "btn_party_tab_reserve", "btn_party_tab_command" };
             for (int t = 0; t < 3; t++)
             {

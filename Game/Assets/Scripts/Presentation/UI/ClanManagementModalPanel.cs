@@ -418,7 +418,7 @@ namespace PlanetDiscover.Presentation.UI
                 _service?.RefreshMyClan();
                 RebuildView();
             });
-            AddNavButton(pt ? "⚔ CONFLITO DE FACÇÕES" : "⚔ FACTION CONFLICT", _noClanTab == NoClanTab.FactionConflict, () =>
+            AddNavButton(pt ? "✦ CONFLITO DE FACÇÕES" : "✦ FACTION CONFLICT", _noClanTab == NoClanTab.FactionConflict, () =>
             {
                 _noClanTab = NoClanTab.FactionConflict;
                 _service?.RefreshFactionConflict();
@@ -558,7 +558,7 @@ namespace PlanetDiscover.Presentation.UI
                 var meta = new Label(
                     $"{(pt ? "Membros" : "Members")}: {c.MemberCount}/{c.MaxMembers} ({c.OnlineCount} online)   •   " +
                     $"{OnlineChatAndClanRules.GetRecruitmentLabel(c.RecruitmentMode, pt)}   •   " +
-                    $"⚔ {c.WarPoints:N0} pts ({c.WarWins}V/{c.WarLosses}D · {c.TerritoriesHeld} {(pt ? "setor" : "sector")}{(c.TerritoriesHeld == 1 ? "" : "es")})");
+                    $"✦ {c.WarPoints:N0} pts ({c.WarWins}V/{c.WarLosses}D · {c.TerritoriesHeld} {(pt ? "setor" : "sector")}{(c.TerritoriesHeld == 1 ? "" : "es")})");
                 meta.style.fontSize = 11;
                 meta.style.color = new Color(0.78f, 0.88f, 0.96f);
                 meta.style.whiteSpace = WhiteSpace.Normal;
@@ -909,7 +909,7 @@ namespace PlanetDiscover.Presentation.UI
             var statsLbl = new Label(
                 $"{(pt ? "NÍVEL" : "LEVEL")} {c.Level}   •   {(pt ? "MEMBROS" : "MEMBERS")}: {c.MemberCount}/{c.MaxMembers} ({c.OnlineCount} online)   •   " +
                 $"{(pt ? "COFRE" : "TREASURY")}: {c.TreasurySovereigns:N0} {(pt ? "Sob." : "Sov.")}   •   " +
-                $"⚔ {c.WarPoints:N0} pts ({c.WarWins}V/{c.WarLosses}D · {c.TerritoriesHeld} {(pt ? "setor" : "sector")}{(c.TerritoriesHeld == 1 ? "" : "es")})   •   " +
+                $"✦ {c.WarPoints:N0} pts ({c.WarWins}V/{c.WarLosses}D · {c.TerritoriesHeld} {(pt ? "setor" : "sector")}{(c.TerritoriesHeld == 1 ? "" : "es")})   •   " +
                 $"{(pt ? "Patente" : "Rank")}: {OnlineChatAndClanRules.GetRoleLabel(state.MyRole, pt)}");
             statsLbl.style.fontSize = 11.5f;
             statsLbl.style.color = new Color(0.86f, 0.93f, 1f);
@@ -968,7 +968,7 @@ namespace PlanetDiscover.Presentation.UI
             });
             AddNavButton(pt ? $"MEMBROS ({state.Members.Count}/{state.Clan.MaxMembers})" : $"MEMBERS ({state.Members.Count}/{state.Clan.MaxMembers})",
                 _inClanTab == InClanTab.Members, () => { _inClanTab = InClanTab.Members; RebuildView(); });
-            AddNavButton(pt ? $"⚔ GUERRAS & FACÇÕES{(openWars > 0 ? $" ({openWars})" : "")}" : $"⚔ WARS & FACTIONS{(openWars > 0 ? $" ({openWars})" : "")}",
+            AddNavButton(pt ? $"✦ GUERRAS & FACÇÕES{(openWars > 0 ? $" ({openWars})" : "")}" : $"✦ WARS & FACTIONS{(openWars > 0 ? $" ({openWars})" : "")}",
                 _inClanTab == InClanTab.FactionWar, () =>
                 {
                     _inClanTab = InClanTab.FactionWar;
@@ -1466,7 +1466,7 @@ namespace PlanetDiscover.Presentation.UI
             sHeadRow.style.justifyContent = Justify.SpaceBetween;
             sHeadRow.style.marginBottom = 6;
 
-            var sTitle = new Label($"⚔ {(ov.Season != null && !string.IsNullOrEmpty(ov.Season.Title) ? ov.Season.Title : "Temporada I — Guerra do Éter Partido")}");
+            var sTitle = new Label($"✦ {(ov.Season != null && !string.IsNullOrEmpty(ov.Season.Title) ? ov.Season.Title : "Temporada I — Guerra do Éter Partido")}");
             sTitle.AddToClassList("pd-clan-card-title");
             sTitle.style.color = new Color(1f, 0.88f, 0.50f);
             sTitle.style.fontSize = 15;
@@ -1637,7 +1637,7 @@ namespace PlanetDiscover.Presentation.UI
                 titleGroup.Add(CreateFactionPill(s.ControllingFactionId, pt));
                 if (s.IsContested)
                 {
-                    var cont = new Label(pt ? "⚔ EM DISPUTA" : "⚔ CONTESTED");
+                    var cont = new Label(pt ? "✦ EM DISPUTA" : "✦ CONTESTED");
                     cont.AddToClassList("pd-contested-badge");
                     titleGroup.Add(cont);
                 }
@@ -1684,7 +1684,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 string capSecId = s.SectorId;
                 var assaultBtn = new Button(() => _service?.ContributeToSector(capSecId, FactionContributionActionType.Skirmish))
-                { text = pt ? "⚔ ASSALTO (+60 INF.)" : "⚔ ASSAULT (+60 INF.)" };
+                { text = pt ? "✦ ASSALTO (+60 INF.)" : "✦ ASSAULT (+60 INF.)" };
                 assaultBtn.AddToClassList("pd-btn-cyan");
                 assaultBtn.style.marginRight = 8;
                 actRow.Add(assaultBtn);
@@ -1712,7 +1712,7 @@ namespace PlanetDiscover.Presentation.UI
             var warsCard = new VisualElement();
             warsCard.AddToClassList("pd-clan-card");
             SetBorderColor(warsCard, new Color(1f, 0.48f, 0.32f, 0.55f));
-            var wHeader = new Label(pt ? "⚔ GUERRAS DE CLÃ (DESAFIOS · ESCROW DE COFRE · PLACAR AO VIVO)" : "⚔ CLAN WARS (CHALLENGES · TREASURY ESCROW · LIVE SCORE)");
+            var wHeader = new Label(pt ? "✦ GUERRAS DE CLÃ (DESAFIOS · ESCROW DE COFRE · PLACAR AO VIVO)" : "✦ CLAN WARS (CHALLENGES · TREASURY ESCROW · LIVE SCORE)");
             wHeader.AddToClassList("pd-clan-card-title");
             wHeader.style.color = new Color(1f, 0.72f, 0.56f);
             warsCard.Add(wHeader);
@@ -1770,7 +1770,7 @@ namespace PlanetDiscover.Presentation.UI
                     bool isDefender = string.Equals(w.DefenderClanId, state.Clan.ClanId, StringComparison.Ordinal);
                     if (w.Status == ClanWarStatus.Pending && isDefender && FactionConflictRules.CanDeclareOrRespondWar(state.MyRole))
                     {
-                        var acc = new Button(() => _service?.RespondClanWar(wid, true)) { text = pt ? "⚔ ACEITAR GUERRA" : "⚔ ACCEPT WAR" };
+                        var acc = new Button(() => _service?.RespondClanWar(wid, true)) { text = pt ? "✦ ACEITAR GUERRA" : "✦ ACCEPT WAR" };
                         acc.AddToClassList("pd-btn-primary");
                         acc.style.marginRight = 8;
                         var dec = new Button(() => _service?.RespondClanWar(wid, false)) { text = pt ? "RECUSAR" : "DECLINE" };
@@ -1780,7 +1780,7 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     else if (w.Status == ClanWarStatus.Active)
                     {
-                        var skBtn = new Button(() => _service?.SubmitClanWarScore(wid, FactionContributionActionType.Skirmish)) { text = pt ? "⚔ ESCARAMUÇA (+35)" : "⚔ SKIRMISH (+35)" };
+                        var skBtn = new Button(() => _service?.SubmitClanWarScore(wid, FactionContributionActionType.Skirmish)) { text = pt ? "✦ ESCARAMUÇA (+35)" : "✦ SKIRMISH (+35)" };
                         skBtn.AddToClassList("pd-btn-cyan");
                         skBtn.style.marginRight = 8;
                         var rdBtn = new Button(() => _service?.SubmitClanWarScore(wid, FactionContributionActionType.Raid)) { text = pt ? "★ INCURSÃO DE CLÃ (+85)" : "★ CLAN RAID (+85)" };
@@ -1871,7 +1871,7 @@ namespace PlanetDiscover.Presentation.UI
                     var declBtn = new Button(() =>
                     {
                         _service?.DeclareClanWar(_selectedWarTargetClanId, _selectedWarWager, 300, 24);
-                    }) { text = pt ? "⚔ DECLARAR GUERRA" : "⚔ DECLARE WAR" };
+                    }) { text = pt ? "✦ DECLARAR GUERRA" : "✦ DECLARE WAR" };
                     declBtn.AddToClassList("pd-btn-danger");
                     declBtn.style.marginLeft = 8;
                     wagerRow.Add(declBtn);
@@ -1950,7 +1950,7 @@ namespace PlanetDiscover.Presentation.UI
                     left.Add(CreateFactionPill(c.FactionId, pt));
                     row.Add(left);
 
-                    var scoreLbl = new Label($"⚔ {c.WarPoints:N0} pts  •  {c.WarWins}V/{c.WarLosses}D  •  ⚑ {c.TerritoriesHeld}");
+                    var scoreLbl = new Label($"✦ {c.WarPoints:N0} pts  •  {c.WarWins}V/{c.WarLosses}D  •  ⚑ {c.TerritoriesHeld}");
                     scoreLbl.style.fontSize = 12;
                     scoreLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
                     scoreLbl.style.color = new Color(1f, 0.88f, 0.50f);

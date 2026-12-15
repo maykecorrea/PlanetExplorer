@@ -1231,7 +1231,7 @@ namespace PlanetDiscover.Presentation.UI
             var inspectDetailsBtn = new Button(() => OpenProfessionDetail(classId))
             {
                 name = "profession_popup_inspect_btn",
-                text = "⚔ VER ATRIBUTOS E HABILIDADES"
+                text = "✦ VER ATRIBUTOS E HABILIDADES"
             };
             inspectDetailsBtn.AddToClassList("pd-profunlock-btn-primary");
             var primaryBtnTex = Resources.Load<Texture2D>(ProfUnlockBtnPrimaryResource);

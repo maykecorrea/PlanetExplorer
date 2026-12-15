@@ -156,7 +156,7 @@ namespace PlanetDiscover.Presentation
 
         private void HandleEnemyShipCombatTriggered(CosmicEnemyShipState enemy)
         {
-            _feedback?.ShowToast($"⚔ INTERCEPTAÇÃO HOSTIL — COMBATE INICIADO: {enemy.FleetName} (Nv.{enemy.ThreatLevel})", CombatFeedbackStyle.CriticalDamage);
+            _feedback?.ShowToast($"✦ INTERCEPTAÇÃO HOSTIL — COMBATE INICIADO: {enemy.FleetName} (Nv.{enemy.ThreatLevel})", CombatFeedbackStyle.CriticalDamage);
         }
 
         private void HandlePlanetVisited(CosmicPlanetWorld planet)

@@ -165,7 +165,7 @@ namespace PlanetDiscover.Presentation.UI
             hdr.style.marginBottom = compact ? 4 : 5;
 
             string kindUpper = (snap.WeaponKindDisplayName ?? "Arma").ToUpperInvariant();
-            var leftTitle = new Label($"⚔ MAESTRIA · {kindUpper}  NV. {snap.TypeMasteryLevel}/{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel}")
+            var leftTitle = new Label($"✦ MAESTRIA · {kindUpper}  NV. {snap.TypeMasteryLevel}/{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel}")
             {
                 pickingMode = PickingMode.Ignore
             };

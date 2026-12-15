@@ -1164,7 +1164,7 @@ namespace PlanetDiscover.Presentation.UI
                 metaRow.Add(BuildMetaChip($"◷  {SaveSlotTextFormatter.FormatTimestamp(s.SavedAtIso)}", isGold: false));
 
                 if (s.SquadCount > 0)
-                    metaRow.Add(BuildMetaChip(s.SquadCount == 1 ? "⚔  1 HERÓI" : $"⚔  {s.SquadCount} HERÓIS", isGold: false));
+                    metaRow.Add(BuildMetaChip(s.SquadCount == 1 ? "✦  1 HERÓI" : $"✦  {s.SquadCount} HERÓIS", isGold: false));
 
                 if (s.CosmicDay > 0)
                     metaRow.Add(BuildMetaChip($"☀  DIA {s.CosmicDay}", isGold: false));

@@ -480,8 +480,8 @@ namespace PlanetDiscover.Presentation.UI
             {
                 int reqCount = state.PendingRequests?.Count ?? 0;
                 string membersLabel = reqCount > 0
-                    ? (pt ? $"⚔ MEMBROS ({state.Members.Count}) · +{reqCount}" : $"⚔ MEMBERS ({state.Members.Count}) · +{reqCount}")
-                    : (pt ? $"⚔ MEMBROS ({state.Members.Count})" : $"⚔ MEMBERS ({state.Members.Count})");
+                    ? (pt ? $"✦ MEMBROS ({state.Members.Count}) · +{reqCount}" : $"✦ MEMBERS ({state.Members.Count}) · +{reqCount}")
+                    : (pt ? $"✦ MEMBROS ({state.Members.Count})" : $"✦ MEMBERS ({state.Members.Count})");
 
                 tabs.Add(MakeSubTab(pt ? "✦ PAINEL & COFRE" : "✦ HQ & TREASURY", _clanInClanSection == ClanTabInClanSection.Overview, () => { _clanInClanSection = ClanTabInClanSection.Overview; RebuildClanTabShell(); }));
                 tabs.Add(MakeSubTab(membersLabel, _clanInClanSection == ClanTabInClanSection.Members, () => { _clanInClanSection = ClanTabInClanSection.Members; RebuildClanTabShell(); }));
@@ -707,7 +707,7 @@ namespace PlanetDiscover.Presentation.UI
 
             // Roster completo
             var rosterCard = CreateOrnateClanCard(
-                pt ? "⚔ ELENCO E HIERARQUIA DO CLÃ" : "⚔ CLAN ROSTER & HIERARCHY",
+                pt ? "✦ ELENCO E HIERARQUIA DO CLÃ" : "✦ CLAN ROSTER & HIERARCHY",
                 $"{state.Members.Count}/{state.Clan.MaxMembers}");
 
             for (int i = 0; i < state.Members.Count; i++)
@@ -1275,7 +1275,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 var act = new VisualElement();
                 act.AddToClassList("pd-clantab-row");
-                act.Add(MakeClanBtn(pt ? "⚔ ESCARAMUÇA" : "⚔ SKIRMISH", "pd-clantab-btn--small", () =>
+                act.Add(MakeClanBtn(pt ? "✦ ESCARAMUÇA" : "✦ SKIRMISH", "pd-clantab-btn--small", () =>
                     svc.ContributeToSector(sid, FactionContributionActionType.Skirmish, 0, (ok, msg) => { ShowClanTabToast(msg, !ok); RebuildClanTabShell(); })));
                 act.Add(MakeClanBtn(pt ? "◈ 500 SOB" : "◈ 500 SOB", "pd-clantab-btn--gold pd-clantab-btn--small", () =>
                     svc.ContributeToSector(sid, FactionContributionActionType.SupplyDrop, 500, (ok, msg) =>
@@ -1289,7 +1289,7 @@ namespace PlanetDiscover.Presentation.UI
             left.Add(secCard);
 
             // Coluna Direita: Guerras de Clã
-            var warCard = CreateOrnateClanCard(pt ? "⚔ GUERRAS ENTRE CLÃS" : "⚔ CLAN WARS", $"{svc.ClanWars.Count}");
+            var warCard = CreateOrnateClanCard(pt ? "✦ GUERRAS ENTRE CLÃS" : "✦ CLAN WARS", $"{svc.ClanWars.Count}");
             if (!inClan)
             {
                 var info = new Label(pt
@@ -1343,7 +1343,7 @@ namespace PlanetDiscover.Presentation.UI
                         }
                         else if (w.Status == ClanWarStatus.Active)
                         {
-                            wBtns.Add(MakeClanBtn(pt ? "⚔ PONTUAR RAID (+85)" : "⚔ SCORE RAID (+85)", "pd-clantab-btn--gold pd-clantab-btn--small", () =>
+                            wBtns.Add(MakeClanBtn(pt ? "✦ PONTUAR RAID (+85)" : "✦ SCORE RAID (+85)", "pd-clantab-btn--gold pd-clantab-btn--small", () =>
                                 svc.SubmitClanWarScore(wid, FactionContributionActionType.Raid, (ok, msg) => { ShowClanTabToast(msg, !ok); RebuildClanTabShell(); })));
                         }
                         if (wBtns.childCount > 0) wItem.Add(wBtns);
@@ -1390,7 +1390,7 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     warCard.Add(wagerRow);
 
-                    warCard.Add(MakeClanBtn(pt ? "⚔ DECLARAR GUERRA (META 500)" : "⚔ DECLARE WAR (TARGET 500)", "pd-clantab-btn--danger", () =>
+                    warCard.Add(MakeClanBtn(pt ? "✦ DECLARAR GUERRA (META 500)" : "✦ DECLARE WAR (TARGET 500)", "pd-clantab-btn--danger", () =>
                     {
                         if (string.IsNullOrEmpty(_clanWarTargetId))
                         {

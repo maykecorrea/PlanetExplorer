@@ -104,19 +104,19 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Bestiary_ShowsOnlyWholeRows_AndFitsTheScreen()
+        public void Bestiary_Grid_AutoColumns_FillAnyWidth_WithUniformCards()
         {
-            foreach (float h in new[] { 1080f, 768f, 1440f, 900f })
+            foreach (float w in new[] { 300f, 520f, 760f, 990f, 1200f, 1700f, 2400f })
             {
-                int rows = BestiaryCodexPanel.RowsThatFit(h);
-                Assert.GreaterOrEqual(rows, BestiaryCodexPanel.MinRows);
-                if (rows > BestiaryCodexPanel.MinRows)
-                    Assert.LessOrEqual(BestiaryCodexPanel.WindowHeight(rows), h * BestiaryCodexPanel.MaxScreenHeightFraction + 0.01f);
-                float grid = BestiaryCodexPanel.GridViewHeight(rows);
-                Assert.AreEqual(rows * BestiaryCodexPanel.CardHeight + (rows - 1) * BestiaryCodexPanel.CardGap, grid, 0.01f);
+                int cols = BestiaryCodexPanel.ColumnsThatFit(w);
+                Assert.GreaterOrEqual(cols, 2);
+                float cw = BestiaryCodexPanel.CardWidthFor(w, cols);
+                Assert.LessOrEqual(cw, BestiaryCodexPanel.MaxCardWidth + 0.01f);
+                if (w >= 2f * BestiaryCodexPanel.MinCardWidth + BestiaryCodexPanel.CardGap)
+                    Assert.LessOrEqual(cols * cw + (cols - 1) * BestiaryCodexPanel.CardGap, w + 0.01f, "linha cheia nunca excede a largura útil");
             }
-            Assert.AreEqual(4, BestiaryCodexPanel.RowsThatFit(1080f));
-            Assert.LessOrEqual(BestiaryCodexPanel.WindowWidth, 1920f * 0.85f);
+            Assert.LessOrEqual(BestiaryCodexPanel.DetailWidthFor(1560f), BestiaryCodexPanel.DetailMaxWidth);
+            Assert.GreaterOrEqual(BestiaryCodexPanel.DetailWidthFor(500f), BestiaryCodexPanel.DetailMinWidth);
         }
     }
 }

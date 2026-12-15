@@ -200,7 +200,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 bool fromMenu = ThemeManager != null && ThemeManager.IsBlockingFrontendScreenOpen;
                 SettingsModal?.OpenCombatLogic(returnToMainMenu: fromMenu);
-            }) { text = "⚔ LÓGICA DE COMBATE" };
+            }) { text = "✦ LÓGICA DE COMBATE" };
             PDDesignSystem.ApplyButtonStyle(combatLogicDockBtn, PDButtonStyle.Gold, height: 28f);
             combatLogicDockBtn.style.fontSize = 11;
             combatLogicDockBtn.style.marginRight = 4;
@@ -266,7 +266,7 @@ namespace PlanetDiscover.Presentation.UI
                 _bootstrap?.EnterChapter01KharDunCampaign();
             })
             {
-                text = "⚔️ [DEV] CAPÍTULO 1 — KHAR-DÛN (MAPA 1 & 2)"
+                text = "✦ [DEV] CAPÍTULO 1 — KHAR-DÛN (MAPA 1 & 2)"
             };
             ch01Btn.AddToClassList("pd-btn-gold");
             ch01Btn.style.height = 28;
