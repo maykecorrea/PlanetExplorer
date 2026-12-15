@@ -1924,7 +1924,13 @@ namespace PlanetDiscover.Presentation
             float nowT = Time.time;
             for (int k = 0; k < _arenaDeferredPopups.Count; )
             {
-                if (_arenaDeferredPopups[k].At <= nowT) { _arenaPopupWork.Add(_arenaDeferredPopups[k].Ev); _arenaDeferredPopups.RemoveAt(k); }
+                if (_arenaDeferredPopups[k].At <= nowT)
+                {
+                    var de = _arenaDeferredPopups[k].Ev;
+                    if (de != null && !de.IsHeal && !de.IsDodge && de.Amount > 0) ArenaHpDisplay.ReleasePending(de.TargetUnitId, de.Amount);
+                    _arenaPopupWork.Add(de);
+                    _arenaDeferredPopups.RemoveAt(k);
+                }
                 else k++;
             }
             for (int k = 0; k < popups.Count; k++)
@@ -1933,7 +1939,10 @@ namespace PlanetDiscover.Presentation
                 if (pe != null && !string.IsNullOrEmpty(pe.AttackerUnitId)
                     && _arenaImpactDeferFrame.TryGetValue(pe.AttackerUnitId, out var deferFrame) && deferFrame == Time.frameCount
                     && _arenaImpactReleaseAt.TryGetValue(pe.AttackerUnitId, out var releaseAt) && releaseAt > nowT)
+                {
                     _arenaDeferredPopups.Add(new ArenaDeferredPopup { At = releaseAt, Ev = pe });
+                    if (!pe.IsHeal && !pe.IsDodge && pe.Amount > 0) ArenaHpDisplay.AddPending(pe.TargetUnitId, pe.Amount); // barra cai no impacto
+                }
                 else
                     _arenaPopupWork.Add(pe);
             }
@@ -1967,7 +1976,10 @@ namespace PlanetDiscover.Presentation
                         isCritical: ev.IsCritical || ev.IsHeadshot,
                         spawnBlood: true,
                         intensity: (ev.IsCritical || ev.IsHeadshot) ? 1.25f : 0.95f,
-                        bloodArchetype: bloodArch);
+                        bloodArchetype: bloodArch,
+                        // hit-stop só nos golpes do líder controlado (ou nele): 5 aliados × 35 monstros não travam a tela
+                        allowHitStop: !string.IsNullOrEmpty(session.ArenaLeaderUnitId)
+                            && (ev.AttackerUnitId == session.ArenaLeaderUnitId || ev.TargetUnitId == session.ArenaLeaderUnitId));
                     if (tgtC != null && !tgtC.IsPlayerTeam && tgtC.IsAlive && Application.isPlaying)
                     {
                         EnemyBloodFluidVfxController.EnsureForScene(gameObject.scene).TriggerHitFluidSpray(
