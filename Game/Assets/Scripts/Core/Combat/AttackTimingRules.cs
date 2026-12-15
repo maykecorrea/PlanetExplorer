@@ -20,8 +20,12 @@ namespace PlanetDiscover.Core.Combat
         public float ImpactSeconds;
         /// <summary>A partir daqui andar/skill cancela a recuperação.</summary>
         public float CancelSeconds;
-        /// <summary>Fim da ação: o clip toca até o próximo golpe (sem ficar parado entre golpes).</summary>
+        /// <summary>Fim da ação = o ciclo inteiro: o golpe emenda no próximo (sem ficar parado entre golpes).</summary>
         public float DurationSeconds;
+        /// <summary>Velocidade do clip DEPOIS do impacto: estica/encolhe a recuperação até o fim do ciclo (≥0,55x).</summary>
+        public float PostImpactPlayback;
+        /// <summary>Fim efetivo do movimento no clip (normalizado): corta caudas paradas de FBX longos.</summary>
+        public float EffectiveEndNormalized;
         public float ImpactNormalized => CycleSeconds > 0.0001f ? ImpactSeconds / CycleSeconds : 0f;
     }
 
@@ -45,7 +49,11 @@ namespace PlanetDiscover.Core.Combat
         public const float MinWindupSeconds = 0.14f;
         public const float MaxWindupSeconds = 0.62f;
         public const float MinClipPlayback = 0.7f;
-        public const float MaxClipPlayback = 3.3f;
+        /// <summary>Teto real do PlaySpecificClip (2,5x): acima disso o impacto sairia fora do quadro.</summary>
+        public const float MaxClipPlayback = 2.5f;
+        public const float MinPostImpactPlayback = 0.55f;
+        /// <summary>Movimento mínimo depois do início da recuperação antes de considerar a cauda "parada".</summary>
+        public const float MinFollowThroughSeconds = 0.25f;
         /// <summary>Depois do impacto, este tempo de "seguir o golpe" e a recuperação já pode ser cancelada.</summary>
         public const float CancelAfterImpactSeconds = 0.08f;
         public const float FinisherDamageMultiplier = CombatFluidityRules.ComboFinisherDamageMultiplier; // 1,28
@@ -157,20 +165,41 @@ namespace PlanetDiscover.Core.Combat
             var t = new AttackSwingTiming { CycleSeconds = cycleSeconds, SpeedFactor = speedFactor };
             if (clipLengthSeconds <= 0.01f || cycleSeconds <= 0.01f) return t;
             if (impactT <= 0.01f) { impactT = 0.40f; recoveryT = 0.60f; }
+            recoveryT = Math.Max(recoveryT, impactT);
             startNormalized = Clamp(startNormalized, 0f, Math.Max(0f, impactT - 0.02f));
+            // Fase 1 (antecipação → impacto): velocidade que põe o impacto no quadro medido do clip.
             float toImpactClip = Math.Max(0.02f, (impactT - startNormalized) * clipLengthSeconds);
             float pb = Clamp(toImpactClip / Math.Max(0.05f, desiredImpactSeconds), MinClipPlayback, MaxClipPlayback);
             float impact = toImpactClip / pb;
-            float endSec = (1f - startNormalized) * clipLengthSeconds / pb;
-            float recSec = (Math.Max(recoveryT, impactT) - startNormalized) * clipLengthSeconds / pb;
-            float duration = Math.Max(impact + 0.05f, Math.Min(endSec, cycleSeconds));
+            // Fase 2 (impacto → fim do ciclo): o resto do movimento útil do clip estica/encolhe até o próximo golpe.
+            float effEnd = EffectiveEndNormalized(clipLengthSeconds, impactT, recoveryT);
+            float remainingClip = Math.Max(0.02f, (effEnd - impactT) * clipLengthSeconds);
+            float remainingCycle = Math.Max(0.05f, cycleSeconds - impact);
+            float post = Clamp(remainingClip / remainingCycle, MinPostImpactPlayback, MaxClipPlayback);
+            float duration = Math.Max(impact + 0.05f, cycleSeconds);
+            float recSec = impact + (recoveryT - impactT) * clipLengthSeconds / post;
             float cancel = Math.Min(Math.Min(recSec, impact + CancelAfterImpactSeconds), duration);
             t.Playback = pb;
+            t.PostImpactPlayback = post;
+            t.EffectiveEndNormalized = effEnd;
             t.ImpactSeconds = impact;
             t.CancelSeconds = Math.Max(impact, cancel);
             t.DurationSeconds = duration;
             t.Valid = true;
             return t;
+        }
+
+        /// <summary>
+        /// Fim útil do movimento: início da recuperação + o maior entre 0,25 s e (recuperação − impacto) de clip.
+        /// Clips longos com cauda parada (ex. 8,3 s) terminam bem antes do fim do arquivo.
+        /// </summary>
+        public static float EffectiveEndNormalized(float clipLengthSeconds, float impactT, float recoveryT)
+        {
+            if (clipLengthSeconds <= 0.01f) return 1f;
+            recoveryT = Math.Max(recoveryT, impactT);
+            float followSec = Math.Max(MinFollowThroughSeconds, (recoveryT - impactT) * clipLengthSeconds);
+            float end = recoveryT + followSec / clipLengthSeconds;
+            return Clamp(end, Math.Min(1f, impactT + 0.02f), 1f);
         }
 
         public static float HeroHitStopFor(bool crit, bool finisherOrSkill) =>

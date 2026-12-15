@@ -1196,6 +1196,8 @@ namespace PlanetDiscover.Presentation
             public float RecoverySeconds;   // do início até a janela de cancelamento
             public float DurationSeconds;   // fim da ação (volta para locomoção)
             public float StartNormalized;   // onde o clip começa (pula a entrada parada do FBX)
+            /// <summary>&gt;0: no impacto o clip troca para esta velocidade (recuperação esticada até o fim do ciclo).</summary>
+            public float PostImpactPlayback;
             public bool Valid;
         }
 
@@ -1291,6 +1293,7 @@ namespace PlanetDiscover.Presentation
             info.ImpactSeconds = t.ImpactSeconds;
             info.RecoverySeconds = t.CancelSeconds;
             info.DurationSeconds = t.DurationSeconds;
+            info.PostImpactPlayback = t.PostImpactPlayback;
             return info;
         }
 
@@ -1366,6 +1369,12 @@ namespace PlanetDiscover.Presentation
             if (!_timedImpactFired && _timedElapsed >= _timed.ImpactSeconds)
             {
                 _timedImpactFired = true;
+                // Fase 2 do golpe de ciclo cheio: a recuperação estica (ou encolhe) até o próximo golpe — sem pose parada.
+                if (_timed.PostImpactPlayback > 0.01f && ActivePlayable.IsValid())
+                {
+                    ActivePlayable.SetSpeed(_timed.PostImpactPlayback);
+                    CurrentPlaybackSpeed = _timed.PostImpactPlayback;
+                }
                 RaiseActionEvent(ActionEventKind.Impact, _timedTag);
             }
             if (!_timedRecoveryFired && _timedElapsed >= _timed.RecoverySeconds)
@@ -1895,6 +1904,9 @@ namespace PlanetDiscover.Presentation
             _lastSurfaceY = currentSurfaceY;
             _hasLastSurfaceY = true;
 
+            // Andar na janela de recuperação cancela o resto do golpe (parceiro/aliados também, não só o herói)
+            if (_actionOverrideTimer > 0f && _timedActive && IsInCancelWindow && (rawInputX * rawInputX + rawInputZ * rawInputZ) > 0.01f)
+                CancelTimedAction(blendToIdle: false);
             if (_actionOverrideTimer > 0f)
             {
                 _actionOverrideTimer -= dt;
@@ -2046,6 +2058,10 @@ namespace PlanetDiscover.Presentation
             IsInCombatStance = true;
             _lastArenaLocomotionFrame = Time.frameCount;
 
+            // Aliado da Arena andando na recuperação do golpe: cancela o resto (não desliza com a pose do ataque)
+            if (_actionOverrideTimer > 0f && _timedActive && IsInCancelWindow
+                && new Vector3(worldVelocity.x, 0f, worldVelocity.z).sqrMagnitude >= 0.22f * 0.22f)
+                CancelTimedAction(blendToIdle: false);
             // NÃO decrementa _actionOverrideTimer aqui — ele já é decrementado UMA ÚNICA VEZ em Update()!
             if (_actionOverrideTimer > 0f)
                 return;

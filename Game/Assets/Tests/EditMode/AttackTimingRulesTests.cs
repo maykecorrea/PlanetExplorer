@@ -97,6 +97,30 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
+        public void FitClip_RecoveryStretchesToCycleEnd_NoIdleStand()
+        {
+            // Mixamo típico: impacto 45%, recuperação 62% — antes terminava ~0,26 s antes do próximo golpe
+            var t = AttackTimingRules.FitClip(1.6f, 0.10f, 0.45f, 0.62f, Base, 0.47f);
+            float effEnd = t.EffectiveEndNormalized;
+            float post = t.PostImpactPlayback;
+            Assert.AreEqual(Base, t.DurationSeconds, 1e-4f);
+            Assert.GreaterOrEqual(post, AttackTimingRules.MinPostImpactPlayback);
+            // o resto do movimento útil do clip, na velocidade pós-impacto, termina no fim do ciclo
+            Assert.AreEqual(Base, t.ImpactSeconds + (effEnd - 0.45f) * 1.6f / post, 0.02f);
+        }
+
+        [Test]
+        public void FrozenTail_IsTrimmed_ByEffectiveEnd()
+        {
+            // clip de 8,3 s com movimento só no começo (impacto 6%, recuperação 9%)
+            float effEnd = AttackTimingRules.EffectiveEndNormalized(8.3f, 0.06f, 0.09f);
+            Assert.Less(effEnd, 0.2f);
+            var t = AttackTimingRules.FitClip(8.3f, 0.04f, 0.06f, 0.09f, Base, 0.47f);
+            Assert.AreEqual(Base, t.DurationSeconds, 1e-4f);
+            Assert.That(t.PostImpactPlayback, Is.InRange(AttackTimingRules.MinPostImpactPlayback, AttackTimingRules.MaxClipPlayback));
+        }
+
+        [Test]
         public void TempoClasses()
         {
             Assert.AreEqual(AttackTempoClass.Light, AttackTimingRules.TempoFor(WeaponKind.HiddenBlade));
