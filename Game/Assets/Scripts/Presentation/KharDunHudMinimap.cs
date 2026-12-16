@@ -593,7 +593,6 @@ namespace PlanetDiscover.Presentation
             _closeBtn.gameObject.SetActive(false);
 
             BuildBeamToShipButton();
-            AutoAttackToggleButton.Ensure(_root, _font); // t812u: botão da espada cósmica = Ataque Automático
         }
 
         // ================== Interação do mapa grande ==================

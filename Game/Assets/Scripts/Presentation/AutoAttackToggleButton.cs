@@ -7,10 +7,11 @@ using UnityEngine.UI;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Botão redondo da ESPADA CÓSMICA ao lado esquerdo do minimapa (t812u). Clique liga/desliga o modo
-    /// ATAQUE AUTOMÁTICO (<see cref="AutoAttackToggleState"/>). Ligado: anel dourado/violeta pulsante + brilho.
-    /// Fica logo abaixo do botão de teletransporte à Nave-Mãe; existe em toda cena que monta o minimapa do trilho
-    /// direito (Khar-Dûn, Cidade do Koor, Vael-Mora, Sonhos).
+    /// Botão redondo da ESPADA CÓSMICA (t812u). Clique liga/desliga o modo ATAQUE AUTOMÁTICO
+    /// (<see cref="AutoAttackToggleState"/>). Ligado: anel dourado/violeta pulsante + brilho.
+    /// t823u: fica ACIMA do dock de atalhos de poção (ITENS, canto inferior-direito), centrado na coluna de slots,
+    /// em toda cena que monta o <see cref="HudSideItemsDock"/> (Khar-Dûn, Cidade do Koor, Vael-Mora, Sonhos, Nave-Mãe).
+    /// O feed de loot reserva <see cref="ReservedHeight"/> a mais embaixo para não cobrir o botão.
     /// </summary>
     public sealed class AutoAttackToggleButton : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     {
@@ -25,26 +26,49 @@ namespace PlanetDiscover.Presentation
         private Font _font;
         private bool _hover;
 
-        public static AutoAttackToggleButton Ensure(RectTransform minimapRoot, Font font)
+        /// <summary>Altura extra (px lógicos) reservada acima do dock: folga + botão + folga.</summary>
+        public const float GapAboveDock = 12f;
+        public const float ReservedHeight = GapAboveDock + Size + 10f;
+
+        private CanvasGroup _group;
+
+        public static AutoAttackToggleButton EnsureAbovePotionDock(Transform canvasRoot, Font font)
         {
-            if (minimapRoot == null) return null;
-            var existing = minimapRoot.Find(ButtonName);
+            if (canvasRoot == null) return null;
+            var existing = canvasRoot.Find(ButtonName);
             if (existing != null) return existing.GetComponent<AutoAttackToggleButton>();
-            var go = new GameObject(ButtonName, typeof(RectTransform));
-            go.transform.SetParent(minimapRoot, false);
+            var go = new GameObject(ButtonName, typeof(RectTransform), typeof(CanvasGroup));
+            go.transform.SetParent(canvasRoot, false);
             var b = go.AddComponent<AutoAttackToggleButton>();
             b._font = font;
+            b._group = go.GetComponent<CanvasGroup>();
             b.Build();
+            b.ApplyPlacement();
             return b;
+        }
+
+        private void ApplyPlacement()
+        {
+            var rt = (RectTransform)transform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 0f);
+            float inset = HudSafeArea.RightInset;
+            // centro da coluna de slots do dock (o dock encosta a RightMargin da borda direita)
+            float cx = HudRightRailStyle.RightMargin + inset + HudRightRailStyle.DockWidth * 0.5f;
+            rt.anchoredPosition = new Vector2(-cx + Size * 0.5f, HudRightRailStyle.DockBottom + HudRightRailStyle.DockHeight + GapAboveDock);
+            if (_group != null)
+            {
+                bool yield = HudRightRailStyle.YieldsToSidebar(inset);
+                _group.alpha = yield ? 0f : 1f;
+                _group.blocksRaycasts = !yield;
+                _group.interactable = !yield;
+            }
         }
 
         private void Build()
         {
             var rt = (RectTransform)transform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(1f, 1f);
-            rt.anchoredPosition = new Vector2(-HudRightRailStyle.BeamButtonGap, -2f - HudRightRailStyle.BeamButtonSize - 10f);
-            rt.sizeDelta = new Vector2(Size, Size);
+            var rt0 = (RectTransform)transform;
+            rt0.sizeDelta = new Vector2(Size, Size);
 
             _glow = HudRightRailStyle.AddImage(rt, "ActiveGlow", HudRightRailStyle.GlowRing, new Color(0.62f, 0.36f, 1f, 0f), sliced: false);
             HudRightRailStyle.Stretch(_glow, -16f);
@@ -75,7 +99,7 @@ namespace PlanetDiscover.Presentation
             relay.Owner = this;
 
             var tipBg = HudRightRailStyle.AddImage(rt, "Tooltip", HudRightRailStyle.Chip, new Color(0.95f, 0.98f, 1f, 0.96f));
-            HudRightRailStyle.Place(tipBg, new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, -6f), new Vector2(210f, 22f));
+            HudRightRailStyle.Place(tipBg, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-8f, 0f), new Vector2(210f, 22f));
             _tooltipText = HudRightRailStyle.AddText(tipBg.transform, "Label", _font, "", 10, HudRightRailStyle.NeonCyan, TextAnchor.MiddleCenter);
             HudRightRailStyle.Stretch(_tooltipText, 4f);
             _tooltip = tipBg.gameObject;
@@ -99,6 +123,7 @@ namespace PlanetDiscover.Presentation
 
         private void Update()
         {
+            ApplyPlacement();
             Refresh();
         }
 

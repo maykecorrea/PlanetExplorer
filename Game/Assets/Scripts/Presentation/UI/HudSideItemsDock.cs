@@ -78,6 +78,7 @@ namespace PlanetDiscover.Presentation.UI
             dock._slide01 = dock._collapsed ? 1f : 0f;
             dock.Bind(session, hostFactory, toastCallback);
             dock.ApplyLayout();
+            AutoAttackToggleButton.EnsureAbovePotionDock(canvasRoot, dock._font); // t823u: espada cósmica acima dos atalhos de poção
             HudSafeArea.Changed -= dock.OnInsetChanged;
             HudSafeArea.Changed += dock.OnInsetChanged; // OnEnable não roda em edit mode
             return dock;
