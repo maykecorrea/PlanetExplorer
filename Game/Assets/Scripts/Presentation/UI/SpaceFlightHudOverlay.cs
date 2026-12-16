@@ -20,7 +20,7 @@ namespace PlanetDiscover.Presentation.UI
     /// - Radar Estelar com scroll contido (zero vazamento visual fora do card) e contagem dinâmica de planetas.
     /// - Telemetria física 6-DOF compacta no canto inferior esquerdo + Prompt de órbita/pouso ([F]).
     /// </summary>
-    public sealed class SpaceFlightHudOverlay : MonoBehaviour
+    public sealed partial class SpaceFlightHudOverlay : MonoBehaviour
     {
         private sealed class SkillSlotWidgets
         {
@@ -1154,217 +1154,6 @@ namespace PlanetDiscover.Presentation.UI
                     UIInputBlocker.RegisterPickArea(panels[i]);
                 else
                     UIInputBlocker.UnregisterPickArea(panels[i]);
-            }
-        }
-
-        private void RebuildRadarList()
-        {
-            if (_radarList == null || _flightCtrl?.PhysicsWorld == null) return;
-            _radarList.Clear();
-            _radarRows.Clear();
-            _blackHoleRadarRows.Clear();
-
-            var pw = _flightCtrl.PhysicsWorld;
-            var conquest = _session?.PlanetConquest;
-            bool hasFirst = conquest != null && conquest.HasFirstBase;
-            int planetCount = 0;
-
-            for (int i = 0; i < pw.Bodies.Count; i++)
-            {
-                var b = pw.Bodies[i];
-                if (b == null || b.IsStar) continue;
-                planetCount++;
-
-                string bodyId = b.BodyId;
-                var rec = conquest != null ? conquest.GetRecord(bodyId) : null;
-                bool isFirst = !hasFirst && string.Equals(bodyId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
-                bool isConq = rec != null && rec.IsConquered;
-
-                var rowBtn = new Button();
-                rowBtn.style.flexDirection = FlexDirection.Row;
-                rowBtn.style.justifyContent = Justify.SpaceBetween;
-                rowBtn.style.alignItems = Align.Center;
-                rowBtn.style.height = 30;
-                rowBtn.style.minHeight = 30;
-                rowBtn.style.flexShrink = 0;
-                rowBtn.style.marginTop = 0;
-                rowBtn.style.marginLeft = 0;
-                rowBtn.style.marginRight = 0;
-                rowBtn.style.marginBottom = 4;
-                rowBtn.style.paddingLeft = 9;
-                rowBtn.style.paddingRight = 9;
-                rowBtn.style.paddingTop = 0;
-                rowBtn.style.paddingBottom = 0;
-                rowBtn.style.borderTopLeftRadius = 6;
-                rowBtn.style.borderTopRightRadius = 6;
-                rowBtn.style.borderBottomLeftRadius = 6;
-                rowBtn.style.borderBottomRightRadius = 6;
-                rowBtn.style.backgroundColor = isFirst
-                    ? new Color(0.28f, 0.20f, 0.05f, 0.92f)
-                    : isConq
-                        ? new Color(0.08f, 0.24f, 0.28f, 0.92f)
-                        : new Color(0.06f, 0.10f, 0.18f, 0.90f);
-
-                string tag = isFirst ? "1ª BASE · " : (isConq ? "[BASE] " : "");
-                var nameLbl = new Label($"{tag}{b.Name}");
-                nameLbl.pickingMode = PickingMode.Ignore;
-                nameLbl.style.fontSize = 11;
-                nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                nameLbl.style.color = isFirst
-                    ? new Color(1.00f, 0.88f, 0.42f)
-                    : (isConq ? new Color(0.45f, 0.96f, 0.90f) : Color.white);
-                nameLbl.style.overflow = Overflow.Hidden;
-                nameLbl.style.flexShrink = 1;
-                rowBtn.Add(nameLbl);
-
-                var distLbl = new Label("0 m");
-                distLbl.pickingMode = PickingMode.Ignore;
-                distLbl.style.fontSize = 10;
-                distLbl.style.flexShrink = 0;
-                distLbl.style.marginLeft = 6;
-                distLbl.style.color = new Color(0.72f, 0.86f, 0.98f);
-                rowBtn.Add(distLbl);
-
-                bool isTerraNova = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(bodyId);
-                rowBtn.clicked += () =>
-                {
-                    UIInputBlocker.SwallowPointer();
-                    // Clique = piloto automático até o planeta e entrada automática ao chegar na órbita
-                    // (antes o clique só selecionava o alvo, então nada entrava — exceto Terra Nova já liberada)
-                    ActivateStarMapBody(bodyId);
-                };
-
-                _radarList.Add(rowBtn);
-                _radarRows[bodyId] = (rowBtn, nameLbl, distLbl);
-            }
-
-            // Seção de Singularidades Cósmicas (4 Buracos Negros AAA — clique dobra até a borda segura de observação!)
-            if (pw.BlackHoles != null && pw.BlackHoles.Count > 0)
-            {
-                var bhHdr = new Label(LocalizationCatalog.T(
-                    $"SINGULARIDADES ({pw.BlackHoles.Count} BURACOS NEGROS)",
-                    $"SINGULARITIES ({pw.BlackHoles.Count} BLACK HOLES)"));
-                bhHdr.pickingMode = PickingMode.Ignore;
-                bhHdr.style.fontSize = 9;
-                bhHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
-                bhHdr.style.color = new Color(1.00f, 0.42f, 0.62f);
-                bhHdr.style.marginTop = 6;
-                bhHdr.style.marginBottom = 4;
-                bhHdr.style.paddingLeft = 4;
-                _radarList.Add(bhHdr);
-
-                for (int k = 0; k < pw.BlackHoles.Count; k++)
-                {
-                    var bh = pw.BlackHoles[k];
-                    if (bh == null) continue;
-                    string bhId = bh.BodyId;
-
-                    var rowBtn = new Button();
-                    rowBtn.name = $"SpaceRadarBlackHole_{bhId}";
-                    rowBtn.style.flexDirection = FlexDirection.Row;
-                    rowBtn.style.justifyContent = Justify.SpaceBetween;
-                    rowBtn.style.alignItems = Align.Center;
-                    rowBtn.style.height = 30;
-                    rowBtn.style.minHeight = 30;
-                    rowBtn.style.flexShrink = 0;
-                    rowBtn.style.marginTop = 0;
-                    rowBtn.style.marginLeft = 0;
-                    rowBtn.style.marginRight = 0;
-                    rowBtn.style.marginBottom = 4;
-                    rowBtn.style.paddingLeft = 9;
-                    rowBtn.style.paddingRight = 9;
-                    rowBtn.style.paddingTop = 0;
-                    rowBtn.style.paddingBottom = 0;
-                    rowBtn.style.borderTopLeftRadius = 6;
-                    rowBtn.style.borderTopRightRadius = 6;
-                    rowBtn.style.borderBottomLeftRadius = 6;
-                    rowBtn.style.borderBottomRightRadius = 6;
-                    rowBtn.style.backgroundColor = new Color(0.16f, 0.04f, 0.22f, 0.94f);
-                    Color bhRim = new Color(0.86f, 0.24f, 0.56f, 0.72f);
-                    rowBtn.style.borderTopWidth = 1.2f; rowBtn.style.borderBottomWidth = 1.2f;
-                    rowBtn.style.borderLeftWidth = 1.2f; rowBtn.style.borderRightWidth = 1.2f;
-                    rowBtn.style.borderTopColor = bhRim; rowBtn.style.borderBottomColor = bhRim;
-                    rowBtn.style.borderLeftColor = bhRim; rowBtn.style.borderRightColor = bhRim;
-
-                    var nameLbl = new Label($"[BN] {bh.Name}");
-                    nameLbl.pickingMode = PickingMode.Ignore;
-                    nameLbl.style.fontSize = 10;
-                    nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                    nameLbl.style.color = new Color(1.00f, 0.68f, 0.84f);
-                    nameLbl.style.overflow = Overflow.Hidden;
-                    nameLbl.style.flexShrink = 1;
-                    rowBtn.Add(nameLbl);
-
-                    var distLbl = new Label("0 m");
-                    distLbl.pickingMode = PickingMode.Ignore;
-                    distLbl.style.fontSize = 10;
-                    distLbl.style.flexShrink = 0;
-                    distLbl.style.marginLeft = 6;
-                    distLbl.style.color = new Color(1.00f, 0.80f, 0.42f);
-                    rowBtn.Add(distLbl);
-
-                    rowBtn.clicked += () =>
-                    {
-                        UIInputBlocker.SwallowPointer();
-                        _flightCtrl?.TryWarpToBlackHoleFromRadar(bhId);
-                        RefreshNow();
-                    };
-
-                    _radarList.Add(rowBtn);
-                    _blackHoleRadarRows[bhId] = (rowBtn, distLbl);
-                }
-            }
-
-            if (_radarTitle != null)
-            {
-                _radarTitle.text = LocalizationCatalog.T(
-                    $"MAPA DO UNIVERSO · {planetCount} PLANETAS · {pw.BlackHoles.Count} BN",
-                    $"UNIVERSE MAP · {planetCount} PLANETS · {pw.BlackHoles.Count} BH");
-            }
-
-            UpdateRadarDistances();
-        }
-
-        private void UpdateRadarDistances()
-        {
-            if (_flightCtrl?.PhysicsWorld == null) return;
-            var pw = _flightCtrl.PhysicsWorld;
-            string selId = pw.SelectedTargetBodyId;
-
-            for (int i = 0; i < pw.Bodies.Count; i++)
-            {
-                var b = pw.Bodies[i];
-                if (b == null || b.IsStar) continue;
-                if (!_radarRows.TryGetValue(b.BodyId, out var entry)) continue;
-
-                float d = CosmicVec3.Distance(pw.Ship.Position, b.Position);
-                float cruiseV = Mathf.Max(1f, pw.Ship.MaxNormalSpeed * Mathf.Max(0.15f, pw.Ship.SpeedLimiterRatio));
-                entry.DistLbl.text = $"{FormatSpaceDistance(d)} · {UniverseStarMapRules.FormatEta(d / cruiseV)}";
-
-                bool selected = string.Equals(b.BodyId, selId, StringComparison.OrdinalIgnoreCase);
-                Color borderCol = selected ? new Color(1.00f, 0.82f, 0.26f, 0.96f) : new Color(0.24f, 0.56f, 0.80f, 0.35f);
-                float bw = selected ? 1.8f : 1.0f;
-                entry.RowBtn.style.borderTopWidth = bw;
-                entry.RowBtn.style.borderBottomWidth = bw;
-                entry.RowBtn.style.borderLeftWidth = bw;
-                entry.RowBtn.style.borderRightWidth = bw;
-                entry.RowBtn.style.borderTopColor = borderCol;
-                entry.RowBtn.style.borderBottomColor = borderCol;
-                entry.RowBtn.style.borderLeftColor = borderCol;
-                entry.RowBtn.style.borderRightColor = borderCol;
-
-                if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(b.BodyId))
-                    ApplyTerraNovaRadarGate(entry.RowBtn, entry.NameLbl, b.BodyId, b.Name, selected);
-            }
-
-            for (int i = 0; i < pw.BlackHoles.Count; i++)
-            {
-                var bh = pw.BlackHoles[i];
-                if (bh == null) continue;
-                if (!_blackHoleRadarRows.TryGetValue(bh.BodyId, out var entry)) continue;
-
-                float d = CosmicVec3.Distance(pw.Ship.Position, bh.Position);
-                entry.DistLbl.text = FormatSpaceDistance(d);
             }
         }
 
@@ -2591,6 +2380,7 @@ namespace PlanetDiscover.Presentation.UI
         private void WireStarMapEvents(SpaceUniverseStarMapView map)
         {
             map.OnBodyActivated += ActivateStarMapBody;
+            map.OnSecretDiscovered += _ => RebuildRadarList();
             map.OnBodySelected += id =>
             {
                 _flightCtrl?.SelectStarMapTarget(id);
@@ -2653,7 +2443,7 @@ namespace PlanetDiscover.Presentation.UI
             header.style.marginBottom = 8;
             _expandedMapPanel.Add(header);
 
-            var title = new Label(LocalizationCatalog.T("MAPA DO UNIVERSO · SISTEMA HELIOS-ANU", "UNIVERSE MAP · HELIOS-ANU SYSTEM"));
+            var title = new Label(LocalizationCatalog.T("ATLAS ESTELAR · SISTEMA HÉLIOS-ANU", "STAR ATLAS · HELIOS-ANU SYSTEM"));
             title.pickingMode = PickingMode.Ignore;
             title.style.fontSize = 17;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -2661,8 +2451,8 @@ namespace PlanetDiscover.Presentation.UI
             header.Add(title);
 
             var sub = new Label(LocalizationCatalog.T(
-                "Roda: zoom · Arrastar: mover · Duplo clique: enquadrar · Clique: piloto automático + pouso · Botão direito: selecionar",
-                "Wheel: zoom · Drag: pan · Double-click: fit · Click: autopilot + land · Right-click: select"));
+                "Roda: zoom no cursor · Arrastar: mover · Clique: focar · Duplo clique: viajar · Botão direito: selecionar",
+                "Wheel: zoom to cursor · Drag: pan · Click: focus · Double-click: travel · Right-click: select"));
             sub.pickingMode = PickingMode.Ignore;
             sub.style.fontSize = 10;
             sub.style.color = new Color(0.66f, 0.86f, 1.00f);
@@ -2679,6 +2469,8 @@ namespace PlanetDiscover.Presentation.UI
             header.Add(CreateMapIconButton("+", LocalizationCatalog.T("Aproximar", "Zoom in"), () => _expandedMap.ZoomBy(1.35f)));
             header.Add(CreateMapIconButton("NAVE", LocalizationCatalog.T("Centralizar na Nave-Mãe", "Center on mothership"), () => _expandedMap.CenterOnShip()));
             header.Add(CreateMapIconButton("TUDO", LocalizationCatalog.T("Enquadrar sistema", "Fit system"), () => _expandedMap.ResetView()));
+            _atlasScaleBtn = CreateMapIconButton("REAL", LocalizationCatalog.T("Alternar escala real / esquema legível", "Toggle real scale / readable schema"), OnAtlasScaleToggle);
+            header.Add(_atlasScaleBtn);
             var closeBtn = CreateMapIconButton("X", LocalizationCatalog.T("[M] Fechar", "[M] Close"), () => SetStarMapExpanded(false));
             closeBtn.style.marginLeft = 10;
             closeBtn.style.backgroundColor = new Color(0.42f, 0.10f, 0.12f, 0.96f);
@@ -2696,15 +2488,15 @@ namespace PlanetDiscover.Presentation.UI
             body.Add(_expandedMap.Root);
 
             var side = new VisualElement();
-            side.style.width = 290;
+            side.style.width = 340;
             side.style.flexShrink = 0;
             side.style.flexDirection = FlexDirection.Column;
             side.style.minHeight = 0;
             body.Add(side);
 
-            side.Add(BuildStarMapLegend());
+            BuildAtlasSideControls(side);
 
-            var listHdr = new Label(LocalizationCatalog.T("DESTINOS · DISTÂNCIA · ETA (85 m/s)", "DESTINATIONS · DISTANCE · ETA (85 m/s)"));
+            var listHdr = new Label(LocalizationCatalog.T("DESTINOS · DISTÂNCIA · ETA", "DESTINATIONS · DISTANCE · ETA"));
             listHdr.pickingMode = PickingMode.Ignore;
             listHdr.style.fontSize = 10;
             listHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -2771,71 +2563,6 @@ namespace PlanetDiscover.Presentation.UI
             e.style.borderTopColor = c; e.style.borderBottomColor = c; e.style.borderLeftColor = c; e.style.borderRightColor = c;
         }
 
-        private VisualElement BuildStarMapLegend()
-        {
-            var box = new VisualElement();
-            box.style.flexShrink = 0;
-            box.style.backgroundColor = new Color(0.02f, 0.05f, 0.12f, 0.80f);
-            box.style.paddingLeft = 8; box.style.paddingRight = 8; box.style.paddingTop = 6; box.style.paddingBottom = 6;
-            box.style.borderTopLeftRadius = 6; box.style.borderTopRightRadius = 6;
-            box.style.borderBottomLeftRadius = 6; box.style.borderBottomRightRadius = 6;
-            var hdr = new Label(LocalizationCatalog.T("LEGENDA", "LEGEND"));
-            hdr.pickingMode = PickingMode.Ignore;
-            hdr.style.fontSize = 10;
-            hdr.style.unityFontStyleAndWeight = FontStyle.Bold;
-            hdr.style.color = new Color(1.00f, 0.86f, 0.42f);
-            hdr.style.marginBottom = 3;
-            box.Add(hdr);
-            // Amostras desenhadas em CSS (a fonte do HUD não tem glifos como ★ ◆ ⬡ e mostraria quadrados)
-            void Row(int shape, Color c, string pt, string en)
-            {
-                var row = new VisualElement();
-                row.style.flexDirection = FlexDirection.Row;
-                row.style.alignItems = Align.Center;
-                row.style.marginTop = 2;
-                var holder = new VisualElement();
-                holder.style.width = 18;
-                holder.style.height = 12;
-                holder.style.alignItems = Align.Center;
-                holder.style.justifyContent = Justify.Center;
-                var sw = new VisualElement();
-                sw.pickingMode = PickingMode.Ignore;
-                switch (shape)
-                {
-                    case 0: sw.style.width = 9; sw.style.height = 9; SetRadius(sw, 5f); sw.style.backgroundColor = c; break;      // disco
-                    case 1: sw.style.width = 10; sw.style.height = 10; SetRadius(sw, 5f); SetBorder(sw, 1.6f, c); break;           // anel
-                    case 2: sw.style.width = 5; sw.style.height = 5; SetRadius(sw, 3f); sw.style.backgroundColor = c; break;      // pip
-                    case 3: sw.style.width = 6; sw.style.height = 6; sw.style.rotate = new Rotate(45f); sw.style.backgroundColor = c; break; // losango
-                    case 4: sw.style.width = 9; sw.style.height = 9; SetRadius(sw, 2f); SetBorder(sw, 1.4f, c); break;             // hub
-                    case 5: sw.style.width = 9; sw.style.height = 9; SetRadius(sw, 5f); sw.style.backgroundColor = Color.black; SetBorder(sw, 2f, c); break; // buraco negro
-                    case 6: sw.style.width = 14; sw.style.height = 2; sw.style.backgroundColor = c; break;                        // rota
-                    default: sw.style.width = 0; sw.style.height = 0; sw.style.borderLeftWidth = 5; sw.style.borderRightWidth = 5; sw.style.borderBottomWidth = 10;
-                        sw.style.borderLeftColor = Color.clear; sw.style.borderRightColor = Color.clear; sw.style.borderBottomColor = c; break; // nave (triângulo)
-                }
-                holder.Add(sw);
-                row.Add(holder);
-                var t = new Label(LocalizationCatalog.T(pt, en));
-                t.pickingMode = PickingMode.Ignore;
-                t.style.fontSize = 10;
-                t.style.marginLeft = 4;
-                t.style.color = new Color(0.84f, 0.93f, 1.00f);
-                row.Add(t);
-                box.Add(row);
-            }
-            Row(7, new Color(0.86f, 1f, 1f), "Nave-Mãe (rumo)", "Mothership (heading)");
-            Row(0, new Color(1.00f, 0.86f, 0.40f), "Sol Helios-Anu", "Helios-Anu sun");
-            Row(0, new Color(0.44f, 0.90f, 0.62f), "Planeta (cor do bioma)", "Planet (biome color)");
-            Row(1, new Color(1.00f, 0.80f, 0.26f), "1ª Base / alvo selecionado", "1st Base / selected target");
-            Row(1, new Color(0.30f, 1.00f, 0.90f), "Colônia conquistada", "Conquered colony");
-            Row(2, new Color(1.00f, 0.28f, 0.34f), "Naves inimigas em órbita", "Enemy ships in orbit");
-            Row(3, new Color(1.00f, 0.28f, 0.34f), "Corsários do setor", "Sector raiders");
-            Row(4, new Color(1.00f, 0.80f, 0.26f), "Hub orbital Áurea-Nexo", "Áurea-Nexo orbital hub");
-            Row(5, new Color(0.92f, 0.30f, 0.66f), "Buraco negro (zona sem retorno)", "Black hole (no-escape zone)");
-            Row(6, new Color(1.00f, 0.82f, 0.30f), "Rota do piloto automático", "Autopilot route");
-            return box;
-        }
-
-        /// <summary>Texto do alvo/piloto automático compartilhado pelo cartão compacto, pela vista expandida e pela pílula.</summary>
         private string BuildStarMapTargetInfo(SpaceFlightPhysicsWorld pw, bool en, out string pillText)
         {
             pillText = null;
@@ -2846,7 +2573,7 @@ namespace PlanetDiscover.Presentation.UI
             if (body == null)
                 return en ? "<color=#9FD8FF>[SHIFT] hold for cursor · click a planet to fly there</color>"
                           : "<color=#9FD8FF>[SHIFT] segure p/ cursor · clique num planeta para voar até ele</color>";
-            string name = UniverseStarMapRules.SplitChapterLabel(body.Name, out string ch);
+            string name = AtlasDisplayName(body, en, out string ch);
             string chTxt = string.IsNullOrEmpty(ch) ? "" : $" <color=#FFCC55>{ch}</color>";
             float dist = CosmicVec3.Distance(pw.Ship.Position, body.Position);
             int enemies = ctrl != null ? ctrl.CountAliveEnemiesNearPlanet(body.BodyId) : 0;
@@ -2889,8 +2616,10 @@ namespace PlanetDiscover.Presentation.UI
                     _autopilotPill.style.opacity = 0.82f + 0.18f * Mathf.Sin(Time.unscaledTime * 3.2f);
                 }
             }
+            if (_starMapExpandedOpen) RefreshAtlasDetails(pw);
             if (_expandedAutopilotBtn != null && _starMapExpandedOpen && _flightCtrl != null)
             {
+                _expandedAutopilotBtn.style.display = _flightCtrl.IsAutopilotEngaged ? DisplayStyle.Flex : DisplayStyle.None;
                 _expandedAutopilotBtn.text = _flightCtrl.IsAutopilotEngaged
                     ? LocalizationCatalog.T("DESLIGAR PILOTO AUTOMÁTICO", "DISENGAGE AUTOPILOT")
                     : LocalizationCatalog.T("PILOTO AUTOMÁTICO ATÉ O ALVO", "AUTOPILOT TO TARGET");
