@@ -1664,11 +1664,12 @@ namespace PlanetDiscover.Presentation
         /// 1ª Prioridade Universal de IA: ao receber dano (do Herói ou de qualquer Aliado),
         /// o monstro vira NA HORA em quem está batendo nele, sai de Idle/Return imediatamente e foca no atacante!
         /// </summary>
-        private void RegisterEnemyDamageAggro(WorldEnemy e, EnemyPriorityTargetKind attackerKind, Vector3 attackerPos, int dealt)
+        private void RegisterEnemyDamageAggro(WorldEnemy e, EnemyPriorityTargetKind attackerKind, Vector3 attackerPos, int dealt, string threatIdOverride = null)
         {
             if (e == null) return;
             e.ShowBarTimer = 4f;
-            string unitId = attackerKind == EnemyPriorityTargetKind.Partner ? PartnerUnitId : HeroUnitId;
+            string unitId = !string.IsNullOrEmpty(threatIdOverride) ? threatIdOverride
+                : attackerKind == EnemyPriorityTargetKind.Partner ? PartnerUnitId : HeroUnitId;
             float amount = Mathf.Max(1f, dealt);
             e.Enmity.AddEnmity(unitId, amount * 0.45f, amount * 1.10f);
 

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Monsters;
@@ -14,7 +15,6 @@ namespace PlanetDiscover.Presentation
     public sealed partial class KharDunWorldCombatController
     {
         private float _extraAttackTimer;
-        private float _extraSkillCd;
         private CombatUnitState _extraLastUnit;
 
         /// <summary>O acompanhante extra está indo lutar (ou golpeando): o seguir padrão não o puxa de volta.</summary>
@@ -33,7 +33,6 @@ namespace PlanetDiscover.Presentation
             var anim = _scene.ExtraAllyAnimator;
             if (anim != null && anim.IsDead) return;
 
-            if (_extraSkillCd > 0f) _extraSkillCd -= dt;
             var s = PartnerAi ?? new PartnerAiSettings();
             var e = SelectExtraAllyTarget(body.position, s);
             if (e == null || IsPartnerSuppressingAttacks) return;
@@ -55,9 +54,15 @@ namespace PlanetDiscover.Presentation
             if (_extraAttackTimer < PartnerAttackInterval) return;
             _extraAttackTimer = 0f;
 
-            bool special = TryConsumeExtraAllySkill(u, e, s);
+            // Skill PRÓPRIA do herói (barra dele), com gesto, VFX e área reais — regra da IA do Grupo + recarga/MP da própria skill.
+            var skill = TryConsumeExtraAllySkill(u, e, s);
+            bool special = skill != null;
             float impact = 0f;
-            if (anim != null)
+            if (special && anim != null)
+            {
+                impact = PlayExtraAllySkillGesture(anim, skill);
+            }
+            else if (anim != null)
             {
                 string clipName;
                 HeroMotionState st;
@@ -79,7 +84,15 @@ namespace PlanetDiscover.Presentation
                     : default;
                 if (info.Valid) impact = info.ImpactSeconds;
             }
-            weapon?.TriggerWeaponSwingTrail(impact + (special ? 0.22f : 0.16f), new Color(0.55f, 0.85f, 1f), special ? 1.55f : 1.30f);
+            var castSpec = special ? CharacterActionProfileCatalog.GetSkillChoreography(skill.SkillId) : null;
+            weapon?.TriggerWeaponSwingTrail(impact + (special ? 0.22f : 0.16f), castSpec != null ? castSpec.PrimaryColor : new Color(0.55f, 0.85f, 1f), special ? 1.55f : 1.30f);
+            if (special)
+            {
+                Vector3 caster = body.position + Vector3.up * 1.0f;
+                Vector3 aim = EnemyPos(e) + Vector3.up * Mathf.Clamp(e.Height * 0.55f, 0.85f, 2.4f);
+                AetherMagicArtEffect3DController.PlaySkillEffect(skill.SkillId, caster, aim, this);
+                PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(skill.SkillId, body.position, EnemyPos(e), e.IsBoss ? _bossGroundY : e.GroundY);
+            }
 
             var target = e;
             var attacker = u;
@@ -87,7 +100,7 @@ namespace PlanetDiscover.Presentation
             _pendingHits.Add(new PendingHit
             {
                 Timer = impact,
-                Apply = () => ApplyExtraAllyHit(attacker, attackerBody, target, special, profile, reach)
+                Apply = () => ApplyExtraAllyHit(attacker, attackerBody, target, skill, profile, reach)
             });
         }
 
@@ -122,40 +135,64 @@ namespace PlanetDiscover.Presentation
             return idx >= 0 && idx < _partnerCandidateEnemies.Count ? _partnerCandidateEnemies[idx] : null;
         }
 
-        private bool TryConsumeExtraAllySkill(CombatUnitState u, WorldEnemy target, PartnerAiSettings s)
+        /// <summary>Escolhe e paga uma skill ofensiva da PRÓPRIA barra do 3º membro (pronta, com MP). Null = golpe básico.</summary>
+        private ClassSkillBarSlotData TryConsumeExtraAllySkill(CombatUnitState u, WorldEnemy target, PartnerAiSettings s)
         {
-            const int mpCost = 8;
-            if (!PartnerAiRules.ShouldUseSkill(s.Skill, target != null && target.IsBoss, _extraSkillCd, u.CurrentMp, mpCost)) return false;
-            u.CurrentMp -= mpCost;
-            _extraSkillCd = PartnerAiRules.SkillCooldownSeconds;
-            return true;
+            if (Session == null) return null;
+            bool boss = target != null && target.IsBoss;
+            if (!(s.Skill == PartnerSkillPolicy.Auto || boss)) return null;
+            var slots = Session.GetActiveHeroSkillBarSlots(u);
+            if (slots == null) return null;
+            ClassSkillBarSlotData best = null;
+            foreach (var sl in slots)
+            {
+                if (sl == null || !sl.HasSkill || !sl.IsUnlocked || sl.IsHeal || sl.IsSelfOrPartyBuff) continue;
+                if (u.CurrentMp < sl.MpCost || u.GetSkillCooldown(sl.SkillId) > 0.01f) continue;
+                if (best == null || sl.PowerMultiplier > best.PowerMultiplier) best = sl;
+            }
+            if (best == null) return null;
+            u.CurrentMp -= best.MpCost;
+            u.SetSkillCooldown(best.SkillId, Mathf.Max(best.CooldownTotalSeconds, 1f));
+            return best;
         }
 
-        private void ApplyExtraAllyHit(CombatUnitState u, Transform attackerBody, WorldEnemy e, bool special, WeaponBasicAttackProfile profile, float reach)
+        private float PlayExtraAllySkillGesture(HeroAnimationController anim, ClassSkillBarSlotData skill)
+        {
+            SkillVfxLayers.NoteSkillElement(skill.SkillId, skill.Element);
+            var spec = CharacterActionProfileCatalog.GetSkillChoreography(skill.SkillId);
+            string clip = spec != null && IsUsableStrikeClip(spec.AnimationClip) ? spec.AnimationClip : anim.ActiveProfile?.CastDefaultClip;
+            if (!IsUsableStrikeClip(clip)) clip = "Sword_and_Shield_Pack_sword and shield power up";
+            var info = anim.PlayTimedAction(clip, HeroMotionState.MagicCast1, SkillImpactSeconds, skill.SkillId, null,
+                HeroAnimationController.StrikeBlendSeconds, 0.8f, 2.2f, 1.0f);
+            return info.Valid ? info.ImpactSeconds : 0f;
+        }
+
+        private void ApplyExtraAllyHit(CombatUnitState u, Transform attackerBody, WorldEnemy e, ClassSkillBarSlotData skill, WeaponBasicAttackProfile profile, float reach, bool areaSplash = false)
         {
             if (u == null || attackerBody == null || Session?.PlayerSquad == null || !Session.PlayerSquad.Contains(u)) return;
             if (u.IsDowned || u.CurrentHp <= 0 || !IsAlive(e)) return;
+            bool special = skill != null;
             bool ranged = profile != null && profile.IsRanged;
-            if (!ranged && FlatDist(attackerBody.position, EnemyPos(e)) > reach + WhiffExtraMeters) return;
+            if (!areaSplash && !special && !ranged && FlatDist(attackerBody.position, EnemyPos(e)) > reach + WhiffExtraMeters) return;
 
-            ElementType el = profile != null && ranged ? profile.ImpactElement : ElementType.Physical;
-            int offense = WeaponBasicAttackDynamics.ResolveOffenseStat(u, el, profile != null && profile.UsesMagicStat);
+            ElementType el = special ? skill.Element : (profile != null && ranged ? profile.ImpactElement : ElementType.Physical);
+            bool magic = special ? el != ElementType.Physical : (profile != null && profile.UsesMagicStat);
+            float power = special ? Mathf.Max(1f, skill.PowerMultiplier) : 1f;
+            int offense = WeaponBasicAttackDynamics.ResolveOffenseStat(u, el, magic);
             float pY = attackerBody.position.y;
             float eY = e.IsBoss ? _bossGroundY : e.GroundY;
             int dmg;
             if (e.IsBoss)
             {
                 if (e.Boss.Brain.IsVanishedInSpecial) return;
-                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(u.Level, e.Boss.Brain.Level, offense, e.Boss.Brain.DefensePower);
-                if (special) raw = Mathf.Max(raw + 1, Mathf.RoundToInt(raw * PartnerSkillDamageMult));
+                int raw = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(u.Level, e.Boss.Brain.Level, offense, e.Boss.Brain.DefensePower, false, 1f, power);
                 dmg = e.Boss.Brain.TakeDamage(raw, pY, eY, ResolvePartnerBossZone());
                 e.Hp = e.Boss.Brain.CurrentHp;
             }
             else
             {
                 float h = TacticalTerrainRules.ComputeHeightAdvantageMultiplier(pY, eY);
-                dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(u.Level, e.Level, offense, e.Def, false, h);
-                if (special) dmg = Mathf.Max(dmg + 1, Mathf.RoundToInt(dmg * PartnerSkillDamageMult));
+                dmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(u.Level, e.Level, offense, e.Def, false, h, power);
                 e.Hp = Mathf.Max(0, e.Hp - dmg);
             }
             if (!e.IsBoss && e.Hp > 0)
@@ -164,10 +201,36 @@ namespace PlanetDiscover.Presentation
                 e.Crab?.PlayHit();
                 e.Wolf?.PlayHit();
             }
-            RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Partner, attackerBody.position, dmg);
+            RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Partner, attackerBody.position, dmg, ExtraAllyThreatId);
             FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,
-                FloatingDamageNumberSystem.ResolveKindFromHit(null, el, profile != null && profile.UsesMagicStat));
+                FloatingDamageNumberSystem.ResolveKindFromHit(special ? skill.SkillId : null, el, magic));
+            if (special && !areaSplash)
+            {
+                OnSkillImpactFeedback(skill.SkillId, SkillDeliveryType.Single, EnemyPos(e), 0f);
+                ApplyExtraAllySkillArea(u, attackerBody, e, skill, profile);
+            }
             if (e.Hp <= 0) OnEnemyKilled(e, u);
+        }
+
+        private const string ExtraAllyThreatId = "extra_ally";
+
+        /// <summary>Skills de área do 3º membro: mesmo alcance/raio da skill (SkillDeliveryRules) em volta do alvo.</summary>
+        private void ApplyExtraAllySkillArea(CombatUnitState u, Transform body, WorldEnemy primary, ClassSkillBarSlotData skill, WeaponBasicAttackProfile profile)
+        {
+            var d = SkillDeliveryRules.ForSlot(skill);
+            bool area = skill.IsAreaOfEffect || (d != null && d.RadiusMeters > 0f && d.Type != SkillDeliveryType.Single && d.Type != SkillDeliveryType.BlinkStrike);
+            if (!area) return;
+            float radius = d != null && d.RadiusMeters > 0f ? d.RadiusMeters : 3f;
+            Vector3 c = d != null && d.Type == SkillDeliveryType.AreaAroundSelf ? body.position : EnemyPos(primary);
+            var hits = new List<WorldEnemy>();
+            for (int i = -1; i < _enemies.Count; i++)
+            {
+                var e = i < 0 ? _boss : _enemies[i];
+                if (e == null || e == primary || !IsAlive(e) || (e.IsBoss && !_bossEngaged)) continue;
+                if (FlatDist(c, EnemyPos(e)) <= radius + TargetBodyRadius(e)) hits.Add(e);
+            }
+            foreach (var e in hits) ApplyExtraAllyHit(u, body, e, skill, profile, radius + 2f, areaSplash: true);
+            if (d != null) OnSkillImpactFeedback(skill.SkillId, d.Type, c, d.VisualRadiusMeters);
         }
     }
 }
