@@ -726,6 +726,32 @@ namespace PlanetDiscover.Presentation
                                        || (attackTiles != null && attackTiles.Count > 0)
                                        || (aoeTiles != null && aoeTiles.Count > 0);
             RebuildHighlights(grid, hoverTile, moveTiles, attackTiles, aoeTiles, showTacticalGridCursor);
+
+            // Mundo autoral da base de Terra Nova (terreno texturizado + cenário): substitui visualmente os cubos de tile,
+            // mantendo os colisores dos tiles para clique/hover.
+            UpdateTerraNovaBaseWorld(session, grid, isWhitebox || isChapter01Explore);
+        }
+
+        private TerraNovaBaseWorldController _terraNovaBaseWorld;
+
+        private void UpdateTerraNovaBaseWorld(GameSession session, WorldGrid3D grid, bool hiddenMode)
+        {
+            bool want = !hiddenMode && grid != null && session != null && session.ActivePlanet != null
+                        && session.CurrentMode != GameModeState.PvPArena
+                        && PlanetDiscover.Core.Cosmos.TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(session.ActivePlanet.PlanetId);
+            if (!want && _terraNovaBaseWorld == null) return;
+            if (_terraNovaBaseWorld == null)
+            {
+                _terraNovaBaseWorld = gameObject.AddComponent<TerraNovaBaseWorldController>();
+            }
+            bool shown = _terraNovaBaseWorld.Sync(want, _worldRoot);
+            if (!shown) return;
+            foreach (var kv in _tileBlocks)
+            {
+                if (kv.Value == null) continue;
+                var mr = kv.Value.GetComponent<MeshRenderer>();
+                if (mr != null) mr.enabled = false;
+            }
         }
 
         private static string ResolveGenderIdleClipForSurfaceUnit(
