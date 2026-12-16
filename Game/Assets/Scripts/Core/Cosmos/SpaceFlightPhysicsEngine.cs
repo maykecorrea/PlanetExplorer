@@ -484,6 +484,8 @@ namespace PlanetDiscover.Core.Cosmos
         public const float CosmicDistanceScaleMultiplier = 16.0f * CosmicOrbitDistanceBoost;
         public const float CosmicSystemPerimeterRadius = 22000f * CosmicSystemGrowth;
         public const float PlanetRadiusScale = 84.0f;
+        /// <summary>Escala global da força magnética sobre a nave (harmonização: campos fortes não brigam com o piloto).</summary>
+        public const float MagneticForceScale = 1.0f;
         /// <summary>Altitude (m) do escudo repulsor e da órbita de acoplagem acima da superfície (fixas: a nave não escala).</summary>
         public const float PlanetAtmosphereAltitude = 110f;
         public const float PlanetDockAltitude = 350f;
@@ -1241,8 +1243,9 @@ namespace PlanetDiscover.Core.Cosmos
                 if (totalGauss > 250f)
                 {
                     float magShake = Math.Min(1.0f, (float)Math.Log10(totalGauss / 200.0) * 0.35f);
-                    float w1 = (float)Math.Sin(SimulationClockSeconds * 11.3f) * magShake * 0.45f * dt;
-                    float w2 = (float)Math.Cos(SimulationClockSeconds * 8.7f) * magShake * 0.38f * dt;
+                    // Tremor magnético reduzido a ~30% (antes balançava o nariz da nave contra o comando do piloto).
+                    float w1 = (float)Math.Sin(SimulationClockSeconds * 11.3f) * magShake * 0.14f * dt;
+                    float w2 = (float)Math.Cos(SimulationClockSeconds * 8.7f) * magShake * 0.12f * dt;
                     Ship.LocalAngularVelocity = new CosmicVec3(
                         Ship.LocalAngularVelocity.X + w1,
                         Ship.LocalAngularVelocity.Y + w2,
@@ -1371,7 +1374,7 @@ namespace PlanetDiscover.Core.Cosmos
             Ship.TotalDistanceFlown += deltaPos.Magnitude;
 
             // 6. Colisões físicas: Escudo Repulsor Planetário/Solar + Horizonte de Buracos Negros + Asteroides + Cometas (-25%)
-            ResolveCelestialRepulsorCollisions();
+            ResolveCelestialRepulsorCollisions(prevShipPos);
             ResolveBlackHoleHorizonCollisions();
             ResolveAsteroidCollisions();
             ResolveCometCollisions(prevShipPos);
@@ -1684,35 +1687,25 @@ namespace PlanetDiscover.Core.Cosmos
             return CosmicVec3.Zero;
         }
 
-        private void ResolveCelestialRepulsorCollisions()
+        private void ResolveCelestialRepulsorCollisions(CosmicVec3 prevShipPos)
         {
             for (int i = 0; i < Bodies.Count; i++)
             {
                 var b = Bodies[i];
-                CosmicVec3 diff = Ship.Position - b.Position;
-                float dist = diff.Magnitude;
-                float minAllowed = b.AtmosphereRadius;
-                if (dist < minAllowed)
+                // Colisão sólida contínua (anti-tunelamento, inclusive em Dobra): segmento prev -> atual vs esfera de exclusão.
+                float keepOut = SpacePlanetKeepOutRules.KeepOutRadius(b.SurfaceRadius, b.AtmosphereRadius, b.IsStar);
+                CosmicVec3 kp = Ship.Position;
+                CosmicVec3 kv = Ship.Velocity;
+                if (SpacePlanetKeepOutRules.ResolveSegment(b.Position, keepOut, prevShipPos, ref kp, ref kv, b.Velocity, out float impact))
                 {
-                    CosmicVec3 normal = dist > 0.001f ? diff.Normalized : new CosmicVec3(0f, 1f, 0f);
-                    Ship.Position = b.Position + normal * minAllowed;
-
-                    CosmicVec3 relVel = Ship.Velocity - b.Velocity;
-                    float vn = CosmicQuat.Dot(relVel, normal);
-                    if (vn < 0f)
-                    {
-                        float bounce = 0.45f;
-                        CosmicVec3 impulse = normal * (-(1f + bounce) * vn);
-                        Ship.Velocity = Ship.Velocity + impulse;
-                        float mag = impulse.Magnitude;
-                        if (mag > Ship.LastCollisionImpulse)
-                            Ship.LastCollisionImpulse = mag;
-                        if (mag > 4f)
-                            OnCollisionImpact?.Invoke(mag);
-                    }
+                    Ship.Position = kp;
+                    Ship.Velocity = kv;
+                    if (impact > Ship.LastCollisionImpulse) Ship.LastCollisionImpulse = impact;
+                    if (impact > 4f) OnCollisionImpact?.Invoke(impact);
                 }
             }
         }
+
 
         private void ResolveAsteroidCollisions()
         {
@@ -2653,11 +2646,13 @@ namespace PlanetDiscover.Core.Cosmos
             // 1. Força de Lorentz real (a_L ∝ v × B): estritamente perpendicular à velocidade (conserva energia cinética no vácuo!)
             CosmicVec3 bDir = bFieldWorld.SqrMagnitude > 0.0001f ? bFieldWorld.Normalized : new CosmicVec3(0f, 1f, 0f);
             float logMag = (float)Math.Log10(1.0 + totalGauss);
-            float lorentzCoeff = Math.Min(0.42f, logMag * 0.055f);
+            // Harmonizado: antes até 0,42 (empurrão lateral forte que brigava com o piloto, ex. 208 G da tempestade solar).
+            // Agora no máximo 0,11 e ~0,06 perto de 200 G: deriva sutil e legível, nunca tira o controle.
+            float lorentzCoeff = Math.Min(0.11f, logMag * 0.024f) * MagneticForceScale;
             CosmicVec3 lorentz = CosmicQuat.Cross(shipVel, bDir) * lorentzCoeff;
             float lMag = lorentz.Magnitude;
-            if (lMag > 26f)
-                lorentz = lorentz * (26f / lMag);
+            if (lMag > 7f)
+                lorentz = lorentz * (7f / lMag);
 
             // 2. Arrasto espiral de frame-dragging eletromagnético dentro da magnetosfera extrema de Buracos Negros
             CosmicVec3 bhVortex = CosmicVec3.Zero;

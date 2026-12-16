@@ -566,8 +566,8 @@ namespace PlanetDiscover.Presentation
             else if (tel.IsInSolarMagneticStorm)
             {
                 float mag = Mathf.Clamp01(tel.MagneticFieldNormalized01);
-                extraFov = mag * 4.5f;
-                tremor = mag * 0.08f;
+                extraFov = mag * 1.4f;
+                tremor = mag * 0.022f;
             }
         }
 

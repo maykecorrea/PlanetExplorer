@@ -1222,8 +1222,10 @@ namespace PlanetDiscover.Presentation
                 float surfR = _planetSurfaceRadiusById.TryGetValue(guard.PlanetId, out float sr) ? sr : 0f;
                 float playerAltOwn = PlanetOrbitZoneRules.Altitude(distPlayerToPlanet, surfR);
                 float guardAltOwn = PlanetOrbitZoneRules.Altitude(Vector3.Distance(prevPos, planetPos), surfR);
-                guard.IsChasing = PlanetOrbitZoneRules.ShouldEngage(
-                    guard.IsChasing, playerAltOwn, NearestOtherPlanetAltitude(guard.PlanetId), guardAltOwn,
+                // Guardiãs do planeta engajam quando a nave do jogador entra no raio de alerta do SEU planeta
+                // (superfície + 1500 m), perseguem e atacam; soltam na trela ( +2100 m), na dobra e voltam à órbita.
+                guard.IsChasing = SpaceGuardAggroRules.ShouldEngage(
+                    guard.IsChasing, playerAltOwn, guardAltOwn,
                     PhysicsWorld.Ship.WarpActive, _enemyReacquireCooldown, _spawnGraceTimer);
 
                 if (guard.IsChasing)
@@ -1234,7 +1236,7 @@ namespace PlanetDiscover.Presentation
                     guard.Root.rotation = Quaternion.Slerp(guard.Root.rotation, targetRot, Mathf.Clamp01(dt * 4.5f));
 
                     float desiredStandOff = guard.IsBoss ? 34f : 25f;
-                    float chaseSpd = guard.IsBoss ? 30f : 40f;
+                    float chaseSpd = SpaceGuardAggroRules.PursuitSpeed(guard.IsBoss, distToPlayer);
                     if (distToPlayer > desiredStandOff)
                         guard.Root.position += guard.Root.forward * (chaseSpd * dt);
                     else
