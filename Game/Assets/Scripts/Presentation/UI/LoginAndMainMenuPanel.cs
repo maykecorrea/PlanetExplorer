@@ -1885,6 +1885,17 @@ namespace PlanetDiscover.Presentation.UI
             newGameBtn.style.flexShrink = 0;
             card.Add(newGameBtn);
 
+            // Modo Batalha de Esquadrão (RTS): abre por cima e devolve ao menu ao sair.
+            var squadBattleBtn = CreateStyledButton("⚔ BATALHA DE ESQUADRÃO", ButtonVariant.SapphireAction, () =>
+            {
+                PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.Launch();
+            }, height: 50f);
+            squadBattleBtn.style.fontSize = 14f;
+            squadBattleBtn.style.marginTop = 0;
+            squadBattleBtn.style.marginBottom = 18;
+            squadBattleBtn.style.flexShrink = 0;
+            card.Add(squadBattleBtn);
+
             _menuWhiteboxBtn = CreateStyledButton("🧪 [DEV] ARENA DE TESTES (CENÁRIO BRANCO)", ButtonVariant.SapphireAction, () =>
             {
                 _ui.CloseAll();

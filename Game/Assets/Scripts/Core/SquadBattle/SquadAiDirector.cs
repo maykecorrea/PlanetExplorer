@@ -1,0 +1,434 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Base;
+
+namespace PlanetDiscover.Core.SquadBattle
+{
+    public enum SquadAiDifficulty { Easy = 0, Normal = 1, Hard = 2 }
+
+    /// <summary>
+    /// Oponente IA (Legião do Vazio): macro estilo StarCraft (coletar, suprimento, quartéis, pesquisa) e micro estilo WC3
+    /// (campeão caça acampamentos para subir de nível, ondas de ataque crescentes, defesa da base, retirada do campeão ferido).
+    /// Usa exatamente a mesma API de comandos do jogador.
+    /// </summary>
+    public sealed class SquadAiDirector
+    {
+        public readonly SquadFaction Faction;
+        public readonly SquadAiDifficulty Difficulty;
+        public readonly List<string> DecisionLog = new List<string>();
+        public int WavesLaunched { get; private set; }
+        public int TargetWorkers = 16;
+        public float ThinkInterval = 1f;
+        /// <summary>Respiro inicial antes da 1ª onda (Fácil 7 min, Normal 5 min 30 s, Difícil 4 min).</summary>
+        public float FirstWaveSeconds = 330f;
+
+        private readonly SquadBattleSim _sim;
+        private float _timer;
+        private int _attackThreshold;
+        private bool _attacking;
+        private Vec2 _defendPoint;
+        private float _defendUntil = -1f;
+        private int _creepCampTarget;
+
+        public SquadAiDirector(SquadBattleSim sim, SquadFaction faction, SquadAiDifficulty difficulty = SquadAiDifficulty.Normal)
+        {
+            _sim = sim; Faction = faction; Difficulty = difficulty;
+            _attackThreshold = difficulty == SquadAiDifficulty.Easy ? 18 : difficulty == SquadAiDifficulty.Hard ? 12 : 14;
+            sim.Player(faction).IncomeMultiplier = difficulty == SquadAiDifficulty.Easy ? 0.8f : difficulty == SquadAiDifficulty.Hard ? 1.25f : 1f;
+            ThinkInterval = difficulty == SquadAiDifficulty.Hard ? 0.6f : 1f;
+            FirstWaveSeconds = difficulty == SquadAiDifficulty.Easy ? 420f : difficulty == SquadAiDifficulty.Hard ? 240f : 330f;
+        }
+
+        private SquadPlayerState Me => _sim.Player(Faction);
+
+        public void Tick(float dt)
+        {
+            if (_sim.IsOver || Me.Defeated) return;
+            ScanEvents();
+            _timer -= dt;
+            if (_timer > 0f) return;
+            _timer = ThinkInterval;
+            Think();
+        }
+
+        private int _eventCursor;
+        private void ScanEvents()
+        {
+            var evs = _sim.Events;
+            if (_eventCursor > evs.Count) _eventCursor = 0;
+            for (int i = _eventCursor; i < evs.Count; i++)
+            {
+                var ev = evs[i];
+                if (ev.Type == SquadEventType.Hit && ev.Faction == Faction)
+                {
+                    var victim = _sim.Get(ev.TargetId);
+                    var src = _sim.Get(ev.SourceId);
+                    if (victim != null && src != null && src.Faction != SquadFaction.Neutral && (victim.IsBuilding || victim.IsWorker))
+                    { _defendPoint = ev.Point; _defendUntil = _sim.Time + 12f; }
+                }
+            }
+            _eventCursor = evs.Count;
+        }
+
+        /// <summary>Chamado quando o consumidor limpa <see cref="SquadBattleSim.Events"/>.</summary>
+        public void OnEventsCleared() => _eventCursor = 0;
+
+        public void Think()
+        {
+            var main = FindMain();
+            ManageWorkers(main);
+            if (main != null) MacroBuild(main);
+            TrainArmy();
+            Research();
+            CommandArmy(main);
+        }
+
+        private SquadEntity FindMain()
+        {
+            foreach (var e in _sim.Entities) if (e.Faction == Faction && e.IsBuilding && e.Alive && e.Building.IsMain) return e;
+            foreach (var e in _sim.Entities) if (e.Faction == Faction && e.IsBuilding && e.Alive) return e;
+            return null;
+        }
+
+        private List<SquadEntity> Mine(Func<SquadEntity, bool> pred)
+        {
+            var l = new List<SquadEntity>();
+            foreach (var e in _sim.Entities) if (e.Faction == Faction && e.Alive && pred(e)) l.Add(e);
+            return l;
+        }
+
+        private void Log(string s) { if (DecisionLog.Count > 200) DecisionLog.RemoveAt(0); DecisionLog.Add(_sim.Time.ToString("0") + "s " + s); }
+
+        // ── Economia ───────────────────────────────────────────────────
+
+        private void ManageWorkers(SquadEntity main)
+        {
+            var workers = Mine(e => e.IsWorker);
+            int onMetal = 0;
+            foreach (var w in workers) if (w.Order.Type == SquadOrderType.Gather && _sim.Get(w.GatherNodeId)?.ResourceType == PlanetResourceType.Metals) onMetal++;
+            bool hasMetalNeed = _sim.HasCompleted(Faction, SquadCatalog.BarracksOf(Faction));
+            foreach (var w in workers)
+            {
+                if (w.Order.Type != SquadOrderType.None) continue;
+                var type = hasMetalNeed && onMetal < 4 ? PlanetResourceType.Metals : PlanetResourceType.Minerals;
+                var node = _sim.NearestResource(main != null ? main.Pos : w.Pos, type, 40f) ?? _sim.NearestResource(w.Pos, PlanetResourceType.Minerals, 80f);
+                if (node != null) { _sim.IssueOrder(w, SquadOrder.Gather(node.Id)); if (type == PlanetResourceType.Metals) onMetal++; }
+            }
+            if (main != null && main.IsCompleteBuilding && main.Production.Count == 0 && workers.Count < TargetWorkers)
+                if (_sim.TryTrainSilently(main, SquadCatalog.WorkerOf(Faction))) Log("treina trabalhador");
+        }
+
+        private void MacroBuild(SquadEntity main)
+        {
+            var p = Me;
+            int barracks = _sim.CountOwned(Faction, SquadCatalog.BarracksOf(Faction));
+            int supplyUnfinished = 0;
+            foreach (var e in _sim.Entities) if (e.Faction == Faction && e.IsBuilding && e.UnderConstruction && e.Building.SupplyProvided > 0) supplyUnfinished++;
+            int pendingSupplyOrders = CountPendingBuildOrders(SquadCatalog.SupplyOf(Faction));
+
+            if (p.SupplyCap < SquadCatalog.MaxSupply && p.SupplyUsed + 6 >= p.SupplyCap && supplyUnfinished + pendingSupplyOrders == 0)
+            { if (TryBuild(main, SquadCatalog.SupplyOf(Faction))) Log("constrói suprimento"); return; }
+            if (barracks == 0 && CountPendingBuildOrders(SquadCatalog.BarracksOf(Faction)) == 0)
+            { if (TryBuild(main, SquadCatalog.BarracksOf(Faction))) Log("constrói quartel"); return; }
+            if (_sim.HasCompleted(Faction, SquadCatalog.BarracksOf(Faction)))
+            {
+                if (_sim.CountOwned(Faction, SquadCatalog.ForgeOf(Faction)) == 0 && CountPendingBuildOrders(SquadCatalog.ForgeOf(Faction)) == 0 && p.Minerals >= 200)
+                { if (TryBuild(main, SquadCatalog.ForgeOf(Faction))) Log("constrói forja"); return; }
+                if (_sim.CountOwned(Faction, SquadCatalog.SanctumOf(Faction)) == 0 && CountPendingBuildOrders(SquadCatalog.SanctumOf(Faction)) == 0 && p.Minerals >= 250 && p.Metals >= 100)
+                { if (TryBuild(main, SquadCatalog.SanctumOf(Faction))) Log("constrói santuário"); return; }
+                if (barracks < 2 && Mine(e => e.IsWorker).Count >= 10 && p.Minerals >= 300 && CountPendingBuildOrders(SquadCatalog.BarracksOf(Faction)) == 0)
+                { if (TryBuild(main, SquadCatalog.BarracksOf(Faction))) Log("constrói 2º quartel"); return; }
+                if (_sim.CountOwned(Faction, SquadCatalog.TowerOf(Faction)) < (Difficulty == SquadAiDifficulty.Hard ? 2 : 1) && _sim.Time > 240f && p.Minerals >= 250 && CountPendingBuildOrders(SquadCatalog.TowerOf(Faction)) == 0)
+                { if (TryBuild(main, SquadCatalog.TowerOf(Faction))) Log("constrói torre"); }
+            }
+        }
+
+        private int CountPendingBuildOrders(string buildingId)
+        {
+            int n = 0;
+            foreach (var e in _sim.Entities)
+            {
+                if (e.Faction != Faction || !e.IsWorker || !e.Alive) continue;
+                if (e.Order.Type == SquadOrderType.Build && e.Order.BuildingId == buildingId) n++;
+                foreach (var q in e.Queue) if (q.Type == SquadOrderType.Build && q.BuildingId == buildingId) n++;
+            }
+            return n;
+        }
+
+        private bool TryBuild(SquadEntity main, string buildingId)
+        {
+            var d = SquadCatalog.Building(buildingId);
+            if (d == null) return false;
+            if (Me.Minerals < d.CostMinerals || Me.Metals < d.CostMetals) return false;
+            if (!_sim.HasCompleted(Faction, d.RequiresBuilding)) return false;
+            var spot = FindBuildSpot(main, d);
+            if (!spot.HasValue) return false;
+            SquadEntity builder = null; float bd = float.MaxValue;
+            foreach (var w in Mine(e => e.IsWorker))
+            {
+                if (w.Order.Type == SquadOrderType.Build) continue;
+                float dist = Vec2.Distance(w.Pos, spot.Value) + (w.Carry > 0 ? 6f : 0f);
+                if (dist < bd) { bd = dist; builder = w; }
+            }
+            if (builder == null) return false;
+            return _sim.OrderBuild(builder, buildingId, spot.Value) == SquadCommandResult.Ok;
+        }
+
+        /// <summary>Espiral ao redor do centro, longe da linha de recursos e com corredor livre.</summary>
+        public Vec2? FindBuildSpot(SquadEntity main, SquadBuildingDef d)
+        {
+            var mapCenter = new Vec2(_sim.Grid.WorldWidth * 0.5f, _sim.Grid.WorldHeight * 0.5f);
+            var forward = (mapCenter - main.Pos).Normalized;
+            Vec2? best = null; float bestScore = float.MaxValue;
+            for (float r = 9f; r <= 26f; r += 2f)
+            {
+                for (int k = 0; k < 16; k++)
+                {
+                    double a = k * Math.PI * 2 / 16;
+                    var p = _sim.Grid.SnapBuildingCenter(main.Pos + new Vec2((float)Math.Cos(a), (float)Math.Sin(a)) * r, d.FootprintTiles);
+                    if (_sim.CanPlace(Faction, d.Id, p) != SquadCommandResult.Ok) continue;
+                    if (!HasClearance(p, d.FootprintTiles)) continue;
+                    if (OverlapsPendingSite(p, d.FootprintTiles)) continue;
+                    bool nearRes = false;
+                    foreach (var e in _sim.Entities) if (e.IsResource && Vec2.Distance(e.Pos, p) < d.FootprintTiles + 4.5f) { nearRes = true; break; }
+                    if (nearRes) continue;
+                    var dir = (p - main.Pos).Normalized;
+                    float facing = dir.X * forward.X + dir.Z * forward.Z; // torres na frente, resto ao lado
+                    float score = r + (d.AttackDamage > 0 ? -facing * 10f : Math.Abs(facing) * 3f);
+                    if (score < bestScore) { bestScore = score; best = p; }
+                }
+                if (best.HasValue && r > 14f) break;
+            }
+            return best;
+        }
+
+        private bool OverlapsPendingSite(Vec2 p, int footprint)
+        {
+            foreach (var e in _sim.Entities)
+            {
+                if (e.Faction != Faction || !e.IsWorker || !e.Alive) continue;
+                if (e.Order.Type == SquadOrderType.Build && Overlap(p, footprint, e.Order)) return true;
+                foreach (var q in e.Queue) if (q.Type == SquadOrderType.Build && Overlap(p, footprint, q)) return true;
+            }
+            return false;
+        }
+
+        private static bool Overlap(Vec2 p, int footprint, SquadOrder o)
+        {
+            var od = SquadCatalog.Building(o.BuildingId);
+            if (od == null) return false;
+            float min = (footprint + od.FootprintTiles) * SquadGrid.TileSize * 0.5f + SquadGrid.TileSize;
+            return Math.Abs(p.X - o.Point.X) < min && Math.Abs(p.Z - o.Point.Z) < min;
+        }
+
+        private bool HasClearance(Vec2 center, int footprint)
+        {
+            _sim.Grid.AnchorFor(center, footprint, out int ax, out int az);
+            for (int z = az - 1; z <= az + footprint; z++)
+                for (int x = ax - 1; x <= ax + footprint; x++)
+                    if (!_sim.Grid.IsWalkable(x, z)) return false;
+            return true;
+        }
+
+        // ── Exército ───────────────────────────────────────────────────
+
+        private void TrainArmy()
+        {
+            foreach (var b in Mine(e => e.IsCompleteBuilding && e.Building.Trains.Length > 0 && !e.Building.IsMain))
+            {
+                if (b.Production.Count >= 2) continue;
+                string pick = PickUnit(b);
+                if (pick != null && _sim.TryTrainSilently(b, pick)) Log("treina " + pick);
+            }
+        }
+
+        private string PickUnit(SquadEntity b)
+        {
+            var army = Mine(e => e.IsUnitLike && !e.IsWorker && !e.IsHero);
+            int melee = 0, ranged = 0, caster = 0, siege = 0;
+            foreach (var u in army)
+            {
+                switch (u.Unit.Role)
+                {
+                    case SquadUnitRole.Melee: case SquadUnitRole.Elite: melee++; break;
+                    case SquadUnitRole.Ranged: ranged++; break;
+                    case SquadUnitRole.Caster: caster++; break;
+                    case SquadUnitRole.Siege: siege++; break;
+                }
+            }
+            var options = new List<string>(b.Building.Trains);
+            string Want(SquadUnitRole role) { foreach (var id in options) { var u = SquadCatalog.Unit(id); if (u != null && u.Role == role && _sim.CanTrain(b, id) == SquadCommandResult.Ok) return id; } return null; }
+            if (options.Exists(id => SquadCatalog.Unit(id)?.Role == SquadUnitRole.Caster))
+            {
+                if (caster < Math.Max(1, army.Count / 5)) return Want(SquadUnitRole.Caster) ?? Want(SquadUnitRole.Siege);
+                if (siege < army.Count / 6) return Want(SquadUnitRole.Siege);
+                return null;
+            }
+            if (melee > 4 && _sim.CanTrain(b, PickEliteId()) == SquadCommandResult.Ok && army.Count % 4 == 0) return PickEliteId();
+            return ranged * 1.2f < melee ? Want(SquadUnitRole.Ranged) ?? Want(SquadUnitRole.Melee) : Want(SquadUnitRole.Melee) ?? Want(SquadUnitRole.Ranged);
+        }
+
+        private string PickEliteId() => Faction == SquadFaction.Void ? SquadCatalog.VoidElite : SquadCatalog.ExpElite;
+
+        private void Research()
+        {
+            foreach (var b in Mine(e => e.IsCompleteBuilding && e.Building.Researches.Length > 0))
+            {
+                if (b.Production.Count > 0) continue;
+                foreach (var up in b.Building.Researches)
+                {
+                    if (_sim.CanResearch(b, up) != SquadCommandResult.Ok) continue;
+                    var d = SquadCatalog.Upgrade(up);
+                    int next = Me.UpgradeLevel(up) + 1;
+                    if (Me.Minerals - d.CostMineralsAt(next) < 150) continue; // não trava a produção do exército
+                    _sim.TryResearch(b, up); Log("pesquisa " + up);
+                    break;
+                }
+            }
+        }
+
+        private int ArmySupply(List<SquadEntity> army) { int s = 0; foreach (var u in army) s += u.Unit.Supply; return s; }
+
+        private void CommandArmy(SquadEntity main)
+        {
+            var army = Mine(e => e.IsUnitLike && !e.IsWorker && !e.IsHero);
+            var heroes = Mine(e => e.IsHero);
+            int supply = ArmySupply(army);
+            var enemyBase = FindEnemyBase();
+
+            // 1) Defesa
+            if (_sim.Time < _defendUntil)
+            {
+                foreach (var u in army) if (u.Order.Type != SquadOrderType.Attack) _sim.IssueOrder(u, SquadOrder.AttackMove(_defendPoint));
+                foreach (var h in heroes) if (h.Hp01 > 0.3f) _sim.IssueOrder(h, SquadOrder.AttackMove(_defendPoint));
+                UseHeroAbilities(heroes);
+                _attacking = false;
+                return;
+            }
+
+            // 2) Campeão ferido recua
+            foreach (var h in heroes)
+                if (h.Hp01 < 0.28f && main != null && Vec2.Distance(h.Pos, main.Pos) > 12f && h.Order.Type != SquadOrderType.Move)
+                { _sim.IssueOrder(h, SquadOrder.Move(main.Pos)); Log("campeão recua"); }
+
+            UseHeroAbilities(heroes);
+
+            // 3) Ataque em ondas
+            if (!_attacking && supply >= _attackThreshold && enemyBase != null && _sim.Time >= FirstWaveSeconds)
+            {
+                _attacking = true; WavesLaunched++;
+                _attackThreshold += Difficulty == SquadAiDifficulty.Hard ? 8 : 6;
+                Log("lança onda " + WavesLaunched + " (" + supply + " sup)");
+            }
+            if (_attacking)
+            {
+                if (supply < 6 || enemyBase == null) { _attacking = false; Log("onda encerrada"); }
+                else
+                {
+                    var ids = new List<int>();
+                    foreach (var u in army) if (u.Order.Type == SquadOrderType.None || (u.Order.Type == SquadOrderType.AttackMove && Vec2.Distance(u.Order.Point, enemyBase.Pos) > 6f)) ids.Add(u.Id);
+                    foreach (var h in heroes) if (h.Hp01 >= 0.45f && h.Order.Type == SquadOrderType.None) ids.Add(h.Id);
+                    if (ids.Count > 0) _sim.IssueGroupOrder(ids, SquadOrder.AttackMove(enemyBase.Pos));
+                    return;
+                }
+            }
+
+            // 4) Caçar criaturas com o campeão + exército (XP estilo WC3)
+            var camp = PickCreepCamp(heroes, supply);
+            if (camp != null)
+            {
+                var ids = new List<int>();
+                foreach (var h in heroes) if (h.Hp01 >= 0.55f && (h.Order.Type == SquadOrderType.None)) ids.Add(h.Id);
+                foreach (var u in army) if (u.Order.Type == SquadOrderType.None) ids.Add(u.Id);
+                if (ids.Count > 0) { _sim.IssueGroupOrder(ids, SquadOrder.AttackMove(camp.Center)); if (_creepCampTarget != camp.Id) Log("caça " + camp.NamePt); }
+                _creepCampTarget = camp.Id;
+                return;
+            }
+
+            // 5) Concentra no ponto de encontro em frente à base
+            if (main != null)
+            {
+                var mapCenter = new Vec2(_sim.Grid.WorldWidth * 0.5f, _sim.Grid.WorldHeight * 0.5f);
+                var rally = main.Pos + (mapCenter - main.Pos).Normalized * 14f;
+                var idle = new List<int>();
+                foreach (var u in army) if (u.Order.Type == SquadOrderType.None && Vec2.Distance(u.Pos, rally) > 8f) idle.Add(u.Id);
+                foreach (var h in heroes) if (h.Order.Type == SquadOrderType.None && Vec2.Distance(h.Pos, rally) > 8f) idle.Add(h.Id);
+                if (idle.Count > 0) _sim.IssueGroupOrder(idle, SquadOrder.Move(rally));
+            }
+        }
+
+        private SquadCreepCamp PickCreepCamp(List<SquadEntity> heroes, int armySupply)
+        {
+            if (heroes.Count == 0) return null;
+            var h = heroes[0];
+            if (!h.Alive) return null;
+            int power = h.Level * 2 + armySupply;
+            SquadCreepCamp best = null; float bd = float.MaxValue;
+            var home = FindMain();
+            var enemyBase = FindEnemyBase();
+            foreach (var c in _sim.Camps)
+            {
+                if (c.Cleared || c.Members.Count == 0) continue;
+                // Só caça no próprio lado do mapa até o campeão chegar ao nível 4.
+                if (h.Level < 4 && home != null && enemyBase != null && Vec2.Distance(c.Center, home.Pos) > Vec2.Distance(c.Center, enemyBase.Pos)) continue;
+                int need = c.Level * 3;
+                if (power < need) continue;
+                float d = Vec2.Distance(h.Pos, c.Center);
+                if (d < bd) { bd = d; best = c; }
+            }
+            return best;
+        }
+
+        private void UseHeroAbilities(List<SquadEntity> heroes)
+        {
+            foreach (var h in heroes)
+            {
+                if (!h.Alive || h.Hero == null) continue;
+                SquadEntity enemy = null; float ed = 9f;
+                int enemiesNear = 0;
+                foreach (var e in _sim.Entities)
+                {
+                    if (!e.Alive || e.IsResource || e.Faction == Faction || !e.IsUnitLike) continue;
+                    float d = Vec2.Distance(e.Pos, h.Pos);
+                    if (d < 8f) enemiesNear++;
+                    if (d < ed) { ed = d; enemy = e; }
+                }
+                for (int s = h.Hero.Abilities.Count - 1; s >= 0; s--)
+                {
+                    if (_sim.CanCast(h, s) != SquadCommandResult.Ok) continue;
+                    var a = h.Hero.Abilities[s];
+                    if (a.Kind == SquadAbilityKind.Heal) { if (h.Hp01 < 0.6f) { _sim.OrderCast(h, s, 0, h.Pos); break; } continue; }
+                    if (a.Kind == SquadAbilityKind.Rally) { if (enemiesNear >= 3) { _sim.OrderCast(h, s, 0, h.Pos); break; } continue; }
+                    if (enemy == null) continue;
+                    if (a.Kind == SquadAbilityKind.AreaDamage && enemiesNear < 2) continue;
+                    _sim.OrderCast(h, s, enemy.Id, enemy.Pos);
+                    break;
+                }
+            }
+        }
+
+        private SquadEntity FindEnemyBase()
+        {
+            var enemy = Faction == SquadFaction.Void ? SquadFaction.Expedition : SquadFaction.Void;
+            SquadEntity best = null;
+            foreach (var e in _sim.Entities)
+            {
+                if (e.Faction != enemy || !e.IsBuilding || !e.Alive) continue;
+                if (best == null || (e.Building.IsMain && !best.Building.IsMain)) best = e;
+            }
+            return best;
+        }
+    }
+
+    public sealed partial class SquadBattleSim
+    {
+        /// <summary>Treina sem gerar alerta (usado pela IA para não poluir o feed do jogador).</summary>
+        public bool TryTrainSilently(SquadEntity building, string unitId)
+        {
+            if (CanTrain(building, unitId) != SquadCommandResult.Ok) return false;
+            int before = Events.Count;
+            bool ok = TryTrain(building, unitId) == SquadCommandResult.Ok;
+            return ok;
+        }
+    }
+}

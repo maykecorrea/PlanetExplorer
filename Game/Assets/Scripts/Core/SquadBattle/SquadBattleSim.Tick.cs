@@ -1,0 +1,704 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Base;
+
+namespace PlanetDiscover.Core.SquadBattle
+{
+    public sealed partial class SquadBattleSim
+    {
+        /// <summary>Avança a simulação. Chame com passos fixos (<see cref="FixedStep"/>) para resultados determinísticos.</summary>
+        public void Tick(float dt)
+        {
+            if (IsOver || dt <= 0f) return;
+            Time += dt;
+
+            var snapshot = Snapshot();
+            foreach (var e in snapshot)
+            {
+                if (e.IsResource) continue;
+                if (e.IsHero && e.HeroDead) { TickDeadHero(e, dt); continue; }
+                if (!e.Alive) continue;
+                TickStatus(e, dt);
+                if (e.IsBuilding) TickBuilding(e, dt);
+                else TickUnit(e, dt);
+            }
+            ResolveSeparation(dt);
+
+            _supplyTimer -= dt;
+            if (_supplyTimer <= 0f) { _supplyTimer = 0.5f; RecomputeSupply(); }
+            _fogTimer -= dt;
+            if (_fogTimer <= 0f) { _fogTimer = 0.2f; UpdateFog(); }
+            _victoryTimer -= dt;
+            if (_victoryTimer <= 0f) { _victoryTimer = 1f; CheckVictory(); }
+        }
+
+        private void TickStatus(SquadEntity e, float dt)
+        {
+            if (e.StunTimer > 0f) e.StunTimer -= dt;
+            if (e.RallyBuffTimer > 0f) e.RallyBuffTimer -= dt;
+            if (e.AttackTimer > 0f) e.AttackTimer -= dt;
+            if (e.AttackAnimTimer > 0f) e.AttackAnimTimer -= dt;
+            if (e.Unit != null && !e.UnderConstruction)
+            {
+                float regen = e.Unit.HpRegen * (e.Leashing ? 25f : 1f);
+                if (e.Hp < e.MaxHp) e.Hp = Math.Min(e.MaxHp, e.Hp + regen * dt);
+                if (e.MaxMana > 0f && e.Mana < e.MaxMana) e.Mana = Math.Min(e.MaxMana, e.Mana + e.Unit.ManaRegen * dt);
+            }
+            if (e.IsHero) for (int i = 0; i < e.AbilityCooldowns.Length; i++) if (e.AbilityCooldowns[i] > 0f) e.AbilityCooldowns[i] -= dt;
+        }
+
+        // ── Construções ─────────────────────────────────────────────────
+
+        private void TickBuilding(SquadEntity b, float dt)
+        {
+            if (b.UnderConstruction)
+            {
+                float step = dt / Math.Max(1f, b.Building.BuildSeconds);
+                b.BuildProgress = Math.Min(1f, b.BuildProgress + step);
+                b.Hp = Math.Min(b.MaxHp, b.Hp + b.MaxHp * 0.9f * step);
+                if (b.BuildProgress >= 1f)
+                {
+                    b.UnderConstruction = false;
+                    RecomputeSupply();
+                    Emit(new SquadEvent { Type = SquadEventType.BuildingComplete, SourceId = b.Id, Point = b.Pos, Faction = b.Faction, Text = b.NamePt });
+                }
+                return;
+            }
+
+            if (b.Production.Count > 0)
+            {
+                var item = b.Production[0];
+                item.Remaining -= dt;
+                if (item.Remaining <= 0f)
+                {
+                    b.Production.RemoveAt(0);
+                    if (item.IsUpgrade)
+                    {
+                        var p = Player(b.Faction);
+                        p.ResearchInProgress.Remove(item.Id);
+                        p.UpgradeLevels[item.Id] = p.UpgradeLevel(item.Id) + 1;
+                        Emit(new SquadEvent { Type = SquadEventType.ResearchComplete, SourceId = b.Id, Faction = b.Faction, Text = SquadCatalog.Upgrade(item.Id)?.NamePt ?? item.Id, Amount = p.UpgradeLevels[item.Id] });
+                    }
+                    else SpawnTrained(b, item.Id);
+                }
+            }
+
+            if (CanAttack(b)) TickTowerAttack(b);
+        }
+
+        private void SpawnTrained(SquadEntity b, string unitId)
+        {
+            var def = SquadCatalog.Unit(unitId);
+            if (def == null) return;
+            float half = b.Footprint * SquadGrid.TileSize * 0.5f + 1.2f;
+            Vec2 toward = b.HasRally ? (b.RallyPoint - b.Pos).Normalized : new Vec2(b.Faction == SquadFaction.Void ? -0.7f : 0.7f, b.Faction == SquadFaction.Void ? -0.7f : 0.7f);
+            if (toward.SqrLength < 0.01f) toward = new Vec2(0, -1);
+            var u = SpawnUnitDef(def, b.Faction, b.Pos + toward * half, SquadEntityKind.Unit, null);
+            Emit(new SquadEvent { Type = SquadEventType.TrainComplete, SourceId = u.Id, TargetId = b.Id, Faction = b.Faction, Text = def.NamePt, Point = u.Pos });
+            RecomputeSupply();
+            if (b.HasRally)
+            {
+                var rt = GetAlive(b.RallyTargetId);
+                if (rt != null && rt.IsResource && u.IsWorker) IssueOrder(u, SquadOrder.Gather(rt.Id));
+                else if (rt != null && AreEnemies(u.Faction, rt.Faction) && !rt.IsResource) IssueOrder(u, SquadOrder.Attack(rt.Id));
+                else IssueOrder(u, u.IsWorker ? SquadOrder.Move(b.RallyPoint) : SquadOrder.AttackMove(b.RallyPoint));
+            }
+            else if (u.IsWorker)
+            {
+                var node = NearestResource(u.Pos, PlanetResourceType.Minerals, 30f);
+                if (node != null) IssueOrder(u, SquadOrder.Gather(node.Id));
+            }
+        }
+
+        private void TickTowerAttack(SquadEntity b)
+        {
+            var t = GetAlive(b.TargetId);
+            float range = b.Building.AttackRange;
+            if (t == null || !IsValidAutoTarget(b, t) || DistanceEdge(b, t) > range) { t = AcquireTarget(b, range); b.TargetId = t?.Id ?? 0; }
+            if (t != null && b.AttackTimer <= 0f) PerformAttack(b, t);
+        }
+
+        private void TickDeadHero(SquadEntity h, float dt)
+        {
+            h.ReviveTimer -= dt;
+            if (h.ReviveTimer > 0f) return;
+            SquadEntity altar = null;
+            foreach (var e in Entities)
+                if (e.Faction == h.Faction && e.IsCompleteBuilding && e.Building.RevivesHeroes) { altar = e; break; }
+            if (altar == null) { h.ReviveTimer = 2f; return; }
+            h.HeroDead = false;
+            float half = altar.Footprint * SquadGrid.TileSize * 0.5f + 1.5f;
+            h.Pos = Grid.NearestWalkable(altar.Pos + new Vec2(h.Faction == SquadFaction.Void ? -half : half, 0f));
+            RefreshHeroStats(h, true);
+            h.Hp = h.MaxHp; h.Mana = h.MaxMana;
+            h.Queue.Clear(); BeginOrder(h, new SquadOrder());
+            Grid.NearestWalkable(h.Pos);
+            Emit(new SquadEvent { Type = SquadEventType.HeroRevived, SourceId = h.Id, Point = h.Pos, Faction = h.Faction, Text = h.NamePt });
+        }
+
+        // ── Unidades ───────────────────────────────────────────────────
+
+        private void TickUnit(SquadEntity e, float dt)
+        {
+            if (e.StunTimer > 0f) { e.Velocity = Vec2.Zero; return; }
+            if (e.IsCreep) TickCreepBrain(e);
+            if (e.Unit.HealPower > 0) TickAutoHeal(e, dt);
+
+            switch (e.Order.Type)
+            {
+                case SquadOrderType.None:
+                case SquadOrderType.Stop:
+                    if (e.Order.Type == SquadOrderType.Stop) e.Order.Type = SquadOrderType.None;
+                    TickIdle(e, dt, holdPosition: false);
+                    break;
+                case SquadOrderType.Hold:
+                    TickIdle(e, dt, holdPosition: true);
+                    break;
+                case SquadOrderType.Move:
+                    if (MoveTowards(e, e.Order.Point, ArrivalRadius(e), dt)) { e.Leashing = false; CompleteOrder(e); }
+                    break;
+                case SquadOrderType.AttackMove:
+                case SquadOrderType.Patrol:
+                    TickAttackMove(e, dt);
+                    break;
+                case SquadOrderType.Attack:
+                    TickAttackTarget(e, dt, GetAlive(e.Order.TargetId), finishWhenDead: true);
+                    break;
+                case SquadOrderType.Gather:
+                case SquadOrderType.ReturnCargo:
+                    TickWorker(e, dt);
+                    break;
+                case SquadOrderType.Build:
+                    TickBuildOrder(e, dt);
+                    break;
+                case SquadOrderType.Cast:
+                    TickCast(e, dt);
+                    break;
+            }
+        }
+
+        private float ArrivalRadius(SquadEntity e) => 0.45f + e.Radius * 0.5f;
+
+        private void TickIdle(SquadEntity e, float dt, bool holdPosition)
+        {
+            e.Velocity = Vec2.Zero;
+            if (!CanAttack(e) || e.IsWorker || e.Leashing) return;
+            if (e.IsCreep && !e.Leashing && e.TargetId == 0) return; // criaturas só acordam via cérebro do acampamento
+            var t = GetAlive(e.TargetId);
+            if (t == null || !IsValidAutoTarget(e, t)) t = AcquireTarget(e, holdPosition ? AttackRangeOf(e) + 0.5f : AcquireRange(e));
+            e.TargetId = t?.Id ?? 0;
+            if (t == null) return;
+            if (holdPosition)
+            {
+                if (DistanceEdge(e, t) <= AttackRangeOf(e)) { Face(e, t.Pos); if (e.AttackTimer <= 0f) PerformAttack(e, t); }
+                else e.TargetId = 0;
+                return;
+            }
+            // Ataque automático com coleira: não persegue longe da posição de descanso.
+            TickAttackTarget(e, dt, t, finishWhenDead: false);
+        }
+
+        private float AcquireRange(SquadEntity e) => Math.Max(AttackRangeOf(e) + 1.5f, e.SightRange * 0.75f);
+
+        private void TickAttackMove(SquadEntity e, float dt)
+        {
+            if (CanAttack(e) && !e.IsWorker)
+            {
+                var t = GetAlive(e.TargetId);
+                if (t == null || !IsValidAutoTarget(e, t) || DistanceEdge(e, t) > AcquireRange(e) + 4f) t = AcquireTarget(e, AcquireRange(e));
+                e.TargetId = t?.Id ?? 0;
+                if (t != null) { TickAttackTarget(e, dt, t, finishWhenDead: false); return; }
+            }
+            if (MoveTowards(e, e.Order.Point, ArrivalRadius(e) + 0.4f, dt)) CompleteOrder(e);
+        }
+
+        private void TickAttackTarget(SquadEntity e, float dt, SquadEntity t, bool finishWhenDead)
+        {
+            if (t == null || !t.Alive || t.IsResource)
+            {
+                e.TargetId = 0;
+                if (finishWhenDead) CompleteOrder(e);
+                return;
+            }
+            if (!CanAttack(e)) { if (finishWhenDead) MoveTowards(e, t.Pos, e.Radius + t.Radius + 0.3f, dt); return; }
+            float range = AttackRangeOf(e);
+            float d = DistanceEdge(e, t);
+            if (d <= range)
+            {
+                e.Velocity = Vec2.Zero;
+                e.Path.Clear();
+                Face(e, t.Pos);
+                if (e.AttackTimer <= 0f) PerformAttack(e, t);
+            }
+            else
+            {
+                MoveTowards(e, t.Pos, e.Radius + t.Radius + range * 0.8f, dt, chasing: true);
+            }
+        }
+
+        private void PerformAttack(SquadEntity e, SquadEntity t)
+        {
+            e.AttackTimer = AttackCooldownOf(e);
+            e.AttackAnimTimer = 0.45f;
+            var atkType = e.Building != null ? e.Building.AttackType : e.Unit.AttackType;
+            int raw = EffectiveDamage(e);
+            int spread = e.Unit != null ? e.Unit.DamageSpread : 2;
+            raw += _rng.Next(-spread, spread + 1);
+            Emit(new SquadEvent { Type = SquadEventType.Attack, SourceId = e.Id, TargetId = t.Id, Point = t.Pos, Faction = e.Faction, Amount = AttackRangeOf(e) > 3f ? 1 : 0 });
+            int dmg = SquadCombatRules.ResolveDamage(raw, atkType, ArmorTypeOf(t), EffectiveArmor(t));
+            DealDamage(e, t, dmg);
+            float splash = e.Unit != null ? e.Unit.SplashRadius : 0f;
+            if (splash > 0f)
+            {
+                foreach (var o in Snapshot())
+                {
+                    if (o == t || !o.Alive || o.IsResource || !AreEnemies(e.Faction, o.Faction)) continue;
+                    float dist = Vec2.Distance(o.Pos, t.Pos) - o.Radius;
+                    if (dist > splash) continue;
+                    int sd = SquadCombatRules.ResolveDamage((int)(raw * (dist < splash * 0.4f ? 0.75f : 0.4f)), atkType, ArmorTypeOf(o), EffectiveArmor(o));
+                    DealDamage(e, o, sd);
+                }
+            }
+        }
+
+        public void DealDamage(SquadEntity src, SquadEntity t, int dmg)
+        {
+            if (t == null || !t.Alive || t.IsResource) return;
+            t.Hp -= dmg;
+            t.LastDamagedAt = Time;
+            t.LastAttackerId = src?.Id ?? 0;
+            Emit(new SquadEvent { Type = SquadEventType.Hit, SourceId = src?.Id ?? 0, TargetId = t.Id, Amount = dmg, Point = t.Pos, Faction = t.Faction });
+            if (t.Faction != SquadFaction.Neutral && Time - _lastUnderAttackAlert[(int)t.Faction] > 10f && src != null && src.Faction != SquadFaction.Neutral)
+            {
+                _lastUnderAttackAlert[(int)t.Faction] = Time;
+                Emit(new SquadEvent { Type = SquadEventType.UnderAttack, TargetId = t.Id, Point = t.Pos, Faction = t.Faction, Text = t.IsBuilding ? "Sua base está sob ataque!" : "Suas tropas estão sob ataque!" });
+            }
+            // Revide: quem apanha parado responde (WC3/SC).
+            if (src != null && src.Alive && t.IsUnitLike && !t.IsWorker && t.TargetId == 0 &&
+                (t.Order.Type == SquadOrderType.None || t.Order.Type == SquadOrderType.Hold) && CanAttack(t) && !t.Leashing)
+                t.TargetId = src.Id;
+            if (t.IsCreep && src != null) WakeCamp(t.CampId, src.Id);
+            if (t.Hp <= 0f) Kill(src, t);
+        }
+
+        private void Kill(SquadEntity killer, SquadEntity t)
+        {
+            t.Hp = 0f;
+            Emit(new SquadEvent { Type = SquadEventType.Died, SourceId = t.Id, TargetId = killer?.Id ?? 0, Point = t.Pos, Faction = t.Faction });
+            if (t.Faction != SquadFaction.Neutral) Player(t.Faction).Losses++;
+            if (killer != null && killer.Faction != SquadFaction.Neutral)
+            {
+                var kp = Player(killer.Faction);
+                kp.Kills++;
+                int bounty = t.Unit != null ? t.Unit.BountyMinerals : 0;
+                if (bounty > 0 && t.Faction == SquadFaction.Neutral) kp.Minerals += bounty;
+                GrantKillXp(killer.Faction, t);
+            }
+            if (t.IsHero)
+            {
+                t.HeroDead = true;
+                t.ReviveTimer = SquadCombatRules.HeroReviveSeconds(t.Level);
+                t.Queue.Clear(); t.Order = new SquadOrder(); t.TargetId = 0; t.Velocity = Vec2.Zero;
+                return;
+            }
+            if (t.IsBuilding)
+            {
+                Grid.Release(t.Id);
+                foreach (var item in t.Production)
+                    if (item.IsUpgrade) Player(t.Faction).ResearchInProgress.Remove(item.Id);
+                t.Production.Clear();
+            }
+            if (t.IsCreep)
+            {
+                var camp = Camps.Find(c => c.Id == t.CampId);
+                if (camp != null)
+                {
+                    camp.Members.Remove(t.Id);
+                    if (camp.Members.Count == 0 && !camp.Cleared) { camp.Cleared = true; Alert(killer?.Faction ?? HumanFaction, "Acampamento limpo: " + camp.NamePt, camp.Center); }
+                }
+            }
+            Entities.Remove(t);
+            _byId.Remove(t.Id);
+            RecomputeSupply();
+        }
+
+        private void GrantKillXp(SquadFaction f, SquadEntity victim)
+        {
+            int baseXp = victim.IsHero ? 100 * victim.Level : victim.Unit != null ? victim.Unit.XpValue : victim.Building != null ? victim.Building.XpValue : 0;
+            if (baseXp <= 0) return;
+            var heroes = new List<SquadEntity>();
+            foreach (var e in Entities)
+                if (e.IsHero && e.Alive && e.Faction == f && Vec2.Distance(e.Pos, victim.Pos) <= SquadCombatRules.HeroXpShareRadius) heroes.Add(e);
+            if (heroes.Count == 0) return;
+            int victimLevel = victim.IsHero ? victim.Level : victim.Unit != null ? victim.Unit.Level : 1;
+            foreach (var h in heroes)
+            {
+                int xp = SquadCombatRules.XpForKill(baseXp, victimLevel, h.Level, victim.IsCreep) / heroes.Count;
+                AddHeroXp(h, Math.Max(1, xp));
+            }
+        }
+
+        public void AddHeroXp(SquadEntity h, int xp)
+        {
+            if (h == null || !h.IsHero) return;
+            h.Xp += xp;
+            int lvl = SquadCombatRules.LevelForXp(h.Xp);
+            if (lvl > h.Level)
+            {
+                h.Level = lvl;
+                RefreshHeroStats(h, false);
+                h.Hp = Math.Min(h.MaxHp, h.Hp + h.MaxHp * 0.25f);
+                Emit(new SquadEvent { Type = SquadEventType.LevelUp, SourceId = h.Id, Amount = lvl, Point = h.Pos, Faction = h.Faction, Text = h.NamePt });
+            }
+        }
+
+        // ── Alvos ───────────────────────────────────────────────────────
+
+        public float DistanceEdge(SquadEntity a, SquadEntity b) => Math.Max(0f, Vec2.Distance(a.Pos, b.Pos) - a.Radius - b.Radius);
+
+        private bool IsValidAutoTarget(SquadEntity e, SquadEntity t)
+        {
+            if (t == null || !t.Alive || t.IsResource || !AreEnemies(e.Faction, t.Faction)) return false;
+            if (e.Faction != SquadFaction.Neutral && !IsVisibleTo(e.Faction, t)) return false;
+            if (t.IsCreep && !e.IsCreep && e.Order.Type != SquadOrderType.Attack && t.TargetId == 0 && !(e.Order.Type == SquadOrderType.AttackMove)) return false; // não acorda acampamentos sozinho
+            return true;
+        }
+
+        /// <summary>Prioridade WC3: quem ataca &gt; unidades &gt; construções que atacam &gt; demais construções.</summary>
+        private SquadEntity AcquireTarget(SquadEntity e, float range)
+        {
+            SquadEntity best = null; float bestScore = float.MaxValue;
+            foreach (var t in Entities)
+            {
+                if (!IsValidAutoTarget(e, t)) continue;
+                float d = DistanceEdge(e, t);
+                if (d > range) continue;
+                float score = d;
+                if (t.IsBuilding) score += CanAttack(t) ? 6f : 14f;
+                if (t.IsWorker) score += 2f;
+                if (t.TargetId == e.Id) score -= 3f;
+                if (score < bestScore) { bestScore = score; best = t; }
+            }
+            return best;
+        }
+
+        private void Face(SquadEntity e, Vec2 p)
+        {
+            var d = p - e.Pos;
+            if (d.SqrLength > 0.0001f) e.FacingDeg = (float)(Math.Atan2(d.X, d.Z) * 180.0 / Math.PI);
+        }
+
+        // ── Movimento ───────────────────────────────────────────────────
+
+        /// <summary>Segue o caminho A* até <paramref name="goal"/>. Retorna true ao chegar.</summary>
+        private bool MoveTowards(SquadEntity e, Vec2 goal, float arriveRadius, float dt, bool chasing = false)
+        {
+            float distGoal = Vec2.Distance(e.Pos, goal);
+            if (distGoal <= arriveRadius) { e.Velocity = Vec2.Zero; return true; }
+            e.RepathTimer -= dt;
+            bool needPath = e.Path.Count == 0 || e.PathIndex >= e.Path.Count || Vec2.Distance(e.PathGoal, goal) > (chasing ? 1.5f : 0.6f) || e.RepathTimer <= 0f;
+            if (needPath)
+            {
+                e.Path = Grid.FindPath(e.Pos, goal);
+                e.PathIndex = 0; e.PathGoal = goal; e.RepathTimer = chasing ? 0.8f : 3f;
+                if (e.Path.Count == 0) { e.Velocity = Vec2.Zero; return true; }
+            }
+            var wp = e.Path[e.PathIndex];
+            bool last = e.PathIndex == e.Path.Count - 1;
+            if (last) wp = Grid.IsWalkableWorld(goal) ? goal : wp;
+            float speed = MoveSpeedOf(e);
+            var to = wp - e.Pos;
+            float dist = to.Length;
+            if (dist < 0.35f && !last) { e.PathIndex++; return false; }
+            var dir = to * (1f / Math.Max(0.0001f, dist));
+            var step = dir * Math.Min(dist, speed * dt);
+            var next = e.Pos + step;
+            if (!Grid.IsWalkableWorld(next))
+            {
+                // desliza nos eixos
+                var nx = new Vec2(next.X, e.Pos.Z); var nz = new Vec2(e.Pos.X, next.Z);
+                if (Grid.IsWalkableWorld(nx)) next = nx; else if (Grid.IsWalkableWorld(nz)) next = nz; else { e.RepathTimer = 0f; next = e.Pos; }
+            }
+            var moved = next - e.Pos;
+            e.Velocity = moved * (1f / dt);
+            e.Pos = next;
+            Face(e, e.Pos + dir);
+            if (moved.Length < speed * dt * 0.2f) { e.StuckTimer += dt; if (e.StuckTimer > 1.2f) { e.StuckTimer = 0f; e.RepathTimer = 0f; if (distGoal < arriveRadius + 1.6f) { e.Velocity = Vec2.Zero; return true; } } }
+            else e.StuckTimer = 0f;
+            if (last && Vec2.Distance(e.Pos, goal) <= arriveRadius) { e.Velocity = Vec2.Zero; return true; }
+            return false;
+        }
+
+        /// <summary>Separação suave entre unidades (sem empilhar) respeitando o terreno.</summary>
+        private void ResolveSeparation(float dt)
+        {
+            int n = Entities.Count;
+            for (int i = 0; i < n; i++)
+            {
+                var a = Entities[i];
+                if (!a.IsUnitLike || !a.Alive) continue;
+                for (int j = i + 1; j < n; j++)
+                {
+                    var b = Entities[j];
+                    if (!b.IsUnitLike || !b.Alive) continue;
+                    float min = a.Radius + b.Radius;
+                    var d = b.Pos - a.Pos;
+                    float sq = d.SqrLength;
+                    if (sq >= min * min) continue;
+                    float dist = (float)Math.Sqrt(sq);
+                    Vec2 dir = dist > 1e-4f ? d * (1f / dist) : new Vec2(((a.Id * 7 + b.Id) % 2 == 0) ? 1f : -1f, 0.3f).Normalized;
+                    float push = (min - dist) * 0.5f;
+                    bool aStill = a.Velocity.SqrLength < 0.01f, bStill = b.Velocity.SqrLength < 0.01f;
+                    float wa = aStill && !bStill ? 0.3f : !aStill && bStill ? 0.7f : 0.5f;
+                    if (a.Order.Type == SquadOrderType.Hold) wa = 0f;
+                    float wb = b.Order.Type == SquadOrderType.Hold ? 0f : 1f - wa;
+                    if (a.Order.Type == SquadOrderType.Hold && b.Order.Type == SquadOrderType.Hold) continue;
+                    var na = a.Pos - dir * (push * 2f * wa);
+                    var nb = b.Pos + dir * (push * 2f * wb);
+                    if (Grid.IsWalkableWorld(na)) a.Pos = na;
+                    if (Grid.IsWalkableWorld(nb)) b.Pos = nb;
+                }
+            }
+        }
+
+        // ── Trabalhadores ───────────────────────────────────────────────
+
+        public SquadEntity NearestResource(Vec2 from, PlanetResourceType type, float maxDist)
+        {
+            SquadEntity best = null; float bd = maxDist;
+            foreach (var e in Entities)
+                if (e.IsResource && e.Alive && e.ResourceType == type) { float d = Vec2.Distance(from, e.Pos); if (d < bd) { bd = d; best = e; } }
+            return best;
+        }
+
+        public SquadEntity NearestDropoff(SquadFaction f, Vec2 from)
+        {
+            SquadEntity best = null; float bd = float.MaxValue;
+            foreach (var e in Entities)
+                if (e.Faction == f && e.IsCompleteBuilding && e.Building.IsDropoff) { float d = Vec2.Distance(from, e.Pos); if (d < bd) { bd = d; best = e; } }
+            return best;
+        }
+
+        private int CarryCapacity(SquadEntity w, PlanetResourceType type)
+        {
+            int bonus = Player(w.Faction).SumEffect(SquadUpgradeEffect.WorkerCarry);
+            return (type == PlanetResourceType.Metals ? BaseCarryMetals : BaseCarryMinerals) + (type == PlanetResourceType.Metals ? bonus / 2 : bonus);
+        }
+
+        private void TickWorker(SquadEntity w, float dt)
+        {
+            bool returning = w.Order.Type == SquadOrderType.ReturnCargo || (w.Carry > 0 && w.GatherTimer <= 0f && (w.Carry >= CarryCapacity(w, w.CarryType) || GetAlive(w.GatherNodeId) == null));
+            if (returning)
+            {
+                if (w.Carry <= 0) { if (w.LastGatherNodeId != 0 && GetAlive(w.LastGatherNodeId) != null) BeginOrder(w, SquadOrder.Gather(w.LastGatherNodeId)); else CompleteOrder(w); return; }
+                var drop = NearestDropoff(w.Faction, w.Pos);
+                if (drop == null) { w.Velocity = Vec2.Zero; return; }
+                if (DistanceEdge(w, drop) <= 0.9f || MoveTowards(w, drop.Pos, w.Radius + drop.Radius + 0.6f, dt))
+                {
+                    var p = Player(w.Faction);
+                    int amount = (int)Math.Round(w.Carry * p.IncomeMultiplier);
+                    if (w.CarryType == PlanetResourceType.Metals) { p.Metals += amount; p.MetalsGathered += amount; }
+                    else { p.Minerals += amount; p.MineralsGathered += amount; }
+                    Emit(new SquadEvent { Type = SquadEventType.ResourceDelivered, SourceId = w.Id, TargetId = drop.Id, Amount = amount, Faction = w.Faction, Point = drop.Pos });
+                    w.Carry = 0;
+                    int back = w.GatherNodeId != 0 ? w.GatherNodeId : w.LastGatherNodeId;
+                    if (w.Order.Type == SquadOrderType.ReturnCargo) { if (back != 0 && GetAlive(back) != null) BeginOrder(w, SquadOrder.Gather(back)); else CompleteOrder(w); }
+                    else w.Path.Clear();
+                }
+                return;
+            }
+
+            var node = GetAlive(w.GatherNodeId);
+            if (node == null)
+            {
+                var type = w.CarryType;
+                var last = Get(w.LastGatherNodeId);
+                var refill = NearestResource(last != null ? last.Pos : w.Pos, last != null ? last.ResourceType : type, 22f);
+                if (refill == null) { if (w.Carry > 0) BeginOrder(w, SquadOrder.Return()); else CompleteOrder(w); return; }
+                w.GatherNodeId = refill.Id; w.Order.TargetId = refill.Id; node = refill;
+            }
+            w.LastGatherNodeId = node.Id;
+            if (DistanceEdge(w, node) > 0.8f)
+            {
+                w.GatherTimer = 0f;
+                MoveTowards(w, node.Pos, w.Radius + node.Radius + 0.5f, dt);
+                return;
+            }
+            w.Velocity = Vec2.Zero;
+            Face(w, node.Pos);
+            if (w.Carry > 0 && w.CarryType != node.ResourceType) { BeginOrder(w, SquadOrder.Return()); return; }
+            w.GatherTimer += dt;
+            w.AttackAnimTimer = 0.3f;
+            if (w.GatherTimer >= GatherSeconds)
+            {
+                w.GatherTimer = 0f;
+                int cap = CarryCapacity(w, node.ResourceType);
+                int take = Math.Min(cap - w.Carry, node.ResourceAmount);
+                node.ResourceAmount -= take;
+                w.Carry += take; w.CarryType = node.ResourceType;
+                if (node.ResourceAmount <= 0) DepleteResource(node);
+            }
+        }
+
+        private void DepleteResource(SquadEntity node)
+        {
+            node.ResourceAmount = 0;
+            Grid.Release(node.Id);
+            Emit(new SquadEvent { Type = SquadEventType.Died, SourceId = node.Id, Point = node.Pos, Faction = SquadFaction.Neutral });
+            Entities.Remove(node);
+            _byId.Remove(node.Id);
+        }
+
+        private void TickBuildOrder(SquadEntity w, float dt)
+        {
+            var d = SquadCatalog.Building(w.Order.BuildingId);
+            if (d == null) { CompleteOrder(w); return; }
+            float reach = d.FootprintTiles * SquadGrid.TileSize * 0.5f + w.Radius + 0.8f;
+            bool siteFree = Grid.CanPlace(w.Order.Point, d.FootprintTiles, null);
+            if (siteFree && Vec2.Distance(w.Pos, w.Order.Point) > reach)
+            {
+                if (w.StuckTimer > 1.0f) w.GatherTimer += dt; else w.GatherTimer = 0f;
+                if (w.GatherTimer > 6f) siteFree = false; // preso há muito tempo: desiste e devolve o custo
+            }
+            if (siteFree && Vec2.Distance(w.Pos, w.Order.Point) > reach)
+            {
+                var target = Grid.NearestWalkable(w.Order.Point + (w.Pos - w.Order.Point).Normalized * (reach - 0.5f));
+                bool arrived = MoveTowards(w, target, 0.6f, dt);
+                if (!arrived && Vec2.Distance(w.Pos, w.Order.Point) > reach) return;
+            }
+            w.GatherTimer = 0f;
+            bool ok = siteFree && Grid.CanPlace(w.Order.Point, d.FootprintTiles, null) && !BlockedByForeignUnits(w.Faction, w.Order.Point, d.FootprintTiles) && HasCompleted(w.Faction, d.RequiresBuilding);
+            var order = w.Order;
+            if (!ok)
+            {
+                RefundBuildOrder(w.Faction, order);
+                Alert(w.Faction, SquadCommandResultText.Pt(SquadCommandResult.InvalidPlacement), order.Point);
+                w.Order = new SquadOrder();
+                CompleteOrder(w);
+                return;
+            }
+            PlaceBuilding(order.BuildingId, w.Faction, order.Point, complete: false);
+            w.Order = new SquadOrder();
+            if (w.Queue.Count > 0) CompleteOrder(w);
+            else
+            {
+                var back = GetAlive(w.LastGatherNodeId) ?? NearestResource(w.Pos, PlanetResourceType.Minerals, 25f);
+                BeginOrder(w, back != null ? SquadOrder.Gather(back.Id) : new SquadOrder());
+            }
+        }
+
+        // ── Habilidades / cura automática ──────────────────────────────
+
+        private void TickCast(SquadEntity h, float dt)
+        {
+            int slot = h.Order.AbilitySlot;
+            if (h.Hero == null || slot < 0 || slot >= h.Hero.Abilities.Count) { CompleteOrder(h); return; }
+            var a = h.Hero.Abilities[slot];
+            SquadEntity target = a.NeedsTarget ? GetAlive(h.Order.TargetId) : null;
+            if (a.NeedsTarget && target == null) { CompleteOrder(h); return; }
+            Vec2 at = target != null ? target.Pos : a.NeedsPoint ? h.Order.Point : h.Pos;
+            float range = a.Range + (target != null ? target.Radius : 0f);
+            if (a.NeedsTarget || a.NeedsPoint)
+            {
+                if (Vec2.Distance(h.Pos, at) > range + h.Radius) { MoveTowards(h, at, range * 0.9f, dt, chasing: target != null); return; }
+            }
+            h.Velocity = Vec2.Zero;
+            Face(h, at);
+            if (CanCast(h, slot) == SquadCommandResult.Ok) ExecuteCast(h, slot, target, at);
+            CompleteOrder(h);
+        }
+
+        private void TickAutoHeal(SquadEntity c, float dt)
+        {
+            c.HealTimer -= dt;
+            if (c.HealTimer > 0f || c.Mana < c.Unit.HealManaCost) return;
+            SquadEntity best = null; float worst = 1f;
+            foreach (var e in Entities)
+            {
+                if (e.Faction != c.Faction || !e.IsUnitLike || !e.Alive || e == c && e.Hp01 > 0.6f) continue;
+                if (Vec2.Distance(e.Pos, c.Pos) > c.Unit.AttackRange + 1f) continue;
+                float h01 = e.Hp01;
+                if (e.MaxHp - e.Hp < c.Unit.HealPower * 0.6f) continue;
+                if (h01 < worst) { worst = h01; best = e; }
+            }
+            if (best == null) return;
+            int bonusPct = Player(c.Faction).SumEffect(SquadUpgradeEffect.CasterPower);
+            float heal = c.Unit.HealPower * (1f + bonusPct / 100f);
+            best.Hp = Math.Min(best.MaxHp, best.Hp + heal);
+            c.Mana -= c.Unit.HealManaCost;
+            c.HealTimer = c.Unit.HealCooldown;
+            Emit(new SquadEvent { Type = SquadEventType.Cast, SourceId = c.Id, TargetId = best.Id, Point = best.Pos, Text = "heal", Amount = -1, Faction = c.Faction });
+        }
+
+        // ── Criaturas ───────────────────────────────────────────────────
+
+        private void WakeCamp(int campId, int attackerId)
+        {
+            var camp = Camps.Find(c => c.Id == campId);
+            if (camp == null) return;
+            foreach (var id in camp.Members)
+            {
+                var m = GetAlive(id);
+                if (m == null || m.Leashing) continue;
+                if (m.TargetId == 0) m.TargetId = attackerId;
+            }
+        }
+
+        private void TickCreepBrain(SquadEntity c)
+        {
+            var camp = Camps.Find(k => k.Id == c.CampId);
+            Vec2 home = camp != null ? camp.Center : c.HomePos;
+            if (c.Leashing) { if (c.Order.Type != SquadOrderType.Move) { c.Leashing = false; } return; }
+            if (Vec2.Distance(c.Pos, home) > CreepLeashRadius)
+            {
+                c.TargetId = 0; c.Leashing = true;
+                BeginOrder(c, SquadOrder.Move(c.HomePos));
+                c.Leashing = true;
+                return;
+            }
+            if (c.TargetId == 0)
+            {
+                foreach (var e in Entities)
+                {
+                    if (!e.Alive || !e.IsUnitLike || e.Faction == SquadFaction.Neutral) continue;
+                    if (Vec2.Distance(e.Pos, home) <= CreepAggroRadius) { WakeCamp(c.CampId, e.Id); break; }
+                }
+            }
+            var t = GetAlive(c.TargetId);
+            if (t != null && Vec2.Distance(t.Pos, home) > CreepLeashRadius + 2f) c.TargetId = 0;
+        }
+
+        // ── Vitória ─────────────────────────────────────────────────────
+
+        private void CheckVictory()
+        {
+            for (int f = 1; f <= 2; f++)
+            {
+                var fac = (SquadFaction)f;
+                bool hasBuilding = false;
+                foreach (var e in Entities) if (e.Faction == fac && e.IsBuilding && e.Alive) { hasBuilding = true; break; }
+                if (!hasBuilding && !Players[f].Defeated && _everHadBuilding[f])
+                {
+                    Players[f].Defeated = true;
+                }
+            }
+            bool expDead = Players[1].Defeated, voidDead = Players[2].Defeated;
+            if (expDead || voidDead)
+            {
+                IsOver = true;
+                Winner = expDead && voidDead ? SquadFaction.Neutral : expDead ? SquadFaction.Void : SquadFaction.Expedition;
+                Emit(new SquadEvent { Type = Winner == HumanFaction ? SquadEventType.Victory : SquadEventType.Defeat, Faction = Winner });
+            }
+        }
+
+        /// <summary>Recompensa da vitória para a economia real da base (ResourceMineSystem).</summary>
+        public void ComputeRewards(SquadFaction f, out int metals, out int minerals, out int organic)
+        {
+            var p = Player(f);
+            bool won = Winner == f;
+            minerals = (won ? 120 : 30) + p.MineralsGathered / 20 + p.Kills * 2;
+            metals = (won ? 80 : 20) + p.MetalsGathered / 10 + p.Kills;
+            organic = won ? 40 + Camps.FindAll(c => c.Cleared).Count * 15 : 10;
+        }
+    }
+}
