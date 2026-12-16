@@ -760,6 +760,7 @@ namespace PlanetDiscover.Presentation
             TickPendingHits(dt);
             TickHeroEngage(dt);
             TickPartner(dt);
+            TickExtraAllyCombat(dt);
             TickEnemies(dt);
             TickPillarWar(dt);
             TickBoss(dt);

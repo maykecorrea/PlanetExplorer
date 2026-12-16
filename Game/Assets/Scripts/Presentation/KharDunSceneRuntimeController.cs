@@ -756,6 +756,72 @@ namespace PlanetDiscover.Presentation
         public Transform HeroTransform => _heroActor;
         public HeroAnimationController HeroAnimator => _heroAnim;
         public Transform PartnerTransform => _partnerActor;
+
+        /// <summary>3º membro da party (acompanhante extra). Depois de trocas de líder pode ser qualquer herói que não seja o líder nem o squad[1].</summary>
+        public Transform ExtraAllyTransform => _extraAllyActor;
+        public HeroAnimationController ExtraAllyAnimator => _extraAllyAnim;
+        public float ExtraAllyFootOffsetY => _extraAllyFootOffsetY;
+        public CharacterWeaponAttachmentController ExtraAllyWeapon =>
+            _extraAllyActor != null
+                ? (_extraAllyWeapon != null && (_extraAllyWeapon.transform == _extraAllyActor || _extraAllyWeapon.transform.IsChildOf(_extraAllyActor))
+                    ? _extraAllyWeapon
+                    : (_extraAllyWeapon = _extraAllyActor.GetComponent<CharacterWeaponAttachmentController>()))
+                : null;
+        private CharacterWeaponAttachmentController _extraAllyWeapon;
+
+        /// <summary>Unidade da party que ocupa o corpo do acompanhante extra (null se não houver).</summary>
+        public CombatUnitState ExtraAllyUnit
+        {
+            get
+            {
+                if (_extraAllyActor == null || Session?.PlayerSquad == null) return null;
+                EnsurePartyBodyUnits();
+                return _partyBodyUnits.TryGetValue(_extraAllyActor, out var u) && Session.PlayerSquad.Contains(u) ? u : null;
+            }
+        }
+
+        /// <summary>
+        /// Passo do acompanhante extra em direção a <paramref name="goal"/> (combate). Mesmas regras de piso/obstáculo do seguir.
+        /// Devolve a distância horizontal restante até o objetivo.
+        /// </summary>
+        public float StepExtraAllyToward(Vector3 goal, float stopDistance, float dt)
+        {
+            var actor = _extraAllyActor;
+            if (actor == null || _heroActor == null || dt <= 0f) return 0f;
+            Vector3 pp = actor.position;
+            Vector3 flat = new Vector3(goal.x - pp.x, 0f, goal.z - pp.z);
+            float dist = flat.magnitude;
+            float curFeetY = pp.y - _extraAllyFootOffsetY;
+            Vector3 vel = Vector3.zero;
+            Vector3 next = pp;
+            if (dist > stopDistance && dist > 0.001f)
+            {
+                float speed = 4.2f * (Session != null ? Session.HeroMovementSpeedMultiplier : 1f);
+                float stepLen = Mathf.Min(dist - stopDistance, speed * dt);
+                Vector3 step = flat / dist * stepLen;
+                Vector3 cand = pp + step;
+                if (CanPartnerStep(pp, cand, out float gy))
+                {
+                    float g = HeroRuntimeSpawnAndLocomotion.SampleGroundY(cand, gy, actor, _heroActor);
+                    next = new Vector3(cand.x, g + _extraAllyFootOffsetY, cand.z);
+                    vel = step / dt;
+                }
+                actor.rotation = Quaternion.Slerp(actor.rotation, Quaternion.LookRotation(flat / dist, Vector3.up), Mathf.Clamp01(dt * 10f));
+            }
+            else
+            {
+                float gy = IsWorldPointWalkable(pp, out float fg) ? fg : curFeetY;
+                next = new Vector3(pp.x, HeroRuntimeSpawnAndLocomotion.SampleGroundY(pp, gy, actor, _heroActor) + _extraAllyFootOffsetY, pp.z);
+                if (dist > 0.001f)
+                    actor.rotation = Quaternion.Slerp(actor.rotation, Quaternion.LookRotation(flat / dist, Vector3.up), Mathf.Clamp01(dt * 10f));
+            }
+            if ((next - pp).sqrMagnitude > 1e-8f) actor.position = next;
+            if (_extraAllyAnim != null && !_extraAllyAnim.IsTimedActionActive)
+                HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(_extraAllyAnim, vel, next.y - _extraAllyFootOffsetY, dt, false, SceneMoveSpeedForExtra());
+            return Mathf.Max(0f, dist - (new Vector3(next.x - pp.x, 0f, next.z - pp.z)).magnitude);
+        }
+
+        private float SceneMoveSpeedForExtra() => HeroMoveSpeed;
         public float CurrentHeroGroundY => _currentHeroGroundY;
         public float CurrentHeroGroundDelta => _heroActor != null
             ? HeroRuntimeSpawnAndLocomotion.ComputeGroundFootDelta(_heroActor, _currentHeroGroundY)
@@ -3007,7 +3073,8 @@ namespace PlanetDiscover.Presentation
                 StepCompanionFollow(_partnerActor, _partnerAnim, _partnerFootOffsetY, ref _fallbackPartnerVy, 2.1f, 0f, dt, isSprinting);
 
             // Protagonista oficial (Kael/Aelira) como 2º acompanhante: ao lado oposto, sem IA de combate de mundo
-            if (_extraAllyActor != null && _heroActor != null && (_extraAllyAnim == null || !_extraAllyAnim.IsDead))
+            if (_extraAllyActor != null && _heroActor != null && (_extraAllyAnim == null || !_extraAllyAnim.IsDead)
+                && !(_worldCombat != null && _worldCombat.ExtraAllyInCombat)) // lutando: quem move é a IA de combate do 3º membro
             {
                 float extraFlat = CompanionEscortRules.FlatDistance(_extraAllyActor.position.x, _extraAllyActor.position.z, _heroActor.position.x, _heroActor.position.z);
                 if (extraFlat > CompanionEscortRules.SoftTeleportMeters)
@@ -4619,6 +4686,9 @@ namespace PlanetDiscover.Presentation
             if (IsAnyNonPartyModalOpen || PartyUiInputGate.IsBlocking)
                 return false;
 
+            // Antes de girar a fila: registra qual unidade está em cada corpo (senão o mapa nasceria já embaralhado).
+            if (_extraAllyActor != null && Session.PlayerSquad.Count > 2) EnsurePartyBodyUnits();
+
             if (!PartyLeaderSwitchRules.TryCycleNextAliveLeader(
                 Session.PlayerSquad,
                 out var prevLeader,
@@ -4784,6 +4854,8 @@ namespace PlanetDiscover.Presentation
             ClearClickMove();
             HeroInputLockSeconds = 0f;
             BindHeroPotionAura();
+            // Arma/equipamento 3D do corpo controlado = loadout do novo líder (corpos mantêm a própria arma; garante o vínculo).
+            RefreshHeroWeaponVisuals();
 
             // Notifica combate, diretor da party e HUD compacto no mesmo frame (foto do topo + barra lateral + 8 skills!)
             _worldCombat?.OnPartyLeaderSwapped();

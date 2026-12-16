@@ -438,6 +438,9 @@ namespace PlanetDiscover.Presentation
             _queuedSlot = -1;
             _queuedSupport = null;
             _bufferedAttack = false;
+            // Skill/ataque guardado pelo herói anterior não pode sair pelo novo líder (skill de um saindo pelo outro).
+            _queuedFreeCast = null;
+            _fluidBuffer.Clear();
             _basicCd = 0f;
             _partnerTarget = null;
             _partnerDisengageHoldTimer = 0f;

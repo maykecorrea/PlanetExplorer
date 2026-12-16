@@ -162,6 +162,16 @@ namespace PlanetDiscover.Core.Story
             return true;
         }
 
+        /// <summary>Todos os companheiros de IA (todos os membros vivos ou não da party exceto o líder controlado), na ordem da fila.</summary>
+        public static List<CombatUnitState> CompanionUnits(IList<CombatUnitState> playerSquad)
+        {
+            var list = new List<CombatUnitState>();
+            if (playerSquad == null) return list;
+            for (int i = 1; i < playerSquad.Count; i++)
+                if (playerSquad[i] != null) list.Add(playerSquad[i]);
+            return list;
+        }
+
         /// <summary>
         /// Resolve a chave de retrato canônica para o cartão principal (topo-esquerdo) ou barra lateral da party,
         /// garantindo que:
