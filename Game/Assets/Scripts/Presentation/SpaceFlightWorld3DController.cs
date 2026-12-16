@@ -435,7 +435,8 @@ namespace PlanetDiscover.Presentation
 
             bool warpKeyPressed = false;
 
-            if (kb != null)
+            // Digitando (ex.: busca do Atlas Estelar ou chat) as teclas não pilotam a nave.
+            if (kb != null && !PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused())
             {
                 if (kb.wKey.isPressed) input.ThrottleForward += 1f;
                 if (kb.sKey.isPressed) input.ThrottleForward -= 1f;
