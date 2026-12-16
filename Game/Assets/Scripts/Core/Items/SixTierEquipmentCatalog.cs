@@ -257,6 +257,12 @@ namespace PlanetDiscover.Core.Items
                 def: 14, mdef: 9, hp: 55, sta: 4, dex: 2, bothSides: true,
                 modelPath: "Models/Equipment/cal_t2_grevas_obsidiana", thumb: "Textures/UI/Items/cal_t2_grevas_obsidiana"));
 
+            add(MakeGear("cal_t2_hv_colosso", "Calças Blindadas do Colosso Safira", "Grevas pesadas de liga safira anodizada do Conjunto Colosso Safira (Tier 2 Pesado).",
+                EquipmentSlot.LegShinKnee, EquipmentRarityTier.Rare, 430, 4.2f, 2, 2, 15, 1,
+                def: 17, mdef: 11, hp: 72, sta: 5, str: 2, bothSides: true,
+                modelPath: "Models/Equipment/cal_t2_grevas_obsidiana",
+                special: "+6% resistência a Knockback.", thumb: "Textures/UI/Items/cal_t2_hv_colosso"));
+
             add(MakeGear("cal_t3_calcas_grav_estavel", "Calças Estabilizadoras Gravitacionais", "Mantêm equilíbrio em terreno elevado e quedas.",
                 EquipmentSlot.LegShinKnee, EquipmentRarityTier.Epic, 1080, 3.8f, 2, 2, 35, 2,
                 def: 25, mdef: 18, hp: 105, mp: 20, sta: 7, dex: 4, spd: 1, bothSides: true,
