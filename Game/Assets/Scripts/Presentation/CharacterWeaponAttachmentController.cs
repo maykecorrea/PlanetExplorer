@@ -855,6 +855,7 @@ namespace PlanetDiscover.Presentation
                 bool hasShield = !string.IsNullOrEmpty(_activeLeftModelPath) && _activeLeftIsShield;
                 var style = WeaponMotionStyleCatalog.ResolveStyleForWeapon(_activeRightModelPath, hasShield);
                 heroAnim.ApplyWeaponMotionStyle(style, refreshCurrentClip: true);
+                heroAnim.SetEquippedWeaponModelPath(_activeRightModelPath);
             }
             AM("style");
             LastAttachTimings = at.ToString().Trim();

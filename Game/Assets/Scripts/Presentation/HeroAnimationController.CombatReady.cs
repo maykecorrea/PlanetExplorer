@@ -18,8 +18,9 @@ namespace PlanetDiscover.Presentation
         /// <summary>Liga/desliga a guarda no parado. Idempotente; seguro chamar todo quadro.</summary>
         public void SetCombatReadyIdle(bool on)
         {
-            if (_combatReadyIdle == on) return;
+            if (_combatReadyIdle == on) { RefreshGunCombatLocomotion(); return; }
             _combatReadyIdle = on;
+            RefreshGunCombatLocomotion();
             if (IsDead || !_graphInitialized || CurrentState != HeroMotionState.IdleOrStop) return;
             if (_actionOverrideTimer > 0f || IsTimedActionActive) return;
             var clip = on ? ResolveCombatReadyClip() : null;
@@ -33,6 +34,13 @@ namespace PlanetDiscover.Presentation
         /// <summary>Clip de guarda do estilo de arma ativo (null se nenhum estiver disponível em Resources).</summary>
         private AnimationClip ResolveCombatReadyClip()
         {
+            // Armas de fogo: guarda de mira própria (pistola: slot único GunAnimationRules.PistolCombatIdleClip)
+            string gunIdle = GunAnimationRules.CombatIdleClip(_gunFamily);
+            if (gunIdle != null)
+            {
+                var gc = LoadClipByResourceName(gunIdle);
+                if (gc != null) return gc;
+            }
             string preset = ActiveWeaponPreset != null ? ActiveWeaponPreset.CombatIdleClip : null;
             var clip = LoadClipByResourceName(HeroCombatReadyRules.ResolveClipName(ActiveWeaponStyle, preset));
             return clip ?? LoadClipByResourceName(HeroCombatReadyRules.GuardClipName);

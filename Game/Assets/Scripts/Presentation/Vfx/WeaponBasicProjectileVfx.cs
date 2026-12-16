@@ -121,7 +121,13 @@ namespace PlanetDiscover.Presentation.Vfx
                 if (wObj != null)
                 {
                     var rend = wObj.GetComponentInChildren<Renderer>();
-                    if (rend != null)
+                    if (rend != null && TryResolveGunMuzzle(wObj, weaponCtrl, out var muzzle))
+                    {
+                        // Armas de fogo: boca do cano real (ponta +Y do modelo), não o centro da arma deslocado para o alvo
+                        basePos = muzzle;
+                        gotWeaponPos = true;
+                    }
+                    else if (rend != null)
                     {
                         Bounds b = rend.bounds;
                         // Aproxima da ponta frontal da arma na direção do alvo
@@ -163,11 +169,57 @@ namespace PlanetDiscover.Presentation.Vfx
             if (profile != null && profile.ProjectileKind == WeaponBasicProjectileKind.ArcanePlasmaOrb)
                 basePos += forward * 0.34f + Vector3.up * 0.14f;
             else if (profile != null && profile.ProjectileKind == WeaponBasicProjectileKind.PlasmaBolt)
-                basePos += forward * 0.24f;
+                basePos += forward * 0.06f; // boca do cano já resolvida: só um respiro à frente
             else if (profile != null && profile.ProjectileKind == WeaponBasicProjectileKind.Arrow)
                 basePos += forward * 0.20f + Vector3.up * 0.06f;
 
             return basePos;
+        }
+
+        /// <summary>Boca do cano de pistola/rifle: ponta +Y local do modelo (todos os FBX de arma de fogo têm o cano em +Y),
+        /// no centro X/Z da malha. False se a arma não é de fogo ou não tem malha legível.</summary>
+        public static bool TryResolveGunMuzzle(GameObject wObj, CharacterWeaponAttachmentController weaponCtrl, out Vector3 muzzle)
+        {
+            muzzle = Vector3.zero;
+            if (wObj == null) return false;
+            string path = null;
+            if (weaponCtrl != null)
+                path = wObj == weaponCtrl.LeftHandWeaponOrShield ? weaponCtrl.ActiveLeftModelPath : weaponCtrl.ActiveRightModelPath;
+            if (path == null) path = wObj.name;
+            if (!GunAnimationRules.IsGun(GunAnimationRules.FamilyForModelPath(path))) return false;
+
+            bool any = false;
+            Bounds local = new Bounds();
+            foreach (var mf in wObj.GetComponentsInChildren<MeshFilter>())
+            {
+                if (mf.sharedMesh == null) continue;
+                Bounds mb = mf.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 c = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                    Vector3 inRoot = wObj.transform.InverseTransformPoint(mf.transform.TransformPoint(c));
+                    if (!any) { local = new Bounds(inRoot, Vector3.zero); any = true; }
+                    else local.Encapsulate(inRoot);
+                }
+            }
+            if (!any)
+            {
+                foreach (var smr in wObj.GetComponentsInChildren<SkinnedMeshRenderer>())
+                {
+                    if (smr.sharedMesh == null) continue;
+                    Bounds mb = smr.sharedMesh.bounds;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Vector3 c = mb.center + Vector3.Scale(mb.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                        Vector3 inRoot = wObj.transform.InverseTransformPoint(smr.transform.TransformPoint(c));
+                        if (!any) { local = new Bounds(inRoot, Vector3.zero); any = true; }
+                        else local.Encapsulate(inRoot);
+                    }
+                }
+            }
+            if (!any) return false;
+            muzzle = wObj.transform.TransformPoint(new Vector3(local.center.x, local.max.y, local.center.z));
+            return true;
         }
 
         /// <summary>
