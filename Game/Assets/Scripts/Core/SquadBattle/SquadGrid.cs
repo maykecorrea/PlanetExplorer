@@ -1,0 +1,290 @@
+using System;
+using System.Collections.Generic;
+
+namespace PlanetDiscover.Core.SquadBattle
+{
+    /// <summary>
+    /// Grade do campo de batalha (células de <see cref="TileSize"/> m): bloqueio de terreno, ocupação por construções,
+    /// validação de posicionamento (sem sobrepor, só em área vista) e caminho A* 8-direções com suavização por linha de visão.
+    /// </summary>
+    public sealed class SquadGrid
+    {
+        public const float TileSize = 2f;
+        public readonly int Width;
+        public readonly int Height;
+        private readonly bool[] _terrainBlocked;
+        private readonly int[] _occupant; // id da construção/recurso, 0 = livre
+
+        public SquadGrid(int width, int height)
+        {
+            Width = Math.Max(4, width);
+            Height = Math.Max(4, height);
+            _terrainBlocked = new bool[Width * Height];
+            _occupant = new int[Width * Height];
+        }
+
+        public float WorldWidth => Width * TileSize;
+        public float WorldHeight => Height * TileSize;
+        public bool InBounds(int x, int z) => x >= 0 && z >= 0 && x < Width && z < Height;
+        public int TileX(float wx) => (int)Math.Floor(wx / TileSize);
+        public int TileZ(float wz) => (int)Math.Floor(wz / TileSize);
+        public Vec2 TileCenter(int x, int z) => new Vec2((x + 0.5f) * TileSize, (z + 0.5f) * TileSize);
+        public bool IsTerrainBlocked(int x, int z) => !InBounds(x, z) || _terrainBlocked[z * Width + x];
+        public int OccupantAt(int x, int z) => InBounds(x, z) ? _occupant[z * Width + x] : -1;
+        public bool IsWalkable(int x, int z) => InBounds(x, z) && !_terrainBlocked[z * Width + x] && _occupant[z * Width + x] == 0;
+        public bool IsWalkableWorld(Vec2 p) => IsWalkable(TileX(p.X), TileZ(p.Z));
+
+        public void SetTerrainBlocked(int x, int z, bool blocked) { if (InBounds(x, z)) _terrainBlocked[z * Width + x] = blocked; }
+
+        public void BlockCircle(Vec2 center, float radius)
+        {
+            int r = (int)Math.Ceiling(radius / TileSize) + 1;
+            int cx = TileX(center.X), cz = TileZ(center.Z);
+            for (int z = cz - r; z <= cz + r; z++)
+                for (int x = cx - r; x <= cx + r; x++)
+                    if (InBounds(x, z) && Vec2.Distance(TileCenter(x, z), center) <= radius) _terrainBlocked[z * Width + x] = true;
+        }
+
+        public void BlockRect(int x0, int z0, int x1, int z1)
+        {
+            for (int z = Math.Min(z0, z1); z <= Math.Max(z0, z1); z++)
+                for (int x = Math.Min(x0, x1); x <= Math.Max(x0, x1); x++)
+                    SetTerrainBlocked(x, z, true);
+        }
+
+        // ── Posicionamento de construções ──────────────────────────────────
+
+        /// <summary>Canto inferior-esquerdo (em células) de uma construção de N células centrada perto de <paramref name="world"/>.</summary>
+        public void AnchorFor(Vec2 world, int footprint, out int ax, out int az)
+        {
+            ax = (int)Math.Round(world.X / TileSize - footprint * 0.5f);
+            az = (int)Math.Round(world.Z / TileSize - footprint * 0.5f);
+        }
+
+        public Vec2 CenterForAnchor(int ax, int az, int footprint) => new Vec2((ax + footprint * 0.5f) * TileSize, (az + footprint * 0.5f) * TileSize);
+
+        /// <summary>Encaixa a posição do cursor na grade (o fantasma da construção “gruda” nas células).</summary>
+        public Vec2 SnapBuildingCenter(Vec2 world, int footprint)
+        {
+            AnchorFor(world, footprint, out int ax, out int az);
+            return CenterForAnchor(ax, az, footprint);
+        }
+
+        /// <summary>Resultado célula a célula (para o fantasma verde/vermelho na tela).</summary>
+        public bool CanPlace(Vec2 center, int footprint, Func<int, int, bool> isTileVisibleToBuilder, List<bool> perTileOk = null)
+        {
+            AnchorFor(center, footprint, out int ax, out int az);
+            bool ok = true;
+            perTileOk?.Clear();
+            for (int z = az; z < az + footprint; z++)
+                for (int x = ax; x < ax + footprint; x++)
+                {
+                    bool tileOk = IsWalkable(x, z) && (isTileVisibleToBuilder == null || isTileVisibleToBuilder(x, z));
+                    perTileOk?.Add(tileOk);
+                    ok &= tileOk;
+                }
+            return ok;
+        }
+
+        public void Occupy(Vec2 center, int footprint, int entityId)
+        {
+            AnchorFor(center, footprint, out int ax, out int az);
+            for (int z = az; z < az + footprint; z++)
+                for (int x = ax; x < ax + footprint; x++)
+                    if (InBounds(x, z)) _occupant[z * Width + x] = entityId;
+        }
+
+        public void Release(int entityId)
+        {
+            for (int i = 0; i < _occupant.Length; i++) if (_occupant[i] == entityId) _occupant[i] = 0;
+        }
+
+        // ── Caminho A* ─────────────────────────────────────────────────────
+
+        public Vec2 NearestWalkable(Vec2 p, int maxRing = 12)
+        {
+            int cx = TileX(p.X), cz = TileZ(p.Z);
+            if (IsWalkable(cx, cz)) return p;
+            for (int r = 1; r <= maxRing; r++)
+            {
+                float best = float.MaxValue; Vec2 bestP = p; bool found = false;
+                for (int z = cz - r; z <= cz + r; z++)
+                    for (int x = cx - r; x <= cx + r; x++)
+                    {
+                        if (Math.Abs(x - cx) != r && Math.Abs(z - cz) != r) continue;
+                        if (!IsWalkable(x, z)) continue;
+                        var c = TileCenter(x, z);
+                        float d = Vec2.SqrDistance(c, p);
+                        if (d < best) { best = d; bestP = c; found = true; }
+                    }
+                if (found) return bestP;
+            }
+            return p;
+        }
+
+        public bool HasLineOfWalk(Vec2 a, Vec2 b)
+        {
+            float dist = Vec2.Distance(a, b);
+            int steps = Math.Max(1, (int)(dist / (TileSize * 0.35f)));
+            for (int i = 1; i <= steps; i++)
+            {
+                var p = Vec2.Lerp(a, b, i / (float)steps);
+                if (!IsWalkableWorld(p)) return false;
+            }
+            return true;
+        }
+
+        private int[] _gScore, _came, _closedStamp, _openStamp;
+        private int _stamp;
+
+        /// <summary>Caminho de <paramref name="from"/> até <paramref name="to"/> (lista de pontos, sem o início). Vazio = já está lá ou sem rota.</summary>
+        public List<Vec2> FindPath(Vec2 from, Vec2 to, int maxExpanded = 6000)
+        {
+            var result = new List<Vec2>();
+            Vec2 goal = IsWalkableWorld(to) ? to : NearestWalkable(to);
+            Vec2 start = IsWalkableWorld(from) ? from : NearestWalkable(from);
+            if (HasLineOfWalk(start, goal)) { result.Add(goal); return result; }
+
+            int n = Width * Height;
+            if (_gScore == null || _gScore.Length != n)
+            {
+                _gScore = new int[n]; _came = new int[n]; _closedStamp = new int[n]; _openStamp = new int[n];
+            }
+            _stamp++;
+            int sx = TileX(start.X), sz = TileZ(start.Z), gx = TileX(goal.X), gz = TileZ(goal.Z);
+            int sIdx = sz * Width + sx, gIdx = gz * Width + gx;
+            var open = new MinHeap(256);
+            _gScore[sIdx] = 0; _came[sIdx] = -1; _openStamp[sIdx] = _stamp;
+            open.Push(sIdx, Heuristic(sx, sz, gx, gz));
+            int expanded = 0, bestIdx = sIdx, bestH = int.MaxValue;
+            bool reached = false;
+            while (open.Count > 0 && expanded < maxExpanded)
+            {
+                int cur = open.Pop();
+                if (_closedStamp[cur] == _stamp) continue;
+                _closedStamp[cur] = _stamp;
+                expanded++;
+                if (cur == gIdx) { reached = true; break; }
+                int cx = cur % Width, cz = cur / Width;
+                int h0 = Heuristic(cx, cz, gx, gz);
+                if (h0 < bestH) { bestH = h0; bestIdx = cur; }
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dz == 0) continue;
+                        int nx = cx + dx, nz = cz + dz;
+                        if (!IsWalkable(nx, nz)) continue;
+                        if (dx != 0 && dz != 0 && (!IsWalkable(cx + dx, cz) || !IsWalkable(cx, cz + dz))) continue; // sem cortar quina
+                        int ni = nz * Width + nx;
+                        if (_closedStamp[ni] == _stamp) continue;
+                        int g = _gScore[cur] + (dx != 0 && dz != 0 ? 14 : 10);
+                        if (_openStamp[ni] == _stamp && g >= _gScore[ni]) continue;
+                        _openStamp[ni] = _stamp; _gScore[ni] = g; _came[ni] = cur;
+                        open.Push(ni, g + Heuristic(nx, nz, gx, gz));
+                    }
+            }
+            int endIdx = reached ? gIdx : bestIdx;
+            var tiles = new List<Vec2>();
+            for (int i = endIdx; i != -1 && i != sIdx; i = _came[i]) tiles.Add(TileCenter(i % Width, i / Width));
+            tiles.Reverse();
+            if (reached) { if (tiles.Count > 0) tiles[tiles.Count - 1] = goal; else tiles.Add(goal); }
+            // Suavização: pula pontos intermediários quando há linha livre.
+            Vec2 anchor = start;
+            int k = 0;
+            while (k < tiles.Count)
+            {
+                int far = k;
+                for (int j = tiles.Count - 1; j > k; j--) if (HasLineOfWalk(anchor, tiles[j])) { far = j; break; }
+                result.Add(tiles[far]);
+                anchor = tiles[far];
+                k = far + 1;
+            }
+            return result;
+        }
+
+        private static int Heuristic(int x0, int z0, int x1, int z1)
+        {
+            int dx = Math.Abs(x0 - x1), dz = Math.Abs(z0 - z1);
+            return 10 * Math.Max(dx, dz) + 4 * Math.Min(dx, dz);
+        }
+
+        private sealed class MinHeap
+        {
+            private int[] _items; private int[] _prio; public int Count;
+            public MinHeap(int cap) { _items = new int[cap]; _prio = new int[cap]; }
+            public void Push(int item, int prio)
+            {
+                if (Count == _items.Length) { Array.Resize(ref _items, Count * 2); Array.Resize(ref _prio, Count * 2); }
+                int i = Count++;
+                _items[i] = item; _prio[i] = prio;
+                while (i > 0) { int p = (i - 1) / 2; if (_prio[p] <= _prio[i]) break; Swap(i, p); i = p; }
+            }
+            public int Pop()
+            {
+                int top = _items[0];
+                Count--;
+                if (Count > 0)
+                {
+                    _items[0] = _items[Count]; _prio[0] = _prio[Count];
+                    int i = 0;
+                    while (true)
+                    {
+                        int l = i * 2 + 1, r = l + 1, m = i;
+                        if (l < Count && _prio[l] < _prio[m]) m = l;
+                        if (r < Count && _prio[r] < _prio[m]) m = r;
+                        if (m == i) break;
+                        Swap(i, m); i = m;
+                    }
+                }
+                return top;
+            }
+            private void Swap(int a, int b) { int t = _items[a]; _items[a] = _items[b]; _items[b] = t; t = _prio[a]; _prio[a] = _prio[b]; _prio[b] = t; }
+        }
+    }
+
+    /// <summary>Névoa de guerra por facção: 0 = inexplorado (preto), 1 = explorado (memória), 2 = visível agora.</summary>
+    public sealed class SquadFog
+    {
+        public const byte Unexplored = 0, Explored = 1, Visible = 2;
+        public readonly int Width, Height;
+        private readonly byte[][] _state = new byte[3][];
+
+        public SquadFog(int width, int height)
+        {
+            Width = width; Height = height;
+            for (int i = 0; i < 3; i++) _state[i] = new byte[width * height];
+        }
+
+        public byte Get(SquadFaction f, int x, int z) => x < 0 || z < 0 || x >= Width || z >= Height ? Unexplored : _state[(int)f][z * Width + x];
+        public bool IsVisible(SquadFaction f, int x, int z) => Get(f, x, z) == Visible;
+        public bool IsExplored(SquadFaction f, int x, int z) => Get(f, x, z) >= Explored;
+        public byte[] Raw(SquadFaction f) => _state[(int)f];
+
+        public void BeginUpdate(SquadFaction f)
+        {
+            var s = _state[(int)f];
+            for (int i = 0; i < s.Length; i++) if (s[i] == Visible) s[i] = Explored;
+        }
+
+        public void Reveal(SquadFaction f, Vec2 world, float sightMeters)
+        {
+            var s = _state[(int)f];
+            float t = SquadGrid.TileSize;
+            int cx = (int)Math.Floor(world.X / t), cz = (int)Math.Floor(world.Z / t);
+            int r = (int)Math.Ceiling(sightMeters / t);
+            float r2 = (sightMeters / t) * (sightMeters / t);
+            for (int z = cz - r; z <= cz + r; z++)
+            {
+                if (z < 0 || z >= Height) continue;
+                for (int x = cx - r; x <= cx + r; x++)
+                {
+                    if (x < 0 || x >= Width) continue;
+                    float dx = x - cx, dz = z - cz;
+                    if (dx * dx + dz * dz <= r2) s[z * Width + x] = Visible;
+                }
+            }
+        }
+
+        public void RevealAll(SquadFaction f) { var s = _state[(int)f]; for (int i = 0; i < s.Length; i++) s[i] = Visible; }
+    }
+}

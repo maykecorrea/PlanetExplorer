@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+
+namespace PlanetDiscover.Core.SquadBattle
+{
+    /// <summary>
+    /// Elenco oficial do modo Batalha de Esquadrão: Expedição ANU (jogador) x Legião do Vazio (IA) + criaturas neutras.
+    /// Modelos apontam para os FBX já existentes em Resources (classes, coletores e monstros) até a arte AAA dedicada chegar.
+    /// </summary>
+    public static class SquadCatalog
+    {
+        public const string ExpWorker = "exp_coletor";
+        public const string ExpMelee = "exp_vanguarda";
+        public const string ExpRanged = "exp_atirador";
+        public const string ExpCaster = "exp_luminar";
+        public const string ExpSiege = "exp_lancador";
+        public const string ExpElite = "exp_ronin";
+        public const string VoidWorker = "void_drone";
+        public const string VoidMelee = "void_saqueador";
+        public const string VoidRanged = "void_espectro";
+        public const string VoidCaster = "void_tecela";
+        public const string VoidSiege = "void_arcanista";
+        public const string VoidElite = "void_holografico";
+
+        public const string ExpMain = "exp_bastiao";
+        public const string ExpSupply = "exp_silo";
+        public const string ExpBarracks = "exp_quartel";
+        public const string ExpForge = "exp_forja";
+        public const string ExpSanctum = "exp_santuario";
+        public const string ExpTower = "exp_torre";
+        public const string VoidMain = "void_nucleo";
+        public const string VoidSupply = "void_pilar";
+        public const string VoidBarracks = "void_covil";
+        public const string VoidForge = "void_altar";
+        public const string VoidSanctum = "void_obelisco";
+        public const string VoidTower = "void_espinho";
+
+        public const string ResCrystal = "res_cristal";
+        public const string ResMetal = "res_metal";
+
+        public const int MaxSupply = 100;
+
+        private static readonly Dictionary<string, SquadUnitDef> _units = new Dictionary<string, SquadUnitDef>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, SquadBuildingDef> _buildings = new Dictionary<string, SquadBuildingDef>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, SquadUpgradeDef> _upgrades = new Dictionary<string, SquadUpgradeDef>(StringComparer.Ordinal);
+
+        public static IEnumerable<SquadUnitDef> AllUnits => _units.Values;
+        public static IEnumerable<SquadBuildingDef> AllBuildings => _buildings.Values;
+        public static IEnumerable<SquadUpgradeDef> AllUpgrades => _upgrades.Values;
+
+        public static SquadUnitDef Unit(string id) => id != null && _units.TryGetValue(id, out var d) ? d : null;
+        public static SquadBuildingDef Building(string id) => id != null && _buildings.TryGetValue(id, out var d) ? d : null;
+        public static SquadUpgradeDef Upgrade(string id) => id != null && _upgrades.TryGetValue(id, out var d) ? d : null;
+
+        public static string WorkerOf(SquadFaction f) => f == SquadFaction.Void ? VoidWorker : ExpWorker;
+        public static string MainOf(SquadFaction f) => f == SquadFaction.Void ? VoidMain : ExpMain;
+        public static string SupplyOf(SquadFaction f) => f == SquadFaction.Void ? VoidSupply : ExpSupply;
+        public static string BarracksOf(SquadFaction f) => f == SquadFaction.Void ? VoidBarracks : ExpBarracks;
+        public static string ForgeOf(SquadFaction f) => f == SquadFaction.Void ? VoidForge : ExpForge;
+        public static string SanctumOf(SquadFaction f) => f == SquadFaction.Void ? VoidSanctum : ExpSanctum;
+        public static string TowerOf(SquadFaction f) => f == SquadFaction.Void ? VoidTower : ExpTower;
+        public static string FactionNamePt(SquadFaction f) => f == SquadFaction.Void ? "Legião do Vazio" : f == SquadFaction.Expedition ? "Expedição ANU" : "Criaturas Selvagens";
+
+        /// <summary>Construções que o trabalhador da facção pode erguer, na ordem do cartão de comando.</summary>
+        public static string[] BuildMenuOf(SquadFaction f) => f == SquadFaction.Void
+            ? new[] { VoidMain, VoidSupply, VoidBarracks, VoidForge, VoidSanctum, VoidTower }
+            : new[] { ExpMain, ExpSupply, ExpBarracks, ExpForge, ExpSanctum, ExpTower };
+
+        static SquadCatalog()
+        {
+            // ── Expedição ANU ─────────────────────────────────────────────
+            AddUnit(new SquadUnitDef { Id = ExpWorker, NamePt = "Coletor Aranha", DescriptionPt = "Robô coletor: extrai cristais e metal e ergue construções.", Faction = SquadFaction.Expedition, Role = SquadUnitRole.Worker, Hotkey = "E",
+                MaxHp = 220, Armor = 0, ArmorType = SquadArmorType.Light, Damage = 5, AttackRange = 1.3f, AttackCooldown = 1.3f, MoveSpeed = 4.4f, SightRange = 9f, Radius = 0.5f,
+                Supply = 1, CostMinerals = 50, TrainSeconds = 12f, ModelPath = "Models/Props/collector_concept_01_spider_rover", ModelHeight = 1.1f, IconKey = "squad_exp_coletor", XpValue = 15, BountyMinerals = 5 });
+            AddUnit(new SquadUnitDef { Id = ExpMelee, NamePt = "Vanguarda", DescriptionPt = "Infantaria pesada de linha de frente. Forte contra perfurante.", Faction = SquadFaction.Expedition, Role = SquadUnitRole.Melee, Hotkey = "V",
+                MaxHp = 440, Armor = 2, ArmorType = SquadArmorType.Heavy, Damage = 13, AttackRange = 1.6f, AttackCooldown = 1.35f, MoveSpeed = 4.3f, SightRange = 11f, Radius = 0.6f,
+                Supply = 2, CostMinerals = 120, TrainSeconds = 18f, ModelPath = "Models/Characters/Classes/Class_04_Vanguarda", IconKey = "squad_exp_vanguarda", XpValue = 30, BountyMinerals = 12 });
+            AddUnit(new SquadUnitDef { Id = ExpRanged, NamePt = "Atirador de Fótons", DescriptionPt = "Disparo perfurante de longo alcance. Fraco no corpo a corpo.", Faction = SquadFaction.Expedition, Role = SquadUnitRole.Ranged, Hotkey = "A",
+                MaxHp = 300, Armor = 0, ArmorType = SquadArmorType.Medium, Damage = 17, AttackType = SquadAttackType.Pierce, AttackRange = 8f, AttackCooldown = 1.5f, MoveSpeed = 4.4f, SightRange = 12f,
+                Supply = 2, CostMinerals = 130, CostMetals = 20, TrainSeconds = 20f, ModelPath = "Models/Characters/Classes/Class_16_AtiradorFotons", IconKey = "squad_exp_atirador", XpValue = 30, BountyMinerals = 13 });
+            AddUnit(new SquadUnitDef { Id = ExpElite, NamePt = "Ronin de Cristal", DescriptionPt = "Duelista de elite com lâmina de cristal. Exige a Forja Arcana.", Faction = SquadFaction.Expedition, Role = SquadUnitRole.Elite, Hotkey = "R",
+                MaxHp = 820, Armor = 4, ArmorType = SquadArmorType.Heavy, Damage = 30, DamageSpread = 4, AttackRange = 1.8f, AttackCooldown = 1.3f, MoveSpeed = 4.6f, SightRange = 12f, Radius = 0.65f,
+                Supply = 4, CostMinerals = 240, CostMetals = 120, TrainSeconds = 34f, RequiresBuilding = ExpForge, ModelPath = "Models/Characters/Classes/Class_11_RoninCristal", IconKey = "squad_exp_ronin", XpValue = 60, BountyMinerals = 30 });
+            AddUnit(new SquadUnitDef { Id = ExpCaster, NamePt = "Luminar", DescriptionPt = "Conjuradora de luz: cura aliados feridos automaticamente.", Faction = SquadFaction.Expedition, Role = SquadUnitRole.Caster, Hotkey = "L",
+                MaxHp = 260, MaxMana = 200, Armor = 0, ArmorType = SquadArmorType.Unarmored, Damage = 9, AttackType = SquadAttackType.Magic, AttackRange = 7f, AttackCooldown = 1.75f, MoveSpeed = 4.2f, SightRange = 12f,
+                Supply = 2, CostMinerals = 140, CostMetals = 60, TrainSeconds = 24f, ModelPath = "Models/Characters/Classes/Class_02_Luminar", IconKey = "squad_exp_luminar", XpValue = 35, BountyMinerals = 15,
+                HealPower = 28, HealCooldown = 2.5f, HealManaCost = 6 });
+            AddUnit(new SquadUnitDef { Id = ExpSiege, NamePt = "Lançador Orbital", DescriptionPt = "Artilharia de cerco: dano em área devastador contra construções.", Faction = SquadFaction.Expedition, Role = SquadUnitRole.Siege, Hotkey = "O",
+                MaxHp = 380, Armor = 1, ArmorType = SquadArmorType.Heavy, Damage = 55, DamageSpread = 8, AttackType = SquadAttackType.Siege, AttackRange = 13f, AttackCooldown = 3.4f, SplashRadius = 2.6f, MoveSpeed = 3.5f, SightRange = 13f, Radius = 0.7f,
+                Supply = 3, CostMinerals = 200, CostMetals = 100, TrainSeconds = 32f, ModelPath = "Models/Characters/Classes/Class_07_LancadorOrbital", IconKey = "squad_exp_lancador", XpValue = 45, BountyMinerals = 22 });
+
+            AddBuilding(new SquadBuildingDef { Id = ExpMain, NamePt = "Bastião ANU", DescriptionPt = "Centro de comando: treina coletores, recebe recursos e revive campeões.", Faction = SquadFaction.Expedition, Hotkey = "B",
+                MaxHp = 2400, Armor = 5, FootprintTiles = 4, CostMinerals = 400, BuildSeconds = 70f, SupplyProvided = 12, IsMain = true, IsDropoff = true, RevivesHeroes = true,
+                Trains = new[] { ExpWorker }, SightRange = 14f, ModelHeight = 9f, IconKey = "squad_exp_bastiao", XpValue = 200 });
+            AddBuilding(new SquadBuildingDef { Id = ExpSupply, NamePt = "Silo de Suprimentos", DescriptionPt = "+8 de suprimento.", Faction = SquadFaction.Expedition, Hotkey = "S",
+                MaxHp = 550, Armor = 3, FootprintTiles = 2, CostMinerals = 100, BuildSeconds = 22f, SupplyProvided = 8, ModelHeight = 3.5f, IconKey = "squad_exp_silo", XpValue = 40 });
+            AddBuilding(new SquadBuildingDef { Id = ExpBarracks, NamePt = "Quartel da Vanguarda", DescriptionPt = "Treina a infantaria da Expedição.", Faction = SquadFaction.Expedition, Hotkey = "Q",
+                MaxHp = 1250, Armor = 5, FootprintTiles = 3, CostMinerals = 150, BuildSeconds = 35f, Trains = new[] { ExpMelee, ExpRanged, ExpElite }, ModelHeight = 6f, IconKey = "squad_exp_quartel", XpValue = 90 });
+            AddBuilding(new SquadBuildingDef { Id = ExpForge, NamePt = "Forja Arcana", DescriptionPt = "Pesquisa melhorias de armas, couraça e coleta.", Faction = SquadFaction.Expedition, Hotkey = "F",
+                MaxHp = 900, Armor = 5, FootprintTiles = 3, CostMinerals = 150, CostMetals = 50, BuildSeconds = 35f, RequiresBuilding = ExpBarracks,
+                Researches = new[] { "exp_up_laminas", "exp_up_fotons", "exp_up_couraca", "exp_up_coleta" }, ModelHeight = 5.5f, IconKey = "squad_exp_forja", XpValue = 80 });
+            AddBuilding(new SquadBuildingDef { Id = ExpSanctum, NamePt = "Santuário Luminar", DescriptionPt = "Treina conjuradores e a artilharia orbital.", Faction = SquadFaction.Expedition, Hotkey = "U",
+                MaxHp = 950, Armor = 5, FootprintTiles = 3, CostMinerals = 150, CostMetals = 100, BuildSeconds = 40f, RequiresBuilding = ExpBarracks,
+                Trains = new[] { ExpCaster, ExpSiege }, Researches = new[] { "exp_up_luz" }, ModelHeight = 7f, IconKey = "squad_exp_santuario", XpValue = 90 });
+            AddBuilding(new SquadBuildingDef { Id = ExpTower, NamePt = "Torre de Cristal", DescriptionPt = "Defesa estática com feixe perfurante.", Faction = SquadFaction.Expedition, Hotkey = "T",
+                MaxHp = 650, Armor = 4, FootprintTiles = 2, CostMinerals = 120, CostMetals = 40, BuildSeconds = 25f, RequiresBuilding = ExpBarracks,
+                AttackDamage = 22, AttackRange = 10f, AttackCooldown = 1.1f, SightRange = 13f, ModelHeight = 7f, IconKey = "squad_exp_torre", XpValue = 60 });
+
+            AddUpgrade(new SquadUpgradeDef { Id = "exp_up_laminas", NamePt = "Lâminas de Éter", DescriptionPt = "+2 de dano corpo a corpo por nível.", Faction = SquadFaction.Expedition, Hotkey = "L", Effect = SquadUpgradeEffect.MeleeDamage, AmountPerLevel = 2, IconKey = "squad_up_laminas" });
+            AddUpgrade(new SquadUpgradeDef { Id = "exp_up_fotons", NamePt = "Munição de Fótons", DescriptionPt = "+2 de dano à distância por nível.", Faction = SquadFaction.Expedition, Hotkey = "M", Effect = SquadUpgradeEffect.RangedDamage, AmountPerLevel = 2, IconKey = "squad_up_fotons" });
+            AddUpgrade(new SquadUpgradeDef { Id = "exp_up_couraca", NamePt = "Couraça de Cristal", DescriptionPt = "+1 de armadura por nível em todas as tropas.", Faction = SquadFaction.Expedition, Hotkey = "C", Effect = SquadUpgradeEffect.UnitArmor, AmountPerLevel = 1, IconKey = "squad_up_couraca" });
+            AddUpgrade(new SquadUpgradeDef { Id = "exp_up_coleta", NamePt = "Garras de Coleta", DescriptionPt = "Coletores carregam +2 por viagem.", Faction = SquadFaction.Expedition, Hotkey = "G", Effect = SquadUpgradeEffect.WorkerCarry, AmountPerLevel = 2, MaxLevel = 1, CostMinerals = 100, CostMetals = 50, ResearchSeconds = 30f, IconKey = "squad_up_coleta" });
+            AddUpgrade(new SquadUpgradeDef { Id = "exp_up_luz", NamePt = "Luz Restauradora", DescriptionPt = "+40% de cura dos conjuradores por nível.", Faction = SquadFaction.Expedition, Hotkey = "Z", Effect = SquadUpgradeEffect.CasterPower, AmountPerLevel = 40, MaxLevel = 2, IconKey = "squad_up_luz" });
+
+            // ── Legião do Vazio ────────────────────────────────────────────
+            AddUnit(new SquadUnitDef { Id = VoidWorker, NamePt = "Drone do Vazio", DescriptionPt = "Drone flutuante de coleta e construção da Legião.", Faction = SquadFaction.Void, Role = SquadUnitRole.Worker, Hotkey = "E",
+                MaxHp = 210, Armor = 0, ArmorType = SquadArmorType.Light, Damage = 5, AttackRange = 1.3f, AttackCooldown = 1.3f, MoveSpeed = 4.5f, SightRange = 9f, Radius = 0.5f,
+                Supply = 1, CostMinerals = 50, TrainSeconds = 12f, ModelPath = "Models/Props/collector_concept_02_hover_drone", ModelHeight = 1.2f, IconKey = "squad_void_drone", XpValue = 15, BountyMinerals = 5 });
+            AddUnit(new SquadUnitDef { Id = VoidMelee, NamePt = "Saqueador Abissal", DescriptionPt = "Infantaria feroz da Legião.", Faction = SquadFaction.Void, Role = SquadUnitRole.Melee, Hotkey = "S",
+                MaxHp = 420, Armor = 1, ArmorType = SquadArmorType.Heavy, Damage = 14, AttackRange = 1.6f, AttackCooldown = 1.3f, MoveSpeed = 4.4f, SightRange = 11f, Radius = 0.6f,
+                Supply = 2, CostMinerals = 115, TrainSeconds = 18f, ModelPath = "Models/Characters/Classes/Class_12_Saqueador", IconKey = "squad_void_saqueador", XpValue = 30, BountyMinerals = 12 });
+            AddUnit(new SquadUnitDef { Id = VoidRanged, NamePt = "Espectro de Fase", DescriptionPt = "Atirador espectral que dispara rajadas perfurantes.", Faction = SquadFaction.Void, Role = SquadUnitRole.Ranged, Hotkey = "F",
+                MaxHp = 290, Armor = 0, ArmorType = SquadArmorType.Medium, Damage = 16, AttackType = SquadAttackType.Pierce, AttackRange = 8f, AttackCooldown = 1.45f, MoveSpeed = 4.5f, SightRange = 12f,
+                Supply = 2, CostMinerals = 125, CostMetals = 25, TrainSeconds = 20f, ModelPath = "Models/Characters/Classes/Class_18_EspectroFase", IconKey = "squad_void_espectro", XpValue = 30, BountyMinerals = 13 });
+            AddUnit(new SquadUnitDef { Id = VoidElite, NamePt = "Holográfico Profano", DescriptionPt = "Guerreiro de elite feito de luz corrompida.", Faction = SquadFaction.Void, Role = SquadUnitRole.Elite, Hotkey = "H",
+                MaxHp = 800, Armor = 3, ArmorType = SquadArmorType.Heavy, Damage = 32, DamageSpread = 4, AttackRange = 1.8f, AttackCooldown = 1.35f, MoveSpeed = 4.6f, SightRange = 12f, Radius = 0.65f,
+                Supply = 4, CostMinerals = 240, CostMetals = 120, TrainSeconds = 34f, RequiresBuilding = VoidForge, ModelPath = "Models/Characters/Classes/Class_20_Holografico", IconKey = "squad_void_holografico", XpValue = 60, BountyMinerals = 30 });
+            AddUnit(new SquadUnitDef { Id = VoidCaster, NamePt = "Tecelã Neon", DescriptionPt = "Conjuradora que remenda a Legião com fios de neon.", Faction = SquadFaction.Void, Role = SquadUnitRole.Caster, Hotkey = "T",
+                MaxHp = 250, MaxMana = 200, Armor = 0, ArmorType = SquadArmorType.Unarmored, Damage = 10, AttackType = SquadAttackType.Magic, AttackRange = 7f, AttackCooldown = 1.7f, MoveSpeed = 4.2f, SightRange = 12f,
+                Supply = 2, CostMinerals = 140, CostMetals = 60, TrainSeconds = 24f, ModelPath = "Models/Characters/Classes/Class_17_TecelaNeon", IconKey = "squad_void_tecela", XpValue = 35, BountyMinerals = 15,
+                HealPower = 26, HealCooldown = 2.5f, HealManaCost = 6 });
+            AddUnit(new SquadUnitDef { Id = VoidSiege, NamePt = "Arcanista de Plasma", DescriptionPt = "Artilharia de plasma em área.", Faction = SquadFaction.Void, Role = SquadUnitRole.Siege, Hotkey = "P",
+                MaxHp = 360, Armor = 1, ArmorType = SquadArmorType.Heavy, Damage = 52, DamageSpread = 8, AttackType = SquadAttackType.Siege, AttackRange = 12.5f, AttackCooldown = 3.3f, SplashRadius = 2.6f, MoveSpeed = 3.6f, SightRange = 13f, Radius = 0.7f,
+                Supply = 3, CostMinerals = 200, CostMetals = 100, TrainSeconds = 32f, ModelPath = "Models/Characters/Classes/Class_15_ArcanistaPlasma", IconKey = "squad_void_arcanista", XpValue = 45, BountyMinerals = 22 });
+
+            AddBuilding(new SquadBuildingDef { Id = VoidMain, NamePt = "Núcleo do Vazio", DescriptionPt = "Coração da Legião: treina drones e revive o campeão.", Faction = SquadFaction.Void, Hotkey = "N",
+                MaxHp = 2400, Armor = 5, FootprintTiles = 4, CostMinerals = 400, BuildSeconds = 70f, SupplyProvided = 12, IsMain = true, IsDropoff = true, RevivesHeroes = true,
+                Trains = new[] { VoidWorker }, SightRange = 14f, ModelHeight = 9f, IconKey = "squad_void_nucleo", XpValue = 200 });
+            AddBuilding(new SquadBuildingDef { Id = VoidSupply, NamePt = "Pilar de Sombra", DescriptionPt = "+8 de suprimento.", Faction = SquadFaction.Void, Hotkey = "P",
+                MaxHp = 520, Armor = 3, FootprintTiles = 2, CostMinerals = 100, BuildSeconds = 22f, SupplyProvided = 8, ModelHeight = 4f, IconKey = "squad_void_pilar", XpValue = 40 });
+            AddBuilding(new SquadBuildingDef { Id = VoidBarracks, NamePt = "Covil Abissal", DescriptionPt = "Treina a infantaria da Legião.", Faction = SquadFaction.Void, Hotkey = "C",
+                MaxHp = 1250, Armor = 5, FootprintTiles = 3, CostMinerals = 150, BuildSeconds = 35f, Trains = new[] { VoidMelee, VoidRanged, VoidElite }, ModelHeight = 6f, IconKey = "squad_void_covil", XpValue = 90 });
+            AddBuilding(new SquadBuildingDef { Id = VoidForge, NamePt = "Altar de Distorção", DescriptionPt = "Pesquisa melhorias profanas.", Faction = SquadFaction.Void, Hotkey = "A",
+                MaxHp = 900, Armor = 5, FootprintTiles = 3, CostMinerals = 150, CostMetals = 50, BuildSeconds = 35f, RequiresBuilding = VoidBarracks,
+                Researches = new[] { "void_up_garras", "void_up_rajadas", "void_up_carapaca", "void_up_coleta" }, ModelHeight = 5.5f, IconKey = "squad_void_altar", XpValue = 80 });
+            AddBuilding(new SquadBuildingDef { Id = VoidSanctum, NamePt = "Obelisco Profano", DescriptionPt = "Treina tecelãs e arcanistas.", Faction = SquadFaction.Void, Hotkey = "O",
+                MaxHp = 950, Armor = 5, FootprintTiles = 3, CostMinerals = 150, CostMetals = 100, BuildSeconds = 40f, RequiresBuilding = VoidBarracks,
+                Trains = new[] { VoidCaster, VoidSiege }, Researches = new[] { "void_up_neon" }, ModelHeight = 7.5f, IconKey = "squad_void_obelisco", XpValue = 90 });
+            AddBuilding(new SquadBuildingDef { Id = VoidTower, NamePt = "Espinho Sentinela", DescriptionPt = "Espinho defensivo que dispara estilhaços.", Faction = SquadFaction.Void, Hotkey = "E",
+                MaxHp = 650, Armor = 4, FootprintTiles = 2, CostMinerals = 120, CostMetals = 40, BuildSeconds = 25f, RequiresBuilding = VoidBarracks,
+                AttackDamage = 22, AttackRange = 10f, AttackCooldown = 1.1f, SightRange = 13f, ModelHeight = 7f, IconKey = "squad_void_espinho", XpValue = 60 });
+
+            AddUpgrade(new SquadUpgradeDef { Id = "void_up_garras", NamePt = "Garras Abissais", DescriptionPt = "+2 de dano corpo a corpo por nível.", Faction = SquadFaction.Void, Effect = SquadUpgradeEffect.MeleeDamage, AmountPerLevel = 2, IconKey = "squad_up_garras" });
+            AddUpgrade(new SquadUpgradeDef { Id = "void_up_rajadas", NamePt = "Rajadas de Fase", DescriptionPt = "+2 de dano à distância por nível.", Faction = SquadFaction.Void, Effect = SquadUpgradeEffect.RangedDamage, AmountPerLevel = 2, IconKey = "squad_up_rajadas" });
+            AddUpgrade(new SquadUpgradeDef { Id = "void_up_carapaca", NamePt = "Carapaça Profana", DescriptionPt = "+1 de armadura por nível.", Faction = SquadFaction.Void, Effect = SquadUpgradeEffect.UnitArmor, AmountPerLevel = 1, IconKey = "squad_up_carapaca" });
+            AddUpgrade(new SquadUpgradeDef { Id = "void_up_coleta", NamePt = "Sifão do Vazio", DescriptionPt = "Drones carregam +2 por viagem.", Faction = SquadFaction.Void, Effect = SquadUpgradeEffect.WorkerCarry, AmountPerLevel = 2, MaxLevel = 1, CostMinerals = 100, CostMetals = 50, ResearchSeconds = 30f, IconKey = "squad_up_sifao" });
+            AddUpgrade(new SquadUpgradeDef { Id = "void_up_neon", NamePt = "Fios Restauradores", DescriptionPt = "+40% de cura das tecelãs por nível.", Faction = SquadFaction.Void, Effect = SquadUpgradeEffect.CasterPower, AmountPerLevel = 40, MaxLevel = 2, IconKey = "squad_up_neon" });
+
+            // ── Criaturas neutras (acampamentos de XP) ─────────────────────
+            AddCreep("creep_sapo", "Sapo Mecânico", "Models/Monsters/monster_mecha_frog", 1, 230, 9, 1.4f, 25, 12, 1.0f);
+            AddCreep("creep_guaxinim", "Guaxinim Sucateiro", "Models/Monsters/monster_mecha_raccoon", 2, 340, 12, 1.5f, 40, 18, 1.1f);
+            AddCreep("creep_cao", "Cão de Obsidiana", "Models/Monsters/monster_obsidian_hound", 3, 480, 16, 1.6f, 60, 25, 1.3f);
+            AddCreep("creep_espreitador", "Espreitador Venenoso", "Models/Monsters/monster_venom_stalker", 4, 620, 20, 1.7f, 85, 32, 1.6f);
+            var wyvern = AddCreep("creep_wyvern", "Serpe de Cristal", "Models/Monsters/monster_crystal_wyvern", 6, 1000, 30, 6.5f, 150, 55, 2.6f);
+            wyvern.AttackType = SquadAttackType.Pierce;
+            var dragon = AddCreep("creep_dragao", "Dragão Mecânico Ancestral", "Models/Monsters/monster_mechanical_dragon", 8, 2600, 52, 3.2f, 420, 150, 5.5f);
+            dragon.AttackType = SquadAttackType.Chaos; dragon.SplashRadius = 3f; dragon.Armor = 4; dragon.ArmorType = SquadArmorType.Heavy; dragon.Radius = 1.6f;
+
+            // Recursos (entidades neutras não selecionáveis como alvo de ataque)
+        }
+
+        private static SquadUnitDef AddCreep(string id, string name, string model, int level, int hp, int dmg, float range, int xp, int bounty, float height)
+        {
+            var d = new SquadUnitDef
+            {
+                Id = id, NamePt = name, DescriptionPt = "Criatura selvagem (nível " + level + "). Derrote para ganhar XP e cristais.",
+                Faction = SquadFaction.Neutral, Role = SquadUnitRole.Creep, MaxHp = hp, Armor = 1 + level / 3, ArmorType = SquadArmorType.Medium,
+                Damage = dmg, DamageSpread = 2 + level, AttackRange = range, AttackCooldown = 1.5f, MoveSpeed = 4.0f, SightRange = 9f,
+                Radius = 0.6f + height * 0.12f, Supply = 0, ModelPath = model, ModelHeight = height, IconKey = "squad_" + id, Level = level, XpValue = xp, BountyMinerals = bounty,
+                HpRegen = 1.0f
+            };
+            AddUnit(d);
+            return d;
+        }
+
+        private static void AddUnit(SquadUnitDef d) => _units[d.Id] = d;
+        private static void AddBuilding(SquadBuildingDef d) { if (string.IsNullOrEmpty(d.ModelPath)) d.ModelPath = ""; _buildings[d.Id] = d; }
+        private static void AddUpgrade(SquadUpgradeDef d) => _upgrades[d.Id] = d;
+    }
+}
