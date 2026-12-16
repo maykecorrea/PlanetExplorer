@@ -287,31 +287,31 @@ namespace PlanetDiscover.Core.Items
         {
             add(MakeGear("anl_t1_anel_quartzo", "Anel de Quartzo Orbital", "Pequeno amplificador de energia vital (Anel 1 ou 2).",
                 EquipmentSlot.Ring, EquipmentRarityTier.Normal, 140, 0.2f, 1, 1, 1, 0,
-                atk: 2, mag: 2, hp: 15, mp: 10, thumb: "Textures/UI/Items/eq_ring_aether"));
+                atk: 2, mag: 2, hp: 15, mp: 10, thumb: "Textures/UI/Items/anl_t1_anel_quartzo"));
 
             add(MakeGear("anl_t2_anel_foco_ciano", "Anel de Foco Ciano", "Estabiliza precisão e fluxo de mana (Anel 1 ou 2).",
                 EquipmentSlot.Ring, EquipmentRarityTier.Rare, 420, 0.2f, 1, 1, 15, 1,
-                atk: 6, mag: 6, mp: 30, dex: 3, crit: 0.03f, hit: 0.03f, thumb: "Textures/UI/Items/eq_ring_aether"));
+                atk: 6, mag: 6, mp: 30, dex: 3, crit: 0.03f, hit: 0.03f, thumb: "Textures/UI/Items/anl_t2_anel_foco_ciano"));
 
             add(MakeGear("anl_t3_anel_plasma_vivo", "Anel de Plasma Vivo", "Pulsa sincronizado ao batimento do portador (Anel 1 ou 2).",
                 EquipmentSlot.Ring, EquipmentRarityTier.Epic, 1200, 0.2f, 1, 1, 35, 1,
                 atk: 14, mag: 14, def: 6, hp: 50, mp: 50, str: 4, intel: 4, crit: 0.05f,
-                special: "+8% dano elemental.", thumb: "Textures/UI/Items/eq_ring_aether"));
+                special: "+8% dano elemental.", thumb: "Textures/UI/Items/anl_t3_anel_plasma_vivo"));
 
             add(MakeGear("anl_t4_anel_eclipse", "Anel do Eclipse Dourado", "Equilibra luz solar e gravidade do vazio (Anel 1 ou 2).",
                 EquipmentSlot.Ring, EquipmentRarityTier.Legendary, 3200, 0.2f, 1, 1, 55, 2,
                 atk: 24, mag: 24, def: 12, mdef: 12, hp: 90, mp: 85, str: 6, intel: 6, dex: 6, crit: 0.08f,
-                special: "+12% dano em ataques pelas costas/flanco.", thumb: "Textures/UI/Items/eq_ring_aether"));
+                special: "+12% dano em ataques pelas costas/flanco.", thumb: "Textures/UI/Items/anl_t4_anel_eclipse"));
 
             add(MakeGear("anl_t5_anel_infinito_quantico", "Anel do Infinito Quântico", "Dobra o tempo local acelerando cada turno (Anel 1 ou 2).",
                 EquipmentSlot.Ring, EquipmentRarityTier.UltraLegendary, 8400, 0.2f, 1, 1, 75, 2,
                 atk: 36, mag: 36, def: 18, mdef: 18, hp: 150, mp: 130, str: 10, intel: 10, dex: 10, spd: 3, crit: 0.11f,
-                special: "+15% Haste e +10% dano de Skillchain.", thumb: "Textures/UI/Items/eq_ring_aether"));
+                special: "+15% Haste e +10% dano de Skillchain.", thumb: "Textures/UI/Items/anl_t5_anel_infinito_quantico"));
 
             add(MakeGear("anl_t6_anel_conexoes_anu", "Anel Soberano das Dimensões [Único]", "Anel Único supremo de ANU; ressona em Anel 1 ou Anel 2.",
                 EquipmentSlot.Ring, EquipmentRarityTier.Unique, 21000, 0.2f, 1, 1, 90, 3,
                 atk: 52, mag: 52, def: 28, mdef: 28, hp: 240, mp: 200, str: 15, intel: 15, dex: 15, sta: 15, spd: 5, crit: 0.15f, hit: 0.10f,
-                ownerHero: "hero_main", special: "+20% EXP e JP ganhos + 10% chance de repetir magia sem gastar MP.", thumb: "Textures/UI/Items/eq_ring_aether"));
+                ownerHero: "hero_main", special: "+20% EXP e JP ganhos + 10% chance de repetir magia sem gastar MP.", thumb: "Textures/UI/Items/anl_t6_anel_conexoes_anu"));
         }
 
         // ==================== 7. COLAR 1 ====================
