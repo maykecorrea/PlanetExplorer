@@ -25,9 +25,10 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var grid = Grid();
             var checkpoints = grid.Sockets.Where(s => s.Category == KharDunCenarioCSocketCategory.Checkpoint).ToList();
-            Assert.AreEqual(2, checkpoints.Count, "só a Cidade do Koor e a entrada do Boss");
+            Assert.AreEqual(3, checkpoints.Count, "Cidade do Koor, Salão das Águas e entrada do Boss");
             Assert.IsTrue(checkpoints.Exists(s => s.Name == "Socket_Checkpoint_CidadeKoor"));
             Assert.IsTrue(checkpoints.Exists(s => s.Name == "Socket_Checkpoint_BossEntry"));
+            Assert.IsTrue(checkpoints.Exists(s => s.Name == "Socket_Checkpoint_SalaoAguas"));
 
             foreach (var cp in checkpoints)
             {

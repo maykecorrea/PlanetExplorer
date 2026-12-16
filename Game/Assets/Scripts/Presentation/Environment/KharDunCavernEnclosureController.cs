@@ -237,6 +237,8 @@ namespace PlanetDiscover.Presentation
                 {
                     if (ix < 0 || iy < 0 || ix >= KharDunCenarioCGridData.Width || iy >= KharDunCenarioCGridData.Height) continue;
                     if (gridC != null && !gridC.Walkable[ix, iy]) continue;
+                    // A bacia NO do Salão Central vira lâmina d'água contínua (abaixo): a poça elíptica antiga sai.
+                    if (ix == 93 && iy == 30) continue;
                 }
 
                 float wx = isCenarioB ? KharDunCenarioBGridData.GridToWorldX(sp.gx) : KharDunCenarioCGridData.GridToWorldX(sp.gx);
@@ -289,6 +291,9 @@ namespace PlanetDiscover.Presentation
                 SpawnedCavernWaterPoolCount++;
             }
 
+            if (!isCenarioB && gridC != null)
+                BuildSalaoAguasSunkenWaterSheet(gridC, poolsRoot, wetUnderlayMat);
+
             // Gotas sutis caindo do teto da caverna cobrindo toda a extensão do mapa
             Vector3 dripCenter = isCenarioB
                 ? new Vector3(36f, 16f, 25f)
@@ -305,6 +310,55 @@ namespace PlanetDiscover.Presentation
                 dripBox,
                 new Color(0.66f, 0.92f, 0.88f, 0.44f),
                 maxParticles: isCenarioB ? 12 : 22);
+        }
+
+        /// <summary>
+        /// Salão Central das Águas Subterrâneas: a bacia rebaixada noroeste (gx 90..96, gy 28..32, elevação 0) vira uma
+        /// lâmina d'água contínua de parede a parede do rebaixo, até o fim norte dele (encosta em gx 88..89 / gy 27 a oeste e norte,
+        /// na ilha elevada a leste/sul). Mesmo material das poças da caverna (CavernDampEmerald), sem colisor: rasa e andável.
+        /// </summary>
+        private void BuildSalaoAguasSunkenWaterSheet(KharDunCenarioCGridData grid, Transform parent, Material wetUnderlayMat)
+        {
+            const int gx0 = 90, gx1 = 96, gy0 = 28, gy1 = 32;
+            const float ts = KharDunCenarioCGridData.TileSizeMeters;
+            float x0 = KharDunCenarioCGridData.WorldOriginX + gx0 * ts;
+            float x1 = KharDunCenarioCGridData.WorldOriginX + (gx1 + 1) * ts;
+            float z1 = KharDunCenarioCGridData.WorldOriginZ + (KharDunCenarioCGridData.Height - gy0) * ts;     // borda norte
+            float z0 = KharDunCenarioCGridData.WorldOriginZ + (KharDunCenarioCGridData.Height - 1 - gy1) * ts; // borda sul
+            float floorY = grid.GetWorldYAt(93, 30);
+            float surfY = floorY + 0.042f;
+
+            var mat = RealisticWaterSurfaceLibrary.CreateWaterMaterial(
+                RealisticWaterPreset.CavernDampEmerald, "KD_CenarioC_SalaoAguasSheet", useUvEdgeFallback: false);
+
+            var go = new GameObject("CavernWaterSheet_SalaoAguas_BaciaNO");
+            go.transform.SetParent(parent, false);
+            go.layer = 4;
+            float cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f;
+            Mesh mesh;
+            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            var qmf = quad.GetComponent<MeshFilter>();
+            mesh = qmf.sharedMesh;
+            var qcol = quad.GetComponent<Collider>();
+            if (qcol != null)
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(qcol);
+                else UnityEngine.Object.DestroyImmediate(qcol);
+            }
+            if (Application.isPlaying) UnityEngine.Object.Destroy(quad);
+            else UnityEngine.Object.DestroyImmediate(quad);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            go.transform.rotation = Quaternion.Euler(90f, 0f, 0f); // Quad padrão (+Z) deitado, face para cima
+            go.transform.localScale = new Vector3(x1 - x0, z1 - z0, 1f);
+            go.transform.position = new Vector3(cx, surfY, cz);
+
+            _ = wetUnderlayMat;
+            _waterPools.Add(new CavernWaterPoolBounds { Center = new Vector3(cx, surfY, cz), RadiusX = (x1 - x0) * 0.5f, RadiusZ = (z1 - z0) * 0.5f });
+            SpawnedCavernWaterPoolCount++;
         }
 
         private void Update()

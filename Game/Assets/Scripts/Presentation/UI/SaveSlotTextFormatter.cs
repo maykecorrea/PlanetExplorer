@@ -70,6 +70,7 @@ namespace PlanetDiscover.Presentation.UI
             s = ReplaceToken(s, "CenarioC_CidadeDoKoorEColosso", "Khar-Dûn — Cidade de Koor");
             s = ReplaceToken(s, "Socket_Checkpoint_CenarioB_Entry", "Entrada da Caverna");
             s = ReplaceToken(s, "Socket_Checkpoint_CidadeKoor", "Praça de Koor");
+            s = ReplaceToken(s, "Socket_Checkpoint_SalaoAguas", "Salão das Águas");
             s = ReplaceToken(s, "Socket_Checkpoint_BossEntry", "Entrada do Colosso");
             s = ReplaceToken(s, "Socket_Checkpoint_Juncao", "Checkpoint da Junção");
             s = ReplaceToken(s, "Socket_Checkpoint_A", "Checkpoint da Cratera");
@@ -115,6 +116,7 @@ namespace PlanetDiscover.Presentation.UI
                 case "Socket_Checkpoint_Juncao": return "Checkpoint da Junção";
                 case "Socket_Checkpoint_CenarioB_Entry": return "Entrada da Caverna";
                 case "Socket_Checkpoint_CidadeKoor": return "Praça de Koor";
+                case "Socket_Checkpoint_SalaoAguas": return "Salão das Águas";
                 case "Socket_Checkpoint_BossEntry": return "Entrada do Colosso";
                 case "Socket_L2_ShipCheckpoint": return "Nave-Mãe — Sala de Máquinas";
             }
