@@ -2943,6 +2943,7 @@ namespace PlanetDiscover.Presentation.UI
                 forgeOpts.ShowStudioBackdrop = false;
                 forgeOpts.FillViewportCrop = true;
                 forgeOpts.CircularClip = true;
+                Item3DInspectionStage.UiHolderContext = null; // loja/forja: sem portador
                 forge3DViewport = Item3DViewportFactory.TryCreateInteractive3DViewport(_selectedForgeWeaponId, forgeOpts);
             }
             bool forgeHas3D = forge3DViewport != null;

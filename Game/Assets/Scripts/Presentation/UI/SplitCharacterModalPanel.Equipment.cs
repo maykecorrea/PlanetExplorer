@@ -474,7 +474,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (isEquipped)
             {
-                var tex = ResolveItemIconTexture(equippedId);
+                var tex = ResolveItemIconForHolder(equippedId, _unit);
                 if (tex != null)
                 {
                     var img = new VisualElement { name = $"equip_slot_thumb_img_{slot}", pickingMode = PickingMode.Ignore };
@@ -1755,7 +1755,7 @@ namespace PlanetDiscover.Presentation.UI
                 : EquipSubtleBorder);
             SetBorderRadius(box.style, 6f);
 
-            var tex = ResolveItemIconTexture(itemId);
+            var tex = ResolveItemIconForHolder(itemId, _unit);
             if (tex != null)
             {
                 var img = new VisualElement();

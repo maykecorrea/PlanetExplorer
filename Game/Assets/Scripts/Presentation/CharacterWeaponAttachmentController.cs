@@ -286,7 +286,8 @@ namespace PlanetDiscover.Presentation
                 case "hero_prince_anu":
                 case "hero_male":
                 case "kael":
-                    mainHandResourcePath = "Models/Weapons/wpn_t4_espada_2m";
+                    // Espada canônica do Kael: lâmina alada de borboleta (ESPADA PRINCIPAL.glb).
+                    mainHandResourcePath = "Models/Weapons/wpn_kael_asa_borboleta";
                     return;
                 case "hero_princess_anu":
                 case "hero_female":
@@ -331,7 +332,7 @@ namespace PlanetDiscover.Presentation
                 case "quebradora_sistemas":
                 case "rhea_voss":
                 case "party_rhea":
-                    mainHandResourcePath = "Models/Weapons/wpn_leg_quebradora";
+                    mainHandResourcePath = "Models/Weapons/wpn_ultra_espada_lira";
                     return;
                 case "mercenario_dimensional":
                 case "kieran_ashvale":
@@ -558,6 +559,9 @@ namespace PlanetDiscover.Presentation
                         string resolvedWeaponModel = !string.IsNullOrEmpty(wDef.ResourceModelPath)
                             ? wDef.ResourceModelPath
                             : ResolveFallbackModelPathForWeaponKind(wDef);
+                        // Espada do Destino: lâmina-borboleta só na mão do Kael (Aelira/herói criado mantêm o modelo padrão).
+                        string kaelSword = KaelButterflySwordVisual.ResolveModelOverride(unit.EquippedWeaponId, unit, KaelButterflySwordVisual.ProtagonistIsFemale());
+                        if (!string.IsNullOrEmpty(kaelSword)) resolvedWeaponModel = kaelSword;
                         if (!string.IsNullOrEmpty(resolvedWeaponModel))
                         {
                             mainPath = resolvedWeaponModel;

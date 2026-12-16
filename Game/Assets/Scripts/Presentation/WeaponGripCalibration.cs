@@ -37,7 +37,7 @@ namespace PlanetDiscover.Presentation
             { "wpn_leg_corsario", new Vector2(0.0090f, 0.0096f) },
             { "wpn_leg_engenheiro", new Vector2(0.0388f, -0.0138f) },
             { "wpn_leg_gemeos", new Vector2(0.0470f, 0.0290f) },
-            { "wpn_leg_grao_arquiteto", new Vector2(-0.0420f, -0.0042f) },
+            { "wpn_kael_asa_borboleta", new Vector2(-0.0420f, -0.0042f) },
             { "wpn_leg_hibrida", new Vector2(0.1300f, 0.0000f) },
             { "wpn_leg_mercenario", new Vector2(0.0693f, 0.0183f) },
             { "wpn_leg_paladina_solar", new Vector2(0.0769f, 0.0001f) },

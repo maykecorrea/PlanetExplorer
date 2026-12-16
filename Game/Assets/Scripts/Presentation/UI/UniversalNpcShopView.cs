@@ -2289,6 +2289,7 @@ namespace PlanetDiscover.Presentation.UI
             opts.Interactive = true;
             opts.ShowCompactToolbar = true;
             opts.LightingPreset = Item3DLightingPreset.StudioNeutral;
+            Item3DInspectionStage.UiHolderContext = null; // loja/forja: sem portador
             var viewport3D = Item3DViewportFactory.TryCreateInteractive3DViewport(itemId, opts);
             bool has3D = viewport3D != null;
 
