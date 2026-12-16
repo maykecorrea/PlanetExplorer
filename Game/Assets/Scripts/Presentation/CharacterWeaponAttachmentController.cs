@@ -286,7 +286,8 @@ namespace PlanetDiscover.Presentation
                 case "hero_prince_anu":
                 case "hero_male":
                 case "kael":
-                    mainHandResourcePath = "Models/Weapons/wpn_t4_espada_2m";
+                    // Espada canônica do Kael: lâmina alada de borboleta (ESPADA PRINCIPAL.glb).
+                    mainHandResourcePath = "Models/Weapons/wpn_kael_asa_borboleta";
                     return;
                 case "hero_princess_anu":
                 case "hero_female":
