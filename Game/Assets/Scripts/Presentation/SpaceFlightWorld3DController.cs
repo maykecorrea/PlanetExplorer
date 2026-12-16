@@ -255,6 +255,16 @@ namespace PlanetDiscover.Presentation
 
         public bool IsJetMouseFlightLocked { get; private set; }
         private Vector2 _jetMouseSteer;
+
+        /// <summary>Sensibilidade do mouse na direção da nave (0,3..2,5; padrão 1). Persistida em PlayerPrefs.</summary>
+        public static float SpaceMouseSensitivity
+        {
+            get => SpaceShipSteeringRules.ClampSensitivity(PlayerPrefs.GetFloat(SpaceShipSteeringRules.SensitivityPrefsKey, SpaceShipSteeringRules.DefaultSensitivity));
+            set
+            {
+                PlayerPrefs.SetFloat(SpaceShipSteeringRules.SensitivityPrefsKey, SpaceShipSteeringRules.ClampSensitivity(value));
+            }
+        }
         private int _ignoreNextMouseDeltaFrames;
 
         private void OnDisable()
@@ -529,13 +539,15 @@ namespace PlanetDiscover.Presentation
                     else
                     {
                         Vector2 md = mouse.delta.ReadValue();
-                        float dx = Mathf.Clamp(md.x, -120f, 120f);
-                        float dy = Mathf.Clamp(md.y, -120f, 120f);
+                        // Direção pelo mouse: px/frame -> px/s (independe do FPS), curva suave e sensibilidade ajustável.
+                        float mdt = Mathf.Max(0.0005f, Time.unscaledDeltaTime);
+                        float sens = SpaceMouseSensitivity;
                         Vector2 rawSteer = new Vector2(
-                            Mathf.Clamp(dx * 0.085f, -1f, 1f),
-                            Mathf.Clamp(-dy * 0.085f, -1f, 1f));
-                        float blend = Mathf.Clamp01(Time.unscaledDeltaTime * 28f);
-                        _jetMouseSteer = Vector2.Lerp(_jetMouseSteer, rawSteer, blend > 0f ? blend : 1f);
+                            SpaceShipSteeringRules.Deflection(Mathf.Clamp(md.x, -400f, 400f), mdt, sens),
+                            SpaceShipSteeringRules.Deflection(-Mathf.Clamp(md.y, -400f, 400f), mdt, sens));
+                        _jetMouseSteer = new Vector2(
+                            SpaceShipSteeringRules.Smooth(_jetMouseSteer.x, rawSteer.x, mdt),
+                            SpaceShipSteeringRules.Smooth(_jetMouseSteer.y, rawSteer.y, mdt));
                         if (_jetMouseSteer.sqrMagnitude < 0.00002f)
                             _jetMouseSteer = Vector2.zero;
 
@@ -652,7 +664,11 @@ namespace PlanetDiscover.Presentation
 
                 var planetMat = ApplyPlanetPbr2KMaterial(meshObj, idx, isCosmosGlb, body.BodyId);
                 meshObj = EnsurePlanetRenderable(meshObj, pivot.transform, body, planetMat);
+                // Planetas AAA: esfera lisa garantida (modelos legados/cosmos fragmentados eram irregulares),
+                // superfície com mapeamento esférico, camada de nuvens própria acima e halo atmosférico no limbo.
+                meshObj = ReplaceWithSmoothPlanetSphere(meshObj, pivot.transform, body, planetMat, idx, isCosmosGlb);
                 _planetSpinTargets[body.BodyId] = meshObj.transform;
+                BuildPlanetCloudAndAtmosphereLayers(pivot.transform, meshObj.transform, body, idx, isCosmosGlb);
 
                 // Anel de órbita de acoplagem / conquista
                 var dockRing = BuildRingLine(pivot.transform, "DockingOrbitRing", body.DockingOrbitRadius,
@@ -1368,6 +1384,7 @@ namespace PlanetDiscover.Presentation
                 if (_planetSpinTargets.TryGetValue(b.BodyId, out var spin) && spin != null)
                     spin.Rotate(Vector3.up, 9f * dt, Space.Self);
             }
+            TickPlanetCloudLayers(dt);
             for (int i = 0; i < PhysicsWorld.OrbitalHubs.Count; i++)
             {
                 var h = PhysicsWorld.OrbitalHubs[i];
