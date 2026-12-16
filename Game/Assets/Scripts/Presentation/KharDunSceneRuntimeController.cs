@@ -4777,6 +4777,57 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
+        /// Líder controlado morreu: se ainda há outro membro vivo, o controle passa automaticamente para o próximo vivo
+        /// (mesma troca de corpos/armas/HUD/câmera do [TAB]). O corpo do morto fica caído como companheiro.
+        /// False = ninguém vivo sobrou (segue o fluxo de derrota/rewind).
+        /// </summary>
+        public bool TrySwitchControlAfterLeaderDeath()
+        {
+            var squad = Session?.PlayerSquad;
+            if (squad == null || squad.Count < 2 || _heroActor == null || _partnerActor == null) return false;
+            var dead = squad[0];
+            if (dead == null || (!dead.IsDowned && dead.CurrentHp > 0)) return false;
+
+            if (_extraAllyActor != null && squad.Count > 2) EnsurePartyBodyUnits();
+            if (!PartyLeaderSwitchRules.TryCycleNextAliveLeader(squad, out var prevLeader, out var newLeader, out int previousIndexOfNewLeader))
+                return false;
+
+            Vector3 oldHeroPosBefore = _heroActor.position;
+            bool bodiesRotated = _extraAllyActor != null && squad.Count > 2
+                && TryRotatePartyBodiesToLeader(previousIndexOfNewLeader, prevLeader, newLeader);
+            ApplyPartyLeaderSwapPresentation(bodiesRotated, newLeader, prevLeader, oldHeroPosBefore);
+
+            // Garante que o corpo do morto (agora companheiro) fique caído.
+            var deadAnim = BodyAnimatorOf(prevLeader);
+            if (deadAnim != null && !deadAnim.IsDead) deadAnim.TriggerDeath(1.4f);
+            return true;
+        }
+
+        private HeroAnimationController BodyAnimatorOf(CombatUnitState unit)
+        {
+            if (unit == null) return null;
+            if (_partyBodyUnits.Count > 0)
+            {
+                if (_partnerActor != null && _partyBodyUnits.TryGetValue(_partnerActor, out var up) && ReferenceEquals(up, unit)) return _partnerAnim;
+                if (_extraAllyActor != null && _partyBodyUnits.TryGetValue(_extraAllyActor, out var ux) && ReferenceEquals(ux, unit)) return _extraAllyAnim;
+                if (_heroActor != null && _partyBodyUnits.TryGetValue(_heroActor, out var uh) && ReferenceEquals(uh, unit)) return _heroAnim;
+            }
+            return _partnerAnim;
+        }
+
+        /// <summary>Checkpoint: levanta os corpos caídos de companheiros que voltaram a viver (parceiro e 3º membro).</summary>
+        public void ReviveCompanionBodiesIfAlive()
+        {
+            var squad = Session?.PlayerSquad;
+            if (squad == null) return;
+            if (_partnerAnim != null && _partnerAnim.IsDead && squad.Count > 1 && squad[1] != null && !squad[1].IsDowned && squad[1].CurrentHp > 0)
+            { _partnerAnim.ResetAlive(true); SnapPartnerNearHero(); }
+            var xu = ExtraAllyUnit;
+            if (_extraAllyAnim != null && _extraAllyAnim.IsDead && xu != null && !xu.IsDowned && xu.CurrentHp > 0)
+            { _extraAllyAnim.ResetAlive(true); PlaceExtraAllyBesideHero(); }
+        }
+
+        /// <summary>
         /// Card do painel IA do Grupo: assume o controle do membro clicado (mesmo efeito do [TAB], direto no escolhido).
         /// Chamado com o painel aberto, então não depende do portão de input da party. Líder atual ou caído = nada.
         /// </summary>

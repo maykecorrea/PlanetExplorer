@@ -2181,7 +2181,30 @@ namespace PlanetDiscover.Presentation
                 && Time.time - _heroFlinchAt >= HeroFlinchMinGapSeconds)
             { ha.TriggerTimedHitReact(fromPos, 0.36f); _heroFlinchAt = Time.time; }
             DesktopInputRouter.TriggerRumble(0.45f, 0.25f, 0.16f);
-            if (unit.CurrentHp <= 0) OnHeroDefeated();
+            if (unit.CurrentHp <= 0)
+            {
+                unit.IsDowned = true;
+                // Ainda há outro membro vivo: passa o controle para ele em vez de dar derrota/rewind.
+                if (_scene != null && _scene.TrySwitchControlAfterLeaderDeath())
+                {
+                    OnControlledLeaderDiedAndSwitched(unit);
+                    return;
+                }
+                OnHeroDefeated();
+            }
+        }
+
+        private void OnControlledLeaderDiedAndSwitched(CombatUnitState dead)
+        {
+            _target = null;
+            _queuedSlot = -1;
+            _bufferedAttack = false;
+            _queuedSupport = null;
+            _scene.HeroInputLockSeconds = 0f;
+            OnPartyLeaderSwapped();
+            _scene.Toast(PlanetDiscover.Core.LocalizationCatalog.T(
+                $"✦ {dead?.Name} caiu! Controle assumido pelo próximo do grupo.",
+                $"✦ {dead?.Name} fell! Control passed to the next party member."));
         }
 
         private void BeginReturn(WorldEnemy e)
@@ -2717,6 +2740,7 @@ namespace PlanetDiscover.Presentation
             PlanetDiscover.Core.Items.ConsumableAndFoodRules.ReviveDownedAtRestPoint(Session.PlayerSquad, isCampOrShip);
             var pa = _scene != null ? _scene.PartnerAnimator : null;
             if (pa != null && pa.IsDead) { pa.ResetAlive(true); _scene.SnapPartnerNearHero(); }
+            _scene?.ReviveCompanionBodiesIfAlive();
         }
 
         // ===== Hover / seleção (sem colliders: elipse projetada em tela sobre o corpo do inimigo) =====
