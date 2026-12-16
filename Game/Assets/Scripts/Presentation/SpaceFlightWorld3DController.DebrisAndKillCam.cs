@@ -777,6 +777,8 @@ namespace PlanetDiscover.Presentation
         public bool ShouldTriggerKillCam(bool isBoss, bool isElite, bool isLastInWave, bool isCrit, bool isPlayerBreakup)
         {
             if (!IsActive || _flightCamera == null) return false;
+            // t807u: Kill Cam (slow-mo + zoom) somente quando uma nave de JOGADOR é destruída.
+            if (!SpaceKillCamRules.ShouldPlayKillCam(isPlayerBreakup)) return false;
             if (isPlayerBreakup)
                 return _killCamPhase == KillCamPhase.Inactive;
 

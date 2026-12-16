@@ -2649,8 +2649,7 @@ namespace PlanetDiscover.Presentation
                 TotalSpaceKills++;
                 CurrentKillStreak++;
 
-                // Kill Cam inteligente anti-enjoo (Elite/Boss, último da onda, crítico ou a cada 5 abates; cooldown 6s)
-                TryStartKillCam(boomPos, isBoss: guard.IsBoss, isElite: isElite, isLastInWave: isLastInWave, isCrit: bolt.IsCrit);
+                // t807u: abate de nave NPC (guarda/elite/boss) NÃO dispara Kill Cam; explosão e destroços acima seguem normais.
 
                 GrantSpaceKillRewards(guard, boomPos, bolt.IsCrit);
             }
