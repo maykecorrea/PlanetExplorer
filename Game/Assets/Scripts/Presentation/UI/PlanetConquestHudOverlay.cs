@@ -1,20 +1,24 @@
 using System;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// HUD Cósmico Neon de Conquista Planetária (exibido na superfície dos planetas em `PlanetDiscover.unity`):
-    /// - Em planeta NÃO conquistado: rastreador compacto em 4 etapas (Órbita -> Guardiões -> Pouso Nave-Mãe -> Base Ativa)
-    ///   com botões de ação direta (Enfrentar Guardião, Convocar Nave-Mãe [L], Retornar à Nave-Mãe).
-    /// - Em planeta CONQUISTADO: pílula discreta de Colônia (Nível, Coleta de Tributos, Upgrade, Retornar à Nave-Mãe).
+    /// HUD Cósmico AAA de Conquista Planetária & Colônia (exibido na superfície dos planetas em `PlanetDiscover.unity`):
+    /// - Em planeta NÃO conquistado: rastreador compacto em 3 etapas (Órbita 3D -> Pouso Nave-Mãe -> Construir Base)
+    ///   com botões de ação direta (Convocar Nave-Mãe [L], Cancelar Pouso, Retornar à Nave-Mãe).
+    /// - Em planeta CONQUISTADO: painel AAA de Colônia com botão dedicado sempre visível para Modo Construção [B],
+    ///   botão de Coleta de Tributos, Upgrade da Colônia, barra de progresso das estruturas (X/6) e chips de recursos ao vivo.
     /// - Ao fundar uma base (pouso completo da Gota d'Água): banner cerimonial de 6s listando as recompensas de fundação!
     /// </summary>
     public sealed class PlanetConquestHudOverlay : MonoBehaviour
     {
+        public const string StylesheetResourcePath = "UI/TerraNovaBaseAaa";
         private const float BannerHoldSeconds = 5.2f;
         private const float BannerFadeOutSeconds = 0.75f;
 
@@ -27,6 +31,17 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _stepperRow;
         private readonly VisualElement[] _stepDots = new VisualElement[3];
         private readonly Label[] _stepLabels = new Label[3];
+
+        // Barra de progresso da colônia + recursos ao vivo
+        private VisualElement _colonyMetaRow;
+        private Label _buildingsProgressLabel;
+        private VisualElement _buildingsProgressFill;
+        private Label _resSobChip;
+        private Label _resMetChip;
+        private Label _resMinChip;
+        private Label _resOrgChip;
+
+        private Button _buildModeBtn;
         private Button _primaryActionBtn;
         private Button _secondaryActionBtn;
         private Button _shipReturnBtn;
@@ -93,11 +108,11 @@ namespace PlanetDiscover.Presentation.UI
             if (_victoryBanner == null) return;
 
             _victoryTag.text = reward.IsFirstBase
-                ? "1ª BASE PLANETÁRIA FUNDADA"
-                : $"COLÔNIA #{reward.ConqueredOrder} FUNDADA";
+                ? "✦ 1ª BASE PLANETÁRIA FUNDADA ✦"
+                : $"✦ COLÔNIA #{reward.ConqueredOrder} FUNDADA ✦";
             _victoryTitle.text = $"{reward.PlanetName.ToUpperInvariant()} CONQUISTADO COM SUCESSO!";
             _victorySubtitle.text = reward.IsFirstBase
-                ? "Quartel General, Coletores Gravitacionais, Mina, Fazenda e Hangar desbloqueados!"
+                ? "Quartel General erguido! Aperte [B] ou clique em CONSTRUIR para montar sua colônia."
                 : "Colônia ativa — gerando recursos e SOB automaticamente a cada ciclo!";
 
             _victoryRewardsList.Clear();
@@ -134,26 +149,43 @@ namespace PlanetDiscover.Presentation.UI
             bool isLandingFx = msStage == MothershipConquestStage.DescendingTouchdown ||
                                msStage == MothershipConquestStage.SmokeLightningMetamorphosis;
 
-            string sig = $"{planet.PlanetId}|{rec.Stage}|" +
-                         $"{rec.ColonyLevel}|{rec.AccumulatedSovereigns}|{rec.TotalPendingResources}|" +
-                         $"{isHovering}|{isLandingFx}|{_session.PlanetConquest.HasFirstBase}";
+            int builtCount = 0;
+            int totalPalette = BaseBuildingCatalog.Palette().Count;
+            if (rec.IsConquered)
+            {
+                var fp = _session.GetActiveBaseFootprint();
+                foreach (var def in BaseBuildingCatalog.Palette())
+                    if (fp.CountOf(def.Id) > 0) builtCount++;
+            }
+
+            int gold = _session.Inventory != null ? _session.Inventory.Gold : 0;
+            int metals = _session.ResourceMine != null ? _session.ResourceMine.Metals : 0;
+            int minerals = _session.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
+            int organic = _session.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
+
+            string sig = $"{planet.PlanetId}|{rec.Stage}|{rec.ColonyLevel}|{rec.AccumulatedSovereigns}|" +
+                         $"{rec.TotalPendingResources}|{isHovering}|{isLandingFx}|{_session.PlanetConquest.HasFirstBase}|" +
+                         $"{builtCount}/{totalPalette}|{gold}|{metals}|{minerals}|{organic}";
             if (!force && sig == _lastSignature) return;
             _lastSignature = sig;
 
             _trackerCard.style.display = DisplayStyle.Flex;
 
             bool isConquered = rec.IsConquered;
+            _trackerCard.EnableInClassList("tn-tracker-card--conquest", !isConquered);
+            _trackerTag.EnableInClassList("tn-tracker-kicker--gold", !isConquered);
+
             if (!isConquered)
             {
                 bool isFirstTarget = !_session.PlanetConquest.HasFirstBase &&
                                      string.Equals(planet.PlanetId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
 
-                _trackerTag.text = isFirstTarget ? "MISSÃO OFICIAL · 1ª BASE PLANETÁRIA" : "OPERAÇÃO DE CONQUISTA PLANETÁRIA";
-                _trackerTag.style.color = new Color(1.00f, 0.84f, 0.34f);
+                _trackerTag.text = isFirstTarget ? "✦ MISSÃO OFICIAL · 1ª BASE PLANETÁRIA" : "✦ OPERAÇÃO DE CONQUISTA PLANETÁRIA";
                 _trackerTitle.text = $"{planet.Name.ToUpperInvariant()}  ·  {PlanetConquestManager.GetStageLabel(rec.Stage)}";
                 _stepperRow.style.display = DisplayStyle.Flex;
+                _colonyMetaRow.style.display = DisplayStyle.None;
+                _buildModeBtn.style.display = DisplayStyle.None;
 
-                // Fluxo novo: órbita limpa no Voo 3D -> pouso da Nave-Mãe -> erguer a base no Modo Construção
                 UpdateStepVisual(0, "1. ÓRBITA (ESPAÇO 3D)", rec.OrbitCleared, rec.Stage == PlanetConquestStage.OrbitalContested);
                 UpdateStepVisual(1, "2. POUSO NAVE-MÃE",
                     rec.MothershipLanded, rec.Stage == PlanetConquestStage.ReadyForMothershipLanding || isHovering || isLandingFx);
@@ -162,58 +194,70 @@ namespace PlanetDiscover.Presentation.UI
                 if (isLandingFx)
                 {
                     _trackerObjective.text = "Nave-Mãe em metamorfose: erguendo Quartel General e liberando Coletores Gravitacionais...";
-                    ConfigureButton(_primaryActionBtn, false, "", default, null);
-                    ConfigureButton(_secondaryActionBtn, false, "", default, null);
+                    ConfigureButton(_primaryActionBtn, false, "", null, null);
+                    ConfigureButton(_secondaryActionBtn, false, "", null, null);
                 }
                 else if (isHovering)
                 {
-                    _trackerObjective.text = "Mova o cursor sobre o terreno e CLIQUE ESQUERDO (ou [L]) para pousar a Gota d'Água!";
-                    ConfigureButton(_primaryActionBtn, false, "", default, null);
-                    ConfigureButton(_secondaryActionBtn, true, "CANCELAR POUSO", new Color(0.50f, 0.22f, 0.26f, 0.92f), _onCancelMothershipHover);
+                    _trackerObjective.text = "Mova o cursor sobre o platô e CLIQUE ESQUERDO (ou [L]) para pousar a Gota d'Água!";
+                    ConfigureButton(_primaryActionBtn, false, "", null, null);
+                    ConfigureButton(_secondaryActionBtn, true, "✕ CANCELAR POUSO", "tn-btn--danger", _onCancelMothershipHover);
                 }
                 else if (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
                 {
                     _trackerObjective.text = "Órbita limpa! Convoque a Nave-Mãe (Gota d'Água) e pouse o Quartel General.";
-                    ConfigureButton(_primaryActionBtn, true, "CONVOCAR NAVE-MÃE [L]", new Color(0.76f, 0.54f, 0.10f, 0.96f), _onSummonMothership);
-                    ConfigureButton(_secondaryActionBtn, false, "", default, null);
+                    ConfigureButton(_primaryActionBtn, true, "✦ CONVOCAR NAVE-MÃE [L]", "tn-btn--gold", _onSummonMothership);
+                    ConfigureButton(_secondaryActionBtn, false, "", null, null);
                 }
                 else
                 {
                     _trackerObjective.text = PlanetConquestManager.GetNextObjectiveText(planet, rec);
-                    ConfigureButton(_primaryActionBtn, false, "", default, null);
-                    ConfigureButton(_secondaryActionBtn, false, "", default, null);
+                    ConfigureButton(_primaryActionBtn, false, "", null, null);
+                    ConfigureButton(_secondaryActionBtn, false, "", null, null);
                 }
             }
             else
             {
                 var (sovCycle, metCycle, minCycle, orgCycle) = PlanetConquestManager.ComputeCycleYield(planet, rec.ColonyLevel);
-                _trackerTag.text = rec.IsFirstBase ? "1ª BASE OFICIAL · COLÔNIA ATIVA" : $"COLÔNIA #{rec.ConqueredOrder} · ATIVA";
-                _trackerTag.style.color = new Color(0.36f, 0.95f, 0.88f);
+                _trackerTag.text = rec.IsFirstBase ? "✦ 1ª BASE OFICIAL · COLÔNIA ATIVA" : $"✦ COLÔNIA #{rec.ConqueredOrder} · ATIVA";
                 _trackerTitle.text = $"{planet.Name.ToUpperInvariant()}  ·  COLÔNIA NV.{rec.ColonyLevel}/{PlanetConquestManager.MaxColonyLevel}";
                 _stepperRow.style.display = DisplayStyle.None;
+                _colonyMetaRow.style.display = DisplayStyle.Flex;
+
+                // Botão dedicado do Modo Construção: SEMPRE visível mesmo quando há tributos pendentes!
+                _buildModeBtn.style.display = _onOpenBuildMode != null ? DisplayStyle.Flex : DisplayStyle.None;
+
+                float pct = totalPalette > 0 ? Mathf.Clamp01(builtCount / (float)totalPalette) * 100f : 100f;
+                _buildingsProgressLabel.text = builtCount >= totalPalette
+                    ? $"BASE COMPLETA ({builtCount}/{totalPalette}) ✓"
+                    : $"ESTRUTURAS {builtCount}/{totalPalette}";
+                _buildingsProgressFill.style.width = Length.Percent(pct);
+
+                _resSobChip.text = $"{gold:N0} SOB";
+                _resMetChip.text = $"{metals}M";
+                _resMinChip.text = $"{minerals}Min";
+                _resOrgChip.text = $"{organic}Org";
 
                 if (rec.HasPendingTribute)
                 {
-                    _trackerObjective.text = $"Tributos prontos: +{rec.AccumulatedSovereigns:N0} SOB, +{rec.AccumulatedMetals}M / +{rec.AccumulatedMinerals}Min / +{rec.AccumulatedOrganic}Org";
-                    ConfigureButton(_primaryActionBtn, true, $"COLETAR (+{rec.AccumulatedSovereigns:N0} SOB)",
-                        new Color(0.14f, 0.56f, 0.40f, 0.96f), _onCollectTributes);
+                    _trackerObjective.text = $"Tributos prontos para coleta: +{rec.AccumulatedSovereigns:N0} SOB · +{rec.AccumulatedMetals}M / +{rec.AccumulatedMinerals}Min / +{rec.AccumulatedOrganic}Org";
+                    ConfigureButton(_primaryActionBtn, true, $"◈ COLETAR (+{rec.AccumulatedSovereigns:N0})", "tn-btn--emerald", _onCollectTributes);
                 }
                 else
                 {
-                    _trackerObjective.text = $"Produção por ciclo: +{sovCycle} SOB · +{metCycle}M / +{minCycle}Min / +{orgCycle}Org";
-                    ConfigureButton(_primaryActionBtn, _onOpenBuildMode != null, "MODO CONSTRUÇÃO",
-                        new Color(0.12f, 0.46f, 0.70f, 0.96f), _onOpenBuildMode);
+                    _trackerObjective.text = $"Produção por ciclo: +{sovCycle} SOB · +{metCycle}M / +{minCycle}Min / +{orgCycle}Org  ·  [B] Modo Construção";
+                    ConfigureButton(_primaryActionBtn, false, "", null, null);
                 }
 
                 if (rec.ColonyLevel < PlanetConquestManager.MaxColonyLevel)
                 {
-                    var (uSov, _, _, _) = PlanetConquestManager.GetColonyUpgradeCost(rec.ColonyLevel);
-                    ConfigureButton(_secondaryActionBtn, true, $"EVOLUIR NV.{rec.ColonyLevel + 1} ({uSov:N0})",
-                        new Color(0.22f, 0.34f, 0.62f, 0.94f), _onUpgradeColony);
+                    var (uSov, uMet, uMin, uOrg) = PlanetConquestManager.GetColonyUpgradeCost(rec.ColonyLevel);
+                    ConfigureButton(_secondaryActionBtn, true, $"▲ EVOLUIR NV.{rec.ColonyLevel + 1} ({uSov:N0})", "tn-btn--gold", _onUpgradeColony);
+                    _secondaryActionBtn.tooltip = $"Evoluir colônia para Nv.{rec.ColonyLevel + 1}: {uSov:N0} SOB · {uMet}M · {uMin}Min · {uOrg}Org";
                 }
                 else
                 {
-                    ConfigureButton(_secondaryActionBtn, false, "", default, null);
+                    ConfigureButton(_secondaryActionBtn, false, "", null, null);
                 }
             }
         }
@@ -265,116 +309,92 @@ namespace PlanetDiscover.Presentation.UI
             _root = _document.rootVisualElement;
             _root.Clear();
             _root.pickingMode = PickingMode.Ignore;
-            _root.style.position = Position.Absolute;
-            _root.style.left = 0;
-            _root.style.right = 0;
-            _root.style.top = 0;
-            _root.style.bottom = 0;
+            _root.AddToClassList("tn-hud-root");
+
+            var uss = Resources.Load<StyleSheet>(StylesheetResourcePath);
+            if (uss != null) _root.styleSheets.Add(uss);
 
             // --- 1. RASTREADOR TOP-CENTER DE CONQUISTA / COLÔNIA ---
             var topAnchor = new VisualElement();
             topAnchor.pickingMode = PickingMode.Ignore;
-            topAnchor.style.position = Position.Absolute;
-            topAnchor.style.top = 74;
-            topAnchor.style.left = 0;
-            topAnchor.style.right = 0;
-            topAnchor.style.alignItems = Align.Center;
+            topAnchor.AddToClassList("tn-tracker-anchor");
             _root.Add(topAnchor);
 
-            _trackerCard = new VisualElement();
-            _trackerCard.name = "planet_conquest_tracker_card";
-            _trackerCard.style.minWidth = 520;
-            _trackerCard.style.maxWidth = 760;
-            _trackerCard.style.paddingLeft = 18;
-            _trackerCard.style.paddingRight = 18;
-            _trackerCard.style.paddingTop = 10;
-            _trackerCard.style.paddingBottom = 10;
-            _trackerCard.style.backgroundColor = new Color(0.03f, 0.06f, 0.13f, 0.90f);
-            _trackerCard.style.borderTopWidth = 1.5f;
-            _trackerCard.style.borderBottomWidth = 1.5f;
-            _trackerCard.style.borderLeftWidth = 1.5f;
-            _trackerCard.style.borderRightWidth = 1.5f;
-            Color rim = new Color(0.24f, 0.78f, 0.96f, 0.85f);
-            _trackerCard.style.borderTopColor = rim;
-            _trackerCard.style.borderBottomColor = rim;
-            _trackerCard.style.borderLeftColor = rim;
-            _trackerCard.style.borderRightColor = rim;
-            _trackerCard.style.borderTopLeftRadius = 10;
-            _trackerCard.style.borderTopRightRadius = 10;
-            _trackerCard.style.borderBottomLeftRadius = 10;
-            _trackerCard.style.borderBottomRightRadius = 10;
+            _trackerCard = new VisualElement { name = "planet_conquest_tracker_card" };
+            _trackerCard.AddToClassList("tn-tracker-card");
             _trackerCard.style.display = DisplayStyle.None;
             topAnchor.Add(_trackerCard);
 
             var headerRow = new VisualElement();
             headerRow.pickingMode = PickingMode.Ignore;
-            headerRow.style.flexDirection = FlexDirection.Row;
-            headerRow.style.justifyContent = Justify.SpaceBetween;
-            headerRow.style.alignItems = Align.Center;
+            headerRow.AddToClassList("tn-tracker-header");
             _trackerCard.Add(headerRow);
 
             var titleCol = new VisualElement();
             titleCol.pickingMode = PickingMode.Ignore;
+            titleCol.AddToClassList("tn-tracker-title-col");
             headerRow.Add(titleCol);
 
-            _trackerTag = new Label("OPERAÇÃO DE CONQUISTA");
-            _trackerTag.style.fontSize = 11;
-            _trackerTag.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _trackerTag.style.letterSpacing = 1.1f;
-            _trackerTag.style.color = new Color(1.00f, 0.84f, 0.34f);
+            _trackerTag = new Label("✦ OPERAÇÃO DE CONQUISTA");
+            _trackerTag.AddToClassList("tn-tracker-kicker");
             titleCol.Add(_trackerTag);
 
             _trackerTitle = new Label("TERRA NOVA");
-            _trackerTitle.style.fontSize = 16;
-            _trackerTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _trackerTitle.style.color = new Color(0.95f, 0.98f, 1.00f);
+            _trackerTitle.AddToClassList("tn-tracker-title");
             titleCol.Add(_trackerTitle);
 
             var btnRow = new VisualElement();
-            btnRow.style.flexDirection = FlexDirection.Row;
-            btnRow.style.alignItems = Align.Center;
+            btnRow.AddToClassList("tn-tracker-actions");
             headerRow.Add(btnRow);
 
-            _primaryActionBtn = CreateActionButton("ENFRENTAR GUARDIÃO", new Color(0.14f, 0.48f, 0.68f, 0.96f));
-            _secondaryActionBtn = CreateActionButton("EVOLUIR", new Color(0.22f, 0.34f, 0.62f, 0.94f));
-            _shipReturnBtn = CreateActionButton("NAVE-MÃE", new Color(0.14f, 0.22f, 0.38f, 0.94f));
-            _shipReturnBtn.clicked += () => _onReturnToMotherShip?.Invoke();
+            _buildModeBtn = CreateActionButton("✦ CONSTRUIR [B]", "tn-btn--aqua");
+            _buildModeBtn.name = "planet_conquest_build_btn";
+            _buildModeBtn.tooltip = "Abrir Modo Construção da Base (atalho [B])";
+            _buildModeBtn.clicked += () =>
+            {
+                GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.72f);
+                _onOpenBuildMode?.Invoke();
+            };
 
+            _primaryActionBtn = CreateActionButton("AÇÃO", "tn-btn--emerald");
+            _primaryActionBtn.name = "planet_conquest_primary_btn";
+
+            _secondaryActionBtn = CreateActionButton("EVOLUIR", "tn-btn--gold");
+            _secondaryActionBtn.name = "planet_conquest_secondary_btn";
+
+            _shipReturnBtn = CreateActionButton("⌂ NAVE-MÃE", "tn-btn--neutral");
+            _shipReturnBtn.name = "planet_conquest_ship_btn";
+            _shipReturnBtn.clicked += () =>
+            {
+                GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.72f);
+                _onReturnToMotherShip?.Invoke();
+            };
+
+            btnRow.Add(_buildModeBtn);
             btnRow.Add(_primaryActionBtn);
             btnRow.Add(_secondaryActionBtn);
             btnRow.Add(_shipReturnBtn);
 
+            // Stepper 3 Etapas (Conquista)
             _stepperRow = new VisualElement();
             _stepperRow.pickingMode = PickingMode.Ignore;
-            _stepperRow.style.flexDirection = FlexDirection.Row;
-            _stepperRow.style.justifyContent = Justify.SpaceBetween;
-            _stepperRow.style.marginTop = 8;
-            _stepperRow.style.marginBottom = 4;
+            _stepperRow.AddToClassList("tn-stepper-row");
             _trackerCard.Add(_stepperRow);
 
             for (int i = 0; i < _stepLabels.Length; i++)
             {
                 var stepItem = new VisualElement();
                 stepItem.pickingMode = PickingMode.Ignore;
-                stepItem.style.flexDirection = FlexDirection.Row;
-                stepItem.style.alignItems = Align.Center;
-                stepItem.style.marginRight = 10;
+                stepItem.AddToClassList("tn-step-item");
 
                 var dot = new VisualElement();
                 dot.pickingMode = PickingMode.Ignore;
-                dot.style.width = 10;
-                dot.style.height = 10;
-                dot.style.borderTopLeftRadius = 5;
-                dot.style.borderTopRightRadius = 5;
-                dot.style.borderBottomLeftRadius = 5;
-                dot.style.borderBottomRightRadius = 5;
-                dot.style.marginRight = 6;
+                dot.AddToClassList("tn-step-dot");
                 stepItem.Add(dot);
 
                 var lbl = new Label();
                 lbl.pickingMode = PickingMode.Ignore;
-                lbl.style.fontSize = 12;
-                lbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                lbl.AddToClassList("tn-step-label");
                 stepItem.Add(lbl);
 
                 _stepDots[i] = dot;
@@ -382,101 +402,101 @@ namespace PlanetDiscover.Presentation.UI
                 _stepperRow.Add(stepItem);
             }
 
+            // Barra de Progresso das Estruturas + Recursos ao Vivo (Colônia Conquistada)
+            _colonyMetaRow = new VisualElement { name = "planet_conquest_colony_meta" };
+            _colonyMetaRow.pickingMode = PickingMode.Ignore;
+            _colonyMetaRow.AddToClassList("tn-colony-meta-row");
+            _colonyMetaRow.style.display = DisplayStyle.None;
+
+            var progWrap = new VisualElement();
+            progWrap.pickingMode = PickingMode.Ignore;
+            progWrap.AddToClassList("tn-progress-wrap");
+
+            _buildingsProgressLabel = new Label("ESTRUTURAS 0/6");
+            _buildingsProgressLabel.AddToClassList("tn-progress-label");
+            progWrap.Add(_buildingsProgressLabel);
+
+            var progTrack = new VisualElement();
+            progTrack.AddToClassList("tn-progress-track");
+            _buildingsProgressFill = new VisualElement();
+            _buildingsProgressFill.AddToClassList("tn-progress-fill");
+            _buildingsProgressFill.style.width = Length.Percent(0f);
+            progTrack.Add(_buildingsProgressFill);
+            progWrap.Add(progTrack);
+            _colonyMetaRow.Add(progWrap);
+
+            var resStrip = new VisualElement();
+            resStrip.pickingMode = PickingMode.Ignore;
+            resStrip.AddToClassList("tn-resource-strip");
+            _resSobChip = CreateResChip("0 SOB", "tn-res-chip--sob");
+            _resMetChip = CreateResChip("0M", "tn-res-chip--met");
+            _resMinChip = CreateResChip("0Min", "tn-res-chip--min");
+            _resOrgChip = CreateResChip("0Org", "tn-res-chip--org");
+            resStrip.Add(_resSobChip);
+            resStrip.Add(_resMetChip);
+            resStrip.Add(_resMinChip);
+            resStrip.Add(_resOrgChip);
+            _colonyMetaRow.Add(resStrip);
+            _trackerCard.Add(_colonyMetaRow);
+
             _trackerObjective = new Label();
             _trackerObjective.pickingMode = PickingMode.Ignore;
-            _trackerObjective.style.fontSize = 13;
-            _trackerObjective.style.marginTop = 4;
-            _trackerObjective.style.color = new Color(0.82f, 0.92f, 0.98f);
+            _trackerObjective.AddToClassList("tn-tracker-objective");
             _trackerCard.Add(_trackerObjective);
 
             // --- 2. BANNER CERIMONIAL DE FUNDAÇÃO DA BASE (CENTER-TOP) ---
             var bannerWrap = new VisualElement();
             bannerWrap.pickingMode = PickingMode.Ignore;
-            bannerWrap.style.position = Position.Absolute;
-            bannerWrap.style.top = 195;
-            bannerWrap.style.left = 0;
-            bannerWrap.style.right = 0;
-            bannerWrap.style.alignItems = Align.Center;
+            bannerWrap.AddToClassList("tn-victory-anchor");
             _root.Add(bannerWrap);
 
-            _victoryBanner = new VisualElement();
-            _victoryBanner.name = "planet_conquest_victory_banner";
+            _victoryBanner = new VisualElement { name = "planet_conquest_victory_banner" };
             _victoryBanner.pickingMode = PickingMode.Ignore;
-            _victoryBanner.style.minWidth = 560;
-            _victoryBanner.style.maxWidth = 820;
-            _victoryBanner.style.paddingLeft = 28;
-            _victoryBanner.style.paddingRight = 28;
-            _victoryBanner.style.paddingTop = 18;
-            _victoryBanner.style.paddingBottom = 18;
-            _victoryBanner.style.backgroundColor = new Color(0.03f, 0.07f, 0.16f, 0.95f);
-            Color goldRim = new Color(1.00f, 0.80f, 0.28f, 0.96f);
-            _victoryBanner.style.borderTopWidth = 2f;
-            _victoryBanner.style.borderBottomWidth = 2f;
-            _victoryBanner.style.borderLeftWidth = 2f;
-            _victoryBanner.style.borderRightWidth = 2f;
-            _victoryBanner.style.borderTopColor = goldRim;
-            _victoryBanner.style.borderBottomColor = goldRim;
-            _victoryBanner.style.borderLeftColor = goldRim;
-            _victoryBanner.style.borderRightColor = goldRim;
-            _victoryBanner.style.borderTopLeftRadius = 12;
-            _victoryBanner.style.borderTopRightRadius = 12;
-            _victoryBanner.style.borderBottomLeftRadius = 12;
-            _victoryBanner.style.borderBottomRightRadius = 12;
-            _victoryBanner.style.alignItems = Align.Center;
+            _victoryBanner.AddToClassList("tn-victory-banner");
             _victoryBanner.style.display = DisplayStyle.None;
             bannerWrap.Add(_victoryBanner);
 
             _victoryTag = new Label();
             _victoryTag.pickingMode = PickingMode.Ignore;
-            _victoryTag.style.fontSize = 12;
-            _victoryTag.style.letterSpacing = 1.6f;
-            _victoryTag.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _victoryTag.style.color = new Color(1.00f, 0.84f, 0.36f);
+            _victoryTag.AddToClassList("tn-victory-tag");
             _victoryBanner.Add(_victoryTag);
 
             _victoryTitle = new Label();
             _victoryTitle.pickingMode = PickingMode.Ignore;
-            _victoryTitle.style.fontSize = 24;
-            _victoryTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _victoryTitle.style.marginTop = 4;
-            _victoryTitle.style.color = Color.white;
+            _victoryTitle.AddToClassList("tn-victory-title");
             _victoryBanner.Add(_victoryTitle);
+
+            var divider = new VisualElement();
+            divider.pickingMode = PickingMode.Ignore;
+            divider.AddToClassList("tn-victory-divider");
+            _victoryBanner.Add(divider);
 
             _victorySubtitle = new Label();
             _victorySubtitle.pickingMode = PickingMode.Ignore;
-            _victorySubtitle.style.fontSize = 14;
-            _victorySubtitle.style.marginTop = 4;
-            _victorySubtitle.style.color = new Color(0.68f, 0.94f, 0.96f);
+            _victorySubtitle.AddToClassList("tn-victory-subtitle");
             _victoryBanner.Add(_victorySubtitle);
 
             _victoryRewardsList = new VisualElement();
             _victoryRewardsList.pickingMode = PickingMode.Ignore;
-            _victoryRewardsList.style.flexDirection = FlexDirection.Row;
-            _victoryRewardsList.style.flexWrap = Wrap.Wrap;
-            _victoryRewardsList.style.justifyContent = Justify.Center;
-            _victoryRewardsList.style.marginTop = 10;
+            _victoryRewardsList.AddToClassList("tn-victory-rewards");
             _victoryBanner.Add(_victoryRewardsList);
+        }
+
+        private static Label CreateResChip(string text, string variantClass)
+        {
+            var lbl = new Label(text);
+            lbl.pickingMode = PickingMode.Ignore;
+            lbl.AddToClassList("tn-res-chip");
+            lbl.AddToClassList(variantClass);
+            return lbl;
         }
 
         private void AddRewardChip(string text, Color color)
         {
             var chip = new Label(text);
             chip.pickingMode = PickingMode.Ignore;
-            chip.style.fontSize = 13;
-            chip.style.unityFontStyleAndWeight = FontStyle.Bold;
+            chip.AddToClassList("tn-reward-chip");
             chip.style.color = color;
-            chip.style.backgroundColor = new Color(0.08f, 0.14f, 0.26f, 0.92f);
-            chip.style.paddingLeft = 10;
-            chip.style.paddingRight = 10;
-            chip.style.paddingTop = 4;
-            chip.style.paddingBottom = 4;
-            chip.style.marginLeft = 4;
-            chip.style.marginRight = 4;
-            chip.style.marginTop = 4;
-            chip.style.borderTopLeftRadius = 6;
-            chip.style.borderTopRightRadius = 6;
-            chip.style.borderBottomLeftRadius = 6;
-            chip.style.borderBottomRightRadius = 6;
             _victoryRewardsList.Add(chip);
         }
 
@@ -484,48 +504,32 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (idx < 0 || idx >= _stepDots.Length) return;
             _stepLabels[idx].text = completed ? $"{text} ✓" : text;
-            if (completed)
-            {
-                _stepDots[idx].style.backgroundColor = new Color(0.28f, 0.94f, 0.56f);
-                _stepLabels[idx].style.color = new Color(0.56f, 0.98f, 0.74f);
-            }
-            else if (active)
-            {
-                _stepDots[idx].style.backgroundColor = new Color(1.00f, 0.80f, 0.24f);
-                _stepLabels[idx].style.color = new Color(1.00f, 0.90f, 0.52f);
-            }
-            else
-            {
-                _stepDots[idx].style.backgroundColor = new Color(0.32f, 0.40f, 0.52f);
-                _stepLabels[idx].style.color = new Color(0.58f, 0.66f, 0.78f);
-            }
+
+            _stepDots[idx].EnableInClassList("tn-step-dot--done", completed);
+            _stepDots[idx].EnableInClassList("tn-step-dot--active", !completed && active);
+            _stepDots[idx].EnableInClassList("tn-step-dot--idle", !completed && !active);
+
+            _stepLabels[idx].EnableInClassList("tn-step-label--done", completed);
+            _stepLabels[idx].EnableInClassList("tn-step-label--active", !completed && active);
+            _stepLabels[idx].EnableInClassList("tn-step-label--idle", !completed && !active);
         }
 
-        private static Button CreateActionButton(string text, Color bg)
+        private static Button CreateActionButton(string text, string variantClass)
         {
             var btn = new Button { text = text };
-            btn.style.height = 30;
-            btn.style.paddingLeft = 12;
-            btn.style.paddingRight = 12;
-            btn.style.marginLeft = 8;
-            btn.style.fontSize = 12;
-            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            btn.style.color = Color.white;
-            btn.style.backgroundColor = bg;
-            btn.style.borderTopLeftRadius = 6;
-            btn.style.borderTopRightRadius = 6;
-            btn.style.borderBottomLeftRadius = 6;
-            btn.style.borderBottomRightRadius = 6;
-            btn.style.borderTopWidth = 1f;
-            btn.style.borderBottomWidth = 1f;
-            btn.style.borderLeftWidth = 1f;
-            btn.style.borderRightWidth = 1f;
-            Color bCol = new Color(0.45f, 0.88f, 1.00f, 0.75f);
-            btn.style.borderTopColor = bCol;
-            btn.style.borderBottomColor = bCol;
-            btn.style.borderLeftColor = bCol;
-            btn.style.borderRightColor = bCol;
+            btn.AddToClassList("tn-btn");
+            if (!string.IsNullOrEmpty(variantClass)) btn.AddToClassList(variantClass);
             return btn;
+        }
+
+        private static void ApplyButtonVariant(Button btn, string variantClass)
+        {
+            btn.RemoveFromClassList("tn-btn--aqua");
+            btn.RemoveFromClassList("tn-btn--gold");
+            btn.RemoveFromClassList("tn-btn--emerald");
+            btn.RemoveFromClassList("tn-btn--danger");
+            btn.RemoveFromClassList("tn-btn--neutral");
+            if (!string.IsNullOrEmpty(variantClass)) btn.AddToClassList(variantClass);
         }
 
         private Action _primaryCallback;
@@ -533,13 +537,13 @@ namespace PlanetDiscover.Presentation.UI
         private bool _primaryHooked;
         private bool _secondaryHooked;
 
-        private void ConfigureButton(Button btn, bool visible, string label, Color bg, Action onClick)
+        private void ConfigureButton(Button btn, bool visible, string label, string variantClass, Action onClick)
         {
             if (btn == null) return;
             btn.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             if (!visible) return;
             btn.text = label;
-            btn.style.backgroundColor = bg;
+            ApplyButtonVariant(btn, variantClass);
 
             if (btn == _primaryActionBtn)
             {
@@ -547,7 +551,11 @@ namespace PlanetDiscover.Presentation.UI
                 if (!_primaryHooked)
                 {
                     _primaryHooked = true;
-                    btn.clicked += () => _primaryCallback?.Invoke();
+                    btn.clicked += () =>
+                    {
+                        GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.75f);
+                        _primaryCallback?.Invoke();
+                    };
                 }
             }
             else if (btn == _secondaryActionBtn)
@@ -556,7 +564,11 @@ namespace PlanetDiscover.Presentation.UI
                 if (!_secondaryHooked)
                 {
                     _secondaryHooked = true;
-                    btn.clicked += () => _secondaryCallback?.Invoke();
+                    btn.clicked += () =>
+                    {
+                        GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.75f);
+                        _secondaryCallback?.Invoke();
+                    };
                 }
             }
         }

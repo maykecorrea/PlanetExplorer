@@ -2744,6 +2744,73 @@ namespace PlanetDiscover.Backend
             return ActionResult.Success(msg);
         }
 
+        /// <summary>Avalia realocar/girar um prédio já erguido na base ativa (ignora sua própria pegada antiga).</summary>
+        public BasePlacementEvaluation EvaluateBaseBuildingMove(string buildingId, int newOriginX, int newOriginZ, int newRotationQuarterTurns, BaseFootprintGrid footprint = null)
+        {
+            BaseBuildingCatalog.TryGet(buildingId, out var def);
+            var fp = footprint ?? GetActiveBaseFootprint();
+            return BasePlacementRules.EvaluateMove(def, newOriginX, newOriginZ, newRotationQuarterTurns, fp, IsActivePlanetConquered);
+        }
+
+        /// <summary>Realoca/gira gratuitamente um prédio já erguido na base ativa (com rollback seguro em caso de falha).</summary>
+        public ActionResult MoveBaseBuilding(string buildingId, int newOriginX, int newOriginZ, int newRotationQuarterTurns)
+        {
+            if (!IsActivePlanetConquered)
+                return ActionResult.Fail("Pouse a Nave-Mãe e funde a colônia antes de reorganizar a base.");
+
+            var fp = GetActiveBaseFootprint();
+            if (!BasePlacementRules.CanDemolish(fp, buildingId, out var existing, out string err))
+                return ActionResult.Fail(err);
+
+            var ev = EvaluateBaseBuildingMove(buildingId, newOriginX, newOriginZ, newRotationQuarterTurns, fp);
+            if (!ev.IsValid)
+                return ActionResult.Fail(ev.Message);
+
+            if (!ActiveGrid.RemoveStructure(existing.OriginX, existing.OriginZ))
+                return ActionResult.Fail("Não foi possível levantar a estrutura atual.");
+
+            if (!ActiveGrid.PlaceStructure(existing.BuildingId, ev.OriginX, ev.OriginZ, ev.Width, ev.Depth, true, false, ev.RotationQuarterTurns))
+            {
+                // Rollback garantido para a posição anterior
+                ActiveGrid.PlaceStructure(existing.BuildingId, existing.OriginX, existing.OriginZ, existing.Width, existing.Depth, true, false, existing.RotationQuarterTurns);
+                return ActionResult.Fail("Não foi possível realocar o prédio nesta posição.");
+            }
+
+            BaseBuildingCatalog.TryGet(existing.BuildingId, out var def);
+            string name = def != null ? def.NamePt : existing.BuildingId;
+            string msg = $"{name} realocado para ({ev.OriginX}, {ev.OriginZ}) · {ev.RotationQuarterTurns * 90}°.";
+            Log("[Base] " + msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        /// <summary>Demole um prédio da base (exceto QG), libera os tiles na grade e devolve 50% do custo.</summary>
+        public ActionResult DemolishBaseBuilding(string buildingId)
+        {
+            if (!IsActivePlanetConquered)
+                return ActionResult.Fail("Nenhuma colônia ativa neste planeta.");
+
+            var fp = GetActiveBaseFootprint();
+            if (!BasePlacementRules.CanDemolish(fp, buildingId, out var existing, out string err))
+                return ActionResult.Fail(err);
+
+            if (!ActiveGrid.RemoveStructure(existing.OriginX, existing.OriginZ))
+                return ActionResult.Fail("Não foi possível remover a estrutura da grade.");
+
+            BaseBuildingCatalog.TryGet(existing.BuildingId, out var def);
+            var refund = BasePlacementRules.ComputeDemolishRefund(def);
+            if (refund.Sovereigns > 0) Inventory.Gold += refund.Sovereigns;
+            if (refund.Metals > 0) ResourceMine.AddResource(PlanetResourceType.Metals, refund.Metals, Inventory);
+            if (refund.Minerals > 0) ResourceMine.AddResource(PlanetResourceType.Minerals, refund.Minerals, Inventory);
+            if (refund.Organic > 0) ResourceMine.AddResource(PlanetResourceType.OrganicMatter, refund.Organic, Inventory);
+
+            string name = def != null ? def.NamePt : existing.BuildingId;
+            string msg = $"{name} demolido! Reembolso (50%): +{BaseBuildingCatalog.FormatCost(refund)}";
+            Log("[Base] " + msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
         /// <summary>
         /// Coleta os tributos passivos acumulados (Soberanos + Recursos) de uma colônia específica ou de todas.
         /// </summary>

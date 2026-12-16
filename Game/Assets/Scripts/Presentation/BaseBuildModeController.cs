@@ -10,20 +10,37 @@ using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation
 {
+    public enum BaseBuildToolMode
+    {
+        Build = 0,
+        Move = 1,
+        Demolish = 2
+    }
+
     /// <summary>
-    /// Modo Construção da Base (estilo StarCraft): palete AAA com miniaturas -> fantasma do prédio seguindo o cursor
-    /// na grade (verde = válido / vermelho = inválido), [Espaço]/botão do meio/botão UI gira 90° (sem conflito com Tab),
-    /// botão direito cancela, clique esquerdo confirma (paga via <see cref="GameSession.PlaceBaseBuilding"/>) com SFX e VFX holográfico.
+    /// Modo Construção da Base AAA (estilo StarCraft · TerraNovaBaseAaa.uss):
+    /// - 3 modos integrados: CONSTRUIR (palete 2D -> fantasma verde/vermelho), MOVER (realocação/rotação gratuita)
+    ///   e DEMOLIR (remove prédio e devolve 50% dos recursos, protegendo o Quartel General).
+    /// - Barra de recursos ao vivo (SOB/Metais/Minerais/Orgânicos) + progresso de estruturas (X/6).
+    /// - Atalhos: [B] abrir/fechar, [1..6] selecionar estrutura, [Espaço]/botão do meio girar 90°,
+    ///   clique esquerdo confirmar/interagir, botão direito/[Esc] cancelar/fechar.
     /// Toda a regra mora em <see cref="BasePlacementRules"/>; aqui é só apresentação.
     /// </summary>
     public sealed class BaseBuildModeController : MonoBehaviour
     {
+        public const Key ToggleKey = Key.B;
         public const Key RotateKey = Key.Space;
         public const string RotateKeyLabel = "Espaço";
+        public const string StylesheetResourcePath = "UI/TerraNovaBaseAaa";
         public const string ConfirmBuildSfxResource = "Audio/SFX/ui/sfx_base_build_confirm";
         public const string HoverSfxResource = "Audio/SFX/ui/sfx_ui_hover_01";
         public const string RotateSfxResource = "Audio/SFX/ui/sfx_ui_tab_01";
         public const string ErrorSfxResource = "Audio/SFX/ui/sfx_ui_error_01";
+
+        private static readonly Key[] PaletteHotkeys =
+        {
+            Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6
+        };
 
         private const float GroundY = 0.45f;
         private const float GhostLift = 0.03f;
@@ -36,12 +53,24 @@ namespace PlanetDiscover.Presentation
         private GameObject _host;
         private UIDocument _document;
         private VisualElement _root;
+        private VisualElement _panel;
         private VisualElement _palette;
-        private Label _status;
-        private Label _hint;
+        private Button _tabBuildBtn;
+        private Button _tabMoveBtn;
+        private Button _tabDemolishBtn;
         private Button _rotateBtn;
-        private readonly List<(BaseBuildingDefinition def, VisualElement card, Label state)> _cards =
-            new List<(BaseBuildingDefinition, VisualElement, Label)>();
+        private Label _progressLabel;
+        private VisualElement _progressFill;
+        private Label _walletSob;
+        private Label _walletMet;
+        private Label _walletMin;
+        private Label _walletOrg;
+        private Label _status;
+        private Label _roleDesc;
+        private Label _hint;
+
+        private readonly List<(BaseBuildingDefinition def, Button card, Label costLbl, Label stateLbl)> _cards =
+            new List<(BaseBuildingDefinition, Button, Label, Label)>();
 
         private Transform _ghostRoot;
         private GameObject _ghostModel;
@@ -52,6 +81,7 @@ namespace PlanetDiscover.Presentation
         private Material _ghostModelMat;
         private Material _revealMat;
 
+        private BaseBuildToolMode _toolMode = BaseBuildToolMode.Build;
         private BaseBuildingDefinition _selected;
         private int _rotation;
         private BaseFootprintGrid _footprint;
@@ -59,6 +89,7 @@ namespace PlanetDiscover.Presentation
         private bool _pointerOverUi;
 
         public bool IsOpen { get; private set; }
+        public BaseBuildToolMode ActiveToolMode => _toolMode;
         public BaseBuildingDefinition Selected => _selected;
         public int RotationQuarterTurns => _rotation;
         public BasePlacementEvaluation LastEvaluation => _lastEval;
@@ -71,15 +102,25 @@ namespace PlanetDiscover.Presentation
             _onPlaced = onPlaced;
         }
 
+        public void Toggle()
+        {
+            if (IsOpen) Close();
+            else Open();
+        }
+
         public void Open()
         {
             EnsureBuilt();
             IsOpen = true;
+            _toolMode = BaseBuildToolMode.Build;
             _root.style.display = DisplayStyle.Flex;
             RefreshFootprint();
+            RefreshModeTabs();
+            RefreshWalletAndProgress();
             RefreshCards();
             RefreshRotateButton();
-            SetStatus("Escolha uma estrutura no palete para projetar na colônia.", true);
+            SetStatus("Escolha uma estrutura [1–6] no palete para projetar na colônia.", true);
+            SetRoleDesc("Use as abas acima para Construir, Mover gratuitamente ou Demolir (reembolso de 50%).");
             GameAudioManager.PlaySfxGlobal(GameSfxKind.UiOpenModal, 0.72f);
         }
 
@@ -93,15 +134,84 @@ namespace PlanetDiscover.Presentation
             if (wasOpen) GameAudioManager.PlaySfxGlobal(GameSfxKind.UiCloseModal, 0.65f);
         }
 
+        public void SetToolMode(BaseBuildToolMode mode)
+        {
+            if (_toolMode == mode && _selected == null) return;
+            _toolMode = mode;
+            CancelSelection(playSfx: false);
+            RefreshModeTabs();
+            RefreshCards();
+            RefreshRotateButton();
+            switch (_toolMode)
+            {
+                case BaseBuildToolMode.Build:
+                    SetStatus("Modo CONSTRUIR: selecione uma estrutura disponível para posicionar.", true);
+                    SetRoleDesc("Prédios novos ampliam a área revelada da colônia em Terra Nova.");
+                    break;
+                case BaseBuildToolMode.Move:
+                    SetStatus("Modo MOVER: clique em um prédio construído (no mapa ou no card) para realocar grátis.", true);
+                    SetRoleDesc("Você pode girar com [Espaço] e realocar quantas vezes quiser sem custo extra.");
+                    break;
+                case BaseBuildToolMode.Demolish:
+                    SetStatus("Modo DEMOLIR: clique em um prédio construído (no mapa ou no card) para reembolsar 50%.", false);
+                    SetRoleDesc("O Quartel General é o núcleo da colônia e permanece sempre protegido.");
+                    break;
+            }
+            GameAudioManager.PlaySfxResourceGlobal(RotateSfxResource, 0.62f);
+        }
+
         public void Select(string buildingId)
         {
             if (!BaseBuildingCatalog.TryGet(buildingId, out var def) || def.IsHeadquarters) return;
+            bool isBuilt = _footprint != null && _footprint.CountOf(def.Id) > 0;
+
+            if (_toolMode == BaseBuildToolMode.Demolish)
+            {
+                if (!isBuilt)
+                {
+                    SetStatus($"{def.NamePt} ainda não foi construído para demolir.", false);
+                    GameAudioManager.PlaySfxResourceGlobal(ErrorSfxResource, 0.72f);
+                    return;
+                }
+                DemolishBuilding(def.Id);
+                return;
+            }
+
+            if (_toolMode == BaseBuildToolMode.Move)
+            {
+                if (!isBuilt)
+                {
+                    SetStatus($"{def.NamePt} ainda não está na base. Mude para CONSTRUIR para erguê-lo.", false);
+                    GameAudioManager.PlaySfxResourceGlobal(ErrorSfxResource, 0.72f);
+                    return;
+                }
+                _selected = def;
+                _rotation = GetExistingRotation(def.Id);
+                RebuildGhostModel();
+                if (_ghostModel != null)
+                    _ghostModel.transform.localRotation = Quaternion.Euler(0f, 90f * _rotation, 0f) * _ghostModelBaseRotation;
+                RefreshCards();
+                RefreshRotateButton();
+                SetStatus($"Realocando {def.NamePt} ({def.Width}×{def.Depth}) — clique em uma área verde para mover.", true);
+                SetRoleDesc(def.RolePt);
+                GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.78f);
+                return;
+            }
+
+            // Modo CONSTRUIR
+            if (isBuilt)
+            {
+                SetStatus($"{def.NamePt} já está construído. Use a aba MOVER para reposicioná-lo.", true);
+                return;
+            }
+
             _selected = def;
             _rotation = 0;
             RebuildGhostModel();
             RefreshCards();
             RefreshRotateButton();
             SetStatus($"{def.NamePt} ({def.Width}×{def.Depth}) selecionado — posicione na área revelada.", true);
+            SetRoleDesc($"{def.RolePt}  ·  Custo: {BaseBuildingCatalog.FormatCost(def.Cost)}");
             GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.78f);
         }
 
@@ -136,7 +246,9 @@ namespace PlanetDiscover.Presentation
             if (_selected == null || _session == null) return null;
             BasePlacementRules.RotatedSize(_selected, _rotation, out int w, out int d);
             var origin = BasePlacementRules.OriginFromCursor(cursorX, cursorZ, w, d);
-            _lastEval = _session.EvaluateBaseBuildingPlacement(_selected.Id, origin.X, origin.Z, _rotation, _footprint);
+            _lastEval = _toolMode == BaseBuildToolMode.Move
+                ? _session.EvaluateBaseBuildingMove(_selected.Id, origin.X, origin.Z, _rotation, _footprint)
+                : _session.EvaluateBaseBuildingPlacement(_selected.Id, origin.X, origin.Z, _rotation, _footprint);
             DrawGhost(_lastEval);
             SetStatus(_lastEval.Message, _lastEval.IsValid);
             return _lastEval;
@@ -144,9 +256,11 @@ namespace PlanetDiscover.Presentation
 
         public bool ConfirmPlacement()
         {
-            if (_selected == null || _lastEval == null) return false;
+            if (_selected == null || _lastEval == null || _session == null) return false;
             var placedEval = _lastEval;
-            var res = _session.PlaceBaseBuilding(_selected.Id, placedEval.OriginX, placedEval.OriginZ, _rotation);
+            var res = _toolMode == BaseBuildToolMode.Move
+                ? _session.MoveBaseBuilding(_selected.Id, placedEval.OriginX, placedEval.OriginZ, _rotation)
+                : _session.PlaceBaseBuilding(_selected.Id, placedEval.OriginX, placedEval.OriginZ, _rotation);
             _toast?.Invoke(res.Message, res.Ok);
             if (!res.Ok)
             {
@@ -159,14 +273,68 @@ namespace PlanetDiscover.Presentation
                 (placedEval.OriginX + (placedEval.Width - 1) * 0.5f) * s,
                 GroundY + 0.04f,
                 (placedEval.OriginZ + (placedEval.Depth - 1) * 0.5f) * s);
-            SpawnConstructionVfx(worldCenter, placedEval.Width, placedEval.Depth);
+            SpawnConstructionVfx(worldCenter, placedEval.Width, placedEval.Depth, isDemolish: false);
             GameAudioManager.PlaySfxResourceGlobal(ConfirmBuildSfxResource, 0.90f);
 
             CancelSelection(playSfx: false);
             RefreshFootprint();
+            RefreshWalletAndProgress();
             RefreshCards();
+            SetStatus(res.Message, true);
             _onPlaced?.Invoke();
             return true;
+        }
+
+        public bool DemolishBuilding(string buildingId)
+        {
+            if (_session == null) return false;
+            PlacedBaseBuilding target = default;
+            bool hadPos = _footprint != null && BasePlacementRules.CanDemolish(_footprint, buildingId, out target, out _);
+
+            var res = _session.DemolishBaseBuilding(buildingId);
+            _toast?.Invoke(res.Message, res.Ok);
+            if (!res.Ok)
+            {
+                SetStatus(res.Message, false);
+                GameAudioManager.PlaySfxResourceGlobal(ErrorSfxResource, 0.80f);
+                return false;
+            }
+
+            if (hadPos)
+            {
+                float s = PlanetSurfaceRenderer.TileScale;
+                Vector3 worldCenter = new Vector3(
+                    (target.OriginX + (target.Width - 1) * 0.5f) * s,
+                    GroundY + 0.04f,
+                    (target.OriginZ + (target.Depth - 1) * 0.5f) * s);
+                SpawnConstructionVfx(worldCenter, target.Width, target.Depth, isDemolish: true);
+            }
+
+            GameAudioManager.PlaySfxGlobal(GameSfxKind.UiCloseModal, 0.82f);
+            CancelSelection(playSfx: false);
+            RefreshFootprint();
+            RefreshWalletAndProgress();
+            RefreshCards();
+            SetStatus(res.Message, true);
+            _onPlaced?.Invoke();
+            return true;
+        }
+
+        private int GetExistingRotation(string buildingId)
+        {
+            if (_footprint == null) return 0;
+            for (int i = 0; i < _footprint.Buildings.Count; i++)
+                if (string.Equals(_footprint.Buildings[i].BuildingId, buildingId, StringComparison.OrdinalIgnoreCase))
+                    return _footprint.Buildings[i].RotationQuarterTurns;
+            return 0;
+        }
+
+        private string FindBuildingIdAtTile(int tx, int tz)
+        {
+            var grid = _session?.ActiveGrid;
+            if (grid == null) return null;
+            var cell = grid.PeekTile(tx, tz);
+            return cell?.Structure?.BuildingId;
         }
 
         private void Update()
@@ -178,9 +346,28 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            var mouse = Mouse.current;
             var kb = Keyboard.current;
-            if (kb != null && kb[RotateKey].wasPressedThisFrame) Rotate();
+            if (kb != null && !PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused())
+            {
+                if (kb.escapeKey.wasPressedThisFrame)
+                {
+                    if (_selected != null) CancelSelection();
+                    else Close();
+                    return;
+                }
+                if (kb[RotateKey].wasPressedThisFrame) Rotate();
+
+                for (int i = 0; i < PaletteHotkeys.Length && i < _cards.Count; i++)
+                {
+                    if (kb[PaletteHotkeys[i]].wasPressedThisFrame)
+                    {
+                        Select(_cards[i].def.Id);
+                        break;
+                    }
+                }
+            }
+
+            var mouse = Mouse.current;
             if (mouse == null) return;
             if (mouse.middleButton.wasPressedThisFrame) Rotate();
             if (mouse.rightButton.wasPressedThisFrame)
@@ -190,7 +377,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            if (_selected == null || _pointerOverUi) return;
+            if (_pointerOverUi) return;
             var cam = Camera.main;
             if (cam == null) return;
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
@@ -199,8 +386,28 @@ namespace PlanetDiscover.Presentation
             Vector3 p = ray.GetPoint(dist);
             int tx = Mathf.RoundToInt(p.x / PlanetSurfaceRenderer.TileScale);
             int tz = Mathf.RoundToInt(p.z / PlanetSurfaceRenderer.TileScale);
-            UpdateGhostAtTile(tx, tz);
-            if (mouse.leftButton.wasPressedThisFrame) ConfirmPlacement();
+
+            if (_selected != null)
+            {
+                UpdateGhostAtTile(tx, tz);
+                if (mouse.leftButton.wasPressedThisFrame) ConfirmPlacement();
+            }
+            else if (mouse.leftButton.wasPressedThisFrame && (_toolMode == BaseBuildToolMode.Move || _toolMode == BaseBuildToolMode.Demolish))
+            {
+                string hitId = FindBuildingIdAtTile(tx, tz);
+                if (!string.IsNullOrEmpty(hitId))
+                {
+                    if (string.Equals(hitId, BaseBuildingCatalog.HeadquartersId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        SetStatus("O Quartel General é o núcleo fixo da colônia e não pode ser movido ou demolido.", false);
+                        GameAudioManager.PlaySfxResourceGlobal(ErrorSfxResource, 0.72f);
+                    }
+                    else
+                    {
+                        Select(hitId);
+                    }
+                }
+            }
         }
 
         private void OnDestroy()
@@ -208,16 +415,16 @@ namespace PlanetDiscover.Presentation
             if (_host != null) Destroy(_host);
         }
 
-        // ------------------------------------------------------------------ VFX de confirmação AAA
+        // ------------------------------------------------------------------ VFX de confirmação / demolição AAA
 
-        private static void SpawnConstructionVfx(Vector3 center, int widthTiles, int depthTiles)
+        private static void SpawnConstructionVfx(Vector3 center, int widthTiles, int depthTiles, bool isDemolish)
         {
             if (!Application.isPlaying) return;
-            var fxGo = new GameObject("BaseBuildConstructionVfx");
+            var fxGo = new GameObject(isDemolish ? "BaseBuildDemolishVfx" : "BaseBuildConstructionVfx");
             fxGo.transform.position = center;
             var fx = fxGo.AddComponent<BaseBuildConstructionFx>();
             float radius = Mathf.Max(widthTiles, depthTiles) * PlanetSurfaceRenderer.TileScale * 0.56f;
-            fx.Launch(radius);
+            fx.Launch(radius, isDemolish);
         }
 
         private sealed class BaseBuildConstructionFx : MonoBehaviour
@@ -225,17 +432,22 @@ namespace PlanetDiscover.Presentation
             private const float Duration = 1.35f;
             private float _elapsed;
             private float _baseRadius;
+            private bool _isDemolish;
             private LineRenderer _ring;
             private Transform _beam;
             private Material _beamMat;
             private Material _ringMat;
             private const int RingSegments = 48;
 
-            public void Launch(float radius)
+            public void Launch(float radius, bool isDemolish)
             {
                 _baseRadius = Mathf.Max(1.4f, radius);
+                _isDemolish = isDemolish;
 
-                // 1. Anel holográfico expansivo dourado-ciano no chão
+                Color cStart = isDemolish ? new Color(1.0f, 0.36f, 0.32f, 0.95f) : new Color(0.20f, 0.95f, 0.86f, 0.95f);
+                Color cAccent = isDemolish ? new Color(1.0f, 0.65f, 0.28f, 0.95f) : new Color(1.0f, 0.85f, 0.38f, 0.95f);
+
+                // 1. Anel holográfico expansivo no chão
                 var ringGo = new GameObject("HoloRing");
                 ringGo.transform.SetParent(transform, false);
                 _ring = ringGo.AddComponent<LineRenderer>();
@@ -246,7 +458,7 @@ namespace PlanetDiscover.Presentation
                 _ring.endWidth = 0.22f;
                 _ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 _ring.receiveShadows = false;
-                _ringMat = MakeTransparent(new Color(0.32f, 0.95f, 1.0f, 0.92f));
+                _ringMat = MakeTransparent(cStart);
                 _ring.sharedMaterial = _ringMat;
                 UpdateRingRadius(_baseRadius * 0.55f);
 
@@ -261,10 +473,10 @@ namespace PlanetDiscover.Presentation
                 var bmr = beamGo.GetComponent<MeshRenderer>();
                 bmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 bmr.receiveShadows = false;
-                _beamMat = MakeTransparent(new Color(1.0f, 0.84f, 0.38f, 0.34f));
+                _beamMat = MakeTransparent(new Color(cAccent.r, cAccent.g, cAccent.b, 0.34f));
                 bmr.sharedMaterial = _beamMat;
 
-                // 3. Partículas leves ascendentes (fagulhas de energia dourado-ciano)
+                // 3. Partículas leves ascendentes
                 var psGo = new GameObject("HoloSparks");
                 psGo.transform.SetParent(transform, false);
                 var ps = psGo.AddComponent<ParticleSystem>();
@@ -274,10 +486,8 @@ namespace PlanetDiscover.Presentation
                 main.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 1.05f);
                 main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 3.6f);
                 main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.24f);
-                main.startColor = new ParticleSystem.MinMaxGradient(
-                    new Color(0.35f, 0.96f, 1.0f, 0.95f),
-                    new Color(1.0f, 0.85f, 0.38f, 0.95f));
-                main.gravityModifier = -0.25f;
+                main.startColor = new ParticleSystem.MinMaxGradient(cStart, cAccent);
+                main.gravityModifier = isDemolish ? 0.20f : -0.25f;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
                 main.maxParticles = 40;
 
@@ -294,7 +504,7 @@ namespace PlanetDiscover.Presentation
                 colOverLife.enabled = true;
                 var grad = new Gradient();
                 grad.SetKeys(
-                    new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.45f, 0.95f, 1f), 1f) },
+                    new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(cStart, 1f) },
                     new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.85f, 0.45f), new GradientAlphaKey(0f, 1f) });
                 colOverLife.color = new ParticleSystem.MinMaxGradient(grad);
 
@@ -334,7 +544,9 @@ namespace PlanetDiscover.Presentation
                     float width = Mathf.Lerp(0.24f, 0.03f, u);
                     _ring.startWidth = width;
                     _ring.endWidth = width;
-                    var rc = Color.Lerp(new Color(1.0f, 0.86f, 0.40f, 0.95f), new Color(0.28f, 0.94f, 1.0f, 0f), u);
+                    var rc = _isDemolish
+                        ? Color.Lerp(new Color(1.0f, 0.44f, 0.34f, 0.95f), new Color(1.0f, 0.25f, 0.22f, 0f), u)
+                        : Color.Lerp(new Color(1.0f, 0.86f, 0.40f, 0.95f), new Color(0.20f, 0.94f, 0.88f, 0f), u);
                     _ringMat.SetColor("_BaseColor", rc);
                     _ringMat.color = rc;
                 }
@@ -346,7 +558,9 @@ namespace PlanetDiscover.Presentation
                     float w = Mathf.Lerp(_baseRadius * 1.45f, _baseRadius * 0.95f, bu);
                     _beam.localPosition = new Vector3(0f, h, 0f);
                     _beam.localScale = new Vector3(w, h, w);
-                    var bc = new Color(0.45f, 0.92f, 1.0f, Mathf.Lerp(0.32f, 0f, bu * bu));
+                    var bc = _isDemolish
+                        ? new Color(1.0f, 0.38f, 0.32f, Mathf.Lerp(0.32f, 0f, bu * bu))
+                        : new Color(0.24f, 0.92f, 0.88f, Mathf.Lerp(0.32f, 0f, bu * bu));
                     _beamMat.SetColor("_BaseColor", bc);
                     _beamMat.color = bc;
                 }
@@ -398,7 +612,9 @@ namespace PlanetDiscover.Presentation
                 float cx = (ev.OriginX + (ev.Width - 1) * 0.5f) * s;
                 float cz = (ev.OriginZ + (ev.Depth - 1) * 0.5f) * s;
                 _ghostModel.transform.position = new Vector3(cx, GroundY + GhostLift, cz);
-                var tint = ev.IsValid ? new Color(0.35f, 1f, 0.55f, 0.42f) : new Color(1f, 0.3f, 0.28f, 0.42f);
+                var tint = ev.IsValid
+                    ? (_toolMode == BaseBuildToolMode.Move ? new Color(0.28f, 0.84f, 1f, 0.45f) : new Color(0.24f, 0.96f, 0.74f, 0.45f))
+                    : new Color(1f, 0.30f, 0.28f, 0.45f);
                 _ghostModelMat.SetColor("_BaseColor", tint);
                 _ghostModelMat.color = tint;
             }
@@ -421,7 +637,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _ghostTiles.Count; i++) _ghostTiles[i].SetActive(i < n);
         }
 
-        /// <summary>Overlay ciano dos tiles construíveis e revelados (a "névoa" da base que o QG e os prédios abrem).</summary>
+        /// <summary>Overlay verde-água dos tiles construíveis e revelados (a "névoa" da base que o QG e os prédios abrem).</summary>
         private void RebuildRevealOverlay()
         {
             EnsureGhostRoot();
@@ -472,10 +688,10 @@ namespace PlanetDiscover.Presentation
         {
             if (_ghostRoot != null) return;
             _ghostRoot = new GameObject("BaseBuildGhostRoot").transform;
-            _validMat = MakeTransparent(new Color(0.22f, 0.95f, 0.45f, 0.45f));
-            _invalidMat = MakeTransparent(new Color(1f, 0.22f, 0.2f, 0.5f));
-            _ghostModelMat = MakeTransparent(new Color(0.35f, 1f, 0.55f, 0.42f));
-            _revealMat = MakeTransparent(new Color(0.25f, 0.85f, 1f, 0.14f));
+            _validMat = MakeTransparent(new Color(0.18f, 0.94f, 0.78f, 0.46f));
+            _invalidMat = MakeTransparent(new Color(1f, 0.22f, 0.22f, 0.50f));
+            _ghostModelMat = MakeTransparent(new Color(0.24f, 0.96f, 0.74f, 0.44f));
+            _revealMat = MakeTransparent(new Color(0.16f, 0.90f, 0.84f, 0.14f));
         }
 
         private static Material MakeTransparent(Color c)
@@ -501,7 +717,7 @@ namespace PlanetDiscover.Presentation
             return m;
         }
 
-        // ------------------------------------------------------------------ UI do palete AAA
+        // ------------------------------------------------------------------ UI do palete AAA (TerraNovaBaseAaa.uss)
 
         private void EnsureBuilt()
         {
@@ -519,127 +735,147 @@ namespace PlanetDiscover.Presentation
 
             _root = _document.rootVisualElement;
             _root.pickingMode = PickingMode.Ignore;
-            _root.style.position = Position.Absolute;
-            _root.style.left = 0; _root.style.right = 0; _root.style.top = 0; _root.style.bottom = 0;
+            _root.AddToClassList("tn-hud-root");
+
+            var uss = Resources.Load<StyleSheet>(StylesheetResourcePath);
+            if (uss != null) _root.styleSheets.Add(uss);
 
             var dock = new VisualElement { name = "base_build_dock" };
-            dock.style.position = Position.Absolute;
-            dock.style.bottom = 148;
-            dock.style.left = 0; dock.style.right = 0;
-            dock.style.alignItems = Align.Center;
+            dock.AddToClassList("tn-build-dock");
             dock.pickingMode = PickingMode.Ignore;
             _root.Add(dock);
 
-            var panel = new VisualElement { name = "base_build_panel" };
-            panel.style.paddingLeft = 18; panel.style.paddingRight = 18; panel.style.paddingTop = 12; panel.style.paddingBottom = 12;
-            panel.style.backgroundColor = new Color(0.022f, 0.048f, 0.105f, 0.94f);
-            SetBorder(panel, new Color(0.28f, 0.84f, 0.96f, 0.88f), 1.5f, 12);
-            panel.RegisterCallback<PointerEnterEvent>(_ => _pointerOverUi = true);
-            panel.RegisterCallback<PointerLeaveEvent>(_ => _pointerOverUi = false);
-            dock.Add(panel);
+            _panel = new VisualElement { name = "base_build_panel" };
+            _panel.AddToClassList("tn-build-panel");
+            _panel.RegisterCallback<PointerEnterEvent>(_ => _pointerOverUi = true);
+            _panel.RegisterCallback<PointerLeaveEvent>(_ => _pointerOverUi = false);
+            dock.Add(_panel);
 
+            // Header: Título + Abas de Modo (Construir / Mover / Demolir) + Girar + Fechar
             var header = new VisualElement();
-            header.style.flexDirection = FlexDirection.Row;
-            header.style.justifyContent = Justify.SpaceBetween;
-            header.style.alignItems = Align.Center;
-            header.style.paddingBottom = 8;
-            header.style.borderBottomWidth = 1f;
-            header.style.borderBottomColor = new Color(0.24f, 0.64f, 0.84f, 0.35f);
+            header.AddToClassList("tn-build-header");
 
-            var titleWrap = new VisualElement();
-            titleWrap.style.flexDirection = FlexDirection.Column;
+            var titleBlock = new VisualElement();
+            titleBlock.AddToClassList("tn-build-title-block");
+            var kicker = new Label("ARQUITETURA COLONIAL · ANU");
+            kicker.AddToClassList("tn-build-kicker");
             var title = new Label("✦ MODO CONSTRUÇÃO · BASE TERRA NOVA");
-            title.style.fontSize = 15;
-            title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.color = new Color(1f, 0.86f, 0.44f);
-            titleWrap.Add(title);
-            header.Add(titleWrap);
+            title.AddToClassList("tn-build-title");
+            titleBlock.Add(kicker);
+            titleBlock.Add(title);
+            header.Add(titleBlock);
 
-            var headerBtns = new VisualElement();
-            headerBtns.style.flexDirection = FlexDirection.Row;
-            headerBtns.style.alignItems = Align.Center;
+            var modeTabs = new VisualElement { name = "base_build_mode_tabs" };
+            modeTabs.AddToClassList("tn-build-mode-tabs");
+            _tabBuildBtn = CreateModeTab("✦ CONSTRUIR", () => SetToolMode(BaseBuildToolMode.Build), "base_build_tab_build");
+            _tabMoveBtn = CreateModeTab("⇄ MOVER (GRÁTIS)", () => SetToolMode(BaseBuildToolMode.Move), "base_build_tab_move");
+            _tabDemolishBtn = CreateModeTab("✕ DEMOLIR (50%)", () => SetToolMode(BaseBuildToolMode.Demolish), "base_build_tab_demolish");
+            modeTabs.Add(_tabBuildBtn);
+            modeTabs.Add(_tabMoveBtn);
+            modeTabs.Add(_tabDemolishBtn);
+            header.Add(modeTabs);
+
+            var headerActions = new VisualElement();
+            headerActions.AddToClassList("tn-build-header-actions");
 
             _rotateBtn = new Button(Rotate) { name = "base_build_rotate_btn", text = $"↻ GIRAR 90° [{RotateKeyLabel}]" };
-            _rotateBtn.style.marginRight = 8;
-            _rotateBtn.style.paddingLeft = 10; _rotateBtn.style.paddingRight = 10;
-            _rotateBtn.style.paddingTop = 4; _rotateBtn.style.paddingBottom = 4;
-            _rotateBtn.style.fontSize = 11;
-            _rotateBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _rotateBtn.style.backgroundColor = new Color(0.07f, 0.24f, 0.36f, 0.95f);
-            _rotateBtn.style.color = new Color(0.68f, 0.96f, 1f);
-            SetBorder(_rotateBtn, new Color(0.28f, 0.82f, 0.96f, 0.8f), 1f, 6);
-            headerBtns.Add(_rotateBtn);
+            _rotateBtn.AddToClassList("tn-btn");
+            _rotateBtn.AddToClassList("tn-btn--aqua");
+            headerActions.Add(_rotateBtn);
 
-            var close = new Button(Close) { name = "base_build_close_btn", text = "✕ FECHAR" };
-            close.style.paddingLeft = 10; close.style.paddingRight = 10;
-            close.style.paddingTop = 4; close.style.paddingBottom = 4;
-            close.style.fontSize = 11;
-            close.style.unityFontStyleAndWeight = FontStyle.Bold;
-            close.style.backgroundColor = new Color(0.42f, 0.14f, 0.19f, 0.95f);
-            close.style.color = Color.white;
-            SetBorder(close, new Color(0.95f, 0.42f, 0.48f, 0.7f), 1f, 6);
-            headerBtns.Add(close);
-            header.Add(headerBtns);
-            panel.Add(header);
+            var close = new Button(Close) { name = "base_build_close_btn", text = "✕ FECHAR [ESC]" };
+            close.AddToClassList("tn-btn");
+            close.AddToClassList("tn-btn--danger");
+            headerActions.Add(close);
 
+            header.Add(headerActions);
+            _panel.Add(header);
+
+            // Faixa de Progresso + Estoque ao Vivo
+            var walletBar = new VisualElement { name = "base_build_wallet_bar" };
+            walletBar.AddToClassList("tn-build-wallet-bar");
+
+            var progWrap = new VisualElement();
+            progWrap.AddToClassList("tn-progress-wrap");
+            _progressLabel = new Label("ESTRUTURAS 0/6");
+            _progressLabel.AddToClassList("tn-progress-label");
+            progWrap.Add(_progressLabel);
+            var progTrack = new VisualElement();
+            progTrack.AddToClassList("tn-progress-track");
+            _progressFill = new VisualElement();
+            _progressFill.AddToClassList("tn-progress-fill");
+            progTrack.Add(_progressFill);
+            progWrap.Add(progTrack);
+            walletBar.Add(progWrap);
+
+            var resStrip = new VisualElement();
+            resStrip.AddToClassList("tn-resource-strip");
+            _walletSob = CreateWalletChip("0 SOB", "tn-res-chip--sob");
+            _walletMet = CreateWalletChip("0M", "tn-res-chip--met");
+            _walletMin = CreateWalletChip("0Min", "tn-res-chip--min");
+            _walletOrg = CreateWalletChip("0Org", "tn-res-chip--org");
+            resStrip.Add(_walletSob);
+            resStrip.Add(_walletMet);
+            resStrip.Add(_walletMin);
+            resStrip.Add(_walletOrg);
+            walletBar.Add(resStrip);
+            _panel.Add(walletBar);
+
+            // Palete de Cards
             _palette = new VisualElement { name = "base_build_palette" };
-            _palette.style.flexDirection = FlexDirection.Row;
-            _palette.style.flexWrap = Wrap.Wrap;
-            _palette.style.justifyContent = Justify.Center;
-            _palette.style.marginTop = 10;
-            panel.Add(_palette);
+            _palette.AddToClassList("tn-build-palette");
+            _panel.Add(_palette);
 
-            foreach (var def in BaseBuildingCatalog.Palette())
-                _palette.Add(BuildCard(def));
+            var paletteDefs = BaseBuildingCatalog.Palette();
+            for (int i = 0; i < paletteDefs.Count; i++)
+                _palette.Add(BuildCard(paletteDefs[i], i + 1));
+
+            // Rodapé de Status + Descrição da Estrutura + Atalhos
+            var detailStrip = new VisualElement();
+            detailStrip.AddToClassList("tn-build-detail-strip");
 
             _status = new Label();
-            _status.style.marginTop = 8;
-            _status.style.fontSize = 13;
-            _status.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _status.style.unityTextAlign = TextAnchor.MiddleCenter;
-            panel.Add(_status);
+            _status.AddToClassList("tn-build-status");
+            detailStrip.Add(_status);
 
-            _hint = new Label($"Clique esquerdo: construir  ·  [{RotateKeyLabel}] / botão do meio: girar 90°  ·  Botão direito: cancelar");
-            _hint.style.marginTop = 2;
-            _hint.style.fontSize = 11;
-            _hint.style.color = new Color(0.64f, 0.80f, 0.92f);
-            _hint.style.unityTextAlign = TextAnchor.MiddleCenter;
-            panel.Add(_hint);
+            _roleDesc = new Label();
+            _roleDesc.AddToClassList("tn-build-role-desc");
+            detailStrip.Add(_roleDesc);
+
+            _hint = new Label($"[1–6] Selecionar  ·  Clique esquerdo: confirmar  ·  [{RotateKeyLabel}] / botão do meio: girar 90°  ·  Botão direito / [Esc]: cancelar");
+            _hint.AddToClassList("tn-build-hint");
+            detailStrip.Add(_hint);
+            _panel.Add(detailStrip);
         }
 
-        private VisualElement BuildCard(BaseBuildingDefinition def)
+        private static Button CreateModeTab(string text, Action onClick, string name)
         {
-            var card = new Button(() => Select(def.Id)) { name = "card_" + def.Id };
-            card.text = string.Empty;
-            card.style.width = 136;
-            card.style.marginLeft = 5; card.style.marginRight = 5; card.style.marginBottom = 4;
-            card.style.paddingLeft = 6; card.style.paddingRight = 6; card.style.paddingTop = 6; card.style.paddingBottom = 7;
-            card.style.flexDirection = FlexDirection.Column;
-            card.style.alignItems = Align.Center;
-            card.style.backgroundColor = new Color(0.045f, 0.095f, 0.195f, 0.96f);
-            SetBorder(card, new Color(0.24f, 0.56f, 0.80f, 0.85f), 1.2f, 9);
+            var btn = new Button(onClick) { name = name, text = text };
+            btn.AddToClassList("tn-mode-tab");
+            return btn;
+        }
 
+        private static Label CreateWalletChip(string text, string variantClass)
+        {
+            var lbl = new Label(text);
+            lbl.AddToClassList("tn-res-chip");
+            lbl.AddToClassList(variantClass);
+            return lbl;
+        }
+
+        private VisualElement BuildCard(BaseBuildingDefinition def, int hotkeyNum)
+        {
+            var card = new Button(() => Select(def.Id)) { name = "card_" + def.Id, text = string.Empty };
+            card.AddToClassList("tn-build-card");
             card.RegisterCallback<PointerEnterEvent>(_ =>
             {
                 if (!card.enabledSelf) return;
-                card.style.backgroundColor = new Color(0.075f, 0.165f, 0.30f, 0.98f);
-                if (_selected != def)
-                    SetBorder(card, new Color(0.38f, 0.92f, 1.0f, 0.95f), 1.5f, 9);
+                SetRoleDesc($"{def.NamePt} ({def.Width}×{def.Depth}) — {def.RolePt}");
                 GameAudioManager.PlaySfxResourceGlobal(HoverSfxResource, 0.42f);
-            });
-            card.RegisterCallback<PointerLeaveEvent>(_ =>
-            {
-                card.style.backgroundColor = new Color(0.045f, 0.095f, 0.195f, 0.96f);
-                bool sel = _selected == def;
-                SetBorder(card, sel ? new Color(1f, 0.84f, 0.34f, 1f) : new Color(0.24f, 0.56f, 0.80f, 0.85f), sel ? 2f : 1.2f, 9);
             });
 
             var thumb = new VisualElement();
-            thumb.style.width = 120; thumb.style.height = 76;
-            thumb.style.justifyContent = Justify.Center;
-            thumb.style.alignItems = Align.Center;
-            thumb.style.overflow = Overflow.Hidden;
-            SetBorder(thumb, new Color(0.30f, 0.72f, 0.95f, 0.65f), 1f, 6);
+            thumb.AddToClassList("tn-card-thumb");
             var tex = Resources.Load<Texture2D>(def.ThumbnailResourcePath);
             if (tex != null)
             {
@@ -648,58 +884,81 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                thumb.style.backgroundColor = new Color(0.08f, 0.18f, 0.32f, 1f);
                 var glyph = new Label(Initials(def.NamePt));
                 glyph.style.fontSize = 26;
                 glyph.style.unityFontStyleAndWeight = FontStyle.Bold;
-                glyph.style.color = new Color(0.55f, 0.88f, 1f, 0.95f);
+                glyph.style.color = new Color(0.55f, 0.94f, 0.92f, 0.95f);
                 thumb.Add(glyph);
             }
 
+            var hotkeyBadge = new Label($"[{hotkeyNum}]");
+            hotkeyBadge.AddToClassList("tn-card-hotkey");
+            thumb.Add(hotkeyBadge);
+
             var sizeBadge = new Label($"{def.Width}×{def.Depth}");
-            sizeBadge.style.position = Position.Absolute;
-            sizeBadge.style.right = 4; sizeBadge.style.bottom = 3;
-            sizeBadge.style.paddingLeft = 4; sizeBadge.style.paddingRight = 4;
-            sizeBadge.style.paddingTop = 1; sizeBadge.style.paddingBottom = 1;
-            sizeBadge.style.fontSize = 9;
-            sizeBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
-            sizeBadge.style.backgroundColor = new Color(0.02f, 0.06f, 0.14f, 0.82f);
-            sizeBadge.style.color = new Color(0.72f, 0.95f, 1f);
-            SetBorder(sizeBadge, new Color(0.30f, 0.75f, 0.95f, 0.55f), 1f, 4);
+            sizeBadge.AddToClassList("tn-card-size-badge");
             thumb.Add(sizeBadge);
             card.Add(thumb);
 
-            var name = new Label(def.NamePt);
-            name.style.fontSize = 12;
-            name.style.unityFontStyleAndWeight = FontStyle.Bold;
-            name.style.color = Color.white;
-            name.style.marginTop = 5;
-            name.style.whiteSpace = WhiteSpace.Normal;
-            name.style.unityTextAlign = TextAnchor.MiddleCenter;
-            card.Add(name);
+            var nameLbl = new Label(def.NamePt);
+            nameLbl.AddToClassList("tn-card-name");
+            card.Add(nameLbl);
 
-            var cost = new Label($"{def.Cost.Sovereigns:N0} SOB\n{def.Cost.Metals}M · {def.Cost.Minerals}Min · {def.Cost.Organic}Org");
-            cost.style.fontSize = 10;
-            cost.style.color = new Color(1f, 0.86f, 0.5f);
-            cost.style.unityTextAlign = TextAnchor.MiddleCenter;
-            card.Add(cost);
+            var costLbl = new Label($"{def.Cost.Sovereigns:N0} SOB\n{def.Cost.Metals}M · {def.Cost.Minerals}Min · {def.Cost.Organic}Org");
+            costLbl.AddToClassList("tn-card-cost");
+            card.Add(costLbl);
 
-            var state = new Label();
-            state.style.fontSize = 10;
-            state.style.marginTop = 2;
-            state.style.unityFontStyleAndWeight = FontStyle.Bold;
-            state.style.unityTextAlign = TextAnchor.MiddleCenter;
-            card.Add(state);
+            var stateLbl = new Label();
+            stateLbl.AddToClassList("tn-card-state");
+            card.Add(stateLbl);
 
             card.tooltip = $"{def.NamePt} ({def.Width}×{def.Depth}) — {def.RolePt}";
-            _cards.Add((def, card, state));
+            _cards.Add((def, card, costLbl, stateLbl));
             return card;
+        }
+
+        private void RefreshModeTabs()
+        {
+            if (_panel == null) return;
+            _panel.EnableInClassList("tn-build-panel--move", _toolMode == BaseBuildToolMode.Move);
+            _panel.EnableInClassList("tn-build-panel--demolish", _toolMode == BaseBuildToolMode.Demolish);
+
+            _tabBuildBtn?.EnableInClassList("tn-mode-tab--active", _toolMode == BaseBuildToolMode.Build);
+            _tabMoveBtn?.EnableInClassList("tn-mode-tab--active-move", _toolMode == BaseBuildToolMode.Move);
+            _tabDemolishBtn?.EnableInClassList("tn-mode-tab--active-demolish", _toolMode == BaseBuildToolMode.Demolish);
+        }
+
+        private void RefreshWalletAndProgress()
+        {
+            if (_session == null || _walletSob == null) return;
+            int gold = _session.Inventory != null ? _session.Inventory.Gold : 0;
+            int metals = _session.ResourceMine != null ? _session.ResourceMine.Metals : 0;
+            int minerals = _session.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
+            int organic = _session.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
+
+            _walletSob.text = $"{gold:N0} SOB";
+            _walletMet.text = $"{metals} Metais";
+            _walletMin.text = $"{minerals} Minerais";
+            _walletOrg.text = $"{organic} Org";
+
+            int builtCount = 0;
+            int total = _cards.Count;
+            if (_footprint != null)
+            {
+                for (int i = 0; i < _cards.Count; i++)
+                    if (_footprint.CountOf(_cards[i].def.Id) > 0) builtCount++;
+            }
+            float pct = total > 0 ? Mathf.Clamp01(builtCount / (float)total) * 100f : 0f;
+            _progressLabel.text = builtCount >= total
+                ? $"BASE TERRA NOVA COMPLETA ({builtCount}/{total}) ✓"
+                : $"ESTRUTURAS DA COLÔNIA: {builtCount}/{total}";
+            _progressFill.style.width = Length.Percent(pct);
         }
 
         private void RefreshRotateButton()
         {
             if (_rotateBtn == null) return;
-            bool hasSel = _selected != null;
+            bool hasSel = _selected != null && _toolMode != BaseBuildToolMode.Demolish;
             _rotateBtn.SetEnabled(hasSel);
             int deg = BasePlacementRules.NormalizeRotation(_rotation) * 90;
             _rotateBtn.text = hasSel ? $"↻ GIRAR ({deg}°) [{RotateKeyLabel}]" : $"↻ GIRAR 90° [{RotateKeyLabel}]";
@@ -710,20 +969,105 @@ namespace PlanetDiscover.Presentation
             if (_session == null) return;
             for (int i = 0; i < _cards.Count; i++)
             {
-                var (def, card, state) = _cards[i];
+                var (def, card, costLbl, stateLbl) = _cards[i];
                 bool built = _footprint != null && _footprint.CountOf(def.Id) >= def.MaxCount;
                 bool afford = _session.CanAffordBaseBuilding(def);
                 bool selected = _selected == def;
-                state.text = built ? "✓ CONSTRUÍDO" : selected ? "▸ POSICIONANDO" : afford ? "DISPONÍVEL" : "SEM RECURSOS";
-                state.style.color = built
-                    ? new Color(0.45f, 0.96f, 0.68f)
-                    : selected
-                        ? new Color(1f, 0.88f, 0.36f)
-                        : afford
-                            ? new Color(0.54f, 0.92f, 1f)
-                            : new Color(1f, 0.45f, 0.42f);
-                card.SetEnabled(!built);
-                SetBorder(card, selected ? new Color(1f, 0.84f, 0.34f, 1f) : new Color(0.24f, 0.56f, 0.80f, 0.85f), selected ? 2f : 1.2f, 9);
+
+                card.RemoveFromClassList("tn-build-card--selected");
+                card.RemoveFromClassList("tn-build-card--built");
+                card.RemoveFromClassList("tn-build-card--built-demolish");
+                card.RemoveFromClassList("tn-build-card--locked");
+
+                stateLbl.RemoveFromClassList("tn-card-state--avail");
+                stateLbl.RemoveFromClassList("tn-card-state--selected");
+                stateLbl.RemoveFromClassList("tn-card-state--built");
+                stateLbl.RemoveFromClassList("tn-card-state--lack");
+                stateLbl.RemoveFromClassList("tn-card-state--move");
+                stateLbl.RemoveFromClassList("tn-card-state--demolish");
+
+                if (_toolMode == BaseBuildToolMode.Build)
+                {
+                    costLbl.text = $"{def.Cost.Sovereigns:N0} SOB\n{def.Cost.Metals}M · {def.Cost.Minerals}Min · {def.Cost.Organic}Org";
+                    costLbl.EnableInClassList("tn-card-cost--lack", !built && !afford);
+
+                    if (built)
+                    {
+                        card.AddToClassList("tn-build-card--built");
+                        stateLbl.text = "✓ CONSTRUÍDO";
+                        stateLbl.AddToClassList("tn-card-state--built");
+                        card.SetEnabled(false);
+                    }
+                    else if (selected)
+                    {
+                        card.AddToClassList("tn-build-card--selected");
+                        stateLbl.text = "▸ POSICIONANDO";
+                        stateLbl.AddToClassList("tn-card-state--selected");
+                        card.SetEnabled(true);
+                    }
+                    else if (afford)
+                    {
+                        stateLbl.text = "DISPONÍVEL";
+                        stateLbl.AddToClassList("tn-card-state--avail");
+                        card.SetEnabled(true);
+                    }
+                    else
+                    {
+                        stateLbl.text = "SEM RECURSOS";
+                        stateLbl.AddToClassList("tn-card-state--lack");
+                        card.SetEnabled(true);
+                    }
+                }
+                else if (_toolMode == BaseBuildToolMode.Move)
+                {
+                    costLbl.text = built ? "Realocação gratuita\n[Espaço] girar 90°" : "Não construído";
+                    costLbl.EnableInClassList("tn-card-cost--lack", false);
+
+                    if (!built)
+                    {
+                        card.AddToClassList("tn-build-card--locked");
+                        stateLbl.text = "INDISPONÍVEL";
+                        stateLbl.AddToClassList("tn-card-state--lack");
+                        card.SetEnabled(false);
+                    }
+                    else if (selected)
+                    {
+                        card.AddToClassList("tn-build-card--selected");
+                        stateLbl.text = "⇄ REALOCANDO";
+                        stateLbl.AddToClassList("tn-card-state--selected");
+                        card.SetEnabled(true);
+                    }
+                    else
+                    {
+                        card.AddToClassList("tn-build-card--built");
+                        stateLbl.text = "⇄ CLIQUE P/ MOVER";
+                        stateLbl.AddToClassList("tn-card-state--move");
+                        card.SetEnabled(true);
+                    }
+                }
+                else // Demolish
+                {
+                    var refund = BasePlacementRules.ComputeDemolishRefund(def);
+                    costLbl.text = built
+                        ? $"+{refund.Sovereigns:N0} SOB\n+{refund.Metals}M · +{refund.Minerals}Min · +{refund.Organic}Org"
+                        : "Não construído";
+                    costLbl.EnableInClassList("tn-card-cost--lack", false);
+
+                    if (!built)
+                    {
+                        card.AddToClassList("tn-build-card--locked");
+                        stateLbl.text = "INDISPONÍVEL";
+                        stateLbl.AddToClassList("tn-card-state--lack");
+                        card.SetEnabled(false);
+                    }
+                    else
+                    {
+                        card.AddToClassList("tn-build-card--built-demolish");
+                        stateLbl.text = "✕ DEMOLIR (50%)";
+                        stateLbl.AddToClassList("tn-card-state--demolish");
+                        card.SetEnabled(true);
+                    }
+                }
             }
         }
 
@@ -731,7 +1075,13 @@ namespace PlanetDiscover.Presentation
         {
             if (_status == null) return;
             _status.text = text ?? string.Empty;
-            _status.style.color = ok ? new Color(0.55f, 1f, 0.72f) : new Color(1f, 0.52f, 0.45f);
+            _status.EnableInClassList("tn-build-status--err", !ok);
+        }
+
+        private void SetRoleDesc(string text)
+        {
+            if (_roleDesc == null) return;
+            _roleDesc.text = text ?? string.Empty;
         }
 
         private static string Initials(string name)
@@ -741,14 +1091,6 @@ namespace PlanetDiscover.Presentation
             string a = parts[0].Substring(0, 1);
             string b = parts.Length > 1 ? parts[parts.Length - 1].Substring(0, 1) : string.Empty;
             return (a + b).ToUpperInvariant();
-        }
-
-        private static void SetBorder(VisualElement e, Color c, float w, float radius)
-        {
-            e.style.borderTopColor = c; e.style.borderBottomColor = c; e.style.borderLeftColor = c; e.style.borderRightColor = c;
-            e.style.borderTopWidth = w; e.style.borderBottomWidth = w; e.style.borderLeftWidth = w; e.style.borderRightWidth = w;
-            e.style.borderTopLeftRadius = radius; e.style.borderTopRightRadius = radius;
-            e.style.borderBottomLeftRadius = radius; e.style.borderBottomRightRadius = radius;
         }
     }
 }

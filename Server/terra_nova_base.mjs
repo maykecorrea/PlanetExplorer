@@ -1,0 +1,413 @@
+/**
+ * Validação e simulação autoritativa server-side da Base Planetária Terra Nova.
+ * Espelho exato de `Game/Assets/Scripts/Core/Base/BaseBuildingCatalog.cs` e `BasePlacementRules.cs`.
+ * Zero dependências externas — usado pelas rotas `/api/base/*` em `Server/server.mjs`.
+ */
+
+export const HEADQUARTERS_ID = 'base_hub';
+export const DEMOLISH_REFUND_RATIO = 0.5;
+
+export const DEFAULT_BUILD_ZONE = Object.freeze({
+  minX: -15,
+  maxX: 15,
+  minZ: -15,
+  maxZ: 15,
+});
+
+export const TERRA_NOVA_FARM_ZONE = Object.freeze({
+  minX: -6,
+  maxX: 4,
+  minZ: -5,
+  maxZ: 5,
+});
+
+export const BASE_BUILDING_CATALOG = Object.freeze([
+  Object.freeze({
+    id: 'base_hub',
+    namePt: 'Quartel General',
+    nameEn: 'Headquarters',
+    width: 2,
+    depth: 2,
+    cost: Object.freeze({ sovereigns: 0, metals: 0, minerals: 0, organic: 0 }),
+    maxCount: 1,
+    revealRadiusTiles: 10,
+    isHeadquarters: true,
+  }),
+  Object.freeze({
+    id: 'barracks_factory',
+    namePt: 'Quartel',
+    nameEn: 'Barracks',
+    width: 2,
+    depth: 2,
+    cost: Object.freeze({ sovereigns: 450, metals: 12, minerals: 6, organic: 4 }),
+    maxCount: 1,
+    revealRadiusTiles: 6,
+    isHeadquarters: false,
+  }),
+  Object.freeze({
+    id: 'planetary_mine',
+    namePt: 'Mina Planetária',
+    nameEn: 'Planetary Mine',
+    width: 2,
+    depth: 2,
+    cost: Object.freeze({ sovereigns: 300, metals: 6, minerals: 4, organic: 2 }),
+    maxCount: 1,
+    revealRadiusTiles: 6,
+    isHeadquarters: false,
+  }),
+  Object.freeze({
+    id: 'hangar_building',
+    namePt: 'Hangar Orbital',
+    nameEn: 'Orbital Hangar',
+    width: 2,
+    depth: 2,
+    cost: Object.freeze({ sovereigns: 520, metals: 14, minerals: 8, organic: 2 }),
+    maxCount: 1,
+    revealRadiusTiles: 6,
+    isHeadquarters: false,
+  }),
+  Object.freeze({
+    id: 'starship_pad',
+    namePt: 'Plataforma Estelar',
+    nameEn: 'Starship Pad',
+    width: 3,
+    depth: 2,
+    cost: Object.freeze({ sovereigns: 380, metals: 10, minerals: 6, organic: 0 }),
+    maxCount: 1,
+    revealRadiusTiles: 5,
+    isHeadquarters: false,
+  }),
+  Object.freeze({
+    id: 'barn_building',
+    namePt: 'Biodomo Celeiro',
+    nameEn: 'Biodome Barn',
+    width: 2,
+    depth: 2,
+    cost: Object.freeze({ sovereigns: 320, metals: 6, minerals: 3, organic: 8 }),
+    maxCount: 1,
+    revealRadiusTiles: 5,
+    isHeadquarters: false,
+  }),
+  Object.freeze({
+    id: 'embassy_comms',
+    namePt: 'Embaixada de Comunicações',
+    nameEn: 'Comms Embassy',
+    width: 2,
+    depth: 2,
+    cost: Object.freeze({ sovereigns: 420, metals: 8, minerals: 10, organic: 2 }),
+    maxCount: 1,
+    revealRadiusTiles: 5,
+    isHeadquarters: false,
+  }),
+]);
+
+const CATALOG_BY_ID = new Map(BASE_BUILDING_CATALOG.map((b) => [b.id, b]));
+
+export function getBuildingDef(buildingId) {
+  if (!buildingId) return null;
+  return CATALOG_BY_ID.get(String(buildingId).trim().toLowerCase()) || null;
+}
+
+export function normalizeRotation(quarterTurns) {
+  const n = Math.trunc(Number(quarterTurns) || 0);
+  return ((n % 4) + 4) % 4;
+}
+
+export function getRotatedSize(def, rotationQuarterTurns) {
+  const rot = normalizeRotation(rotationQuarterTurns);
+  const swap = rot % 2 === 1;
+  return {
+    width: swap ? def.depth : def.width,
+    depth: swap ? def.width : def.depth,
+    rotationQuarterTurns: rot,
+  };
+}
+
+export function computeDemolishRefund(def) {
+  if (!def || def.isHeadquarters) {
+    return { sovereigns: 0, metals: 0, minerals: 0, organic: 0 };
+  }
+  return {
+    sovereigns: Math.floor(def.cost.sovereigns * DEMOLISH_REFUND_RATIO),
+    metals: Math.floor(def.cost.metals * DEMOLISH_REFUND_RATIO),
+    minerals: Math.floor(def.cost.minerals * DEMOLISH_REFUND_RATIO),
+    organic: Math.floor(def.cost.organic * DEMOLISH_REFUND_RATIO),
+  };
+}
+
+export function canAffordCost(wallet, cost) {
+  const w = wallet || {};
+  return (
+    (Number(w.sovereigns) || 0) >= (cost.sovereigns || 0) &&
+    (Number(w.metals) || 0) >= (cost.metals || 0) &&
+    (Number(w.minerals) || 0) >= (cost.minerals || 0) &&
+    (Number(w.organic) || 0) >= (cost.organic || 0)
+  );
+}
+
+function tileKey(x, z) {
+  return `${x},${z}`;
+}
+
+function isInZone(zone, x, z) {
+  return x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ;
+}
+
+function isInFarmZone(farmZone, x, z) {
+  if (!farmZone) return false;
+  return x >= farmZone.minX && x <= farmZone.maxX && z >= farmZone.minZ && z <= farmZone.maxZ;
+}
+
+function normalizePlacedBuilding(raw) {
+  const def = getBuildingDef(raw?.buildingId);
+  if (!def) return null;
+  const rot = normalizeRotation(raw.rotationQuarterTurns);
+  const { width, depth } = getRotatedSize(def, rot);
+  return {
+    buildingId: def.id,
+    originX: Math.trunc(Number(raw.originX) || 0),
+    originZ: Math.trunc(Number(raw.originZ) || 0),
+    width,
+    depth,
+    rotationQuarterTurns: rot,
+  };
+}
+
+export function isTileRevealed(buildings, x, z) {
+  for (const b of buildings) {
+    const def = getBuildingDef(b.buildingId);
+    const radius = def ? def.revealRadiusTiles : 4;
+    const cx = b.originX + (b.width - 1) * 0.5;
+    const cz = b.originZ + (b.depth - 1) * 0.5;
+    const dx = x - cx;
+    const dz = z - cz;
+    const r = radius + Math.max(b.width, b.depth) * 0.5;
+    if (dx * dx + dz * dz <= r * r) return true;
+  }
+  return false;
+}
+
+export function evaluateBaseAction({
+  action = 'place',
+  buildingId,
+  originX = 0,
+  originZ = 0,
+  rotationQuarterTurns = 0,
+  colonyFounded = true,
+  buildings = [],
+  blockedTiles = [],
+  wallet = null,
+  zone = DEFAULT_BUILD_ZONE,
+  farmZone = TERRA_NOVA_FARM_ZONE,
+}) {
+  const def = getBuildingDef(buildingId);
+  if (!def) {
+    return { ok: false, code: 'UnknownBuilding', message: 'Prédio desconhecido.' };
+  }
+
+  const normalizedBuildings = (Array.isArray(buildings) ? buildings : [])
+    .map(normalizePlacedBuilding)
+    .filter(Boolean);
+
+  if (action === 'demolish') {
+    if (!colonyFounded) {
+      return { ok: false, code: 'ColonyNotFounded', message: 'Nenhuma colônia ativa neste planeta.' };
+    }
+    if (def.isHeadquarters) {
+      return {
+        ok: false,
+        code: 'HeadquartersProtected',
+        message: 'O Quartel General é o núcleo da colônia e não pode ser demolido.',
+      };
+    }
+    const existing = normalizedBuildings.find((b) => b.buildingId === def.id);
+    if (!existing) {
+      return { ok: false, code: 'NotBuilt', message: `${def.namePt} não está construído nesta base.` };
+    }
+    const refund = computeDemolishRefund(def);
+    return {
+      ok: true,
+      code: 'None',
+      buildingId: def.id,
+      refund,
+      message: `${def.namePt} pronto para demolição (reembolso de 50%).`,
+    };
+  }
+
+  const isMove = action === 'move';
+  if (isMove && def.isHeadquarters) {
+    return {
+      ok: false,
+      code: 'HeadquartersProtected',
+      message: 'O Quartel General é fixo no ponto de pouso da Nave-Mãe.',
+    };
+  }
+  if (isMove && !normalizedBuildings.some((b) => b.buildingId === def.id)) {
+    return { ok: false, code: 'NotBuilt', message: `${def.namePt} ainda não foi construído nesta base.` };
+  }
+
+  const activeBuildings = isMove
+    ? normalizedBuildings.filter((b) => b.buildingId !== def.id)
+    : normalizedBuildings;
+
+  const occupied = new Set();
+  for (const b of activeBuildings) {
+    for (let dz = 0; dz < b.depth; dz++) {
+      for (let dx = 0; dx < b.width; dx++) {
+        occupied.add(tileKey(b.originX + dx, b.originZ + dz));
+      }
+    }
+  }
+  const blocked = new Set(
+    (Array.isArray(blockedTiles) ? blockedTiles : []).map((t) => tileKey(Math.trunc(t.x), Math.trunc(t.z)))
+  );
+
+  const ox = Math.trunc(Number(originX) || 0);
+  const oz = Math.trunc(Number(originZ) || 0);
+  const { width, depth, rotationQuarterTurns: rot } = getRotatedSize(def, rotationQuarterTurns);
+  const hasHq = activeBuildings.some((b) => b.buildingId === HEADQUARTERS_ID);
+  const countOf = activeBuildings.filter((b) => b.buildingId === def.id).length;
+
+  const tiles = [];
+  let tileFailure = null;
+  for (let dz = 0; dz < depth; dz++) {
+    for (let dx = 0; dx < width; dx++) {
+      const tx = ox + dx;
+      const tz = oz + dz;
+      let f = null;
+      if (!isInZone(zone, tx, tz)) f = 'OutOfZone';
+      else if (isInFarmZone(farmZone, tx, tz) || blocked.has(tileKey(tx, tz))) f = 'BlockedGround';
+      else if (occupied.has(tileKey(tx, tz))) f = 'Overlap';
+      else if (!def.isHeadquarters && !isTileRevealed(activeBuildings, tx, tz)) f = 'NotRevealed';
+
+      tiles.push({ x: tx, z: tz, valid: f === null });
+      if (!tileFailure && f) tileFailure = f;
+    }
+  }
+
+  let failure = 'None';
+  if (!def.isHeadquarters && !colonyFounded) failure = 'ColonyNotFounded';
+  else if (!def.isHeadquarters && !hasHq) failure = 'HeadquartersMissing';
+  else if (!isMove && countOf >= Math.max(1, def.maxCount)) failure = 'LimitReached';
+  else if (tileFailure) failure = tileFailure;
+  else if (!isMove && !def.isHeadquarters && wallet !== null && !canAffordCost(wallet, def.cost)) {
+    failure = 'CannotAfford';
+  }
+
+  const messages = {
+    None: isMove
+      ? `${def.namePt}: posição livre. Clique para realocar gratuitamente.`
+      : `${def.namePt}: posição livre. Clique para construir.`,
+    ColonyNotFounded: 'Pouse a Nave-Mãe e funde a colônia antes de construir.',
+    HeadquartersMissing: 'A base precisa do Quartel General para construir.',
+    LimitReached: `${def.namePt} já foi construído nesta base.`,
+    OutOfZone: 'Fora da área construível da base.',
+    NotRevealed: 'Terreno não revelado: construa perto do QG ou de outro prédio.',
+    BlockedGround: 'Chão impróprio (água, fazenda, plantação ou recurso).',
+    Overlap: 'Sobrepõe outra construção.',
+    CannotAfford: `Recursos insuficientes para ${def.namePt}.`,
+  };
+
+  return {
+    ok: failure === 'None',
+    code: failure,
+    buildingId: def.id,
+    originX: ox,
+    originZ: oz,
+    width,
+    depth,
+    rotationQuarterTurns: rot,
+    tiles,
+    message: messages[failure] || 'Operação inválida.',
+  };
+}
+
+export function simulateBaseAction(input) {
+  const action = String(input?.action || 'place').trim().toLowerCase();
+  const evalRes = evaluateBaseAction({ ...input, action });
+  const buildings = (Array.isArray(input?.buildings) ? input.buildings : [])
+    .map(normalizePlacedBuilding)
+    .filter(Boolean);
+  const wallet = {
+    sovereigns: Math.trunc(Number(input?.wallet?.sovereigns) || 0),
+    metals: Math.trunc(Number(input?.wallet?.metals) || 0),
+    minerals: Math.trunc(Number(input?.wallet?.minerals) || 0),
+    organic: Math.trunc(Number(input?.wallet?.organic) || 0),
+  };
+
+  if (!evalRes.ok) {
+    return { ...evalRes, buildings, wallet };
+  }
+
+  const def = getBuildingDef(evalRes.buildingId);
+  if (action === 'place') {
+    wallet.sovereigns -= def.cost.sovereigns;
+    wallet.metals -= def.cost.metals;
+    wallet.minerals -= def.cost.minerals;
+    wallet.organic -= def.cost.organic;
+    buildings.push({
+      buildingId: def.id,
+      originX: evalRes.originX,
+      originZ: evalRes.originZ,
+      width: evalRes.width,
+      depth: evalRes.depth,
+      rotationQuarterTurns: evalRes.rotationQuarterTurns,
+    });
+    return {
+      ...evalRes,
+      buildings,
+      wallet,
+      spent: { ...def.cost },
+      message: `${def.namePt} construído com sucesso.`,
+    };
+  }
+
+  if (action === 'move') {
+    const nextBuildings = buildings.filter((b) => b.buildingId !== def.id);
+    nextBuildings.push({
+      buildingId: def.id,
+      originX: evalRes.originX,
+      originZ: evalRes.originZ,
+      width: evalRes.width,
+      depth: evalRes.depth,
+      rotationQuarterTurns: evalRes.rotationQuarterTurns,
+    });
+    return {
+      ...evalRes,
+      buildings: nextBuildings,
+      wallet,
+      message: `${def.namePt} realocado para (${evalRes.originX}, ${evalRes.originZ}) · ${evalRes.rotationQuarterTurns * 90}°.`,
+    };
+  }
+
+  if (action === 'demolish') {
+    const refund = computeDemolishRefund(def);
+    wallet.sovereigns += refund.sovereigns;
+    wallet.metals += refund.metals;
+    wallet.minerals += refund.minerals;
+    wallet.organic += refund.organic;
+    const nextBuildings = buildings.filter((b) => b.buildingId !== def.id);
+    return {
+      ...evalRes,
+      buildings: nextBuildings,
+      wallet,
+      refund,
+      message: `${def.namePt} demolido com reembolso de 50%.`,
+    };
+  }
+
+  return { ok: false, code: 'InvalidAction', message: 'Ação de base desconhecida.', buildings, wallet };
+}
+
+export function getPublicBaseCatalogSummary() {
+  return {
+    planetId: 'planet_terra_verde',
+    headquartersId: HEADQUARTERS_ID,
+    demolishRefundRatio: DEMOLISH_REFUND_RATIO,
+    buildZone: DEFAULT_BUILD_ZONE,
+    farmZone: TERRA_NOVA_FARM_ZONE,
+    totalBuildings: BASE_BUILDING_CATALOG.length,
+    paletteCount: BASE_BUILDING_CATALOG.filter((b) => !b.isHeadquarters).length,
+    buildings: BASE_BUILDING_CATALOG,
+  };
+}

@@ -16,6 +16,7 @@ import { CORS_HEADERS, createAccountHttpHandler, createAccountStore, openAccount
 import { createSocialHttpHandler, createSocialStore } from './social_chat_clans.mjs';
 import { createFactionConflictHttpHandler, createFactionConflictStore } from './faction_conflict.mjs';
 import { evaluateGemWorkbenchAccess, getDefaultGemRules, isPremiumActive } from './gem_sockets.mjs';
+import { evaluateBaseAction, getPublicBaseCatalogSummary, simulateBaseAction } from './terra_nova_base.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PORT = Number(process.env.PORT || 4180);
@@ -264,6 +265,23 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
           else return sendJson(res, 400, { ok: false, code: 'invalid_action' });
           const totals = gemRules.aggregate(out.state.sockets);
           return sendJson(res, out.ok ? 200 : 422, { ...out, totals });
+        }
+      }
+
+      // Base Planetária Terra Nova: catálogo oficial + validação e simulação autoritativa (construir/mover/demolir).
+      if (pathname === '/api/base/catalog' || pathname === '/api/base/validate' || pathname === '/api/base/simulate') {
+        if (req.method === 'GET' && pathname === '/api/base/catalog') {
+          return sendJson(res, 200, { ok: true, ...getPublicBaseCatalogSummary() });
+        }
+        if (req.method === 'POST' && pathname === '/api/base/validate') {
+          const body = await readBody(req);
+          const out = evaluateBaseAction(body || {});
+          return sendJson(res, out.ok ? 200 : 422, out);
+        }
+        if (req.method === 'POST' && pathname === '/api/base/simulate') {
+          const body = await readBody(req);
+          const out = simulateBaseAction(body || {});
+          return sendJson(res, out.ok ? 200 : 422, out);
         }
       }
 

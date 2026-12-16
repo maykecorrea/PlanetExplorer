@@ -906,14 +906,14 @@ namespace PlanetDiscover.Presentation
 
                 // Controles AAA de Movimento Avançado do Personagem (Exploração 360°):
                 // ['/~] Pulo físico + animação | [V] Esquiva/Dash | [X] Agachar | [G] Combo 3-Hits!
-                if (GameInputBindings.WasPressed(GameInputAction.Jump) && _heroJumpOffsetY <= 0.01f && _heroJumpVelocityY <= 0f)
+                if (!IsBaseBuildModeOpen && GameInputBindings.WasPressed(GameInputAction.Jump) && _heroJumpOffsetY <= 0.01f && _heroJumpVelocityY <= 0f)
                 {
                     _isHeroCrouching = false;
                     _heroJumpVelocityY = 6.8f;
                     bool running = _heroMoveVelocity.sqrMagnitude > 1.2f;
                     _surfaceRenderer?.LiveHeroAnimator?.TriggerJump(running);
                 }
-                if (GameInputBindings.WasPressed(GameInputAction.SurfaceDodge) && _heroDodgeTimer <= 0f)
+                if (!IsBaseBuildModeOpen && GameInputBindings.WasPressed(GameInputAction.SurfaceDodge) && _heroDodgeTimer <= 0f)
                 {
                     _isHeroCrouching = false;
                     _heroDodgeTimer = 0.28f;
@@ -938,7 +938,7 @@ namespace PlanetDiscover.Presentation
                         if (ok) _hud?.RefreshAll();
                     }
                 }
-                if (GameInputBindings.WasPressed(GameInputAction.WeaponCombo) && _surfaceRenderer?.LiveHeroAnimator != null)
+                if (!IsBaseBuildModeOpen && GameInputBindings.WasPressed(GameInputAction.WeaponCombo) && _surfaceRenderer?.LiveHeroAnimator != null)
                 {
                     _isHeroCrouching = false;
                     int hitStep = _surfaceRenderer.LiveHeroAnimator.TriggerWeaponComboAttack();
@@ -960,6 +960,15 @@ namespace PlanetDiscover.Presentation
                         Session.Log("[Conquista] Pouso confirmado! Transformando Nave-Mãe em Quartel General Central...");
                         _conquestHud?.RefreshNow(force: true);
                     }
+                }
+                if (Keyboard.current != null
+                    && Keyboard.current[BaseBuildModeController.ToggleKey].wasPressedThisFrame
+                    && !PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked
+                    && !GameInputBindings.IsTextInputFocused()
+                    && !Session.IsInChapter01KharDun
+                    && Session.IsActivePlanetConquered)
+                {
+                    ToggleBaseBuildMode();
                 }
             }
             else if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat)
@@ -3421,6 +3430,12 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             _baseBuildMode.Open();
+        }
+
+        public void ToggleBaseBuildMode()
+        {
+            if (IsBaseBuildModeOpen) _baseBuildMode.Close();
+            else OpenBaseBuildMode();
         }
 
         private BaseBuildModeController _baseBuildMode;

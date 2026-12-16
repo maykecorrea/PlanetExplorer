@@ -246,5 +246,67 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(Resources.Load<GameObject>("Models/Stage01Props/prop_mushroom_bio_01"));
             Assert.IsNotNull(Resources.Load<GameObject>("Models/Stage01Props/prop_basalt_boulder"));
         }
+
+        [Test]
+        public void Session_MoveAndDemolishBuilding_Refunds50Percent_ProtectsHq_AndPersists()
+        {
+            var session = new GameSession(8821);
+            session.ConfigureNewGameHero("Kael", isFemale: false);
+            Assert.IsTrue(session.LandOnTerraNovaFromOrbit().Ok);
+            Assert.IsTrue(session.CompleteMothershipLandingConquest(9, -2).Ok);
+
+            session.Inventory.Gold += 10000;
+            session.ResourceMine.AddResource(PlanetResourceType.Metals, 200, session.Inventory);
+            session.ResourceMine.AddResource(PlanetResourceType.Minerals, 200, session.Inventory);
+            session.ResourceMine.AddResource(PlanetResourceType.OrganicMatter, 200, session.Inventory);
+
+            var hq = session.GetActiveBaseFootprint().Buildings[0];
+            int ox = hq.OriginX, oz = hq.OriginZ - 4;
+            Assert.IsTrue(session.PlaceBaseBuilding("barracks_factory", ox, oz, 0).Ok);
+
+            // Realocar/girar no mesmo lugar (sem conflitar consigo mesmo) e sem gastar recursos
+            int goldBeforeMove = session.Inventory.Gold;
+            var moveRes = session.MoveBaseBuilding("barracks_factory", ox, oz, 1);
+            Assert.IsTrue(moveRes.Ok, moveRes.Message);
+            Assert.AreEqual(goldBeforeMove, session.Inventory.Gold, "Realocação deve ser gratuita.");
+
+            // Verificar persistência da nova rotação após Save/Load
+            var repo = new LocalJsonSaveRepository();
+            var restored = new GameSession(2);
+            repo.DeserializeFromJson(restored, repo.SerializeToJson(session));
+            var rfp = BaseFootprintGrid.FromWorldGrid(restored.PlanetGrids["planet_terra_verde"], BaseBuildZone.Default);
+            bool foundMoved = false;
+            foreach (var b in rfp.Buildings)
+                if (b.BuildingId == "barracks_factory") { Assert.AreEqual(1, b.RotationQuarterTurns); foundMoved = true; }
+            Assert.IsTrue(foundMoved);
+
+            // Quartel General não pode ser movido nem demolido
+            Assert.IsFalse(session.MoveBaseBuilding(BaseBuildingCatalog.HeadquartersId, ox, oz - 3, 0).Ok);
+            Assert.IsFalse(session.DemolishBaseBuilding(BaseBuildingCatalog.HeadquartersId).Ok);
+
+            // Demolir Quartel devolve 50% e libera o tile para reconstrução
+            Assert.IsTrue(BaseBuildingCatalog.TryGet("barracks_factory", out var def));
+            var expectedRefund = BasePlacementRules.ComputeDemolishRefund(def);
+            int goldBeforeDemolish = session.Inventory.Gold;
+            int metalsBeforeDemolish = session.ResourceMine.Metals;
+            var demRes = session.DemolishBaseBuilding("barracks_factory");
+            Assert.IsTrue(demRes.Ok, demRes.Message);
+            Assert.AreEqual(goldBeforeDemolish + expectedRefund.Sovereigns, session.Inventory.Gold);
+            Assert.AreEqual(metalsBeforeDemolish + expectedRefund.Metals, session.ResourceMine.Metals);
+            Assert.AreEqual(0, session.GetActiveBaseFootprint().CountOf("barracks_factory"));
+            Assert.IsFalse(TerraNovaBaseWorldController.ShouldHideDoodadAtTile(session.ActiveGrid, ox, oz), "Flora deve voltar a aparecer após demolição.");
+
+            // Reconstruir depois da demolição funciona normalmente
+            Assert.IsTrue(session.PlaceBaseBuilding("barracks_factory", ox, oz, 2).Ok);
+        }
+
+        [Test]
+        public void TerraNovaUi_AaaStylesheetExists_AndToggleKeyIsFree()
+        {
+            Assert.IsNotNull(Resources.Load<UnityEngine.UIElements.StyleSheet>(BaseBuildModeController.StylesheetResourcePath),
+                "TerraNovaBaseAaa.uss ausente em Resources/UI/.");
+            Assert.AreEqual(Key.B, BaseBuildModeController.ToggleKey);
+            Assert.AreNotEqual(Key.Tab, BaseBuildModeController.ToggleKey);
+        }
     }
 }

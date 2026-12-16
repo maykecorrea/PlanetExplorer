@@ -308,6 +308,7 @@ Pasta: `Server/`
 | `elevenlabs_voice.mjs` | Integração backend com ElevenLabs para geração/cache de vozes. |
 | `resend_email.mjs` | Envio de e-mails de recuperação de senha (Resend). |
 | `gem_sockets.mjs` + `catalog/gem_socket_catalog.json` | Validação server-side de gemas e sockets. |
+| `terra_nova_base.mjs` + `tests/terra_nova_base.test.mjs` (+ `Resources/UI/TerraNovaBaseAaa.uss`, `BaseBuildModeController.cs`, `PlanetConquestHudOverlay.cs`, `BasePlacementRules.cs`) | Validação/simulação autoritativa da Base Terra Nova (`/api/base/{catalog,validate,simulate}`), mover/girar grátis, demolir com reembolso 50% (proteção do QG) e layout USS AAA do HUD de Conquista + Modo Construção `[B]`. |
 | `aether_codex.mjs` | Dados de codex no servidor. |
 | `deploy/` e `scripts/pd-db-backup.sh` | Nginx, cron e backup automático do banco na VPS. |
 | `download_portal/index.html` | Página web do portal de download do instalador. |

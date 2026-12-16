@@ -291,5 +291,143 @@ namespace PlanetDiscover.Core.Base
             }
             return false;
         }
+
+        public const float DemolishRefundRatio = 0.50f;
+
+        /// <summary>Calcula o reembolso (50%) ao demolir um prédio da base (nunca reembolsa o QG gratuito).</summary>
+        public static BaseBuildCost ComputeDemolishRefund(BaseBuildingDefinition def)
+        {
+            if (def == null || def.IsHeadquarters)
+                return new BaseBuildCost(0, 0, 0, 0);
+
+            return new BaseBuildCost(
+                (int)Math.Floor(def.Cost.Sovereigns * DemolishRefundRatio),
+                (int)Math.Floor(def.Cost.Metals * DemolishRefundRatio),
+                (int)Math.Floor(def.Cost.Minerals * DemolishRefundRatio),
+                (int)Math.Floor(def.Cost.Organic * DemolishRefundRatio));
+        }
+
+        /// <summary>Verifica se um prédio existente pode ser demolido (o Quartel General é protegido).</summary>
+        public static bool CanDemolish(BaseFootprintGrid grid, string buildingId, out PlacedBaseBuilding found, out string reason)
+        {
+            found = default;
+            reason = string.Empty;
+            if (grid == null || !BaseBuildingCatalog.TryGet(buildingId, out var def))
+            {
+                reason = "Prédio desconhecido.";
+                return false;
+            }
+            if (def.IsHeadquarters)
+            {
+                reason = "O Quartel General é o núcleo da colônia e não pode ser demolido.";
+                return false;
+            }
+            for (int i = 0; i < grid.Buildings.Count; i++)
+            {
+                if (string.Equals(grid.Buildings[i].BuildingId, def.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    found = grid.Buildings[i];
+                    return true;
+                }
+            }
+            reason = $"{def.NamePt} não está construído nesta base.";
+            return false;
+        }
+
+        /// <summary>
+        /// Cria uma cópia da grade de ocupação removendo apenas o prédio especificado (usado ao avaliar realocação/rotação).
+        /// </summary>
+        public static BaseFootprintGrid CloneWithoutBuilding(BaseFootprintGrid source, string excludedBuildingId)
+        {
+            var copy = new BaseFootprintGrid(source?.Zone ?? BaseBuildZone.Default);
+            if (source == null) return copy;
+
+            var zone = copy.Zone;
+            for (int z = zone.MinZ; z <= zone.MaxZ; z++)
+            {
+                for (int x = zone.MinX; x <= zone.MaxX; x++)
+                {
+                    if (!source.IsGroundBuildable(x, z))
+                        copy.MarkGroundBlocked(x, z);
+                }
+            }
+
+            // Marca ocupações que NÃO pertencem ao prédio excluído
+            var excludedTiles = new HashSet<long>();
+            for (int i = 0; i < source.Buildings.Count; i++)
+            {
+                var b = source.Buildings[i];
+                if (string.Equals(b.BuildingId, excludedBuildingId, StringComparison.OrdinalIgnoreCase))
+                {
+                    for (int dz = 0; dz < b.Depth; dz++)
+                        for (int dx = 0; dx < b.Width; dx++)
+                            excludedTiles.Add(((long)(b.OriginX + dx) << 32) ^ (uint)(b.OriginZ + dz));
+                }
+                else
+                {
+                    copy.AddBuilding(b);
+                }
+            }
+
+            // Preserva outros obstáculos/estruturas que não fazem parte do catálogo de base
+            for (int z = zone.MinZ; z <= zone.MaxZ; z++)
+            {
+                for (int x = zone.MinX; x <= zone.MaxX; x++)
+                {
+                    long k = ((long)x << 32) ^ (uint)z;
+                    if (source.IsOccupied(x, z) && !excludedTiles.Contains(k) && !copy.IsOccupied(x, z))
+                        copy.MarkOccupied(x, z);
+                }
+            }
+
+            return copy;
+        }
+
+        /// <summary>
+        /// Avalia mover/girar um prédio já construído sem conflitar com sua própria pegada antiga (realocação gratuita).
+        /// </summary>
+        public static BasePlacementEvaluation EvaluateMove(
+            BaseBuildingDefinition def,
+            int newOriginX,
+            int newOriginZ,
+            int newRotationQuarterTurns,
+            BaseFootprintGrid grid,
+            bool colonyFounded)
+        {
+            if (def == null || grid == null)
+            {
+                return Evaluate(def, newOriginX, newOriginZ, newRotationQuarterTurns, grid, colonyFounded, canAfford: true);
+            }
+            if (def.IsHeadquarters)
+            {
+                return new BasePlacementEvaluation
+                {
+                    IsValid = false,
+                    Failure = BasePlacementFailure.UnknownBuilding,
+                    OriginX = newOriginX,
+                    OriginZ = newOriginZ,
+                    RotationQuarterTurns = NormalizeRotation(newRotationQuarterTurns),
+                    Message = "O Quartel General é fixo no ponto de pouso da Nave-Mãe."
+                };
+            }
+            if (grid.CountOf(def.Id) <= 0)
+            {
+                return new BasePlacementEvaluation
+                {
+                    IsValid = false,
+                    Failure = BasePlacementFailure.UnknownBuilding,
+                    OriginX = newOriginX,
+                    OriginZ = newOriginZ,
+                    RotationQuarterTurns = NormalizeRotation(newRotationQuarterTurns),
+                    Message = $"{def.NamePt} ainda não foi construído nesta base."
+                };
+            }
+
+            var withoutSelf = CloneWithoutBuilding(grid, def.Id);
+            var ev = Evaluate(def, newOriginX, newOriginZ, newRotationQuarterTurns, withoutSelf, colonyFounded, canAfford: true);
+            if (ev.IsValid)
+                ev.Message = $"{def.NamePt}: posição livre. Clique para realocar gratuitamente.";
+            return ev;
+        }
     }
 }
