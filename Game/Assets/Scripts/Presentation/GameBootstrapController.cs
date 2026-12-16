@@ -175,7 +175,7 @@ namespace PlanetDiscover.Presentation
             _conquestHud.Initialize(
                 Session,
                 () => _surfaceRenderer != null ? _surfaceRenderer.MothershipController : null,
-                onFightGuardian: StartActivePlanetConquestGuardianEncounter,
+                onOpenBuildMode: OpenBaseBuildMode,
                 onSummonMothership: TriggerMothershipConquestLandingHover,
                 onCancelMothershipHover: () => _surfaceRenderer?.MothershipController?.CancelConquestHover(),
                 onCollectTributes: CollectActivePlanetColonyTributes,
@@ -1384,6 +1384,9 @@ namespace PlanetDiscover.Presentation
             if (mouse == null || cam == null) return;
 
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+                return;
+            // Modo Construção da base aberto: o BaseBuildModeController é dono do mouse (fantasma/confirmar/cancelar)
+            if (IsBaseBuildModeOpen)
                 return;
 
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
@@ -3397,18 +3400,31 @@ namespace PlanetDiscover.Presentation
         // =========================================================================
         // CONQUISTA DE PLANETAS — FLUXO SUPERFÍCIE -> POUSO NAVE-MÃE -> 1ª BASE
         // =========================================================================
-        public void StartActivePlanetConquestGuardianEncounter()
+        /// <summary>Abre o Modo Construção da base (palete + fantasma) na colônia do planeta atual.</summary>
+        public void OpenBaseBuildMode()
         {
-            var res = Session.StartSurfaceConquestGuardianEncounter();
-            if (!res.Ok)
+            if (_baseBuildMode == null)
             {
-                ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
+                _baseBuildMode = gameObject.AddComponent<BaseBuildModeController>();
+                _baseBuildMode.Initialize(Session, _surfaceRenderer,
+                    toast: (msg, ok) => ExclusiveUI?.Feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage),
+                    onPlaced: () =>
+                    {
+                        _dirtyVisual = true;
+                        _hud?.RefreshAll();
+                        _conquestHud?.RefreshNow(force: true);
+                    });
+            }
+            if (!Session.IsActivePlanetConquered)
+            {
+                ExclusiveUI?.Feedback?.ShowToast("Pouse a Nave-Mãe e funde a colônia antes de construir.", CombatFeedbackStyle.NormalDamage);
                 return;
             }
-            _dirtyVisual = true;
-            _hud?.RefreshAll();
-            _conquestHud?.RefreshNow(force: true);
+            _baseBuildMode.Open();
         }
+
+        private BaseBuildModeController _baseBuildMode;
+        public bool IsBaseBuildModeOpen => _baseBuildMode != null && _baseBuildMode.IsOpen;
 
         public void TriggerMothershipConquestLandingHover()
         {
@@ -3418,9 +3434,7 @@ namespace PlanetDiscover.Presentation
             var rec = Session.ActivePlanetConquestRecord;
             if (rec != null && !rec.IsConquered && rec.Stage != PlanetConquestStage.ReadyForMothershipLanding && !DevModeController.IsDevModeEnabled)
             {
-                string blockMsg = rec.Stage == PlanetConquestStage.OrbitalContested
-                    ? "Rompa primeiro o bloqueio orbital antes de convocar a Nave-Mãe!"
-                    : $"Purifique os {rec.GuardiansRemaining} Guardião(ões) restantes antes de convocar a Nave-Mãe!";
+                string blockMsg = "Rompa primeiro o bloqueio orbital no Voo Espacial 3D antes de convocar a Nave-Mãe!";
                 ExclusiveUI?.Feedback?.ShowToast(blockMsg, CombatFeedbackStyle.NormalDamage);
                 Session.Log("[Conquista] " + blockMsg);
                 return;
@@ -3441,14 +3455,9 @@ namespace PlanetDiscover.Presentation
             var rec = Session.ActivePlanetConquestRecord;
             if (rec != null && !rec.IsConquered)
             {
-                // Se o jogador usou o pouso em modo DEV sem matar guardiões, garante que CompleteMothershipLandingConquest aceite
-                if (DevModeController.IsDevModeEnabled && rec.Stage != PlanetConquestStage.ReadyForMothershipLanding)
-                {
-                    if (rec.Stage == PlanetConquestStage.OrbitalContested)
-                        Session.ClearOrbitalConquestHook(rec.PlanetId);
-                    if (rec.GuardiansRemaining > 0)
-                        Session.RecordConquestGuardianVictory(rec.GuardiansRemaining);
-                }
+                // Pouso em modo DEV com a órbita ainda contestada: libera a órbita para CompleteMothershipLandingConquest aceitar
+                if (DevModeController.IsDevModeEnabled && rec.Stage == PlanetConquestStage.OrbitalContested)
+                    Session.ClearOrbitalConquestHook(rec.PlanetId);
 
                 var res = Session.CompleteMothershipLandingConquest(tx, tz);
                 if (!res.Ok)

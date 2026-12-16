@@ -1000,48 +1000,6 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Stage01TerraNovaBaseMap_Loads3DFbx_IndexesAll60Sockets_AndAlignsWithGameSessionCoordinates()
-        {
-            var host = new UnityEngine.GameObject("Test_Stage01MapHost");
-            try
-            {
-                var ctrl = host.AddComponent<PlanetDiscover.Presentation.Stage01TerraNovaMapController>();
-                ctrl.SetActiveForStage01(true);
-
-                Assert.IsTrue(ctrl.IsLoaded, "stage01_terra_nova_base_map.fbx deve carregar de Resources/Models/Environment/!");
-                Assert.IsTrue(ctrl.IsActiveForCurrentPlanet);
-                Assert.AreEqual(12, ctrl.BuildingSocketCount, "Deve indexar exatamente os 12 Building Sockets (Socket_*)!");
-                Assert.AreEqual(48, ctrl.PropAnchorCount, "Deve indexar exatamente as 48 Âncoras de Cenário (Anchor_*)!");
-                Assert.AreEqual(48, ctrl.PopulatedPropCount, "Todas as 48 Âncoras de Cenário (Árvores, Cogumelos, Flores, Pedras Laranja e Pilares) devem estar populadas com os FBX 3D!");
-
-                Assert.IsTrue(ctrl.TryGetSocket("Socket_BaseHub_HQ", out var hq));
-                Assert.IsTrue(ctrl.TryGetSocket("Socket_Hangar_Orbital", out var hangar));
-                Assert.IsTrue(ctrl.TryGetSocket("Socket_PlanetaryMine", out var mine));
-                Assert.IsTrue(ctrl.TryGetSocket("Socket_Checkpoint_Anu", out var checkpoint));
-
-                // Verifica alinhamento milimétrico Blender -> FBX -> Unity com as coordenadas de GameSession.cs!
-                Assert.AreEqual(15.20f, hq.position.x, 0.05f, "Socket_BaseHub_HQ X deve casar com GameSession (9.5 * 1.60 = 15.20)!");
-                Assert.AreEqual(-2.40f, hq.position.z, 0.05f, "Socket_BaseHub_HQ Z deve casar com GameSession (-1.5 * 1.60 = -2.40)!");
-                Assert.AreEqual(0.80f, hangar.position.x, 0.05f, "Socket_Hangar_Orbital X deve casar com GameSession (0.5 * 1.60 = 0.80)!");
-                Assert.AreEqual(20.00f, hangar.position.z, 0.05f, "Socket_Hangar_Orbital Z deve casar com GameSession (12.5 * 1.60 = 20.00)!");
-                Assert.AreEqual(-18.40f, mine.position.x, 0.05f, "Socket_PlanetaryMine X deve casar com GameSession (-11.5 * 1.60 = -18.40)!");
-                Assert.AreEqual(16.80f, mine.position.z, 0.05f, "Socket_PlanetaryMine Z deve casar com GameSession (10.5 * 1.60 = 16.80)!");
-                Assert.AreEqual(10.40f, checkpoint.position.x, 0.05f);
-                Assert.AreEqual(7.20f, checkpoint.position.z, 0.05f);
-
-                Assert.AreEqual(16, ctrl.GetPropAnchorsByPrefix("Anchor_Tree_").Count);
-                Assert.AreEqual(8, ctrl.GetPropAnchorsByPrefix("Anchor_Mushroom_").Count);
-                Assert.AreEqual(10, ctrl.GetPropAnchorsByPrefix("Anchor_Flower_").Count);
-                Assert.AreEqual(10, ctrl.GetPropAnchorsByPrefix("Anchor_OrangeRock_").Count);
-                Assert.AreEqual(4, ctrl.GetPropAnchorsByPrefix("Anchor_CrystalPillar_").Count);
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(host);
-            }
-        }
-
-        [Test]
         public void ThreeShowcaseMonsters_3DModels_Bones_6Animations_AndCompleteBattleLogicSkills_Work()
         {
             // 1. Verifica os 3 FBXs 3D exportados do Blender 3.3.21: Malhas, Esqueleto (Ossos) e 6 Clipes Legacy!

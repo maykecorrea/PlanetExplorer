@@ -99,7 +99,7 @@ namespace PlanetDiscover.Core.World
 
         public bool IsWalkable(int tx, int tz) => PeekTile(tx, tz).IsWalkable();
 
-        public bool PlaceStructure(string buildingId, int originX, int originZ, int width, int height, bool solid, bool overridesGroundWalkable = false)
+        public bool PlaceStructure(string buildingId, int originX, int originZ, int width, int height, bool solid, bool overridesGroundWalkable = false, int rotationQuarterTurns = 0)
         {
             var footprint = WorldMath.GetFootprint(originX, originZ, width, height);
             foreach (var p in footprint)
@@ -123,7 +123,8 @@ namespace PlanetDiscover.Core.World
                     Width = width,
                     Height = height,
                     Solid = solid,
-                    OverridesGroundWalkable = overridesGroundWalkable
+                    OverridesGroundWalkable = overridesGroundWalkable,
+                    RotationQuarterTurns = rotationQuarterTurns
                 };
                 MarkDirty(p.X, p.Z, true);
             }

@@ -416,15 +416,9 @@ namespace PlanetDiscover.Backend
             Trade.RefreshContractBoard(Galaxy, Rng, maxActiveContracts: 4);
             PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
 
+            // Base Planetária: nenhum prédio pré-posicionado. O QG nasce do pouso da Nave-Mãe e o jogador
+            // ergue os demais no Modo Construção (BasePlacementRules).
             var grid = ActiveGrid;
-            // Construções bem espaçadas pelos quadrantes da base (mapa amplo 33x33 seguro)
-            grid.PlaceStructure("base_hub", 9, -2, 2, 2, true);
-            grid.PlaceStructure("barn_building", -12, -10, 2, 2, true);
-            grid.PlaceStructure("starship_pad", 10, 8, 3, 2, true);
-            grid.PlaceStructure("planetary_mine", -12, 10, 2, 2, true);
-            grid.PlaceStructure("barracks_factory", 0, -12, 2, 2, true);
-            grid.PlaceStructure("embassy_comms", 9, -11, 2, 2, true);
-            grid.PlaceStructure("hangar_building", 0, 12, 2, 2, true);
 
             FarmingEngine.TillSoil(grid, -2, 0, out _);
             FarmingEngine.TillSoil(grid, -2, 1, out _);
@@ -1160,8 +1154,10 @@ namespace PlanetDiscover.Backend
             if (!PlanetGrids.TryGetValue(planet.PlanetId, out var grid))
             {
                 grid = new WorldGrid3D(planet.SurfaceSeed, planet.Biome);
-                // Garante 1 Mina espaçosa na superfície de cada planeta onde os robôs e seres vão minerar
-                grid.PlaceStructure("planetary_mine", -12, 10, 2, 2, true);
+                // Garante 1 Mina espaçosa na superfície de cada planeta onde os robôs e seres vão minerar.
+                // Terra Nova (1ª Base) fica limpa: lá o jogador constrói a própria Mina no Modo Construção.
+                if (!TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(planet.PlanetId))
+                    grid.PlaceStructure("planetary_mine", -12, 10, 2, 2, true);
                 PlanetGrids[planet.PlanetId] = grid;
             }
             return grid;
@@ -2593,7 +2589,7 @@ namespace PlanetDiscover.Backend
             if (stage == PlanetConquestStage.OrbitalContested && devOverride)
             {
                 PlanetConquest.MarkOrbitalPhaseCleared(target.PlanetId, Galaxy, out _);
-                stage = PlanetConquestStage.SurfaceLandingContested;
+                stage = PlanetConquestStage.ReadyForMothershipLanding;
             }
 
             // Sai da Nave-Mãe: limpa BuyBack do Anão e desce para a superfície do planeta escolhido
@@ -2631,7 +2627,7 @@ namespace PlanetDiscover.Backend
 
         /// <summary>
         /// Hook oficial para o futuro Sistema de Combate Cósmico chamar ao vencer a batalha orbital.
-        /// Avança o planeta de OrbitalContested -> SurfaceLandingContested.
+        /// Avança o planeta de OrbitalContested -> ReadyForMothershipLanding (órbita limpa: pouso liberado).
         /// </summary>
         public ActionResult ClearOrbitalConquestHook(string planetId)
         {
@@ -2640,52 +2636,7 @@ namespace PlanetDiscover.Backend
                 return ActionResult.Fail(msg);
 
             Log(msg);
-            OnPlanetConquestStageChanged?.Invoke(planetId, PlanetConquestStage.SurfaceLandingContested);
-            OnStateChanged?.Invoke();
-            return ActionResult.Success(msg);
-        }
-
-        /// <summary>
-        /// Inicia um confronto terrestre contra um Guardião do Território para purificar a zona de pouso.
-        /// </summary>
-        public ActionResult StartSurfaceConquestGuardianEncounter()
-        {
-            var planet = ActivePlanet;
-            if (planet == null)
-                return ActionResult.Fail("Nenhum planeta ativo.");
-
-            var rec = PlanetConquest.GetOrCreateRecord(planet);
-            if (rec.IsConquered)
-                return ActionResult.Fail($"{planet.Name} já foi conquistado.");
-            if (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
-                return ActionResult.Fail($"Terreno de {planet.Name} já está purificado! Pressione [L] para pousar a Nave-Mãe.");
-            if (rec.Stage == PlanetConquestStage.OrbitalContested)
-                return ActionResult.Fail($"A órbita de {planet.Name} ainda está bloqueada.");
-
-            bool isFinalGuardian = rec.GuardiansRemaining <= 1;
-            int enemyCount = Math.Max(2, Math.Min(4, 1 + planet.DangerLevel));
-            string bossTitle = isFinalGuardian ? $"Guardião Alfa de {planet.Name}" : null;
-
-            return StartFreeRoamArenaEncounter(enemyCount, isBossEncounter: isFinalGuardian, bossName: bossTitle);
-        }
-
-        /// <summary>
-        /// Registra derrota de Guardião(ões) do Território no planeta ativo.
-        /// </summary>
-        public ActionResult RecordConquestGuardianVictory(int count = 1)
-        {
-            var planet = ActivePlanet;
-            if (planet == null)
-                return ActionResult.Fail("Nenhum planeta ativo.");
-
-            PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
-            if (!PlanetConquest.RegisterSurfaceGuardianDefeated(planet.PlanetId, count, out bool readyForLanding, out string msg))
-                return ActionResult.Fail(msg);
-
-            Log(msg);
-            var rec = PlanetConquest.GetRecord(planet.PlanetId);
-            if (rec != null)
-                OnPlanetConquestStageChanged?.Invoke(planet.PlanetId, rec.Stage);
+            OnPlanetConquestStageChanged?.Invoke(planetId, PlanetConquestStage.ReadyForMothershipLanding);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
         }
@@ -2703,6 +2654,9 @@ namespace PlanetDiscover.Backend
             PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
             if (!PlanetConquest.CompleteMothershipLanding(planet, tileX, tileZ, out var reward, out string msg))
                 return ActionResult.Fail(msg);
+
+            // A Nave-Mãe pousada vira o Quartel General: único prédio que não sai do Modo Construção.
+            EnsureHeadquartersAtLanding(tileX, tileZ);
 
             if (reward != null)
             {
@@ -2723,6 +2677,69 @@ namespace PlanetDiscover.Backend
                 OnPlanetConquestCompleted?.Invoke(reward);
             }
 
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        private void EnsureHeadquartersAtLanding(int tileX, int tileZ)
+        {
+            var grid = ActiveGrid;
+            var fp = BaseFootprintGrid.FromWorldGrid(grid, BaseBuildZone.Default);
+            if (fp.HasHeadquarters) return;
+            if (!BaseBuildingCatalog.TryGet(BaseBuildingCatalog.HeadquartersId, out var hq)) return;
+            if (BasePlacementRules.TryFindHeadquartersOrigin(fp, tileX, tileZ, out var origin))
+                grid.PlaceStructure(hq.Id, origin.X, origin.Z, hq.Width, hq.Depth, true);
+        }
+
+        // =========================================================================
+        // MODO CONSTRUÇÃO DA BASE (estilo StarCraft): palete -> fantasma -> confirmar
+        // =========================================================================
+
+        /// <summary>Grade de ocupação da base do planeta ativo (lida do WorldGrid3D salvo).</summary>
+        public BaseFootprintGrid GetActiveBaseFootprint()
+        {
+            return BaseFootprintGrid.FromWorldGrid(ActiveGrid, BaseBuildZone.Default);
+        }
+
+        public bool CanAffordBaseBuilding(BaseBuildingDefinition def)
+        {
+            if (def == null) return false;
+            var c = def.Cost;
+            return PlanetConquestManager.CanAfford(Inventory, ResourceMine, c.Sovereigns, c.Metals, c.Minerals, c.Organic);
+        }
+
+        public BasePlacementEvaluation EvaluateBaseBuildingPlacement(string buildingId, int originX, int originZ, int rotationQuarterTurns, BaseFootprintGrid footprint = null)
+        {
+            BaseBuildingCatalog.TryGet(buildingId, out var def);
+            var fp = footprint ?? GetActiveBaseFootprint();
+            return BasePlacementRules.Evaluate(def, originX, originZ, rotationQuarterTurns, fp, IsActivePlanetConquered, CanAffordBaseBuilding(def));
+        }
+
+        /// <summary>Confirma a construção: valida, paga pela economia da colônia e grava o prédio na grade (vai no save).</summary>
+        public ActionResult PlaceBaseBuilding(string buildingId, int originX, int originZ, int rotationQuarterTurns)
+        {
+            if (!BaseBuildingCatalog.TryGet(buildingId, out var def) || def.IsHeadquarters)
+                return ActionResult.Fail("Este prédio não pode ser construído pelo Modo Construção.");
+
+            var ev = EvaluateBaseBuildingPlacement(buildingId, originX, originZ, rotationQuarterTurns);
+            if (!ev.IsValid)
+                return ActionResult.Fail(ev.Message);
+
+            var c = def.Cost;
+            PlanetConquestManager.Spend(Inventory, ResourceMine, c.Sovereigns, c.Metals, c.Minerals, c.Organic);
+            if (!ActiveGrid.PlaceStructure(def.Id, ev.OriginX, ev.OriginZ, ev.Width, ev.Depth, true, false, ev.RotationQuarterTurns))
+            {
+                // Nunca deveria acontecer (já validado); devolve o custo para não punir o jogador.
+                Inventory.Gold += c.Sovereigns;
+                ResourceMine.AddResource(PlanetResourceType.Metals, c.Metals, Inventory);
+                ResourceMine.AddResource(PlanetResourceType.Minerals, c.Minerals, Inventory);
+                ResourceMine.AddResource(PlanetResourceType.OrganicMatter, c.Organic, Inventory);
+                return ActionResult.Fail("Não foi possível erguer o prédio nesta posição.");
+            }
+
+            DailyMissionSystem.NotifyProgress(DailyMissions, DailyTaskType.CollectBaseProduction, 1);
+            string msg = $"{def.NamePt} construído! (-{BaseBuildingCatalog.FormatCost(c)})";
+            Log("[Base] " + msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
         }
@@ -6363,11 +6380,6 @@ namespace PlanetDiscover.Backend
             ArenaCombat = null;
             CurrentMode = GameModeState.FarmAndExplore;
             ResolveChapter01BattleVictoryIfActive();
-            if (!IsInChapter01KharDun && ActivePlanetConquestRecord != null &&
-                ActivePlanetConquestRecord.Stage == PlanetConquestStage.SurfaceLandingContested)
-            {
-                RecordConquestGuardianVictory(1);
-            }
             OnStateChanged?.Invoke();
         }
 

@@ -25,8 +25,8 @@ namespace PlanetDiscover.Presentation.UI
         private Label _trackerTitle;
         private Label _trackerObjective;
         private VisualElement _stepperRow;
-        private readonly VisualElement[] _stepDots = new VisualElement[4];
-        private readonly Label[] _stepLabels = new Label[4];
+        private readonly VisualElement[] _stepDots = new VisualElement[3];
+        private readonly Label[] _stepLabels = new Label[3];
         private Button _primaryActionBtn;
         private Button _secondaryActionBtn;
         private Button _shipReturnBtn;
@@ -42,7 +42,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private GameSession _session;
         private Func<MothershipLandingAndGravityCollectorController> _mothershipProvider;
-        private Action _onFightGuardian;
+        private Action _onOpenBuildMode;
         private Action _onSummonMothership;
         private Action _onCancelMothershipHover;
         private Action _onCollectTributes;
@@ -58,7 +58,7 @@ namespace PlanetDiscover.Presentation.UI
         public void Initialize(
             GameSession session,
             Func<MothershipLandingAndGravityCollectorController> mothershipProvider,
-            Action onFightGuardian,
+            Action onOpenBuildMode,
             Action onSummonMothership,
             Action onCancelMothershipHover,
             Action onCollectTributes,
@@ -67,7 +67,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             _session = session;
             _mothershipProvider = mothershipProvider;
-            _onFightGuardian = onFightGuardian;
+            _onOpenBuildMode = onOpenBuildMode;
             _onSummonMothership = onSummonMothership;
             _onCancelMothershipHover = onCancelMothershipHover;
             _onCollectTributes = onCollectTributes;
@@ -134,7 +134,7 @@ namespace PlanetDiscover.Presentation.UI
             bool isLandingFx = msStage == MothershipConquestStage.DescendingTouchdown ||
                                msStage == MothershipConquestStage.SmokeLightningMetamorphosis;
 
-            string sig = $"{planet.PlanetId}|{rec.Stage}|{rec.GuardiansDefeated}/{rec.RequiredGuardianClears}|" +
+            string sig = $"{planet.PlanetId}|{rec.Stage}|" +
                          $"{rec.ColonyLevel}|{rec.AccumulatedSovereigns}|{rec.TotalPendingResources}|" +
                          $"{isHovering}|{isLandingFx}|{_session.PlanetConquest.HasFirstBase}";
             if (!force && sig == _lastSignature) return;
@@ -153,12 +153,11 @@ namespace PlanetDiscover.Presentation.UI
                 _trackerTitle.text = $"{planet.Name.ToUpperInvariant()}  ·  {PlanetConquestManager.GetStageLabel(rec.Stage)}";
                 _stepperRow.style.display = DisplayStyle.Flex;
 
-                UpdateStepVisual(0, "1. ÓRBITA", rec.OrbitCleared, rec.Stage == PlanetConquestStage.OrbitalContested);
-                UpdateStepVisual(1, $"2. GUARDIÕES {rec.GuardiansDefeated}/{rec.RequiredGuardianClears}",
-                    rec.GuardiansRemaining <= 0, rec.Stage == PlanetConquestStage.SurfaceLandingContested);
-                UpdateStepVisual(2, "3. POUSO NAVE-MÃE",
+                // Fluxo novo: órbita limpa no Voo 3D -> pouso da Nave-Mãe -> erguer a base no Modo Construção
+                UpdateStepVisual(0, "1. ÓRBITA (ESPAÇO 3D)", rec.OrbitCleared, rec.Stage == PlanetConquestStage.OrbitalContested);
+                UpdateStepVisual(1, "2. POUSO NAVE-MÃE",
                     rec.MothershipLanded, rec.Stage == PlanetConquestStage.ReadyForMothershipLanding || isHovering || isLandingFx);
-                UpdateStepVisual(3, "4. BASE ATIVA", false, false);
+                UpdateStepVisual(2, "3. CONSTRUIR BASE", false, false);
 
                 if (isLandingFx)
                 {
@@ -174,15 +173,8 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else if (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
                 {
-                    _trackerObjective.text = "Zona de pouso purificada! Convoque a Nave-Mãe (Gota d'Água) para fundar sua Base.";
+                    _trackerObjective.text = "Órbita limpa! Convoque a Nave-Mãe (Gota d'Água) e pouse o Quartel General.";
                     ConfigureButton(_primaryActionBtn, true, "CONVOCAR NAVE-MÃE [L]", new Color(0.76f, 0.54f, 0.10f, 0.96f), _onSummonMothership);
-                    ConfigureButton(_secondaryActionBtn, false, "", default, null);
-                }
-                else if (rec.Stage == PlanetConquestStage.SurfaceLandingContested)
-                {
-                    _trackerObjective.text = $"Derrote {rec.GuardiansRemaining} Guardião(ões) do Território para liberar o Sinalizador de Pouso.";
-                    ConfigureButton(_primaryActionBtn, true, $"ENFRENTAR GUARDIÃO ({rec.GuardiansDefeated}/{rec.RequiredGuardianClears})",
-                        new Color(0.14f, 0.48f, 0.68f, 0.96f), _onFightGuardian);
                     ConfigureButton(_secondaryActionBtn, false, "", default, null);
                 }
                 else
@@ -209,7 +201,8 @@ namespace PlanetDiscover.Presentation.UI
                 else
                 {
                     _trackerObjective.text = $"Produção por ciclo: +{sovCycle} SOB · +{metCycle}M / +{minCycle}Min / +{orgCycle}Org";
-                    ConfigureButton(_primaryActionBtn, false, "", default, null);
+                    ConfigureButton(_primaryActionBtn, _onOpenBuildMode != null, "MODO CONSTRUÇÃO",
+                        new Color(0.12f, 0.46f, 0.70f, 0.96f), _onOpenBuildMode);
                 }
 
                 if (rec.ColonyLevel < PlanetConquestManager.MaxColonyLevel)
@@ -359,7 +352,7 @@ namespace PlanetDiscover.Presentation.UI
             _stepperRow.style.marginBottom = 4;
             _trackerCard.Add(_stepperRow);
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < _stepLabels.Length; i++)
             {
                 var stepItem = new VisualElement();
                 stepItem.pickingMode = PickingMode.Ignore;

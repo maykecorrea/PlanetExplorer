@@ -50,6 +50,8 @@ namespace PlanetDiscover.Core.World
         public int Height;
         public bool Solid;
         public bool OverridesGroundWalkable;
+        /// <summary>Rotação do prédio em quartos de volta (0..3), definida no Modo Construção da base.</summary>
+        public int RotationQuarterTurns;
     }
 
     [Serializable]
@@ -126,7 +128,8 @@ namespace PlanetDiscover.Core.World
                     Width = Structure.Width,
                     Height = Structure.Height,
                     Solid = Structure.Solid,
-                    OverridesGroundWalkable = Structure.OverridesGroundWalkable
+                    OverridesGroundWalkable = Structure.OverridesGroundWalkable,
+                    RotationQuarterTurns = Structure.RotationQuarterTurns
                 },
                 ResourceNode = ResourceNode,
                 ResourceUses = ResourceUses,

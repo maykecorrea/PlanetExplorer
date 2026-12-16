@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Farming;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
@@ -161,8 +162,6 @@ namespace PlanetDiscover.Presentation
         public MothershipLandingAndGravityCollectorController MothershipController => _mothershipController;
         private PetCompanionController _petController;
         public PetCompanionController PetController => _petController;
-        private Stage01TerraNovaMapController _stage01MapController;
-        public Stage01TerraNovaMapController Stage01MapController => _stage01MapController;
         private Chapter01KharDunSceneController _chapter01Controller;
         public Chapter01KharDunSceneController Chapter01Controller => _chapter01Controller;
         private TreasureChestWorldController _treasureChestController;
@@ -189,11 +188,6 @@ namespace PlanetDiscover.Presentation
                 _hangarController?.SetVisible(false);
                 _mothershipController?.SetVisible(false);
                 _petController?.SetVisible(false);
-            }
-            if (_stage01MapController != null)
-            {
-                var stRoot = transform.Find("Stage01TerraNovaMapRoot");
-                if (stRoot != null) stRoot.gameObject.SetActive(visible);
             }
             if (_chapter01Controller != null)
             {
@@ -237,10 +231,6 @@ namespace PlanetDiscover.Presentation
                              ?? gameObject.AddComponent<PetCompanionController>();
             _petController.EnsureRoot(transform);
 
-            _stage01MapController = gameObject.GetComponent<Stage01TerraNovaMapController>()
-                                    ?? gameObject.AddComponent<Stage01TerraNovaMapController>();
-            _stage01MapController.EnsureRoot(transform);
-
             _chapter01Controller = gameObject.GetComponent<Chapter01KharDunSceneController>()
                                    ?? gameObject.AddComponent<Chapter01KharDunSceneController>();
             _chapter01Controller.EnsureRoot(transform);
@@ -266,7 +256,6 @@ namespace PlanetDiscover.Presentation
             if (_hangarController != null) _hangarController.SetVisible(visible);
             if (_mothershipController != null) _mothershipController.SetVisible(visible);
             if (_petController != null) _petController.SetVisible(visible);
-            if (_stage01MapController != null) _stage01MapController.SetVisible(visible);
             if (_chapter01Controller != null && !visible) _chapter01Controller.SyncWithState(null, false);
             if (_treasureChestController != null && !visible) _treasureChestController.SyncWithSession(null, false);
         }
@@ -410,15 +399,6 @@ namespace PlanetDiscover.Presentation
             if (_treasureChestController != null)
                 _treasureChestController.SyncWithSession(session, !isWhitebox && session != null && session.CurrentMode == GameModeState.FarmAndExplore);
 
-            bool useStage01BaseMap = !isWhitebox
-                                     && !isChapter01Explore
-                                     && session != null
-                                     && session.CurrentMode != GameModeState.PvPArena
-                                     && session.ActivePlanet != null
-                                     && session.ActivePlanet.PlanetId == "planet_terra_verde";
-            if (_stage01MapController != null)
-                _stage01MapController.SetActiveForStage01(useStage01BaseMap);
-
             if (grid != null)
             {
                 _activeWaterPreset = RealisticWaterSurfaceLibrary.PresetForBiome(grid.Biome);
@@ -498,20 +478,17 @@ namespace PlanetDiscover.Presentation
                                 }
                                 else
                                 {
-                                    string modelResourcePath = ResolveNewBaseBuildingResourcePath(cell.Structure.BuildingId, out float customScale);
+                                    // Prédios da base vêm do catálogo único do Modo Construção (modelo, escala e rotação salvos na grade)
+                                    bool isBaseBuilding = BaseBuildingCatalog.TryGet(cell.Structure.BuildingId, out var baseDef);
+                                    string modelResourcePath = isBaseBuilding ? baseDef.ModelResourcePath : $"Models/{cell.Structure.BuildingId}";
                                     var tex = _art.GetStructureOrResourceTexture(cell.Structure.BuildingId);
-                                    float scale = customScale > 0f
-                                        ? customScale
+                                    float scale = isBaseBuilding
+                                        ? baseDef.ModelScale
                                         : Mathf.Max(cell.Structure.Width, cell.Structure.Height) * 1.45f;
-                                    // Quando o Mapa Base 3D da 1ª Fase está ativo, faz snap exato no Socket arquitetônico do prédio!
-                                    float padOffsetY = (_stage01MapController != null && _stage01MapController.IsActiveForCurrentPlanet) ? 0.078f : 0.015f;
-                                    Vector3 structWorldPos = TileToWorldPos(cx, cz, originY + padOffsetY);
-                                    if (_stage01MapController != null && _stage01MapController.IsActiveForCurrentPlanet &&
-                                        TryResolveStage01BuildingSocket(cell.Structure.BuildingId, out var bSocket))
-                                    {
-                                        structWorldPos = bSocket.position;
-                                    }
+                                    Vector3 structWorldPos = TileToWorldPos(cx, cz, originY + 0.015f);
                                     var spawned = SpawnModelOrBillboard($"Struct_{cell.Structure.BuildingId}", modelResourcePath, tex, structWorldPos, scale);
+                                    if (spawned != null && cell.Structure.RotationQuarterTurns != 0)
+                                        spawned.transform.rotation = Quaternion.Euler(0f, 90f * cell.Structure.RotationQuarterTurns, 0f) * spawned.transform.rotation;
                                     if (cell.Structure.BuildingId == "hangar_building" && spawned != null && _hangarController != null)
                                     {
                                         _hangarController.BindHangarInstance(spawned, structWorldPos);
@@ -882,65 +859,6 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private static string ResolveNewBaseBuildingResourcePath(string buildingId, out float customScale)
-        {
-            customScale = 1.0f;
-            switch ((buildingId ?? "").ToLowerInvariant())
-            {
-                case "base_hub":
-                case "mothership_hq_landed":
-                    customScale = 1.08f;
-                    return "Models/Stage01Props/base_sovereign_citadel";
-                case "hangar_building":
-                case "hangar_building_lv2":
-                case "hangar_building_lv3":
-                    customScale = 1.08f;
-                    return "Models/Stage01Props/base_hangar_crown";
-                case "starship_pad":
-                    customScale = 1.05f;
-                    return "Models/Stage01Props/base_singularity_pad";
-                case "planetary_mine":
-                    customScale = 1.05f;
-                    return "Models/Stage01Props/base_singularity_mine";
-                case "barn_building":
-                    customScale = 1.05f;
-                    return "Models/Stage01Props/base_cosmic_bonsai";
-                case "embassy_comms":
-                    customScale = 1.0f;
-                    return "Models/Stage01Props/base_warp_crucible";
-                case "barracks_factory":
-                case "starship_factory":
-                    customScale = 1.25f;
-                    return "Models/Stage01Props/prop_cyberpunk_platform";
-                default:
-                    customScale = 0f;
-                    return $"Models/{buildingId}";
-            }
-        }
-
-        private bool TryResolveStage01BuildingSocket(string buildingId, out Transform socket)
-        {
-            socket = null;
-            if (_stage01MapController == null) return false;
-            string socketName;
-            switch ((buildingId ?? "").ToLowerInvariant())
-            {
-                case "base_hub":
-                case "mothership_hq_landed": socketName = "Socket_BaseHub_HQ"; break;
-                case "hangar_building":
-                case "hangar_building_lv2":
-                case "hangar_building_lv3":  socketName = "Socket_Hangar_Orbital"; break;
-                case "starship_pad":         socketName = "Socket_StarshipPad"; break;
-                case "planetary_mine":       socketName = "Socket_PlanetaryMine"; break;
-                case "barn_building":        socketName = "Socket_Biodome_Barn"; break;
-                case "embassy_comms":        socketName = "Socket_Embassy_Comms"; break;
-                case "barracks_factory":
-                case "starship_factory":     socketName = "Socket_ArcanaBastion_Barracks"; break;
-                default: return false;
-            }
-            return _stage01MapController.TryGetSocket(socketName, out socket);
-        }
-
         private GameObject SpawnModelOrBillboard(string objName, string resourceModelPath, Texture2D fallbackTex, Vector3 groundPos, float scale)
         {
             var blenderPrefab = Resources.Load<GameObject>(resourceModelPath)
@@ -1004,13 +922,8 @@ namespace PlanetDiscover.Presentation
             // 1.004f elimina 100% as frestas pretas entre tiles, criando terreno AAA contínuo e sem emendas!
             block.transform.localScale = new Vector3(1.004f * TileScale, h, 1.004f * TileScale);
 
-            // Mantém o terreno 3D contínuo (Stage01) 100% limpo — NUNCA mostra cubos/quadrados de terra estilo Minecraft!
             var mr = block.GetComponent<MeshRenderer>();
-            bool hideCubeUnderStage01 = _stage01MapController != null
-                                        && _stage01MapController.IsActiveForCurrentPlanet
-                                        && Mathf.Abs(coord.X) <= 24
-                                        && Mathf.Abs(coord.Z) <= 24;
-            mr.enabled = !hideCubeUnderStage01;
+            mr.enabled = true;
             mr.sharedMaterial = GetGroundMaterial(cell.Ground);
             mr.receiveShadows = true;
             mr.shadowCastingMode = ShadowCastingMode.Off;

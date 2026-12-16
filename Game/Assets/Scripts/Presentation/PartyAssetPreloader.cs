@@ -119,7 +119,6 @@ namespace PlanetDiscover.Presentation
             string map = (targetMapId ?? "").Trim().ToLowerInvariant();
             if (map.Contains("terra_nova") || map.Contains("terra_verde"))
             {
-                AddPath("Models/Environment/stage01_terra_nova_base_map");
             }
             else if (map.Contains("khardun_surface") || map == "chapter01_map1")
             {

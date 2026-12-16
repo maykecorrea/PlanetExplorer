@@ -27,26 +27,18 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(session.IsPlanetaryBaseUnlocked, "Antes de conquistar Terra Nova, a Base Planetária ainda deve estar bloqueada.");
             Assert.IsFalse(session.PlanetConquest.HasFirstBase);
 
-            // 2. Na Ponte da Nave-Mãe: inicia conquista da 1ª Base (Terra Nova)
-            var launchRes = session.StartPlanetConquestFromMotherShip(PlanetConquestManager.RecommendedFirstBasePlanetId);
+            // 2. Fluxo novo: a órbita de Terra Nova é limpa no Voo Espacial 3D e o herói pousa direto na superfície
+            var launchRes = session.LandOnTerraNovaFromOrbit();
             Assert.IsTrue(launchRes.Ok, launchRes.Message);
             Assert.IsFalse(session.IsInsideMotherShip);
             Assert.AreEqual("planet_terra_verde", session.ActivePlanet.PlanetId);
-            Assert.AreEqual(PlanetConquestStage.SurfaceLandingContested, session.ActivePlanetConquestRecord.Stage);
-            Assert.AreEqual(2, session.ActivePlanetConquestRecord.RequiredGuardianClears);
+            Assert.IsTrue(session.ActivePlanetConquestRecord.OrbitCleared);
+            Assert.AreEqual(PlanetConquestStage.ReadyForMothershipLanding, session.ActivePlanetConquestRecord.Stage,
+                "Sem o passo antigo dos Guardiões: órbita limpa libera o pouso da Nave-Mãe.");
 
-            // Não pode pousar a Nave-Mãe antes de purificar os 2 guardiões!
-            var prematureLand = session.CompleteMothershipLandingConquest(9, -2);
-            Assert.IsFalse(prematureLand.Ok, "Pouso deve ser bloqueado enquanto restarem guardiões na superfície.");
-
-            // 3. Purifica os 2 Guardiões do Território -> libera o Sinalizador de Pouso da Nave-Mãe
-            Assert.IsTrue(session.RecordConquestGuardianVictory(1).Ok);
-            Assert.AreEqual(PlanetConquestStage.SurfaceLandingContested, session.ActivePlanetConquestRecord.Stage);
-            Assert.AreEqual(1, session.ActivePlanetConquestRecord.GuardiansRemaining);
-
-            Assert.IsTrue(session.RecordConquestGuardianVictory(1).Ok);
-            Assert.AreEqual(PlanetConquestStage.ReadyForMothershipLanding, session.ActivePlanetConquestRecord.Stage);
-            Assert.AreEqual(0, session.ActivePlanetConquestRecord.GuardiansRemaining);
+            // 3. Nenhum prédio pré-posicionado: a base nasce vazia até o pouso
+            var emptyBase = session.GetActiveBaseFootprint();
+            Assert.AreEqual(0, emptyBase.Buildings.Count, "A base não pode ter prédios antes do pouso da Nave-Mãe.");
 
             // 4. Pouso & Metamorfose da Nave-Mãe (Gota d'Água -> QG) funda oficialmente a 1ª Base!
             int goldBefore = session.Inventory.Gold;
@@ -66,6 +58,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(session.IsPlanetaryBaseUnlocked);
             Assert.AreEqual(PlayerJourneyStage.ConqueredPlanetBase, session.Journey.CurrentStage);
             Assert.AreEqual("planet_terra_verde", session.PlanetConquest.FirstBasePlanetId);
+
+            // O pouso vira o Quartel General (único prédio automático); o resto é do Modo Construção
+            var founded = session.GetActiveBaseFootprint();
+            Assert.AreEqual(1, founded.Buildings.Count);
+            Assert.AreEqual(BaseBuildingCatalog.HeadquartersId, founded.Buildings[0].BuildingId);
 
             // 5. Retorno limpo à Nave-Mãe preservando conquista
             var backRes = session.BoardMotherShipFromPlanet(MotherShipDeckLevel.Level1_Cockpit);
@@ -91,7 +88,7 @@ namespace PlanetDiscover.Tests.EditMode
             // Hook oficial que o futuro Combate Cósmico chamará ao vencer
             var cleared = session.ClearOrbitalConquestHook("planet_oceania");
             Assert.IsTrue(cleared.Ok, cleared.Message);
-            Assert.AreEqual(PlanetConquestStage.SurfaceLandingContested, rec.Stage);
+            Assert.AreEqual(PlanetConquestStage.ReadyForMothershipLanding, rec.Stage);
 
             // Agora desembarque de conquista na superfície funciona normalmente!
             var land = session.StartPlanetConquestFromMotherShip("planet_oceania", devOverride: false);
@@ -104,8 +101,7 @@ namespace PlanetDiscover.Tests.EditMode
         {
             var session = new GameSession(7742);
             session.ConfigureNewGameHero("Kael", isFemale: false);
-            session.StartPlanetConquestFromMotherShip("planet_terra_verde");
-            session.RecordConquestGuardianVictory(2);
+            Assert.IsTrue(session.LandOnTerraNovaFromOrbit().Ok);
             Assert.IsTrue(session.CompleteMothershipLandingConquest(7, -3).Ok);
 
             // Simula 2 ciclos completos de produção passiva (120s)
@@ -154,7 +150,7 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 var session = new GameSession(7742);
                 session.ConfigureNewGameHero("Kael", isFemale: false);
-                session.StartPlanetConquestFromMotherShip("planet_terra_verde");
+                session.LandOnTerraNovaFromOrbit();
 
                 var ms = host.AddComponent<MothershipLandingAndGravityCollectorController>();
                 ms.EnsureRoot(host.transform);

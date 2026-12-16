@@ -6,15 +6,16 @@ using PlanetDiscover.Core.Items;
 namespace PlanetDiscover.Core.Cosmos
 {
     /// <summary>
-    /// Etapas oficiais do ciclo de conquista planetária (100% desacoplado do sistema de combate espacial):
-    /// Inexplorado -> Órbita Contestada (hook futuro do Combate Cósmico) -> Superfície Contestada
-    /// (limpar guardiões do terreno) -> Pronto para Pouso da Nave-Mãe (Gota d'Água -> QG) -> Conquistado (Colônia ativa).
+    /// Etapas oficiais do ciclo de conquista planetária (fluxo novo, Dez/2026):
+    /// Inexplorado -> Órbita Contestada (limpa no Voo Espacial 3D) -> Pronto para Pouso da Nave-Mãe
+    /// (Gota d'Água -> QG) -> Conquistado (Colônia ativa; o jogador ergue a base no Modo Construção).
+    /// O antigo passo "Purificar Terreno / Guardiões" (valor 2) foi aposentado: saves antigos nele
+    /// migram para <see cref="ReadyForMothershipLanding"/> em <see cref="PlanetConquestManager.EnsureInitializedForGalaxy"/>.
     /// </summary>
     public enum PlanetConquestStage
     {
         Unexplored = 0,
         OrbitalContested = 1,
-        SurfaceLandingContested = 2,
         ReadyForMothershipLanding = 3,
         Conquered = 4
     }
@@ -25,8 +26,6 @@ namespace PlanetDiscover.Core.Cosmos
         public string PlanetId;
         public PlanetConquestStage Stage = PlanetConquestStage.Unexplored;
         public bool OrbitCleared;
-        public int RequiredGuardianClears = 2;
-        public int GuardiansDefeated;
         public bool MothershipLanded;
         public int LandingTileX = 9;
         public int LandingTileZ = -2;
@@ -43,11 +42,6 @@ namespace PlanetDiscover.Core.Cosmos
 
         public bool IsConquered => Stage == PlanetConquestStage.Conquered;
         public bool IsFirstBase => IsConquered && ConqueredOrder == 1;
-        public int GuardiansRemaining => Math.Max(0, RequiredGuardianClears - GuardiansDefeated);
-        public float SurfaceClearProgress01 =>
-            RequiredGuardianClears <= 0
-                ? 1f
-                : Math.Max(0f, Math.Min(1f, (float)GuardiansDefeated / RequiredGuardianClears));
         public int TotalPendingResources => AccumulatedMetals + AccumulatedMinerals + AccumulatedOrganic;
         public bool HasPendingTribute => AccumulatedSovereigns > 0 || TotalPendingResources > 0;
     }
@@ -123,6 +117,25 @@ namespace PlanetDiscover.Core.Cosmos
                 if (p == null || string.IsNullOrWhiteSpace(p.PlanetId)) continue;
                 GetOrCreateRecord(p);
             }
+            MigrateRetiredGuardianStage();
+        }
+
+        /// <summary>Valor numérico do antigo passo "Purificar Terreno / Guardiões" (aposentado).</summary>
+        public const int RetiredGuardianStageValue = 2;
+
+        /// <summary>Saves antigos parados no passo aposentado dos Guardiões vão direto ao pouso da Nave-Mãe.</summary>
+        public void MigrateRetiredGuardianStage()
+        {
+            if (Records == null) return;
+            for (int i = 0; i < Records.Count; i++)
+            {
+                var r = Records[i];
+                if (r != null && (int)r.Stage == RetiredGuardianStageValue)
+                {
+                    r.OrbitCleared = true;
+                    r.Stage = PlanetConquestStage.ReadyForMothershipLanding;
+                }
+            }
         }
 
         public void ResetForNewCampaign(StarGalaxySystem galaxy)
@@ -154,24 +167,20 @@ namespace PlanetDiscover.Core.Cosmos
             bool isOriginKharDun = string.Equals(planet.PlanetId, Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
             bool isRecommendedFirstBase = string.Equals(planet.PlanetId, RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
 
-            int guardians = ComputeRequiredGuardians(planet);
-            bool orbitCleared = isRecommendedFirstBase || isOriginKharDun || planet.OrbitalDefenseCleared || !planet.IsColonized;
+            // Terra Nova: a órbita só é dada como limpa pelo bloqueio real do Voo Espacial 3D (TerraNovaOrbitalEntryRules).
+            bool orbitCleared = !isRecommendedFirstBase && (isOriginKharDun || planet.OrbitalDefenseCleared || !planet.IsColonized);
 
             PlanetConquestStage initialStage;
             if (isOriginKharDun)
                 initialStage = PlanetConquestStage.Unexplored;
-            else if (isRecommendedFirstBase)
-                initialStage = PlanetConquestStage.SurfaceLandingContested;
             else
-                initialStage = orbitCleared ? PlanetConquestStage.SurfaceLandingContested : PlanetConquestStage.OrbitalContested;
+                initialStage = orbitCleared ? PlanetConquestStage.ReadyForMothershipLanding : PlanetConquestStage.OrbitalContested;
 
             var rec = new PlanetConquestRecord
             {
                 PlanetId = planet.PlanetId,
                 Stage = initialStage,
                 OrbitCleared = orbitCleared,
-                RequiredGuardianClears = guardians,
-                GuardiansDefeated = 0,
                 MothershipLanded = false,
                 LandingTileX = 9,
                 LandingTileZ = -2,
@@ -181,17 +190,6 @@ namespace PlanetDiscover.Core.Cosmos
             if (Records == null) Records = new List<PlanetConquestRecord>();
             Records.Add(rec);
             return rec;
-        }
-
-        public static int ComputeRequiredGuardians(PlanetNode planet)
-        {
-            if (planet == null) return 2;
-            if (string.Equals(planet.PlanetId, RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase))
-                return 2; // 1ª Base acessível: 2 confrontos de purificação antes de pousar a Nave-Mãe
-            int baseCount = planet.Rarity == PlanetRarity.Legendary ? 4
-                          : planet.Rarity == PlanetRarity.Rare ? 3
-                          : 2;
-            return Math.Max(2, Math.Min(5, baseCount + Math.Max(0, planet.DangerLevel - 1) / 2));
         }
 
         public bool IsPlanetConquered(string planetId)
@@ -218,7 +216,6 @@ namespace PlanetDiscover.Core.Cosmos
             if (!rec.IsConquered)
             {
                 rec.OrbitCleared = true;
-                rec.GuardiansDefeated = Math.Max(rec.GuardiansDefeated, rec.RequiredGuardianClears);
                 rec.MothershipLanded = true;
                 rec.Stage = PlanetConquestStage.Conquered;
                 rec.ConqueredOrder = Math.Max(1, TotalConqueredCount);
@@ -272,31 +269,25 @@ namespace PlanetDiscover.Core.Cosmos
             if (rec.Stage == PlanetConquestStage.Unexplored)
             {
                 rec.Stage = rec.OrbitCleared
-                    ? PlanetConquestStage.SurfaceLandingContested
+                    ? PlanetConquestStage.ReadyForMothershipLanding
                     : PlanetConquestStage.OrbitalContested;
             }
 
             if (rec.Stage == PlanetConquestStage.OrbitalContested && planet.OrbitalDefenseCleared)
             {
                 rec.OrbitCleared = true;
-                rec.Stage = PlanetConquestStage.SurfaceLandingContested;
+                rec.Stage = PlanetConquestStage.ReadyForMothershipLanding;
             }
 
             resultingStage = rec.Stage;
 
             if (rec.Stage == PlanetConquestStage.OrbitalContested)
             {
-                reason = $"Órbita de {planet.Name} sob patrulha hostil! Sistema de Combate Cósmico pronto para romper o bloqueio orbital.";
+                reason = $"Órbita de {planet.Name} sob patrulha hostil! Destrua as naves em órbita no Voo Espacial 3D para liberar o pouso.";
                 return true;
             }
 
-            if (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
-            {
-                reason = $"Zona de pouso em {planet.Name} purificada! Convoque a Nave-Mãe (Gota d'Água) para fundar sua base.";
-                return true;
-            }
-
-            reason = $"Desembarque de Conquista em {planet.Name}: derrote {rec.GuardiansRemaining} Guardião(ões) para liberar o pouso da Nave-Mãe!";
+            reason = $"Órbita de {planet.Name} limpa! Convoque a Nave-Mãe (Gota d'Água) [L] para pousar e fundar sua base.";
             return true;
         }
 
@@ -324,68 +315,10 @@ namespace PlanetDiscover.Core.Cosmos
             if (planet != null) planet.OrbitalDefenseCleared = true;
 
             if (rec.Stage == PlanetConquestStage.Unexplored || rec.Stage == PlanetConquestStage.OrbitalContested)
-                rec.Stage = PlanetConquestStage.SurfaceLandingContested;
+                rec.Stage = PlanetConquestStage.ReadyForMothershipLanding;
 
             string pName = planet != null ? planet.Name : planetId;
-            reason = $"Órbita de {pName} limpa! Desembarque liberado para purificar {rec.GuardiansRemaining} Guardião(ões) na superfície.";
-            return true;
-        }
-
-        /// <summary>
-        /// Registra Guardiões do Território abatidos durante a fase de superfície da conquista.
-        /// Ao zerar os guardiões restantes, libera o Sinalizador de Pouso da Nave-Mãe (Gota d'Água).
-        /// </summary>
-        public bool RegisterSurfaceGuardianDefeated(
-            string planetId,
-            int count,
-            out bool readyForLanding,
-            out string reason)
-        {
-            readyForLanding = false;
-            if (string.IsNullOrWhiteSpace(planetId) || count <= 0)
-            {
-                reason = "Nenhum guardião registrado.";
-                return false;
-            }
-
-            var rec = GetRecord(planetId);
-            if (rec == null)
-            {
-                reason = "Planeta sem operação de conquista registrada.";
-                return false;
-            }
-
-            if (rec.IsConquered)
-            {
-                reason = "Este planeta já está conquistado.";
-                return false;
-            }
-
-            if (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
-            {
-                readyForLanding = true;
-                reason = "Zona de pouso já purificada! Pouse a Nave-Mãe (Gota d'Água) para fundar a base.";
-                return true;
-            }
-
-            if (rec.Stage == PlanetConquestStage.OrbitalContested)
-            {
-                reason = "Limpe a órbita do planeta antes da fase terrestre.";
-                return false;
-            }
-
-            rec.Stage = PlanetConquestStage.SurfaceLandingContested;
-            rec.GuardiansDefeated = Math.Min(rec.RequiredGuardianClears, rec.GuardiansDefeated + count);
-
-            if (rec.GuardiansRemaining <= 0)
-            {
-                rec.Stage = PlanetConquestStage.ReadyForMothershipLanding;
-                readyForLanding = true;
-                reason = "TERRENO PURIFICADO! Sinalizador de Colonização ativo — pressione [L] ou clique em CONVOCAR NAVE-MÃE para pousar e fundar a base!";
-                return true;
-            }
-
-            reason = $"Guardião do Território derrotado ({rec.GuardiansDefeated}/{rec.RequiredGuardianClears})! Faltam {rec.GuardiansRemaining} para liberar o pouso da Nave-Mãe.";
+            reason = $"Órbita de {pName} limpa! Pouso da Nave-Mãe liberado na superfície.";
             return true;
         }
 
@@ -420,9 +353,7 @@ namespace PlanetDiscover.Core.Cosmos
 
             if (rec.Stage != PlanetConquestStage.ReadyForMothershipLanding)
             {
-                reason = rec.Stage == PlanetConquestStage.OrbitalContested
-                    ? $"Rompa primeiro o bloqueio orbital de {planet.Name}!"
-                    : $"Purifique primeiro os {rec.GuardiansRemaining} Guardião(ões) restantes em {planet.Name} antes de pousar a Nave-Mãe!";
+                reason = $"Rompa primeiro o bloqueio orbital de {planet.Name} no Voo Espacial 3D!";
                 return false;
             }
 
@@ -463,7 +394,7 @@ namespace PlanetDiscover.Core.Cosmos
             };
 
             reason = isFirst
-                ? $"1ª BASE FUNDADA EM {planet.Name.ToUpperInvariant()}! Quartel General, Coletores Gravitacionais, Mina e Hangar desbloqueados!"
+                ? $"1ª BASE FUNDADA EM {planet.Name.ToUpperInvariant()}! Quartel General erguido — abra o Modo Construção para posicionar Quartel, Mina, Hangar e demais prédios!"
                 : $"COLÔNIA #{order} FUNDADA EM {planet.Name.ToUpperInvariant()}! Produção passiva de recursos e SOB ativada!";
             return true;
         }
@@ -629,20 +560,33 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = "Sistemas de inventário/recursos indisponíveis.";
                 return false;
             }
-            if (inv.Gold < sov || resources.Metals < met || resources.Minerals < min || resources.OrganicMatter < org)
+            if (!CanAfford(inv, resources, sov, met, min, org))
             {
                 reason = $"Para evoluir para Colônia Nv. {rec.ColonyLevel + 1} requer: {sov:N0} SOB, {met} Metais, {min} Minerais, {org} Orgânicos.";
                 return false;
             }
 
-            inv.Gold -= sov;
-            resources.ConsumeResource(PlanetResourceType.Metals, met, inv);
-            resources.ConsumeResource(PlanetResourceType.Minerals, min, inv);
-            resources.ConsumeResource(PlanetResourceType.OrganicMatter, org, inv);
+            Spend(inv, resources, sov, met, min, org);
             rec.ColonyLevel++;
 
             reason = $"Colônia evoluída para Nível {rec.ColonyLevel}! Produção passiva de recursos e SOB ampliada.";
             return true;
+        }
+
+        /// <summary>Checagem única de custo da colônia (SOB + Metais/Minerais/Orgânicos), usada por upgrades e pelo Modo Construção.</summary>
+        public static bool CanAfford(InventorySystem inv, ResourceMineSystem resources, int sovereigns, int metals, int minerals, int organic)
+        {
+            if (inv == null || resources == null) return false;
+            return inv.Gold >= sovereigns && resources.Metals >= metals && resources.Minerals >= minerals && resources.OrganicMatter >= organic;
+        }
+
+        /// <summary>Debita o custo já validado por <see cref="CanAfford"/>.</summary>
+        public static void Spend(InventorySystem inv, ResourceMineSystem resources, int sovereigns, int metals, int minerals, int organic)
+        {
+            inv.Gold -= sovereigns;
+            resources.ConsumeResource(PlanetResourceType.Metals, metals, inv);
+            resources.ConsumeResource(PlanetResourceType.Minerals, minerals, inv);
+            resources.ConsumeResource(PlanetResourceType.OrganicMatter, organic, inv);
         }
 
         public static string GetStageLabel(PlanetConquestStage stage)
@@ -651,8 +595,6 @@ namespace PlanetDiscover.Core.Cosmos
             {
                 case PlanetConquestStage.OrbitalContested:
                     return LocalizationCatalog.T("ÓRBITA HOSTIL", "HOSTILE ORBIT");
-                case PlanetConquestStage.SurfaceLandingContested:
-                    return LocalizationCatalog.T("PURIFICAR TERRENO", "PURGE LANDING ZONE");
                 case PlanetConquestStage.ReadyForMothershipLanding:
                     return LocalizationCatalog.T("POUSAR NAVE-MÃE", "LAND MOTHERSHIP");
                 case PlanetConquestStage.Conquered:
@@ -671,11 +613,9 @@ namespace PlanetDiscover.Core.Cosmos
             switch (record.Stage)
             {
                 case PlanetConquestStage.OrbitalContested:
-                    return $"Romper bloqueio orbital de {name} (Combate Cósmico)";
-                case PlanetConquestStage.SurfaceLandingContested:
-                    return $"Purificar zona de pouso em {name}: derrotar {record.GuardiansRemaining} Guardião(ões) ({record.GuardiansDefeated}/{record.RequiredGuardianClears})";
+                    return $"Romper bloqueio orbital de {name} no Voo Espacial 3D";
                 case PlanetConquestStage.ReadyForMothershipLanding:
-                    return $"Terreno limpo em {name}! Convoque a Nave-Mãe [L] e escolha onde pousar a Base";
+                    return $"Órbita limpa em {name}! Convoque a Nave-Mãe [L] e escolha onde pousar o Quartel General";
                 case PlanetConquestStage.Conquered:
                     return $"Colônia ativa em {name} (Nv. {record.ColonyLevel}) — gerando recursos e SOB";
                 default:
