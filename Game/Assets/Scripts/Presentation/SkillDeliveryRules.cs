@@ -22,6 +22,9 @@ namespace PlanetDiscover.Presentation
 
     public enum SupportGesture { Heal = 0, Buff = 1, Summon = 2 }
 
+    /// <summary>De onde vem o ponto mirado de uma skill de mira no chão.</summary>
+    public enum GroundTargetAimSource { SelectedTarget = 0, CursorGround = 1, CasterFacing = 2 }
+
     /// <summary>Entrega resolvida de uma skill: tudo em metros, derivado do registro (texto Mechanics + RangeMax
     /// do ClassSkillBarSlotData/ArcanaSkillEntry e Shape/AoeRadius do JobCatalog quando a skill existe lá).</summary>
     public sealed class SkillDeliverySpec
@@ -387,6 +390,18 @@ namespace PlanetDiscover.Presentation
                 if (tt < bestT) { bestT = tt; best = i; }
             }
             return best;
+        }
+
+        /// <summary>
+        /// Mira no chão (PILARES, METEOROS, BURACO...): o alvo selecionado (anel do alvo, Caps Lock/Mouse 4 ou clique)
+        /// manda; o cursor no chão só vale quando não há alvo vivo selecionado; sem os dois, à frente do herói.
+        /// Antes o cursor tinha prioridade e os pilares caíam onde o mouse estava, longe do alvo (t799u).
+        /// </summary>
+        public static GroundTargetAimSource ResolveGroundTargetAimSource(bool hasLiveSelectedTarget, bool cursorGroundAvailable)
+        {
+            if (hasLiveSelectedTarget) return GroundTargetAimSource.SelectedTarget;
+            if (cursorGroundAvailable) return GroundTargetAimSource.CursorGround;
+            return GroundTargetAimSource.CasterFacing;
         }
 
         /// <summary>

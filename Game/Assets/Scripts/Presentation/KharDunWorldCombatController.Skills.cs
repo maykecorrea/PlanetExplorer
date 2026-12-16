@@ -215,9 +215,15 @@ namespace PlanetDiscover.Presentation
             {
                 Vector3 aim;
                 var mouse = UnityEngine.InputSystem.Mouse.current;
-                if (mouse != null && TryGetGroundPoint(mouse.position.ReadValue(), out Vector3 g)) aim = g;
-                else if (_target != null && IsAlive(_target)) aim = GroundAt(_target);
-                else aim = hp + (_scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward) * d.RangeMeters;
+                Vector3 g = default;
+                bool cursorOk = mouse != null && TryGetGroundPoint(mouse.position.ReadValue(), out g);
+                bool hasTarget = _target != null && IsTargetable(_target);
+                switch (SkillDeliveryRules.ResolveGroundTargetAimSource(hasTarget, cursorOk))
+                {
+                    case GroundTargetAimSource.SelectedTarget: aim = GroundAt(_target); break;
+                    case GroundTargetAimSource.CursorGround: aim = g; break;
+                    default: aim = hp + (_scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward) * d.RangeMeters; break;
+                }
                 Vector3 dir = aim - hp; dir.y = 0f;
                 float want = Mathf.Min(d.RangeMeters, dir.magnitude);
                 // Centro só em chão andável alcançável em linha reta pelo grid (não atravessa célula 0 nem penhasco)

@@ -165,5 +165,16 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(SupportGesture.Buff, SkillDeliveryRules.ClassifySupportGesture(false, "Ativa a visão cristalina", "anu_terceiro_olho"));
             Assert.AreEqual(SupportGesture.Summon, SkillDeliveryRules.ClassifySupportGesture(false, "Invoca pétalas de escudo", "ron_kiyomori"));
         }
+    
+        [Test]
+        public void GroundTarget_AimsAtSelectedTarget_CursorOnlyWithoutTarget()
+        {
+            // t799u: PILARES (sol_pilares_fogo) caía no cursor, longe do alvo selecionado
+            Assert.AreEqual(SkillDeliveryType.GroundTarget, SkillDeliveryRules.Classify(ClonePathCatalog.SolPilaresFogo, null, 6, TargetShape.Diamond, 2).Type);
+            Assert.AreEqual(GroundTargetAimSource.SelectedTarget, SkillDeliveryRules.ResolveGroundTargetAimSource(true, true));
+            Assert.AreEqual(GroundTargetAimSource.SelectedTarget, SkillDeliveryRules.ResolveGroundTargetAimSource(true, false));
+            Assert.AreEqual(GroundTargetAimSource.CursorGround, SkillDeliveryRules.ResolveGroundTargetAimSource(false, true));
+            Assert.AreEqual(GroundTargetAimSource.CasterFacing, SkillDeliveryRules.ResolveGroundTargetAimSource(false, false));
+        }
     }
 }

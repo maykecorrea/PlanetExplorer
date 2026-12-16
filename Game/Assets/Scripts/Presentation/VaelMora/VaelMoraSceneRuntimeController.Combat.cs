@@ -1066,7 +1066,24 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (spec.Type == SkillDeliveryType.GroundTarget)
             {
                 var mouse = Mouse.current;
-                if (mouse != null && _cam != null && Physics.Raycast(_cam.ScreenPointToRay(mouse.position.ReadValue()), out RaycastHit hit, 120f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                // Alvo selecionado (mob travado ou boss travado) manda; cursor só sem alvo (t799u, mesma regra do Khar-Dûn)
+                bool hasSel = false;
+                Vector3 selPos = feet;
+                if (_lockedTarget != null && _lockedTarget.Alive && _lockedTarget.T != null) { hasSel = true; selPos = _lockedTarget.T.position; }
+                else if (_lockedBossKind != VmBossTargetKind.None && IsBossTargetValid(_lockedBossKind, _lockedBossIndex)
+                         && TryGetBossTargetInfo(_lockedBossKind, _lockedBossIndex, feet, out Vector3 bossPos, out _, out _, out _, out _))
+                { hasSel = true; selPos = bossPos; }
+                RaycastHit hit = default;
+                bool cursorOk = mouse != null && _cam != null && Physics.Raycast(_cam.ScreenPointToRay(mouse.position.ReadValue()), out hit, 120f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                var aimSrc = SkillDeliveryRules.ResolveGroundTargetAimSource(hasSel, cursorOk);
+                if (aimSrc == GroundTargetAimSource.SelectedTarget)
+                {
+                    Vector3 delta = Flat(selPos - feet);
+                    float d = Mathf.Min(spec.RangeMeters, delta.magnitude);
+                    center = feet + (delta.sqrMagnitude > 0.001f ? delta.normalized * d : Vector3.zero);
+                    center.y = ProbeGround(new Vector3(center.x, feet.y + 1.8f, center.z), out _);
+                }
+                else if (aimSrc == GroundTargetAimSource.CursorGround)
                 {
                     Vector3 delta = Flat(hit.point - feet);
                     float d = Mathf.Min(spec.RangeMeters, delta.magnitude);
