@@ -50,8 +50,8 @@ namespace PlanetDiscover.Presentation
             { "Pistol_Idle_Combate", new ClipMotionData(0.400f, 0.000f, -1.000f, 0.000f, 0.500f, 0.700f, "RightHand") },
             { "Pistol_Idle_Relaxado", new ClipMotionData(5.300f, 0.000f, -1.000f, 0.000f, 0.500f, 0.700f, "RightHand") },
             { "DualPistol_Idle_Combate", new ClipMotionData(0.567f, 0.000f, -1.000f, 0.000f, 0.500f, 0.700f, "RightHand") },
-            // Bow_Shoot 150 quadros: pega a flecha, puxa a corda, mira ~0,55–0,78, solta ~0,80
-            { "Bow_Shoot", new ClipMotionData(5.000f, 0.000f, -1.000f, 0.600f, 0.800f, 0.880f, "RightHand") },
+            // Bow_Shoot recortado no import (quadros 84–123 de 150, 1,30 s): mira armada → solta a corda (quadro ~120 = 0,90 do recorte)
+            { "Bow_Shoot", new ClipMotionData(1.300f, 0.000f, -1.000f, 0.000f, 0.900f, 0.970f, "RightHand") },
             { "Bow_Idle_Combate", new ClipMotionData(1.167f, 0.000f, -1.000f, 0.000f, 0.500f, 0.700f, "LeftHand") },
             { "COMEMORACAO", new ClipMotionData(3.800f, 0.408f, 0.026f, 0.447f, 0.614f, 1.000f, "LeftHand") },
             { "Capoeira_Pack_armada", new ClipMotionData(1.633f, 1.726f, 0.469f, 0.633f, 0.735f, 0.939f, "LeftFoot") },

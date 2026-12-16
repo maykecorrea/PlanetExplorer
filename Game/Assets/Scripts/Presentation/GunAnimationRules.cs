@@ -43,12 +43,18 @@ namespace PlanetDiscover.Presentation
         /// <summary>Fração do "Rifle_Run_Stop" em que a corrida termina e começa a desaceleração (medido: ~quadro 22 de 62).</summary>
         public const float RunStopRunEndNormalized = 0.34f;
 
-        public static GunFamily FamilyForModelPath(string modelPath)
+        /// <summary>Família pelo modelo e, quando disponíveis, pelo id e nome do item (ex.: "eq_dual_pistols" / "Pistolas Duplas de Plasma").</summary>
+        public static GunFamily FamilyForModelPath(string modelPath, string itemId = null, string itemName = null)
         {
-            if (string.IsNullOrWhiteSpace(modelPath)) return GunFamily.None;
-            string p = modelPath.ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(modelPath) && string.IsNullOrWhiteSpace(itemId) && string.IsNullOrWhiteSpace(itemName))
+                return GunFamily.None;
+            string p = (modelPath ?? string.Empty).ToLowerInvariant();
+            string idn = ((itemId ?? string.Empty) + " " + (itemName ?? string.Empty)).ToLowerInvariant();
+            bool dualByItem = idn.Contains("duplas") || idn.Contains("dupla") || idn.Contains("dual") || idn.Contains("gemeas") || idn.Contains("gêmeas");
             // Pistolas Quânticas Gêmeas / "Pistolas Duplas" (plural) = par, uma em cada mão
             if (p.Contains("pistolas") || p.Contains("dualpistol") || p.Contains("twin")) return GunFamily.DualPistol;
+            // id/nome "duplas"/"dual" só vale para pistolas (o modelo pode ser o fallback de pistola simples)
+            if (dualByItem && (p.Contains("pistola") || p.Contains("pistol") || idn.Contains("pistol"))) return GunFamily.DualPistol;
             if (p.Contains("pistola") || p.Contains("pistol")) return GunFamily.Pistol;
             if (p.Contains("rifle") || p.Contains("engenheiro") || p.Contains("canhao")) return GunFamily.Rifle;
             if (p.Contains("arco") || p.Contains("bow")) return GunFamily.Bow;

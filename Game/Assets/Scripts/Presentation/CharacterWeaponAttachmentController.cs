@@ -620,8 +620,12 @@ namespace PlanetDiscover.Presentation
             return WeaponMotionStyleCatalog.ResolveStyleForWeapon(NormalizeModelPath(main), shield);
         }
 
+        /// <summary>Unidade do último loadout aplicado (id/nome da arma equipada para escolher o conjunto de animação).</summary>
+        private CombatUnitState _loadoutUnit;
+
         private IEnumerator ApplyLoadoutForUnitCore(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants, bool sliced)
         {
+            _loadoutUnit = unit;
             ResolveLoadoutForUnit(unit, fallbackProfileId, weaponEnchants, out _activeProfileId, out string mainPath, out string offPath, out bool dualWield, out int mainEnhanceLv);
             var att = AttachWeaponsCore(mainPath, dualWield ? mainPath : offPath, !dualWield && !string.IsNullOrEmpty(offPath), mainEnhanceLv, sliced);
             while (att.MoveNext()) yield return att.Current;
@@ -855,7 +859,9 @@ namespace PlanetDiscover.Presentation
                 bool hasShield = !string.IsNullOrEmpty(_activeLeftModelPath) && _activeLeftIsShield;
                 var style = WeaponMotionStyleCatalog.ResolveStyleForWeapon(_activeRightModelPath, hasShield);
                 heroAnim.ApplyWeaponMotionStyle(style, refreshCurrentClip: true);
-                heroAnim.SetEquippedWeaponModelPath(_activeRightModelPath);
+                var equippedDef = _loadoutUnit != null && !string.IsNullOrEmpty(_loadoutUnit.EquippedWeaponId)
+                    ? PlanetDiscover.Core.Items.ItemCatalog.Get(_loadoutUnit.EquippedWeaponId) : null;
+                heroAnim.SetEquippedWeaponModelPath(_activeRightModelPath, equippedDef?.Id, equippedDef?.Name);
             }
             AM("style");
             LastAttachTimings = at.ToString().Trim();
