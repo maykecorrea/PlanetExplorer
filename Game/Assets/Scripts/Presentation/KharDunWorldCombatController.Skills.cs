@@ -711,6 +711,14 @@ namespace PlanetDiscover.Presentation
         // ===== Esquiva (Shift em combate): rolamento fluido com Dodge-Cancel, direção WASD-first e Esquiva Perfeita =====
         private void HandleDodgeInput(bool committed)
         {
+            // Voo espacial 3D / combate orbital: a esquiva a pé não existe; Shift fica livre para a nave.
+            var spaceSession = KharDunSceneRuntimeController.SharedPhase1Session ?? Session;
+            if (spaceSession != null && (spaceSession.CurrentMode == PlanetDiscover.Backend.GameModeState.SpaceFlight3D
+                                         || spaceSession.CurrentMode == PlanetDiscover.Backend.GameModeState.OrbitalCombat))
+            {
+                _dodgeBuffered = false;
+                return;
+            }
             if (_heroDeathTimer > 0f) { _dodgeBuffered = false; _fluidBuffer.Clear(); return; }
             if (IsHeroRooted) { _dodgeBuffered = false; return; } // Enraizado pelas Raízes Sísmicas: sem esquiva
             bool padPressed = PadDodgePressed(); // RT: mesmo botão de correr do controle (glifo SprintOrDodge = Shift / RT)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Presentation.Input;
@@ -355,9 +356,49 @@ namespace PlanetDiscover.Presentation.UI
             return l;
         }
 
+        private SpaceFlightWorld3DController _spaceCtrl;
+        private float _nextSpaceCtrlScan;
+        private bool _hiddenForSpace;
+
+        /// <summary>
+        /// Este HUD é DontDestroyOnLoad e só é alimentado pelo combate a pé (Khar-Dûn). Ao decolar, a cena a pé é
+        /// descarregada e o último snapshot (rank "C", barra, SHIFT ESQUIVA-CANCEL) ficava congelado na tela do espaço.
+        /// No voo espacial 3D (e no combate orbital) o HUD inteiro fica oculto; ao pousar volta ao normal.
+        /// </summary>
+        private bool IsSpaceModeActive()
+        {
+            var session = KharDunSceneRuntimeController.SharedPhase1Session;
+            if (session != null && (session.CurrentMode == GameModeState.SpaceFlight3D || session.CurrentMode == GameModeState.OrbitalCombat))
+                return true;
+            if (_spaceCtrl == null && Time.unscaledTime >= _nextSpaceCtrlScan)
+            {
+                _nextSpaceCtrlScan = Time.unscaledTime + 0.5f;
+                _spaceCtrl = FindFirstObjectByType<SpaceFlightWorld3DController>();
+            }
+            return _spaceCtrl != null && _spaceCtrl.IsActive;
+        }
+
         private void Update()
         {
             if (_root == null) return;
+            if (IsSpaceModeActive())
+            {
+                if (!_hiddenForSpace || _root.style.display != DisplayStyle.None)
+                {
+                    _root.style.display = DisplayStyle.None;
+                    _hiddenForSpace = true;
+                    _flowSnapshot = default;
+                    _perfectDodgeFlashTimer = 0f;
+                    _flowAlpha = 0f;
+                    _cardAlpha = 0f;
+                }
+                return;
+            }
+            if (_hiddenForSpace)
+            {
+                _hiddenForSpace = false;
+                _root.style.display = DisplayStyle.Flex;
+            }
             float dt = Time.unscaledDeltaTime;
             _animTime += dt;
 
