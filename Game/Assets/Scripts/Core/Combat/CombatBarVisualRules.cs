@@ -101,5 +101,60 @@ namespace PlanetDiscover.Core.Combat
 
         /// <summary>Um marcador de fase em <paramref name="mark"/> (0..1) já foi ultrapassado quando a vida está abaixo dele.</summary>
         public static bool PhaseMarkPassed(float hp01, float mark) => hp01 <= mark + 0.0001f;
-    }
+    
+        // ===== Monstros: gradiente multicolorido fluindo (estilo CSS animated gradient) =====
+        /// <summary>Velocidade do fluxo de matiz ao longo da barra (ciclos por segundo).</summary>
+        public const float MobHueFlowSpeed = 0.28f;
+        /// <summary>Deslocamento máximo de matiz (fração do círculo, 0.075 ≈ 27°) para cada lado.</summary>
+        public const float MobHueSwing = 0.075f;
+
+        /// <summary>
+        /// Deslocamento de matiz (-MobHueSwing..+MobHueSwing) em <paramref name="u"/> no instante <paramref name="time"/>.
+        /// Duas ondas de períodos diferentes somadas dão um fluxo orgânico que nunca repete de forma óbvia.
+        /// </summary>
+        public static float MobHueShift(float u, float time, float phaseOffset)
+        {
+            double a = (u * 1.35f - time * MobHueFlowSpeed + phaseOffset) * Math.PI * 2.0;
+            double b = (u * 2.7f + time * MobHueFlowSpeed * 0.63f + phaseOffset * 1.7f) * Math.PI * 2.0;
+            return MobHueSwing * (float)(0.68 * Math.Sin(a) + 0.32 * Math.Sin(b));
+        }
+
+        private static float Hue2Rgb(float p, float q, float t)
+        {
+            if (t < 0f) t += 1f;
+            if (t > 1f) t -= 1f;
+            if (t < 1f / 6f) return p + (q - p) * 6f * t;
+            if (t < 0.5f) return q;
+            if (t < 2f / 3f) return p + (q - p) * (2f / 3f - t) * 6f;
+            return p;
+        }
+
+        /// <summary>
+        /// Cor base do HP com o matiz deslocado por <paramref name="hueShift"/> (círculo 0..1), preservando
+        /// saturação, valor e alfa: a família de cor da faixa de vida (vermelho, laranja de elite...) continua legível.
+        /// </summary>
+        public static void ShiftHue(float r, float g, float b, float hueShift, out float or, out float og, out float ob)
+        {
+            float max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
+            float d = max - min;
+            if (d < 1e-5f || Math.Abs(hueShift) < 1e-6f) { or = r; og = g; ob = b; return; }
+            float h;
+            if (max == r) h = (g - b) / d + (g < b ? 6f : 0f);
+            else if (max == g) h = (b - r) / d + 2f;
+            else h = (r - g) / d + 4f;
+            h = Frac(h / 6f + hueShift);
+            float s = d / max, v = max;
+            float p = v * (1f - s), q = v * (1f - Frac(h * 6f) * s), t = v * (1f - (1f - Frac(h * 6f)) * s);
+            int i = (int)Math.Floor(h * 6f) % 6;
+            switch (i)
+            {
+                case 0: or = v; og = t; ob = p; break;
+                case 1: or = q; og = v; ob = p; break;
+                case 2: or = p; og = v; ob = t; break;
+                case 3: or = p; og = q; ob = v; break;
+                case 4: or = t; og = p; ob = v; break;
+                default: or = v; og = p; ob = q; break;
+            }
+        }
+}
 }

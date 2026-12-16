@@ -79,7 +79,10 @@ namespace PlanetDiscover.Presentation.UI
         public float Time;
         public float Phase;
 
-        private static readonly float[] RowV = { 0f, 0.62f, 1f };
+        /// <summary>True = barra de Boss: mantém só o fluxo de brilho (a textura rica do Boss vem de EpicBossFillGraphic).</summary>
+        public bool BrightnessOnly;
+        private const int Rows = 5;
+        private static readonly float[] RowV = { 0f, 0.25f, 0.55f, 0.8f, 1f };
 
         protected override void OnPopulateMesh(VertexHelper vh)
         {
@@ -88,7 +91,8 @@ namespace PlanetDiscover.Presentation.UI
             if (fill <= 0.001f) return;
             Rect r = GetPixelAdjustedRect();
             float w = r.width * fill;
-            int cols = MobHealthBarShimmer.ColumnCount;
+            int cols = BrightnessOnly ? MobHealthBarShimmer.ColumnCount : MobHealthBarShimmer.ColumnCount * 2;
+            int rows = BrightnessOnly ? 3 : Rows;
             var baseCol = BaseColor;
             for (int cx = 0; cx <= cols; cx++)
             {
@@ -99,23 +103,36 @@ namespace PlanetDiscover.Presentation.UI
                 float shimmer = CombatBarVisualRules.MobShimmer(uBar, Time, Phase);
                 // ponta do preenchimento levemente acesa (leitura da borda do HP)
                 float tip = u > 0.9f ? (u - 0.9f) / 0.1f * 0.18f : 0f;
-                for (int ry = 0; ry < 3; ry++)
+                float hr = baseCol.r, hg = baseCol.g, hb = baseCol.b;
+                if (!BrightnessOnly)
                 {
-                    float v = RowV[ry];
+                    float shift = CombatBarVisualRules.MobHueShift(uBar, Time, Phase);
+                    CombatBarVisualRules.ShiftHue(baseCol.r, baseCol.g, baseCol.b, shift, out hr, out hg, out hb);
+                }
+                for (int ry = 0; ry < rows; ry++)
+                {
+                    float v = BrightnessOnly ? ry / 2f : RowV[ry];
+                    if (BrightnessOnly && ry == 1) v = 0.62f;
                     float gloss = CombatBarVisualRules.VerticalGloss(v);
+                    if (!BrightnessOnly)
+                    {
+                        // bisel: topo com brilho especular fino, base escurecida
+                        gloss = v > 0.78f ? 0.22f * (v - 0.78f) / 0.22f + 0.06f : (v < 0.25f ? -0.10f * (1f - v / 0.25f) : 0.02f);
+                    }
                     float k = shimmer + tip;
+                    if (!BrightnessOnly && v < 0.25f) k *= 0.86f;
                     var c = new Color(
-                        Mathf.Clamp01(baseCol.r * k + gloss),
-                        Mathf.Clamp01(baseCol.g * k + gloss),
-                        Mathf.Clamp01(baseCol.b * k + gloss),
+                        Mathf.Clamp01(hr * k + gloss),
+                        Mathf.Clamp01(hg * k + gloss),
+                        Mathf.Clamp01(hb * k + gloss),
                         baseCol.a);
                     vh.AddVert(new Vector3(x, r.yMin + r.height * v), c, new Vector2(u, v));
                 }
             }
             for (int cx = 0; cx < cols; cx++)
             {
-                int a = cx * 3, b = (cx + 1) * 3;
-                for (int ry = 0; ry < 2; ry++)
+                int a = cx * rows, b = (cx + 1) * rows;
+                for (int ry = 0; ry < rows - 1; ry++)
                 {
                     vh.AddTriangle(a + ry, a + ry + 1, b + ry + 1);
                     vh.AddTriangle(a + ry, b + ry + 1, b + ry);

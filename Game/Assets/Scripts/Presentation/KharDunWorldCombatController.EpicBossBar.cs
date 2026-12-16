@@ -25,7 +25,7 @@ namespace PlanetDiscover.Presentation
         private Image _epicBossGhost;
         private Image _epicBossGlow;
         private Image _epicBossFlash;
-        private MobHealthBarShimmerGraphic _epicBossFlow;
+        private EpicBossFillGraphic _epicBossRichFill;
         private Text _epicBossTitle;
         private Text _epicBossHpText;
         private readonly Image[] _epicBossMarks = new Image[2];
@@ -135,16 +135,12 @@ namespace PlanetDiscover.Presentation
             _epicBossGhost.raycastTarget = false;
             if (_whiteSprite == null)
                 _whiteSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
-            _epicBossGhost.sprite = _whiteSprite;
+            _epicBossGhost.sprite = EpicBossFillGraphic.TrailGradientSprite();
 
             // Preenchimento: gradiente carmesim animado (mesmo gráfico das barras de monstro, com fluxo próprio)
             _bossBarFill.color = new Color(0.80f, 0.08f, 0.16f, 1f);
-            var flowGo = new GameObject("EpicFillFlow", typeof(RectTransform));
-            flowGo.transform.SetParent(_bossBarFill.transform, false);
-            var frt = (RectTransform)flowGo.transform;
-            frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one; frt.offsetMin = frt.offsetMax = Vector2.zero;
-            _epicBossFlow = flowGo.AddComponent<MobHealthBarShimmerGraphic>();
-            _epicBossFlow.raycastTarget = false;
+            // Preenchimento rico: textura líquida carmesim com bisel, brilho e reflexo na ponta
+            _epicBossRichFill = EpicBossFillGraphic.Create(_bossBarFill.transform);
             _bossBarFill.enabled = false;
 
             // Clarão de impacto quando o Boss leva dano
@@ -242,7 +238,8 @@ namespace PlanetDiscover.Presentation
             if (_postureRoot != null && _epicLaidPosture != _postureRoot)
             {
                 _epicLaidPosture = _postureRoot;
-                ((RectTransform)_postureRoot.transform).anchoredPosition = new Vector2(0f, belowFrame);
+                ((RectTransform)_postureRoot.transform).anchoredPosition = new Vector2(0f, belowFrame - 2f);
+                StyleEpicPosture();
             }
             if (_bossDebuffRow != null && _epicLaidDebuffs != _bossDebuffRow)
             {
@@ -250,6 +247,97 @@ namespace PlanetDiscover.Presentation
                 ((RectTransform)_bossDebuffRow.transform).anchoredPosition = new Vector2(0f, belowFrame - 46f);
                 if (_bossDebuffSummary != null)
                     ((RectTransform)_bossDebuffSummary.transform).anchoredPosition = new Vector2(0f, belowFrame - 78f);
+            }
+        }
+
+
+        private Image _epicPostureSheen;
+
+        /// <summary>Barra de postura com trilho fino ornamentado (ouro/obsidiana, pontas em losango), preenchimento dourado em degradê e rótulo menor.</summary>
+        private void StyleEpicPosture()
+        {
+            if (_postureRoot == null) return;
+            var prt = (RectTransform)_postureRoot.transform;
+            const float railW = 600f, railH = 12f;
+            prt.sizeDelta = new Vector2(railW, railH);
+            var bg = _postureRoot.GetComponent<Image>();
+            if (bg != null) bg.color = new Color(0.025f, 0.018f, 0.03f, 0.92f);
+            var outline = _postureRoot.GetComponent<Outline>() ?? _postureRoot.AddComponent<Outline>();
+            outline.effectColor = new Color(0.78f, 0.60f, 0.28f, 0.9f);
+            outline.effectDistance = new Vector2(1.2f, -1.2f);
+            var inner = _postureRoot.GetComponent<Shadow>() ?? _postureRoot.AddComponent<Shadow>();
+            inner.effectColor = new Color(0f, 0f, 0f, 0.7f);
+            inner.effectDistance = new Vector2(0f, -2f);
+
+            if (_postureFill != null)
+            {
+                var frt = _postureFill.rectTransform;
+                frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one;
+                frt.offsetMin = new Vector2(3f, 3f); frt.offsetMax = new Vector2(-3f, -3f);
+                _postureFill.sprite = EpicBossFillGraphic.GoldGradientSprite();
+                _postureFill.type = Image.Type.Filled;
+                _postureFill.fillMethod = Image.FillMethod.Horizontal;
+                _postureFill.fillOrigin = 0;
+                _postureFill.color = Color.white;
+                // reflexo fino no topo do preenchimento
+                var sheen = new GameObject("PostureSheen", typeof(RectTransform));
+                sheen.transform.SetParent(_postureFill.transform, false);
+                var srt = (RectTransform)sheen.transform;
+                srt.anchorMin = new Vector2(0f, 0.55f); srt.anchorMax = new Vector2(1f, 0.9f);
+                srt.offsetMin = srt.offsetMax = Vector2.zero;
+                _epicPostureSheen = sheen.AddComponent<Image>();
+                _epicPostureSheen.sprite = _whiteSprite;
+                _epicPostureSheen.color = new Color(1f, 1f, 0.9f, 0.22f);
+                _epicPostureSheen.raycastTarget = false;
+            }
+
+            // filetes dourados + losangos nas pontas do trilho
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var d = new GameObject(side < 0 ? "PostureCapL" : "PostureCapR", typeof(RectTransform));
+                d.transform.SetParent(_postureRoot.transform, false);
+                var drt = (RectTransform)d.transform;
+                drt.anchorMin = drt.anchorMax = new Vector2(side < 0 ? 0f : 1f, 0.5f);
+                drt.sizeDelta = new Vector2(15f, 15f);
+                drt.localRotation = Quaternion.Euler(0f, 0f, 45f);
+                var di = d.AddComponent<Image>();
+                di.sprite = _whiteSprite;
+                di.color = new Color(0.86f, 0.66f, 0.30f, 0.98f);
+                di.raycastTarget = false;
+                var dOut = d.AddComponent<Outline>();
+                dOut.effectColor = new Color(0.12f, 0.07f, 0.02f, 0.95f);
+                dOut.effectDistance = new Vector2(1f, -1f);
+                var core = new GameObject("Core", typeof(RectTransform));
+                core.transform.SetParent(d.transform, false);
+                var crt = (RectTransform)core.transform;
+                crt.anchorMin = new Vector2(0.28f, 0.28f); crt.anchorMax = new Vector2(0.72f, 0.72f);
+                crt.offsetMin = crt.offsetMax = Vector2.zero;
+                var ci = core.AddComponent<Image>();
+                ci.sprite = _whiteSprite;
+                ci.color = new Color(0.42f, 0.10f, 0.55f, 1f);
+                ci.raycastTarget = false;
+
+                var line = new GameObject(side < 0 ? "PostureLineL" : "PostureLineR", typeof(RectTransform));
+                line.transform.SetParent(_postureRoot.transform, false);
+                var lrt = (RectTransform)line.transform;
+                lrt.anchorMin = lrt.anchorMax = new Vector2(side < 0 ? 0f : 1f, 0.5f);
+                lrt.pivot = new Vector2(side < 0 ? 1f : 0f, 0.5f);
+                lrt.anchoredPosition = new Vector2(side < 0 ? -10f : 10f, 0f);
+                lrt.sizeDelta = new Vector2(70f, 1.6f);
+                var li = line.AddComponent<Image>();
+                li.sprite = EpicBossFillGraphic.TrailGradientSprite();
+                li.color = new Color(1f, 0.85f, 0.55f, 0.75f);
+                li.raycastTarget = false;
+            }
+
+            if (_postureText != null)
+            {
+                _postureText.fontSize = 12;
+                _postureText.color = new Color(0.96f, 0.84f, 0.56f, 0.95f);
+                ((RectTransform)_postureText.transform).anchoredPosition = new Vector2(0f, -16f);
+                var po = _postureText.GetComponent<Outline>() ?? _postureText.gameObject.AddComponent<Outline>();
+                po.effectColor = new Color(0.02f, 0.01f, 0.04f, 0.95f);
+                po.effectDistance = new Vector2(1f, -1f);
             }
         }
 
@@ -319,21 +407,17 @@ namespace PlanetDiscover.Presentation
             {
                 _epicBossGhostRt.anchorMax = new Vector2(Mathf.Clamp01(ghost), 1f);
                 _epicBossGhost.color = _epicBossTrail.HealPreviewActive
-                    ? new Color(0.45f, 1f, 0.55f, 0.75f)
-                    : new Color(1f, 0.84f, 0.52f, 0.92f);
+                    ? new Color(0.55f, 1f, 0.62f, 0.6f)
+                    : new Color(1f, 0.95f, 0.88f, 0.66f);
             }
 
             // Fluxo de cor no preenchimento
             float t = Time.unscaledTime;
             float lowPulse = CombatBarVisualRules.BossLowHpPulse(hp01, t);
-            if (_epicBossFlow != null)
+            if (_epicBossRichFill != null)
             {
-                _epicBossFlow.Fill = front;
-                _epicBossFlow.Time = t * 1.3f;
-                _epicBossFlow.Phase = 0.2f;
-                var baseC = Color.Lerp(new Color(0.78f, 0.07f, 0.15f, 1f), new Color(1f, 0.30f, 0.10f, 1f), lowPulse);
-                _epicBossFlow.BaseColor = baseC;
-                _epicBossFlow.SetVerticesDirty();
+                _epicBossRichFill.Fill = front;
+                _epicBossRichFill.Heat = lowPulse;
             }
 
             // Clarão de impacto

@@ -611,7 +611,7 @@ namespace PlanetDiscover.Presentation
             {
                 var g = brain.Genesis;
                 _postureFill.fillAmount = g.IsStaggered ? g.StaggerRemaining / CrabGenesisTuning.StaggerSeconds : g.Posture01;
-                _postureFill.color = g.IsStaggered ? new Color(1f, 0.3f, 0.2f, 0.95f) : new Color(1f, 0.78f, 0.3f, 0.95f);
+                _postureFill.color = g.IsStaggered ? new Color(1f, 0.42f, 0.3f, 0.95f) : Color.white; // t806u: degradê dourado vem do sprite
                 string phase = g.Phase == CrabGenesisPhase.Phase1 ? (en ? "Phase 1" : "Fase 1")
                     : g.Phase == CrabGenesisPhase.Phase2SporeBloom ? (en ? "Phase 2 · Vital Nodes" : "Fase 2 · Nódulos Vitais")
                     : (en ? "Phase 3 · Shell Molt" : "Fase 3 · Troca de Casca");
