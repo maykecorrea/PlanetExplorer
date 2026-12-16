@@ -1004,6 +1004,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool movingWithKeys = mv.sqrMagnitude > 0.01f;
             if (movingWithKeys) _clickMoveGoal = null; // WASD cancela clique-para-andar
 
+            TickVaelAutoAttackToggle(dt, pos, movingWithKeys, keysBlocked); // t812u
             Vector3 autoWish = (Mode == VmMode.Surface || Mode == VmMode.Arena)
                 ? TickSurfaceAutoEngage(dt, pos, movingWithKeys, keysBlocked)
                 : Vector3.zero;

@@ -755,6 +755,7 @@ namespace PlanetDiscover.Presentation
             UpdateHover();
             TickSkillRuntime(dt);
             HandleCombatInput();
+            TickAutoAttackToggle(dt);
             TickEngagedCombat(dt);
             TickSafeArea(dt);
             TickPendingHits(dt);
