@@ -4757,6 +4757,7 @@ namespace PlanetDiscover.Presentation.UI
             hdr.style.marginBottom = 12;
             hdr.style.flexShrink = 0;
 
+            Item3DInspectionStage.UiHolderContext = _unit;
             var ctxOpts = Item3DViewportOptions.CreateDefault(ContextMenu3DOwnerKey, tierCol);
             ctxOpts.Interactive = true;
             ctxOpts.ShowCompactToolbar = true;
@@ -6227,6 +6228,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ShowHoverComparisonTooltip(ItemDefinition def, int quantity, Vector2 pointerPos)
         {
+            Item3DInspectionStage.UiHolderContext = _unit;
             if (_overlay == null || def == null) return;
             var report = ItemHoverComparisonEngine.BuildComparison(def, _unit, quantity);
             if (report == null) return;
@@ -6925,7 +6927,7 @@ namespace PlanetDiscover.Presentation.UI
                 iconFill.style.justifyContent = Justify.Center;
                 iconFill.style.alignItems = Align.Stretch;
 
-                Texture2D tex = ResolveItemIconTexture(def != null ? def.Id : null);
+                Texture2D tex = ResolveItemIconForHolder(def != null ? def.Id : null, _unit);
                 if (tex != null)
                 {
                     var img = new Image { name = "hover_tooltip_art", image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
@@ -7794,6 +7796,13 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private static readonly Dictionary<string, Texture2D> ItemIconCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Ícone considerando o portador (Espada do Destino mostra a lâmina-borboleta só no Kael).</summary>
+        public static Texture2D ResolveItemIconForHolder(string itemId, CombatUnitState holder)
+        {
+            var ov = KaelButterflySwordVisual.ResolveIconOverride(itemId, holder, KaelButterflySwordVisual.ProtagonistIsFemale());
+            return ov != null ? ov : ResolveItemIconTexture(itemId);
+        }
 
         public static Texture2D ResolveItemIconTexture(string itemId)
         {

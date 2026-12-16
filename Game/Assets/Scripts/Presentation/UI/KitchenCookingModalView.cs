@@ -1310,6 +1310,7 @@ namespace PlanetDiscover.Presentation.UI
                 dishOpts.LightingPreset = isSpecial ? Item3DLightingPreset.ForgeWarm : Item3DLightingPreset.StudioNeutral;
                 dishOpts.Interactive = true;
                 dishOpts.ShowCompactToolbar = true;
+                Item3DInspectionStage.UiHolderContext = null; // loja/forja: sem portador
                 dish3D = Item3DViewportFactory.TryCreateInteractive3DViewport(info.ResultDef, dishOpts);
             }
 

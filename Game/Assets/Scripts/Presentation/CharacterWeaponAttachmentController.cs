@@ -559,6 +559,9 @@ namespace PlanetDiscover.Presentation
                         string resolvedWeaponModel = !string.IsNullOrEmpty(wDef.ResourceModelPath)
                             ? wDef.ResourceModelPath
                             : ResolveFallbackModelPathForWeaponKind(wDef);
+                        // Espada do Destino: lâmina-borboleta só na mão do Kael (Aelira/herói criado mantêm o modelo padrão).
+                        string kaelSword = KaelButterflySwordVisual.ResolveModelOverride(unit.EquippedWeaponId, unit, KaelButterflySwordVisual.ProtagonistIsFemale());
+                        if (!string.IsNullOrEmpty(kaelSword)) resolvedWeaponModel = kaelSword;
                         if (!string.IsNullOrEmpty(resolvedWeaponModel))
                         {
                             mainPath = resolvedWeaponModel;

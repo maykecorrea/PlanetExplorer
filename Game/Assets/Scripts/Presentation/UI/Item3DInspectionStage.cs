@@ -1,3 +1,4 @@
+using PlanetDiscover.Core.Combat;
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Items;
@@ -76,6 +77,20 @@ namespace PlanetDiscover.Presentation.UI
 
         private string _activeItemId = "";
         private string _activeOwnerKey = "";
+        private string _activeModelPath = "";
+
+        /// <summary>Unidade dona do item exibido na UI (Espada do Destino: borboleta só no Kael). Null = mochila/loja.</summary>
+        public static CombatUnitState UiHolderContext;
+
+        private static void ApplyHolderModelOverride(ref ResolvedItem3DModel resolved)
+        {
+            string path = KaelButterflySwordVisual.ResolveModelOverride(resolved.ItemId, UiHolderContext, KaelButterflySwordVisual.ProtagonistIsFemale());
+            if (string.IsNullOrEmpty(path)) return;
+            var prefab = Resources.Load<GameObject>(path);
+            if (prefab == null) return;
+            int slash = path.LastIndexOf('/');
+            resolved = new ResolvedItem3DModel(resolved.ItemId, path, slash >= 0 ? path.Substring(slash + 1) : path, prefab, isProceduralMock: false, mockShape: resolved.MockShape, itemDef: resolved.ItemDef);
+        }
         private bool _activeIsMock;
         private Item3DLightingPreset _lightingPreset = Item3DLightingPreset.StudioNeutral;
         private bool _stageVisible;
@@ -140,10 +155,13 @@ namespace PlanetDiscover.Presentation.UI
             if (def == null || !Item3DModelResolver.IsEligibleForUi3DPreview(def) || !Item3DModelResolver.TryResolve(def, out var resolved))
                 return false;
 
+            ApplyHolderModelOverride(ref resolved);
             EnsureBuilt();
             _activeOwnerKey = ownerKey ?? "";
 
-            bool changed = !string.Equals(_activeItemId, resolved.ItemId, StringComparison.OrdinalIgnoreCase) || _currentModel == null;
+            bool changed = !string.Equals(_activeItemId, resolved.ItemId, StringComparison.OrdinalIgnoreCase) || _currentModel == null
+                || !string.Equals(_activeModelPath, resolved.ResourcePath ?? "", StringComparison.OrdinalIgnoreCase);
+            _activeModelPath = resolved.ResourcePath ?? "";
             if (changed)
             {
                 SpawnItemModel(resolved);
@@ -164,9 +182,12 @@ namespace PlanetDiscover.Presentation.UI
             if (!Item3DModelResolver.IsEligibleForUi3DPreview(itemId) || !Item3DModelResolver.TryResolve(itemId, out var resolved))
                 return false;
 
+            ApplyHolderModelOverride(ref resolved);
             EnsureBuilt();
             _activeOwnerKey = ownerKey ?? "";
-            bool changed = !string.Equals(_activeItemId, resolved.ItemId, StringComparison.OrdinalIgnoreCase) || _currentModel == null;
+            bool changed = !string.Equals(_activeItemId, resolved.ItemId, StringComparison.OrdinalIgnoreCase) || _currentModel == null
+                || !string.Equals(_activeModelPath, resolved.ResourcePath ?? "", StringComparison.OrdinalIgnoreCase);
+            _activeModelPath = resolved.ResourcePath ?? "";
             if (changed)
             {
                 SpawnItemModel(resolved);
