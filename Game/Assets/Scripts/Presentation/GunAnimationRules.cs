@@ -1,0 +1,122 @@
+using System;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>Famílias de animação de arma à distância. DualPistol = "pistola de 2 mãos" (Pistolas Duplas, AttachToBothSides).</summary>
+    public enum GunFamily { None = 0, Pistol = 1, Rifle = 2, DualPistol = 3, Bow = 4 }
+
+    /// <summary>
+    /// Conjuntos de animação das armas de longo alcance.
+    ///
+    /// Dois tipos de movimento (pedido do Mayke):
+    /// - Exploração (fora de combate): locomoção normal (idle/andar/correr desarmado) com a arma abaixada;
+    ///   parado, pistolas usam o idle relaxado do Mayke (Pistol_Idle_Relaxado).
+    /// - Combate (combat-ready / postura): guarda de mira da família + locomoção de combate; ao andar/correr a camada de
+    ///   parte superior (HeroAnimationController.GunUpperBody) mantém braços/tronco na mira enquanto as pernas andam.
+    ///
+    /// Três conjuntos de arma de fogo: Rifle, Pistola (1 mão) e Pistolas Duplas ("pistola de 2 mãos").
+    /// Clips do Mayke (Mixamo, FBX enviados em 15/12):
+    ///   Pistol_Idle_Relaxado      7b40d733…  idle relaxado, arma abaixada (exploração)
+    ///   Pistol_Fire               81149646…  pistola 1 mão: levanta, mira à frente, dispara, abaixa
+    ///   Pistol_Idle_Combate       81149646…  recorte (quadros 18–30) da pose de mira de 1 mão do Pistol_Fire
+    ///   DualPistol_Idle_Combate   2ec945f6…  mira com as duas mãos à frente (duas pistolas)
+    ///   Bow_Idle_Combate          d3f7a0ed…  arco em pé na mão esquerda, mão da corda junto ao arco
+    ///   Bow_Shoot                 a8a071c6…  puxa a corda, mira e solta ("ATIRANDO FLECHA" do Drive)
+    /// </summary>
+    public static class GunAnimationRules
+    {
+        // ===== Slots =====
+        public const string PistolRelaxedIdleClip = "Pistol_Idle_Relaxado";
+        /// <summary>Idle de combate da PISTOLA de 1 mão (pose de mira de 1 mão do clip do Mayke).</summary>
+        public const string PistolCombatIdleClip = "Pistol_Idle_Combate";
+        public const string PistolFireClip = "Pistol_Fire";
+        public const string DualPistolCombatIdleClip = "DualPistol_Idle_Combate";
+        public const string DualPistolFireClip = "Rifle_Fire"; // duas mãos à frente mirando, recuo curto
+        public const string RifleCombatIdleClip = "Rifle_Idle_Automatico";
+        public const string RifleWalkClip = "Rifle_Walk";
+        /// <summary>Correr com rifle mirando → desacelerar → parar em mira (clip inteiro; o estado de parada toca o fim).</summary>
+        public const string RifleRunStopClip = "Rifle_Run_Stop";
+        public const string RifleFireClip = "Rifle_Fire";
+        public const string BowCombatIdleClip = "Bow_Idle_Combate";
+        public const string BowShootClip = "Bow_Shoot";
+
+        /// <summary>Fração do "Rifle_Run_Stop" em que a corrida termina e começa a desaceleração (medido: ~quadro 22 de 62).</summary>
+        public const float RunStopRunEndNormalized = 0.34f;
+
+        /// <summary>Família pelo modelo e, quando disponíveis, pelo id e nome do item (ex.: "eq_dual_pistols" / "Pistolas Duplas de Plasma").</summary>
+        public static GunFamily FamilyForModelPath(string modelPath, string itemId = null, string itemName = null)
+        {
+            if (string.IsNullOrWhiteSpace(modelPath) && string.IsNullOrWhiteSpace(itemId) && string.IsNullOrWhiteSpace(itemName))
+                return GunFamily.None;
+            string p = (modelPath ?? string.Empty).ToLowerInvariant();
+            string idn = ((itemId ?? string.Empty) + " " + (itemName ?? string.Empty)).ToLowerInvariant();
+            bool dualByItem = idn.Contains("duplas") || idn.Contains("dupla") || idn.Contains("dual") || idn.Contains("gemeas") || idn.Contains("gêmeas");
+            // Pistolas Quânticas Gêmeas / "Pistolas Duplas" (plural) = par, uma em cada mão
+            if (p.Contains("pistolas") || p.Contains("dualpistol") || p.Contains("twin")) return GunFamily.DualPistol;
+            // id/nome "duplas"/"dual" só vale para pistolas (o modelo pode ser o fallback de pistola simples)
+            if (dualByItem && (p.Contains("pistola") || p.Contains("pistol") || idn.Contains("pistol"))) return GunFamily.DualPistol;
+            if (p.Contains("pistola") || p.Contains("pistol")) return GunFamily.Pistol;
+            if (p.Contains("rifle") || p.Contains("engenheiro") || p.Contains("canhao")) return GunFamily.Rifle;
+            if (p.Contains("arco") || p.Contains("bow")) return GunFamily.Bow;
+            return GunFamily.None;
+        }
+
+        public static bool IsGun(GunFamily f) => f == GunFamily.Pistol || f == GunFamily.Rifle || f == GunFamily.DualPistol;
+        public static bool IsBow(GunFamily f) => f == GunFamily.Bow;
+        /// <summary>Usa a camada de mira na parte superior ao andar em combate (armas de fogo e arco).</summary>
+        public static bool UsesUpperBodyAimLayer(GunFamily f) => IsGun(f) || IsBow(f);
+
+        /// <summary>Idle de combate (guarda) da família; null se não for arma de fogo/arco.</summary>
+        public static string CombatIdleClip(GunFamily f)
+        {
+            switch (f)
+            {
+                case GunFamily.Pistol: return PistolCombatIdleClip;
+                case GunFamily.DualPistol: return DualPistolCombatIdleClip;
+                case GunFamily.Rifle: return RifleCombatIdleClip;
+                case GunFamily.Bow: return BowCombatIdleClip;
+                default: return null;
+            }
+        }
+
+        /// <summary>Idle relaxado (exploração) da família; null = mantém o idle normal do personagem.</summary>
+        public static string RelaxedIdleClip(GunFamily f) => IsGun(f) ? PistolRelaxedIdleClip : null;
+
+        /// <summary>Clip de disparo do ataque básico; null se não for arma de fogo.</summary>
+        public static string FireClip(GunFamily f)
+        {
+            switch (f)
+            {
+                case GunFamily.Pistol: return PistolFireClip;
+                case GunFamily.DualPistol: return DualPistolFireClip;
+                case GunFamily.Rifle: return RifleFireClip;
+                default: return null;
+            }
+        }
+
+        /// <summary>Clip de locomoção de combate com rifle para o estado; null = mantém o clip atual.</summary>
+        public static string RifleCombatLocomotionClip(HeroMotionState state)
+        {
+            switch (state)
+            {
+                case HeroMotionState.HeroWalk1:
+                case HeroMotionState.Jog:
+                    return RifleWalkClip;
+                case HeroMotionState.RunForward:
+                case HeroMotionState.SprintForward:
+                    return RifleWalkClip; // não há ciclo de corrida com rifle: andar com rifle acelerado pela passada medida
+                case HeroMotionState.RunStopTransition:
+                    return RifleRunStopClip;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>Estados de locomoção que o rifle troca em combate.</summary>
+        public static readonly HeroMotionState[] RifleLocomotionStates =
+        {
+            HeroMotionState.HeroWalk1, HeroMotionState.Jog, HeroMotionState.RunForward, HeroMotionState.SprintForward,
+            HeroMotionState.RunStopTransition
+        };
+    }
+}

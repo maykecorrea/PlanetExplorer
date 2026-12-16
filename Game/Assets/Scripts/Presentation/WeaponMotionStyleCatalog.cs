@@ -299,7 +299,7 @@ namespace PlanetDiscover.Presentation
                 Style = WeaponMotionStyle.RangedRifleOrBow,
                 DisplayName = "Rifle & Atirador Longo Alcance",
                 RelaxedIdleClip = "IdleSOLDADOPARADO",
-                CombatIdleClip = "Longbow_Locomotion_Pack_standing idle 01",
+                CombatIdleClip = "Bow_Idle_Combate", // arco em pé; o idle Longbow segura o arco deitado atravessando o corpo
                 WalkForwardClip = "Longbow_Locomotion_Pack_standing walk forward",
                 WalkBackClip = "Longbow_Locomotion_Pack_standing walk back",
                 WalkLeftClip = "Longbow_Locomotion_Pack_standing walk left",
@@ -319,9 +319,11 @@ namespace PlanetDiscover.Presentation
                 CrouchBlockClip = "Pro_Melee_Axe_Pack_crouch to standing idle",
                 EquipClip = "Grab And Put Back Rifle",
                 SheathClip = "Grab And Put Back Rifle",
-                ComboHit1Clip = "Shooting Arrow",
-                ComboHit2Clip = "Grab And Put Back Rifle",
-                ComboHit3Clip = "ESQUIVA ESPECIAL - HABILIDADE UNICA DE ARQUEIRO QUE PRECISA SER APRENDIDA",
+                // Arco: todo disparo é o tiro do Mayke (Bow_Shoot). Antes os golpes 2/3 eram "Grab And Put Back Rifle"
+                // (guardar rifle nas costas) e a esquiva do arqueiro.
+                ComboHit1Clip = "Bow_Shoot",
+                ComboHit2Clip = "Bow_Shoot",
+                ComboHit3Clip = "Bow_Shoot",
                 KickOrFinisherClip = "Pro_Melee_Axe_Pack_standing melee attack kick ver. 2",
                 DodgeClip = "ESQUIVA ESPECIAL - HABILIDADE UNICA DE ARQUEIRO QUE PRECISA SER APRENDIDA",
                 BlockIdleClip = "IdleSOLDADOPARADO",

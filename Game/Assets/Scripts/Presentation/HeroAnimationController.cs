@@ -548,6 +548,7 @@ namespace PlanetDiscover.Presentation
             }
 
             EnsureFastGaitClip();
+            RefreshGunCombatLocomotion();
             if (refreshCurrentClip && _graphInitialized && _actionOverrideTimer <= 0f && !IsDead)
                 PlayClipForCurrentState(instant: false, previousState: CurrentState);
         }
@@ -627,6 +628,7 @@ namespace PlanetDiscover.Presentation
                 TriggerActionAnimation(inCombat ? HeroMotionState.EquipWeapon : HeroMotionState.SheathWeapon, 0.72f);
             else if (_graphInitialized && _actionOverrideTimer <= 0f && !IsDead)
                 PlayClipForCurrentState(instant: false, previousState: CurrentState);
+            RefreshGunCombatLocomotion(); // a postura pode ter trocado andar/correr: reaplica a locomoção com rifle
         }
 
         /// <summary>
@@ -1424,6 +1426,7 @@ namespace PlanetDiscover.Presentation
             float dt = _useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
             UpdateCrossfadeAndLoop(dt);
             TickTimedAction(dt);
+            UpdateGunUpperBodyAimLayer(dt);
 
             if (_comboWindowTimer > 0f)
                 _comboWindowTimer = Mathf.Max(0f, _comboWindowTimer - dt);
@@ -1682,7 +1685,7 @@ namespace PlanetDiscover.Presentation
             _mixer = AnimationMixerPlayable.Create(_graph, MixerSlotCount);
 
             var output = AnimationPlayableOutput.Create(_graph, "HeroAnimOut", _animator);
-            output.SetSourcePlayable(BuildDirectionalRoot());
+            output.SetSourcePlayable(BuildGunUpperBodyLayer(BuildDirectionalRoot()));
             _graph.Play();
             _graphInitialized = true;
             _footPlanting = HumanoidFootPlanting.Attach(this, _animator);
@@ -2028,6 +2031,7 @@ namespace PlanetDiscover.Presentation
         {
             if (IsDead) return;
             if (IsInCombatStance) IsInCombatStance = false;
+            RefreshGunCombatLocomotion();
 
             float stepDt = dt > 0f ? dt : Mathf.Clamp(Time.deltaTime, 0.001f, 0.1f);
             float clamped = Mathf.Clamp01(normalizedSpeed);
@@ -2057,6 +2061,7 @@ namespace PlanetDiscover.Presentation
             if (IsDead) return;
             IsInCombatStance = true;
             _lastArenaLocomotionFrame = Time.frameCount;
+            RefreshGunCombatLocomotion();
 
             // Aliado da Arena andando na recuperação do golpe: cancela o resto (não desliza com a pose do ataque)
             if (_actionOverrideTimer > 0f && _timedActive && IsInCancelWindow
