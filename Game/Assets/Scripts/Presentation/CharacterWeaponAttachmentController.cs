@@ -331,7 +331,7 @@ namespace PlanetDiscover.Presentation
                 case "quebradora_sistemas":
                 case "rhea_voss":
                 case "party_rhea":
-                    mainHandResourcePath = "Models/Weapons/wpn_leg_quebradora";
+                    mainHandResourcePath = "Models/Weapons/wpn_ultra_espada_lira";
                     return;
                 case "mercenario_dimensional":
                 case "kieran_ashvale":

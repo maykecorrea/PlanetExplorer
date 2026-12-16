@@ -561,8 +561,8 @@ namespace PlanetDiscover.Core.Items
                 EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 27500, 7.8f, 2, 3, 1, 0,
                 atk: 184, def: 20, str: 24, sta: 16, crit: 0.18f, hit: 0.14f,
                 wKind: WeaponKind.Axe, wCat: WeaponCombatCategory.TwoHandMelee, twoHanded: true,
-                modelPath: "Models/Weapons/wpn_leg_quebradora", ownerHero: "quebradora_sistemas",
-                special: "Escala Lv.1→100 + Gemas 0→5 + quebra 40% DEF/Escudo + explosão ígnea e Wall Slam.", thumb: "Textures/UI/Items/wpn_leg_quebradora"));
+                modelPath: "Models/Weapons/wpn_ultra_espada_lira", ownerHero: "quebradora_sistemas",
+                special: "Escala Lv.1→100 + Gemas 0→5 + quebra 40% DEF/Escudo + explosão ígnea e Wall Slam.", thumb: "Textures/UI/Items/wpn_ultra_espada_lira"));
 
             add(MakeGear("wpn_leg_mercenario", "Âncora Dimensional de Fenda [3D · Única]", "Arma Única de Kieran Ashvale (Mercenário Dimensional): escala com o nível do portador e desperta 0→5 gemas.",
                 EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 28000, 7.4f, 2, 3, 1, 0,

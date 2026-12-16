@@ -173,7 +173,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
                 new[] { "engenheiro_balistico", "wpn_leg_engenheiro", "Canhão Gravitacional Singular", "skill_leg_tiro_cirurgico", "Models/Weapons/wpn_leg_engenheiro" },
                 new[] { "inquisidor_psionico", "wpn_leg_inquisidor", "Rapieira Neural do Inquisidor", "skill_leg_lamina_neural", "Models/Weapons/wpn_leg_inquisidor" },
                 new[] { "hibrida_draconica", "wpn_leg_hibrida", "Chicote Vivo Dracônico Estelar", "skill_leg_sopro_cosmico", "Models/Weapons/wpn_leg_hibrida" },
-                new[] { "quebradora_sistemas", "wpn_leg_quebradora", "Desmontadora Vulcânica Divina", "skill_leg_corte_desmontador", "Models/Weapons/wpn_leg_quebradora" },
+                new[] { "quebradora_sistemas", "wpn_leg_quebradora", "Desmontadora Vulcânica Divina", "skill_leg_corte_desmontador", "Models/Weapons/wpn_ultra_espada_lira" },
                 new[] { "mercenario_dimensional", "wpn_leg_mercenario", "Âncora Dimensional de Fenda", "skill_leg_onicorte", "Models/Weapons/wpn_leg_mercenario" },
                 new[] { "gemeos_anomalia", "wpn_leg_gemeos", "Orbe Astrolábio da Anomalia", "skill_leg_tempestade_anomalia", "Models/Weapons/wpn_leg_gemeos" },
                 new[] { "corsario_estelar", "wpn_leg_corsario", "Tridente-Bússola do Corsário Estelar", "skill_leg_pirataria_espacial", "Models/Weapons/wpn_leg_corsario" }
