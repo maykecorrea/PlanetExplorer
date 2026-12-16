@@ -3232,6 +3232,7 @@ namespace PlanetDiscover.Presentation
             if (_bossBarRoot != null)
             {
                 _bossBarRoot.SetActive(bossBar);
+                UpdateEpicBossBar(bossBar, dt); // t806u: entrada/saída, rastro, fases, pulso
                 if (bossBar)
                 {
                     _bossBarFill.fillAmount = _boss.MaxHp > 0 ? (float)_boss.Hp / _boss.MaxHp : 0f;
@@ -3381,6 +3382,7 @@ namespace PlanetDiscover.Presentation
                 label.fontStyle = FontStyle.Bold;
                 ((RectTransform)label.transform).anchoredPosition = new Vector2(0f, 15f);
 
+                PlanetDiscover.Presentation.UI.MobHealthBarShimmer.Attach(fill); // t806u: efeito de cor animado
                 var slot = new EnemyOverheadBarSlot
                 {
                     Root = root,

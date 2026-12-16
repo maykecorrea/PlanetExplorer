@@ -621,6 +621,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                 var fill = MakeVmRect("Fill", root.transform, new Vector2(84f, 6f), new Color(0.88f, 0.15f, 0.18f, 0.96f)).GetComponent<Image>();
                 SetupVmFill(fill);
+                PlanetDiscover.Presentation.UI.MobHealthBarShimmer.Attach(fill); // t806u: efeito de cor animado
                 var label = MakeVmText("Name", root.transform, 12, new Vector2(236f, 18f));
                 label.fontStyle = FontStyle.Bold;
                 ((RectTransform)label.transform).anchoredPosition = new Vector2(0f, 15f);
