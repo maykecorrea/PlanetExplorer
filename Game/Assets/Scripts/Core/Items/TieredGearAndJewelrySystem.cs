@@ -208,7 +208,7 @@ namespace PlanetDiscover.Core.Items
         {
             switch (armorId)
             {
-                // 18 Armaduras com FBX 3D próprio em Resources/Models/Equipment/
+                // 19 Armaduras com FBX 3D próprio em Resources/Models/Equipment/
                 case "eq_t1_hv_bastiao":
                 case "eq_t1_md_explorador":
                 case "eq_t1_md_sentinela":
@@ -219,6 +219,7 @@ namespace PlanetDiscover.Core.Items
                 case "eq_t2_md_vanguarda":
                 case "eq_t2_md_cronos":
                 case "eq_t2_lt_plasma":
+                case "eq_t2_lt_falcao":
                 case "eq_t3_hv_basalto":
                 case "eq_t3_md_arconte":
                 case "eq_t3_md_horizonte":
@@ -229,9 +230,8 @@ namespace PlanetDiscover.Core.Items
                 case "eq_t4_lt_supernova":
                     return $"Models/Equipment/{armorId}";
 
-                // Mapeamento para os 18 demais tiers (T1B..T6) garantindo 3D encaixado real em 100% das armaduras
+                // Mapeamento para os 17 demais tiers (T1B..T6) garantindo 3D encaixado real em 100% das armaduras
                 case "eq_t1_hv_titaneo":     return "Models/Equipment/eq_t1_hv_bastiao";
-                case "eq_t2_lt_falcao":      return "Models/Equipment/eq_t1_lt_espectro";
                 case "eq_t3_hv_fortaleza":   return "Models/Equipment/eq_t2_hv_aegis";
                 case "eq_t3_lt_nebulosa":    return "Models/Equipment/eq_t2_lt_plasma";
                 case "eq_t4_hv_santuario":   return "Models/Equipment/eq_t4_hv_tita_solar";
