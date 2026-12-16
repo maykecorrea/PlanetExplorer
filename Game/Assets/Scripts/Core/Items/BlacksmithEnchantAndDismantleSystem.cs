@@ -325,6 +325,35 @@ namespace PlanetDiscover.Core.Items
         public static WeaponKind ResolveWeaponKind(string weaponItemId)
             => string.IsNullOrWhiteSpace(weaponItemId) ? WeaponKind.None : ResolveWeaponKind(ItemCatalog.Get(weaponItemId));
 
+        /// <summary>
+        /// Pistola de 1 mão ("Arma orgânica de 1 mão"...): o tipo de maestria é WeaponKind.DualPistols (compartilhado por
+        /// todas as pistolas), mas o rótulo não deve dizer "Pistolas Duplas". Par = AttachToBothSides ou nome/id plural
+        /// ("pistolas", "duplas", "dual", "gêmeas").
+        /// </summary>
+        public static bool IsSinglePistol(ItemDefinition def)
+        {
+            if (def == null || ResolveWeaponKind(def) != WeaponKind.DualPistols) return false;
+            if (def.AttachToBothSides) return false;
+            string id = (def.Id ?? "").ToLowerInvariant();
+            string nm = (def.Name ?? "").ToLowerInvariant();
+            string s = id + " " + nm;
+            if (s.Contains("pistolas") || s.Contains("dupla") || s.Contains("dual") || s.Contains("gemeas") || s.Contains("gêmeas"))
+                return false;
+            return s.Contains("pistola") || s.Contains("pistol");
+        }
+
+        public static string GetWeaponKindDisplayName(WeaponKind kind, ItemDefinition def)
+        {
+            if (kind == WeaponKind.DualPistols && IsSinglePistol(def)) return "Pistola";
+            return GetWeaponKindDisplayName(kind);
+        }
+
+        public static string GetWeaponKindPluralName(WeaponKind kind, ItemDefinition def)
+        {
+            if (kind == WeaponKind.DualPistols && IsSinglePistol(def)) return "Pistolas";
+            return GetWeaponKindPluralName(kind);
+        }
+
         public static string GetWeaponKindDisplayName(WeaponKind kind)
         {
             switch (kind)
@@ -423,8 +452,8 @@ namespace PlanetDiscover.Core.Items
             {
                 WeaponItemId = weaponItemId ?? "",
                 WeaponKind = kind,
-                WeaponKindDisplayName = GetWeaponKindDisplayName(kind),
-                WeaponKindPluralName = GetWeaponKindPluralName(kind),
+                WeaponKindDisplayName = GetWeaponKindDisplayName(kind, def),
+                WeaponKindPluralName = GetWeaponKindPluralName(kind, def),
                 WeaponLevel = wpnLv,
                 WeaponCurrentXp = wpnXp,
                 WeaponRequiredXp = wpnReq,
