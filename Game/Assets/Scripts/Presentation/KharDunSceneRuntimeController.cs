@@ -654,6 +654,9 @@ namespace PlanetDiscover.Presentation
         private HeroAnimationController _extraAllyAnim;
         private float _extraAllyFootOffsetY;
         private float _extraAllyVy;
+        // Corpos de mundo por unidade da party (card da IA do Grupo): quem está em cada corpo após trocas de líder.
+        private readonly Dictionary<Transform, CombatUnitState> _partyBodyUnits = new Dictionary<Transform, CombatUnitState>();
+        private Transform _partyBodyHeroSeen, _partyBodyPartnerSeen, _partyBodyExtraSeen;
         private float _fallbackPartnerVy;
         private PetCompanionController _petController;
         public PetCompanionController PetController => _petController;
@@ -4620,7 +4623,7 @@ namespace PlanetDiscover.Presentation
                 Session.PlayerSquad,
                 out var prevLeader,
                 out var newLeader,
-                out _))
+                out int previousIndexOfNewLeader))
             {
                 ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
                     "Nenhum outro membro vivo no grupo para assumir o controle!",
@@ -4628,10 +4631,123 @@ namespace PlanetDiscover.Presentation
                 return false;
             }
 
-            Vector3 oldHeroPos = _heroActor.position;
-            Vector3 newHeroPos = _partnerActor.position;
+            Vector3 oldHeroPosBefore = _heroActor.position;
+            // 3+ membros com o acompanhante extra (Kael/Aelira): gira os corpos para que o corpo controlado seja o do novo líder.
+            bool bodiesRotated = _extraAllyActor != null && Session.PlayerSquad.Count > 2
+                && TryRotatePartyBodiesToLeader(previousIndexOfNewLeader, prevLeader, newLeader);
+            return ApplyPartyLeaderSwapPresentation(bodiesRotated, newLeader, prevLeader, oldHeroPosBefore);
+        }
+
+        private struct PartyBodySlot
+        {
+            public Transform Actor;
+            public HeroAnimationController Anim;
+            public CharacterWeaponAttachmentController Weapon;
+            public float Foot;
+            public CombatUnitState Unit;
+        }
+
+        private void EnsurePartyBodyUnits()
+        {
+            var squad = Session.PlayerSquad;
+            if (_partyBodyUnits.Count > 0 && _partyBodyHeroSeen == _heroActor && _partyBodyPartnerSeen == _partnerActor && _partyBodyExtraSeen == _extraAllyActor)
+                return;
+            _partyBodyUnits.Clear();
+            if (_heroActor != null && squad.Count > 0) _partyBodyUnits[_heroActor] = squad[0];
+            if (_partnerActor != null && squad.Count > 1) _partyBodyUnits[_partnerActor] = squad[1];
+            if (_extraAllyActor != null)
+            {
+                var ally = Session.FindProtagonistCompanion();
+                if (ally != null && squad.Contains(ally) && !ReferenceEquals(ally, squad[0]) && (squad.Count < 2 || !ReferenceEquals(ally, squad[1])))
+                    _partyBodyUnits[_extraAllyActor] = ally;
+                else
+                    for (int k = 2; k < squad.Count; k++)
+                        if (squad[k] != null) { _partyBodyUnits[_extraAllyActor] = squad[k]; break; }
+            }
+            RememberPartyBodyActors();
+        }
+
+        private void RememberPartyBodyActors()
+        {
+            _partyBodyHeroSeen = _heroActor;
+            _partyBodyPartnerSeen = _partnerActor;
+            _partyBodyExtraSeen = _extraAllyActor;
+        }
+
+        /// <summary>Rearranja herói/parceiro/extra para o líder ficar no corpo que já é dele (3 membros). False = cai na troca simples.</summary>
+        private bool TryRotatePartyBodiesToLeader(int previousIndexOfNewLeader, CombatUnitState prevLeader, CombatUnitState newLeader)
+        {
+            if (previousIndexOfNewLeader < 1 || newLeader == null) return false;
+            EnsurePartyBodyUnits();
+            var slots = new List<PartyBodySlot>();
+            slots.Add(new PartyBodySlot { Actor = _heroActor, Anim = _heroAnim, Weapon = _heroWeapon, Foot = _heroFootOffsetY });
+            slots.Add(new PartyBodySlot { Actor = _partnerActor, Anim = _partnerAnim, Weapon = _partnerWeapon, Foot = _partnerFootOffsetY });
+            slots.Add(new PartyBodySlot
+            {
+                Actor = _extraAllyActor, Anim = _extraAllyAnim, Foot = _extraAllyFootOffsetY,
+                Weapon = _extraAllyActor != null ? _extraAllyActor.GetComponent<CharacterWeaponAttachmentController>() : null
+            });
+            int heroSlot = -1, partnerSlot = -1;
+            var squad = Session.PlayerSquad;
+            for (int k = 0; k < slots.Count; k++)
+            {
+                if (slots[k].Actor == null || !_partyBodyUnits.TryGetValue(slots[k].Actor, out var u)) return false;
+                if (ReferenceEquals(u, newLeader)) heroSlot = k;
+                if (squad.Count > 1 && ReferenceEquals(u, squad[1])) partnerSlot = k;
+            }
+            if (heroSlot < 0 || partnerSlot < 0 || heroSlot == partnerSlot) return false;
+            int extraSlot = 3 - heroSlot - partnerSlot;
+
+            var h = slots[heroSlot]; var p = slots[partnerSlot]; var x = slots[extraSlot];
+            _heroActor = h.Actor; _heroAnim = h.Anim; _heroWeapon = h.Weapon ?? h.Actor.GetComponent<CharacterWeaponAttachmentController>(); _heroFootOffsetY = h.Foot;
+            _partnerActor = p.Actor; _partnerAnim = p.Anim; _partnerWeapon = p.Weapon ?? p.Actor.GetComponent<CharacterWeaponAttachmentController>(); _partnerFootOffsetY = p.Foot;
+            _extraAllyActor = x.Actor; _extraAllyAnim = x.Anim; _extraAllyFootOffsetY = x.Foot;
+            RememberPartyBodyActors();
+            return true;
+        }
+
+        /// <summary>
+        /// Card do painel IA do Grupo: assume o controle do membro clicado (mesmo efeito do [TAB], direto no escolhido).
+        /// Chamado com o painel aberto, então não depende do portão de input da party. Líder atual ou caído = nada.
+        /// </summary>
+        public bool TrySwitchControlledPartyMember(string memberId)
+        {
+            var squad = Session?.PlayerSquad;
+            if (squad == null || squad.Count < 2 || _heroActor == null || _partnerActor == null)
+                return false;
+            if (IsAnyNonPartyModalOpen)
+                return false;
+
+            CombatUnitState target = null;
+            for (int k = 1; k < squad.Count; k++)
+            {
+                var u = squad[k];
+                if (u == null) continue;
+                // O card do avatar/protagonista usa MemberId "hero" (PartyCompanionDirector.BuildUnitMemberView).
+                bool match = string.Equals(u.UnitId, memberId, StringComparison.OrdinalIgnoreCase)
+                    || (string.Equals(memberId, "hero", StringComparison.OrdinalIgnoreCase) && PartyLeaderSwitchRules.IsProtagonistUnit(u));
+                if (match) { target = u; break; }
+            }
+            if (target == null) return false;
+
+            EnsurePartyBodyUnits();
+            int prevIdx = squad.IndexOf(target);
+            Vector3 oldHeroPosBefore = _heroActor.position;
+            if (!PartyLeaderSwitchRules.TryPromoteAliveLeader(squad, target, out var prevLeader))
+                return false;
+
+            bool bodiesRotated = _extraAllyActor != null && squad.Count > 2
+                && TryRotatePartyBodiesToLeader(prevIdx, prevLeader, target);
+            return ApplyPartyLeaderSwapPresentation(bodiesRotated, target, prevLeader, oldHeroPosBefore);
+        }
+
+        private bool ApplyPartyLeaderSwapPresentation(bool bodiesAlreadyRotated, CombatUnitState newLeader, CombatUnitState prevLeader, Vector3 oldHeroPos)
+        {
+            Vector3 newHeroPos = bodiesAlreadyRotated ? _heroActor.position : _partnerActor.position;
 
             // Troca perfeita dos atores 3D, animadores, armas e offsets de piso (zero teleporte!)
+            if (!bodiesAlreadyRotated)
+            {
             var tmpActor = _heroActor;
             _heroActor = _partnerActor;
             _partnerActor = tmpActor;
@@ -4647,6 +4763,15 @@ namespace PlanetDiscover.Presentation
             float tmpFoot = _heroFootOffsetY;
             _heroFootOffsetY = _partnerFootOffsetY;
             _partnerFootOffsetY = tmpFoot;
+            if (_partyBodyUnits.Count > 0 && _heroActor != null && _partnerActor != null)
+            {
+                _partyBodyUnits.TryGetValue(_heroActor, out var uh);
+                _partyBodyUnits.TryGetValue(_partnerActor, out var up);
+                if (up != null) _partyBodyUnits[_heroActor] = up;
+                if (uh != null) _partyBodyUnits[_partnerActor] = uh;
+            }
+            RememberPartyBodyActors();
+            }
 
             // Atualiza foco e piso real para o novo personagem controlado
             float gridY = IsWorldPointWalkable(newHeroPos, out float sampledGridY)

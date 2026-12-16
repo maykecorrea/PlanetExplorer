@@ -139,6 +139,30 @@ namespace PlanetDiscover.Core.Story
         }
 
         /// <summary>
+        /// Card da IA do Grupo: promove o membro <paramref name="target"/> (vivo) a líder controlado (índice 0),
+        /// girando a fila como o [TAB] faria (a ordem relativa dos demais é preservada). Já líder ou caído = false.
+        /// </summary>
+        public static bool TryPromoteAliveLeader(IList<CombatUnitState> playerSquad, CombatUnitState target, out CombatUnitState previousLeader)
+        {
+            previousLeader = null;
+            if (playerSquad == null || playerSquad.Count < 2 || target == null)
+                return false;
+            int idx = -1;
+            for (int i = 1; i < playerSquad.Count; i++)
+                if (ReferenceEquals(playerSquad[i], target)) { idx = i; break; }
+            if (idx < 1 || target.IsDowned || target.CurrentHp <= 0)
+                return false;
+
+            previousLeader = playerSquad[0];
+            var rotated = new List<CombatUnitState>(playerSquad.Count);
+            for (int offset = 0; offset < playerSquad.Count; offset++)
+                rotated.Add(playerSquad[(idx + offset) % playerSquad.Count]);
+            for (int i = 0; i < rotated.Count; i++)
+                playerSquad[i] = rotated[i];
+            return true;
+        }
+
+        /// <summary>
         /// Resolve a chave de retrato canônica para o cartão principal (topo-esquerdo) ou barra lateral da party,
         /// garantindo que:
         /// 1) O Aliado Canônico (PT 2: Kael / Aelira) use SEMPRE seu retrato oficial próprio;
