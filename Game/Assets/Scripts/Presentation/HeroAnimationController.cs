@@ -1426,6 +1426,7 @@ namespace PlanetDiscover.Presentation
             float dt = _useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
             UpdateCrossfadeAndLoop(dt);
             TickTimedAction(dt);
+            UpdateGunUpperBodyAimLayer(dt);
 
             if (_comboWindowTimer > 0f)
                 _comboWindowTimer = Mathf.Max(0f, _comboWindowTimer - dt);
@@ -1684,7 +1685,7 @@ namespace PlanetDiscover.Presentation
             _mixer = AnimationMixerPlayable.Create(_graph, MixerSlotCount);
 
             var output = AnimationPlayableOutput.Create(_graph, "HeroAnimOut", _animator);
-            output.SetSourcePlayable(BuildDirectionalRoot());
+            output.SetSourcePlayable(BuildGunUpperBodyLayer(BuildDirectionalRoot()));
             _graph.Play();
             _graphInitialized = true;
             _footPlanting = HumanoidFootPlanting.Attach(this, _animator);
