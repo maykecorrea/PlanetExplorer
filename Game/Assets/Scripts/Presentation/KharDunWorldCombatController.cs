@@ -1163,15 +1163,20 @@ namespace PlanetDiscover.Presentation
                 {
                     case WeaponBasicProjectileKind.Arrow:
                         motionState = HeroMotionState.MagicCast1;
-                        return "Shooting Arrow";
+                        return GunAnimationRules.BowShootClip;
 
                     case WeaponBasicProjectileKind.PlasmaBolt:
                     {
                         // Armas de fogo: disparo mirando à frente (Rifle_Fire do Mayke). Antes "Shooting Arrow" puxava a
                         // corda do arco até o rosto e o rifle atravessava cabeça/corpo. Sem combo de clips: todo tiro repete o disparo.
                         motionState = HeroMotionState.MagicCast1;
-                        var gun = profile.WeaponKind == WeaponKind.Rifle ? GunFamily.Rifle : GunFamily.Pistol;
-                        return GunAnimationRules.FireClip(gun);
+                        // Pistola 1 mão, Pistolas Duplas e Rifle: cada família tem seu disparo (GunAnimationRules).
+                        var gun = anim != null ? anim.EquippedGunFamily : GunFamily.None;
+                        if (!GunAnimationRules.IsGun(gun))
+                            gun = profile.WeaponKind == WeaponKind.Rifle ? GunFamily.Rifle : GunFamily.Pistol;
+                        var fire = GunAnimationRules.FireClip(gun);
+                        if (gun == GunFamily.Pistol && HeroAnimationController.LoadClipByResourceName(fire) == null) fire = GunAnimationRules.RifleFireClip;
+                        return fire;
                     }
 
                     case WeaponBasicProjectileKind.ArcanePlasmaOrb:

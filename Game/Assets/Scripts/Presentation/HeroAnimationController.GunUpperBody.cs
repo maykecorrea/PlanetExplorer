@@ -69,7 +69,7 @@ namespace PlanetDiscover.Presentation
         private bool WantsGunUpperBodyAim()
         {
             if (!GunUpperBodyAimLayerEnabled || IsDead || _isMonsterHumanoidLocomotion) return false;
-            if (!GunAnimationRules.IsGun(_gunFamily)) return false;
+            if (!GunAnimationRules.UsesUpperBodyAimLayer(_gunFamily)) return false;
             if (!(_combatReadyIdle || IsInCombatStance)) return false;
             if (_actionOverrideTimer > 0f || _timedActive) return false;
             return IsCyclicGaitState(CurrentState) || _dirRootWeight > 0.01f;

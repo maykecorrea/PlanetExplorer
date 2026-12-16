@@ -22,9 +22,44 @@ namespace PlanetDiscover.Presentation
             RefreshGunCombatLocomotion();
         }
 
+        /// <summary>Clip de idle relaxado salvo antes de aplicar o idle de exploração da arma de fogo.</summary>
+        private AnimationClip _gunSavedRelaxedIdle;
+        private bool _gunRelaxedIdleApplied;
+
+        /// <summary>
+        /// Exploração (fora de combate) com arma de fogo: parado usa o idle relaxado do Mayke (arma abaixada);
+        /// andar/correr continuam a locomoção normal. Em combate o idle vira a guarda de mira (CombatReady).
+        /// </summary>
+        private void RefreshGunRelaxedIdle()
+        {
+            bool combat = _combatReadyIdle || IsInCombatStance;
+            string name = GunAnimationRules.RelaxedIdleClip(_gunFamily);
+            bool want = name != null && !combat && !_isMonsterHumanoidLocomotion;
+            var clip = want ? LoadClipByResourceName(name) : null;
+            if (want && clip == null) want = false;
+            if (want)
+            {
+                if (!_gunRelaxedIdleApplied && _loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var cur) && cur != clip)
+                    _gunSavedRelaxedIdle = cur;
+                _loadedClips[HeroMotionState.IdleOrStop] = clip;
+                _gunRelaxedIdleApplied = true;
+            }
+            else if (_gunRelaxedIdleApplied)
+            {
+                if (_gunSavedRelaxedIdle != null) _loadedClips[HeroMotionState.IdleOrStop] = _gunSavedRelaxedIdle;
+                _gunSavedRelaxedIdle = null;
+                _gunRelaxedIdleApplied = false;
+            }
+            else return;
+            if (!combat && _graphInitialized && !IsDead && _actionOverrideTimer <= 0f && !IsTimedActionActive
+                && CurrentState == HeroMotionState.IdleOrStop)
+                PlayClipForCurrentState(instant: false, previousState: CurrentState);
+        }
+
         /// <summary>Rifle em combate: anda/corre com o rifle em punho (clips do Mayke). Fora do combate volta a locomoção normal.</summary>
         private void RefreshGunCombatLocomotion()
         {
+            RefreshGunRelaxedIdle();
             bool want = _gunFamily == GunFamily.Rifle && !_isMonsterHumanoidLocomotion && (_combatReadyIdle || IsInCombatStance);
             if (want && _gunLocomotionApplied)
             {
