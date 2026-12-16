@@ -68,7 +68,7 @@ namespace PlanetDiscover.Core.Combat
         /// <summary>Balanceamento Global Oficial: monstros/bosses com +150% Vida (2,5×) e +50% Defesa (1,5×); herói com −50% movimento (0,5×) e −75% attack speed (0,25× → intervalo 4×).</summary>
         public const float GlobalMonsterHpMultiplier = 2.50f;
         public const float GlobalMonsterDefMultiplier = 1.50f;
-        public const float GlobalHeroMoveSpeedMultiplier = 0.50f;
+        public const float GlobalHeroMoveSpeedMultiplier = 1.00f;
         public const float GlobalHeroAttackSpeedMultiplier = 0.25f;
         public const float GlobalHeroAttackIntervalMultiplier = 4.00f;
 

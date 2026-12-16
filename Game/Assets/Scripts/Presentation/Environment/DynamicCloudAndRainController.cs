@@ -225,6 +225,8 @@ namespace PlanetDiscover.Presentation.Environment
 
         private void ApplySkillCloudTintAndDarkness()
         {
+            if (!PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.EnableGlobalEnvironmentColorShift)
+                return;
             if (_cloudMaterial == null) return;
             if (_skillWeatherWeight <= 0.005f) return;
             float w = _skillWeatherWeight;

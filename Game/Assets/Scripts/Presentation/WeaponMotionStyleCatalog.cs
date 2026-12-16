@@ -142,7 +142,7 @@ namespace PlanetDiscover.Presentation
                 WalkBackClip = "Pro_Melee_Axe_Pack_unarmed walk back",
                 WalkLeftClip = "Capoeira_Pack_ginga sideways 1",
                 WalkRightClip = "Capoeira_Pack_ginga sideways 2",
-                RunForwardClip = "Pro_Melee_Axe_Pack_unarmed run forward",
+                RunForwardClip = "Running",
                 RunBackClip = "Pro_Melee_Axe_Pack_unarmed run back",
                 RunLeftClip = "Capoeira_Pack_ginga sideways to au",
                 RunRightClip = "Capoeira_Pack_ginga sideways 2",

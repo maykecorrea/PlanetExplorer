@@ -570,13 +570,19 @@ namespace PlanetDiscover.Presentation.Vfx
             }
         }
 
+        /// <summary>
+        /// Desligado por padrão: evita tingimento global forçado da cena inteira (fog/sol/colorFilter/bloom)
+        /// ao lançar habilidades, mantendo todos os VFX locais (solo, cortes, partículas, lente e luz local).
+        /// </summary>
+        public static bool EnableGlobalEnvironmentColorShift = false;
+
         private void ApplyEnvironmentAndWeatherFor(ActiveSequence seq, float u)
         {
             float w = u < 0.14f ? (u / 0.14f) : (u > 0.76f ? 1f - (u - 0.76f) / 0.24f : 1f);
             w = Mathf.Clamp01(w);
 
             var env = seq.Profile.Environment;
-            if (env != null && _envCaptured)
+            if (EnableGlobalEnvironmentColorShift && env != null && _envCaptured)
             {
                 Color lightTint = ParseHex(env.LightTintHex, seq.Primary);
                 Color fogTint = ParseHex(env.FogTintHex, RenderSettings.fogColor);
@@ -617,9 +623,9 @@ namespace PlanetDiscover.Presentation.Vfx
                 cloudCtrl.ApplySkillWeatherModulation(
                     w,
                     weather.RainIntensityDelta,
-                    weather.CloudDarkness01,
+                    EnableGlobalEnvironmentColorShift ? weather.CloudDarkness01 : 0f,
                     weather.WeatherTimeScale,
-                    seq.Primary,
+                    Color.white,
                     reverseUp);
             }
         }

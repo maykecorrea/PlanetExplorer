@@ -178,7 +178,7 @@ namespace PlanetDiscover.Core.VaelMora
                 Add(L, i % 2 == 0 ? "vm_debris_08" : "vm_debris_05", "portao", new VmVec2(250f + (float)Math.Cos(a) * 11.5f, 250f + (float)Math.Sin(a) * 11.5f), -0.15f, true, i * 90f + 20f, 1.15f);
             }
 
-            // ---------------- 1 Margem dos Destroços
+            // ---------------- 1 Margem dos Destroços (pátio inicial denso: árvores, pedras, paredes, arcos e estruturas em ruínas)
             VmVec2[] cry = { V(200, 70), V(204, 75), V(300, 82), V(306, 76), V(314, 52), V(190, 40), V(196, 45), V(284, 112), V(214, 104), V(322, 94), V(178, 66), V(330, 70) };
             for (int i = 0; i < cry.Length; i++) Add(L, "vm_crystal_mineral", "margem", cry[i], 0f, false, i * 53f, R(0.8f, 1.7f));
             VmVec2[] deb = { V(222, 90), V(233, 97), V(288, 58), V(297, 40), V(206, 58), V(270, 96), V(214, 30), V(318, 36), V(186, 86), V(312, 112) };
@@ -188,6 +188,122 @@ namespace PlanetDiscover.Core.VaelMora
             // colunas que guiam do acampamento até a Ponte Sul
             foreach (float z in new[] { 150f, 178f })
                 for (int s = -1; s <= 1; s += 2) Add(L, z < 160f ? "vm_debris_05" : "vm_debris_08", "margem", V(250f + s * 9f, z), 0f, false, z + s * 30f, 1.3f);
+
+            // Dressing rico adicional da Margem (RNG isolado para manter 100% do determinismo das demais zonas)
+            {
+                var mRng = new Random(4004);
+                float MR(float a, float b) => a + (float)mRng.NextDouble() * (b - a);
+                var margemCenter = new VmVec2(250f, 100f);
+                VmVec2[] keepClear =
+                {
+                    VaelMoraLayout.PlayerSpawn, VaelMoraLayout.LandingShip, VaelMoraLayout.RestPoint,
+                    VaelMoraLayout.ScannerOutpost, VaelMoraLayout.AureliaEncounterSpot,
+                    V(210, 88), V(292, 96), V(318, 64), V(186, 52), V(236, 112), V(270, 120)
+                };
+                float[] keepRadii = { 11f, 16f, 8.5f, 8.5f, 10f, 4.5f, 4.5f, 4.5f, 4.5f, 4.5f, 4.5f };
+                var placedMargem = new List<VmVec2>(96);
+                for (int i = 0; i < L.Count; i++) if (L[i].Chunk == "margem") placedMargem.Add(L[i].Pos);
+
+                bool CanPlaceMargem(VmVec2 p, float groundMargin, float minGap)
+                {
+                    if (VmVec2.Distance(p, margemCenter) > 89f) return false;
+                    if (!FreeGround(p, groundMargin)) return false;
+                    for (int k = 0; k < keepClear.Length; k++)
+                        if (VmVec2.Distance(p, keepClear[k]) < keepRadii[k]) return false;
+                    for (int k = 0; k < placedMargem.Count; k++)
+                        if (VmVec2.Distance(p, placedMargem[k]) < minGap) return false;
+                    return true;
+                }
+
+                // 1) Estruturas em ruínas (prédios antigos com paredes) nos flancos da praça inicial
+                (VmVec2 pos, float yaw, float sc)[] margemBuildings =
+                {
+                    (V(208, 134), 32f, 0.85f),
+                    (V(292, 136), 218f, 0.88f),
+                    (V(192, 74), 78f, 0.80f),
+                    (V(310, 84), 286f, 0.82f),
+                    (V(222, 166), 14f, 0.72f),
+                    (V(278, 166), 192f, 0.72f),
+                };
+                foreach (var b in margemBuildings)
+                {
+                    if (!CanPlaceMargem(b.pos, 5.5f, 9.5f)) continue;
+                    placedMargem.Add(b.pos);
+                    Add(L, "vm_ruined_building", "margem", b.pos, -0.25f, false, b.yaw, b.sc);
+                }
+
+                // 2) Arcos monumentais de pedra (Collider=None — emolduram a avenida central e acessos sem travar passagem)
+                (VmVec2 pos, float yaw, float sc)[] margemArches =
+                {
+                    (V(250, 122), 0f, 1.05f),
+                    (V(250, 164), 0f, 1.12f),
+                    (V(224, 108), 35f, 0.88f),
+                    (V(276, 110), 145f, 0.88f),
+                };
+                foreach (var ar in margemArches)
+                {
+                    if (VmVec2.Distance(ar.pos, margemCenter) <= 89f && !VaelMoraLayout.IsAcidWater(ar.pos))
+                        Add(L, "vm_temple_arch", "margem", ar.pos, 0f, false, ar.yaw, ar.sc);
+                }
+
+                // 3) Paredes quebradas (vm_debris_06 / vm_debris_07, ~4.4m cada) e colunas (vm_debris_05 / vm_debris_08)
+                (VmVec2 pos, float yaw, bool wall, float sc)[] margemWalls =
+                {
+                    // Paredes laterais ao longo do corredor inicial até a Ponte Sul
+                    (V(235, 118), 86f, true, 1.25f), (V(235, 134), 94f, true, 1.30f),
+                    (V(265, 118), 92f, true, 1.25f), (V(265, 136), 84f, true, 1.30f),
+                    (V(234, 158), 78f, true, 1.22f), (V(266, 158), 102f, true, 1.22f),
+                    // Muros quebrados formando abrigo/ruína nos flancos leste/oeste
+                    (V(212, 102), 25f, true, 1.20f), (V(220, 114), 52f, true, 1.15f),
+                    (V(288, 102), 155f, true, 1.20f), (V(280, 116), 128f, true, 1.15f),
+                    (V(214, 78), 12f, true, 1.18f), (V(286, 76), 168f, true, 1.18f),
+                    (V(202, 148), 64f, true, 1.28f), (V(298, 148), 116f, true, 1.28f),
+                    // Colunas adicionais emoldurando a alameda
+                    (V(240, 104), 15f, false, 1.25f), (V(260, 104), 195f, false, 1.25f),
+                    (V(241, 128), 40f, false, 1.30f), (V(259, 128), 220f, false, 1.30f),
+                    (V(232, 146), 75f, false, 1.18f), (V(268, 146), 255f, false, 1.18f),
+                };
+                for (int i = 0; i < margemWalls.Length; i++)
+                {
+                    var mw = margemWalls[i];
+                    if (!CanPlaceMargem(mw.pos, 4.2f, 4.8f)) continue;
+                    placedMargem.Add(mw.pos);
+                    string piece = mw.wall
+                        ? (i % 2 == 0 ? "vm_debris_06" : "vm_debris_07")
+                        : (i % 2 == 0 ? "vm_debris_05" : "vm_debris_08");
+                    Add(L, piece, "margem", mw.pos, -0.18f, false, mw.yaw, mw.sc);
+                }
+
+                // 4) Árvores adicionais espalhadas por toda a Margem (incluindo o pátio norte Z=100..182 antes da Ponte Sul)
+                int treesAdded = 0;
+                for (int tries = 0; tries < 520 && treesAdded < 34; tries++)
+                {
+                    float x = MR(168f, 332f);
+                    float z = MR(34f, 182f);
+                    var p = new VmVec2(x, z);
+                    if (!CanPlaceMargem(p, 4.2f, 7.2f)) continue;
+                    placedMargem.Add(p);
+                    treesAdded++;
+                    Add(L, mRng.NextDouble() < 0.52 ? "vm_glass_tree_a" : "vm_glass_tree_b", "margem", p, 0f, false, MR(0f, 360f), MR(0.72f, 1.18f));
+                }
+
+                // 5) Pedras, rochas quebradas e aglomerados de cristais (apenas peças com Footprint registrado em VaelMoraMobObstacles)
+                string[] safeRocks = { "vm_debris_01", "vm_debris_02", "vm_debris_03", "vm_debris_04", "vm_debris_10", "vm_debris_15", "vm_debris_17" };
+                int rocksAdded = 0;
+                for (int tries = 0; tries < 420 && rocksAdded < 30; tries++)
+                {
+                    float x = MR(172f, 328f);
+                    float z = MR(38f, 180f);
+                    var p = new VmVec2(x, z);
+                    if (!CanPlaceMargem(p, 3.8f, 4.4f)) continue;
+                    placedMargem.Add(p);
+                    rocksAdded++;
+                    bool isCrystal = rocksAdded % 4 == 0;
+                    string piece = isCrystal ? "vm_crystal_mineral" : safeRocks[rocksAdded % safeRocks.Length];
+                    Add(L, piece, "margem", p, isCrystal ? 0f : -0.22f, false, MR(0f, 360f), MR(0.95f, 1.75f),
+                        pitch: isCrystal ? 0f : MR(-10f, 10f), roll: isCrystal ? 0f : MR(-12f, 12f));
+                }
+            }
 
             // ---------------- 2 Bosque de Vidro (+ floresta densa, trilha elevada de raízes, drone engolido)
             var z2 = VaelMoraLayout.GetZone(VaelMoraZone.BosqueDeVidro);

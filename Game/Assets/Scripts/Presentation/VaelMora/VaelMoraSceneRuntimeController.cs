@@ -42,7 +42,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         public Key TimeShiftKey = Key.U; // Z é da Pausa Tática no jogo todo (DS-16); Alternância Temporal / Anel = U
         public Key TacticalPauseKey = Key.Z; // mesma tecla da Pausa Tática do mapa (GameInputAction.TacticalPause)
 
-        public const float WalkSpeed = 3.1f, SprintSpeed = 4.5f;
+        public const float WalkSpeed = 5.4f, SprintSpeed = 7.6f;
         public const float HeroRadius = 0.38f;
 
         public GameSession Session;
@@ -1045,7 +1045,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                 speed *= MapStatusRules.MoveSpeedMultiplier(_heroUnit.Statuses);
             if (RootSnared) speed = 0f;
             var target = wish * speed;
-            _heroVel = Vector3.MoveTowards(_heroVel, target, 40f * dt);
+            float accelRate = wish.sqrMagnitude > 0.01f ? 14f : 18f;
+            _heroVel = Vector3.Lerp(_heroVel, target, 1f - Mathf.Exp(-accelRate * dt));
+            if (wish.sqrMagnitude <= 0.01f && _heroVel.sqrMagnitude < 0.02f) _heroVel = Vector3.zero;
             var delta = _heroVel * dt;
             if (delta.sqrMagnitude > 1e-6f)
             {

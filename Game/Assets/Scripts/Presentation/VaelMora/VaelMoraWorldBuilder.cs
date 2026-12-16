@@ -474,6 +474,96 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float x = 170f + i * 22f, z = 30f + (i % 3) * 9f;
                 Prim(PrimitiveType.Cube, "Wreck_" + i, root, G(x, z, 0.6f), new Vector3(2.5f + i % 2, 1.2f, 4f), LitPbr("wreck_hull", "Textures/PBR/mat_titanium_hull", new Color(0.55f, 0.58f, 0.62f), new Vector2(1.5f, 1.5f), 0.45f, 0.72f), true, Quaternion.Euler(8f * i, 37f * i, 12f));
             }
+
+            // Vegetação, árvores frondosas, pedras de basalto e flora bioluminescente na Margem dos Destroços
+            BuildMargemNaturalProps(root);
+        }
+
+        private static void BuildMargemNaturalProps(Transform root)
+        {
+            var boulderPf = Resources.Load<GameObject>("Models/Stage01Props/prop_basalt_boulder");
+            var lush1Pf   = Resources.Load<GameObject>("Models/Stage01Props/prop_tree_lush_01");
+            var lush2Pf   = Resources.Load<GameObject>("Models/Stage01Props/prop_tree_lush_02");
+            var deadPf    = Resources.Load<GameObject>("Models/Stage01Props/prop_tree_ancient_dead");
+            var flw1Pf    = Resources.Load<GameObject>("Models/Stage01Props/prop_flower_alien_01");
+            var flw2Pf    = Resources.Load<GameObject>("Models/Stage01Props/prop_flower_alien_02");
+            var mush1Pf   = Resources.Load<GameObject>("Models/Stage01Props/prop_mushroom_bio_01");
+            var mush2Pf   = Resources.Load<GameObject>("Models/Stage01Props/prop_mushroom_bio_02");
+
+            var propsRoot = new GameObject("Margem_FloraAndRocks").transform;
+            propsRoot.SetParent(root, false);
+            var rng = new System.Random(4242);
+            var margemCenter = new VmVec2(250f, 100f);
+
+            bool SafeSpot(VmVec2 p, float pathMin)
+            {
+                if (VmVec2.Distance(p, margemCenter) > 88f) return false;
+                if (VaelMoraLayout.IsAcidWater(p) || VaelMoraLayout.IsChasm(p) || VaelMoraLayout.IsOnBridge(p, true)) return false;
+                if (VaelMoraMapPlan.DistanceToGoldenPaths(p) < pathMin) return false;
+                if (VmVec2.Distance(p, VaelMoraLayout.PlayerSpawn) < 9.5f) return false;
+                if (VmVec2.Distance(p, VaelMoraLayout.LandingShip) < 15f) return false;
+                if (VmVec2.Distance(p, VaelMoraLayout.RestPoint) < 7f) return false;
+                if (VmVec2.Distance(p, VaelMoraLayout.ScannerOutpost) < 7f) return false;
+                if (VmVec2.Distance(p, VaelMoraLayout.AureliaEncounterSpot) < 9f) return false;
+                return true;
+            }
+
+            void SpawnProp(GameObject prefab, string name, VmVec2 p, float targetH, float yaw, bool addCollider, bool isTrunk = false)
+            {
+                if (prefab == null) return;
+                var go = Object.Instantiate(prefab, propsRoot, false);
+                go.name = name;
+                go.transform.SetPositionAndRotation(G(p.X, p.Z, -0.08f), Quaternion.Euler(0f, yaw, 0f));
+                VaelMoraVisuals.FitHeight(go, targetH);
+                if (addCollider)
+                {
+                    if (isTrunk) AddTrunkCollider(go, 0.55f, 5.5f);
+                    else AddSnugBoxCollider(go, 0.78f);
+                }
+            }
+
+            // 1) 18 Árvores frondosas / antigas quebrando o horizonte da praça inicial
+            int trees = 0;
+            for (int tries = 0; tries < 280 && trees < 18; tries++)
+            {
+                var p = new VmVec2(174f + (float)rng.NextDouble() * 152f, 40f + (float)rng.NextDouble() * 140f);
+                if (!SafeSpot(p, 5.8f)) continue;
+                GameObject pf = (trees % 3 == 0) ? lush1Pf : ((trees % 3 == 1) ? lush2Pf : deadPf);
+                if (pf == null) continue;
+                float h = 6.2f + (float)rng.NextDouble() * 4.2f;
+                SpawnProp(pf, "Margem_Tree_" + trees, p, h, (float)rng.NextDouble() * 360f, true, isTrunk: true);
+                trees++;
+            }
+
+            // 2) 26 Pedras/rochas de basalto formando relevo e cobertura natural
+            int rocks = 0;
+            for (int tries = 0; tries < 320 && rocks < 26; tries++)
+            {
+                var p = new VmVec2(172f + (float)rng.NextDouble() * 156f, 38f + (float)rng.NextDouble() * 144f);
+                if (!SafeSpot(p, 5.0f)) continue;
+                float h = 1.15f + (float)rng.NextDouble() * 2.1f;
+                SpawnProp(boulderPf, "Margem_Boulder_" + rocks, p, h, (float)rng.NextDouble() * 360f, true);
+                rocks++;
+            }
+
+            // 3) 48 Flores alienígenas e cogumelos bioluminescentes (decorativos, sem colisor para não prender passos)
+            int flora = 0;
+            for (int tries = 0; tries < 420 && flora < 48; tries++)
+            {
+                var p = new VmVec2(172f + (float)rng.NextDouble() * 156f, 38f + (float)rng.NextDouble() * 144f);
+                if (!SafeSpot(p, 3.6f)) continue;
+                GameObject pf = (flora % 4) switch
+                {
+                    0 => flw1Pf,
+                    1 => flw2Pf,
+                    2 => mush1Pf,
+                    _ => mush2Pf
+                };
+                if (pf == null) continue;
+                float h = 0.65f + (float)rng.NextDouble() * 0.85f;
+                SpawnProp(pf, "Margem_Flora_" + flora, p, h, (float)rng.NextDouble() * 360f, false);
+                flora++;
+            }
         }
 
         // ------------------------------------------------------------------ 2 Bosque de Vidro
