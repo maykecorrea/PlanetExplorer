@@ -72,6 +72,7 @@ namespace PlanetDiscover.Presentation
         public bool IsInitialized { get; private set; }
         public Transform HeroTransform => _heroActor;
         public GameObject HangarRoomRoot => _roomRoot;
+        public HangarForgeLavaVfxController ForgeLavaVfx => _forgeLavaVfx;
         public string ActiveNearestInteractableId => _nearestSpot != null && _nearestSpot.Def != null ? _nearestSpot.Def.SocketId : "";
         public bool IsShipEquipmentModalOpen => _shipEquipModal != null && _shipEquipModal.IsOpen;
 
@@ -132,9 +133,9 @@ namespace PlanetDiscover.Presentation
         private Vector2 _lastPointerPos;
 
         private Light _forgeGlowLight;
-        private float _forgeLightBaseIntensity = 18f;
+        private Light _forgeUpperFillLight;
+        private HangarForgeLavaVfxController _forgeLavaVfx;
         private readonly List<Material> _runtimeMaterials = new List<Material>();
-        private Texture2D _softParticleTex;
 
         private UIThemeAndPanelManager _uiTheme;
         private ShipEquipmentModalView _shipEquipModal;
@@ -201,12 +202,6 @@ namespace PlanetDiscover.Presentation
                 else DestroyImmediate(_runtimeMaterials[i]);
             }
             _runtimeMaterials.Clear();
-            if (_softParticleTex != null)
-            {
-                if (Application.isPlaying) Destroy(_softParticleTex);
-                else DestroyImmediate(_softParticleTex);
-                _softParticleTex = null;
-            }
         }
 
         private void OnModalUnitEquipmentChanged(CombatUnitState unit)
@@ -455,32 +450,33 @@ namespace PlanetDiscover.Presentation
             RenderSettings.fog = false;
 
             _lightsAndFxRoot = GameObject.Find("Hangar360_LightsAndVfx");
-            if (_lightsAndFxRoot != null) return;
-            _lightsAndFxRoot = new GameObject("Hangar360_LightsAndVfx");
+            if (_lightsAndFxRoot == null)
+            {
+                _lightsAndFxRoot = new GameObject("Hangar360_LightsAndVfx");
 
-            // Rebote suave superior da claraboia central (sem estourar o ambiente subterrâneo)
-            var dirGo = new GameObject("Hangar_SkylightBounceDir");
-            dirGo.transform.SetParent(_lightsAndFxRoot.transform, false);
-            dirGo.transform.rotation = Quaternion.Euler(74f, -18f, 0f);
-            var dl = dirGo.AddComponent<Light>();
-            dl.type = LightType.Directional;
-            dl.color = new Color(0.80f, 0.90f, 1.00f);
-            dl.intensity = 0.42f;
-            dl.shadows = LightShadows.Soft;
+                // Rebote suave superior da claraboia central (sem estourar o ambiente subterrâneo)
+                var dirGo = new GameObject("Hangar_SkylightBounceDir");
+                dirGo.transform.SetParent(_lightsAndFxRoot.transform, false);
+                dirGo.transform.rotation = Quaternion.Euler(74f, -18f, 0f);
+                var dl = dirGo.AddComponent<Light>();
+                dl.type = LightType.Directional;
+                dl.color = new Color(0.80f, 0.90f, 1.00f);
+                dl.intensity = 0.42f;
+                dl.shadows = LightShadows.Soft;
 
-            // Luzes pontuais calibradas com o rig Cycles (Unity = (-Xb, +Zb, -Yb))
-            AddPointLight("L_SkylightCenter",  new Vector3( 0.0f, 10.6f,  0.5f), new Color(0.76f, 0.88f, 1.00f), 16.0f, 26f);
-            AddPointLight("L_SkylightNorth",   new Vector3(-0.5f,  9.6f, -8.5f), new Color(0.78f, 0.88f, 1.00f), 12.0f, 24f);
-            AddPointLight("L_SkylightSouth",   new Vector3( 0.0f,  9.4f,  9.5f), new Color(0.78f, 0.88f, 1.00f), 13.0f, 24f);
-            _forgeGlowLight = AddPointLight("L_ForgeMoltenGlow", new Vector3(8.5f, 2.8f, -0.8f), new Color(1.00f, 0.48f, 0.12f), 18.0f, 18f);
-            _forgeLightBaseIntensity = 18.0f;
-            AddPointLight("L_ForgeUpperFill",  new Vector3( 8.2f,  6.2f, -0.8f), new Color(1.00f, 0.56f, 0.20f),  9.0f, 16f);
-            AddPointLight("L_TacticalCyan",    new Vector3(-6.8f,  2.8f,  1.5f), new Color(0.18f, 0.82f, 1.00f),  9.0f, 14f);
-            AddPointLight("L_SouthAirlock",    new Vector3( 0.0f,  3.2f, 12.6f), new Color(0.52f, 0.88f, 1.00f), 10.0f, 15f);
-            AddPointLight("L_SouthMezzanine",  new Vector3( 0.0f,  6.8f, 12.8f), new Color(0.70f, 0.86f, 1.00f),  9.5f, 16f);
-            AddPointLight("L_NorthBlastDoor",  new Vector3(-1.8f,  5.5f,-13.0f), new Color(0.95f, 0.82f, 0.62f), 11.0f, 18f);
+                // Luzes pontuais calibradas com o rig Cycles (Unity = (-Xb, +Zb, -Yb))
+                AddPointLight("L_SkylightCenter",  new Vector3( 0.0f, 10.6f,  0.5f), new Color(0.76f, 0.88f, 1.00f), 16.0f, 26f);
+                AddPointLight("L_SkylightNorth",   new Vector3(-0.5f,  9.6f, -8.5f), new Color(0.78f, 0.88f, 1.00f), 12.0f, 24f);
+                AddPointLight("L_SkylightSouth",   new Vector3( 0.0f,  9.4f,  9.5f), new Color(0.78f, 0.88f, 1.00f), 13.0f, 24f);
+                _forgeGlowLight = AddPointLight("L_ForgeMoltenGlow", new Vector3(8.5f, 2.8f, -0.8f), new Color(1.00f, 0.48f, 0.12f), 18.0f, 18f);
+                _forgeUpperFillLight = AddPointLight("L_ForgeUpperFill",  new Vector3( 8.2f,  6.2f, -0.8f), new Color(1.00f, 0.56f, 0.20f),  9.0f, 16f);
+                AddPointLight("L_TacticalCyan",    new Vector3(-6.8f,  2.8f,  1.5f), new Color(0.18f, 0.82f, 1.00f),  9.0f, 14f);
+                AddPointLight("L_SouthAirlock",    new Vector3( 0.0f,  3.2f, 12.6f), new Color(0.52f, 0.88f, 1.00f), 10.0f, 15f);
+                AddPointLight("L_SouthMezzanine",  new Vector3( 0.0f,  6.8f, 12.8f), new Color(0.70f, 0.86f, 1.00f),  9.5f, 16f);
+                AddPointLight("L_NorthBlastDoor",  new Vector3(-1.8f,  5.5f,-13.0f), new Color(0.95f, 0.82f, 0.62f), 11.0f, 18f);
+            }
 
-            BuildForgeSteamAndEmbersParticles();
+            BuildForgeMoltenLavaAaaVfx();
         }
 
         private Light AddPointLight(string lightName, Vector3 pos, Color col, float intensity, float range)
@@ -497,87 +493,12 @@ namespace PlanetDiscover.Presentation
             return l;
         }
 
-        private void BuildForgeSteamAndEmbersParticles()
+        private void BuildForgeMoltenLavaAaaVfx()
         {
-            // Gera textura procedural macia de círculo radial para vapor & faíscas
-            const int N = 64;
-            _softParticleTex = new Texture2D(N, N, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
-            var px = new Color32[N * N];
-            float half = (N - 1) * 0.5f;
-            for (int y = 0; y < N; y++)
-            {
-                for (int x = 0; x < N; x++)
-                {
-                    float dx = (x - half) / half;
-                    float dy = (y - half) / half;
-                    float d = Mathf.Clamp01(1f - Mathf.Sqrt(dx * dx + dy * dy));
-                    byte a = (byte)Mathf.RoundToInt(d * d * 255f);
-                    px[y * N + x] = new Color32(255, 255, 255, a);
-                }
-            }
-            _softParticleTex.SetPixels32(px);
-            _softParticleTex.Apply(false, true);
-
-            Shader partShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                             ?? Shader.Find("Particles/Standard Unlit")
-                             ?? Shader.Find("Sprites/Default");
-
-            // 1. Vapor quente subindo suavemente do cadinho da Forja (8.94, 1.15, -0.88)
-            var steamGo = new GameObject("VFX_ForgeRisingSteam");
-            steamGo.transform.SetParent(_lightsAndFxRoot.transform, false);
-            steamGo.transform.position = new Vector3(8.94f, 1.15f, -0.88f);
-            var steamPs = steamGo.AddComponent<ParticleSystem>();
-            var sm = steamPs.main;
-            sm.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 3.8f);
-            sm.startSpeed = new ParticleSystem.MinMaxCurve(0.65f, 1.35f);
-            sm.startSize = new ParticleSystem.MinMaxCurve(0.85f, 1.75f);
-            sm.startColor = new Color(1.00f, 0.78f, 0.55f, 0.22f);
-            sm.maxParticles = 48;
-            var se = steamPs.emission;
-            se.rateOverTime = 11f;
-            var ss = steamPs.shape;
-            ss.shapeType = ParticleSystemShapeType.Circle;
-            ss.radius = 0.85f;
-            ss.rotation = new Vector3(-90f, 0f, 0f);
-            var sr = steamGo.GetComponent<ParticleSystemRenderer>();
-            if (partShader != null)
-            {
-                var steamMat = new Material(partShader) { name = "Hangar_ForgeSteam_Mat" };
-                steamMat.mainTexture = _softParticleTex;
-                if (steamMat.HasProperty("_BaseMap")) steamMat.SetTexture("_BaseMap", _softParticleTex);
-                if (steamMat.HasProperty("_Surface")) steamMat.SetFloat("_Surface", 1f);
-                _runtimeMaterials.Add(steamMat);
-                sr.sharedMaterial = steamMat;
-            }
-
-            // 2. Faíscas incandescentes da Forja Espacial
-            var sparkGo = new GameObject("VFX_ForgeEmberSparks");
-            sparkGo.transform.SetParent(_lightsAndFxRoot.transform, false);
-            sparkGo.transform.position = new Vector3(8.94f, 1.10f, -0.88f);
-            var sparkPs = sparkGo.AddComponent<ParticleSystem>();
-            var pm = sparkPs.main;
-            pm.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.8f);
-            pm.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 3.2f);
-            pm.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.12f);
-            pm.startColor = new Color(1.00f, 0.62f, 0.14f, 0.95f);
-            pm.maxParticles = 70;
-            var pe = sparkPs.emission;
-            pe.rateOverTime = 24f;
-            var psShape = sparkPs.shape;
-            psShape.shapeType = ParticleSystemShapeType.Cone;
-            psShape.angle = 26f;
-            psShape.radius = 0.65f;
-            psShape.rotation = new Vector3(-90f, 0f, 0f);
-            var pr = sparkGo.GetComponent<ParticleSystemRenderer>();
-            if (partShader != null)
-            {
-                var sparkMat = new Material(partShader) { name = "Hangar_ForgeSparks_Mat" };
-                sparkMat.mainTexture = _softParticleTex;
-                if (sparkMat.HasProperty("_BaseMap")) sparkMat.SetTexture("_BaseMap", _softParticleTex);
-                if (sparkMat.HasProperty("_Surface")) sparkMat.SetFloat("_Surface", 1f);
-                _runtimeMaterials.Add(sparkMat);
-                pr.sharedMaterial = sparkMat;
-            }
+            if (_lightsAndFxRoot == null) return;
+            _forgeLavaVfx = _lightsAndFxRoot.GetComponent<HangarForgeLavaVfxController>()
+                         ?? _lightsAndFxRoot.AddComponent<HangarForgeLavaVfxController>();
+            _forgeLavaVfx.Initialize(_roomRoot, _lightsAndFxRoot.transform, _forgeGlowLight, _forgeUpperFillLight);
         }
 
         // =========================================================================
@@ -895,13 +816,6 @@ namespace PlanetDiscover.Presentation
             if (!IsInitialized) return;
             float dt = Time.deltaTime;
             DesktopInputRouter.PollActiveDeviceAndRumble();
-
-            // Flicker orgânico da luz da Forja Fundida
-            if (_forgeGlowLight != null)
-            {
-                float pulse = Mathf.Sin(Time.time * 5.2f) * 0.65f + Mathf.Sin(Time.time * 11.7f) * 0.35f;
-                _forgeGlowLight.intensity = _forgeLightBaseIntensity + pulse * 2.1f;
-            }
 
             if (_toastTimer > 0f)
             {
