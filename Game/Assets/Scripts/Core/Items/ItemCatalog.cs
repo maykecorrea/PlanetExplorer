@@ -2035,7 +2035,7 @@ namespace PlanetDiscover.Core.Items
                 IsTwoHanded = false,
                 VisualAssetId = "eq_ultra_escudo_nacar",
                 ResourceModelPath = "Models/Weapons/eq_ultra_escudo_nacar",
-                ThumbnailResourcePath = "Textures/UI/Items/eq_ultra_escudo_nacar",
+                ThumbnailResourcePath = "Textures/UI/Items/eq_escudo_do_destino",
                 GridWidth = 2,
                 GridHeight = 2,
                 BasePrice = 1100,
