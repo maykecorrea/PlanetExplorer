@@ -55,12 +55,12 @@ namespace PlanetDiscover.Presentation
             _extraAttackTimer = 0f;
 
             // Skill PRÓPRIA do herói (barra dele), com gesto, VFX e área reais — regra da IA do Grupo + recarga/MP da própria skill.
-            var skill = TryConsumeExtraAllySkill(u, e, s);
+            var skill = TryConsumeCompanionOwnSkill(u, e, s);
             bool special = skill != null;
             float impact = 0f;
             if (special && anim != null)
             {
-                impact = PlayExtraAllySkillGesture(anim, skill);
+                impact = PlayCompanionSkillGesture(anim, skill);
             }
             else if (anim != null)
             {
@@ -86,13 +86,7 @@ namespace PlanetDiscover.Presentation
             }
             var castSpec = special ? CharacterActionProfileCatalog.GetSkillChoreography(skill.SkillId) : null;
             weapon?.TriggerWeaponSwingTrail(impact + (special ? 0.22f : 0.16f), castSpec != null ? castSpec.PrimaryColor : new Color(0.55f, 0.85f, 1f), special ? 1.55f : 1.30f);
-            if (special)
-            {
-                Vector3 caster = body.position + Vector3.up * 1.0f;
-                Vector3 aim = EnemyPos(e) + Vector3.up * Mathf.Clamp(e.Height * 0.55f, 0.85f, 2.4f);
-                AetherMagicArtEffect3DController.PlaySkillEffect(skill.SkillId, caster, aim, this);
-                PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(skill.SkillId, body.position, EnemyPos(e), e.IsBoss ? _bossGroundY : e.GroundY);
-            }
+            if (special) PlayCompanionSkillVfx(skill, body, e);
 
             var target = e;
             var attacker = u;
@@ -100,7 +94,7 @@ namespace PlanetDiscover.Presentation
             _pendingHits.Add(new PendingHit
             {
                 Timer = impact,
-                Apply = () => ApplyExtraAllyHit(attacker, attackerBody, target, skill, profile, reach)
+                Apply = () => ApplyCompanionHit(attacker, attackerBody, target, skill, profile, reach, ExtraAllyThreatId)
             });
         }
 
@@ -136,7 +130,8 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Escolhe e paga uma skill ofensiva da PRÓPRIA barra do 3º membro (pronta, com MP). Null = golpe básico.</summary>
-        private ClassSkillBarSlotData TryConsumeExtraAllySkill(CombatUnitState u, WorldEnemy target, PartnerAiSettings s)
+        /// <summary>Compartilhado: parceiro (squad[1]) e 3º membro usam a skill da PRÓPRIA barra.</summary>
+        private ClassSkillBarSlotData TryConsumeCompanionOwnSkill(CombatUnitState u, WorldEnemy target, PartnerAiSettings s)
         {
             if (Session == null) return null;
             bool boss = target != null && target.IsBoss;
@@ -156,7 +151,7 @@ namespace PlanetDiscover.Presentation
             return best;
         }
 
-        private float PlayExtraAllySkillGesture(HeroAnimationController anim, ClassSkillBarSlotData skill)
+        private float PlayCompanionSkillGesture(HeroAnimationController anim, ClassSkillBarSlotData skill)
         {
             SkillVfxLayers.NoteSkillElement(skill.SkillId, skill.Element);
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(skill.SkillId);
@@ -167,7 +162,7 @@ namespace PlanetDiscover.Presentation
             return info.Valid ? info.ImpactSeconds : 0f;
         }
 
-        private void ApplyExtraAllyHit(CombatUnitState u, Transform attackerBody, WorldEnemy e, ClassSkillBarSlotData skill, WeaponBasicAttackProfile profile, float reach, bool areaSplash = false)
+        private void ApplyCompanionHit(CombatUnitState u, Transform attackerBody, WorldEnemy e, ClassSkillBarSlotData skill, WeaponBasicAttackProfile profile, float reach, string threatId, bool areaSplash = false)
         {
             if (u == null || attackerBody == null || Session?.PlayerSquad == null || !Session.PlayerSquad.Contains(u)) return;
             if (u.IsDowned || u.CurrentHp <= 0 || !IsAlive(e)) return;
@@ -201,21 +196,30 @@ namespace PlanetDiscover.Presentation
                 e.Crab?.PlayHit();
                 e.Wolf?.PlayHit();
             }
-            RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Partner, attackerBody.position, dmg, ExtraAllyThreatId);
+            RegisterEnemyDamageAggro(e, EnemyPriorityTargetKind.Partner, attackerBody.position, dmg, threatId);
             FloatingDamageNumberSystem.Spawn(EnemyPos(e) + Vector3.up * Mathf.Min(e.Height, 3.2f), dmg,
                 FloatingDamageNumberSystem.ResolveKindFromHit(special ? skill.SkillId : null, el, magic));
             if (special && !areaSplash)
             {
                 OnSkillImpactFeedback(skill.SkillId, SkillDeliveryType.Single, EnemyPos(e), 0f);
-                ApplyExtraAllySkillArea(u, attackerBody, e, skill, profile);
+                ApplyCompanionSkillArea(u, attackerBody, e, skill, profile, threatId);
             }
             if (e.Hp <= 0) OnEnemyKilled(e, u);
         }
 
+        private void PlayCompanionSkillVfx(ClassSkillBarSlotData skill, Transform body, WorldEnemy e)
+        {
+            Vector3 caster = body.position + Vector3.up * 1.0f;
+            Vector3 aim = EnemyPos(e) + Vector3.up * Mathf.Clamp(e.Height * 0.55f, 0.85f, 2.4f);
+            AetherMagicArtEffect3DController.PlaySkillEffect(skill.SkillId, caster, aim, this);
+            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(skill.SkillId, body.position, EnemyPos(e), e.IsBoss ? _bossGroundY : e.GroundY);
+        }
+
+        private const string PartnerThreatId = "partner";
         private const string ExtraAllyThreatId = "extra_ally";
 
         /// <summary>Skills de área do 3º membro: mesmo alcance/raio da skill (SkillDeliveryRules) em volta do alvo.</summary>
-        private void ApplyExtraAllySkillArea(CombatUnitState u, Transform body, WorldEnemy primary, ClassSkillBarSlotData skill, WeaponBasicAttackProfile profile)
+        private void ApplyCompanionSkillArea(CombatUnitState u, Transform body, WorldEnemy primary, ClassSkillBarSlotData skill, WeaponBasicAttackProfile profile, string threatId)
         {
             var d = SkillDeliveryRules.ForSlot(skill);
             bool area = skill.IsAreaOfEffect || (d != null && d.RadiusMeters > 0f && d.Type != SkillDeliveryType.Single && d.Type != SkillDeliveryType.BlinkStrike);
@@ -229,7 +233,7 @@ namespace PlanetDiscover.Presentation
                 if (e == null || e == primary || !IsAlive(e) || (e.IsBoss && !_bossEngaged)) continue;
                 if (FlatDist(c, EnemyPos(e)) <= radius + TargetBodyRadius(e)) hits.Add(e);
             }
-            foreach (var e in hits) ApplyExtraAllyHit(u, body, e, skill, profile, radius + 2f, areaSplash: true);
+            foreach (var e in hits) ApplyCompanionHit(u, body, e, skill, profile, radius + 2f, threatId, areaSplash: true);
             if (d != null) OnSkillImpactFeedback(skill.SkillId, d.Type, c, d.VisualRadiusMeters);
         }
     }
