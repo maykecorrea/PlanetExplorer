@@ -139,10 +139,30 @@ namespace PlanetDiscover.Core.Items
                 def: 4, mdef: 3, hp: 15, spd: 1, bothSides: true,
                 modelPath: "Models/Equipment/bot_t1_grevas_campo", thumb: "Textures/UI/Items/bot_t1_grevas_campo"));
 
+            add(MakeGear("bot_t1_md_explorador", "Botas do Explorador Estelar", "Botas médias de cerâmica branca e titânio do Conjunto Explorador Estelar (T1 Médio).",
+                EquipmentSlot.Feet, EquipmentRarityTier.Normal, 130, 2.0f, 2, 2, 1, 0,
+                def: 6, mdef: 5, hp: 18, spd: 2, dex: 2, bothSides: true,
+                modelPath: "Models/Equipment/bot_t1_grevas_campo", thumb: "Textures/UI/Items/bot_t1_md_explorador"));
+
+            add(MakeGear("bot_t1_lt_espectro", "Botas do Espectro Fóton", "Botas leves furtivas de fibra de carbono do Conjunto Espectro Fóton (T1 Leve).",
+                EquipmentSlot.Feet, EquipmentRarityTier.Normal, 135, 1.4f, 2, 2, 1, 0,
+                atk: 3, def: 4, spd: 3, dex: 3, crit: 0.02f, bothSides: true,
+                modelPath: "Models/Equipment/bot_t1_grevas_campo", thumb: "Textures/UI/Items/bot_t1_lt_espectro"));
+
             add(MakeGear("bot_t2_botas_cineticas", "Botas Cinéticas de Propulsão", "Micro-estabilizadores aumentam agilidade na corrida.",
                 EquipmentSlot.Feet, EquipmentRarityTier.Rare, 340, 2.4f, 2, 2, 15, 1,
                 def: 10, mdef: 7, hp: 35, spd: 2, dex: 3, jump: 1, bothSides: true,
                 modelPath: "Models/Equipment/bot_t2_botas_cineticas", thumb: "Textures/UI/Items/bot_t2_botas_cineticas"));
+
+            add(MakeGear("bot_t2_md_vanguarda", "Botas Blindadas da Vanguarda", "Botas médias branco-prata com reforço cinético do Conjunto Vanguarda (T2 Médio).",
+                EquipmentSlot.Feet, EquipmentRarityTier.Rare, 370, 2.2f, 2, 2, 15, 1,
+                atk: 4, def: 11, mdef: 8, hp: 42, spd: 3, dex: 4, jump: 1, bothSides: true,
+                modelPath: "Models/Equipment/bot_t2_botas_cineticas", thumb: "Textures/UI/Items/bot_t2_md_vanguarda"));
+
+            add(MakeGear("bot_t2_lt_falcao", "Botas do Falcão Quântico", "Botas leves aerodinâmicas com aletas safira do Conjunto Falcão Quântico (T2 Leve).",
+                EquipmentSlot.Feet, EquipmentRarityTier.Rare, 385, 1.6f, 2, 2, 15, 1,
+                atk: 7, def: 7, mdef: 6, spd: 4, dex: 5, crit: 0.04f, jump: 1, bothSides: true,
+                modelPath: "Models/Equipment/bot_t2_botas_cineticas", thumb: "Textures/UI/Items/bot_t2_lt_falcao"));
 
             add(MakeGear("bot_t3_botas_antigrav", "Botas Antigravidade Safira", "Anulam o arrasto em rampas e terrenos alagados.",
                 EquipmentSlot.Feet, EquipmentRarityTier.Epic, 980, 2.2f, 2, 2, 35, 2,
@@ -176,10 +196,28 @@ namespace PlanetDiscover.Core.Items
                 EquipmentSlot.Headpiece, EquipmentRarityTier.Normal, 120, 1.8f, 2, 2, 1, 0,
                 def: 5, mdef: 4, mp: 10, hit: 0.03f, thumb: "Textures/UI/Items/elm_t1_visor_explorador"));
 
+            add(MakeGear("elm_t1_md_explorador", "Capacete do Explorador Estelar", "Capacete médio branco-cerâmica com visor panorâmico do Conjunto Explorador Estelar (T1 Médio).",
+                EquipmentSlot.Headpiece, EquipmentRarityTier.Normal, 135, 1.9f, 2, 2, 1, 0,
+                def: 6, mdef: 5, hp: 16, mp: 14, hit: 0.04f, thumb: "Textures/UI/Items/elm_t1_md_explorador"));
+
+            add(MakeGear("elm_t1_lt_espectro", "Capuz & Máscara do Espectro Fóton", "Capuz furtivo de carbono com circuitos ciano do Conjunto Espectro Fóton (T1 Leve).",
+                EquipmentSlot.Headpiece, EquipmentRarityTier.Normal, 140, 1.2f, 2, 2, 1, 0,
+                atk: 3, mag: 3, def: 4, mdef: 4, dex: 2, crit: 0.03f, hit: 0.04f, thumb: "Textures/UI/Items/elm_t1_lt_espectro"));
+
             add(MakeGear("elm_t2_elmo_prismático", "Elmo Prismático de Obsidiana", "Refrata interferências mentais e amplia precisão.",
                 EquipmentSlot.Headpiece, EquipmentRarityTier.Rare, 390, 2.3f, 2, 2, 15, 1,
                 mag: 5, def: 12, mdef: 10, hp: 30, mp: 25, intel: 3, hit: 0.05f,
                 modelPath: "Models/Equipment/elm_t2_elmo_prismatico", thumb: "Textures/UI/Items/elm_t2_elmo_prismatico"));
+
+            add(MakeGear("elm_t2_md_vanguarda", "Capacete da Vanguarda", "Elmo angular branco-prata com visor V ciano do Conjunto Vanguarda (T2 Médio).",
+                EquipmentSlot.Headpiece, EquipmentRarityTier.Rare, 410, 2.1f, 2, 2, 15, 1,
+                atk: 4, mag: 5, def: 12, mdef: 11, hp: 36, mp: 28, intel: 3, dex: 2, hit: 0.06f,
+                modelPath: "Models/Equipment/elm_t2_elmo_prismatico", thumb: "Textures/UI/Items/elm_t2_md_vanguarda"));
+
+            add(MakeGear("elm_t2_lt_falcao", "Capacete do Falcão Quântico", "Elmo aerodinâmico safira com aletas laterais do Conjunto Falcão Quântico (T2 Leve).",
+                EquipmentSlot.Headpiece, EquipmentRarityTier.Rare, 425, 1.5f, 2, 2, 15, 1,
+                atk: 7, mag: 6, def: 8, mdef: 8, dex: 4, crit: 0.05f, hit: 0.07f,
+                modelPath: "Models/Equipment/elm_t2_elmo_prismatico", thumb: "Textures/UI/Items/elm_t2_lt_falcao"));
 
             add(MakeGear("elm_t3_diadema_astral", "Diadema Astral de Cristal", "Sincroniza o terceiro olho com o fluxo de Éter.",
                 EquipmentSlot.Headpiece, EquipmentRarityTier.Epic, 1100, 1.9f, 2, 2, 35, 2,
@@ -214,10 +252,30 @@ namespace PlanetDiscover.Core.Items
                 atk: 3, def: 3, dex: 2, hit: 0.02f, bothSides: true,
                 modelPath: "Models/Equipment/luv_t1_luvas_taticas", thumb: "Textures/UI/Items/luv_t1_luvas_taticas"));
 
+            add(MakeGear("luv_t1_md_explorador", "Luvas do Explorador Estelar", "Luvas médias com placas brancas e punho titânio do Conjunto Explorador Estelar (T1 Médio).",
+                EquipmentSlot.Gloves, EquipmentRarityTier.Normal, 115, 1.3f, 1, 2, 1, 0,
+                atk: 4, def: 4, dex: 2, hit: 0.03f, bothSides: true,
+                modelPath: "Models/Equipment/luv_t1_luvas_taticas", thumb: "Textures/UI/Items/luv_t1_md_explorador"));
+
+            add(MakeGear("luv_t1_lt_espectro", "Luvas do Espectro Fóton", "Luvas leves furtivas com linhas de fóton ciano do Conjunto Espectro Fóton (T1 Leve).",
+                EquipmentSlot.Gloves, EquipmentRarityTier.Normal, 120, 0.9f, 1, 2, 1, 0,
+                atk: 5, def: 2, dex: 3, crit: 0.03f, hit: 0.03f, bothSides: true,
+                modelPath: "Models/Equipment/luv_t1_luvas_taticas", thumb: "Textures/UI/Items/luv_t1_lt_espectro"));
+
             add(MakeGear("luv_t2_manoplas_titanio", "Manoplas de Titânio Ciano", "Reforçam socos e velocidade de golpe.",
                 EquipmentSlot.Gloves, EquipmentRarityTier.Rare, 320, 1.6f, 1, 2, 15, 1,
                 atk: 8, def: 8, mdef: 5, str: 3, dex: 4, crit: 0.03f, bothSides: true,
                 modelPath: "Models/Equipment/luv_t2_manoplas_titanio", thumb: "Textures/UI/Items/luv_t2_manoplas_titanio"));
+
+            add(MakeGear("luv_t2_md_vanguarda", "Manoplas da Vanguarda", "Manoplas médias branco-prata articuladas do Conjunto Vanguarda (T2 Médio).",
+                EquipmentSlot.Gloves, EquipmentRarityTier.Rare, 350, 1.5f, 1, 2, 15, 1,
+                atk: 9, mag: 4, def: 9, mdef: 6, str: 3, dex: 4, crit: 0.04f, bothSides: true,
+                modelPath: "Models/Equipment/luv_t2_manoplas_titanio", thumb: "Textures/UI/Items/luv_t2_md_vanguarda"));
+
+            add(MakeGear("luv_t2_lt_falcao", "Manoplas do Falcão Quântico", "Luvas leves safira com lâminas de precisão do Conjunto Falcão Quântico (T2 Leve).",
+                EquipmentSlot.Gloves, EquipmentRarityTier.Rare, 365, 1.1f, 1, 2, 15, 1,
+                atk: 12, def: 5, mdef: 4, dex: 6, crit: 0.06f, hit: 0.04f, bothSides: true,
+                modelPath: "Models/Equipment/luv_t2_manoplas_titanio", thumb: "Textures/UI/Items/luv_t2_lt_falcao"));
 
             add(MakeGear("luv_t3_luvas_conduite", "Luvas de Conduíte Quântico", "Canalizam energia do braço direto para a arma.",
                 EquipmentSlot.Gloves, EquipmentRarityTier.Epic, 920, 1.5f, 1, 2, 35, 2,
@@ -252,6 +310,16 @@ namespace PlanetDiscover.Core.Items
                 def: 6, mdef: 4, hp: 20, sta: 2, bothSides: true,
                 modelPath: "Models/Equipment/cal_t1_calcas_colono", thumb: "Textures/UI/Items/cal_t1_calcas_colono"));
 
+            add(MakeGear("cal_t1_md_explorador", "Calças do Explorador Estelar", "Calças médias com placas brancas de cerâmica do Conjunto Explorador Estelar (T1 Médio).",
+                EquipmentSlot.LegShinKnee, EquipmentRarityTier.Normal, 145, 2.4f, 2, 2, 1, 0,
+                def: 7, mdef: 5, hp: 24, sta: 2, dex: 1, bothSides: true,
+                modelPath: "Models/Equipment/cal_t1_calcas_colono", thumb: "Textures/UI/Items/cal_t1_md_explorador"));
+
+            add(MakeGear("cal_t1_lt_espectro", "Calças do Espectro Fóton", "Calças leves furtivas de fibra de carbono do Conjunto Espectro Fóton (T1 Leve).",
+                EquipmentSlot.LegShinKnee, EquipmentRarityTier.Normal, 150, 1.7f, 2, 2, 1, 0,
+                atk: 3, def: 4, mdef: 4, hp: 16, dex: 3, spd: 1, crit: 0.02f, bothSides: true,
+                modelPath: "Models/Equipment/cal_t1_calcas_colono", thumb: "Textures/UI/Items/cal_t1_lt_espectro"));
+
             add(MakeGear("cal_t2_grevas_obsidiana", "Calças Blindadas de Obsidiana", "Proteção articulada nos joelhos e coxas.",
                 EquipmentSlot.LegShinKnee, EquipmentRarityTier.Rare, 390, 3.4f, 2, 2, 15, 1,
                 def: 14, mdef: 9, hp: 55, sta: 4, dex: 2, bothSides: true,
@@ -262,6 +330,16 @@ namespace PlanetDiscover.Core.Items
                 def: 17, mdef: 11, hp: 72, sta: 5, str: 2, bothSides: true,
                 modelPath: "Models/Equipment/cal_t2_grevas_obsidiana",
                 special: "+6% resistência a Knockback.", thumb: "Textures/UI/Items/cal_t2_hv_colosso"));
+
+            add(MakeGear("cal_t2_md_vanguarda", "Calças Blindadas da Vanguarda", "Calças médias branco-prata com joelheiras chanfradas do Conjunto Vanguarda (T2 Médio).",
+                EquipmentSlot.LegShinKnee, EquipmentRarityTier.Rare, 415, 3.0f, 2, 2, 15, 1,
+                atk: 4, def: 14, mdef: 10, hp: 58, sta: 4, dex: 3, spd: 1, bothSides: true,
+                modelPath: "Models/Equipment/cal_t2_grevas_obsidiana", thumb: "Textures/UI/Items/cal_t2_md_vanguarda"));
+
+            add(MakeGear("cal_t2_lt_falcao", "Calças do Falcão Quântico", "Calças leves de carbono com lâminas safira do Conjunto Falcão Quântico (T2 Leve).",
+                EquipmentSlot.LegShinKnee, EquipmentRarityTier.Rare, 430, 2.1f, 2, 2, 15, 1,
+                atk: 7, def: 9, mdef: 8, hp: 40, dex: 5, spd: 2, crit: 0.04f, bothSides: true,
+                modelPath: "Models/Equipment/cal_t2_grevas_obsidiana", thumb: "Textures/UI/Items/cal_t2_lt_falcao"));
 
             add(MakeGear("cal_t3_calcas_grav_estavel", "Calças Estabilizadoras Gravitacionais", "Mantêm equilíbrio em terreno elevado e quedas.",
                 EquipmentSlot.LegShinKnee, EquipmentRarityTier.Epic, 1080, 3.8f, 2, 2, 35, 2,
