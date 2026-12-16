@@ -736,6 +736,10 @@ namespace PlanetDiscover.Core.Combat
                 ["leg_gem_storm"] = "leg_gem_eclipse",
                 ["leg_bal_snipe"] = "leg_bal_leg_snipe",
                 // Weapon Skills FFXI (10 técnicas de TP 1000–3000): cada uma tem ícone próprio Textures/UI/Skills/ws_*.png (sem alias)
+                // t822u: Coroa (sol_manto_solar) e Sobrecarga (suc_focus) — ícones AAA novos servidos por nome novo,
+                // para nenhum cache/caminho antigo devolver a arte anterior.
+                ["sol_manto_solar"] = "sol_manto_solar_coroa_fogo",
+                ["suc_focus"] = "suc_focus_sobrecarga_raio",
                 // Ações Táticas & Atalhos do HUD de Combate / Arena 360°
                 ["action_engage"] = "skill_basic_strike",
                 ["action_move"] = "passive_move_plus",
