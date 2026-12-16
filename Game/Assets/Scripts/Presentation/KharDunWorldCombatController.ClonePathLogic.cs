@@ -95,7 +95,7 @@ namespace PlanetDiscover.Presentation
                     _solarCrownRemaining = 10f;
                     _solarCrownTickTimer = 0.25f;
                     _solarCrownPowerMult = Mathf.Max(1.0f, s.PowerMultiplier);
-                    ClonePathWorldEffectsController.SpawnSolarCrownAuraVisual(_scene.HeroTransform, 10f);
+                    PlanetDiscover.Presentation.Vfx.HeroSignatureSkillVfx.TryPlay(ClonePathCatalog.SolMantoSolar, _scene.HeroTransform); // coroa de fogo na cabeça (t804u)
                     if (_scene.HeroTransform != null)
                         FloatingDamageNumberSystem.Spawn(_scene.HeroTransform.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, "✦ COROA SOLAR (10s)");
                     _scene.Toast("✦ Manto da Coroa Solar: Protect + Aura Flamejante (10s)!");
@@ -574,6 +574,7 @@ namespace PlanetDiscover.Presentation
 
         private void ResetClonePathEffectsOnHeroDeath()
         {
+            PlanetDiscover.Presentation.Vfx.HeroSignatureSkillVfx.StopAll();
             _solarCrownRemaining = 0f;
             _solarCrownTickTimer = 0f;
             for (int i = _voidSpecters.Count - 1; i >= 0; i--)

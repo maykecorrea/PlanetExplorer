@@ -444,6 +444,9 @@ namespace PlanetDiscover.Presentation
             _partnerLatchedBossRetreat = false;
             _partnerEvadingHazard = false;
             _partnerAttackTimer = Mathf.Min(_partnerAttackTimer, 0.35f);
+            // t804u: Coroa/Sobrecarga não atravessam a troca de herói (visual e pulso da aura ficavam no herói errado)
+            PlanetDiscover.Presentation.Vfx.HeroSignatureSkillVfx.StopAll();
+            _solarCrownRemaining = 0f;
 
             if (Hero != null) _appliedCurveLevel = Hero.Level;
             if (PartnerUnit != null) _appliedPartnerCurveLevel = PartnerUnit.Level;
