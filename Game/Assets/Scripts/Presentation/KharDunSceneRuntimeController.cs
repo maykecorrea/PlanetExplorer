@@ -954,6 +954,9 @@ namespace PlanetDiscover.Presentation
             { InitStep("volumes"); if (sliced) { yield return null; _initSw.Restart(); } }
             EnsureDarkCavernRuntimeAtmosphere();
             KharDunCavernEnclosureController.EnsureInScene(this);
+            // Saneador de texturas: depois de todos os construtores (expansão 5×, paredões, água, props e cristais).
+            if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso || SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
+                PlanetDiscover.Presentation.Environment.KharDunMissingTextureSanitizer.RunOnce();
             // Fase 1 AAA: luz/cor limpa + horizonte aberto em camadas (troca o paredão da cratera).
             KharDunPhase1Skyline.EnsureInScene(this);
             {
@@ -1861,7 +1864,9 @@ namespace PlanetDiscover.Presentation
                                                  || mn.Contains("cristal")
                                                  || sm == null;
 
-                            if (isPedestal && mn.Contains("basalt"))
+                            // Base do pedestal: aplica o material PBR da base em qualquer slot que não seja cristal,
+                            // independente do nome do material importado (antes só casava com "basalt").
+                            if (isPedestal && !isCrystalSlot)
                             {
                                 var baseMat = ResolveCrystalPedestalBasePbrMaterial();
                                 if (baseMat != null) { mats[m] = baseMat; changed = true; }
