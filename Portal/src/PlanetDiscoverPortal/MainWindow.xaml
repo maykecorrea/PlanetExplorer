@@ -7,8 +7,9 @@
         Icon="planet_discover.ico"
         WindowStyle="None"
         ResizeMode="CanResize"
+        WindowState="Maximized"
         Width="1360" Height="780"
-        MinWidth="1280" MinHeight="720"
+        MinWidth="1024" MinHeight="640"
         WindowStartupLocation="CenterScreen"
         Background="#060B12">
     <shell:WindowChrome.WindowChrome>
