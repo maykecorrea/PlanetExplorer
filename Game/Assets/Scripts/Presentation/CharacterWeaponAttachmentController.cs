@@ -560,7 +560,7 @@ namespace PlanetDiscover.Presentation
                             ? wDef.ResourceModelPath
                             : ResolveFallbackModelPathForWeaponKind(wDef);
                         // Espada do Destino: lâmina-borboleta só na mão do Kael (Aelira/herói criado mantêm o modelo padrão).
-                        string kaelSword = KaelButterflySwordVisual.ResolveModelOverride(unit.EquippedWeaponId, unit, KaelButterflySwordVisual.ProtagonistIsFemale());
+                        string kaelSword = KaelButterflySwordVisual.ResolveModelOverride(unit.EquippedWeaponId, unit);
                         if (!string.IsNullOrEmpty(kaelSword)) resolvedWeaponModel = kaelSword;
                         if (!string.IsNullOrEmpty(resolvedWeaponModel))
                         {
@@ -626,10 +626,19 @@ namespace PlanetDiscover.Presentation
 
         /// <summary>Unidade do último loadout aplicado (id/nome da arma equipada para escolher o conjunto de animação).</summary>
         private CombatUnitState _loadoutUnit;
+        private string _loadoutWeaponId, _loadoutOffhandId;
+
+        /// <summary>As mãos já mostram o loadout atual desta unidade (mesma unidade, mesma arma e mesmo escudo/offhand).</summary>
+        public bool IsShowingLoadoutOf(CombatUnitState unit)
+            => unit != null && ReferenceEquals(_loadoutUnit, unit)
+               && string.Equals(_loadoutWeaponId ?? "", unit.EquippedWeaponId ?? "", StringComparison.Ordinal)
+               && string.Equals(_loadoutOffhandId ?? "", unit.EquippedShieldOrOffhandId ?? "", StringComparison.Ordinal);
 
         private IEnumerator ApplyLoadoutForUnitCore(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants, bool sliced)
         {
             _loadoutUnit = unit;
+            _loadoutWeaponId = unit?.EquippedWeaponId;
+            _loadoutOffhandId = unit?.EquippedShieldOrOffhandId;
             ResolveLoadoutForUnit(unit, fallbackProfileId, weaponEnchants, out _activeProfileId, out string mainPath, out string offPath, out bool dualWield, out int mainEnhanceLv);
             var att = AttachWeaponsCore(mainPath, dualWield ? mainPath : offPath, !dualWield && !string.IsNullOrEmpty(offPath), mainEnhanceLv, sliced);
             while (att.MoveNext()) yield return att.Current;
@@ -1036,7 +1045,9 @@ namespace PlanetDiscover.Presentation
                     (isLeftHand ? 0.010f : -0.010f) * invX * rootScale,
                     0.046f * invY * rootScale,
                     0.032f * invZ * rootScale);
-                inst.transform.localRotation = Quaternion.identity;
+                // v107: cano (+Y) ao longo dos dedos, mas com a coronha descendo pelo mindinho e o ferrolho do lado do polegar.
+                // Identidade deixava a coronha virada para o polegar = pistola de cabeça para baixo na mão (auditoria Blender).
+                inst.transform.localRotation = WeaponHandOrientationRules.ResolveHandRotation(isFirearm: true, isLeftHand);
             }
             else
             {
@@ -1050,9 +1061,7 @@ namespace PlanetDiscover.Presentation
                     0.028f * invZ * rootScale);
                 // Rifles/canhões: cano ao longo dos dedos (como a pistola) para mirar no disparo e descansar apontado ao chão;
                 // lâminas/cajados/2 mãos: lâmina saindo pelo polegar (+78°).
-                inst.transform.localRotation = IsLongGunPath(resourcePath)
-                    ? Quaternion.identity
-                    : Quaternion.Euler(0f, 0f, isLeftHand ? -78f : 78f);
+                inst.transform.localRotation = WeaponHandOrientationRules.ResolveHandRotation(IsLongGunPath(resourcePath), isLeftHand);
                 WeaponGripCalibration.ApplyGripCenter(inst.transform, resourcePath);
             }
 

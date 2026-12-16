@@ -39,6 +39,13 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Modelo da Espada do Destino para este portador; null se não houver override (usa o modelo padrão do item).</summary>
+        /// <summary>Como acima, consultando o gênero do protagonista só quando a arma é a Espada do Destino (evita Find* por chamada).</summary>
+        public static string ResolveModelOverride(string equippedWeaponId, CombatUnitState holder)
+        {
+            if (!IsSwordOfDestiny(equippedWeaponId) || holder == null) return null;
+            return ResolveModelOverride(equippedWeaponId, holder, ProtagonistIsFemale());
+        }
+
         public static string ResolveModelOverride(string equippedWeaponId, CombatUnitState holder, bool protagonistIsFemale)
         {
             return IsSwordOfDestiny(equippedWeaponId) && IsKael(holder, protagonistIsFemale) ? ButterflyModelPath : null;

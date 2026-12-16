@@ -3252,7 +3252,8 @@ namespace PlanetDiscover.Presentation
             bool bossBar = _boss != null && _bossEngaged && IsAlive(_boss);
             if (_bossBarRoot != null)
             {
-                _bossBarRoot.SetActive(bossBar);
+                // Saída animada da barra épica segura o objeto ativo (antes: desligava e religava todo quadro da saída)
+                if (!CombatBarVisualRules.BossBarHoldsActiveForOutro(bossBar, _epicWasOn, _epicOutroT)) _bossBarRoot.SetActive(bossBar);
                 UpdateEpicBossBar(bossBar, dt); // t806u: entrada/saída, rastro, fases, pulso
                 if (bossBar)
                 {

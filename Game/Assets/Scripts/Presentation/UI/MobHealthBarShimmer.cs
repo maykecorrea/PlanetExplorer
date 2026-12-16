@@ -23,6 +23,10 @@ namespace PlanetDiscover.Presentation.UI
         private float _phase;
         private float _lastFill = -1f;
         private Color _lastColor = new Color(0f, 0f, 0f, 0f);
+        private float _nextRebuildAt;
+
+        /// <summary>Redesenhos por segundo da animação de cor (cada redesenho refaz o lote do canvas das barras).</summary>
+        public const float RebuildsPerSecond = 24f;
 
         /// <summary>Liga o efeito ao preenchimento de uma barra de monstro (idempotente).</summary>
         public static void Attach(Image fill)
@@ -59,9 +63,14 @@ namespace PlanetDiscover.Presentation.UI
             _lastFill = f; _lastColor = c;
             _graphic.Fill = f;
             _graphic.BaseColor = c;
-            _graphic.Time = Time.unscaledTime;
+            // Animação contínua, mas sem refazer o lote do canvas a cada quadro por barra (v107 travava com muitos bichos):
+            // HP/cor mudou = redesenha já; senão ~24 Hz. Barra recortada/oculta não redesenha.
+            float now = Time.unscaledTime;
+            if (_graphic.canvasRenderer.cull || !_graphic.isActiveAndEnabled) return;
+            if (!CombatBarVisualRules.ShimmerShouldRebuild(changed, now, _nextRebuildAt)) return;
+            _nextRebuildAt = now + 1f / RebuildsPerSecond;
+            _graphic.Time = now;
             _graphic.Phase = _phase;
-            // redesenha todo frame enquanto visível (a animação é contínua); barras escondidas não são atualizadas pelo canvas
             _graphic.SetVerticesDirty();
             if (changed) _graphic.SetMaterialDirty();
         }

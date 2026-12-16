@@ -20,6 +20,12 @@ namespace PlanetDiscover.Core.Combat
         private static float Frac(float v) => v - (float)Math.Floor(v);
 
         /// <summary>Deslocamento de fase estável por barra (0..1) para os monstros não pulsarem todos juntos.</summary>
+        /// <summary>Barra de mob: redesenha se HP/cor mudou ou se o intervalo do redesenho animado venceu.</summary>
+        /// <summary>Boss sumiu mas a saída animada da barra ainda roda (ou começa neste quadro): não desativar o objeto.</summary>
+        public static bool BossBarHoldsActiveForOutro(bool bossOn, bool wasOn, float outroT) => !bossOn && (wasOn || outroT >= 0f);
+
+        public static bool ShimmerShouldRebuild(bool valuesChanged, float now, float nextRebuildAt) => valuesChanged || now >= nextRebuildAt;
+
         public static float PhaseOffsetFor(int seed)
         {
             unchecked

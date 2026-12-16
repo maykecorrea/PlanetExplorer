@@ -28,6 +28,8 @@ namespace PlanetDiscover.Presentation
             var u = _scene.ExtraAllyUnit;
             var squad = Session?.PlayerSquad;
             if (body == null || u == null || squad == null || squad.Count < 3 || ReferenceEquals(squad[0], u) || !squad.Contains(u)) return;
+            // Nunca dirige o corpo controlado pelo jogador nem o do parceiro (referências de corpo trocadas = dois donos movendo o mesmo ator)
+            if (body == _scene.HeroTransform || body == _scene.PartnerTransform) return;
             if (!ReferenceEquals(_extraLastUnit, u)) { _extraLastUnit = u; _extraAttackTimer = 0f; }
             if (u.IsDowned || u.CurrentHp <= 0) return;
             var anim = _scene.ExtraAllyAnimator;

@@ -2703,7 +2703,8 @@ namespace PlanetDiscover.Presentation
                 && !string.Equals(Session.PlayerSquad[0]?.UnitId, unit.UnitId, StringComparison.OrdinalIgnoreCase))
                 return;
             if (_heroActor != null)
-                HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, unit, Session.Avatar);
+                HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, unit,
+                    _partyBodyUnits.Count > 0 && !PartyLeaderSwitchRules.IsProtagonistUnit(unit) ? null : Session.Avatar);
             if (_heroWeapon != null)
             {
                 string profileId = !string.IsNullOrEmpty(_heroWeapon.ActiveProfileId)
@@ -4867,12 +4868,82 @@ namespace PlanetDiscover.Presentation
             return ApplyPartyLeaderSwapPresentation(bodiesRotated, target, prevLeader, oldHeroPosBefore);
         }
 
+        private bool BodyIsUnit(Transform body, CombatUnitState unit)
+            => body != null && unit != null && _partyBodyUnits.TryGetValue(body, out var u) && ReferenceEquals(u, unit);
+
+        private void SwapHeroWithExtraBody()
+        {
+            var xWeapon = ExtraAllyWeapon;
+            var tA = _heroActor; _heroActor = _extraAllyActor; _extraAllyActor = tA;
+            var tN = _heroAnim; _heroAnim = _extraAllyAnim; _extraAllyAnim = tN;
+            var tW = _heroWeapon; _heroWeapon = xWeapon; _extraAllyWeapon = tW;
+            float tF = _heroFootOffsetY; _heroFootOffsetY = _extraAllyFootOffsetY; _extraAllyFootOffsetY = tF;
+            _extraAllyVy = 0f;
+            RememberPartyBodyActors();
+        }
+
+        /// <summary>O corpo do parceiro deve ser o de squad[1] (IA do parceiro usa PartnerUnit = squad[1]).</summary>
+        private void NormalizePartnerAndExtraBodies()
+        {
+            var squad = Session?.PlayerSquad;
+            if (squad == null || squad.Count < 2 || _partnerActor == null || _extraAllyActor == null) return;
+            if (BodyIsUnit(_partnerActor, squad[1]) || !BodyIsUnit(_extraAllyActor, squad[1])) return;
+            var xWeapon = ExtraAllyWeapon;
+            var tA = _partnerActor; _partnerActor = _extraAllyActor; _extraAllyActor = tA;
+            var tN = _partnerAnim; _partnerAnim = _extraAllyAnim; _extraAllyAnim = tN;
+            var tW = _partnerWeapon; _partnerWeapon = xWeapon; _extraAllyWeapon = tW;
+            float tF = _partnerFootOffsetY; _partnerFootOffsetY = _extraAllyFootOffsetY; _extraAllyFootOffsetY = tF;
+            RememberPartyBodyActors();
+        }
+
+        /// <summary>
+        /// Depois da troca de líder: levanta o corpo se ele ainda estava "morto" e reaplica arma/armadura SÓ se o corpo
+        /// controlado é do novo líder. Armadura modular só em corpo que já é modular (não adiciona montador em modelo fixo)
+        /// e com o gênero do próprio corpo (antes usava o gênero do Avatar em qualquer corpo: peças não encaixavam).
+        /// </summary>
+        private void RefreshControlledBodyAfterLeaderSwap(CombatUnitState newLeader)
+        {
+            if (newLeader == null || _heroActor == null) return;
+            bool alive = !newLeader.IsDowned && newLeader.CurrentHp > 0;
+            if (_heroAnim != null && PartyBodySwapRules.ShouldReviveControlledBody(_heroAnim.IsDead, alive))
+                _heroAnim.ResetAlive(true);
+            bool hasBodyMap = _partyBodyUnits.Count > 0;
+            if (!PartyBodySwapRules.ShouldReapplyLeaderEquipment(hasBodyMap, BodyIsUnit(_heroActor, newLeader)))
+            {
+                Debug.LogWarning("[PartySwap] corpo controlado não é do novo líder (" + newLeader.Name + "): equipamento mantido.");
+                return;
+            }
+            Session?.SyncSquadWeaponMasteryBonuses();
+            if (_heroActor.GetComponent<PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler>() != null)
+                HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, newLeader, ResolveBodyAvatar(newLeader));
+            if (_heroWeapon != null && !_heroWeapon.IsShowingLoadoutOf(newLeader))
+            {
+                string profileId = !string.IsNullOrEmpty(_heroWeapon.ActiveProfileId)
+                    ? _heroWeapon.ActiveProfileId
+                    : GameSettingsManager.GetActiveHeroProfileId();
+                _heroWeapon.ApplyLoadoutForUnit(newLeader, profileId, Session?.WeaponEnchants);
+            }
+        }
+
+        /// <summary>Avatar (gênero/corpo customizado) só vale para o protagonista; outras unidades derivam do próprio preset.</summary>
+        private PlanetDiscover.Core.Characters.AvatarCustomizationData ResolveBodyAvatar(CombatUnitState unit)
+            => unit != null && PartyLeaderSwitchRules.IsProtagonistUnit(unit) ? Session?.Avatar : null;
+
         private bool ApplyPartyLeaderSwapPresentation(bool bodiesAlreadyRotated, CombatUnitState newLeader, CombatUnitState prevLeader, Vector3 oldHeroPos)
         {
-            Vector3 newHeroPos = bodiesAlreadyRotated ? _heroActor.position : _partnerActor.position;
+            // Sem rotação dos 3 corpos: traz para o controle o corpo que é do novo líder (pode ser o do acompanhante extra).
+            bool hasBodyMap = _partyBodyUnits.Count > 0;
+            bool swapWithExtra = !bodiesAlreadyRotated && _extraAllyActor != null && PartyBodySwapRules.ChooseBodyForNewLeader(
+                hasBodyMap, BodyIsUnit(_partnerActor, newLeader), BodyIsUnit(_extraAllyActor, newLeader)) == PartyBodySwapRules.BodyToControl.ExtraBody;
+            Vector3 newHeroPos = bodiesAlreadyRotated ? _heroActor.position : (swapWithExtra ? _extraAllyActor.position : _partnerActor.position);
 
+            if (swapWithExtra)
+            {
+                SwapHeroWithExtraBody();
+                NormalizePartnerAndExtraBodies();
+            }
             // Troca perfeita dos atores 3D, animadores, armas e offsets de piso (zero teleporte!)
-            if (!bodiesAlreadyRotated)
+            else if (!bodiesAlreadyRotated)
             {
             var tmpActor = _heroActor;
             _heroActor = _partnerActor;
@@ -4910,8 +4981,7 @@ namespace PlanetDiscover.Presentation
             ClearClickMove();
             HeroInputLockSeconds = 0f;
             BindHeroPotionAura();
-            // Arma/equipamento 3D do corpo controlado = loadout do novo líder (corpos mantêm a própria arma; garante o vínculo).
-            RefreshHeroWeaponVisuals();
+            RefreshControlledBodyAfterLeaderSwap(newLeader);
 
             // Notifica combate, diretor da party e HUD compacto no mesmo frame (foto do topo + barra lateral + 8 skills!)
             _worldCombat?.OnPartyLeaderSwapped();

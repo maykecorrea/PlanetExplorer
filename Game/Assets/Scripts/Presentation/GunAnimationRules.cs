@@ -61,6 +61,12 @@ namespace PlanetDiscover.Presentation
             return GunFamily.None;
         }
 
+        /// <summary>
+        /// Idle relaxado de arma de fogo: só reaplica/toca quando ainda não está aplicado ou quando o clip do estado parado mudou
+        /// (outro sistema reescreveu o idle). Já aplicado e tocando = nada (chamado todo quadro).
+        /// </summary>
+        public static bool RelaxedIdleNeedsReplay(bool alreadyApplied, bool idleSlotHasClip) => !alreadyApplied || !idleSlotHasClip;
+
         public static bool IsGun(GunFamily f) => f == GunFamily.Pistol || f == GunFamily.Rifle || f == GunFamily.DualPistol;
         public static bool IsBow(GunFamily f) => f == GunFamily.Bow;
         /// <summary>Usa a camada de mira na parte superior ao andar em combate (armas de fogo e arco).</summary>
