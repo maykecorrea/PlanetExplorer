@@ -35,6 +35,11 @@ namespace PlanetDiscover.Tests.EditMode
         {
             Assert.IsNotNull(Resources.Load<Texture2D>("Textures/UI/Skills/" + ClassSkillBarAndCooldownSystem.ResolveIconKey(ClonePathCatalog.SolMantoSolar)));
             Assert.IsNotNull(Resources.Load<Texture2D>("Textures/UI/Skills/" + ClassSkillBarAndCooldownSystem.ResolveIconKey("suc_focus")));
+            // t822u: ícones novos servidos por nome novo em todos os caminhos (barra, árvore, tooltip, picker)
+            Assert.AreEqual("Textures/UI/Skills/sol_manto_solar_coroa_fogo", SkillTreeSystem.ResolveUniqueSkillThumbnailPath(ClonePathCatalog.SolMantoSolar));
+            Assert.AreEqual("Textures/UI/Skills/suc_focus_sobrecarga_raio", SkillTreeSystem.ResolveUniqueSkillThumbnailPath("suc_focus"));
+            Assert.IsNotNull(Resources.Load<Texture2D>("Textures/UI/Skills/sol_manto_solar_coroa_fogo"));
+            Assert.IsNotNull(Resources.Load<Texture2D>("Textures/UI/Skills/suc_focus_sobrecarga_raio"));
             Assert.AreEqual("COROA", ClassSkillBarAndCooldownSystem.ShortLabelFor(ClonePathCatalog.SolMantoSolar, "Manto da Coroa Solar", false));
             Assert.AreEqual("SOBRECARGA", ClassSkillBarAndCooldownSystem.MakeShortLabel("Sobrecarga de Núcleo"));
         }

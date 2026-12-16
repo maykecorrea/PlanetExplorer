@@ -8304,7 +8304,10 @@ namespace PlanetDiscover.Presentation.UI
             if (node == null || string.IsNullOrEmpty(node.SkillId)) return null;
             if (SkillIconCache.TryGetValue(node.SkillId, out var cached)) return cached;
 
-            Texture2D tex = Resources.Load<Texture2D>($"Textures/UI/Skills/{node.SkillId}");
+            // t822u: caminho canônico com aliases (Coroa/Sobrecarga usam os ícones novos por nome novo)
+            string canonicalPath = SkillTreeSystem.ResolveUniqueSkillThumbnailPath(node.SkillId);
+            Texture2D tex = !string.IsNullOrEmpty(canonicalPath) ? Resources.Load<Texture2D>(canonicalPath) : null;
+            if (tex == null) tex = Resources.Load<Texture2D>($"Textures/UI/Skills/{node.SkillId}");
             if (tex == null && !string.IsNullOrEmpty(node.ThumbnailResourcePath) &&
                 !string.Equals(node.ThumbnailResourcePath, SkillTreeSystem.DefaultWhiteMockPath, StringComparison.OrdinalIgnoreCase))
             {
