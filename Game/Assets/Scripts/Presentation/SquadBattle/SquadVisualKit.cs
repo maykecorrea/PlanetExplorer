@@ -303,7 +303,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public static Texture2D LoadIcon(string key)
         {
             if (string.IsNullOrEmpty(key)) return null;
-            return Resources.Load<Texture2D>("UI/SquadBattle/Icons/" + key);
+            var tex = Resources.Load<Texture2D>("UI/SquadBattle/Icons/" + key);
+            if (tex != null || key.StartsWith("squad_", System.StringComparison.Ordinal)) return tex;
+            // Habilidades de campeão reaproveitam os ícones das skills da campanha.
+            try { return PlanetDiscover.Presentation.UI.CombatSkillIconResolver.Resolve(key); } catch { return null; }
         }
     }
 }
