@@ -432,7 +432,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             var toBoss = boss - hero; toBoss.y = 0f; if (toBoss.sqrMagnitude < 0.01f) toBoss = Vector3.forward;
             _pivot.position = hero + Vector3.up * 1.6f;
             _pivot.rotation = Quaternion.LookRotation(toBoss.normalized);
-            float pull = Mathf.Lerp(1f, PullBack, e);
+            // Recuo + abertura de FOV da câmera do boss = zoom de combate: com Screen Shake desligado a câmera não afasta.
+            bool combatCamMotion = GameSettingsManager.ScreenShakeEnabled;
+            float pull = combatCamMotion ? Mathf.Lerp(1f, PullBack, e) : 1f;
             Vector3 desiredOffset = new Vector3(1.2f * e, 7.5f * pull + (Lock == VaelLockTarget.Chest ? 2f : 0f), -11.5f * pull);
             // Evita que a câmera da Arena do Vael atravesse a muralha circular externa
             Vector3 worldCam = _pivot.position + _pivot.rotation * desiredOffset;
@@ -455,7 +457,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
             _follow.FollowOffset = desiredOffset;
-            _v.Lens.FieldOfView = Mathf.Lerp(FovFrom, FovTo, e);
+            _v.Lens.FieldOfView = combatCamMotion ? Mathf.Lerp(FovFrom, FovTo, e) : FovFrom;
             if (_shake > 0f)
             {
                 if (!GameSettingsManager.ScreenShakeEnabled) _shake = 0f;

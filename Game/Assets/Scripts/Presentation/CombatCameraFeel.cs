@@ -75,9 +75,16 @@ namespace PlanetDiscover.Presentation
             EnsureRunner();
         }
 
+        /// <summary>
+        /// Regra pura (testável): o "mini zoom" de FOV do combate é movimento de câmera e segue a opção
+        /// "Balanço da Tela ao Bater (Screen Shake)". Desligada = nenhum punch de FOV.
+        /// </summary>
+        public static bool AllowsCombatFovPunch(bool screenShakeEnabled) => screenShakeEnabled;
+
         public static void TriggerFovPunch(float deltaDegrees, float durationSeconds = 0.24f)
         {
             if (!CanRun) return;
+            if (!AllowsCombatFovPunch(GameSettingsManager.ScreenShakeEnabled)) return;
             _fovPunchTarget = Mathf.Clamp(deltaDegrees, -4.5f, 5.5f);
             _fovPunchRemaining = Mathf.Max(_fovPunchRemaining, Mathf.Clamp(durationSeconds, 0.06f, 0.75f));
             EnsureRunner();
@@ -175,7 +182,12 @@ namespace PlanetDiscover.Presentation
                 if (_shakeRemaining <= 0f) _shakeAmp = 0f;
             }
 
-            if (_fovPunchRemaining > 0f)
+            if (!AllowsCombatFovPunch(GameSettingsManager.ScreenShakeEnabled))
+            {
+                // Opção desligada (inclusive se foi desligada no meio de um punch): FOV volta ao normal na hora.
+                _fovPunchTarget = _fovPunchCurrent = _fovPunchRemaining = 0f;
+            }
+            else if (_fovPunchRemaining > 0f)
             {
                 _fovPunchRemaining = Mathf.Max(0f, _fovPunchRemaining - unscaledDt);
                 _fovPunchCurrent = Mathf.Lerp(_fovPunchCurrent, _fovPunchTarget, Mathf.Clamp01(unscaledDt * 18f));
@@ -203,7 +215,7 @@ namespace PlanetDiscover.Presentation
         private static void OnBeginCamera(ScriptableRenderContext ctx, Camera cam)
         {
             bool hasShake = _shakeRemaining > 0f;
-            bool hasFov = Mathf.Abs(_fovPunchCurrent) > 0.02f;
+            bool hasFov = Mathf.Abs(_fovPunchCurrent) > 0.02f && AllowsCombatFovPunch(GameSettingsManager.ScreenShakeEnabled);
             if ((!hasShake && !hasFov) || cam == null || cam != Camera.main) return;
             _shakenCam = cam;
             if (hasShake)

@@ -95,7 +95,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             float goal = 0f;
             var sm = SerpentModel;
-            if (active && sm != null && _camPivot != null)
+            // Enquadramento automático da luta (recuo/zoom-out) é movimento de câmera: respeita a opção de Screen Shake.
+            if (active && sm != null && _camPivot != null && GameSettingsManager.ScreenShakeEnabled)
             {
                 _serpCamPts.Clear(); sm.FramingPoints(_serpCamPts); _serpCamPts.Add(_camPivot.position + Vector3.up * 2f);
                 float aspect = _cam != null ? _cam.aspect : 16f / 9f;

@@ -47,7 +47,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_globHud == null) _globHud = GlobKingHud.Create(_cam);
             HideOtherBossHuds("glob");
             _globHud.Show(true); _globVideoDone = false;
-            if (_vBoss != null) { var pc = _vBoss.GetComponent<Unity.Cinemachine.CinemachinePositionComposer>(); if (pc != null) pc.CameraDistance = 44f; } // arena inteira no quadro (como a referência)
+            // Afastar a câmera para 44 m na luta é zoom de combate: com Screen Shake desligado mantém a distância da câmara.
+            if (_vBoss != null && GameSettingsManager.ScreenShakeEnabled) { var pc = _vBoss.GetComponent<Unity.Cinemachine.CinemachinePositionComposer>(); if (pc != null) pc.CameraDistance = 44f; } // arena inteira no quadro (como a referência)
         }
 
         private void EndGlobCombat()
