@@ -406,6 +406,11 @@ namespace PlanetDiscover.Core.Story
             AddSocket("Socket_MiniBoss_C_AbyssScarab", KharDunCenarioCSocketCategory.MiniBoss, 39, 36, 90f, lvAbyssScarab,
                 "monster_escaravelho_general", $"GENERAL DO ABISMO (Lv. {lvAbyssScarab}): Escaravelho Ósseo guardando a Avenida do Colosso.");
 
+            // Checkpoint do Salão Central das Águas Subterrâneas, ao lado do pedestal de cristal com chifres (gx 100, gy 38),
+            // na ilha elevada — 6,4 m a leste do pedestal para não esconder o prop (raio de limpeza 4,5 m).
+            AddSocket("Socket_Checkpoint_SalaoAguas", KharDunCenarioCSocketCategory.Checkpoint, 104, 38, 0f, 0,
+                "checkpoint_crystal_cube", "Checkpoint do Salão das Águas, ao lado do altar de cristal.");
+
             // Auto-Checkpoint de entrada da Cidadela Final — FORA da câmara do BOSS (vestíbulo final x=23, y=35)
             AddSocket("Socket_Checkpoint_BossEntry", KharDunCenarioCSocketCategory.Checkpoint, 23, 35, -90f, 0,
                 "checkpoint_boss_entry_auto", "Auto-Checkpoint no Vestíbulo Final antes da Cidadela do BOSS (no extremo Oeste da caverna 5×).");
