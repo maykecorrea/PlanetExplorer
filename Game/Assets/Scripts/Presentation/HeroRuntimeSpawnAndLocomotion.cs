@@ -668,9 +668,11 @@ namespace PlanetDiscover.Presentation
                             ?? heroGo.AddComponent<PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler>();
             if (visualRoot != null)
                 assembler.SetVisualRoot(visualRoot);
+            bool allyFemale = false;
+            bool isCanonicalAlly = avatar == null && PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsCanonicalAllyUnit(unit, out allyFemale);
             var gender = avatar != null
                 ? avatar.GenderArchetype
-                : (!string.IsNullOrEmpty(unit.BodyPresetId) && unit.BodyPresetId.StartsWith("F", StringComparison.OrdinalIgnoreCase)
+                : ((isCanonicalAlly ? allyFemale : (!string.IsNullOrEmpty(unit.BodyPresetId) && unit.BodyPresetId.StartsWith("F", StringComparison.OrdinalIgnoreCase)))
                     ? PlanetDiscover.Core.Characters.AvatarGenderArchetype.Female
                     : PlanetDiscover.Core.Characters.AvatarGenderArchetype.Male);
             assembler.ApplyLoadout(unit, gender);

@@ -42,7 +42,12 @@ namespace PlanetDiscover.Presentation
             if (want && clip == null) want = false;
             if (want)
             {
-                if (!_gunRelaxedIdleApplied && _loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var cur) && cur != clip)
+                _loadedClips.TryGetValue(HeroMotionState.IdleOrStop, out var cur);
+                // SetCombatReadyIdle chama isto TODO quadro: sem esta saída o idle era recriado (tempo 0 + crossfade) a cada
+                // quadro -> personagem congelado/travando parado com arma de fogo fora de combate (regressão v107).
+                if (!GunAnimationRules.RelaxedIdleNeedsReplay(_gunRelaxedIdleApplied, ReferenceEquals(cur, clip)))
+                    return;
+                if (!_gunRelaxedIdleApplied && cur != null && cur != clip)
                     _gunSavedRelaxedIdle = cur;
                 _loadedClips[HeroMotionState.IdleOrStop] = clip;
                 _gunRelaxedIdleApplied = true;

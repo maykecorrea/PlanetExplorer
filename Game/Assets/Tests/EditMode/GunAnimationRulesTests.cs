@@ -9,12 +9,12 @@ namespace PlanetDiscover.Tests.EditMode
     public class GunAnimationRulesTests
     {
         [TestCase("Models/Weapons/w1r_t1_pistola_pulso", GunFamily.Pistol)]
-        [TestCase("Models/Weapons/w1r_t3_pistolas_quanticas", GunFamily.Pistol)]
+        [TestCase("Models/Weapons/w1r_t3_pistolas_quanticas", GunFamily.DualPistol)]
         [TestCase("Models/Weapons/w1r_t3_pistola_coracao_carmesim", GunFamily.Pistol)]
         [TestCase("Models/Weapons/w2r_t3_rifle_pulso_pesado", GunFamily.Rifle)]
         [TestCase("Models/Weapons/wpn_t4_rifle_lendario", GunFamily.Rifle)]
         [TestCase("Models/Weapons/w1m_t1_lamina_titanio", GunFamily.None)]
-        [TestCase("Models/Weapons/w2r_t1_arco_composto", GunFamily.None)]
+        [TestCase("Models/Weapons/w2r_t1_arco_composto", GunFamily.Bow)]
         [TestCase(null, GunFamily.None)]
         public void Family_From_Model_Path(string path, GunFamily expected)
         {
