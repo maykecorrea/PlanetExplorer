@@ -1,0 +1,3126 @@
+{
+"Art/VaelMora/Arena/Models/arena_ceu_cosmico.fbx": {
+"dims": [
+320.0,
+320.0,
+82.0
+],
+"meshes": 1,
+"verts": 2305,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"ArenaSky"
+]
+},
+"Art/VaelMora/Arena/Models/arena_cristal.fbx": {
+"dims": [
+2.19,
+1.6,
+5.1
+],
+"meshes": 2,
+"verts": 1174,
+"mats": 7,
+"tex": 0,
+"meshnames": [
+"ArenaCrystal_LOD0",
+"ArenaCrystal_LOD1"
+]
+},
+"Art/VaelMora/Arena/Models/arena_nicho_arco.fbx": {
+"dims": [
+7.07,
+3.65,
+11.24
+],
+"meshes": 2,
+"verts": 8425,
+"mats": 4,
+"tex": 0,
+"meshnames": [
+"ArenaNiche_LOD0",
+"ArenaNiche_LOD1"
+]
+},
+"Art/VaelMora/Arena/Models/arena_passagem_arco.fbx": {
+"dims": [
+7.07,
+3.64,
+11.23
+],
+"meshes": 2,
+"verts": 5595,
+"mats": 4,
+"tex": 0,
+"meshnames": [
+"ArenaPassage_LOD0",
+"ArenaPassage_LOD1"
+]
+},
+"Art/VaelMora/Arena/Models/arena_pilar_cristal.fbx": {
+"dims": [
+3.41,
+3.41,
+9.18
+],
+"meshes": 2,
+"verts": 3167,
+"mats": 8,
+"tex": 0,
+"meshnames": [
+"ArenaPillar_LOD0",
+"ArenaPillar_LOD1"
+]
+},
+"Art/VaelMora/Arena/Models/arena_piso_circulo.fbx": {
+"dims": [
+82.4,
+82.4,
+0.78
+],
+"meshes": 10,
+"verts": 30816,
+"mats": 4,
+"tex": 0,
+"meshnames": [
+"ArenaFloorStone",
+"ArenaMandala",
+"ArenaRing_0",
+"ArenaRing_1",
+"ArenaRing_2",
+"ArenaRing_3",
+"ArenaRing_4",
+"ArenaRing_5",
+"ArenaRing_6",
+"ArenaRing_7"
+]
+},
+"Art/VaelMora/Arena/Models/arena_raios_luz.fbx": {
+"dims": [
+50.33,
+57.2,
+61.95
+],
+"meshes": 1,
+"verts": 462,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"ArenaGodRays"
+]
+},
+"Art/VaelMora/Arena/Models/arena_vestibulo.fbx": {
+"dims": [
+10.2,
+14.0,
+0.2
+],
+"meshes": 1,
+"verts": 2104,
+"mats": 3,
+"tex": 0,
+"meshnames": [
+"ArenaVestibule"
+]
+},
+"Art/VaelMora/Map/Models/vm_broken_bridge.fbx": {
+"dims": [
+14.78,
+33.99,
+5.02
+],
+"meshes": 2,
+"verts": 12400,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_broken_bridge_LOD0",
+"vm_broken_bridge_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_crystal_mineral.fbx": {
+"dims": [
+1.78,
+1.23,
+2.2
+],
+"meshes": 2,
+"verts": 1274,
+"mats": 6,
+"tex": 0,
+"meshnames": [
+"vm_crystal_mineral_LOD0",
+"vm_crystal_mineral_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_debris_01.fbx": {
+"dims": [
+2.64,
+1.25,
+2.2
+],
+"meshes": 2,
+"verts": 5509,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_01_LOD0",
+"vm_debris_01_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_debris_02.fbx": {
+"dims": [
+2.1,
+0.68,
+1.3
+],
+"meshes": 2,
+"verts": 6004,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_02_LOD0",
+"vm_debris_02_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_debris_03.fbx": {
+"dims": [
+2.04,
+1.2,
+2.0
+],
+"meshes": 2,
+"verts": 5789,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_03_LOD0",
+"vm_debris_03_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_debris_04.fbx": {
+"dims": [
+1.87,
+1.16,
+2.0
+],
+"meshes": 2,
+"verts": 6009,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_04_LOD0",
+"vm_debris_04_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_debris_05.fbx": {
+"dims": [
+2.47,
+2.71,
+3.0
+],
+"meshes": 2,
+"verts": 2566,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_05_LOD0",
+"vm_debris_05_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_debris_06.fbx": {
+"dims": [
+1.99,
+4.27,
+1.6
+],
+"meshes": 2,
+"verts": 2278,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_06_LOD0",
+"vm_debris_06_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_debris_07.fbx": {
+"dims": [
+1.69,
+4.47,
+1.4
+],
+"meshes": 2,
+"verts": 2474,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_07_LOD0",
+"vm_debris_07_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_debris_08.fbx": {
+"dims": [
+1.7,
+1.8,
+3.4
+],
+"meshes": 2,
+"verts": 3088,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_08_LOD0",
+"vm_debris_08_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_debris_10.fbx": {
+"dims": [
+2.95,
+2.42,
+1.5
+],
+"meshes": 2,
+"verts": 2220,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_10_LOD0",
+"vm_debris_10_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_debris_15.fbx": {
+"dims": [
+1.98,
+1.79,
+1.7
+],
+"meshes": 2,
+"verts": 6003,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_15_LOD0",
+"vm_debris_15_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_debris_17.fbx": {
+"dims": [
+1.96,
+1.69,
+1.7
+],
+"meshes": 2,
+"verts": 6004,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_17_LOD0",
+"vm_debris_17_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_drone_robo.fbx": {
+"dims": [
+1.98,
+1.91,
+2.21
+],
+"meshes": 2,
+"verts": 8391,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_drone_robo_LOD0",
+"vm_drone_robo_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_glass_tree_a.fbx": {
+"dims": [
+12.03,
+17.75,
+14.0
+],
+"meshes": 2,
+"verts": 16372,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_glass_tree_a_LOD0",
+"vm_glass_tree_a_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_glass_tree_b.fbx": {
+"dims": [
+11.61,
+12.92,
+12.02
+],
+"meshes": 2,
+"verts": 16456,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_glass_tree_b_LOD0",
+"vm_glass_tree_b_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_green_stairs.fbx": {
+"dims": [
+3.41,
+9.0,
+4.91
+],
+"meshes": 2,
+"verts": 12090,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_green_stairs_LOD0",
+"vm_green_stairs_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_marble_bridge.fbx": {
+"dims": [
+16.13,
+34.0,
+4.54
+],
+"meshes": 2,
+"verts": 12916,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_marble_bridge_LOD0",
+"vm_marble_bridge_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_prism_pedestal.fbx": {
+"dims": [
+2.12,
+2.12,
+2.6
+],
+"meshes": 2,
+"verts": 5621,
+"mats": 4,
+"tex": 0,
+"meshnames": [
+"vm_prism_pedestal_LOD0",
+"vm_prism_pedestal_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_root_arch_bridge.fbx": {
+"dims": [
+15.29,
+44.01,
+16.06
+],
+"meshes": 2,
+"verts": 18996,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_root_arch_bridge_LOD0",
+"vm_root_arch_bridge_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_root_walkway.fbx": {
+"dims": [
+4.5,
+13.99,
+4.7
+],
+"meshes": 2,
+"verts": 13636,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_root_walkway_LOD0",
+"vm_root_walkway_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_ruined_building.fbx": {
+"dims": [
+11.07,
+10.99,
+11.0
+],
+"meshes": 2,
+"verts": 43143,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_ruined_building_LOD0",
+"vm_ruined_building_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_scanner_outpost.fbx": {
+"dims": [
+2.57,
+2.57,
+4.6
+],
+"meshes": 2,
+"verts": 26594,
+"mats": 7,
+"tex": 0,
+"meshnames": [
+"vm_scanner_outpost_LOD0",
+"vm_scanner_outpost_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_slime_castle.fbx": {
+"dims": [
+38.5,
+41.12,
+24.16
+],
+"meshes": 2,
+"verts": 22428,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_slime_castle_LOD0",
+"vm_slime_castle_LOD1"
+]
+},
+"Art/VaelMora/Map/Models/vm_temple_arch.fbx": {
+"dims": [
+10.56,
+9.14,
+9.0
+],
+"meshes": 2,
+"verts": 28008,
+"mats": 5,
+"tex": 0,
+"meshnames": [
+"vm_temple_arch_LOD0",
+"vm_temple_arch_LOD1"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_bridge_ornate.fbx": {
+"dims": [
+16.19,
+8.31,
+8.01
+],
+"meshes": 1,
+"verts": 14888,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"arch_bridge_ornate"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_bridge_tunnel.fbx": {
+"dims": [
+10.0,
+3.99,
+7.59
+],
+"meshes": 1,
+"verts": 9104,
+"mats": 4,
+"tex": 0,
+"meshnames": [
+"arch_bridge_tunnel"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_bridge_vault_gate.fbx": {
+"dims": [
+16.52,
+13.44,
+12.3
+],
+"meshes": 1,
+"verts": 12694,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"arch_bridge_vault_gate"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_duct_outfall_wall.fbx": {
+"dims": [
+10.0,
+3.89,
+6.57
+],
+"meshes": 1,
+"verts": 5978,
+"mats": 4,
+"tex": 0,
+"meshnames": [
+"arch_duct_outfall_wall"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_duct_pipes_wall.fbx": {
+"dims": [
+9.05,
+2.56,
+6.3
+],
+"meshes": 1,
+"verts": 9648,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"arch_duct_pipes_wall"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_floating_crystal_steps.fbx": {
+"dims": [
+3.09,
+7.01,
+2.21
+],
+"meshes": 1,
+"verts": 21763,
+"mats": 8,
+"tex": 0,
+"meshnames": [
+"arch_floating_crystal_steps"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_floor_bridge_grate.fbx": {
+"dims": [
+10.0,
+10.27,
+1.76
+],
+"meshes": 1,
+"verts": 4984,
+"mats": 5,
+"tex": 0,
+"meshnames": [
+"arch_floor_bridge_grate"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_floor_corner_sidewalk.fbx": {
+"dims": [
+10.0,
+10.1,
+1.09
+],
+"meshes": 1,
+"verts": 5584,
+"mats": 5,
+"tex": 0,
+"meshnames": [
+"arch_floor_corner_sidewalk"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_floor_curb_grate.fbx": {
+"dims": [
+10.0,
+10.41,
+1.23
+],
+"meshes": 1,
+"verts": 4512,
+"mats": 6,
+"tex": 0,
+"meshnames": [
+"arch_floor_curb_grate"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_floor_star_inlay.fbx": {
+"dims": [
+10.0,
+9.94,
+1.42
+],
+"meshes": 1,
+"verts": 6720,
+"mats": 6,
+"tex": 0,
+"meshnames": [
+"arch_floor_star_inlay"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_flying_buttress.fbx": {
+"dims": [
+5.51,
+10.9,
+10.0
+],
+"meshes": 1,
+"verts": 6622,
+"mats": 5,
+"tex": 0,
+"meshnames": [
+"arch_flying_buttress"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_pillar_corinthian.fbx": {
+"dims": [
+3.24,
+3.28,
+9.0
+],
+"meshes": 1,
+"verts": 8428,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"arch_pillar_corinthian"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_ramp_gold_rail.fbx": {
+"dims": [
+6.52,
+8.5,
+2.36
+],
+"meshes": 1,
+"verts": 5733,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"arch_ramp_gold_rail"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_stairs_grand.fbx": {
+"dims": [
+8.03,
+6.39,
+3.89
+],
+"meshes": 1,
+"verts": 10609,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"arch_stairs_grand"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_wall_bay_window.fbx": {
+"dims": [
+10.0,
+4.65,
+7.72
+],
+"meshes": 1,
+"verts": 9382,
+"mats": 5,
+"tex": 0,
+"meshnames": [
+"arch_wall_bay_window"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_wall_corner.fbx": {
+"dims": [
+6.63,
+6.12,
+6.5
+],
+"meshes": 1,
+"verts": 13025,
+"mats": 5,
+"tex": 0,
+"meshnames": [
+"arch_wall_corner"
+]
+},
+"Resources/Models/AureaNexo/Architecture/arch_wall_straight.fbx": {
+"dims": [
+12.01,
+2.4,
+7.23
+],
+"meshes": 1,
+"verts": 12058,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"arch_wall_straight"
+]
+},
+"Resources/Models/AureaNexo/Architecture/door_cosmic_portal_arch.fbx": {
+"dims": [
+7.18,
+1.86,
+6.2
+],
+"meshes": 1,
+"verts": 8517,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"door_cosmic_portal_arch"
+]
+},
+"Resources/Models/AureaNexo/Architecture/door_gothic_arched_portal.fbx": {
+"dims": [
+6.05,
+1.71,
+5.6
+],
+"meshes": 1,
+"verts": 12671,
+"mats": 6,
+"tex": 0,
+"meshnames": [
+"door_gothic_arched_portal"
+]
+},
+"Resources/Models/AureaNexo/Architecture/door_imperial_double_gate.fbx": {
+"dims": [
+8.64,
+1.5,
+5.83
+],
+"meshes": 1,
+"verts": 12602,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"door_imperial_double_gate"
+]
+},
+"Resources/Models/AureaNexo/Architecture/door_stained_glass_arch.fbx": {
+"dims": [
+7.07,
+1.6,
+5.4
+],
+"meshes": 1,
+"verts": 15696,
+"mats": 5,
+"tex": 0,
+"meshnames": [
+"door_stained_glass_arch"
+]
+},
+"Resources/Models/AureaNexo/Buildings/building_astral_lyceum_rotunda_dome.fbx": {
+"dims": [
+36.0,
+35.66,
+24.29
+],
+"meshes": 1,
+"verts": 18735,
+"mats": 7,
+"tex": 0,
+"meshnames": [
+"building_astral_lyceum_rotunda_dome"
+]
+},
+"Resources/Models/AureaNexo/Buildings/building_chamber_of_contracts_hall.fbx": {
+"dims": [
+28.0,
+37.47,
+26.95
+],
+"meshes": 1,
+"verts": 10699,
+"mats": 7,
+"tex": 0,
+"meshnames": [
+"building_chamber_of_contracts_hall"
+]
+},
+"Resources/Models/AureaNexo/Buildings/building_conclave_citadel_north.fbx": {
+"dims": [
+32.45,
+36.22,
+54.44
+],
+"meshes": 1,
+"verts": 43249,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"building_conclave_citadel_north"
+]
+},
+"Resources/Models/AureaNexo/Buildings/building_cosmic_apothecary_house1.fbx": {
+"dims": [
+11.93,
+13.7,
+18.04
+],
+"meshes": 1,
+"verts": 11702,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"building_cosmic_apothecary_house1"
+]
+},
+"Resources/Models/AureaNexo/Buildings/building_hydro_aether_forge.fbx": {
+"dims": [
+25.95,
+32.12,
+21.83
+],
+"meshes": 1,
+"verts": 19105,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"building_hydro_aether_forge"
+]
+},
+"Resources/Models/AureaNexo/Buildings/building_imperial_mansion_house3.fbx": {
+"dims": [
+19.84,
+19.55,
+24.06
+],
+"meshes": 1,
+"verts": 16288,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"building_imperial_mansion_house3"
+]
+},
+"Resources/Models/AureaNexo/Buildings/building_imperial_market_stall.fbx": {
+"dims": [
+6.94,
+6.94,
+5.2
+],
+"meshes": 1,
+"verts": 34690,
+"mats": 7,
+"tex": 0,
+"meshnames": [
+"building_imperial_market_stall"
+]
+},
+"Resources/Models/AureaNexo/Buildings/building_noble_spire_house2.fbx": {
+"dims": [
+14.65,
+14.87,
+21.98
+],
+"meshes": 1,
+"verts": 16988,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"building_noble_spire_house2"
+]
+},
+"Resources/Models/AureaNexo/Macro/building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome.fbx": {
+"dims": [
+84.0,
+83.88,
+56.7
+],
+"meshes": 1,
+"verts": 10113,
+"mats": 7,
+"tex": 0,
+"meshnames": [
+"building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purpl"
+]
+},
+"Resources/Models/AureaNexo/Macro/building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire.fbx": {
+"dims": [
+84.0,
+93.99,
+143.2
+],
+"meshes": 1,
+"verts": 35436,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"building_macro_central_citadel_conclave_gothic_gold_obsidian_gi"
+]
+},
+"Resources/Models/AureaNexo/Macro/building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof.fbx": {
+"dims": [
+63.89,
+85.58,
+61.6
+],
+"meshes": 1,
+"verts": 4840,
+"mats": 7,
+"tex": 0,
+"meshnames": [
+"building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_"
+]
+},
+"Resources/Models/AureaNexo/Macro/prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire.fbx": {
+"dims": [
+40.52,
+40.23,
+56.11
+],
+"meshes": 1,
+"verts": 7542,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_c"
+]
+},
+"Resources/Models/AureaNexo/Macro/vehicle_macro_imperial_merchant_frigate_spaceship_lowpoly_dark_metal_gold_trim_cyan_thrusters.fbx": {
+"dims": [
+25.82,
+51.96,
+19.92
+],
+"meshes": 1,
+"verts": 13144,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vehicle_macro_imperial_merchant_frigate_spaceship_lowpoly_dark_"
+]
+},
+"Resources/Models/AureaNexo/Props/prop_crystal_flora_planter.fbx": {
+"dims": [
+4.2,
+1.87,
+2.73
+],
+"meshes": 1,
+"verts": 38040,
+"mats": 12,
+"tex": 0,
+"meshnames": [
+"prop_crystal_flora_planter"
+]
+},
+"Resources/Models/AureaNexo/Props/prop_crystal_gold_balustrade.fbx": {
+"dims": [
+6.5,
+0.95,
+2.63
+],
+"meshes": 1,
+"verts": 15945,
+"mats": 9,
+"tex": 0,
+"meshnames": [
+"prop_crystal_gold_balustrade"
+]
+},
+"Resources/Models/AureaNexo/Props/prop_crystal_lantern_cage.fbx": {
+"dims": [
+1.64,
+1.51,
+2.4
+],
+"meshes": 1,
+"verts": 9613,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"prop_crystal_lantern_cage"
+]
+},
+"Resources/Models/AureaNexo/Props/prop_crystal_street_signpost.fbx": {
+"dims": [
+2.45,
+1.36,
+3.8
+],
+"meshes": 1,
+"verts": 8780,
+"mats": 8,
+"tex": 0,
+"meshnames": [
+"prop_crystal_street_signpost"
+]
+},
+"Resources/Models/AureaNexo/Props/prop_cyan_energy_barrier.fbx": {
+"dims": [
+6.0,
+1.21,
+3.3
+],
+"meshes": 1,
+"verts": 8833,
+"mats": 7,
+"tex": 0,
+"meshnames": [
+"prop_cyan_energy_barrier"
+]
+},
+"Resources/Models/AureaNexo/Props/prop_district_crystal_fountain.fbx": {
+"dims": [
+6.82,
+6.78,
+4.52
+],
+"meshes": 1,
+"verts": 14428,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"prop_district_crystal_fountain"
+]
+},
+"Resources/Models/AureaNexo/Props/prop_energy_floor_grate.fbx": {
+"dims": [
+4.81,
+4.61,
+1.46
+],
+"meshes": 1,
+"verts": 20844,
+"mats": 8,
+"tex": 0,
+"meshnames": [
+"prop_energy_floor_grate"
+]
+},
+"Resources/Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk.fbx": {
+"dims": [
+20.13,
+19.9,
+28.02
+],
+"meshes": 1,
+"verts": 10870,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"prop_floating_cyan_crystal_obelisk"
+]
+},
+"Resources/Models/AureaNexo/Props/prop_imperial_crystal_bench.fbx": {
+"dims": [
+3.21,
+1.44,
+1.79
+],
+"meshes": 1,
+"verts": 7062,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"prop_imperial_crystal_bench"
+]
+},
+"Resources/Models/AureaNexo/Props/prop_imperial_gold_street_lamp.fbx": {
+"dims": [
+1.17,
+2.11,
+5.21
+],
+"meshes": 1,
+"verts": 9273,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"prop_imperial_gold_street_lamp"
+]
+},
+"Resources/Models/AureaNexo/Props/prop_winged_guardian_statue.fbx": {
+"dims": [
+4.75,
+4.91,
+6.84
+],
+"meshes": 1,
+"verts": 12987,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"prop_winged_guardian_statue"
+]
+},
+"Resources/Models/AureaNexo/Tech/tech_astral_brass_telescope.fbx": {
+"dims": [
+2.04,
+3.67,
+3.62
+],
+"meshes": 1,
+"verts": 9758,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"tech_astral_brass_telescope"
+]
+},
+"Resources/Models/AureaNexo/Tech/tech_astral_fast_travel_beacon.fbx": {
+"dims": [
+4.6,
+4.6,
+2.05
+],
+"meshes": 1,
+"verts": 23338,
+"mats": 8,
+"tex": 0,
+"meshnames": [
+"tech_astral_fast_travel_beacon"
+]
+},
+"Resources/Models/AureaNexo/Tech/tech_crystal_energy_cargo_container.fbx": {
+"dims": [
+3.6,
+2.7,
+3.08
+],
+"meshes": 1,
+"verts": 54080,
+"mats": 7,
+"tex": 0,
+"meshnames": [
+"tech_crystal_energy_cargo_container"
+]
+},
+"Resources/Models/AureaNexo/Tech/tech_lyceum_celestial_armillary_sphere.fbx": {
+"dims": [
+6.37,
+6.37,
+9.5
+],
+"meshes": 1,
+"verts": 17603,
+"mats": 9,
+"tex": 0,
+"meshnames": [
+"tech_lyceum_celestial_armillary_sphere"
+]
+},
+"Resources/Models/AureaNexo/Tech/tech_lyceum_holographic_study_desk.fbx": {
+"dims": [
+2.1,
+2.1,
+2.1
+],
+"meshes": 1,
+"verts": 17030,
+"mats": 8,
+"tex": 0,
+"meshnames": [
+"tech_lyceum_holographic_study_desk"
+]
+},
+"Resources/Models/AureaNexo/Tech/tech_prismatic_exchange_holo_pillar.fbx": {
+"dims": [
+2.36,
+1.63,
+2.4
+],
+"meshes": 1,
+"verts": 23571,
+"mats": 8,
+"tex": 0,
+"meshnames": [
+"tech_prismatic_exchange_holo_pillar"
+]
+},
+"Resources/Models/AureaNexo/Tech/tech_sovereign_astrolabe_monument.fbx": {
+"dims": [
+11.48,
+11.48,
+16.5
+],
+"meshes": 1,
+"verts": 22004,
+"mats": 8,
+"tex": 0,
+"meshnames": [
+"tech_sovereign_astrolabe_monument"
+]
+},
+"Resources/Models/AureaNexo/aurea_nexo_city_base.fbx": {
+"dims": [
+707.0,
+707.0,
+111.0
+],
+"meshes": 5,
+"verts": 15440,
+"mats": 5,
+"tex": 0,
+"meshnames": [
+"SM_CityBase_Antique_Gold_Trims",
+"SM_CityBase_Cyan_Energy_Canals",
+"SM_CityBase_Imperial_Docks_Metal",
+"SM_CityBase_Imperial_Stone_Masonry",
+"SM_CityBase_Obsidian_Gold_Floors"
+]
+},
+"Resources/Models/AureaNexo/aurea_nexo_orbital_macro.fbx": {
+"dims": [
+1036.0,
+1036.0,
+288.0
+],
+"meshes": 5,
+"verts": 10496,
+"mats": 5,
+"tex": 0,
+"meshnames": [
+"SM_Orbital_Cyan_StarEnergy_Network",
+"SM_Orbital_Imperial_Gold_Trims",
+"SM_Orbital_Monolith_Sectors_Walls",
+"SM_Orbital_Rings_Bridges_Starport",
+"SM_Orbital_StarAvenues_And_Plazas"
+]
+},
+"Resources/Models/Crystals/cristal_destino_01.fbx": {
+"dims": [
+0.47,
+0.5,
+1.4
+],
+"meshes": 1,
+"verts": 4552,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"cristal_destino_01"
+]
+},
+"Resources/Models/Crystals/cristal_destino_02.fbx": {
+"dims": [
+1.43,
+0.35,
+1.4
+],
+"meshes": 1,
+"verts": 10216,
+"mats": 11,
+"tex": 0,
+"meshnames": [
+"cristal_destino_02"
+]
+},
+"Resources/Models/Crystals/cristal_destino_03.fbx": {
+"dims": [
+0.46,
+0.2,
+1.4
+],
+"meshes": 1,
+"verts": 3334,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"cristal_destino_03"
+]
+},
+"Resources/Models/Crystals/cristal_destino_04.fbx": {
+"dims": [
+1.12,
+0.81,
+1.4
+],
+"meshes": 1,
+"verts": 5622,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"cristal_destino_04"
+]
+},
+"Resources/Models/Crystals/cristal_destino_05.fbx": {
+"dims": [
+0.36,
+0.21,
+1.4
+],
+"meshes": 1,
+"verts": 2734,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"cristal_destino_05"
+]
+},
+"Resources/Models/Crystals/cristal_destino_06.fbx": {
+"dims": [
+0.67,
+0.71,
+1.4
+],
+"meshes": 1,
+"verts": 3301,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"cristal_destino_06"
+]
+},
+"Resources/Models/Crystals/cristal_destino_07.fbx": {
+"dims": [
+1.45,
+0.13,
+1.4
+],
+"meshes": 1,
+"verts": 9450,
+"mats": 14,
+"tex": 0,
+"meshnames": [
+"cristal_destino_07"
+]
+},
+"Resources/Models/Dream/DreamKit.fbx": {
+"dims": [
+13.37,
+13.26,
+34.07
+],
+"meshes": 39,
+"verts": 70921,
+"mats": 0,
+"tex": 0,
+"meshnames": [
+"AbyssPillar_LOD0",
+"AbyssPillar_LOD1",
+"AxisProbe_LOD0",
+"Beam_LOD0",
+"Beam_LOD1",
+"BookCover_LOD0",
+"BookCover_LOD1",
+"BookPages_LOD0",
+"BookPages_LOD1",
+"ChestBody_LOD0",
+"ChestBody_LOD1",
+"ChestLid_LOD0",
+"ChestLid_LOD1",
+"Cocoon_LOD0",
+"Cocoon_LOD1",
+"DoorFrame_LOD0",
+"DoorFrame_LOD1",
+"DoorLeaf_LOD0",
+"DoorLeaf_LOD1",
+"HourglassFrame_LOD0",
+"HourglassFrame_LOD1",
+"IslandA_LOD0",
+"IslandA_LOD1",
+"IslandA_Roots_LOD0",
+"IslandA_Roots_LOD1",
+"IslandB_LOD0",
+"IslandB_LOD1",
+"IslandB_Roots_LOD0",
+"IslandB_Roots_LOD1",
+"IslandC_LOD0",
+"IslandC_LOD1",
+"IslandC_Roots_LOD0",
+"IslandC_Roots_LOD1",
+"Key_LOD0",
+"Key_LOD1",
+"StairStep_LOD0",
+"StairStep_LOD1",
+"WallPanel_LOD0",
+"WallPanel_LOD1"
+]
+},
+"Resources/Models/Environment/chapter01_map1_khardun_surface.fbx": {
+"dims": [
+56.0,
+70.0,
+18.64
+],
+"meshes": 9,
+"verts": 7597,
+"mats": 6,
+"tex": 0,
+"meshnames": [
+"CaveEntrance_DarkInterior",
+"CaveEntrance_LintelTop",
+"CaveEntrance_PillarLeft",
+"CaveEntrance_PillarRight",
+"CaveEntrance_RuneStripLeft",
+"CaveEntrance_RuneStripRight",
+"CrashZone_RimMarker",
+"Map1_KharDun_Terrain",
+"ValeriusMeditationPad"
+]
+},
+"Resources/Models/Environment/chapter01_map2_khardun_cavern.fbx": {
+"dims": [
+44.0,
+60.0,
+16.84
+],
+"meshes": 25,
+"verts": 6753,
+"mats": 6,
+"tex": 0,
+"meshnames": [
+"Base_Socket_Pillar_01_Right",
+"Base_Socket_Pillar_02_MidRight",
+"Base_Socket_Pillar_03_MidLeft",
+"Base_Socket_Pillar_04_Left",
+"Cavern_BrokenBridgeStub_North",
+"Cavern_BrokenBridgeStub_South",
+"Cavern_ClearingCircle",
+"Cavern_ConfirmPedestalBase",
+"Cavern_FloorInscriptionTablet",
+"Cavern_Fragment1AltarBase",
+"Cavern_StairStep_01",
+"Cavern_StairStep_02",
+"Cavern_StairStep_03",
+"Cavern_StairStep_04",
+"Cavern_StairStep_05",
+"Cavern_StairStep_06",
+"Cavern_StairStep_07",
+"Cavern_StairStep_08",
+"Cavern_StairStep_09",
+"Cavern_StairStep_10",
+"Cavern_StairStep_11",
+"Cavern_StairStep_12",
+"Cavern_StairWall_Left",
+"Cavern_StairWall_Right",
+"Map2_KharDun_CavernTerrain"
+]
+},
+"Resources/Models/Environments/Env_01_InitialBaseMap.fbx": {
+"dims": [
+23.48,
+23.48,
+7.71
+],
+"meshes": 19,
+"verts": 47076,
+"mats": 19,
+"tex": 0,
+"meshnames": [
+"Diorama_IslandPedestal",
+"Props_BarnRoof",
+"Props_BlueAccents",
+"Props_MetalAnchors",
+"Props_SciFiHull",
+"Props_TreeFoliage",
+"Props_TreeTrunks",
+"Props_WoodenBridge",
+"Slots_FoundationPads",
+"Terrain_CrystalTerrace",
+"Terrain_DirtSubsoil",
+"Terrain_GrassCap",
+"Terrain_MineSlate",
+"Terrain_StonePlatforms",
+"Terrain_TilledFurrows",
+"Terrain_WaterCanal",
+"VFX_NeonCyanCrystals",
+"VFX_NeonGoldCrystals",
+"VFX_NeonMagentaCrystals"
+]
+},
+"Resources/Models/Environments/Env_01_InitialBaseMap_Terrain.fbx": {
+"dims": [
+97.16,
+97.16,
+28.39
+],
+"meshes": 15,
+"verts": 38042,
+"mats": 15,
+"tex": 0,
+"meshnames": [
+"Border_WestGiantForestCanopy",
+"Border_WestGiantForestTrunks",
+"Diorama_IslandPedestal",
+"Slots_CornerAnchors",
+"Slots_FoundationPads",
+"Slots_RimBorders",
+"Terrain_AlpineSnowCaps",
+"Terrain_DirtSubsoil",
+"Terrain_EastGoldenSandDunes",
+"Terrain_GrassCap",
+"Terrain_MineSlateMountains",
+"Terrain_SouthGlacierIceWall",
+"Terrain_StonePlatforms",
+"Terrain_TilledFurrows",
+"Terrain_WaterCanal"
+]
+},
+"Resources/Models/Hangar/Props/hangar_blast_door.fbx": {
+"dims": [
+10.73,
+1.47,
+6.43
+],
+"meshes": 1,
+"verts": 20451,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"Hangar_BlastDoor_20.001"
+]
+},
+"Resources/Models/Hangar/Props/hangar_cargo_crate.fbx": {
+"dims": [
+1.93,
+1.89,
+1.08
+],
+"meshes": 1,
+"verts": 336,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"Munitions locker | olive graphite.013"
+]
+},
+"Resources/Models/Hangar/Props/hangar_forge_console.fbx": {
+"dims": [
+0.9,
+2.1,
+1.08
+],
+"meshes": 1,
+"verts": 16330,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"Hangar_ForgeConsole_19.001"
+]
+},
+"Resources/Models/Hangar/Props/hangar_gantry_crane.fbx": {
+"dims": [
+6.05,
+1.85,
+2.12
+],
+"meshes": 1,
+"verts": 19097,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"Hangar_GantryCrane_16.001"
+]
+},
+"Resources/Models/Hangar/Props/hangar_power_cart.fbx": {
+"dims": [
+1.88,
+2.17,
+0.92
+],
+"meshes": 1,
+"verts": 16873,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"Hangar_PowerCart_17.001"
+]
+},
+"Resources/Models/Hangar/Props/hangar_robot_arms.fbx": {
+"dims": [
+3.78,
+4.78,
+2.49
+],
+"meshes": 1,
+"verts": 18448,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"Hangar_RobotArms_15.001"
+]
+},
+"Resources/Models/Hangar/Props/hangar_ship_forge.fbx": {
+"dims": [
+3.35,
+3.35,
+1.08
+],
+"meshes": 1,
+"verts": 5599,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"Hangar_ShipForgeCrucible.001"
+]
+},
+"Resources/Models/Hangar/Props/hangar_starfighter_light.fbx": {
+"dims": [
+9.41,
+8.75,
+3.36
+],
+"meshes": 1,
+"verts": 20885,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"Hangar_Starfighter_14.001"
+]
+},
+"Resources/Models/Hangar/Props/hangar_tactical_desk.fbx": {
+"dims": [
+1.9,
+3.98,
+3.02
+],
+"meshes": 1,
+"verts": 14446,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"Hangar_TacticalDesk_18.001"
+]
+},
+"Resources/Models/Hangar/hangar_360_interior.fbx": {
+"dims": [
+26.2,
+33.75,
+13.92
+],
+"meshes": 35,
+"verts": 156855,
+"mats": 24,
+"tex": 0,
+"meshnames": [
+"Hangar_ArmoredBulkheads",
+"Hangar_BayLightsEmissive",
+"Hangar_BlastDoor_20",
+"Hangar_CargoCrates_Body",
+"Hangar_CargoCrates_Corner",
+"Hangar_CargoCrates_Seal",
+"Hangar_CargoCrates_Stencil",
+"Hangar_CatwalkGalleries",
+"Hangar_CavernRockVaultCeiling",
+"Hangar_CeilingLaunchHatch",
+"Hangar_DeckFloor",
+"Hangar_FlightDais",
+"Hangar_FloorCyanStrips",
+"Hangar_FloorHazardTrim",
+"Hangar_ForgeConsole_19",
+"Hangar_ForgeMoltenMetal",
+"Hangar_ForgeSmelterHood",
+"Hangar_GantryCrane_16",
+"Hangar_NorthDoorAmberBeacons",
+"Hangar_PortalArchesAndTrusses",
+"Hangar_PowerCart_17",
+"Hangar_PowerHosesAndCables",
+"Hangar_RobotArms_15",
+"Hangar_SafetyRailings",
+"Hangar_ShipForgeCrucible",
+"Hangar_SkylightGlowStrips",
+"Hangar_SouthAirlockCyanLeds",
+"Hangar_SouthAirlockDoors",
+"Hangar_SouthAirlockFrameAndTanks",
+"Hangar_SouthAirlockHazard",
+"Hangar_SouthCrates_Body",
+"Hangar_SouthCrates_Trim",
+"Hangar_SouthObservationGlass",
+"Hangar_Starfighter_14",
+"Hangar_TacticalDesk_18"
+]
+},
+"Resources/Models/KharDun/camp_shelter_khardun.fbx": {
+"dims": [
+2.01,
+1.93,
+1.51
+],
+"meshes": 1,
+"verts": 5284,
+"mats": 1,
+"tex": 3,
+"meshnames": [
+"camp_shelter_khardun"
+]
+},
+"Resources/Models/KharDun/camp_supplies_khardun.fbx": {
+"dims": [
+1.94,
+2.02,
+1.37
+],
+"meshes": 1,
+"verts": 10922,
+"mats": 5,
+"tex": 3,
+"meshnames": [
+"camp_supplies_khardun"
+]
+},
+"Resources/Models/KharDun/cave_entrance_arch_khardun.fbx": {
+"dims": [
+1.87,
+1.88,
+1.69
+],
+"meshes": 1,
+"verts": 7393,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"cave_entrance_arch_khardun"
+]
+},
+"Resources/Models/KharDun/cave_wall_corner_01.fbx": {
+"dims": [
+1.84,
+1.88,
+1.39
+],
+"meshes": 1,
+"verts": 1468,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"cave_wall_corner_01"
+]
+},
+"Resources/Models/KharDun/cave_wall_passage_01.fbx": {
+"dims": [
+1.9,
+0.71,
+1.39
+],
+"meshes": 1,
+"verts": 1727,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"cave_wall_passage_01"
+]
+},
+"Resources/Models/KharDun/cave_wall_straight_01.fbx": {
+"dims": [
+0.9,
+0.42,
+1.9
+],
+"meshes": 1,
+"verts": 1440,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"cave_wall_straight_01"
+]
+},
+"Resources/Models/KharDun/cavern_crystal_bridge.fbx": {
+"dims": [
+3.02,
+8.0,
+1.7
+],
+"meshes": 1,
+"verts": 17190,
+"mats": 9,
+"tex": 2,
+"meshnames": [
+"cavern_crystal_bridge"
+]
+},
+"Resources/Models/KharDun/cavern_light_pillar_4sides.fbx": {
+"dims": [
+2.0,
+2.0,
+3.98
+],
+"meshes": 1,
+"verts": 8432,
+"mats": 9,
+"tex": 3,
+"meshnames": [
+"cavern_light_pillar_4sides"
+]
+},
+"Resources/Models/KharDun/cavern_obsidian_cliff_a.fbx": {
+"dims": [
+2.04,
+2.26,
+2.0
+],
+"meshes": 1,
+"verts": 3249,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"cavern_obsidian_cliff_a"
+]
+},
+"Resources/Models/KharDun/cavern_stone_monster.fbx": {
+"dims": [
+5.82,
+0.68,
+2.0
+],
+"meshes": 1,
+"verts": 6537,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"cavern_stone_monster"
+]
+},
+"Resources/Models/KharDun/crashed_ship_anu.fbx": {
+"dims": [
+0.98,
+1.9,
+0.79
+],
+"meshes": 1,
+"verts": 5758,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"crashed_ship_anu"
+]
+},
+"Resources/Models/KharDun/cristal_destino_01.fbx": {
+"dims": [
+0.64,
+0.68,
+1.91
+],
+"meshes": 1,
+"verts": 4552,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"cristal_destino_01"
+]
+},
+"Resources/Models/KharDun/cristal_destino_02.fbx": {
+"dims": [
+2.17,
+0.54,
+2.12
+],
+"meshes": 1,
+"verts": 31250,
+"mats": 11,
+"tex": 0,
+"meshnames": [
+"cristal_destino_02"
+]
+},
+"Resources/Models/KharDun/floor_inscription_tablet.fbx": {
+"dims": [
+0.71,
+0.44,
+0.06
+],
+"meshes": 1,
+"verts": 21738,
+"mats": 7,
+"tex": 4,
+"meshnames": [
+"floor_inscription_tablet"
+]
+},
+"Resources/Models/KharDun/prop_basalt_columns.fbx": {
+"dims": [
+1.93,
+1.65,
+1.89
+],
+"meshes": 1,
+"verts": 2728,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_basalt_columns"
+]
+},
+"Resources/Models/KharDun/prop_cave_flora.fbx": {
+"dims": [
+1.95,
+1.56,
+1.78
+],
+"meshes": 1,
+"verts": 7262,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_cave_flora"
+]
+},
+"Resources/Models/KharDun/prop_cave_mushrooms.fbx": {
+"dims": [
+1.76,
+1.23,
+2.0
+],
+"meshes": 1,
+"verts": 3586,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_cave_mushrooms"
+]
+},
+"Resources/Models/KharDun/prop_cliff_ledge_block.fbx": {
+"dims": [
+2.0,
+2.01,
+1.16
+],
+"meshes": 1,
+"verts": 3764,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_cliff_ledge_block"
+]
+},
+"Resources/Models/KharDun/prop_crystal_cluster.fbx": {
+"dims": [
+1.9,
+2.0,
+1.65
+],
+"meshes": 1,
+"verts": 2627,
+"mats": 1,
+"tex": 3,
+"meshnames": [
+"prop_crystal_cluster"
+]
+},
+"Resources/Models/KharDun/prop_crystal_lantern.fbx": {
+"dims": [
+0.82,
+1.07,
+2.0
+],
+"meshes": 1,
+"verts": 3373,
+"mats": 1,
+"tex": 3,
+"meshnames": [
+"prop_crystal_lantern"
+]
+},
+"Resources/Models/KharDun/prop_crystal_pedestal.fbx": {
+"dims": [
+2.01,
+2.02,
+1.25
+],
+"meshes": 1,
+"verts": 4234,
+"mats": 5,
+"tex": 1,
+"meshnames": [
+"prop_crystal_pedestal"
+]
+},
+"Resources/Models/KharDun/prop_fissured_cliff_block.fbx": {
+"dims": [
+1.95,
+2.07,
+0.96
+],
+"meshes": 1,
+"verts": 4037,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_fissured_cliff_block"
+]
+},
+"Resources/Models/KharDun/prop_mine_support_arch.fbx": {
+"dims": [
+2.02,
+1.12,
+1.84
+],
+"meshes": 1,
+"verts": 4406,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_mine_support_arch"
+]
+},
+"Resources/Models/KharDun/prop_rock_cluster.fbx": {
+"dims": [
+1.93,
+1.2,
+0.96
+],
+"meshes": 1,
+"verts": 2955,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_rock_cluster"
+]
+},
+"Resources/Models/KharDun/prop_stalagmite_a.fbx": {
+"dims": [
+1.94,
+1.88,
+1.87
+],
+"meshes": 1,
+"verts": 2438,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_stalagmite_a"
+]
+},
+"Resources/Models/KharDun/prop_stalagmite_b.fbx": {
+"dims": [
+1.82,
+1.15,
+2.01
+],
+"meshes": 1,
+"verts": 2198,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_stalagmite_b"
+]
+},
+"Resources/Models/KharDun/prop_stone_stairs.fbx": {
+"dims": [
+1.94,
+2.0,
+1.04
+],
+"meshes": 1,
+"verts": 1575,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_stone_stairs"
+]
+},
+"Resources/Models/KharDun/prop_sword_rock_a.fbx": {
+"dims": [
+1.55,
+1.34,
+1.93
+],
+"meshes": 1,
+"verts": 2932,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_sword_rock_a"
+]
+},
+"Resources/Models/KharDun/prop_sword_rock_b.fbx": {
+"dims": [
+1.95,
+1.53,
+1.31
+],
+"meshes": 1,
+"verts": 4263,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_sword_rock_b"
+]
+},
+"Resources/Models/KharDun/prop_water_basin.fbx": {
+"dims": [
+2.02,
+1.99,
+0.51
+],
+"meshes": 1,
+"verts": 2200,
+"mats": 2,
+"tex": 2,
+"meshnames": [
+"prop_water_basin"
+]
+},
+"Resources/Models/KharDun/super_treasure_chest_anu.fbx": {
+"dims": [
+1.36,
+1.08,
+1.38
+],
+"meshes": 1,
+"verts": 122129,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"SuperTreasureChest_ANU"
+]
+},
+"Resources/Models/KharDun/treasure_chest_anu.fbx": {
+"dims": [
+2.01,
+1.63,
+1.63
+],
+"meshes": 1,
+"verts": 5432,
+"mats": 1,
+"tex": 3,
+"meshnames": [
+"treasure_chest_anu"
+]
+},
+"Resources/Models/KharDun/treasure_chest_anu_open.fbx": {
+"dims": [
+2.02,
+1.62,
+2.06
+],
+"meshes": 1,
+"verts": 1903,
+"mats": 0,
+"tex": 0,
+"meshnames": [
+"treasure_chest_anu_open"
+]
+},
+"Resources/Models/KharDun/wreckage_debris_03.fbx": {
+"dims": [
+1.85,
+2.0,
+0.45
+],
+"meshes": 1,
+"verts": 7896,
+"mats": 4,
+"tex": 3,
+"meshnames": [
+"wreckage_debris_03"
+]
+},
+"Resources/Models/KharDun/wreckage_debris_04.fbx": {
+"dims": [
+1.77,
+1.9,
+2.01
+],
+"meshes": 1,
+"verts": 5145,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"wreckage_debris_04"
+]
+},
+"Resources/Models/Props/CrystalCluster.fbx": {
+"dims": [
+1.49,
+1.43,
+1.7
+],
+"meshes": 3,
+"verts": 4082,
+"mats": 3,
+"tex": 0,
+"meshnames": [
+"Crystal_PrimaryQuartzSpire",
+"Crystal_SculptedRockMatrix",
+"Crystal_SecondaryDruseShards"
+]
+},
+"Resources/Models/Props/checkpoint_disc_anu.fbx": {
+"dims": [
+2.7,
+2.7,
+1.81
+],
+"meshes": 10,
+"verts": 1194,
+"mats": 3,
+"tex": 0,
+"meshnames": [
+"CheckpointGoldenClaw_0",
+"CheckpointGoldenClaw_1",
+"CheckpointGoldenClaw_2",
+"CheckpointGoldenClaw_3",
+"CheckpointGyroRing",
+"CheckpointMemoryDisc",
+"CheckpointOctagonalBase",
+"CheckpointPedestalPillar",
+"CheckpointSolarGoldRim",
+"CheckpointSoulMemoryOrb"
+]
+},
+"Resources/Models/Props/collector_concept_01_spider_rover.fbx": {
+"dims": [
+2.06,
+2.21,
+0.9
+],
+"meshes": 30,
+"verts": 6676,
+"mats": 5,
+"tex": 0,
+"meshnames": [
+"Collector_AnodizedUnderframe",
+"Collector_DynamicMagneticSphere",
+"Collector_GoldChassisDetails",
+"Collector_GravityCoilsAndEyes",
+"Collector_SapphireVisor",
+"Collector_TeardropShell",
+"Leg_FL_FemurShell",
+"Leg_FL_FootPadGold",
+"Leg_FL_HipAndPistonGold",
+"Leg_FL_KneeSensorCyan",
+"Leg_FL_ShinArmor",
+"Leg_FL_TibiaFrame",
+"Leg_FR_FemurShell",
+"Leg_FR_FootPadGold",
+"Leg_FR_HipAndPistonGold",
+"Leg_FR_KneeSensorCyan",
+"Leg_FR_ShinArmor",
+"Leg_FR_TibiaFrame",
+"Leg_RL_FemurShell",
+"Leg_RL_FootPadGold",
+"Leg_RL_HipAndPistonGold",
+"Leg_RL_KneeSensorCyan",
+"Leg_RL_ShinArmor",
+"Leg_RL_TibiaFrame",
+"Leg_RR_FemurShell",
+"Leg_RR_FootPadGold",
+"Leg_RR_HipAndPistonGold",
+"Leg_RR_KneeSensorCyan",
+"Leg_RR_ShinArmor",
+"Leg_RR_TibiaFrame"
+]
+},
+"Resources/Models/Props/collector_concept_02_hover_drone.fbx": {
+"dims": [
+1.11,
+1.14,
+0.87
+],
+"meshes": 4,
+"verts": 736,
+"mats": 4,
+"tex": 0,
+"meshnames": [
+"Drone_Claws",
+"Drone_GoldCrown",
+"Drone_TitaniumRing",
+"Drone_TractorBeamAndOre"
+]
+},
+"Resources/Models/Props/collector_concept_03_indigenous_golem.fbx": {
+"dims": [
+1.15,
+0.78,
+1.41
+],
+"meshes": 4,
+"verts": 1693,
+"mats": 4,
+"tex": 0,
+"meshnames": [
+"Golem_CosmicEyeAndCrystals",
+"Golem_GoldCrownAndRings",
+"Golem_TimberLimbsAndPack",
+"Golem_TitaniumStoneBody"
+]
+},
+"Resources/Models/Props/ore_pile_unit.fbx": {
+"dims": [
+0.37,
+0.38,
+0.3
+],
+"meshes": 3,
+"verts": 683,
+"mats": 3,
+"tex": 0,
+"meshnames": [
+"OreUnit_CrystalShards",
+"OreUnit_GoldNuggets",
+"OreUnit_RockMatrix"
+]
+},
+"Resources/Models/Props/ore_pile_unit_preview.fbx": {
+"dims": [
+3.02,
+1.01,
+0.67
+],
+"meshes": 60,
+"verts": 8640,
+"mats": 3,
+"tex": 0,
+"meshnames": [
+"OreUnit_CrystalShards",
+"OreUnit_CrystalShards.001",
+"OreUnit_CrystalShards.002",
+"OreUnit_CrystalShards.003",
+"OreUnit_CrystalShards.004",
+"OreUnit_CrystalShards.005",
+"OreUnit_CrystalShards.006",
+"OreUnit_CrystalShards.007",
+"OreUnit_CrystalShards.008",
+"OreUnit_CrystalShards.009",
+"OreUnit_CrystalShards.010",
+"OreUnit_CrystalShards.011",
+"OreUnit_CrystalShards.012",
+"OreUnit_CrystalShards.013",
+"OreUnit_CrystalShards.014",
+"OreUnit_CrystalShards.015",
+"OreUnit_CrystalShards.016",
+"OreUnit_CrystalShards.017",
+"OreUnit_CrystalShards.018",
+"OreUnit_CrystalShards.019",
+"OreUnit_GoldNuggets",
+"OreUnit_GoldNuggets.001",
+"OreUnit_GoldNuggets.002",
+"OreUnit_GoldNuggets.003",
+"OreUnit_GoldNuggets.004",
+"OreUnit_GoldNuggets.005",
+"OreUnit_GoldNuggets.006",
+"OreUnit_GoldNuggets.007",
+"OreUnit_GoldNuggets.008",
+"OreUnit_GoldNuggets.009",
+"OreUnit_GoldNuggets.010",
+"OreUnit_GoldNuggets.011",
+"OreUnit_GoldNuggets.012",
+"OreUnit_GoldNuggets.013",
+"OreUnit_GoldNuggets.014",
+"OreUnit_GoldNuggets.015",
+"OreUnit_GoldNuggets.016",
+"OreUnit_GoldNuggets.017",
+"OreUnit_GoldNuggets.018",
+"OreUnit_GoldNuggets.019"
+]
+},
+"Resources/Models/Props/resource_source_metals.fbx": {
+"dims": [
+1.78,
+1.94,
+1.46
+],
+"meshes": 4,
+"verts": 6858,
+"mats": 4,
+"tex": 0,
+"meshnames": [
+"SourceMetals_BasaltBed",
+"SourceMetals_DynamicExtractorHead",
+"SourceMetals_GoldTitaniumVeins",
+"SourceMetals_SalvagedRig"
+]
+},
+"Resources/Models/Props/resource_source_organics.fbx": {
+"dims": [
+1.68,
+1.73,
+0.98
+],
+"meshes": 4,
+"verts": 6106,
+"mats": 3,
+"tex": 0,
+"meshnames": [
+"SourceOrganics_BioBasin",
+"SourceOrganics_DynamicBioCore",
+"SourceOrganics_FloraCrystals",
+"SourceOrganics_HydroRing"
+]
+},
+"Resources/Models/Props/super_treasure_chest_anu.fbx": {
+"dims": [
+1.36,
+1.08,
+1.38
+],
+"meshes": 1,
+"verts": 122129,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"SuperTreasureChest_ANU"
+]
+},
+"Resources/Models/Props/treasure_chest_anu.fbx": {
+"dims": [
+2.01,
+1.63,
+1.63
+],
+"meshes": 1,
+"verts": 5432,
+"mats": 1,
+"tex": 3,
+"meshnames": [
+"treasure_chest_anu"
+]
+},
+"Resources/Models/Props/treasure_chest_anu_hinged.fbx": {
+"dims": [
+2.01,
+1.63,
+1.63
+],
+"meshes": 5,
+"verts": 8036,
+"mats": 3,
+"tex": 0,
+"meshnames": [
+"ChestBase",
+"ChestInterior",
+"ChestLid",
+"ChestLidLiner",
+"ChestLoot_treasure_chest_anu_open"
+]
+},
+"Resources/Models/Props/treasure_chest_anu_open.fbx": {
+"dims": [
+2.02,
+1.62,
+2.06
+],
+"meshes": 1,
+"verts": 1903,
+"mats": 0,
+"tex": 0,
+"meshnames": [
+"treasure_chest_anu_open"
+]
+},
+"Resources/Models/Props/tree.fbx": {
+"dims": [
+1.77,
+1.73,
+2.49
+],
+"meshes": 4,
+"verts": 8277,
+"mats": 4,
+"tex": 0,
+"meshnames": [
+"Tree_LayeredFoliageCanopy",
+"Tree_OrganicTrunkAndRoots",
+"Tree_RootBoulders",
+"Tree_RootQuartzSprouts"
+]
+},
+"Resources/Models/Stage01Props/base_checkpoint_anu.fbx": {
+"dims": [
+2.66,
+2.66,
+3.2
+],
+"meshes": 1,
+"verts": 3536,
+"mats": 7,
+"tex": 0,
+"meshnames": [
+"base_checkpoint_anu"
+]
+},
+"Resources/Models/Stage01Props/base_cosmic_bonsai.fbx": {
+"dims": [
+5.83,
+5.28,
+6.0
+],
+"meshes": 1,
+"verts": 19953,
+"mats": 1,
+"tex": 1,
+"meshnames": [
+"base_cosmic_bonsai"
+]
+},
+"Resources/Models/Stage01Props/base_hangar_crown.fbx": {
+"dims": [
+5.19,
+5.2,
+6.6
+],
+"meshes": 1,
+"verts": 19940,
+"mats": 1,
+"tex": 1,
+"meshnames": [
+"base_hangar_crown"
+]
+},
+"Resources/Models/Stage01Props/base_singularity_mine.fbx": {
+"dims": [
+4.05,
+3.43,
+6.2
+],
+"meshes": 1,
+"verts": 4634,
+"mats": 13,
+"tex": 0,
+"meshnames": [
+"base_singularity_mine"
+]
+},
+"Resources/Models/Stage01Props/base_singularity_pad.fbx": {
+"dims": [
+6.4,
+6.14,
+5.66
+],
+"meshes": 1,
+"verts": 4253,
+"mats": 8,
+"tex": 0,
+"meshnames": [
+"base_singularity_pad"
+]
+},
+"Resources/Models/Stage01Props/base_sovereign_citadel.fbx": {
+"dims": [
+5.79,
+3.06,
+6.4
+],
+"meshes": 1,
+"verts": 35868,
+"mats": 1,
+"tex": 1,
+"meshnames": [
+"base_sovereign_citadel"
+]
+},
+"Resources/Models/Stage01Props/base_warp_crucible.fbx": {
+"dims": [
+4.64,
+4.64,
+5.8
+],
+"meshes": 1,
+"verts": 4060,
+"mats": 4,
+"tex": 0,
+"meshnames": [
+"base_warp_crucible"
+]
+},
+"Resources/Models/Stage01Props/prop_basalt_boulder.fbx": {
+"dims": [
+2.56,
+2.6,
+1.73
+],
+"meshes": 1,
+"verts": 263,
+"mats": 1,
+"tex": 1,
+"meshnames": [
+"prop_basalt_boulder"
+]
+},
+"Resources/Models/Stage01Props/prop_cyberpunk_platform.fbx": {
+"dims": [
+4.2,
+3.69,
+3.55
+],
+"meshes": 1,
+"verts": 2390,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_cyberpunk_platform"
+]
+},
+"Resources/Models/Stage01Props/prop_flower_alien_01.fbx": {
+"dims": [
+0.55,
+0.53,
+1.25
+],
+"meshes": 1,
+"verts": 213,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_flower_alien_01"
+]
+},
+"Resources/Models/Stage01Props/prop_flower_alien_02.fbx": {
+"dims": [
+0.98,
+1.05,
+1.35
+],
+"meshes": 1,
+"verts": 549,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_flower_alien_02"
+]
+},
+"Resources/Models/Stage01Props/prop_mushroom_bio_01.fbx": {
+"dims": [
+1.34,
+1.85,
+1.1
+],
+"meshes": 1,
+"verts": 490,
+"mats": 1,
+"tex": 1,
+"meshnames": [
+"prop_mushroom_bio_01"
+]
+},
+"Resources/Models/Stage01Props/prop_mushroom_bio_02.fbx": {
+"dims": [
+2.1,
+1.7,
+1.18
+],
+"meshes": 1,
+"verts": 1112,
+"mats": 1,
+"tex": 1,
+"meshnames": [
+"prop_mushroom_bio_02"
+]
+},
+"Resources/Models/Stage01Props/prop_orange_crystal_01.fbx": {
+"dims": [
+1.49,
+1.18,
+2.4
+],
+"meshes": 1,
+"verts": 232,
+"mats": 1,
+"tex": 1,
+"meshnames": [
+"prop_orange_crystal_01"
+]
+},
+"Resources/Models/Stage01Props/prop_orange_crystal_02.fbx": {
+"dims": [
+2.1,
+2.01,
+0.9
+],
+"meshes": 1,
+"verts": 113,
+"mats": 1,
+"tex": 1,
+"meshnames": [
+"prop_orange_crystal_02"
+]
+},
+"Resources/Models/Stage01Props/prop_orange_crystal_03.fbx": {
+"dims": [
+1.68,
+1.53,
+1.95
+],
+"meshes": 1,
+"verts": 114,
+"mats": 1,
+"tex": 1,
+"meshnames": [
+"prop_orange_crystal_03"
+]
+},
+"Resources/Models/Stage01Props/prop_orange_crystal_04.fbx": {
+"dims": [
+1.93,
+1.76,
+2.25
+],
+"meshes": 1,
+"verts": 114,
+"mats": 1,
+"tex": 1,
+"meshnames": [
+"prop_orange_crystal_04"
+]
+},
+"Resources/Models/Stage01Props/prop_orange_crystal_05.fbx": {
+"dims": [
+1.8,
+1.65,
+1.78
+],
+"meshes": 1,
+"verts": 107,
+"mats": 1,
+"tex": 1,
+"meshnames": [
+"prop_orange_crystal_05"
+]
+},
+"Resources/Models/Stage01Props/prop_orange_crystal_06.fbx": {
+"dims": [
+1.79,
+1.75,
+2.5
+],
+"meshes": 1,
+"verts": 228,
+"mats": 1,
+"tex": 1,
+"meshnames": [
+"prop_orange_crystal_06"
+]
+},
+"Resources/Models/Stage01Props/prop_tree_ancient_dead.fbx": {
+"dims": [
+2.33,
+2.35,
+4.6
+],
+"meshes": 1,
+"verts": 1544,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_tree_ancient_dead"
+]
+},
+"Resources/Models/Stage01Props/prop_tree_lush_01.fbx": {
+"dims": [
+3.81,
+3.86,
+5.4
+],
+"meshes": 1,
+"verts": 5769,
+"mats": 1,
+"tex": 2,
+"meshnames": [
+"prop_tree_lush_01"
+]
+},
+"Resources/Models/Stage01Props/prop_tree_lush_02.fbx": {
+"dims": [
+4.8,
+4.53,
+2.25
+],
+"meshes": 1,
+"verts": 1522,
+"mats": 2,
+"tex": 0,
+"meshnames": [
+"prop_tree_lush_02"
+]
+},
+"Resources/Models/TerraNovaBase/tnb_props.fbx": {
+"dims": [
+6.39,
+2.0,
+2.03
+],
+"meshes": 23,
+"verts": 34719,
+"mats": 55,
+"tex": 0,
+"meshnames": [
+"tnb_prop_cliff_rock",
+"tnb_prop_crystal_bed",
+"tnb_prop_dead_tree",
+"tnb_prop_debris_PE_AS_1",
+"tnb_prop_debris_PE_AS_10",
+"tnb_prop_debris_PE_AS_11",
+"tnb_prop_debris_PE_AS_12",
+"tnb_prop_debris_PE_AS_14",
+"tnb_prop_debris_PE_AS_16",
+"tnb_prop_debris_PE_AS_17",
+"tnb_prop_debris_PE_AS_18",
+"tnb_prop_debris_PE_AS_19",
+"tnb_prop_debris_PE_AS_20",
+"tnb_prop_lamp",
+"tnb_prop_obelisk",
+"tnb_prop_pillar",
+"tnb_prop_railing",
+"tnb_prop_sand_arch",
+"tnb_prop_sandstone",
+"tnb_prop_signpost",
+"tnb_prop_stairs",
+"tnb_prop_tuft",
+"tnb_prop_wall"
+]
+},
+"Resources/Models/TerraNovaBase/tnb_terrain.fbx": {
+"dims": [
+249.6,
+249.6,
+1.13
+],
+"meshes": 3,
+"verts": 57026,
+"mats": 3,
+"tex": 0,
+"meshnames": [
+"tnb_terrain_plateau",
+"tnb_terrain_wilds",
+"tnb_water_farfill"
+]
+},
+"Resources/Models/VaelMora/Map/vm_debris_09.fbx": {
+"dims": [
+2.63,
+1.79,
+1.54
+],
+"meshes": 2,
+"verts": 4291,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_09_LOD0",
+"vm_debris_09_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_debris_11.fbx": {
+"dims": [
+1.34,
+1.32,
+2.61
+],
+"meshes": 2,
+"verts": 4879,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_11_LOD0",
+"vm_debris_11_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_debris_12.fbx": {
+"dims": [
+2.61,
+0.62,
+0.9
+],
+"meshes": 2,
+"verts": 18536,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_12_LOD0",
+"vm_debris_12_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_debris_13.fbx": {
+"dims": [
+2.61,
+0.97,
+0.88
+],
+"meshes": 2,
+"verts": 12499,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_13_LOD0",
+"vm_debris_13_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_debris_14.fbx": {
+"dims": [
+2.62,
+0.58,
+0.98
+],
+"meshes": 2,
+"verts": 14875,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_14_LOD0",
+"vm_debris_14_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_debris_16.fbx": {
+"dims": [
+2.62,
+2.27,
+2.31
+],
+"meshes": 2,
+"verts": 15665,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_debris_16_LOD0",
+"vm_debris_16_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_gate_lock_glob.fbx": {
+"dims": [
+2.11,
+2.0,
+2.49
+],
+"meshes": 2,
+"verts": 180394,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_gate_lock_glob_LOD0",
+"vm_gate_lock_glob_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_gate_lock_serpent.fbx": {
+"dims": [
+1.2,
+1.39,
+2.48
+],
+"meshes": 2,
+"verts": 271503,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_gate_lock_serpent_LOD0",
+"vm_gate_lock_serpent_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_gate_lock_tree.fbx": {
+"dims": [
+2.2,
+1.78,
+2.33
+],
+"meshes": 2,
+"verts": 248513,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_gate_lock_tree_LOD0",
+"vm_gate_lock_tree_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_serpent_altar.fbx": {
+"dims": [
+5.13,
+5.31,
+5.45
+],
+"meshes": 2,
+"verts": 206295,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_serpent_altar_LOD0",
+"vm_serpent_altar_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_serpent_pillar.fbx": {
+"dims": [
+1.86,
+2.05,
+6.44
+],
+"meshes": 2,
+"verts": 127153,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_serpent_pillar_LOD0",
+"vm_serpent_pillar_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_serpent_ribs.fbx": {
+"dims": [
+2.83,
+6.21,
+2.93
+],
+"meshes": 2,
+"verts": 132506,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_serpent_ribs_LOD0",
+"vm_serpent_ribs_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_serpent_skull.fbx": {
+"dims": [
+3.6,
+3.6,
+2.33
+],
+"meshes": 2,
+"verts": 150633,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_serpent_skull_LOD0",
+"vm_serpent_skull_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_serpent_wall_arch.fbx": {
+"dims": [
+5.69,
+3.58,
+4.4
+],
+"meshes": 2,
+"verts": 271668,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_serpent_wall_arch_LOD0",
+"vm_serpent_wall_arch_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_serpent_wall_broken.fbx": {
+"dims": [
+5.54,
+2.34,
+4.96
+],
+"meshes": 2,
+"verts": 387661,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_serpent_wall_broken_LOD0",
+"vm_serpent_wall_broken_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_serpent_wall_corner.fbx": {
+"dims": [
+5.23,
+5.46,
+4.32
+],
+"meshes": 2,
+"verts": 249184,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_serpent_wall_corner_LOD0",
+"vm_serpent_wall_corner_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_serpent_wall_straight.fbx": {
+"dims": [
+5.07,
+1.34,
+4.02
+],
+"meshes": 2,
+"verts": 336947,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_serpent_wall_straight_LOD0",
+"vm_serpent_wall_straight_LOD1"
+]
+},
+"Resources/Models/VaelMora/Map/vm_serpent_wall_tall.fbx": {
+"dims": [
+4.02,
+4.68,
+5.64
+],
+"meshes": 2,
+"verts": 272468,
+"mats": 1,
+"tex": 0,
+"meshnames": [
+"vm_serpent_wall_tall_LOD0",
+"vm_serpent_wall_tall_LOD1"
+]
+}
+}

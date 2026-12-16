@@ -1,0 +1,1174 @@
+BlenderSource/Backups/OldClayPlanets/Models/planet_1.fbx
+BlenderSource/Backups/OldClayPlanets/Models/planet_10.fbx
+BlenderSource/Backups/OldClayPlanets/Models/planet_11.fbx
+BlenderSource/Backups/OldClayPlanets/Models/planet_2.fbx
+BlenderSource/Backups/OldClayPlanets/Models/planet_3.fbx
+BlenderSource/Backups/OldClayPlanets/Models/planet_4.fbx
+BlenderSource/Backups/OldClayPlanets/Models/planet_5.fbx
+BlenderSource/Backups/OldClayPlanets/Models/planet_6.fbx
+BlenderSource/Backups/OldClayPlanets/Models/planet_7.fbx
+BlenderSource/Backups/OldClayPlanets/Models/planet_8.fbx
+BlenderSource/Backups/OldClayPlanets/Models/planet_9.fbx
+BlenderSource/CENARIO/ARVORE2.glb
+BlenderSource/CENARIO/PEDRA-LARANJA-2.glb
+BlenderSource/CENARIO/PEDRA-LARANJA-3.glb
+BlenderSource/CENARIO/PEDRA-LARANJA-4.glb
+BlenderSource/CENARIO/PEDRA-LARANJA-5.glb
+BlenderSource/CENARIO/PEDRA-LARANJA-6.glb
+BlenderSource/CENARIO/PEDRA-LARANJA.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/BOSS/BOSS.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/BOSS/cristal_destino_01.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/BOSS/cristal_destino_03.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/BOSS/cristal_destino_04.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/BOSS/cristal_destino_05.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/BOSS/cristal_destino_06.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/BOSS/cristal_destino_07.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_04a30241-0bdc-4f0b-b1df-e626063a8f29_0000_0.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_04a30241-0bdc-4f0b-b1df-e626063a8f29_0001_1.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_04a30241-0bdc-4f0b-b1df-e626063a8f29_0002_2.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_04a30241-0bdc-4f0b-b1df-e626063a8f29_0003_3.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_04a30241-0bdc-4f0b-b1df-e626063a8f29_0004_4.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_04a30241-0bdc-4f0b-b1df-e626063a8f29_0005_5.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_0c09f4e0-5b6b-459b-b0a7-284f5e77c716_0000_0.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_0c09f4e0-5b6b-459b-b0a7-284f5e77c716_0001_1.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_0c09f4e0-5b6b-459b-b0a7-284f5e77c716_0002_2.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_0c09f4e0-5b6b-459b-b0a7-284f5e77c716_0003_3.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_0c09f4e0-5b6b-459b-b0a7-284f5e77c716_0004_4.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_0c09f4e0-5b6b-459b-b0a7-284f5e77c716_0005_5.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_5816674e-f340-4bb7-afbe-45a3719aba13_0000_0.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_5816674e-f340-4bb7-afbe-45a3719aba13_0001_1.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_5816674e-f340-4bb7-afbe-45a3719aba13_0002_2.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_5816674e-f340-4bb7-afbe-45a3719aba13_0003_3.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_5816674e-f340-4bb7-afbe-45a3719aba13_0004_4.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_c5fdbfac-7546-4028-813b-3f75ceb3ac92_0000_0.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_c5fdbfac-7546-4028-813b-3f75ceb3ac92_0001_1.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_c5fdbfac-7546-4028-813b-3f75ceb3ac92_0002_2.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_c5fdbfac-7546-4028-813b-3f75ceb3ac92_0003_3.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_c5fdbfac-7546-4028-813b-3f75ceb3ac92_0004_4.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/Planet_Discover_KharDun_3D/agentic_c5fdbfac-7546-4028-813b-3f75ceb3ac92_0005_5.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_01.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_01_alt.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_01_alt_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_01_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_02.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_03.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_03_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_04.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_04_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_05.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_05_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_06.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_06_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/cristais_destino/cristal_destino_07.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/cave_entrance_arch_khardun.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/cave_entrance_arch_khardun_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/cave_floor_tile_flat_01.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/cave_floor_tile_flat_01_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/cave_wall_corner_01.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/cave_wall_corner_01_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/cave_wall_passage_01.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/cave_wall_passage_01_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/cave_wall_straight_01.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/cave_wall_straight_01_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/cavern_crystal_bridge.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/cavern_light_pillar_4sides.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/crashed_ship_anu.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/crashed_ship_anu_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/floor_inscription_tablet.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/khardun_scout_strong.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/khardun_scout_strong_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/khardun_scout_weak.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/planet_discover_3d/khardun_fase1/khardun_scout_weak_shaded.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/ultmos3d/agentic_92fdbddd-cad1-4397-8841-65eb143f5199_0000_0.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/ultmos3d/agentic_92fdbddd-cad1-4397-8841-65eb143f5199_0001_1.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/ultmos3d/agentic_92fdbddd-cad1-4397-8841-65eb143f5199_0002_2.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/ultmos3d/agentic_92fdbddd-cad1-4397-8841-65eb143f5199_0003_3.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/ultmos3d/agentic_92fdbddd-cad1-4397-8841-65eb143f5199_0004_4.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/ultmos3d/agentic_92fdbddd-cad1-4397-8841-65eb143f5199_0005_5.glb
+BlenderSource/CENARIO/PRIMEIRA FAZE/ultmos3d/agentic_92fdbddd-cad1-4397-8841-65eb143f5199_0006_6.glb
+BlenderSource/CENARIO/arvore morta.glb
+BlenderSource/CENARIO/arvore.glb
+BlenderSource/CENARIO/base_basic_pbr.glb
+BlenderSource/CENARIO/base_basic_shaded.glb
+BlenderSource/CENARIO/bau/base_basic_pbr.glb
+BlenderSource/CENARIO/bau/base_basic_shaded.glb
+BlenderSource/CENARIO/cogumelo.glb
+BlenderSource/CENARIO/cogumelo2.glb
+BlenderSource/CENARIO/flor.glb
+BlenderSource/CENARIO/flor2.glb
+BlenderSource/CENARIO/pedra.glb
+BlenderSource/CENARIO/plataforma-CYBERPUNK.glb
+BlenderSource/Characters/1. Sucateiro — Arcano.glb
+BlenderSource/Characters/10. Psiônico — Arcano IX.glb
+BlenderSource/Characters/11. Cronomante Estelar.glb
+BlenderSource/Characters/12. SAQUEADOR — Arcano XIV.glb
+BlenderSource/Characters/13. Oráculo Quântico2 — Arcano XIV.glb
+BlenderSource/Characters/2. Bio-Alquimista — Arcano I.glb
+BlenderSource/Characters/3. Luminar — Arcano II.glb
+BlenderSource/Characters/4. Terraformador — Arcano III.glb
+BlenderSource/Characters/5. Vanguarda — Arcano IV.glb
+BlenderSource/Characters/6. Emissário — Arcano V.glb
+BlenderSource/Characters/7. Sintetizador — Arcano VI.glb
+BlenderSource/Characters/8. Lançador Orbital — Arcano VII.glb
+BlenderSource/Characters/9. Cibermonge — Arcano VIII.glb
+BlenderSource/Characters/PRINCIPAL FEMININO/base_basic_pbr.glb
+BlenderSource/Characters/PRINCIPAL FEMININO/base_basic_shaded.glb
+BlenderSource/Characters/PRINCIPAL MASCULINO/base_basic_pbr.glb
+BlenderSource/Characters/PRINCIPAL MASCULINO/base_basic_shaded.glb
+BlenderSource/Characters/base_basic_pbr.glb
+BlenderSource/Characters/base_basic_shaded.glb
+BlenderSource/Characters/samurai warrior 3d model.glb
+BlenderSource/ESPAÇO/1.glb
+BlenderSource/ESPAÇO/10.glb
+BlenderSource/ESPAÇO/11.glb
+BlenderSource/ESPAÇO/2.glb
+BlenderSource/ESPAÇO/3.glb
+BlenderSource/ESPAÇO/4.glb
+BlenderSource/ESPAÇO/5.glb
+BlenderSource/ESPAÇO/6.glb
+BlenderSource/ESPAÇO/7.glb
+BlenderSource/ESPAÇO/8.glb
+BlenderSource/ESPAÇO/9.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/CABINE DE CONTROLE/pack/combined_world/glb/scene_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/agentic_ccaddb3d-33da-4e5a-a705-edf5355eab49_0000_0.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/agentic_ccaddb3d-33da-4e5a-a705-edf5355eab49_0001_1.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/agentic_ccaddb3d-33da-4e5a-a705-edf5355eab49_0002_2.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/agentic_ccaddb3d-33da-4e5a-a705-edf5355eab49_0003_3.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/agentic_ccaddb3d-33da-4e5a-a705-edf5355eab49_0004_4.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/agentic_ccaddb3d-33da-4e5a-a705-edf5355eab49_0005_5.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/agentic_ccaddb3d-33da-4e5a-a705-edf5355eab49_0006_6.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/agentic_ccaddb3d-33da-4e5a-a705-edf5355eab49_0012_12.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/agentic_ccaddb3d-33da-4e5a-a705-edf5355eab49_0016_16.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/agentic_ccaddb3d-33da-4e5a-a705-edf5355eab49_0017_17.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0000/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0001/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0002/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0003/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0004/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0005/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0006/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0007/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0008/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0009/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0010/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0011/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0012/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0013/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0014/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0015/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0016/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/dormitorios e cozinha/pack/separated_objects/glb/object_0017/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/nave/base_basic_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/salademaquinas/pack/separated_objects/glb/object_0000/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/salademaquinas/pack/separated_objects/glb/object_0001/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/salademaquinas/pack/separated_objects/glb/object_0002/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/salademaquinas/pack/separated_objects/glb/object_0003/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/salademaquinas/pack/separated_objects/glb/object_0004/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/salademaquinas/pack/separated_objects/glb/object_0005/model_pbr.glb
+BlenderSource/ESPAÇO/NAVE PRINCIPAL/salademaquinas/pack/separated_objects/glb/object_0006/model_pbr.glb
+BlenderSource/ESPAÇO/NOVOS ASSETS/NAVE CAÇA INIMIGO/base_basic_pbr.glb
+BlenderSource/ESPAÇO/NOVOS ASSETS/NAVE CAÇA INIMIGO/base_basic_shaded.glb
+BlenderSource/ESPAÇO/NOVOS ASSETS/NAVE HEAVY INIMIGO/base_basic_pbr.glb
+BlenderSource/ESPAÇO/NOVOS ASSETS/NAVE HEAVY INIMIGO/base_basic_shaded.glb
+BlenderSource/ESPAÇO/NOVOS ASSETS/NAVE LONGO ALCANCE/base_basic_pbr.glb
+BlenderSource/ESPAÇO/NOVOS ASSETS/NAVE LONGO ALCANCE/base_basic_shaded.glb
+BlenderSource/FERREIRO/MARTELO/base_basic_pbr.glb
+BlenderSource/FERREIRO/MARTELO/base_basic_shaded.glb
+BlenderSource/FERREIRO/MESA/base_basic_pbr.glb
+BlenderSource/FERREIRO/MESA/base_basic_shaded.glb
+BlenderSource/FERREIRO/hammer_on_anvil.glb
+BlenderSource/agentic_0003_pack_glb_model.glb
+BlenderSource/base/2/base_basic_pbr.glb
+BlenderSource/base/2/base_basic_shaded.glb
+BlenderSource/base/CHECKPOINT.glb
+BlenderSource/base/COROA DA SINGULARIDADE/base_basic_pbr.glb
+BlenderSource/base/COROA DA SINGULARIDADE/base_basic_shaded.glb
+BlenderSource/base/COSMIC BONSAI/base_basic_pbr.glb
+BlenderSource/base/COSMIC BONSAI/base_basic_shaded.glb
+BlenderSource/base/COSMIC MEGA STRUTRE.glb
+BlenderSource/base/CRISOL DE DOBRA.glb
+BlenderSource/base/SINGULARIDADE.glb
+BlenderSource/base/extracted/2/base_basic_pbr.glb
+BlenderSource/base/extracted/2/base_basic_shaded.glb
+BlenderSource/base/extracted/COROA DA SINGULARIDADE/base_basic_pbr.glb
+BlenderSource/base/extracted/COROA DA SINGULARIDADE/base_basic_shaded.glb
+BlenderSource/base/extracted/COSMIC BONSAI/base_basic_pbr.glb
+BlenderSource/base/extracted/COSMIC BONSAI/base_basic_shaded.glb
+BlenderSource/crystais do destino/cristal_destino_02.glb
+BlenderSource/mapa/assets/arvore.glb
+BlenderSource/mapa/assets/arvore2.glb
+BlenderSource/mapa/assets/arvore3.glb
+BlenderSource/mapa/assets/shallow pool.glb
+BlenderSource/mapa/assets/stone arch.glb
+BlenderSource/monster/cogumeloman.glb
+BlenderSource/monster/mechabelha.glb
+BlenderSource/monster/mechflaming.glb
+BlenderSource/monster/mechfrog.glb
+BlenderSource/monster/mechguaxinin.glb
+BlenderSource/pets/partoralemao.glb
+BlenderSource/pets/pug.glb
+BlenderSource/pets/roundrover.glb
+BlenderSource/pets/spacesgip.glb
+BlenderSource/weapons/UNICAS/CHICOTE DE MATO.glb
+BlenderSource/weapons/UNICAS/ESPADA 2 VERMELHA.glb
+BlenderSource/weapons/UNICAS/ESPADA DE PENA.glb
+BlenderSource/weapons/UNICAS/ESPADA LIRA.glb
+BlenderSource/weapons/UNICAS/ESPADA PRINCIPAL.glb
+BlenderSource/weapons/UNICAS/FOICE - 7.glb
+BlenderSource/weapons/UNICAS/RIFLE DE LONGO ALCANCE.glb
+BlenderSource/weapons/UNICAS/agentic_0003_pack_glb_model.glb
+BlenderSource/weapons/UNICAS/agentic_0005_pack_glb_model.glb
+BlenderSource/weapons/UNICAS/amcora com faixa roxa.glb
+BlenderSource/weapons/UNICAS/arma do batman.glb
+BlenderSource/weapons/UNICAS/espada dk.glb
+BlenderSource/weapons/UNICAS/foiceampulheta/base_basic_pbr.glb
+BlenderSource/weapons/UNICAS/foiceampulheta/base_basic_shaded.glb
+BlenderSource/weapons/UNICAS/leques.glb
+BlenderSource/weapons/UNICAS/triddente.glb
+BlenderSource/weapons/lendarias/ESCUDO - LENDARIO.glb
+BlenderSource/weapons/lendarias/LENDARIA - LUVA.glb
+BlenderSource/weapons/lendarias/LENDARIA ESPADA 2 MAOS.glb
+BlenderSource/weapons/lendarias/LENDARIA ESPADA.glb
+BlenderSource/weapons/lendarias/LENDARIA LANÇA.glb
+BlenderSource/weapons/lendarias/LENDARIA RIFLE LONGO ALCANCE.glb
+BlenderSource/weapons/lendarias/LENDARIA STAF.glb
+Game/Assets/Art/VaelMora/Arena/Models/arena_ceu_cosmico.fbx
+Game/Assets/Art/VaelMora/Arena/Models/arena_cristal.fbx
+Game/Assets/Art/VaelMora/Arena/Models/arena_nicho_arco.fbx
+Game/Assets/Art/VaelMora/Arena/Models/arena_passagem_arco.fbx
+Game/Assets/Art/VaelMora/Arena/Models/arena_pilar_cristal.fbx
+Game/Assets/Art/VaelMora/Arena/Models/arena_piso_circulo.fbx
+Game/Assets/Art/VaelMora/Arena/Models/arena_raios_luz.fbx
+Game/Assets/Art/VaelMora/Arena/Models/arena_vestibulo.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_broken_bridge.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_crystal_mineral.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_debris_01.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_debris_02.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_debris_03.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_debris_04.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_debris_05.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_debris_06.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_debris_07.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_debris_08.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_debris_10.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_debris_15.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_debris_17.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_drone_robo.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_glass_tree_a.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_glass_tree_b.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_green_stairs.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_marble_bridge.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_prism_pedestal.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_root_arch_bridge.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_root_walkway.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_ruined_building.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_scanner_outpost.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_slime_castle.fbx
+Game/Assets/Art/VaelMora/Map/Models/vm_temple_arch.fbx
+Game/Assets/Art/VaelMora/Mobs/Models/vm_mob_aracnideo_osseo.fbx
+Game/Assets/Art/VaelMora/Mobs/Models/vm_mob_aracnideo_veneno.fbx
+Game/Assets/Art/VaelMora/Mobs/Models/vm_mob_criatura_fossa.fbx
+Game/Assets/Art/VaelMora/Mobs/Models/vm_mob_guardiao_cristal.fbx
+Game/Assets/Art/VaelMora/Mobs/Models/vm_mob_slime_atirador.fbx
+Game/Assets/Art/VaelMora/Mobs/Models/vm_mob_slime_bruto.fbx
+Game/Assets/Art/VaelMora/Mobs/Models/vm_mob_slime_rapido.fbx
+Game/Assets/Resources/Animations/Hero/ANDARDOHEROI1.fbx
+Game/Assets/Resources/Animations/Hero/Bow_Idle_Combate.fbx
+Game/Assets/Resources/Animations/Hero/Bow_Shoot.fbx
+Game/Assets/Resources/Animations/Hero/COMEMORACAO.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_armada to esquiva.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_armada.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_au to role.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_au.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_bencao.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_capoeira (2).fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_capoeira (3).fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_capoeira.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_chapa 2.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_chapa giratoria 2.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_chapa-giratoria.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_chapaeu de couro.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_esquiva 1.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_esquiva 2.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_esquiva 3.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_esquiva 4.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_esquiva 5.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_ginga backward.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_ginga forward.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_ginga sideways 1.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_ginga sideways 2.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_ginga sideways to au.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_ginga variation 1.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_ginga variation 2.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_ginga variation 3.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_macaco side.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_martelo 2.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_martelo 3.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_martelo do chau sem mao.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_martelo do chau.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_meia lua de compasso back.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_meia lua de compasso.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_meia lua de frente.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_pontera.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_queshada 1.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_queshada 2.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_rasteira 1.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_rasteira 2.fbx
+Game/Assets/Resources/Animations/Hero/Capoeira_Pack_troca 1.fbx
+Game/Assets/Resources/Animations/Hero/Dodge_Authored_hero_princess_anu.fbx
+Game/Assets/Resources/Animations/Hero/DualPistol_Idle_Combate.fbx
+Game/Assets/Resources/Animations/Hero/Dying.fbx
+Game/Assets/Resources/Animations/Hero/ENDBATLEESPADAXIM.fbx
+Game/Assets/Resources/Animations/Hero/ESCALANDOMONTANHA.fbx
+Game/Assets/Resources/Animations/Hero/ESQUIVA ESPECIAL - HABILIDADE UNICA DE ARQUEIRO QUE PRECISA SER APRENDIDA.fbx
+Game/Assets/Resources/Animations/Hero/Enemy_Guard_Idle.fbx
+Game/Assets/Resources/Animations/Hero/Enemy_Skill_TwoHand.fbx
+Game/Assets/Resources/Animations/Hero/Enemy_Strike_Blunt.fbx
+Game/Assets/Resources/Animations/Hero/Enemy_Strike_Overhead.fbx
+Game/Assets/Resources/Animations/Hero/Enemy_Strike_Sword.fbx
+Game/Assets/Resources/Animations/Hero/Grab And Put Back Rifle.fbx
+Game/Assets/Resources/Animations/Hero/Hero_HeroicIdle_Sword.fbx
+Game/Assets/Resources/Animations/Hero/Hero_TPose_Avatar.fbx
+Game/Assets/Resources/Animations/Hero/IdleSOLDADOPARADO.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_arcanista_plasma.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_atirador_fotons.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_bio_alquimista.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_cavaleiro_vazio.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_cibermonge.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_corsario_estelar.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_cronomante_estelar.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_emissario.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_engenheiro_balistico.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_espectro_fase.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_gemea_celeste.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_gemeo_abissal.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_grao_arquiteto_lamina.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_hero_princess_anu.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_hibrida_draconica.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_holografico.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_inquisidor_psionico.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_invocador_cosmico.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_lancador_orbital.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_luminar.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_mercenario_dimensional.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_nucleo_primordial.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_oraculo_quantico.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_paladina_solar.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_psionico.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_quebradora_sistemas.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_ronin_cristal.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_saqueador.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_sintetizador.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_sucateiro.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_tecela_neon.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_terraformador.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Authored_vanguarda.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Combate_Guarda.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Parado_Feminino.fbx
+Game/Assets/Resources/Animations/Hero/Idle_Parado_Masculino.fbx
+Game/Assets/Resources/Animations/Hero/Longbow_Locomotion_Pack_standing idle 01.fbx
+Game/Assets/Resources/Animations/Hero/Longbow_Locomotion_Pack_standing run back.fbx
+Game/Assets/Resources/Animations/Hero/Longbow_Locomotion_Pack_standing run forward stop.fbx
+Game/Assets/Resources/Animations/Hero/Longbow_Locomotion_Pack_standing run forward.fbx
+Game/Assets/Resources/Animations/Hero/Longbow_Locomotion_Pack_standing run left.fbx
+Game/Assets/Resources/Animations/Hero/Longbow_Locomotion_Pack_standing run right.fbx
+Game/Assets/Resources/Animations/Hero/Longbow_Locomotion_Pack_standing turn 90 left.fbx
+Game/Assets/Resources/Animations/Hero/Longbow_Locomotion_Pack_standing turn 90 right.fbx
+Game/Assets/Resources/Animations/Hero/Longbow_Locomotion_Pack_standing walk back.fbx
+Game/Assets/Resources/Animations/Hero/Longbow_Locomotion_Pack_standing walk forward.fbx
+Game/Assets/Resources/Animations/Hero/Longbow_Locomotion_Pack_standing walk left.fbx
+Game/Assets/Resources/Animations/Hero/Longbow_Locomotion_Pack_standing walk right.fbx
+Game/Assets/Resources/Animations/Hero/MAGIADEDEBUFF.fbx
+Game/Assets/Resources/Animations/Hero/MAGONEGRO.fbx
+Game/Assets/Resources/Animations/Hero/MONSTROPARADO.fbx
+Game/Assets/Resources/Animations/Hero/MONSTROPARADO2.fbx
+Game/Assets/Resources/Animations/Hero/Magic Heal.fbx
+Game/Assets/Resources/Animations/Hero/Mixamo_TPose_Avatar.fbx
+Game/Assets/Resources/Animations/Hero/Mutant Walking.fbx
+Game/Assets/Resources/Animations/Hero/PEGARITENSNASFABRICAS.fbx
+Game/Assets/Resources/Animations/Hero/Pistol_Fire.fbx
+Game/Assets/Resources/Animations/Hero/Pistol_Idle_Combate.fbx
+Game/Assets/Resources/Animations/Hero/Pistol_Idle_Relaxado.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_crouch idle.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_crouch to standing idle.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing block idle.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing block react large.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing disarm over shoulder.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing disarm underarm.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing idle looking ver. 1.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing idle looking ver. 2.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing idle.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing jump.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing melee attack 360 high.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing melee attack 360 low.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing melee attack backhand.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing melee attack downward.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing melee attack horizontal.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing melee attack kick ver. 1.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing melee attack kick ver. 2.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing melee combo attack ver. 1.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing melee combo attack ver. 2.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing melee combo attack ver. 3.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing melee run jump attack.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing react large from left.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing react large from right.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing react large gut.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing run back.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing run forward.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing taunt battlecry.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing taunt chest thump.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing turn left 90.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing turn right 90.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing walk back.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing walk forward.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing walk left.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_standing walk right.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed equip over shoulder.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed equip underarm.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed idle looking ver. 1.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed idle looking ver. 2.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed idle.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed jump running.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed jump.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed run back.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed run forward.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed turn left 90.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed turn right 90.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed walk back.fbx
+Game/Assets/Resources/Animations/Hero/Pro_Melee_Axe_Pack_unarmed walk forward.fbx
+Game/Assets/Resources/Animations/Hero/QUANDORECEBEACURA.fbx
+Game/Assets/Resources/Animations/Hero/REVIVE.fbx
+Game/Assets/Resources/Animations/Hero/Reaction.fbx
+Game/Assets/Resources/Animations/Hero/Rifle_Crit_React.fbx
+Game/Assets/Resources/Animations/Hero/Rifle_Fire.fbx
+Game/Assets/Resources/Animations/Hero/Rifle_Fire_Walk.fbx
+Game/Assets/Resources/Animations/Hero/Rifle_Idle_Automatico.fbx
+Game/Assets/Resources/Animations/Hero/Rifle_Idle_Espingarda.fbx
+Game/Assets/Resources/Animations/Hero/Rifle_Jump.fbx
+Game/Assets/Resources/Animations/Hero/Rifle_Run_Stop.fbx
+Game/Assets/Resources/Animations/Hero/Rifle_Walk.fbx
+Game/Assets/Resources/Animations/Hero/Running.fbx
+Game/Assets/Resources/Animations/Hero/SUBINDOESCADA.fbx
+Game/Assets/Resources/Animations/Hero/Shooting Arrow.fbx
+Game/Assets/Resources/Animations/Hero/Standing Block React Large.fbx
+Game/Assets/Resources/Animations/Hero/Standing Melee Attack Downward.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sheath sword 1.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sheath sword 2.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield 180 turn (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield 180 turn.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield attack (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield attack (3).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield attack (4).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield attack.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield block (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield block idle.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield block.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield casting (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield casting.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield crouch block (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield crouch block idle.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield crouch block.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield crouch idle.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield crouch.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield crouching (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield crouching (3).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield crouching.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield death (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield death.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield idle (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield idle (3).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield idle (4).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield idle.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield impact (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield impact (3).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield impact.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield jump (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield jump.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield kick.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield power up.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield run (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield run.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield slash (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield slash (3).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield slash (4).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield slash (5).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield slash.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield strafe (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield strafe (3).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield strafe (4).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield strafe.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield turn (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield turn.fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield walk (2).fbx
+Game/Assets/Resources/Animations/Hero/Sword_and_Shield_Pack_sword and shield walk.fbx
+Game/Assets/Resources/Animations/Hero/TREINAMENTOTROPAS.fbx
+Game/Assets/Resources/Animations/Hero/TREINAMENTOTROPAS2.fbx
+Game/Assets/Resources/Animations/Hero/ataquecriticalandaumacasapratras.fbx
+Game/Assets/Resources/Animations/Hero/batendoemobjeto.fbx
+Game/Assets/Resources/Animations/Hero/blessing.fbx
+Game/Assets/Resources/Animations/Hero/correndodelado.fbx
+Game/Assets/Resources/Animations/Hero/dancafemininaafk3sec.fbx
+Game/Assets/Resources/Animations/Hero/dançaafk3sec.fbx
+Game/Assets/Resources/Animations/Hero/descendo.fbx
+Game/Assets/Resources/Animations/Hero/golpedaclassemonk.fbx
+Game/Assets/Resources/Animations/Hero/homem Running Backward.fbx
+Game/Assets/Resources/Animations/Hero/magiasummoner.fbx
+Game/Assets/Resources/Animations/Hero/magic cast 1.fbx
+Game/Assets/Resources/Animations/Hero/masculinocorreepara.fbx
+Game/Assets/Resources/Animations/Hero/masculinocorrendo.fbx
+Game/Assets/Resources/Animations/Hero/negociando.fbx
+Game/Assets/Resources/Animations/Hero/parado.fbx
+Game/Assets/Resources/Animations/Hero/recebendodano.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_abyssal_eye.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_abyssal_paladin.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_anu_titan.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_besta_crosta.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_carnivore_plant.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_crystal_wyvern.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_eclipse_hollow_knight.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_iron_general.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_mecha_bee.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_mecha_flamingo.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_mecha_frog.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_mecha_raccoon.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_mechanical_dragon.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_obsidian_hound.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_photon_scorpion.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_rift_reaper.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_shadow_inquisitor.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_shroom_warden.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_slag_hound.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_venom_stalker.fbx
+Game/Assets/Resources/Animations/Monsters/Idle_Authored_monster_void_beetle.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_bridge_ornate.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_bridge_tunnel.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_bridge_vault_gate.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_duct_outfall_wall.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_duct_pipes_wall.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_floating_crystal_steps.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_floor_bridge_grate.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_floor_corner_sidewalk.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_floor_curb_grate.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_floor_star_inlay.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_flying_buttress.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_pillar_corinthian.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_ramp_gold_rail.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_stairs_grand.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_wall_bay_window.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_wall_corner.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/arch_wall_straight.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/door_cosmic_portal_arch.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/door_gothic_arched_portal.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/door_imperial_double_gate.fbx
+Game/Assets/Resources/Models/AureaNexo/Architecture/door_stained_glass_arch.fbx
+Game/Assets/Resources/Models/AureaNexo/Buildings/building_astral_lyceum_rotunda_dome.fbx
+Game/Assets/Resources/Models/AureaNexo/Buildings/building_chamber_of_contracts_hall.fbx
+Game/Assets/Resources/Models/AureaNexo/Buildings/building_conclave_citadel_north.fbx
+Game/Assets/Resources/Models/AureaNexo/Buildings/building_cosmic_apothecary_house1.fbx
+Game/Assets/Resources/Models/AureaNexo/Buildings/building_hydro_aether_forge.fbx
+Game/Assets/Resources/Models/AureaNexo/Buildings/building_imperial_mansion_house3.fbx
+Game/Assets/Resources/Models/AureaNexo/Buildings/building_imperial_market_stall.fbx
+Game/Assets/Resources/Models/AureaNexo/Buildings/building_noble_spire_house2.fbx
+Game/Assets/Resources/Models/AureaNexo/Fauna/fauna_cosmic_koi_carp.fbx
+Game/Assets/Resources/Models/AureaNexo/Fauna/fauna_ether_manta_ray.fbx
+Game/Assets/Resources/Models/AureaNexo/Fauna/fauna_prism_imperial_owl.fbx
+Game/Assets/Resources/Models/AureaNexo/Macro/building_macro_astral_lyceum_rotunda_obsidian_gold_cosmic_purple_stained_glass_dome.fbx
+Game/Assets/Resources/Models/AureaNexo/Macro/building_macro_central_citadel_conclave_gothic_gold_obsidian_giant_cyan_crystal_spire.fbx
+Game/Assets/Resources/Models/AureaNexo/Macro/building_macro_imperial_trade_hall_gothic_arch_hangar_obsidian_gold_glass_roof.fbx
+Game/Assets/Resources/Models/AureaNexo/Macro/prop_macro_obelisk_pylon_obsidian_gold_frame_floating_glowing_cyan_crystal_spire.fbx
+Game/Assets/Resources/Models/AureaNexo/Macro/vehicle_macro_imperial_merchant_frigate_spaceship_lowpoly_dark_metal_gold_trim_cyan_thrusters.fbx
+Game/Assets/Resources/Models/AureaNexo/NPCs/npc_cosmic_imperial_scholar.fbx
+Game/Assets/Resources/Models/AureaNexo/NPCs/npc_elven_noble_diplomat.fbx
+Game/Assets/Resources/Models/AureaNexo/Props/prop_crystal_flora_planter.fbx
+Game/Assets/Resources/Models/AureaNexo/Props/prop_crystal_gold_balustrade.fbx
+Game/Assets/Resources/Models/AureaNexo/Props/prop_crystal_lantern_cage.fbx
+Game/Assets/Resources/Models/AureaNexo/Props/prop_crystal_street_signpost.fbx
+Game/Assets/Resources/Models/AureaNexo/Props/prop_cyan_energy_barrier.fbx
+Game/Assets/Resources/Models/AureaNexo/Props/prop_district_crystal_fountain.fbx
+Game/Assets/Resources/Models/AureaNexo/Props/prop_energy_floor_grate.fbx
+Game/Assets/Resources/Models/AureaNexo/Props/prop_floating_cyan_crystal_obelisk.fbx
+Game/Assets/Resources/Models/AureaNexo/Props/prop_imperial_crystal_bench.fbx
+Game/Assets/Resources/Models/AureaNexo/Props/prop_imperial_gold_street_lamp.fbx
+Game/Assets/Resources/Models/AureaNexo/Props/prop_winged_guardian_statue.fbx
+Game/Assets/Resources/Models/AureaNexo/Ships/ship_imperial_cargo_freighter.fbx
+Game/Assets/Resources/Models/AureaNexo/Ships/ship_imperial_merchant_frigate.fbx
+Game/Assets/Resources/Models/AureaNexo/Tech/tech_astral_brass_telescope.fbx
+Game/Assets/Resources/Models/AureaNexo/Tech/tech_astral_fast_travel_beacon.fbx
+Game/Assets/Resources/Models/AureaNexo/Tech/tech_crystal_energy_cargo_container.fbx
+Game/Assets/Resources/Models/AureaNexo/Tech/tech_lyceum_celestial_armillary_sphere.fbx
+Game/Assets/Resources/Models/AureaNexo/Tech/tech_lyceum_holographic_study_desk.fbx
+Game/Assets/Resources/Models/AureaNexo/Tech/tech_prismatic_exchange_holo_pillar.fbx
+Game/Assets/Resources/Models/AureaNexo/Tech/tech_sovereign_astrolabe_monument.fbx
+Game/Assets/Resources/Models/AureaNexo/Vehicles/vehicle_crystal_cargo_hauler.fbx
+Game/Assets/Resources/Models/AureaNexo/Vehicles/vehicle_diplomatic_gondola.fbx
+Game/Assets/Resources/Models/AureaNexo/Vehicles/vehicle_imperial_transit_shuttle.fbx
+Game/Assets/Resources/Models/AureaNexo/aurea_nexo_city_base.fbx
+Game/Assets/Resources/Models/AureaNexo/aurea_nexo_orbital_macro.fbx
+Game/Assets/Resources/Models/Buildings/mothership_droplet_flight.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_F01.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_F02.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_F03.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_F04.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_F05.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_F06.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_F07.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_M01.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_M02.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_M03.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_M04.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_M05.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_M06.fbx
+Game/Assets/Resources/Models/Characters/Avatars/Avatar_M07.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_00_Sucateiro.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_01_BioAlquimista.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_02_Luminar.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_03_Terraformador.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_04_Vanguarda.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_05_Emissario.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_06_Sintetizador.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_07_LancadorOrbital.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_08_Cibermonge.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_09_Psionico.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_10_CronomanteEstelar.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_11_RoninCristal.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_12_Saqueador.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_13_CavaleiroVazio.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_14_OraculoQuantico.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_15_ArcanistaPlasma.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_16_AtiradorFotons.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_17_TecelaNeon.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_18_EspectroFase.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_19_InvocadorCosmico.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_20_Holografico.fbx
+Game/Assets/Resources/Models/Characters/Classes/Class_21_NucleoPrimordial.fbx
+Game/Assets/Resources/Models/Characters/Hero_Female_Base.fbx
+Game/Assets/Resources/Models/Characters/Hero_Male_Base.fbx
+Game/Assets/Resources/Models/Characters/Legendaries/Legendary_01_AngelicaSolis.fbx
+Game/Assets/Resources/Models/Characters/Legendaries/Legendary_02_ValeriusKorr.fbx
+Game/Assets/Resources/Models/Characters/Legendaries/Legendary_03_DanteFerros.fbx
+Game/Assets/Resources/Models/Characters/Legendaries/Legendary_04_LucienVey.fbx
+Game/Assets/Resources/Models/Characters/Legendaries/Legendary_05_NyraAstria.fbx
+Game/Assets/Resources/Models/Characters/Legendaries/Legendary_06_RheaVoss.fbx
+Game/Assets/Resources/Models/Characters/Legendaries/Legendary_07_KieranAshvale.fbx
+Game/Assets/Resources/Models/Characters/Legendaries/Legendary_08A_SeleneVaelor.fbx
+Game/Assets/Resources/Models/Characters/Legendaries/Legendary_08B_NoxianVaelor.fbx
+Game/Assets/Resources/Models/Characters/Legendaries/Legendary_09_DarianLocke.fbx
+Game/Assets/Resources/Models/Cosmic/cosmic_galaxy_3d.fbx
+Game/Assets/Resources/Models/Cosmic/cosmic_nebula_3d.fbx
+Game/Assets/Resources/Models/Cosmic/cosmic_universe_web_3d.fbx
+Game/Assets/Resources/Models/Crystals/cristal_destino_01.fbx
+Game/Assets/Resources/Models/Crystals/cristal_destino_02.fbx
+Game/Assets/Resources/Models/Crystals/cristal_destino_03.fbx
+Game/Assets/Resources/Models/Crystals/cristal_destino_04.fbx
+Game/Assets/Resources/Models/Crystals/cristal_destino_05.fbx
+Game/Assets/Resources/Models/Crystals/cristal_destino_06.fbx
+Game/Assets/Resources/Models/Crystals/cristal_destino_07.fbx
+Game/Assets/Resources/Models/Currency/sob_coin.fbx
+Game/Assets/Resources/Models/Dream/DreamKit.fbx
+Game/Assets/Resources/Models/Environment/chapter01_map1_khardun_surface.fbx
+Game/Assets/Resources/Models/Environment/chapter01_map2_khardun_cavern.fbx
+Game/Assets/Resources/Models/Environments/Env_01_InitialBaseMap.fbx
+Game/Assets/Resources/Models/Environments/Env_01_InitialBaseMap_Terrain.fbx
+Game/Assets/Resources/Models/Equipment/bot_t1_grevas_campo.fbx
+Game/Assets/Resources/Models/Equipment/bot_t1_grevas_campo_F.fbx
+Game/Assets/Resources/Models/Equipment/bot_t1_grevas_campo_M.fbx
+Game/Assets/Resources/Models/Equipment/bot_t2_botas_cineticas.fbx
+Game/Assets/Resources/Models/Equipment/bot_t2_botas_cineticas_F.fbx
+Game/Assets/Resources/Models/Equipment/bot_t2_botas_cineticas_M.fbx
+Game/Assets/Resources/Models/Equipment/bot_t4_passos_estrela.fbx
+Game/Assets/Resources/Models/Equipment/bot_t4_passos_estrela_F.fbx
+Game/Assets/Resources/Models/Equipment/bot_t4_passos_estrela_M.fbx
+Game/Assets/Resources/Models/Equipment/bot_t5_botas_taquion.fbx
+Game/Assets/Resources/Models/Equipment/bot_t5_botas_taquion_F.fbx
+Game/Assets/Resources/Models/Equipment/bot_t5_botas_taquion_M.fbx
+Game/Assets/Resources/Models/Equipment/bot_t6_botas_van_helsing_anu.fbx
+Game/Assets/Resources/Models/Equipment/bot_t6_botas_van_helsing_anu_F.fbx
+Game/Assets/Resources/Models/Equipment/bot_t6_botas_van_helsing_anu_M.fbx
+Game/Assets/Resources/Models/Equipment/cal_t1_calcas_colono.fbx
+Game/Assets/Resources/Models/Equipment/cal_t1_calcas_colono_F.fbx
+Game/Assets/Resources/Models/Equipment/cal_t1_calcas_colono_M.fbx
+Game/Assets/Resources/Models/Equipment/cal_t2_grevas_obsidiana.fbx
+Game/Assets/Resources/Models/Equipment/cal_t2_grevas_obsidiana_F.fbx
+Game/Assets/Resources/Models/Equipment/cal_t2_grevas_obsidiana_M.fbx
+Game/Assets/Resources/Models/Equipment/cal_t4_grevas_guardiao.fbx
+Game/Assets/Resources/Models/Equipment/cal_t4_grevas_guardiao_F.fbx
+Game/Assets/Resources/Models/Equipment/cal_t4_grevas_guardiao_M.fbx
+Game/Assets/Resources/Models/Equipment/cal_t5_calcas_constelacao.fbx
+Game/Assets/Resources/Models/Equipment/cal_t5_calcas_constelacao_F.fbx
+Game/Assets/Resources/Models/Equipment/cal_t5_calcas_constelacao_M.fbx
+Game/Assets/Resources/Models/Equipment/cal_t6_calcas_soberano_anu.fbx
+Game/Assets/Resources/Models/Equipment/cal_t6_calcas_soberano_anu_F.fbx
+Game/Assets/Resources/Models/Equipment/cal_t6_calcas_soberano_anu_M.fbx
+Game/Assets/Resources/Models/Equipment/elm_t2_elmo_prismatico.fbx
+Game/Assets/Resources/Models/Equipment/elm_t2_elmo_prismatico_F.fbx
+Game/Assets/Resources/Models/Equipment/elm_t2_elmo_prismatico_M.fbx
+Game/Assets/Resources/Models/Equipment/elm_t3_diadema_astral.fbx
+Game/Assets/Resources/Models/Equipment/elm_t3_diadema_astral_F.fbx
+Game/Assets/Resources/Models/Equipment/elm_t3_diadema_astral_M.fbx
+Game/Assets/Resources/Models/Equipment/elm_t4_coroa_estelar.fbx
+Game/Assets/Resources/Models/Equipment/elm_t4_coroa_estelar_F.fbx
+Game/Assets/Resources/Models/Equipment/elm_t4_coroa_estelar_M.fbx
+Game/Assets/Resources/Models/Equipment/elm_t5_mascara_singularidade.fbx
+Game/Assets/Resources/Models/Equipment/elm_t5_mascara_singularidade_F.fbx
+Game/Assets/Resources/Models/Equipment/elm_t5_mascara_singularidade_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_hv_bastiao.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_hv_bastiao_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_hv_bastiao_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_lt_arcano.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_lt_arcano_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_lt_arcano_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_lt_espectro.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_lt_espectro_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_lt_espectro_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_md_explorador.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_md_explorador_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_md_explorador_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_md_sentinela.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_md_sentinela_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t1_md_sentinela_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_hv_aegis.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_hv_aegis_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_hv_aegis_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_hv_colosso.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_hv_colosso_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_hv_colosso_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_lt_plasma.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_lt_plasma_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_lt_plasma_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_md_cronos.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_md_cronos_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_md_cronos_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_md_vanguarda.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_md_vanguarda_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t2_md_vanguarda_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t3_hv_basalto.fbx
+Game/Assets/Resources/Models/Equipment/eq_t3_hv_basalto_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t3_hv_basalto_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t3_lt_lamina_luz.fbx
+Game/Assets/Resources/Models/Equipment/eq_t3_lt_lamina_luz_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t3_lt_lamina_luz_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t3_md_arconte.fbx
+Game/Assets/Resources/Models/Equipment/eq_t3_md_arconte_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t3_md_arconte_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t3_md_horizonte.fbx
+Game/Assets/Resources/Models/Equipment/eq_t3_md_horizonte_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t3_md_horizonte_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t4_hv_tita_solar.fbx
+Game/Assets/Resources/Models/Equipment/eq_t4_hv_tita_solar_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t4_hv_tita_solar_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t4_lt_eclipse.fbx
+Game/Assets/Resources/Models/Equipment/eq_t4_lt_eclipse_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t4_lt_eclipse_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t4_lt_supernova.fbx
+Game/Assets/Resources/Models/Equipment/eq_t4_lt_supernova_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t4_lt_supernova_M.fbx
+Game/Assets/Resources/Models/Equipment/eq_t4_md_equilibrio.fbx
+Game/Assets/Resources/Models/Equipment/eq_t4_md_equilibrio_F.fbx
+Game/Assets/Resources/Models/Equipment/eq_t4_md_equilibrio_M.fbx
+Game/Assets/Resources/Models/Equipment/luv_t1_luvas_taticas.fbx
+Game/Assets/Resources/Models/Equipment/luv_t1_luvas_taticas_F.fbx
+Game/Assets/Resources/Models/Equipment/luv_t1_luvas_taticas_M.fbx
+Game/Assets/Resources/Models/Equipment/luv_t2_manoplas_titanio.fbx
+Game/Assets/Resources/Models/Equipment/luv_t2_manoplas_titanio_F.fbx
+Game/Assets/Resources/Models/Equipment/luv_t2_manoplas_titanio_M.fbx
+Game/Assets/Resources/Models/Equipment/luv_t3_luvas_conduite.fbx
+Game/Assets/Resources/Models/Equipment/luv_t3_luvas_conduite_F.fbx
+Game/Assets/Resources/Models/Equipment/luv_t3_luvas_conduite_M.fbx
+Game/Assets/Resources/Models/Equipment/luv_t4_manoplas_ouro_solar.fbx
+Game/Assets/Resources/Models/Equipment/luv_t4_manoplas_ouro_solar_F.fbx
+Game/Assets/Resources/Models/Equipment/luv_t4_manoplas_ouro_solar_M.fbx
+Game/Assets/Resources/Models/Equipment/luv_t5_luvas_arquiteto.fbx
+Game/Assets/Resources/Models/Equipment/luv_t5_luvas_arquiteto_F.fbx
+Game/Assets/Resources/Models/Equipment/luv_t5_luvas_arquiteto_M.fbx
+Game/Assets/Resources/Models/Equipment/luv_t6_manoplas_chi_primordial.fbx
+Game/Assets/Resources/Models/Equipment/luv_t6_manoplas_chi_primordial_F.fbx
+Game/Assets/Resources/Models/Equipment/luv_t6_manoplas_chi_primordial_M.fbx
+Game/Assets/Resources/Models/Hangar/Props/hangar_blast_door.fbx
+Game/Assets/Resources/Models/Hangar/Props/hangar_cargo_crate.fbx
+Game/Assets/Resources/Models/Hangar/Props/hangar_forge_console.fbx
+Game/Assets/Resources/Models/Hangar/Props/hangar_gantry_crane.fbx
+Game/Assets/Resources/Models/Hangar/Props/hangar_power_cart.fbx
+Game/Assets/Resources/Models/Hangar/Props/hangar_robot_arms.fbx
+Game/Assets/Resources/Models/Hangar/Props/hangar_ship_forge.fbx
+Game/Assets/Resources/Models/Hangar/Props/hangar_starfighter_light.fbx
+Game/Assets/Resources/Models/Hangar/Props/hangar_tactical_desk.fbx
+Game/Assets/Resources/Models/Hangar/hangar_360_interior.fbx
+Game/Assets/Resources/Models/KharDun/Collision/cave_entrance_arch_khardun_col.fbx
+Game/Assets/Resources/Models/KharDun/Collision/cave_wall_passage_01_col.fbx
+Game/Assets/Resources/Models/KharDun/Collision/prop_basalt_columns_col.fbx
+Game/Assets/Resources/Models/KharDun/Collision/prop_crystal_cluster_col.fbx
+Game/Assets/Resources/Models/KharDun/Collision/prop_fissured_cliff_block_col.fbx
+Game/Assets/Resources/Models/KharDun/Collision/prop_mine_support_arch_col.fbx
+Game/Assets/Resources/Models/KharDun/Collision/prop_rock_cluster_col.fbx
+Game/Assets/Resources/Models/KharDun/Collision/prop_stone_stairs_col.fbx
+Game/Assets/Resources/Models/KharDun/Collision/prop_sword_rock_a_col.fbx
+Game/Assets/Resources/Models/KharDun/Collision/prop_sword_rock_b_col.fbx
+Game/Assets/Resources/Models/KharDun/boss_colosso_caranguejo_cosmico.fbx
+Game/Assets/Resources/Models/KharDun/boss_colosso_subterraneo.fbx
+Game/Assets/Resources/Models/KharDun/camp_shelter_khardun.fbx
+Game/Assets/Resources/Models/KharDun/camp_supplies_khardun.fbx
+Game/Assets/Resources/Models/KharDun/cave_entrance_arch_khardun.fbx
+Game/Assets/Resources/Models/KharDun/cave_wall_corner_01.fbx
+Game/Assets/Resources/Models/KharDun/cave_wall_passage_01.fbx
+Game/Assets/Resources/Models/KharDun/cave_wall_straight_01.fbx
+Game/Assets/Resources/Models/KharDun/cavern_crystal_bridge.fbx
+Game/Assets/Resources/Models/KharDun/cavern_light_pillar_4sides.fbx
+Game/Assets/Resources/Models/KharDun/cavern_obsidian_cliff_a.fbx
+Game/Assets/Resources/Models/KharDun/cavern_stone_monster.fbx
+Game/Assets/Resources/Models/KharDun/crashed_ship_anu.fbx
+Game/Assets/Resources/Models/KharDun/cristal_destino_01.fbx
+Game/Assets/Resources/Models/KharDun/cristal_destino_02.fbx
+Game/Assets/Resources/Models/KharDun/floor_inscription_tablet.fbx
+Game/Assets/Resources/Models/KharDun/khardun_scout_strong.fbx
+Game/Assets/Resources/Models/KharDun/khardun_scout_weak.fbx
+Game/Assets/Resources/Models/KharDun/monster_besta_crosta.fbx
+Game/Assets/Resources/Models/KharDun/monster_colosso_pedra_general.fbx
+Game/Assets/Resources/Models/KharDun/monster_devorador_crosta.fbx
+Game/Assets/Resources/Models/KharDun/monster_escaravelho_general.fbx
+Game/Assets/Resources/Models/KharDun/npc_koor_dwarf_merchant.fbx
+Game/Assets/Resources/Models/KharDun/npc_koor_miner_a.fbx
+Game/Assets/Resources/Models/KharDun/npc_koor_scavenger_b.fbx
+Game/Assets/Resources/Models/KharDun/prop_basalt_columns.fbx
+Game/Assets/Resources/Models/KharDun/prop_cave_flora.fbx
+Game/Assets/Resources/Models/KharDun/prop_cave_mushrooms.fbx
+Game/Assets/Resources/Models/KharDun/prop_cliff_ledge_block.fbx
+Game/Assets/Resources/Models/KharDun/prop_crystal_cluster.fbx
+Game/Assets/Resources/Models/KharDun/prop_crystal_lantern.fbx
+Game/Assets/Resources/Models/KharDun/prop_crystal_pedestal.fbx
+Game/Assets/Resources/Models/KharDun/prop_fissured_cliff_block.fbx
+Game/Assets/Resources/Models/KharDun/prop_mine_support_arch.fbx
+Game/Assets/Resources/Models/KharDun/prop_rock_cluster.fbx
+Game/Assets/Resources/Models/KharDun/prop_stalagmite_a.fbx
+Game/Assets/Resources/Models/KharDun/prop_stalagmite_b.fbx
+Game/Assets/Resources/Models/KharDun/prop_stone_stairs.fbx
+Game/Assets/Resources/Models/KharDun/prop_sword_rock_a.fbx
+Game/Assets/Resources/Models/KharDun/prop_sword_rock_b.fbx
+Game/Assets/Resources/Models/KharDun/prop_water_basin.fbx
+Game/Assets/Resources/Models/KharDun/super_treasure_chest_anu.fbx
+Game/Assets/Resources/Models/KharDun/treasure_chest_anu.fbx
+Game/Assets/Resources/Models/KharDun/treasure_chest_anu_open.fbx
+Game/Assets/Resources/Models/KharDun/wreckage_debris_03.fbx
+Game/Assets/Resources/Models/KharDun/wreckage_debris_04.fbx
+Game/Assets/Resources/Models/Monsters/monster_abyssal_eye.fbx
+Game/Assets/Resources/Models/Monsters/monster_abyssal_paladin.fbx
+Game/Assets/Resources/Models/Monsters/monster_anu_titan.fbx
+Game/Assets/Resources/Models/Monsters/monster_carnivore_plant.fbx
+Game/Assets/Resources/Models/Monsters/monster_crystal_wyvern.fbx
+Game/Assets/Resources/Models/Monsters/monster_eclipse_hollow_knight.fbx
+Game/Assets/Resources/Models/Monsters/monster_iron_general.fbx
+Game/Assets/Resources/Models/Monsters/monster_mecha_bee.fbx
+Game/Assets/Resources/Models/Monsters/monster_mecha_flamingo.fbx
+Game/Assets/Resources/Models/Monsters/monster_mecha_frog.fbx
+Game/Assets/Resources/Models/Monsters/monster_mecha_raccoon.fbx
+Game/Assets/Resources/Models/Monsters/monster_mechanical_dragon.fbx
+Game/Assets/Resources/Models/Monsters/monster_obsidian_hound.fbx
+Game/Assets/Resources/Models/Monsters/monster_photon_scorpion.fbx
+Game/Assets/Resources/Models/Monsters/monster_rift_reaper.fbx
+Game/Assets/Resources/Models/Monsters/monster_shadow_inquisitor.fbx
+Game/Assets/Resources/Models/Monsters/monster_shroom_warden.fbx
+Game/Assets/Resources/Models/Monsters/monster_slag_hound.fbx
+Game/Assets/Resources/Models/Monsters/monster_venom_stalker.fbx
+Game/Assets/Resources/Models/Monsters/monster_void_beetle.fbx
+Game/Assets/Resources/Models/Pets/pet_partoralemao.fbx
+Game/Assets/Resources/Models/Pets/pet_pug.fbx
+Game/Assets/Resources/Models/Pets/pet_roundrover.fbx
+Game/Assets/Resources/Models/Pets/pet_spacesgip.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_02.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_06.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_07.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_08.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_09.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_10.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_11.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_12.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_13.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_14.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_15.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_16.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_17.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_18.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_19.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_20.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_21.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_22.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_23.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_24.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_25.fbx
+Game/Assets/Resources/Models/Planets/Cosmos/planet_cosmos_jupiter.fbx
+Game/Assets/Resources/Models/Planets/planet_1.fbx
+Game/Assets/Resources/Models/Planets/planet_10.fbx
+Game/Assets/Resources/Models/Planets/planet_11.fbx
+Game/Assets/Resources/Models/Planets/planet_2.fbx
+Game/Assets/Resources/Models/Planets/planet_3.fbx
+Game/Assets/Resources/Models/Planets/planet_4.fbx
+Game/Assets/Resources/Models/Planets/planet_5.fbx
+Game/Assets/Resources/Models/Planets/planet_6.fbx
+Game/Assets/Resources/Models/Planets/planet_7.fbx
+Game/Assets/Resources/Models/Planets/planet_8.fbx
+Game/Assets/Resources/Models/Planets/planet_9.fbx
+Game/Assets/Resources/Models/Planets/planet_secret_aether.fbx
+Game/Assets/Resources/Models/Props/CrystalCluster.fbx
+Game/Assets/Resources/Models/Props/checkpoint_disc_anu.fbx
+Game/Assets/Resources/Models/Props/collector_concept_01_spider_rover.fbx
+Game/Assets/Resources/Models/Props/collector_concept_02_hover_drone.fbx
+Game/Assets/Resources/Models/Props/collector_concept_03_indigenous_golem.fbx
+Game/Assets/Resources/Models/Props/ore_pile_unit.fbx
+Game/Assets/Resources/Models/Props/ore_pile_unit_preview.fbx
+Game/Assets/Resources/Models/Props/resource_source_metals.fbx
+Game/Assets/Resources/Models/Props/resource_source_organics.fbx
+Game/Assets/Resources/Models/Props/super_treasure_chest_anu.fbx
+Game/Assets/Resources/Models/Props/treasure_chest_anu.fbx
+Game/Assets/Resources/Models/Props/treasure_chest_anu_hinged.fbx
+Game/Assets/Resources/Models/Props/treasure_chest_anu_open.fbx
+Game/Assets/Resources/Models/Props/tree.fbx
+Game/Assets/Resources/Models/Ship/mothership_deck1_cockpit.fbx
+Game/Assets/Resources/Models/Ship/mothership_deck2_engineroom.fbx
+Game/Assets/Resources/Models/Ship/mothership_deck3_quarters.fbx
+Game/Assets/Resources/Models/Ship/prop_dwarf_blacksmith_anvil.fbx
+Game/Assets/Resources/Models/Ship/prop_dwarf_merchant_counter.fbx
+Game/Assets/Resources/Models/Ships/Enemies/enemy_archon_cruiser.fbx
+Game/Assets/Resources/Models/Ships/Enemies/enemy_leviathan_dreadnought.fbx
+Game/Assets/Resources/Models/Ships/Enemies/enemy_space_fighter.fbx
+Game/Assets/Resources/Models/Ships/Enemies/enemy_space_heavy.fbx
+Game/Assets/Resources/Models/Ships/Enemies/enemy_space_sniper.fbx
+Game/Assets/Resources/Models/Ships/Enemies/enemy_void_interceptor.fbx
+Game/Assets/Resources/Models/Ships/ship_artillery_t1.fbx
+Game/Assets/Resources/Models/Ships/ship_artillery_upg.fbx
+Game/Assets/Resources/Models/Ships/ship_bomber_t1.fbx
+Game/Assets/Resources/Models/Ships/ship_bomber_upg.fbx
+Game/Assets/Resources/Models/Ships/ship_cosmic_base.fbx
+Game/Assets/Resources/Models/Ships/ship_interceptor_t1.fbx
+Game/Assets/Resources/Models/Ships/ship_interceptor_upg.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_01.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_02.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_03.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_04.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_05.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_06.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_07.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_08.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_09.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_10.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_11.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_12.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_13.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_14.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_15.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_16.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_17.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_18.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_19.fbx
+Game/Assets/Resources/Models/SpaceCombat/Debris/space_debris_20.fbx
+Game/Assets/Resources/Models/SpaceCombat/space_comet_black_rock.fbx
+Game/Assets/Resources/Models/SpaceCombat/space_cosmic_missile.fbx
+Game/Assets/Resources/Models/SpaceCombat/space_proximity_mine_a.fbx
+Game/Assets/Resources/Models/SpaceCombat/space_proximity_mine_b.fbx
+Game/Assets/Resources/Models/Stage01Props/base_checkpoint_anu.fbx
+Game/Assets/Resources/Models/Stage01Props/base_cosmic_bonsai.fbx
+Game/Assets/Resources/Models/Stage01Props/base_hangar_crown.fbx
+Game/Assets/Resources/Models/Stage01Props/base_singularity_mine.fbx
+Game/Assets/Resources/Models/Stage01Props/base_singularity_pad.fbx
+Game/Assets/Resources/Models/Stage01Props/base_sovereign_citadel.fbx
+Game/Assets/Resources/Models/Stage01Props/base_warp_crucible.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_basalt_boulder.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_cyberpunk_platform.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_flower_alien_01.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_flower_alien_02.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_mushroom_bio_01.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_mushroom_bio_02.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_orange_crystal_01.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_orange_crystal_02.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_orange_crystal_03.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_orange_crystal_04.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_orange_crystal_05.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_orange_crystal_06.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_tree_ancient_dead.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_tree_lush_01.fbx
+Game/Assets/Resources/Models/Stage01Props/prop_tree_lush_02.fbx
+Game/Assets/Resources/Models/TerraNovaBase/tnb_props.fbx
+Game/Assets/Resources/Models/TerraNovaBase/tnb_terrain.fbx
+Game/Assets/Resources/Models/VFX/vfx_beam_tube.fbx
+Game/Assets/Resources/Models/VFX/vfx_chrono_rings.fbx
+Game/Assets/Resources/Models/VFX/vfx_dome_hemi.fbx
+Game/Assets/Resources/Models/VFX/vfx_ground_disc.fbx
+Game/Assets/Resources/Models/VFX/vfx_ribbon_spiral.fbx
+Game/Assets/Resources/Models/VFX/vfx_shard_spike.fbx
+Game/Assets/Resources/Models/VFX/vfx_shockwave_torus.fbx
+Game/Assets/Resources/Models/VFX/vfx_slash_arc.fbx
+Game/Assets/Resources/Models/VFX/vfx_slash_double_cross.fbx
+Game/Assets/Resources/Models/VFX/vfx_vortex_funnel.fbx
+Game/Assets/Resources/Models/VaelMora/Bosses/boss_arvore_ancestral.fbx
+Game/Assets/Resources/Models/VaelMora/Bosses/boss_rei_glob.fbx
+Game/Assets/Resources/Models/VaelMora/Bosses/boss_serpente_cosmica.fbx
+Game/Assets/Resources/Models/VaelMora/Bosses/soldado_lanceiro.fbx
+Game/Assets/Resources/Models/VaelMora/Bosses/soldado_mago.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_broken_bridge.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_crystal_mineral.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_01.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_02.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_03.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_04.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_05.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_06.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_07.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_08.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_09.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_10.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_11.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_12.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_13.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_14.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_15.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_16.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_debris_17.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_drone_robo.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_gate_lock_glob.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_gate_lock_serpent.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_gate_lock_tree.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_glass_tree_a.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_glass_tree_b.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_green_stairs.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_marble_bridge.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_prism_pedestal.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_root_arch_bridge.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_root_walkway.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_ruined_building.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_scanner_outpost.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_serpent_altar.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_serpent_pillar.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_serpent_ribs.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_serpent_skull.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_serpent_wall_arch.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_serpent_wall_broken.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_serpent_wall_corner.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_serpent_wall_straight.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_serpent_wall_tall.fbx
+Game/Assets/Resources/Models/VaelMora/Map/vm_slime_castle.prefab
+Game/Assets/Resources/Models/VaelMora/Map/vm_temple_arch.prefab
+Game/Assets/Resources/Models/VaelMora/Mobs/mob_aracnideo_osseo.fbx
+Game/Assets/Resources/Models/VaelMora/Mobs/mob_aracnideo_veneno.fbx
+Game/Assets/Resources/Models/VaelMora/Mobs/vm_mob_criatura_fossa.prefab
+Game/Assets/Resources/Models/VaelMora/Mobs/vm_mob_guardiao_cristal.prefab
+Game/Assets/Resources/Models/VaelMora/Mobs/vm_mob_slime_atirador.prefab
+Game/Assets/Resources/Models/VaelMora/Mobs/vm_mob_slime_bruto.prefab
+Game/Assets/Resources/Models/VaelMora/Mobs/vm_mob_slime_rapido.prefab
+Game/Assets/Resources/Models/VaelMora/arena_ceu_cosmico.prefab
+Game/Assets/Resources/Models/VaelMora/arena_cristal.prefab
+Game/Assets/Resources/Models/VaelMora/arena_nicho_arco.prefab
+Game/Assets/Resources/Models/VaelMora/arena_passagem_arco.prefab
+Game/Assets/Resources/Models/VaelMora/arena_pilar_cristal.prefab
+Game/Assets/Resources/Models/VaelMora/arena_piso_circulo.prefab
+Game/Assets/Resources/Models/VaelMora/arena_raios_luz.prefab
+Game/Assets/Resources/Models/VaelMora/arena_vestibulo.prefab
+Game/Assets/Resources/Models/VaelMora/arvore_vidro_a.prefab
+Game/Assets/Resources/Models/VaelMora/arvore_vidro_b.prefab
+Game/Assets/Resources/Models/VaelMora/bloco_caido_cobertura.prefab
+Game/Assets/Resources/Models/VaelMora/boss_guardiao_cristal.fbx
+Game/Assets/Resources/Models/VaelMora/cristal_ciano_nodulo.prefab
+Game/Assets/Resources/Models/VaelMora/drone_engolido_pelo_vidro.prefab
+Game/Assets/Resources/Models/VaelMora/mob_criatura_fossa.prefab
+Game/Assets/Resources/Models/VaelMora/mob_guardiao_cristal_bosque.prefab
+Game/Assets/Resources/Models/VaelMora/mob_slime_acido_comum.prefab
+Game/Assets/Resources/Models/VaelMora/mob_slime_atirador.prefab
+Game/Assets/Resources/Models/VaelMora/mob_slime_bruto.prefab
+Game/Assets/Resources/Models/VaelMora/mob_slime_divisor_meduso.prefab
+Game/Assets/Resources/Models/VaelMora/mob_slime_espinho_cristal.prefab
+Game/Assets/Resources/Models/VaelMora/mob_slime_rapido.prefab
+Game/Assets/Resources/Models/VaelMora/pedestal_prisma_secundario.prefab
+Game/Assets/Resources/Models/VaelMora/pilar_anu_quebrado.prefab
+Game/Assets/Resources/Models/VaelMora/portao_de_luz_arco.prefab
+Game/Assets/Resources/Models/VaelMora/scanner_outpost.prefab
+Game/Assets/Resources/Models/VaelMora/templo_pedestal_prisma.prefab
+Game/Assets/Resources/Models/Weapons/Monsters/wpn_mon_bone_crystal_glaive.fbx
+Game/Assets/Resources/Models/Weapons/Monsters/wpn_mon_bone_flail.fbx
+Game/Assets/Resources/Models/Weapons/Monsters/wpn_mon_chitin_cleaver.fbx
+Game/Assets/Resources/Models/Weapons/Monsters/wpn_mon_crystal_spear.fbx
+Game/Assets/Resources/Models/Weapons/Monsters/wpn_mon_hook_dagger_a.fbx
+Game/Assets/Resources/Models/Weapons/Monsters/wpn_mon_hook_dagger_b.fbx
+Game/Assets/Resources/Models/Weapons/Monsters/wpn_mon_rune_maul.fbx
+Game/Assets/Resources/Models/Weapons/Monsters/wpn_mon_spike_club.fbx
+Game/Assets/Resources/Models/Weapons/Monsters/wpn_mon_void_cleaver_axe.fbx
+Game/Assets/Resources/Models/Weapons/eq_t4_escudo_lendario.fbx
+Game/Assets/Resources/Models/Weapons/eq_ultra_escudo_nacar.fbx
+Game/Assets/Resources/Models/Weapons/esc_2m_t5_monolito_runico.fbx
+Game/Assets/Resources/Models/Weapons/esc_t1_broquel_titanio.fbx
+Game/Assets/Resources/Models/Weapons/esc_t1_escotilha_blindada.fbx
+Game/Assets/Resources/Models/Weapons/esc_t2_casco_tartaruga_viva.fbx
+Game/Assets/Resources/Models/Weapons/esc_t2_escudo_safira.fbx
+Game/Assets/Resources/Models/Weapons/esc_t3_egide_obsidiana.fbx
+Game/Assets/Resources/Models/Weapons/esc_t3_olho_observador.fbx
+Game/Assets/Resources/Models/Weapons/esc_t4_sarcofago_farao.fbx
+Game/Assets/Resources/Models/Weapons/esc_t5_baluarte_cranio_abissal.fbx
+Game/Assets/Resources/Models/Weapons/esc_t6_baluarte_eterno.fbx
+Game/Assets/Resources/Models/Weapons/void_greatsword.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t1_adaga_obsidiana.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t1_lamina_titanio.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t1_maca_fungo_lunar.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t1_machadinha_mercurio.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t2_adaga_ametista.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t2_adaga_veneno.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t2_espada_dente_marinho.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t2_machadinha_fossil.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t2_sabre_foton.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t3_espada_coral_sangue.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t3_espada_magma_quebrada.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t3_katana_prisma.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t3_maca_lagrimas_ouro.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t3_maca_sino_vazio.fbx
+Game/Assets/Resources/Models/Weapons/w1m_t4_espada_esqueleto.fbx
+Game/Assets/Resources/Models/Weapons/w1r_t1_grimorio_mumia.fbx
+Game/Assets/Resources/Models/Weapons/w1r_t1_pistola_caracol_acido.fbx
+Game/Assets/Resources/Models/Weapons/w1r_t1_pistola_pulso.fbx
+Game/Assets/Resources/Models/Weapons/w1r_t2_grimorio_colmeia_dourada.fbx
+Game/Assets/Resources/Models/Weapons/w1r_t2_orbe_safira.fbx
+Game/Assets/Resources/Models/Weapons/w1r_t2_pistola_polvo_tinta.fbx
+Game/Assets/Resources/Models/Weapons/w1r_t3_grimorio_olho_abissal.fbx
+Game/Assets/Resources/Models/Weapons/w1r_t3_pistola_coracao_carmesim.fbx
+Game/Assets/Resources/Models/Weapons/w1r_t3_pistolas_quanticas.fbx
+Game/Assets/Resources/Models/Weapons/w1r_t3_varinha_mao_luz.fbx
+Game/Assets/Resources/Models/Weapons/w1r_t4_grimorio_singular.fbx
+Game/Assets/Resources/Models/Weapons/w2m_t1_machado_orbital.fbx
+Game/Assets/Resources/Models/Weapons/w2m_t1_marreta_forja_solar.fbx
+Game/Assets/Resources/Models/Weapons/w2m_t2_machado_gelo_glacial.fbx
+Game/Assets/Resources/Models/Weapons/w2m_t2_marreta_gravidade.fbx
+Game/Assets/Resources/Models/Weapons/w2m_t3_espada_brasa_vulcanica.fbx
+Game/Assets/Resources/Models/Weapons/w2m_t3_machado_plasma.fbx
+Game/Assets/Resources/Models/Weapons/w2m_t3_machado_presa_predador.fbx
+Game/Assets/Resources/Models/Weapons/w2m_t4_machado_mariposa_eclipse.fbx
+Game/Assets/Resources/Models/Weapons/w2m_t4_martelo_tubarao_abissal.fbx
+Game/Assets/Resources/Models/Weapons/w2m_t4_totem_tres_senhores.fbx
+Game/Assets/Resources/Models/Weapons/w2r_t1_arco_composto.fbx
+Game/Assets/Resources/Models/Weapons/w2r_t1_arco_ossos_primitivo.fbx
+Game/Assets/Resources/Models/Weapons/w2r_t1_rifle_repeticao_laton.fbx
+Game/Assets/Resources/Models/Weapons/w2r_t2_arco_galhada_ancestral.fbx
+Game/Assets/Resources/Models/Weapons/w2r_t2_cajado_eter.fbx
+Game/Assets/Resources/Models/Weapons/w2r_t2_rifle_sonoro_osso.fbx
+Game/Assets/Resources/Models/Weapons/w2r_t3_arco_escorpiao_veneno.fbx
+Game/Assets/Resources/Models/Weapons/w2r_t3_cajado_mao_destruicao.fbx
+Game/Assets/Resources/Models/Weapons/w2r_t3_rifle_arraia_estelar.fbx
+Game/Assets/Resources/Models/Weapons/w2r_t3_rifle_pulso_pesado.fbx
+Game/Assets/Resources/Models/Weapons/w2r_t5_arco_nebula_eterna.fbx
+Game/Assets/Resources/Models/Weapons/wpn_kael_asa_borboleta.fbx
+Game/Assets/Resources/Models/Weapons/wpn_leg_corsario.fbx
+Game/Assets/Resources/Models/Weapons/wpn_leg_engenheiro.fbx
+Game/Assets/Resources/Models/Weapons/wpn_leg_gemeos.fbx
+Game/Assets/Resources/Models/Weapons/wpn_leg_grao_arquiteto.fbx
+Game/Assets/Resources/Models/Weapons/wpn_leg_hibrida.fbx
+Game/Assets/Resources/Models/Weapons/wpn_leg_inquisidor.fbx
+Game/Assets/Resources/Models/Weapons/wpn_leg_mercenario.fbx
+Game/Assets/Resources/Models/Weapons/wpn_leg_paladina_solar.fbx
+Game/Assets/Resources/Models/Weapons/wpn_leg_quebradora.fbx
+Game/Assets/Resources/Models/Weapons/wpn_t4_cajado_lendario.fbx
+Game/Assets/Resources/Models/Weapons/wpn_t4_espada_1m.fbx
+Game/Assets/Resources/Models/Weapons/wpn_t4_espada_2m.fbx
+Game/Assets/Resources/Models/Weapons/wpn_t4_lanca_lendaria.fbx
+Game/Assets/Resources/Models/Weapons/wpn_t4_luva_lendaria.fbx
+Game/Assets/Resources/Models/Weapons/wpn_t4_rifle_lendario.fbx
+Game/Assets/Resources/Models/Weapons/wpn_ultra_espada_lira.fbx
+Game/Assets/Resources/Models/Weapons/wpn_ultra_foice_abissal.fbx
+Game/Assets/Resources/Models/Weapons/wpn_ultra_foice_ampulheta.fbx
+Game/Assets/Resources/Models/Weapons/wpn_ultra_leques_eclipse.fbx
+Game/Assets/Resources/Models/Weapons/wpn_ultra_meialua_runica.fbx
+Game/Assets/Resources/Prefabs/KharDun/boss_colosso_caranguejo_cosmico_clean.prefab
+Game/Assets/Resources/Prefabs/VaelMora/boss_guardiao_cristal.prefab
+Game/Assets/Resources/Prefabs/World/PD_CheckpointMonolith.prefab
