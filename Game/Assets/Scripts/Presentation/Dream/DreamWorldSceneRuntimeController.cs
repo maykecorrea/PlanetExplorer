@@ -705,6 +705,7 @@ namespace PlanetDiscover.Presentation.Dream
                          || (kb != null && kb.leftShiftKey.isPressed);
             }
 
+            TickDreamAutoAttackToggle(dt, talking || keysBlocked); // t812u
             if (!movingWithKeys && !talking && !keysBlocked && _nightmare != null && _pendingTeleport == null && !_pendingFallSafePos.HasValue)
             {
                 Vector3 autoDir = ResolveDreamNightmareAutoMove();
@@ -727,6 +728,33 @@ namespace PlanetDiscover.Presentation.Dream
         }
 
         private readonly WaterSurfaceRippleTracker _dreamWaterRipples = new WaterSurfaceRippleTracker();
+
+        // t812u: modo ATAQUE AUTOMÁTICO (botão da espada cósmica ao lado do minimapa dos Sonhos).
+        private float _dreamAutoAttackIdleSeconds = 99f;
+        private bool _dreamAutoAttackWasOn;
+        private void TickDreamAutoAttackToggle(float dt, bool blocked)
+        {
+            if (!AutoAttackToggleState.Enabled)
+            {
+                if (_dreamAutoAttackWasOn) { _dreamAutoAttackWasOn = false; _dreamAutoHuntChain = false; _dreamTargetEcho = null; }
+                return;
+            }
+            _dreamAutoAttackWasOn = true;
+            if (_nightmare == null || _hero == null) return;
+            bool manual = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f;
+            bool paused = PlanetDiscover.Core.Combat.AutoAttackToggleRules.UpdatePause(manual, dt, ref _dreamAutoAttackIdleSeconds);
+            if (manual) { _dreamAutoHuntChain = false; return; }
+            if (!PlanetDiscover.Core.Combat.AutoAttackToggleRules.CanAct(true, _heroHp <= 0f, false, paused, blocked || _pendingTeleport != null || _pendingFallSafePos.HasValue)) return;
+            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+            if (_dreamTargetEcho != null && _nightmare.IsEchoAlive(_dreamTargetEcho))
+            {
+                Vector3 to = _dreamTargetEcho.position - feet; to.y = 0f;
+                if (to.magnitude <= PlanetDiscover.Core.Combat.AutoAttackToggleRules.LeashMeters) { _dreamAutoHuntChain = true; return; }
+                _dreamTargetEcho = null;
+            }
+            var next = _nightmare.FindNearestAliveEcho(feet, PlanetDiscover.Core.Combat.AutoAttackToggleRules.AggroRadiusMeters);
+            if (next != null) { _dreamTargetEcho = next; _dreamAutoHuntChain = true; }
+        }
 
         private void TickDreamWaterRipples(float dt)
         {

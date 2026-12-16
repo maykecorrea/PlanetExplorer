@@ -39,7 +39,8 @@ namespace PlanetDiscover.Presentation.UI
         public const float MaxRows = 6f;
         public const float SlidePixels = 28f;
         /// <summary>Reserva inferior padrão = dock de itens + 16 px.</summary>
-        public const float DefaultBottomReserve = HudRightRailStyle.DockBottom + HudRightRailStyle.DockHeight + HudRightRailStyle.PadL;
+        public const float DefaultBottomReserve = HudRightRailStyle.DockBottom + HudRightRailStyle.DockHeight + HudRightRailStyle.PadL
+                                                   + PlanetDiscover.Presentation.AutoAttackToggleButton.ReservedHeight; // t823u: espaço do botão de ataque automático
 
         public const float ChatLeft = 12f;
         public const float ChatBottom = 12f;
