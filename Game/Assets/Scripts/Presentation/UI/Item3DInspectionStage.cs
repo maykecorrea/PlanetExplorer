@@ -569,7 +569,8 @@ namespace PlanetDiscover.Presentation.UI
                 _currentModel = Instantiate(resolved.Prefab, _itemPivot);
                 _currentModel.name = "Item3D_" + resolved.ItemId;
                 _currentModel.transform.localPosition = Vector3.zero;
-                _currentModel.transform.localRotation = Quaternion.identity;
+                // Pistolas: cano horizontal / coronha para baixo (Item3DViewerOrientationRules); demais itens como importados.
+                _currentModel.transform.localRotation = Item3DViewerOrientationRules.ResolveDisplayRotation(resolved.ResourcePath, resolved.AssetKey, resolved.ItemId);
                 _currentModel.transform.localScale = Vector3.one;
 
                 // Remove colisores, scripts de combate ou animators que possam mover o modelo fora do palco
