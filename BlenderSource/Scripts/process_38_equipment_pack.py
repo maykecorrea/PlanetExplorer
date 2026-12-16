@@ -816,6 +816,8 @@ def orient_glove_to_left_hand_space(co: np.ndarray, kind: str, from_display: boo
         return np.stack([-co[:, 2], co[:, 0], -co[:, 1]], axis=-1), False
     elif kind == "glove_single_up_back":
         return np.stack([co[:, 2], -co[:, 0], -co[:, 1]], axis=-1), False
+    elif kind == "glove_single_up_palm":
+        return np.stack([co[:, 2], co[:, 0], co[:, 1]], axis=-1), False
     else:
         lx = -co[:, 1]
         ly = co[:, 0]
