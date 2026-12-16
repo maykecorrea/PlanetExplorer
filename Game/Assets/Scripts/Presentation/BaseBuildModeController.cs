@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Audio;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -10,13 +11,20 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Modo Construção da Base (estilo StarCraft): palete com miniaturas -> fantasma do prédio seguindo o cursor
-    /// na grade (verde = válido / vermelho = inválido), [Tab]/botão do meio gira 90°, botão direito cancela,
-    /// clique esquerdo confirma (paga pela economia da colônia via <see cref="GameSession.PlaceBaseBuilding"/>).
+    /// Modo Construção da Base (estilo StarCraft): palete AAA com miniaturas -> fantasma do prédio seguindo o cursor
+    /// na grade (verde = válido / vermelho = inválido), [Espaço]/botão do meio/botão UI gira 90° (sem conflito com Tab),
+    /// botão direito cancela, clique esquerdo confirma (paga via <see cref="GameSession.PlaceBaseBuilding"/>) com SFX e VFX holográfico.
     /// Toda a regra mora em <see cref="BasePlacementRules"/>; aqui é só apresentação.
     /// </summary>
     public sealed class BaseBuildModeController : MonoBehaviour
     {
+        public const Key RotateKey = Key.Space;
+        public const string RotateKeyLabel = "Espaço";
+        public const string ConfirmBuildSfxResource = "Audio/SFX/ui/sfx_base_build_confirm";
+        public const string HoverSfxResource = "Audio/SFX/ui/sfx_ui_hover_01";
+        public const string RotateSfxResource = "Audio/SFX/ui/sfx_ui_tab_01";
+        public const string ErrorSfxResource = "Audio/SFX/ui/sfx_ui_error_01";
+
         private const float GroundY = 0.45f;
         private const float GhostLift = 0.03f;
 
@@ -31,6 +39,7 @@ namespace PlanetDiscover.Presentation
         private VisualElement _palette;
         private Label _status;
         private Label _hint;
+        private Button _rotateBtn;
         private readonly List<(BaseBuildingDefinition def, VisualElement card, Label state)> _cards =
             new List<(BaseBuildingDefinition, VisualElement, Label)>();
 
@@ -69,15 +78,19 @@ namespace PlanetDiscover.Presentation
             _root.style.display = DisplayStyle.Flex;
             RefreshFootprint();
             RefreshCards();
-            SetStatus("Escolha um prédio no palete.", true);
+            RefreshRotateButton();
+            SetStatus("Escolha uma estrutura no palete para projetar na colônia.", true);
+            GameAudioManager.PlaySfxGlobal(GameSfxKind.UiOpenModal, 0.72f);
         }
 
         public void Close()
         {
+            bool wasOpen = IsOpen;
             IsOpen = false;
-            CancelSelection();
+            CancelSelection(playSfx: false);
             if (_root != null) _root.style.display = DisplayStyle.None;
             if (_revealOverlay != null) _revealOverlay.SetActive(false);
+            if (wasOpen) GameAudioManager.PlaySfxGlobal(GameSfxKind.UiCloseModal, 0.65f);
         }
 
         public void Select(string buildingId)
@@ -87,16 +100,24 @@ namespace PlanetDiscover.Presentation
             _rotation = 0;
             RebuildGhostModel();
             RefreshCards();
+            RefreshRotateButton();
+            SetStatus($"{def.NamePt} ({def.Width}×{def.Depth}) selecionado — posicione na área revelada.", true);
+            GameAudioManager.PlaySfxGlobal(GameSfxKind.UiClick, 0.78f);
         }
 
-        public void CancelSelection()
+        public void CancelSelection() => CancelSelection(playSfx: true);
+
+        private void CancelSelection(bool playSfx)
         {
+            bool hadSelection = _selected != null;
             _selected = null;
             _lastEval = null;
             if (_ghostModel != null) Destroy(_ghostModel);
             _ghostModel = null;
             SetGhostTileCount(0);
             RefreshCards();
+            RefreshRotateButton();
+            if (playSfx && hadSelection) GameAudioManager.PlaySfxGlobal(GameSfxKind.UiCloseModal, 0.55f);
         }
 
         public void Rotate()
@@ -105,6 +126,8 @@ namespace PlanetDiscover.Presentation
             _rotation = BasePlacementRules.NormalizeRotation(_rotation + 1);
             if (_ghostModel != null)
                 _ghostModel.transform.localRotation = Quaternion.Euler(0f, 90f * _rotation, 0f) * _ghostModelBaseRotation;
+            RefreshRotateButton();
+            GameAudioManager.PlaySfxResourceGlobal(RotateSfxResource, 0.72f);
         }
 
         /// <summary>Avalia o fantasma com o cursor neste tile (usado pelo Update e pelos testes).</summary>
@@ -122,10 +145,24 @@ namespace PlanetDiscover.Presentation
         public bool ConfirmPlacement()
         {
             if (_selected == null || _lastEval == null) return false;
-            var res = _session.PlaceBaseBuilding(_selected.Id, _lastEval.OriginX, _lastEval.OriginZ, _rotation);
+            var placedEval = _lastEval;
+            var res = _session.PlaceBaseBuilding(_selected.Id, placedEval.OriginX, placedEval.OriginZ, _rotation);
             _toast?.Invoke(res.Message, res.Ok);
-            if (!res.Ok) return false;
-            CancelSelection();
+            if (!res.Ok)
+            {
+                GameAudioManager.PlaySfxResourceGlobal(ErrorSfxResource, 0.80f);
+                return false;
+            }
+
+            float s = PlanetSurfaceRenderer.TileScale;
+            Vector3 worldCenter = new Vector3(
+                (placedEval.OriginX + (placedEval.Width - 1) * 0.5f) * s,
+                GroundY + 0.04f,
+                (placedEval.OriginZ + (placedEval.Depth - 1) * 0.5f) * s);
+            SpawnConstructionVfx(worldCenter, placedEval.Width, placedEval.Depth);
+            GameAudioManager.PlaySfxResourceGlobal(ConfirmBuildSfxResource, 0.90f);
+
+            CancelSelection(playSfx: false);
             RefreshFootprint();
             RefreshCards();
             _onPlaced?.Invoke();
@@ -143,7 +180,7 @@ namespace PlanetDiscover.Presentation
 
             var mouse = Mouse.current;
             var kb = Keyboard.current;
-            if (kb != null && kb.tabKey.wasPressedThisFrame) Rotate();
+            if (kb != null && kb[RotateKey].wasPressedThisFrame) Rotate();
             if (mouse == null) return;
             if (mouse.middleButton.wasPressedThisFrame) Rotate();
             if (mouse.rightButton.wasPressedThisFrame)
@@ -169,6 +206,153 @@ namespace PlanetDiscover.Presentation
         private void OnDestroy()
         {
             if (_host != null) Destroy(_host);
+        }
+
+        // ------------------------------------------------------------------ VFX de confirmação AAA
+
+        private static void SpawnConstructionVfx(Vector3 center, int widthTiles, int depthTiles)
+        {
+            if (!Application.isPlaying) return;
+            var fxGo = new GameObject("BaseBuildConstructionVfx");
+            fxGo.transform.position = center;
+            var fx = fxGo.AddComponent<BaseBuildConstructionFx>();
+            float radius = Mathf.Max(widthTiles, depthTiles) * PlanetSurfaceRenderer.TileScale * 0.56f;
+            fx.Launch(radius);
+        }
+
+        private sealed class BaseBuildConstructionFx : MonoBehaviour
+        {
+            private const float Duration = 1.35f;
+            private float _elapsed;
+            private float _baseRadius;
+            private LineRenderer _ring;
+            private Transform _beam;
+            private Material _beamMat;
+            private Material _ringMat;
+            private const int RingSegments = 48;
+
+            public void Launch(float radius)
+            {
+                _baseRadius = Mathf.Max(1.4f, radius);
+
+                // 1. Anel holográfico expansivo dourado-ciano no chão
+                var ringGo = new GameObject("HoloRing");
+                ringGo.transform.SetParent(transform, false);
+                _ring = ringGo.AddComponent<LineRenderer>();
+                _ring.useWorldSpace = false;
+                _ring.loop = true;
+                _ring.positionCount = RingSegments;
+                _ring.startWidth = 0.22f;
+                _ring.endWidth = 0.22f;
+                _ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _ring.receiveShadows = false;
+                _ringMat = MakeTransparent(new Color(0.32f, 0.95f, 1.0f, 0.92f));
+                _ring.sharedMaterial = _ringMat;
+                UpdateRingRadius(_baseRadius * 0.55f);
+
+                // 2. Coluna de projeção holográfica ascendente
+                var beamGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                beamGo.name = "HoloScanBeam";
+                Destroy(beamGo.GetComponent<Collider>());
+                beamGo.transform.SetParent(transform, false);
+                beamGo.transform.localPosition = new Vector3(0f, 1.4f, 0f);
+                beamGo.transform.localScale = new Vector3(_baseRadius * 1.45f, 1.4f, _baseRadius * 1.45f);
+                _beam = beamGo.transform;
+                var bmr = beamGo.GetComponent<MeshRenderer>();
+                bmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                bmr.receiveShadows = false;
+                _beamMat = MakeTransparent(new Color(1.0f, 0.84f, 0.38f, 0.34f));
+                bmr.sharedMaterial = _beamMat;
+
+                // 3. Partículas leves ascendentes (fagulhas de energia dourado-ciano)
+                var psGo = new GameObject("HoloSparks");
+                psGo.transform.SetParent(transform, false);
+                var ps = psGo.AddComponent<ParticleSystem>();
+                var main = ps.main;
+                main.duration = 0.65f;
+                main.loop = false;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 1.05f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(1.4f, 3.6f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.10f, 0.24f);
+                main.startColor = new ParticleSystem.MinMaxGradient(
+                    new Color(0.35f, 0.96f, 1.0f, 0.95f),
+                    new Color(1.0f, 0.85f, 0.38f, 0.95f));
+                main.gravityModifier = -0.25f;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.maxParticles = 40;
+
+                var emission = ps.emission;
+                emission.rateOverTime = 0f;
+                emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 28) });
+
+                var shape = ps.shape;
+                shape.shapeType = ParticleSystemShapeType.Circle;
+                shape.radius = _baseRadius * 0.85f;
+                shape.rotation = new Vector3(90f, 0f, 0f);
+
+                var colOverLife = ps.colorOverLifetime;
+                colOverLife.enabled = true;
+                var grad = new Gradient();
+                grad.SetKeys(
+                    new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(new Color(0.45f, 0.95f, 1f), 1f) },
+                    new[] { new GradientAlphaKey(0.95f, 0f), new GradientAlphaKey(0.85f, 0.45f), new GradientAlphaKey(0f, 1f) });
+                colOverLife.color = new ParticleSystem.MinMaxGradient(grad);
+
+                var psr = psGo.GetComponent<ParticleSystemRenderer>();
+                var pSh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                       ?? Shader.Find("Particles/Standard Unlit")
+                       ?? Shader.Find("Sprites/Default");
+                if (pSh != null)
+                {
+                    var pm = new Material(pSh);
+                    pm.SetColor("_BaseColor", Color.white);
+                    pm.color = Color.white;
+                    psr.sharedMaterial = pm;
+                }
+                ps.Play();
+            }
+
+            private void UpdateRingRadius(float r)
+            {
+                if (_ring == null) return;
+                for (int i = 0; i < RingSegments; i++)
+                {
+                    float a = (i / (float)RingSegments) * Mathf.PI * 2f;
+                    _ring.SetPosition(i, new Vector3(Mathf.Cos(a) * r, 0.08f, Mathf.Sin(a) * r));
+                }
+            }
+
+            private void Update()
+            {
+                _elapsed += Time.deltaTime;
+                float u = Mathf.Clamp01(_elapsed / Duration);
+                float easeOut = 1f - (1f - u) * (1f - u);
+
+                if (_ring != null && _ringMat != null)
+                {
+                    UpdateRingRadius(Mathf.Lerp(_baseRadius * 0.55f, _baseRadius * 1.65f, easeOut));
+                    float width = Mathf.Lerp(0.24f, 0.03f, u);
+                    _ring.startWidth = width;
+                    _ring.endWidth = width;
+                    var rc = Color.Lerp(new Color(1.0f, 0.86f, 0.40f, 0.95f), new Color(0.28f, 0.94f, 1.0f, 0f), u);
+                    _ringMat.SetColor("_BaseColor", rc);
+                    _ringMat.color = rc;
+                }
+
+                if (_beam != null && _beamMat != null)
+                {
+                    float bu = Mathf.Clamp01(_elapsed / (Duration * 0.72f));
+                    float h = Mathf.Lerp(0.5f, 3.2f, bu);
+                    float w = Mathf.Lerp(_baseRadius * 1.45f, _baseRadius * 0.95f, bu);
+                    _beam.localPosition = new Vector3(0f, h, 0f);
+                    _beam.localScale = new Vector3(w, h, w);
+                    var bc = new Color(0.45f, 0.92f, 1.0f, Mathf.Lerp(0.32f, 0f, bu * bu));
+                    _beamMat.SetColor("_BaseColor", bc);
+                    _beamMat.color = bc;
+                }
+
+                if (_elapsed >= Duration) Destroy(gameObject);
+            }
         }
 
         // ------------------------------------------------------------------ fantasma
@@ -291,7 +475,7 @@ namespace PlanetDiscover.Presentation
             _validMat = MakeTransparent(new Color(0.22f, 0.95f, 0.45f, 0.45f));
             _invalidMat = MakeTransparent(new Color(1f, 0.22f, 0.2f, 0.5f));
             _ghostModelMat = MakeTransparent(new Color(0.35f, 1f, 0.55f, 0.42f));
-            _revealMat = MakeTransparent(new Color(0.25f, 0.85f, 1f, 0.12f));
+            _revealMat = MakeTransparent(new Color(0.25f, 0.85f, 1f, 0.14f));
         }
 
         private static Material MakeTransparent(Color c)
@@ -317,7 +501,7 @@ namespace PlanetDiscover.Presentation
             return m;
         }
 
-        // ------------------------------------------------------------------ UI do palete
+        // ------------------------------------------------------------------ UI do palete AAA
 
         private void EnsureBuilt()
         {
@@ -340,16 +524,16 @@ namespace PlanetDiscover.Presentation
 
             var dock = new VisualElement { name = "base_build_dock" };
             dock.style.position = Position.Absolute;
-            dock.style.bottom = 150;
+            dock.style.bottom = 148;
             dock.style.left = 0; dock.style.right = 0;
             dock.style.alignItems = Align.Center;
             dock.pickingMode = PickingMode.Ignore;
             _root.Add(dock);
 
             var panel = new VisualElement { name = "base_build_panel" };
-            panel.style.paddingLeft = 14; panel.style.paddingRight = 14; panel.style.paddingTop = 10; panel.style.paddingBottom = 10;
-            panel.style.backgroundColor = new Color(0.025f, 0.05f, 0.11f, 0.92f);
-            SetBorder(panel, new Color(0.30f, 0.78f, 1f, 0.85f), 1.5f, 10);
+            panel.style.paddingLeft = 18; panel.style.paddingRight = 18; panel.style.paddingTop = 12; panel.style.paddingBottom = 12;
+            panel.style.backgroundColor = new Color(0.022f, 0.048f, 0.105f, 0.94f);
+            SetBorder(panel, new Color(0.28f, 0.84f, 0.96f, 0.88f), 1.5f, 12);
             panel.RegisterCallback<PointerEnterEvent>(_ => _pointerOverUi = true);
             panel.RegisterCallback<PointerLeaveEvent>(_ => _pointerOverUi = false);
             dock.Add(panel);
@@ -358,36 +542,67 @@ namespace PlanetDiscover.Presentation
             header.style.flexDirection = FlexDirection.Row;
             header.style.justifyContent = Justify.SpaceBetween;
             header.style.alignItems = Align.Center;
-            var title = new Label("MODO CONSTRUÇÃO · BASE PLANETÁRIA");
+            header.style.paddingBottom = 8;
+            header.style.borderBottomWidth = 1f;
+            header.style.borderBottomColor = new Color(0.24f, 0.64f, 0.84f, 0.35f);
+
+            var titleWrap = new VisualElement();
+            titleWrap.style.flexDirection = FlexDirection.Column;
+            var title = new Label("✦ MODO CONSTRUÇÃO · BASE TERRA NOVA");
             title.style.fontSize = 15;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.color = new Color(1f, 0.85f, 0.4f);
-            header.Add(title);
-            var close = new Button(Close) { text = "FECHAR" };
-            close.style.backgroundColor = new Color(0.40f, 0.16f, 0.20f, 0.95f);
+            title.style.color = new Color(1f, 0.86f, 0.44f);
+            titleWrap.Add(title);
+            header.Add(titleWrap);
+
+            var headerBtns = new VisualElement();
+            headerBtns.style.flexDirection = FlexDirection.Row;
+            headerBtns.style.alignItems = Align.Center;
+
+            _rotateBtn = new Button(Rotate) { name = "base_build_rotate_btn", text = $"↻ GIRAR 90° [{RotateKeyLabel}]" };
+            _rotateBtn.style.marginRight = 8;
+            _rotateBtn.style.paddingLeft = 10; _rotateBtn.style.paddingRight = 10;
+            _rotateBtn.style.paddingTop = 4; _rotateBtn.style.paddingBottom = 4;
+            _rotateBtn.style.fontSize = 11;
+            _rotateBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _rotateBtn.style.backgroundColor = new Color(0.07f, 0.24f, 0.36f, 0.95f);
+            _rotateBtn.style.color = new Color(0.68f, 0.96f, 1f);
+            SetBorder(_rotateBtn, new Color(0.28f, 0.82f, 0.96f, 0.8f), 1f, 6);
+            headerBtns.Add(_rotateBtn);
+
+            var close = new Button(Close) { name = "base_build_close_btn", text = "✕ FECHAR" };
+            close.style.paddingLeft = 10; close.style.paddingRight = 10;
+            close.style.paddingTop = 4; close.style.paddingBottom = 4;
+            close.style.fontSize = 11;
+            close.style.unityFontStyleAndWeight = FontStyle.Bold;
+            close.style.backgroundColor = new Color(0.42f, 0.14f, 0.19f, 0.95f);
             close.style.color = Color.white;
-            header.Add(close);
+            SetBorder(close, new Color(0.95f, 0.42f, 0.48f, 0.7f), 1f, 6);
+            headerBtns.Add(close);
+            header.Add(headerBtns);
             panel.Add(header);
 
             _palette = new VisualElement { name = "base_build_palette" };
             _palette.style.flexDirection = FlexDirection.Row;
             _palette.style.flexWrap = Wrap.Wrap;
             _palette.style.justifyContent = Justify.Center;
-            _palette.style.marginTop = 8;
+            _palette.style.marginTop = 10;
             panel.Add(_palette);
 
             foreach (var def in BaseBuildingCatalog.Palette())
                 _palette.Add(BuildCard(def));
 
             _status = new Label();
-            _status.style.marginTop = 6;
+            _status.style.marginTop = 8;
             _status.style.fontSize = 13;
+            _status.style.unityFontStyleAndWeight = FontStyle.Bold;
             _status.style.unityTextAlign = TextAnchor.MiddleCenter;
             panel.Add(_status);
 
-            _hint = new Label("Clique esquerdo: construir  ·  [Tab] / botão do meio: girar 90°  ·  Botão direito: cancelar");
+            _hint = new Label($"Clique esquerdo: construir  ·  [{RotateKeyLabel}] / botão do meio: girar 90°  ·  Botão direito: cancelar");
+            _hint.style.marginTop = 2;
             _hint.style.fontSize = 11;
-            _hint.style.color = new Color(0.62f, 0.74f, 0.86f);
+            _hint.style.color = new Color(0.64f, 0.80f, 0.92f);
             _hint.style.unityTextAlign = TextAnchor.MiddleCenter;
             panel.Add(_hint);
         }
@@ -396,27 +611,43 @@ namespace PlanetDiscover.Presentation
         {
             var card = new Button(() => Select(def.Id)) { name = "card_" + def.Id };
             card.text = string.Empty;
-            card.style.width = 128;
+            card.style.width = 136;
             card.style.marginLeft = 5; card.style.marginRight = 5; card.style.marginBottom = 4;
-            card.style.paddingLeft = 6; card.style.paddingRight = 6; card.style.paddingTop = 6; card.style.paddingBottom = 6;
+            card.style.paddingLeft = 6; card.style.paddingRight = 6; card.style.paddingTop = 6; card.style.paddingBottom = 7;
             card.style.flexDirection = FlexDirection.Column;
             card.style.alignItems = Align.Center;
-            card.style.backgroundColor = new Color(0.05f, 0.10f, 0.20f, 0.95f);
-            SetBorder(card, new Color(0.24f, 0.48f, 0.72f, 0.9f), 1f, 8);
+            card.style.backgroundColor = new Color(0.045f, 0.095f, 0.195f, 0.96f);
+            SetBorder(card, new Color(0.24f, 0.56f, 0.80f, 0.85f), 1.2f, 9);
+
+            card.RegisterCallback<PointerEnterEvent>(_ =>
+            {
+                if (!card.enabledSelf) return;
+                card.style.backgroundColor = new Color(0.075f, 0.165f, 0.30f, 0.98f);
+                if (_selected != def)
+                    SetBorder(card, new Color(0.38f, 0.92f, 1.0f, 0.95f), 1.5f, 9);
+                GameAudioManager.PlaySfxResourceGlobal(HoverSfxResource, 0.42f);
+            });
+            card.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                card.style.backgroundColor = new Color(0.045f, 0.095f, 0.195f, 0.96f);
+                bool sel = _selected == def;
+                SetBorder(card, sel ? new Color(1f, 0.84f, 0.34f, 1f) : new Color(0.24f, 0.56f, 0.80f, 0.85f), sel ? 2f : 1.2f, 9);
+            });
 
             var thumb = new VisualElement();
-            thumb.style.width = 112; thumb.style.height = 72;
+            thumb.style.width = 120; thumb.style.height = 76;
             thumb.style.justifyContent = Justify.Center;
             thumb.style.alignItems = Align.Center;
-            SetBorder(thumb, new Color(0.3f, 0.6f, 0.9f, 0.6f), 1f, 6);
+            thumb.style.overflow = Overflow.Hidden;
+            SetBorder(thumb, new Color(0.30f, 0.72f, 0.95f, 0.65f), 1f, 6);
             var tex = Resources.Load<Texture2D>(def.ThumbnailResourcePath);
             if (tex != null)
             {
                 thumb.style.backgroundImage = new StyleBackground(tex);
+                thumb.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
             }
             else
             {
-                // Placeholder limpo até a miniatura oficial chegar (ver /workspace/tnbase/needed_assets.md)
                 thumb.style.backgroundColor = new Color(0.08f, 0.18f, 0.32f, 1f);
                 var glyph = new Label(Initials(def.NamePt));
                 glyph.style.fontSize = 26;
@@ -424,13 +655,25 @@ namespace PlanetDiscover.Presentation
                 glyph.style.color = new Color(0.55f, 0.88f, 1f, 0.95f);
                 thumb.Add(glyph);
             }
+
+            var sizeBadge = new Label($"{def.Width}×{def.Depth}");
+            sizeBadge.style.position = Position.Absolute;
+            sizeBadge.style.right = 4; sizeBadge.style.bottom = 3;
+            sizeBadge.style.paddingLeft = 4; sizeBadge.style.paddingRight = 4;
+            sizeBadge.style.paddingTop = 1; sizeBadge.style.paddingBottom = 1;
+            sizeBadge.style.fontSize = 9;
+            sizeBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
+            sizeBadge.style.backgroundColor = new Color(0.02f, 0.06f, 0.14f, 0.82f);
+            sizeBadge.style.color = new Color(0.72f, 0.95f, 1f);
+            SetBorder(sizeBadge, new Color(0.30f, 0.75f, 0.95f, 0.55f), 1f, 4);
+            thumb.Add(sizeBadge);
             card.Add(thumb);
 
             var name = new Label(def.NamePt);
             name.style.fontSize = 12;
             name.style.unityFontStyleAndWeight = FontStyle.Bold;
             name.style.color = Color.white;
-            name.style.marginTop = 4;
+            name.style.marginTop = 5;
             name.style.whiteSpace = WhiteSpace.Normal;
             name.style.unityTextAlign = TextAnchor.MiddleCenter;
             card.Add(name);
@@ -443,12 +686,23 @@ namespace PlanetDiscover.Presentation
 
             var state = new Label();
             state.style.fontSize = 10;
+            state.style.marginTop = 2;
+            state.style.unityFontStyleAndWeight = FontStyle.Bold;
             state.style.unityTextAlign = TextAnchor.MiddleCenter;
             card.Add(state);
 
-            card.tooltip = $"{def.NamePt} ({def.Width}x{def.Depth}) — {def.RolePt}";
+            card.tooltip = $"{def.NamePt} ({def.Width}×{def.Depth}) — {def.RolePt}";
             _cards.Add((def, card, state));
             return card;
+        }
+
+        private void RefreshRotateButton()
+        {
+            if (_rotateBtn == null) return;
+            bool hasSel = _selected != null;
+            _rotateBtn.SetEnabled(hasSel);
+            int deg = BasePlacementRules.NormalizeRotation(_rotation) * 90;
+            _rotateBtn.text = hasSel ? $"↻ GIRAR ({deg}°) [{RotateKeyLabel}]" : $"↻ GIRAR 90° [{RotateKeyLabel}]";
         }
 
         private void RefreshCards()
@@ -460,10 +714,16 @@ namespace PlanetDiscover.Presentation
                 bool built = _footprint != null && _footprint.CountOf(def.Id) >= def.MaxCount;
                 bool afford = _session.CanAffordBaseBuilding(def);
                 bool selected = _selected == def;
-                state.text = built ? "CONSTRUÍDO" : afford ? "DISPONÍVEL" : "SEM RECURSOS";
-                state.style.color = built ? new Color(0.5f, 0.95f, 0.7f) : afford ? new Color(0.6f, 0.9f, 1f) : new Color(1f, 0.45f, 0.4f);
+                state.text = built ? "✓ CONSTRUÍDO" : selected ? "▸ POSICIONANDO" : afford ? "DISPONÍVEL" : "SEM RECURSOS";
+                state.style.color = built
+                    ? new Color(0.45f, 0.96f, 0.68f)
+                    : selected
+                        ? new Color(1f, 0.88f, 0.36f)
+                        : afford
+                            ? new Color(0.54f, 0.92f, 1f)
+                            : new Color(1f, 0.45f, 0.42f);
                 card.SetEnabled(!built);
-                SetBorder(card, selected ? new Color(1f, 0.82f, 0.3f, 1f) : new Color(0.24f, 0.48f, 0.72f, 0.9f), selected ? 2f : 1f, 8);
+                SetBorder(card, selected ? new Color(1f, 0.84f, 0.34f, 1f) : new Color(0.24f, 0.56f, 0.80f, 0.85f), selected ? 2f : 1.2f, 9);
             }
         }
 
@@ -471,7 +731,7 @@ namespace PlanetDiscover.Presentation
         {
             if (_status == null) return;
             _status.text = text ?? string.Empty;
-            _status.style.color = ok ? new Color(0.55f, 1f, 0.7f) : new Color(1f, 0.5f, 0.45f);
+            _status.style.color = ok ? new Color(0.55f, 1f, 0.72f) : new Color(1f, 0.52f, 0.45f);
         }
 
         private static string Initials(string name)

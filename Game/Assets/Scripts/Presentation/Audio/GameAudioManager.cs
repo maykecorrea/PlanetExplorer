@@ -1282,6 +1282,30 @@ namespace PlanetDiscover.Presentation.Audio
             if (Instance != null) Instance.PlaySfx(kind, volumeScale);
         }
 
+        private readonly Dictionary<string, AudioClip> _resourceSfxCache = new Dictionary<string, AudioClip>();
+
+        /// <summary>Toca um SFX diretamente de Resources (ex.: "Audio/SFX/ui/sfx_base_build_confirm") respeitando o volume global de SFX.</summary>
+        public void PlaySfxResource(string resourcePath, float volumeScale = 1f)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return;
+            EnsureInitialized();
+            if (_sfxSource == null) return;
+            if (!_resourceSfxCache.TryGetValue(resourcePath, out var clip) || clip == null)
+            {
+                clip = Resources.Load<AudioClip>(resourcePath);
+                if (clip != null) _resourceSfxCache[resourcePath] = clip;
+            }
+            if (clip == null) return;
+            float vol = Mathf.Clamp01(GameSettingsManager.SfxVolume * volumeScale);
+            if (Application.isPlaying && vol > 0.001f)
+                _sfxSource.PlayOneShot(clip, vol);
+        }
+
+        public static void PlaySfxResourceGlobal(string resourcePath, float volumeScale = 1f)
+        {
+            if (Instance != null) Instance.PlaySfxResource(resourcePath, volumeScale);
+        }
+
         private void Update()
         {
             if (!IsInitialized) return;

@@ -3,6 +3,9 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation;
+using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -186,6 +189,62 @@ namespace PlanetDiscover.Tests.EditMode
             mgr.MigrateRetiredGuardianStage();
             Assert.AreEqual(PlanetConquestStage.ReadyForMothershipLanding, mgr.Records[0].Stage);
             Assert.IsTrue(mgr.Records[0].OrbitCleared);
+        }
+
+        [Test]
+        public void BuildMode_RotateKey_DoesNotConflictWithTab()
+        {
+            Assert.AreNotEqual(Key.Tab, BaseBuildModeController.RotateKey, "Rotação não pode conflitar com [Tab] (troca de líder da party).");
+            Assert.AreEqual(Key.Space, BaseBuildModeController.RotateKey);
+        }
+
+        [Test]
+        public void Catalog_AllThumbnailsAndAudioSfx_ExistInResources()
+        {
+            foreach (var def in BaseBuildingCatalog.All)
+            {
+                var tex = Resources.Load<Texture2D>(def.ThumbnailResourcePath);
+                Assert.IsNotNull(tex, $"Miniatura ausente em Resources: {def.ThumbnailResourcePath}");
+            }
+            Assert.IsNotNull(Resources.Load<AudioClip>(BaseBuildModeController.ConfirmBuildSfxResource), "SFX de obra erguida ausente.");
+            Assert.IsNotNull(Resources.Load<AudioClip>(TerraNovaBaseWorldController.AmbientLoopResourcePath), "Loop ambiente de Terra Nova ausente.");
+        }
+
+        [Test]
+        public void TerraNovaWorld_HideablePlateauDoodads_HideUnderBuildingsAndFarm()
+        {
+            Assert.IsTrue(TerraNovaBaseWorldController.IsHideablePlateauDoodad("tuft"));
+            Assert.IsTrue(TerraNovaBaseWorldController.IsHideablePlateauDoodad("flower_01"));
+            Assert.IsTrue(TerraNovaBaseWorldController.IsHideablePlateauDoodad("mushroom_02"));
+            Assert.IsFalse(TerraNovaBaseWorldController.IsHideablePlateauDoodad("cliff_rock"));
+            Assert.IsFalse(TerraNovaBaseWorldController.IsHideablePlateauDoodad("tree_lush_01"));
+
+            var grid = new WorldGrid3D(1234, PlanetBiome.Temperate);
+            Assert.IsTrue(TerraNovaBaseWorldController.ShouldHideDoodadAtTile(grid, 0, 0), "Zona de fazenda deve ocultar tufos.");
+            Assert.IsFalse(TerraNovaBaseWorldController.ShouldHideDoodadAtTile(grid, 11, -10), "Grama livre mantém flora.");
+            Assert.IsTrue(grid.PlaceStructure("embassy_comms", 10, -11, 2, 2, true, false, 0));
+            Assert.IsTrue(TerraNovaBaseWorldController.ShouldHideDoodadAtTile(grid, 11, -10), "Prédio construído oculta flora sob a pegada.");
+        }
+
+        [Test]
+        public void TerraNovaWorld_LayoutJson_HasLushTreesPlateauFloraRailingsAndNoDeadTrees()
+        {
+            var json = Resources.Load<TextAsset>(TerraNovaBaseWorldController.WorldDataResourcePath);
+            Assert.IsNotNull(json, "tnb_world.json ausente em Resources.");
+            string text = json.text;
+            Assert.IsFalse(text.Contains("\"asset\":\"dead_tree\""), "Árvores secas devem estar substituídas por árvores verdes.");
+            Assert.IsTrue(text.Contains("\"asset\":\"tree_lush_01\""), "Faltam árvores verdes tree_lush_01.");
+            Assert.IsTrue(text.Contains("\"asset\":\"tree_lush_02\""), "Faltam árvores verdes tree_lush_02.");
+            Assert.IsTrue(text.Contains("\"asset\":\"tuft\""), "Faltam tufos de vegetação no platô.");
+            Assert.IsTrue(text.Contains("\"asset\":\"flower_01\""), "Faltam flores alienígenas no platô.");
+            Assert.IsTrue(text.Contains("\"asset\":\"mushroom_01\""), "Faltam cogumelos no platô.");
+            Assert.IsTrue(text.Contains("\"asset\":\"railing\""), "Falta cerca delimitando a fazenda.");
+            Assert.IsTrue(text.Contains("\"asset\":\"basalt_boulder\""), "Falta variação de rocha basalto.");
+            Assert.IsNotNull(Resources.Load<GameObject>("Models/Stage01Props/prop_tree_lush_01"));
+            Assert.IsNotNull(Resources.Load<GameObject>("Models/Stage01Props/prop_tree_lush_02"));
+            Assert.IsNotNull(Resources.Load<GameObject>("Models/Stage01Props/prop_flower_alien_01"));
+            Assert.IsNotNull(Resources.Load<GameObject>("Models/Stage01Props/prop_mushroom_bio_01"));
+            Assert.IsNotNull(Resources.Load<GameObject>("Models/Stage01Props/prop_basalt_boulder"));
         }
     }
 }

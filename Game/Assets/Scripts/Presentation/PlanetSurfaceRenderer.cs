@@ -746,6 +746,7 @@ namespace PlanetDiscover.Presentation
             }
             bool shown = _terraNovaBaseWorld.Sync(want, _worldRoot);
             if (!shown) return;
+            _terraNovaBaseWorld.SyncOccupiedTiles(grid);
             foreach (var kv in _tileBlocks)
             {
                 if (kv.Value == null) continue;
