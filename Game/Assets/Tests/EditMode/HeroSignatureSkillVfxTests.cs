@@ -1,0 +1,56 @@
+using NUnit.Framework;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation.Vfx;
+using UnityEngine;
+
+namespace PlanetDiscover.Tests.EditMode
+{
+    /// <summary>t804u: Coroa de Fogo (sol_manto_solar) e Sobrecarga (suc_focus) com VFX assinatura e texturas/ícones próprios.</summary>
+    public sealed class HeroSignatureSkillVfxTests
+    {
+        [Test]
+        public void BothSkills_AreHandled_WithBuffDurations()
+        {
+            Assert.IsTrue(HeroSignatureSkillVfx.Handles(ClonePathCatalog.SolMantoSolar));
+            Assert.IsTrue(HeroSignatureSkillVfx.Handles("SUC_FOCUS"));
+            Assert.IsFalse(HeroSignatureSkillVfx.Handles("sol_pilares_fogo"));
+            Assert.IsFalse(HeroSignatureSkillVfx.Handles(null));
+            Assert.AreEqual(10f, HeroSignatureSkillVfx.DurationFor(ClonePathCatalog.SolMantoSolar), 0.001f, "Coroa dura o mesmo que a aura (10 s).");
+            Assert.Greater(HeroSignatureSkillVfx.DurationFor("suc_focus"), 3f);
+            Assert.LessOrEqual(HeroSignatureSkillVfx.MaxParticlesPerSystem, 160, "Partículas limitadas por sistema.");
+        }
+
+        [Test]
+        public void AllNineVfxTextures_ExistInResources()
+        {
+            Assert.AreEqual(9, HeroSignatureSkillVfx.CrownTexturePaths.Length + HeroSignatureSkillVfx.OverchargeTexturePaths.Length);
+            foreach (var p in HeroSignatureSkillVfx.CrownTexturePaths)
+                Assert.IsNotNull(Resources.Load<Texture2D>(p), "Textura da Coroa ausente: " + p);
+            foreach (var p in HeroSignatureSkillVfx.OverchargeTexturePaths)
+                Assert.IsNotNull(Resources.Load<Texture2D>(p), "Textura da Sobrecarga ausente: " + p);
+        }
+
+        [Test]
+        public void SkillBarIcons_ResolveToOwnTextures()
+        {
+            Assert.IsNotNull(Resources.Load<Texture2D>("Textures/UI/Skills/" + ClassSkillBarAndCooldownSystem.ResolveIconKey(ClonePathCatalog.SolMantoSolar)));
+            Assert.IsNotNull(Resources.Load<Texture2D>("Textures/UI/Skills/" + ClassSkillBarAndCooldownSystem.ResolveIconKey("suc_focus")));
+            Assert.AreEqual("COROA", ClassSkillBarAndCooldownSystem.ShortLabelFor(ClonePathCatalog.SolMantoSolar, "Manto da Coroa Solar", false));
+            Assert.AreEqual("SOBRECARGA", ClassSkillBarAndCooldownSystem.MakeShortLabel("Sobrecarga de Núcleo"));
+        }
+
+        [Test]
+        public void TryPlay_OutsidePlayMode_IsSafeNoOp()
+        {
+            var go = new GameObject("HeroProbe");
+            try
+            {
+                Assert.IsNull(HeroSignatureSkillVfx.TryPlay("suc_focus", go.transform));
+                Assert.IsNull(HeroSignatureSkillVfx.TryPlay("sol_pilares_fogo", go.transform));
+                HeroSignatureSkillVfx.StopAll(true);
+                Assert.AreEqual(0, HeroSignatureSkillVfx.ActiveCount);
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+    }
+}

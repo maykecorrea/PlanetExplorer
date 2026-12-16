@@ -88,6 +88,10 @@ namespace PlanetDiscover.Presentation
 
             TriggerMultiStageOncePerFrame(spec.SkillId, casterPos, dest);
 
+            // t804u: Coroa de Fogo / Sobrecarga têm VFX assinatura próprio (texturas exclusivas) preso ao herói
+            if (follow != null && PlanetDiscover.Presentation.Vfx.HeroSignatureSkillVfx.Handles(spec.SkillId))
+                return PlanetDiscover.Presentation.Vfx.HeroSignatureSkillVfx.TryPlay(spec.SkillId, follow);
+
             var root = new GameObject($"ArtEffect_{spec.VfxPattern}");
             root.transform.position = dest;
             var runner = root.AddComponent<MagicArtEffectRunner>();

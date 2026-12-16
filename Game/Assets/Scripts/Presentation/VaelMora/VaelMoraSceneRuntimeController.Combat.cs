@@ -972,7 +972,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     }
                     if (string.Equals(s.SkillId, ClonePathCatalog.SolMantoSolar, StringComparison.OrdinalIgnoreCase))
                     {
-                        ClonePathWorldEffectsController.SpawnSolarCrownAuraVisual(_hero, 10f);
+                        PlanetDiscover.Presentation.Vfx.HeroSignatureSkillVfx.TryPlay(ClonePathCatalog.SolMantoSolar, _hero); // t804u
                         _hud?.Toast("✦ Manto da Coroa Solar ativado!", 1.9f);
                         return;
                     }
