@@ -72,6 +72,8 @@ namespace PlanetDiscover.Presentation.Party
         public bool IsOpen { get; private set; }
         public event Action Closed;
         public event Action<PartnerAiSettings> SettingsChanged;
+        /// <summary>Card de um membro clicado na coluna GRUPO (MemberId). O líder atual também dispara; quem ouve decide.</summary>
+        public event Action<string> MemberCardClicked;
 
         private PartnerAiSettings _settings;
         private readonly List<Chip> _modeChips = new List<Chip>();
@@ -114,6 +116,8 @@ namespace PlanetDiscover.Presentation.Party
             public Text Initial, Name, Role, Mode;
             public Image HpFill, ModeGem;
             public Text HpText;
+            public string MemberId;
+            public bool IsLeader;
         }
 
         public void Build(Transform host)
@@ -477,6 +481,31 @@ namespace PlanetDiscover.Presentation.Party
             PartyUiKit.Stretch((RectTransform)r.ModeGem.transform, 10, 10, 10, 10);
             r.Mode = PartyUiKit.Label(gem, "M", "", PartyUiKit.BodyFont, 15, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
             PartyUiKit.Stretch((RectTransform)r.Mode.transform);
+
+            // Card clicável: assume o controle do herói (mesmo efeito do [TAB]). Hover/press no mesmo tom dourado dos botões do painel.
+            var hit = r.Root.gameObject.AddComponent<Image>();
+            hit.color = new Color(1f, 1f, 1f, 0f);
+            hit.raycastTarget = true;
+            var frame = r.Root.Find("Frame");
+            var frameImg = frame != null ? frame.GetComponent<Image>() : null;
+            var btn = r.Root.gameObject.AddComponent<Button>();
+            btn.targetGraphic = frameImg != null ? frameImg : hit;
+            if (frameImg != null) frameImg.raycastTarget = false;
+            btn.transition = Selectable.Transition.ColorTint;
+            var colors = btn.colors;
+            colors.normalColor = Color.white;
+            colors.highlightedColor = new Color(1.12f, 1.08f, 0.96f, 1f);
+            colors.pressedColor = new Color(0.82f, 0.78f, 0.70f, 1f);
+            colors.selectedColor = Color.white;
+            colors.colorMultiplier = 1.25f;
+            colors.fadeDuration = 0.08f;
+            btn.colors = colors;
+            var row = r;
+            btn.onClick.AddListener(() =>
+            {
+                if (!IsOpen || string.IsNullOrEmpty(row.MemberId)) return;
+                MemberCardClicked?.Invoke(row.MemberId);
+            });
             return r;
         }
 
@@ -553,6 +582,8 @@ namespace PlanetDiscover.Presentation.Party
 
         private void FillRow(MemberRow r, PartyMemberView m)
         {
+            r.MemberId = m.MemberId;
+            r.IsLeader = m.IsLeader;
             var portrait = ResolvePortrait(m);
             r.Portrait.texture = portrait;
             r.Portrait.color = portrait != null ? Color.white : Color.clear;

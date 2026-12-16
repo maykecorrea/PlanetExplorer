@@ -227,6 +227,7 @@ namespace PlanetDiscover.Presentation.Party
             AiPanel = gameObject.AddComponent<PartnerAiControlPanel>();
             AiPanel.Build(transform);
             AiPanel.Closed += OnAiPanelClosed;
+            AiPanel.MemberCardClicked += OnAiPanelMemberCardClicked;
             if (sliced) { PlanetDiscover.Presentation.Loading.FrameTag.Init = "party.ai"; yield return null; }
 
             TutorialOverlay = gameObject.AddComponent<PartnerAiTutorialOverlay>();
@@ -620,6 +621,14 @@ namespace PlanetDiscover.Presentation.Party
         }
 
         private void OnAiPanelClosed() => UpdatePortraitRates();
+
+        /// <summary>Clique no card da coluna GRUPO: assume o controle desse herói (igual ao [TAB]); o painel continua aberto e atualiza Líder/parceiros.</summary>
+        private void OnAiPanelMemberCardClicked(string memberId)
+        {
+            if (Scene == null || AiPanel == null || !AiPanel.IsOpen) return;
+            if (!Scene.TrySwitchControlledPartyMember(memberId)) return;
+            AiPanel.RefreshMembers(BuildMemberViews());
+        }
 
         public void StartAiTutorial(bool force = false)
         {

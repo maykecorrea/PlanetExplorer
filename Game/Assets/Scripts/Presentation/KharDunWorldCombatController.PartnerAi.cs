@@ -13,11 +13,8 @@ namespace PlanetDiscover.Presentation
     /// </summary>
     public sealed partial class KharDunWorldCombatController
     {
-        private const string PartnerSkillId = "leg_orl_solar_cleave"; // Corte Solar Supremo (AetherChroniclesCatalog)
-        private const float PartnerSkillDamageMult = 1.8f;
         private readonly List<PartnerTargetCandidate> _partnerCandidates = new List<PartnerTargetCandidate>();
         private readonly List<WorldEnemy> _partnerCandidateEnemies = new List<WorldEnemy>();
-        private float _partnerSkillCd;
         private float _partnerPotionCd;
         private float _partnerDisengageHoldTimer;
         private bool _partnerLatchedBossRetreat;
@@ -438,6 +435,9 @@ namespace PlanetDiscover.Presentation
             _queuedSlot = -1;
             _queuedSupport = null;
             _bufferedAttack = false;
+            // Skill/ataque guardado pelo herói anterior não pode sair pelo novo líder (skill de um saindo pelo outro).
+            _queuedFreeCast = null;
+            _fluidBuffer.Clear();
             _basicCd = 0f;
             _partnerTarget = null;
             _partnerDisengageHoldTimer = 0f;
@@ -456,31 +456,6 @@ namespace PlanetDiscover.Presentation
                 if (engaged)
                     e.AttackOnPartner = !e.AttackOnPartner;
             }
-        }
-
-        private static ArcanaSkillEntry _partnerSkillDef;
-        private static ArcanaSkillEntry PartnerSkillDef
-        {
-            get
-            {
-                if (_partnerSkillDef != null) return _partnerSkillDef;
-                var leg = AetherChroniclesCatalog.GetLegendary(PartyCompanionIds.ValeriusLegendaryId);
-                if (leg?.UniqueSkills != null)
-                    foreach (var sk in leg.UniqueSkills) if (sk.Id == PartnerSkillId) { _partnerSkillDef = sk; break; }
-                return _partnerSkillDef;
-            }
-        }
-
-        /// <summary>Usa a habilidade agora? (consome MP e põe recarga). Golpe sai com dano ×1,8.</summary>
-        private bool TryConsumePartnerSkill(CombatUnitState p, WorldEnemy target)
-        {
-            var s = PartnerAi ?? new PartnerAiSettings();
-            var def = PartnerSkillDef;
-            int mpCost = def != null ? def.MpCost : 8;
-            if (!PartnerAiRules.ShouldUseSkill(s.Skill, target != null && target.IsBoss, _partnerSkillCd, p.CurrentMp, mpCost)) return false;
-            p.CurrentMp -= mpCost;
-            _partnerSkillCd = Mathf.Max(PartnerAiRules.SkillCooldownSeconds, def != null ? def.CooldownSeconds : 0f);
-            return true;
         }
 
         // ===== QA / capturas em EditMode (sem Update): engaja um inimigo e roda o golpe do parceiro =====
