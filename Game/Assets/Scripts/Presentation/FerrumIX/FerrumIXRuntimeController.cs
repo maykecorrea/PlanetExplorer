@@ -49,7 +49,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private FerrumIXProgress _progress;
         private FerrumIXBuiltWorld _world;
 
-        private HeroRuntimeRig _heroRig;
+        private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
         private Transform _heroActor;
         private float _floorY;
         private float _jumpVelY;
