@@ -264,7 +264,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.AreEqual(
                     PlanetDiscover.Core.Combat.CombatPowerCalculator.Format(
                         expectedTotalPower,
-                        GameSettingsManager.CurrentLanguage == GameLanguage.BR || GameSettingsManager.CurrentLanguage == GameLanguage.PT),
+                        PlanetDiscover.Presentation.GameSettingsManager.CurrentLanguage == GameLanguage.BR || PlanetDiscover.Presentation.GameSettingsManager.CurrentLanguage == GameLanguage.PT),
                     powerValLbl.text,
                     "Brasão central deve exibir o Poder de Combate Total formatado da equipe ativa.");
 

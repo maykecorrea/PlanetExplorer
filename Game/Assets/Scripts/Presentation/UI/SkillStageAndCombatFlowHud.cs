@@ -32,7 +32,7 @@ namespace PlanetDiscover.Presentation.UI
         public const bool WidgetsRemoved = true;
 
         public static bool IsActive => false;
-        internal VisualElement RootVisualElementForTests => null;
+        public VisualElement RootVisualElementForTests => null;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -59,7 +59,7 @@ namespace PlanetDiscover.Presentation.UI
             DisableRemovedHud();
         }
 
-        internal void BuildUi()
+        public void BuildUi()
         {
             DisableRemovedHud();
         }

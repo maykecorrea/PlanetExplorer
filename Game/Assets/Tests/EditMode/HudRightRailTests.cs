@@ -437,7 +437,7 @@ namespace PlanetDiscover.Tests.EditMode
             vm.ResolveGuardian(
                 PlanetDiscover.Core.VaelMora.VaelMoraGuardian.SerpenteTresCabecas,
                 PlanetDiscover.Core.VaelMora.GuardianOutcome.VencidoEmCombate);
-            session.VaelMoraProgressSerialized = vm.ToSaveString();
+            session.RestoreVaelMoraProgress(vm.ToSaveString());
 
             var vmEntry = HudQuestTrackerModel.BuildMain(session);
             Assert.AreEqual("chapter02_vaelmora", vmEntry.SourceId);
@@ -447,7 +447,7 @@ namespace PlanetDiscover.Tests.EditMode
             StringAssert.Contains("2/3", vmEntry.Objective);
 
             // Quando a história está concluída, usa o objetivo ao vivo da cena (ex.: Mundo dos Sonhos)
-            session.VaelMoraProgressSerialized = "";
+            session.RestoreVaelMoraProgress("");
             session.MainStory.ChroniclesCompleted = true;
             var fallbackEntry = HudQuestTrackerModel.BuildMain(session, "Explore as ilhas do Mundo dos Sonhos.");
             Assert.AreEqual("scene_live_objective", fallbackEntry.SourceId);
