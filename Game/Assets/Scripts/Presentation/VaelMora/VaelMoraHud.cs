@@ -301,10 +301,17 @@ namespace PlanetDiscover.Presentation.VaelMora
         public void SetStatus(string s) => _status.text = s ?? "";
         public void SetHp(float f01) { _hpFill.rectTransform.sizeDelta = new Vector2(416f * Mathf.Clamp01(f01), 18f); _hpFill.color = f01 > 0.3f ? new Color(0.35f, 0.95f, 0.55f, 0.95f) : new Color(1f, 0.35f, 0.3f, 0.95f); }
         public void ShowPrompt(string p) { _prompt.text = SuppressLegacyPrompt ? "" : (p ?? ""); }
+        private static PlanetDiscover.Backend.GameSession ResolveActiveSession()
+        {
+            if (VaelMoraSceneRuntimeController.Instance != null && VaelMoraSceneRuntimeController.Instance.Session != null)
+                return VaelMoraSceneRuntimeController.Instance.Session;
+            return PlanetDiscover.Presentation.KharDunSceneRuntimeController.SharedPhase1Session;
+        }
+
         private static bool IsHeroSpeakerName(string speaker)
         {
             if (string.IsNullOrWhiteSpace(speaker)) return false;
-            var session = PlanetDiscover.Backend.GameSession.Instance;
+            var session = ResolveActiveSession();
             if (session != null)
             {
                 string customName = session.PlayerSquad != null && session.PlayerSquad.Count > 0 && session.PlayerSquad[0] != null
@@ -313,7 +320,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (!string.IsNullOrWhiteSpace(customName) &&
                     string.Equals(speaker.Trim(), customName.Trim(), System.StringComparison.OrdinalIgnoreCase))
                     return true;
-                string profileName = session.ActiveAvatarCustomization != null ? session.ActiveAvatarCustomization.HeroName : null;
+                string profileName = session.Avatar != null ? session.Avatar.DisplayName : null;
                 if (!string.IsNullOrWhiteSpace(profileName) &&
                     string.Equals(speaker.Trim(), profileName.Trim(), System.StringComparison.OrdinalIgnoreCase))
                     return true;
@@ -328,13 +335,20 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private static Texture2D LoadDialogueSilhouetteOrPortrait(string speaker, bool isHeroSpeaker)
         {
-            var session = PlanetDiscover.Backend.GameSession.Instance;
+            var session = ResolveActiveSession();
             if (isHeroSpeaker)
             {
-                var heroCut = CharacterPortraitView.LoadHeroPortrait(session, preferCutout: true);
+                Texture2D heroCut = null;
+                if (session != null && session.Journey != null && !string.IsNullOrWhiteSpace(session.Journey.HeroPortraitId))
+                {
+                    bool isFemale = session.Avatar != null && session.Avatar.IsFemale;
+                    heroCut = CharacterPortraitView.LoadPreferredPlayer(session.Journey.HeroPortraitId, isFemale);
+                }
+                if (heroCut == null)
+                    heroCut = CharacterPortraitView.LoadPreferred("hero");
                 if (heroCut != null) return heroCut;
             }
-            return CharacterPortraitView.LoadForDialogueSpeaker(session, speaker, fallbackToHero: isHeroSpeaker);
+            return CharacterPortraitView.LoadForDialogueSpeaker(null, speaker, fallbackToHero: isHeroSpeaker);
         }
 
         public void ShowSubtitle(string speaker, string text)

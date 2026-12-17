@@ -158,11 +158,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             // Névoa verde tóxica rente ao solo: densa nos pés/tornozelos (+0,07..0,16m) e bem clarinha na canela (+0,29..0,42m)
             VaelMoraToxicGroundMistController.BuildForSurface(
                 _root,
-                (wx, wz) => VaelMoraWorldBuilder.GroundHeight(wx, wz),
+                (wx, wz) => VaelMoraWorldBuilder.TerrainHeight(wx, wz),
                 anchorPosProvider: () =>
                 {
                     var ctrl = Object.FindFirstObjectByType<VaelMoraSceneRuntimeController>();
-                    if (ctrl != null && ctrl.HeroTransform != null) return ctrl.HeroTransform.position;
+                    if (ctrl != null && ctrl.Hero != null) return ctrl.Hero.position;
                     var cam = Camera.main;
                     return cam != null ? cam.transform.position : (Vector3?)new Vector3(VaelMoraLayout.PlayerSpawn.X, 0f, VaelMoraLayout.PlayerSpawn.Z);
                 },

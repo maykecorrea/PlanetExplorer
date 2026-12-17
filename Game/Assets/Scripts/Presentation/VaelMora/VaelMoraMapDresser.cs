@@ -329,8 +329,8 @@ namespace PlanetDiscover.Presentation.VaelMora
         private static void AddCollider(GameObject go, VmPlacement pl)
         {
             if (pl.Piece == "vm_temple_arch" && pl.Collider == VmPieceCollider.None
-                && !string.Equals(pl.Region, "templo", StringComparison.Ordinal)
-                && !string.Equals(pl.Region, "ruinas", StringComparison.Ordinal))
+                && !string.Equals(pl.Chunk, "templo", StringComparison.Ordinal)
+                && !string.Equals(pl.Chunk, "ruinas", StringComparison.Ordinal))
             {
                 // Laje interna de pedra do vm_temple_arch (topo nativo em y = 0,42 m, escala acompanhada automaticamente pelo Transform)
                 var floorGo = new GameObject("TempleArchRoad_FloorCollider");

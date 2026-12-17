@@ -607,7 +607,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 AddMob(parent, p.Kind, G(p.Pos.X, p.Pos.Z), p.Id, VmMobSpawnKind.Surface, p.DepthLevelBonus);
                 var s = parent.Find("MobSpawn_" + p.Id)?.GetComponent<VaelMoraMobSpawn>();
-                if (s != null) s.Patrol = p.Patrol;
+                if (s != null && p.Patrol != null && p.Patrol.Length > 0)
+                {
+                    s.Patrol = new Vector3[p.Patrol.Length];
+                    for (int k = 0; k < p.Patrol.Length; k++)
+                        s.Patrol[k] = G(p.Patrol[k].X, p.Patrol[k].Z);
+                }
             }
         }
 
