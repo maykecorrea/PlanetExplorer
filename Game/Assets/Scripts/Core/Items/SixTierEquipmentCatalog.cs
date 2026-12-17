@@ -336,7 +336,7 @@ namespace PlanetDiscover.Core.Items
             add(MakeGear("cal_t2_md_vanguarda", "Calças Blindadas da Vanguarda", "Calças médias branco-prata com joelheiras chanfradas do Conjunto Vanguarda (T2 Médio).",
                 EquipmentSlot.LegShinKnee, EquipmentRarityTier.Rare, 415, 3.0f, 2, 2, 15, 1,
                 atk: 4, def: 14, mdef: 10, hp: 58, sta: 4, dex: 3, spd: 1, bothSides: true,
-                modelPath: "Models/Equipment/cal_t2_grevas_obsidiana", thumb: "Textures/UI/Items/cal_t2_md_vanguarda"));
+                modelPath: "Models/Equipment/cal_t2_hv_colosso", thumb: "Textures/UI/Items/cal_t2_md_vanguarda"));
 
             add(MakeGear("cal_t2_lt_falcao", "Calças do Falcão Quântico", "Calças leves de carbono com lâminas safira do Conjunto Falcão Quântico (T2 Leve).",
                 EquipmentSlot.LegShinKnee, EquipmentRarityTier.Rare, 430, 2.1f, 2, 2, 15, 1,
