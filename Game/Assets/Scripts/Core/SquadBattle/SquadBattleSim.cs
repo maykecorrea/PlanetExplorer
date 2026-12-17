@@ -39,6 +39,11 @@ namespace PlanetDiscover.Core.SquadBattle
         public SquadFaction Winner { get; private set; } = SquadFaction.Neutral;
         public SquadFaction HumanFaction = SquadFaction.Expedition;
         public bool FogEnabled = true;
+        public bool IsPlanetaryConquestMode;
+        public string TargetPlanetId = "";
+        public string TargetPlanetName = "";
+        public SquadMapLayout ActiveMap;
+        public readonly List<SquadArchonGeneralDef> DefendingGenerals = new List<SquadArchonGeneralDef>();
 
         public SquadBattleSim(int widthTiles, int heightTiles, int seed = 1337)
         {
@@ -53,6 +58,16 @@ namespace PlanetDiscover.Core.SquadBattle
         public SquadEntity GetAlive(int id) { var e = Get(id); return e != null && e.Alive ? e : null; }
 
         public static bool AreEnemies(SquadFaction a, SquadFaction b) => a != b;
+
+        public SquadCommandResult CanUpgradeStructure(SquadFaction f, SquadStructureBranch branch)
+            => SquadStructureUpgradeRules.CanUpgrade(this, f, branch);
+
+        public SquadCommandResult TryUpgradeStructure(SquadFaction f, SquadStructureBranch branch)
+        {
+            var r = SquadStructureUpgradeRules.TryUpgrade(this, f, branch);
+            if (r != SquadCommandResult.Ok) Alert(f, SquadCommandResultText.Pt(r));
+            return r;
+        }
 
         // ── Criação de entidades ─────────────────────────────────────────
 
@@ -74,7 +89,7 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private SquadEntity SpawnUnitDef(SquadUnitDef def, SquadFaction faction, Vec2 pos, SquadEntityKind kind, SquadHeroDef hero)
         {
-            var p = Grid.NearestWalkable(pos);
+            var p = def.IsFlying ? ClampToWorld(pos) : Grid.NearestWalkable(pos);
             var e = new SquadEntity
             {
                 Id = _nextId++, Kind = kind, Faction = faction, DefId = def.Id, NamePt = def.NamePt, Unit = def, Hero = hero,
@@ -85,16 +100,26 @@ namespace PlanetDiscover.Core.SquadBattle
             return e;
         }
 
+        private Vec2 ClampToWorld(Vec2 p)
+        {
+            float pad = SquadGrid.TileSize * 1.5f;
+            return new Vec2(
+                Math.Max(pad, Math.Min(Grid.WorldWidth - pad, p.X)),
+                Math.Max(pad, Math.Min(Grid.WorldHeight - pad, p.Z)));
+        }
+
         public SquadEntity PlaceBuilding(string buildingId, SquadFaction faction, Vec2 center, bool complete)
         {
             var def = SquadCatalog.Building(buildingId);
             if (def == null) return null;
             var c = Grid.SnapBuildingCenter(center, def.FootprintTiles);
+            int curLv = Player(faction).GetStructureLevel(def.StructureBranch);
+            float scaledMaxHp = (float)Math.Round(def.MaxHp * SquadStructureUpgradeRules.BuildingHpMultiplier(curLv));
             var e = new SquadEntity
             {
                 Id = _nextId++, Kind = SquadEntityKind.Building, Faction = faction, DefId = def.Id, NamePt = def.NamePt, Building = def,
-                Pos = c, Radius = def.FootprintTiles * SquadGrid.TileSize * 0.5f, MaxHp = def.MaxHp,
-                Hp = complete ? def.MaxHp : Math.Max(1f, def.MaxHp * 0.1f), UnderConstruction = !complete, BuildProgress = complete ? 1f : 0f,
+                Pos = c, Radius = def.FootprintTiles * SquadGrid.TileSize * 0.5f, MaxHp = scaledMaxHp, StructureLevel = curLv,
+                Hp = complete ? scaledMaxHp : Math.Max(1f, scaledMaxHp * 0.1f), UnderConstruction = !complete, BuildProgress = complete ? 1f : 0f,
             };
             Grid.Occupy(c, def.FootprintTiles, e.Id);
             Add(e);
@@ -156,19 +181,31 @@ namespace PlanetDiscover.Core.SquadBattle
 
         public int EffectiveDamage(SquadEntity e)
         {
-            if (e.Building != null) return e.Building.AttackDamage;
+            if (e.Building != null)
+            {
+                if (e.Building.AttackDamage <= 0) return 0;
+                int lv = Math.Max(e.StructureLevel, Player(e.Faction).GetStructureLevel(e.Building.StructureBranch));
+                return (int)Math.Round(e.Building.AttackDamage * SquadStructureUpgradeRules.TowerDamageMultiplier(lv));
+            }
             if (e.Unit == null) return 0;
             int dmg = e.Unit.Damage;
             if (e.IsHero) return (int)Math.Round(dmg * SquadCombatRules.HeroDamageScale(e.Level));
             if (e.Faction == SquadFaction.Neutral || e.IsWorker) return dmg;
             var p = Player(e.Faction);
             dmg += e.Unit.IsRanged ? p.SumEffect(SquadUpgradeEffect.RangedDamage) : p.SumEffect(SquadUpgradeEffect.MeleeDamage);
+            SquadStructureBranch sb = BranchToStructure(e.Unit.Branch);
+            if (sb != SquadStructureBranch.None)
+                dmg = (int)Math.Round(dmg * SquadStructureUpgradeRules.TroopWaveStatScale(p.GetStructureLevel(sb)));
             return dmg;
         }
 
         public float EffectiveArmor(SquadEntity e)
         {
-            if (e.Building != null) return e.Building.Armor;
+            if (e.Building != null)
+            {
+                int lv = Math.Max(e.StructureLevel, Player(e.Faction).GetStructureLevel(e.Building.StructureBranch));
+                return e.Building.Armor + SquadStructureUpgradeRules.BuildingArmorBonus(lv);
+            }
             if (e.Unit == null) return 0f;
             float a = e.Unit.Armor;
             if (e.IsHero) a += (e.Level - 1) * 0.5f;
@@ -177,15 +214,46 @@ namespace PlanetDiscover.Core.SquadBattle
         }
 
         public SquadArmorType ArmorTypeOf(SquadEntity e) => e.Building != null ? SquadArmorType.Fortified : e.Unit != null ? e.Unit.ArmorType : SquadArmorType.Medium;
-        public float AttackRangeOf(SquadEntity e) => e.Building != null ? e.Building.AttackRange : e.Unit != null ? e.Unit.AttackRange : 0f;
+        public float AttackRangeOf(SquadEntity e)
+        {
+            if (e.Building != null)
+            {
+                if (e.Building.AttackRange <= 0f) return 0f;
+                int lv = Math.Max(e.StructureLevel, Player(e.Faction).GetStructureLevel(e.Building.StructureBranch));
+                return e.Building.AttackRange + SquadStructureUpgradeRules.TowerRangeBonus(lv);
+            }
+            return e.Unit != null ? e.Unit.AttackRange : 0f;
+        }
         public float AttackCooldownOf(SquadEntity e)
         {
-            float cd = e.Building != null ? e.Building.AttackCooldown : e.Unit != null ? e.Unit.AttackCooldown : 1f;
+            float cd = e.Building != null
+                ? e.Building.AttackCooldown * SquadStructureUpgradeRules.TowerCooldownMultiplier(Math.Max(e.StructureLevel, Player(e.Faction).GetStructureLevel(e.Building.StructureBranch)))
+                : e.Unit != null ? e.Unit.AttackCooldown : 1f;
             if (e.RallyBuffTimer > 0f) cd *= 0.75f;
             return cd;
         }
-        public float MoveSpeedOf(SquadEntity e) => e.Unit == null ? 0f : e.Unit.MoveSpeed * (e.RallyBuffTimer > 0f ? 1.15f : 1f);
-        public bool CanAttack(SquadEntity e) => e.Alive && (e.Unit != null ? e.Unit.Damage > 0 : e.Building != null && e.Building.AttackDamage > 0 && !e.UnderConstruction);
+        public float MoveSpeedOf(SquadEntity e)
+        {
+            if (e.Unit == null) return 0f;
+            float spd = e.Unit.MoveSpeed * (e.RallyBuffTimer > 0f ? 1.15f : 1f);
+            if (e.IsWorker && e.Faction != SquadFaction.Neutral)
+                spd *= SquadStructureUpgradeRules.HarvesterSpeedMultiplier(Player(e.Faction).GetStructureLevel(SquadStructureBranch.MineRefinery));
+            return spd;
+        }
+        public bool CanAttack(SquadEntity e) => e.Alive && (e.Unit != null
+            ? e.Unit.Damage > 0
+            : e.Building != null && e.Building.AttackDamage > 0 && !e.UnderConstruction && (!e.Building.IsMain || IsPlanetaryConquestMode));
+
+        private static SquadStructureBranch BranchToStructure(SquadTroopBranch b)
+        {
+            switch (b)
+            {
+                case SquadTroopBranch.GroundClass: return SquadStructureBranch.GroundBarracks;
+                case SquadTroopBranch.Monster: return SquadStructureBranch.MonsterDen;
+                case SquadTroopBranch.AirShip: return SquadStructureBranch.ShipHangar;
+                default: return SquadStructureBranch.None;
+            }
+        }
 
         public void RefreshHeroStats(SquadEntity e, bool fill)
         {
@@ -232,10 +300,15 @@ namespace PlanetDiscover.Core.SquadBattle
             {
                 if (e.Faction == SquadFaction.Neutral) continue;
                 var p = Players[(int)e.Faction];
-                if (e.IsUnitLike && e.Alive && e.Unit != null) p.SupplyUsed += e.Unit.Supply;
+                if (e.IsUnitLike && e.Alive && e.Unit != null && !e.IsWaveUnit) p.SupplyUsed += e.Unit.Supply;
                 if (e.IsBuilding && e.Alive)
                 {
-                    if (!e.UnderConstruction) p.SupplyCap += e.Building.SupplyProvided;
+                    if (!e.UnderConstruction)
+                    {
+                        p.SupplyCap += e.Building.SupplyProvided;
+                        if (e.Building.IsMain)
+                            p.SupplyCap += SquadStructureUpgradeRules.CitadelSupplyBonus(p.GetStructureLevel(SquadStructureBranch.Citadel));
+                    }
                     foreach (var item in e.Production)
                         if (!item.IsUpgrade) { var u = SquadCatalog.Unit(item.Id); if (u != null) p.SupplyUsed += u.Supply; }
                 }
@@ -272,8 +345,14 @@ namespace PlanetDiscover.Core.SquadBattle
             var u = SquadCatalog.Unit(unitId);
             if (u == null) return SquadCommandResult.Invalid;
             if (!HasCompleted(building.Faction, u.RequiresBuilding)) return SquadCommandResult.MissingRequirement;
-            if (building.Production.Count >= MaxProductionQueue) return SquadCommandResult.QueueFull;
             var p = Player(building.Faction);
+            if (u.RequiredStructureLevel > 1)
+            {
+                var reqBranch = u.Role == SquadUnitRole.Worker ? SquadStructureBranch.MineRefinery : building.Building.StructureBranch;
+                if (reqBranch != SquadStructureBranch.None && p.GetStructureLevel(reqBranch) < u.RequiredStructureLevel)
+                    return SquadCommandResult.MissingRequirement;
+            }
+            if (building.Production.Count >= MaxProductionQueue) return SquadCommandResult.QueueFull;
             var c = CheckCost(p, u.CostMinerals, u.CostMetals);
             if (c != SquadCommandResult.Ok) return c;
             if (p.SupplyUsed + u.Supply > p.SupplyCap) return SquadCommandResult.SupplyBlocked;

@@ -425,6 +425,28 @@ namespace PlanetDiscover.Core.Base
 
             var withoutSelf = CloneWithoutBuilding(grid, def.Id);
             var ev = Evaluate(def, newOriginX, newOriginZ, newRotationQuarterTurns, withoutSelf, colonyFounded, canAfford: true);
+            // Se falhou apenas por NotRevealed porque o próprio prédio estava revelando a borda ao girar/mover no local,
+            // verifica se todos os tiles já estavam revelados na grade original (com o prédio antes da remoção).
+            if (!ev.IsValid && ev.Failure == BasePlacementFailure.NotRevealed)
+            {
+                bool allRevealedBefore = true;
+                for (int i = 0; i < ev.Tiles.Count; i++)
+                {
+                    var t = ev.Tiles[i];
+                    if (!withoutSelf.Zone.Contains(t.X, t.Z) || !withoutSelf.IsGroundBuildable(t.X, t.Z)
+                        || withoutSelf.IsOccupied(t.X, t.Z) || !IsRevealed(grid, t.X, t.Z))
+                    {
+                        allRevealedBefore = false;
+                        break;
+                    }
+                }
+                if (allRevealedBefore)
+                {
+                    ev.Failure = BasePlacementFailure.None;
+                    ev.IsValid = true;
+                    for (int i = 0; i < ev.TileValid.Count; i++) ev.TileValid[i] = true;
+                }
+            }
             if (ev.IsValid)
                 ev.Message = $"{def.NamePt}: posição livre. Clique para realocar gratuitamente.";
             return ev;

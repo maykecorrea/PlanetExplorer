@@ -161,13 +161,16 @@ public sealed class GameStateSnapshot
 public sealed class PortalReleaseInfo
 {
     [JsonPropertyName("version")] public string Version { get; set; } = "";
+    [JsonPropertyName("releaseTag")] public string ReleaseTag { get; set; } = "";
     [JsonPropertyName("releasedAt")] public string ReleasedAt { get; set; } = "";
     [JsonPropertyName("setupFileName")] public string SetupFileName { get; set; } = "PlanetDiscoverPortalSetup.exe";
     [JsonPropertyName("setupUrl")] public string SetupUrl { get; set; } = "";
+    [JsonPropertyName("fallbackSetupUrl")] public string FallbackSetupUrl { get; set; } = "";
     [JsonPropertyName("setupSha256")] public string SetupSha256 { get; set; } = "";
     [JsonPropertyName("setupSize")] public long SetupSize { get; set; }
     [JsonPropertyName("portableFileName")] public string PortableFileName { get; set; } = "PlanetDiscoverPortal-win64-portable.zip";
     [JsonPropertyName("portableUrl")] public string PortableUrl { get; set; } = "";
+    [JsonPropertyName("fallbackPortableUrl")] public string FallbackPortableUrl { get; set; } = "";
     [JsonPropertyName("portableSha256")] public string PortableSha256 { get; set; } = "";
     [JsonPropertyName("portableSize")] public long PortableSize { get; set; }
 }

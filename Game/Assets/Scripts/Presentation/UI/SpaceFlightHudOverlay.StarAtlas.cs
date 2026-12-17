@@ -82,6 +82,122 @@ namespace PlanetDiscover.Presentation.UI
             bool hasFirst = conquest != null && conquest.HasFirstBase;
             int planetCount = 0;
 
+            // 0. Base Central Móvel (Nave-Mãe Planetária vagando pelo espaço) + Hubs Orbitais fixados no topo do Atlas!
+            if (pw.OrbitalHubs != null && pw.OrbitalHubs.Count > 0)
+            {
+                var hubHdr = BuildAtlasSectionHeader(
+                    en ? "CENTRAL BASE & ORBITAL HUBS" : "BASE CENTRAL & HUBS ORBITAIS",
+                    pw.OrbitalHubs.Count.ToString(),
+                    new Color(0.24f, 0.96f, 0.88f));
+                _radarList.Add(hubHdr);
+                _atlasRows.Add(new AtlasListRow { Element = hubHdr, IsHeader = true, Section = StarMapSection.Exploration });
+
+                // Garante a Nave-Mãe Planetária sempre em 1º lugar
+                var sortedHubs = new List<CelestialBodyPhysicsState>(pw.OrbitalHubs);
+                sortedHubs.Sort((a, b) =>
+                {
+                    bool aBase = a != null && string.Equals(a.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+                    bool bBase = b != null && string.Equals(b.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+                    if (aBase != bBase) return aBase ? -1 : 1;
+                    return string.CompareOrdinal(a?.BodyId, b?.BodyId);
+                });
+
+                for (int hi = 0; hi < sortedHubs.Count; hi++)
+                {
+                    var hub = sortedHubs[hi];
+                    if (hub == null) continue;
+                    string hubId = hub.BodyId;
+                    bool isCentralBase = string.Equals(hubId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+                    Color accent = isCentralBase ? new Color(0.24f, 0.96f, 0.88f) : AtlasGold;
+                    Color rowBg = isCentralBase ? new Color(0.04f, 0.22f, 0.24f, 0.96f) : new Color(0.20f, 0.15f, 0.05f, 0.94f);
+                    var rowBtn = AtlasRowButton(rowBg, new Color(accent.r, accent.g, accent.b, 0.65f));
+                    rowBtn.name = "SpaceRadarHub_" + hubId;
+
+                    rowBtn.Add(AtlasBadge(isCentralBase ? (en ? "BASE" : "BASE") : "HUB", accent, 48));
+
+                    var thumb = new VisualElement();
+                    thumb.pickingMode = PickingMode.Ignore;
+                    thumb.style.width = 20; thumb.style.height = 20; thumb.style.flexShrink = 0; thumb.style.marginRight = 7;
+                    SetRadius(thumb, 10);
+                    SetBorder(thumb, 1.2f, accent);
+                    thumb.style.overflow = Overflow.Hidden;
+                    Texture2D hubPortrait = isCentralBase
+                        ? LoadSpaceArt("Textures/UI/Ships/ship_anu_ark_planetary")
+                        : LoadSpaceArt("Textures/UI/Loading/loading_aurea_nexo");
+                    if (hubPortrait != null)
+                    {
+                        thumb.style.backgroundImage = new StyleBackground(hubPortrait);
+                        thumb.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Cover));
+                    }
+                    else thumb.style.backgroundColor = new Color(accent.r * 0.35f, accent.g * 0.35f, accent.b * 0.35f, 1f);
+                    rowBtn.Add(thumb);
+
+                    string hubTitle = isCentralBase
+                        ? (en ? "Planetary Mothership" : "Nave-Mãe Planetária")
+                        : hub.Name;
+                    string hubSub = isCentralBase
+                        ? (en ? "Central Base · Consolidate & Save XP" : "Base Central · Salva e Consolida XP")
+                        : (en ? "Orbital Capital · Safe Harbor" : "Capital Orbital · Porto Seguro");
+
+                    var col = new VisualElement();
+                    col.pickingMode = PickingMode.Ignore;
+                    col.style.flexGrow = 1; col.style.flexShrink = 1; col.style.minWidth = 0;
+                    col.style.flexDirection = FlexDirection.Column;
+                    var nameLbl = AtlasNameLabel(hubTitle, isCentralBase ? new Color(0.68f, 1.00f, 0.94f) : new Color(1.00f, 0.90f, 0.56f));
+                    col.Add(nameLbl);
+                    col.Add(AtlasSubLabel(hubSub, new Color(0.70f, 0.88f, 0.96f)));
+                    rowBtn.Add(col);
+
+                    var statusBadge = new Label("");
+                    statusBadge.pickingMode = PickingMode.Ignore;
+                    statusBadge.style.fontSize = 9;
+                    statusBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    statusBadge.style.color = new Color(1.00f, 0.88f, 0.42f);
+                    statusBadge.style.backgroundColor = new Color(0.28f, 0.18f, 0.03f, 0.92f);
+                    statusBadge.style.paddingLeft = 5; statusBadge.style.paddingRight = 5;
+                    statusBadge.style.marginLeft = 4; statusBadge.style.height = 14; statusBadge.style.flexShrink = 0;
+                    statusBadge.style.unityTextAlign = TextAnchor.MiddleCenter;
+                    SetRadius(statusBadge, 7);
+                    statusBadge.style.display = DisplayStyle.None;
+                    rowBtn.Add(statusBadge);
+
+                    var distCol = new VisualElement();
+                    distCol.pickingMode = PickingMode.Ignore;
+                    distCol.style.flexShrink = 0; distCol.style.alignItems = Align.FlexEnd;
+                    var distLbl = AtlasDistLabel(new Color(0.76f, 0.98f, 0.94f));
+                    var etaLbl = AtlasDistLabel(new Color(0.56f, 0.78f, 0.86f));
+                    etaLbl.style.fontSize = 9; etaLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
+                    distCol.Add(distLbl);
+                    distCol.Add(etaLbl);
+                    rowBtn.Add(distCol);
+
+                    rowBtn.tooltip = isCentralBase
+                        ? (en ? "Click: fly back to Planetary Mothership & save XP (Checkpoint)" : "Clique: retornar à Nave-Mãe Planetária e salvar XP (Checkpoint)")
+                        : (en ? "Click: travel to orbital hub" : "Clique: viajar para o hub orbital");
+                    rowBtn.clicked += () =>
+                    {
+                        UIInputBlocker.SwallowPointer();
+                        ActivateStarMapBody(hubId);
+                        _expandedMap?.FocusBody(hubId);
+                    };
+
+                    _radarList.Add(rowBtn);
+                    _radarRows[hubId] = (rowBtn, nameLbl, distLbl);
+                    _radarEnemyLbls[hubId] = statusBadge;
+                    _radarEtaLbls[hubId] = etaLbl;
+                    _atlasRows.Add(new AtlasListRow
+                    {
+                        Element = rowBtn,
+                        Section = StarMapSection.Exploration,
+                        Name = hubTitle,
+                        Sub = hubSub,
+                        Chapter = isCentralBase ? "BASE" : "HUB",
+                        IsBase = true,
+                        Searchable = true
+                    });
+                }
+            }
+
             var entries = new List<(StarMapPlanetEntry E, CelestialBodyPhysicsState B, bool Discovered, bool Conq, bool First)>(32);
             for (int i = 0; i < pw.Bodies.Count; i++)
             {
@@ -509,6 +625,37 @@ namespace PlanetDiscover.Presentation.UI
                     ApplyTerraNovaRadarGate(entry.RowBtn, entry.NameLbl, b.BodyId, b.Name, selected);
             }
 
+            if (pw.OrbitalHubs != null)
+            {
+                long pendingXp = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
+                    ? PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.GetUnconsolidatedXp(_session.PlayerSquad[0])
+                    : 0L;
+                for (int i = 0; i < pw.OrbitalHubs.Count; i++)
+                {
+                    var h = pw.OrbitalHubs[i];
+                    if (h == null) continue;
+                    if (!_radarRows.TryGetValue(h.BodyId, out var entry)) continue;
+                    float d = CosmicVec3.Distance(pw.Ship.Position, h.Position);
+                    float alt = Mathf.Max(0f, PlanetOrbitZoneRules.Altitude(d, h.SurfaceRadius));
+                    entry.DistLbl.text = UniverseStarMapRules.FormatDistance(alt, en);
+                    if (_radarEtaLbls.TryGetValue(h.BodyId, out var etaLbl))
+                        etaLbl.text = "ETA " + UniverseStarMapRules.FormatEta(d / cruiseV);
+                    if (_radarEnemyLbls.TryGetValue(h.BodyId, out var statusLbl))
+                    {
+                        bool isCentralBase = string.Equals(h.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+                        bool showPending = isCentralBase && pendingXp > 0L;
+                        statusLbl.style.display = showPending ? DisplayStyle.Flex : DisplayStyle.None;
+                        if (showPending)
+                            statusLbl.text = en ? $"+{pendingXp:N0} XP" : $"+{pendingXp:N0} XP";
+                    }
+
+                    bool selected = string.Equals(h.BodyId, selId, StringComparison.OrdinalIgnoreCase);
+                    bool isCentral = string.Equals(h.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+                    Color baseBorder = isCentral ? new Color(0.24f, 0.96f, 0.88f, 0.72f) : new Color(1.00f, 0.80f, 0.30f, 0.55f);
+                    SetBorder(entry.RowBtn, selected ? 2.0f : 1.1f, selected ? new Color(1.00f, 0.88f, 0.36f, 0.98f) : baseBorder);
+                }
+            }
+
             for (int i = 0; i < pw.BlackHoles.Count; i++)
             {
                 var bh = pw.BlackHoles[i];
@@ -767,6 +914,60 @@ namespace PlanetDiscover.Presentation.UI
             _atlasDetailsBody.style.display = DisplayStyle.Flex;
             _atlasDetailsEmpty.style.display = DisplayStyle.None;
 
+            float d = CosmicVec3.Distance(pw.Ship.Position, body.Position);
+            float alt = Mathf.Max(0f, PlanetOrbitZoneRules.Altitude(d, body.SurfaceRadius));
+            float cruise = Mathf.Max(1f, pw.Ship.MaxNormalSpeed * Mathf.Max(0.15f, pw.Ship.SpeedLimiterRatio));
+            bool engagedHere = _flightCtrl != null && _flightCtrl.IsAutopilotEngaged
+                && string.Equals(_flightCtrl.AutopilotTargetBodyId, body.BodyId, StringComparison.OrdinalIgnoreCase);
+
+            if (string.Equals(body.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase))
+            {
+                Color baseAccent = new Color(0.24f, 0.96f, 0.88f);
+                if (changed)
+                {
+                    var shipTex = LoadSpaceArt("Textures/UI/Ships/ship_anu_ark_planetary");
+                    if (shipTex != null)
+                    {
+                        _atlasDetailsImg.style.backgroundImage = new StyleBackground(shipTex);
+                        _atlasDetailsImg.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Cover));
+                    }
+                    SetBorder(_atlasDetailsImg, 2f, baseAccent);
+                }
+
+                string baseBadge = en ? "CENTRAL BASE" : "BASE CENTRAL";
+                _atlasDetailsBadge.text = baseBadge;
+                _atlasDetailsBadge.style.width = Mathf.Max(78f, baseBadge.Length * 6.2f + 12f);
+                _atlasDetailsBadge.style.color = baseAccent;
+                _atlasDetailsBadge.style.backgroundColor = new Color(0.05f, 0.24f, 0.26f, 0.92f);
+                SetBorder(_atlasDetailsBadge, 1f, baseAccent);
+                _atlasDetailsName.text = en ? "Planetary Mothership" : "Nave-Mãe Planetária";
+                _atlasDetailsSub.text = en ? "Mobile Ark · Consolidate & Save XP" : "Arca Móvel · Consolida e Salva XP";
+
+                long pendingXp = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
+                    ? PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.GetUnconsolidatedXp(_session.PlayerSquad[0])
+                    : 0L;
+                int idxBase = 0;
+                SetDetailRow(ref idxBase, en ? "Role" : "Função",
+                    en ? "<color=#7CF0E0>Central Base & Checkpoint</color>" : "<color=#7CF0E0>Base Central & Checkpoint</color>");
+                SetDetailRow(ref idxBase, en ? "Session XP" : "XP da sessão",
+                    pendingXp > 0L
+                        ? (en ? $"<color=#FFD866>+{pendingXp:N0} XP at risk (unsaved)</color>" : $"<color=#FFD866>+{pendingXp:N0} XP em risco (não salvo)</color>")
+                        : (en ? "<color=#7CF0C8>All XP consolidated</color>" : "<color=#7CF0C8>Todo XP consolidado</color>"));
+                SetDetailRow(ref idxBase, en ? "Status" : "Estado",
+                    en ? "Roaming in orbital cruise" : "Vagando em órbita espacial");
+                SetDetailRow(ref idxBase, en ? "Distance" : "Distância",
+                    $"{UniverseStarMapRules.FormatDistance(alt, en)} · ETA {UniverseStarMapRules.FormatEta(d / cruise)}");
+                for (int i = idxBase; i < _atlasDetailRows.Count; i++) _atlasDetailRows[i].Row.style.display = DisplayStyle.None;
+
+                _atlasTravelBtn.text = engagedHere
+                    ? (en ? "RETURNING TO BASE..." : "RETORNANDO À BASE...")
+                    : (pendingXp > 0L
+                        ? (en ? $"RETURN & SAVE +{pendingXp:N0} XP" : $"RETORNAR E SALVAR +{pendingXp:N0} XP")
+                        : (en ? "RETURN TO MOTHERSHIP" : "RETORNAR À NAVE-MÃE"));
+                _atlasTravelBtn.SetEnabled(!engagedHere);
+                return;
+            }
+
             var e = StarMapAtlasRules.Describe(body.BodyId, body.Name, en);
             var node = _session?.Galaxy?.GetPlanet(body.BodyId);
             var conquest = _session?.PlanetConquest;
@@ -800,10 +1001,6 @@ namespace PlanetDiscover.Presentation.UI
             string kind = node != null ? BiomeText(node.Biome, en) : GravityClassText(body.GravityClass, en);
             _atlasDetailsSub.text = string.IsNullOrEmpty(e.Subtitle) ? kind : $"{e.Subtitle} · {kind}";
 
-            float d = CosmicVec3.Distance(pw.Ship.Position, body.Position);
-            float alt = Mathf.Max(0f, PlanetOrbitZoneRules.Altitude(d, body.SurfaceRadius));
-            float cruise = Mathf.Max(1f, pw.Ship.MaxNormalSpeed * Mathf.Max(0.15f, pw.Ship.SpeedLimiterRatio));
-
             int idx = 0;
             SetDetailRow(ref idx, en ? "Recommended level" : "Nível recomendado",
                 node != null ? (en ? $"Lv. {node.RequiredMinLevel}+" : $"Nv. {node.RequiredMinLevel}+") : (en ? "Free" : "Livre"));
@@ -822,8 +1019,6 @@ namespace PlanetDiscover.Presentation.UI
             if (!canEnter) SetDetailRow(ref idx, en ? "Landing" : "Pouso", en ? "<color=#FF9A9A>Clear the orbit first</color>" : "<color=#FF9A9A>Limpe a órbita antes</color>");
             for (int i = idx; i < _atlasDetailRows.Count; i++) _atlasDetailRows[i].Row.style.display = DisplayStyle.None;
 
-            bool engagedHere = _flightCtrl != null && _flightCtrl.IsAutopilotEngaged
-                && string.Equals(_flightCtrl.AutopilotTargetBodyId, body.BodyId, StringComparison.OrdinalIgnoreCase);
             _atlasTravelBtn.text = engagedHere ? (en ? "EN ROUTE..." : "A CAMINHO...") : (en ? "TRAVEL" : "VIAJAR");
             _atlasTravelBtn.SetEnabled(!engagedHere);
         }

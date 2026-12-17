@@ -1,0 +1,509 @@
+/* ============================================================================
+   PLANET DISCOVER — CONQUISTA PLANETÁRIA (MODO STARCRAFT + LOL + WARCRAFT)
+   Stylesheet AAA Cósmico ANU vs Império Arconde (1920x1080 responsivo)
+   ============================================================================ */
+
+.pc-overlay-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(4, 7, 14, 0.84);
+}
+
+.pc-war-room-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-image: resource("Textures/UI/PlanetaryConquest/bg_conquest_war_room");
+    -unity-background-scale-mode: scale-and-crop;
+    opacity: 0.34;
+}
+
+.pc-modal-shell {
+    width: 1560px;
+    max-width: 95%;
+    height: 920px;
+    max-height: 92%;
+    background-color: rgba(8, 13, 24, 0.94);
+    border-width: 2px;
+    border-color: rgba(74, 214, 245, 0.65);
+    border-radius: 14px;
+    padding: 20px 26px;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.pc-modal-frame-anu {
+    position: absolute;
+    left: -8px;
+    top: -8px;
+    right: -8px;
+    bottom: -8px;
+    background-image: resource("Textures/UI/PlanetaryConquest/frame_conquest_modal_anu");
+    -unity-slice-left: 88;
+    -unity-slice-right: 88;
+    -unity-slice-top: 88;
+    -unity-slice-bottom: 88;
+    -unity-slice-scale: 0.65px;
+    opacity: 0.92;
+}
+
+.pc-modal-frame-archon {
+    position: absolute;
+    left: -6px;
+    top: -6px;
+    right: -6px;
+    bottom: -6px;
+    background-image: resource("Textures/UI/PlanetaryConquest/frame_conquest_modal_archon");
+    -unity-slice-left: 88;
+    -unity-slice-right: 88;
+    -unity-slice-top: 88;
+    -unity-slice-bottom: 88;
+    -unity-slice-scale: 0.55px;
+    opacity: 0.90;
+}
+
+.pc-header-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(240, 198, 102, 0.35);
+}
+
+.pc-header-left {
+    flex-direction: column;
+}
+
+.pc-kicker {
+    font-size: 13px;
+    letter-spacing: 3px;
+    color: rgb(244, 200, 96);
+    -unity-font-style: bold;
+    margin-bottom: 2px;
+}
+
+.pc-title {
+    font-size: 30px;
+    letter-spacing: 2px;
+    color: rgb(240, 248, 255);
+    -unity-font-style: bold;
+}
+
+.pc-subtitle {
+    font-size: 14px;
+    color: rgb(162, 198, 224);
+    margin-top: 2px;
+}
+
+.pc-resources-strip {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pc-res-pill {
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(14, 26, 44, 0.92);
+    border-width: 1px;
+    border-color: rgba(84, 204, 240, 0.55);
+    border-radius: 8px;
+    padding: 6px 14px;
+    margin-left: 8px;
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: rgb(225, 246, 255);
+}
+
+.pc-res-pill--crystal {
+    border-color: rgba(70, 232, 255, 0.75);
+    color: rgb(128, 242, 255);
+}
+
+.pc-res-pill--metal {
+    border-color: rgba(246, 178, 72, 0.75);
+    color: rgb(255, 205, 118);
+}
+
+.pc-res-pill--supply {
+    border-color: rgba(114, 238, 162, 0.72);
+    color: rgb(165, 248, 196);
+}
+
+.pc-close-btn {
+    width: 42px;
+    height: 42px;
+    margin-left: 14px;
+    background-color: rgba(120, 28, 36, 0.88);
+    border-width: 1px;
+    border-color: rgba(255, 110, 125, 0.78);
+    border-radius: 8px;
+    color: rgb(255, 230, 235);
+    font-size: 20px;
+    -unity-font-style: bold;
+}
+
+.pc-close-btn:hover {
+    background-color: rgba(178, 42, 54, 0.96);
+}
+
+/* ── Tabs & Filters ──────────────────────────────────────────────────────── */
+
+.pc-tabs-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+
+.pc-tabs-group {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pc-tab-btn {
+    height: 42px;
+    padding: 0 18px;
+    margin-right: 8px;
+    background-color: rgba(16, 26, 44, 0.88);
+    border-width: 1px;
+    border-color: rgba(92, 162, 208, 0.45);
+    border-radius: 8px;
+    color: rgb(186, 212, 234);
+    font-size: 14px;
+    -unity-font-style: bold;
+}
+
+.pc-tab-btn:hover {
+    background-color: rgba(28, 48, 78, 0.95);
+    border-color: rgba(122, 224, 255, 0.8);
+}
+
+.pc-tab-btn--active {
+    background-color: rgba(24, 68, 98, 0.96);
+    border-width: 2px;
+    border-color: rgb(246, 204, 102);
+    color: rgb(255, 232, 158);
+}
+
+.pc-tab-btn--archon-active {
+    background-color: rgba(78, 18, 52, 0.96);
+    border-width: 2px;
+    border-color: rgb(246, 78, 128);
+    color: rgb(255, 198, 224);
+}
+
+.pc-filter-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+}
+
+.pc-filter-pill {
+    height: 30px;
+    padding: 0 12px;
+    margin-right: 6px;
+    margin-bottom: 4px;
+    background-color: rgba(15, 24, 38, 0.9);
+    border-width: 1px;
+    border-color: rgba(98, 152, 194, 0.45);
+    border-radius: 15px;
+    color: rgb(182, 208, 228);
+    font-size: 12px;
+    -unity-font-style: bold;
+}
+
+.pc-filter-pill--active {
+    background-color: rgba(34, 114, 148, 0.95);
+    border-color: rgb(118, 242, 255);
+    color: rgb(240, 252, 255);
+}
+
+/* ── Content Grid & Cards ────────────────────────────────────────────────── */
+
+.pc-scroll {
+    flex-grow: 1;
+    padding-right: 6px;
+}
+
+.pc-grid-2 {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.pc-grid-3 {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+}
+
+.pc-card {
+    background-color: rgba(12, 20, 35, 0.92);
+    border-width: 1px;
+    border-color: rgba(84, 186, 226, 0.48);
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 12px;
+    overflow: hidden;
+}
+
+.pc-card--upgrade {
+    width: 49%;
+    flex-direction: row;
+    align-items: stretch;
+}
+
+.pc-card--troop {
+    width: 32%;
+    margin-right: 1.3%;
+    flex-direction: column;
+}
+
+.pc-card--archon {
+    width: 49%;
+    background-color: rgba(24, 10, 26, 0.94);
+    border-color: rgba(226, 62, 118, 0.65);
+    flex-direction: row;
+}
+
+.pc-card-thumb-wrap {
+    width: 96px;
+    height: 96px;
+    margin-right: 12px;
+    border-radius: 8px;
+    border-width: 2px;
+    border-color: rgba(244, 198, 96, 0.72);
+    background-color: rgba(6, 12, 22, 0.95);
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.pc-card-thumb-wrap--sm {
+    width: 68px;
+    height: 68px;
+    margin-right: 10px;
+}
+
+.pc-card-thumb-wrap--archon {
+    border-color: rgba(242, 68, 122, 0.85);
+    width: 112px;
+    height: 112px;
+}
+
+.pc-card-thumb {
+    width: 100%;
+    height: 100%;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.pc-card-body {
+    flex-grow: 1;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.pc-card-title {
+    font-size: 16px;
+    color: rgb(252, 232, 168);
+    -unity-font-style: bold;
+}
+
+.pc-card-title--archon {
+    color: rgb(255, 162, 194);
+}
+
+.pc-card-meta {
+    font-size: 12px;
+    color: rgb(124, 214, 240);
+    margin-top: 2px;
+}
+
+.pc-card-desc {
+    font-size: 12px;
+    color: rgb(192, 210, 226);
+    white-space: normal;
+    margin-top: 4px;
+}
+
+.pc-skills-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 6px;
+}
+
+.pc-skill-chip {
+    background-color: rgba(24, 48, 72, 0.92);
+    border-width: 1px;
+    border-color: rgba(112, 204, 242, 0.5);
+    border-radius: 5px;
+    padding: 2px 7px;
+    margin-right: 5px;
+    margin-bottom: 4px;
+    font-size: 11px;
+    color: rgb(210, 242, 255);
+}
+
+.pc-skill-chip--archon {
+    background-color: rgba(74, 18, 42, 0.92);
+    border-color: rgba(244, 88, 134, 0.65);
+    color: rgb(255, 206, 224);
+}
+
+.pc-pips-row {
+    flex-direction: row;
+    margin-top: 4px;
+    margin-bottom: 4px;
+}
+
+.pc-pip {
+    width: 24px;
+    height: 8px;
+    margin-right: 4px;
+    border-radius: 3px;
+    background-color: rgba(34, 48, 68, 0.95);
+    border-width: 1px;
+    border-color: rgba(120, 160, 196, 0.35);
+}
+
+.pc-pip--filled {
+    background-color: rgb(246, 204, 88);
+    border-color: rgb(255, 240, 180);
+}
+
+.pc-actions-row {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.pc-btn {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 7px;
+    border-width: 1px;
+    font-size: 12px;
+    -unity-font-style: bold;
+    margin-right: 8px;
+}
+
+.pc-btn--gold {
+    background-color: rgba(164, 114, 24, 0.95);
+    border-color: rgb(255, 222, 118);
+    color: rgb(255, 250, 232);
+}
+
+.pc-btn--gold:hover {
+    background-color: rgba(204, 146, 36, 0.98);
+}
+
+.pc-btn--cyan {
+    background-color: rgba(20, 96, 132, 0.95);
+    border-color: rgb(110, 232, 255);
+    color: rgb(236, 252, 255);
+}
+
+.pc-btn--cyan:hover {
+    background-color: rgba(32, 128, 174, 0.98);
+}
+
+.pc-btn--emerald {
+    background-color: rgba(24, 108, 66, 0.95);
+    border-color: rgb(104, 244, 164);
+    color: rgb(232, 255, 242);
+}
+
+.pc-btn--archon {
+    background-color: rgba(138, 22, 54, 0.95);
+    border-color: rgb(255, 110, 146);
+    color: rgb(255, 238, 244);
+}
+
+.pc-btn--disabled {
+    background-color: rgba(28, 34, 44, 0.82);
+    border-color: rgba(90, 102, 118, 0.45);
+    color: rgb(126, 138, 152);
+}
+
+/* ── Briefing War Room Specific ──────────────────────────────────────────── */
+
+.pc-briefing-columns {
+    flex-direction: row;
+    flex-grow: 1;
+    justify-content: space-between;
+}
+
+.pc-briefing-col {
+    width: 49%;
+    background-color: rgba(10, 18, 32, 0.88);
+    border-width: 1px;
+    border-color: rgba(84, 198, 238, 0.5);
+    border-radius: 12px;
+    padding: 16px;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.pc-briefing-col--archon {
+    background-color: rgba(24, 10, 24, 0.90);
+    border-color: rgba(232, 62, 114, 0.65);
+}
+
+.pc-footer-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 12px;
+    margin-top: 12px;
+    border-top-width: 1px;
+    border-top-color: rgba(240, 198, 102, 0.35);
+}
+
+.pc-cta-launch {
+    height: 52px;
+    padding: 0 32px;
+    background-color: rgba(188, 126, 22, 0.96);
+    border-width: 2px;
+    border-color: rgb(255, 228, 128);
+    border-radius: 10px;
+    color: rgb(255, 252, 238);
+    font-size: 18px;
+    letter-spacing: 1px;
+    -unity-font-style: bold;
+}
+
+.pc-cta-launch:hover {
+    background-color: rgba(226, 156, 32, 1);
+}
+
+.pc-section-heading {
+    font-size: 15px;
+    letter-spacing: 1.5px;
+    color: rgb(246, 206, 106);
+    -unity-font-style: bold;
+    margin-top: 6px;
+    margin-bottom: 8px;
+    padding-bottom: 4px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(246, 206, 106, 0.25);
+}
+
+.pc-status-banner {
+    background-color: rgba(18, 36, 56, 0.92);
+    border-width: 1px;
+    border-color: rgba(94, 222, 255, 0.55);
+    border-radius: 8px;
+    padding: 8px 14px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    color: rgb(216, 244, 255);
+}

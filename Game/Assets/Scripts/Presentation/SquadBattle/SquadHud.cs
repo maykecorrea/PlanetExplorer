@@ -50,9 +50,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public Action<int> OnQueueSlotClicked;          // index
         public Action OnIdleWorkerClicked;
         public Action OnMenuClicked;
+        public Action<int> OnOpenConquestModal; // 0=Upgrades, 1=Classes, 2=Monsters/Ships, 3=Archon
 
         private Font _font;
-        private Text _minerals, _metals, _supply, _clock, _idleWorkers;
+        private Text _minerals, _metals, _supply, _clock, _idleWorkers, _waveBadge;
+        private RectTransform _conquestBar;
         private readonly List<Text> _alerts = new List<Text>();
         private readonly List<float> _alertTimes = new List<float>();
         private Text _centerHint;
@@ -112,22 +114,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _barsRoot = NewRect("HealthBars", Root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
             // Barra superior
-            var top = Panel("TopBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(980f, 46f), new Vector2(0.5f, 1f));
-            _minerals = Label(top, "Minerals", "", 20, TextAnchor.MiddleLeft, new Vector2(20f, 0f), new Vector2(200f, 40f), new Color(0.55f, 0.95f, 1f));
-            _metals = Label(top, "Metals", "", 20, TextAnchor.MiddleLeft, new Vector2(220f, 0f), new Vector2(180f, 40f), new Color(1f, 0.7f, 0.35f));
-            _supply = Label(top, "Supply", "", 20, TextAnchor.MiddleLeft, new Vector2(410f, 0f), new Vector2(220f, 40f), Color.white);
-            _clock = Label(top, "Clock", "", 20, TextAnchor.MiddleLeft, new Vector2(640f, 0f), new Vector2(110f, 40f), GoldText);
-            var idleBtn = MakeButton(top, "IdleWorkers", new Vector2(760f, -4f), new Vector2(120f, 38f), () => OnIdleWorkerClicked?.Invoke());
+            var top = Panel("TopBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -4f), new Vector2(1140f, 46f), new Vector2(0.5f, 1f));
+            _minerals = Label(top, "Minerals", "", 19, TextAnchor.MiddleLeft, new Vector2(18f, 0f), new Vector2(190f, 40f), new Color(0.55f, 0.95f, 1f));
+            _metals = Label(top, "Metals", "", 19, TextAnchor.MiddleLeft, new Vector2(210f, 0f), new Vector2(170f, 40f), new Color(1f, 0.7f, 0.35f));
+            _supply = Label(top, "Supply", "", 19, TextAnchor.MiddleLeft, new Vector2(385f, 0f), new Vector2(210f, 40f), Color.white);
+            _clock = Label(top, "Clock", "", 19, TextAnchor.MiddleLeft, new Vector2(600f, 0f), new Vector2(96f, 40f), GoldText);
+            _waveBadge = Label(top, "WaveBadge", "", 16, TextAnchor.MiddleLeft, new Vector2(700f, 0f), new Vector2(210f, 40f), new Color(0.65f, 1f, 0.85f));
+            var idleBtn = MakeButton(top, "IdleWorkers", new Vector2(920f, -4f), new Vector2(120f, 38f), () => OnIdleWorkerClicked?.Invoke());
             _idleWorkers = Label((RectTransform)idleBtn.transform, "Txt", "", 15, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(120f, 38f), Color.white);
-            var menuBtn = MakeButton(top, "Menu", new Vector2(888f, -4f), new Vector2(84f, 38f), () => OnMenuClicked?.Invoke());
+            var menuBtn = MakeButton(top, "Menu", new Vector2(1048f, -4f), new Vector2(84f, 38f), () => OnMenuClicked?.Invoke());
             Label((RectTransform)menuBtn.transform, "Txt", "MENU", 15, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(84f, 38f), GoldText);
+
+            // Faixa tática de Conquista Planetária (4 botões AAA diretos para o Modal Interativo)
+            _conquestBar = Panel("ConquestBar", Root, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -54f), new Vector2(920f, 38f), new Vector2(0.5f, 1f));
+            _conquestBar.GetComponent<Image>().color = new Color(0.05f, 0.08f, 0.14f, 0.90f);
+            AddConquestBarBtn(_conquestBar, "BtnUpgrades", 8f, 220f, "[U] UPGRADES DA BASE", GoldText, () => OnOpenConquestModal?.Invoke(0));
+            AddConquestBarBtn(_conquestBar, "BtnClasses", 236f, 224f, "[T] 22 CLASSES & ÚNICOS", new Color(0.55f, 0.95f, 1f), () => OnOpenConquestModal?.Invoke(1));
+            AddConquestBarBtn(_conquestBar, "BtnMonShips", 468f, 224f, "[Y] MONSTROS & NAVES", new Color(0.52f, 1f, 0.72f), () => OnOpenConquestModal?.Invoke(2));
+            AddConquestBarBtn(_conquestBar, "BtnArchon", 700f, 212f, "[G] BASE ARCONDE", new Color(1f, 0.56f, 0.74f), () => OnOpenConquestModal?.Invoke(3));
 
             // Alertas
             for (int i = 0; i < 5; i++)
             {
                 var t = Label(Root, "Alert" + i, "", 22, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(1100f, 32f), GoldText);
                 var rt = t.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f); rt.pivot = new Vector2(0.5f, 1f);
-                rt.anchoredPosition = new Vector2(0f, -64f - i * 30f);
+                rt.anchoredPosition = new Vector2(0f, -100f - i * 30f);
                 t.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
                 _alerts.Add(t); _alertTimes.Add(-99f);
             }
@@ -135,9 +146,21 @@ namespace PlanetDiscover.Presentation.SquadBattle
             { var rt = _centerHint.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f); rt.pivot = new Vector2(0.5f, 0f); rt.anchoredPosition = new Vector2(0f, 262f); }
             _centerHint.gameObject.AddComponent<Outline>().effectColor = new Color(0, 0, 0, 0.9f);
 
-            // Painel inferior
+            // Painel inferior com arte AAA gerada (`bg_conquest_hud_bar`)
             var bottom = Panel("BottomBar", Root, new Vector2(0f, 0f), new Vector2(1f, 0f), Vector2.zero, new Vector2(0f, 248f), new Vector2(0.5f, 0f));
             bottom.offsetMin = new Vector2(0f, 0f); bottom.offsetMax = new Vector2(0f, 248f);
+            var hudBarTex = Resources.Load<Texture2D>("Textures/UI/PlanetaryConquest/bg_conquest_hud_bar");
+            if (hudBarTex != null)
+            {
+                var bgRaw = new GameObject("AaaDockBg", typeof(RectTransform), typeof(RawImage));
+                bgRaw.transform.SetParent(bottom, false);
+                var brt = (RectTransform)bgRaw.transform;
+                brt.anchorMin = Vector2.zero; brt.anchorMax = Vector2.one; brt.offsetMin = Vector2.zero; brt.offsetMax = Vector2.zero;
+                var ri = bgRaw.GetComponent<RawImage>();
+                ri.texture = hudBarTex;
+                ri.color = new Color(1f, 1f, 1f, 0.42f);
+                ri.raycastTarget = false;
+            }
 
             // Minimapa
             var miniFrame = Panel("MinimapFrame", bottom, Vector2.zero, Vector2.zero, new Vector2(12f, 12f), new Vector2(224f, 224f), Vector2.zero);
@@ -320,6 +343,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return b;
         }
 
+        private void AddConquestBarBtn(Transform parent, string name, float x, float width, string label, Color textColor, Action onClick)
+        {
+            var btn = MakeButton(parent, name, new Vector2(x, -4f), new Vector2(width, 30f), onClick);
+            Label((RectTransform)btn.transform, "Txt", label, 13, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(width, 30f), textColor);
+        }
+
+        public void SetWaveStatus(bool active, int nextWaveNum, float secondsLeft, string laneLabel)
+        {
+            if (_waveBadge == null) return;
+            _waveBadge.text = active
+                ? $"🌊 Onda #{nextWaveNum} ({Mathf.CeilToInt(Mathf.Max(0f, secondsLeft))}s · {laneLabel})"
+                : "";
+        }
+
         // ── Atualização ─────────────────────────────────────────────
 
         public void SetResources(int minerals, int metals, int supplyUsed, int supplyCap, float seconds, int idleWorkers)
@@ -413,6 +450,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _portrait.color = portrait != null ? Color.white : new Color(0.12f, 0.16f, 0.24f);
             _portraitInitials.text = portrait != null ? "" : initials;
             _selHpText.text = hpText;
+            // Restaura a barra de HP (ShowNothing desativa o container pai!)
+            _selHpFill.transform.parent.gameObject.SetActive(true);
             _selHpFill.fillAmount = hp01;
             _selHpFill.color = Color.Lerp(new Color(1f, 0.25f, 0.2f), new Color(0.3f, 0.95f, 0.4f), hp01);
             _selMpFill.transform.parent.gameObject.SetActive(mp01 >= 0f); _selMpFill.fillAmount = Mathf.Max(0f, mp01);
@@ -450,7 +489,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public void ShowNothing()
         {
             ShowSingle("Expedição ANU", "◆", null, 0f, "Selecione unidades: arraste uma caixa ou clique.", -1f, -1f,
-                "Botão direito: mover / atacar / coletar.   A: atacar-mover.   Ctrl+1..9: grupos.   F1-F3: campeões.   F11: ajuda.", null);
+                "Botão direito: mover/atacar/coletar.  [U] Upgrades  [T] 22 Classes  [Y] Monstros/Naves  [G] Base Arconde  [F11] Ajuda.", null);
             _selHpFill.transform.parent.gameObject.SetActive(false);
         }
 
@@ -487,19 +526,19 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _modal.gameObject.SetActive(true);
             _modalTitle.text = title; _modalBody.text = body;
             for (int i = _modalButtons.childCount - 1; i >= 0; i--) Destroy(_modalButtons.GetChild(i).gameObject);
-            float w = 210f, gap = 18f, total = buttons.Length * w + (buttons.Length - 1) * gap;
+            float w = 240f, gap = 18f, total = buttons.Length * w + (buttons.Length - 1) * gap;
             for (int i = 0; i < buttons.Length; i++)
             {
                 var act = buttons[i].onClick;
                 var b = MakeButton(_modalButtons, "Btn" + i, new Vector2(360f - total * 0.5f + i * (w + gap), -10f), new Vector2(w, 56f), () => act?.Invoke());
-                Label((RectTransform)b.transform, "Txt", buttons[i].label, 18, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(w, 56f), GoldText);
+                Label((RectTransform)b.transform, "Txt", buttons[i].label, 17, TextAnchor.MiddleCenter, Vector2.zero, new Vector2(w, 56f), GoldText);
             }
         }
         public void HideModal() { _modal.gameObject.SetActive(false); }
 
         public bool IsPointerOverHud(Vector2 screen)
         {
-            foreach (var rt in new[] { "BottomBar", "TopBar", "Modal", "Hero0", "Hero1", "Hero2", "Tooltip" })
+            foreach (var rt in new[] { "BottomBar", "TopBar", "ConquestBar", "Modal", "Hero0", "Hero1", "Hero2", "Tooltip" })
             {
                 var t = Root.Find(rt) as RectTransform;
                 if (t == null || !t.gameObject.activeInHierarchy) continue;

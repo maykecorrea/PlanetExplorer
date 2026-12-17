@@ -765,12 +765,20 @@ namespace PlanetDiscover.Presentation
                 {
                     float dmgReduction = 1f - Mathf.Clamp01(ActiveUniqueSkills.DamageReductionFraction);
                     float incoming = Mathf.Max(1.2f, shot.Damage * 0.16f * dmgReduction);
-                    CombatState.ApplyIncomingDamage(incoming, CurrentStats, out _);
+                    bool emergency = CombatState.ApplyIncomingDamage(incoming, CurrentStats, out _);
                     _shieldImpactFlashTimer = Mathf.Max(_shieldImpactFlashTimer, 0.20f);
+                    Vector3 playerW = SpaceOriginOffset + new Vector3(shipLocal.X, shipLocal.Y, shipLocal.Z);
                     if (ActiveUniqueSkills.ThornsShieldActive)
                     {
-                        Vector3 playerW = SpaceOriginOffset + new Vector3(shipLocal.X, shipLocal.Y, shipLocal.Z);
                         ApplyAreaDamageToHostileFleetAgents(playerW, 240f, Mathf.Max(8f, shot.Damage * 0.35f));
+                    }
+                    if (emergency)
+                    {
+                        HandlePlayerSpaceShipFatalDeath(
+                            playerW,
+                            causePt: "CASCO DESTRUÍDO PELA FROTA INIMIGA!",
+                            causeEn: "HULL DESTROYED BY HOSTILE FLEET!",
+                            relocateToPlanetaryMothership: false);
                     }
                 }
             }

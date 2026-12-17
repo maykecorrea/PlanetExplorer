@@ -649,6 +649,20 @@ namespace PlanetDiscover.Core.Cosmos
         }
 
         /// <summary>
+        /// Destruição instantânea catastrófica (ex.: rematerialização dentro de um planeta ao sair da Dobra Espacial).
+        /// Ignora escudos e janelas de graça pós-reconstrução. Retorna true se iniciou a ruptura fatal.
+        /// </summary>
+        public bool ForceInstantFatalHullBreach()
+        {
+            if (IsHullBreached) return false;
+            CurrentShieldHp = 0f;
+            CurrentHullHp = 0f;
+            PostRebuildGraceTimer = 0f;
+            HullBreachTimer = HullBreachRebuildSeconds;
+            return true;
+        }
+
+        /// <summary>
         /// Avança a ruptura/reconstrução em TEMPO REAL (não escalado pelo slow-mo da kill cam).
         /// Retorna true no frame em que a IA Regenerativa reconstrói a nave.
         /// </summary>

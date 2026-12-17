@@ -1098,21 +1098,29 @@ namespace PlanetDiscover.Presentation
                     AddDrawerLabel($"Estoque Global: Metais {s.ResourceMine.Metals} | Mat. Orgânica {s.ResourceMine.OrganicMatter} | Minerais {s.ResourceMine.Minerals}");
                     AddDrawerLabel($"Mineradores Ativos no Planeta: {workers.Count}/{maxWorkers}");
 
-                    CreateButton(_drawerContent, $"Contratar Robô Minerador ({s.ResourceMine.GetRecruitCostGold(MinerKind.Robot):N0} SOB) — Bônus Metais/Minerais",
+                    var (robSob, robMet, robOrg, robMin) = s.ResourceMine.GetRecruitCost(MinerKind.Robot);
+                    var (bioSob, bioMet, bioOrg, bioMin) = s.ResourceMine.GetRecruitCost(MinerKind.Being);
+                    var (upgSob, upgMet, upgOrg, upgMin) = s.ResourceMine.GetUpgradeMineCost(mine.MineLevel);
+
+                    CreateButton(_drawerContent, $"Contratar Robô Coletor Warcraft ({robSob:N0} SOB · {robMet}M/{robMin}Min) — Rover/Drone",
                         new Color(0.20f, 0.42f, 0.54f), () => _ctrl.RecruitMiner(MinerKind.Robot));
-                    CreateButton(_drawerContent, $"Contratar Ser Bio-Minerador ({s.ResourceMine.GetRecruitCostGold(MinerKind.Being):N0} SOB) — Bônus Mat. Orgânica/Minerais",
+                    CreateButton(_drawerContent, $"Contratar Golem Bio-Minerador ({bioSob:N0} SOB · {bioOrg}O/{bioMin}Min) — Orgânico/Min",
                         new Color(0.20f, 0.48f, 0.32f), () => _ctrl.RecruitMiner(MinerKind.Being));
-                    CreateButton(_drawerContent, $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] → {200 * mine.MineLevel:N0} SOB",
+                    CreateButton(_drawerContent, mine.MineLevel >= 5
+                        ? $"Mina de {activePlanet.Name} no Nível Máximo [Nv.5/5]"
+                        : $"Evoluir Mina de {activePlanet.Name} [Nv.{mine.MineLevel}/5] → {upgSob:N0} SOB + {upgMet}M/{upgOrg}O/{upgMin}Min",
                         new Color(0.44f, 0.34f, 0.18f), () => _ctrl.UpgradePlanetMine());
                     CreateButton(_drawerContent, "Minerar Manualmente na Mina Agora (-2 Energia)",
                         new Color(0.36f, 0.28f, 0.46f), () => _ctrl.MineDirectlyNow());
 
                     foreach (var w in workers)
                     {
-                        AddDrawerLabel($"  • {w.Name} ({(w.Kind == MinerKind.Robot ? "Robô" : "Ser")}) · Eficiência {(int)(w.Efficiency * 100)}%");
+                        AddDrawerLabel($"  • {w.Name} ({(w.Kind == MinerKind.Robot ? "Robô Coletor" : "Golem Bio")}) · Eficiência {(int)(w.Efficiency * 100)}%");
                     }
 
-                    AddDrawerLabel("─── Módulos da Base & Nave ───");
+                    AddDrawerLabel("─── Guerra de Conquista & Módulos da Base ───");
+                    CreateButton(_drawerContent, "⚔ Conquista Planetária (Modo StarCraft: Base ANU vs Base Arconde)",
+                        new Color(0.56f, 0.22f, 0.18f), () => _ctrl.OpenPlanetaryConquestBriefing(activePlanet.PlanetId));
                     CreateButton(_drawerContent, "Cozinha da Base (Cozinhar Alimentos & Banquetes Especiais)",
                         new Color(0.54f, 0.36f, 0.14f), () => _ctrl.OpenBaseKitchenModal());
                     CreateButton(_drawerContent, "Administração da Nave (Gerenciar Itens & Skills)",

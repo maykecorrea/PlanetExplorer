@@ -92,9 +92,12 @@ namespace PlanetDiscover.Presentation
                 PhysicsWorld.DisengageWarp();
                 TriggerWormholeExitBurst();
                 CombatState.SetSkillPhase(MothershipSkillId.QuantumWarp, 7, 1.8f);
-                OnToastMessage?.Invoke(TLocal(
-                    "Saída do Buraco de Minhoca concluída — controle manual retomado.",
-                    "Exited Wormhole — manual flight control resumed."));
+                if (!CombatState.IsHullBreached)
+                {
+                    OnToastMessage?.Invoke(TLocal(
+                        "Saída do Buraco de Minhoca concluída — controle manual retomado.",
+                        "Exited Wormhole — manual flight control resumed."));
+                }
                 return true;
             }
 

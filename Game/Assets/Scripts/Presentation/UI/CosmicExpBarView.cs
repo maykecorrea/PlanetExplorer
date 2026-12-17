@@ -49,6 +49,8 @@ namespace PlanetDiscover.Presentation.UI
         public bool HasFrameArt => _frameImage != null && _frameImage.sprite != null;
         public bool HasCosmicShader => CosmicMaterial != null;
         public float DisplayedFill => _displayedFill;
+        public float ConsolidatedFill => _displayedConsolidatedFill;
+        public long UnconsolidatedXp => _unconsolidatedXp;
         public float BarHeight => BarRect != null ? BarRect.sizeDelta.y : 0f;
         public bool IsBottomLeftLateral => Root != null && Root.anchorMin.x <= 0.01f && Root.anchorMin.y <= 0.01f;
 
@@ -57,10 +59,14 @@ namespace PlanetDiscover.Presentation.UI
         private Image _cosmicImage;
         private Image _fallbackFill;
         private Image _fallbackGain;
+        private Image _fallbackUnconsolidatedShade;
         private Canvas _parentCanvas;
 
         private float _targetFill;
         private float _displayedFill;
+        private float _targetConsolidatedFill = 1f;
+        private float _displayedConsolidatedFill = 1f;
+        private long _unconsolidatedXp;
         private float _gainPreviewFill;
         private float _surge;
         private float _levelUpBurst;
@@ -75,6 +81,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private static readonly int IdFill = Shader.PropertyToID("_Fill");
         private static readonly int IdGainFill = Shader.PropertyToID("_GainFill");
+        private static readonly int IdConsolidatedFill = Shader.PropertyToID("_ConsolidatedFill");
         private static readonly int IdSurge = Shader.PropertyToID("_Surge");
         private static readonly int IdLevelUpBurst = Shader.PropertyToID("_LevelUpBurst");
         private static readonly int IdAnimTime = Shader.PropertyToID("_AnimTime");
@@ -198,6 +205,16 @@ namespace PlanetDiscover.Presentation.UI
             _fallbackFill.color = new Color(0.56f, 0.28f, 0.98f, 0.98f);
             _fallbackFill.raycastTarget = false;
 
+            var fbUnconsGo = new GameObject("FallbackUnconsolidatedShade", typeof(RectTransform), typeof(Image));
+            fbUnconsGo.transform.SetParent(cavGo.transform, false);
+            Stretch(fbUnconsGo.transform, 0f, 0f);
+            _fallbackUnconsolidatedShade = fbUnconsGo.GetComponent<Image>();
+            _fallbackUnconsolidatedShade.sprite = HudUiKit.WhiteSprite;
+            _fallbackUnconsolidatedShade.type = Image.Type.Simple;
+            _fallbackUnconsolidatedShade.color = new Color(0.03f, 0.06f, 0.14f, 0.48f);
+            _fallbackUnconsolidatedShade.raycastTarget = false;
+            _fallbackUnconsolidatedShade.enabled = false;
+
             // Camada principal com shader AAA UI/CosmicExpBar
             var cosmicGo = new GameObject("CosmicExpShaderFill", typeof(RectTransform), typeof(Image));
             cosmicGo.transform.SetParent(cavGo.transform, false);
@@ -215,6 +232,7 @@ namespace PlanetDiscover.Presentation.UI
                 fbBg.enabled = false;
                 _fallbackGain.enabled = false;
                 _fallbackFill.enabled = false;
+                _fallbackUnconsolidatedShade.enabled = false;
             }
             else
             {
@@ -257,17 +275,27 @@ namespace PlanetDiscover.Presentation.UI
             PushShaderValues(HudUiKit.CheapMotion);
         }
 
-        public void SetExperience(int level, int currentXp, int requiredXp, bool snap)
+        public void SetExperience(
+            int level,
+            int currentXp,
+            int requiredXp,
+            bool snap,
+            float consolidatedFill01 = -1f,
+            long unconsolidatedXp = 0L)
         {
             int safeLevel = Math.Max(1, level);
             int safeReq = Math.Max(1, requiredXp);
             int safeXp = Math.Max(0, currentXp);
             float pct = Mathf.Clamp01((float)safeXp / safeReq);
+            float consPct = consolidatedFill01 < 0f ? pct : Mathf.Clamp(consolidatedFill01, 0f, pct);
+            _unconsolidatedXp = Math.Max(0L, unconsolidatedXp);
 
             if (snap || _lastLevel < 0)
             {
                 _targetFill = pct;
                 _displayedFill = pct;
+                _targetConsolidatedFill = consPct;
+                _displayedConsolidatedFill = consPct;
                 _gainPreviewFill = pct;
                 _surge = 0f;
                 _levelUpBurst = 0f;
@@ -281,6 +309,8 @@ namespace PlanetDiscover.Presentation.UI
                 _surge = 1.25f;
                 _displayedFill = 0f;
                 _targetFill = pct;
+                _targetConsolidatedFill = consPct;
+                _displayedConsolidatedFill = consPct;
                 _gainPreviewFill = pct;
                 _gainAccumulated = 0;
                 _gainPopTimer = 2.4f;
@@ -294,6 +324,7 @@ namespace PlanetDiscover.Presentation.UI
                 _gainPopTimer = 2.1f;
                 _surge = Mathf.Min(1.35f, _surge + Mathf.Clamp(0.45f + (float)gained / safeReq * 2.2f, 0.45f, 1.1f));
                 _targetFill = pct;
+                _targetConsolidatedFill = consPct;
                 _gainPreviewFill = pct;
                 if (GainPopText != null)
                     GainPopText.text = $"+{_gainAccumulated:N0} EXP";
@@ -301,9 +332,11 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 _targetFill = pct;
+                _targetConsolidatedFill = consPct;
                 if (pct < _displayedFill)
                 {
                     _displayedFill = pct;
+                    _displayedConsolidatedFill = consPct;
                     _gainPreviewFill = pct;
                 }
             }
@@ -314,7 +347,10 @@ namespace PlanetDiscover.Presentation.UI
             if (HeaderText != null)
             {
                 string lvPrefix = LocalizationCatalog.IsEnglishActive ? "LV." : "NV.";
-                string hdr = $"✦ {lvPrefix} {safeLevel}  ·  EXP";
+                string riskSuffix = _unconsolidatedXp > 0L
+                    ? (LocalizationCatalog.IsEnglishActive ? $"  ·  +{_unconsolidatedXp:N0} UNSAVED" : $"  ·  +{_unconsolidatedXp:N0} PENDENTE")
+                    : "";
+                string hdr = $"✦ {lvPrefix} {safeLevel}  ·  EXP{riskSuffix}";
                 if (!string.Equals(HeaderText.text, hdr, StringComparison.Ordinal))
                     HeaderText.text = hdr;
             }
@@ -349,6 +385,7 @@ namespace PlanetDiscover.Presentation.UI
             if (cheap)
             {
                 _displayedFill = _targetFill;
+                _displayedConsolidatedFill = Mathf.Min(_targetConsolidatedFill, _displayedFill);
                 _gainPreviewFill = _targetFill;
             }
             else
@@ -357,6 +394,10 @@ namespace PlanetDiscover.Presentation.UI
                 _displayedFill = Mathf.Lerp(_displayedFill, _targetFill, k);
                 if (Mathf.Abs(_targetFill - _displayedFill) < 0.0005f)
                     _displayedFill = _targetFill;
+                float clampedConsTarget = Mathf.Min(_targetConsolidatedFill, _displayedFill);
+                _displayedConsolidatedFill = Mathf.Lerp(_displayedConsolidatedFill, clampedConsTarget, k);
+                if (Mathf.Abs(clampedConsTarget - _displayedConsolidatedFill) < 0.0005f)
+                    _displayedConsolidatedFill = clampedConsTarget;
                 _gainPreviewFill = Mathf.Max(_displayedFill, _targetFill);
             }
 
@@ -430,13 +471,28 @@ namespace PlanetDiscover.Presentation.UI
 
         private void PushShaderValues(bool cheap)
         {
+            float safeCons = Mathf.Min(_displayedConsolidatedFill, _displayedFill);
             if (_fallbackFill != null) _fallbackFill.fillAmount = _displayedFill;
             if (_fallbackGain != null) _fallbackGain.fillAmount = _gainPreviewFill;
+            if (_fallbackUnconsolidatedShade != null && CosmicMaterial == null)
+            {
+                bool showDark = _unconsolidatedXp > 0L && _displayedFill > safeCons + 0.002f;
+                _fallbackUnconsolidatedShade.enabled = showDark;
+                if (showDark)
+                {
+                    var rt = (RectTransform)_fallbackUnconsolidatedShade.transform;
+                    rt.anchorMin = new Vector2(safeCons, 0f);
+                    rt.anchorMax = new Vector2(_displayedFill, 1f);
+                    rt.offsetMin = Vector2.zero;
+                    rt.offsetMax = Vector2.zero;
+                }
+            }
 
             if (CosmicMaterial != null)
             {
                 CosmicMaterial.SetFloat(IdFill, _displayedFill);
                 CosmicMaterial.SetFloat(IdGainFill, _gainPreviewFill);
+                CosmicMaterial.SetFloat(IdConsolidatedFill, _unconsolidatedXp > 0L ? safeCons : _displayedFill);
                 CosmicMaterial.SetFloat(IdSurge, _surge);
                 CosmicMaterial.SetFloat(IdLevelUpBurst, _levelUpBurst);
                 CosmicMaterial.SetFloat(IdAnimTime, _animTime);

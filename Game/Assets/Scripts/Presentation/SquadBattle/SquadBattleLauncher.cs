@@ -52,31 +52,80 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private static readonly HashSet<VisualElement> _hiddenUiSet = new HashSet<VisualElement>();
         private static readonly List<AudioSource> _paused = new List<AudioSource>();
         private static GameBootstrapController _boot;
+        private static bool _isPlanetaryConquest;
+        private static string _conquestPlanetId;
+        private static System.Action<bool> _onConquestComplete;
 
         public static bool IsActive => _active;
 
         public static void Launch(SquadAiDifficulty difficulty = SquadAiDifficulty.Normal)
         {
+            LaunchInternal(false, null, null, 1, difficulty, null);
+        }
+
+        /// <summary>
+        /// Inicia o Modo Conquista Planetária (StarCraft + LoL + Warcraft) para conquistar um planeta.
+        /// Ao vencer, aplica espólios, marca conquista e entra direto no Modo Base daquele planeta!
+        /// </summary>
+        public static void LaunchPlanetaryConquest(
+            string planetId,
+            string planetName,
+            int planetTier,
+            SquadAiDifficulty difficulty = SquadAiDifficulty.Normal,
+            System.Action<bool> onComplete = null)
+        {
+            LaunchInternal(true, planetId, planetName, planetTier, difficulty, onComplete);
+        }
+
+        private static void LaunchInternal(
+            bool isPlanetaryConquest,
+            string planetId,
+            string planetName,
+            int planetTier,
+            SquadAiDifficulty difficulty,
+            System.Action<bool> onComplete)
+        {
             if (_active) return;
             _active = true;
+            _isPlanetaryConquest = isPlanetaryConquest;
+            _conquestPlanetId = planetId;
+            _onConquestComplete = onComplete;
             _boot = Object.FindFirstObjectByType<GameBootstrapController>();
+
             string heroName = null;
-            try { heroName = _boot != null && _boot.Session != null && _boot.Session.Journey != null ? _boot.Session.Journey.HeroName : null; } catch { heroName = null; }
+            List<string> realPartyIds = null;
+            try
+            {
+                if (_boot != null && _boot.Session != null)
+                {
+                    heroName = _boot.Session.Journey != null ? _boot.Session.Journey.HeroName : null;
+                    if (_boot.Session.PlayerSquad != null && _boot.Session.PlayerSquad.Count > 0)
+                    {
+                        realPartyIds = new List<string>();
+                        foreach (var u in _boot.Session.PlayerSquad)
+                        {
+                            if (u != null && !string.IsNullOrEmpty(u.UnitId))
+                                realPartyIds.Add(u.UnitId);
+                        }
+                    }
+                    if (isPlanetaryConquest && !string.IsNullOrEmpty(planetId))
+                    {
+                        _boot.Session.StartPlanetaryConquestBattle(planetId, devOverride: DevModeController.IsDevModeEnabled);
+                    }
+                }
+            }
+            catch { heroName = null; }
 
             _previousActive = SceneManager.GetActiveScene();
             _prevCursorLock = Cursor.lockState;
             _prevCursorVisible = Cursor.visible;
             CaptureRenderSettings();
 
-            // Garante o EventSystem único na cena base ANTES de criar a cena aditiva.
-            // Nunca desativamos nem duplicamos o EventSystem: desativá-lo e criar outro na cena aditiva
-            // fazia o InputSystemUIInputModule desabilitar as ações padrão compartilhadas e quebrar o
-            // PanelEventHandler do UI Toolkit quando UnloadSceneAsync rodava na saída!
             UguiEventSystemBootstrap.Ensure();
             SuspendLoadedScenes();
 
             _prevTimeScale = Time.timeScale;
-            Time.timeScale = 0f; // congela a campanha; o modo esquadrão roda em tempo não escalado
+            Time.timeScale = 0f;
             UIInputBlocker.OpenModal(InputOwner);
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -86,20 +135,27 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var root = new GameObject("SquadBattleRoot");
             SceneManager.MoveGameObjectToScene(root, _scene);
             var ctrl = root.AddComponent<SquadBattleController>();
-            ctrl.Init(null, heroName, difficulty);
+            if (isPlanetaryConquest)
+                ctrl.InitPlanetaryConquest(planetId, planetName, planetTier, realPartyIds, heroName, difficulty);
+            else
+                ctrl.Init(realPartyIds, heroName, difficulty);
         }
 
-        /// <summary>Volta para a campanha. Recompensa só é aplicada em vitória/derrota (não ao desistir).</summary>
-        public static void Exit(bool applyRewards, int metals, int minerals, int organic)
+        /// <summary>Volta para a campanha. Na Conquista Planetária, vitória entra automaticamente no Modo Base!</summary>
+        public static void Exit(bool applyRewards, int metals, int minerals, int organic, bool victory = false)
         {
             if (!_active) return;
             _active = false;
+            bool wasConquest = _isPlanetaryConquest;
+            string conquestPlanet = _conquestPlanetId;
+            var onDone = _onConquestComplete;
+            _isPlanetaryConquest = false;
+            _conquestPlanetId = null;
+            _onConquestComplete = null;
 
             var sceneToUnload = _scene;
             _scene = default;
 
-            // Desativa imediatamente toda a árvore da cena RTS (HUD sortingOrder 400, câmera, volume, controlador)
-            // ANTES de reexibir o menu/cena anterior, evitando bloqueio de clique/raycast durante o UnloadSceneAsync.
             if (sceneToUnload.IsValid() && sceneToUnload.isLoaded)
             {
                 foreach (var rootGo in sceneToUnload.GetRootGameObjects())
@@ -126,15 +182,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     unloadOp.completed += _ => RestoreEventSystemAndInput();
             }
 
-            if (applyRewards && _boot != null && _boot.Session != null && _boot.Session.ResourceMine != null)
+            if (_boot != null && _boot.Session != null)
             {
-                var mine = _boot.Session.ResourceMine;
-                mine.Metals += Mathf.Max(0, metals);
-                mine.Minerals += Mathf.Max(0, minerals);
-                mine.OrganicMatter += Mathf.Max(0, organic);
-                try { _boot.SaveGame(); } catch (System.Exception ex) { Debug.LogWarning("[SquadBattle] Falha ao salvar recompensa: " + ex.Message); }
+                if (wasConquest && applyRewards)
+                {
+                    _boot.Session.CompletePlanetaryConquestBattle(
+                        conquestPlanet,
+                        victory: victory,
+                        bonusMetals: metals,
+                        bonusMinerals: minerals,
+                        bonusOrganic: organic,
+                        autoFoundBase: victory);
+                    try { _boot.RefreshAfterPlanetaryConquest(victory); } catch { }
+                    try { _boot.SaveGame(); } catch (System.Exception ex) { Debug.LogWarning("[SquadBattle] Falha ao salvar conquista: " + ex.Message); }
+                }
+                else if (applyRewards && _boot.Session.ResourceMine != null)
+                {
+                    var mine = _boot.Session.ResourceMine;
+                    mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Metals, Mathf.Max(0, metals), _boot.Session.Inventory);
+                    mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Minerals, Mathf.Max(0, minerals), _boot.Session.Inventory);
+                    mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter, Mathf.Max(0, organic), _boot.Session.Inventory);
+                    try { _boot.SaveGame(); } catch (System.Exception ex) { Debug.LogWarning("[SquadBattle] Falha ao salvar recompensa: " + ex.Message); }
+                }
             }
             _boot = null;
+            onDone?.Invoke(victory);
         }
 
         private static void SuspendLoadedScenes()

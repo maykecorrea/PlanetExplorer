@@ -750,6 +750,8 @@ namespace PlanetDiscover.Backend
             session.SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             SurvivalNeedsSystem.EnsureInitialized(session.PlayerSquad);
             SurvivalNeedsSystem.EnsureInitialized(session.ReserveSquad);
+            SessionUnconsolidatedXpRules.EnsureBaselineInitialized(session.PlayerSquad);
+            SessionUnconsolidatedXpRules.EnsureBaselineInitialized(session.ReserveSquad);
             // Engaste de Gemas: vincula saves antigos ao item equipado e devolve gemas órfãs/adulteradas à bolsa.
             // (uma chamada só com ativo + reserva: a unicidade dos Cristais do Destino vale para o grupo inteiro)
             var gemUnits = new System.Collections.Generic.List<PlanetDiscover.Core.Combat.CombatUnitState>(session.PlayerSquad);

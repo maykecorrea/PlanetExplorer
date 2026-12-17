@@ -162,6 +162,13 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private static readonly Dictionary<string, int> _persistedOrePileByKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        public string PersistenceKey = "default_mine";
+
+        public static void ClearPersistedPiles() => _persistedOrePileByKey.Clear();
+
+        private bool IsMineBuilding => _cartBody != null || string.Equals(BuildingId, "planetary_mine", StringComparison.OrdinalIgnoreCase);
+
         private void Awake()
         {
             BindSubMeshes();
@@ -184,17 +191,32 @@ namespace PlanetDiscover.Presentation
                               ?? FindChildContains(transform, "QuartzAndPlasmaCore")
                               ?? FindChildContains(transform, "HoloTrimAndCrystals");
 
-            if (_orePileRoot == null)
+            // Cria OrePileStackRoot SOMENTE na Mina Planetária (evita poluir outros prédios/rochas!)
+            if (IsMineBuilding)
             {
-                var pileGo = new GameObject("OrePileStackRoot");
-                _orePileRoot = pileGo.transform;
-                _orePileRoot.SetParent(transform, false);
-                // Posicionado exatamente ao lado da calha lateral onde o vagão tomba (+0.78m X, -1.05m Z)!
-                _orePileRoot.localPosition = new Vector3(0.78f, 0.02f, -1.05f);
-            }
+                if (_orePileRoot == null)
+                {
+                    var pileGo = new GameObject("OrePileStackRoot");
+                    _orePileRoot = pileGo.transform;
+                    _orePileRoot.SetParent(transform, false);
+                    _orePileRoot.localPosition = new Vector3(0.78f, 0.02f, -1.05f);
+                }
 
-            _oreUnitPrefab = Resources.Load<GameObject>("Models/Props/ore_pile_unit")
-                          ?? Resources.Load<GameObject>("Models/ore_pile_unit");
+                _oreUnitPrefab = Resources.Load<GameObject>("Models/Props/ore_pile_unit")
+                              ?? Resources.Load<GameObject>("Models/ore_pile_unit");
+
+                // Restaura a pilha persistida após rebuild de chunk (evita apagar a pirâmide a cada 4 tiles!)
+                if (_persistedOrePileByKey.TryGetValue(PersistenceKey, out int savedCount) && savedCount > 0)
+                    SetOrePileCount(savedCount);
+            }
+        }
+
+        /// <summary>Chamado quando um bot coletor Warcraft recolhe 1 carga da pilha da mina para levar ao QG.</summary>
+        public bool ConsumeOneOreUnit()
+        {
+            if (!IsMineBuilding || CurrentStackedOreCount <= 0) return false;
+            SetOrePileCount(CurrentStackedOreCount - 1);
+            return true;
         }
 
         private static Transform FindChildContains(Transform root, string token)
@@ -218,7 +240,7 @@ namespace PlanetDiscover.Presentation
             _cycleTimer += dt;
 
             // 1. MINA PLANETÁRIA: Ciclo do Vagão + Roldana + Exaustor + Crescimento da Pilha de Minério!
-            if (_cartBody != null || string.Equals(BuildingId, "planetary_mine", StringComparison.OrdinalIgnoreCase))
+            if (IsMineBuilding)
             {
                 EvaluateMineCartCycle(
                     _cycleTimer,
@@ -230,14 +252,13 @@ namespace PlanetDiscover.Presentation
 
                 CurrentCartPhase = phase;
 
-                // Quando o vagão está no momento do despejo (RollAndDump com carga já ejetada ou ciclo concluído),
-                // atualizamos a quantidade de blocos empilhados na pirâmide!
-                int targetPileUnits = Mathf.Min(MaxStackedOreUnits, dumps + (phase == MineCartCyclePhase.ResetToIdle ? 1 : 0));
-                if (targetPileUnits > CurrentStackedOreCount)
+                // Incrementa +1 bloco na pirâmide a cada novo ciclo de despejo concluído (sem resetar se um coletor retirou blocos)
+                if (dumps > CompletedDumpCycles)
                 {
-                    SetOrePileCount(targetPileUnits);
+                    int deltaDumps = dumps - CompletedDumpCycles;
+                    CompletedDumpCycles = dumps;
+                    SetOrePileCount(Mathf.Min(MaxStackedOreUnits, CurrentStackedOreCount + deltaDumps));
                 }
-                CompletedDumpCycles = dumps;
 
                 if (_cartBody != null)
                 {
@@ -283,6 +304,7 @@ namespace PlanetDiscover.Presentation
 
         public void SetOrePileCount(int count)
         {
+            if (_orePileRoot == null) return;
             int target = Mathf.Clamp(count, 0, MaxStackedOreUnits);
             while (_spawnedOreUnits.Count < target)
             {
@@ -318,6 +340,8 @@ namespace PlanetDiscover.Presentation
             }
 
             CurrentStackedOreCount = target;
+            if (!string.IsNullOrEmpty(PersistenceKey))
+                _persistedOrePileByKey[PersistenceKey] = target;
         }
     }
 }

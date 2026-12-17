@@ -497,12 +497,18 @@ namespace PlanetDiscover.Core.Cosmos
             0.3500f, 2.7028f, 3.4150f, 3.9471f, 5.2002f, 6.0170f, 0.5663f, 2.3511f, 3.5761f, 4.2900f, 1.3539f,
             1.9382f, 1.0363f, 4.4182f, 3.0596f, 3.9648f, 1.8563f, 0.7842f, 2.7154f, 4.6749f, 2.2751f, 1.9311f, 5.1513f, 5.6723f, 0.0297f, 1.0841f
         };
+        public const string PlanetaryMothershipHubId = "hub_planetary_mothership";
+        public const string PlanetaryMothershipShipId = "ship_anu_ark_planetary";
+        public const string PlanetaryMothershipModelResource = "Models/Ships/Armada/ship_anu_ark_planetary";
         private const float CosmicHubSemiMajor = 2600f;
         private const float CosmicHubStartAngle = 0.84f;
+        private const float PlanetaryMothershipSemiMajor = 2650f;
+        private const float PlanetaryMothershipStartAngle = 4.65f;
+        private const float PlanetaryMothershipCruiseOmega = 0.0060f;
 
         public SpaceShipPhysicsState Ship { get; } = new SpaceShipPhysicsState();
         public List<CelestialBodyPhysicsState> Bodies { get; } = new List<CelestialBodyPhysicsState>();
-        /// <summary>Cidades Orbitais / Hubs Galácticos (ex.: Áurea-Nexo) navegáveis e acopláveis sem alterar a contagem canônica de 27 Bodies.</summary>
+        /// <summary>Cidades Orbitais / Hubs Galácticos (Áurea-Nexo e Nave-Mãe Planetária) navegáveis e acopláveis sem alterar a contagem canônica de 27 Bodies.</summary>
         public List<CelestialBodyPhysicsState> OrbitalHubs { get; } = new List<CelestialBodyPhysicsState>();
         public List<BlackHolePhysicsBody> BlackHoles { get; } = new List<BlackHolePhysicsBody>();
         public List<AsteroidPhysicsBody> Asteroids { get; } = new List<AsteroidPhysicsBody>();
@@ -517,6 +523,8 @@ namespace PlanetDiscover.Core.Cosmos
         public event Action<BlackHoleHorizonCrushEvent> OnBlackHoleHorizonCrush;
         public event Action<CelestialBodyPhysicsState> OnWarpArrived;
         public event Action OnWarpFuelDepleted;
+        /// <summary>Disparado quando a Dobra Espacial é encerrada/materializada com a nave dentro do volume de um planeta ou estrela (morte instantânea!).</summary>
+        public event Action<CelestialBodyPhysicsState> OnWarpMaterializedInsidePlanet;
 
         private string _lastDockedBodyId = "";
         private Random _cometSectorRng;
@@ -715,6 +723,33 @@ namespace PlanetDiscover.Core.Cosmos
             };
             EvaluateKeplerPositionAndVelocity(aureaHub);
             OrbitalHubs.Add(aureaHub);
+
+            // Base Central Móvel: Nave-Mãe Planetária vagando suavemente pelo espaço 3D
+            // (ponto de retorno oficial para consolidar XP da sessão e salvar como Checkpoint!)
+            var mothershipHub = new CelestialBodyPhysicsState
+            {
+                BodyId = PlanetaryMothershipHubId,
+                Name = "Nave-Mãe Planetária (Base Central)",
+                IsStar = false,
+                VisualPlanetIndex = 0,
+                GravityClass = CelestialGravityClass.Terrestrial,
+                MassEarthUnits = 0.12f,
+                SurfaceGravityG = 0.25f,
+                MagneticFieldGauss = 0.45f,
+                MagnetosphereRadius = 90f,
+                SurfaceRadius = 32.0f,
+                AtmosphereRadius = 40.0f,
+                DockingOrbitRadius = 72.0f,
+                GravityWellRadius = 150.0f,
+                GravitationalParameter = 65f,
+                SemiMajorAxis = PlanetaryMothershipSemiMajor,
+                Eccentricity = 0.035f,
+                InclinationDeg = -2.2f,
+                OrbitalAngleRad = PlanetaryMothershipStartAngle,
+                AngularSpeedRadPerSec = PlanetaryMothershipCruiseOmega
+            };
+            EvaluateKeplerPositionAndVelocity(mothershipHub);
+            OrbitalHubs.Add(mothershipHub);
         }
 
         public CelestialBodyPhysicsState GetBody(string bodyId)
@@ -982,8 +1017,30 @@ namespace PlanetDiscover.Core.Cosmos
             return true;
         }
 
-        public void DisengageWarp()
+        /// <summary>
+        /// Retorna true se <paramref name="worldPos"/> estiver dentro do volume sólido de qualquer planeta ou estrela.
+        /// Durante a Dobra Espacial a nave atravessa planetas sem bloqueio, mas rematerializar dentro de um corpo celeste é morte instantânea.
+        /// </summary>
+        public bool TryFindBodyContainingPoint(CosmicVec3 worldPos, out CelestialBodyPhysicsState containingBody)
         {
+            containingBody = null;
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                var b = Bodies[i];
+                if (b == null) continue;
+                float lethalRadius = b.SurfaceRadius + SpacePlanetKeepOutRules.ShipHullRadius;
+                if (CosmicVec3.Distance(worldPos, b.Position) <= lethalRadius)
+                {
+                    containingBody = b;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public void DisengageWarp(bool checkMaterializationHazard = true)
+        {
+            bool wasWarpActive = Ship.WarpActive;
             bool wasDirectional = Ship.WarpMode == SpaceWarpMode.Directional;
             Ship.WarpActive = false;
             Ship.WarpMode = SpaceWarpMode.None;
@@ -999,7 +1056,19 @@ namespace PlanetDiscover.Core.Cosmos
                 if (Ship.Velocity.Magnitude > exitCap)
                     Ship.Velocity = Ship.Velocity.Normalized * exitCap;
             }
+
+            if (wasWarpActive && checkMaterializationHazard && TryFindBodyContainingPoint(Ship.Position, out var fatalBody))
+            {
+                _materializedFatallyThisSubstep = true;
+                Ship.OrbitMatchActive = false;
+                Ship.OrbitMatchBodyId = "";
+                Ship.Velocity = CosmicVec3.Zero;
+                Ship.LocalAngularVelocity = CosmicVec3.Zero;
+                OnWarpMaterializedInsidePlanet?.Invoke(fatalBody);
+            }
         }
+
+        private bool _materializedFatallyThisSubstep;
 
         public bool ToggleOrbitMatch(out string message)
         {
@@ -1142,6 +1211,8 @@ namespace PlanetDiscover.Core.Cosmos
             bool inBlackHoleCaptureZone = trappedBh != null && distToNearestBh <= trappedBh.NoEscapeCaptureRadius;
             Ship.ActiveBlackHoleTrapId = inBlackHoleCaptureZone ? trappedBh.BodyId : "";
 
+            _materializedFatallyThisSubstep = false;
+
             if (Ship.WarpActive)
             {
                 Ship.WarpElapsedSeconds += dt;
@@ -1214,6 +1285,12 @@ namespace PlanetDiscover.Core.Cosmos
                 {
                     DisengageWarp();
                 }
+            }
+
+            if (_materializedFatallyThisSubstep)
+            {
+                UpdateTelemetry(dt);
+                return;
             }
             if ((manualLinearInput || inBlackHoleCaptureZone) && Ship.OrbitMatchActive)
                 Ship.OrbitMatchActive = false;
@@ -1513,44 +1590,8 @@ namespace PlanetDiscover.Core.Cosmos
                 heading = CosmicQuat.Multiply(qYaw, qPitch).Rotate(heading).Normalized;
             }
 
-            // Desvio tangencial suave da coroa do Sol Central durante a dobra
-            if (Bodies.Count > 0 && Bodies[0].IsStar)
-            {
-                var sun = Bodies[0];
-                CosmicVec3 fromSun = Ship.Position - sun.Position;
-                float distSun = fromSun.Magnitude;
-                float safeSunR = sun.AtmosphereRadius + 30f * SunScale;
-                if (distSun < safeSunR && distSun > 0.01f)
-                {
-                    CosmicVec3 outNormal = fromSun.Normalized;
-                    float towardSun = CosmicQuat.Dot(heading, outNormal);
-                    if (towardSun < 0.25f)
-                        heading = (heading + outNormal * ((0.35f - towardSun) * 2.2f * dt * 8f)).Normalized;
-                }
-            }
-
-            // Acoplagem automática segura se o túnel cruzar diretamente a órbita de algum planeta à frente
-            if (Ship.WarpElapsedSeconds > 0.55f)
-            {
-                for (int i = 0; i < Bodies.Count; i++)
-                {
-                    var b = Bodies[i];
-                    if (b == null || b.IsStar) continue;
-                    CosmicVec3 toBody = b.Position - Ship.Position;
-                    float dist = toBody.Magnitude;
-                    if (dist <= b.DockingOrbitRadius * 1.02f && dist > 0.01f && CosmicQuat.Dot(toBody.Normalized, heading) > 0.15f)
-                    {
-                        Ship.Velocity = b.Velocity;
-                        Ship.LocalAngularVelocity = CosmicVec3.Zero;
-                        SelectedTargetBodyId = b.BodyId;
-                        DisengageWarp();
-                        Ship.OrbitMatchActive = true;
-                        Ship.OrbitMatchBodyId = b.BodyId;
-                        OnWarpArrived?.Invoke(b);
-                        return CosmicVec3.Zero;
-                    }
-                }
-            }
+            // Durante a Dobra Direcional, a nave rasga o espaço-tempo e pode atravessar planetas e estrelas livremente
+            // sem bloqueio nem desvio forçado — porém, rematerializar dentro de um planeta ao sair da Dobra é morte instantânea!
 
             Ship.WarpHeadingWorld = heading;
 
@@ -1692,10 +1733,14 @@ namespace PlanetDiscover.Core.Cosmos
 
         private void ResolveCelestialRepulsorCollisions(CosmicVec3 prevShipPos)
         {
+            // Durante a Dobra Espacial, a nave atravessa planetas e estrelas livremente sem bloqueio nem repulsão.
+            // A colisão fatal ocorre somente se o piloto encerrar a Dobra e rematerializar dentro de um planeta!
+            if (Ship.WarpActive) return;
+
             for (int i = 0; i < Bodies.Count; i++)
             {
                 var b = Bodies[i];
-                // Colisão sólida contínua (anti-tunelamento, inclusive em Dobra): segmento prev -> atual vs esfera de exclusão.
+                // Colisão sólida contínua fora da Dobra: segmento prev -> atual vs esfera de exclusão.
                 float keepOut = SpacePlanetKeepOutRules.KeepOutRadius(b.SurfaceRadius, b.AtmosphereRadius, b.IsStar);
                 CosmicVec3 kp = Ship.Position;
                 CosmicVec3 kv = Ship.Velocity;
@@ -1712,6 +1757,7 @@ namespace PlanetDiscover.Core.Cosmos
 
         private void ResolveAsteroidCollisions()
         {
+            if (Ship.WarpActive) return;
             const float shipRadius = 1.6f;
             for (int i = 0; i < Asteroids.Count; i++)
             {

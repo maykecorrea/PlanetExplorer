@@ -34,6 +34,12 @@ namespace PlanetDiscover.Core.SquadBattle
     public enum SquadFaction { Neutral = 0, Expedition = 1, Void = 2 }
     public enum SquadEntityKind { Unit = 0, Hero = 1, Building = 2, Resource = 3 }
     public enum SquadUnitRole { Worker, Melee, Ranged, Caster, Siege, Elite, Creep, Hero }
+    /// <summary>3 ramos oficiais de tropas da Conquista Planetária + coletores e generais.</summary>
+    public enum SquadTroopBranch { None = 0, GroundClass = 1, Monster = 2, AirShip = 3, Worker = 4, General = 5 }
+    /// <summary>Rotas estilo LoL ligando a Base ANU à Base Arconde.</summary>
+    public enum SquadLaneId { All = 0, Top = 1, Mid = 2, Bot = 3 }
+    /// <summary>Módulos estruturais evoluíveis (Nv.1→Nv.5) de cada base na Conquista Planetária.</summary>
+    public enum SquadStructureBranch { None = 0, Citadel = 1, Tower = 2, GroundBarracks = 3, MonsterDen = 4, ShipHangar = 5, MineRefinery = 6, GeneralAltar = 7 }
     /// <summary>Tipos de ataque e armadura ao estilo Warcraft 3 (tabela em <see cref="SquadCombatRules"/>).</summary>
     public enum SquadAttackType { Normal, Pierce, Siege, Magic, Chaos, Hero }
     public enum SquadArmorType { Light, Medium, Heavy, Fortified, Hero, Unarmored }
@@ -47,6 +53,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public string DescriptionPt;
         public SquadFaction Faction;
         public SquadUnitRole Role;
+        public SquadTroopBranch Branch = SquadTroopBranch.GroundClass;
         public string Hotkey = "";
         public int MaxHp;
         public int MaxMana;
@@ -68,15 +75,24 @@ namespace PlanetDiscover.Core.SquadBattle
         public int CostMetals;
         public float TrainSeconds = 15f;
         public string RequiresBuilding;
+        public int RequiredStructureLevel = 1;
         public string ModelPath;
         public float ModelHeight = 1.8f;
         public string IconKey;
+        public string PortraitPath;
+        public string SourceClassOrSpeciesId;
+        public bool IsUniqueHeroClass;
+        public bool IsFlying;
+        public float FlightAltitude;
+        public bool CanTargetAir = true;
         public int Level = 1;
         public int XpValue = 25;
         public int BountyMinerals;
         public int HealPower;
         public float HealCooldown = 2.5f;
         public int HealManaCost = 5;
+        /// <summary>Skills reais do jogo que esta tropa / monstro / nave conjura automaticamente em combate.</summary>
+        public SquadAbilityDef[] UnitAbilities = Array.Empty<SquadAbilityDef>();
         public bool IsRanged => AttackRange > 3f;
     }
 
@@ -86,6 +102,8 @@ namespace PlanetDiscover.Core.SquadBattle
         public string NamePt;
         public string DescriptionPt;
         public SquadFaction Faction;
+        public SquadStructureBranch StructureBranch = SquadStructureBranch.None;
+        public int MaxUpgradeLevel = 5;
         public string Hotkey = "";
         public int MaxHp;
         public int Armor = 5;
@@ -97,17 +115,22 @@ namespace PlanetDiscover.Core.SquadBattle
         public bool IsMain;
         public bool IsDropoff;
         public bool RevivesHeroes;
+        public bool SpawnsAutoWaves;
+        public bool CanAttackAir = true;
         public string RequiresBuilding;
         public string[] Trains = Array.Empty<string>();
         public string[] Researches = Array.Empty<string>();
         public int AttackDamage;
         public float AttackRange;
         public float AttackCooldown = 1.2f;
+        public float AttackSplashRadius;
         public SquadAttackType AttackType = SquadAttackType.Pierce;
         public float SightRange = 11f;
         public string ModelPath;
+        public string FallbackModelPath;
         public float ModelHeight = 6f;
         public string IconKey;
+        public string ThumbnailPath;
         public int XpValue = 80;
     }
 
@@ -130,7 +153,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public int CostMetalsAt(int nextLevel) => CostMetals + CostStepPerLevel * Math.Max(0, nextLevel - 1);
     }
 
-    /// <summary>Habilidade de campeão: nasce de uma skill real da classe do herói (barra de classe).</summary>
+    /// <summary>Habilidade de campeão ou tropa: nasce de uma skill real do jogo (22 Classes, Únicas, Monstros ou Naves).</summary>
     public sealed class SquadAbilityDef
     {
         public string SkillId;
@@ -153,9 +176,27 @@ namespace PlanetDiscover.Core.SquadBattle
     {
         public string HeroId;
         public string NamePt;
+        public string TitlePt;
         public string ClassId;
+        public string PortraitPath;
         public SquadFaction Faction;
         public SquadUnitDef Body;
         public readonly List<SquadAbilityDef> Abilities = new List<SquadAbilityDef>();
+    }
+
+    /// <summary>General Especial da Força Contrária (Império Arconde) invocado na Base de Criação Arconde.</summary>
+    public sealed class SquadArchonGeneralDef
+    {
+        public string GeneralId;
+        public string NamePt;
+        public string TitlePt;
+        public string RolePt;
+        public string LorePt;
+        public int MinPlanetTier = 1;
+        public SquadLaneId PreferredLane = SquadLaneId.Mid;
+        public string PortraitPath;
+        public string ModelPath;
+        public string FallbackModelPath;
+        public SquadHeroDef HeroDef;
     }
 }

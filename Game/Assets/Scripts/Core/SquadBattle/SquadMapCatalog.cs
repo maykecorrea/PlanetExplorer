@@ -57,6 +57,7 @@ namespace PlanetDiscover.Core.SquadBattle
         /// <summary>Monta o mapa completo na simulação. Retorna os ids dos campeões da Expedição.</summary>
         public static List<int> BuildAuroraRift(SquadBattleSim sim, SquadMapLayout m, IList<SquadHeroDef> expeditionHeroes, SquadHeroDef voidHero)
         {
+            sim.ActiveMap = m;
             var heroIds = new List<int>();
             var g = sim.Grid;
             // Borda intransponível
@@ -140,6 +141,250 @@ namespace PlanetDiscover.Core.SquadBattle
             sim.RecomputeSupply();
             sim.Tick(SquadBattleSim.FixedStep); // névoa inicial
             return heroIds;
+        }
+
+        // ── MODO CONQUISTA PLANETÁRIA (StarCraft + LoL + Warcraft) ─────────────
+
+        public static SquadMapLayout PlanetaryConquestLayout(string planetId, string planetName, int planetTier)
+        {
+            string label = string.IsNullOrWhiteSpace(planetName) ? "Planeta Hostil" : planetName;
+            var m = new SquadMapLayout
+            {
+                Id = "conquista_" + (string.IsNullOrWhiteSpace(planetId) ? "planet" : planetId),
+                NamePt = "Conquista de " + label,
+                DescriptionPt = $"Batalha de Conquista Planetária (Tier {Math.Max(1, planetTier)}) — Base ANU vs Base Arconde em 3 rotas (Topo, Meio e Baixo) com ondas automáticas, torres evoluíveis, 22 Classes + Heróis Únicos, Monstros, Naves Aéreas e Coletores Warcraft.",
+                WidthTiles = 96,
+                HeightTiles = 96,
+            };
+            m.ExpeditionStart = new Vec2(32f, 32f);
+            m.VoidStart = Mirror(m, m.ExpeditionStart);
+            return m;
+        }
+
+        /// <summary>
+        /// Monta o campo de batalha completo da Conquista Planetária:
+        /// Base ANU (SO) com modelos 3D da Terra Nova + Áurea-Nexo vs Base Arconde (NE) + Generais Especiais do Arconde,
+        /// 3 rotas com torres defensivas, 3 ramos de produção (Classes/Monstros/Naves), coletores Warcraft e ondas automáticas LoL.
+        /// </summary>
+        public static List<int> BuildPlanetaryConquest(
+            SquadBattleSim sim,
+            SquadMapLayout m,
+            string planetId,
+            string planetName,
+            int planetTier,
+            IList<SquadHeroDef> expeditionHeroes,
+            IList<SquadArchonGeneralDef> defendingGenerals = null)
+        {
+            SquadConquestCatalog.EnsureInitialized();
+            sim.IsPlanetaryConquestMode = true;
+            sim.TargetPlanetId = planetId ?? "";
+            sim.TargetPlanetName = string.IsNullOrWhiteSpace(planetName) ? "Planeta Alvo" : planetName;
+            sim.ActiveMap = m;
+            sim.DefendingGenerals.Clear();
+
+            var generals = (defendingGenerals != null && defendingGenerals.Count > 0)
+                ? new List<SquadArchonGeneralDef>(defendingGenerals)
+                : SquadConquestCatalog.GetDefendingGeneralsForPlanet(planetId, planetTier);
+            sim.DefendingGenerals.AddRange(generals);
+
+            var heroIds = new List<int>();
+            var g = sim.Grid;
+            // Borda intransponível
+            g.BlockRect(0, 0, m.WidthTiles - 1, 0);
+            g.BlockRect(0, m.HeightTiles - 1, m.WidthTiles - 1, m.HeightTiles - 1);
+            g.BlockRect(0, 0, 0, m.HeightTiles - 1);
+            g.BlockRect(m.WidthTiles - 1, 0, m.WidthTiles - 1, m.HeightTiles - 1);
+
+            // Cordilheiras que delineiam claramente as 3 rotas (Topo, Meio, Baixo) — naves aéreas sobrevoam!
+            float ws = m.WorldSize;
+            var ridges = new List<Vec2[]>
+            {
+                new[] { new Vec2(46f, 82f), new Vec2(62f, 108f) },
+                new[] { new Vec2(82f, 46f), new Vec2(108f, 62f) },
+                new[] { new Vec2(60f, 134f), new Vec2(82f, 128f) },
+            };
+            foreach (var seg in ridges)
+            {
+                AddRidge(sim, m, seg[0], seg[1]);
+                AddRidge(sim, m, Mirror(m, seg[0]), Mirror(m, seg[1]));
+            }
+
+            // Rochas e ruínas estratégicas
+            var rocks = new[] { new Vec2(56f, 24f), new Vec2(24f, 56f), new Vec2(78f, 94f), new Vec2(94f, 78f) };
+            foreach (var r in rocks)
+            {
+                AddRock(sim, m, r, 2.3f);
+                AddRock(sim, m, Mirror(m, r), 2.3f);
+            }
+
+            // Vegetação nas bordas
+            int seedHash = (planetId ?? "conquest").GetHashCode();
+            var rng = new Random(seedHash);
+            for (int i = 0; i < 84; i++)
+            {
+                float t = (float)rng.NextDouble();
+                int side = i % 4;
+                float inset = 5f + (float)rng.NextDouble() * 5.5f;
+                Vec2 p = side == 0 ? new Vec2(inset, t * ws)
+                    : side == 1 ? new Vec2(ws - inset, t * ws)
+                    : side == 2 ? new Vec2(t * ws, inset)
+                    : new Vec2(t * ws, ws - inset);
+                if (Vec2.Distance(p, m.ExpeditionStart) < 28f || Vec2.Distance(p, m.VoidStart) < 28f) continue;
+                m.Decor.Add(new SquadDecor { Kind = "tree", Pos = p, Scale = 0.85f + (float)rng.NextDouble() * 0.65f, YawDeg = (float)rng.NextDouble() * 360f });
+                g.BlockCircle(p, 1.1f);
+            }
+
+            int tier = Math.Max(1, planetTier);
+            var anu = sim.Player(SquadFaction.Expedition);
+            var archon = sim.Player(SquadFaction.Void);
+            anu.Minerals = 650;
+            anu.Metals = 320;
+            archon.Minerals = 550 + tier * 90;
+            archon.Metals = 260 + tier * 60;
+
+            // Planetas de tier mais alto começam com fortificações Arconde mais robustas
+            if (tier >= 4)
+            {
+                archon.SetStructureLevel(SquadStructureBranch.Citadel, 2);
+                archon.SetStructureLevel(SquadStructureBranch.Tower, 2);
+            }
+
+            // ── BASE ANU (SO) ────────────────────────────────────────────────────
+            BuildConquestAnuBase(sim, m, m.ExpeditionStart);
+
+            // ── BASE ARCONDE (NE) ────────────────────────────────────────────────
+            BuildConquestArchonBase(sim, m, m.VoidStart);
+
+            // Expansões naturais ricas em Cristais & Metais nas laterais
+            var naturals = new[] { new Vec2(28f, ws * 0.50f), new Vec2(ws * 0.50f, 28f) };
+            foreach (var n in naturals)
+            {
+                AddMineralArc(sim, n, 7.5f, 5, 1400, 200f);
+                AddMineralArc(sim, Mirror(m, n), 7.5f, 5, 1400, 20f);
+                sim.SpawnResource(PlanetResourceType.Metals, n + new Vec2(7f, -4f), 1100);
+                sim.SpawnResource(PlanetResourceType.Metals, Mirror(m, n + new Vec2(7f, -4f)), 1100);
+            }
+
+            // Acampamentos neutros na selva entre rotas (XP de heróis & controle de mapa)
+            AddCampPair(sim, m, "Charco dos Sapos", new Vec2(62f, 40f), "creep_sapo", "creep_sapo", "creep_sapo");
+            AddCampPair(sim, m, "Sucata Selvagem", new Vec2(42f, 94f), "creep_guaxinim", "creep_guaxinim", "creep_sapo");
+            AddCampPair(sim, m, "Toca Cristalina", new Vec2(94f, 42f), "creep_cao", "creep_cao", "creep_espreitador");
+            sim.AddCreepCamp("Altar do Dragão Cósmico", new Vec2(ws * 0.5f, ws * 0.5f), "creep_dragao");
+
+            // Heróis do Jogador (Party real)
+            if (expeditionHeroes != null)
+            {
+                for (int i = 0; i < expeditionHeroes.Count; i++)
+                {
+                    var h = sim.SpawnHero(expeditionHeroes[i], m.ExpeditionStart + new Vec2(12f + i * 2.1f, 10f - i * 1.9f));
+                    if (h != null) heroIds.Add(h.Id);
+                }
+            }
+
+            // Generais Especiais do Arconde (força contrária na Base Arconde)
+            for (int i = 0; i < generals.Count; i++)
+            {
+                var gen = generals[i];
+                if (gen?.HeroDef == null) continue;
+                var gh = sim.SpawnHero(gen.HeroDef, m.VoidStart - new Vec2(12f + i * 2.5f, 10f - i * 2.2f));
+                if (gh != null && tier >= 3)
+                {
+                    gh.Level = Math.Min(SquadCombatRules.MaxHeroLevel, 1 + (tier - 2));
+                    sim.RefreshHeroStats(gh, true);
+                }
+            }
+
+            // Pequena vanguarda inicial de cada lado
+            sim.SpawnUnit("anu_cls_sucateiro", SquadFaction.Expedition, m.ExpeditionStart + new Vec2(15f, 15f));
+            sim.SpawnUnit("anu_cls_bio_alquimista", SquadFaction.Expedition, m.ExpeditionStart + new Vec2(13f, 17f));
+            sim.SpawnUnit(SquadCatalog.VoidMelee, SquadFaction.Void, m.VoidStart - new Vec2(15f, 15f));
+            sim.SpawnUnit(SquadCatalog.VoidRanged, SquadFaction.Void, m.VoidStart - new Vec2(13f, 17f));
+            sim.SpawnUnit("arc_mon_khardun_scout_weak", SquadFaction.Void, m.VoidStart - new Vec2(17f, 13f));
+
+            // Ondas automáticas LoL configuradas e ativas (1ª onda após 6 segundos!)
+            SquadLaneWaveSystem.ConfigureDefaultLineups(anu);
+            SquadLaneWaveSystem.ConfigureDefaultLineups(archon);
+            anu.WaveConfig.AutoWavesEnabled = true;
+            anu.WaveConfig.WaveIntervalSeconds = 26f;
+            anu.WaveConfig.WaveTimer = 6f;
+            archon.WaveConfig.AutoWavesEnabled = true;
+            archon.WaveConfig.WaveIntervalSeconds = Math.Max(18f, 28f - tier * 1.5f);
+            archon.WaveConfig.WaveTimer = 6.5f;
+
+            sim.RecomputeSupply();
+            sim.Tick(SquadBattleSim.FixedStep);
+            return heroIds;
+        }
+
+        private static void BuildConquestAnuBase(SquadBattleSim sim, SquadMapLayout m, Vec2 start)
+        {
+            var main = sim.PlaceBuilding(SquadCatalog.ExpMain, SquadFaction.Expedition, start, complete: true);
+            sim.PlaceBuilding(SquadCatalog.ExpBarracks, SquadFaction.Expedition, start + new Vec2(12f, 2f), complete: true);
+            sim.PlaceBuilding(SquadConquestCatalog.ExpMonsterDen, SquadFaction.Expedition, start + new Vec2(2f, 12f), complete: true);
+            sim.PlaceBuilding(SquadConquestCatalog.ExpShipHangar, SquadFaction.Expedition, start + new Vec2(-8f, 12f), complete: true);
+            sim.PlaceBuilding(SquadConquestCatalog.ExpMineRefinery, SquadFaction.Expedition, start + new Vec2(12f, -8f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.ExpSupply, SquadFaction.Expedition, start + new Vec2(-10f, -2f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.ExpForge, SquadFaction.Expedition, start + new Vec2(2f, -12f), complete: true);
+
+            // Torres defensivas nas 3 rotas (Top, Mid, Bot) + Torre Avançada no Meio
+            sim.PlaceBuilding(SquadCatalog.ExpTower, SquadFaction.Expedition, start + new Vec2(6f, 24f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.ExpTower, SquadFaction.Expedition, start + new Vec2(22f, 22f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.ExpTower, SquadFaction.Expedition, start + new Vec2(24f, 6f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.ExpTower, SquadFaction.Expedition, new Vec2(m.WorldSize * 0.34f, m.WorldSize * 0.34f), complete: true);
+
+            // Linha de Cristais & Metais atrás da Cidadela ANU
+            AddMineralArc(sim, main.Pos, 14f, 7, 1800, 200f);
+            sim.SpawnResource(PlanetResourceType.Metals, main.Pos + new Vec2(3f, -15f), 1500);
+            sim.SpawnResource(PlanetResourceType.Metals, main.Pos + new Vec2(-15f, 3f), 1500);
+
+            // 5 Coletores Warcraft (3 Rovers Aranha + 1 Drone Flutuante + 1 Golem Indígena)
+            var collectorIds = new[]
+            {
+                SquadCatalog.ExpWorker,
+                SquadCatalog.ExpWorker,
+                SquadCatalog.ExpWorker,
+                SquadConquestCatalog.ExpWorkerDrone,
+                SquadConquestCatalog.ExpWorkerGolem
+            };
+            for (int i = 0; i < collectorIds.Length; i++)
+            {
+                var w = sim.SpawnUnit(collectorIds[i], SquadFaction.Expedition, main.Pos + new Vec2(5f + i * 1.1f, -5f - i * 0.7f));
+                var rType = i >= 3 ? PlanetResourceType.Metals : PlanetResourceType.Minerals;
+                var node = sim.NearestResource(w.Pos, rType, 45f) ?? sim.NearestResource(w.Pos, PlanetResourceType.Minerals, 50f);
+                if (node != null) sim.IssueOrder(w, SquadOrder.Gather(node.Id));
+            }
+            sim.SetRally(main, start + new Vec2(10f, 10f), 0);
+        }
+
+        private static void BuildConquestArchonBase(SquadBattleSim sim, SquadMapLayout m, Vec2 start)
+        {
+            var main = sim.PlaceBuilding(SquadCatalog.VoidMain, SquadFaction.Void, start, complete: true);
+            sim.PlaceBuilding(SquadCatalog.VoidBarracks, SquadFaction.Void, start + new Vec2(-12f, -2f), complete: true);
+            sim.PlaceBuilding(SquadConquestCatalog.VoidMonsterPit, SquadFaction.Void, start + new Vec2(-2f, -12f), complete: true);
+            sim.PlaceBuilding(SquadConquestCatalog.VoidShipyard, SquadFaction.Void, start + new Vec2(8f, -12f), complete: true);
+            sim.PlaceBuilding(SquadConquestCatalog.VoidMineExtractor, SquadFaction.Void, start + new Vec2(-12f, 8f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.VoidSupply, SquadFaction.Void, start + new Vec2(10f, 2f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.VoidForge, SquadFaction.Void, start + new Vec2(-2f, 12f), complete: true);
+
+            // Torres Espinho Arconde nas 3 rotas (Top, Mid, Bot) + Torre Avançada no Meio
+            sim.PlaceBuilding(SquadCatalog.VoidTower, SquadFaction.Void, start + new Vec2(-6f, -24f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.VoidTower, SquadFaction.Void, start + new Vec2(-22f, -22f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.VoidTower, SquadFaction.Void, start + new Vec2(-24f, -6f), complete: true);
+            sim.PlaceBuilding(SquadCatalog.VoidTower, SquadFaction.Void, new Vec2(m.WorldSize * 0.66f, m.WorldSize * 0.66f), complete: true);
+
+            // Recursos da Base Arconde
+            AddMineralArc(sim, main.Pos, 14f, 7, 1800, 20f);
+            sim.SpawnResource(PlanetResourceType.Metals, main.Pos + new Vec2(-3f, 15f), 1500);
+            sim.SpawnResource(PlanetResourceType.Metals, main.Pos + new Vec2(15f, -3f), 1500);
+
+            for (int i = 0; i < StartWorkers; i++)
+            {
+                var w = sim.SpawnUnit(SquadCatalog.VoidWorker, SquadFaction.Void, main.Pos + new Vec2(-5f - i * 1.1f, 5f + i * 0.7f));
+                var rType = i >= 3 ? PlanetResourceType.Metals : PlanetResourceType.Minerals;
+                var node = sim.NearestResource(w.Pos, rType, 45f) ?? sim.NearestResource(w.Pos, PlanetResourceType.Minerals, 50f);
+                if (node != null) sim.IssueOrder(w, SquadOrder.Gather(node.Id));
+            }
+            sim.SetRally(main, start - new Vec2(10f, 10f), 0);
         }
 
         private static void BuildBase(SquadBattleSim sim, SquadMapLayout m, SquadFaction f, Vec2 start, bool mirrored)

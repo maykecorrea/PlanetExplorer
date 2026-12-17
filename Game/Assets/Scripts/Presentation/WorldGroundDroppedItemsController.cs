@@ -9,7 +9,6 @@ using PlanetDiscover.Presentation.Characters;
 using PlanetDiscover.Presentation.Dream;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
-using PlanetDiscover.Presentation.VaelMora;
 using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.Rendering;
@@ -998,9 +997,28 @@ namespace PlanetDiscover.Presentation
             if (kd != null && kd.Session != null) { _session = kd.Session; return _session; }
             var boot = FindFirstObjectByType<GameBootstrapController>();
             if (boot != null && boot.Session != null) { _session = boot.Session; return _session; }
-            var vm = FindFirstObjectByType<VaelMoraSceneRuntimeController>();
-            if (vm != null && vm.Session != null) { _session = vm.Session; return _session; }
+            var vmSession = TryReadVaelMoraRuntimeProperty<GameSession>("Session");
+            if (vmSession != null) { _session = vmSession; return _session; }
             return null;
+        }
+
+        private static System.Type _cachedVaelMoraCtrlType;
+        private static bool _vaelMoraTypeResolved;
+
+        private static T TryReadVaelMoraRuntimeProperty<T>(string propertyName) where T : class
+        {
+            if (!_vaelMoraTypeResolved)
+            {
+                _vaelMoraTypeResolved = true;
+                _cachedVaelMoraCtrlType = System.Type.GetType(
+                    "PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController, PlanetDiscover.VaelMora");
+            }
+            if (_cachedVaelMoraCtrlType == null) return null;
+            var obj = FindFirstObjectByType(_cachedVaelMoraCtrlType);
+            if (obj == null) return null;
+            var prop = _cachedVaelMoraCtrlType.GetProperty(propertyName,
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+            return prop != null ? prop.GetValue(obj) as T : null;
         }
 
         private Transform ResolveHeroTransform()
@@ -1011,8 +1029,8 @@ namespace PlanetDiscover.Presentation
             var kd = FindFirstObjectByType<KharDunSceneRuntimeController>();
             if (kd != null && kd.HeroTransform != null) { _registeredHeroTransform = kd.HeroTransform; return _registeredHeroTransform; }
 
-            var vm = FindFirstObjectByType<VaelMoraSceneRuntimeController>();
-            if (vm != null && vm.Hero != null) { _registeredHeroTransform = vm.Hero; return _registeredHeroTransform; }
+            var vmHero = TryReadVaelMoraRuntimeProperty<Transform>("Hero");
+            if (vmHero != null) { _registeredHeroTransform = vmHero; return _registeredHeroTransform; }
 
             var ms = FindFirstObjectByType<MotherShipInteriorRuntimeController>();
             if (ms != null && ms.HeroTransform != null) { _registeredHeroTransform = ms.HeroTransform; return _registeredHeroTransform; }

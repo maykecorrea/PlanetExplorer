@@ -47,13 +47,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             if (KeyDown(Key.Escape) || KeyDown(Key.F10))
             {
+                if (_conquestModal != null && _conquestModal.IsOpen) { _conquestModal.Close(); return; }
                 if (_hud.ModalOpen) { _hud.HideModal(); return; }
                 if (_mode != Mode.None) { CancelMode(); return; }
                 if (_buildMenu) { _buildMenu = false; _panelTimer = 0f; return; }
                 OpenPauseMenu();
                 return;
             }
-            if (_hud.ModalOpen) { _dragging = false; _hud.SetSelectionBox(false, Vector2.zero, Vector2.zero); return; }
+            if (AnyModalOpen) { _dragging = false; _hud.SetSelectionBox(false, Vector2.zero, Vector2.zero); return; }
             if (KeyDown(Key.F11)) { ShowHelp(); return; }
 
             bool groundOk = _cam.ScreenToGround(mp, out Vector3 ground);
@@ -97,8 +98,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             for (int g = 1; g <= 9; g++)
             {
                 if (!KeyDown(Key.Digit1 + (g - 1))) continue;
-                if (Ctrl) { Session.Selection.AssignGroup(g); _hud.PushAlert("Grupo " + g + " definido.", new Color(0.8f, 0.9f, 1f)); }
-                else if (Shift) Session.Selection.AddToGroup(g);
+                if (Ctrl) { Session.Selection.AssignGroup(g, Sim); _hud.PushAlert("Grupo " + g + " definido.", new Color(0.8f, 0.9f, 1f)); }
+                else if (Shift) Session.Selection.AddToGroup(g, Sim);
                 else if (Session.Selection.RecallGroup(Sim, g))
                 {
                     if (Time.unscaledTime - _groupTapTime[g] < 0.35f) CenterOnSelection();
@@ -122,13 +123,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (KeyDown(Key.Space) && _lastAlertPos.HasValue) _cam.FlyTo(_lastAlertPos.Value);
             if (KeyDown(Key.Period)) SelectIdleWorker();
             if (Ctrl) return; // Ctrl+letra fica livre para o SO/editor
+            bool handledCommand = false;
             foreach (var c in _currentCommands)
             {
                 if (c == null || string.IsNullOrEmpty(c.Hotkey) || c.Hotkey.Length != 1) continue;
                 if (!TryLetterKey(c.Hotkey[0], out Key k) || !KeyDown(k)) continue;
                 if (c.Enabled) c.OnClick?.Invoke();
                 else if (!string.IsNullOrEmpty(c.Tooltip)) _hud.SetCenterHint(FirstLine(c.Tooltip));
+                handledCommand = true;
                 break;
+            }
+            if (!handledCommand)
+            {
+                if (KeyDown(Key.U)) OpenConquestCommandModal(0);
+                else if (KeyDown(Key.T)) OpenConquestCommandModal(1);
+                else if (KeyDown(Key.Y)) OpenConquestCommandModal(2);
+                else if (KeyDown(Key.G)) OpenConquestCommandModal(3);
             }
         }
 

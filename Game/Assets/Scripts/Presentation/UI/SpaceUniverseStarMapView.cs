@@ -529,16 +529,31 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var h = pw.OrbitalHubs[i];
                 if (h == null) continue;
+                bool isCentralMothership = string.Equals(h.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+                // Atualiza posição esquemática ao vivo para hubs móveis (ex.: Nave-Mãe Planetária vagando no espaço!)
+                var liveSchem = StarMapAtlasRules.SchematicHub(h.Position.X, h.Position.Z);
+                _schematic[h.BodyId] = liveSchem;
+
                 var m = NewMarker(mi++);
                 m.Id = h.BodyId; m.Kind = KindHub; m.Rx = h.Position.X; m.Rz = h.Position.Z; m.SurfaceR = h.SurfaceRadius;
                 m.OrbitR = (float)Math.Sqrt(m.Rx * m.Rx + m.Rz * m.Rz);
-                m.Col = Gold;
-                m.Name = StripParens(h.Name);
-                m.Subtitle = en ? "Orbital capital" : "Capital orbital";
+                m.Col = isCentralMothership ? new Color(0.24f, 0.96f, 0.88f, 1f) : Gold;
+                m.Name = isCentralMothership
+                    ? (en ? "Planetary Mothership" : "Nave-Mãe Planetária")
+                    : StripParens(h.Name);
+                m.Subtitle = isCentralMothership
+                    ? (en ? "Central Base · Consolidate & Save XP" : "Base Central · Consolida e Salva XP")
+                    : (en ? "Orbital capital" : "Capital orbital");
+                m.Chapter = isCentralMothership ? "BASE" : "";
+                m.FirstBase = isCentralMothership;
+                m.Conquered = isCentralMothership;
                 m.Section = StarMapSection.Exploration;
-                m.Dim = (Filter != StarMapFilter.All && Filter != StarMapFilter.Exploration) || (hasQuery && !StarMapAtlasRules.MatchesSearch(q, m.Name, m.Subtitle, ""));
+                m.Dim = (Filter != StarMapFilter.All
+                         && Filter != StarMapFilter.Exploration
+                         && !(Filter == StarMapFilter.MyBases && isCentralMothership))
+                    || (hasQuery && !StarMapAtlasRules.MatchesSearch(q, m.Name, m.Subtitle, m.Chapter));
                 _anchorsReal.Add(new StarMapPoint(m.Rx, m.Rz));
-                _anchorsSchem.Add(SchemOf(h.BodyId));
+                _anchorsSchem.Add(liveSchem);
                 _markers.Add(m);
                 _extentPts.Add(h.Position);
             }
@@ -1040,6 +1055,25 @@ namespace PlanetDiscover.Presentation.UI
                 body = en
                     ? $"Black hole · {distTxt}\nNo-escape zone: conventional engines can't leave.\n<color=#9FD8FF>Click: warp to the safe observation rim.</color>"
                     : $"Buraco negro · {distTxt}\nZona sem retorno: o motor convencional não escapa.\n<color=#9FD8FF>Clique: dobra até a borda segura.</color>";
+            }
+            else if (string.Equals(m.Id, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase))
+            {
+                string eta = UniverseStarMapRules.FormatEta(dist / cruise);
+                var session = _session?.Invoke();
+                long pendingXp = (session?.PlayerSquad != null && session.PlayerSquad.Count > 0)
+                    ? PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.GetUnconsolidatedXp(session.PlayerSquad[0])
+                    : 0L;
+                string xpLine = pendingXp > 0L
+                    ? (en
+                        ? $"<color=#FFD866>Unsaved session XP at risk: +{pendingXp:N0} XP</color>\nReturn & dock to consolidate and save (Checkpoint)!"
+                        : $"<color=#FFD866>XP pendente em risco: +{pendingXp:N0} XP</color>\nRetorne e acople para consolidar e salvar (Checkpoint)!")
+                    : (en
+                        ? "<color=#7CF0C8>All XP safely consolidated · Mobile Central Base</color>"
+                        : "<color=#7CF0C8>Todo XP salvo · Base Central móvel em órbita</color>");
+                string hint = IsExpanded
+                    ? (en ? "Click: focus · Double-click: return & save XP" : "Clique: focar · Duplo clique: retornar e salvar XP")
+                    : (en ? "Click: fly back to Central Base & save XP" : "Clique: voar para a Base Central e salvar XP");
+                body = $"<color=#7CF0E0>{m.Subtitle}</color>\n{distTxt} · ETA {eta}\n{xpLine}\n<color=#9FD8FF>{hint}</color>";
             }
             else
             {

@@ -518,21 +518,40 @@ public sealed class PortalCoordinator
         if (_portalUpdateInProgress) return;
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             var release = await _selfUpdater.CheckForUpdateAsync(Catalog, LocalPortalVersion, cts.Token);
-            if (release == null) return;
+            if (release == null)
+            {
+                if (_remotePortalRelease != null || PortalUpdate.State is "error" or "available")
+                {
+                    _remotePortalRelease = null;
+                    RemotePortalUpdateVersion = null;
+                    RemotePortalUpdateUrl = null;
+                    PushPortalUpdate(new PortalUpdateSnapshot
+                    {
+                        State = "idle",
+                        LocalVersion = LocalPortalVersion
+                    });
+                    PushFullSnapshot();
+                }
+                return;
+            }
+
+            string preferredUrl = !string.IsNullOrWhiteSpace(release.SetupUrl)
+                ? release.SetupUrl
+                : release.PortableUrl;
 
             _remotePortalRelease = release;
             RemotePortalUpdateVersion = release.Version;
-            RemotePortalUpdateUrl = release.SetupUrl;
+            RemotePortalUpdateUrl = preferredUrl;
 
             PushPortalUpdate(new PortalUpdateSnapshot
             {
                 State = "available",
                 LocalVersion = LocalPortalVersion,
                 RemoteVersion = release.Version,
-                DownloadUrl = release.SetupUrl,
-                TotalBytes = release.SetupSize,
+                DownloadUrl = preferredUrl,
+                TotalBytes = release.SetupSize > 0 ? release.SetupSize : release.PortableSize,
                 StatusText = $"Nova versão do Portal v{release.Version} disponível."
             });
             PushFullSnapshot();
@@ -549,11 +568,40 @@ public sealed class PortalCoordinator
     {
         if (_portalUpdateInProgress) return;
 
-        if (_remotePortalRelease == null)
+        bool needsFreshCheck = _remotePortalRelease == null
+            || string.Equals(PortalUpdate.State, "error", StringComparison.OrdinalIgnoreCase);
+
+        if (needsFreshCheck)
         {
-            using var checkCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            PushPortalUpdate(new PortalUpdateSnapshot
+            {
+                State = "checking",
+                LocalVersion = LocalPortalVersion,
+                RemoteVersion = RemotePortalUpdateVersion ?? "",
+                DownloadUrl = RemotePortalUpdateUrl ?? "",
+                StatusText = "Verificando servidores de atualização do Portal..."
+            });
+
+            using var checkCts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
             _remotePortalRelease = await _selfUpdater.CheckForUpdateAsync(Catalog, LocalPortalVersion, checkCts.Token);
-            if (_remotePortalRelease == null) return;
+            if (_remotePortalRelease == null)
+            {
+                RemotePortalUpdateVersion = null;
+                RemotePortalUpdateUrl = null;
+                PushPortalUpdate(new PortalUpdateSnapshot
+                {
+                    State = "idle",
+                    LocalVersion = LocalPortalVersion,
+                    StatusText = "Nenhuma atualização válida disponível no momento."
+                });
+                PushFullSnapshot();
+                return;
+            }
+
+            RemotePortalUpdateVersion = _remotePortalRelease.Version;
+            RemotePortalUpdateUrl = !string.IsNullOrWhiteSpace(_remotePortalRelease.SetupUrl)
+                ? _remotePortalRelease.SetupUrl
+                : _remotePortalRelease.PortableUrl;
         }
 
         if (IsAnyGameBusy())
@@ -562,8 +610,8 @@ public sealed class PortalCoordinator
             {
                 State = "error",
                 LocalVersion = LocalPortalVersion,
-                RemoteVersion = _remotePortalRelease.Version,
-                DownloadUrl = _remotePortalRelease.SetupUrl,
+                RemoteVersion = _remotePortalRelease!.Version,
+                DownloadUrl = RemotePortalUpdateUrl ?? _remotePortalRelease.SetupUrl,
                 StatusText = "Finalize o download ou feche o jogo antes de reiniciar o Portal.",
                 ErrorMessage = "Há um jogo em execução ou download ativo."
             });
@@ -577,7 +625,7 @@ public sealed class PortalCoordinator
         try
         {
             await _selfUpdater.DownloadAndInstallAsync(
-                _remotePortalRelease,
+                _remotePortalRelease!,
                 LocalPortalVersion,
                 PushPortalUpdate,
                 () => OnRequestAppShutdown?.Invoke(),
@@ -594,6 +642,23 @@ public sealed class PortalCoordinator
     public void CancelPortalSelfUpdate()
     {
         _portalUpdateCts?.Cancel();
+    }
+
+    public void DismissPortalUpdateError()
+    {
+        if (_portalUpdateInProgress) return;
+        if (!string.Equals(PortalUpdate.State, "error", StringComparison.OrdinalIgnoreCase)) return;
+
+        PushPortalUpdate(new PortalUpdateSnapshot
+        {
+            State = "idle",
+            LocalVersion = LocalPortalVersion,
+            RemoteVersion = "",
+            DownloadUrl = "",
+            StatusText = "",
+            ErrorMessage = ""
+        });
+        PushFullSnapshot();
     }
 
     private GameStateSnapshot BuildInitialState(GameCatalogEntry game)

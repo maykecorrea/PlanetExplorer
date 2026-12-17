@@ -391,7 +391,8 @@ namespace PlanetDiscover.Presentation
                     PhysicsWorld.DisengageWarp();
                     TriggerWormholeExitBurst();
                     CombatState.SetSkillPhase(MothershipSkillId.QuantumWarp, 7, 1.8f);
-                    OnToastMessage?.Invoke(TLocal("Saída do Buraco de Minhoca concluída — controle manual retomado.", "Exited Wormhole — manual control resumed."));
+                    if (!CombatState.IsHullBreached)
+                        OnToastMessage?.Invoke(TLocal("Saída do Buraco de Minhoca concluída — controle manual retomado.", "Exited Wormhole — manual control resumed."));
                 }
                 else
                 {
@@ -708,6 +709,16 @@ namespace PlanetDiscover.Presentation
         {
             _enemyGuards.Clear();
             _clearedPlanetOrbits.Clear();
+            // Reidrata órbitas já limpas ou planetas já conquistados do save para NUNCA retravar Terra Nova ao recarregar!
+            if (_session?.PlanetConquest?.Records != null)
+            {
+                for (int r = 0; r < _session.PlanetConquest.Records.Count; r++)
+                {
+                    var rec = _session.PlanetConquest.Records[r];
+                    if (rec != null && !string.IsNullOrEmpty(rec.PlanetId) && (rec.OrbitCleared || rec.IsConquered))
+                        _clearedPlanetOrbits.Add(rec.PlanetId);
+                }
+            }
             _lockedEnemy = null;
             ClearActiveLasers();
             ClearTransientSpaceVfx();
@@ -2626,14 +2637,11 @@ namespace PlanetDiscover.Presentation
 
                             if (emergency)
                             {
-                                TriggerPlayerShipExplosionDebris(playerPos, triggerKillCam: true);
-                                if (_shieldAlertCooldown <= 0f)
-                                {
-                                    _shieldAlertCooldown = 8.0f;
-                                    OnToastMessage?.Invoke(TLocal(
-                                        "CASCO ROMPIDO! IA Regenerativa ativa · [3] Campo · [5] IA Regen",
-                                        "HULL BREACHED! Regen AI active · [3] Field · [5] AI Regen"));
-                                }
+                                HandlePlayerSpaceShipFatalDeath(
+                                    playerPos,
+                                    causePt: "CASCO ROMPIDO EM COMBATE!",
+                                    causeEn: "HULL BREACHED IN COMBAT!",
+                                    relocateToPlanetaryMothership: false);
                             }
                         }
                         SafeDestroy(bolt.Go);
@@ -3152,6 +3160,34 @@ namespace PlanetDiscover.Presentation
             if (body == null) return;
             ForceEndKillCamAndRestoreTimeScale();
 
+            // Base Central Móvel: Nave-Mãe Planetária vagando pelo espaço — acoplar consolida todo o XP e salva como Checkpoint!
+            if (string.Equals(body.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase))
+            {
+                long consolidatedXp = 0L;
+                if (_session != null)
+                {
+                    _session.ConsolidateSessionXpAndSaveCheckpoint(
+                        "Nave-Mãe Planetária · Base Central",
+                        out consolidatedXp,
+                        out _);
+                }
+
+                if (consolidatedXp > 0L)
+                {
+                    OnToastMessage?.Invoke(TLocal(
+                        $"NAVE-MÃE PLANETÁRIA: +{consolidatedXp:N0} XP CONSOLIDADO E SALVO (CHECKPOINT)! Retornando à Base Central...",
+                        $"PLANETARY MOTHERSHIP: +{consolidatedXp:N0} XP CONSOLIDATED & SAVED (CHECKPOINT)! Boarding Central Base..."));
+                }
+                else
+                {
+                    OnToastMessage?.Invoke(TLocal(
+                        "NAVE-MÃE PLANETÁRIA: Checkpoint salvo! Embarcando na Base Central...",
+                        "PLANETARY MOTHERSHIP: Checkpoint saved! Boarding Central Base..."));
+                }
+                RequestReturnToMotherShip();
+                return;
+            }
+
             // Hub Capital Orbital Áurea-Nexo (Vista Cósmica -> Mundo Jogável Scene_AureaNexo)
             if (string.Equals(body.BodyId, PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId, StringComparison.OrdinalIgnoreCase))
             {
@@ -3175,14 +3211,30 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Planetas com mapa jogável já implementado (Terra Nova, Khar-Dûn, Vael-Mora) entram no fluxo padrão
-            if (IsPlayableMappedPlanet(body.BodyId) && IsMappedPlanetOpenNow(body.BodyId))
+            RoutePlanetEntryOrConquest(body);
+        }
+
+        public event Action<string> OnRequestPlanetaryConquestBattle;
+
+        // Planetas com mapa jogável já implementado (Terra Nova, Khar-Dûn, Vael-Mora) entram no fluxo padrão;
+        // Planetas colonizáveis do cosmos ainda não conquistados abrem direto o Modo Conquista Planetária (StarCraft)!
+        private void RoutePlanetEntryOrConquest(CelestialBodyPhysicsState body)
+        {
+            bool isPlayableMapped = IsPlayableMappedPlanet(body.BodyId) && IsMappedPlanetOpenNow(body.BodyId);
+            if (isPlayableMapped)
             {
                 OnRequestLandOrConquerPlanet?.Invoke(body.BodyId);
                 return;
             }
 
-            // Demais planetas do cosmos abrem o Interior Mock 3D ("Em breve" em todos os 7 idiomas)
+            bool isAlreadyConquered = _session?.PlanetConquest?.IsPlanetConquered(body.BodyId) ?? false;
+            bool isGalaxyPlanet = _session?.Galaxy?.GetPlanet(body.BodyId) != null;
+            if (!isAlreadyConquered && isGalaxyPlanet && OnRequestPlanetaryConquestBattle != null)
+            {
+                OnRequestPlanetaryConquestBattle.Invoke(body.BodyId);
+                return;
+            }
+
             OpenMockPlanetInterior(body);
         }
 

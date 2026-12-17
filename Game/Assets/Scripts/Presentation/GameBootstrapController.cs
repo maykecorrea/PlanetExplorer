@@ -256,6 +256,7 @@ namespace PlanetDiscover.Presentation
             _spaceFlightWorld.Initialize(Session, _art);
             _spaceFlightWorld.OnToastMessage += msg => ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast);
             _spaceFlightWorld.OnRequestLandOrConquerPlanet += LandOrConquerFromSpaceFlight;
+            _spaceFlightWorld.OnRequestPlanetaryConquestBattle += OpenPlanetaryConquestBriefing;
             _spaceFlightWorld.OnRequestReturnToMotherShip += HandleSpaceFlightReturnOrCloseMenu;
 
             _hud = gameObject.AddComponent<GameHUDController>();
@@ -280,7 +281,8 @@ namespace PlanetDiscover.Presentation
                 onCancelMothershipHover: () => _surfaceRenderer?.MothershipController?.CancelConquestHover(),
                 onCollectTributes: CollectActivePlanetColonyTributes,
                 onUpgradeColony: UpgradeActivePlanetColony,
-                onReturnToMotherShip: ReturnToMotherShipScene);
+                onReturnToMotherShip: ReturnToMotherShipScene,
+                onLaunchConquestBattle: () => OpenPlanetaryConquestBriefing(Session?.ActivePlanet?.PlanetId));
 
             if (_surfaceRenderer?.MothershipController != null)
                 _surfaceRenderer.MothershipController.OnLandingMetamorphosisCompleted += HandleMothershipLandingMetamorphosisCompleted;
@@ -1105,6 +1107,16 @@ namespace PlanetDiscover.Presentation
                 {
                     ToggleBaseBuildMode();
                 }
+                if (Keyboard.current != null
+                    && Keyboard.current[Key.C].wasPressedThisFrame
+                    && !PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked
+                    && !GameInputBindings.IsTextInputFocused()
+                    && !Session.IsInChapter01KharDun
+                    && Session.ActivePlanet != null
+                    && !Session.IsActivePlanetConquered)
+                {
+                    OpenPlanetaryConquestBriefing(Session.ActivePlanet.PlanetId);
+                }
             }
             else if (Session.CurrentMode == GameModeState.FreeRoamArenaCombat)
             {
@@ -1234,7 +1246,12 @@ namespace PlanetDiscover.Presentation
                     }
                     if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D)
                     {
-                        ReturnToMotherShipScene();
+                        if (_spaceFlightWorld != null && _spaceFlightWorld.IsDockedAtPlanetaryMothership)
+                        {
+                            _spaceFlightWorld.TryRequestDockOrConquer();
+                            return;
+                        }
+                        ExclusiveUI?.SettingsModal?.Open(returnToMainMenu: false);
                         return;
                     }
                     ExclusiveUI?.SettingsModal?.Open(returnToMainMenu: false);
@@ -2516,10 +2533,86 @@ namespace PlanetDiscover.Presentation
         public void MineDirectlyNow()
         {
             _surfaceRenderer.LiveHeroAnimator?.TriggerActionById("mine");
-            var res = Session.PerformFarmTool("mine", -12, 10);
-            if (!res.Ok) Session.Log(res.Message);
+            int mineTx = Session.HeroMapTile.X;
+            int mineTz = Session.HeroMapTile.Z;
+            bool foundMine = false;
+            var fp = Session.GetActiveBaseFootprint();
+            if (fp != null && fp.Buildings != null)
+            {
+                for (int i = 0; i < fp.Buildings.Count; i++)
+                {
+                    if (string.Equals(fp.Buildings[i].BuildingId, "planetary_mine", StringComparison.OrdinalIgnoreCase))
+                    {
+                        mineTx = fp.Buildings[i].OriginX;
+                        mineTz = fp.Buildings[i].OriginZ;
+                        foundMine = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!foundMine)
+            {
+                // Se o jogador ainda não ergueu a Mina Planetária no Modo Construção, extrai diretamente via facility do planeta
+                if (Session.ActivePlanet != null)
+                {
+                    string directMsg = Session.ResourceMine.MineDirectlyAtFacility(Session.ActivePlanet, Session.Inventory, new System.Random());
+                    Session.Log(directMsg);
+                }
+                else
+                {
+                    Session.Log("Construa a Mina Planetária no Modo Construção [B] para extrair recursos aqui!");
+                }
+            }
+            else
+            {
+                var res = Session.PerformFarmTool("mine", mineTx, mineTz);
+                if (!res.Ok) Session.Log(res.Message);
+            }
             _dirtyVisual = true;
             _hud.RefreshAll();
+        }
+
+        /// <summary>
+        /// Abre o Modal AAA da Sala de Guerra de Conquista Planetária (Modo StarCraft + LoL + Warcraft)
+        /// para o planeta selecionado e dispara a batalha RTS (Base ANU vs Base Arconde).
+        /// </summary>
+        public void OpenPlanetaryConquestBriefing(string planetId = null)
+        {
+            if (Session == null || Session.Galaxy == null) return;
+            string targetId = string.IsNullOrWhiteSpace(planetId)
+                ? (Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId)
+                : planetId;
+            var planet = Session.Galaxy.GetPlanet(targetId) ?? Session.ActivePlanet;
+            if (planet == null) return;
+
+            var modal = PlanetDiscover.Presentation.UI.PlanetaryConquest.PlanetaryConquestBriefingModalView.GetOrCreate(transform);
+            modal.Show(Session, planet, (pid, diff) =>
+            {
+                var p = Session.Galaxy.GetPlanet(pid) ?? planet;
+                int tier = p != null ? Mathf.Max(1, p.DangerLevel) : 1;
+                string pName = p != null ? p.Name : "Planeta Hostil";
+                PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.LaunchPlanetaryConquest(pid, pName, tier, diff);
+            });
+        }
+
+        /// <summary>
+        /// Atualiza a cena de superfície e entra direto no Modo Base após a vitória na Conquista Planetária!
+        /// </summary>
+        public void RefreshAfterPlanetaryConquest(bool victory)
+        {
+            if (Session == null) return;
+            if (victory)
+            {
+                if (_surfaceRenderer?.MothershipController != null)
+                    _surfaceRenderer.MothershipController.ConfigureConquestMode(planetAlreadyConquered: true);
+                ExclusiveUI?.Feedback?.ShowToast(
+                    $"✦ CONQUISTA PLANETÁRIA CONCLUÍDA! Modo Base & Coletores Warcraft liberados em {Session.ActivePlanet?.Name ?? "sua Colônia"}!",
+                    CombatFeedbackStyle.AchievementToast);
+            }
+            _dirtyVisual = true;
+            _conquestHud?.RefreshNow(force: true);
+            _hud?.RefreshAll();
         }
 
         public void SendDiplomaticGift()
@@ -3846,11 +3939,23 @@ namespace PlanetDiscover.Presentation
 
         public void ReturnToMotherShipScene()
         {
+            bool comingFromSurface = Session != null && Session.CurrentMode != GameModeState.SpaceFlight3D;
             var res = Session.BoardMotherShipFromPlanet(MotherShipDeckLevel.Level1_Cockpit);
             if (!res.Ok)
             {
                 ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
                 return;
+            }
+            if (comingFromSurface)
+            {
+                Session.ConsolidateSessionXpAndSaveCheckpoint(
+                    "Nave-Mãe Planetária · Base Central",
+                    out long bankedXp,
+                    out _);
+                if (bankedXp > 0)
+                    ExclusiveUI?.Feedback?.ShowToast(
+                        $"Nave-Mãe: +{bankedXp:N0} XP consolidado e salvo (Checkpoint)!",
+                        CombatFeedbackStyle.AchievementToast);
             }
             KharDunSceneRuntimeController.SharedPhase1Session = Session;
             if (Application.isPlaying && Application.CanStreamedLevelBeLoaded("Scene_MotherShip_Base"))

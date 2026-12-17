@@ -279,7 +279,9 @@ namespace PlanetDiscover.Presentation.UI
                 string mpLabel = $"{hero.CurrentMp:N0} / {hero.MaxMp:N0}";
                 if (_hpView != null && _hpView.ValueText != null) _hpView.ValueText.text = hpLabel;
                 if (_mpView != null && _mpView.ValueText != null) _mpView.ValueText.text = mpLabel;
-                _expBarView?.SetExperience(hero.Level, hero.Experience, expReq, snap: heroChanged);
+                var expSeg = SessionUnconsolidatedXpRules.ComputeBarSegments(hero);
+                _expBarView?.SetExperience(hero.Level, hero.Experience, expReq, snap: heroChanged,
+                    consolidatedFill01: expSeg.ConsolidatedFill01, unconsolidatedXp: expSeg.UnconsolidatedXp);
 
                 // Atualiza barras de Fome & Sede do herói (pulsa vermelho quando crítico <= 25%)
                 SurvivalNeedsSystem.EnsureInitialized(hero);

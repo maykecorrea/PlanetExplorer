@@ -630,7 +630,13 @@ namespace PlanetDiscover.Presentation
         /// Dispara automaticamente em emergência crítica de casco (fogo inimigo ou impacto de cometa)
         /// antes da IA Regenerativa reconstruir a nave sem travar o jogador.
         /// </summary>
-        public int TriggerPlayerShipExplosionDebris(Vector3? overrideWorldPos = null, bool triggerKillCam = true)
+        public int TriggerPlayerShipExplosionDebris(
+            Vector3? overrideWorldPos = null,
+            bool triggerKillCam = true,
+            string customAlertTitlePt = null,
+            string customAlertTitleEn = null,
+            long xpLostOnDeath = 0,
+            int levelsLostOnDeath = 0)
         {
             if (_worldRoot == null) return 0;
             Vector3 boomPos = overrideWorldPos ?? (_shipRoot != null ? _shipRoot.transform.position : SpaceOriginOffset);
@@ -664,16 +670,21 @@ namespace PlanetDiscover.Presentation
             if (triggerKillCam)
                 TryStartKillCam(boomPos, isBoss: true, isElite: true, isLastInWave: false, isCrit: true, isPlayerBreakup: true);
 
-            // 4. Notifica o Modal Hardcore Superior com alerta de ruptura + reconstrução da IA
+            // 4. Notifica o Modal Hardcore Superior com alerta de ruptura + perda de XP da sessão
+            string alertTitle = !string.IsNullOrWhiteSpace(customAlertTitlePt) || !string.IsNullOrWhiteSpace(customAlertTitleEn)
+                ? TLocal(customAlertTitlePt ?? customAlertTitleEn, customAlertTitleEn ?? customAlertTitlePt)
+                : TLocal("NAVE-MÃE", "MOTHERSHIP");
             EmitHardcoreKillHudEvent(
-                targetName: TLocal("NAVE-MÃE", "MOTHERSHIP"),
+                targetName: alertTitle,
                 coins: 0,
                 xpGain: 0,
                 levelsGained: 0,
                 isCrit: false,
                 isBoss: false,
                 isPlayerBreakup: true,
-                explosionWorldPos: boomPos);
+                explosionWorldPos: boomPos,
+                xpLostOnDeath: xpLostOnDeath,
+                levelsLostOnDeath: levelsLostOnDeath);
 
             return pieces;
         }
@@ -690,6 +701,11 @@ namespace PlanetDiscover.Presentation
                     _shipVisualPivot.gameObject.SetActive(true);
                     _shipVisualPivot.localScale = Vector3.one * 0.18f;
                     _playerShipRebuildAnimTimer = 0.42f;
+                    if (_relocateToPlanetaryMothershipOnRebuild)
+                    {
+                        _relocateToPlanetaryMothershipOnRebuild = false;
+                        SnapCameraBehindShip();
+                    }
                     if (_shipRoot != null)
                     {
                         SpawnSpaceShockwaveRing(_shipRoot.transform.position, _shipRoot.transform.rotation,
@@ -940,17 +956,24 @@ namespace PlanetDiscover.Presentation
             bool isCrit,
             bool isBoss,
             bool isPlayerBreakup,
-            Vector3 explosionWorldPos)
+            Vector3 explosionWorldPos,
+            long xpLostOnDeath = 0,
+            int levelsLostOnDeath = 0)
         {
             int curXp = 0;
             int maxXp = 100;
             int heroLv = 1;
+            float consolidatedFill01 = 1f;
+            long unconsolidatedXp = 0L;
             if (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
             {
                 var leader = _session.PlayerSquad[0];
                 heroLv = Mathf.Max(1, leader.Level);
                 curXp = Mathf.Max(0, leader.Experience);
                 maxXp = Mathf.Max(1, PlanetDiscover.Core.Combat.ExperienceSystem.XpForNextLevel(heroLv));
+                var xpSeg = PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.ComputeBarSegments(leader);
+                consolidatedFill01 = xpSeg.ConsolidatedFill01;
+                unconsolidatedXp = xpSeg.UnconsolidatedXp;
             }
 
             OnHardcoreKillEvent?.Invoke(new SpaceHardcoreKillEvent
@@ -964,6 +987,10 @@ namespace PlanetDiscover.Presentation
                 IsPlayerShipBreakup = isPlayerBreakup,
                 CurrentXp = curXp,
                 MaxXp = maxXp,
+                ConsolidatedFill01 = consolidatedFill01,
+                UnconsolidatedXp = unconsolidatedXp,
+                XpLostOnDeath = xpLostOnDeath,
+                LevelsLostOnDeath = levelsLostOnDeath,
                 LevelsGained = levelsGained,
                 HeroLevel = heroLv,
                 ExplosionWorldPos = explosionWorldPos

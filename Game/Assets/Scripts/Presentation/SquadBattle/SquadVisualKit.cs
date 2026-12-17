@@ -193,24 +193,41 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         // ── Placeholders de construções ─────────────────────────────────
 
-        /// <summary>Tenta o modelo AAA dedicado (Resources/Models/SquadBattle/Buildings/{id}); senão monta o placeholder limpo.</summary>
+        /// <summary>
+        /// Carrega o modelo 3D real da estrutura:
+        /// 1) def.ModelPath (Terra Nova Stage01Props / Áurea-Nexo para Base ANU, ou Models/ArchonBase/* para Base Arconde)
+        /// 2) Models/SquadBattle/Buildings/{id}
+        /// 3) def.FallbackModelPath
+        /// 4) Arquitetura procedural gótica/cósmica detalhada como fallback 100% renderizável.
+        /// </summary>
         public static GameObject BuildBuildingVisual(SquadBuildingDef def, Transform parent)
         {
             var root = new GameObject("Visual_" + def.Id);
             root.transform.SetParent(parent, false);
-            var prefab = Resources.Load<GameObject>("Models/SquadBattle/Buildings/" + def.Id);
+            GameObject prefab = null;
+            if (!string.IsNullOrEmpty(def.ModelPath))
+                prefab = Resources.Load<GameObject>(def.ModelPath);
+            if (prefab == null)
+                prefab = Resources.Load<GameObject>("Models/SquadBattle/Buildings/" + def.Id);
+            if (prefab == null && !string.IsNullOrEmpty(def.FallbackModelPath))
+                prefab = Resources.Load<GameObject>(def.FallbackModelPath);
+
             float size = def.FootprintTiles * SquadGrid.TileSize;
             if (prefab != null)
             {
                 var go = Object.Instantiate(prefab, root.transform);
                 FitToFootprint(go.transform, size * 0.95f, def.ModelHeight);
+                // Base de energia da facção sob o modelo real para leitura tática instantânea ANU vs Arconde
+                var teamCol = FactionColor(def.Faction);
+                var rimMat = Lit(teamCol, 0.2f, 0.85f, teamCol * 1.4f);
+                Prim(PrimitiveType.Cylinder, "FactionTrim", root.transform, new Vector3(0f, 0.06f, 0f), new Vector3(size * 0.98f, 0.06f, size * 0.98f), rimMat);
                 return root;
             }
             var team = FactionColor(def.Faction);
             bool isVoid = def.Faction == SquadFaction.Void;
-            var hull = Lit(isVoid ? new Color(0.16f, 0.10f, 0.20f) : new Color(0.78f, 0.76f, 0.70f), 0.55f, 0.55f);
-            var trim = Lit(isVoid ? new Color(0.30f, 0.12f, 0.36f) : new Color(0.62f, 0.48f, 0.22f), 0.8f, 0.6f);
-            var glow = Lit(team, 0f, 0.8f, team * 2.4f);
+            var hull = Lit(isVoid ? new Color(0.11f, 0.07f, 0.16f) : new Color(0.78f, 0.76f, 0.70f), 0.62f, 0.58f);
+            var trim = Lit(isVoid ? new Color(0.36f, 0.08f, 0.28f) : new Color(0.66f, 0.50f, 0.22f), 0.82f, 0.64f);
+            var glow = Lit(isVoid ? new Color(0.95f, 0.18f, 0.45f) : team, 0f, 0.85f, (isVoid ? new Color(0.95f, 0.18f, 0.45f) : team) * 2.6f);
             var t = root.transform;
             float s = size;
             // Plataforma comum
@@ -221,14 +238,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 case SquadCatalog.VoidMain:
                     Prim(PrimitiveType.Cylinder, "Core", t, new Vector3(0f, 1.6f, 0f), new Vector3(s * 0.72f, 1.5f, s * 0.72f), hull);
                     Prim(PrimitiveType.Cylinder, "Tier2", t, new Vector3(0f, 3.6f, 0f), new Vector3(s * 0.48f, 0.6f, s * 0.48f), trim);
-                    Prim(PrimitiveType.Cylinder, "Spire", t, new Vector3(0f, 6.0f, 0f), new Vector3(0.9f, 2.2f, 0.9f), hull);
-                    Prim(isVoid ? PrimitiveType.Sphere : PrimitiveType.Capsule, "CoreCrystal", t, new Vector3(0f, 8.6f, 0f), new Vector3(1.4f, 1.6f, 1.4f), glow, new Vector3(0f, 45f, 0f));
+                    Prim(PrimitiveType.Cylinder, "Spire", t, new Vector3(0f, 6.0f, 0f), new Vector3(0.9f, 2.4f, 0.9f), hull);
+                    Prim(isVoid ? PrimitiveType.Sphere : PrimitiveType.Capsule, "CoreCrystal", t, new Vector3(0f, 8.8f, 0f), new Vector3(1.5f, 1.8f, 1.5f), glow, new Vector3(0f, 45f, 0f));
                     for (int i = 0; i < 4; i++)
                     {
                         float ang = i * 90f + 45f;
                         var off = Quaternion.Euler(0f, ang, 0f) * new Vector3(0f, 0f, s * 0.42f);
-                        Prim(PrimitiveType.Cube, "Pylon" + i, t, off + new Vector3(0f, 1.6f, 0f), new Vector3(0.7f, 3.2f, 0.7f), trim, new Vector3(0f, ang, 0f));
-                        Prim(PrimitiveType.Cube, "PylonGlow" + i, t, off + new Vector3(0f, 3.4f, 0f), new Vector3(0.45f, 0.45f, 0.45f), glow, new Vector3(45f, ang, 45f));
+                        Prim(PrimitiveType.Cube, "Pylon" + i, t, off + new Vector3(0f, 1.8f, 0f), new Vector3(0.75f, 3.6f, 0.75f), trim, new Vector3(0f, ang, 0f));
+                        Prim(PrimitiveType.Cube, "PylonGlow" + i, t, off + new Vector3(0f, 3.8f, 0f), new Vector3(0.45f, 0.45f, 0.45f), glow, new Vector3(45f, ang, 45f));
                     }
                     break;
                 case SquadCatalog.ExpSupply:
@@ -246,6 +263,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     Prim(PrimitiveType.Cube, "TowerR", t, new Vector3(s * 0.42f, 2.6f, s * 0.2f), new Vector3(1f, 5f, 1f), trim);
                     Prim(PrimitiveType.Cube, "BannerL", t, new Vector3(-s * 0.42f, 5.5f, s * 0.2f), new Vector3(0.5f, 0.5f, 0.5f), glow, new Vector3(45f, 45f, 0f));
                     Prim(PrimitiveType.Cube, "BannerR", t, new Vector3(s * 0.42f, 5.5f, s * 0.2f), new Vector3(0.5f, 0.5f, 0.5f), glow, new Vector3(45f, 45f, 0f));
+                    break;
+                case SquadConquestCatalog.ExpMonsterDen:
+                case SquadConquestCatalog.VoidMonsterPit:
+                    Prim(PrimitiveType.Cylinder, "CraterWall", t, new Vector3(0f, 0.9f, 0f), new Vector3(s * 0.82f, 0.85f, s * 0.82f), hull);
+                    Prim(PrimitiveType.Sphere, "AbyssPool", t, new Vector3(0f, 0.55f, 0f), new Vector3(s * 0.58f, 0.25f, s * 0.58f), glow);
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float ang = i * 60f;
+                        var off = Quaternion.Euler(0f, ang, 0f) * new Vector3(0f, 0f, s * 0.38f);
+                        Prim(PrimitiveType.Cube, "Fang" + i, t, off + new Vector3(0f, 2.1f, 0f), new Vector3(0.55f, 3.6f, 0.55f), trim, new Vector3(16f, ang, 0f));
+                    }
+                    break;
+                case SquadConquestCatalog.ExpShipHangar:
+                case SquadConquestCatalog.VoidShipyard:
+                    Prim(PrimitiveType.Cube, "Deck", t, new Vector3(0f, 0.5f, 0f), new Vector3(s * 0.92f, 0.8f, s * 0.92f), hull);
+                    Prim(PrimitiveType.Cube, "GantryL", t, new Vector3(-s * 0.36f, 2.8f, 0f), new Vector3(0.8f, 4.6f, s * 0.72f), trim);
+                    Prim(PrimitiveType.Cube, "GantryR", t, new Vector3(s * 0.36f, 2.8f, 0f), new Vector3(0.8f, 4.6f, s * 0.72f), trim);
+                    Prim(PrimitiveType.Cube, "LaunchRail", t, new Vector3(0f, 0.98f, 0f), new Vector3(s * 0.35f, 0.12f, s * 0.86f), glow);
+                    Prim(PrimitiveType.Cube, "Beacon", t, new Vector3(0f, 5.2f, s * 0.28f), new Vector3(s * 0.78f, 0.45f, 0.6f), glow);
+                    break;
+                case SquadConquestCatalog.ExpMineRefinery:
+                case SquadConquestCatalog.VoidMineExtractor:
+                    Prim(PrimitiveType.Cylinder, "DrillCore", t, new Vector3(0f, 2.1f, 0f), new Vector3(s * 0.46f, 2.0f, s * 0.46f), hull);
+                    Prim(PrimitiveType.Cylinder, "Conduit", t, new Vector3(0f, 4.2f, 0f), new Vector3(s * 0.24f, 0.8f, s * 0.24f), glow);
+                    Prim(PrimitiveType.Cube, "SiloA", t, new Vector3(-s * 0.3f, 1.3f, 0f), new Vector3(1.1f, 2.4f, 1.1f), trim);
+                    Prim(PrimitiveType.Cube, "SiloB", t, new Vector3(s * 0.3f, 1.3f, 0f), new Vector3(1.1f, 2.4f, 1.1f), trim);
                     break;
                 case SquadCatalog.ExpForge:
                 case SquadCatalog.VoidForge:
@@ -303,6 +346,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
         public static Texture2D LoadIcon(string key)
         {
             if (string.IsNullOrEmpty(key)) return null;
+            if (key.StartsWith("Textures/", System.StringComparison.OrdinalIgnoreCase) || key.StartsWith("UI/", System.StringComparison.OrdinalIgnoreCase))
+            {
+                var direct = Resources.Load<Texture2D>(key);
+                if (direct != null) return direct;
+            }
             var tex = Resources.Load<Texture2D>("UI/SquadBattle/Icons/" + key);
             if (tex != null || key.StartsWith("squad_", System.StringComparison.Ordinal)) return tex;
             // Habilidades de campeão reaproveitam os ícones das skills da campanha.

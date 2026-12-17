@@ -787,43 +787,89 @@ namespace PlanetDiscover.Presentation.UI
                 _warningPill.style.display = DisplayStyle.None;
             }
 
-            // --- Prompt de Pouso / Entrada em Planeta ([F]) ---
+            long leaderPendingXp = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
+                ? PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.GetUnconsolidatedXp(_session.PlayerSquad[0])
+                : 0L;
+
+            if (_returnBtn != null)
+            {
+                bool dockedAtBase = _flightCtrl.IsDockedAtPlanetaryMothership;
+                if (dockedAtBase)
+                {
+                    _returnBtn.text = leaderPendingXp > 0L
+                        ? LocalizationCatalog.T($"★ RETORNAR (+{leaderPendingXp:N0} XP)", $"★ DOCK (+{leaderPendingXp:N0} XP)")
+                        : LocalizationCatalog.T("★ RETORNAR À BASE", "★ BOARD BASE");
+                    _returnBtn.style.backgroundColor = new Color(0.06f, 0.48f, 0.36f, 0.98f);
+                    _returnBtn.style.color = new Color(1.00f, 0.94f, 0.62f);
+                }
+                else
+                {
+                    _returnBtn.text = leaderPendingXp > 0L
+                        ? LocalizationCatalog.T($"NAVE-MÃE (+{leaderPendingXp:N0} XP)", $"MOTHERSHIP (+{leaderPendingXp:N0} XP)")
+                        : LocalizationCatalog.T("NAVE-MÃE · BASE", "MOTHERSHIP · BASE");
+                    _returnBtn.style.backgroundColor = new Color(0.14f, 0.24f, 0.42f, 0.95f);
+                    _returnBtn.style.color = Color.white;
+                }
+            }
+
+            // --- Prompt de Pouso / Entrada em Planeta ou Nave-Mãe Planetária ([F]) ---
             bool canDock = !_flightCtrl.IsInsideMockPlanet && tel.IsInDockingOrbit && !string.IsNullOrEmpty(tel.DominantBodyId) &&
                            !string.Equals(tel.DominantBodyId, SpaceFlightPhysicsWorld.CentralSunId, StringComparison.OrdinalIgnoreCase);
             _dockCard.style.display = canDock ? DisplayStyle.Flex : DisplayStyle.None;
             if (canDock)
             {
-                bool conquered = _flightCtrl.IsPlanetColonized(tel.DominantBodyId);
-                int guards = _flightCtrl.CountAliveEnemiesNearPlanet(tel.DominantBodyId);
-                _dockTitle.text = LocalizationCatalog.T($"ÓRBITA DE {tel.DominantBodyName.ToUpperInvariant()}", $"ORBIT OF {tel.DominantBodyName.ToUpperInvariant()}");
-                _dockSub.text = conquered
-                    ? LocalizationCatalog.T($"Colônia ativa · Altitude: {tel.AltitudeAboveDominantBody:0} m", $"Active colony · Altitude: {tel.AltitudeAboveDominantBody:0} m")
-                    : (guards > 0
-                        ? LocalizationCatalog.T($"Guardiãs inimigas: {guards} · Altitude: {tel.AltitudeAboveDominantBody:0} m", $"Hostile guards: {guards} · Altitude: {tel.AltitudeAboveDominantBody:0} m")
-                        : LocalizationCatalog.T($"Órbita livre · Altitude: {tel.AltitudeAboveDominantBody:0} m", $"Clear orbit · Altitude: {tel.AltitudeAboveDominantBody:0} m"));
-                _dockLandBtn.text = LocalizationCatalog.T($"[F] ENTRAR EM {tel.DominantBodyName.ToUpperInvariant()}", $"[F] LAND ON {tel.DominantBodyName.ToUpperInvariant()}");
-
-                // Portão orbital de Terra Nova: botão travado até destruir TODAS as naves em órbita
-                bool canEnter = _flightCtrl.CanEnterPlanetNow(tel.DominantBodyId, out int remGuards);
-                bool isEnDock = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
-                bool gated = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(tel.DominantBodyId);
-                _dockLandBtn.SetEnabled(canEnter);
-                if (gated)
+                bool isPlanetaryMothership = string.Equals(tel.DominantBodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+                if (isPlanetaryMothership)
                 {
-                    _dockLandBtn.text = TerraNovaOrbitalEntryRules.FormatDockButtonLabel(tel.DominantBodyName, remGuards, canEnter, isEnDock);
-                    _dockLandBtn.style.backgroundColor = canEnter
-                        ? new Color(0.08f, 0.46f, 0.26f, 0.98f)
-                        : new Color(0.40f, 0.06f, 0.08f, 0.96f);
-                    _dockLandBtn.style.color = canEnter ? new Color(1.00f, 0.94f, 0.62f) : new Color(1.00f, 0.72f, 0.72f);
-                    if (canEnter)
-                        _dockSub.text = LocalizationCatalog.T(
-                            $"Órbita limpa! Planeta inicial liberado · Altitude: {tel.AltitudeAboveDominantBody:0} m",
-                            $"Orbit cleared! Starter planet unlocked · Altitude: {tel.AltitudeAboveDominantBody:0} m");
+                    _dockTitle.text = LocalizationCatalog.T("NAVE-MÃE PLANETÁRIA · BASE CENTRAL", "PLANETARY MOTHERSHIP · CENTRAL BASE");
+                    _dockSub.text = leaderPendingXp > 0L
+                        ? LocalizationCatalog.T(
+                            $"XP em risco: +{leaderPendingXp:N0} XP · Acoplagem liberada ({tel.AltitudeAboveDominantBody:0} m)",
+                            $"Unsaved XP at risk: +{leaderPendingXp:N0} XP · Docking clear ({tel.AltitudeAboveDominantBody:0} m)")
+                        : LocalizationCatalog.T(
+                            $"Base Central segura · Checkpoint pronto ({tel.AltitudeAboveDominantBody:0} m)",
+                            $"Central Base safe · Checkpoint ready ({tel.AltitudeAboveDominantBody:0} m)");
+                    _dockLandBtn.SetEnabled(true);
+                    _dockLandBtn.text = leaderPendingXp > 0L
+                        ? LocalizationCatalog.T($"[F] RETORNAR · SALVAR +{leaderPendingXp:N0} XP", $"[F] RETURN · BANK +{leaderPendingXp:N0} XP")
+                        : LocalizationCatalog.T("[F] RETORNAR À NAVE-MÃE (CHECKPOINT)", "[F] RETURN TO MOTHERSHIP (CHECKPOINT)");
+                    _dockLandBtn.style.backgroundColor = new Color(0.06f, 0.50f, 0.36f, 0.98f);
+                    _dockLandBtn.style.color = new Color(1.00f, 0.95f, 0.64f);
                 }
                 else
                 {
-                    _dockLandBtn.style.backgroundColor = new Color(0.76f, 0.54f, 0.10f, 0.96f);
-                    _dockLandBtn.style.color = Color.white;
+                    bool conquered = _flightCtrl.IsPlanetColonized(tel.DominantBodyId);
+                    int guards = _flightCtrl.CountAliveEnemiesNearPlanet(tel.DominantBodyId);
+                    _dockTitle.text = LocalizationCatalog.T($"ÓRBITA DE {tel.DominantBodyName.ToUpperInvariant()}", $"ORBIT OF {tel.DominantBodyName.ToUpperInvariant()}");
+                    _dockSub.text = conquered
+                        ? LocalizationCatalog.T($"Colônia ativa · Altitude: {tel.AltitudeAboveDominantBody:0} m", $"Active colony · Altitude: {tel.AltitudeAboveDominantBody:0} m")
+                        : (guards > 0
+                            ? LocalizationCatalog.T($"Guardiãs inimigas: {guards} · Altitude: {tel.AltitudeAboveDominantBody:0} m", $"Hostile guards: {guards} · Altitude: {tel.AltitudeAboveDominantBody:0} m")
+                            : LocalizationCatalog.T($"Órbita livre · Altitude: {tel.AltitudeAboveDominantBody:0} m", $"Clear orbit · Altitude: {tel.AltitudeAboveDominantBody:0} m"));
+                    _dockLandBtn.text = LocalizationCatalog.T($"[F] ENTRAR EM {tel.DominantBodyName.ToUpperInvariant()}", $"[F] LAND ON {tel.DominantBodyName.ToUpperInvariant()}");
+
+                    // Portão orbital de Terra Nova: botão travado até destruir TODAS as naves em órbita
+                    bool canEnter = _flightCtrl.CanEnterPlanetNow(tel.DominantBodyId, out int remGuards);
+                    bool isEnDock = !LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+                    bool gated = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(tel.DominantBodyId);
+                    _dockLandBtn.SetEnabled(canEnter);
+                    if (gated)
+                    {
+                        _dockLandBtn.text = TerraNovaOrbitalEntryRules.FormatDockButtonLabel(tel.DominantBodyName, remGuards, canEnter, isEnDock);
+                        _dockLandBtn.style.backgroundColor = canEnter
+                            ? new Color(0.08f, 0.46f, 0.26f, 0.98f)
+                            : new Color(0.40f, 0.06f, 0.08f, 0.96f);
+                        _dockLandBtn.style.color = canEnter ? new Color(1.00f, 0.94f, 0.62f) : new Color(1.00f, 0.72f, 0.72f);
+                        if (canEnter)
+                            _dockSub.text = LocalizationCatalog.T(
+                                $"Órbita limpa! Planeta inicial liberado · Altitude: {tel.AltitudeAboveDominantBody:0} m",
+                                $"Orbit cleared! Starter planet unlocked · Altitude: {tel.AltitudeAboveDominantBody:0} m");
+                    }
+                    else
+                    {
+                        _dockLandBtn.style.backgroundColor = new Color(0.76f, 0.54f, 0.10f, 0.96f);
+                        _dockLandBtn.style.color = Color.white;
+                    }
                 }
             }
 
@@ -1102,7 +1148,8 @@ namespace PlanetDiscover.Presentation.UI
                     var leader = _session.PlayerSquad[0];
                     int heroLv = Mathf.Max(1, leader.Level);
                     int maxXp = Mathf.Max(1, PlanetDiscover.Core.Combat.ExperienceSystem.XpForNextLevel(heroLv));
-                    _hardcoreKillHud.SyncLiveHeroXp(heroLv, leader.Experience, maxXp);
+                    var xpSeg = PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.ComputeBarSegments(leader);
+                    _hardcoreKillHud.SyncLiveHeroXp(heroLv, leader.Experience, maxXp, xpSeg.ConsolidatedFill01, xpSeg.UnconsolidatedXp);
                 }
                 float panelW = _container != null ? _container.resolvedStyle.width : 1920f;
                 if (float.IsNaN(panelW) || panelW <= 10f) panelW = 1920f;
@@ -1777,10 +1824,26 @@ namespace PlanetDiscover.Presentation.UI
             _settingsBtn.clicked += () => _onOpenSettings?.Invoke();
             _shortcutsBar.Add(_settingsBtn);
 
-            _returnBtn = CreateHudButton(LocalizationCatalog.T("[ESC] INTERIOR", "[ESC] INTERIOR"), new Color(0.14f, 0.24f, 0.42f, 0.95f));
+            _returnBtn = CreateHudButton(LocalizationCatalog.T("NAVE-MÃE · BASE", "MOTHERSHIP · BASE"), new Color(0.14f, 0.24f, 0.42f, 0.95f));
             _returnBtn.name = "SpaceBtnReturnInterior";
             _returnBtn.style.height = 34;
-            _returnBtn.clicked += () => _onReturnToMotherShip?.Invoke();
+            _returnBtn.clicked += () =>
+            {
+                UIInputBlocker.SwallowPointer();
+                if (_flightCtrl != null && _flightCtrl.IsActive)
+                {
+                    if (_flightCtrl.IsDockedAtPlanetaryMothership)
+                    {
+                        _flightCtrl.TryRequestDockOrConquer();
+                    }
+                    else
+                    {
+                        ActivateStarMapBody(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId);
+                    }
+                    return;
+                }
+                _onReturnToMotherShip?.Invoke();
+            };
             _shortcutsBar.Add(_returnBtn);
 
             // ==================== RIGHT: MAPA DO UNIVERSO COMPACTO (SEMPRE LIGADO) ====================

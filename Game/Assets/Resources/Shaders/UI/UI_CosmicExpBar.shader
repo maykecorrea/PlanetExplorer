@@ -7,6 +7,7 @@ Shader "UI/CosmicExpBar"
 
         _Fill ("Fill", Range(0,1)) = 0.75
         _GainFill ("Gain Preview Fill", Range(0,1)) = 0.75
+        _ConsolidatedFill ("Consolidated Safe Fill", Range(0,1)) = 1.0
         _BgColor ("Trough Background", Color) = (0.032, 0.036, 0.088, 0.92)
         _ColorTail ("Cosmic Tail Color", Color) = (0.24, 0.14, 0.62, 1)
         _ColorMid ("Cosmic Mid Color", Color) = (0.56, 0.28, 0.98, 1)
@@ -92,6 +93,7 @@ Shader "UI/CosmicExpBar"
 
             float _Fill;
             float _GainFill;
+            float _ConsolidatedFill;
             fixed4 _BgColor;
             fixed4 _ColorTail;
             fixed4 _ColorMid;
@@ -237,6 +239,22 @@ Shader "UI/CosmicExpBar"
                 float tipCore = fillMask * smoothstep(0.007, 0.0, abs(surface - uv.x));
                 grad += lerp(_ColorTip.rgb, _ColorGold.rgb, 0.58) * tipHalo * 0.82;
                 grad += lerp(_ColorGold.rgb, float3(1.0, 1.0, 1.0), 0.55) * tipCore * (0.85 + 0.55 * surge);
+
+                // 4B. Slightly darkened smoky shade over unconsolidated session XP (beyond _ConsolidatedFill)
+                float consSurf = saturate(min(_ConsolidatedFill, surface));
+                float unconsolidatedMask = fillMask * smoothstep(consSurf - soft, consSurf + soft, uv.x) * step(0.002, surface - consSurf);
+                if (unconsolidatedMask > 0.001)
+                {
+                    float diagHatch = 0.5 + 0.5 * sin((q.x * 2.4 - uv.y * 3.8) * 6.2831 - t * 1.35 * (1.0 - cheap));
+                    float hatchShade = lerp(0.84, 1.0, smoothstep(0.25, 0.78, diagHatch));
+                    float3 darkBand = lerp(grad * 0.52, float3(0.06, 0.11, 0.20), 0.28) * hatchShade;
+                    grad = lerp(grad, darkBand, unconsolidatedMask);
+                }
+
+                // Crisp golden-cyan checkpoint seam at the consolidated boundary
+                float seamMask = fillMask * step(0.004, consSurf) * step(0.004, surface - consSurf)
+                               * smoothstep(0.006, 0.0, abs(uv.x - consSurf));
+                grad = lerp(grad, lerp(_ColorGold.rgb, float3(1.0, 0.96, 0.86), 0.45), seamMask * 0.92);
 
                 // 5. Luminous golden-cyan EXP gain preview band ahead of smooth fill
                 float3 gainCol = lerp(_ColorTip.rgb, _ColorGold.rgb, 0.62) * (0.95 + 0.20 * sin(t * 10.0));

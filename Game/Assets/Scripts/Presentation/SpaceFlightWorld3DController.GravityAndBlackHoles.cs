@@ -600,7 +600,13 @@ namespace PlanetDiscover.Presentation
                 $"EVENT HORIZON ({bhName})! Tidal crush -{applied:0} — PRESS [TAB] FOR QUANTUM WARP ESCAPE!"));
 
             if (emergency)
-                TriggerPlayerShipExplosionDebris(shipPos, triggerKillCam: true);
+            {
+                HandlePlayerSpaceShipFatalDeath(
+                    shipPos,
+                    causePt: $"ESMAGADO POR SINGULARIDADE ({bhName.ToUpperInvariant()})!",
+                    causeEn: $"CRUSHED BY SINGULARITY ({bhName.ToUpperInvariant()})!",
+                    relocateToPlanetaryMothership: true);
+            }
         }
 
         private static GameObject CreateMagnetosphereShell(

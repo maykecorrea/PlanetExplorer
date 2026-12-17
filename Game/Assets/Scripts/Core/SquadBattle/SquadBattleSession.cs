@@ -27,6 +27,46 @@ namespace PlanetDiscover.Core.SquadBattle
         {
             Map = SquadMapCatalog.AuroraRiftLayout();
             Sim = new SquadBattleSim(Map.WidthTiles, Map.HeightTiles, seed);
+            var heroes = BuildPartyHeroes(partyMemberIds, protagonistName, skillProvider);
+            var voidHero = SquadHeroFactory.BuildVoidChampion(skillProvider);
+            HeroIds = SquadMapCatalog.BuildAuroraRift(Sim, Map, heroes, voidHero);
+            Ai = new SquadAiDirector(Sim, SquadFaction.Void, difficulty);
+            Selection = new SquadSelection(SquadFaction.Expedition);
+            FlushEvents();
+        }
+
+        private SquadBattleSession(SquadMapLayout map, SquadBattleSim sim, List<int> heroIds, SquadAiDifficulty difficulty)
+        {
+            Map = map;
+            Sim = sim;
+            HeroIds = heroIds;
+            Ai = new SquadAiDirector(Sim, SquadFaction.Void, difficulty);
+            Selection = new SquadSelection(SquadFaction.Expedition);
+            FlushEvents();
+        }
+
+        /// <summary>Cria uma sessão completa de Conquista Planetária (StarCraft + LoL + Warcraft) para um planeta.</summary>
+        public static SquadBattleSession CreatePlanetaryConquest(
+            string planetId,
+            string planetName,
+            int planetTier,
+            IList<string> partyMemberIds,
+            string protagonistName = null,
+            SquadAiDifficulty difficulty = SquadAiDifficulty.Normal,
+            int seed = 1337,
+            Func<string, int, List<ClassSkillBarSlotData>> skillProvider = null)
+        {
+            var map = SquadMapCatalog.PlanetaryConquestLayout(planetId, planetName, planetTier);
+            var sim = new SquadBattleSim(map.WidthTiles, map.HeightTiles, seed);
+            var heroes = BuildPartyHeroes(partyMemberIds, protagonistName, skillProvider);
+            var generals = SquadConquestCatalog.GetDefendingGeneralsForPlanet(planetId, planetTier);
+            var heroIds = SquadMapCatalog.BuildPlanetaryConquest(sim, map, planetId, planetName, planetTier, heroes, generals);
+            return new SquadBattleSession(map, sim, heroIds, difficulty);
+        }
+
+        private static List<SquadHeroDef> BuildPartyHeroes(IList<string> partyMemberIds, string protagonistName,
+            Func<string, int, List<ClassSkillBarSlotData>> skillProvider)
+        {
             var heroes = new List<SquadHeroDef>();
             var ids = partyMemberIds != null && partyMemberIds.Count > 0 ? partyMemberIds : (IList<string>)SquadHeroFactory.DefaultPartyIds;
             foreach (var id in ids)
@@ -35,11 +75,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 var h = SquadHeroFactory.BuildFromParty(id, SquadFaction.Expedition, protagonistName, skillProvider);
                 if (h != null) heroes.Add(h);
             }
-            var voidHero = SquadHeroFactory.BuildVoidChampion(skillProvider);
-            HeroIds = SquadMapCatalog.BuildAuroraRift(Sim, Map, heroes, voidHero);
-            Ai = new SquadAiDirector(Sim, SquadFaction.Void, difficulty);
-            Selection = new SquadSelection(SquadFaction.Expedition);
-            FlushEvents();
+            return heroes;
         }
 
         /// <summary>Avança em passos fixos; acumula os eventos do frame em <see cref="FrameEvents"/>.</summary>

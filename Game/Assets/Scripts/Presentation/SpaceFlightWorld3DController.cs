@@ -138,6 +138,20 @@ namespace PlanetDiscover.Presentation
             PhysicsWorld = new SpaceFlightPhysicsWorld(session?.Galaxy, 7742);
             PhysicsWorld.OnEnteredDockingOrbit += body =>
             {
+                if (string.Equals(body.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase))
+                {
+                    long pendingXp = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0)
+                        ? PlanetDiscover.Core.Combat.SessionUnconsolidatedXpRules.GetUnconsolidatedXp(_session.PlayerSquad[0])
+                        : 0L;
+                    OnToastMessage?.Invoke(pendingXp > 0L
+                        ? TLocal(
+                            $"Nave-Mãe Planetária (Base Central) alcançada! Pressione [F] para retornar e consolidar +{pendingXp:N0} XP (Checkpoint)!",
+                            $"Planetary Mothership (Central Base) reached! Press [F] to dock & consolidate +{pendingXp:N0} XP (Checkpoint)!")
+                        : TLocal(
+                            "Nave-Mãe Planetária (Base Central) alcançada! Pressione [F] para retornar e salvar Checkpoint.",
+                            "Planetary Mothership (Central Base) reached! Press [F] to dock & save Checkpoint."));
+                    return;
+                }
                 OnToastMessage?.Invoke($"Órbita de {body.Name} alcançada! Pressione [F] para descer/conquistar ou [O] para sincronizar órbita.");
             };
             PhysicsWorld.OnCollisionImpact += impulse =>
@@ -149,6 +163,7 @@ namespace PlanetDiscover.Presentation
             };
             PhysicsWorld.OnCometCollision += HandleCometCollision;
             PhysicsWorld.OnBlackHoleHorizonCrush += HandleBlackHoleHorizonCrush;
+            PhysicsWorld.OnWarpMaterializedInsidePlanet += HandleWarpMaterializedInsidePlanet;
             PhysicsWorld.OnWarpArrived += body =>
             {
                 HandleAutopilotWarpArrivedDeferred(body);
@@ -172,9 +187,12 @@ namespace PlanetDiscover.Presentation
                 CombatState.SetSkillPhase(MothershipSkillId.QuantumWarp, 7, 2.4f);
                 _cameraShakeTimer = Mathf.Max(_cameraShakeTimer, 0.42f);
                 _cameraShakePower = Mathf.Max(_cameraShakePower, 0.38f);
-                OnToastMessage?.Invoke(TLocal(
-                    "COMBUSTÍVEL DE DOBRA ESGOTADO! Buraco de Minhoca colapsou — coletores quânticos recarregando...",
-                    "WARP FUEL DEPLETED! Wormhole collapsed — quantum collectors recharging..."));
+                if (!CombatState.IsHullBreached)
+                {
+                    OnToastMessage?.Invoke(TLocal(
+                        "COMBUSTÍVEL DE DOBRA ESGOTADO! Buraco de Minhoca colapsou — coletores quânticos recarregando...",
+                        "WARP FUEL DEPLETED! Wormhole collapsed — quantum collectors recharging..."));
+                }
             };
         }
 
@@ -680,6 +698,88 @@ namespace PlanetDiscover.Presentation
             OnToastMessage?.Invoke("Aproxime-se de um planeta (ou use [TAB] Dobra Quântica) até aparecer [F] para entrar!");
         }
 
+        private Transform _planetaryMothershipVisual;
+        private bool _relocateToPlanetaryMothershipOnRebuild;
+
+        public bool IsDockedAtPlanetaryMothership
+        {
+            get
+            {
+                if (PhysicsWorld == null) return false;
+                var tel = PhysicsWorld.Telemetry;
+                return tel.IsInDockingOrbit
+                    && string.Equals(tel.DominantBodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        private void HandleWarpMaterializedInsidePlanet(CelestialBodyPhysicsState fatalBody)
+        {
+            if (!IsActive || PhysicsWorld == null) return;
+            CancelAutopilot(silent: true);
+            TriggerWormholeExitBurst();
+            CombatState.ForceInstantFatalHullBreach();
+
+            Vector3 boomPos = _shipRoot != null ? _shipRoot.transform.position : SpaceOriginOffset;
+            string bodyName = fatalBody != null ? fatalBody.Name.ToUpperInvariant() : "PLANETA";
+            HandlePlayerSpaceShipFatalDeath(
+                boomPos,
+                causePt: $"MATERIALIZAÇÃO FATAL DENTRO DE {bodyName}!",
+                causeEn: $"FATAL MATERIALIZATION INSIDE {bodyName}!",
+                relocateToPlanetaryMothership: true);
+        }
+
+        internal void HandlePlayerSpaceShipFatalDeath(
+            Vector3 boomPos,
+            string causePt,
+            string causeEn,
+            bool relocateToPlanetaryMothership)
+        {
+            long xpLost = 0L;
+            int levelsLost = 0;
+            if (_session != null)
+                _session.ForfeitSessionUnconsolidatedXpOnDeath(out xpLost, out levelsLost);
+
+            TriggerPlayerShipExplosionDebris(
+                boomPos,
+                triggerKillCam: true,
+                customAlertTitlePt: causePt,
+                customAlertTitleEn: causeEn,
+                xpLostOnDeath: xpLost,
+                levelsLostOnDeath: levelsLost);
+
+            if (relocateToPlanetaryMothership && PhysicsWorld != null)
+            {
+                PhysicsWorld.SpawnShipNearPlanet(SpaceFlightPhysicsWorld.PlanetaryMothershipHubId);
+                _relocateToPlanetaryMothershipOnRebuild = true;
+                if (_shipRoot != null)
+                {
+                    _shipRoot.transform.localPosition = ToV3(PhysicsWorld.Ship.Position);
+                    _shipRoot.transform.localRotation = ToQ(PhysicsWorld.Ship.Orientation);
+                }
+            }
+
+            if (xpLost > 0L)
+            {
+                string lvSuffixPt = levelsLost > 0 ? $" (-{levelsLost} NV)" : "";
+                string lvSuffixEn = levelsLost > 0 ? $" (-{levelsLost} LV)" : "";
+                PushDamagePopup(
+                    boomPos + Vector3.up * 3.5f,
+                    TLocal($"-{xpLost:N0} XP PERDIDO{lvSuffixPt}!", $"-{xpLost:N0} XP LOST{lvSuffixEn}!"),
+                    new Color(1.00f, 0.24f, 0.28f),
+                    isCrit: true,
+                    isBig: true);
+                OnToastMessage?.Invoke(TLocal(
+                    $"{causePt} TODO o XP não consolidado da sessão foi perdido (-{xpLost:N0} XP{lvSuffixPt})! Retorne à Nave-Mãe Planetária para salvar XP.",
+                    $"{causeEn} ALL unconsolidated session XP was lost (-{xpLost:N0} XP{lvSuffixEn})! Return to the Planetary Mothership to bank XP."));
+            }
+            else
+            {
+                OnToastMessage?.Invoke(TLocal(
+                    $"{causePt} Nave reconstruída via IA Regenerativa.",
+                    $"{causeEn} Ship reconstructed via Regen AI."));
+            }
+        }
+
         public void RefreshConquestRings()
         {
             var conquest = _session?.PlanetConquest;
@@ -693,6 +793,21 @@ namespace PlanetDiscover.Presentation
                 if (ringGo == null) continue;
                 var lr = ringGo.GetComponent<LineRenderer>();
                 if (lr == null) continue;
+
+                if (string.Equals(pid, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase))
+                {
+                    Color baseCol = new Color(0.24f, 0.96f, 0.88f, 0.90f);
+                    lr.startColor = baseCol;
+                    lr.endColor = baseCol;
+                    continue;
+                }
+                if (string.Equals(pid, PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId, StringComparison.OrdinalIgnoreCase))
+                {
+                    Color hubCol = new Color(0.98f, 0.82f, 0.34f, 0.82f);
+                    lr.startColor = hubCol;
+                    lr.endColor = hubCol;
+                    continue;
+                }
 
                 var rec = conquest.GetRecord(pid);
                 bool isConquered = rec != null && rec.IsConquered;
@@ -774,6 +889,7 @@ namespace PlanetDiscover.Presentation
         private void BuildAllOrbitalHubs()
         {
             if (PhysicsWorld == null || PhysicsWorld.OrbitalHubs == null) return;
+            _planetaryMothershipVisual = null;
             var hubLoader = new PlanetDiscover.Presentation.AureaNexo.AureaNexoAssetSlotLoader();
             for (int i = 0; i < PhysicsWorld.OrbitalHubs.Count; i++)
             {
@@ -786,6 +902,51 @@ namespace PlanetDiscover.Presentation
                 pivot.transform.SetParent(_worldRoot, false);
                 pivot.transform.localPosition = ToV3(hub.Position);
                 _planetRoots[hub.BodyId] = pivot.transform;
+
+                if (string.Equals(hub.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Base Central Móvel: 3D real da Nave-Mãe Planetária (ship_anu_ark_planetary.fbx) vagando pelo espaço!
+                    var shipDef = PlayableShipCatalog.Get(SpaceFlightPhysicsWorld.PlanetaryMothershipShipId);
+                    var arkVisual = PlayableShipVisualHelper.InstantiateFittedShip(
+                        shipDef,
+                        pivot.transform,
+                        targetRadius: 30f,
+                        lockedHologram: false,
+                        disableShadows: false,
+                        createdMaterialsOut: _playerShipRuntimeMaterials);
+                    arkVisual.name = "PlanetaryMothership_CentralBase_3D";
+                    Vector3 initVel = ToV3(hub.Velocity);
+                    if (initVel.sqrMagnitude > 0.01f)
+                        arkVisual.transform.localRotation = Quaternion.LookRotation(initVel.normalized, Vector3.up);
+                    _planetaryMothershipVisual = arkVisual.transform;
+
+                    // Faróis soberanos de acoplagem e brilho de reator da Base Central
+                    var beaconGo = new GameObject("CentralBaseBeaconLight");
+                    beaconGo.transform.SetParent(arkVisual.transform, false);
+                    beaconGo.transform.localPosition = new Vector3(0f, 12f, 0f);
+                    var beaconLight = beaconGo.AddComponent<Light>();
+                    beaconLight.type = LightType.Point;
+                    beaconLight.color = new Color(0.32f, 0.96f, 0.90f);
+                    beaconLight.intensity = 6.5f;
+                    beaconLight.range = 160f;
+
+                    var engineGlowGo = new GameObject("CentralBaseEngineLight");
+                    engineGlowGo.transform.SetParent(arkVisual.transform, false);
+                    engineGlowGo.transform.localPosition = new Vector3(0f, 0f, -26f);
+                    var engineLight = engineGlowGo.AddComponent<Light>();
+                    engineLight.type = LightType.Point;
+                    engineLight.color = new Color(1.00f, 0.78f, 0.28f);
+                    engineLight.intensity = 7.5f;
+                    engineLight.range = 140f;
+
+                    // Anel duplo soberano ciano-dourado indicando área segura de retorno e Checkpoint!
+                    var baseDockRing = BuildRingLine(pivot.transform, "DockingOrbitRing", hub.DockingOrbitRadius,
+                        new Color(0.24f, 0.96f, 0.88f, 0.90f), 0.34f);
+                    _planetDockRings[hub.BodyId] = baseDockRing;
+                    BuildRingLine(pivot.transform, "CentralBaseGoldHaloRing", hub.DockingOrbitRadius * 0.72f,
+                        new Color(1.00f, 0.82f, 0.30f, 0.58f), 0.20f);
+                    continue;
+                }
 
                 var cityRoot = new GameObject("AureaNexo_VistaCosmica_3D");
                 cityRoot.transform.SetParent(pivot.transform, false);
@@ -1504,6 +1665,24 @@ namespace PlanetDiscover.Presentation
                 if (h == null) continue;
                 if (_planetRoots.TryGetValue(h.BodyId, out var hTr) && hTr != null)
                     hTr.localPosition = ToV3(h.Position);
+
+                if (string.Equals(h.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (_planetaryMothershipVisual != null)
+                    {
+                        Vector3 vel = ToV3(h.Velocity);
+                        if (vel.sqrMagnitude > 0.0001f)
+                        {
+                            float swayRoll = Mathf.Sin(PhysicsWorld.SimulationClockSeconds * 0.45f) * 3.5f;
+                            Quaternion targetRot = Quaternion.LookRotation(vel.normalized, Vector3.up) * Quaternion.Euler(0f, 0f, swayRoll);
+                            _planetaryMothershipVisual.localRotation = dt > 0f
+                                ? Quaternion.Slerp(_planetaryMothershipVisual.localRotation, targetRot, Mathf.Clamp01(dt * 2.5f))
+                                : targetRot;
+                        }
+                    }
+                    continue;
+                }
+
                 if (_planetSpinTargets.TryGetValue(h.BodyId, out var hSpin) && hSpin != null)
                     hSpin.Rotate(Vector3.up, 2.2f * dt, Space.Self);
             }

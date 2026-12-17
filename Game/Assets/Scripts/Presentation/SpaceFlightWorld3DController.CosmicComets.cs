@@ -580,16 +580,11 @@ namespace PlanetDiscover.Presentation
 
             if (emergency)
             {
-                TriggerPlayerShipExplosionDebris(
+                HandlePlayerSpaceShipFatalDeath(
                     _shipRoot != null ? _shipRoot.transform.position : contactWorld,
-                    triggerKillCam: true);
-                if (_shieldAlertCooldown <= 0f)
-                {
-                    _shieldAlertCooldown = 6.0f;
-                    OnToastMessage?.Invoke(TLocal(
-                        "CASCO ROMPIDO POR COMETA! IA Regenerativa ativa.",
-                        "HULL SHATTERED BY COMET! Regen AI active."));
-                }
+                    causePt: $"CASCO ROMPIDO POR COMETA ({cometName.ToUpperInvariant()})!",
+                    causeEn: $"HULL SHATTERED BY COMET ({cometName.ToUpperInvariant()})!",
+                    relocateToPlanetaryMothership: false);
             }
         }
 

@@ -84,13 +84,17 @@ namespace PlanetDiscover.Presentation
 
         private sealed class ActiveGravityCollector
         {
+            public string WorkerId;
             public string ResourceTag;
+            public PlanetDiscover.Core.Base.PlanetResourceType ResourceType;
+            public bool IsHoverDrone;
             public GameObject RootObj;
             public Transform ChassisRoot;
             public Vector3 ChassisRestLocalPos;
             public Quaternion ChassisRestLocalRot;
             public readonly List<CollectorLegRig> Legs = new List<CollectorLegRig>(4);
             public Transform MagneticSphere;
+            public Vector3 SphereBaseScale = Vector3.one * 0.42f;
             public LineRenderer GravityBeam;
             public Vector3 SourceWorldPos;
             public Vector3 SourceCenterWorldPos;
@@ -98,21 +102,32 @@ namespace PlanetDiscover.Presentation
             public Color SphereGlowColor;
             public Vector3 LastWorldPos;
             public float WalkCycleRadians;
+            public int LastCompletedDeliveries;
+            public bool HasExtractedCurrentTrip;
+            public float RouteClock;
         }
 
         private Transform _controllerRoot;
         private float _stageTimer;
         private float _collectorClock;
         private bool _hasInitializedWorldProps;
+        private string _boundPlanetId = "";
+        private int _syncedWorkerSignature = -1;
 
         private GameObject _dropletFlightInstance;
         private Transform _dropletGravityRing;
         private GameObject _landingTargetBeacon;
         private GameObject _landedHQInstance;
         private GameObject _boundGridBaseHub;
+        private BaseBuildingMotionAndPileController _boundMineMotion;
         private Vector3 _centralHqWorldPos;
         private Vector3 _mineWorldPos;
+        private Vector3 _metalsSourcePos;
+        private Vector3 _organicsSourcePos;
         private bool _hasMineWorldPos;
+
+        public int TotalResourcesDeliveredThisSession { get; private set; }
+        public int ActiveCollectorVisualCount => _collectors.Count;
 
         private ParticleSystem _coloredSmokeVfx;
         private Light _lightningFlashLight;
@@ -138,6 +153,13 @@ namespace PlanetDiscover.Presentation
         {
             if (_controllerRoot != null)
                 _controllerRoot.gameObject.SetActive(visible);
+        }
+
+        public void ClearDynamicBuildingBindings()
+        {
+            _boundGridBaseHub = null;
+            _boundMineMotion = null;
+            _hasMineWorldPos = false;
         }
 
         public void BindBaseHubInstance(GameObject hqGo, Vector3 hqWorldPos)
@@ -199,14 +221,18 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        public void BindMinePosition(Vector3 mineWorldPos)
+        public void BindMinePosition(Vector3 mineWorldPos, BaseBuildingMotionAndPileController mineMotion = null)
         {
             _mineWorldPos = mineWorldPos;
             _hasMineWorldPos = true;
-            if (_collectors.Count > 0)
+            if (mineMotion != null) _boundMineMotion = mineMotion;
+            for (int i = 0; i < _collectors.Count; i++)
             {
-                _collectors[0].SourceWorldPos = mineWorldPos + new Vector3(1.2f, 0f, -1.35f);
-                _collectors[0].SourceCenterWorldPos = mineWorldPos;
+                if (_collectors[i].ResourceType == PlanetDiscover.Core.Base.PlanetResourceType.Minerals)
+                {
+                    _collectors[i].SourceWorldPos = mineWorldPos + new Vector3(1.25f, 0f, -1.35f);
+                    _collectors[i].SourceCenterWorldPos = mineWorldPos;
+                }
             }
         }
 
@@ -263,13 +289,40 @@ namespace PlanetDiscover.Presentation
         public void UpdateLive(GameSession session, PlanetSurfaceRenderer surfaceRenderer, float dt)
         {
             if (session == null || surfaceRenderer == null || _controllerRoot == null) return;
-            bool isExplore = session.CurrentMode == GameModeState.FarmAndExplore;
+            string currentPlanetId = session.ActivePlanet != null ? session.ActivePlanet.PlanetId : "";
+            bool isOriginKharDun = string.Equals(currentPlanetId, PlanetDiscover.Core.Cosmos.PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
+            bool isExplore = session.CurrentMode == GameModeState.FarmAndExplore && !isOriginKharDun && !string.IsNullOrEmpty(currentPlanetId);
             SetVisible(isExplore);
             if (!isExplore) return;
 
+            // Isolamento estrito por planeta: se trocou de planeta, reconstrói fontes & coletores limpos!
+            if (!string.Equals(_boundPlanetId, currentPlanetId, StringComparison.OrdinalIgnoreCase))
+            {
+                ResetWorldPropsForPlanet(currentPlanetId);
+            }
+
             EnsureResourceSourcesAndCollectorsSpawned(session, surfaceRenderer);
+            SyncCollectorsWithMineWorkers(session);
             StepConquest(dt);
             StepGravityCollectors(session, surfaceRenderer, dt);
+        }
+
+        private void ResetWorldPropsForPlanet(string planetId)
+        {
+            _boundPlanetId = planetId ?? "";
+            _hasInitializedWorldProps = false;
+            _syncedWorkerSignature = -1;
+            for (int i = 0; i < _spawnedResourceSources.Count; i++)
+                if (_spawnedResourceSources[i] != null) SafeDestroy(_spawnedResourceSources[i]);
+            _spawnedResourceSources.Clear();
+            ClearVisualCollectors();
+        }
+
+        private void ClearVisualCollectors()
+        {
+            for (int i = 0; i < _collectors.Count; i++)
+                if (_collectors[i]?.RootObj != null) SafeDestroy(_collectors[i].RootObj);
+            _collectors.Clear();
         }
 
         private void EnsureResourceSourcesAndCollectorsSpawned(GameSession session, PlanetSurfaceRenderer renderer)
@@ -286,27 +339,94 @@ namespace PlanetDiscover.Presentation
             }
             if (!_hasMineWorldPos)
             {
-                float mineY = renderer.GetWorldSurfaceY(grid, -12, 10);
-                _mineWorldPos = PlanetSurfaceRenderer.TileToWorldPos(-11.5f, 10.5f, mineY);
-                _hasMineWorldPos = true;
+                // Ponto natural de cristal fora da FarmZone para quando a planetary_mine ainda não foi erguida
+                float mineY = renderer.GetWorldSurfaceY(grid, -11, 9);
+                _mineWorldPos = PlanetSurfaceRenderer.TileToWorldPos(-11f, 9f, mineY);
             }
 
-            // 1. Instancia as 2 novas Fontes de Recursos Naturais 3D do planeta (Metais & Bio-Orgânico)
-            float metalsY = renderer.GetWorldSurfaceY(grid, -5, 5);
-            Vector3 metalsPos = PlanetSurfaceRenderer.TileToWorldPos(-5f, 5f, metalsY);
-            SpawnResourceSourceProp("ResourceSource_Metals", "Models/Props/resource_source_metals", metalsPos, "resource_source_metals");
+            // 1. Fontes naturais de Recursos 3D posicionadas FORA da FarmZone ([-6..4, -5..5]):
+            //    Metais em (-9, 7) e Bio-Orgânico em (6, -8) para nunca colidir com a fazenda!
+            float metalsY = renderer.GetWorldSurfaceY(grid, -9, 7);
+            _metalsSourcePos = PlanetSurfaceRenderer.TileToWorldPos(-9f, 7f, metalsY);
+            SpawnResourceSourceProp("ResourceSource_Metals", "Models/Props/resource_source_metals", _metalsSourcePos, "resource_source_metals");
 
-            float organicsY = renderer.GetWorldSurfaceY(grid, 5, -8);
-            Vector3 organicsPos = PlanetSurfaceRenderer.TileToWorldPos(5f, -8f, organicsY);
-            SpawnResourceSourceProp("ResourceSource_Organics", "Models/Props/resource_source_organics", organicsPos, "resource_source_organics");
+            float organicsY = renderer.GetWorldSurfaceY(grid, 6, -8);
+            _organicsSourcePos = PlanetSurfaceRenderer.TileToWorldPos(6f, -8f, organicsY);
+            SpawnResourceSourceProp("ResourceSource_Organics", "Models/Props/resource_source_organics", _organicsSourcePos, "resource_source_organics");
+        }
 
-            // 2. Instancia 1 Coletor Aracnídeo Gravitacional Mk2 DEDICADO para cada fonte de recurso:
-            //    - Coletor 1: Mina Planetária (Cristais Ciano) -> Quartel General Central
-            //    - Coletor 2: Veio de Metais/Titânio (Ouro Solar) -> Quartel General Central
-            //    - Coletor 3: Nascente Bio-Orgânica (Esmeralda/Ciano) -> Quartel General Central
-            SpawnGravityCollector("GravityCollector_MineCrystals", _mineWorldPos + new Vector3(1.2f, 0f, -1.35f), _mineWorldPos, 0.0f, new Color(0.10f, 0.92f, 1.00f));
-            SpawnGravityCollector("GravityCollector_Metals", metalsPos + new Vector3(0.85f, 0f, -0.75f), metalsPos, 3.0f, new Color(1.00f, 0.80f, 0.22f));
-            SpawnGravityCollector("GravityCollector_Organics", organicsPos + new Vector3(0.75f, 0f, 0.75f), organicsPos, 6.0f, new Color(0.18f, 1.00f, 0.62f));
+        private void SyncCollectorsWithMineWorkers(GameSession session)
+        {
+            if (session == null || session.ResourceMine == null || session.ActivePlanet == null) return;
+            string planetId = session.ActivePlanet.PlanetId;
+            var workers = session.ResourceMine.GetWorkersOnPlanet(planetId);
+            int targetCount = workers.Count > 0 ? Mathf.Min(8, workers.Count) : (session.IsActivePlanetConquered ? 3 : 0);
+            int sig = targetCount * 31 + (workers.Count > 0 ? workers[workers.Count - 1].WorkerId.GetHashCode() : 0);
+            if (sig == _syncedWorkerSignature && _collectors.Count == targetCount) return;
+            _syncedWorkerSignature = sig;
+
+            ClearVisualCollectors();
+            if (targetCount <= 0) return;
+
+            // Usa TODOS os 3 modelos 3D reais de coletores estilo Warcraft:
+            // - Spider Rover (Cristais/Minerais), Hover Drone (Metais), Golem Indígena (Matéria Orgânica)
+            for (int i = 0; i < targetCount; i++)
+            {
+                var worker = i < workers.Count ? workers[i] : null;
+                int slotType = worker != null
+                    ? (worker.Kind == PlanetDiscover.Core.Base.MinerKind.Being ? 2 : (i % 2))
+                    : (i % 3);
+
+                string modelPath;
+                string tag;
+                PlanetDiscover.Core.Base.PlanetResourceType resType;
+                Vector3 srcPos;
+                Vector3 srcCenter;
+                Color glow;
+                bool isHover = false;
+
+                if (slotType == 0)
+                {
+                    modelPath = "Models/Props/collector_concept_01_spider_rover";
+                    tag = $"GravityCollector_Crystals_{i}";
+                    resType = PlanetDiscover.Core.Base.PlanetResourceType.Minerals;
+                    srcCenter = _mineWorldPos;
+                    srcPos = _mineWorldPos + new Vector3(1.25f + (i % 2) * 0.4f, 0f, -1.35f);
+                    glow = new Color(0.10f, 0.92f, 1.00f);
+                }
+                else if (slotType == 1)
+                {
+                    modelPath = "Models/Props/collector_concept_02_hover_drone";
+                    tag = $"GravityCollector_Metals_{i}";
+                    resType = PlanetDiscover.Core.Base.PlanetResourceType.Metals;
+                    srcCenter = _metalsSourcePos;
+                    srcPos = _metalsSourcePos + new Vector3(0.95f, 0f, -0.85f);
+                    glow = new Color(1.00f, 0.80f, 0.22f);
+                    isHover = true;
+                }
+                else
+                {
+                    modelPath = "Models/Props/collector_concept_03_indigenous_golem";
+                    tag = $"GravityCollector_Organics_{i}";
+                    resType = PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter;
+                    srcCenter = _organicsSourcePos;
+                    srcPos = _organicsSourcePos + new Vector3(0.85f, 0f, 0.85f);
+                    glow = new Color(0.18f, 0.92f, 0.56f);
+                }
+
+                SpawnGravityCollector(
+                    worker != null ? worker.WorkerId : tag,
+                    tag,
+                    modelPath,
+                    resType,
+                    isHover,
+                    srcPos,
+                    srcCenter,
+                    i * (CollectorFullTripDuration / Mathf.Max(1, targetCount)),
+                    glow);
+            }
+
+            SetCollectorsActive(!IsAwaitingConquestLanding);
         }
 
         private void SpawnResourceSourceProp(string objName, string resourcePath, Vector3 worldPos, string buildingId)
@@ -325,15 +445,25 @@ namespace PlanetDiscover.Presentation
             _spawnedResourceSources.Add(inst);
         }
 
-        private void SpawnGravityCollector(string collectorName, Vector3 sourcePos, Vector3 sourceCenterPos, float phaseOffsetSeconds, Color sphereColor)
+        private void SpawnGravityCollector(
+            string workerId,
+            string collectorName,
+            string modelResourcePath,
+            PlanetDiscover.Core.Base.PlanetResourceType resourceType,
+            bool isHoverDrone,
+            Vector3 sourcePos,
+            Vector3 sourceCenterPos,
+            float phaseOffsetSeconds,
+            Color sphereColor)
         {
-            var prefab = Resources.Load<GameObject>("Models/Props/collector_concept_01_spider_rover");
+            var prefab = Resources.Load<GameObject>(modelResourcePath)
+                      ?? Resources.Load<GameObject>("Models/Props/collector_concept_01_spider_rover");
             GameObject inst;
             if (prefab != null)
             {
                 inst = Instantiate(prefab, _centralHqWorldPos, Quaternion.identity, _controllerRoot);
                 inst.name = "Blender_" + collectorName;
-                inst.transform.localScale = Vector3.one * 1.12f;
+                inst.transform.localScale = Vector3.one * (isHoverDrone ? 1.05f : 1.12f);
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, collectorName);
             }
             else
@@ -354,6 +484,14 @@ namespace PlanetDiscover.Presentation
                 sGo.transform.SetParent(chassisRoot != null ? chassisRoot : inst.transform, false);
                 sGo.transform.localPosition = new Vector3(0f, 0.52f, 0.65f);
                 sGo.transform.localScale = Vector3.one * 0.42f;
+                var smr = sGo.GetComponent<MeshRenderer>();
+                if (smr != null)
+                {
+                    var smat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default"));
+                    smat.color = sphereColor;
+                    if (smat.HasProperty("_EmissionColor")) { smat.EnableKeyword("_EMISSION"); smat.SetColor("_EmissionColor", sphereColor * 1.4f); }
+                    smr.sharedMaterial = smat;
+                }
                 sphere = sGo.transform;
             }
 
@@ -362,30 +500,36 @@ namespace PlanetDiscover.Presentation
             beamGo.transform.SetParent(inst.transform, false);
             var lr = beamGo.AddComponent<LineRenderer>();
             lr.positionCount = 2;
-            lr.startWidth = 0.04f;
+            lr.startWidth = 0.045f;
             lr.endWidth = 0.14f;
             lr.useWorldSpace = true;
             var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
             lr.material = new Material(shader);
             lr.startColor = sphereColor;
-            lr.endColor = new Color(sphereColor.r, sphereColor.g, sphereColor.b, 0.25f);
+            lr.endColor = new Color(sphereColor.r, sphereColor.g, sphereColor.b, 0.28f);
             lr.enabled = false;
 
             var collector = new ActiveGravityCollector
             {
+                WorkerId = workerId,
                 ResourceTag = collectorName,
+                ResourceType = resourceType,
+                IsHoverDrone = isHoverDrone,
                 RootObj = inst,
                 ChassisRoot = chassisRoot,
                 ChassisRestLocalPos = chassisRoot != null ? chassisRoot.localPosition : Vector3.zero,
                 ChassisRestLocalRot = chassisRoot != null ? chassisRoot.localRotation : Quaternion.identity,
                 MagneticSphere = sphere,
+                SphereBaseScale = sphere.localScale.sqrMagnitude > 0.001f ? sphere.localScale : Vector3.one * 0.42f,
                 GravityBeam = lr,
                 SourceWorldPos = sourcePos,
                 SourceCenterWorldPos = sourceCenterPos,
                 PhaseTimeOffset = phaseOffsetSeconds,
                 SphereGlowColor = sphereColor,
                 LastWorldPos = _centralHqWorldPos,
-                WalkCycleRadians = phaseOffsetSeconds * 2.1f
+                WalkCycleRadians = phaseOffsetSeconds * 2.1f,
+                LastCompletedDeliveries = Mathf.FloorToInt(phaseOffsetSeconds / CollectorFullTripDuration),
+                RouteClock = phaseOffsetSeconds,
             };
 
             // Vincula as 4 patas articuladas (Ombro + Joelho) em padrão diagonal aracnídeo (FL+RR vs FR+RL)
@@ -744,7 +888,8 @@ namespace PlanetDiscover.Presentation
                 if (_landedHQInstance.activeSelf)
                 {
                     _landedHQInstance.transform.position = TargetLandingWorldPos + new Vector3(0f, Mathf.Lerp(-0.35f, 0f, LandedHQAlpha), 0f);
-                    _landedHQInstance.transform.localScale = Vector3.one * Mathf.Lerp(1.15f, 1.72f, LandedHQAlpha);
+                    // Escala final 1.08f exatamente igual ao base_sovereign_citadel do grid (evita salto de escala!)
+                    _landedHQInstance.transform.localScale = Vector3.one * Mathf.Lerp(0.82f, 1.08f, LandedHQAlpha);
                     ApplyFadeEmissionBoost(_hqRenderers, LandedHQAlpha);
                 }
             }
@@ -821,29 +966,82 @@ namespace PlanetDiscover.Presentation
             _collectorClock += dt;
 
             var grid = session != null ? session.ActiveGrid : null;
+            float speedBonus = session != null ? Mathf.Clamp(session.HeroHarvestSpeedMultiplier, 1f, 2.2f) : 1f;
 
             for (int i = 0; i < _collectors.Count; i++)
             {
                 var c = _collectors[i];
                 if (c.RootObj == null) continue;
 
-                Vector3 hqDeliveryPos = _centralHqWorldPos + new Vector3(Mathf.Cos(i * 2.1f) * 1.65f, 0f, Mathf.Sin(i * 2.1f) * 1.65f);
+                Vector3 hqDeliveryPos = _centralHqWorldPos + new Vector3(Mathf.Cos(i * 2.1f) * 1.75f, 0f, Mathf.Sin(i * 2.1f) * 1.75f);
+                // Ajusta a cadência da viagem proporcional à distância real (velocidade linear consistente ~3.4 m/s!)
+                float routeDist = Mathf.Max(4f, Vector3.Distance(
+                    new Vector3(hqDeliveryPos.x, 0f, hqDeliveryPos.z),
+                    new Vector3(c.SourceWorldPos.x, 0f, c.SourceWorldPos.z)));
+                float normalizedRate = Mathf.Clamp((14f / routeDist) * speedBonus, 0.45f, 1.85f);
+                c.RouteClock += dt * normalizedRate;
+
                 EvaluateGravityCollectorRoute(
                     hqDeliveryPos,
                     c.SourceWorldPos,
-                    _collectorClock + c.PhaseTimeOffset,
+                    c.RouteClock,
                     out var phase,
                     out var pos,
                     out bool sphereActive,
                     out float sphereScale,
-                    out _);
+                    out int completedDeliveries);
 
-                // Ancora firmemente no solo real do planeta (NUNCA flutua sobre o terreno!)
+                // Desvio suave de obstáculos (prédios ou água no meio do trajeto) com arco lateral determinístico
+                if (grid != null && (phase == GravityCollectorPhase.TravelToSourceEmpty || phase == GravityCollectorPhase.ReturnToHeadquartersWithSphere))
+                {
+                    int checkTx = Mathf.RoundToInt(pos.x / PlanetSurfaceRenderer.TileScale);
+                    int checkTz = Mathf.RoundToInt(pos.z / PlanetSurfaceRenderer.TileScale);
+                    var tile = grid.PeekTile(checkTx, checkTz);
+                    bool blocked = tile.Ground == GroundType.Water || tile.Ground == GroundType.LavaCrust
+                                || (tile.Structure != null && tile.Structure.BuildingId != "base_hub" && tile.Structure.BuildingId != "planetary_mine");
+                    if (blocked)
+                    {
+                        Vector3 routeDir = (c.SourceWorldPos - hqDeliveryPos);
+                        routeDir.y = 0f;
+                        if (routeDir.sqrMagnitude > 0.01f)
+                        {
+                            Vector3 perp = Vector3.Cross(Vector3.up, routeDir.normalized) * ((i % 2 == 0) ? 1f : -1f);
+                            pos += perp * (PlanetSurfaceRenderer.TileScale * 1.65f);
+                        }
+                    }
+                }
+
+                // Quando inicia a extração na mina, drena 1 unidade visual da pirâmide de minério!
+                if (phase == GravityCollectorPhase.ExtractingWithGravityBeam && !c.HasExtractedCurrentTrip)
+                {
+                    c.HasExtractedCurrentTrip = true;
+                    if (c.ResourceType == PlanetDiscover.Core.Base.PlanetResourceType.Minerals && _boundMineMotion != null)
+                        _boundMineMotion.ConsumeOneOreUnit();
+                }
+
+                // ENTREGA REAL ESTILO WARCRAFT: cada viagem concluída deposita recursos reais no GameSession!
+                if (completedDeliveries > c.LastCompletedDeliveries)
+                {
+                    int deltaDeliveries = completedDeliveries - c.LastCompletedDeliveries;
+                    c.LastCompletedDeliveries = completedDeliveries;
+                    c.HasExtractedCurrentTrip = false;
+                    if (session != null && session.IsActivePlanetConquered)
+                    {
+                        int deposited = session.RecordHarvesterDeliveryForActivePlanet(c.ResourceType, 2 * deltaDeliveries);
+                        TotalResourcesDeliveredThisSession += deposited;
+                    }
+                }
+
+                // Ancora suavemente no solo real do planeta (Hover Drone paira 0.72m acima com bobbing!)
                 if (surfaceRenderer != null && grid != null)
                 {
-                    int tx = Mathf.RoundToInt(pos.x / PlanetSurfaceRenderer.TileScale);
-                    int tz = Mathf.RoundToInt(pos.z / PlanetSurfaceRenderer.TileScale);
-                    pos.y = surfaceRenderer.GetWorldSurfaceY(grid, tx, tz);
+                    float fx = pos.x / PlanetSurfaceRenderer.TileScale;
+                    float fz = pos.z / PlanetSurfaceRenderer.TileScale;
+                    pos.y = surfaceRenderer.SampleLiveSurfaceY(grid, fx, fz);
+                }
+                if (c.IsHoverDrone)
+                {
+                    pos.y += 0.72f + Mathf.Sin(_collectorClock * 3.8f + i) * 0.12f;
                 }
                 c.RootObj.transform.position = pos;
 
@@ -855,23 +1053,10 @@ namespace PlanetDiscover.Presentation
                 bool isMoving = (phase == GravityCollectorPhase.TravelToSourceEmpty || phase == GravityCollectorPhase.ReturnToHeadquartersWithSphere)
                              && planarSpeed > 0.08f;
 
-                // Mira Ativa ("Visar"):
-                // - Andando: aponta na direção do passo
-                // - Extraindo: visa diretamente o centro da fonte de recurso
-                // - Entregando: visa diretamente o Quartel General Central
                 Vector3 aimDir = Vector3.zero;
-                if (isMoving)
-                {
-                    aimDir = delta;
-                }
-                else if (phase == GravityCollectorPhase.ExtractingWithGravityBeam)
-                {
-                    aimDir = c.SourceCenterWorldPos - pos;
-                }
-                else if (phase == GravityCollectorPhase.DeliverSphereToHQ)
-                {
-                    aimDir = _centralHqWorldPos - pos;
-                }
+                if (isMoving) aimDir = delta;
+                else if (phase == GravityCollectorPhase.ExtractingWithGravityBeam) aimDir = c.SourceCenterWorldPos - pos;
+                else if (phase == GravityCollectorPhase.DeliverSphereToHQ) aimDir = _centralHqWorldPos - pos;
                 aimDir.y = 0f;
 
                 if (aimDir.sqrMagnitude > 0.0001f)
@@ -881,13 +1066,9 @@ namespace PlanetDiscover.Presentation
                 }
                 c.LastWorldPos = pos;
 
-                // Avança o ciclo de caminhada aracnídea proporcional à velocidade real no chão
                 if (isMoving)
-                {
                     c.WalkCycleRadians += Mathf.Clamp(planarSpeed, 0.8f, 6.0f) * dt * 4.4f;
-                }
 
-                // Suspensão sutil do chassi (sem tirar os pés de apoio do chão) + leve agachamento ao extrair
                 if (c.ChassisRoot != null)
                 {
                     float targetSuspensionY = isMoving
@@ -896,9 +1077,7 @@ namespace PlanetDiscover.Presentation
                     float targetPitchDeg = isMoving
                         ? 3.5f
                         : (phase == GravityCollectorPhase.ExtractingWithGravityBeam ? 5.0f : 0f);
-                    float targetRollDeg = isMoving
-                        ? Mathf.Sin(c.WalkCycleRadians) * 2.2f
-                        : 0f;
+                    float targetRollDeg = isMoving ? Mathf.Sin(c.WalkCycleRadians) * 2.2f : 0f;
 
                     Vector3 targetLocalPos = c.ChassisRestLocalPos + new Vector3(0f, targetSuspensionY, 0f);
                     Quaternion targetLocalRot = c.ChassisRestLocalRot * Quaternion.Euler(targetPitchDeg, 0f, targetRollDeg);
@@ -906,7 +1085,6 @@ namespace PlanetDiscover.Presentation
                     c.ChassisRoot.localRotation = Quaternion.Slerp(c.ChassisRoot.localRotation, targetLocalRot, Mathf.Clamp01(dt * 12f));
                 }
 
-                // Animação articulada das 4 patas (Gait diagonal: FL+RR em oposição a FR+RL)
                 for (int l = 0; l < c.Legs.Count; l++)
                 {
                     var leg = c.Legs[l];
@@ -915,16 +1093,13 @@ namespace PlanetDiscover.Presentation
                     if (isMoving)
                     {
                         float legPhase = c.WalkCycleRadians + leg.PhaseOffset;
-                        float swing = Mathf.Max(0f, Mathf.Sin(legPhase)); // >0 somente quando a pata levanta para dar o passo
-                        float stride = Mathf.Cos(legPhase);               // avanço/recuo do ombro
-
-                        // Ombro gira para frente/trás (yaw) e levanta o fêmur no balanço (roll)
+                        float swing = Mathf.Max(0f, Mathf.Sin(legPhase));
+                        float stride = Mathf.Cos(legPhase);
                         float hipYawDeg = stride * 18f * leg.SideSign;
                         float hipLiftDeg = swing * 16f * leg.SideSign;
                         Quaternion hipTarget = leg.HipRestRot * Quaternion.Euler(0f, hipYawDeg, hipLiftDeg);
                         leg.Hip.localRotation = Quaternion.Slerp(leg.Hip.localRotation, hipTarget, Mathf.Clamp01(dt * 18f));
 
-                        // Joelho recolhe a tíbia durante o balanço e estende firme na fase de apoio
                         if (leg.Knee != null)
                         {
                             float kneeBendDeg = -swing * 22f * leg.SideSign;
@@ -934,32 +1109,38 @@ namespace PlanetDiscover.Presentation
                     }
                     else
                     {
-                        // Parado (visando fonte ou entregando no QG): as 4 patas assentam firmes no chão
                         leg.Hip.localRotation = Quaternion.Slerp(leg.Hip.localRotation, leg.HipRestRot, Mathf.Clamp01(dt * 10f));
                         if (leg.Knee != null)
                             leg.Knee.localRotation = Quaternion.Slerp(leg.Knee.localRotation, leg.KneeRestRot, Mathf.Clamp01(dt * 10f));
                     }
                 }
 
+                // Preserva a escala nativa da esfera magnética (nunca infla para 1.0 bruto!)
                 if (c.MagneticSphere != null)
                 {
                     c.MagneticSphere.gameObject.SetActive(sphereActive && sphereScale > 0.02f);
                     if (c.MagneticSphere.gameObject.activeSelf)
                     {
-                        c.MagneticSphere.localScale = Vector3.one * sphereScale;
+                        c.MagneticSphere.localScale = c.SphereBaseScale * sphereScale;
                         c.MagneticSphere.Rotate(42f * dt, 110f * dt, 28f * dt, Space.Self);
                     }
                 }
 
+                // Feixe Gravitacional: aponta PARA A JAZIDA durante extração e para a Esfera/QG no transporte/entrega!
                 if (c.GravityBeam != null)
                 {
                     c.GravityBeam.enabled = sphereActive && sphereScale > 0.05f;
                     if (c.GravityBeam.enabled && c.MagneticSphere != null)
                     {
                         Transform emitterOrigin = c.ChassisRoot != null ? c.ChassisRoot : c.RootObj.transform;
-                        Vector3 beamStart = emitterOrigin.TransformPoint(new Vector3(0f, -0.02f, 0.72f));
+                        Vector3 beamStart = emitterOrigin.TransformPoint(new Vector3(0f, 0.25f, 0.72f));
+                        Vector3 beamEnd = phase == GravityCollectorPhase.ExtractingWithGravityBeam
+                            ? (c.SourceCenterWorldPos + new Vector3(0f, 0.65f, 0f))
+                            : (phase == GravityCollectorPhase.DeliverSphereToHQ
+                                ? (_centralHqWorldPos + new Vector3(0f, 1.15f, 0f))
+                                : c.MagneticSphere.position);
                         c.GravityBeam.SetPosition(0, beamStart);
-                        c.GravityBeam.SetPosition(1, c.MagneticSphere.position);
+                        c.GravityBeam.SetPosition(1, beamEnd);
                     }
                 }
             }

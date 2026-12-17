@@ -33,8 +33,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private float _memoryTint = 1f;
         private MaterialPropertyBlock _mpb;
 
+        public float FlightAltitude;
         public HeroAnimationController Anim => _anim;
-        public Vector3 TopPosition => transform.position + Vector3.up * (VisualHeight + 0.35f);
+        public Vector3 TopPosition => transform.position + Vector3.up * (FlightAltitude + VisualHeight + 0.35f);
 
         public static SquadEntityView Create(SquadEntity e, Transform parent)
         {
@@ -44,6 +45,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             go.transform.rotation = Quaternion.Euler(0f, e.FacingDeg, 0f);
             var v = go.AddComponent<SquadEntityView>();
             v.EntityId = e.Id; v.Kind = e.Kind; v.Faction = e.Faction;
+            v.FlightAltitude = e.IsFlying && e.Unit != null ? Mathf.Max(4.5f, e.Unit.FlightAltitude) : 0f;
             v._bobPhase = (e.Id * 0.37f) % 6.28f;
             v.Build(e);
             v._lastPos = go.transform.position;
@@ -84,9 +86,10 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var def = e.Unit;
                 VisualHeight = def.ModelHeight;
                 var prefab = !string.IsNullOrEmpty(def.ModelPath) ? Resources.Load<GameObject>(def.ModelPath) : null;
-                // Modelo AAA dedicado, quando existir, tem prioridade.
                 var dedicated = Resources.Load<GameObject>("Models/SquadBattle/Units/" + def.Id);
                 if (dedicated != null) prefab = dedicated;
+                if (prefab == null && !string.IsNullOrEmpty(def.FallbackModelPath))
+                    prefab = Resources.Load<GameObject>(def.FallbackModelPath);
                 GameObject m;
                 if (prefab != null)
                 {
@@ -94,7 +97,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     m.transform.localPosition = Vector3.zero;
                     m.transform.localRotation = Quaternion.identity;
                     var animator = m.GetComponentInChildren<Animator>(true);
-                    bool humanoid = animator != null && animator.avatar != null && animator.avatar.isHuman;
+                    bool humanoid = !def.IsFlying && animator != null && animator.avatar != null && animator.avatar.isHuman;
                     if (humanoid)
                     {
                         HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(m.transform, def.ModelHeight);
@@ -102,18 +105,26 @@ namespace PlanetDiscover.Presentation.SquadBattle
                         _anim = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(m, HeroMotionState.IdleOrStop, _bobPhase, false, profile);
                         if (_anim != null) { _anim.UseUnscaledTime = true; _anim.SetFootPlantingEnabled(false); }
                     }
-                    else SquadVisualKit.FitToHeight(m.transform, def.ModelHeight);
+                    else
+                    {
+                        SquadVisualKit.FitToHeight(m.transform, def.ModelHeight);
+                    }
                 }
                 else
                 {
                     m = new GameObject("Placeholder");
                     m.transform.SetParent(transform, false);
                     var body = SquadVisualKit.Lit(Color.Lerp(team, Color.gray, 0.5f), 0.4f, 0.5f);
-                    SquadVisualKit.Prim(PrimitiveType.Capsule, "Body", m.transform, new Vector3(0f, def.ModelHeight * 0.5f, 0f), new Vector3(def.Radius * 1.4f, def.ModelHeight * 0.5f, def.Radius * 1.4f), body);
+                    SquadVisualKit.Prim(def.IsFlying ? PrimitiveType.Cube : PrimitiveType.Capsule, "Body", m.transform,
+                        new Vector3(0f, def.ModelHeight * 0.5f, 0f),
+                        def.IsFlying ? new Vector3(def.Radius * 1.8f, def.ModelHeight * 0.45f, def.Radius * 2.6f) : new Vector3(def.Radius * 1.4f, def.ModelHeight * 0.5f, def.Radius * 1.4f),
+                        body);
                     SquadVisualKit.Prim(PrimitiveType.Cube, "Visor", m.transform, new Vector3(0f, def.ModelHeight * 0.8f, def.Radius * 0.6f), new Vector3(def.Radius, 0.15f, 0.2f), SquadVisualKit.Lit(team, 0f, 0.9f, team * 2f));
                 }
                 _model = m.transform;
-                PickRadius = Mathf.Max(0.7f, def.Radius * 1.6f);
+                if (FlightAltitude > 0.1f)
+                    _model.localPosition = new Vector3(0f, FlightAltitude, 0f);
+                PickRadius = Mathf.Max(0.7f, def.Radius * (def.IsFlying ? 2.1f : 1.6f));
                 _rangedAttackRange = def.AttackRange;
                 float ringSize = e.IsHero ? 2.6f : Mathf.Max(1.4f, def.Radius * 3.2f);
                 _ring = SquadVisualKit.GroundQuad("SelectRing", transform, ringSize, SquadVisualKit.Transparent(e.IsHero ? SquadVisualKit.FactionAccent(e.Faction) : team, SquadVisualKit.RingTexture, true, 2));
@@ -229,20 +240,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 else if (_model != null)
                 {
-                    // Robôs e criaturas: flutuação/passo procedural + investida no ataque.
-                    _bobPhase += dt * (speed > 0.3f ? 10f : 2.2f);
-                    float bob = speed > 0.3f ? Mathf.Abs(Mathf.Sin(_bobPhase)) * 0.08f : Mathf.Sin(_bobPhase) * 0.03f;
-                    if (e.IsWorker) bob += 0.05f;
-                    _attackKick = Mathf.Max(0f, _attackKick - dt * 4f);
-                    _model.localPosition = new Vector3(0f, bob, _attackKick * 0.35f);
-                    _model.localRotation = Quaternion.Euler(speed > 0.3f ? 6f : 0f, 0f, Mathf.Sin(_bobPhase * 0.5f) * (speed > 0.3f ? 3f : 0.6f));
+                    if (FlightAltitude > 0.1f)
+                    {
+                        // Naves Aéreas: voo orbital elevado com bobbing suave e banking ao manobrar!
+                        _bobPhase += dt * 2.4f;
+                        float hoverY = FlightAltitude + Mathf.Sin(_bobPhase) * 0.42f;
+                        _attackKick = Mathf.Max(0f, _attackKick - dt * 4f);
+                        _model.localPosition = new Vector3(0f, hoverY, _attackKick * 0.45f);
+                        _model.localRotation = Quaternion.Euler(speed > 0.5f ? 8f : 0f, 0f, Mathf.Sin(_bobPhase * 0.7f) * (speed > 0.5f ? 11f : 3.5f));
+                    }
+                    else
+                    {
+                        _bobPhase += dt * (speed > 0.3f ? 10f : 2.2f);
+                        float bob = speed > 0.3f ? Mathf.Abs(Mathf.Sin(_bobPhase)) * 0.08f : Mathf.Sin(_bobPhase) * 0.03f;
+                        if (e.IsWorker) bob += 0.05f;
+                        _attackKick = Mathf.Max(0f, _attackKick - dt * 4f);
+                        _model.localPosition = new Vector3(0f, bob, _attackKick * 0.35f);
+                        _model.localRotation = Quaternion.Euler(speed > 0.3f ? 6f : 0f, 0f, Mathf.Sin(_bobPhase * 0.5f) * (speed > 0.3f ? 3f : 0.6f));
+                    }
                 }
             }
             else if (e.IsBuilding && _buildVisual != null)
             {
+                float upgradeScale = 1f + Mathf.Max(0, e.StructureLevel - 1) * 0.045f;
                 float k = e.UnderConstruction ? Mathf.Lerp(0.15f, 1f, e.BuildProgress) : 1f;
-                _buildVisual.transform.localScale = new Vector3(1f, k, 1f);
-                if (_wasUnderConstruction && !e.UnderConstruction) _buildVisual.transform.localScale = Vector3.one;
+                _buildVisual.transform.localScale = new Vector3(upgradeScale, k * upgradeScale, upgradeScale);
+                if (_wasUnderConstruction && !e.UnderConstruction) _buildVisual.transform.localScale = Vector3.one * upgradeScale;
                 _wasUnderConstruction = e.UnderConstruction;
             }
             else if (e.IsResource && _model != null && e.ResourceMax > 0)

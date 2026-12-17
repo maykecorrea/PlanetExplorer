@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-portal-release
+  cancel-in-progress: false
+
 jobs:
   build-portal:
     name: Build PlanetDiscoverPortalSetup.exe
@@ -24,6 +28,11 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+
+      - name: Run Portal Self-Updater & Release Guardrail Tests
+        shell: pwsh
+        run: |
+          dotnet run --project Portal/tests/PortalSelfUpdaterTests/PortalSelfUpdaterTests.csproj -c Release
 
       - name: Publish Portal (.NET 8 Self-Contained Win64)
         shell: pwsh
@@ -159,31 +168,43 @@ jobs:
           }
           $hashes | Out-File -FilePath "Portal/out/SHA256SUMS.txt" -Encoding utf8
 
-      - name: Generate portal-version.json (Auto-Update Manifest + SHA-256)
+      - name: Generate portal-version.json (Immutable URLs + Fallbacks + SHA-256)
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $ver = "1.0.${{ github.run_number }}"
-          $tag = "portal-latest"
+          $versionTag = "portal-v$ver"
+          $latestTag = "portal-latest"
           $repo = "${{ github.repository }}"
           $setupPath = "Portal/out/PlanetDiscoverPortalSetup.exe"
           $portablePath = "Portal/out/PlanetDiscoverPortal-win64-portable.zip"
+          if (-not (Test-Path $setupPath) -or -not (Test-Path $portablePath)) {
+            throw "Artefatos obrigatórios ausentes antes de gerar portal-version.json."
+          }
           $setupHash = (Get-FileHash -Algorithm SHA256 -Path $setupPath).Hash.ToLowerInvariant()
           $portableHash = (Get-FileHash -Algorithm SHA256 -Path $portablePath).Hash.ToLowerInvariant()
           $setupSize = (Get-Item $setupPath).Length
           $portableSize = (Get-Item $portablePath).Length
+          if ($setupSize -lt 1048576 -or $portableSize -lt 1048576) {
+            throw "Tamanho inválido nos binários do Portal (Setup=$setupSize, Portable=$portableSize)."
+          }
           $manifest = [ordered]@{
             version = $ver
+            releaseTag = $versionTag
             releasedAt = (Get-Date).ToUniversalTime().ToString("o")
             setupFileName = "PlanetDiscoverPortalSetup.exe"
-            setupUrl = "https://github.com/$repo/releases/download/$tag/PlanetDiscoverPortalSetup.exe"
+            setupUrl = "https://github.com/$repo/releases/download/$versionTag/PlanetDiscoverPortalSetup.exe"
+            fallbackSetupUrl = "https://github.com/$repo/releases/download/$latestTag/PlanetDiscoverPortalSetup.exe"
             setupSha256 = $setupHash
             setupSize = $setupSize
             portableFileName = "PlanetDiscoverPortal-win64-portable.zip"
-            portableUrl = "https://github.com/$repo/releases/download/$tag/PlanetDiscoverPortal-win64-portable.zip"
+            portableUrl = "https://github.com/$repo/releases/download/$versionTag/PlanetDiscoverPortal-win64-portable.zip"
+            fallbackPortableUrl = "https://github.com/$repo/releases/download/$latestTag/PlanetDiscoverPortal-win64-portable.zip"
             portableSha256 = $portableHash
             portableSize = $portableSize
           }
           $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path "Portal/out/portal-version.json" -Encoding UTF8
+          Write-Host "[Manifest] Gerado portal-version.json para $versionTag (Setup=$setupSize B, Portable=$portableSize B)."
 
       - name: Upload Portal Artifacts
         uses: actions/upload-artifact@v4
@@ -191,27 +212,217 @@ jobs:
           name: portal-installer-win64
           path: Portal/out
 
-      - name: Publish Portal Release (portal-latest)
+      - name: Publish Portal Release (Atomic 2-Phase Immutable + portal-latest + Live Smoke Gate)
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $ErrorActionPreference = 'Stop'
           $ver = "1.0.${{ github.run_number }}"
-          $tag = "portal-latest"
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag `
-              --title "Portal Planet Discover v$ver" `
-              --notes "Instalador oficial multi-jogos do Portal Planet Discover com atualização diferencial SHA-256 e auto-update."
-          } else {
-            gh release edit $tag `
-              --title "Portal Planet Discover v$ver" `
-              --notes "Instalador oficial multi-jogos do Portal Planet Discover v$ver (auto-update do Portal + delta SHA-256 dos jogos)."
+          $versionTag = "portal-v$ver"
+          $latestTag = "portal-latest"
+          $repo = "${{ github.repository }}"
+
+          $setupPath = "Portal/out/PlanetDiscoverPortalSetup.exe"
+          $portablePath = "Portal/out/PlanetDiscoverPortal-win64-portable.zip"
+          $sumsPath = "Portal/out/SHA256SUMS.txt"
+          $manifestPath = "Portal/out/portal-version.json"
+
+          $setupSize = (Get-Item $setupPath).Length
+          $portableSize = (Get-Item $portablePath).Length
+          $sumsSize = (Get-Item $sumsPath).Length
+          $manifestSize = (Get-Item $manifestPath).Length
+
+          $httpHandler = [System.Net.Http.HttpClientHandler]::new()
+          $httpHandler.AllowAutoRedirect = $true
+          $httpClient = [System.Net.Http.HttpClient]::new($httpHandler)
+          $httpClient.Timeout = [TimeSpan]::FromSeconds(60)
+          $httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("PlanetDiscoverPortal-CI-Verifier/2.0")
+
+          function Upload-ReleaseAssetWithRetry {
+            param(
+              [Parameter(Mandatory=$true)][string]$Tag,
+              [Parameter(Mandatory=$true)][string]$FilePath,
+              [int]$MaxAttempts = 5
+            )
+
+            $fileName = Split-Path $FilePath -Leaf
+            $expectedSize = (Get-Item $FilePath).Length
+            $backoffs = @(10, 20, 30, 45, 60)
+
+            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+              Write-Host "[Upload] ($attempt/$MaxAttempts) $Tag -> $fileName ($expectedSize bytes)..."
+              $uploadOk = $false
+              try {
+                gh release upload $Tag $FilePath --clobber
+                if ($LASTEXITCODE -eq 0) {
+                  $uploadOk = $true
+                }
+              } catch {
+                Write-Warning "[Upload] Exceção no upload de $fileName ($Tag): $($_.Exception.Message)"
+              }
+
+              if ($uploadOk) {
+                $assetsJson = gh release view $Tag --json assets
+                if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($assetsJson)) {
+                  $parsed = $assetsJson | ConvertFrom-Json
+                  $match = $parsed.assets | Where-Object { $_.name -eq $fileName } | Select-Object -First 1
+                  if ($null -ne $match -and [int64]$match.size -eq $expectedSize) {
+                    Write-Host "[Upload] OK verificado na API: $Tag/$fileName ($($match.size) bytes)."
+                    return
+                  }
+                  $gotSize = if ($null -ne $match) { $match.size } else { "AUSENTE" }
+                  Write-Warning "[Upload] Tamanho divergente em $Tag/$fileName (esperado=$expectedSize, remoto=$gotSize)."
+                }
+              }
+
+              if ($attempt -lt $MaxAttempts) {
+                $waitSec = $backoffs[[Math]::Min($attempt - 1, $backoffs.Length - 1)]
+                Write-Warning "[Upload] Falha temporária em $Tag/$fileName. Tentando novamente em ${waitSec}s..."
+                Start-Sleep -Seconds $waitSec
+              }
+            }
+
+            throw "Falha definitiva ao enviar $fileName para a release $Tag após $MaxAttempts tentativas."
           }
-          gh release upload $tag `
-            "Portal/out/PlanetDiscoverPortalSetup.exe" `
-            "Portal/out/PlanetDiscoverPortal-win64-portable.zip" `
-            "Portal/out/SHA256SUMS.txt" `
-            "Portal/out/portal-version.json" `
-            --clobber
+
+          function Assert-RemoteAssetHealthy {
+            param(
+              [Parameter(Mandatory=$true)][string]$Url,
+              [Parameter(Mandatory=$true)][int64]$ExpectedSize,
+              [int]$MaxAttempts = 5
+            )
+
+            for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+              $cacheBust = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+              $probeUrl = "${Url}?verify=${cacheBust}_${attempt}"
+              try {
+                $req = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Head, $probeUrl)
+                $resp = $httpClient.SendAsync($req, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+                $status = [int]$resp.StatusCode
+                $len = $resp.Content.Headers.ContentLength
+                $resp.Dispose()
+                $req.Dispose()
+
+                if ($status -eq 405 -or $null -eq $len) {
+                  $getReq = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get, $probeUrl)
+                  $getReq.Headers.Range = [System.Net.Http.Headers.RangeHeaderValue]::new(0, 0)
+                  $getResp = $httpClient.SendAsync($getReq, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+                  $status = [int]$getResp.StatusCode
+                  if ($null -ne $getResp.Content.Headers.ContentRange -and $null -ne $getResp.Content.Headers.ContentRange.Length) {
+                    $len = $getResp.Content.Headers.ContentRange.Length
+                  } else {
+                    $len = $getResp.Content.Headers.ContentLength
+                  }
+                  $getResp.Dispose()
+                  $getReq.Dispose()
+                }
+
+                if (($status -eq 200 -or $status -eq 206) -and [int64]$len -eq $ExpectedSize) {
+                  Write-Host "[VerifyHTTP] OK HTTP $status ($len bytes): $Url"
+                  return
+                }
+                Write-Warning "[VerifyHTTP] Tentativa $attempt/$MaxAttempts falhou para $Url (HTTP $status, len=$len, esperado=$ExpectedSize)."
+              } catch {
+                Write-Warning "[VerifyHTTP] Erro HTTP na tentativa $attempt/$MaxAttempts para $Url : $($_.Exception.Message)"
+              }
+
+              if ($attempt -lt $MaxAttempts) {
+                Start-Sleep -Seconds (5 * $attempt)
+              }
+            }
+
+            throw "SMOKE GATE FALHOU: asset inacessível ou tamanho incorreto em $Url (esperado $ExpectedSize bytes)."
+          }
+
+          try {
+            # =========================================================================
+            # FASE 1: RELEASE IMUTÁVEL EM RASCUNHO (portal-v1.0.<N>)
+            # Nenhum cliente enxerga esta release até que TODOS os binários estejam 100% íntegros.
+            # =========================================================================
+            Write-Host "=== FASE 1: Publicação imutável $versionTag (draft -> verify -> public) ==="
+            gh release view $versionTag *> $null
+            if ($LASTEXITCODE -ne 0) {
+              gh release create $versionTag `
+                --draft `
+                --target "${{ github.sha }}" `
+                --title "Portal Planet Discover v$ver" `
+                --notes "Build imutável v$ver do Portal Planet Discover (auto-update + delta SHA-256)."
+              if ($LASTEXITCODE -ne 0) { throw "Falha ao criar release draft $versionTag." }
+            }
+
+            Upload-ReleaseAssetWithRetry -Tag $versionTag -FilePath $setupPath
+            Upload-ReleaseAssetWithRetry -Tag $versionTag -FilePath $portablePath
+            Upload-ReleaseAssetWithRetry -Tag $versionTag -FilePath $sumsPath
+            Upload-ReleaseAssetWithRetry -Tag $versionTag -FilePath $manifestPath
+
+            gh release edit $versionTag `
+              --draft=false `
+              --title "Portal Planet Discover v$ver" `
+              --notes "Build imutável v$ver do Portal Planet Discover (auto-update atômico + delta SHA-256)."
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao publicar release imutável $versionTag." }
+
+            Assert-RemoteAssetHealthy -Url "https://github.com/$repo/releases/download/$versionTag/PlanetDiscoverPortalSetup.exe" -ExpectedSize $setupSize
+            Assert-RemoteAssetHealthy -Url "https://github.com/$repo/releases/download/$versionTag/PlanetDiscoverPortal-win64-portable.zip" -ExpectedSize $portableSize
+            Assert-RemoteAssetHealthy -Url "https://github.com/$repo/releases/download/$versionTag/portal-version.json" -ExpectedSize $manifestSize
+
+            # =========================================================================
+            # FASE 2: ESPELHAMENTO ATÔMICO EM portal-latest (BINÁRIOS PRIMEIRO, MANIFESTO POR ÚLTIMO!)
+            # Se qualquer binário falhar, portal-version.json NÃO é sobrescrito e usuários antigos
+            # continuam apontando para a release imutável anterior sem nunca ver 404.
+            # =========================================================================
+            Write-Host "=== FASE 2: Espelhamento atômico em $latestTag (manifesto por último) ==="
+            gh release view $latestTag *> $null
+            if ($LASTEXITCODE -ne 0) {
+              gh release create $latestTag `
+                --target "${{ github.sha }}" `
+                --title "Portal Planet Discover v$ver" `
+                --notes "Canal estável mais recente do Portal Planet Discover."
+              if ($LASTEXITCODE -ne 0) { throw "Falha ao criar canal $latestTag." }
+            }
+
+            Upload-ReleaseAssetWithRetry -Tag $latestTag -FilePath $setupPath
+            Upload-ReleaseAssetWithRetry -Tag $latestTag -FilePath $portablePath
+            Upload-ReleaseAssetWithRetry -Tag $latestTag -FilePath $sumsPath
+            # PONTEIRO ATÔMICO: portal-version.json + título são atualizados SOMENTE POR ÚLTIMO!
+            Upload-ReleaseAssetWithRetry -Tag $latestTag -FilePath $manifestPath
+
+            gh release edit $latestTag `
+              --title "Portal Planet Discover v$ver" `
+              --notes "Instalador oficial multi-jogos do Portal Planet Discover v$ver (release imutável: $versionTag · auto-update atômico + delta SHA-256)."
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao atualizar título/notas de $latestTag." }
+
+            # =========================================================================
+            # FASE 3: SMOKE GATE END-TO-END SOBRE HTTPS REAL (SIMULANDO UM CLIENTE DO PORTAL)
+            # =========================================================================
+            Write-Host "=== FASE 3: Smoke Gate HTTPS End-to-End ==="
+            $liveManifest = $null
+            for ($mTry = 1; $mTry -le 5; $mTry++) {
+              try {
+                $liveManifestUrl = "https://github.com/$repo/releases/download/$latestTag/portal-version.json?smoke=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())_$mTry"
+                $liveJson = $httpClient.GetStringAsync($liveManifestUrl).GetAwaiter().GetResult()
+                $candidate = $liveJson | ConvertFrom-Json
+                if ($candidate.version -eq $ver) {
+                  $liveManifest = $candidate
+                  break
+                }
+                Write-Warning "[SmokeGate] CDN ainda retornando versão '$($candidate.version)' (tentativa $mTry/5)..."
+              } catch {
+                Write-Warning "[SmokeGate] Erro lendo manifesto ao vivo (tentativa $mTry/5): $($_.Exception.Message)"
+              }
+              if ($mTry -lt 5) { Start-Sleep -Seconds (4 * $mTry) }
+            }
+            if ($null -eq $liveManifest) {
+              throw "Smoke Gate falhou: portal-version.json ao vivo não refletiu a versão '$ver'."
+            }
+            Assert-RemoteAssetHealthy -Url $liveManifest.setupUrl -ExpectedSize $setupSize
+            Assert-RemoteAssetHealthy -Url $liveManifest.portableUrl -ExpectedSize $portableSize
+            Assert-RemoteAssetHealthy -Url $liveManifest.fallbackSetupUrl -ExpectedSize $setupSize
+            Assert-RemoteAssetHealthy -Url $liveManifest.fallbackPortableUrl -ExpectedSize $portableSize
+
+            Write-Host "[SUCCESS] Portal v$ver publicado atomicamente em $versionTag + $latestTag com 100% dos links verificados!"
+          } finally {
+            $httpClient.Dispose()
+            $httpHandler.Dispose()
+          }

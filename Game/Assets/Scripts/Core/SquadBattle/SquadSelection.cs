@@ -101,19 +101,36 @@ namespace PlanetDiscover.Core.SquadBattle
             Changed();
         }
 
-        public void AssignGroup(int index) { var g = _groups[Clamp(index)]; g.Clear(); g.AddRange(OwnedOnly(Selected)); Changed(); }
-        public void AddToGroup(int index) { var g = _groups[Clamp(index)]; foreach (var id in OwnedOnly(Selected)) if (!g.Contains(id)) g.Add(id); Changed(); }
+        public void AssignGroup(int index, SquadBattleSim sim = null) { var g = _groups[Clamp(index)]; g.Clear(); g.AddRange(OwnedOnly(Selected, sim)); Changed(); }
+        public void AddToGroup(int index, SquadBattleSim sim = null) { var g = _groups[Clamp(index)]; foreach (var id in OwnedOnly(Selected, sim)) if (!g.Contains(id)) g.Add(id); Changed(); }
 
         private List<int> _ownedScratch = new List<int>();
-        private List<int> OwnedOnly(List<int> ids) { _ownedScratch = new List<int>(ids); return _ownedScratch; }
+        private List<int> OwnedOnly(List<int> ids, SquadBattleSim sim)
+        {
+            _ownedScratch = new List<int>();
+            foreach (var id in ids)
+            {
+                if (sim != null)
+                {
+                    var e = sim.Get(id);
+                    if (e == null || e.Faction != Owner) continue;
+                }
+                _ownedScratch.Add(id);
+            }
+            return _ownedScratch;
+        }
 
         public bool RecallGroup(SquadBattleSim sim, int index)
         {
             var g = _groups[Clamp(index)];
-            g.RemoveAll(id => sim.GetAlive(id) == null && !(sim.Get(id)?.IsHero ?? false));
+            g.RemoveAll(id =>
+            {
+                var e = sim.Get(id);
+                return e == null || e.Faction != Owner || (!e.Alive && !e.IsHero);
+            });
             if (g.Count == 0) return false;
             Selected.Clear();
-            foreach (var id in g) { var e = sim.Get(id); if (e != null && e.Alive) Selected.Add(id); }
+            foreach (var id in g) { var e = sim.Get(id); if (e != null && e.Alive && e.Faction == Owner) Selected.Add(id); }
             Changed();
             return Selected.Count > 0;
         }

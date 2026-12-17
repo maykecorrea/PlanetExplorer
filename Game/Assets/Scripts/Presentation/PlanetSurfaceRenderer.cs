@@ -581,7 +581,13 @@ namespace PlanetDiscover.Presentation
                                     }
                                     else if (cell.Structure.BuildingId == "planetary_mine" && spawned != null && _mothershipController != null)
                                     {
-                                        _mothershipController.BindMinePosition(TileToWorldPos(cx, cz, originY));
+                                        var mineMotion = spawned.GetComponent<BaseBuildingMotionAndPileController>();
+                                        if (mineMotion != null)
+                                        {
+                                            mineMotion.PersistenceKey = $"{session.ActivePlanet.PlanetId}:planetary_mine";
+                                            mineMotion.BindSubMeshes();
+                                        }
+                                        _mothershipController.BindMinePosition(TileToWorldPos(cx, cz, originY), mineMotion);
                                     }
                                 }
                             }
@@ -589,7 +595,11 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
-                if (session.CurrentMode != GameModeState.PvPArena && session.ActivePlanet.PlanetId == "planet_terra_verde")
+                bool isColonySurface = session.CurrentMode != GameModeState.PvPArena
+                                    && session.ActivePlanet != null
+                                    && !string.Equals(session.ActivePlanet.PlanetId, PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
+
+                if (isColonySurface && session.ActivePlanet.PlanetId == "planet_terra_verde")
                 {
                     for (int i = 0; i < session.Livestock.Animals.Count; i++)
                     {
@@ -603,8 +613,10 @@ namespace PlanetDiscover.Presentation
                             SpawnModelOrBillboard($"Animal_{animal.Name}", $"Models/animal_{animal.Species}", tex, TileToWorldPos(ax, az, ay), 0.95f);
                         }
                     }
+                }
 
-                    // Atualiza imediatamente escotilha + até 10 naves vivas + VFX de turbinas no Hangar + Nave-Mãe & Coletores Gravitacionais
+                if (isColonySurface)
+                {
                     if (_hangarController != null)
                         _hangarController.UpdateLive(session, this, 0f);
                     if (_mothershipController != null)
@@ -1944,6 +1956,8 @@ namespace PlanetDiscover.Presentation
         {
             foreach (var go in _dynamicObjects) SafeDestroy(go);
             _dynamicObjects.Clear();
+            _mothershipController?.ClearDynamicBuildingBindings();
+            _hangarController?.ClearHangarBinding();
         }
 
         /// <summary>

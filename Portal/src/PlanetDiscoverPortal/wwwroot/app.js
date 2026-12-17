@@ -712,8 +712,9 @@
     const portalUpd = snapshot?.portalUpdate || null;
     const pState = portalUpd?.state || 'idle';
     const pRemoteVer = portalUpd?.remoteVersion || snapshot?.remotePortalUpdateVersion || '';
-    const pDlUrl = portalUpd?.downloadUrl || snapshot?.remotePortalUpdateUrl || '';
-    const portalNeedsUpdate = (pState === 'available' || pState === 'downloading' || pState === 'installing' || pState === 'error' || (!!pDlUrl && pState === 'idle'));
+    // Nunca trava o botão principal de JOGAR / ATUALIZAR JOGO caso o auto-update do Portal falhe (pState === 'error').
+    // Quando há erro no auto-update, ele fica restrito ao banner superior (com Tentar novamente / Fechar) e o jogador continua livre para jogar.
+    const portalNeedsUpdate = (pState === 'available' || pState === 'downloading' || pState === 'installing');
 
     if (portalNeedsUpdate) {
       if (pState === 'downloading') {
@@ -745,9 +746,7 @@
           playUiSfx('play');
           post('updatePortal');
         };
-        statusHint.textContent = pState === 'error'
-          ? (portalUpd?.errorMessage || 'Erro ao atualizar o Portal — clique para tentar novamente')
-          : '1º Atualize o Portal aqui · Depois a atualização do jogo será liberada';
+        statusHint.textContent = '1º Atualize o Portal aqui · Depois a atualização do jogo será liberada';
       }
     } else if (isOffline) {
       btn.classList.add('state-offline');
@@ -867,20 +866,27 @@
     // Atualização do Portal agora aparece diretamente no botão principal do jogo (1º Portal -> 2º Jogo)
     pill.classList.add('hidden');
 
-    if (state === 'downloading' || state === 'installing' || state === 'error') {
+    if (state === 'checking' || state === 'downloading' || state === 'installing' || state === 'error') {
       banner.classList.remove('hidden');
       banner.classList.toggle('is-error', state === 'error');
 
       const pct = Math.max(0, Math.min(100, Math.round(upd.progressPercent || 0)));
       $('portalUpdTitle').textContent = upd.statusText || (remoteVer ? `Atualizando Portal para v${remoteVer}...` : 'Atualizando Portal...');
-      $('portalUpdFill').style.width = `${pct}%`;
+      $('portalUpdFill').style.width = state === 'checking' ? '18%' : `${pct}%`;
 
-      if (state === 'downloading') {
+      if (state === 'checking') {
+        $('portalUpdSub').textContent = 'Validando integridade dos servidores de atualização...';
+        $('portalUpdStats').textContent = 'Verificando...';
+        $('portalUpdRetryBtn').classList.add('hidden');
+        $('portalUpdManualBtn').classList.add('hidden');
+        $('portalUpdCancelBtn').classList.add('hidden');
+      } else if (state === 'downloading') {
         $('portalUpdSub').textContent = 'Seus jogos baixados e configurações serão mantidos intactos.';
         const spd = upd.speedBytesPerSec > 0 ? `${fmtBytes(upd.speedBytesPerSec)}/s · ` : '';
         $('portalUpdStats').textContent = `${spd}${pct}%`;
         $('portalUpdRetryBtn').classList.add('hidden');
         $('portalUpdManualBtn').classList.add('hidden');
+        $('portalUpdCancelBtn').textContent = 'Cancelar';
         $('portalUpdCancelBtn').classList.remove('hidden');
         $('portalUpdCancelBtn').onclick = () => post('cancelPortalUpdate');
       } else if (state === 'installing') {
@@ -900,8 +906,12 @@
         } else {
           $('portalUpdManualBtn').classList.add('hidden');
         }
+        $('portalUpdCancelBtn').textContent = 'Fechar';
         $('portalUpdCancelBtn').classList.remove('hidden');
-        $('portalUpdCancelBtn').onclick = () => banner.classList.add('hidden');
+        $('portalUpdCancelBtn').onclick = () => {
+          banner.classList.add('hidden');
+          post('dismissPortalUpdate');
+        };
       }
       return;
     }

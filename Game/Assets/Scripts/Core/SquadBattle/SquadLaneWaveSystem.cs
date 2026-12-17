@@ -1,0 +1,243 @@
+using System;
+using System.Collections.Generic;
+
+namespace PlanetDiscover.Core.SquadBattle
+{
+    /// <summary>
+    /// Motor puro C# de Ondas Automáticas + Movimentação de Rotas estilo LoL (Top / Mid / Bot)
+    /// + Conjuração Automática de Skills Reais por Tropas, Monstros e Naves na Conquista Planetária.
+    /// </summary>
+    public static class SquadLaneWaveSystem
+    {
+        public static Vec2[] GetWaypoints(SquadMapLayout map, SquadLaneId lane, SquadFaction faction)
+        {
+            float size = map != null ? map.WorldSize : 168f;
+            Vec2 anu = map != null ? map.ExpeditionStart : new Vec2(30f, 30f);
+            Vec2 archon = map != null ? map.VoidStart : new Vec2(size - 30f, size - 30f);
+
+            Vec2[] route;
+            switch (lane)
+            {
+                case SquadLaneId.Top:
+                    route = new[]
+                    {
+                        anu + new Vec2(4f, 18f),
+                        new Vec2(28f, size * 0.50f),
+                        new Vec2(32f, size - 32f),
+                        new Vec2(size * 0.50f, size - 28f),
+                        archon
+                    };
+                    break;
+                case SquadLaneId.Bot:
+                    route = new[]
+                    {
+                        anu + new Vec2(18f, 4f),
+                        new Vec2(size * 0.50f, 28f),
+                        new Vec2(size - 32f, 32f),
+                        new Vec2(size - 28f, size * 0.50f),
+                        archon
+                    };
+                    break;
+                default: // Mid
+                    route = new[]
+                    {
+                        anu + new Vec2(14f, 14f),
+                        new Vec2(size * 0.36f, size * 0.36f),
+                        new Vec2(size * 0.50f, size * 0.50f),
+                        new Vec2(size * 0.64f, size * 0.64f),
+                        archon
+                    };
+                    break;
+            }
+
+            if (faction == SquadFaction.Void)
+            {
+                Array.Reverse(route);
+                route[route.Length - 1] = anu;
+            }
+            return route;
+        }
+
+        public static void ConfigureDefaultLineups(SquadPlayerState player)
+        {
+            if (player == null) return;
+            var cfg = player.WaveConfig;
+            cfg.GroundLineup.Clear();
+            cfg.MonsterLineup.Clear();
+            cfg.ShipLineup.Clear();
+
+            if (player.Faction == SquadFaction.Expedition)
+            {
+                cfg.GroundLineup.Add("anu_cls_sucateiro");
+                cfg.GroundLineup.Add("anu_cls_bio_alquimista");
+                cfg.MonsterLineup.Add("anu_mon_mecha_raccoon_scrapper");
+                cfg.MonsterLineup.Add("anu_mon_mecha_bee_sentinel");
+                cfg.ShipLineup.Add("anu_ship_ship_falcon_light");
+            }
+            else if (player.Faction == SquadFaction.Void)
+            {
+                cfg.GroundLineup.Add(SquadCatalog.VoidMelee);
+                cfg.GroundLineup.Add(SquadCatalog.VoidRanged);
+                cfg.MonsterLineup.Add("arc_mon_khardun_scout_weak");
+                cfg.MonsterLineup.Add("arc_mon_khardun_lava_crab");
+                cfg.ShipLineup.Add("arc_ship_ship_archon_void_scythe");
+            }
+        }
+
+        public static void TickWaves(SquadBattleSim sim, float dt)
+        {
+            if (sim == null || sim.IsOver) return;
+            for (int f = 1; f <= 2; f++)
+            {
+                var fac = (SquadFaction)f;
+                var p = sim.Player(fac);
+                if (p.Defeated || !p.WaveConfig.AutoWavesEnabled) continue;
+
+                p.WaveConfig.WaveTimer -= dt;
+                if (p.WaveConfig.WaveTimer > 0f) continue;
+
+                int groundLv = p.GetStructureLevel(SquadStructureBranch.GroundBarracks);
+                float cadenceScale = Math.Max(0.68f, 1f - (groundLv - 1) * 0.07f);
+                p.WaveConfig.WaveTimer = Math.Max(14f, p.WaveConfig.WaveIntervalSeconds * cadenceScale);
+                DispatchWave(sim, fac);
+            }
+        }
+
+        public static int DispatchWave(SquadBattleSim sim, SquadFaction faction)
+        {
+            var p = sim.Player(faction);
+            var cfg = p.WaveConfig;
+            cfg.WavesDispatched++;
+
+            // Evita superlotar o campo se já há muitas tropas de onda ativas dessa facção
+            int activeWaveUnits = 0;
+            foreach (var e in sim.Entities)
+                if (e.Faction == faction && e.Alive && e.IsWaveUnit) activeWaveUnits++;
+            if (activeWaveUnits >= 42) return 0;
+
+            var barracks = FindBranchBuilding(sim, faction, SquadStructureBranch.GroundBarracks);
+            var monsterDen = FindBranchBuilding(sim, faction, SquadStructureBranch.MonsterDen);
+            var shipHangar = FindBranchBuilding(sim, faction, SquadStructureBranch.ShipHangar);
+
+            SquadLaneId[] lanes = cfg.FocusLane == SquadLaneId.All
+                ? new[] { SquadLaneId.Top, SquadLaneId.Mid, SquadLaneId.Bot }
+                : new[] { cfg.FocusLane };
+
+            int spawned = 0;
+            int groundLv = p.GetStructureLevel(SquadStructureBranch.GroundBarracks);
+            int monsterLv = p.GetStructureLevel(SquadStructureBranch.MonsterDen);
+            int shipLv = p.GetStructureLevel(SquadStructureBranch.ShipHangar);
+
+            foreach (var lane in lanes)
+            {
+                var waypoints = GetWaypoints(sim.ActiveMap, lane, faction);
+                Vec2 goal = waypoints[waypoints.Length - 1];
+
+                // 1) Tropas Terrenas (22 Classes + Únicas no Time ANU / Cripta Arconde)
+                if (barracks != null)
+                {
+                    int groundCount = cfg.FocusLane == SquadLaneId.All ? (1 + (groundLv >= 3 ? 1 : 0)) : (2 + (groundLv >= 4 ? 1 : 0));
+                    for (int i = 0; i < groundCount; i++)
+                    {
+                        string uid = PickWaveUnit(faction, SquadTroopBranch.GroundClass, groundLv, cfg.GroundLineup, cfg.WavesDispatched + i + (int)lane);
+                        if (SpawnLaneWaveUnit(sim, barracks, uid, faction, lane, waypoints, goal, groundLv))
+                            spawned++;
+                    }
+                }
+
+                // 2) Tropas de Monstros (Santuário ANU / Fossa Arconde)
+                if (monsterDen != null && (cfg.FocusLane != SquadLaneId.All || lane == SquadLaneId.Mid || (cfg.WavesDispatched + (int)lane) % 2 == 0))
+                {
+                    string mid = PickWaveUnit(faction, SquadTroopBranch.Monster, monsterLv, cfg.MonsterLineup, cfg.WavesDispatched + (int)lane);
+                    if (SpawnLaneWaveUnit(sim, monsterDen, mid, faction, lane, waypoints, goal, monsterLv))
+                        spawned++;
+                }
+
+                // 3) Tropas de Naves Aéreas (Hangar ANU / Doca Orbital Arconde)
+                if (shipHangar != null && (lane == SquadLaneId.Mid || shipLv >= 3 || cfg.FocusLane != SquadLaneId.All))
+                {
+                    string sid = PickWaveUnit(faction, SquadTroopBranch.AirShip, shipLv, cfg.ShipLineup, cfg.WavesDispatched + (int)lane);
+                    if (SpawnLaneWaveUnit(sim, shipHangar, sid, faction, lane, waypoints, goal, shipLv))
+                        spawned++;
+                }
+            }
+
+            if (spawned > 0)
+            {
+                sim.Emit(new SquadEvent
+                {
+                    Type = SquadEventType.WaveSpawned,
+                    Faction = faction,
+                    Amount = spawned,
+                    Point = (barracks ?? monsterDen ?? shipHangar)?.Pos ?? Vec2.Zero,
+                    Text = faction == SquadFaction.Expedition
+                        ? $"Onda ANU #{cfg.WavesDispatched} despachada ({spawned} tropas)"
+                        : $"Onda Arconde #{cfg.WavesDispatched} avançando ({spawned} tropas)"
+                });
+            }
+            return spawned;
+        }
+
+        private static bool SpawnLaneWaveUnit(SquadBattleSim sim, SquadEntity spawner, string unitId, SquadFaction faction,
+            SquadLaneId lane, Vec2[] waypoints, Vec2 goal, int structureLevel)
+        {
+            if (string.IsNullOrEmpty(unitId)) return false;
+            var def = SquadCatalog.Unit(unitId);
+            if (def == null) return false;
+
+            float half = spawner.Footprint * SquadGrid.TileSize * 0.5f + 1.4f;
+            var dir = (waypoints[0] - spawner.Pos).Normalized;
+            if (dir.SqrLength < 0.01f) dir = faction == SquadFaction.Void ? new Vec2(-0.7f, -0.7f) : new Vec2(0.7f, 0.7f);
+            var u = sim.SpawnUnit(unitId, faction, spawner.Pos + dir * half);
+            if (u == null) return false;
+
+            float statScale = SquadStructureUpgradeRules.TroopWaveStatScale(structureLevel);
+            u.MaxHp = (float)Math.Round(u.MaxHp * statScale);
+            u.Hp = u.MaxHp;
+            u.IsWaveUnit = true;
+            u.AssignedLane = lane;
+            u.LaneWaypointIndex = 0;
+            sim.IssueOrder(u, SquadOrder.LanePush(lane, goal));
+            return true;
+        }
+
+        private static string PickWaveUnit(SquadFaction faction, SquadTroopBranch branch, int structureLevel, List<string> preferred, int selector)
+        {
+            // Filtra a escalação escolhida pelo jogador respeitando o nível da estrutura
+            var validPreferred = new List<string>();
+            if (preferred != null)
+            {
+                foreach (var id in preferred)
+                {
+                    var d = SquadCatalog.Unit(id);
+                    if (d != null && d.Faction == faction && d.RequiredStructureLevel <= structureLevel)
+                        validPreferred.Add(id);
+                }
+            }
+            if (validPreferred.Count > 0)
+                return validPreferred[Math.Abs(selector) % validPreferred.Count];
+
+            // Fallback automático para todas as unidades desbloqueadas daquele ramo
+            var pool = new List<SquadUnitDef>();
+            foreach (var d in SquadCatalog.AllUnits)
+            {
+                if (d.Faction == faction && d.Branch == branch && d.RequiredStructureLevel <= structureLevel)
+                    pool.Add(d);
+            }
+            if (pool.Count == 0) return null;
+
+            // Privilegia unidades de tier próximo ao nível atual da estrutura
+            var topTier = pool.FindAll(u => u.RequiredStructureLevel >= Math.Max(1, structureLevel - 1));
+            var chosenPool = topTier.Count > 0 ? topTier : pool;
+            return chosenPool[Math.Abs(selector) % chosenPool.Count].Id;
+        }
+
+        private static SquadEntity FindBranchBuilding(SquadBattleSim sim, SquadFaction faction, SquadStructureBranch branch)
+        {
+            foreach (var e in sim.Entities)
+                if (e.IsCompleteBuilding && e.Faction == faction && e.Building.StructureBranch == branch)
+                    return e;
+            return null;
+        }
+    }
+}

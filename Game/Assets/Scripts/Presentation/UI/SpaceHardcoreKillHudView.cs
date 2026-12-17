@@ -22,6 +22,10 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsPlayerShipBreakup;
         public int CurrentXp;
         public int MaxXp;
+        public float ConsolidatedFill01;
+        public long UnconsolidatedXp;
+        public long XpLostOnDeath;
+        public int LevelsLostOnDeath;
         public int LevelsGained;
         public int HeroLevel;
         public Vector3 ExplosionWorldPos;
@@ -30,8 +34,9 @@ namespace PlanetDiscover.Presentation.UI
     /// <summary>
     /// Barra de XP em Plasma Animado 60fps via Unity 6 UI Toolkit Painter2D (zero alocação por frame):
     /// - Polígono chanfrado hexagonal alinhado ao recorte metálico da moldura kill_xp_modal_frame.png
-    /// - Gradiente multi-parada ciano-elétrico (#083b5c -> #0d88b5 -> #35e8ff -> #d4ffff) com pulso dourado em Level Up
-    /// - Faixas diagonais de plasma (-55°) em fluxo contínuo + onda especular + centelha incandescente na ponta
+    /// - Gradiente multi-parada ciano-elétrico (#083b5c -> #0d88b5 -> #35e8ff -> #d4ffff) para XP consolidado/salvo
+    /// - Faixa levemente escurecida e sombreada entre ConsolidatedFill01 e Fill01 representando XP da sessão ainda NÃO consolidado
+    ///   (em risco até retornar à Nave-Mãe Planetária!), com divisória luminosa dourada na fronteira salva
     /// - Suavização crítica-amortecida ao subir o XP com cada abate.
     /// </summary>
     public sealed class KillXpPlasmaBarElement : VisualElement
@@ -39,13 +44,21 @@ namespace PlanetDiscover.Presentation.UI
         private float _displayedFill01;
         private float _targetFill01;
         private float _fillVelocity;
+        private float _displayedConsolidatedFill01 = 1f;
+        private float _targetConsolidatedFill01 = 1f;
+        private float _consolidatedVelocity;
+        private long _unconsolidatedXp;
         private float _animTime;
         private float _impactFlash01;
         private float _levelUpFlash01;
+        private float _consolidateFlash01;
         private IVisualElementScheduledItem _repaintSchedule;
 
         public float DisplayedFill01 => _displayedFill01;
         public float TargetFill01 => _targetFill01;
+        public float DisplayedConsolidatedFill01 => _displayedConsolidatedFill01;
+        public float TargetConsolidatedFill01 => _targetConsolidatedFill01;
+        public long UnconsolidatedXp => _unconsolidatedXp;
 
         public KillXpPlasmaBarElement()
         {
@@ -71,19 +84,46 @@ namespace PlanetDiscover.Presentation.UI
             });
         }
 
-        public void SetXpProgress(float fill01, bool triggerImpactPulse, bool leveledUp, bool snapImmediate = false)
+        public void SetXpProgress(
+            float fill01,
+            bool triggerImpactPulse,
+            bool leveledUp,
+            bool snapImmediate = false,
+            float consolidatedFill01 = -1f,
+            long unconsolidatedXp = 0L)
         {
             float clamped = Mathf.Clamp01(fill01);
+            float consClamped = consolidatedFill01 < 0f
+                ? clamped
+                : Mathf.Clamp(consolidatedFill01, 0f, clamped);
+            bool newlyConsolidated = !snapImmediate && _unconsolidatedXp > 0L && unconsolidatedXp <= 0L && consClamped >= _targetConsolidatedFill01 + 0.01f;
+
             if (snapImmediate || (leveledUp && clamped < _displayedFill01))
             {
                 _displayedFill01 = leveledUp ? 0.02f : clamped;
                 _fillVelocity = 0f;
+                _displayedConsolidatedFill01 = consClamped;
+                _consolidatedVelocity = 0f;
             }
+            else if (clamped < _displayedFill01 - 0.001f)
+            {
+                // Queda imediata ao perder XP não consolidado na morte
+                _displayedFill01 = clamped;
+                _fillVelocity = 0f;
+                _displayedConsolidatedFill01 = consClamped;
+                _consolidatedVelocity = 0f;
+            }
+
             _targetFill01 = clamped;
+            _targetConsolidatedFill01 = consClamped;
+            _unconsolidatedXp = Math.Max(0L, unconsolidatedXp);
+
             if (triggerImpactPulse)
                 _impactFlash01 = 1.0f;
             if (leveledUp)
                 _levelUpFlash01 = 1.0f;
+            if (newlyConsolidated)
+                _consolidateFlash01 = 1.0f;
             MarkDirtyRepaint();
         }
 
@@ -108,10 +148,29 @@ namespace PlanetDiscover.Presentation.UI
                     dt);
             }
 
+            float clampedTargetCons = Mathf.Min(_targetConsolidatedFill01, _displayedFill01);
+            if (Mathf.Abs(clampedTargetCons - _displayedConsolidatedFill01) < 0.0005f)
+            {
+                _displayedConsolidatedFill01 = clampedTargetCons;
+                _consolidatedVelocity = 0f;
+            }
+            else
+            {
+                _displayedConsolidatedFill01 = Mathf.SmoothDamp(
+                    _displayedConsolidatedFill01,
+                    clampedTargetCons,
+                    ref _consolidatedVelocity,
+                    0.16f,
+                    float.PositiveInfinity,
+                    dt);
+            }
+
             if (_impactFlash01 > 0f)
                 _impactFlash01 = Mathf.Max(0f, _impactFlash01 - dt * 2.2f);
             if (_levelUpFlash01 > 0f)
                 _levelUpFlash01 = Mathf.Max(0f, _levelUpFlash01 - dt * 1.15f);
+            if (_consolidateFlash01 > 0f)
+                _consolidateFlash01 = Mathf.Max(0f, _consolidateFlash01 - dt * 1.4f);
         }
 
         private void OnGenerateVisualContent(MeshGenerationContext ctx)
@@ -130,6 +189,9 @@ namespace PlanetDiscover.Presentation.UI
 
             // 2. Preenchimento em gradiente multi-faixa de plasma (#083b5c -> #0d88b5 -> #35e8ff -> #d4ffff)
             float fillW = Mathf.Clamp(w * _displayedFill01, 0f, w);
+            float consW = Mathf.Clamp(w * _displayedConsolidatedFill01, 0f, fillW);
+            bool hasUnconsolidatedBand = (_unconsolidatedXp > 0L) && (fillW - consW > 1.5f);
+
             if (fillW > 2f)
             {
                 const int segs = 12;
@@ -139,12 +201,19 @@ namespace PlanetDiscover.Presentation.UI
                     float x0 = i * segW;
                     float x1 = (i == segs - 1) ? fillW : (x0 + segW + 0.6f);
                     float u = (i + 0.5f) / segs;
+                    float midX = (x0 + x1) * 0.5f;
 
                     Color c = EvaluatePlasmaGradient(u);
                     if (_levelUpFlash01 > 0.01f)
                         c = Color.Lerp(c, new Color(1.00f, 0.86f, 0.32f, 0.98f), _levelUpFlash01 * 0.72f);
+                    if (_consolidateFlash01 > 0.01f)
+                        c = Color.Lerp(c, new Color(1.00f, 0.88f, 0.44f, 0.98f), _consolidateFlash01 * 0.62f);
                     if (_impactFlash01 > 0.01f)
                         c = Color.Lerp(c, Color.white, _impactFlash01 * 0.28f);
+
+                    // Faixa de XP ainda NÃO consolidado: efeito levemente escuro / sombreado
+                    if (hasUnconsolidatedBand && midX > consW)
+                        c = Color.Lerp(c * 0.52f, new Color(0.06f, 0.13f, 0.23f, 0.96f), 0.36f);
 
                     float leftBevel = i == 0 ? Mathf.Min(bevel, (x1 - x0) * 0.85f) : 0f;
                     float rightBevel = (i == segs - 1 && fillW >= w - 1f) ? Mathf.Min(bevel, (x1 - x0) * 0.85f) : 0f;
@@ -153,28 +222,65 @@ namespace PlanetDiscover.Presentation.UI
                     p.Fill();
                 }
 
-                // 3. Faixas diagonais de plasma (-55°) correndo continuamente dentro da barra
-                float stripeSpacing = 22f;
-                float stripeWidth = 7.5f;
-                float slant = h * 0.72f;
-                float scroll = (_animTime * 48f) % stripeSpacing;
-                p.fillColor = new Color(0.86f, 0.99f, 1.00f, 0.22f + _impactFlash01 * 0.14f);
-
-                for (float sx = -slant - stripeSpacing + scroll; sx < fillW + slant; sx += stripeSpacing)
+                // 2B. Véu sombreado suave + hachura diagonal sutil exatamente sobre o trecho NÃO consolidado (consW .. fillW)
+                if (hasUnconsolidatedBand)
                 {
-                    float topX0 = Mathf.Clamp(sx, bevel * 0.45f, fillW);
-                    float topX1 = Mathf.Clamp(sx + stripeWidth, bevel * 0.45f, fillW);
-                    float botX0 = Mathf.Clamp(sx - slant, bevel * 0.45f, fillW);
-                    float botX1 = Mathf.Clamp(sx + stripeWidth - slant, bevel * 0.45f, fillW);
-                    if (topX1 - topX0 < 0.8f && botX1 - botX0 < 0.8f) continue;
-
-                    p.BeginPath();
-                    p.MoveTo(new Vector2(topX0, 1f));
-                    p.LineTo(new Vector2(topX1, 1f));
-                    p.LineTo(new Vector2(botX1, h - 1f));
-                    p.LineTo(new Vector2(botX0, h - 1f));
-                    p.ClosePath();
+                    float ux0 = Mathf.Max(bevel * 0.35f, consW);
+                    float uRightBevel = fillW >= w - 1f ? Mathf.Min(bevel, (fillW - ux0) * 0.85f) : 0f;
+                    float uLeftBevel = ux0 <= bevel * 0.5f ? Mathf.Min(bevel, (fillW - ux0) * 0.85f) : 0f;
+                    DrawSegmentChamfered(p, ux0, 0f, fillW, h, uLeftBevel, uRightBevel);
+                    p.fillColor = new Color(0.02f, 0.05f, 0.11f, 0.38f);
                     p.Fill();
+
+                    float darkStripeSpacing = 14f;
+                    float darkStripeWidth = 4.5f;
+                    float darkSlant = h * 0.65f;
+                    float darkScroll = (_animTime * 16f) % darkStripeSpacing;
+                    p.fillColor = new Color(0.01f, 0.02f, 0.06f, 0.32f);
+                    for (float sx = ux0 - darkSlant - darkStripeSpacing + darkScroll; sx < fillW + darkSlant; sx += darkStripeSpacing)
+                    {
+                        float topX0 = Mathf.Clamp(sx, ux0, fillW);
+                        float topX1 = Mathf.Clamp(sx + darkStripeWidth, ux0, fillW);
+                        float botX0 = Mathf.Clamp(sx - darkSlant, ux0, fillW);
+                        float botX1 = Mathf.Clamp(sx + darkStripeWidth - darkSlant, ux0, fillW);
+                        if (topX1 - topX0 < 0.8f && botX1 - botX0 < 0.8f) continue;
+
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(topX0, 1f));
+                        p.LineTo(new Vector2(topX1, 1f));
+                        p.LineTo(new Vector2(botX1, h - 1f));
+                        p.LineTo(new Vector2(botX0, h - 1f));
+                        p.ClosePath();
+                        p.Fill();
+                    }
+                }
+
+                // 3. Faixas diagonais de plasma (-55°) correndo continuamente dentro da faixa consolidada
+                float brightEnd = hasUnconsolidatedBand ? consW : fillW;
+                if (brightEnd > 3f)
+                {
+                    float stripeSpacing = 22f;
+                    float stripeWidth = 7.5f;
+                    float slant = h * 0.72f;
+                    float scroll = (_animTime * 48f) % stripeSpacing;
+                    p.fillColor = new Color(0.86f, 0.99f, 1.00f, 0.22f + _impactFlash01 * 0.14f);
+
+                    for (float sx = -slant - stripeSpacing + scroll; sx < brightEnd + slant; sx += stripeSpacing)
+                    {
+                        float topX0 = Mathf.Clamp(sx, bevel * 0.45f, brightEnd);
+                        float topX1 = Mathf.Clamp(sx + stripeWidth, bevel * 0.45f, brightEnd);
+                        float botX0 = Mathf.Clamp(sx - slant, bevel * 0.45f, brightEnd);
+                        float botX1 = Mathf.Clamp(sx + stripeWidth - slant, bevel * 0.45f, brightEnd);
+                        if (topX1 - topX0 < 0.8f && botX1 - botX0 < 0.8f) continue;
+
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(topX0, 1f));
+                        p.LineTo(new Vector2(topX1, 1f));
+                        p.LineTo(new Vector2(botX1, h - 1f));
+                        p.LineTo(new Vector2(botX0, h - 1f));
+                        p.ClosePath();
+                        p.Fill();
+                    }
                 }
 
                 // 4. Onda de energia viajante (sweep brilhante contínuo)
@@ -190,7 +296,7 @@ namespace PlanetDiscover.Presentation.UI
                     p.LineTo(new Vector2(sw1, h - 1f));
                     p.LineTo(new Vector2(sw0, h - 1f));
                     p.ClosePath();
-                    p.fillColor = new Color(0.92f, 1.00f, 1.00f, 0.18f);
+                    p.fillColor = new Color(0.92f, 1.00f, 1.00f, hasUnconsolidatedBand && sw0 > consW ? 0.08f : 0.18f);
                     p.Fill();
                 }
 
@@ -202,8 +308,21 @@ namespace PlanetDiscover.Presentation.UI
                 p.LineTo(new Vector2(hlEnd, h * 0.34f));
                 p.LineTo(new Vector2(bevel * 0.45f, h * 0.34f));
                 p.ClosePath();
-                p.fillColor = new Color(1.00f, 1.00f, 1.00f, 0.24f);
+                p.fillColor = new Color(1.00f, 1.00f, 1.00f, 0.20f);
                 p.Fill();
+
+                // 5B. Fronteira dourada de Checkpoint entre XP consolidado (salvo) e XP pendente (escuro)
+                if (hasUnconsolidatedBand && consW > 2f && consW < fillW - 2f)
+                {
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(consW - 1.2f, 1f));
+                    p.LineTo(new Vector2(consW + 1.2f, 1f));
+                    p.LineTo(new Vector2(consW + 1.2f, h - 1f));
+                    p.LineTo(new Vector2(consW - 1.2f, h - 1f));
+                    p.ClosePath();
+                    p.fillColor = new Color(1.00f, 0.84f, 0.36f, 0.90f);
+                    p.Fill();
+                }
 
                 // 6. Centelha incandescente na ponta direita onde a barra termina!
                 float sparkX = Mathf.Clamp(fillW, bevel * 0.8f, w - 3f);
@@ -211,7 +330,9 @@ namespace PlanetDiscover.Presentation.UI
                 p.BeginPath();
                 p.Arc(new Vector2(sparkX, h * 0.5f), h * 0.52f * pulse, Angle.Degrees(0f), Angle.Degrees(360f));
                 p.ClosePath();
-                p.fillColor = new Color(0.26f, 0.96f, 1.00f, 0.48f);
+                p.fillColor = hasUnconsolidatedBand
+                    ? new Color(0.42f, 0.68f, 0.88f, 0.36f)
+                    : new Color(0.26f, 0.96f, 1.00f, 0.48f);
                 p.Fill();
 
                 p.BeginPath();
@@ -220,7 +341,9 @@ namespace PlanetDiscover.Presentation.UI
                 p.LineTo(new Vector2(Mathf.Min(w, sparkX + 2.0f), h - 1.5f));
                 p.LineTo(new Vector2(Mathf.Max(0f, sparkX - 2.6f), h - 1.5f));
                 p.ClosePath();
-                p.fillColor = new Color(0.96f, 1.00f, 1.00f, 0.95f);
+                p.fillColor = hasUnconsolidatedBand
+                    ? new Color(0.76f, 0.88f, 0.98f, 0.82f)
+                    : new Color(0.96f, 1.00f, 1.00f, 0.95f);
                 p.Fill();
             }
 
@@ -629,17 +752,35 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private long _lastSyncedUnconsolidatedXp = -1L;
+        private float _lastSyncedConsolidatedFill = -1f;
+
         /// <summary>
-        /// Mantém a Barra de XP do canto inferior esquerdo sempre sincronizada com o nível e EXP reais do Herói,
-        /// inclusive antes do primeiro abate no voo espacial.
+        /// Mantém a Barra de XP do canto inferior esquerdo sempre sincronizada com o nível, EXP e faixa não consolidada do Herói.
         /// </summary>
-        public void SyncLiveHeroXp(int heroLevel, int currentXp, int maxXp)
+        public void SyncLiveHeroXp(
+            int heroLevel,
+            int currentXp,
+            int maxXp,
+            float consolidatedFill01 = -1f,
+            long unconsolidatedXp = 0L)
         {
             int safeLv = Mathf.Max(1, heroLevel);
             int safeMax = Mathf.Max(1, maxXp);
             int safeCur = Mathf.Clamp(currentXp, 0, safeMax);
-            if (safeLv == _lastSyncedLevel && safeCur == _lastSyncedXp && safeMax == _lastSyncedMaxXp)
+            long safeUncons = Math.Max(0L, unconsolidatedXp);
+            float safeConsFill = consolidatedFill01 < 0f
+                ? Mathf.Clamp01(safeCur / (float)safeMax)
+                : Mathf.Clamp01(consolidatedFill01);
+
+            if (safeLv == _lastSyncedLevel
+                && safeCur == _lastSyncedXp
+                && safeMax == _lastSyncedMaxXp
+                && safeUncons == _lastSyncedUnconsolidatedXp
+                && Mathf.Abs(safeConsFill - _lastSyncedConsolidatedFill) < 0.0005f)
+            {
                 return;
+            }
 
             bool firstSync = _lastSyncedLevel < 0;
             bool leveledUp = !firstSync && safeLv > _lastSyncedLevel;
@@ -648,9 +789,12 @@ namespace PlanetDiscover.Presentation.UI
             _lastSyncedLevel = safeLv;
             _lastSyncedXp = safeCur;
             _lastSyncedMaxXp = safeMax;
+            _lastSyncedUnconsolidatedXp = safeUncons;
+            _lastSyncedConsolidatedFill = safeConsFill;
 
             ApplyXpBarReadout(safeLv, safeCur, safeMax, xpGain: 0, levelsGained: leveledUp ? 1 : 0,
-                triggerImpactPulse: gainedXp, snapImmediate: firstSync, preserveActiveDelta: _xpDeltaTimer > 0f);
+                triggerImpactPulse: gainedXp, snapImmediate: firstSync, preserveActiveDelta: _xpDeltaTimer > 0f,
+                consolidatedFill01: safeConsFill, unconsolidatedXp: safeUncons);
         }
 
         private void ApplyXpBarReadout(
@@ -661,17 +805,24 @@ namespace PlanetDiscover.Presentation.UI
             int levelsGained,
             bool triggerImpactPulse,
             bool snapImmediate,
-            bool preserveActiveDelta)
+            bool preserveActiveDelta,
+            float consolidatedFill01 = -1f,
+            long unconsolidatedXp = 0L)
         {
             var ptBr = CultureInfo.GetCultureInfo("pt-BR");
             int safeLv = Mathf.Max(1, heroLevel);
             int safeMaxXp = Mathf.Max(1, maxXp);
             int safeCurXp = Mathf.Clamp(currentXp, 0, safeMaxXp);
             float fill01 = Mathf.Clamp01(safeCurXp / (float)safeMaxXp);
+            float consFill = consolidatedFill01 < 0f ? fill01 : Mathf.Clamp(consolidatedFill01, 0f, fill01);
             int pct = Mathf.Clamp(Mathf.RoundToInt(fill01 * 100f), 0, 100);
 
             string lvWord = LocalizationCatalog.T("NV.", "LV.");
-            _xpHeaderLbl.text = $"✦ {lvWord}{safeLv} · EXP";
+            _xpHeaderLbl.text = unconsolidatedXp > 0L
+                ? LocalizationCatalog.T(
+                    $"✦ {lvWord}{safeLv} · EXP (+{unconsolidatedXp.ToString("N0", ptBr)} PENDENTE)",
+                    $"✦ {lvWord}{safeLv} · EXP (+{unconsolidatedXp:N0} UNSAVED)")
+                : $"✦ {lvWord}{safeLv} · EXP";
             _xpMainLbl.text = $"{lvWord}{safeLv} · EXP: {safeCurXp.ToString("N0", ptBr)} / {safeMaxXp.ToString("N0", ptBr)} [ {pct}% ]";
 
             if (levelsGained > 0)
@@ -688,10 +839,18 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (!preserveActiveDelta)
             {
-                _xpDeltaLbl.text = $"{pct}%";
+                _xpDeltaLbl.text = unconsolidatedXp > 0L
+                    ? LocalizationCatalog.T("EM RISCO · BASE", "AT RISK · BASE")
+                    : $"{pct}%";
             }
 
-            _xpPlasmaBar.SetXpProgress(fill01, triggerImpactPulse: triggerImpactPulse, leveledUp: levelsGained > 0, snapImmediate: snapImmediate);
+            _xpPlasmaBar.SetXpProgress(
+                fill01,
+                triggerImpactPulse: triggerImpactPulse,
+                leveledUp: levelsGained > 0,
+                snapImmediate: snapImmediate,
+                consolidatedFill01: consFill,
+                unconsolidatedXp: unconsolidatedXp);
         }
 
         /// <summary>
@@ -709,15 +868,35 @@ namespace PlanetDiscover.Presentation.UI
 
             if (evt.IsPlayerShipBreakup)
             {
-                _tagLbl.text = LocalizationCatalog.T("CASCO ROMPIDO!", "HULL BREACHED!");
-                _targetLbl.text = LocalizationCatalog.T("IA REGENERATIVA ATIVA", "REGEN AI ACTIVE");
+                bool hasCustomTitle = !string.IsNullOrWhiteSpace(evt.TargetName)
+                    && !string.Equals(evt.TargetName, "NAVE-MÃE", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(evt.TargetName, "MOTHERSHIP", StringComparison.OrdinalIgnoreCase);
+                _tagLbl.text = evt.XpLostOnDeath > 0L
+                    ? LocalizationCatalog.T("NAVE DESTRUÍDA · XP PERDIDO!", "SHIP DESTROYED · XP LOST!")
+                    : LocalizationCatalog.T("CASCO ROMPIDO!", "HULL BREACHED!");
+                _targetLbl.text = hasCustomTitle
+                    ? evt.TargetName.ToUpperInvariant()
+                    : LocalizationCatalog.T("IA REGENERATIVA ATIVA", "REGEN AI ACTIVE");
                 _coinsLbl.style.display = DisplayStyle.None;
                 _dot1Lbl.style.display = DisplayStyle.None;
                 _xpGainLbl.style.display = DisplayStyle.Flex;
                 _dot2Lbl.style.display = DisplayStyle.Flex;
                 _streakLbl.style.display = DisplayStyle.Flex;
-                _xpGainLbl.text = LocalizationCatalog.T("PROTOCOLO EMERGÊNCIA", "EMERGENCY PROTOCOL");
-                _streakLbl.text = LocalizationCatalog.T("CASCO ESTABILIZADO", "HULL STABILIZED");
+                if (evt.XpLostOnDeath > 0L)
+                {
+                    string lvLostTag = evt.LevelsLostOnDeath > 0
+                        ? LocalizationCatalog.T($" (-{evt.LevelsLostOnDeath} NV)", $" (-{evt.LevelsLostOnDeath} LV)")
+                        : "";
+                    _xpGainLbl.text = LocalizationCatalog.T(
+                        $"-{evt.XpLostOnDeath.ToString("N0", ptBr)} XP PERDIDO{lvLostTag}",
+                        $"-{evt.XpLostOnDeath:N0} XP LOST{lvLostTag}");
+                    _streakLbl.text = LocalizationCatalog.T("RETORNE À NAVE-MÃE P/ SALVAR", "RETURN TO MOTHERSHIP TO SAVE");
+                }
+                else
+                {
+                    _xpGainLbl.text = LocalizationCatalog.T("PROTOCOLO EMERGÊNCIA", "EMERGENCY PROTOCOL");
+                    _streakLbl.text = LocalizationCatalog.T("CASCO ESTABILIZADO", "HULL STABILIZED");
+                }
                 _critBadgeLbl.style.display = DisplayStyle.None;
             }
             else
@@ -742,11 +921,18 @@ namespace PlanetDiscover.Presentation.UI
                 _critBadgeLbl.style.display = evt.IsCrit ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
+            float consFillEvt = evt.UnconsolidatedXp > 0L
+                ? Mathf.Clamp01(evt.ConsolidatedFill01)
+                : Mathf.Clamp01(safeCurXp / (float)safeMaxXp);
+
             _lastSyncedLevel = safeLv;
             _lastSyncedXp = safeCurXp;
             _lastSyncedMaxXp = safeMaxXp;
+            _lastSyncedUnconsolidatedXp = Math.Max(0L, evt.UnconsolidatedXp);
+            _lastSyncedConsolidatedFill = consFillEvt;
             ApplyXpBarReadout(safeLv, safeCurXp, safeMaxXp, evt.XpGain, evt.LevelsGained,
-                triggerImpactPulse: true, snapImmediate: false, preserveActiveDelta: false);
+                triggerImpactPulse: true, snapImmediate: evt.IsPlayerShipBreakup && evt.XpLostOnDeath > 0L, preserveActiveDelta: false,
+                consolidatedFill01: consFillEvt, unconsolidatedXp: Math.Max(0L, evt.UnconsolidatedXp));
 
             FitBannerText();
 

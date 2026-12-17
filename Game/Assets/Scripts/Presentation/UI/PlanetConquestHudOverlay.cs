@@ -64,6 +64,7 @@ namespace PlanetDiscover.Presentation.UI
         private Action _onCollectTributes;
         private Action _onUpgradeColony;
         private Action _onReturnToMotherShip;
+        private Action _onLaunchConquestBattle;
 
         private bool _isBuilt;
         private bool _isVisible;
@@ -80,7 +81,8 @@ namespace PlanetDiscover.Presentation.UI
             Action onCancelMothershipHover,
             Action onCollectTributes,
             Action onUpgradeColony,
-            Action onReturnToMotherShip)
+            Action onReturnToMotherShip,
+            Action onLaunchConquestBattle = null)
         {
             _session = session;
             _mothershipProvider = mothershipProvider;
@@ -90,6 +92,7 @@ namespace PlanetDiscover.Presentation.UI
             _onCollectTributes = onCollectTributes;
             _onUpgradeColony = onUpgradeColony;
             _onReturnToMotherShip = onReturnToMotherShip;
+            _onLaunchConquestBattle = onLaunchConquestBattle;
 
             EnsureBuilt();
             RefreshNow(force: true);
@@ -175,7 +178,7 @@ namespace PlanetDiscover.Presentation.UI
             int minerals = _session.ResourceMine != null ? _session.ResourceMine.Minerals : 0;
             int organic = _session.ResourceMine != null ? _session.ResourceMine.OrganicMatter : 0;
 
-            string sig = $"{planet.PlanetId}|{rec.Stage}|{rec.ColonyLevel}|{rec.AccumulatedSovereigns}|" +
+            string sig = $"{planet.PlanetId}|{rec.Stage}|{rec.GroundBattleWon}|{rec.ColonyLevel}|{rec.AccumulatedSovereigns}|" +
                          $"{rec.TotalPendingResources}|{isHovering}|{isLandingFx}|{_session.PlanetConquest.HasFirstBase}|" +
                          $"{builtCount}/{totalPalette}|{gold}|{metals}|{minerals}|{organic}";
             if (!force && sig == _lastSignature) return;
@@ -198,14 +201,13 @@ namespace PlanetDiscover.Presentation.UI
                 _colonyMetaRow.style.display = DisplayStyle.None;
                 _buildModeBtn.style.display = DisplayStyle.None;
 
-                UpdateStepVisual(0, "1. ÓRBITA (ESPAÇO 3D)", rec.OrbitCleared, rec.Stage == PlanetConquestStage.OrbitalContested);
-                UpdateStepVisual(1, "2. POUSO NAVE-MÃE",
-                    rec.MothershipLanded, rec.Stage == PlanetConquestStage.ReadyForMothershipLanding || isHovering || isLandingFx);
-                UpdateStepVisual(2, "3. CONSTRUIR BASE", false, false);
+                UpdateStepVisual(0, "1. ÓRBITA 3D", rec.OrbitCleared, rec.Stage == PlanetConquestStage.OrbitalContested);
+                UpdateStepVisual(1, "2. CONQUISTA (RTS)", rec.GroundBattleWon, rec.Stage == PlanetConquestStage.GroundConquestBattle || (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding && !rec.GroundBattleWon));
+                UpdateStepVisual(2, "3. MODO BASE", rec.IsConquered, rec.GroundBattleWon || isHovering || isLandingFx);
 
                 if (isLandingFx)
                 {
-                    _trackerObjective.text = "Nave-Mãe em metamorfose: erguendo Quartel General e liberando Coletores Gravitacionais...";
+                    _trackerObjective.text = "Nave-Mãe em metamorfose: erguendo Quartel General e liberando Coletores Warcraft...";
                     ConfigureButton(_primaryActionBtn, false, "", null, null);
                     ConfigureButton(_secondaryActionBtn, false, "", null, null);
                 }
@@ -215,11 +217,20 @@ namespace PlanetDiscover.Presentation.UI
                     ConfigureButton(_primaryActionBtn, false, "", null, null);
                     ConfigureButton(_secondaryActionBtn, true, "✕ CANCELAR POUSO", "tn-btn--danger", _onCancelMothershipHover);
                 }
-                else if (rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
+                else if (rec.Stage == PlanetConquestStage.GroundConquestBattle || rec.Stage == PlanetConquestStage.ReadyForMothershipLanding)
                 {
-                    _trackerObjective.text = "Órbita limpa! Convoque a Nave-Mãe (Gota d'Água) e pouse o Quartel General.";
-                    ConfigureButton(_primaryActionBtn, true, "✦ CONVOCAR NAVE-MÃE [L]", "tn-btn--gold", _onSummonMothership);
-                    ConfigureButton(_secondaryActionBtn, false, "", null, null);
+                    if (_onLaunchConquestBattle != null && !rec.GroundBattleWon)
+                    {
+                        _trackerObjective.text = "Base Arconde detectada! Inicie a Conquista Planetária (Modo StarCraft) para destruir a Cidadela Arconde e liberar o Modo Base!";
+                        ConfigureButton(_primaryActionBtn, true, "⚔ CONQUISTA PLANETÁRIA [C]", "tn-btn--gold", _onLaunchConquestBattle);
+                        ConfigureButton(_secondaryActionBtn, _onSummonMothership != null, "✦ POUSAR NAVE-MÃE [L]", "tn-btn--emerald", _onSummonMothership);
+                    }
+                    else
+                    {
+                        _trackerObjective.text = "Órbita & terreno limpos! Convoque a Nave-Mãe (Gota d'Água) [L] e funde o Quartel General.";
+                        ConfigureButton(_primaryActionBtn, true, "✦ CONVOCAR NAVE-MÃE [L]", "tn-btn--gold", _onSummonMothership);
+                        ConfigureButton(_secondaryActionBtn, _onLaunchConquestBattle != null, "⚔ BATALHA RTS [C]", "tn-btn--emerald", _onLaunchConquestBattle);
+                    }
                 }
                 else
                 {

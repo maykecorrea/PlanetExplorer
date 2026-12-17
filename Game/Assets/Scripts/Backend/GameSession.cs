@@ -1178,10 +1178,12 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Grava o snapshot completo do checkpoint atual (HP/MP, inventário, progresso...) para o rewind de morte.
+        /// Grava o snapshot completo do checkpoint atual (HP/MP, inventário, progresso...) para o rewind de morte
+        /// e consolida todo o XP adquirido na sessão até este checkpoint.
         /// </summary>
         public void RememberCheckpointSnapshot(string socketName = null)
         {
+            SessionUnconsolidatedXpRules.ConsolidateSquad(PlayerSquad, ReserveSquad);
             if (!string.IsNullOrWhiteSpace(socketName))
                 LastCheckpointSocketName = socketName;
             var repo = _saveRepository ?? new LocalJsonSaveRepository("__memory__");
@@ -1189,6 +1191,50 @@ namespace PlanetDiscover.Backend
             _allowCampaignDiskAutoCheckpointRewind = true;
             _lastCheckpointWorldX = HeroWorldX;
             _lastCheckpointWorldZ = HeroWorldZ;
+        }
+
+        /// <summary>
+        /// Consolida todo o XP adquirido na sessão atual (retornando à Nave-Mãe Planetária / Base Central)
+        /// e grava um Save Game completo + Checkpoint de rewind.
+        /// </summary>
+        public ActionResult ConsolidateSessionXpAndSaveCheckpoint(
+            string locationLabel,
+            out long consolidatedXp,
+            out string status,
+            string customDirectory = null)
+        {
+            consolidatedXp = SessionUnconsolidatedXpRules.ConsolidateSquad(PlayerSquad, ReserveSquad);
+            string label = string.IsNullOrWhiteSpace(locationLabel)
+                ? "Nave-Mãe Planetária · Base Central"
+                : locationLabel.Trim();
+            var res = ActivateAndPersistCheckpoint(
+                socketName: "hub_planetary_mothership",
+                locationLabel: label,
+                sceneName: "Scene_MotherShip_Base",
+                out _,
+                customDirectory: customDirectory);
+            status = res.Message;
+            OnStateChanged?.Invoke();
+            return res;
+        }
+
+        /// <summary>
+        /// Morte em expedição (ex.: materialização fatal dentro de planeta na Dobra ou destruição em combate espacial):
+        /// remove TODO o XP não consolidado conquistado na sessão, preservando apenas o XP já salvo no último retorno/checkpoint.
+        /// </summary>
+        public bool ForfeitSessionUnconsolidatedXpOnDeath(out long xpLost, out int levelsLost)
+        {
+            bool lost = SessionUnconsolidatedXpRules.ForfeitUnconsolidatedXp(
+                PlayerSquad,
+                ReserveSquad,
+                out xpLost,
+                out levelsLost);
+            if (lost)
+            {
+                Log($"[Sessão XP] Morte antes de retornar à Nave-Mãe Planetária: -{xpLost:N0} XP não consolidado perdido.");
+                OnStateChanged?.Invoke();
+            }
+            return lost;
         }
 
         private bool IsInActiveCenarioCBossFlow =>
@@ -1203,7 +1249,7 @@ namespace PlanetDiscover.Backend
         /// Morte: rebobina tudo o que aconteceu depois do último checkpoint (estilo Areias do Tempo).
         /// Recarrega SOMENTE o snapshot/checkpoint pertencente a ESTA campanha (<see cref="CampaignId"/>) —
         /// nunca puxa checkpoint ou boss_autocheckpoint de outro jogo/save!
-        /// Sem snapshot, recua para HP/MP cheios no ponto seguro.
+        /// Sem snapshot, recua para HP/MP cheios no ponto seguro e perde todo o XP não consolidado da sessão.
         /// </summary>
         public bool TryRewindToLastCheckpoint(out string status)
         {
@@ -1294,6 +1340,12 @@ namespace PlanetDiscover.Backend
                     HeroWorldZ = vaultPos.Value.Z;
                     HeroMapTile = new TileCoord((int)Math.Round(vaultPos.Value.X), (int)Math.Round(vaultPos.Value.Z));
                 }
+            }
+
+            if (!restored)
+            {
+                // Mesmo sem snapshot em disco, a morte ainda perde todo o XP não consolidado da sessão atual!
+                SessionUnconsolidatedXpRules.ForfeitUnconsolidatedXp(PlayerSquad, ReserveSquad, out _, out _);
             }
 
             if (restored && vaultPos != null && HeroMapTile.X == 0 && HeroMapTile.Z == 0)
@@ -1402,52 +1454,21 @@ namespace PlanetDiscover.Backend
                 OnStateChanged?.Invoke();
             }
 
+            // Economia de colônias conquistadas (Mina, Quartel, Hangar, Tributos) continua ativa em background mesmo na Nave-Mãe ou Voo 3D!
+            if (CurrentMode == GameModeState.FarmAndExplore || CurrentMode == GameModeState.SpaceFlight3D || CurrentMode == GameModeState.StarMap)
+            {
+                TickBackgroundColonies(deltaSeconds);
+            }
+
             if (CurrentMode == GameModeState.FarmAndExplore)
             {
                 TickCosmicTimeAndSurvival(deltaSeconds, paused: false);
-
-                // 1. Mineração em tempo real
-                if (ResourceMine.TickMining(Galaxy, Inventory, deltaSeconds, out string mineLog, HeroHarvestSpeedMultiplier) > 0 && !string.IsNullOrEmpty(mineLog))
-                {
-                    Log(mineLog);
-                    OnStateChanged?.Invoke();
-                }
-
-                // 2. Quartel & Fábrica de Tropas (fila em tempo real)
-                var spawnedTroops = BarracksAndFleet.TickTroopProduction(deltaSeconds, PlayerSquad, out var troopLogs);
-                if (spawnedTroops.Count > 0)
-                {
-                    foreach (var tl in troopLogs) Log(tl);
-                    OnStateChanged?.Invoke();
-                }
-
-                // 2b. Doca Espacial (fila de construção de Naves em tempo real)
-                var builtShips = BarracksAndFleet.TickShipProduction(deltaSeconds, out var shipLogs);
-                if (builtShips.Count > 0)
-                {
-                    foreach (var sl in shipLogs) Log(sl);
-                    OnStateChanged?.Invoke();
-                }
-
-                // 2c. Hangar de Naves de Combate (fila de construção em tempo real)
-                var builtCombatShips = Hangar.TickProduction(deltaSeconds, out var hangarLogs);
-                if (builtCombatShips.Count > 0)
-                {
-                    foreach (var hl in hangarLogs) Log(hl);
-                    OnStateChanged?.Invoke();
-                }
 
                 // 3. Estudo / Academia Tática (24h, 48h ou 78h conforme o Tier 1..3 sorteado; 1s real = 0.25h de jogo)
                 var gradLogs = ExperienceSystem.AdvanceStudyHours(PlayerSquad, deltaSeconds * 0.25f);
                 if (gradLogs.Count > 0)
                 {
                     foreach (var gl in gradLogs) Log(gl);
-                    OnStateChanged?.Invoke();
-                }
-
-                // 3b. Produção passiva das colônias conquistadas (Soberanos + Recursos)
-                if (PlanetConquest != null && PlanetConquest.TickColonyProduction(deltaSeconds, Galaxy) > 0)
-                {
                     OnStateChanged?.Invoke();
                 }
 
@@ -2922,6 +2943,9 @@ namespace PlanetDiscover.Backend
             // A Nave-Mãe pousada vira o Quartel General: único prédio que não sai do Modo Construção.
             EnsureHeadquartersAtLanding(tileX, tileZ);
 
+            // Garante os 3 coletores iniciais estilo Warcraft (Rover Aranha, Drone, Golem) operando na nova base!
+            ResourceMine?.EnsureStarterHarvestersForBase(planet.PlanetId);
+
             if (reward != null)
             {
                 Inventory.Gold += reward.Sovereigns;
@@ -2943,6 +2967,168 @@ namespace PlanetDiscover.Backend
 
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
+        }
+
+        /// <summary>
+        /// Inicia a Batalha de Conquista Planetária (Modo StarCraft: Base ANU vs Base Arconde)
+        /// para o planeta escolhido. Chamado sempre que o jogador decide conquistar um planeta.
+        /// </summary>
+        public ActionResult StartPlanetaryConquestBattle(string planetId, bool devOverride = false)
+        {
+            if (Galaxy == null)
+                return ActionResult.Fail("Sistema estelar indisponível.");
+
+            PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
+            string targetId = string.IsNullOrWhiteSpace(planetId)
+                ? (ActivePlanet != null ? ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId)
+                : planetId.Trim();
+
+            var target = Galaxy.GetPlanet(targetId);
+            if (target == null)
+                return ActionResult.Fail($"Planeta '{targetId}' não encontrado na galáxia.");
+
+            int heroLv = (PlayerSquad != null && PlayerSquad.Count > 0) ? PlayerSquad[0].Level : 1;
+            if (!PlanetConquest.BeginGroundConquestBattle(target, heroLv, devOverride, out string msg))
+                return ActionResult.Fail(msg);
+
+            Log(msg);
+            OnPlanetConquestStageChanged?.Invoke(target.PlanetId, PlanetConquest.GetOrCreateRecord(target).Stage);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        /// <summary>
+        /// Conclui a Batalha de Conquista Planetária (Modo StarCraft).
+        /// Em caso de vitória, entrega espólios de guerra, libera a conquista e (com autoFoundBase=true)
+        /// pousa direto no MODO BASE com QG e coletores Warcraft ativos!
+        /// </summary>
+        public ActionResult CompletePlanetaryConquestBattle(
+            string planetId,
+            bool victory,
+            int bonusMetals = 0,
+            int bonusMinerals = 0,
+            int bonusOrganic = 0,
+            bool autoFoundBase = true)
+        {
+            if (Galaxy == null)
+                return ActionResult.Fail("Sistema estelar indisponível.");
+
+            PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
+            string targetId = string.IsNullOrWhiteSpace(planetId)
+                ? (ActivePlanet != null ? ActivePlanet.PlanetId : PlanetConquestManager.RecommendedFirstBasePlanetId)
+                : planetId.Trim();
+
+            var target = Galaxy.GetPlanet(targetId);
+            if (target == null)
+                return ActionResult.Fail($"Planeta '{targetId}' não encontrado.");
+
+            if (!victory)
+            {
+                string defeatMsg = $"Derrota na Conquista de {target.Name}. Reorganize suas 22 Classes, Monstros e Naves e tente novamente!";
+                Log(defeatMsg);
+                OnStateChanged?.Invoke();
+                return ActionResult.Fail(defeatMsg);
+            }
+
+            if (!PlanetConquest.MarkGroundConquestBattleWon(target, out string winMsg))
+                return ActionResult.Fail(winMsg);
+
+            int met = Math.Max(12, bonusMetals);
+            int min = Math.Max(16, bonusMinerals);
+            int org = Math.Max(10, bonusOrganic);
+            int sob = 320 + target.DangerLevel * 180;
+            int dust = 40 + target.DangerLevel * 20;
+
+            Inventory.Gold += sob;
+            CrystalDust += dust;
+            ResourceMine.AddResource(PlanetResourceType.Metals, met, Inventory);
+            ResourceMine.AddResource(PlanetResourceType.Minerals, min, Inventory);
+            ResourceMine.AddResource(PlanetResourceType.OrganicMatter, org, Inventory);
+            Log($"[CONQUISTA PLANETÁRIA] Vitória em {target.Name}! Espólios: +{sob:N0} SOB, +{met} Metais, +{min} Minerais, +{org} Orgânicos, +{dust} Pó de Estrela!");
+
+            var rec = PlanetConquest.GetOrCreateRecord(target);
+            if (autoFoundBase)
+            {
+                // Desce para a superfície do planeta e entra imediatamente no Modo Base (QG + Coletores Warcraft)
+                StartPlanetConquestFromMotherShip(target.PlanetId, devOverride: true);
+                if (!rec.IsConquered)
+                {
+                    CompleteMothershipLandingConquest(rec.LandingTileX, rec.LandingTileZ);
+                }
+                else
+                {
+                    ResourceMine?.EnsureStarterHarvestersForBase(target.PlanetId);
+                }
+            }
+            else
+            {
+                OnPlanetConquestStageChanged?.Invoke(target.PlanetId, rec.Stage);
+                OnStateChanged?.Invoke();
+            }
+
+            return ActionResult.Success(winMsg);
+        }
+
+        /// <summary>
+        /// Chamado pelo controlador visual dos bots coletores estilo Warcraft na superfície quando um bot
+        /// conclui a viagem jazida -> Mina/Base e deposita a carga real no estoque do jogador!
+        /// </summary>
+        public int RecordHarvesterDeliveryForActivePlanet(PlanetResourceType type, int baseAmount = 2)
+        {
+            var planet = ActivePlanet;
+            if (planet == null || ResourceMine == null) return 0;
+            if (PlanetConquest != null && !PlanetConquest.IsPlanetConquered(planet.PlanetId)) return 0;
+            int deposited = ResourceMine.RecordHarvesterDelivery(planet.PlanetId, type, baseAmount, Inventory);
+            if (deposited > 0)
+            {
+                OnStateChanged?.Invoke();
+            }
+            return deposited;
+        }
+
+        private void TickBackgroundColonies(float deltaSeconds)
+        {
+            if (deltaSeconds <= 0f) return;
+
+            // 1. Mineração em tempo real apenas em planetas conquistados (ou legado já desbloqueados)
+            Func<string, bool> conqueredFilter = pid =>
+                PlanetConquest == null || PlanetConquest.IsPlanetConquered(pid);
+            int mined = ResourceMine.TickMining(Galaxy, Inventory, deltaSeconds, out string mineLog, HeroHarvestSpeedMultiplier, conqueredFilter);
+            if (mined > 0)
+            {
+                if (!string.IsNullOrEmpty(mineLog)) Log(mineLog);
+                OnStateChanged?.Invoke();
+            }
+
+            // 2. Quartel & Fábrica de Tropas (fila em tempo real)
+            var spawnedTroops = BarracksAndFleet.TickTroopProduction(deltaSeconds, PlayerSquad, out var troopLogs);
+            if (spawnedTroops.Count > 0)
+            {
+                foreach (var tl in troopLogs) Log(tl);
+                OnStateChanged?.Invoke();
+            }
+
+            // 2b. Doca Espacial (fila de construção de Naves em tempo real)
+            var builtShips = BarracksAndFleet.TickShipProduction(deltaSeconds, out var shipLogs);
+            if (builtShips.Count > 0)
+            {
+                foreach (var sl in shipLogs) Log(sl);
+                OnStateChanged?.Invoke();
+            }
+
+            // 2c. Hangar de Naves de Combate (fila de construção em tempo real)
+            var builtCombatShips = Hangar.TickProduction(deltaSeconds, out var hangarLogs);
+            if (builtCombatShips.Count > 0)
+            {
+                foreach (var hl in hangarLogs) Log(hl);
+                OnStateChanged?.Invoke();
+            }
+
+            // 3b. Produção passiva das colônias conquistadas (Soberanos + Recursos)
+            if (PlanetConquest != null && PlanetConquest.TickColonyProduction(deltaSeconds, Galaxy) > 0)
+            {
+                OnStateChanged?.Invoke();
+            }
         }
 
         private void EnsureHeadquartersAtLanding(int tileX, int tileZ)
@@ -3335,6 +3521,8 @@ namespace PlanetDiscover.Backend
                 CurrentSaveSceneName = sceneName.Trim();
             if (!string.IsNullOrWhiteSpace(socketName))
                 LastCheckpointSocketName = socketName.Trim();
+
+            SessionUnconsolidatedXpRules.ConsolidateSquad(PlayerSquad, ReserveSquad);
 
             var repo = EnsureSaveRepository(customDirectory);
             int targetSlot = ResolvePreferredManualSaveSlotForCampaign(repo, campaignId);
@@ -4983,7 +5171,6 @@ namespace PlanetDiscover.Backend
                 {
                     target.OrbitalDefenseCleared = true;
                     PlanetConquest?.MarkOrbitalPhaseCleared(target.PlanetId, Galaxy, out _);
-                    MarkPlanetConquered(target.PlanetId);
                     int bonusCoreGold = ActiveOrbitalBattle.BonusQuantumCoresEarned * 90;
                     int goldReward = 140 + ActiveOrbitalBattle.EnemiesDestroyed * 75 + bonusCoreGold;
                     int salvageMetals = 4 + ActiveOrbitalBattle.EnemiesDestroyed * 2;
@@ -4995,7 +5182,7 @@ namespace PlanetDiscover.Backend
                     SideQuestCatalog.NotifyProgress(SideQuests, SideQuestObjectiveType.WinOrbitalBattles, 1);
                     ResourceMine.AddResource(PlanetResourceType.Metals, salvageMetals, Inventory);
                     ResourceMine.AddResource(PlanetResourceType.Minerals, salvageMinerals, Inventory);
-                    Log($"Destroços orbitais coletados: +{goldReward:N0} SOB, +{orbitalDust} Pó de Estrela, +{salvageMetals} Metais, +{salvageMinerals} Minerais! Pouso em {target.Name} liberado.");
+                    Log($"Destroços orbitais coletados: +{goldReward:N0} SOB, +{orbitalDust} Pó de Estrela, +{salvageMetals} Metais, +{salvageMinerals} Minerais! Conquista Planetária de {target.Name} liberada.");
                 }
             }
         }

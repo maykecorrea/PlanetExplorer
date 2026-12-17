@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.SquadBattle;
+using PlanetDiscover.Presentation.UI.PlanetaryConquest;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation.SquadBattle
 {
     /// <summary>
-    /// Orquestrador da partida RTS: monta o campo (terreno texturizado, luz, pós, decoração), mantém as views
-    /// sincronizadas com a simulação, traduz eventos em efeitos/alertas e alimenta o HUD. O input fica no parcial .Input.
+    /// Orquestrador da partida RTS / Conquista Planetária: monta o campo (terreno texturizado, luz, pós, decoração),
+    /// sincroniza Base ANU vs Base Arconde + ondas LoL + naves aéreas + coletores Warcraft e abre o Modal AAA de Upgrades/Tropas.
     /// </summary>
     public sealed partial class SquadBattleController : MonoBehaviour
     {
@@ -21,6 +22,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private SquadRtsCamera _cam;
         private SquadHud _hud;
+        private PlanetaryConquestBaseUpgradeModalView _conquestModal;
         private SquadFogAndMinimap _fog;
         private Transform _world, _unitsRoot, _fxRoot, _decorRoot;
         private Texture2D _groundTex;
@@ -28,43 +30,72 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly List<SquadEntityView> _dying = new List<SquadEntityView>();
         private readonly List<(GameObject go, int tx, int tz)> _decor = new List<(GameObject, int, int)>();
         private readonly List<FxItem> _fx = new List<FxItem>();
+        private MaterialPropertyBlock _fxMpb;
         private float _panelTimer, _fogTimer, _miniTimer, _decorTimer;
         private bool _ended;
         private int _lastSelectionVersion = -1;
         private Vector3? _lastAlertPos;
         private GameObject _rallyMarker;
 
+        private bool AnyModalOpen => (_hud != null && _hud.ModalOpen) || (_conquestModal != null && _conquestModal.IsOpen);
+
         private sealed class FxItem
         {
             public GameObject Go;
+            public MeshRenderer Renderer;
             public float T, Life;
             public Action<FxItem, float> Tick;
+            public Action OnExpire;
             public Vector3 A, B;
             public Color Color;
         }
 
         public void Init(IList<string> partyIds, string protagonistName, SquadAiDifficulty difficulty)
         {
+            var session = new SquadBattleSession(partyIds, protagonistName, difficulty);
+            InitWithSession(session, "Fenda de Aurora — destrua todas as construções do Império Arconde!");
+        }
+
+        public void InitPlanetaryConquest(string planetId, string planetName, int planetTier, IList<string> partyIds, string protagonistName, SquadAiDifficulty difficulty)
+        {
+            var session = SquadBattleSession.CreatePlanetaryConquest(planetId, planetName, planetTier, partyIds, protagonistName, difficulty);
+            string pName = string.IsNullOrWhiteSpace(planetName) ? "Planeta Hostil" : planetName;
+            InitWithSession(session, $"CONQUISTA DE {pName.ToUpperInvariant()} — destrua a Cidadela Arconde (NE) para liberar o MODO BASE!");
+        }
+
+        private void InitWithSession(SquadBattleSession session, string introAlert)
+        {
             Active = this;
-            Session = new SquadBattleSession(partyIds, protagonistName, difficulty);
+            Session = session;
+            _fxMpb = new MaterialPropertyBlock();
             BuildWorld();
             foreach (var e in Sim.Entities) EnsureView(e);
             var start = Session.Map.ExpeditionStart;
-            _cam = SquadRtsCamera.Create(transform, new Vector3(start.X + 6f, 0f, start.Z + 6f), Session.Map.WorldSize);
+            _cam = SquadRtsCamera.Create(transform, new Vector3(start.X + 8f, 0f, start.Z + 8f), Session.Map.WorldSize);
             _cam.Cam.cullingMask = 1 << WorldLayer;
             SquadRtsCamera.CreatePostVolume(transform);
             EnsureEventSystem();
             _hud = SquadHud.Create(transform);
+            _conquestModal = PlanetaryConquestBaseUpgradeModalView.Create(transform);
             _hud.MinimapImage.texture = _fog.MinimapTexture;
             _hud.OnHeroCardClicked = OnHeroCard;
             _hud.OnSelectionCardClicked = id => { Session.Selection.SetSingle(id); };
             _hud.OnQueueSlotClicked = OnQueueSlot;
             _hud.OnIdleWorkerClicked = SelectIdleWorker;
             _hud.OnMenuClicked = OpenPauseMenu;
-            _hud.PushAlert("Fenda de Aurora — destrua todas as construções da Legião do Vazio!");
-            _hud.PushAlert("Seus campeões chegaram: arraste para selecionar, botão direito para mover/atacar.", new Color(0.7f, 1f, 0.8f));
+            _hud.OnOpenConquestModal = OpenConquestCommandModal;
+            _hud.PushAlert(introAlert);
+            _hud.PushAlert("Use [U] Upgrades Nv.1→5 · [T] 22 Classes & Únicos · [Y] Monstros & Naves · [G] Base Arconde!", new Color(0.65f, 1f, 0.85f));
             if (Session.HeroIds.Count > 0) Session.Selection.SetSingle(Session.HeroIds[0]);
             SetLayerRecursive(gameObject, WorldLayer, includeUi: false);
+        }
+
+        public void OpenConquestCommandModal(int tabIndex)
+        {
+            if (_ended || _conquestModal == null) return;
+            if (_hud != null && _hud.ModalOpen) _hud.HideModal();
+            var tab = (ConquestCommandModalTab)Mathf.Clamp(tabIndex, 0, 3);
+            _conquestModal.Open(Sim, Human, tab);
         }
 
         private void OnDestroy() { if (Active == this) Active = null; }
@@ -214,13 +245,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (Session == null) return;
             float dt = Mathf.Min(0.1f, Time.unscaledDeltaTime);
-            Session.Paused = _hud.ModalOpen || _ended;
+            Session.Paused = AnyModalOpen || _ended;
             Session.Advance(dt);
             foreach (var ev in Session.FrameEvents) HandleEvent(ev);
             SyncViews(dt);
             TickFx(dt);
             if (!_ended) TickInput(dt);
-            _cam.Tick(dt, _hud.IsPointerOverHud(MousePos()), !_hud.ModalOpen);
+            _cam.Tick(dt, _hud.IsPointerOverHud(MousePos()), !AnyModalOpen);
             RefreshHud(dt);
         }
 
@@ -291,10 +322,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (_views.TryGetValue(src.Id, out var sv) && src.IsUnitLike) sv.TriggerAttack(src);
                     bool seen = Sim.IsVisibleTo(Human, src) || Sim.IsTileVisible(Human, Sim.Grid.TileX(ev.Point.X), Sim.Grid.TileZ(ev.Point.Z));
                     if (!seen) break;
-                    var from = sv != null ? sv.transform.position + Vector3.up * (src.IsBuilding ? src.Building.ModelHeight * 0.9f : 1.2f) : ToWorld(src.Pos) + Vector3.up;
+                    float yOff = src.IsBuilding ? src.Building.ModelHeight * 0.9f : (src.IsFlying ? Mathf.Max(5f, src.Unit.FlightAltitude) : 1.2f);
+                    var from = sv != null ? sv.transform.position + Vector3.up * yOff : ToWorld(src.Pos) + Vector3.up * yOff;
                     var to = ToWorld(ev.Point) + Vector3.up * 1f;
                     var col = SquadVisualKit.FactionColor(src.Faction);
-                    if (ev.Amount == 1) SpawnProjectile(from, to, col, src.Unit != null && src.Unit.SplashRadius > 0f);
+                    bool heavy = (src.Unit != null && src.Unit.SplashRadius > 0f) || (src.IsBuilding && SquadStructureUpgradeRules.TowerSplashRadius(src.StructureLevel) > 0f);
+                    if (ev.Amount == 1) SpawnProjectile(from, to, col, heavy);
                     else SpawnBurst(to, col, 0.9f, 0.18f);
                     break;
                 }
@@ -306,17 +339,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     if (_views.TryGetValue(src.Id, out var cv)) cv.TriggerCast(ev.Text, at);
                     if (!Sim.IsVisibleTo(Human, src)) break;
                     if (ev.Amount < 0) { SpawnBurst(at + Vector3.up, new Color(0.5f, 1f, 0.6f), 1.2f, 0.45f); break; }
-                    var a = src.Hero != null && ev.Amount < src.Hero.Abilities.Count ? src.Hero.Abilities[ev.Amount] : null;
+                    SquadAbilityDef a = null;
+                    if (src.Hero != null && ev.Amount < src.Hero.Abilities.Count)
+                        a = src.Hero.Abilities[ev.Amount];
+                    else if (src.Unit != null && src.Unit.UnitAbilities != null && ev.Amount < src.Unit.UnitAbilities.Length)
+                        a = src.Unit.UnitAbilities[ev.Amount];
                     if (a == null) break;
+                    float castY = src.IsFlying ? Mathf.Max(5f, src.Unit.FlightAltitude) : 1.4f;
                     switch (a.Kind)
                     {
-                        case SquadAbilityKind.AreaDamage: SpawnRing(at, new Color(1f, 0.55f, 0.25f), a.Radius * 2f, 0.6f); SpawnBurst(at + Vector3.up, new Color(1f, 0.7f, 0.3f), a.Radius, 0.5f); break;
-                        case SquadAbilityKind.Heal: SpawnRing(ToWorld(src.Pos), new Color(0.4f, 1f, 0.55f), a.Radius * 2f, 0.8f); break;
+                        case SquadAbilityKind.AreaDamage: SpawnRing(at, new Color(1f, 0.55f, 0.25f), Mathf.Max(2.2f, a.Radius * 2f), 0.6f); SpawnBurst(at + Vector3.up, new Color(1f, 0.7f, 0.3f), Mathf.Max(1.6f, a.Radius), 0.5f); break;
+                        case SquadAbilityKind.Heal: SpawnRing(ToWorld(src.Pos), new Color(0.4f, 1f, 0.55f), Mathf.Max(2.4f, a.Radius * 2f), 0.8f); break;
                         case SquadAbilityKind.Rally: SpawnRing(ToWorld(src.Pos), SquadVisualKit.ExpeditionAccent, (a.Radius + 2f) * 2f, 0.8f); break;
                         case SquadAbilityKind.Stun: SpawnBurst(at + Vector3.up * 1.5f, new Color(0.7f, 0.8f, 1f), 1.8f, 0.5f); break;
-                        default: SpawnProjectile(ToWorld(src.Pos) + Vector3.up * 1.4f, at + Vector3.up, SquadVisualKit.FactionAccent(src.Faction) * 1.5f, true); break;
+                        default: SpawnProjectile(ToWorld(src.Pos) + Vector3.up * castY, at + Vector3.up, SquadVisualKit.FactionAccent(src.Faction) * 1.5f, true); break;
                     }
-                    if (src.Faction == Human) _hud.PushAlert(src.NamePt + ": " + a.NamePt, new Color(0.85f, 0.9f, 1f));
+                    if (src.IsHero && src.Faction == Human) _hud.PushAlert(src.NamePt + ": " + a.NamePt, new Color(0.85f, 0.9f, 1f));
                     break;
                 }
                 case SquadEventType.LevelUp:
@@ -332,6 +370,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                     break;
                 }
+                case SquadEventType.StructureUpgraded:
+                    SpawnPillar(ToWorld(ev.Point), ev.Faction == Human ? new Color(1f, 0.86f, 0.32f) : new Color(0.95f, 0.25f, 0.55f));
+                    if (ev.Faction == Human) _hud.PushAlert("★ " + ev.Text, new Color(1f, 0.88f, 0.42f));
+                    break;
+                case SquadEventType.WaveSpawned:
+                    if (ev.Faction == Human) _hud.PushAlert("🌊 " + ev.Text, new Color(0.55f, 0.96f, 1f));
+                    break;
                 case SquadEventType.BuildingComplete:
                     if (ev.Faction == Human) _hud.PushAlert("Construção concluída: " + ev.Text, new Color(0.6f, 1f, 0.75f));
                     break;
@@ -358,12 +403,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private static Vector3 ToWorld(Vec2 p) => new Vector3(p.X, 0f, p.Z);
 
-        // Efeitos leves (tempo não escalado, sem partículas pesadas)
-        private FxItem AddFx(GameObject go, float life, Action<FxItem, float> tick)
+        // Efeitos leves (tempo não escalado, MaterialPropertyBlock zero-leak e OnExpire garantido)
+        private FxItem AddFx(GameObject go, float life, Action<FxItem, float> tick, Action onExpire = null)
         {
             SetLayerRecursive(go, WorldLayer);
             go.transform.SetParent(_fxRoot, true);
-            var f = new FxItem { Go = go, Life = life, Tick = tick };
+            var f = new FxItem { Go = go, Renderer = go.GetComponentInChildren<MeshRenderer>(), Life = life, Tick = tick, OnExpire = onExpire };
             _fx.Add(f);
             return f;
         }
@@ -374,9 +419,28 @@ namespace PlanetDiscover.Presentation.SquadBattle
             {
                 var f = _fx[i];
                 f.T += dt;
-                if (f.Go == null || f.T >= f.Life) { if (f.Go != null) Destroy(f.Go); _fx.RemoveAt(i); continue; }
-                f.Tick?.Invoke(f, f.T / f.Life);
+                if (f.Go == null || f.T >= f.Life)
+                {
+                    var expireCb = f.OnExpire;
+                    f.OnExpire = null;
+                    if (f.Go != null) Destroy(f.Go);
+                    _fx.RemoveAt(i);
+                    expireCb?.Invoke();
+                    continue;
+                }
+                f.Tick?.Invoke(f, Mathf.Clamp01(f.T / Mathf.Max(0.001f, f.Life)));
             }
+        }
+
+        private void ApplyFxAlpha(MeshRenderer mr, Color baseColor, float alpha)
+        {
+            if (mr == null) return;
+            if (_fxMpb == null) _fxMpb = new MaterialPropertyBlock();
+            var cc = new Color(baseColor.r, baseColor.g, baseColor.b, Mathf.Clamp01(alpha));
+            mr.GetPropertyBlock(_fxMpb);
+            _fxMpb.SetColor("_BaseColor", cc);
+            _fxMpb.SetColor("_Color", cc);
+            mr.SetPropertyBlock(_fxMpb);
         }
 
         private void SpawnProjectile(Vector3 from, Vector3 to, Color c, bool heavy)
@@ -390,20 +454,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             mr.sharedMaterial = SquadVisualKit.Lit(c, 0f, 0.9f, c * 4f);
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             float life = Mathf.Clamp(Vector3.Distance(from, to) / (heavy ? 18f : 40f), 0.08f, 0.6f);
+            Action onImpact = heavy ? () => SpawnBurst(to, c, 2.5f, 0.45f) : (Action)null;
             var f = AddFx(go, life, (fx, t) =>
             {
                 var p = Vector3.Lerp(fx.A, fx.B, t) + Vector3.up * Mathf.Sin(t * Mathf.PI) * (fx.Color.a > 0.9f ? 2.5f : 0.3f);
                 fx.Go.transform.LookAt(p + (fx.B - fx.A));
                 fx.Go.transform.position = p;
-            });
+            }, onImpact);
             f.A = from; f.B = to; f.Color = new Color(c.r, c.g, c.b, heavy ? 1f : 0.5f);
-            if (heavy) StartCoroutineFree(life, () => { SpawnBurst(to, c, 2.5f, 0.45f); });
-        }
-
-        private void StartCoroutineFree(float delay, Action a)
-        {
-            var go = new GameObject("Delay");
-            AddFx(go, delay, null).Tick = (fx, t) => { if (t >= 0.97f && fx.Life > 0f) { fx.Life = -1f; a(); } };
         }
 
         private void SpawnBurst(Vector3 at, Color c, float size, float life)
@@ -412,14 +470,14 @@ namespace PlanetDiscover.Presentation.SquadBattle
             go.transform.position = at;
             var q = SquadVisualKit.GroundQuad("Flash", go.transform, 1f, SquadVisualKit.Transparent(new Color(c.r, c.g, c.b, 0.9f), SquadVisualKit.GlowTexture, true, 20), 0f);
             q.transform.localRotation = Quaternion.identity;
-            AddFx(go, life, (fx, t) =>
+            var f = AddFx(go, life, (fx, t) =>
             {
                 if (_cam != null) fx.Go.transform.rotation = _cam.transform.rotation;
                 float k = size * (0.4f + t * 0.9f);
                 fx.Go.transform.localScale = new Vector3(k, k, k);
-                var mr = fx.Go.GetComponentInChildren<MeshRenderer>();
-                if (mr != null) { var m = mr.material; var cc = m.color; cc.a = 0.9f * (1f - t); m.color = cc; if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", cc); }
+                ApplyFxAlpha(fx.Renderer, fx.Color, 0.9f * (1f - t));
             });
+            f.Color = c;
         }
 
         private void SpawnRing(Vector3 at, Color c, float size, float life)
@@ -427,13 +485,13 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var go = new GameObject("Ring");
             go.transform.position = at + Vector3.up * 0.06f;
             SquadVisualKit.GroundQuad("R", go.transform, 1f, SquadVisualKit.Transparent(new Color(c.r, c.g, c.b, 1f), SquadVisualKit.RingTexture, true, 20), 0f);
-            AddFx(go, life, (fx, t) =>
+            var f = AddFx(go, life, (fx, t) =>
             {
                 float k = size * Mathf.Lerp(0.3f, 1f, Mathf.Sqrt(t));
                 fx.Go.transform.localScale = new Vector3(k, 1f, k);
-                var mr = fx.Go.GetComponentInChildren<MeshRenderer>();
-                if (mr != null) { var m = mr.material; var cc = m.color; cc.a = 1f - t; m.color = cc; if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", cc); }
+                ApplyFxAlpha(fx.Renderer, fx.Color, 1f - t);
             });
+            f.Color = c;
         }
 
         private void SpawnPillar(Vector3 at, Color c)
@@ -460,6 +518,11 @@ namespace PlanetDiscover.Presentation.SquadBattle
             int idle = 0;
             foreach (var e in Sim.Entities) if (e.Faction == Human && e.IsWorker && e.Order.Type == SquadOrderType.None) idle++;
             _hud.SetResources(p.Minerals, p.Metals, p.SupplyUsed, p.SupplyCap, Sim.Time, idle);
+
+            string laneStr = p.WaveConfig.FocusLane == SquadLaneId.All ? "3 Rotas"
+                : p.WaveConfig.FocusLane == SquadLaneId.Top ? "Topo"
+                : p.WaveConfig.FocusLane == SquadLaneId.Bot ? "Baixo" : "Meio";
+            _hud.SetWaveStatus(p.WaveConfig.AutoWavesEnabled, p.WaveConfig.WavesDispatched + 1, p.WaveConfig.WaveTimer, laneStr);
 
             // Barras de vida flutuantes
             _hud.BeginBars();
@@ -558,15 +621,24 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 return;
             }
             var en = Sim.Get(ids[0]);
-            Texture portrait = Resources.Load<Texture2D>("UI/SquadBattle/Portraits/" + (en.IsHero ? "hero_" + en.Hero?.HeroId : en.DefId));
+            Texture portrait = null;
+            if (en.Unit != null && !string.IsNullOrEmpty(en.Unit.ThumbnailPath))
+                portrait = Resources.Load<Texture2D>(en.Unit.ThumbnailPath);
+            if (portrait == null && en.Building != null && !string.IsNullOrEmpty(en.Building.ThumbnailPath))
+                portrait = Resources.Load<Texture2D>(en.Building.ThumbnailPath);
+            if (portrait == null)
+                portrait = Resources.Load<Texture2D>("UI/SquadBattle/Portraits/" + (en.IsHero ? "hero_" + en.Hero?.HeroId : en.DefId));
+
             string hpText = en.IsResource ? "Restante: " + en.ResourceAmount + " / " + en.ResourceMax : "Vida " + Mathf.CeilToInt(en.Hp) + " / " + Mathf.CeilToInt(en.MaxHp) + (en.MaxMana > 0 ? "   Mana " + Mathf.FloorToInt(en.Mana) + " / " + Mathf.FloorToInt(en.MaxMana) : "");
             string stats;
             var queue = new List<(string, float)>();
             float xp01 = -1f;
-            if (en.IsResource) stats = en.ResourceType == PlanetResourceType.Metals ? "Veio de metal: coletores extraem 4 por viagem." : "Campo de cristal: coletores extraem 8 por viagem.";
+            if (en.IsResource) stats = en.ResourceType == PlanetResourceType.Metals ? "Veio de metal: coletores Warcraft extraem metal e levam até a base." : "Campo de cristal: coletores Warcraft extraem cristais e levam até a base.";
             else if (en.IsBuilding)
             {
-                stats = en.Building.DescriptionPt + "\nArmadura " + en.Building.Armor + " (Fortificada)" + (en.Building.AttackDamage > 0 ? "   Dano " + en.Building.AttackDamage + "   Alcance " + en.Building.AttackRange : "") + (en.Building.SupplyProvided > 0 ? "   +" + en.Building.SupplyProvided + " suprimento" : "");
+                int dmg = Sim.EffectiveDamage(en);
+                float rng = Sim.AttackRangeOf(en);
+                stats = $"Nível {en.StructureLevel}/{SquadStructureUpgradeRules.MaxLevel}  ·  {en.Building.DescriptionPt}\nArmadura {Sim.EffectiveArmor(en):0} (Fortificada)" + (dmg > 0 ? $"   Dano {dmg}   Alcance {rng:0.#}" : "") + (en.Building.SupplyProvided > 0 ? $"   +{en.Building.SupplyProvided} suprimento" : "");
                 if (en.UnderConstruction) stats = "Em construção: " + Mathf.RoundToInt(en.BuildProgress * 100f) + "%\n" + stats;
                 foreach (var item in en.Production)
                 {
@@ -577,7 +649,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             else
             {
                 var u = en.Unit;
-                stats = "Dano " + Sim.EffectiveDamage(en) + " (" + AttackTypePt(u.AttackType) + ")   Armadura " + Sim.EffectiveArmor(en).ToString("0.#") + " (" + ArmorTypePt(u.ArmorType) + ")\nAlcance " + u.AttackRange.ToString("0.#") + "   Velocidade " + u.MoveSpeed.ToString("0.#") + (en.IsWorker && en.Carry > 0 ? "   Carregando " + en.Carry : "");
+                stats = "Dano " + Sim.EffectiveDamage(en) + " (" + AttackTypePt(u.AttackType) + ")   Armadura " + Sim.EffectiveArmor(en).ToString("0.#") + " (" + ArmorTypePt(u.ArmorType) + ")\nAlcance " + u.AttackRange.ToString("0.#") + "   Velocidade " + u.MoveSpeed.ToString("0.#") + (u.IsFlying ? "   ✈ AÉREA" : "") + (en.IsWorker && en.Carry > 0 ? "   Carregando " + en.Carry : "");
                 if (en.IsHero)
                 {
                     int lvl = en.Level;
@@ -589,8 +661,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 else stats += "\n" + u.DescriptionPt;
                 if (en.Faction == SquadFaction.Neutral) stats += "\nCriatura nível " + u.Level + " — XP para campeões e cristais de recompensa.";
             }
-            string title = en.IsHero ? en.NamePt + "  —  " + (en.Faction == Human ? "Campeão da Party" : "Campeão inimigo") : en.NamePt;
-            if (!en.IsResource && en.Faction != Human) title += en.Faction == SquadFaction.Neutral ? "  (neutro)" : "  (inimigo)";
+            string title = en.IsHero ? en.NamePt + "  —  " + (en.Faction == Human ? "Campeão da Party" : "General Arconde") : en.NamePt;
+            if (!en.IsResource && en.Faction != Human) title += en.Faction == SquadFaction.Neutral ? "  (neutro)" : "  (Arconde)";
             _hud.ShowSingle(title, Initials(en.NamePt), portrait, en.IsResource ? (en.ResourceMax > 0 ? en.ResourceAmount / (float)en.ResourceMax : 0f) : en.Hp01, hpText,
                 en.MaxMana > 0 ? en.Mana / en.MaxMana : -1f, xp01, stats, en.Faction == Human ? queue : null);
         }
@@ -601,44 +673,49 @@ namespace PlanetDiscover.Presentation.SquadBattle
         {
             if (_ended) return;
             _ended = true;
+            if (_conquestModal != null && _conquestModal.IsOpen) _conquestModal.Close();
             Sim.ComputeRewards(Human, out int metals, out int minerals, out int organic);
             var p = Sim.Player(Human);
             int maxLvl = 1; foreach (var id in Session.HeroIds) { var h = Sim.Get(id); if (h != null) maxLvl = Mathf.Max(maxLvl, h.Level); }
             int camps = 0; foreach (var c in Sim.Camps) if (c.Cleared) camps++;
             int s = Mathf.FloorToInt(Sim.Time);
-            string body = (victory ? "A Legião do Vazio foi expulsa da Fenda de Aurora!" : "O Bastião ANU caiu. A Legião tomou a Fenda de Aurora.") +
+            string pName = string.IsNullOrEmpty(Sim.TargetPlanetName) ? "Fenda de Aurora" : Sim.TargetPlanetName;
+            string headline = Sim.IsPlanetaryConquestMode
+                ? (victory ? $"A Cidadela Arconde de {pName} foi destruída! Modo Base & Coletores Warcraft LIBERADOS!" : $"A Cidadela ANU caiu em {pName}. Reorganize suas 22 Classes, Monstros e Naves!")
+                : (victory ? "O Império Arconde foi expulso da Fenda de Aurora!" : "O Bastião ANU caiu na Fenda de Aurora.");
+            string body = headline +
                 "\n\nDuração: " + (s / 60) + " min " + (s % 60) + " s" +
                 "\nInimigos derrotados: " + p.Kills + "   Perdas: " + p.Losses +
                 "\nCristais coletados: " + p.MineralsGathered + "   Metal coletado: " + p.MetalsGathered +
                 "\nAcampamentos limpos: " + camps + "   Maior nível de campeão: " + maxLvl +
-                "\n\n<color=#ffd77a>Recompensa para a sua base:</color>  +" + metals + " Metais   +" + minerals + " Minerais   +" + organic + " Matéria Orgânica";
-            _hud.ShowModal(victory ? "VITÓRIA" : "DERROTA", body,
-                ("Voltar ao menu", () => SquadBattleLauncher.Exit(true, metals, minerals, organic)));
+                "\n\n<color=#ffd77a>Espólios para sua Base Planetária:</color>  +" + metals + " Metais   +" + minerals + " Minerais   +" + organic + " Matéria Orgânica";
+            string cta = Sim.IsPlanetaryConquestMode && victory ? "✦ ENTRAR NO MODO BASE" : "Voltar à Campanha";
+            _hud.ShowModal(victory ? "CONQUISTA VITORIOSA" : "DERROTA", body,
+                (cta, () => SquadBattleLauncher.Exit(true, metals, minerals, organic, victory)));
         }
 
         private void OpenPauseMenu()
         {
             if (_ended) return;
+            if (_conquestModal != null && _conquestModal.IsOpen) { _conquestModal.Close(); return; }
             if (_hud.ModalOpen) { _hud.HideModal(); return; }
-            _hud.ShowModal("PAUSA", "Batalha de Esquadrão — Fenda de Aurora\n\nDestrua todas as construções da Legião do Vazio. Seus campeões ganham níveis lutando contra criaturas e inimigos.",
+            string mapLabel = Sim.IsPlanetaryConquestMode ? $"Conquista de {Sim.TargetPlanetName}" : "Batalha de Esquadrão — Fenda de Aurora";
+            _hud.ShowModal("PAUSA", mapLabel + "\n\nDestrua a Cidadela Arconde usando suas 22 Classes + Heróis Únicos, Monstros, Naves Aéreas, Torres Evoluíveis e Coletores Warcraft.",
                 ("Continuar", () => _hud.HideModal()),
                 ("Controles", ShowHelp),
-                ("Desistir", () => SquadBattleLauncher.Exit(false, 0, 0, 0)));
+                ("Desistir", () => SquadBattleLauncher.Exit(false, 0, 0, 0, false)));
         }
 
         private void ShowHelp()
         {
-            _hud.ShowModal("CONTROLES",
-                "Arrastar: caixa de seleção (prioriza unidades)   •   Shift: somar à seleção\n" +
-                "Duplo clique / Ctrl+clique: todos do mesmo tipo na tela\n" +
-                "Botão direito: mover, atacar, coletar, entregar, ponto de encontro (Shift enfileira)\n" +
+            _hud.ShowModal("CONTROLES — CONQUISTA PLANETÁRIA",
+                "[U] Upgrades da Base (Nv.1→5)   •   [T] 22 Classes & 13 Heróis Únicos\n" +
+                "[Y] Monstros, Naves Aéreas & Coletores   •   [G] Base Arconde & 6 Generais\n" +
+                "Arrastar: caixa de seleção   •   Botão direito: mover/atacar/coletar\n" +
                 "A: atacar-mover   S: parar   H: segurar posição   P: patrulhar   M: mover\n" +
-                "Trabalhador: B construir, G coletar, C devolver carga\n" +
-                "Campeões: F1 / F2 / F3 (duas vezes centraliza)   Q W E R: habilidades\n" +
-                "Ctrl+1..9 grava grupo, 1..9 chama (duas vezes centraliza), Shift+N soma\n" +
-                "Tab: próximo subgrupo   Espaço: último alerta   . : trabalhador ocioso\n" +
-                "Setas / bordas da tela / botão do meio: câmera   Roda: zoom   Alt+roda: girar\n" +
-                "Alt: mostrar todas as barras de vida   Esc: cancelar / pausa   F11: esta ajuda",
+                "Campeões: F1 / F2 / F3 (2x centraliza)   Q W E R: habilidades\n" +
+                "Ctrl+1..9 grava grupo, 1..9 chama   •   Alt: mostrar todas barras de vida\n" +
+                "Esc: fechar modal / pausa   •   F11: ajuda",
                 ("Voltar", OpenPauseMenuFromHelp));
         }
 

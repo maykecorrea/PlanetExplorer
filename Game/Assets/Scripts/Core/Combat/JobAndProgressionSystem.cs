@@ -326,6 +326,10 @@ namespace PlanetDiscover.Core.Combat
 
         public int Level = 1;
         public int Experience;
+        // Linha de base do XP já consolidado (salvo ao retornar à Nave-Mãe Planetária ou em Checkpoint).
+        // Todo XP acima desta linha de base fica pendente/em risco e é perdido se o jogador morrer antes de retornar.
+        public int ConsolidatedLevel;
+        public int ConsolidatedExperience;
         public int JobPoints = 120; // espelho do AvailableJp do ActiveJob para compatibilidade
 
         // Sistema de Morte em 3 Rounds estilo FFT (caído no chão -> se não reviver em 3 rounds vira Bola Biológica ou Baú!)
@@ -2052,6 +2056,9 @@ namespace PlanetDiscover.Core.Combat
             IList<CombatUnitState> squadForSpillover = null)
         {
             if (unit == null || !unit.IsAlive) return (0, 0, 0);
+
+            // Garante a linha de base de XP consolidado ANTES de somar o novo XP para que todo ganho da sessão fique marcado como pendente até retornar à Nave-Mãe/Checkpoint.
+            SessionUnconsolidatedXpRules.EnsureBaselineInitialized(unit);
 
             int adjustedJp = unit.EquippedPassiveId == "passive_jp_boost"
                 ? (int)Math.Round(jpAmount * 1.40f)

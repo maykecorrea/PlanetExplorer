@@ -242,6 +242,9 @@ public partial class MainWindow : Window
                 case "cancelPortalUpdate":
                     _coordinator.CancelPortalSelfUpdate();
                     break;
+                case "dismissPortalUpdate":
+                    _coordinator.DismissPortalUpdateError();
+                    break;
                 case "installOrUpdate":
                     _ = _coordinator.InstallOrUpdateGameAsync(gameId, forceRepair: false);
                     break;

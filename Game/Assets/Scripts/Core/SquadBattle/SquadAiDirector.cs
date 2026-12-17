@@ -78,9 +78,48 @@ namespace PlanetDiscover.Core.SquadBattle
             var main = FindMain();
             ManageWorkers(main);
             if (main != null) MacroBuild(main);
+            UpgradeBaseStructures();
             TrainArmy();
             Research();
             CommandArmy(main);
+        }
+
+        private static readonly SquadStructureBranch[] AiUpgradeOrder =
+        {
+            SquadStructureBranch.MineRefinery,
+            SquadStructureBranch.GroundBarracks,
+            SquadStructureBranch.Tower,
+            SquadStructureBranch.MonsterDen,
+            SquadStructureBranch.ShipHangar,
+            SquadStructureBranch.Citadel,
+        };
+
+        private void UpgradeBaseStructures()
+        {
+            if (!_sim.IsPlanetaryConquestMode) return;
+            int minReserve = Difficulty == SquadAiDifficulty.Hard ? 180 : 280;
+            if (Me.Minerals < minReserve) return;
+
+            SquadStructureBranch bestBranch = SquadStructureBranch.None;
+            int lowestLv = int.MaxValue;
+            foreach (var br in AiUpgradeOrder)
+            {
+                int lv = Me.GetStructureLevel(br);
+                if (lv >= SquadStructureUpgradeRules.MaxLevel) continue;
+                if (_sim.CanUpgradeStructure(Faction, br) != SquadCommandResult.Ok) continue;
+                var upSpec = SquadStructureUpgradeRules.GetUpgradeSpec(Me, br);
+                if (Me.Minerals - upSpec.CostMinerals < 120) continue;
+                if (lv < lowestLv)
+                {
+                    lowestLv = lv;
+                    bestBranch = br;
+                }
+            }
+            if (bestBranch != SquadStructureBranch.None)
+            {
+                if (SquadStructureUpgradeRules.TryUpgrade(_sim, Faction, bestBranch) == SquadCommandResult.Ok)
+                    Log("evolui " + bestBranch + " Nv." + Me.GetStructureLevel(bestBranch));
+            }
         }
 
         private SquadEntity FindMain()
@@ -132,13 +171,23 @@ namespace PlanetDiscover.Core.SquadBattle
             { if (TryBuild(main, SquadCatalog.BarracksOf(Faction))) Log("constrói quartel"); return; }
             if (_sim.HasCompleted(Faction, SquadCatalog.BarracksOf(Faction)))
             {
+                if (_sim.IsPlanetaryConquestMode)
+                {
+                    string denId = Faction == SquadFaction.Void ? SquadConquestCatalog.VoidMonsterPit : SquadConquestCatalog.ExpMonsterDen;
+                    string shipId = Faction == SquadFaction.Void ? SquadConquestCatalog.VoidShipyard : SquadConquestCatalog.ExpShipHangar;
+                    if (_sim.CountOwned(Faction, denId) == 0 && CountPendingBuildOrders(denId) == 0 && p.Minerals >= 220)
+                    { if (TryBuild(main, denId)) Log("reconstrói covil de monstros"); return; }
+                    if (_sim.CountOwned(Faction, shipId) == 0 && CountPendingBuildOrders(shipId) == 0 && p.Minerals >= 280 && p.Metals >= 140)
+                    { if (TryBuild(main, shipId)) Log("reconstrói hangar/doca de naves"); return; }
+                }
                 if (_sim.CountOwned(Faction, SquadCatalog.ForgeOf(Faction)) == 0 && CountPendingBuildOrders(SquadCatalog.ForgeOf(Faction)) == 0 && p.Minerals >= 200)
                 { if (TryBuild(main, SquadCatalog.ForgeOf(Faction))) Log("constrói forja"); return; }
                 if (_sim.CountOwned(Faction, SquadCatalog.SanctumOf(Faction)) == 0 && CountPendingBuildOrders(SquadCatalog.SanctumOf(Faction)) == 0 && p.Minerals >= 250 && p.Metals >= 100)
                 { if (TryBuild(main, SquadCatalog.SanctumOf(Faction))) Log("constrói santuário"); return; }
                 if (barracks < 2 && Mine(e => e.IsWorker).Count >= 10 && p.Minerals >= 300 && CountPendingBuildOrders(SquadCatalog.BarracksOf(Faction)) == 0)
                 { if (TryBuild(main, SquadCatalog.BarracksOf(Faction))) Log("constrói 2º quartel"); return; }
-                if (_sim.CountOwned(Faction, SquadCatalog.TowerOf(Faction)) < (Difficulty == SquadAiDifficulty.Hard ? 2 : 1) && _sim.Time > 240f && p.Minerals >= 250 && CountPendingBuildOrders(SquadCatalog.TowerOf(Faction)) == 0)
+                int desiredTowers = _sim.IsPlanetaryConquestMode ? (Difficulty == SquadAiDifficulty.Hard ? 5 : 4) : (Difficulty == SquadAiDifficulty.Hard ? 2 : 1);
+                if (_sim.CountOwned(Faction, SquadCatalog.TowerOf(Faction)) < desiredTowers && _sim.Time > (_sim.IsPlanetaryConquestMode ? 120f : 240f) && p.Minerals >= 250 && CountPendingBuildOrders(SquadCatalog.TowerOf(Faction)) == 0)
                 { if (TryBuild(main, SquadCatalog.TowerOf(Faction))) Log("constrói torre"); }
             }
         }
@@ -244,7 +293,22 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private string PickUnit(SquadEntity b)
         {
-            var army = Mine(e => e.IsUnitLike && !e.IsWorker && !e.IsHero);
+            var army = Mine(e => e.IsUnitLike && !e.IsWorker && !e.IsHero && !e.IsWaveUnit);
+            // Prédios de Monstros ou Naves escolhem a unidade mais forte desbloqueada
+            if (b.Building.StructureBranch == SquadStructureBranch.MonsterDen || b.Building.StructureBranch == SquadStructureBranch.ShipHangar)
+            {
+                int branchCount = 0;
+                var targetBranch = b.Building.StructureBranch == SquadStructureBranch.MonsterDen ? SquadTroopBranch.Monster : SquadTroopBranch.AirShip;
+                foreach (var u in army) if (u.Unit.Branch == targetBranch) branchCount++;
+                int cap = targetBranch == SquadTroopBranch.AirShip ? 5 : 7;
+                if (branchCount >= cap) return null;
+                var candidates = new List<string>();
+                foreach (var id in b.Building.Trains)
+                    if (_sim.CanTrain(b, id) == SquadCommandResult.Ok) candidates.Add(id);
+                if (candidates.Count == 0) return null;
+                return candidates[(branchCount + (int)(_sim.Time * 0.1f)) % candidates.Count];
+            }
+
             int melee = 0, ranged = 0, caster = 0, siege = 0;
             foreach (var u in army)
             {
@@ -258,7 +322,8 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             var options = new List<string>(b.Building.Trains);
             string Want(SquadUnitRole role) { foreach (var id in options) { var u = SquadCatalog.Unit(id); if (u != null && u.Role == role && _sim.CanTrain(b, id) == SquadCommandResult.Ok) return id; } return null; }
-            if (options.Exists(id => SquadCatalog.Unit(id)?.Role == SquadUnitRole.Caster))
+            bool isSanctumOnly = b.DefId == SquadCatalog.ExpSanctum || b.DefId == SquadCatalog.VoidSanctum;
+            if (isSanctumOnly)
             {
                 if (caster < Math.Max(1, army.Count / 5)) return Want(SquadUnitRole.Caster) ?? Want(SquadUnitRole.Siege);
                 if (siege < army.Count / 6) return Want(SquadUnitRole.Siege);
@@ -291,7 +356,8 @@ namespace PlanetDiscover.Core.SquadBattle
 
         private void CommandArmy(SquadEntity main)
         {
-            var army = Mine(e => e.IsUnitLike && !e.IsWorker && !e.IsHero);
+            // Unidades de onda automática (LanePush) seguem suas rotas LoL sem serem puxadas pela IA
+            var army = Mine(e => e.IsUnitLike && !e.IsWorker && !e.IsHero && !e.IsWaveUnit);
             var heroes = Mine(e => e.IsHero);
             int supply = ArmySupply(army);
             var enemyBase = FindEnemyBase();
@@ -313,8 +379,9 @@ namespace PlanetDiscover.Core.SquadBattle
 
             UseHeroAbilities(heroes);
 
-            // 3) Ataque em ondas
-            if (!_attacking && supply >= _attackThreshold && enemyBase != null && _sim.Time >= FirstWaveSeconds)
+            // 3) Ataque em ondas (na Conquista Planetária, Generais Arconde acompanham a ofensiva mais cedo!)
+            float effectiveFirstWave = _sim.IsPlanetaryConquestMode ? Math.Min(FirstWaveSeconds, 95f) : FirstWaveSeconds;
+            if (!_attacking && supply >= _attackThreshold && enemyBase != null && _sim.Time >= effectiveFirstWave)
             {
                 _attacking = true; WavesLaunched++;
                 _attackThreshold += Difficulty == SquadAiDifficulty.Hard ? 8 : 6;

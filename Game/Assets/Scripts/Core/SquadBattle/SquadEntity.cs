@@ -4,7 +4,7 @@ using PlanetDiscover.Core.Base;
 
 namespace PlanetDiscover.Core.SquadBattle
 {
-    public enum SquadOrderType { None, Move, AttackMove, Attack, Stop, Hold, Gather, ReturnCargo, Build, Cast, Patrol }
+    public enum SquadOrderType { None, Move, AttackMove, Attack, Stop, Hold, Gather, ReturnCargo, Build, Cast, Patrol, LanePush }
 
     [Serializable]
     public struct SquadOrder
@@ -15,6 +15,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public string BuildingId;
         public int AbilitySlot;
         public Vec2 PatrolOrigin;
+        public SquadLaneId Lane;
 
         public static SquadOrder Move(Vec2 p) => new SquadOrder { Type = SquadOrderType.Move, Point = p };
         public static SquadOrder AttackMove(Vec2 p) => new SquadOrder { Type = SquadOrderType.AttackMove, Point = p };
@@ -26,6 +27,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public static SquadOrder Build(string buildingId, Vec2 center) => new SquadOrder { Type = SquadOrderType.Build, BuildingId = buildingId, Point = center };
         public static SquadOrder Cast(int slot, int targetId, Vec2 point) => new SquadOrder { Type = SquadOrderType.Cast, AbilitySlot = slot, TargetId = targetId, Point = point };
         public static SquadOrder Patrol(Vec2 p) => new SquadOrder { Type = SquadOrderType.Patrol, Point = p };
+        public static SquadOrder LanePush(SquadLaneId lane, Vec2 goal) => new SquadOrder { Type = SquadOrderType.LanePush, Lane = lane, Point = goal };
     }
 
     public sealed class SquadProductionItem
@@ -50,7 +52,7 @@ namespace PlanetDiscover.Core.SquadBattle
                 case SquadCommandResult.NotEnoughMinerals: return "Cristais insuficientes.";
                 case SquadCommandResult.NotEnoughMetals: return "Metal insuficiente.";
                 case SquadCommandResult.SupplyBlocked: return "Suprimento esgotado: construa mais silos.";
-                case SquadCommandResult.MissingRequirement: return "Requisito de tecnologia não cumprido.";
+                case SquadCommandResult.MissingRequirement: return "Requisito de tecnologia ou nível de base não cumprido.";
                 case SquadCommandResult.QueueFull: return "Fila de produção cheia.";
                 case SquadCommandResult.InvalidPlacement: return "Não é possível construir aqui.";
                 case SquadCommandResult.NotReady: return "Ainda não está pronto.";
@@ -93,29 +95,40 @@ namespace PlanetDiscover.Core.SquadBattle
         public Vec2 PathGoal;
         public float RepathTimer;
         public float StuckTimer;
+        public float BuildStuckTimer;
         public int TargetId;
         public float AttackTimer;
         public float AttackAnimTimer;
 
+        // Rota automática estilo LoL
+        public SquadLaneId AssignedLane = SquadLaneId.Mid;
+        public int LaneWaypointIndex;
+        public bool IsWaveUnit;
+
         // Trabalhador
         public int GatherNodeId;
         public int LastGatherNodeId;
+        public Vec2 LastGatherPos;
+        public PlanetResourceType LastGatherType = PlanetResourceType.Minerals;
+        public bool HasLastGatherPos;
         public int Carry;
-        public PlanetResourceType CarryType;
+        public PlanetResourceType CarryType = PlanetResourceType.Minerals;
         public float GatherTimer;
 
         // Construção
         public bool UnderConstruction;
         public float BuildProgress = 1f;
+        public int StructureLevel = 1;
         public readonly List<SquadProductionItem> Production = new List<SquadProductionItem>();
         public bool HasRally;
         public Vec2 RallyPoint;
         public int RallyTargetId;
 
-        // Campeão
+        // Campeão & Skills automáticas de Tropa
         public int Level = 1;
         public int Xp;
         public readonly float[] AbilityCooldowns = new float[4];
+        public float UnitSkillCheckTimer;
         public bool HeroDead;
         public float ReviveTimer;
 
@@ -136,6 +149,7 @@ namespace PlanetDiscover.Core.SquadBattle
         public bool IsResource => Kind == SquadEntityKind.Resource;
         public bool IsHero => Kind == SquadEntityKind.Hero;
         public bool IsWorker => Unit != null && Unit.Role == SquadUnitRole.Worker;
+        public bool IsFlying => Unit != null && Unit.IsFlying;
         public bool IsCreep => Faction == SquadFaction.Neutral && Kind == SquadEntityKind.Unit;
         public bool Alive => IsResource ? ResourceAmount > 0 : (Hp > 0f && !HeroDead);
         public bool IsCompleteBuilding => IsBuilding && !UnderConstruction && Alive;
@@ -147,7 +161,7 @@ namespace PlanetDiscover.Core.SquadBattle
             get
             {
                 if (Unit != null) return Unit.SightRange;
-                if (Building != null) return UnderConstruction ? 5f : Building.SightRange;
+                if (Building != null) return UnderConstruction ? 5f : Building.SightRange + Math.Max(0, StructureLevel - 1) * 1.2f;
                 return 0f;
             }
         }
@@ -155,7 +169,12 @@ namespace PlanetDiscover.Core.SquadBattle
         public int Footprint => Building != null ? Building.FootprintTiles : 1;
     }
 
-    public enum SquadEventType { Spawned, Died, Attack, Hit, Cast, LevelUp, BuildingPlaced, BuildingComplete, TrainComplete, ResearchComplete, Alert, ResourceDelivered, HeroRevived, UnderAttack, Victory, Defeat }
+    public enum SquadEventType
+    {
+        Spawned, Died, Attack, Hit, Cast, LevelUp, BuildingPlaced, BuildingComplete,
+        TrainComplete, ResearchComplete, Alert, ResourceDelivered, HeroRevived,
+        UnderAttack, Victory, Defeat, StructureUpgraded, WaveSpawned
+    }
 
     public struct SquadEvent
     {
@@ -166,6 +185,19 @@ namespace PlanetDiscover.Core.SquadBattle
         public string Text;
         public int Amount;
         public SquadFaction Faction;
+    }
+
+    /// <summary>Configuração das ondas automáticas (estilo LoL) de uma facção nos 3 ramos de tropas.</summary>
+    public sealed class SquadFactionWaveConfig
+    {
+        public bool AutoWavesEnabled;
+        public SquadLaneId FocusLane = SquadLaneId.All;
+        public float WaveIntervalSeconds = 26f;
+        public float WaveTimer = 8f;
+        public int WavesDispatched;
+        public readonly List<string> GroundLineup = new List<string>();
+        public readonly List<string> MonsterLineup = new List<string>();
+        public readonly List<string> ShipLineup = new List<string>();
     }
 
     public sealed class SquadPlayerState
@@ -183,8 +215,22 @@ namespace PlanetDiscover.Core.SquadBattle
         public float IncomeMultiplier = 1f;
         public readonly Dictionary<string, int> UpgradeLevels = new Dictionary<string, int>(StringComparer.Ordinal);
         public readonly HashSet<string> ResearchInProgress = new HashSet<string>(StringComparer.Ordinal);
+        public readonly Dictionary<SquadStructureBranch, int> StructureLevels = new Dictionary<SquadStructureBranch, int>();
+        public readonly SquadFactionWaveConfig WaveConfig = new SquadFactionWaveConfig();
 
         public int UpgradeLevel(string id) => id != null && UpgradeLevels.TryGetValue(id, out int l) ? l : 0;
+
+        public int GetStructureLevel(SquadStructureBranch branch)
+        {
+            if (branch == SquadStructureBranch.None) return 1;
+            return StructureLevels.TryGetValue(branch, out int lv) ? Math.Max(1, lv) : 1;
+        }
+
+        public void SetStructureLevel(SquadStructureBranch branch, int level)
+        {
+            if (branch == SquadStructureBranch.None) return;
+            StructureLevels[branch] = Math.Max(1, Math.Min(5, level));
+        }
 
         public int SumEffect(SquadUpgradeEffect effect)
         {

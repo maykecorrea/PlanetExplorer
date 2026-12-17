@@ -292,25 +292,103 @@ namespace PlanetDiscover.Core.Base
         }
 
         /// <summary>
+        /// Registra a entrega física feita por um bot coletor estilo Warcraft (da jazida até a Mina/Base),
+        /// sincronizando ResourceMine, InventorySystem e o estoque armazenado da mina planetária.
+        /// </summary>
+        public int RecordHarvesterDelivery(string planetId, PlanetResourceType type, int baseAmount, InventorySystem inv = null)
+        {
+            if (string.IsNullOrWhiteSpace(planetId) || baseAmount <= 0) return 0;
+            var mine = GetOrCreateMine(planetId);
+            int scaled = Math.Max(1, baseAmount + Math.Max(0, mine.MineLevel - 1));
+            AddResource(type, scaled, inv);
+            switch (type)
+            {
+                case PlanetResourceType.Metals: mine.StoredMetals += scaled; break;
+                case PlanetResourceType.OrganicMatter: mine.StoredOrganicMatter += scaled; break;
+                case PlanetResourceType.Minerals: mine.StoredMinerals += scaled; break;
+            }
+            return scaled;
+        }
+
+        /// <summary>Sincroniza contadores internos com os itens reais no inventário para evitar dessincronização.</summary>
+        public void SyncFromInventory(InventorySystem inv)
+        {
+            if (inv == null) return;
+            int invMetals = inv.GetCount("res_metals");
+            int invMinerals = inv.GetCount("res_minerals");
+            int invOrganic = inv.GetCount("res_organic");
+            if (invMetals > Metals) Metals = invMetals;
+            if (invMinerals > Minerals) Minerals = invMinerals;
+            if (invOrganic > OrganicMatter) OrganicMatter = invOrganic;
+        }
+
+        /// <summary>
+        /// Garante coletores iniciais estilo Warcraft (2 Robôs + 1 Ser Bio-Minerador) ao fundar uma nova base
+        /// para que o ciclo visual e econômico de coleta comece imediatamente.
+        /// </summary>
+        public int EnsureStarterHarvestersForBase(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return 0;
+            GetOrCreateMine(planetId);
+            var existing = GetWorkersOnPlanet(planetId);
+            int robotCount = 0, beingCount = 0;
+            for (int i = 0; i < existing.Count; i++)
+            {
+                if (existing[i].Kind == MinerKind.Robot) robotCount++;
+                else if (existing[i].Kind == MinerKind.Being) beingCount++;
+            }
+
+            int added = 0;
+            void AddStarter(MinerKind kind, string name, float eff)
+            {
+                Workers.Add(new MinerWorker
+                {
+                    WorkerId = $"miner_{Guid.NewGuid().ToString("N").Substring(0, 6)}",
+                    Name = name,
+                    Kind = kind,
+                    Level = 1,
+                    Efficiency = eff,
+                    AssignedPlanetId = planetId
+                });
+                added++;
+            }
+
+            if (robotCount < 1) { AddStarter(MinerKind.Robot, "Rover Coletor Aranha MK-1", 1.25f); robotCount++; }
+            if (robotCount < 2) { AddStarter(MinerKind.Robot, "Drone Gravitacional MK-2", 1.30f); robotCount++; }
+            if (beingCount < 1) { AddStarter(MinerKind.Being, "Golem Indígena Coletor #1", 1.20f); beingCount++; }
+            return added;
+        }
+
+        /// <summary>
         /// Simula a mineração em tempo real pelos robôs e seres na Mina do planeta (ritmo HARDCORE).
-        /// Produz Metais, Matéria Orgânica e/ou Minerais dependendo dos recursos que o planeta possui (1 a 3).
+        /// Produz Metais, Matéria Orgânica e/ou Minerais dependendo dos recursos que o planeta possui (1 a 3),
+        /// aplicando bônus de afinidade de Robôs (Metais/Minerais) e Seres (Orgânicos/Minerais).
         /// </summary>
         /// <param name="heroHarvestSpeedMultiplier">Speed do herói · Ritmo de Colheita &amp; Mineração (+2%/pt, ver SpeedStatRules).</param>
-        public int TickMining(StarGalaxySystem galaxy, InventorySystem inv, float deltaSeconds, out string logMessage, float heroHarvestSpeedMultiplier = 1f)
+        /// <param name="isPlanetEligibleForMining">Opcional: filtra planetas conquistados com base ativa.</param>
+        public int TickMining(StarGalaxySystem galaxy, InventorySystem inv, float deltaSeconds, out string logMessage,
+            float heroHarvestSpeedMultiplier = 1f, Func<string, bool> isPlanetEligibleForMining = null)
         {
             logMessage = null;
             int totalExtracted = 0;
+            if (galaxy == null || galaxy.Planets == null) return 0;
 
             foreach (var planet in galaxy.Planets)
             {
+                if (planet == null) continue;
+                if (isPlanetEligibleForMining != null && !isPlanetEligibleForMining(planet.PlanetId)) continue;
                 var workers = GetWorkersOnPlanet(planet.PlanetId);
                 if (workers.Count == 0) continue;
 
                 var mine = GetOrCreateMine(planet.PlanetId);
                 float totalPower = 0f;
+                int robotCount = 0;
+                int beingCount = 0;
                 foreach (var w in workers)
                 {
                     totalPower += w.Efficiency * (1f + (w.Level - 1) * 0.2f);
+                    if (w.Kind == MinerKind.Robot) robotCount++;
+                    else beingCount++;
                 }
 
                 // Ritmo HARDCORE: cada ciclo real leva ~48s base / poder total dos robôs e seres
@@ -327,7 +405,13 @@ namespace PlanetDiscover.Core.Base
                     {
                         foreach (var resType in planet.AvailableResources)
                         {
-                            int yieldAmount = Math.Max(1, cycles * mine.MineLevel);
+                            int affinityBonus = 0;
+                            if (robotCount > 0 && (resType == PlanetResourceType.Metals || resType == PlanetResourceType.Minerals))
+                                affinityBonus = Math.Max(1, robotCount / 2);
+                            else if (beingCount > 0 && (resType == PlanetResourceType.OrganicMatter || resType == PlanetResourceType.Minerals))
+                                affinityBonus = Math.Max(1, beingCount / 2);
+
+                            int yieldAmount = Math.Max(1, cycles * mine.MineLevel + affinityBonus);
                             AddResource(resType, yieldAmount, inv);
                             switch (resType)
                             {

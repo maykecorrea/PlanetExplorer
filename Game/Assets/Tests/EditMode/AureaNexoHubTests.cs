@@ -153,7 +153,7 @@ namespace PlanetDiscover.Tests.EditMode
             var world = new SpaceFlightPhysicsWorld(galaxy, 7742);
 
             Assert.AreEqual(27, world.Bodies.Count, "Contagem canônica de 27 corpos planetários/estelar preservada.");
-            Assert.AreEqual(1, world.OrbitalHubs.Count);
+            Assert.GreaterOrEqual(world.OrbitalHubs.Count, 2, "Hubs orbitais incluem Áurea-Nexo e a Nave-Mãe Planetária (Base Central).");
             var hub = world.GetBody(AureaNexoWorldData.HubBodyId);
             Assert.IsNotNull(hub);
             Assert.AreEqual(AureaNexoWorldData.HubBodyId, hub.BodyId);

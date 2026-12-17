@@ -781,12 +781,20 @@ namespace PlanetDiscover.Presentation
         /// Chamado todo frame (60 FPS) durante exploração na superfície para animar escotilha,
         /// saída de naves, crescimento 0.1->1.0, pouso vertical SpaceX e VFX das turbinas.
         /// </summary>
+        public void ClearHangarBinding()
+        {
+            _hasHangarBound = false;
+            _hangarGo = null;
+        }
+
         public void UpdateLive(GameSession session, PlanetSurfaceRenderer surface, float dt)
         {
             if (session == null || surface == null || _shipsRoot == null) return;
+            bool hasBuiltHangar = _hasHangarBound && _hangarGo != null;
             bool onHomeBase = session.CurrentMode != GameModeState.PvPArena
                               && session.ActivePlanet != null
-                              && session.ActivePlanet.PlanetId == "planet_terra_verde";
+                              && session.IsActivePlanetConquered
+                              && hasBuiltHangar;
             SetVisible(onHomeBase);
             if (!onHomeBase) return;
 
