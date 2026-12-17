@@ -2,6 +2,7 @@ using System;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Cosmos;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -23,8 +24,8 @@ namespace PlanetDiscover.Presentation
     }
 
     /// <summary>
-    /// Gerenciador central de Configurações do Jogo (Som, Gráficos e 7 Idiomas).
-    /// Persiste automaticamente em PlayerPrefs e aplica efeitos reais em Áudio e URP.
+    /// Gerenciador central de Configurações do Jogo (Som, Gráficos, Controles/Sensibilidade da Nave e 7 Idiomas).
+    /// Persiste automaticamente em PlayerPrefs e aplica efeitos reais em Áudio, Nave e URP.
     /// </summary>
     public static class GameSettingsManager
     {
@@ -44,6 +45,9 @@ namespace PlanetDiscover.Presentation
         private const string KeyGamepadRumble = "PD_Set_GamepadRumble";
         private const string KeyCursorManaAura = "PD_Set_CursorManaAura";
         private const string KeyScreenShake = "PD_Set_ScreenShake";
+        public const string KeyCameraFollowMode = "PD_Set_CameraFollowMode";
+        public const string KeySpaceShipSensitivity = SpaceShipSteeringRules.SensitivityPrefsKey;
+        public const string KeySpaceFlightTutorialSeen = "PD_Set_SpaceFlightTutorialSeen";
         private const string KeyCombatLogicJson = "PD_Set_CombatLogicJson";
         public const string KeyHideLifeCrystalHint = "PD_Set_HideLifeCrystalHint";
         public const string KeyHideManaCrystalHint = "PD_Set_HideManaCrystalHint";
@@ -70,6 +74,13 @@ namespace PlanetDiscover.Presentation
         public static bool CursorManaAuraEnabled { get; private set; } = true;
         /// <summary>Balanço/tremor da tela (Camera Shake) ao acertar golpes, habilidades e impactos. Ligado por padrão.</summary>
         public static bool ScreenShakeEnabled { get; private set; } = true;
+        /// <summary>Modo de câmera: Fluida Automática (rotação suave acompanhando o herói) ou Livre (controle manual total).</summary>
+        public static CameraFollowMode CameraMode { get; private set; } = CameraFollowMode.FluidAutoFollow;
+        public static event Action<CameraFollowMode> OnCameraFollowModeChanged;
+        /// <summary>Sensibilidade de pilotagem da Nave-Mãe no Espaço 3D (0,3×..3,0×; padrão 1,0×).</summary>
+        public static float SpaceShipSensitivity { get; private set; } = SpaceShipSteeringRules.DefaultSensitivity;
+        /// <summary>True depois que o jogador já viu o tutorial introdutório do Modo Nave (exibido na 1ª entrada).</summary>
+        public static bool HasSeenSpaceFlightTutorial { get; private set; } = false;
         public static GraphicsResolutionTier ResolutionTier { get; private set; } = GraphicsResolutionTier.High;
         public static GameLanguage CurrentLanguage { get; private set; } = GameLanguage.BR;
         /// <summary>Ordenação da grade do inventário (persistida): Manual / tier maior→menor / tier menor→maior.</summary>
@@ -136,6 +147,10 @@ namespace PlanetDiscover.Presentation
             GamepadRumbleEnabled = PlayerPrefs.GetInt(KeyGamepadRumble, 1) != 0;
             CursorManaAuraEnabled = PlayerPrefs.GetInt(KeyCursorManaAura, 1) != 0;
             ScreenShakeEnabled = PlayerPrefs.GetInt(KeyScreenShake, 1) != 0;
+            CameraMode = (CameraFollowMode)Mathf.Clamp(PlayerPrefs.GetInt(KeyCameraFollowMode, (int)CameraFollowMode.FluidAutoFollow), 0, 1);
+            SpaceShipSensitivity = SpaceShipSteeringRules.ClampSensitivity(
+                PlayerPrefs.GetFloat(KeySpaceShipSensitivity, SpaceShipSteeringRules.DefaultSensitivity));
+            HasSeenSpaceFlightTutorial = PlayerPrefs.GetInt(KeySpaceFlightTutorialSeen, 0) != 0;
             ResolutionTier = (GraphicsResolutionTier)Mathf.Clamp(PlayerPrefs.GetInt(KeyResTier, (int)GraphicsResolutionTier.High), 0, 2);
             CurrentLanguage = (GameLanguage)Mathf.Clamp(PlayerPrefs.GetInt(KeyLanguage, (int)GameLanguage.BR), 0, 6);
             LocalizationCatalog.ActiveLanguage = CurrentLanguage;
@@ -145,6 +160,54 @@ namespace PlanetDiscover.Presentation
             LoadCombatLogicSettings();
             GameInputBindings.LoadForAccount(GameInputBindings.AccountId);
             ApplyAll();
+        }
+
+        public static void SetCameraFollowMode(CameraFollowMode mode)
+        {
+            EnsureLoaded();
+            CameraMode = mode;
+            PlayerPrefs.SetInt(KeyCameraFollowMode, (int)CameraMode);
+            PlayerPrefs.Save();
+            OnCameraFollowModeChanged?.Invoke(CameraMode);
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static CameraFollowMode ToggleCameraFollowMode()
+        {
+            EnsureLoaded();
+            var next = CameraMode == CameraFollowMode.FluidAutoFollow
+                ? CameraFollowMode.FreeManual
+                : CameraFollowMode.FluidAutoFollow;
+            SetCameraFollowMode(next);
+            return next;
+        }
+
+        public static void SetSpaceShipSensitivity(float value)
+        {
+            EnsureLoaded();
+            SpaceShipSensitivity = SpaceShipSteeringRules.ClampSensitivity(value);
+            PlayerPrefs.SetFloat(KeySpaceShipSensitivity, SpaceShipSensitivity);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void MarkSpaceFlightTutorialSeen()
+        {
+            EnsureLoaded();
+            if (HasSeenSpaceFlightTutorial) return;
+            HasSeenSpaceFlightTutorial = true;
+            PlayerPrefs.SetInt(KeySpaceFlightTutorialSeen, 1);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
+        }
+
+        public static void ResetSpaceFlightTutorial()
+        {
+            EnsureLoaded();
+            HasSeenSpaceFlightTutorial = false;
+            PlayerPrefs.DeleteKey(KeySpaceFlightTutorialSeen);
+            PlayerPrefs.Save();
+            OnSettingsChanged?.Invoke();
         }
 
         private static void LoadCombatLogicSettings()
@@ -245,6 +308,8 @@ namespace PlanetDiscover.Presentation
             GamepadRumbleEnabled = true;
             CursorManaAuraEnabled = true;
             ScreenShakeEnabled = true;
+            CameraMode = CameraFollowMode.FluidAutoFollow;
+            SpaceShipSensitivity = SpaceShipSteeringRules.DefaultSensitivity;
             ResolutionTier = GraphicsResolutionTier.High;
             CurrentLanguage = GameLanguage.BR;
             PlayerPrefs.SetFloat(KeyMusicVol, MusicVolume);
@@ -259,6 +324,8 @@ namespace PlanetDiscover.Presentation
             PlayerPrefs.SetInt(KeyGamepadRumble, 1);
             PlayerPrefs.SetInt(KeyCursorManaAura, 1);
             PlayerPrefs.SetInt(KeyScreenShake, 1);
+            PlayerPrefs.SetInt(KeyCameraFollowMode, (int)CameraMode);
+            PlayerPrefs.SetFloat(KeySpaceShipSensitivity, SpaceShipSensitivity);
             PlayerPrefs.SetInt(KeyResTier, (int)ResolutionTier);
             PlayerPrefs.SetInt(KeyLanguage, (int)CurrentLanguage);
             CombatLogicSettings.Active.ResetToDefaults();
@@ -266,6 +333,7 @@ namespace PlanetDiscover.Presentation
             ResetHintPreferencesToDefaults();
             PlayerPrefs.Save();
             ApplyAll();
+            OnCameraFollowModeChanged?.Invoke(CameraMode);
             OnSettingsChanged?.Invoke();
         }
 

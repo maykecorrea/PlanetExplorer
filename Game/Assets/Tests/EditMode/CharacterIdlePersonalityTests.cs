@@ -19,8 +19,7 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 var p = CharacterIdlePersonalityCatalog.Get(kv.Key);
                 if (p == null) { missing.AppendLine(kv.Key + ": sem personalidade"); continue; }
-                string expectedClip = CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(kv.Key);
-                Assert.AreEqual(expectedClip, p.ClipName, kv.Key + " deve usar o idle parado oficial do seu gênero");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(p.ClipName), kv.Key + " precisa de clip de idle");
                 Assert.IsTrue(p.PureClipIdle, kv.Key + " deve rodar em modo PureClipIdle");
                 var clip = HeroAnimationController.LoadClipByResourceName(p.ClipName);
                 if (clip == null) missing.AppendLine(kv.Key + ": clip ausente " + p.ClipName);
@@ -33,26 +32,28 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void AllCharacters_UseUnifiedGenderIdle_WithDistinctPhaseSignatures()
+        public void AllCharacters_UseDistinctProfileIdles_WithHighClipVariety()
         {
             var bySig = new Dictionary<string, string>();
-            int maleCount = 0, femaleCount = 0;
+            var distinctClips = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             foreach (var kv in CharacterIdlePersonalityCatalog.All)
             {
-                bool isFemale = CharacterIdlePersonalityCatalog.IsFemaleCharacterId(kv.Key);
-                string expected = isFemale
-                    ? CharacterIdlePersonalityCatalog.IdleParadoFeminino
-                    : CharacterIdlePersonalityCatalog.IdleParadoMasculino;
-                Assert.AreEqual(expected, kv.Value.ClipName, $"{kv.Key} deve usar {expected}");
+                Assert.IsFalse(string.IsNullOrWhiteSpace(kv.Value.ClipName), $"{kv.Key} sem ClipName");
                 Assert.IsTrue(kv.Value.PureClipIdle, $"{kv.Key} deve usar PureClipIdle");
+                distinctClips.Add(kv.Value.ClipName);
                 string sig = kv.Value.Signature;
                 Assert.IsFalse(bySig.ContainsKey(sig), $"{kv.Key} repete a fase/assinatura de {(bySig.TryGetValue(sig, out var o) ? o : "")}");
                 bySig[sig] = kv.Key;
-                if (isFemale) femaleCount++;
-                else maleCount++;
             }
-            Assert.GreaterOrEqual(maleCount, 28, "Todos os personagens masculinos (avatares, herói, lendários e classes) devem usar Idle_Parado_Masculino.");
-            Assert.GreaterOrEqual(femaleCount, 20, "Todos os personagens femininos (avatares, heroína, lendárias e classes) devem usar Idle_Parado_Feminino.");
+            Assert.GreaterOrEqual(distinctClips.Count, 35, "Personagens devem alternar entre dezenas de idles distintos da pasta Hero.");
+            Assert.AreNotEqual(
+                CharacterIdlePersonalityCatalog.GetIdleClip("hero_prince_anu"),
+                CharacterIdlePersonalityCatalog.GetIdleClip("grao_arquiteto_lamina"),
+                "Kael e Valerius Korr precisam ter idles diferentes.");
+            Assert.AreNotEqual(
+                CharacterIdlePersonalityCatalog.GetIdleClip("avatar_f04"),
+                CharacterIdlePersonalityCatalog.GetIdleClip("grao_arquiteto_lamina"),
+                "Avatar F04 (Vespera) e Valerius Korr precisam ter idles diferentes.");
         }
 
         [Test]
@@ -204,13 +205,13 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(p.PureClipIdle, "Princesa usa o idle parado oficial feminino (PureClipIdle)");
             Assert.IsFalse(p.AuthoredPose);
             Assert.IsFalse(p.AuthoredHandIK);
-            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoFeminino, p.ClipName);
+            Assert.AreEqual("Idle_Authored_hero_princess_anu", p.ClipName);
             Assert.AreEqual(0f, p.LivingMotionScale, 1e-6f);
             Assert.AreEqual(0f, p.MaxArmOutDegrees);
 
             var prof = CharacterActionProfileCatalog.GetProfile("hero_princess_anu");
-            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoFeminino, prof.IdleClip);
-            Assert.AreEqual(CharacterIdlePersonalityCatalog.IdleParadoFeminino, prof.AfkClip);
+            Assert.AreEqual("Idle_Authored_hero_princess_anu", prof.IdleClip);
+            Assert.AreEqual("Idle_Authored_hero_princess_anu", prof.AfkClip);
 
             var go = SpawnWithLoadout("hero_princess_anu", out var anim, out var driver);
             try
@@ -397,10 +398,10 @@ namespace PlanetDiscover.Tests.EditMode
                 Vector3 combatPos = weapon.localPosition;
 
                 var palFb = CharacterIdlePersonalityCatalog.Get("paladina_solar").Fallback;
-                var vanFb = CharacterIdlePersonalityCatalog.Get("vanguarda").Fallback;
+                var psiFb = CharacterIdlePersonalityCatalog.Get("psionico").Fallback;
                 driver.Configure(palFb, true);
                 anim.EvaluateGraphStepForBatch(1f / 30f);
-                Assert.AreEqual(IdleWeaponCarry.BladeSideRest, driver.ActiveCarry);
+                Assert.AreEqual(IdleWeaponCarry.PolePlanted, driver.ActiveCarry);
                 Quaternion proceduralRot = weapon.localRotation;
                 Assert.Greater(Quaternion.Angle(proceduralRot, combatRot), 1f, "fallback procedural aplica carry da arma");
 
@@ -411,9 +412,9 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.Less(Quaternion.Angle(combatRot, weapon.localRotation), 0.1f, "Configure(null) restaura calibração de combate da arma");
                 Assert.Less(Vector3.Distance(combatPos, weapon.localPosition), 0.001f, "posição original de combate preservada");
 
-                driver.Configure(vanFb, true);
+                driver.Configure(psiFb, true);
                 anim.EvaluateGraphStepForBatch(1f / 30f);
-                Assert.AreEqual(IdleWeaponCarry.BladeGuard, driver.ActiveCarry, "ActiveCarry deve atualizar ao trocar personalidade no mesmo driver");
+                Assert.AreEqual(IdleWeaponCarry.PoleCradle, driver.ActiveCarry, "ActiveCarry deve atualizar ao trocar personalidade no mesmo driver");
 
                 var suc = CharacterIdlePersonalityCatalog.Get("sucateiro");
                 driver.Configure(suc, true);

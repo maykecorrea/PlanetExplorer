@@ -96,6 +96,8 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsStageVisible => _stageVisible;
         public bool IsEquipPulseActive => _equipPulseRemaining > 0.001f;
         public float CurrentYawDegrees => _yawDegrees;
+        public float CurrentOrbitPitchDegrees => _orbitPitchDegrees;
+        public float CurrentZoomFactor => _zoomFactor;
         public bool IsZoomedToFace => _targetZoomFactor < 0.65f;
         public float ActiveHeadViewportFromTop => _headViewportOverride;
         public float ActiveFeetViewportFromTop => _feetViewportOverride;
@@ -148,7 +150,7 @@ namespace PlanetDiscover.Presentation.UI
 
         /// <summary>
         /// Reação tátil ao equipar arma/armadura/acessório: dispara um pulso luminoso na rim light do pedestal
-        /// e uma animação curta de conferência de lâmina / ajuste de postura no modelo 3D.
+        /// e uma postura de guerreiro coerente com o perfil do personagem (nunca ajoelhar/blessing).
         /// </summary>
         public void TriggerEquipReaction(EquipmentSlot slot)
         {
@@ -159,9 +161,16 @@ namespace PlanetDiscover.Presentation.UI
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
                 bool isWeaponOrShield = slot == EquipmentSlot.Weapon || slot == EquipmentSlot.Shield;
-                anim.TriggerActionAnimation(
-                    isWeaponOrShield ? HeroMotionState.EquipWeapon : HeroMotionState.Blessing,
-                    isWeaponOrShield ? 0.68f : 0.52f);
+                if (isWeaponOrShield)
+                {
+                    anim.TriggerActionAnimation(HeroMotionState.EquipWeapon, 0.68f);
+                }
+                else
+                {
+                    string clip = CharacterIdlePersonalityCatalog.ResolveShowcaseClickReactionClip(
+                        _activeProfileId, _activeProfileId, (int)slot, out float dur);
+                    anim.PlayShowcaseReactionClip(clip, Mathf.Min(dur, 1.05f));
+                }
             }
             if (!Application.isPlaying || !_stageVisible)
                 RenderSingleFrame();
@@ -234,31 +243,71 @@ namespace PlanetDiscover.Presentation.UI
         private void EnsureStageRenderTexture()
         {
             if (_renderTex == null)
-            {
-                // MSAA 4x -> 2x -> 1x só quando a GPU suporta exatamente a contagem pedida para este formato.
-                // Em drivers sem MSAA compatível (ex.: Mesa llvmpipe, alguns contextos WebGL), faz fallback seguro para 1x.
-                int stageMsaa = 1;
-                var desc4 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4 };
-                if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc4) == 4)
-                {
-                    stageMsaa = 4;
-                }
-                else
-                {
-                    var desc2 = new RenderTextureDescriptor(StageTextureWidth, StageTextureHeight, RenderTextureFormat.ARGB32, 24) { msaaSamples = 2 };
-                    if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc2) == 2)
-                        stageMsaa = 2;
-                }
+                _renderTex = CreateHeroStageRenderTexture(StageTextureWidth, StageTextureHeight);
+        }
 
-                _renderTex = new RenderTexture(StageTextureWidth, StageTextureHeight, 24, RenderTextureFormat.ARGB32)
-                {
-                    name = "Hero3DStageRT",
-                    antiAliasing = stageMsaa,
-                    filterMode = FilterMode.Bilinear,
-                    anisoLevel = 4
-                };
-                _renderTex.Create();
+        private static RenderTexture CreateHeroStageRenderTexture(int width, int height)
+        {
+            // MSAA 4x -> 2x -> 1x só quando a GPU suporta exatamente a contagem pedida para este formato.
+            // Em drivers sem MSAA compatível (ex.: Mesa llvmpipe, alguns contextos WebGL), faz fallback seguro para 1x.
+            int stageMsaa = 1;
+            var desc4 = new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4 };
+            if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc4) == 4)
+            {
+                stageMsaa = 4;
             }
+            else
+            {
+                var desc2 = new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24) { msaaSamples = 2 };
+                if (SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc2) == 2)
+                    stageMsaa = 2;
+            }
+
+            var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32)
+            {
+                name = "Hero3DStageRT",
+                antiAliasing = stageMsaa,
+                filterMode = FilterMode.Bilinear,
+                anisoLevel = 4
+            };
+            rt.Create();
+            return rt;
+        }
+
+        /// <summary>
+        /// Adapta dinamicamente o RenderTexture ao aspecto real do palco full-bleed (responsivo em qualquer monitor/resolução),
+        /// garantindo personagem gigante e super-nítido sem corte nem distorção.
+        /// </summary>
+        public bool ResizeToViewport(float widthPx, float heightPx)
+        {
+            if (float.IsNaN(widthPx) || float.IsNaN(heightPx) || widthPx < 64f || heightPx < 64f)
+                return false;
+
+            float aspect = Mathf.Clamp(widthPx / heightPx, 0.42f, 2.40f);
+            int targetH = Mathf.Clamp(Mathf.RoundToInt(heightPx * 1.35f), 768, 1440);
+            int targetW = Mathf.Clamp(Mathf.RoundToInt(targetH * aspect), 512, 1920);
+            // Evita recriação contínua por variação de 1..4 px durante animações de layout
+            if (_renderTex != null && Mathf.Abs(_renderTex.width - targetW) <= 12 && Mathf.Abs(_renderTex.height - targetH) <= 12)
+                return false;
+
+            var old = _renderTex;
+            _renderTex = CreateHeroStageRenderTexture(targetW, targetH);
+            if (_stageCam != null)
+            {
+                _stageCam.targetTexture = _renderTex;
+                _stageCam.allowMSAA = _renderTex.antiAliasing > 1;
+                _stageCam.ResetAspect();
+            }
+            if (old != null)
+            {
+                old.Release();
+                SafeDestroy(old);
+            }
+
+            FrameCameraOnHero();
+            if (!Application.isPlaying || !_stageVisible)
+                RenderSingleFrame();
+            return true;
         }
 
         private void BuildRig()
@@ -653,10 +702,15 @@ namespace PlanetDiscover.Presentation.UI
                     preferredIdleClipOverride: ShowcaseIdleClipFor(_activeProfileId));
                 if (_weaponController != null)
                 {
-                    bool hasShield = ShowWeaponsOnStage && !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath) && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
+                    bool hasShield = ShowWeaponsOnStage
+                        && !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath)
+                        && _weaponController.ActiveLeftIsShield;
+                    string motionPath = !string.IsNullOrEmpty(_weaponController.ActiveRightModelPath)
+                        ? _weaponController.ActiveRightModelPath
+                        : (!hasShield ? _weaponController.ActiveLeftModelPath : null);
                     anim.ApplyWeaponMotionStyle(
                         ShowWeaponsOnStage
-                            ? WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield)
+                            ? WeaponMotionStyleCatalog.ResolveStyleForWeapon(motionPath, hasShield)
                             : WeaponMotionStyle.UnarmedOrFist,
                         refreshCurrentClip: false);
                 }
@@ -767,11 +821,15 @@ namespace PlanetDiscover.Presentation.UI
                 anim.BypassStanceYawCorrection = true;
                 if (!sameLoadout && _weaponController != null)
                 {
-                    bool hasShield = ShowWeaponsOnStage && !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath)
-                        && _weaponController.ActiveLeftModelPath != _weaponController.ActiveRightModelPath;
+                    bool hasShield = ShowWeaponsOnStage
+                        && !string.IsNullOrEmpty(_weaponController.ActiveLeftModelPath)
+                        && _weaponController.ActiveLeftIsShield;
+                    string motionPath = !string.IsNullOrEmpty(_weaponController.ActiveRightModelPath)
+                        ? _weaponController.ActiveRightModelPath
+                        : (!hasShield ? _weaponController.ActiveLeftModelPath : null);
                     anim.ApplyWeaponMotionStyle(
                         ShowWeaponsOnStage
-                            ? WeaponMotionStyleCatalog.ResolveStyleForWeapon(_weaponController.ActiveRightModelPath, hasShield)
+                            ? WeaponMotionStyleCatalog.ResolveStyleForWeapon(motionPath, hasShield)
                             : WeaponMotionStyle.UnarmedOrFist,
                         refreshCurrentClip: false);
                 }
@@ -906,6 +964,7 @@ namespace PlanetDiscover.Presentation.UI
                                 ?? _heroInstance.AddComponent<CharacterWeaponAttachmentController>();
             _modularAssembler = _heroInstance.GetComponent<ModularAvatarEquipmentAssembler>()
                                 ?? _heroInstance.AddComponent<ModularAvatarEquipmentAssembler>();
+            _modularAssembler.SourceModelResourcePath = _activeModelResourcePath;
             _modularAssembler.IndexSkeletonIfNeeded(force: true);
             var anim = _heroInstance.GetComponent<HeroAnimationController>();
             if (anim == null && _heroInstance.GetComponentInChildren<Animator>() != null)

@@ -343,7 +343,7 @@ namespace PlanetDiscover.Core.Story
             { "noxian_vaelor", "char_portrait_9523c0b2" },
             { "darian_locke", "char_portrait_5b9c9047" },
             { "arquiteto_malakor", "char_portrait_7127419f" },
-            { "aurelia", "char_portrait_6f29c492" },
+            { "aurelia", "char_portrait_8f9d1436" },
             { "cibermonge_companion", "char_portrait_196cdaef" },
             { "aria", "char_portrait_8622c235" },
             { "koor_dwarf", "portrait_npc_koor_dwarf" }
@@ -481,10 +481,10 @@ namespace PlanetDiscover.Core.Story
                 { "npc_koor_dwarf_merchant", "portrait_npc_koor_dwarf" },
                 { "gurim_korr", "portrait_npc_koor_dwarf" },
 
-                { "aurelia", "char_portrait_6f29c492" },
-                { "aurelia_solis", "char_portrait_6f29c492" },
-                { "leg_aurelia", "char_portrait_6f29c492" },
-                { "party_aurelia", "char_portrait_6f29c492" },
+                { "aurelia", "char_portrait_8f9d1436" },
+                { "aurelia_solis", "char_portrait_8f9d1436" },
+                { "leg_aurelia", "char_portrait_8f9d1436" },
+                { "party_aurelia", "char_portrait_8f9d1436" },
 
                 // Monstros / Bosses (ICONES PERSONAGENS - MONSTROS BOSS/MOSTROS)
                 { "gigante_arvore", "portrait_boss_gigante_arvore" },

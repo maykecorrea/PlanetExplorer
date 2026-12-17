@@ -30,6 +30,9 @@ namespace PlanetDiscover.Core.Combat
         public int TpCost;
         public float CooldownTotalSeconds;
         public float CooldownRemainingSeconds;
+        /// <summary>Denominador da varredura radial do HUD (1,0s quando apenas o GCD está ativo; senão CooldownTotalSeconds).</summary>
+        public float ActiveCooldownDisplayTotalSeconds;
+        public bool IsGlobalCooldownOnly;
         public float PowerMultiplier = 1.0f;
         public int RangeMax = 1;
         public bool IsHeal;
@@ -50,9 +53,16 @@ namespace PlanetDiscover.Core.Combat
         public string LockReasonPt => RequiresSkillTreeUnlock
             ? $"{DisplayName} não foi desbloqueada — evolua na aba Magias."
             : $"{DisplayName} libera no Nv.{RequiredLevel} (aba Magias).";
-        public float CooldownFraction => (CooldownTotalSeconds > 0.01f && CooldownRemainingSeconds > 0f)
-            ? Math.Max(0f, Math.Min(1f, CooldownRemainingSeconds / CooldownTotalSeconds))
-            : 0f;
+        public float CooldownFraction
+        {
+            get
+            {
+                float denom = ActiveCooldownDisplayTotalSeconds > 0.01f ? ActiveCooldownDisplayTotalSeconds : CooldownTotalSeconds;
+                return (denom > 0.01f && CooldownRemainingSeconds > 0f)
+                    ? Math.Max(0f, Math.Min(1f, CooldownRemainingSeconds / denom))
+                    : 0f;
+            }
+        }
     }
 
     /// <summary>
@@ -664,11 +674,16 @@ namespace PlanetDiscover.Core.Combat
                 bool unlocked = isBasic || (unit != null ? learnedInTree : levelMet);
                 bool requiresTreeUnlock = !unlocked && levelMet;
 
-                float remCd = 0f;
+                float ownRemCd = 0f;
                 if (cooldownRemainingProvider != null)
-                    remCd = Math.Max(0f, cooldownRemainingProvider(sk.Id));
+                    ownRemCd = Math.Max(0f, cooldownRemainingProvider(sk.Id));
                 else if (unit != null)
-                    remCd = Math.Max(0f, unit.GetSkillCooldown(sk.Id));
+                    ownRemCd = Math.Max(0f, unit.GetSkillCooldown(sk.Id));
+
+                float gcdRem = unit != null ? Math.Max(0f, unit.GlobalCooldownRemaining) : 0f;
+                float remCd = Math.Max(ownRemCd, gcdRem);
+                bool isGcdOnly = gcdRem > 0.01f && gcdRem >= ownRemCd - 0.01f;
+                float displayTotalCd = isGcdOnly ? CombatUnitState.GlobalCooldownSeconds : totalCd;
 
                 string descLower = (sk.Mechanics ?? "").ToLowerInvariant();
                 ClassifyHealOrBuff(sk.Id, sk.Mechanics, sk.InflictsStatus, out bool isHeal, out bool isBuff);
@@ -694,6 +709,8 @@ namespace PlanetDiscover.Core.Combat
                     TpCost = tpCost,
                     CooldownTotalSeconds = totalCd,
                     CooldownRemainingSeconds = remCd,
+                    ActiveCooldownDisplayTotalSeconds = displayTotalCd,
+                    IsGlobalCooldownOnly = isGcdOnly,
                     PowerMultiplier = power,
                     RangeMax = Math.Max(1, sk.RangeMax),
                     IsHeal = isHeal,

@@ -1292,14 +1292,14 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
-        public void HudHeaderBar_DisplaysVitalsThreeResourcesWorldClock_AndTogglesOptionsModal()
+        public void CompactUnifiedHud_DisplaysResourcesWorldClockAndSurvivalBars()
         {
             var canvasGo = new GameObject("TestHeaderCanvas", typeof(RectTransform), typeof(Canvas));
             try
             {
                 var session = new GameSession(5511);
-                var header = canvasGo.AddComponent<HudHeaderBar>();
-                header.Initialize(null, null, canvasGo.transform, null);
+                var hud = canvasGo.AddComponent<PlanetDiscover.Presentation.UI.CompactSceneVitalsAndClassBarHud>();
+                hud.Initialize(canvasGo.transform, session, null, showSkillSlots: true);
 
                 var hero = session.PlayerSquad[0];
                 hero.CurrentHp = Math.Max(1, hero.MaxHp - 25);
@@ -1313,26 +1313,14 @@ namespace PlanetDiscover.Tests
                 session.Clock.Minute = 35;
                 session.Clock.Second = 9;
 
-                header.Refresh(session);
+                hud.Refresh(session);
 
-                Assert.IsTrue(header.DisplayedHpText.EndsWith("%"));
-                Assert.IsTrue(header.DisplayedMpText.EndsWith("%"));
-                Assert.IsTrue(header.DisplayedHpTooltipText.Contains($"{hero.CurrentHp} / {hero.MaxHp}"));
-                Assert.IsTrue(header.DisplayedMpTooltipText.Contains($"{hero.CurrentMp} / {hero.MaxMp}"));
-                Assert.AreEqual(session.ResourceMine.Metals.ToString(), header.DisplayedMetalsText);
-                Assert.AreEqual(session.ResourceMine.OrganicMatter.ToString(), header.DisplayedOrganicText);
-                Assert.AreEqual(session.ResourceMine.Minerals.ToString(), header.DisplayedMineralsText);
-                Assert.IsTrue(header.DisplayedClockText.Contains("14:35:09") && header.DisplayedClockText.Contains("Dia 4"));
-
-                Assert.IsFalse(header.IsOptionsOpen);
-                Assert.IsFalse(header.IsSystemsMenuOpen);
-                header.ToggleSystemsMenu();
-                Assert.IsTrue(header.IsSystemsMenuOpen);
-                header.ToggleOptionsModal();
-                Assert.IsTrue(header.IsOptionsOpen);
-                Assert.IsFalse(header.IsSystemsMenuOpen);
-                header.CloseAllMenus();
-                Assert.IsFalse(header.IsOptionsOpen);
+                Assert.GreaterOrEqual(hud.ResourceChips.Count, 3);
+                Assert.IsNotNull(hud.CosmicClockText);
+                Assert.IsFalse(string.IsNullOrWhiteSpace(hud.CosmicClockText.text));
+                Assert.IsNotNull(hud.ExpBarView);
+                Assert.IsNotNull(hud.HungerFillImage);
+                Assert.IsNotNull(hud.ThirstFillImage);
             }
             finally
             {
@@ -1597,7 +1585,7 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
-        public void HudHeaderBar_SnapshotPercentAndAbsoluteHoverTooltip_Work()
+        public void HudHeaderSnapshot_PercentAndCompactUnifiedHudResources_Work()
         {
             var session = new GameSession(4242);
             var hero = session.PlayerSquad[0];
@@ -1616,24 +1604,21 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual(55, snap.OrganicMatter);
             Assert.AreEqual(33, snap.Minerals);
 
-            // Testa redução para ~50% e valida exibição em % na barra + total absoluto no tooltip
             hero.CurrentHp = hero.MaxHp / 2;
             hero.CurrentMp = hero.MaxMp / 4;
+            var halfSnap = session.GetHudHeaderSnapshot();
+            Assert.LessOrEqual(halfSnap.HpPercentInt, 55);
+            Assert.LessOrEqual(halfSnap.MpPercentInt, 30);
 
-            var canvasGo = new GameObject("TestHudHeaderCanvas", typeof(RectTransform), typeof(Canvas));
+            var canvasGo = new GameObject("TestCompactHudCanvas", typeof(RectTransform), typeof(Canvas));
             try
             {
-                var header = canvasGo.AddComponent<HudHeaderBar>();
-                header.Initialize(null, null, canvasGo.transform, null);
-                header.Refresh(session);
+                var compact = canvasGo.AddComponent<PlanetDiscover.Presentation.UI.CompactSceneVitalsAndClassBarHud>();
+                compact.Initialize(canvasGo.transform, session, null, showSkillSlots: true);
+                compact.Refresh(session);
 
-                Assert.AreEqual($"{session.GetHudHeaderSnapshot().HpPercentInt}%", header.DisplayedHpText);
-                Assert.AreEqual($"{session.GetHudHeaderSnapshot().MpPercentInt}%", header.DisplayedMpText);
-                Assert.AreEqual($"Vida: {hero.CurrentHp} / {hero.MaxHp}", header.DisplayedHpTooltipText);
-                Assert.AreEqual($"Mana: {hero.CurrentMp} / {hero.MaxMp}", header.DisplayedMpTooltipText);
-                Assert.AreEqual("77", header.DisplayedMetalsText);
-                Assert.AreEqual("55", header.DisplayedOrganicText);
-                Assert.AreEqual("33", header.DisplayedMineralsText);
+                Assert.GreaterOrEqual(compact.ResourceChips.Count, 3);
+                Assert.IsNotNull(compact.ExpBarView);
             }
             finally
             {

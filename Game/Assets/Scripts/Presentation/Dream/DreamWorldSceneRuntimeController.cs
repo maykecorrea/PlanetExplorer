@@ -785,7 +785,7 @@ namespace PlanetDiscover.Presentation.Dream
             float stopReach = weaponProfile != null && weaponProfile.IsRanged
                 ? Mathf.Max(DreamNightmare.HeroAttackRange - 0.35f, weaponProfile.ReachMeters - 0.65f)
                 : DreamNightmare.HeroAttackRange - 0.35f;
-            float chainSearch = Mathf.Max(5.0f, Mathf.Min(stopReach + 1.0f, 6.5f));
+            float chainSearch = Mathf.Max(12.0f, Mathf.Min(stopReach + 2.0f, 18.0f));
 
             if (_dreamTargetEcho != null && !_nightmare.IsEchoAlive(_dreamTargetEcho))
             {
@@ -1123,16 +1123,14 @@ namespace PlanetDiscover.Presentation.Dream
                 if (leftClick || rightClick)
                 {
                     Ray ray = _cam.ScreenPointToRay(Mouse.current.position.ReadValue());
-                    var hitEcho = _nightmare.FindEchoNearRay(ray, 1.55f);
+                    var hitEcho = _nightmare.FindEchoNearRay(ray, 1.85f);
                     var intent = AutoCombatRules.ResolveWorldClickIntent(leftClick, rightClick, hitEcho != null);
                     if (intent != WorldPointerClickIntent.None)
                     {
                         _dreamTargetEcho = hitEcho;
+                        _dreamAutoHuntChain = true;
                         if (intent == WorldPointerClickIntent.AttackEnemyAutoChain)
-                        {
-                            _dreamAutoHuntChain = true;
                             CameraOrbitInput.CancelGesture();
-                        }
                         attack = true;
                     }
                 }
@@ -1155,6 +1153,17 @@ namespace PlanetDiscover.Presentation.Dream
                         if (to.sqrMagnitude > 0.001f)
                             _hero.rotation = Quaternion.LookRotation(to.normalized, Vector3.up);
                         attack = true;
+                    }
+                    else if (_dreamAutoHuntChain && DesktopInputRouter.GetMoveVector().sqrMagnitude <= 0.01f && _hero != null)
+                    {
+                        // Aproxima automaticamente do Eco clicado até entrar no alcance da arma
+                        Vector3 stepDir = to.normalized;
+                        float stepDist = Mathf.Min(to.magnitude - heroAttackReach * 0.75f, 6.2f * dt);
+                        if (stepDist > 0.001f)
+                        {
+                            _hero.position += stepDir * stepDist;
+                            _hero.rotation = Quaternion.Slerp(_hero.rotation, Quaternion.LookRotation(stepDir, Vector3.up), 1f - Mathf.Exp(-14f * dt));
+                        }
                     }
                 }
                 else
@@ -1246,7 +1255,22 @@ namespace PlanetDiscover.Presentation.Dream
                 _heroHp -= dmg;
                 _heroAnim?.TriggerDirectionalHit(_hero.position + _hero.forward);
                 _hud?.Flash(new Color(0.7f, 0f, 0.1f), 0.35f);
-                if (_heroHp <= 0f && DreamWorldRules.DeathWakesWithoutPenalty(Tier)) { _heroHp = 0f; _deathT = 0f; _heroAnim?.TriggerDeath(); }
+                if (_heroHp <= 0f && DreamWorldRules.DeathWakesWithoutPenalty(Tier))
+                {
+                    _heroHp = 0f;
+                    _deathT = 0f;
+                    _heroAnim?.TriggerDeath();
+                }
+                else if (_heroHp > 0f && AutoAttackToggleState.Enabled && _nightmare != null)
+                {
+                    var attacker = _nightmare.FindNearestAliveEcho(heroFeet, PlanetDiscover.Core.Combat.AutoAttackToggleRules.LeashMeters);
+                    if (attacker != null)
+                    {
+                        _dreamTargetEcho = attacker;
+                        _dreamAutoHuntChain = true;
+                        _dreamAutoAttackIdleSeconds = PlanetDiscover.Core.Combat.AutoAttackToggleRules.ResumeIdleSeconds;
+                    }
+                }
             }
             float denom = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null && _session.PlayerSquad[0].MaxHp > 0)
                 ? _session.PlayerSquad[0].MaxHp
@@ -1538,6 +1562,8 @@ namespace PlanetDiscover.Presentation.Dream
                 Debug.Log("[Dream] Acordar sem sonho ativo (cena aberta direto) — permanecendo.");
         }
 
+        private float _dreamCamAutoFollowGrace;
+
         // ------------------------------------------------------------------ câmera
         private void UpdateCamera(float dt)
         {
@@ -1545,17 +1571,36 @@ namespace PlanetDiscover.Presentation.Dream
             var mouse = Mouse.current;
             if (!IsDreamMenuOpen && !UIInputBlocker.IsModalOpen)
             {
+                bool manualOrbit = false;
                 Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
                 if (orbit.sqrMagnitude > 0f)
                 {
                     _camYaw = CameraOrbitRules.ApplyYaw(_camYaw, orbit.x);
                     _camPitch = CameraOrbitRules.ApplyPitch(_camPitch, orbit.y, -15f, 70f);
+                    manualOrbit = true;
                 }
                 if (!UIInputBlocker.AreGameplayKeysBlocked)
                 {
-                    if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) _camYaw -= 90f * dt;
-                    if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) _camYaw += 90f * dt;
+                    if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) { _camYaw -= 90f * dt; manualOrbit = true; }
+                    if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) { _camYaw += 90f * dt; manualOrbit = true; }
                 }
+
+                Vector3 heroFwd = _hero.forward;
+                heroFwd.y = 0f;
+                bool heroMoving = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.02f || _dreamTargetEcho != null;
+                CameraAutoFollowRules.StepFluidFollow(
+                    GameSettingsManager.CameraMode,
+                    dt,
+                    manualOrbit,
+                    heroMoving,
+                    inCombat: _dreamTargetEcho != null,
+                    heroFwd,
+                    heroMoving ? heroFwd : Vector3.zero,
+                    ref _dreamCamAutoFollowGrace,
+                    ref _camYaw,
+                    ref _camPitch,
+                    CameraAutoFollowRules.IdealPitchDegrees);
+
                 if (mouse != null && !UIInputBlocker.IsWorldPointerBlocked)
                 {
                     float s = mouse.scroll.ReadValue().y;

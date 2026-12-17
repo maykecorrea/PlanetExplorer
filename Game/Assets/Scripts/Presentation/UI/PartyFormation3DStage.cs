@@ -43,6 +43,9 @@ namespace PlanetDiscover.Presentation.UI
         {
             public int SlotIndex;
             public string UnitId = string.Empty;
+            public string ProfileId = string.Empty;
+            public string ClassId = string.Empty;
+            public string IdleClipName = string.Empty;
             public string Signature = string.Empty;
             public Transform Anchor;
             public Transform PadTransform;
@@ -136,6 +139,7 @@ namespace PlanetDiscover.Presentation.UI
             int count = activeSquad != null ? Mathf.Min(PartyFormationLayoutRules.MaxFormationSlots, activeSquad.Count) : 0;
             _occupiedCount = count;
 
+            var usedIdleClips = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int resolvedSelected = -1;
             for (int i = 0; i < _slots.Length; i++)
             {
@@ -149,6 +153,9 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     slot.Occupied = false;
                     slot.UnitId = string.Empty;
+                    slot.ProfileId = string.Empty;
+                    slot.ClassId = string.Empty;
+                    slot.IdleClipName = string.Empty;
                     slot.Signature = string.Empty;
                     DestroySlotCharacter(slot);
                     if (!Application.isPlaying)
@@ -174,12 +181,20 @@ namespace PlanetDiscover.Presentation.UI
                     out string modelPath,
                     out string profileId);
 
-                string sig = $"{unit.UnitId}|{unit.BodyPresetId}|{profileId}|{modelPath}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}|{unit.EquippedHeadpieceId}|{unit.EquippedArmorId}|{unit.EquippedShoulderId}|{unit.EquippedArmId}|{unit.EquippedForearmId}|{unit.EquippedGlovesId}|{unit.EquippedLegShinKneeId}|{unit.EquippedFeetId}";
+                slot.ProfileId = profileId ?? string.Empty;
+                slot.ClassId = !string.IsNullOrWhiteSpace(unit.ArcanaClassId) ? unit.ArcanaClassId : slot.ProfileId;
+
+                string idleLookupId = ResolveIdleLookupIdForSlot(modelPath, profileId, unit);
+                string distinctIdleClip = CharacterIdlePersonalityCatalog.ResolveDistinctPartySlotIdleClip(
+                    idleLookupId, i, usedIdleClips);
+                slot.IdleClipName = distinctIdleClip;
+
+                string sig = $"{unit.UnitId}|{unit.BodyPresetId}|{profileId}|{modelPath}|{distinctIdleClip}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}|{unit.EquippedHeadpieceId}|{unit.EquippedArmorId}|{unit.EquippedShoulderId}|{unit.EquippedArmId}|{unit.EquippedForearmId}|{unit.EquippedGlovesId}|{unit.EquippedLegShinKneeId}|{unit.EquippedFeetId}";
                 bool respawned = !string.Equals(slot.Signature, sig, StringComparison.Ordinal) || slot.CharacterGo == null;
                 if (respawned)
                 {
                     slot.Signature = sig;
-                    SpawnSlotCharacter(slot, modelPath, profileId, unit);
+                    SpawnSlotCharacter(slot, modelPath, profileId, unit, distinctIdleClip);
                     slot.Anchor.localPosition = slot.TargetLocalPos;
                     if (slot.CharacterGo != null)
                         slot.CharacterGo.transform.localRotation = Quaternion.Euler(0f, slot.TargetYawDeg, 0f);
@@ -199,6 +214,24 @@ namespace PlanetDiscover.Presentation.UI
             RefreshPedestalVisuals(immediate: !Application.isPlaying);
             ApplyCameraTransform();
             RenderSingleFrame();
+        }
+
+        private static string ResolveIdleLookupIdForSlot(string characterResourcePath, string profileId, CombatUnitState unit)
+        {
+            string idleProfileId = profileId;
+            if (!string.IsNullOrEmpty(characterResourcePath)
+                && characterResourcePath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                string presetToken = (unit != null && !string.IsNullOrWhiteSpace(unit.BodyPresetId))
+                    ? unit.BodyPresetId
+                    : System.IO.Path.GetFileNameWithoutExtension(characterResourcePath);
+                string avIdle = CharacterIdlePersonalityCatalog.ResolveId(presetToken);
+                if (!string.IsNullOrEmpty(avIdle))
+                    idleProfileId = avIdle;
+            }
+            if (string.IsNullOrWhiteSpace(idleProfileId) && unit != null && !string.IsNullOrWhiteSpace(unit.UnitId))
+                idleProfileId = unit.UnitId;
+            return !string.IsNullOrWhiteSpace(idleProfileId) ? idleProfileId : characterResourcePath;
         }
 
         /// <summary>
@@ -272,12 +305,64 @@ namespace PlanetDiscover.Presentation.UI
                 var slot = _slots[_selectedSlotIndex];
                 if (slot != null && slot.AnimCtrl != null && Application.isPlaying)
                 {
+                    string reactionKey = !string.IsNullOrEmpty(slot.ProfileId) ? slot.ProfileId : slot.UnitId;
+                    string clipName = CharacterIdlePersonalityCatalog.ResolveShowcaseClickReactionClip(
+                        reactionKey, slot.ClassId, slot.SlotIndex, out float dur);
                     slot.AnimCtrl.UseUnscaledTime = true;
                     slot.AnimCtrl.BypassStanceYawCorrection = true;
-                    slot.AnimCtrl.TriggerActionAnimation(HeroMotionState.Blessing, 0.55f);
+                    slot.AnimCtrl.PlayShowcaseReactionClip(clipName, dur);
                 }
             }
 
+            if (!Application.isPlaying || !_stageVisible)
+                RenderSingleFrame();
+        }
+
+        /// <summary>
+        /// Dispara uma postura de guerreiro coerente com a Atitude de IA escolhida (Agressivo, Defensivo, Passivo, Seguir)
+        /// no aliado selecionado — 1 variação distinta por personagem, sem ajoelhar/rezar.
+        /// </summary>
+        public void PlayAttitudeReaction(int slotIndex, PartnerAiMode mode)
+        {
+            int clamped = Mathf.Clamp(slotIndex, 0, _slots.Length - 1);
+            var slot = _slots[clamped];
+            if (slot == null || !slot.Occupied || slot.AnimCtrl == null) return;
+
+            _selectPulseRemaining = SelectPulseDuration;
+            if (Application.isPlaying)
+            {
+                string charKey = !string.IsNullOrEmpty(slot.ProfileId) ? slot.ProfileId : slot.UnitId;
+                string clipName = CharacterIdlePersonalityCatalog.ResolveAttitudeReactionClip(
+                    mode.ToString(), charKey, slot.SlotIndex, out float dur);
+                slot.AnimCtrl.UseUnscaledTime = true;
+                slot.AnimCtrl.BypassStanceYawCorrection = true;
+                slot.AnimCtrl.PlayShowcaseReactionClip(clipName, dur);
+            }
+            if (!Application.isPlaying || !_stageVisible)
+                RenderSingleFrame();
+        }
+
+        /// <summary>
+        /// Dispara posturas de guerreiro individuais e distintas em TODOS os aliados do palco
+        /// ao acionar uma Ordem Rápida de grupo (Agressivo, Defensivo, Passivo ou Seguir).
+        /// </summary>
+        public void PlayPartyWideAttitudeReaction(PartnerAiMode mode)
+        {
+            _selectPulseRemaining = SelectPulseDuration;
+            for (int i = 0; i < _slots.Length; i++)
+            {
+                var slot = _slots[i];
+                if (slot == null || !slot.Occupied || slot.AnimCtrl == null) continue;
+                if (Application.isPlaying)
+                {
+                    string charKey = !string.IsNullOrEmpty(slot.ProfileId) ? slot.ProfileId : slot.UnitId;
+                    string clipName = CharacterIdlePersonalityCatalog.ResolveAttitudeReactionClip(
+                        mode.ToString(), charKey, slot.SlotIndex, out float dur);
+                    slot.AnimCtrl.UseUnscaledTime = true;
+                    slot.AnimCtrl.BypassStanceYawCorrection = true;
+                    slot.AnimCtrl.PlayShowcaseReactionClip(clipName, dur);
+                }
+            }
             if (!Application.isPlaying || !_stageVisible)
                 RenderSingleFrame();
         }
@@ -830,7 +915,7 @@ namespace PlanetDiscover.Presentation.UI
             return AvatarGenderArchetype.Male;
         }
 
-        private void SpawnSlotCharacter(SlotRig slot, string characterResourcePath, string profileId, CombatUnitState unit)
+        private void SpawnSlotCharacter(SlotRig slot, string characterResourcePath, string profileId, CombatUnitState unit, string distinctIdleClip = null)
         {
             DestroySlotCharacter(slot);
 
@@ -864,6 +949,7 @@ namespace PlanetDiscover.Presentation.UI
 
             var modular = go.GetComponent<ModularAvatarEquipmentAssembler>()
                           ?? go.AddComponent<ModularAvatarEquipmentAssembler>();
+            modular.SourceModelResourcePath = characterResourcePath;
             modular.IndexSkeletonIfNeeded(force: true);
             if (unit != null)
                 modular.ApplyLoadout(unit, ResolveGenderForSlot(unit, profileId));
@@ -875,19 +961,11 @@ namespace PlanetDiscover.Presentation.UI
             else
                 wpn.ClearWeapons();
 
-            string idleProfileId = profileId;
-            if (!string.IsNullOrEmpty(characterResourcePath)
-                && characterResourcePath.IndexOf("Avatars/Avatar_", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                string presetToken = (unit != null && !string.IsNullOrWhiteSpace(unit.BodyPresetId))
-                    ? unit.BodyPresetId
-                    : System.IO.Path.GetFileNameWithoutExtension(characterResourcePath);
-                string avIdle = CharacterIdlePersonalityCatalog.ResolveId(presetToken);
-                if (!string.IsNullOrEmpty(avIdle))
-                    idleProfileId = avIdle;
-            }
-            string slotGenderIdle = CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(
-                !string.IsNullOrEmpty(idleProfileId) ? idleProfileId : characterResourcePath);
+            string idleProfileId = ResolveIdleLookupIdForSlot(characterResourcePath, profileId, unit);
+            string resolvedClip = !string.IsNullOrWhiteSpace(distinctIdleClip)
+                ? distinctIdleClip
+                : (CharacterIdlePersonalityCatalog.GetIdleClip(idleProfileId)
+                   ?? CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(idleProfileId));
 
             var anim = go.GetComponent<HeroAnimationController>();
             if (anim == null && go.GetComponentInChildren<Animator>() != null)
@@ -897,11 +975,22 @@ namespace PlanetDiscover.Presentation.UI
                 anim.UseUnscaledTime = true;
                 anim.BypassStanceYawCorrection = true;
                 anim.SetFootPlantingEnabled(false);
-                anim.ApplyProfile(profileId, combatStance: false, preferredIdleClipOverride: slotGenderIdle);
+                anim.ApplyProfile(profileId, combatStance: false, preferredIdleClipOverride: resolvedClip);
                 anim.ApplyWeaponMotionStyle(WeaponMotionStyle.UnarmedOrFist, refreshCurrentClip: false);
                 float phaseOffset = 0.25f + slot.SlotIndex * 0.42f;
-                if (!anim.PlayPersonalityIdle(idleProfileId, phaseOffset, fullLayer: true))
-                    anim.PlayMenuShowcaseIdle(slotGenderIdle, phaseOffset);
+                float startNorm = ((slot.SlotIndex * 0.19f) % 0.95f);
+                var catalogPers = CharacterIdlePersonalityCatalog.Get(idleProfileId);
+                if (catalogPers != null && string.Equals(catalogPers.ClipName, resolvedClip, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!anim.PlayPersonalityIdle(idleProfileId, phaseOffset, fullLayer: true))
+                        anim.PlayMenuShowcaseIdle(resolvedClip, phaseOffset, 1f, startNorm);
+                }
+                else
+                {
+                    // Slot alternado por anti-duplicata ou clip específico do perfil: toca direto o clip distinto com retorno garantido
+                    anim.SetPreferredIdleClip(resolvedClip, refreshNow: false);
+                    anim.PlayMenuShowcaseIdle(resolvedClip, phaseOffset, 1f, startNorm);
+                }
 
                 anim.EvaluateImmediateForShowcase(0.02f);
                 var driver = go.GetComponent<CharacterIdlePersonalityDriver>();

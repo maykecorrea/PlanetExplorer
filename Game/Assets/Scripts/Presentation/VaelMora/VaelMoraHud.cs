@@ -148,6 +148,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         // ------------------------------------------------------------ API
         private Text _dlgHint;
+        private Image _dlgHintBg;
         private Image _dlgAccent;
         private GameObject _toastFrameRoot;
         private bool _unifiedHudOffsetApplied;
@@ -192,7 +193,9 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                 if (_dlgPanel != null)
                 {
-                    _dlgPanel.color = Color.white;
+                    // Mantém o Graphic pai 100% transparente — todo o corpo AAA vem de GlobalChat_BodyBg + CosmicFrameArt + TopCrestAAA
+                    _dlgPanel.sprite = null;
+                    _dlgPanel.color = new Color(0f, 0f, 0f, 0f);
                     SetRect(_dlgPanel.rectTransform, new Vector2(0f, panelCenterY), new Vector2(UnifiedDialogueWidth, UnifiedDialogueHeight));
                 }
 
@@ -265,9 +268,22 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                 if (_dlgHint == null)
                 {
-                    _dlgHint = Txt("DlgContinueHint", 16, TextAnchor.LowerRight, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                        new Vector2(0f, UnifiedDialogueBottomY + 24f), new Vector2(UnifiedDialogueWidth - 56f, 26f), FontStyle.Bold);
+                    _dlgHintBg = Img("DlgContinueHintPill", new Color(0.03f, 0.06f, 0.11f, 0.88f),
+                        new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                        new Vector2(UnifiedDialogueWidth * 0.5f - 186f, UnifiedDialogueBottomY + 28f), new Vector2(316f, 30f));
+                    _dlgHintBg.sprite = GlobalCosmicChatTheme.RoundedSprite;
+                    _dlgHintBg.type = Image.Type.Sliced;
+                    _dlgHintBg.enabled = false;
+                    var pillRim = GlobalCosmicChatTheme.CreateSlicedLayer(_dlgHintBg.rectTransform, "HintPillRim",
+                        GlobalCosmicChatTheme.HollowBorderSprite, new Color(0.95f, 0.78f, 0.38f, 0.72f), -1f);
+                    pillRim.raycastTarget = false;
+
+                    _dlgHint = Txt("DlgContinueHint", 15, TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+                        new Vector2(UnifiedDialogueWidth * 0.5f - 186f, UnifiedDialogueBottomY + 28f), new Vector2(304f, 28f), FontStyle.Bold);
+                    var tf = PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont;
+                    if (tf != null) _dlgHint.font = tf;
                     GlobalCosmicChatTheme.StyleUguiText(_dlgHint, isHint: true);
+                    _dlgHint.color = new Color(0.94f, 0.96f, 1.00f, 0.96f);
                     _dlgHint.text = "";
                 }
             }
@@ -288,12 +304,37 @@ namespace PlanetDiscover.Presentation.VaelMora
         private static bool IsHeroSpeakerName(string speaker)
         {
             if (string.IsNullOrWhiteSpace(speaker)) return false;
+            var session = PlanetDiscover.Backend.GameSession.Instance;
+            if (session != null)
+            {
+                string customName = session.PlayerSquad != null && session.PlayerSquad.Count > 0 && session.PlayerSquad[0] != null
+                    ? session.PlayerSquad[0].Name
+                    : null;
+                if (!string.IsNullOrWhiteSpace(customName) &&
+                    string.Equals(speaker.Trim(), customName.Trim(), System.StringComparison.OrdinalIgnoreCase))
+                    return true;
+                string profileName = session.ActiveAvatarCustomization != null ? session.ActiveAvatarCustomization.HeroName : null;
+                if (!string.IsNullOrWhiteSpace(profileName) &&
+                    string.Equals(speaker.Trim(), profileName.Trim(), System.StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
             return speaker.IndexOf("Kael", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
                    speaker.IndexOf("Aelira", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
                    speaker.IndexOf("Herói", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
                    speaker.IndexOf("Hero", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
                    speaker.IndexOf("Portador", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
                    speaker.IndexOf("Bearer", System.StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static Texture2D LoadDialogueSilhouetteOrPortrait(string speaker, bool isHeroSpeaker)
+        {
+            var session = PlanetDiscover.Backend.GameSession.Instance;
+            if (isHeroSpeaker)
+            {
+                var heroCut = CharacterPortraitView.LoadHeroPortrait(session, preferCutout: true);
+                if (heroCut != null) return heroCut;
+            }
+            return CharacterPortraitView.LoadForDialogueSpeaker(session, speaker, fallbackToHero: isHeroSpeaker);
         }
 
         public void ShowSubtitle(string speaker, string text)
@@ -308,7 +349,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (_subPortrait != null)
             {
                 Texture2D tex = on && !string.IsNullOrWhiteSpace(speaker)
-                    ? CharacterPortraitView.LoadForDialogueSpeaker(null, speaker, fallbackToHero: IsHeroSpeakerName(speaker))
+                    ? LoadDialogueSilhouetteOrPortrait(speaker, IsHeroSpeakerName(speaker))
                     : null;
                 _subPortraitChrome?.SetVisible(tex != null);
                 if (tex != null) CharacterPortraitView.ApplyUnstretched(_subPortrait, tex);
@@ -320,7 +361,16 @@ namespace PlanetDiscover.Presentation.VaelMora
             _toastT = string.IsNullOrEmpty(msg) ? 0f : seconds;
             if (_toastFrameRoot != null) _toastFrameRoot.SetActive(!string.IsNullOrEmpty(msg));
         }
-        public void Banner(string msg, float seconds = 3f) { _banner.text = msg ?? ""; _bannerT = seconds; }
+        public void Banner(string msg, float seconds = 3f)
+        {
+            if (_banner != null)
+            {
+                var titleFont = PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont;
+                if (titleFont != null) _banner.font = titleFont;
+                _banner.text = msg ?? "";
+            }
+            _bannerT = seconds;
+        }
         public void SetPause(bool on, string label) { _pause.text = on ? label : ""; }
         public void SetUnderwater(float a) { var c = _underwater.color; c.a = Mathf.Clamp01(a) * 0.55f; _underwater.color = c; }
         public void SetProgress(float f01, string label)
@@ -342,27 +392,38 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             bool isHeroSpeaker = IsHeroSpeakerName(speaker);
             Color accent = !hasSpeaker
-                ? GlobalCosmicChatTheme.NarratorAccentIndigo
+                ? GlobalCosmicChatTheme.MentorAccentGold
                 : (isHeroSpeaker ? GlobalCosmicChatTheme.HeroAccentCyan : GlobalCosmicChatTheme.MentorAccentGold);
             _dlgChrome?.SetAccent(accent);
             _dlgPortraitChrome?.SetAccent(accent);
+            var titleFont = PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont;
+            var bodyFont = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont;
             if (_dlgSpeaker != null)
+            {
+                if (titleFont != null) _dlgSpeaker.font = titleFont;
                 _dlgSpeaker.color = isHeroSpeaker ? GlobalCosmicChatTheme.SpeakerCyanText : GlobalCosmicChatTheme.SpeakerGoldText;
+            }
+            if (_dlgDirection != null && bodyFont != null)
+                _dlgDirection.font = bodyFont;
+            if (_dlgText != null && bodyFont != null)
+                _dlgText.font = bodyFont;
             if (_dlgAccent != null)
             {
-                _dlgAccent.enabled = hasSpeaker && !stageOnly;
-                _dlgAccent.color = new Color(accent.r, accent.g, accent.b, 0.85f);
+                _dlgAccent.enabled = hasSpeaker || stageOnly;
+                _dlgAccent.color = new Color(accent.r, accent.g, accent.b, stageOnly ? 0.65f : 0.85f);
             }
 
-            _dlgSpeaker.text = hasSpeaker ? speaker.ToUpperInvariant() : "";
-            _dlgDirection.text = string.IsNullOrEmpty(direction) ? "" : "(" + direction + ")";
+            _dlgSpeaker.text = hasSpeaker
+                ? speaker.ToUpperInvariant()
+                : (stageOnly ? PlanetDiscover.Core.LocalizationCatalog.T("✦ CRÔNICA · VAEL-MORA ✦", "✦ CHRONICLE · VAEL-MORA ✦", GameSettingsManager.CurrentLanguage) : "");
+            _dlgDirection.text = string.IsNullOrEmpty(direction) ? "" : (stageOnly ? direction : "(" + direction + ")");
             _dlgText.text = text ?? "";
 
             bool portraitShown = false;
             if (_dlgPortrait != null)
             {
                 Texture2D tex = hasSpeaker
-                    ? CharacterPortraitView.LoadForDialogueSpeaker(null, speaker, fallbackToHero: isHeroSpeaker)
+                    ? LoadDialogueSilhouetteOrPortrait(speaker, isHeroSpeaker)
                     : null;
                 portraitShown = tex != null;
                 _dlgPortraitChrome?.SetVisible(portraitShown);
@@ -382,21 +443,36 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                 if (stageOnly)
                 {
+                    if (_dlgSpeaker != null)
+                    {
+                        _dlgSpeaker.alignment = TextAnchor.MiddleCenter;
+                        _dlgSpeaker.fontSize = 18;
+                        _dlgSpeaker.color = new Color(0.95f, 0.82f, 0.48f, 0.96f);
+                        SetRect(_dlgSpeaker.rectTransform, new Vector2(0f, panelTopY - 40f), new Vector2(680f, 28f));
+                    }
+                    if (_dlgAccent != null)
+                        SetRect(_dlgAccent.rectTransform, new Vector2(0f, panelTopY - 58f), new Vector2(460f, 2f));
                     _dlgDirection.alignment = TextAnchor.MiddleCenter;
                     _dlgDirection.fontSize = 23;
-                    _dlgDirection.color = GlobalCosmicChatTheme.BodyWhiteText;
-                    SetRect(_dlgDirection.rectTransform, new Vector2(0f, panelCenterY + 10f), new Vector2(UnifiedDialogueWidth - 110f, 128f));
+                    _dlgDirection.fontStyle = FontStyle.Italic;
+                    _dlgDirection.color = new Color(0.95f, 0.97f, 1.00f, 0.98f);
+                    SetRect(_dlgDirection.rectTransform, new Vector2(0f, panelCenterY - 6f), new Vector2(UnifiedDialogueWidth - 150f, 118f));
                 }
                 else
                 {
                     float textX = portraitShown ? 92f : 0f;
                     float textW = portraitShown ? 1090f : (UnifiedDialogueWidth - 104f);
+                    if (_dlgSpeaker != null)
+                    {
+                        _dlgSpeaker.alignment = TextAnchor.UpperLeft;
+                        _dlgSpeaker.fontSize = 27;
+                        SetRect(_dlgSpeaker.rectTransform, new Vector2(textX, panelTopY - 34f), new Vector2(textW, 36f));
+                    }
+                    if (_dlgAccent != null) SetRect(_dlgAccent.rectTransform, new Vector2(textX, panelTopY - 56f), new Vector2(textW, 2f));
                     _dlgDirection.alignment = TextAnchor.UpperLeft;
                     _dlgDirection.fontSize = 19;
                     _dlgDirection.color = GlobalCosmicChatTheme.DirectionIceText;
-                    if (_dlgSpeaker != null) SetRect(_dlgSpeaker.rectTransform, new Vector2(textX, panelTopY - 32f), new Vector2(textW, 36f));
-                    if (_dlgAccent != null) SetRect(_dlgAccent.rectTransform, new Vector2(textX, panelTopY - 52f), new Vector2(textW, 2f));
-                    SetRect(_dlgDirection.rectTransform, new Vector2(textX, panelTopY - 62f), new Vector2(textW, 28f));
+                    SetRect(_dlgDirection.rectTransform, new Vector2(textX, panelTopY - 66f), new Vector2(textW, 28f));
                     if (hasOptions)
                     {
                         SetRect(_dlgText.rectTransform, new Vector2(textX, panelTopY - 118f), new Vector2(textW, 82f));
@@ -425,6 +501,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _dlgHint.text = hasOptions
                     ? PlanetDiscover.Core.LocalizationCatalog.T("Escolha [1–4]", "Choose [1–4]", GameSettingsManager.CurrentLanguage)
                     : PlanetDiscover.Core.LocalizationCatalog.T("[F / Espaço / Clique] Continuar", "[F / Space / Click] Continue", GameSettingsManager.CurrentLanguage);
+                if (_dlgHintBg != null) _dlgHintBg.enabled = true;
             }
             _timerFill.enabled = timer01 >= 0f;
             if (timer01 >= 0f)
@@ -440,6 +517,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _dlgPanel.enabled = false; _timerFill.enabled = false;
             _dlgChrome?.SetVisible(false);
             if (_dlgAccent != null) _dlgAccent.enabled = false;
+            if (_dlgHintBg != null) _dlgHintBg.enabled = false;
             _dlgPortraitChrome?.SetVisible(false);
             _dlgSpeaker.text = _dlgDirection.text = _dlgText.text = "";
             if (_dlgHint != null) _dlgHint.text = "";

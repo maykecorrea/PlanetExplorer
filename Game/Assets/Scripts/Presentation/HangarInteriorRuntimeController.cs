@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.World;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
@@ -52,14 +53,14 @@ namespace PlanetDiscover.Presentation
         [Header("Câmera Orbital 360° & Locomoção")]
         public Camera HangarCamera;
         public float HeroMoveSpeed = 3.2f;
-        public float OrbitYawDegrees = 180f;   // 180° olha de Sul (+Z) para Norte (-Z): enquadra Caça, Forja, Mesa e Comporta!
-        public float OrbitPitchDegrees = 15f;
-        public float OrbitDistanceMeters = 7.4f;
+        public float OrbitYawDegrees = 180f;   // 180° olha de Sul (+Z) para Norte (-Z): enquadra Herói, Caça, Forja, Mesa e Comporta!
+        public float OrbitPitchDegrees = 12f;
+        public float OrbitDistanceMeters = 4.5f;
 
         private const float MinOrbitPitch = -28f; // permite olhar livremente para cima no teto abobadado & ponte rolante!
         private const float MaxOrbitPitch = 56f;
-        private const float MinOrbitDistance = 3.8f;
-        private const float MaxOrbitDistance = 13.5f;
+        private const float MinOrbitDistance = 2.4f;
+        private const float MaxOrbitDistance = 11.5f;
         private const float WalkSpeedMultiplier = 0.55f;
         private const float SprintSpeedMultiplier = 1.42f;
         private const float HeroJumpVelocity = 7.0f;
@@ -75,6 +76,14 @@ namespace PlanetDiscover.Presentation
         public HangarForgeLavaVfxController ForgeLavaVfx => _forgeLavaVfx;
         public string ActiveNearestInteractableId => _nearestSpot != null && _nearestSpot.Def != null ? _nearestSpot.Def.SocketId : "";
         public bool IsShipEquipmentModalOpen => _shipEquipModal != null && _shipEquipModal.IsOpen;
+        public bool IsShipForgeModalOpen => _shipForgeModal != null && _shipForgeModal.IsOpen;
+        public bool IsShipSelectModalOpen => _shipSelectModal != null && _shipSelectModal.IsOpen;
+        public bool IsFleetBuilderModalOpen => _fleetBuilderModal != null && _fleetBuilderModal.IsOpen;
+        public bool IsCosmicStoryModalOpen => _cosmicStoryModal != null && _cosmicStoryModal.IsOpen;
+        public ShipForgeModalView ShipForgeModal => _shipForgeModal;
+        public HangarShipSelectModalView ShipSelectModal => _shipSelectModal;
+        public HangarFleetBuilderModalView FleetBuilderModal => _fleetBuilderModal;
+        public CosmicStoryCampaignModalView CosmicStoryModal => _cosmicStoryModal;
 
         [Serializable]
         private sealed class HangarMatEntry
@@ -114,6 +123,9 @@ namespace PlanetDiscover.Presentation
         private GameObject _roomRoot;
         private GameObject _lightsAndFxRoot;
         private GameObject _stationsRoot;
+        private GameObject _padCustomShipGo;
+        private string _padCustomShipId = "";
+        private readonly List<Material> _padShipMaterials = new List<Material>();
         private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
         private Transform _heroActor;
         private PetCompanionController _petController;
@@ -134,11 +146,17 @@ namespace PlanetDiscover.Presentation
 
         private Light _forgeGlowLight;
         private Light _forgeUpperFillLight;
+        private Light _tacticalCyanLight;
         private HangarForgeLavaVfxController _forgeLavaVfx;
+        private HangarTacticalConsoleLiveController _tacticalConsoleLive;
         private readonly List<Material> _runtimeMaterials = new List<Material>();
 
         private UIThemeAndPanelManager _uiTheme;
         private ShipEquipmentModalView _shipEquipModal;
+        private ShipForgeModalView _shipForgeModal;
+        private HangarShipSelectModalView _shipSelectModal;
+        private HangarFleetBuilderModalView _fleetBuilderModal;
+        private CosmicStoryCampaignModalView _cosmicStoryModal;
         private Canvas _hudCanvas;
         private Font _hudFont;
         private Text _toastText;
@@ -146,7 +164,11 @@ namespace PlanetDiscover.Presentation
         private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
 
         private bool IsAnyModalOpen =>
+            IsShipSelectModalOpen ||
             IsShipEquipmentModalOpen ||
+            IsShipForgeModalOpen ||
+            IsFleetBuilderModalOpen ||
+            IsCosmicStoryModalOpen ||
             (GetComponent<GameplayUiRuntime>() != null && GetComponent<GameplayUiRuntime>().IsBlockingWorld()) ||
             HudShortcutsMenu.IsAnyBlockingInput;
 
@@ -195,6 +217,7 @@ namespace PlanetDiscover.Presentation
         {
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
             _worldPrompt.Dispose();
+            ClearCustomPadShip();
             for (int i = 0; i < _runtimeMaterials.Count; i++)
             {
                 if (_runtimeMaterials[i] == null) continue;
@@ -245,6 +268,7 @@ namespace PlanetDiscover.Presentation
                 UguiEventSystemBootstrap.Ensure();
 
             EnsureHangar360ModelBootstrapped();
+            SyncActiveShipOnHangarPad();
             EnsureLightsAndAtmosphereVfx();
             BuildInteractableStations();
             EnsureAnimatedHeroActor();
@@ -258,8 +282,8 @@ namespace PlanetDiscover.Presentation
 
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(false);
             OrbitYawDegrees = 180f;
-            OrbitPitchDegrees = 15f;
-            OrbitDistanceMeters = 7.4f;
+            OrbitPitchDegrees = 12f;
+            OrbitDistanceMeters = 4.5f;
             UpdateOrbit360Camera(0f, instant: true);
 
             if (Application.isPlaying)
@@ -335,6 +359,7 @@ namespace PlanetDiscover.Presentation
                     mc.sharedMesh = mf.sharedMesh;
                 }
             }
+            Physics.SyncTransforms();
         }
 
         private void ApplyHangarPbrMaterialsFromManifest(GameObject roomRoot)
@@ -470,13 +495,14 @@ namespace PlanetDiscover.Presentation
                 AddPointLight("L_SkylightSouth",   new Vector3( 0.0f,  9.4f,  9.5f), new Color(0.78f, 0.88f, 1.00f), 13.0f, 24f);
                 _forgeGlowLight = AddPointLight("L_ForgeMoltenGlow", new Vector3(8.5f, 2.8f, -0.8f), new Color(1.00f, 0.48f, 0.12f), 18.0f, 18f);
                 _forgeUpperFillLight = AddPointLight("L_ForgeUpperFill",  new Vector3( 8.2f,  6.2f, -0.8f), new Color(1.00f, 0.56f, 0.20f),  9.0f, 16f);
-                AddPointLight("L_TacticalCyan",    new Vector3(-6.8f,  2.8f,  1.5f), new Color(0.18f, 0.82f, 1.00f),  9.0f, 14f);
+                _tacticalCyanLight = AddPointLight("L_TacticalCyan",    new Vector3(-6.8f,  2.8f,  1.5f), new Color(0.18f, 0.82f, 1.00f),  9.0f, 14f);
                 AddPointLight("L_SouthAirlock",    new Vector3( 0.0f,  3.2f, 12.6f), new Color(0.52f, 0.88f, 1.00f), 10.0f, 15f);
                 AddPointLight("L_SouthMezzanine",  new Vector3( 0.0f,  6.8f, 12.8f), new Color(0.70f, 0.86f, 1.00f),  9.5f, 16f);
                 AddPointLight("L_NorthBlastDoor",  new Vector3(-1.8f,  5.5f,-13.0f), new Color(0.95f, 0.82f, 0.62f), 11.0f, 18f);
             }
 
             BuildForgeMoltenLavaAaaVfx();
+            BuildTacticalConsoleLiveScreens();
         }
 
         private Light AddPointLight(string lightName, Vector3 pos, Color col, float intensity, float range)
@@ -499,6 +525,19 @@ namespace PlanetDiscover.Presentation
             _forgeLavaVfx = _lightsAndFxRoot.GetComponent<HangarForgeLavaVfxController>()
                          ?? _lightsAndFxRoot.AddComponent<HangarForgeLavaVfxController>();
             _forgeLavaVfx.Initialize(_roomRoot, _lightsAndFxRoot.transform, _forgeGlowLight, _forgeUpperFillLight);
+        }
+
+        private void BuildTacticalConsoleLiveScreens()
+        {
+            if (_lightsAndFxRoot == null) return;
+            if (_tacticalCyanLight == null)
+            {
+                var found = _lightsAndFxRoot.transform.Find("L_TacticalCyan");
+                if (found != null) _tacticalCyanLight = found.GetComponent<Light>();
+            }
+            _tacticalConsoleLive = _lightsAndFxRoot.GetComponent<HangarTacticalConsoleLiveController>()
+                                ?? _lightsAndFxRoot.AddComponent<HangarTacticalConsoleLiveController>();
+            _tacticalConsoleLive.Initialize(_roomRoot, _lightsAndFxRoot.transform, _session, _tacticalCyanLight);
         }
 
         // =========================================================================
@@ -585,10 +624,13 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case HangarStationKind.ShipForge:
-                    OpenShipEquipmentModal(startOnArsenalTab: true);
+                    OpenShipForgeModal();
                     break;
 
                 case HangarStationKind.Starfighter:
+                    OpenShipSelectModal();
+                    break;
+
                 case HangarStationKind.BlastDoor:
                     LaunchSpaceFlight3DFromHangar();
                     break;
@@ -599,12 +641,115 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        public void OpenShipEquipmentModal(bool startOnArsenalTab)
+        public void OpenShipSelectModal(string preselectShipId = null)
+        {
+            if (_session == null) return;
+            EnsureUiAndModals();
+            if (_shipSelectModal == null) return;
+            _shipEquipModal?.Hide();
+            _shipForgeModal?.Hide();
+            _shipSelectModal.Open(_session, preselectShipId);
+            if (_shipSelectModal.IsOpen)
+            {
+                _worldPrompt.Hide(1f);
+                UIInputBlocker.SetModalOpen(ModalGateOwner, true);
+                GameCursorTheme.SetUiPointerRequired(HangarCursorOwner, true);
+            }
+        }
+
+        public void CloseShipSelectModal()
+        {
+            _shipSelectModal?.Hide();
+            bool any = IsAnyModalOpen;
+            UIInputBlocker.SetModalOpen(ModalGateOwner, any);
+            GameCursorTheme.SetUiPointerRequired(HangarCursorOwner, any);
+        }
+
+        public void SyncActiveShipOnHangarPad()
+        {
+            if (_roomRoot == null) return;
+            var active = _session != null
+                ? _session.GetActivePilotShip()
+                : PlayableShipCatalog.Get(PlayableShipCatalog.DefaultShipId);
+
+            Transform builtInFighter = null;
+            foreach (Transform t in _roomRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (string.Equals(t.name, "Hangar_Starfighter_14", StringComparison.OrdinalIgnoreCase))
+                {
+                    builtInFighter = t;
+                    break;
+                }
+            }
+
+            bool useBuiltIn = string.Equals(active.ShipId, PlayableShipCatalog.DefaultShipId, StringComparison.OrdinalIgnoreCase);
+            if (builtInFighter != null)
+                builtInFighter.gameObject.SetActive(useBuiltIn);
+
+            if (useBuiltIn)
+            {
+                ClearCustomPadShip();
+                return;
+            }
+
+            if (_padCustomShipGo != null && string.Equals(_padCustomShipId, active.ShipId, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            ClearCustomPadShip();
+            _padCustomShipId = active.ShipId;
+
+            Vector3 padPos = new Vector3(-0.25f, HangarInteriorGridData.FlightDaisFloorY + 1.55f, 1.85f);
+            foreach (Transform t in _roomRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (string.Equals(t.name, "Anchor_Starfighter", StringComparison.OrdinalIgnoreCase))
+                {
+                    padPos = new Vector3(t.position.x, HangarInteriorGridData.FlightDaisFloorY + 1.55f, t.position.z);
+                    break;
+                }
+            }
+
+            var padRoot = new GameObject($"HangarPadActiveShip_{active.ShipId}");
+            padRoot.transform.SetParent(_roomRoot.transform, true);
+            padRoot.transform.position = padPos;
+            padRoot.transform.rotation = Quaternion.Euler(0f, 35f, 0f);
+
+            PlayableShipVisualHelper.InstantiateFittedShip(
+                active,
+                padRoot.transform,
+                targetRadius: active.HangarPadScaleMeters,
+                lockedHologram: false,
+                disableShadows: false,
+                createdMaterialsOut: _padShipMaterials);
+
+            _padCustomShipGo = padRoot;
+        }
+
+        private void ClearCustomPadShip()
+        {
+            _padCustomShipId = "";
+            if (_padCustomShipGo != null)
+            {
+                if (Application.isPlaying) Destroy(_padCustomShipGo);
+                else DestroyImmediate(_padCustomShipGo);
+                _padCustomShipGo = null;
+            }
+            for (int i = 0; i < _padShipMaterials.Count; i++)
+            {
+                if (_padShipMaterials[i] == null) continue;
+                if (Application.isPlaying) Destroy(_padShipMaterials[i]);
+                else DestroyImmediate(_padShipMaterials[i]);
+            }
+            _padShipMaterials.Clear();
+        }
+
+        public void OpenShipEquipmentModal(bool startOnArsenalTab = false)
         {
             if (_session == null) return;
             EnsureUiAndModals();
             if (_shipEquipModal == null) return;
-            _shipEquipModal.Open(_session, allowArsenalCatalog: true, startOnArsenalTab: startOnArsenalTab);
+            _shipSelectModal?.Hide();
+            _shipForgeModal?.Hide();
+            _shipEquipModal.Open(_session, allowArsenalCatalog: false, startOnArsenalTab: false);
             if (_shipEquipModal.IsOpen)
             {
                 _worldPrompt.Hide(1f);
@@ -619,6 +764,92 @@ namespace PlanetDiscover.Presentation
             bool any = IsAnyModalOpen;
             UIInputBlocker.SetModalOpen(ModalGateOwner, any);
             GameCursorTheme.SetUiPointerRequired(HangarCursorOwner, any);
+        }
+
+        public void OpenShipForgeModal(string preselectItemId = null)
+        {
+            if (_session == null) return;
+            EnsureUiAndModals();
+            if (_shipForgeModal == null) return;
+            _shipSelectModal?.Hide();
+            _shipEquipModal?.Hide();
+            _fleetBuilderModal?.Hide();
+            _cosmicStoryModal?.Hide();
+            _shipForgeModal.Open(_session, preselectItemId);
+            if (_shipForgeModal.IsOpen)
+            {
+                _worldPrompt.Hide(1f);
+                UIInputBlocker.SetModalOpen(ModalGateOwner, true);
+                GameCursorTheme.SetUiPointerRequired(HangarCursorOwner, true);
+            }
+        }
+
+        public void CloseShipForgeModal()
+        {
+            _shipForgeModal?.Hide();
+            bool any = IsAnyModalOpen;
+            UIInputBlocker.SetModalOpen(ModalGateOwner, any);
+            GameCursorTheme.SetUiPointerRequired(HangarCursorOwner, any);
+        }
+
+        public void OpenFleetBuilderModal()
+        {
+            if (_session == null) return;
+            EnsureUiAndModals();
+            if (_fleetBuilderModal == null) return;
+            _shipSelectModal?.Hide();
+            _shipEquipModal?.Hide();
+            _shipForgeModal?.Hide();
+            _cosmicStoryModal?.Hide();
+            _fleetBuilderModal.Open(_session);
+            if (_fleetBuilderModal.IsOpen)
+            {
+                _worldPrompt.Hide(1f);
+                UIInputBlocker.SetModalOpen(ModalGateOwner, true);
+                GameCursorTheme.SetUiPointerRequired(HangarCursorOwner, true);
+            }
+        }
+
+        public void CloseFleetBuilderModal()
+        {
+            _fleetBuilderModal?.Hide();
+            bool any = IsAnyModalOpen;
+            UIInputBlocker.SetModalOpen(ModalGateOwner, any);
+            GameCursorTheme.SetUiPointerRequired(HangarCursorOwner, any);
+        }
+
+        public void OpenCosmicStoryModal()
+        {
+            if (_session == null) return;
+            EnsureUiAndModals();
+            if (_cosmicStoryModal == null) return;
+            _shipSelectModal?.Hide();
+            _shipEquipModal?.Hide();
+            _shipForgeModal?.Hide();
+            _fleetBuilderModal?.Hide();
+            _cosmicStoryModal.Open(_session);
+            if (_cosmicStoryModal.IsOpen)
+            {
+                _worldPrompt.Hide(1f);
+                UIInputBlocker.SetModalOpen(ModalGateOwner, true);
+                GameCursorTheme.SetUiPointerRequired(HangarCursorOwner, true);
+            }
+        }
+
+        public void CloseCosmicStoryModal()
+        {
+            _cosmicStoryModal?.Hide();
+            bool any = IsAnyModalOpen;
+            UIInputBlocker.SetModalOpen(ModalGateOwner, any);
+            GameCursorTheme.SetUiPointerRequired(HangarCursorOwner, any);
+        }
+
+        public void LaunchCosmicStoryActFromHangar(string actId)
+        {
+            if (_session == null || string.IsNullOrWhiteSpace(actId)) return;
+            _session.PendingCosmicStoryActId = actId;
+            CloseCosmicStoryModal();
+            LaunchSpaceFlight3DFromHangar();
         }
 
         public void LaunchSpaceFlight3DFromHangar()
@@ -672,7 +903,11 @@ namespace PlanetDiscover.Presentation
             }
 
             var spawnDef = HangarInteriorGridData.GetAllSockets().Find(s => s.Kind == HangarStationKind.Spawn);
-            Vector3 spawnPos = spawnDef != null ? ResolveAnchorOrDefaultPos(spawnDef) : new Vector3(0f, 0f, 11.80f);
+            Vector3 spawnPos = spawnDef != null ? ResolveAnchorOrDefaultPos(spawnDef) : new Vector3(0f, 0f, HangarInteriorGridData.HeroRunwaySpawnZ);
+            // Evita spawn encostado sob o Mezanino Sul (Z=12,65..15,25): posiciona o Herói na pista aberta central
+            // olhando para o Caça Estelar, Forja e Mesa Tática com câmera 100% livre na entrada.
+            if (spawnPos.z > 9.20f)
+                spawnPos = new Vector3(0f, 0f, HangarInteriorGridData.HeroRunwaySpawnZ);
             float floorY = HangarInteriorGridData.ResolveFloorY(spawnPos.x, spawnPos.z);
             spawnPos.y = floorY;
 
@@ -703,7 +938,7 @@ namespace PlanetDiscover.Presentation
             if (_petController != null) return;
             _petController = GetComponent<PetCompanionController>() ?? gameObject.AddComponent<PetCompanionController>();
             _petController.EnsureRoot(transform);
-            _petController.WalkableConstraint = pos => HangarInteriorGridData.IsPointWalkable(pos.x, pos.z, out _, 0.34f);
+            _petController.WalkableConstraint = pos => HangarInteriorGridData.IsPointWalkable(pos.x, pos.z, out _, HangarInteriorGridData.DefaultAgentRadius);
         }
 
         private void UpdatePetCompanion(float dt)
@@ -729,10 +964,87 @@ namespace PlanetDiscover.Presentation
             if (_shipEquipModal == null)
             {
                 _shipEquipModal = GetComponent<ShipEquipmentModalView>() ?? gameObject.AddComponent<ShipEquipmentModalView>();
-                _shipEquipModal.Initialize(_uiTheme, CloseShipEquipmentModal, onLoadoutChanged: () =>
-                {
-                    ShowToast(LocalizationCatalog.T("Configuração da nave atualizada no Hangar.", "Ship loadout updated in Hangar."));
-                });
+                _shipEquipModal.Initialize(
+                    _uiTheme,
+                    CloseShipEquipmentModal,
+                    onLoadoutChanged: () =>
+                    {
+                        _tacticalConsoleLive?.NotifySessionUpdated();
+                        ShowToast(LocalizationCatalog.T("Configuração da nave atualizada no Hangar.", "Ship loadout updated in Hangar."));
+                    },
+                    onOpenShipForge: () => OpenShipForgeModal());
+            }
+
+            if (_shipForgeModal == null)
+            {
+                _shipForgeModal = GetComponent<ShipForgeModalView>() ?? gameObject.AddComponent<ShipForgeModalView>();
+                _shipForgeModal.Initialize(
+                    _uiTheme,
+                    onClose: CloseShipForgeModal,
+                    onOpenShipEquipment: () => OpenShipEquipmentModal(startOnArsenalTab: false),
+                    onStateMutated: () =>
+                    {
+                        _tacticalConsoleLive?.NotifySessionUpdated();
+                        ShowToast(LocalizationCatalog.T("Forja Espacial atualizada no Hangar.", "Ship Forge updated in Hangar."));
+                    });
+            }
+
+            if (_shipSelectModal == null)
+            {
+                _shipSelectModal = GetComponent<HangarShipSelectModalView>() ?? gameObject.AddComponent<HangarShipSelectModalView>();
+                _shipSelectModal.Initialize(
+                    _uiTheme,
+                    onClose: CloseShipSelectModal,
+                    onLaunchSpaceFlight: () =>
+                    {
+                        CloseShipSelectModal();
+                        LaunchSpaceFlight3DFromHangar();
+                    },
+                    onOpenShipEquipment: () => OpenShipEquipmentModal(startOnArsenalTab: false),
+                    onOpenShipForge: () => OpenShipForgeModal(),
+                    onActiveShipChanged: ship =>
+                    {
+                        SyncActiveShipOnHangarPad();
+                        _tacticalConsoleLive?.NotifySessionUpdated();
+                        if (ship != null)
+                        {
+                            ShowToast(LocalizationCatalog.T(
+                                $"Nave ativa no Hangar: {ship.Callsign} · {ship.NamePt}!",
+                                $"Active Hangar aircraft: {ship.Callsign} · {ship.NameEn}!"));
+                        }
+                    },
+                    onOpenFleetBuilder: () => OpenFleetBuilderModal(),
+                    onOpenCosmicStory: () => OpenCosmicStoryModal());
+            }
+
+            if (_fleetBuilderModal == null)
+            {
+                _fleetBuilderModal = GetComponent<HangarFleetBuilderModalView>() ?? gameObject.AddComponent<HangarFleetBuilderModalView>();
+                _fleetBuilderModal.Initialize(
+                    _uiTheme,
+                    onClose: CloseFleetBuilderModal,
+                    onLaunchSpaceFlight: () =>
+                    {
+                        CloseFleetBuilderModal();
+                        LaunchSpaceFlight3DFromHangar();
+                    },
+                    onOpenShipSelect: () => OpenShipSelectModal(),
+                    onOpenCosmicStory: () => OpenCosmicStoryModal(),
+                    onFleetMutated: () =>
+                    {
+                        SyncActiveShipOnHangarPad();
+                        _tacticalConsoleLive?.NotifySessionUpdated();
+                    });
+            }
+
+            if (_cosmicStoryModal == null)
+            {
+                _cosmicStoryModal = GetComponent<CosmicStoryCampaignModalView>() ?? gameObject.AddComponent<CosmicStoryCampaignModalView>();
+                _cosmicStoryModal.Initialize(
+                    _uiTheme,
+                    onClose: CloseCosmicStoryModal,
+                    onLaunchStoryAct: actId => LaunchCosmicStoryActFromHangar(actId),
+                    onOpenFleetBuilder: () => OpenFleetBuilderModal());
             }
         }
 
@@ -782,6 +1094,37 @@ namespace PlanetDiscover.Presentation
                 "HANGAR ESPACIAL 360°  ·  [Botão Direito / Q·E] Girar 360°  ·  [F] Interagir  ·  Comporta Sul: Sair",
                 "360° SPACE HANGAR  ·  [Right-Drag / Q·E] Orbit 360°  ·  [F] Interact  ·  South Airlock: Exit");
 
+            // Botões de Acesso Rápido no Hangar 360°: Estaleiro de Frota + Modo História Cósmico + Seleção 3D
+            CreateHangarQuickHudButton(
+                canvasGo.transform,
+                "HangarBtnFleetBuilder",
+                new Vector2(-230f, -60f),
+                new Vector2(215f, 34f),
+                new Color(0.06f, 0.24f, 0.38f, 0.92f),
+                new Color(0.54f, 0.96f, 1.00f, 1f),
+                LocalizationCatalog.T("🚀 ESTALEIRO & FROTA", "🚀 SHIPYARD & FLEET"),
+                OpenFleetBuilderModal);
+
+            CreateHangarQuickHudButton(
+                canvasGo.transform,
+                "HangarBtnCosmicStory",
+                new Vector2(0f, -60f),
+                new Vector2(225f, 34f),
+                new Color(0.38f, 0.20f, 0.06f, 0.94f),
+                new Color(1.00f, 0.88f, 0.44f, 1f),
+                LocalizationCatalog.T("⚔ MODO HISTÓRIA CÓSMICO", "⚔ COSMIC STORY MODE"),
+                OpenCosmicStoryModal);
+
+            CreateHangarQuickHudButton(
+                canvasGo.transform,
+                "HangarBtnShipSelect",
+                new Vector2(230f, -60f),
+                new Vector2(215f, 34f),
+                new Color(0.10f, 0.16f, 0.34f, 0.92f),
+                new Color(0.84f, 0.92f, 1.00f, 1f),
+                LocalizationCatalog.T("✈ NAVES 3D (19)", "✈ 3D SHIPS (19)"),
+                () => OpenShipSelectModal());
+
             // Toast inferior discreto
             var toastGo = new GameObject("HangarToast");
             toastGo.transform.SetParent(canvasGo.transform, false);
@@ -799,6 +1142,47 @@ namespace PlanetDiscover.Presentation
             _toastText.raycastTarget = false;
 
             _worldPrompt.Ensure(_hudCanvas.transform, _hudFont, () => _activePromptClick?.Invoke());
+        }
+
+        private void CreateHangarQuickHudButton(
+            Transform parent,
+            string goName,
+            Vector2 anchoredPos,
+            Vector2 size,
+            Color bgCol,
+            Color txtCol,
+            string label,
+            Action onClick)
+        {
+            var go = new GameObject(goName);
+            go.transform.SetParent(parent, false);
+            var rt = go.AddComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 1f);
+            rt.anchorMax = new Vector2(0.5f, 1f);
+            rt.pivot = new Vector2(0.5f, 1f);
+            rt.anchoredPosition = anchoredPos;
+            rt.sizeDelta = size;
+            var img = go.AddComponent<Image>();
+            img.color = bgCol;
+            var btn = go.AddComponent<UnityEngine.UI.Button>();
+            btn.targetGraphic = img;
+            btn.onClick.AddListener(() => onClick?.Invoke());
+
+            var lblGo = new GameObject("Label");
+            lblGo.transform.SetParent(go.transform, false);
+            var lrt = lblGo.AddComponent<RectTransform>();
+            lrt.anchorMin = Vector2.zero;
+            lrt.anchorMax = Vector2.one;
+            lrt.offsetMin = Vector2.zero;
+            lrt.offsetMax = Vector2.zero;
+            var txt = lblGo.AddComponent<Text>();
+            txt.font = _hudFont;
+            txt.fontSize = 13;
+            txt.fontStyle = FontStyle.Bold;
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.color = txtCol;
+            txt.text = label;
+            txt.raycastTarget = false;
         }
 
         public void ShowToast(string message, float seconds = 4.5f)
@@ -822,6 +1206,38 @@ namespace PlanetDiscover.Presentation
                 _toastTimer -= dt;
                 if (_toastTimer <= 0f && _toastText != null)
                     _toastText.text = "";
+            }
+
+            if (IsFleetBuilderModalOpen)
+            {
+                _worldPrompt.Hide(Time.unscaledDeltaTime);
+                if (DesktopInputRouter.WasCloseModalPressed())
+                    CloseFleetBuilderModal();
+                return;
+            }
+
+            if (IsCosmicStoryModalOpen)
+            {
+                _worldPrompt.Hide(Time.unscaledDeltaTime);
+                if (DesktopInputRouter.WasCloseModalPressed())
+                    CloseCosmicStoryModal();
+                return;
+            }
+
+            if (IsShipSelectModalOpen)
+            {
+                _worldPrompt.Hide(Time.unscaledDeltaTime);
+                if (DesktopInputRouter.WasCloseModalPressed())
+                    CloseShipSelectModal();
+                return;
+            }
+
+            if (IsShipForgeModalOpen)
+            {
+                _worldPrompt.Hide(Time.unscaledDeltaTime);
+                if (DesktopInputRouter.WasCloseModalPressed())
+                    _shipForgeModal.HandleEscape();
+                return;
             }
 
             if (IsShipEquipmentModalOpen)
@@ -1019,28 +1435,71 @@ namespace PlanetDiscover.Presentation
                 EffectiveHeroMoveSpeed);
         }
 
-        /// <summary>Posiciona a câmera orbital livre 360° garantindo 0% de clipping contra paredes ou teto abobadado.</summary>
+        /// <summary>Posiciona a câmera orbital livre 360° garantindo 0% de clipping ou obstrução contra paredes, mezanino, passarelas ou teto.</summary>
         public void UpdateOrbit360Camera(float dt, bool instant)
         {
             if (HangarCamera == null) return;
             Vector3 pivot = _heroActor != null
                 ? new Vector3(_heroActor.position.x, _currentFloorY + 1.55f, _heroActor.position.z)
-                : new Vector3(0f, 1.55f, 11.80f);
+                : new Vector3(0f, 1.55f, HangarInteriorGridData.HeroRunwaySpawnZ);
 
             Quaternion rot = Quaternion.Euler(OrbitPitchDegrees, OrbitYawDegrees, 0f);
             Vector3 desiredOffset = rot * new Vector3(0f, 0f, -OrbitDistanceMeters);
             Vector3 desiredPos = pivot + desiredOffset;
 
-            HangarInteriorGridData.ClampCameraInsideEnclosure(
+            HangarInteriorGridData.ResolveUnobstructedCameraPosition(
+                pivot.x, pivot.y, pivot.z,
                 desiredPos.x, desiredPos.y, desiredPos.z,
                 out float cx, out float cy, out float cz,
                 wallMargin: 0.72f);
             Vector3 clampedPos = new Vector3(cx, cy, cz);
 
+            // Varredura física 3D (SphereCastAll) contra as malhas reais do Hangar (mezanino, passarelas, colunas, nave, forja)
+            // para que a câmera nunca fique atrás de uma chapa metálica ou obstáculo em nenhum ângulo 360°.
+            Vector3 toCam = clampedPos - pivot;
+            float rayDist = toCam.magnitude;
+            bool pulledByCollision = false;
+            if (rayDist > 0.25f)
+            {
+                if (instant) Physics.SyncTransforms();
+                Vector3 rayDir = toCam / rayDist;
+                var hits = Physics.SphereCastAll(pivot, 0.26f, rayDir, rayDist, ~0, QueryTriggerInteraction.Ignore);
+                float nearestHit = rayDist;
+                for (int i = 0; i < hits.Length; i++)
+                {
+                    var col = hits[i].collider;
+                    if (col == null) continue;
+                    Transform ht = col.transform;
+                    if (_heroActor != null && (ht == _heroActor || ht.IsChildOf(_heroActor))) continue;
+                    if (_petController != null && (ht == _petController.transform || ht.IsChildOf(_petController.transform))) continue;
+                    if (_roomRoot != null && ht != _roomRoot.transform && !ht.IsChildOf(_roomRoot.transform)) continue;
+
+                    if (hits[i].distance > 0.05f && hits[i].distance < nearestHit)
+                    {
+                        nearestHit = hits[i].distance;
+                        pulledByCollision = true;
+                    }
+                }
+
+                if (pulledByCollision)
+                {
+                    float safeDist = Mathf.Max(1.35f, nearestHit - 0.22f);
+                    Vector3 resolved = pivot + rayDir * safeDist;
+                    HangarInteriorGridData.ClampCameraInsideEnclosure(
+                        resolved.x, resolved.y, resolved.z,
+                        out float rx, out float ry, out float rz,
+                        wallMargin: 0.72f);
+                    clampedPos = new Vector3(rx, ry, rz);
+                }
+            }
+
             if (instant || dt <= 0f)
                 HangarCamera.transform.position = clampedPos;
             else
-                HangarCamera.transform.position = Vector3.Lerp(HangarCamera.transform.position, clampedPos, Mathf.Clamp01(dt * 14f));
+            {
+                float followRate = pulledByCollision ? 24f : 14f;
+                HangarCamera.transform.position = Vector3.Lerp(HangarCamera.transform.position, clampedPos, Mathf.Clamp01(dt * followRate));
+            }
 
             // Olha ligeiramente acima do pivô quando olhando para cima no teto
             Vector3 lookTarget = pivot + Vector3.up * Mathf.Clamp(-OrbitPitchDegrees * 0.06f, 0f, 1.8f);
@@ -1081,6 +1540,14 @@ namespace PlanetDiscover.Presentation
             if (_nearestSpot != null)
             {
                 string label = LocalizationCatalog.T(_nearestSpot.Def.LabelPt, _nearestSpot.Def.LabelEn);
+                if (_nearestSpot.Def.Kind == HangarStationKind.Starfighter && _session != null)
+                {
+                    var ship = _session.GetActivePilotShip();
+                    bool isPt = LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+                    label = isPt
+                        ? $"{ship.Callsign} · {(isPt ? ship.NamePt : ship.NameEn)} · Selecionar Nave 3D / Decolar"
+                        : $"{ship.Callsign} · {ship.NameEn} · Select 3D Ship / Launch";
+                }
                 string promptStr = $"[F] {label}";
                 _activePromptClick = _nearestSpot.OnInteract;
                 _worldPrompt.Tick(HangarCamera, _nearestSpot.WorldPos + Vector3.up * 0.45f, promptStr, true, Time.unscaledDeltaTime);

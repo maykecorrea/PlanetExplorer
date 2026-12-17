@@ -20,6 +20,9 @@
     minimizeOnPlay: true,
     autoStart: false,
     sovereigns: 0,
+    minerals: 0,
+    organic: 0,
+    currency: 'USD',
     universe: 'Selecionar um Universo'
   };
   let prefs = { ...defaultPrefs };
@@ -240,25 +243,362 @@
   }
 
   // =========================================================================
-  // CARTEIRA DE SOBERANOS & MODAL DA LOJA
+  // CARTEIRA TRIPLA (SOBERANOS · MINERAIS · MATÉRIA ORGÂNICA) & LOJA AAA
   // =========================================================================
-  function syncWalletUi() {
-    $('sovereignsBalance').textContent = fmtNumber(prefs.sovereigns);
-    $('modalWalletBalance').textContent = `${fmtNumber(prefs.sovereigns)} Soberanos`;
+  const STORE_SECTION_META = {
+    sovereigns: {
+      title: 'SOBERANOS IMPERIAIS',
+      sub: 'Moeda oficial do Império · Pacotes a partir de US$ 1.00 com bônus até +60%',
+      icon: 'assets/store/icon_sovereign.png',
+    },
+    minerals: {
+      title: 'MINERAIS CÓSMICOS',
+      sub: 'Cristais prismáticos para construções em Terra Nova, naves e forja · A partir de US$ 1.00',
+      icon: 'assets/store/icon_minerals.png',
+    },
+    organic: {
+      title: 'MATÉRIA ORGÂNICA',
+      sub: 'Biomassa bioluminescente para Biodomo, alquimia e receitas · A partir de US$ 1.00',
+      icon: 'assets/store/icon_organic.png',
+    },
+    bundles: {
+      title: 'COMBOS SUPREMOS',
+      sub: 'Soberanos + Minerais + Matéria Orgânica juntos com até 54% de economia real',
+      icon: 'assets/store/icon_sovereign.png',
+    },
+  };
+
+  let activeStoreCategory = 'all';
+  let selectedStoreSku = null;
+  let selectedStoreQty = 1;
+  let selectedPayMethod = 'card';
+
+  function getStoreCatalog() {
+    return window.PD_STORE_CATALOG || { usdToBrlEstimate: 5.65, resources: {}, tiers: {}, categories: [], packages: [] };
   }
 
-  function openStoreModal(itemName = null, itemCost = 0) {
-    syncWalletUi();
-    const summary = $('modalCheckoutSummary');
-    if (itemName && itemCost > 0) {
-      const missing = Math.max(0, itemCost - prefs.sovereigns);
-      summary.textContent = missing > 0
-        ? `${itemName} (${fmtNumber(itemCost)} Soberanos) · Faltam ${fmtNumber(missing)} Soberanos`
-        : `${itemName} (${fmtNumber(itemCost)} Soberanos) · Saldo suficiente!`;
-    } else {
-      summary.textContent = 'Selecione um item ou pacote de recarga abaixo';
+  function formatUsd(amount) {
+    return `US$ ${Number(amount || 0).toFixed(2)}`;
+  }
+
+  function formatBrl(usdAmount) {
+    const rate = getStoreCatalog().usdToBrlEstimate || 5.65;
+    const brl = Number(usdAmount || 0) * rate;
+    return `R$ ${brl.toFixed(2).replace('.', ',')}`;
+  }
+
+  function formatStorePricePrimary(usdAmount) {
+    return prefs.currency === 'BRL' ? formatBrl(usdAmount) : formatUsd(usdAmount);
+  }
+
+  function formatStorePriceSecondary(usdAmount) {
+    return prefs.currency === 'BRL' ? formatUsd(usdAmount) : `≈ ${formatBrl(usdAmount)}`;
+  }
+
+  function syncWalletUi() {
+    if ($('sovereignsBalance')) $('sovereignsBalance').textContent = fmtNumber(prefs.sovereigns);
+    if ($('modalWalletBalance')) $('modalWalletBalance').textContent = fmtNumber(prefs.sovereigns);
+    if ($('modalMineralsBalance')) $('modalMineralsBalance').textContent = fmtNumber(prefs.minerals);
+    if ($('modalOrganicBalance')) $('modalOrganicBalance').textContent = fmtNumber(prefs.organic);
+  }
+
+  function syncCurrencyButtons() {
+    document.querySelectorAll('.currency-opt').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.currency === prefs.currency);
+    });
+  }
+
+  function buildGrantsHtml(grants, multiplier = 1) {
+    const resMeta = getStoreCatalog().resources || {};
+    const parts = [];
+    for (const key of ['sovereigns', 'minerals', 'organic']) {
+      const qty = Math.round((grants?.[key] || 0) * multiplier);
+      if (qty <= 0) continue;
+      const meta = resMeta[key] || { label: key, icon: '' };
+      parts.push(`
+        <span class="grant-chip grant-chip--${key}">
+          <img src="${meta.icon}" alt="${meta.label}" />
+          <span>+${fmtNumber(qty)} ${meta.label}</span>
+        </span>
+      `);
     }
+    return parts.join('');
+  }
+
+  function buildPackCardHtml(pack) {
+    const cat = getStoreCatalog();
+    const tierInfo = cat.tiers[pack.tier] || cat.tiers.rare;
+    const isSel = selectedStoreSku === pack.sku;
+    const ribbonHtml = pack.ribbon
+      ? `<span class="pack-ribbon pack-ribbon--${pack.ribbonStyle || 'gold'}">${pack.ribbon}</span>`
+      : '';
+    const compareHtml = pack.compareUsd
+      ? `<span class="store-compare-price">${formatStorePricePrimary(pack.compareUsd)}</span>`
+      : '';
+    const bonusMicro = pack.bonusLabel
+      ? `<span class="pack-bonus-micro">${pack.bonusLabel}</span>`
+      : `<span class="pack-bonus-micro">${pack.breakdown || ''}</span>`;
+
+    return `
+      <article class="store-pack-card store-pack-card--${pack.tier}${isSel ? ' is-selected' : ''}" data-sku="${pack.sku}" tabindex="0">
+        ${ribbonHtml}
+        <div class="pack-art-stage pack-art-stage--${pack.tier}">
+          <div class="pack-art-window">
+            <img src="${pack.image}" alt="${pack.name}" class="pack-art-img" loading="lazy" />
+            <div class="pack-art-sheen" aria-hidden="true"></div>
+          </div>
+          <img src="${tierInfo.frame}" alt="" class="pack-frame-overlay" aria-hidden="true" />
+        </div>
+        <div class="pack-card-body">
+          <div class="pack-meta-row">
+            <span class="tier-pill tier-pill--${pack.tier}">${tierInfo.label}</span>
+            ${bonusMicro}
+          </div>
+          <h4 class="pack-title">${pack.name}</h4>
+          <p class="pack-desc">${pack.subtitle}</p>
+          <div class="pack-grants-list">${buildGrantsHtml(pack.grants, 1)}</div>
+          <div class="pack-card-foot">
+            <div class="pack-price-meta">
+              ${compareHtml}
+              <span class="pack-price-usd-small">${formatStorePriceSecondary(pack.priceUsd)}</span>
+            </div>
+            <button type="button" class="store-op-btn" data-buy-sku="${pack.sku}">
+              <span class="store-op-btn-txt">${formatStorePricePrimary(pack.priceUsd)}</span>
+            </button>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderStoreTabs() {
+    const host = $('storeCategoryTabs');
+    if (!host) return;
+    const cat = getStoreCatalog();
+    const counts = { all: cat.packages.length };
+    for (const p of cat.packages) counts[p.category] = (counts[p.category] || 0) + 1;
+
+    host.innerHTML = cat.categories.map(c => {
+      const ico = c.iconImg
+        ? `<img src="${c.iconImg}" alt="" class="store-cat-tab-ico" />`
+        : `<span>${c.icon || '✦'}</span>`;
+      const active = activeStoreCategory === c.id ? ' active' : '';
+      return `
+        <button type="button" class="store-cat-tab${active}" data-store-tab="${c.id}">
+          ${ico}
+          <span>${c.label}</span>
+          <span class="store-cat-count">${counts[c.id] || 0}</span>
+        </button>
+      `;
+    }).join('');
+
+    host.querySelectorAll('[data-store-tab]').forEach(btn => {
+      btn.onclick = () => {
+        activeStoreCategory = btn.dataset.storeTab;
+        renderStoreTabs();
+        renderStoreCatalog();
+        if ($('storeScrollArea')) $('storeScrollArea').scrollTop = 0;
+        playUiSfx('hover');
+      };
+    });
+  }
+
+  function renderStoreHeroSpotlight() {
+    const host = $('storeHeroSpotlight');
+    if (!host) return;
+    const cat = getStoreCatalog();
+    const showHero = activeStoreCategory === 'all' || activeStoreCategory === 'bundles';
+    const featured = cat.packages.find(p => p.featured);
+    if (!showHero || !featured) {
+      host.innerHTML = '';
+      return;
+    }
+    const tierInfo = cat.tiers[featured.tier] || cat.tiers.mythic;
+    const isSel = selectedStoreSku === featured.sku;
+    const perksHtml = (featured.perks || []).map(pk => `<span class="store-perk-tag">✦ ${pk}</span>`).join('');
+
+    host.innerHTML = `
+      <article class="store-hero-card${isSel ? ' is-selected' : ''}" data-sku="${featured.sku}" tabindex="0">
+        <div class="pack-art-stage pack-art-stage--${featured.tier}">
+          <div class="pack-art-window">
+            <img src="${featured.image}" alt="${featured.name}" class="pack-art-img" />
+            <div class="pack-art-sheen" aria-hidden="true"></div>
+          </div>
+          <img src="${tierInfo.frame}" alt="" class="pack-frame-overlay" aria-hidden="true" />
+        </div>
+        <div class="store-hero-info">
+          <div class="store-hero-badges">
+            <span class="pack-ribbon pack-ribbon--mythic" style="position:static;">${featured.ribbon}</span>
+            <span class="tier-pill tier-pill--mythic">${tierInfo.label}</span>
+          </div>
+          <h3>${featured.name}</h3>
+          <p>${featured.subtitle}</p>
+          <div class="pack-grants-list">${buildGrantsHtml(featured.grants, 1)}</div>
+          <div class="store-hero-perks">${perksHtml}</div>
+          <div class="store-hero-footer">
+            <div class="store-hero-price-stack">
+              <span class="store-compare-price">Valor avulso ${formatStorePricePrimary(featured.compareUsd)}</span>
+              <span class="store-hero-price-main">${formatStorePricePrimary(featured.priceUsd)}</span>
+              <span class="store-price-sub-brl">${formatStorePriceSecondary(featured.priceUsd)} · Economia de 54%</span>
+            </div>
+            <button type="button" class="store-op-btn store-op-btn--lg" data-buy-sku="${featured.sku}">
+              <span class="store-op-btn-txt">SELECIONAR EDIÇÃO SUPREMA</span>
+            </button>
+          </div>
+        </div>
+      </article>
+    `;
+
+    host.querySelectorAll('[data-sku]').forEach(el => {
+      el.onclick = () => selectStorePack(el.dataset.sku);
+    });
+    host.querySelectorAll('[data-buy-sku]').forEach(btn => {
+      btn.onclick = e => { e.stopPropagation(); selectStorePack(btn.dataset.buySku); };
+    });
+  }
+
+  function renderStoreCatalog() {
+    renderStoreHeroSpotlight();
+    const root = $('storeCatalogRoot');
+    if (!root) return;
+    const cat = getStoreCatalog();
+    const order = activeStoreCategory === 'all'
+      ? ['sovereigns', 'minerals', 'organic', 'bundles']
+      : [activeStoreCategory];
+
+    root.innerHTML = order.map(catId => {
+      const items = cat.packages.filter(p => p.category === catId);
+      if (!items.length) return '';
+      const meta = STORE_SECTION_META[catId] || { title: catId, sub: '', icon: '' };
+      return `
+        <section class="store-section" data-section="${catId}">
+          <div class="store-section-head">
+            <div class="store-section-title-wrap">
+              ${meta.icon ? `<img src="${meta.icon}" alt="" class="store-section-icon" />` : ''}
+              <div>
+                <h3>${meta.title}</h3>
+                <div class="store-section-sub">${meta.sub}</div>
+              </div>
+            </div>
+          </div>
+          <div class="store-packs-grid">
+            ${items.map(buildPackCardHtml).join('')}
+          </div>
+        </section>
+      `;
+    }).join('');
+
+    root.querySelectorAll('.store-pack-card').forEach(card => {
+      card.onclick = () => selectStorePack(card.dataset.sku);
+      card.onkeydown = e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          selectStorePack(card.dataset.sku);
+        }
+      };
+    });
+    root.querySelectorAll('[data-buy-sku]').forEach(btn => {
+      btn.onclick = e => {
+        e.stopPropagation();
+        selectStorePack(btn.dataset.buySku);
+      };
+    });
+  }
+
+  function renderCheckoutDrawer() {
+    const drawer = $('storeCheckoutDrawer');
+    if (!drawer) return;
+    const cat = getStoreCatalog();
+    const pack = cat.packages.find(p => p.sku === selectedStoreSku);
+    if (!pack) {
+      drawer.classList.add('hidden');
+      return;
+    }
+    const tierInfo = cat.tiers[pack.tier] || cat.tiers.rare;
+    const totalUsd = pack.priceUsd * selectedStoreQty;
+
+    $('checkoutPackImg').src = pack.image;
+    $('checkoutPackImg').alt = pack.name;
+    const tierEl = $('checkoutPackTier');
+    tierEl.className = `tier-pill tier-pill--${pack.tier}`;
+    tierEl.textContent = tierInfo.label;
+    $('checkoutPackName').textContent = pack.name;
+    $('checkoutPackGrants').innerHTML = buildGrantsHtml(pack.grants, selectedStoreQty);
+    $('checkoutQtyVal').textContent = String(selectedStoreQty);
+    $('checkoutTotalPrimary').textContent = formatStorePricePrimary(totalUsd);
+    $('checkoutTotalSecondary').textContent = formatStorePriceSecondary(totalUsd);
+
+    document.querySelectorAll('[data-pay-method]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.payMethod === selectedPayMethod);
+    });
+
+    drawer.classList.remove('hidden');
+  }
+
+  function selectStorePack(sku) {
+    const cat = getStoreCatalog();
+    const pack = cat.packages.find(p => p.sku === sku);
+    if (!pack) return;
+    if (selectedStoreSku !== sku) {
+      selectedStoreSku = sku;
+      selectedStoreQty = 1;
+    }
+    renderStoreCatalog();
+    renderCheckoutDrawer();
+    playUiSfx('hover');
+  }
+
+  function clearSelectedStorePack() {
+    selectedStoreSku = null;
+    selectedStoreQty = 1;
+    renderStoreCatalog();
+    renderCheckoutDrawer();
+  }
+
+  function submitStoreCheckout() {
+    const cat = getStoreCatalog();
+    const pack = cat.packages.find(p => p.sku === selectedStoreSku);
+    if (!pack) return;
+    const totalUsdCents = Math.round(pack.priceUsdCents * selectedStoreQty);
+    const grants = {
+      sovereigns: (pack.grants.sovereigns || 0) * selectedStoreQty,
+      minerals: (pack.grants.minerals || 0) * selectedStoreQty,
+      organic: (pack.grants.organic || 0) * selectedStoreQty,
+    };
+    const payLabels = { card: 'Cartão', pix: 'PIX', paypal: 'PayPal' };
+    const payLabel = payLabels[selectedPayMethod] || 'Cartão';
+
+    post('storeCheckout', {
+      sku: pack.sku,
+      packName: pack.name,
+      quantity: selectedStoreQty,
+      paymentMethod: selectedPayMethod,
+      currency: prefs.currency,
+      totalUsdCents,
+      grants,
+    });
+
+    const summaryParts = [];
+    if (grants.sovereigns > 0) summaryParts.push(`+${fmtNumber(grants.sovereigns)} Soberanos`);
+    if (grants.minerals > 0) summaryParts.push(`+${fmtNumber(grants.minerals)} Minerais`);
+    if (grants.organic > 0) summaryParts.push(`+${fmtNumber(grants.organic)} Mat. Orgânica`);
+
+    showToast(`Pedido preparado (${payLabel}): ${selectedStoreQty}× ${pack.name} (${formatStorePricePrimary(totalUsdCents / 100)}) · ${summaryParts.join(' · ')}`);
+    playUiSfx('play');
+  }
+
+  function openStoreModal(initialCategory = 'all', preselectSku = null) {
+    const validCats = new Set(['all', 'sovereigns', 'minerals', 'organic', 'bundles']);
+    activeStoreCategory = validCats.has(initialCategory) ? initialCategory : 'all';
+    selectedStoreSku = preselectSku || null;
+    selectedStoreQty = 1;
+    syncWalletUi();
+    syncCurrencyButtons();
+    renderStoreTabs();
+    renderStoreCatalog();
+    renderCheckoutDrawer();
     $('storeModalBackdrop').classList.remove('hidden');
+    if ($('storeScrollArea')) $('storeScrollArea').scrollTop = 0;
     playUiSfx('hover');
   }
 
@@ -722,25 +1062,28 @@
       body.innerHTML = `
         <div class="tab-cards-grid">
           <div class="overlay-item-card">
-            <img src="assets/promo_founder_pack.jpg" alt="Herdeiro de Anu" />
+            <img src="assets/store/pack_combo_04_sovereign.jpg" alt="Domínio Supremo — Herdeiro de Anu" />
             <div class="overlay-item-body">
-              <span class="bf-chip gold">★ PACOTE FUNDADOR</span>
-              <h3>Recompensa de Temporada — Fase 2</h3>
-              <p>Jogadores que acessam pelo Portal Éter Partido recebem prioridade nas expansões e bônus exclusivos de exploração espacial.</p>
-              <button class="bf-action-btn" id="bonusOpenStoreBtn">Ver na Loja →</button>
+              <span class="bf-chip gold">👑 EDIÇÃO SUPREMA</span>
+              <h3>Domínio Supremo — Herdeiro de Anu</h3>
+              <p>Combo completo com Soberanos, Minerais Cósmicos, Matéria Orgânica e Título Fundador exclusivo.</p>
+              <button class="bf-action-btn" id="bonusOpenStoreBtn">Abrir na Loja →</button>
             </div>
           </div>
           <div class="overlay-item-card">
-            <img src="assets/promo_aether_crystals.jpg" alt="Cristais" />
+            <img src="assets/store/pack_sob_05_sovereignty.jpg" alt="Soberanos & Recursos" />
             <div class="overlay-item-body">
-              <span class="bf-chip cyan">CHECK-IN GALÁCTICO</span>
-              <h3>Soberanos &amp; Cristais do Éter</h3>
-              <p>Conclua capítulos no universo para desbloquear marcos no Codex e recompensas cosméticas.</p>
+              <span class="bf-chip cyan">A PARTIR DE US$ 1.00</span>
+              <h3>Soberanos, Minerais &amp; Matéria Orgânica</h3>
+              <p>Pacotes justos e progressivos com até +60% de bônus para evoluir sua frota e base em Terra Nova.</p>
+              <button class="bf-action-btn" id="bonusOpenSovereignsBtn">Ver Pacotes →</button>
             </div>
           </div>
         </div>`;
       const bStore = $('bonusOpenStoreBtn');
-      if (bStore) bStore.onclick = () => openStoreModal('Herdeiro de Anu', 12000);
+      if (bStore) bStore.onclick = () => openStoreModal('bundles', 'combo_sovereign_80');
+      const bSob = $('bonusOpenSovereignsBtn');
+      if (bSob) bSob.onclick = () => openStoreModal('all');
     }
   }
 
@@ -1197,26 +1540,47 @@
     showToast('Verificando atualizações...');
   };
 
-  // Loja & Carteira
-  $('storeBtn').onclick = () => openStoreModal();
-  $('walletTopUpBtn').onclick = () => openStoreModal('Recarga de Soberanos', 0);
-  $('promoCard1').onclick = () => openStoreModal('Cristais do Éter', 6000);
-  $('promoCard2').onclick = () => openStoreModal('Herdeiro de Anu — Pacote Fundador', 12000);
+  // Loja Cósmica AAA & Carteira Tripla
+  $('storeBtn').onclick = () => openStoreModal('all');
+  $('walletTopUpBtn').onclick = () => openStoreModal('sovereigns');
+  $('promoCard1').onclick = () => openStoreModal('sovereigns', 'sob_sovereignty_50');
+  $('promoCard2').onclick = () => openStoreModal('bundles', 'combo_sovereign_80');
 
-  document.querySelectorAll('[data-select-offer]').forEach(btn => {
+  document.querySelectorAll('.currency-opt').forEach(btn => {
     btn.onclick = () => {
-      const name = btn.dataset.selectOffer;
-      const cost = Number(btn.dataset.offerCost || 0);
-      openStoreModal(name, cost);
+      prefs.currency = btn.dataset.currency === 'BRL' ? 'BRL' : 'USD';
+      savePrefs();
+      syncCurrencyButtons();
+      renderStoreCatalog();
+      renderCheckoutDrawer();
+      playUiSfx('hover');
     };
   });
-  document.querySelectorAll('[data-topup]').forEach(btn => {
+
+  document.querySelectorAll('[data-pay-method]').forEach(btn => {
     btn.onclick = () => {
-      const add = Number(btn.dataset.topup || 0);
-      showToast(`Checkout de +${fmtNumber(add)} Soberanos disponível na loja oficial em breve.`);
-      playUiSfx('notify');
+      selectedPayMethod = btn.dataset.payMethod || 'card';
+      renderCheckoutDrawer();
+      playUiSfx('hover');
     };
   });
+
+  if ($('checkoutQtyMinus')) {
+    $('checkoutQtyMinus').onclick = () => {
+      selectedStoreQty = Math.max(1, selectedStoreQty - 1);
+      renderCheckoutDrawer();
+      playUiSfx('hover');
+    };
+  }
+  if ($('checkoutQtyPlus')) {
+    $('checkoutQtyPlus').onclick = () => {
+      selectedStoreQty = Math.min(10, selectedStoreQty + 1);
+      renderCheckoutDrawer();
+      playUiSfx('hover');
+    };
+  }
+  if ($('checkoutCancelBtn')) $('checkoutCancelBtn').onclick = clearSelectedStorePack;
+  if ($('checkoutConfirmBtn')) $('checkoutConfirmBtn').onclick = submitStoreCheckout;
 
   // Configurações do Portal (Engrenagem do Topo Direito)
   $('portalSettingsBtn').onclick = () => {
@@ -1332,6 +1696,9 @@
         }
       } else if (msg.type === 'toast' && msg.payload?.text) {
         showToast(msg.payload.text);
+      } else if (msg.type === 'storeCheckoutStatus' && msg.payload?.message) {
+        showToast(msg.payload.message);
+        playUiSfx('notify');
       } else if (msg.type === 'portalUpdate') {
         snapshot = snapshot || {};
         snapshot.portalUpdate = msg.payload;

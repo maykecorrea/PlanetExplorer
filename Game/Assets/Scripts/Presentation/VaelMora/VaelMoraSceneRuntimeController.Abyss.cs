@@ -279,7 +279,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _aurelia.position = p + new Vector3(-2f, _aurFoot, -2f);
                 PlaceOnGround(_aurelia, _aurFoot);
             }
-            if (_valerius != null)
+            if (IsValeriusActiveInParty && _valerius != null)
             {
                 _valerius.rotation = Quaternion.identity;
                 _valerius.position = p + new Vector3(2f, _valFoot, -2f);
@@ -435,8 +435,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             // controlador real toca o idle (braços/pernas são sobrescritos pela camada de nado)
             _heroAnim?.SetExplorationLocomotion(0f, false, center.y, Mathf.Max(dt, 1e-4f));
             if (_heroSwimPose != null) { _heroSwimPose.Intensity = Mathf.Clamp01(_swim.Speed / Aquatic2DParams.MaxSpeed); _heroSwimPose.Frozen = TacticalPaused; _heroSwimPose.Advance(dt); }
-            if (IsAureliaInParty) PlaceAlly(_aurelia, _aurAnim, _aurSwimPose, AureliaTrailDelay, AureliaZ, dt);
-            PlaceAlly(_valerius, _valAnim, _valSwimPose, ValeriusTrailDelay, ValeriusZ, dt);
+            if (IsAureliaActiveInParty) PlaceAlly(_aurelia, _aurAnim, _aurSwimPose, AureliaTrailDelay, AureliaZ, dt);
+            if (IsValeriusActiveInParty) PlaceAlly(_valerius, _valAnim, _valSwimPose, ValeriusTrailDelay, ValeriusZ, dt);
         }
 
         /// <summary>O yaw ±90° já vira o corpo; a inclinação usa a velocidade no sentido do olhar.</summary>

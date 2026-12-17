@@ -1,0 +1,930 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Cosmos;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+
+namespace PlanetDiscover.Presentation
+{
+    /// <summary>
+    /// Parte de Frota Orbital 3D do <see cref="SpaceFlightWorld3DController"/>:
+    /// - Embarca TODA a Frota de Batalha que o jogador construiu no Hangar (<see cref="HangarBattleFleetRules.GetDeployedFleet"/>),
+    ///   usando os modelos 3D reais das 19 naves, níveis Mk.1–5, formações de Ala (Vanguarda/Escolta/Artilharia/Suporte)
+    ///   e disparos periódicos de habilidades de assinatura em combate!
+    /// - Suporta spawnar QUALQUER nave ANU ou Arconte (incluindo Bosses Capitânias do Modo História Cósmico)
+    ///   com 0 Rigidbody / 0 MeshCollider e lasers GPU-Instanced em 2 draw calls (<c>FleetLaserInstanced.shader</c>).
+    /// - 100% New Input System (<c>[F1]</c> Fogo Concentrado, <c>[F2]</c> Cúpula de Escolta, <c>[F3]</c> Romper Órbita).
+    /// </summary>
+    public sealed partial class SpaceFlightWorld3DController
+    {
+        public const string FleetLaserShaderResource = "Shaders/VFX/FleetLaserInstanced";
+
+        private const int MaxFleetAgentsCapacity = 120;
+        private const int MaxInstancedFleetBoltsPerFaction = 256;
+        private const float FleetLaserVisualDuration = 0.16f;
+        private const float FleetLaserThickness = 0.62f;
+
+        private struct ActiveFleetLaserBolt
+        {
+            public Vector3 MidPoint;
+            public Quaternion Rotation;
+            public Vector3 Scale;
+            public float RemainingTime;
+        }
+
+        private sealed class FleetShipRuntimeMeta
+        {
+            public string ShipCatalogId;
+            public string Callsign;
+            public bool IsPlayerHangarShip;
+            public bool IsBoss;
+            public string BossTitle;
+            public BattleFleetWingRole WingRole;
+            public float SpecialSkillTimer;
+            public float VisualRadius;
+        }
+
+        private SpaceFleetSimulationEngine _fleetEngine;
+        private Transform _fleetRoot;
+        private readonly List<GameObject> _fleetShipObjects = new List<GameObject>(64);
+        private readonly List<FleetShipRuntimeMeta> _fleetShipMetas = new List<FleetShipRuntimeMeta>(64);
+        private readonly List<Material> _fleetOwnedMaterials = new List<Material>(64);
+
+        private Mesh _fleetLaserUnitMesh;
+        private Material _alliedFleetLaserMat;
+        private Material _hostileFleetLaserMat;
+
+        private readonly ActiveFleetLaserBolt[] _alliedFleetBolts = new ActiveFleetLaserBolt[MaxInstancedFleetBoltsPerFaction];
+        private readonly ActiveFleetLaserBolt[] _hostileFleetBolts = new ActiveFleetLaserBolt[MaxInstancedFleetBoltsPerFaction];
+        private readonly Matrix4x4[] _alliedFleetMatrices = new Matrix4x4[MaxInstancedFleetBoltsPerFaction];
+        private readonly Matrix4x4[] _hostileFleetMatrices = new Matrix4x4[MaxInstancedFleetBoltsPerFaction];
+        private int _alliedBoltCursor;
+        private int _hostileBoltCursor;
+
+        // Instância única reutilizada para rotear dano aliado [F1] pelo pipeline oficial de ApplyDamageToEnemyGuard (0 GC)
+        private readonly SpaceLaserBolt _reusableFleetFocusBolt = new SpaceLaserBolt
+        {
+            FromPlayer = true,
+            IsHomingMissile = false,
+            IsCrit = false
+        };
+
+        public SpaceFleetTacticalOrder CurrentFleetOrder =>
+            _fleetEngine != null ? _fleetEngine.CurrentOrder : SpaceFleetTacticalOrder.EscortDome_F2;
+        public float OrbitalSupremacyRatio =>
+            _fleetEngine != null ? _fleetEngine.OrbitalSupremacyRatio : 1f;
+        public int AliveAlliedFleetCount =>
+            _fleetEngine != null ? _fleetEngine.AliveAlliedCount : 0;
+        public int AliveHostileFleetCount =>
+            _fleetEngine != null ? _fleetEngine.AliveHostileCount : 0;
+        public int DeployedPlayerHangarShipCount { get; private set; }
+
+        public event Action<SpaceFleetTacticalOrder> OnFleetOrderChanged;
+
+        private void BuildOrbitalFleetBattleSquadrons()
+        {
+            ClearFleetBattleResources();
+            if (_worldRoot == null) return;
+
+            _fleetEngine = new SpaceFleetSimulationEngine(MaxFleetAgentsCapacity, MaxInstancedFleetBoltsPerFaction);
+            _fleetEngine.SetTacticalOrder(SpaceFleetTacticalOrder.EscortDome_F2);
+
+            var rootGo = new GameObject("OrbitalFleetBattleRoot");
+            _fleetRoot = rootGo.transform;
+            _fleetRoot.SetParent(_worldRoot, false);
+            _fleetRoot.localPosition = Vector3.zero;
+
+            EnsureFleetInstancedLaserResources();
+
+            Vector3 shipLocal = PhysicsWorld?.Ship != null
+                ? new Vector3(PhysicsWorld.Ship.Position.X, PhysicsWorld.Ship.Position.Y, PhysicsWorld.Ship.Position.Z)
+                : Vector3.zero;
+
+            // 1. FROTA DE BATALHA REAL DO JOGADOR MONTADA NO HANGAR! (Todas as naves ativas voam juntas!)
+            int builtCount = SpawnPlayerBuiltHangarFleet(shipLocal);
+
+            // Se o jogador recolheu tudo ao Hangar (0 ativas), fornece 2 batedores de segurança da Aliança ANU
+            if (builtCount == 0)
+            {
+                SpawnArmadaFleetShip(SpaceFleetFaction.AlliedAnu, "ship_anu_solar_interceptor", shipLocal + new Vector3(-70f, 8f, 35f), 0.95f, false, false, "", "ANU-ESC-01", BattleFleetWingRole.Escort);
+                SpawnArmadaFleetShip(SpaceFleetFaction.AlliedAnu, "ship_anu_solar_interceptor", shipLocal + new Vector3(70f, -8f, 35f), 0.95f, false, false, "", "ANU-ESC-02", BattleFleetWingRole.Escort);
+            }
+
+            // 2. Ala de Patrulha Hostil Arconte (usa as novas naves 3D Arconte em perímetro orbital distante)
+            string[] ambientArchons =
+            {
+                "ship_archon_void_scythe",
+                "ship_archon_void_scythe",
+                "ship_archon_void_scythe",
+                "ship_archon_void_scythe",
+                "ship_archon_lightning_lance",
+                "ship_archon_lightning_lance",
+                "ship_archon_siege_dreadnought"
+            };
+            for (int i = 0; i < ambientArchons.Length; i++)
+            {
+                float ang = i * (Mathf.PI * 2f / ambientArchons.Length) + 0.35f;
+                bool isHeavy = ambientArchons[i] == "ship_archon_siege_dreadnought";
+                float rad = isHeavy ? 760f : (ambientArchons[i] == "ship_archon_lightning_lance" ? 660f : 580f);
+                float elev = ((i % 3) - 1) * 32f;
+                Vector3 localPos = shipLocal + new Vector3(Mathf.Cos(ang) * rad, elev, Mathf.Sin(ang) * rad);
+                SpawnArmadaFleetShip(SpaceFleetFaction.HostileArchon, ambientArchons[i], localPos, 0.92f, false, false, "", $"ARC-PAT-{i + 1}", BattleFleetWingRole.Vanguard);
+            }
+        }
+
+        private int SpawnPlayerBuiltHangarFleet(Vector3 anchorLocal)
+        {
+            DeployedPlayerHangarShipCount = 0;
+            if (_session == null) return 0;
+
+            var deployed = _session.GetDeployedBattleFleet();
+            if (deployed == null || deployed.Count == 0) return 0;
+
+            int vanguardIdx = 0, escortIdx = 0, artilleryIdx = 0, supportIdx = 0;
+            for (int i = 0; i < deployed.Count; i++)
+            {
+                var unit = deployed[i];
+                if (unit == null) continue;
+                var def = PlayableShipCatalog.TryGetExact(unit.ShipCatalogId);
+                if (def == null) continue;
+
+                // Posicionamento tático real por Ala (Vanguarda à frente, Escolta 360°, Artilharia nos flancos largos, Suporte atrás/acima)
+                Vector3 offset;
+                switch (unit.WingRole)
+                {
+                    case BattleFleetWingRole.Vanguard:
+                    {
+                        float side = (vanguardIdx % 2 == 0) ? -1f : 1f;
+                        int row = vanguardIdx / 2;
+                        offset = new Vector3(side * (46f + row * 28f), ((vanguardIdx % 3) - 1) * 12f, 62f + row * 26f);
+                        vanguardIdx++;
+                        break;
+                    }
+                    case BattleFleetWingRole.Artillery:
+                    {
+                        float side = (artilleryIdx % 2 == 0) ? -1f : 1f;
+                        int row = artilleryIdx / 2;
+                        offset = new Vector3(side * (115f + row * 34f), 16f + (artilleryIdx % 2) * 14f, -22f - row * 28f);
+                        artilleryIdx++;
+                        break;
+                    }
+                    case BattleFleetWingRole.Support:
+                    {
+                        float ang = supportIdx * 1.65f + 0.5f;
+                        offset = new Vector3(Mathf.Cos(ang) * 95f, 24f + supportIdx * 8f, -45f + Mathf.Sin(ang) * 40f);
+                        supportIdx++;
+                        break;
+                    }
+                    default:
+                    {
+                        float ang = escortIdx * (Mathf.PI * 2f / Math.Max(2, deployed.Count)) + 0.4f;
+                        offset = new Vector3(Mathf.Cos(ang) * 76f, ((escortIdx % 3) - 1) * 16f, Mathf.Sin(ang) * 76f);
+                        escortIdx++;
+                        break;
+                    }
+                }
+
+                float scale = unit.LevelStatMultiplier * (0.95f + def.Tier * 0.10f);
+                int idx = SpawnArmadaFleetShip(
+                    SpaceFleetFaction.AlliedAnu,
+                    def.ShipId,
+                    anchorLocal + offset,
+                    statScale: scale,
+                    isPlayerHangarShip: true,
+                    isBoss: false,
+                    bossTitle: "",
+                    callsign: string.IsNullOrEmpty(unit.CustomCallsign) ? def.Callsign : unit.CustomCallsign,
+                    wingRole: unit.WingRole);
+
+                if (idx >= 0) DeployedPlayerHangarShipCount++;
+            }
+            return DeployedPlayerHangarShipCount;
+        }
+
+        public bool SpawnDynamicAlliedFleetShip(string shipCatalogId, Vector3 localPos, float statScale = 1.0f, string callsign = "SCRAMBLE")
+        {
+            return SpawnArmadaFleetShip(SpaceFleetFaction.AlliedAnu, shipCatalogId, localPos, statScale, false, false, "", callsign, BattleFleetWingRole.Vanguard) >= 0;
+        }
+
+        private int SpawnArmadaFleetShip(
+            SpaceFleetFaction faction,
+            string shipCatalogId,
+            Vector3 localPos,
+            float statScale,
+            bool isPlayerHangarShip,
+            bool isBoss,
+            string bossTitle,
+            string callsign,
+            BattleFleetWingRole wingRole)
+        {
+            if (_fleetEngine == null || _fleetRoot == null || _fleetEngine.AgentCount >= _fleetEngine.Capacity)
+                return -1;
+
+            var def = PlayableShipCatalog.TryGetExact(shipCatalogId) ?? PlayableShipCatalog.Get(PlayableShipCatalog.DefaultShipId);
+            var simClass = HangarBattleFleetRules.MapToSimulationClass(def);
+
+            // Escala cinematográfica por classe e Boss (Fortalezas Planetárias são verdadeiramente colossais no espaço!)
+            float visualRadius;
+            if (def.ShipClass == PlayableShipClass.PlanetaryCapital)
+                visualRadius = isBoss ? 22.0f : 15.5f;
+            else if (def.ShipClass == PlayableShipClass.Battlecruiser || def.ShipClass == PlayableShipClass.SiegeDreadnought)
+                visualRadius = isBoss ? 12.8f : 7.8f;
+            else if (def.ShipClass == PlayableShipClass.MissileCruiser || def.ShipClass == PlayableShipClass.RailArtillery || def.ShipClass == PlayableShipClass.SupportFrigate)
+                visualRadius = isBoss ? 8.2f : 4.9f;
+            else
+                visualRadius = isBoss ? 5.6f : 3.1f;
+
+            var shipGo = new GameObject($"Fleet_{faction}_{def.ShipId}_{_fleetShipObjects.Count}");
+            shipGo.transform.SetParent(_fleetRoot, false);
+            shipGo.transform.localPosition = localPos;
+            shipGo.transform.localRotation = Quaternion.identity;
+
+            var fitted = PlayableShipVisualHelper.InstantiateFittedShip(
+                def,
+                shipGo.transform,
+                targetRadius: visualRadius,
+                lockedHologram: false,
+                disableShadows: true,
+                createdMaterialsOut: _fleetOwnedMaterials);
+            if (fitted != null)
+            {
+                foreach (var col in fitted.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
+                foreach (var rb in fitted.GetComponentsInChildren<Rigidbody>(true)) SafeDestroy(rb);
+            }
+
+            float hpScale = statScale * def.HullHpMult * (isBoss ? 2.45f : 1.0f) * (def.ShipClass == PlayableShipClass.PlanetaryCapital ? 2.2f : 1.0f);
+            float dmgScale = statScale * def.AttackMult * (isBoss ? 1.35f : 1.0f);
+            float spdScale = def.SpeedMult * (isBoss ? 0.78f : 1.0f);
+            float rngScale = (wingRole == BattleFleetWingRole.Artillery || def.ShipClass == PlayableShipClass.RailArtillery) ? 1.35f : 1.05f;
+
+            int agentIdx = _fleetEngine.RegisterCustomAgent(
+                faction,
+                simClass,
+                new CosmicVec3(localPos.x, localPos.y, localPos.z),
+                faction == SpaceFleetFaction.AlliedAnu ? CosmicVec3.Forward : new CosmicVec3(0f, 0f, -1f),
+                hpScale,
+                dmgScale,
+                spdScale,
+                rngScale,
+                tagId: isBoss ? 999 : (isPlayerHangarShip ? 100 : 1));
+
+            if (agentIdx < 0)
+            {
+                SafeDestroy(shipGo);
+                return -1;
+            }
+
+            _fleetShipObjects.Add(shipGo);
+            _fleetShipMetas.Add(new FleetShipRuntimeMeta
+            {
+                ShipCatalogId = def.ShipId,
+                Callsign = callsign,
+                IsPlayerHangarShip = isPlayerHangarShip,
+                IsBoss = isBoss,
+                BossTitle = bossTitle,
+                WingRole = wingRole,
+                SpecialSkillTimer = UnityEngine.Random.Range(4.5f, 10.5f),
+                VisualRadius = visualRadius
+            });
+            return agentIdx;
+        }
+
+        private sealed class FleetHostileHitTag
+        {
+            public int AgentIndex;
+        }
+
+        private int _lockedFleetHostileIndex = -1;
+
+        // ---- PONTES DE DANO, TRAVA [R] E RAYCAST DO JOGADOR CONTRA NAVES HOSTIS DA FROTA & BOSSES DO MODO HISTÓRIA ----
+
+        private bool TryFindNearestHostileFleetWorldPos(Vector3 originW, float maxRange, out Vector3 bestPos)
+        {
+            bestPos = Vector3.zero;
+            if (_fleetEngine == null) return false;
+
+            // Se o jogador travou [R] em um Boss ou nave Arconte da frota, mira exatamente nele!
+            if (_lockedFleetHostileIndex >= 0 && _lockedFleetHostileIndex < _fleetEngine.AgentCount)
+            {
+                var locked = _fleetEngine.CurrentAgents[_lockedFleetHostileIndex];
+                if (locked.Alive == 1 && locked.Faction == SpaceFleetFaction.HostileArchon)
+                {
+                    bestPos = SpaceOriginOffset + new Vector3(locked.Position.X, locked.Position.Y, locked.Position.Z);
+                    return true;
+                }
+            }
+
+            var agents = _fleetEngine.CurrentAgents;
+            int count = _fleetEngine.AgentCount;
+            float bestSq = maxRange * maxRange;
+            bool found = false;
+            for (int i = 0; i < count; i++)
+            {
+                if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
+                Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                float dSq = (wp - originW).sqrMagnitude;
+                if (dSq < bestSq)
+                {
+                    bestSq = dSq;
+                    bestPos = wp;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        private bool TryIntersectHostileFleetWithLaserRay(Vector3 origin, Vector3 dir, ref float bestDist, out Vector3 hitPt, out Vector3 hitNrm, out object hitTag)
+        {
+            hitPt = Vector3.zero;
+            hitNrm = -dir;
+            hitTag = null;
+            if (_fleetEngine == null) return false;
+
+            bool any = false;
+            var agents = _fleetEngine.CurrentAgents;
+            int count = _fleetEngine.AgentCount;
+            for (int i = 0; i < count; i++)
+            {
+                if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
+                Vector3 center = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                float rad = i < _fleetShipMetas.Count ? Mathf.Max(5.2f, _fleetShipMetas[i].VisualRadius * 1.45f) : 6.0f;
+                if (TryIntersectRaySphere(origin, dir, center, rad, bestDist, out float t, out Vector3 pt, out Vector3 nrm))
+                {
+                    bestDist = t;
+                    hitPt = pt;
+                    hitNrm = nrm;
+                    hitTag = new FleetHostileHitTag { AgentIndex = i };
+                    any = true;
+                }
+            }
+            return any;
+        }
+
+        private bool TryCycleLockedHostileFleetAgent(Vector3 playerPos)
+        {
+            if (_fleetEngine == null) return false;
+            var agents = _fleetEngine.CurrentAgents;
+            int count = _fleetEngine.AgentCount;
+            var candidates = new List<(int idx, float score)>();
+            float maxDist = IsCosmicStoryBattleActive ? 1400f : 680f;
+
+            for (int i = 0; i < count; i++)
+            {
+                if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
+                Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                float d = Vector3.Distance(wp, playerPos);
+                if (d > maxDist) continue;
+                bool isBoss = i < _fleetShipMetas.Count && _fleetShipMetas[i].IsBoss;
+                candidates.Add((i, isBoss ? d * 0.35f : d));
+            }
+            if (candidates.Count == 0)
+            {
+                _lockedFleetHostileIndex = -1;
+                return false;
+            }
+            candidates.Sort((a, b) => a.score.CompareTo(b.score));
+            int curPos = candidates.FindIndex(c => c.idx == _lockedFleetHostileIndex);
+            _lockedFleetHostileIndex = candidates[(curPos + 1) % candidates.Count].idx;
+            _lockedEnemy = null;
+
+            string label = ResolveFleetAgentDisplayName(_lockedFleetHostileIndex);
+            Vector3 lockedPos = SpaceOriginOffset + new Vector3(agents[_lockedFleetHostileIndex].Position.X, agents[_lockedFleetHostileIndex].Position.Y, agents[_lockedFleetHostileIndex].Position.Z);
+            OnToastMessage?.Invoke(TLocal(
+                $"Alvo da Armada travado [R]: {label} ({Vector3.Distance(lockedPos, playerPos):0} m)",
+                $"Armada target locked [R]: {label} ({Vector3.Distance(lockedPos, playerPos):0} m)"));
+            return true;
+        }
+
+        private bool TryBuildHostileFleetTargetLockSnapshot(Vector3 playerPos, Vector3 shipFwd, out SpaceTargetLockSnapshot snapshot)
+        {
+            snapshot = default;
+            if (_fleetEngine == null) return false;
+            var agents = _fleetEngine.CurrentAgents;
+            int count = _fleetEngine.AgentCount;
+            float maxDist = IsCosmicStoryBattleActive ? 1450f : 680f;
+
+            // Valida índice travado atual ou seleciona automaticamente (priorizando Boss no Modo História!)
+            if (_lockedFleetHostileIndex < 0
+                || _lockedFleetHostileIndex >= count
+                || agents[_lockedFleetHostileIndex].Alive == 0
+                || agents[_lockedFleetHostileIndex].Faction != SpaceFleetFaction.HostileArchon
+                || Vector3.Distance(SpaceOriginOffset + new Vector3(agents[_lockedFleetHostileIndex].Position.X, agents[_lockedFleetHostileIndex].Position.Y, agents[_lockedFleetHostileIndex].Position.Z), playerPos) > maxDist)
+            {
+                int bestIdx = -1;
+                float bestScore = float.MaxValue;
+                for (int i = 0; i < count; i++)
+                {
+                    if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
+                    Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                    Vector3 to = wp - playerPos;
+                    float d = to.magnitude;
+                    if (d > maxDist || d < 0.1f) continue;
+                    bool isBoss = i < _fleetShipMetas.Count && _fleetShipMetas[i].IsBoss;
+                    float dot = Vector3.Dot(shipFwd, to / d);
+                    float score = d * (1.45f - Mathf.Clamp01((dot + 1f) * 0.5f)) * (isBoss ? 0.45f : 1f);
+                    if (score < bestScore) { bestScore = score; bestIdx = i; }
+                }
+                _lockedFleetHostileIndex = bestIdx;
+            }
+
+            if (_lockedFleetHostileIndex < 0 || _lockedFleetHostileIndex >= count || agents[_lockedFleetHostileIndex].Alive == 0)
+                return false;
+
+            var a = agents[_lockedFleetHostileIndex];
+            Vector3 tgtPos = SpaceOriginOffset + new Vector3(a.Position.X, a.Position.Y, a.Position.Z);
+            Vector3 vel = new Vector3(a.Velocity.X, a.Velocity.Y, a.Velocity.Z);
+            float dist = Vector3.Distance(playerPos, tgtPos);
+            float flightTime = Mathf.Clamp(dist / 235f, 0f, 1.25f);
+            bool boss = _lockedFleetHostileIndex < _fleetShipMetas.Count && _fleetShipMetas[_lockedFleetHostileIndex].IsBoss;
+
+            snapshot = new SpaceTargetLockSnapshot
+            {
+                HasTarget = true,
+                TargetName = ResolveFleetAgentDisplayName(_lockedFleetHostileIndex),
+                RoleTag = boss ? TLocal("CAPITÂNIA ARCONTE · BOSS", "ARCHON FLAGSHIP · BOSS") : TLocal("ARMADA ARCONTE", "ARCHON ARMADA"),
+                IsBoss = boss,
+                WorldPos = tgtPos,
+                LeadWorldPos = tgtPos + vel * flightTime,
+                Hp = a.Health,
+                MaxHp = a.MaxHealth,
+                Shield = 0f,
+                MaxShield = 0f,
+                DistanceMeters = dist,
+                PlanetId = ""
+            };
+            return true;
+        }
+
+        private Transform ResolveLockedTargetTransformForLaser()
+        {
+            if (_lockedEnemy != null && _lockedEnemy.IsAlive && _lockedEnemy.Root != null)
+                return _lockedEnemy.Root;
+            if (_fleetEngine != null
+                && _lockedFleetHostileIndex >= 0
+                && _lockedFleetHostileIndex < _fleetShipObjects.Count
+                && _lockedFleetHostileIndex < _fleetEngine.AgentCount
+                && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Alive == 1
+                && _fleetShipObjects[_lockedFleetHostileIndex] != null)
+                return _fleetShipObjects[_lockedFleetHostileIndex].transform;
+            return null;
+        }
+
+        private string ResolveFleetAgentDisplayName(int idx)
+        {
+            if (idx >= 0 && idx < _fleetShipMetas.Count)
+            {
+                var meta = _fleetShipMetas[idx];
+                if (!string.IsNullOrEmpty(meta.BossTitle)) return meta.BossTitle;
+                var def = PlayableShipCatalog.TryGetExact(meta.ShipCatalogId);
+                if (def != null) return TLocal(def.NamePt, def.NameEn);
+                if (!string.IsNullOrEmpty(meta.Callsign)) return meta.Callsign;
+            }
+            return TLocal("Nave Arconte", "Archon Ship");
+        }
+
+        private void ApplyAreaDamageToHostileFleetAgents(Vector3 centerW, float radius, float damage)
+        {
+            if (_fleetEngine == null || damage <= 0f) return;
+            var agents = _fleetEngine.CurrentAgents;
+            int count = _fleetEngine.AgentCount;
+            float radSq = radius * radius;
+            for (int i = 0; i < count; i++)
+            {
+                if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
+                Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                if ((wp - centerW).sqrMagnitude <= radSq)
+                    DamageSingleHostileFleetAgent(i, damage);
+            }
+        }
+
+        private void ApplyBeamDamageToHostileFleetAgents(Vector3 originW, Vector3 dir, float length, float corridorRadius, float damage)
+        {
+            if (_fleetEngine == null || damage <= 0f) return;
+            var agents = _fleetEngine.CurrentAgents;
+            int count = _fleetEngine.AgentCount;
+            for (int i = 0; i < count; i++)
+            {
+                if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
+                Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                Vector3 toA = wp - originW;
+                float proj = Vector3.Dot(toA, dir);
+                if (proj < 0f || proj > length) continue;
+                float extraRad = i < _fleetShipMetas.Count ? _fleetShipMetas[i].VisualRadius * 1.4f : 4f;
+                float rSq = (corridorRadius + extraRad) * (corridorRadius + extraRad);
+                if ((wp - (originW + dir * proj)).sqrMagnitude <= rSq)
+                    DamageSingleHostileFleetAgent(i, damage);
+            }
+        }
+
+        private bool TryHitHostileFleetWithPlayerBolt(Vector3 boltWorldPos, float damage)
+        {
+            if (_fleetEngine == null || damage <= 0f) return false;
+            var agents = _fleetEngine.CurrentAgents;
+            int count = _fleetEngine.AgentCount;
+            for (int i = 0; i < count; i++)
+            {
+                if (agents[i].Alive == 0 || agents[i].Faction != SpaceFleetFaction.HostileArchon) continue;
+                Vector3 wp = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                float hitRad = (i < _fleetShipMetas.Count ? _fleetShipMetas[i].VisualRadius * 2.2f : 9f) + 5.5f;
+                if ((wp - boltWorldPos).sqrMagnitude <= hitRad * hitRad)
+                {
+                    DamageSingleHostileFleetAgent(i, damage);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void DamageSingleHostileFleetAgent(int index, float damage, bool isCrit = false)
+        {
+            if (_fleetEngine == null || index < 0 || index >= _fleetEngine.AgentCount) return;
+            var agents = _fleetEngine.CurrentAgents;
+            Vector3 wp = SpaceOriginOffset + new Vector3(agents[index].Position.X, agents[index].Position.Y, agents[index].Position.Z);
+            if (_fleetEngine.DamageAgent(index, damage, out bool killed))
+            {
+                bool isBoss = index < _fleetShipMetas.Count && _fleetShipMetas[index].IsBoss;
+                HitMarkerKind = killed ? SpaceHitMarkerKind.Kill : (isCrit ? SpaceHitMarkerKind.Crit : SpaceHitMarkerKind.Normal);
+                HitMarkerTimer = killed ? 0.36f : 0.20f;
+                PushDamagePopup(wp + Vector3.up * 2.2f, isCrit ? $"{damage:0}!" : $"{damage:0}", isCrit ? new Color(1.00f, 0.86f, 0.26f) : new Color(0.45f, 0.94f, 1.00f), isCrit, isBig: isBoss || isCrit);
+
+                if (killed)
+                {
+                    TotalSpaceKills++;
+                    CurrentKillStreak++;
+                    if (_lockedFleetHostileIndex == index) _lockedFleetHostileIndex = -1;
+                    if (index < _fleetShipObjects.Count && _fleetShipObjects[index] != null)
+                        _fleetShipObjects[index].SetActive(false);
+                    SpawnSpaceExplosion(wp, scale: isBoss ? 3.2f : 1.35f, isBossExplosion: isBoss);
+                    if (_session?.Inventory != null)
+                        _session.Inventory.Gold += isBoss ? 250 : 35;
+                }
+                else
+                {
+                    SpawnSpaceExplosion(wp, scale: 0.45f, isBossExplosion: false);
+                }
+            }
+        }
+
+        public void SetFleetTacticalOrder(SpaceFleetTacticalOrder order)
+        {
+            if (_fleetEngine == null || _fleetEngine.CurrentOrder == order) return;
+            _fleetEngine.SetTacticalOrder(order);
+            OnFleetOrderChanged?.Invoke(order);
+
+            switch (order)
+            {
+                case SpaceFleetTacticalOrder.FocusTarget_F1:
+                    string tgt = _lockedEnemy != null && _lockedEnemy.IsAlive
+                        ? TLocal(_lockedEnemy.DisplayNamePt, _lockedEnemy.DisplayNameEn)
+                        : (_lockedFleetHostileIndex >= 0 ? ResolveFleetAgentDisplayName(_lockedFleetHostileIndex) : TLocal("ALVO TRAVADO [R]", "LOCKED TARGET [R]"));
+                    OnToastMessage?.Invoke(TLocal(
+                        $"[F1] FROTA ANU: FOGO CONCENTRADO EM {tgt}!",
+                        $"[F1] ANU FLEET: FOCUS FIRE ON {tgt}!"));
+                    break;
+                case SpaceFleetTacticalOrder.EscortDome_F2:
+                    OnToastMessage?.Invoke(TLocal(
+                        "[F2] FROTA ANU: CÚPULA DE ESCOLTA (360m DA NAVE-MÃE)",
+                        "[F2] ANU FLEET: ESCORT DOME (360m AROUND MOTHERSHIP)"));
+                    break;
+                default:
+                    OnToastMessage?.Invoke(TLocal(
+                        "[F3] FROTA ANU: ROMPER ÓRBITA · ATAQUE LIVRE!",
+                        "[F3] ANU FLEET: BREAK ORBIT · FREE ENGAGEMENT!"));
+                    break;
+            }
+        }
+
+        private void TickAlliedAndOrbitalFleetBattle(float dt, bool readLiveInput)
+        {
+            if (_fleetEngine == null || _fleetRoot == null || PhysicsWorld?.Ship == null) return;
+
+            // 1. Ordens táticas 100% New Input System ([F1], [F2], [F3])
+            if (readLiveInput && !PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused())
+            {
+                var kb = Keyboard.current;
+                if (kb != null)
+                {
+                    if (kb.f1Key.wasPressedThisFrame) SetFleetTacticalOrder(SpaceFleetTacticalOrder.FocusTarget_F1);
+                    else if (kb.f2Key.wasPressedThisFrame) SetFleetTacticalOrder(SpaceFleetTacticalOrder.EscortDome_F2);
+                    else if (kb.f3Key.wasPressedThisFrame) SetFleetTacticalOrder(SpaceFleetTacticalOrder.FreeBreakOrbit_F3);
+                }
+            }
+
+            CosmicVec3 shipLocal = PhysicsWorld.Ship.Position;
+
+            CosmicVec3 nearestPlanetPos = CosmicVec3.Zero;
+            float nearestKeepOut = 0f;
+            float bestDistSq = float.MaxValue;
+            var bodies = PhysicsWorld.Bodies;
+            for (int i = 0; i < bodies.Count; i++)
+            {
+                var b = bodies[i];
+                if (b == null) continue;
+                float dx = b.Position.X - shipLocal.X;
+                float dy = b.Position.Y - shipLocal.Y;
+                float dz = b.Position.Z - shipLocal.Z;
+                float dSq = dx * dx + dy * dy + dz * dz;
+                if (dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    nearestPlanetPos = b.Position;
+                    nearestKeepOut = b.SurfaceRadius + 42f;
+                }
+            }
+
+            bool hasLockedGuard = _lockedEnemy != null && _lockedEnemy.IsAlive && _lockedEnemy.Root != null;
+            bool hasLockedFleetFoe = !hasLockedGuard
+                && _lockedFleetHostileIndex >= 0
+                && _lockedFleetHostileIndex < _fleetEngine.AgentCount
+                && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Alive == 1
+                && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Faction == SpaceFleetFaction.HostileArchon;
+            bool hasLockedEnemy = hasLockedGuard || hasLockedFleetFoe;
+
+            CosmicVec3 lockedLocal = CosmicVec3.Zero;
+            if (hasLockedGuard)
+            {
+                Vector3 lp = _lockedEnemy.Root.position - SpaceOriginOffset;
+                lockedLocal = new CosmicVec3(lp.x, lp.y, lp.z);
+            }
+            else if (hasLockedFleetFoe)
+            {
+                lockedLocal = _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Position;
+            }
+
+            float guardHostileWeight = 0f;
+            for (int i = 0; i < _enemyGuards.Count; i++)
+            {
+                var g = _enemyGuards[i];
+                if (!g.IsAlive || g.Root == null) continue;
+                Vector3 gp = g.Root.position - SpaceOriginOffset;
+                float dx = gp.x - shipLocal.X;
+                float dy = gp.y - shipLocal.Y;
+                float dz = gp.z - shipLocal.Z;
+                if (dx * dx + dy * dy + dz * dz <= 1600f * 1600f)
+                    guardHostileWeight += g.IsBoss ? 10f : 2.5f;
+            }
+
+            int shotCount = _fleetEngine.Step(
+                dt,
+                shipLocal,
+                nearestPlanetPos,
+                nearestKeepOut,
+                hasLockedEnemy,
+                lockedLocal,
+                guardHostileWeight);
+
+            // 2. Sincroniza Transforms das malhas 3D + Habilidades de Assinatura periódicas da Frota!
+            var agents = _fleetEngine.CurrentAgents;
+            int agentCount = Math.Min(_fleetEngine.AgentCount, _fleetShipObjects.Count);
+            for (int i = 0; i < agentCount; i++)
+            {
+                var go = _fleetShipObjects[i];
+                if (go == null) continue;
+                bool alive = agents[i].Alive == 1;
+                if (go.activeSelf != alive)
+                {
+                    go.SetActive(alive);
+                    if (!alive)
+                    {
+                        bool isBoss = i < _fleetShipMetas.Count && _fleetShipMetas[i].IsBoss;
+                        Vector3 boomWorld = SpaceOriginOffset + new Vector3(agents[i].Position.X, agents[i].Position.Y, agents[i].Position.Z);
+                        SpawnSpaceExplosion(boomWorld, scale: isBoss ? 3.2f : (agents[i].ShipClass == SpaceFleetShipClass.SiegeCruiser ? 1.65f : 0.90f), isBossExplosion: isBoss);
+                    }
+                }
+                if (!alive) continue;
+
+                var a = agents[i];
+                Vector3 worldPos = SpaceOriginOffset + new Vector3(a.Position.X, a.Position.Y, a.Position.Z);
+                go.transform.localPosition = new Vector3(a.Position.X, a.Position.Y, a.Position.Z);
+                Vector3 fwd = new Vector3(a.Forward.X, a.Forward.Y, a.Forward.Z);
+                if (fwd.sqrMagnitude > 0.001f)
+                    go.transform.localRotation = Quaternion.LookRotation(fwd, Vector3.up);
+
+                // Habilidades especiais autônomas das naves da frota (Suporte cura frota, Railgun dispara feixe dourado, Boss solta pulso abissal!)
+                if (i < _fleetShipMetas.Count)
+                {
+                    var meta = _fleetShipMetas[i];
+                    meta.SpecialSkillTimer -= dt;
+                    if (meta.SpecialSkillTimer <= 0f)
+                    {
+                        meta.SpecialSkillTimer = meta.IsBoss ? 9.5f : 13.0f;
+                        if (a.Faction == SpaceFleetFaction.AlliedAnu && (meta.ShipCatalogId == "ship_anu_astrolabe_frigate" || meta.ShipCatalogId == "ship_anu_ark_planetary"))
+                        {
+                            _fleetEngine.HealAllAllies(0.08f);
+                            CombatState.CurrentShieldHp = Mathf.Min(CurrentStats.MaxShieldHp, CombatState.CurrentShieldHp + CurrentStats.MaxShieldHp * 0.07f);
+                            SpawnUniqueRingWaveVfx(worldPos, new Color(0.24f, 0.94f, 0.98f), 4f, 38f, 0.95f);
+                        }
+                        else if (a.Faction == SpaceFleetFaction.AlliedAnu && meta.ShipCatalogId == "ship_anu_railgun_destroyer" && a.AssignedTargetIndex >= 0 && a.AssignedTargetIndex < agentCount && agents[a.AssignedTargetIndex].Alive == 1)
+                        {
+                            Vector3 tgtW = SpaceOriginOffset + new Vector3(agents[a.AssignedTargetIndex].Position.X, agents[a.AssignedTargetIndex].Position.Y, agents[a.AssignedTargetIndex].Position.Z);
+                            SpawnUniqueBeamVfx(worldPos, tgtW, new Color(0.32f, 0.92f, 1.00f), new Color(1.00f, 0.84f, 0.30f), 1.35f, 0.55f);
+                            DamageSingleHostileFleetAgent(a.AssignedTargetIndex, a.WeaponDamage * 2.2f);
+                        }
+                        else if (meta.IsBoss && a.Faction == SpaceFleetFaction.HostileArchon)
+                        {
+                            SpawnUniqueRingWaveVfx(worldPos, new Color(0.95f, 0.20f, 0.62f), 8f, 65f, 1.15f);
+                        }
+                    }
+                }
+            }
+
+            // 3. Processa disparos da frota -> ring-buffer GPU-Instanced + dano real [R] -> [F1]
+            for (int s = 0; s < shotCount; s++)
+            {
+                var shot = _fleetEngine.GetShotEvent(s);
+                Vector3 startW = SpaceOriginOffset + new Vector3(shot.Origin.X, shot.Origin.Y, shot.Origin.Z);
+                Vector3 endW = SpaceOriginOffset + new Vector3(shot.EndPoint.X, shot.EndPoint.Y, shot.EndPoint.Z);
+                EnqueueFleetLaserBolt(startW, endW, shot.Faction);
+
+                if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimLockedEnemyCode
+                    && hasLockedGuard
+                    && _lockedEnemy != null
+                    && _lockedEnemy.IsAlive)
+                {
+                    _reusableFleetFocusBolt.Damage = Mathf.Max(2f, shot.Damage * 0.22f);
+                    _reusableFleetFocusBolt.LockedTarget = _lockedEnemy;
+                    ApplyDamageToEnemyGuard(_lockedEnemy, _reusableFleetFocusBolt, endW);
+                    hasLockedGuard = _lockedEnemy != null && _lockedEnemy.IsAlive && _lockedEnemy.Root != null;
+                }
+                else if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimLockedEnemyCode
+                         && hasLockedFleetFoe
+                         && _lockedFleetHostileIndex >= 0
+                         && _lockedFleetHostileIndex < _fleetEngine.AgentCount
+                         && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Alive == 1)
+                {
+                    DamageSingleHostileFleetAgent(_lockedFleetHostileIndex, Mathf.Max(4f, shot.Damage * 0.55f));
+                    hasLockedFleetFoe = _lockedFleetHostileIndex >= 0
+                        && _lockedFleetHostileIndex < _fleetEngine.AgentCount
+                        && _fleetEngine.CurrentAgents[_lockedFleetHostileIndex].Alive == 1;
+                }
+                else if (shot.VictimAgentIndex == SpaceFleetSimulationEngine.VictimPlayerMothershipCode
+                         && _spawnGraceTimer <= 0f
+                         && !CombatState.IsDamageImmune
+                         && !ActiveUniqueSkills.PhaseInvulnerableActive)
+                {
+                    float dmgReduction = 1f - Mathf.Clamp01(ActiveUniqueSkills.DamageReductionFraction);
+                    float incoming = Mathf.Max(1.2f, shot.Damage * 0.16f * dmgReduction);
+                    CombatState.ApplyIncomingDamage(incoming, CurrentStats, out _);
+                    _shieldImpactFlashTimer = Mathf.Max(_shieldImpactFlashTimer, 0.20f);
+                    if (ActiveUniqueSkills.ThornsShieldActive)
+                    {
+                        Vector3 playerW = SpaceOriginOffset + new Vector3(shipLocal.X, shipLocal.Y, shipLocal.Z);
+                        ApplyAreaDamageToHostileFleetAgents(playerW, 240f, Mathf.Max(8f, shot.Damage * 0.35f));
+                    }
+                }
+            }
+
+            // 4. Desenha todos os feixes de frota em 2 draw calls GPU-Instanced (0 GameObjects!)
+            RenderInstancedFleetLasers(dt);
+        }
+
+        private void EnqueueFleetLaserBolt(Vector3 startW, Vector3 endW, SpaceFleetFaction faction)
+        {
+            Vector3 delta = endW - startW;
+            float len = delta.magnitude;
+            if (len < 0.6f) return;
+
+            var bolt = new ActiveFleetLaserBolt
+            {
+                MidPoint = startW + delta * 0.5f,
+                Rotation = Quaternion.LookRotation(delta / len, Vector3.up),
+                Scale = new Vector3(FleetLaserThickness, FleetLaserThickness, len),
+                RemainingTime = FleetLaserVisualDuration
+            };
+
+            if (faction == SpaceFleetFaction.AlliedAnu)
+            {
+                _alliedFleetBolts[_alliedBoltCursor] = bolt;
+                _alliedBoltCursor = (_alliedBoltCursor + 1) % MaxInstancedFleetBoltsPerFaction;
+            }
+            else
+            {
+                _hostileFleetBolts[_hostileBoltCursor] = bolt;
+                _hostileBoltCursor = (_hostileBoltCursor + 1) % MaxInstancedFleetBoltsPerFaction;
+            }
+        }
+
+        private void RenderInstancedFleetLasers(float dt)
+        {
+            if (_fleetLaserUnitMesh == null || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+                return;
+
+            int alliedCount = PackFleetLaserMatrices(_alliedFleetBolts, _alliedFleetMatrices, dt);
+            if (alliedCount > 0 && _alliedFleetLaserMat != null)
+                Graphics.DrawMeshInstanced(_fleetLaserUnitMesh, 0, _alliedFleetLaserMat, _alliedFleetMatrices, alliedCount);
+
+            int hostileCount = PackFleetLaserMatrices(_hostileFleetBolts, _hostileFleetMatrices, dt);
+            if (hostileCount > 0 && _hostileFleetLaserMat != null)
+                Graphics.DrawMeshInstanced(_fleetLaserUnitMesh, 0, _hostileFleetLaserMat, _hostileFleetMatrices, hostileCount);
+        }
+
+        private static int PackFleetLaserMatrices(ActiveFleetLaserBolt[] bolts, Matrix4x4[] matrices, float dt)
+        {
+            int count = 0;
+            for (int i = 0; i < bolts.Length; i++)
+            {
+                if (bolts[i].RemainingTime <= 0f) continue;
+                bolts[i].RemainingTime -= dt;
+                if (bolts[i].RemainingTime <= 0f) continue;
+
+                float shrink = Mathf.Clamp01(bolts[i].RemainingTime * 8f);
+                Vector3 s = new Vector3(bolts[i].Scale.x * shrink, bolts[i].Scale.y * shrink, bolts[i].Scale.z);
+                matrices[count++] = Matrix4x4.TRS(bolts[i].MidPoint, bolts[i].Rotation, s);
+            }
+            return count;
+        }
+
+        private void EnsureFleetInstancedLaserResources()
+        {
+            if (_fleetLaserUnitMesh == null)
+                _fleetLaserUnitMesh = BuildCrossedLaserUnitMesh();
+
+            var sh = Resources.Load<Shader>(FleetLaserShaderResource)
+                  ?? Shader.Find("PlanetDiscover/URP/FleetLaserInstanced")
+                  ?? Shader.Find("Universal Render Pipeline/Unlit");
+
+            if (_alliedFleetLaserMat == null && sh != null)
+            {
+                _alliedFleetLaserMat = new Material(sh)
+                {
+                    name = "Mat_FleetLaser_AlliedAnu",
+                    enableInstancing = true
+                };
+                if (_alliedFleetLaserMat.HasProperty("_BeamColor"))
+                    _alliedFleetLaserMat.SetColor("_BeamColor", new Color(0.38f, 2.80f, 3.60f, 1f));
+                if (_alliedFleetLaserMat.HasProperty("_CoreSharpness"))
+                    _alliedFleetLaserMat.SetFloat("_CoreSharpness", 3.6f);
+            }
+
+            if (_hostileFleetLaserMat == null && sh != null)
+            {
+                _hostileFleetLaserMat = new Material(sh)
+                {
+                    name = "Mat_FleetLaser_HostileArchon",
+                    enableInstancing = true
+                };
+                if (_hostileFleetLaserMat.HasProperty("_BeamColor"))
+                    _hostileFleetLaserMat.SetColor("_BeamColor", new Color(3.40f, 0.36f, 0.72f, 1f));
+                if (_hostileFleetLaserMat.HasProperty("_CoreSharpness"))
+                    _hostileFleetLaserMat.SetFloat("_CoreSharpness", 3.4f);
+            }
+        }
+
+        private static Mesh BuildCrossedLaserUnitMesh()
+        {
+            var mesh = new Mesh { name = "FleetLaserCrossedUnitMesh" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.5f, 0f, -0.5f),
+                new Vector3( 0.5f, 0f, -0.5f),
+                new Vector3( 0.5f, 0f,  0.5f),
+                new Vector3(-0.5f, 0f,  0.5f),
+                new Vector3(0f, -0.5f, -0.5f),
+                new Vector3(0f,  0.5f, -0.5f),
+                new Vector3(0f,  0.5f,  0.5f),
+                new Vector3(0f, -0.5f,  0.5f)
+            };
+            mesh.uv = new[]
+            {
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f)
+            };
+            mesh.triangles = new[]
+            {
+                0, 2, 1, 0, 3, 2,
+                4, 6, 5, 4, 7, 6
+            };
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private void ClearFleetBattleResources()
+        {
+            _lockedFleetHostileIndex = -1;
+            _fleetShipObjects.Clear();
+            _fleetShipMetas.Clear();
+            _fleetEngine?.Clear();
+
+            for (int i = 0; i < _alliedFleetBolts.Length; i++) _alliedFleetBolts[i].RemainingTime = 0f;
+            for (int i = 0; i < _hostileFleetBolts.Length; i++) _hostileFleetBolts[i].RemainingTime = 0f;
+
+            for (int i = 0; i < _fleetOwnedMaterials.Count; i++)
+                SafeDestroy(_fleetOwnedMaterials[i]);
+            _fleetOwnedMaterials.Clear();
+
+            SafeDestroy(_alliedFleetLaserMat);
+            _alliedFleetLaserMat = null;
+            SafeDestroy(_hostileFleetLaserMat);
+            _hostileFleetLaserMat = null;
+            SafeDestroy(_fleetLaserUnitMesh);
+            _fleetLaserUnitMesh = null;
+
+            if (_fleetRoot != null)
+            {
+                SafeDestroy(_fleetRoot.gameObject);
+                _fleetRoot = null;
+            }
+        }
+    }
+}

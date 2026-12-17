@@ -112,22 +112,11 @@ namespace PlanetDiscover.Editor
             }
 
             var hudHost = new GameObject(openWorld ? "OpenWorldHudHost" : "CompactHudHost");
-            HudShortcutsMenu menu;
-            if (openWorld)
-            {
-                // mesma ordem do GameHUDController.BuildCanvasHierarchy: doca Aion → Install → encaixe no fim da barra
-                var aion = hudHost.AddComponent<AionStyleGameHudOverlay>();
-                aion.Initialize(null, null, canvasGo.transform, null);
-                menu = HudShortcutsMenu.Install(canvasGo.transform, null);
-                var dockM = typeof(GameHUDController).GetMethod("DockShortcutsToggleOnSkillBar", BindingFlags.Public | BindingFlags.Static);
-                if (dockM != null) dockM.Invoke(null, new object[] { canvasGo.transform, menu });
-            }
-            else
-            {
-                var compact = hudHost.AddComponent<CompactSceneVitalsAndClassBarHud>();
-                compact.Initialize(canvasGo.transform, session, showSkillSlots: true);
-                menu = HudShortcutsMenu.Instance != null ? HudShortcutsMenu.Instance : UnityEngine.Object.FindFirstObjectByType<HudShortcutsMenu>();
-            }
+            var compact = hudHost.AddComponent<CompactSceneVitalsAndClassBarHud>();
+            compact.Initialize(canvasGo.transform, session, showSkillSlots: true);
+            HudShortcutsMenu menu = HudShortcutsMenu.Instance != null
+                ? HudShortcutsMenu.Instance
+                : UnityEngine.Object.FindFirstObjectByType<HudShortcutsMenu>();
             if (menu == null) throw new InvalidOperationException("HudShortcutsMenu ausente");
             string prefix = openWorld ? "mundo_aberto_atalhos" : "atalhos";
 

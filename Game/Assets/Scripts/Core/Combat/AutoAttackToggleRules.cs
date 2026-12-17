@@ -35,10 +35,10 @@ namespace PlanetDiscover.Core.Combat
     /// </summary>
     public static class AutoAttackToggleRules
     {
-        /// <summary>Raio (m, até a superfície do corpo) em que um hostil é escolhido.</summary>
-        public const float AggroRadiusMeters = 9f;
-        /// <summary>Coleira (m, até a superfície): alvo atual além disso é solto.</summary>
-        public const float LeashMeters = 14f;
+        /// <summary>Raio ampliado (m, até a superfície do corpo) em que um hostil é escolhido no Ataque Automático.</summary>
+        public const float AggroRadiusMeters = 18f;
+        /// <summary>Coleira ampliada (m, até a superfície): alvo atual além disso é solto.</summary>
+        public const float LeashMeters = 26f;
         /// <summary>Tempo parado (s) depois do movimento manual para o modo retomar.</summary>
         public const float ResumeIdleSeconds = 0.35f;
         public const string PrefKey = "pd.combat.autoAttackToggle";
@@ -85,6 +85,15 @@ namespace PlanetDiscover.Core.Combat
         public static bool CanAct(bool enabled, bool heroDead, bool safeArea, bool paused, bool inputBlocked)
         {
             return enabled && !heroDead && !safeArea && !paused && !inputBlocked;
+        }
+
+        /// <summary>
+        /// Regra de revide imediato ao tomar golpe: com Ataque Automático ligado e herói vivo fora de área segura,
+        /// qualquer golpe sofrido de um atacante vivo trava imediatamente o agressor para contra-atacar na hora.
+        /// </summary>
+        public static bool ShouldRetaliateOnHit(bool autoAttackEnabled, bool heroAlive, bool attackerAliveAndTargetable, bool safeArea)
+        {
+            return autoAttackEnabled && heroAlive && attackerAliveAndTargetable && !safeArea;
         }
 
         public static AutoAttackDecision Decide(bool canAct, bool currentAliveAndTargetable, float currentSurfaceDistance,

@@ -23,9 +23,9 @@ namespace PlanetDiscover.Presentation
         private const float AutoStuckCheckSeconds = 0.6f;
         private const float AutoStuckMinProgressMeters = 0.12f;
         private const float AutoTargetMovedRepathMeters = 1.0f;
-        public const float AutoHuntChainRadiusMeters = 5.0f;
-        public const float AutoAttackTapAcquireRadiusMeters = 4.0f;
-        public const float AutoAttackMaxRangedAcquireMeters = 6.5f;
+        public const float AutoHuntChainRadiusMeters = 12.0f;
+        public const float AutoAttackTapAcquireRadiusMeters = 10.0f;
+        public const float AutoAttackMaxRangedAcquireMeters = 16.0f;
 
         private bool _autoHuntChainActive;
         private float _autoRetargetSeconds;

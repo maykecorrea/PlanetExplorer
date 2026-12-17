@@ -303,6 +303,26 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
+            // Fallback canônico para modelos 3D REAIS de armas/escudos (nunca exibir mock de caixas cinzas quando há FBX real!)
+            if (def != null && (def.EquipSlot == EquipmentSlot.Weapon || def.EquipSlot == EquipmentSlot.Shield || def.EquipSlot == EquipmentSlot.HiddenWeapon))
+            {
+                string realWeaponFallback = CharacterWeaponAttachmentController.ResolveFallbackModelPathForWeaponKind(def);
+                if (!string.IsNullOrEmpty(realWeaponFallback))
+                    Add(realWeaponFallback);
+
+                if (def.EquipSlot == EquipmentSlot.Shield || def.WeaponKind == WeaponKind.Shield)
+                {
+                    Add("Models/Weapons/esc_t2_escudo_safira");
+                    Add("Models/Weapons/esc_t1_broquel_titanio");
+                    Add("Models/Weapons/eq_t4_escudo_lendario");
+                }
+                else if (def.EquipSlot == EquipmentSlot.HiddenWeapon || def.WeaponKind == WeaponKind.HiddenBlade)
+                {
+                    Add("Models/Weapons/w1m_t1_adaga_obsidiana");
+                    Add("Models/Weapons/w1m_t2_adaga_ametista");
+                }
+            }
+
             return list;
         }
 

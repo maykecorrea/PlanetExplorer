@@ -2973,3 +2973,176 @@ Scroller .unity-repeat-button,
 
 
 
+
+/* ========================================================================
+   FORJA CÓSMICA AAA — Botões Esculpidos Únicos (EVOLUIR & SACRIFICAR)
+   ======================================================================== */
+.pd-root Button.pd-forge-btn-evolve-aaa,
+.pd-root Button.pd-forge-btn-sacrifice-aaa {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+    border-color: rgba(0, 0, 0, 0);
+    -unity-background-scale-mode: stretch-to-fill;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    letter-spacing: 0.9px;
+    padding-left: 26px;
+    padding-right: 26px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    transition-property: scale, translate, -unity-background-image-tint-color, color;
+    transition-duration: 0.14s, 0.14s, 0.16s, 0.14s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-root Button.pd-forge-btn-evolve-aaa {
+    background-image: resource("Textures/UI/Forge/btn_forge_evolve_cosmic");
+    -unity-background-image-tint-color: #FFFFFF;
+    color: #FFF4D6;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: rgba(18, 6, 36, 0.94);
+    text-shadow: 0 2px 6px rgba(10, 2, 24, 0.95);
+}
+
+.pd-root Button.pd-forge-btn-evolve-aaa:hover {
+    scale: 1.022 1.022;
+    translate: 0 -1px;
+    color: #FFFFFF;
+    -unity-background-image-tint-color: rgb(255, 248, 255);
+}
+
+.pd-root Button.pd-forge-btn-evolve-aaa:active {
+    scale: 0.982 0.982;
+    translate: 0 1px;
+}
+
+.pd-root Button.pd-forge-btn-evolve-aaa.pd-forge-btn--dim {
+    -unity-background-image-tint-color: rgba(162, 146, 188, 0.72);
+    color: rgba(226, 214, 242, 0.76);
+}
+
+.pd-root Button.pd-forge-btn-sacrifice-aaa {
+    background-image: resource("Textures/UI/Forge/btn_forge_sacrifice_cosmic");
+    -unity-background-image-tint-color: #FFFFFF;
+    color: #FFF2E6;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: rgba(38, 6, 10, 0.94);
+    text-shadow: 0 2px 6px rgba(26, 2, 6, 0.95);
+}
+
+.pd-root Button.pd-forge-btn-sacrifice-aaa:hover {
+    scale: 1.022 1.022;
+    translate: 0 -1px;
+    color: #FFFFFF;
+    -unity-background-image-tint-color: rgb(255, 246, 242);
+}
+
+.pd-root Button.pd-forge-btn-sacrifice-aaa:active {
+    scale: 0.982 0.982;
+    translate: 0 1px;
+}
+
+.pd-root Button.pd-forge-btn-sacrifice-aaa:disabled,
+.pd-root Button.pd-forge-btn-sacrifice-aaa.pd-forge-btn--dim {
+    -unity-background-image-tint-color: rgba(135, 118, 126, 0.56);
+    color: rgba(208, 194, 198, 0.62);
+}
+
+/* ========================================================================
+   GEMAS & ENGASTE — Botões Clean Cósmicos AAA (VER PREMIUM / ENGASTAR)
+   ======================================================================== */
+.pd-root Button.pd-gem-action-btn {
+    height: 36px;
+    min-width: 132px;
+    padding-left: 16px;
+    padding-right: 16px;
+    border-radius: 9px;
+    background-color: rgba(9, 20, 44, 0.94);
+    border-width: 1.2px;
+    border-top-width: 1.8px;
+    border-color: rgba(72, 216, 255, 0.52);
+    border-top-color: rgba(164, 244, 255, 0.88);
+    border-bottom-color: rgba(24, 116, 168, 0.72);
+    color: #CFF7FF;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    -unity-text-align: middle-center;
+    text-shadow: 0 1px 4px rgba(2, 10, 24, 0.90);
+    transition-property: background-color, border-color, color, scale, translate;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.13s, 0.13s;
+    transition-timing-function: ease-out, ease-out, ease-out, ease-out, ease-out;
+}
+
+.pd-root Button.pd-gem-action-btn:hover {
+    background-color: rgba(18, 46, 86, 0.98);
+    border-color: rgba(124, 236, 255, 0.95);
+    border-top-color: #FFFFFF;
+    color: #FFFFFF;
+    translate: 0 -1px;
+    scale: 1.03 1.03;
+}
+
+.pd-root Button.pd-gem-action-btn:active {
+    background-color: rgba(12, 32, 62, 0.98);
+    translate: 0 1px;
+    scale: 0.98 0.98;
+}
+
+.pd-root Button.pd-gem-action-btn.pd-gem-action-btn--premium {
+    background-color: rgba(24, 14, 48, 0.94);
+    border-color: rgba(196, 140, 255, 0.56);
+    border-top-color: rgba(242, 210, 132, 0.92);
+    border-bottom-color: rgba(118, 62, 198, 0.78);
+    color: #F4DCFF;
+}
+
+.pd-root Button.pd-gem-action-btn.pd-gem-action-btn--premium:hover {
+    background-color: rgba(44, 24, 82, 0.98);
+    border-color: rgba(232, 190, 255, 0.96);
+    border-top-color: #FFE8A3;
+    color: #FFF6E0;
+    translate: 0 -1px;
+    scale: 1.03 1.03;
+}
+
+.pd-root Button.pd-gem-action-btn.pd-gem-action-btn--primary {
+    background-color: rgba(20, 74, 108, 0.96);
+    border-color: rgba(116, 236, 255, 0.88);
+    border-top-color: #E6FCFF;
+    color: #FFFFFF;
+}
+
+.pd-root Button.pd-gem-action-btn.pd-gem-action-btn--primary:hover {
+    background-color: rgba(30, 102, 142, 1.0);
+    scale: 1.03 1.03;
+}
+
+/* ========================================================================
+   RESSONÂNCIA IRMÃ DE CONJUNTO DE ARMADURA (Equipamentos Clean & Cósmico)
+   ======================================================================== */
+.pd-equip-sibling-row {
+    transition-property: border-color, background-color, scale;
+    transition-duration: 0.22s, 0.22s, 0.16s;
+    transition-timing-function: ease-out, ease-out, ease-out;
+}
+
+.pd-equip-sibling-row:hover {
+    scale: 1.008 1.008;
+}
+
+.pd-equip-sibling-thumb {
+    transition-property: border-color, background-color;
+    transition-duration: 0.22s, 0.22s;
+}
+
+.pd-equip-sibling-badge {
+    border-radius: 999px;
+    padding-left: 9px;
+    padding-right: 9px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    transition-property: background-color, border-color;
+    transition-duration: 0.20s, 0.20s;
+}

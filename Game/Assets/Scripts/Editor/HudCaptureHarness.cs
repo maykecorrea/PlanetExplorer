@@ -95,7 +95,8 @@ namespace PlanetDiscover.Editor
             pots.Bind(session, () => session.PlayerSquad[0]);
             pots.ApplyRightInset(false);
 
-            HudMinimapController.BuildCapturePreview(canvasGo.transform, font, "Khar-Dûn");
+            var nav = new PlanetDiscover.Core.Navigation.WalkGridNavGraph(24, 24, 2f, 0.5f, (x, y) => true, (x, y) => 0);
+            KharDunHudMinimap.Build(canvasGo.transform, font, new CaptureMinimapSource(nav, "Khar-Dûn"));
 
             Canvas.ForceUpdateCanvases();
 
@@ -176,6 +177,24 @@ namespace PlanetDiscover.Editor
             crop.Apply();
             File.WriteAllBytes(path, crop.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(crop);
+        }
+
+        private sealed class CaptureMinimapSource : IKharDunMinimapSource
+        {
+            public PlanetDiscover.Core.Navigation.WalkGridNavGraph Nav { get; }
+            public string ZoneTitle { get; }
+            public bool IsCave => false;
+            public Transform Hero => null;
+            public Transform Partner => null;
+            public float CameraYawDegrees => 0f;
+
+            public CaptureMinimapSource(PlanetDiscover.Core.Navigation.WalkGridNavGraph nav, string zoneTitle)
+            {
+                Nav = nav;
+                ZoneTitle = zoneTitle;
+            }
+
+            public void CollectMarkers(System.Collections.Generic.List<KharDunHudMinimap.Marker> into) { }
         }
     }
 }

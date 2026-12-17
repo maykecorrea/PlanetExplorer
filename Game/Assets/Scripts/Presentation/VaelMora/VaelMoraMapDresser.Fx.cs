@@ -155,6 +155,22 @@ namespace PlanetDiscover.Presentation.VaelMora
                 ? new Vector3(forestChunk.Center.X, GroundY(forestChunk.Center), forestChunk.Center.Z)
                 : new Vector3(VaelMoraLayout.GiantTreeArena.X - 45f, 0f, VaelMoraLayout.GiantTreeArena.Z - 45f);
             CavernAtmosphereVfxController.BuildForVaelMoraSurface(_root, _banks, giantTree, forestCenter);
+            // Névoa verde tóxica rente ao solo: densa nos pés/tornozelos (+0,07..0,16m) e bem clarinha na canela (+0,29..0,42m)
+            VaelMoraToxicGroundMistController.BuildForSurface(
+                _root,
+                (wx, wz) => VaelMoraWorldBuilder.GroundHeight(wx, wz),
+                anchorPosProvider: () =>
+                {
+                    var ctrl = Object.FindFirstObjectByType<VaelMoraSceneRuntimeController>();
+                    if (ctrl != null && ctrl.HeroTransform != null) return ctrl.HeroTransform.position;
+                    var cam = Camera.main;
+                    return cam != null ? cam.transform.position : (Vector3?)new Vector3(VaelMoraLayout.PlayerSpawn.X, 0f, VaelMoraLayout.PlayerSpawn.Z);
+                },
+                visibilityProvider: () =>
+                {
+                    var ctrl = Object.FindFirstObjectByType<VaelMoraSceneRuntimeController>();
+                    return ctrl == null || ctrl.Mode == VmMode.Surface;
+                });
         }
 
         private static Texture2D _dot;

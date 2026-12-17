@@ -88,8 +88,8 @@ namespace PlanetDiscover.Editor
             camGo.AddComponent<AudioListener>();
             var urpCam = camGo.AddComponent<UniversalAdditionalCameraData>();
             urpCam.renderPostProcessing = true;
-            camGo.transform.position = new Vector3(0f, 3.2f, 13.8f);
-            camGo.transform.LookAt(new Vector3(0f, 2.1f, 0f), Vector3.up);
+            camGo.transform.position = new Vector3(0f, 2.49f, 12.15f);
+            camGo.transform.LookAt(new Vector3(0f, 1.55f, HangarInteriorGridData.HeroRunwaySpawnZ), Vector3.up);
 
             UguiEventSystemBootstrap.Ensure();
 

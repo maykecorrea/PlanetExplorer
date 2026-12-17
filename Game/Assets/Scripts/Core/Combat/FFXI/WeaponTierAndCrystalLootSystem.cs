@@ -168,7 +168,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
             // 9 Armas Únicas dos Heróis Lendários (Tier 6 — Únicas · Modelos 3D oficiais em Resources/Models/Weapons/)
             string[][] legendaryWeapons =
             {
-                new[] { "paladina_solar", "wpn_leg_paladina_solar", "Excalibur Solar (Lâmina de Pena)", "skill_leg_supernova_sagrada", "Models/Weapons/wpn_leg_paladina_solar" },
+                new[] { "paladina_solar", "wpn_leg_paladina_solar", "Lança Solar de Solis (2 Mãos)", "skill_leg_supernova_sagrada", "Models/Weapons/wpn_leg_paladina_solar" },
                 new[] { "grao_arquiteto_lamina", "wpn_leg_grao_arquiteto", "Lâmina do Arquiteto Supremo (Asa de ANU)", "skill_leg_arte_suprema", "Models/Weapons/wpn_leg_grao_arquiteto" },
                 new[] { "engenheiro_balistico", "wpn_leg_engenheiro", "Canhão Gravitacional Singular", "skill_leg_tiro_cirurgico", "Models/Weapons/wpn_leg_engenheiro" },
                 new[] { "inquisidor_psionico", "wpn_leg_inquisidor", "Rapieira Neural do Inquisidor", "skill_leg_lamina_neural", "Models/Weapons/wpn_leg_inquisidor" },

@@ -798,15 +798,34 @@ namespace PlanetDiscover.Presentation
             {
                 float speed = 4.2f * (Session != null ? Session.HeroMovementSpeedMultiplier : 1f);
                 float stepLen = Mathf.Min(dist - stopDistance, speed * dt);
-                Vector3 step = flat / dist * stepLen;
+                Vector3 baseDir = flat / dist;
+                Vector3 step = baseDir * stepLen;
                 Vector3 cand = pp + step;
-                if (CanPartnerStep(pp, cand, out float gy))
+                bool stepped = CanPartnerStep(pp, cand, out float gy) && CombatLineOfSightAndDetour.HasClearBodyStep(pp, cand, actor);
+                if (!stepped)
+                {
+                    float[] angles = { 35f, -35f, 70f, -70f, 105f, -105f, 135f, -135f };
+                    for (int ai = 0; ai < angles.Length; ai++)
+                    {
+                        Vector3 altDir = Quaternion.Euler(0f, angles[ai], 0f) * baseDir;
+                        Vector3 altCand = pp + altDir * stepLen;
+                        if (CanPartnerStep(pp, altCand, out gy) && CombatLineOfSightAndDetour.HasClearBodyStep(pp, altCand, actor))
+                        {
+                            step = altDir * stepLen;
+                            cand = altCand;
+                            stepped = true;
+                            break;
+                        }
+                    }
+                }
+                if (stepped)
                 {
                     float g = HeroRuntimeSpawnAndLocomotion.SampleGroundY(cand, gy, actor, _heroActor);
                     next = new Vector3(cand.x, g + _extraAllyFootOffsetY, cand.z);
                     vel = step / dt;
                 }
-                actor.rotation = Quaternion.Slerp(actor.rotation, Quaternion.LookRotation(flat / dist, Vector3.up), Mathf.Clamp01(dt * 10f));
+                Vector3 faceDir = vel.sqrMagnitude > 0.01f ? new Vector3(vel.x, 0f, vel.z).normalized : baseDir;
+                actor.rotation = Quaternion.Slerp(actor.rotation, Quaternion.LookRotation(faceDir, Vector3.up), Mathf.Clamp01(dt * 10f));
             }
             else
             {
@@ -1113,6 +1132,28 @@ namespace PlanetDiscover.Presentation
                 }
             }
             InitStep("audio");
+            if (Application.isPlaying && Session != null)
+            {
+                if (HeroTransform != null)
+                {
+                    Session.HeroWorldX = HeroTransform.position.x;
+                    Session.HeroWorldZ = HeroTransform.position.z;
+                    Session.HeroMapTile = new PlanetDiscover.Core.World.TileCoord(
+                        Mathf.RoundToInt(HeroTransform.position.x),
+                        Mathf.RoundToInt(HeroTransform.position.z));
+                }
+                string kdScene = SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares
+                    ? SceneNameB
+                    : (SceneKind == KharDunSceneKind.CenarioC_SubterraneoKoor ? SceneNameC : SceneNameA);
+                string kdLabel = SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares
+                    ? "Khar-Dûn · Caverna dos 4 Pilares"
+                    : (SceneKind == KharDunSceneKind.CenarioC_SubterraneoKoor
+                        ? "Khar-Dûn · Subterrâneo de Koor"
+                        : "Khar-Dûn · Cratera da Nave");
+                var autoSaveRes = Session.TryAutoSaveOnFirstPlanetEntry("planet_khar_dun", kdLabel, kdScene, out _);
+                if (autoSaveRes.Ok)
+                    ShowToast(autoSaveRes.Message);
+            }
             LastInitTimings = _initTl.ToString().Trim();
             _runtimeReady = true;
         }
@@ -3099,7 +3140,7 @@ namespace PlanetDiscover.Presentation
         private void StepCompanionFollow(Transform actor, HeroAnimationController anim, float footOffsetY, ref float fallbackVy,
             float behindMeters, float lateralMeters, float dt, bool sprinting)
         {
-            if (actor == null || _heroActor == null) return;
+            if (actor == null || !actor.gameObject.activeInHierarchy || _heroActor == null) return;
             Vector3 heroRight = new Vector3(_heroActor.forward.z, 0f, -_heroActor.forward.x);
             Vector3 desiredP = new Vector3(
                 _heroActor.position.x - _heroActor.forward.x * behindMeters + heroRight.x * lateralMeters,
@@ -4493,7 +4534,11 @@ namespace PlanetDiscover.Presentation
                 if (IsPartnerProtagonistActor) SnapPartnerNearHero();
                 PlaceExtraAllyBesideHero();
             }
-            if (!inParty) return;
+            if (!inParty)
+            {
+                SyncCompanionActorsWithActiveSquad();
+                return;
+            }
             if (!CompanionEscortRules.ShouldFollow(CompanionEscortLocation.Exploration)) return;
 
             if (_partnerActor == null)
@@ -4514,6 +4559,7 @@ namespace PlanetDiscover.Presentation
                 CompanionEscortService.ReleaseStationaryPoses(_partnerActor);
             }
             SnapPartnerNearHero();
+            SyncCompanionActorsWithActiveSquad();
         }
 
         private bool _sprintNeedsRelease;
@@ -4725,22 +4771,152 @@ namespace PlanetDiscover.Presentation
 
         private void EnsurePartyBodyUnits()
         {
-            var squad = Session.PlayerSquad;
+            var squad = Session?.PlayerSquad;
+            if (squad == null) return;
             if (_partyBodyUnits.Count > 0 && _partyBodyHeroSeen == _heroActor && _partyBodyPartnerSeen == _partnerActor && _partyBodyExtraSeen == _extraAllyActor)
                 return;
+
+            // Preserva mapeamentos já conhecidos por Transform para que mover um companheiro para Reserva e devolvê-lo
+            // NUNCA troque o corpo 3D do Valerius com o do Kael/Aelira!
+            var existingHero = _heroActor != null && _partyBodyUnits.TryGetValue(_heroActor, out var eh) ? eh : null;
+            var existingPartner = _partnerActor != null && _partyBodyUnits.TryGetValue(_partnerActor, out var ep) ? ep : null;
+            var existingExtra = _extraAllyActor != null && _partyBodyUnits.TryGetValue(_extraAllyActor, out var ex) ? ex : null;
+
             _partyBodyUnits.Clear();
-            if (_heroActor != null && squad.Count > 0) _partyBodyUnits[_heroActor] = squad[0];
-            if (_partnerActor != null && squad.Count > 1) _partyBodyUnits[_partnerActor] = squad[1];
+            if (_heroActor != null)
+            {
+                CombatUnitState heroU = existingHero != null && squad.Contains(existingHero)
+                    ? existingHero
+                    : (squad.Count > 0 ? squad[0] : existingHero);
+                if (heroU != null) _partyBodyUnits[_heroActor] = heroU;
+            }
+            if (_partnerActor != null)
+            {
+                CombatUnitState partnerU = existingPartner;
+                if (partnerU == null)
+                {
+                    if (IsPartnerProtagonistActor)
+                        partnerU = Session.FindProtagonistCompanion();
+                    else
+                        partnerU = FindRosterUnitByIdOrTag("party_valerius", "valerius") ?? (squad.Count > 1 ? squad[1] : null);
+                }
+                if (partnerU != null) _partyBodyUnits[_partnerActor] = partnerU;
+            }
             if (_extraAllyActor != null)
             {
-                var ally = Session.FindProtagonistCompanion();
-                if (ally != null && squad.Contains(ally) && !ReferenceEquals(ally, squad[0]) && (squad.Count < 2 || !ReferenceEquals(ally, squad[1])))
-                    _partyBodyUnits[_extraAllyActor] = ally;
-                else
-                    for (int k = 2; k < squad.Count; k++)
-                        if (squad[k] != null) { _partyBodyUnits[_extraAllyActor] = squad[k]; break; }
+                CombatUnitState extraU = existingExtra;
+                if (extraU == null)
+                {
+                    var ally = Session.FindProtagonistCompanion();
+                    if (ally != null && (!_partyBodyUnits.ContainsValue(ally)))
+                        extraU = ally;
+                    else
+                    {
+                        for (int k = 1; k < squad.Count; k++)
+                        {
+                            if (squad[k] != null && !_partyBodyUnits.ContainsValue(squad[k]))
+                            {
+                                extraU = squad[k];
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (extraU != null) _partyBodyUnits[_extraAllyActor] = extraU;
             }
             RememberPartyBodyActors();
+        }
+
+        private CombatUnitState FindRosterUnitByIdOrTag(string unitId, string fallbackTag)
+        {
+            if (Session == null) return null;
+            var direct = Session.FindRosterUnit(unitId);
+            if (direct != null) return direct;
+            if (Session.PlayerSquad != null)
+            {
+                for (int i = 0; i < Session.PlayerSquad.Count; i++)
+                {
+                    var u = Session.PlayerSquad[i];
+                    if (u != null && ((u.UnitId ?? "").IndexOf(fallbackTag, StringComparison.OrdinalIgnoreCase) >= 0))
+                        return u;
+                }
+            }
+            if (Session.ReserveSquad != null)
+            {
+                for (int i = 0; i < Session.ReserveSquad.Count; i++)
+                {
+                    var u = Session.ReserveSquad[i];
+                    if (u != null && ((u.UnitId ?? "").IndexOf(fallbackTag, StringComparison.OrdinalIgnoreCase) >= 0))
+                        return u;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>Retorna o CombatUnitState ATIVO em PlayerSquad vinculado a um ator 3D específico (null se estiver na Reserva).</summary>
+        public CombatUnitState GetActiveUnitForActor(Transform actor)
+        {
+            if (actor == null || Session?.PlayerSquad == null) return null;
+            EnsurePartyBodyUnits();
+            if (_partyBodyUnits.TryGetValue(actor, out var mapped) && mapped != null)
+                return Session.IsUnitActiveInParty(mapped.UnitId) ? mapped : null;
+            if (actor == _heroActor && Session.PlayerSquad.Count > 0) return Session.PlayerSquad[0];
+            if (actor == _partnerActor && Session.PlayerSquad.Count > 1) return Session.PlayerSquad[1];
+            return null;
+        }
+
+        /// <summary>True somente quando o personagem daquele ator 3D está na Formação Ativa (não na Reserva).</summary>
+        public bool IsActorActiveInParty(Transform actor)
+        {
+            if (actor == null) return false;
+            if (Session?.PlayerSquad == null) return true;
+            if (actor == _heroActor) return true;
+            var u = GetActiveUnitForActor(actor);
+            if (u != null) return true;
+            // Fallback para testes isolados onde o ator existe mas ainda não entrou no PlayerSquad nem ReserveSquad
+            if (_partyBodyUnits.TryGetValue(actor, out var known) && known != null)
+                return Session.IsUnitActiveInParty(known.UnitId);
+            return Session.PlayerSquad.Count > 1 && (Session.ReserveSquad == null || Session.ReserveSquad.Count == 0);
+        }
+
+        /// <summary>
+        /// Sincroniza a visibilidade 3D de TODOS os companheiros em cena (_partnerActor e _extraAllyActor)
+        /// diretamente por UnitId contra PlayerSquad vs ReserveSquad, reposicionando ao lado do herói ao voltar da Reserva.
+        /// </summary>
+        public void SyncCompanionActorsWithActiveSquad()
+        {
+            if (Session == null) return;
+            EnsurePartyBodyUnits();
+
+            if (_partnerActor != null)
+            {
+                bool shouldBeActive = IsActorActiveInParty(_partnerActor);
+                var go = _partnerActor.gameObject;
+                if (go.activeSelf != shouldBeActive)
+                {
+                    go.SetActive(shouldBeActive);
+                    if (shouldBeActive)
+                    {
+                        SnapPartnerNearHero();
+                        _partnerAnim?.ResetAlive(true);
+                    }
+                }
+            }
+
+            if (_extraAllyActor != null)
+            {
+                bool shouldBeActive = IsActorActiveInParty(_extraAllyActor);
+                var go = _extraAllyActor.gameObject;
+                if (go.activeSelf != shouldBeActive)
+                {
+                    go.SetActive(shouldBeActive);
+                    if (shouldBeActive)
+                    {
+                        PlaceExtraAllyBesideHero();
+                        _extraAllyAnim?.ResetAlive(true);
+                    }
+                }
+            }
         }
 
         private void RememberPartyBodyActors()
@@ -5170,16 +5346,41 @@ namespace PlanetDiscover.Presentation
         /// o pitch fica na faixa segura (CameraOrbitRules). Clique direito curto segue sendo a skill/UI. Menu/modal aberto (inclui os menus
         /// "moles" que não pausam o mundo, t536u: UIInputBlocker.AreConfirmKeysBlocked) cancela o gesto; ponteiro sobre UI não inicia.
         /// </summary>
+        private float _camAutoFollowManualGrace;
+
         private void UpdateCameraOrbit(float dt)
         {
             if (float.IsNaN(_targetPitchDegrees))
                 _targetPitchDegrees = _currentPitchDegrees = CameraOrbitRules.ClampPitch(CameraPitchDegrees);
             Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
+            bool manualOrbit = orbit.sqrMagnitude > 0f
+                || GameInputBindings.IsHeld(GameInputAction.CameraLeft)
+                || GameInputBindings.IsHeld(GameInputAction.CameraRight)
+                || Mathf.Abs(DesktopInputRouter.GetRightStickVector().x) > 0.05f;
             if (orbit.sqrMagnitude > 0f)
             {
                 _targetYawDegrees = CameraOrbitRules.ApplyYaw(_targetYawDegrees, orbit.x);
                 _targetPitchDegrees = CameraOrbitRules.ApplyPitch(_targetPitchDegrees, orbit.y);
             }
+
+            Vector3 heroFwd = _heroActor != null ? _heroActor.forward : Vector3.forward;
+            heroFwd.y = 0f;
+            Vector2 moveInput = DesktopInputRouter.GetMoveVector();
+            bool heroMoving = moveInput.sqrMagnitude > 0.02f || IsClickMoving;
+            bool inCombat = _worldCombat != null && (_worldCombat.HasLiveTarget || _worldCombat.IsInCombat);
+            CameraAutoFollowRules.StepFluidFollow(
+                GameSettingsManager.CameraMode,
+                dt,
+                manualOrbit,
+                heroMoving,
+                inCombat,
+                heroFwd,
+                heroMoving ? heroFwd : Vector3.zero,
+                ref _camAutoFollowManualGrace,
+                ref _targetYawDegrees,
+                ref _targetPitchDegrees,
+                CameraAutoFollowRules.IdealPitchDegrees);
+
             float orbitBlend = CameraOrbitRules.DampingFactor(dt);
             _currentYawDegrees = Mathf.LerpAngle(_currentYawDegrees, _targetYawDegrees, orbitBlend);
             _currentPitchDegrees = Mathf.Lerp(_currentPitchDegrees, _targetPitchDegrees, orbitBlend);

@@ -76,16 +76,21 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 var ctrl = go.AddComponent<CharacterWeaponAttachmentController>();
 
-                // Paladina Solar: Espada na mão direita + Escudo de Nácar no antebraço esquerdo
+                // Paladina Solar (Aurelia / Angelica Solis): Lança Solar de 2 Mãos na mão direita, SEM escudo na mão esquerda!
                 ctrl.ApplyLoadoutForProfile("paladina_solar");
-                Assert.IsNotNull(ctrl.RightHandWeapon, "Arma principal da Paladina não instanciada.");
-                Assert.IsNotNull(ctrl.LeftHandWeaponOrShield, "Escudo de Nácar da Paladina não instanciado.");
+                Assert.IsNotNull(ctrl.RightHandWeapon, "Lança Solar de 2 Mãos da Paladina não instanciada.");
+                Assert.IsNull(ctrl.LeftHandWeaponOrShield, "Paladina Solar usa Lança de 2 Mãos — não deve carregar escudo na mão esquerda.");
                 Assert.IsTrue(ctrl.RightHandWeapon.transform.parent.name.IndexOf("RightHand", StringComparison.OrdinalIgnoreCase) >= 0,
-                    "Espada deve estar acoplada ao osso RightHand.");
-                Assert.IsTrue(ctrl.LeftHandWeaponOrShield.transform.parent.name.IndexOf("LeftForeArm", StringComparison.OrdinalIgnoreCase) >= 0,
-                    "Escudo deve estar acoplado ao osso LeftForeArm.");
+                    "Lança Solar deve estar acoplada ao osso RightHand.");
                 Assert.Greater(ctrl.RightHandWeapon.transform.lossyScale.y, 0.5f,
                     "Escala mundial da arma não foi compensada para o Armature 0.01 Mixamo!");
+
+                // Vanguarda: Espada na mão direita + Escudo Lendário no antebraço esquerdo
+                ctrl.ApplyLoadoutForProfile("vanguarda");
+                Assert.IsNotNull(ctrl.RightHandWeapon, "Espada do Vanguarda não instanciada.");
+                Assert.IsNotNull(ctrl.LeftHandWeaponOrShield, "Escudo do Vanguarda não instanciado.");
+                Assert.IsTrue(ctrl.LeftHandWeaponOrShield.transform.parent.name.IndexOf("LeftForeArm", StringComparison.OrdinalIgnoreCase) >= 0,
+                    "Escudo deve estar acoplado ao osso LeftForeArm.");
 
                 // Tecelã de Néon: Leques Gêmeos em ambas as mãos
                 ctrl.ApplyLoadoutForProfile("tecela_neon");

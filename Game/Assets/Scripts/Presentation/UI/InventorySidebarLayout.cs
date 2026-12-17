@@ -38,9 +38,9 @@ namespace PlanetDiscover.Presentation.UI
         public const float MinimapRightMargin = 12f;
         public const float MinimapTopOffset = 48f;
 
-        public const float QuestCardWidth = 348f;
-        // 48 + 248 + 12 de folga sob o minimapa.
-        public const float QuestCardTopOffset = 308f;
+        public const float QuestCardWidth = 408f;
+        // Posicionado no topo direito (acima do dock lateral de itens), amplo e de leitura imediata.
+        public const float QuestCardTopOffset = 18f;
         public const float ConsumableColWidth = 58f;
         public const float ConsumableColHeight = 256f;
         public const float ConsumableRightMargin = 16f;

@@ -49,6 +49,87 @@ namespace PlanetDiscover.Presentation.Input
     }
 
     /// <summary>
+    /// Modo de câmera de exploração e combate:
+    /// - <see cref="FluidAutoFollow"/>: câmera fluida automática com enquadramento ideal atrás do personagem e rotação automática suave acompanhando o movimento/combate.
+    /// - <see cref="FreeManual"/>: câmera livre 360° controlada manualmente pelo jogador (mouse / Q-E / analógico direito).
+    /// </summary>
+    public enum CameraFollowMode
+    {
+        FluidAutoFollow = 0,
+        FreeManual = 1
+    }
+
+    /// <summary>
+    /// Regras puras e estáveis da Câmera Fluida Automática (Task #12):
+    /// - Respeita ajustes manuais recentes (carência de 1,45s após girar com mouse/Q/E/analógico);
+    /// - Quando o jogador caminha/corre/vira ou trava um alvo em combate, desliza suavemente o yaw para trás do herói
+    ///   e o pitch para a angulação cinematográfica ideal (~24°);
+    /// - Evita giro brusco de 180° quando o jogador recua de costas direto para a câmera.
+    /// </summary>
+    public static class CameraAutoFollowRules
+    {
+        public const float ManualOverrideGraceSeconds = 1.45f;
+        public const float IdealPitchDegrees = 24f;
+        public const float YawAlignSpeedMove = 3.2f;
+        public const float YawAlignSpeedCombat = 2.4f;
+        public const float PitchAlignSpeed = 2.2f;
+
+        public static void StepFluidFollow(
+            CameraFollowMode mode,
+            float dt,
+            bool manualOrbitThisFrame,
+            bool heroMoving,
+            bool inCombat,
+            Vector3 heroForwardFlat,
+            Vector3 moveDirectionFlat,
+            ref float manualGraceTimer,
+            ref float targetYawDegrees,
+            ref float targetPitchDegrees,
+            float idealPitchDegrees = IdealPitchDegrees)
+        {
+            if (dt <= 0f) return;
+
+            if (manualOrbitThisFrame)
+            {
+                manualGraceTimer = ManualOverrideGraceSeconds;
+                return;
+            }
+
+            if (mode != CameraFollowMode.FluidAutoFollow)
+                return;
+
+            if (manualGraceTimer > 0f)
+            {
+                manualGraceTimer = Mathf.Max(0f, manualGraceTimer - dt);
+                return;
+            }
+
+            if (!heroMoving && !inCombat)
+                return;
+
+            Vector3 dir = moveDirectionFlat.sqrMagnitude > 0.01f ? moveDirectionFlat.normalized
+                : (heroForwardFlat.sqrMagnitude > 0.01f ? heroForwardFlat.normalized : Vector3.zero);
+            if (dir.sqrMagnitude < 0.001f)
+                return;
+
+            float desiredYaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
+            float yawDiff = Mathf.DeltaAngle(targetYawDegrees, desiredYaw);
+
+            // Se estiver andando quase reto para trás (em direção à câmera, > 142°), não gira bruscamente 180°.
+            if (heroMoving && !inCombat && Mathf.Abs(yawDiff) > 142f)
+                return;
+
+            // Escala o alinhamento com suavidade proporcional ao desvio lateral
+            float speed = heroMoving ? YawAlignSpeedMove : YawAlignSpeedCombat;
+            float blendYaw = 1f - Mathf.Exp(-speed * dt);
+            targetYawDegrees += yawDiff * blendYaw;
+
+            float blendPitch = 1f - Mathf.Exp(-PitchAlignSpeed * dt);
+            targetPitchDegrees = Mathf.Lerp(targetPitchDegrees, idealPitchDegrees, blendPitch);
+        }
+    }
+
+    /// <summary>
     /// Gesto do mouse que separa "clique direito" de "arrastar para girar a câmera", além de suportar
     /// Botão do Meio (arrastar) e Ctrl + mexer o mouse. Puro e testável em EditMode.
     /// Clique = soltar com menos de <see cref="ClickMaxPixels"/> px de deslocamento em até <see cref="ClickMaxSeconds"/> s.

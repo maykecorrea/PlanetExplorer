@@ -30,8 +30,11 @@ namespace PlanetDiscover.Presentation
         /// <summary>Idle de combate da PISTOLA de 1 mão (pose de mira de 1 mão do clip do Mayke).</summary>
         public const string PistolCombatIdleClip = "Pistol_Idle_Combate";
         public const string PistolFireClip = "Pistol_Fire";
+        /// <summary>Idle relaxado dedicado para Pistolas Duplas (ambas as mãos em guarda baixa simétrica).</summary>
+        public const string DualPistolRelaxedIdleClip = "DualPistol_Idle_Relaxado";
         public const string DualPistolCombatIdleClip = "DualPistol_Idle_Combate";
-        public const string DualPistolFireClip = "Rifle_Fire"; // duas mãos à frente mirando, recuo curto
+        /// <summary>Disparo rápido alternado Direita→Esquerda exclusivo de Pistolas Duplas.</summary>
+        public const string DualPistolFireClip = "DualPistol_Fire";
         public const string RifleCombatIdleClip = "Rifle_Idle_Automatico";
         public const string RifleWalkClip = "Rifle_Walk";
         /// <summary>Correr com rifle mirando → desacelerar → parar em mira (clip inteiro; o estado de parada toca o fim).</summary>
@@ -43,18 +46,18 @@ namespace PlanetDiscover.Presentation
         /// <summary>Fração do "Rifle_Run_Stop" em que a corrida termina e começa a desaceleração (medido: ~quadro 22 de 62).</summary>
         public const float RunStopRunEndNormalized = 0.34f;
 
-        /// <summary>Família pelo modelo e, quando disponíveis, pelo id e nome do item (ex.: "eq_dual_pistols" / "Pistolas Duplas de Plasma").</summary>
-        public static GunFamily FamilyForModelPath(string modelPath, string itemId = null, string itemName = null)
+        /// <summary>Família pelo modelo e, quando disponíveis, pelo id/nome do item e se há segunda arma na mão esquerda.</summary>
+        public static GunFamily FamilyForModelPath(string modelPath, string itemId = null, string itemName = null, bool hasOffhandWeapon = false)
         {
             if (string.IsNullOrWhiteSpace(modelPath) && string.IsNullOrWhiteSpace(itemId) && string.IsNullOrWhiteSpace(itemName))
                 return GunFamily.None;
             string p = (modelPath ?? string.Empty).ToLowerInvariant();
             string idn = ((itemId ?? string.Empty) + " " + (itemName ?? string.Empty)).ToLowerInvariant();
             bool dualByItem = idn.Contains("duplas") || idn.Contains("dupla") || idn.Contains("dual") || idn.Contains("gemeas") || idn.Contains("gêmeas");
-            // Pistolas Quânticas Gêmeas / "Pistolas Duplas" (plural) = par, uma em cada mão
+            bool isPistolText = p.Contains("pistola") || p.Contains("pistol") || idn.Contains("pistol");
+            // Pistolas Quânticas Gêmeas / "Pistolas Duplas" (plural) OU 2 pistolas de 1 mão equipadas = DualPistol!
             if (p.Contains("pistolas") || p.Contains("dualpistol") || p.Contains("twin")) return GunFamily.DualPistol;
-            // id/nome "duplas"/"dual" só vale para pistolas (o modelo pode ser o fallback de pistola simples)
-            if (dualByItem && (p.Contains("pistola") || p.Contains("pistol") || idn.Contains("pistol"))) return GunFamily.DualPistol;
+            if ((dualByItem || hasOffhandWeapon) && isPistolText) return GunFamily.DualPistol;
             if (p.Contains("pistola") || p.Contains("pistol")) return GunFamily.Pistol;
             if (p.Contains("rifle") || p.Contains("engenheiro") || p.Contains("canhao")) return GunFamily.Rifle;
             if (p.Contains("arco") || p.Contains("bow")) return GunFamily.Bow;
@@ -86,7 +89,11 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Idle relaxado (exploração) da família; null = mantém o idle normal do personagem.</summary>
-        public static string RelaxedIdleClip(GunFamily f) => IsGun(f) ? PistolRelaxedIdleClip : null;
+        public static string RelaxedIdleClip(GunFamily f)
+        {
+            if (f == GunFamily.DualPistol) return DualPistolRelaxedIdleClip;
+            return IsGun(f) ? PistolRelaxedIdleClip : null;
+        }
 
         /// <summary>Clip de disparo do ataque básico; null se não for arma de fogo.</summary>
         public static string FireClip(GunFamily f)

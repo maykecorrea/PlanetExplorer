@@ -119,6 +119,9 @@ namespace PlanetDiscover.Backend
         public PlayerJourneyProgressState Journey { get; private set; } = new PlayerJourneyProgressState();
         public AvatarCustomizationData Avatar { get; private set; } = new AvatarCustomizationData();
         public PlanetConquestManager PlanetConquest { get; private set; } = new PlanetConquestManager();
+        public CosmicStoryCampaignProgressState CosmicStory { get; private set; } = new CosmicStoryCampaignProgressState();
+        /// <summary>Ato do Modo História Cósmico selecionado no Hangar para iniciar automaticamente ao decolar para o Espaço 3D.</summary>
+        public string PendingCosmicStoryActId { get; set; } = "";
         public event Action<ColonyFoundingReward> OnPlanetConquestCompleted;
         public event Action<string, PlanetConquestStage> OnPlanetConquestStageChanged;
         public bool IsPlanetaryBaseUnlocked => Journey != null && Journey.IsPlanetaryBaseUnlocked;
@@ -140,6 +143,8 @@ namespace PlanetDiscover.Backend
         public string CurrentSaveLocationLabel { get; set; } = "Khar-Dûn";
         public string LastCheckpointSocketName { get; set; }
         public int LastCheckpointSaveSlot { get; private set; }
+        /// <summary>Chaves normalizadas dos planetas em que a 1ª entrada já disparou auto-save na campanha atual.</summary>
+        public List<string> AutoSavedFirstEntryPlanets { get; private set; } = new List<string>();
         /// <summary>Vitals explícitos do último JSON carregado (Version 4+). Pode ser nulo em saves antigos.</summary>
         public List<PartyVitalSnapshot> LastLoadedPartyVitals { get; set; }
         private string _lastCheckpointPlainJson;
@@ -188,11 +193,15 @@ namespace PlanetDiscover.Backend
             LastCheckpointSaveSlot = 0;
             LastCheckpointSocketName = "";
             CurrentSaveSceneName = "";
+            if (AutoSavedFirstEntryPlanets == null) AutoSavedFirstEntryPlanets = new List<string>();
+            else AutoSavedFirstEntryPlanets.Clear();
             _lastCheckpointPlainJson = null;
             _allowCampaignDiskAutoCheckpointRewind = false;
             _lastCheckpointWorldX = 0f;
             _lastCheckpointWorldZ = 0f;
             LastLoadedPartyVitals = null;
+            CosmicStory = new CosmicStoryCampaignProgressState();
+            PendingCosmicStoryActId = "";
             CheckpointVault?.ResetTransientCheckpointState();
         }
 
@@ -687,6 +696,7 @@ namespace PlanetDiscover.Backend
                 if (!PlayerSquad.Exists(x => x != null && string.Equals(x.UnitId, unitId, StringComparison.OrdinalIgnoreCase)))
                     PlayerSquad.Add(reserveUnit);
                 SanitizePartyAndReserveRoster();
+                SyncLegacyPartyIdsWithActiveSquad();
                 RecalculateInventoryMaxWeight();
                 string msgOn = LocalizationCatalog.T(
                     $"{reserveUnit.DisplayNameWithStars} ativado na formação ({PlayerSquad.Count}/{MaxActivePartySize}).",
@@ -729,6 +739,7 @@ namespace PlanetDiscover.Backend
             ReserveSquad.RemoveAll(x => x == null || ReferenceEquals(x, activeUnit) || string.Equals(x.UnitId, unitId, StringComparison.OrdinalIgnoreCase));
             ReserveSquad.Add(activeUnit);
             SanitizePartyAndReserveRoster();
+            SyncLegacyPartyIdsWithActiveSquad();
             RecalculateInventoryMaxWeight();
             string msgOff = LocalizationCatalog.T(
                 $"{activeUnit.DisplayNameWithStars} movido para a Reserva (OFF) e removido da formação. Ativos: {PlayerSquad.Count}/{MaxActivePartySize}.",
@@ -737,6 +748,94 @@ namespace PlanetDiscover.Backend
             Log(msgOff);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msgOff);
+        }
+
+        /// <summary>
+        /// Substitui atomicamente um membro ativo (não-líder) por um membro da Reserva — funciona mesmo com a formação cheia (5/5).
+        /// </summary>
+        public ActionResult TrySwapActiveAndReserveUnit(string activeUnitId, string reserveUnitId)
+        {
+            if (string.IsNullOrWhiteSpace(activeUnitId) || string.IsNullOrWhiteSpace(reserveUnitId))
+                return ActionResult.Fail("Personagem inválido para substituição.");
+
+            SanitizePartyAndReserveRoster();
+
+            int activeIdx = PlayerSquad.FindIndex(x => x != null && string.Equals(x.UnitId, activeUnitId, StringComparison.OrdinalIgnoreCase));
+            if (activeIdx < 0)
+                return ActionResult.Fail("Personagem selecionado não está ativo na formação.");
+            if (activeIdx == 0)
+            {
+                return ActionResult.Fail(LocalizationCatalog.T(
+                    "O protagonista (líder) não pode ser substituído para a reserva!",
+                    "The active leader cannot be moved to Reserve!",
+                    ActiveLanguage));
+            }
+
+            var activeUnit = PlayerSquad[activeIdx];
+            if (activeUnit.GetLongestActiveCooldown(out string cdSkillId, out float cdRemaining))
+            {
+                string cdFormatted = CombatUnitState.FormatCooldownDuration(cdRemaining);
+                string skillTitle = ResolveSkillDisplayName(cdSkillId);
+                return ActionResult.Fail(LocalizationCatalog.T(
+                    $"Não é possível substituir {activeUnit.DisplayNameWithStars} enquanto '{skillTitle}' estiver em recarga ({cdFormatted})!",
+                    $"Cannot swap out {activeUnit.DisplayNameWithStars} while '{skillTitle}' is on cooldown ({cdFormatted})!",
+                    ActiveLanguage));
+            }
+
+            int reserveIdx = ReserveSquad.FindIndex(x => x != null && string.Equals(x.UnitId, reserveUnitId, StringComparison.OrdinalIgnoreCase));
+            if (reserveIdx < 0)
+                return ActionResult.Fail("Personagem não encontrado na reserva.");
+
+            var reserveUnit = ReserveSquad[reserveIdx];
+            ReserveSquad.RemoveAll(x => x == null || ReferenceEquals(x, reserveUnit) || string.Equals(x.UnitId, reserveUnitId, StringComparison.OrdinalIgnoreCase));
+            PlayerSquad[activeIdx] = reserveUnit;
+            ReserveSquad.RemoveAll(x => x == null || ReferenceEquals(x, activeUnit) || string.Equals(x.UnitId, activeUnitId, StringComparison.OrdinalIgnoreCase));
+            ReserveSquad.Add(activeUnit);
+
+            SanitizePartyAndReserveRoster();
+            SyncLegacyPartyIdsWithActiveSquad();
+            RecalculateInventoryMaxWeight();
+            string msg = LocalizationCatalog.T(
+                $"{reserveUnit.DisplayNameWithStars} entrou no lugar de {activeUnit.DisplayNameWithStars} (movido para a Reserva).",
+                $"{reserveUnit.DisplayNameWithStars} swapped in for {activeUnit.DisplayNameWithStars} (moved to Reserve).",
+                ActiveLanguage);
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        private void SyncLegacyPartyIdsWithActiveSquad()
+        {
+            if (Party == null || PlayerSquad == null) return;
+            var activeIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < PlayerSquad.Count; i++)
+            {
+                var u = PlayerSquad[i];
+                if (u != null && !string.IsNullOrWhiteSpace(u.UnitId))
+                    activeIds.Add(u.UnitId);
+            }
+
+            // Remove da Party legada qualquer membro que foi movido para a Reserva (exceto "party_leader" quando há líder ativo)
+            Party.Members.RemoveAll(m =>
+                m != null
+                && !m.IsLeader
+                && !string.Equals(m.MemberId, "party_leader", StringComparison.OrdinalIgnoreCase)
+                && !activeIds.Contains(m.MemberId));
+
+            // Garante que todo membro ativo catalogado esteja refletido na Party legada
+            for (int i = 0; i < PlayerSquad.Count; i++)
+            {
+                var u = PlayerSquad[i];
+                if (u == null || string.IsNullOrWhiteSpace(u.UnitId)) continue;
+                if (Party.Contains(u.UnitId)) continue;
+                var spec = PartyRosterCatalog.Get(u.UnitId);
+                if (spec != null && Party.Members.Count < PartyGroupState.MaxPartySize)
+                {
+                    var clone = spec.Clone();
+                    clone.Level = Math.Max(1, u.Level);
+                    Party.Members.Add(clone);
+                }
+            }
         }
 
         public PartyFormationKind ActivePartyFormation
@@ -1483,6 +1582,13 @@ namespace PlanetDiscover.Backend
             SyncJourneyConquestsToManager();
         }
 
+        public void RestoreCosmicStoryState(CosmicStoryCampaignProgressState loaded)
+        {
+            CosmicStory = loaded ?? new CosmicStoryCampaignProgressState();
+            if (CosmicStory.CompletedActIds == null)
+                CosmicStory.CompletedActIds = new List<string>();
+        }
+
         private void SyncJourneyConquestsToManager()
         {
             if (PlanetConquest == null) PlanetConquest = new PlanetConquestManager();
@@ -2036,6 +2142,8 @@ namespace PlanetDiscover.Backend
             {
                 existing.IsSeasonalEventMember = true;
                 existing.SeasonalEventId = cleanEventId;
+                if (IsValeriusKorrUnit(existing)) EnsureValeriusUniqueSword(existing);
+                if (IsAureliaSolisUnit(existing)) EnsureAureliaUniqueSolarLance(existing);
                 OnStateChanged?.Invoke();
                 return existing;
             }
@@ -2051,6 +2159,7 @@ namespace PlanetDiscover.Backend
             unit.BaseLineageId = leg != null ? leg.Id : legendaryId.Trim().ToLowerInvariant();
             unit.ArcanaClassId = unit.BaseLineageId;
             if (IsValeriusKorrUnit(unit)) EnsureValeriusUniqueSword(unit);
+            if (IsAureliaSolisUnit(unit)) EnsureAureliaUniqueSolarLance(unit);
             AddEventCompanionToSquadOrReserve(unit);
 
             Log($"✦ [Evento: {cleanEventId}] Herói Lendário {unit.Name} entrou na Party!");
@@ -2248,6 +2357,9 @@ namespace PlanetDiscover.Backend
             {
                 if (PlayerSquad[i] != null && PartyLeaderSwitchRules.IsProtagonistUnit(PlayerSquad[i]))
                 {
+                    // Se o líder atual em PlayerSquad[0] já é um membro válido e vivo da party (ex.: troca ativa via [TAB]), preserva o líder atual!
+                    if (PlayerSquad[0] != null && !PlayerSquad[0].IsDowned && PlayerSquad[0].CurrentHp > 0)
+                        return;
                     var av = PlayerSquad[i];
                     PlayerSquad.RemoveAt(i);
                     PlayerSquad.Insert(0, av);
@@ -3011,6 +3123,102 @@ namespace PlanetDiscover.Backend
             string msg = persistedManualSlot >= 1
                 ? $"Checkpoint gravado no Slot {persistedManualSlot} ({CurrentSaveLocationLabel})."
                 : $"Checkpoint isolado da campanha gravado ({CurrentSaveLocationLabel}).";
+            return ActionResult.Success(msg);
+        }
+
+        public bool HasAutoSavedFirstPlanetEntry(string planetKey)
+        {
+            if (string.IsNullOrWhiteSpace(planetKey) || AutoSavedFirstEntryPlanets == null) return false;
+            string normalized = planetKey.Trim().ToLowerInvariant();
+            for (int i = 0; i < AutoSavedFirstEntryPlanets.Count; i++)
+            {
+                if (string.Equals(AutoSavedFirstEntryPlanets[i], normalized, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        public void RestoreAutoSavedFirstEntryPlanets(List<string> savedKeys)
+        {
+            if (AutoSavedFirstEntryPlanets == null) AutoSavedFirstEntryPlanets = new List<string>();
+            AutoSavedFirstEntryPlanets.Clear();
+            if (savedKeys == null) return;
+            for (int i = 0; i < savedKeys.Count; i++)
+            {
+                string key = (savedKeys[i] ?? string.Empty).Trim().ToLowerInvariant();
+                if (!string.IsNullOrEmpty(key) && !HasAutoSavedFirstPlanetEntry(key))
+                    AutoSavedFirstEntryPlanets.Add(key);
+            }
+        }
+
+        /// <summary>
+        /// Salva automaticamente o jogo na 1ª entrada em qualquer planeta real, gravando no último save spot do jogador
+        /// (<see cref="ActiveSaveSlot"/> → <see cref="LastCheckpointSaveSlot"/> → slot mais recente da campanha → 1º slot livre)
+        /// sem jamais sobrescrever o slot de outra campanha e ignorando o Mundo dos Sonhos.
+        /// </summary>
+        public ActionResult TryAutoSaveOnFirstPlanetEntry(
+            string planetKey,
+            string locationLabel,
+            string sceneName,
+            out int persistedManualSlot,
+            string customDirectory = null)
+        {
+            persistedManualSlot = 0;
+            if (PlanetDiscover.Core.Dream.DreamWorldState.IsDreaming)
+                return ActionResult.Fail("Mundo dos Sonhos não gera salvamento automático.");
+            if (string.IsNullOrWhiteSpace(planetKey))
+                return ActionResult.Fail("Planeta inválido para salvamento automático.");
+
+            string normalizedKey = planetKey.Trim().ToLowerInvariant();
+            if (HasAutoSavedFirstPlanetEntry(normalizedKey))
+                return ActionResult.Fail("Planeta já salvo automaticamente na primeira entrada.");
+
+            if (AutoSavedFirstEntryPlanets == null) AutoSavedFirstEntryPlanets = new List<string>();
+            AutoSavedFirstEntryPlanets.Add(normalizedKey);
+
+            string campaignId = EnsureCampaignId();
+            if (!string.IsNullOrWhiteSpace(locationLabel))
+                CurrentSaveLocationLabel = locationLabel.Trim();
+            if (!string.IsNullOrWhiteSpace(sceneName))
+                CurrentSaveSceneName = sceneName.Trim();
+
+            var repo = EnsureSaveRepository(customDirectory);
+
+            int targetSlot = 0;
+            if (ActiveSaveSlot >= 1 && repo.IsManualSlotOwnedByOrEmpty(ActiveSaveSlot, campaignId))
+                targetSlot = ActiveSaveSlot;
+            else if (LastCheckpointSaveSlot >= 1 && repo.IsManualSlotOwnedByOrEmpty(LastCheckpointSaveSlot, campaignId))
+                targetSlot = LastCheckpointSaveSlot;
+            else
+            {
+                int ownedSlot = repo.FindMostRecentManualSlotForCampaign(campaignId);
+                if (ownedSlot >= 1)
+                    targetSlot = ownedSlot;
+                else
+                    targetSlot = repo.FindFirstEmptyManualSlot();
+            }
+
+            if (targetSlot >= 1)
+            {
+                ActiveSaveSlot = targetSlot;
+                LastCheckpointSaveSlot = targetSlot;
+                if (repo.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel))
+                    persistedManualSlot = targetSlot;
+            }
+
+            repo.SaveCampaignAutoCheckpoint(this, CurrentSaveLocationLabel);
+            RememberCheckpointSnapshot("first_entry_" + normalizedKey);
+            OnStateChanged?.Invoke();
+
+            string msg = persistedManualSlot >= 1
+                ? LocalizationCatalog.T(
+                    $"✦ Progresso salvo automaticamente (1ª entrada) — Slot {persistedManualSlot} ({CurrentSaveLocationLabel}).",
+                    $"✦ Progress auto-saved (1st entry) — Slot {persistedManualSlot} ({CurrentSaveLocationLabel}).",
+                    ActiveLanguage)
+                : LocalizationCatalog.T(
+                    $"✦ Progresso salvo automaticamente (1ª entrada) — {CurrentSaveLocationLabel}.",
+                    $"✦ Progress auto-saved (1st entry) — {CurrentSaveLocationLabel}.",
+                    ActiveLanguage);
             return ActionResult.Success(msg);
         }
 
@@ -4734,9 +4942,143 @@ namespace PlanetDiscover.Backend
             return Hangar.MothershipLoadout;
         }
 
+        public PlayableShipDefinition GetActivePilotShip()
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            return PlayableShipCatalog.GetActiveShip(Hangar);
+        }
+
+        public PlayableShipActionResult SelectPilotShip(string shipId)
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = PlayableShipCatalog.TrySelectShip(Hangar, shipId);
+            if (res.Ok)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        public PlayableShipActionResult UnlockPilotShip(string shipId, bool autoSelect = true)
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = PlayableShipCatalog.TryUnlockShip(Hangar, ResourceMine, Inventory, shipId, autoSelect, CosmicStory);
+            if (res.Ok)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        public IReadOnlyList<ShipUniqueSkillDefinition> GetActiveShipUniqueSkills()
+        {
+            var ship = GetActivePilotShip();
+            return ShipUniqueSkillCatalog.GetSkillsForShip(ship != null ? ship.ShipId : PlayableShipCatalog.DefaultShipId);
+        }
+
+        public List<CraftedBattleFleetShip> GetAllBattleFleetShips()
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            HangarBattleFleetRules.EnsureInitialized(Hangar);
+            return Hangar.BattleFleet;
+        }
+
+        public List<CraftedBattleFleetShip> GetDeployedBattleFleet()
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            return HangarBattleFleetRules.GetDeployedFleet(Hangar);
+        }
+
+        public HangarFleetActionResult BuildHangarBattleFleetShip(string shipCatalogId, bool deployImmediately = true, bool devFreeOverride = false)
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = HangarBattleFleetRules.TryBuildFleetShip(Hangar, ResourceMine, Inventory, shipCatalogId, deployImmediately, devFreeOverride, CosmicStory);
+            if (res.Ok)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        public HangarFleetActionResult ToggleHangarBattleFleetDeploy(string instanceId)
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = HangarBattleFleetRules.TryToggleDeploy(Hangar, instanceId);
+            if (res.Ok)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        public HangarFleetActionResult CycleHangarBattleFleetWing(string instanceId)
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = HangarBattleFleetRules.TryCycleWingRole(Hangar, instanceId);
+            if (res.Ok)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        public HangarFleetActionResult UpgradeHangarBattleFleetShip(string instanceId, bool devFreeOverride = false)
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = HangarBattleFleetRules.TryUpgradeFleetShip(Hangar, ResourceMine, Inventory, instanceId, devFreeOverride);
+            if (res.Ok)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        public HangarFleetActionResult ScrapHangarBattleFleetShip(string instanceId)
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = HangarBattleFleetRules.TryScrapFleetShip(Hangar, ResourceMine, Inventory, instanceId);
+            if (res.Ok)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        public CosmicStoryCompletionResult CompleteCosmicStoryAct(string actId, int enemyShipsDestroyed)
+        {
+            if (CosmicStory == null) CosmicStory = new CosmicStoryCampaignProgressState();
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = CosmicStoryCampaignCatalog.CompleteAct(
+                CosmicStory,
+                Hangar,
+                ResourceMine,
+                Inventory,
+                actId,
+                enemyShipsDestroyed,
+                dust => CrystalDust += dust);
+            if (res.Ok)
+            {
+                // Registra batalha sobrevivida para todas as naves embarcadas na frota!
+                var deployed = HangarBattleFleetRules.GetDeployedFleet(Hangar);
+                for (int i = 0; i < deployed.Count; i++)
+                    deployed[i].BattlesSurvived++;
+                Log(res.SummaryMessage);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
         public MothershipComputedStats GetMothershipStats()
         {
-            return MothershipLoadoutSystem.ComputeStats(GetOrCreateMothershipLoadout());
+            var baseStats = MothershipLoadoutSystem.ComputeStats(GetOrCreateMothershipLoadout());
+            return PlayableShipCatalog.ApplyHullModifiers(baseStats, GetActivePilotShip());
         }
 
         public ActionResult EquipMothershipPart(string itemId)
@@ -4766,6 +5108,42 @@ namespace PlanetDiscover.Backend
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
+        }
+
+        public ShipForgeActionResult UnlockShipForgeBlueprint(string blueprintOrItemId)
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = ShipForgeBlueprintSystem.TryUnlockBlueprint(Hangar, Inventory, blueprintOrItemId);
+            if (res.Ok)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        public ShipForgeActionResult RecycleDuplicateShipBlueprint(string blueprintOrItemId)
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = ShipForgeBlueprintSystem.TryRecycleDuplicateBlueprint(Hangar, ResourceMine, Inventory, blueprintOrItemId);
+            if (res.Ok)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
+        }
+
+        public ShipForgeActionResult ForgeShipModule(string itemId, bool autoEquip = false)
+        {
+            if (Hangar == null) Hangar = new HangarFleetManager();
+            var res = ShipForgeBlueprintSystem.TryCraftShipModule(Hangar, ResourceMine, Inventory, itemId, autoEquip);
+            if (res.Ok)
+            {
+                Log(res.Message);
+                OnStateChanged?.Invoke();
+            }
+            return res;
         }
 
         public ActionResult ToggleMarshalShip(string shipId)
@@ -6753,6 +7131,7 @@ namespace PlanetDiscover.Backend
         public void EnsureValeriusUniqueSword(CombatUnitState valerius)
         {
             if (valerius == null || ItemCatalog.Get(ValeriusUniqueSwordItemId) == null) return;
+            if (valerius.WeaponManuallyUnequipped) return;
             if (string.Equals(valerius.EquippedWeaponId, ValeriusUniqueSwordItemId, StringComparison.OrdinalIgnoreCase)) return;
             if (!string.IsNullOrEmpty(valerius.EquippedWeaponId)) return;
 
@@ -6784,6 +7163,53 @@ namespace PlanetDiscover.Backend
             valerius.EquippedWeaponId = ValeriusUniqueSwordItemId;
         }
 
+        /// <summary>Lança única de 2 mãos canônica de Aurelia / Angelica Solis (SixTierEquipmentCatalog, OwnerHero = paladina_solar).</summary>
+        public const string AureliaUniqueLanceItemId = "wpn_leg_paladina_solar";
+
+        /// <summary>
+        /// Garante que Aurelia Solis empunhe sua Lança Solar de 2 Mãos única (wpn_leg_paladina_solar)
+        /// e nunca carregue escudo na mão esquerda junto da lança de 2 mãos (devolve eventual escudo à mochila sem perdê-lo).
+        /// Nunca duplica a arma única nem sobrescreve outra arma escolhida pelo jogador.
+        /// </summary>
+        public void EnsureAureliaUniqueSolarLance(CombatUnitState aurelia)
+        {
+            if (aurelia == null || ItemCatalog.Get(AureliaUniqueLanceItemId) == null) return;
+
+            bool needsEquip = string.IsNullOrEmpty(aurelia.EquippedWeaponId) && !aurelia.WeaponManuallyUnequipped;
+            if (needsEquip)
+            {
+                CombatUnitState holder = null;
+                foreach (var list in new[] { PlayerSquad, ReserveSquad })
+                {
+                    if (list == null) continue;
+                    foreach (var u in list)
+                    {
+                        if (u != null && !ReferenceEquals(u, aurelia)
+                            && string.Equals(u.EquippedWeaponId, AureliaUniqueLanceItemId, StringComparison.OrdinalIgnoreCase))
+                        { holder = u; break; }
+                    }
+                    if (holder != null) break;
+                }
+
+                if (holder != null)
+                    holder.EquippedWeaponId = null;
+                else if (Inventory != null && Inventory.GetCount(AureliaUniqueLanceItemId) > 0)
+                    Inventory.RemoveItem(AureliaUniqueLanceItemId, 1);
+
+                aurelia.EquippedWeaponId = AureliaUniqueLanceItemId;
+            }
+
+            // Lança Solar de 2 mãos ocupa ambas as mãos: remove qualquer escudo legado da mão esquerda devolvendo à mochila.
+            if (string.Equals(aurelia.EquippedWeaponId, AureliaUniqueLanceItemId, StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrEmpty(aurelia.EquippedShieldOrOffhandId))
+            {
+                string off = aurelia.EquippedShieldOrOffhandId;
+                if (Inventory != null)
+                    Inventory.AddItem(off, 1);
+                aurelia.EquippedShieldOrOffhandId = null;
+            }
+        }
+
         private static bool IsValeriusKorrUnit(CombatUnitState u)
         {
             if (u == null) return false;
@@ -6792,6 +7218,21 @@ namespace PlanetDiscover.Backend
                 || string.Equals(u.ArcanaClassId, PartyCompanionIds.ValeriusLegendaryId, StringComparison.OrdinalIgnoreCase))
                 return true;
             return !string.IsNullOrEmpty(u.Name) && u.Name.IndexOf("Valerius", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private static bool IsAureliaSolisUnit(CombatUnitState u)
+        {
+            if (u == null) return false;
+            if (string.Equals(u.UnitId, "party_aurelia", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(u.UnitId, "party_aurelia_solis", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(u.UnitId, "party_angelica", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(u.UnitId, "party_event_paladina_solar", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(u.ArcanaClassId, "paladina_solar", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(u.BaseLineageId, "paladina_solar", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return !string.IsNullOrEmpty(u.Name)
+                && (u.Name.IndexOf("Aurelia", StringComparison.OrdinalIgnoreCase) >= 0
+                    || u.Name.IndexOf("Angelica", StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
         /// <summary>
@@ -6820,9 +7261,12 @@ namespace PlanetDiscover.Backend
                 if (existingCanonicalAlly != null)
                 {
                     if (string.IsNullOrEmpty(existingCanonicalAlly.EquippedWeaponId)
+                        && !existingCanonicalAlly.WeaponManuallyUnequipped
                         && (Inventory == null || Inventory.GetCount(DestinyCrystalGems.SwordOfDestinyItemId) == 0))
                         existingCanonicalAlly.EquippedWeaponId = DestinyCrystalGems.SwordOfDestinyItemId;
-                    if (string.IsNullOrEmpty(existingCanonicalAlly.EquippedRingId))
+                    if (string.IsNullOrEmpty(existingCanonicalAlly.EquippedRingId)
+                        && !existingCanonicalAlly.RingManuallyUnequipped
+                        && (Inventory == null || Inventory.GetCount("key_anel_dimensional") == 0))
                         existingCanonicalAlly.EquippedRingId = "key_anel_dimensional";
                 }
                 if (string.IsNullOrEmpty(leader.EquippedPetId) && !HasAnyPetOwnedInSession())
@@ -6831,12 +7275,14 @@ namespace PlanetDiscover.Backend
             }
 
             if (string.IsNullOrEmpty(leader.EquippedWeaponId)
+                && !leader.WeaponManuallyUnequipped
                 && (Inventory == null || Inventory.GetCount("wpn_espada_do_destino") == 0))
             {
                 leader.EquippedWeaponId = "wpn_espada_do_destino";
             }
 
             if (string.IsNullOrEmpty(leader.EquippedShieldOrOffhandId)
+                && !leader.OffhandManuallyUnequipped
                 && !HasAnyShieldOwnedInSession())
             {
                 var mainDef = !string.IsNullOrEmpty(leader.EquippedWeaponId) ? ItemCatalog.Get(leader.EquippedWeaponId) : null;
@@ -6951,6 +7397,7 @@ namespace PlanetDiscover.Backend
                 EnsureValeriusKorrInPlayerSquad();
                 EnsurePlayerAvatarAtLeaderSlotIfPresent();
                 SanitizePartyAndReserveRoster();
+                SyncLegacyPartyIdsWithActiveSquad();
                 return;
             }
 
@@ -6965,17 +7412,18 @@ namespace PlanetDiscover.Backend
                 EnsurePlayerAvatarAtLeaderSlotIfPresent();
             }
             SanitizePartyAndReserveRoster();
+            SyncLegacyPartyIdsWithActiveSquad();
         }
 
         public CombatUnitState EnsureValeriusKorrInPlayerSquad()
         {
-            if (Party != null && !Party.Contains("party_valerius"))
-                Party.TryAddMember("party_valerius", out _);
             if (MainStory != null && MainStory.RecruitedLegendaryIds != null
                 && !MainStory.RecruitedLegendaryIds.Contains(PartyCompanionIds.ValeriusLegendaryId))
                 MainStory.RecruitedLegendaryIds.Add(PartyCompanionIds.ValeriusLegendaryId);
 
-            CombatUnitState existing = PlayerSquad?.Find(IsValeriusKorrUnit) ?? ReserveSquad?.Find(IsValeriusKorrUnit);
+            CombatUnitState existingActive = PlayerSquad?.Find(IsValeriusKorrUnit);
+            CombatUnitState existingReserve = existingActive == null ? ReserveSquad?.Find(IsValeriusKorrUnit) : null;
+            CombatUnitState existing = existingActive ?? existingReserve;
             if (existing != null)
             {
                 existing.UnitId = "party_valerius";
@@ -6986,8 +7434,12 @@ namespace PlanetDiscover.Backend
                     existing.ArcanaClassId = PartyCompanionIds.ValeriusLegendaryId;
                 EnsureValeriusUniqueSword(existing);
                 RemoveLegacyStarterMockAllyFromSquad();
+                if (existingActive != null && Party != null && !Party.Contains("party_valerius"))
+                    Party.TryAddMember("party_valerius", out _);
                 return existing;
             }
+            if (Party != null && !Party.Contains("party_valerius"))
+                Party.TryAddMember("party_valerius", out _);
 
             CombatUnitState leader = PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
             int targetLv = leader != null ? Math.Max(1, leader.Level) : 1;

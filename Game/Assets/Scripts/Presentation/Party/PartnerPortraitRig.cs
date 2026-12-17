@@ -177,6 +177,10 @@ namespace PlanetDiscover.Presentation.Party
                 HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(Model, 1.85f);
                 SetLayerRecursive(inst, PortraitLayer);
                 _anim = HeroRuntimeSpawnAndLocomotion.AttachAmbientHumanoidAnimation(inst, HeroMotionState.IdleOrStop, 0.35f, false, profileId);
+                PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.AttachIfEligible(
+                    inst,
+                    !string.IsNullOrEmpty(resourcePath) ? resourcePath : profileId);
+                SetLayerRecursive(inst, PortraitLayer);
                 var animator = inst.GetComponentInChildren<Animator>(true);
                 if (animator != null && animator.isHuman) _head = animator.GetBoneTransform(HumanBodyBones.Head);
                 _anim?.EvaluateGraphStepForBatch(0.05f);

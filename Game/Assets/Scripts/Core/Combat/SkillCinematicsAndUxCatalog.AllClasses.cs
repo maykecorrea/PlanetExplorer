@@ -805,7 +805,10 @@ namespace PlanetDiscover.Core.Combat
             RegisterAlias(ClonePathCatalog.SolRaioHelio,          "ter_solar_wind",       "Raio de Hélio");
             RegisterAlias(ClonePathCatalog.SolBencaoAlvorada,     "lum_restore",          "Bênção da Alvorada");
             RegisterAlias(ClonePathCatalog.SolPilaresFogo,        "inv_titan_solar",      "Pilares do Sol Nascente");
-            RegisterAlias(ClonePathCatalog.SolMantoSolar,         "lum_protect",          "Manto da Coroa Solar");
+            AddCustom5(ClonePathCatalog.SolMantoSolar, "Manto da Coroa Solar", "Solar Fire Crown", "Caminho do Sol", SkillUiUxStyle.SolarCathedralHalo,
+                "#E68A1E", "#FFAD33", "#B8420E", "stage_solar_supernova_corona", "stage_ground_sacred_cathedral",
+                SkillWeatherMode.HeatMirageEmbers, SkillGroundMode.SacredCathedralRose,
+                "Invocação da Coroa de Fogo", "Materialização Solar nos Céus", "Descida da Coroa Flamejante", "Coroação de Toda a Party", "Chama Protetora Contínua");
             RegisterAlias(ClonePathCatalog.SolJulgamentoRadiante, "lum_holy",             "Julgamento Radiante");
             RegisterAlias(ClonePathCatalog.SolSupernovaEterna,    "arc_flare",            "Supernova do Sol Central");
 

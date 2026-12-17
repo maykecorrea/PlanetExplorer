@@ -299,6 +299,7 @@ namespace PlanetDiscover.Core
             ["EQUIPAR ▸"] = "装备 ▸",
             ["— vazio —"] = "— 空 —",
             ["PODER DE COMBATE"] = "战斗力",
+            ["PODER DE COMBATE TOTAL"] = "总战斗力",
             ["◂  Girar"] = "◂  旋转",
             ["↺  Frente"] = "↺  正面",
             ["Girar  ▸"] = "旋转  ▸",

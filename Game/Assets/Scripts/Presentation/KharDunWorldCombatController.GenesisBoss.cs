@@ -485,8 +485,15 @@ namespace PlanetDiscover.Presentation
             if (dir.sqrMagnitude < 0.01f) dir = Vector3.forward;
             dir.Normalize();
 
+            if (hero.IsOnGlobalCooldown)
+            {
+                if (CombatFluidityRules.IsWithinCooldownQueueTolerance(hero.GlobalCooldownRemaining))
+                    _fluidBuffer.Queue(BufferedCombatActionKind.RelicGenesis);
+                return;
+            }
             hero.CurrentMp -= GenesisRootsSkill.MpCost;
             hero.SetSkillCooldown(GenesisRootsSkill.SkillId, GenesisRootsSkill.CooldownSeconds);
+            hero.TriggerGlobalCooldown();
             _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(HeroBasicAttackInterval, _combatFlow.Flow01);
             _combatFlow.RegisterSkillCast(GenesisRootsSkill.SkillId, isUltimate: false, cancelledRecovery: canCancelBasic);
             _scene.ClearClickMove();

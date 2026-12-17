@@ -110,7 +110,7 @@ namespace PlanetDiscover.Presentation
                 p.Contains("grimorio") || p.Contains("grimo") || p.Contains("spellbook") || p.Contains("livro") || p.Contains("varinha") || p.Contains("wand"))
                 return WeaponMotionStyle.ArcaneStaffOrOrb;
 
-            if (p.Contains("corsario") || p.Contains("lanca") || p.Contains("trident"))
+            if (p.Contains("corsario") || p.Contains("lanca") || p.Contains("trident") || p.Contains("paladina_solar"))
                 return WeaponMotionStyle.TridentOrPolearm;
 
             if (p.Contains("foice") || p.Contains("espada_2m") || p.Contains("void_greatsword") ||
@@ -122,7 +122,7 @@ namespace PlanetDiscover.Presentation
                 p.Contains("broquel") || p.Contains("egide") || p.Contains("baluarte"))
                 return WeaponMotionStyle.SwordAndShield;
 
-            // Espada 1M, Excalibur Solar (paladina_solar), Rapieira Neural (inquisidor), Espada-Lira, Lâmina Cinética, Sabre de Fótons, Katana de Prisma
+            // Espada 1M, Rapieira Neural (inquisidor), Espada-Lira, Lâmina Cinética, Sabre de Fótons, Katana de Prisma
             return WeaponMotionStyle.OneHandBlade;
         }
 

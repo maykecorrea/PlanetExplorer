@@ -64,6 +64,9 @@ namespace PlanetDiscover.Presentation
         private TrailRenderer _shipTrailPort;
         private TrailRenderer _shipTrailStarboard;
         private Light _shipEngineLight;
+        private GameObject _playerShipVisualGo;
+        private string _builtPlayerShipId = "";
+        private readonly List<Material> _playerShipRuntimeMats = new List<Material>();
         private ShipThrusterVfxRig _shipThruster;
         private ShipThrusterVfxRig _shipThrusterLower;
         private ShipThrusterVfxRig _shipThrusterPort;
@@ -216,6 +219,8 @@ namespace PlanetDiscover.Presentation
                 }
 
                 _spawnGraceTimer = 6.0f;
+                EnsureActivePlayerShipVisualSynced();
+                EnsureUniqueSkillsSyncedToActiveShip();
                 SyncMothershipStatsToPhysics(refillVitals: true);
 
                 if (!string.IsNullOrWhiteSpace(spawnNearPlanetId))
@@ -227,14 +232,38 @@ namespace PlanetDiscover.Presentation
                 SnapCameraBehindShip();
                 RelocateSectorRoamersAroundShip(reviveDead: true);
                 RefreshConquestRings();
-                ApplyJetFlightCursorLock(wantLocked: true);
+
+                // Embarca a Frota de Batalha montada no Hangar ou inicia direto o Ato do Modo História Cósmico selecionado!
+                string pendingStoryAct = _session != null ? _session.PendingCosmicStoryActId : "";
+                if (!string.IsNullOrWhiteSpace(pendingStoryAct))
+                {
+                    _session.PendingCosmicStoryActId = "";
+                    StartCosmicStoryAct(pendingStoryAct);
+                }
+                else
+                {
+                    IsCosmicStoryBattleActive = false;
+                    ActiveCosmicStoryAct = null;
+                    BuildOrbitalFleetBattleSquadrons();
+                }
+
+                _pointerClickLatchedInFreeCursor = false;
+                _suppressMouseFireUntilRelease = false;
+                _allowMouseWeaponFire = true;
+                GameSettingsManager.EnsureLoaded();
+                bool willShowFirstFlightTutorial = Application.isPlaying && !GameSettingsManager.HasSeenSpaceFlightTutorial;
+                ApplyJetFlightCursorLock(wantLocked: !willShowFirstFlightTutorial && !GameCursorTheme.IsUiPointerRequired);
             }
             else
             {
+                _pointerClickLatchedInFreeCursor = false;
+                _suppressMouseFireUntilRelease = false;
+                _allowMouseWeaponFire = true;
                 ForceEndKillCamAndRestoreTimeScale();
                 _dualLaserVfx?.ForceStopImmediate();
                 ApplyJetFlightCursorLock(wantLocked: false);
                 ClearCosmicMinesAndExplosions();
+                ClearUniqueShipSkillVfx();
                 if (_savedRenderEnv)
                 {
                     RenderSettings.skybox = _prevSkybox;
@@ -254,16 +283,21 @@ namespace PlanetDiscover.Presentation
         }
 
         public bool IsJetMouseFlightLocked { get; private set; }
+        public bool IsFreeCursorModeActive => !IsJetMouseFlightLocked;
         private Vector2 _jetMouseSteer;
+        private bool _pointerClickLatchedInFreeCursor;
+        private bool _suppressMouseFireUntilRelease;
+        private bool _allowMouseWeaponFire = true;
 
-        /// <summary>Sensibilidade do mouse na direção da nave (0,3..2,5; padrão 1). Persistida em PlayerPrefs.</summary>
+        /// <summary>Sensibilidade da nave no Voo Espacial (0,3×..3,0×; padrão 1,0×). Sincronizada com Configurações.</summary>
         public static float SpaceMouseSensitivity
         {
-            get => SpaceShipSteeringRules.ClampSensitivity(PlayerPrefs.GetFloat(SpaceShipSteeringRules.SensitivityPrefsKey, SpaceShipSteeringRules.DefaultSensitivity));
-            set
+            get
             {
-                PlayerPrefs.SetFloat(SpaceShipSteeringRules.SensitivityPrefsKey, SpaceShipSteeringRules.ClampSensitivity(value));
+                GameSettingsManager.EnsureLoaded();
+                return GameSettingsManager.SpaceShipSensitivity;
             }
+            set => GameSettingsManager.SetSpaceShipSensitivity(value);
         }
         private int _ignoreNextMouseDeltaFrames;
 
@@ -279,8 +313,11 @@ namespace PlanetDiscover.Presentation
             ForceEndKillCamAndRestoreTimeScale();
             _dualLaserVfx?.ForceStopImmediate();
             ApplyJetFlightCursorLock(false);
+            ClearPlayerShipRuntimeMaterials();
             ClearCosmicCometsVisuals();
             ClearSpaceDebrisPool();
+            ClearFleetBattleResources();
+            ClearUniqueShipSkillVfx();
         }
 
         private void ApplyJetFlightCursorLock(bool wantLocked)
@@ -303,17 +340,34 @@ namespace PlanetDiscover.Presentation
                 IsJetMouseFlightLocked = true;
                 if (newlyLocking)
                 {
-                    _ignoreNextMouseDeltaFrames = 2;
+                    // Ignora picos sintéticos de mouse.delta gerados pelo SO/Unity ao travar o cursor de volta
+                    _ignoreNextMouseDeltaFrames = 4;
                     _jetMouseSteer = Vector2.zero;
                 }
             }
-            else if (IsJetMouseFlightLocked)
+            else
             {
+                bool newlyUnlocking = IsJetMouseFlightLocked || Cursor.lockState == CursorLockMode.Locked;
                 IsJetMouseFlightLocked = false;
                 _jetMouseSteer = Vector2.zero;
-                if (Cursor.lockState == CursorLockMode.Locked)
+                if (newlyUnlocking)
+                {
+                    // Cancela disparo contínuo iniciado pelo mouse ao soltar a setinha (SHIFT/ALT) em combate
+                    if (_dualLaserVfx != null && _dualLaserVfx.IsContinuousFiring)
+                        _dualLaserVfx.SetContinuousFire(false);
+                    if (Cursor.lockState == CursorLockMode.Locked)
+                        Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                    GameCursorTheme.SetHoverKind(CursorHoverKind.Default);
+                    GameCursorTheme.SetSoftwareCursorDesired(true);
+                    GameCursorTheme.ApplyHardwareCursor();
+                }
+                else if (IsActive && Cursor.lockState == CursorLockMode.Locked)
+                {
                     Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
+                    Cursor.visible = true;
+                    GameCursorTheme.SetSoftwareCursorDesired(true);
+                }
             }
         }
 
@@ -325,12 +379,14 @@ namespace PlanetDiscover.Presentation
 
             if (PhysicsWorld?.Ship != null)
             {
-                float surgeMult = CombatState.IsWarpSurgeActive ? 1.28f : 1.0f;
+                float surgeMult = (CombatState.IsWarpSurgeActive ? 1.28f : 1.0f) * Mathf.Max(1.0f, ActiveUniqueSkills.BonusSpeedMult);
                 PhysicsWorld.Ship.MaxNormalSpeed = CurrentStats.CruiseSpeed * surgeMult;
                 PhysicsWorld.Ship.MaxBoostSpeed = CurrentStats.BoostSpeed * surgeMult;
                 PhysicsWorld.Ship.MaxWarpSpeed = CurrentStats.WarpSpeed;
                 PhysicsWorld.Ship.MaxWarpFuel = Mathf.Max(40f, CurrentStats.MaxWarpFuel > 1f ? CurrentStats.MaxWarpFuel : MothershipLoadoutSystem.BaseMaxWarpFuel);
                 PhysicsWorld.Ship.WarpFuelPassiveRegenPerSec = 4.2f * (CombatState.IsRegenPulseActive ? 2.2f : 1.0f);
+                float hullAgility = _session != null ? _session.GetActivePilotShip().AgilityMult : 1.0f;
+                PhysicsWorld.Ship.TurnSensitivityScale = SpaceMouseSensitivity * hullAgility;
                 if (refillVitals)
                     PhysicsWorld.RefillWarpFuel();
                 else if (PhysicsWorld.Ship.WarpFuel > PhysicsWorld.Ship.MaxWarpFuel)
@@ -371,6 +427,7 @@ namespace PlanetDiscover.Presentation
             BuildCosmicComets();
             BuildSpaceDebrisPool();
             BuildPlayerMothership();
+            BuildOrbitalFleetBattleSquadrons();
 
             _built = true;
             SyncMothershipStatsToPhysics(refillVitals: true);
@@ -395,11 +452,28 @@ namespace PlanetDiscover.Presentation
                 : Mathf.Clamp(deltaTime, 0.001f, 0.08f);
 
             var kbNow = Keyboard.current;
+            var mouseNow = Mouse.current;
+            bool textFocused = PlanetDiscover.Presentation.Input.GameInputBindings.IsTextInputFocused();
             bool altFreeCursor = kbNow != null && (kbNow.leftAltKey.isPressed || kbNow.rightAltKey.isPressed);
-            // SHIFT (segurar) libera o cursor para clicar no Mapa do Universo / HUD; ALT continua valendo; Mapa expandido [M] também libera
+            // SHIFT (segurar) libera a setinha/cursor com segurança em combate para clicar no Mapa / HUD / Mira IA sem disparar armas
             bool shiftFreeCursor = kbNow != null && (kbNow.leftShiftKey.isPressed || kbNow.rightShiftKey.isPressed);
-            bool wantJetLock = readLiveInput && !UniverseStarMapRules.ShouldFreeFlightCursor(
-                shiftFreeCursor, altFreeCursor, StarMapWantsCursor, GameCursorTheme.IsUiPointerRequired);
+            bool leftHeldNow = mouseNow != null && mouseNow.leftButton.isPressed;
+            bool leftPressedNow = mouseNow != null && mouseNow.leftButton.wasPressedThisFrame;
+
+            SpaceShipSteeringRules.ResolveFlightCursorState(
+                readLiveInput: readLiveInput,
+                shiftHeld: shiftFreeCursor,
+                altHeld: altFreeCursor,
+                textInputFocused: textFocused,
+                expandedMapOpen: StarMapWantsCursor,
+                uiPointerRequired: GameCursorTheme.IsUiPointerRequired,
+                leftMouseHeld: leftHeldNow,
+                leftMousePressedThisFrame: leftPressedNow,
+                ref _pointerClickLatchedInFreeCursor,
+                ref _suppressMouseFireUntilRelease,
+                out bool wantJetLock,
+                out _allowMouseWeaponFire);
+
             ApplyJetFlightCursorLock(wantJetLock);
 
             SyncMothershipStatsToPhysics(refillVitals: false);
@@ -417,15 +491,20 @@ namespace PlanetDiscover.Presentation
             PhysicsWorld.Step(input, deltaTime);
             SyncAllVisuals(deltaTime);
             TickEnemyPlanetGuardsAndCombat(deltaTime, readLiveInput);
+            TickAlliedAndOrbitalFleetBattle(deltaTime, readLiveInput);
+            TickUniqueShipSkillsAndVfx(deltaTime);
+            TickCosmicStoryBattle(deltaTime);
             if (_dualLaserVfx != null)
             {
                 _dualLaserVfx.SetCombatCamera(FlightCamera);
-                _dualLaserVfx.SetLockedTarget(_lockedEnemy != null && _lockedEnemy.IsAlive ? _lockedEnemy.Root : null);
+                _dualLaserVfx.SetLockedTarget(ResolveLockedTargetTransformForLaser());
                 _dualLaserVfx.StepSimulation(deltaTime);
             }
             TickSpaceDebrisPool(deltaTime, unscaledDt);
             UpdateChaseCamera(deltaTime, unscaledDt);
         }
+
+        public event Action OnCosmicStoryModalRequested;
 
         private SpaceFlightControlInput ReadPilotControls()
         {
@@ -453,18 +532,19 @@ namespace PlanetDiscover.Presentation
                 if (kb.rightArrowKey.isPressed) input.Yaw += 1f;
 
                 // Turbo iônico saiu do SHIFT (agora SHIFT libera o cursor do Mapa do Universo) e foi para [B] (Boost)
-                input.Afterburner = kb.bKey.isPressed || CombatState.IsWarpSurgeActive;
+                input.Afterburner = kb.bKey.isPressed || CombatState.IsWarpSurgeActive || ActiveUniqueSkills.BonusSpeedMult > 1.08f;
                 input.Brake = kb.xKey.isPressed;
 
-                // Atalhos de skills da Nave-Mãe (1..7) + Detonação Remota de Minas [H]
-                if (kb.digit1Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.LaserTwin);
-                if (kb.digit2Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.MissileSalvo);
-                if (kb.digit3Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.ForceFieldOvercharge);
-                if (kb.digit4Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.WarpSurge);
-                if (kb.digit5Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.RegenAiPulse);
-                if (kb.digit6Key.wasPressedThisFrame) warpKeyPressed = true;
+                // Atalhos das 2 a 6 Habilidades Únicas exclusivas da Nave Pilotada ([1]..[6]) + Mina Cósmica [7] + [H] + Campanha Cósmica [K]
+                if (kb.digit1Key.wasPressedThisFrame) TriggerUniqueShipSkill(1);
+                if (kb.digit2Key.wasPressedThisFrame) TriggerUniqueShipSkill(2);
+                if (kb.digit3Key.wasPressedThisFrame) TriggerUniqueShipSkill(3);
+                if (kb.digit4Key.wasPressedThisFrame) TriggerUniqueShipSkill(4);
+                if (kb.digit5Key.wasPressedThisFrame) TriggerUniqueShipSkill(5);
+                if (kb.digit6Key.wasPressedThisFrame) TriggerUniqueShipSkill(6);
                 if (kb.digit7Key.wasPressedThisFrame || kb.numpad7Key.wasPressedThisFrame) TriggerShipSkill(MothershipSkillId.CosmicMine);
                 if (kb.hKey.wasPressedThisFrame) DetonateAllActiveMinesRemotely();
+                if (kb.kKey.wasPressedThisFrame) OnCosmicStoryModalRequested?.Invoke();
 
                 if (kb.zKey.wasPressedThisFrame)
                 {
@@ -564,12 +644,17 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                // Fallback quando o cursor estiver livre segurando ALT: segurar botão direito continua girando a nave
-                Vector2 spaceOrbit = CameraOrbitInput.Poll().OrbitDelta;
-                if (spaceOrbit.sqrMagnitude > 0f)
+                // Fallback quando cursor livre sem SHIFT (ex.: ALT): segurar botão direito gira a nave suavemente respeitando a sensibilidade
+                bool shiftNow = kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed);
+                if (!shiftNow && !PlanetDiscover.Presentation.Input.UIInputBlocker.IsPointerOverUi())
                 {
-                    input.Yaw = Mathf.Clamp(input.Yaw + spaceOrbit.x * 0.09f, -1f, 1f);
-                    input.Pitch = Mathf.Clamp(input.Pitch - spaceOrbit.y * 0.09f, -1f, 1f);
+                    Vector2 spaceOrbit = CameraOrbitInput.Poll().OrbitDelta;
+                    if (spaceOrbit.sqrMagnitude > 0f)
+                    {
+                        float sens = SpaceMouseSensitivity;
+                        input.Yaw = Mathf.Clamp(input.Yaw + spaceOrbit.x * 0.08f * sens, -1f, 1f);
+                        input.Pitch = Mathf.Clamp(input.Pitch - spaceOrbit.y * 0.08f * sens, -1f, 1f);
+                    }
                 }
             }
 
@@ -1025,6 +1110,46 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        public void EnsureActivePlayerShipVisualSynced()
+        {
+            if (_shipVisualPivot == null) return;
+            var active = _session != null
+                ? _session.GetActivePilotShip()
+                : PlayableShipCatalog.Get(PlayableShipCatalog.SovereignShipId);
+
+            if (_playerShipVisualGo != null && string.Equals(_builtPlayerShipId, active.ShipId, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            if (_playerShipVisualGo != null)
+            {
+                SafeDestroy(_playerShipVisualGo);
+                _playerShipVisualGo = null;
+            }
+            ClearPlayerShipRuntimeMaterials();
+
+            _builtPlayerShipId = active.ShipId;
+            _playerShipVisualGo = PlayableShipVisualHelper.InstantiateFittedShip(
+                active,
+                _shipVisualPivot,
+                targetRadius: active.FlightVisualRadius,
+                lockedHologram: false,
+                disableShadows: false,
+                createdMaterialsOut: _playerShipRuntimeMats);
+
+            if (_shipEngineLight != null)
+                _shipEngineLight.color = Color.Lerp(new Color(0.22f, 0.86f, 1.00f), new Color(active.AccentR, active.AccentG, active.AccentB), 0.55f);
+        }
+
+        private void ClearPlayerShipRuntimeMaterials()
+        {
+            for (int i = 0; i < _playerShipRuntimeMats.Count; i++)
+            {
+                if (_playerShipRuntimeMats[i] != null)
+                    SafeDestroy(_playerShipRuntimeMats[i]);
+            }
+            _playerShipRuntimeMats.Clear();
+        }
+
         private void BuildPlayerMothership()
         {
             _shipRoot = new GameObject("PlayerMothership_SpaceFlight3D");
@@ -1035,27 +1160,9 @@ namespace PlanetDiscover.Presentation
             pivotGo.transform.SetParent(_shipRoot.transform, false);
             _shipVisualPivot = pivotGo.transform;
 
-            // Nave Base de Voo Cósmico (NAVE PRINCIPAL/nave -> ship_cosmic_base).
-            // A nave em forma de gota (mothership_droplet_flight) é reservada EXCLUSIVAMENTE para colonização de planetas!
-            var prefab = Resources.Load<GameObject>("Models/Ships/ship_cosmic_base");
-            GameObject model;
-            if (prefab != null)
-            {
-                model = Instantiate(prefab, _shipVisualPivot);
-                NormalizeImportedShipOrientation(model);
-                FitAndCenterVisualModel(model, 3.25f);
-                foreach (var c in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
-                ApplyShipPbrTextures(model, "ship_cosmic_base");
-            }
-            else
-            {
-                model = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                SafeDestroy(model.GetComponent<Collider>());
-                model.transform.SetParent(_shipVisualPivot, false);
-                model.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                model.transform.localScale = new Vector3(1.5f, 2.4f, 1.5f);
-                ApplyShipPbrTextures(model, "ship_cosmic_base");
-            }
+            _builtPlayerShipId = "";
+            _playerShipVisualGo = null;
+            EnsureActivePlayerShipVisualSynced();
 
             // Sockets gêmeos dos canhões frontais (LeftLaserMuzzle / RightLaserMuzzle) calibrados na fuselagem real de ship_cosmic_base.fbx
             // e controlador 3D AAA de Laser Estilo Sabre de Luz HDR + Raios Elétricos 28 nós + 15 elementos gráficos!
@@ -1538,7 +1645,7 @@ namespace PlanetDiscover.Presentation
 
             Vector3 lookTarget = st.position + st.forward * 24f;
             Quaternion desiredRot = Quaternion.LookRotation((lookTarget - _flightCamera.transform.position).normalized, st.up);
-            _flightCamera.transform.rotation = Quaternion.Slerp(_flightCamera.transform.rotation, desiredRot, Mathf.Clamp01(dt * 8.5f));
+            _flightCamera.transform.rotation = Quaternion.Slerp(_flightCamera.transform.rotation, desiredRot, Mathf.Clamp01(dt * 12.5f));
 
             float fovLerpSpeed = PhysicsWorld.Ship.WarpActive ? 8.5f : 5.5f;
             _flightCamera.fieldOfView = Mathf.Lerp(_flightCamera.fieldOfView, targetFov, Mathf.Clamp01(dt * fovLerpSpeed));

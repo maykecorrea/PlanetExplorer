@@ -20,9 +20,13 @@ namespace PlanetDiscover.Presentation.Vfx
         public const float CrownDurationSeconds = 10f;
         public const float OverchargeDurationSeconds = 8f;
         public const int MaxParticlesPerSystem = 140;
-        public const int MaxPooledPerKind = 2;
+        public const int MaxPooledPerKind = 6;
 
+        public const string CrownModelResourcePath = "Models/VFX/vfx_solar_fire_crown_3d";
         public const string TexRoot = "Textures/VFX/Skills/";
+        public const string TexCrown3DArt = TexRoot + "vfx_coroa_fogo_3d_art";
+        public const string TexCrownAlbedo = TexRoot + "vfx_solar_fire_crown_albedo";
+        public const string TexCrownEmissive = TexRoot + "vfx_solar_fire_crown_emissive";
         public const string TexCrownFire = TexRoot + "vfx_coroa_fire_crown";
         public const string TexFlameFlipbook = TexRoot + "vfx_coroa_flame_flipbook";   // 4×3
         public const string TexEmbers = TexRoot + "vfx_coroa_embers";
@@ -34,15 +38,17 @@ namespace PlanetDiscover.Presentation.Vfx
         public const string TexScorch = TexRoot + "vfx_sobrecarga_scorch";
 
         public static readonly string[] CrownTexturePaths = { TexCrownFire, TexFlameFlipbook, TexEmbers, TexHeatRing };
+        public static readonly string[] Crown3DTexturePaths = { TexCrown3DArt, TexCrownAlbedo, TexCrownEmissive };
         public static readonly string[] OverchargeTexturePaths = { TexBolt, TexArcs, TexCrackle, TexImpactFlash, TexScorch };
 
         public enum Kind { Crown = 0, Overcharge = 1 }
 
-        private static readonly List<HeroSignatureSkillVfxRunner> Active = new List<HeroSignatureSkillVfxRunner>(4);
-        private static readonly List<HeroSignatureSkillVfxRunner>[] Pool = { new List<HeroSignatureSkillVfxRunner>(2), new List<HeroSignatureSkillVfxRunner>(2) };
+        private static readonly List<HeroSignatureSkillVfxRunner> Active = new List<HeroSignatureSkillVfxRunner>(6);
+        private static readonly List<HeroSignatureSkillVfxRunner>[] Pool = { new List<HeroSignatureSkillVfxRunner>(6), new List<HeroSignatureSkillVfxRunner>(2) };
         private static readonly Dictionary<string, Material> MatCache = new Dictionary<string, Material>();
         private static Shader _particleShader;
         private static Mesh _quad, _quadBottom;
+        private static Material _crownMetalMat, _crownFlameMat;
 
         public static int ActiveCount { get { Prune(); return Active.Count; } }
 
@@ -62,6 +68,28 @@ namespace PlanetDiscover.Presentation.Vfx
 
         /// <summary>Toca (ou renova) o VFX assinatura no herói. Retorna o root ou null se a skill não tem VFX assinatura.</summary>
         public static GameObject TryPlay(string skillId, Transform caster)
+            => TryPlayInternal(skillId, caster, subtlePartyCrown: false, delaySeconds: 0f);
+
+        /// <summary>
+        /// Toca a Coroa de Fogo 3D descendo e materializando sobre o conjurador e, em seguida,
+        /// aplica uma coroa de fogo 3D sutil sobre a cabeça de TODOS os personagens ativos da party!
+        /// </summary>
+        public static GameObject TryPlayPartySolarCrown(Transform caster, params Transform[] partyMembers)
+        {
+            var mainGo = TryPlayInternal(CrownSkillId, caster, subtlePartyCrown: false, delaySeconds: 0f);
+            if (!Application.isPlaying || partyMembers == null) return mainGo;
+            float delay = 0.22f;
+            for (int i = 0; i < partyMembers.Length; i++)
+            {
+                var ally = partyMembers[i];
+                if (ally == null || ally == caster || !ally.gameObject.activeInHierarchy) continue;
+                TryPlayInternal(CrownSkillId, ally, subtlePartyCrown: true, delaySeconds: delay);
+                delay += 0.14f;
+            }
+            return mainGo;
+        }
+
+        private static GameObject TryPlayInternal(string skillId, Transform caster, bool subtlePartyCrown, float delaySeconds)
         {
             if (!Application.isPlaying || caster == null || !TryGetKind(skillId, out var kind)) return null;
             Prune();
@@ -84,7 +112,7 @@ namespace PlanetDiscover.Presentation.Vfx
                 r.Build(kind);
             }
             Active.Add(r);
-            r.Begin(caster, DurationFor(skillId));
+            r.Begin(caster, DurationFor(skillId), subtlePartyCrown, delaySeconds);
             return r.gameObject;
         }
 
@@ -118,6 +146,35 @@ namespace PlanetDiscover.Presentation.Vfx
         }
 
         // ---------------------------------------------------------------- recursos compartilhados
+        internal static Material CrownMeshMaterial(bool isFlameMesh)
+        {
+            ref Material slot = ref (isFlameMesh ? ref _crownFlameMat : ref _crownMetalMat);
+            if (slot != null) return slot;
+            var sh = Shader.Find("Universal Render Pipeline/Unlit")
+                     ?? Shader.Find("Universal Render Pipeline/Lit")
+                     ?? Shader.Find("Sprites/Default");
+            var m = new Material(sh) { name = isFlameMesh ? "SigVfx_CrownFlameMat" : "SigVfx_CrownMetalMat", hideFlags = HideFlags.DontSave };
+            var alb = Resources.Load<Texture2D>(TexCrownAlbedo);
+            var emi = Resources.Load<Texture2D>(TexCrownEmissive);
+            var tex = isFlameMesh ? (emi ?? alb) : (alb ?? emi);
+            if (tex != null)
+            {
+                if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex);
+                m.mainTexture = tex;
+            }
+            if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
+            if (m.HasProperty("_Blend")) m.SetFloat("_Blend", isFlameMesh ? 2f : 0f); // Flame = Additive soft, Metal = Alpha Blend
+            if (m.HasProperty("_SrcBlend")) m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", (float)(isFlameMesh ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", isFlameMesh ? 0f : 1f);
+            if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", isFlameMesh ? new Color(1f, 0.72f, 0.25f, 0.85f) : new Color(1f, 0.86f, 0.48f, 1f));
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = isFlameMesh ? 3060 : 3020;
+            slot = m;
+            return slot;
+        }
+
         internal static Material AdditiveMaterial(string texPath)
         {
             if (MatCache.TryGetValue(texPath, out var cached) && cached != null) return cached;
@@ -163,8 +220,8 @@ namespace PlanetDiscover.Presentation.Vfx
         public float StartedAt { get; private set; }
 
         private Transform _head;
-        private float _duration, _t, _finishT;
-        private bool _finishing;
+        private float _duration, _t, _finishT, _delaySeconds;
+        private bool _finishing, _isSubtlePartyCrown, _crownLanded;
         private readonly List<ParticleSystem> _loops = new List<ParticleSystem>(6);
         private readonly List<ParticleSystem> _bursts = new List<ParticleSystem>(4);
         private Light _light;
@@ -173,9 +230,10 @@ namespace PlanetDiscover.Presentation.Vfx
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
-        // Coroa
-        private Transform _halo, _haloB, _groundRing;
-        private MeshRenderer _haloR, _haloBR, _groundRingR;
+        // Coroa 3D esculpida (descida materializante + coroa sutil na cabeça da party toda)
+        private Transform _crown3DRoot, _halo, _haloB, _groundRing;
+        private MeshRenderer _crownMetalR, _crownFlameR, _haloR, _haloBR, _groundRingR;
+        private ParticleSystem _crownEmbersPs;
         // Sobrecarga
         private Transform _bolt, _boltB, _scorch;
         private MeshRenderer _boltR, _boltBR, _scorchR;
@@ -183,6 +241,7 @@ namespace PlanetDiscover.Presentation.Vfx
         private float _lightBase;
 
         private const float FadeOutSeconds = 1.1f;
+        private const float CrownDescentSeconds = 1.10f;
 
         // ================================================================ BUILD
         public void Build(HeroSignatureSkillVfx.Kind kind)
@@ -200,69 +259,69 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private void BuildCrown()
         {
-            _light.color = new Color(1f, 0.55f, 0.18f); _light.range = 4.5f; _lightBase = 2.6f;
-            _light.transform.localPosition = Vector3.up * 0.25f;
+            // Luz âmbar suave e contida (ZERO estouro branco/bloom!)
+            _light.color = new Color(1f, 0.62f, 0.20f); _light.range = 3.2f; _lightBase = 1.05f;
+            _light.transform.localPosition = Vector3.up * 0.24f;
 
-            // 8 pontas da coroa: chamas altas em 8 pontos fixos do aro
-            var spikes = MakePs("CrownSpikes", _followRoot, HeroSignatureSkillVfx.TexFlameFlipbook, 4, 3, 64, true);
+            // 1) Modelo 3D real da Coroa de Fogo Solar (vfx_solar_fire_crown_3d.fbx)
+            _crown3DRoot = new GameObject("SolarFireCrown3DRoot").transform;
+            _crown3DRoot.SetParent(_followRoot, false);
+            var crownPrefab = Resources.Load<GameObject>(HeroSignatureSkillVfx.CrownModelResourcePath);
+            if (crownPrefab != null)
             {
-                var m = spikes.main; m.startLifetime = new ParticleSystem.MinMaxCurve(0.38f, 0.55f); m.startSpeed = 0f;
-                m.startSize = new ParticleSystem.MinMaxCurve(0.30f, 0.42f); m.simulationSpace = ParticleSystemSimulationSpace.Local;
-                m.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.92f, 0.70f), new Color(1f, 0.72f, 0.38f));
-                var e = spikes.emission; e.rateOverTime = 72f;
-                var s = spikes.shape; s.shapeType = ParticleSystemShapeType.Circle; s.radius = 0.2f; s.radiusThickness = 0f;
-                s.arcMode = ParticleSystemShapeMultiModeValue.BurstSpread; s.arcSpread = 0.125f; s.rotation = new Vector3(90f, 0f, 0f);
-                var v = spikes.velocityOverLifetime; v.enabled = true; v.space = ParticleSystemSimulationSpace.Local;
-                v.x = new ParticleSystem.MinMaxCurve(0f); v.y = new ParticleSystem.MinMaxCurve(0.55f, 0.85f); v.z = new ParticleSystem.MinMaxCurve(0f);
-                var sz = spikes.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0.55f), new Keyframe(0.25f, 1f), new Keyframe(1, 0.25f)));
-                FireColorOverLife(spikes);
-                spikes.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.VerticalBillboard;
+                var inst = Object.Instantiate(crownPrefab, _crown3DRoot);
+                inst.name = "SolarFireCrownMesh";
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.identity;
+                inst.transform.localScale = Vector3.one;
+                foreach (var col in inst.GetComponentsInChildren<Collider>(true)) Object.Destroy(col);
+                var renderers = inst.GetComponentsInChildren<MeshRenderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    var mr = renderers[i];
+                    if (mr == null) continue;
+                    mr.shadowCastingMode = ShadowCastingMode.Off;
+                    mr.receiveShadows = false;
+                    bool isFlame = mr.gameObject.name.IndexOf("Flame", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    mr.sharedMaterial = HeroSignatureSkillVfx.CrownMeshMaterial(isFlame);
+                    if (isFlame) _crownFlameR = mr;
+                    else _crownMetalR = mr;
+                }
             }
-            // Aro de chamas contínuo (anel de fogo em volta da cabeça)
-            var band = MakePs("CrownBand", _followRoot, HeroSignatureSkillVfx.TexFlameFlipbook, 4, 3, 90, true);
+            else
             {
-                var m = band.main; m.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.42f); m.startSpeed = 0f;
-                m.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.22f); m.simulationSpace = ParticleSystemSimulationSpace.Local;
-                var e = band.emission; e.rateOverTime = 110f;
-                var s = band.shape; s.shapeType = ParticleSystemShapeType.Circle; s.radius = 0.21f; s.radiusThickness = 0f; s.rotation = new Vector3(90f, 0f, 0f);
-                var v = band.velocityOverLifetime; v.enabled = true; v.space = ParticleSystemSimulationSpace.Local;
-                v.x = new ParticleSystem.MinMaxCurve(0f); v.y = new ParticleSystem.MinMaxCurve(0.25f, 0.45f); v.z = new ParticleSystem.MinMaxCurve(0f);
-                var sz = band.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0, 1f, 1, 0.35f));
-                FireColorOverLife(band);
-                band.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.VerticalBillboard;
+                // Fallback limpo caso rodado sem Resources/Models/VFX em teste sintético: sprite 3D da coroa de fogo
+                var fb = MakeQuad("Crown3DFallbackArt", _crown3DRoot, HeroSignatureSkillVfx.TexCrown3DArt, false, out _crownFlameR);
+                fb.localPosition = Vector3.up * 0.14f;
+                fb.localScale = Vector3.one * 0.44f;
             }
-            // Brasas subindo (mundo: ficam para trás quando o herói anda)
-            var embers = MakePs("CrownEmbers", _followRoot, HeroSignatureSkillVfx.TexEmbers, 1, 1, 36, true);
+
+            // 2) Brasas sutis e finas flutuando delicadamente ao redor da coroa (sem poluir o rosto)
+            _crownEmbersPs = MakePs("CrownEmbers", _crown3DRoot, HeroSignatureSkillVfx.TexEmbers, 1, 1, 22, true);
             {
-                var m = embers.main; m.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.5f); m.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.6f);
-                m.startSize = new ParticleSystem.MinMaxCurve(0.22f, 0.45f); m.simulationSpace = ParticleSystemSimulationSpace.World;
-                m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f); m.gravityModifier = -0.12f;
-                var e = embers.emission; e.rateOverTime = 22f;
-                var s = embers.shape; s.shapeType = ParticleSystemShapeType.Circle; s.radius = 0.35f; s.rotation = new Vector3(-90f, 0f, 0f);
-                var n = embers.noise; n.enabled = true; n.strength = 0.35f; n.frequency = 0.8f; n.quality = ParticleSystemNoiseQuality.Low;
-                var rot = embers.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-1.2f, 1.2f);
-                FireColorOverLife(embers);
+                var m = _crownEmbersPs.main;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.65f, 1.15f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(0.14f, 0.36f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.13f);
+                m.simulationSpace = ParticleSystemSimulationSpace.World;
+                m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                m.gravityModifier = -0.10f;
+                var e = _crownEmbersPs.emission; e.rateOverTime = 11f;
+                var s = _crownEmbersPs.shape; s.shapeType = ParticleSystemShapeType.Circle; s.radius = 0.22f; s.rotation = new Vector3(-90f, 0f, 0f);
+                var n = _crownEmbersPs.noise; n.enabled = true; n.strength = 0.18f; n.frequency = 0.9f; n.quality = ParticleSystemNoiseQuality.Low;
+                var rot = _crownEmbersPs.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-1.0f, 1.0f);
+                FireColorOverLife(_crownEmbersPs);
             }
-            // Clarão de ignição: a coroa inteira explode acima da cabeça no cast
-            var ignite = MakePs("CrownIgnite", _followRoot, HeroSignatureSkillVfx.TexCrownFire, 1, 1, 2, false);
-            {
-                var m = ignite.main; m.startLifetime = 0.75f; m.startSpeed = 0f; m.startSize = 1.35f; m.loop = false;
-                m.simulationSpace = ParticleSystemSimulationSpace.Local;
-                var e = ignite.emission; e.rateOverTime = 0f; e.SetBursts(new[] { new ParticleSystem.Burst(0f, 1) });
-                var sz = ignite.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0, 0.3f), new Keyframe(0.25f, 1.05f), new Keyframe(1, 0.85f)));
-                var col = ignite.colorOverLifetime; col.enabled = true; col.color = Fade(new Color(1f, 0.95f, 0.85f), 0.12f, 0.55f);
-                ignite.transform.localPosition = Vector3.up * 0.16f;
-                ignite.GetComponent<ParticleSystemRenderer>().renderMode = ParticleSystemRenderMode.VerticalBillboard;
-                _bursts.Add(ignite); _loops.Remove(ignite);
-            }
-            // Halo de calor girando na altura da coroa (2 anéis, um inclinado)
-            _halo = MakeQuad("HeatHalo", _followRoot, HeroSignatureSkillVfx.TexHeatRing, false, out _haloR);
-            _halo.localRotation = Quaternion.Euler(90f, 0f, 0f); _halo.localScale = Vector3.one * 0.78f; _halo.localPosition = Vector3.up * 0.04f;
-            _haloB = MakeQuad("HeatHaloTilt", _followRoot, HeroSignatureSkillVfx.TexHeatRing, false, out _haloBR);
-            _haloB.localRotation = Quaternion.Euler(72f, 0f, 14f); _haloB.localScale = Vector3.one * 0.62f; _haloB.localPosition = Vector3.up * 0.12f;
-            // Anel ardente no chão (raio da aura que queima inimigos)
+
+            // 3) Aro sutil de calor dourado na base da coroa (muito discreto, alpha controlado <= 0.32)
+            _halo = MakeQuad("HeatHalo", _crown3DRoot, HeroSignatureSkillVfx.TexHeatRing, false, out _haloR);
+            _halo.localRotation = Quaternion.Euler(90f, 0f, 0f); _halo.localScale = Vector3.one * 0.56f; _halo.localPosition = Vector3.up * 0.02f;
+            _haloB = MakeQuad("HeatHaloTilt", _crown3DRoot, HeroSignatureSkillVfx.TexCrown3DArt, false, out _haloBR);
+            _haloB.localRotation = Quaternion.identity; _haloB.localScale = Vector3.one * 0.58f; _haloB.localPosition = Vector3.up * 0.16f;
+
+            // 4) Anel sutil no chão no momento em que a coroa pousa sobre o conjurador (desligado nos aliados)
             _groundRing = MakeQuad("BurningGroundRing", _groundRoot, HeroSignatureSkillVfx.TexHeatRing, false, out _groundRingR);
-            _groundRing.localRotation = Quaternion.Euler(90f, 0f, 0f); _groundRing.localScale = Vector3.one * 3.1f; _groundRing.localPosition = Vector3.up * 0.04f;
+            _groundRing.localRotation = Quaternion.Euler(90f, 0f, 0f); _groundRing.localScale = Vector3.one * 2.6f; _groundRing.localPosition = Vector3.up * 0.04f;
         }
 
         private void BuildOvercharge()
@@ -330,19 +389,51 @@ namespace PlanetDiscover.Presentation.Vfx
         }
 
         // ================================================================ LIFECYCLE
-        public void Begin(Transform caster, float duration)
+        public void Begin(Transform caster, float duration, bool subtlePartyCrown = false, float delaySeconds = 0f)
         {
             Caster = caster;
             _head = ResolveHead(caster);
             _duration = Mathf.Max(0.5f, duration);
             _t = 0f; _finishT = 0f; _finishing = false; _rezapTimer = 2.1f; _rezapAge = 1f;
+            _isSubtlePartyCrown = subtlePartyCrown;
+            _delaySeconds = Mathf.Max(0f, delaySeconds);
+            _crownLanded = false;
             StartedAt = Time.unscaledTime;
             gameObject.SetActive(true);
             transform.position = Vector3.zero; transform.rotation = Quaternion.identity;
             SnapToCaster(true);
             _worldRoot.position = caster.position; _worldRoot.rotation = Quaternion.identity;
-            for (int i = 0; i < _loops.Count; i++) { _loops[i].Clear(true); _loops[i].Play(true); }
-            for (int i = 0; i < _bursts.Count; i++) { _bursts[i].Clear(true); _bursts[i].Play(true); }
+
+            if (EffectKind == HeroSignatureSkillVfx.Kind.Crown)
+            {
+                if (_crownEmbersPs != null)
+                {
+                    var em = _crownEmbersPs.emission;
+                    em.rateOverTime = _isSubtlePartyCrown ? 5f : 11f;
+                    var main = _crownEmbersPs.main;
+                    main.startSize = _isSubtlePartyCrown
+                        ? new ParticleSystem.MinMaxCurve(0.045f, 0.085f)
+                        : new ParticleSystem.MinMaxCurve(0.06f, 0.12f);
+                }
+                if (_groundRing != null)
+                    _groundRing.gameObject.SetActive(!_isSubtlePartyCrown);
+                if (_haloB != null)
+                    _haloB.gameObject.SetActive(!_isSubtlePartyCrown);
+                if (_crown3DRoot != null)
+                    _crown3DRoot.gameObject.SetActive(_delaySeconds <= 0.001f);
+            }
+
+            bool startParticlesNow = _delaySeconds <= 0.001f || EffectKind != HeroSignatureSkillVfx.Kind.Crown;
+            for (int i = 0; i < _loops.Count; i++)
+            {
+                _loops[i].Clear(true);
+                if (startParticlesNow) _loops[i].Play(true);
+            }
+            for (int i = 0; i < _bursts.Count; i++)
+            {
+                _bursts[i].Clear(true);
+                if (startParticlesNow) _bursts[i].Play(true);
+            }
             if (EffectKind == HeroSignatureSkillVfx.Kind.Overcharge)
             {
                 _scorch.position = caster.position + Vector3.up * 0.03f;
@@ -360,7 +451,9 @@ namespace PlanetDiscover.Presentation.Vfx
         {
             _duration = Mathf.Max(_t + 0.5f, _t + duration);
             if (EffectKind == HeroSignatureSkillVfx.Kind.Crown)
+            {
                 for (int i = 0; i < _bursts.Count; i++) { _bursts[i].Clear(true); _bursts[i].Play(true); }
+            }
         }
 
         public void Finish(bool immediate)
@@ -376,6 +469,21 @@ namespace PlanetDiscover.Presentation.Vfx
         private void Tick(float dt)
         {
             if (Caster == null || !Caster.gameObject.activeInHierarchy) { if (!_finishing) Finish(false); }
+            SnapToCaster(false);
+
+            if (!_finishing && _delaySeconds > 0f && EffectKind == HeroSignatureSkillVfx.Kind.Crown)
+            {
+                _delaySeconds -= dt;
+                if (_light != null) _light.intensity = 0f;
+                if (_crown3DRoot != null && _crown3DRoot.gameObject.activeSelf)
+                    _crown3DRoot.gameObject.SetActive(false);
+                if (_delaySeconds > 0f) return;
+
+                if (_crown3DRoot != null) _crown3DRoot.gameObject.SetActive(true);
+                for (int i = 0; i < _loops.Count; i++) { _loops[i].Clear(true); _loops[i].Play(true); }
+                for (int i = 0; i < _bursts.Count; i++) { _bursts[i].Clear(true); _bursts[i].Play(true); }
+            }
+
             _t += dt;
             if (!_finishing && _t >= _duration) Finish(false);
             if (_finishing)
@@ -383,7 +491,6 @@ namespace PlanetDiscover.Presentation.Vfx
                 _finishT += dt;
                 if (_finishT >= FadeOutSeconds) { HeroSignatureSkillVfx.Release(this); return; }
             }
-            SnapToCaster(false);
             float fade = _finishing ? 1f - Mathf.Clamp01(_finishT / FadeOutSeconds) : 1f;
             if (EffectKind == HeroSignatureSkillVfx.Kind.Crown) TickCrown(fade); else TickOvercharge(dt, fade);
         }
@@ -407,20 +514,125 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private void TickCrown(float fade)
         {
-            float flick = Mathf.PerlinNoise(_t * 9f, 0.37f);
-            float ign = Mathf.Clamp01(_t / 0.35f);
-            _light.intensity = (_lightBase + flick * 1.6f) * fade * Mathf.Lerp(2.2f, 1f, ign);
-            _halo.localRotation = Quaternion.Euler(90f, _t * 95f, 0f);
-            _haloB.localRotation = Quaternion.Euler(72f, -_t * 140f, 14f);
-            float pulse = 1f + Mathf.Sin(_t * 6.3f) * 0.05f;
-            _halo.localScale = Vector3.one * 0.78f * pulse * Mathf.Lerp(0.2f, 1f, ign);
-            _haloB.localScale = Vector3.one * 0.62f * pulse * Mathf.Lerp(0.2f, 1f, ign);
-            SetTint(_haloR, new Color(1f, 0.72f, 0.36f, (0.75f + flick * 0.25f) * fade));
-            SetTint(_haloBR, new Color(1f, 0.55f, 0.22f, (0.45f + flick * 0.2f) * fade));
-            float ringIn = Mathf.Clamp01(_t / 0.55f);
-            _groundRing.localRotation = Quaternion.Euler(90f, -_t * 22f, 0f);
-            _groundRing.localScale = Vector3.one * Mathf.Lerp(0.6f, 3.1f, 1f - (1f - ringIn) * (1f - ringIn));
-            SetTint(_groundRingR, new Color(1f, 0.5f, 0.18f, (0.55f + Mathf.Sin(_t * 3.1f) * 0.12f) * fade));
+            float flick = Mathf.PerlinNoise(_t * 8.5f, 0.37f);
+
+            if (_isSubtlePartyCrown)
+            {
+                // Aliados da PT: coroa de fogo 3D sutil materializando suavemente acima da cabeça
+                float u = Mathf.Clamp01(_t / 0.55f);
+                float ease = 1f - (1f - u) * (1f - u) * (1f - u);
+                float bob = Mathf.Sin(_t * 2.5f) * 0.016f;
+                float scale = 0.78f * Mathf.Lerp(1.14f, 1.0f, ease) * (1f + Mathf.Sin(_t * 4.2f) * 0.012f);
+
+                if (_crown3DRoot != null)
+                {
+                    _crown3DRoot.localPosition = Vector3.up * (Mathf.Lerp(0.46f, 0.02f, ease) + bob);
+                    _crown3DRoot.localRotation = Quaternion.Euler(0f, _t * 22f, 0f);
+                    _crown3DRoot.localScale = Vector3.one * scale;
+                }
+
+                float matA = Mathf.SmoothStep(0f, 1f, u) * fade;
+                SetTint(_crownMetalR, new Color(1.00f, 0.85f, 0.50f, 0.86f * matA));
+                SetTint(_crownFlameR, new Color(1.00f, 0.62f + flick * 0.12f, 0.18f, (0.52f + flick * 0.14f) * matA));
+
+                if (_halo != null)
+                {
+                    _halo.localRotation = Quaternion.Euler(90f, _t * 58f, 0f);
+                    _halo.localScale = Vector3.one * (0.40f * (1f + Mathf.Sin(_t * 5f) * 0.04f));
+                    SetTint(_haloR, new Color(1.00f, 0.66f, 0.24f, (0.14f + flick * 0.06f) * matA));
+                }
+                if (_haloB != null && _haloB.gameObject.activeSelf)
+                    _haloB.gameObject.SetActive(false);
+                if (_groundRing != null && _groundRing.gameObject.activeSelf)
+                    _groundRing.gameObject.SetActive(false);
+
+                if (_light != null)
+                {
+                    _light.range = 1.9f;
+                    _light.intensity = (0.30f + flick * 0.12f) * matA;
+                }
+                return;
+            }
+
+            // Conjurador: Fase 1 (0..1.10s) coroa de fogo 3D desce do alto materializando sobre o herói;
+            // Fase 2 (1.10s..10s) repousa flutuando sutilmente sobre a cabeça com brasa viva (sem clarão branco!)
+            float descentU = Mathf.Clamp01(_t / CrownDescentSeconds);
+            float descentEase = 1f - (1f - descentU) * (1f - descentU) * (1f - descentU);
+            float matAlpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(descentU / 0.78f)) * fade;
+            bool landed = descentU >= 0.999f;
+            if (landed && !_crownLanded)
+                _crownLanded = true;
+
+            float hoverBob = landed ? Mathf.Sin((_t - CrownDescentSeconds) * 2.6f) * 0.022f : 0f;
+            float crownY = Mathf.Lerp(2.35f, 0.03f, descentEase) + hoverBob;
+            float crownScale = Mathf.Lerp(1.44f, 1.00f, descentEase) * (1f + Mathf.Sin(_t * 4.6f) * 0.015f);
+            float descentSpin = Mathf.Lerp(200f, 0f, descentEase) + _t * 24f;
+            float descentTilt = Mathf.Lerp(14f, 0f, descentEase);
+
+            if (_crown3DRoot != null)
+            {
+                _crown3DRoot.localPosition = Vector3.up * crownY;
+                _crown3DRoot.localRotation = Quaternion.Euler(descentTilt, descentSpin, 0f);
+                _crown3DRoot.localScale = Vector3.one * crownScale;
+            }
+
+            SetTint(_crownMetalR, new Color(1.00f, 0.88f, 0.55f, 0.95f * matAlpha));
+            SetTint(_crownFlameR, new Color(1.00f, 0.65f + flick * 0.14f, 0.20f, (0.68f + flick * 0.16f) * matAlpha));
+
+            if (_halo != null)
+            {
+                _halo.localRotation = Quaternion.Euler(90f, _t * 72f, 0f);
+                _halo.localScale = Vector3.one * Mathf.Lerp(0.75f, 0.50f, descentEase) * (1f + Mathf.Sin(_t * 5.2f) * 0.04f);
+                SetTint(_haloR, new Color(1.00f, 0.68f, 0.26f, (0.20f + flick * 0.08f) * matAlpha));
+            }
+
+            // Emblema 3D translúcido só aparece delicadamente durante a materialização na descida e some ao pousar
+            if (_haloB != null)
+            {
+                bool showMatEmblem = !landed && descentU > 0.04f && descentU < 0.96f;
+                if (_haloB.gameObject.activeSelf != showMatEmblem)
+                    _haloB.gameObject.SetActive(showMatEmblem);
+                if (showMatEmblem)
+                {
+                    var cam = Camera.main;
+                    if (cam != null)
+                    {
+                        Vector3 toCam = cam.transform.position - _haloB.position;
+                        toCam.y = 0f;
+                        if (toCam.sqrMagnitude > 0.001f)
+                            _haloB.rotation = Quaternion.LookRotation(-toCam.normalized, Vector3.up);
+                    }
+                    float emblemBell = Mathf.Sin(descentU * Mathf.PI);
+                    _haloB.localScale = Vector3.one * Mathf.Lerp(0.86f, 0.52f, descentEase);
+                    SetTint(_haloBR, new Color(1.00f, 0.78f, 0.34f, 0.34f * emblemBell * fade));
+                }
+            }
+
+            // Anel quente discreto no chão ao pousar (âmbar suave <= 0.32 alpha, zero disco branco!)
+            if (_groundRing != null)
+            {
+                float ringU = Mathf.Clamp01((_t - 0.68f) / 0.55f);
+                bool showRing = ringU > 0.01f;
+                if (_groundRing.gameObject.activeSelf != showRing)
+                    _groundRing.gameObject.SetActive(showRing);
+                if (showRing)
+                {
+                    float ringEase = 1f - (1f - ringU) * (1f - ringU);
+                    _groundRing.localRotation = Quaternion.Euler(90f, -_t * 20f, 0f);
+                    _groundRing.localScale = Vector3.one * Mathf.Lerp(0.8f, 2.35f, ringEase);
+                    float ringFadeAfterLand = 1f - Mathf.Clamp01((_t - 2.2f) / 2.4f);
+                    float ringA = (0.28f + Mathf.Sin(_t * 3.1f) * 0.05f) * ringEase * Mathf.Max(0.30f, ringFadeAfterLand) * fade;
+                    SetTint(_groundRingR, new Color(1.00f, 0.52f, 0.16f, ringA));
+                }
+            }
+
+            if (_light != null)
+            {
+                _light.range = 3.0f;
+                _light.transform.localPosition = Vector3.up * (crownY + 0.18f);
+                float settleBoost = Mathf.Lerp(1.25f, 1.0f, descentEase);
+                _light.intensity = (0.78f + flick * 0.30f) * settleBoost * matAlpha;
+            }
         }
 
         private void TickOvercharge(float dt, float fade)

@@ -1092,15 +1092,15 @@ namespace PlanetDiscover.Presentation
             OverrideStateClip(HeroMotionState.Dying, ActiveProfile.DeathClip);
             EnsureFastGaitClip();
 
-            // Em jogo: ativa o driver (em modo PureClipIdle reproduz o clip de gênero 100% puro sem distorção).
+            // Em jogo: ativa o driver (em modo PureClipIdle reproduz o clip distinto do personagem 100% puro sem distorção).
             if (Application.isPlaying && !combatStance)
             {
                 var personality = CharacterIdlePersonalityCatalog.Get(profileId);
-                if (!string.IsNullOrEmpty(_preferredIdleClipOverride)
-                    && (personality == null || !string.Equals(personality.ClipName, _preferredIdleClipOverride, StringComparison.OrdinalIgnoreCase)))
+                if (personality == null && !string.IsNullOrEmpty(_preferredIdleClipOverride))
                 {
-                    bool wantsFemale = string.Equals(_preferredIdleClipOverride, CharacterIdlePersonalityCatalog.IdleParadoFeminino, StringComparison.OrdinalIgnoreCase);
-                    personality = CharacterIdlePersonalityCatalog.Get(wantsFemale ? "avatar_f01" : "avatar_m01") ?? personality;
+                    bool wantsFemale = CharacterIdlePersonalityCatalog.IsFemaleCharacterId(profileId)
+                        || string.Equals(_preferredIdleClipOverride, CharacterIdlePersonalityCatalog.IdleParadoFeminino, StringComparison.OrdinalIgnoreCase);
+                    personality = CharacterIdlePersonalityCatalog.Get(wantsFemale ? "avatar_f01" : "avatar_m01");
                 }
                 if (personality != null && (_idleDriver == null || !_idleDriver.FullLayer)) EnsureIdlePersonalityDriver(personality, false);
             }
@@ -1840,6 +1840,39 @@ namespace PlanetDiscover.Presentation
             _actionOverrideTimer = Mathf.Max(0.25f, durationSeconds);
             IdleElapsedSeconds = 0f;
             PlayClipForCurrentState();
+        }
+
+        /// <summary>
+        /// Reproduz uma reação de guerreiro/atitude específica pelo nome do clip em Resources/Animations/Hero
+        /// (palcos 3D do Grupo e Equipamentos), respeitando UnscaledTime e voltando suavemente ao idle distinto do personagem.
+        /// Nunca recorre à animação ajoelhada <c>blessing</c>.
+        /// </summary>
+        public bool PlayShowcaseReactionClip(string clipResourceName, float durationSeconds = 1.15f)
+        {
+            if (IsDead) return false;
+            if (_loadedClips.Count == 0) LoadAllClipsFromResources();
+            if (!_graphInitialized) InitializePlayableGraph();
+
+            var clip = LoadClipByResourceName(clipResourceName)
+                ?? LoadClipByResourceName(CharacterIdlePersonalityCatalog.ReactionSwordShieldPowerUp)
+                ?? LoadClipByResourceName(CharacterIdlePersonalityCatalog.ReactionTauntChestThump)
+                ?? LoadClipByResourceName(CharacterIdlePersonalityCatalog.ReactionTroopDrill1)
+                ?? LoadClipByResourceName(CharacterIdlePersonalityCatalog.ReactionVictoryCelebrate);
+            if (clip == null) return false;
+
+            if (_timedActive) { _timedActive = false; RaiseActionEvent(ActionEventKind.End, _timedTag); }
+            if (_playbackFrozen) SetPlaybackFrozen(false);
+            if (_animator != null && _useUnscaledTime)
+                _animator.updateMode = AnimatorUpdateMode.UnscaledTime;
+
+            float clipLen = clip.length > 0.1f ? clip.length : 1.0f;
+            float dur = Mathf.Clamp(Mathf.Min(clipLen, Mathf.Max(0.75f, durationSeconds)), 0.65f, 1.85f);
+            CurrentState = HeroMotionState.VictoryCelebration;
+            _actionOverrideTimer = dur;
+            IdleElapsedSeconds = 0f;
+            _activeDynamicClipName = GetResourceNameOfClip(clip);
+            PlaySpecificClip(clip, 1.0f, instant: false, loop: false, blendSeconds: 0.14f);
+            return true;
         }
 
         public void TriggerActionById(string actionOrSkillId, float durationSeconds = 1.15f)

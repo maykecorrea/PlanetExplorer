@@ -309,18 +309,19 @@ namespace PlanetDiscover.Core.Cosmos
         // Velocidade angular no referencial local da nave (rad/s): X=Pitch, Y=Yaw, Z=Roll
         public CosmicVec3 LocalAngularVelocity = CosmicVec3.Zero;
 
-        // Parâmetros físicos (2ª Lei de Newton: F = m * a)
+        // Parâmetros físicos (2ª Lei de Newton: F = m * a) — calibrados para pilotagem ágil de caça-capitânia
         public float Mass = 12f;
-        public float MainThrustForce = 620f;      // ~51.6 m/s²
-        public float RetroThrustForce = 420f;     // ~35.0 m/s²
-        public float StrafeThrustForce = 360f;    // ~30.0 m/s²
+        public float MainThrustForce = 820f;      // ~68.3 m/s²
+        public float RetroThrustForce = 580f;     // ~48.3 m/s²
+        public float StrafeThrustForce = 540f;    // ~45.0 m/s²
         public float AfterburnerMultiplier = 2.15f;
-        public float BrakeDecelForce = 780f;
+        public float BrakeDecelForce = 960f;
 
-        public float PitchAccelRad = 4.6f;
-        public float YawAccelRad = 4.6f;
-        public float RollAccelRad = 5.6f;
-        public float MaxAngularSpeedRad = 2.35f;
+        public float PitchAccelRad = 7.8f;
+        public float YawAccelRad = 7.8f;
+        public float RollAccelRad = 8.4f;
+        public float MaxAngularSpeedRad = 3.40f;
+        public float TurnSensitivityScale = 1.0f; // escala de agilidade ligada à configuração "Sensibilidade da Nave"
 
         // Limites de segurança relativística do motor iônico
         public float MaxNormalSpeed = 85f;
@@ -334,8 +335,8 @@ namespace PlanetDiscover.Core.Cosmos
 
         // Modos de voo
         public bool FlightAssistEnabled = true;   // true = amortecimento RCS suave; false = Newtoniano Puro (zero atrito no vácuo!)
-        public float FlightAssistLinearDamp = 2.6f;
-        public float FlightAssistAngularDamp = 6.2f;
+        public float FlightAssistLinearDamp = 2.9f;
+        public float FlightAssistAngularDamp = 8.5f;
         public float PureNewtonAngularDamp = 0.65f;
 
         // Energia de pós-combustão (0..1)
@@ -1385,15 +1386,17 @@ namespace PlanetDiscover.Core.Cosmos
 
         private void StepAttitudeDynamics(SpaceFlightControlInput input, float dt)
         {
-            float pitchAcc = input.Pitch * Ship.PitchAccelRad;
-            float yawAcc = input.Yaw * Ship.YawAccelRad;
+            float turnScale = SpaceShipSteeringRules.TurnAgilityMultiplier(Ship.TurnSensitivityScale);
+            float pitchAcc = input.Pitch * Ship.PitchAccelRad * turnScale;
+            float yawAcc = input.Yaw * Ship.YawAccelRad * turnScale;
             float rollAcc = input.Roll * Ship.RollAccelRad;
+            float maxAng = Ship.MaxAngularSpeedRad * turnScale;
 
             float damp = Ship.FlightAssistEnabled ? Ship.FlightAssistAngularDamp : Ship.PureNewtonAngularDamp;
 
             Ship.LocalAngularVelocity = new CosmicVec3(
-                StepAxisAngular(Ship.LocalAngularVelocity.X, pitchAcc, damp, Ship.MaxAngularSpeedRad, dt),
-                StepAxisAngular(Ship.LocalAngularVelocity.Y, yawAcc, damp, Ship.MaxAngularSpeedRad, dt),
+                StepAxisAngular(Ship.LocalAngularVelocity.X, pitchAcc, damp, maxAng, dt),
+                StepAxisAngular(Ship.LocalAngularVelocity.Y, yawAcc, damp, maxAng, dt),
                 StepAxisAngular(Ship.LocalAngularVelocity.Z, rollAcc, damp, Ship.MaxAngularSpeedRad, dt));
 
             // Integra quatérnion de orientação em eixos locais da nave (Pitch=X, Yaw=Y, Roll=Z)

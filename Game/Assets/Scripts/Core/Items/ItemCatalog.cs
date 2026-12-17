@@ -476,6 +476,7 @@ namespace PlanetDiscover.Core.Items
                 GemSlots = 1,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Sword,
+                ResourceModelPath = "Models/Weapons/w1m_t1_lamina_titanio",
                 BonusAtk = 10,
                 BonusHitChance = 0.04f
             });
@@ -494,6 +495,7 @@ namespace PlanetDiscover.Core.Items
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Sword,
+                ResourceModelPath = "Models/Weapons/w1m_t2_sabre_foton",
                 BonusAtk = 14,
                 BonusSpeed = 1,
                 BonusHitChance = 0.05f
@@ -515,6 +517,7 @@ namespace PlanetDiscover.Core.Items
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Axe,
+                ResourceModelPath = "Models/Weapons/w2m_t3_machado_plasma",
                 BonusAtk = 20,
                 BonusSpeed = -1,
                 BonusCritChance = 0.10f
@@ -536,6 +539,7 @@ namespace PlanetDiscover.Core.Items
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.Shield,
                 WeaponKind = WeaponKind.Shield,
+                ResourceModelPath = "Models/Weapons/esc_t2_escudo_safira",
                 BonusDef = 11,
                 BonusMaxHp = 25
             });
@@ -556,6 +560,7 @@ namespace PlanetDiscover.Core.Items
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Staff,
+                ResourceModelPath = "Models/Weapons/w2r_t2_cajado_eter",
                 BonusMag = 16,
                 BonusMaxMp = 12,
                 BonusRange = 2
@@ -578,6 +583,7 @@ namespace PlanetDiscover.Core.Items
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Bow,
                 IsTwoHanded = true,
+                ResourceModelPath = "Models/Weapons/w2r_t1_arco_composto",
                 BonusAtk = 13,
                 BonusSpeed = 2,
                 BonusHitChance = 0.06f,
@@ -601,6 +607,7 @@ namespace PlanetDiscover.Core.Items
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Rifle,
                 IsTwoHanded = true,
+                ResourceModelPath = "Models/Weapons/w2r_t3_rifle_pulso_pesado",
                 BonusAtk = 17,
                 BonusCritChance = 0.12f,
                 BonusHitChance = 0.08f,
@@ -625,6 +632,7 @@ namespace PlanetDiscover.Core.Items
                 WeaponKind = WeaponKind.DualPistols,
                 AttachToBothSides = true,
                 IsTwoHanded = true,
+                ResourceModelPath = "Models/Weapons/w1r_t3_pistolas_quanticas",
                 BonusAtk = 12,
                 BonusSpeed = 3,
                 BonusCritChance = 0.08f,
@@ -647,6 +655,7 @@ namespace PlanetDiscover.Core.Items
                 GemSlots = 3,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.Spellbook,
+                ResourceModelPath = "Models/Weapons/w1r_t4_grimorio_singular",
                 BonusMag = 20,
                 BonusMaxMp = 20,
                 BonusHitChance = 0.06f,
@@ -669,6 +678,7 @@ namespace PlanetDiscover.Core.Items
                 GemSlots = 3,
                 EquipSlot = EquipmentSlot.Weapon,
                 WeaponKind = WeaponKind.AntimatterOrb,
+                ResourceModelPath = "Models/Weapons/w1r_t2_orbe_safira",
                 BonusMag = 25,
                 BonusMaxMp = 24,
                 BonusCritChance = 0.10f,
@@ -862,6 +872,7 @@ namespace PlanetDiscover.Core.Items
                 GemSlots = 2,
                 EquipSlot = EquipmentSlot.HiddenWeapon,
                 WeaponKind = WeaponKind.HiddenBlade,
+                ResourceModelPath = "Models/Weapons/w1m_t1_adaga_obsidiana",
                 BonusAtk = 9,
                 BonusSpeed = 2,
                 BonusCritChance = 0.12f
@@ -1988,6 +1999,37 @@ namespace PlanetDiscover.Core.Items
                 ShipMaxEnergyBonus = 100f
             });
 
+            // ==================== 5. PROJETOS (BLUEPRINTS) DA FORJA ESPACIAL (DROP DE MONSTROS, BOSSES & ÓRBITA) ====================
+            AddShipBlueprint("bp_ship_wpn_heavy_torpedo", "Blueprint: Torpedos Pesados [Nave]",
+                "Projeto holográfico raro. Decodifique na Forja Espacial do Hangar para liberar a fabricação do Lançador de Torpedos Pesados.",
+                EquipmentRarityTier.Rare, 320, "Textures/UI/ShipForge/icon_blueprint_rare");
+            AddShipBlueprint("bp_ship_arm_deflector_hull", "Blueprint: Escudo Defletor Aether Mk.II [Nave]",
+                "Projeto holográfico raro. Decodifique na Forja Espacial do Hangar para liberar a fabricação do Escudo Defletor Aether Mk.II.",
+                EquipmentRarityTier.Rare, 340, "Textures/UI/ShipForge/icon_blueprint_rare");
+
+            AddShipBlueprint("bp_ship_wpn_rail_missiles", "Blueprint: Mísseis Railgun [Nave]",
+                "Projeto holográfico épico. Decodifique na Forja Espacial do Hangar para liberar a fabricação da Bateria de Mísseis Railgun.",
+                EquipmentRarityTier.Epic, 580, "Textures/UI/ShipForge/icon_blueprint_epic");
+            AddShipBlueprint("bp_ship_mod_marshal_radar", "Blueprint: Motor & Radar Marechal Mk.II [Nave]",
+                "Projeto holográfico épico. Decodifique na Forja Espacial do Hangar para liberar a fabricação do Motor & Navegação Marechal Mk.II.",
+                EquipmentRarityTier.Epic, 600, "Textures/UI/ShipForge/icon_blueprint_epic");
+            AddShipBlueprint("bp_ship_ai_aether_core_v2", "Blueprint: IA Núcleo Aether Mk.II [Nave]",
+                "Projeto holográfico épico. Decodifique na Forja Espacial do Hangar para liberar a fabricação da IA Regenerativa Núcleo Aether Mk.II.",
+                EquipmentRarityTier.Epic, 640, "Textures/UI/ShipForge/icon_blueprint_epic");
+
+            AddShipBlueprint("bp_ship_wpn_nova_plasma_cannon", "Blueprint: Canhão Supernova [Nave]",
+                "Projeto mestre lendário. Decodifique na Forja Espacial do Hangar para forjar o Canhão Laser & Míssil Supernova.",
+                EquipmentRarityTier.Legendary, 1150, "Textures/UI/ShipForge/icon_blueprint_legendary");
+            AddShipBlueprint("bp_ship_shield_aegis_prism", "Blueprint: Campo Prisma Aegis [Nave]",
+                "Projeto mestre lendário. Decodifique na Forja Espacial do Hangar para forjar o Campo de Força Prisma Aegis.",
+                EquipmentRarityTier.Legendary, 1200, "Textures/UI/ShipForge/icon_blueprint_legendary");
+            AddShipBlueprint("bp_ship_warp_tachyon_core", "Blueprint: Motor Táquion Soberano [Nave]",
+                "Projeto mestre lendário. Decodifique na Forja Espacial do Hangar para forjar o Motor de Dobra Táquion Soberano.",
+                EquipmentRarityTier.Legendary, 1180, "Textures/UI/ShipForge/icon_blueprint_legendary");
+            AddShipBlueprint("bp_ship_ai_sovereign_singularity", "Blueprint: IA Singularidade de ANU [Nave]",
+                "Projeto mestre lendário. Decodifique na Forja Espacial do Hangar para forjar a IA Regenerativa Singularidade de ANU.",
+                EquipmentRarityTier.Legendary, 1320, "Textures/UI/ShipForge/icon_blueprint_legendary");
+
             // 7 Fragmentos dos Cristais do Destino + Anel que Conecta as Dimensões (Grupo A)
             Add(new ItemDefinition { Id = "frag_01_materia", Name = "Fragmento 1 — Cristal da Matéria (Khar-Dûn)", Description = "Primeiro fragmento da Espada do Destino: obsidiana e ouro com relâmpagos prateados.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1, ResourceModelPath = "Models/Crystals/cristal_destino_01" });
             Add(new ItemDefinition { Id = "frag_02_vida", Name = "Fragmento 2 — Cristal da Chama Solar (Vael-Mora)", Description = "Segundo fragmento da Espada do Destino: núcleo solar rubi em astrolábio octogonal de ouro.", Category = ItemCategory.Ore, BasePrice = 1000, MaxStack = 1, ResourceModelPath = "Models/Crystals/cristal_destino_02" });
@@ -2143,6 +2185,25 @@ namespace PlanetDiscover.Core.Items
         }
 
         public static IEnumerable<ItemDefinition> All => Items.Values;
+
+        private static void AddShipBlueprint(string id, string name, string desc, EquipmentRarityTier rarity, int basePrice, string thumbPath)
+        {
+            Add(new ItemDefinition
+            {
+                Id = id,
+                Name = name,
+                Description = desc,
+                Category = ItemCategory.MonsterDrop,
+                RarityTier = rarity,
+                BasePrice = basePrice,
+                MaxStack = 20,
+                Weight = 0.10f,
+                GridWidth = 1,
+                GridHeight = 1,
+                RequiredLevel = 1,
+                ThumbnailResourcePath = thumbPath
+            });
+        }
 
         public static float QualityPriceMultiplier(ItemQuality quality)
         {

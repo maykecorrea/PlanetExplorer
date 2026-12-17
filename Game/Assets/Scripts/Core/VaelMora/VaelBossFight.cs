@@ -164,7 +164,7 @@ namespace PlanetDiscover.Core.VaelMora
         public float Time { get; private set; }
         private float _idleT = 1.5f, _beamIcd, _histT;
         private int _cycle, _fillerToggle;
-        private bool _specialQueued, _echoPendingAfterSkill, _sentenceExploded;
+        private bool _specialQueued, _sentenceExploded;
         private bool _malakorLineEmitted, _finalPhaseLineEmitted;
         private VmVec2 _hero, _vaelPos;
         private float _vaelFacingDeg;

@@ -40,6 +40,7 @@ namespace PlanetDiscover.Presentation.UI
         private GameSession _session;
         private Action _onClose;
         private Action _onLoadoutChanged;
+        private Action _onOpenShipForge;
 
         private VisualElement _backdrop;
         private VisualElement _shell;
@@ -54,7 +55,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _slotsGridHost;
         private VisualElement _statsGridHost;
         private Button _tabOwnedBtn;
-        private Button _tabCatalogBtn;
+        private Button _openForgeBtn;
         private Button _filterClearBtn;
         private ScrollView _invScroll;
 
@@ -68,9 +69,8 @@ namespace PlanetDiscover.Presentation.UI
         private Label _footerLeftLbl;
         private Label _footerRightLbl;
 
-        private bool _allowArsenalCatalog;
-        private bool _showCatalogTab;
         private MothershipSlotType? _selectedSlotFilter;
+        private MothershipSkillId _selectedSkillId = MothershipSkillId.LaserTwin;
         private bool _draggingStage;
         private Vector2 _lastPointerPos;
         private string _feedbackMsg = "";
@@ -79,16 +79,21 @@ namespace PlanetDiscover.Presentation.UI
 
         public bool IsReady => _built && _backdrop != null && _backdrop.parent != null;
         public bool IsOpen => IsReady && _backdrop.style.display == DisplayStyle.Flex;
-        public bool IsArsenalCatalogAllowed => _allowArsenalCatalog;
+        public bool IsArsenalCatalogAllowed => false;
         public Ship3DInspectionStage ShipStage => _shipStage;
 
-        public void Initialize(UIThemeAndPanelManager uiTheme, Action onClose, Action onLoadoutChanged = null)
+        public void Initialize(
+            UIThemeAndPanelManager uiTheme,
+            Action onClose,
+            Action onLoadoutChanged = null,
+            Action onOpenShipForge = null)
         {
             _uiTheme = uiTheme != null
                 ? uiTheme
                 : (GetComponent<UIThemeAndPanelManager>() ?? FindFirstObjectByType<UIThemeAndPanelManager>());
             _onClose = onClose;
             _onLoadoutChanged = onLoadoutChanged;
+            _onOpenShipForge = onOpenShipForge;
             EnsureBuilt();
             Hide();
         }
@@ -96,8 +101,6 @@ namespace PlanetDiscover.Presentation.UI
         public void Open(GameSession session, bool allowArsenalCatalog = false, bool startOnArsenalTab = false)
         {
             _session = session;
-            _allowArsenalCatalog = allowArsenalCatalog;
-            _showCatalogTab = allowArsenalCatalog && startOnArsenalTab;
             EnsureBuilt();
             if (_backdrop == null) return;
 
@@ -106,17 +109,15 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_shipStage != null)
             {
+                if (_session != null)
+                    _shipStage.SetDisplayedShip(_session.GetActivePilotShip());
                 _shipStage.SetStageVisible(true);
                 if (_stageImg != null) _stageImg.image = _shipStage.StageTexture;
             }
 
-            _feedbackMsg = _allowArsenalCatalog
-                ? LocalizationCatalog.T(
-                    "Arsenal da Base de Solo — adquira novos módulos e equipe na Nave-Mãe.",
-                    "Ground Base Armory — acquire new modules and equip them on the Mothership.")
-                : LocalizationCatalog.T(
-                    "Equipamentos da Nave-Mãe — clique em um módulo do estoque abaixo para equipar ou trocar (Arsenal exclusivo da Base de Solo).",
-                    "Mothership equipment — click a module in storage below to equip or swap (Armory exclusive to the Ground Base).");
+            _feedbackMsg = LocalizationCatalog.T(
+                "Administração da Nave — equipe ou remova módulos do estoque e inspecione as Skills da Nave (compra/fabricação exclusiva na Forja Espacial).",
+                "Ship Administration — equip or swap owned modules and inspect Ship Skills (purchasing & crafting are exclusive to the Ship Forge).");
             _feedbackIsError = false;
 
             RefreshAll();
@@ -450,12 +451,20 @@ namespace PlanetDiscover.Presentation.UI
             var tabsRow = new VisualElement();
             tabsRow.AddToClassList("shipmenu-tabs-row");
 
-            _tabOwnedBtn = new Button(() => { _showCatalogTab = false; RefreshAll(); }) { name = "ShipTabOwned" };
+            _tabOwnedBtn = new Button(() => RefreshAll()) { name = "ShipTabOwned" };
             _tabOwnedBtn.AddToClassList("shipmenu-tab-btn");
-            _tabCatalogBtn = new Button(() => { if (_allowArsenalCatalog) { _showCatalogTab = true; RefreshAll(); } }) { name = "ShipTabCatalog" };
-            _tabCatalogBtn.AddToClassList("shipmenu-tab-btn");
+            _openForgeBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                Hide();
+                _onOpenShipForge?.Invoke();
+            })
+            {
+                name = "ShipBtnGoToForge"
+            };
+            _openForgeBtn.AddToClassList("shipmenu-tab-btn");
             tabsRow.Add(_tabOwnedBtn);
-            tabsRow.Add(_tabCatalogBtn);
+            tabsRow.Add(_openForgeBtn);
 
             _filterClearBtn = new Button(() => { _selectedSlotFilter = null; RefreshAll(); }) { name = "ShipFilterClearBtn" };
             _filterClearBtn.AddToClassList("shipmenu-filter-clear");
@@ -470,7 +479,7 @@ namespace PlanetDiscover.Presentation.UI
 
             leftCol.Add(invBox);
 
-            // ---- DIREITA: NAVE-MÃE 3D FLUTUANDO + RESUMO DAS SKILLS ----
+            // ---- DIREITA: NAVE 3D FLUTUANDO + ADMINISTRAÇÃO DAS SKILLS ----
             var rightCol = new VisualElement();
             rightCol.AddToClassList("shipmenu-right-col");
 
@@ -557,15 +566,17 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (!_built) return;
             var loadout = _session != null ? _session.GetOrCreateMothershipLoadout() : new MothershipLoadoutState();
-            var stats = MothershipLoadoutSystem.ComputeStats(loadout);
+            var stats = _session != null ? _session.GetMothershipStats() : MothershipLoadoutSystem.ComputeStats(loadout);
+            var activeShip = _session != null ? _session.GetActivePilotShip() : PlayableShipCatalog.Get(PlayableShipCatalog.DefaultShipId);
             int gold = _session?.Inventory != null ? _session.Inventory.Gold : 0;
+            bool isPt = LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
 
-            _kickerLbl.text = _allowArsenalCatalog
-                ? LocalizationCatalog.T("BASE DE SOLO // ARSENAL & CONFIGURAÇÃO DA NAVE", "GROUND BASE // SHIP ARMORY & CONFIGURATION")
-                : LocalizationCatalog.T("NAVE-MÃE // EQUIPAR & TROCAR MÓDULOS", "MOTHERSHIP // EQUIP & SWAP MODULES");
-            _titleLbl.text = _allowArsenalCatalog
-                ? LocalizationCatalog.T("ARSENAL DA NAVE-MÃE — BASE DE SOLO", "MOTHERSHIP ARMORY — GROUND BASE")
-                : LocalizationCatalog.T("NAVE-MÃE — EQUIPAMENTOS & SISTEMAS", "MOTHERSHIP — EQUIPMENT & SYSTEMS");
+            _kickerLbl.text = LocalizationCatalog.T(
+                "ADMINISTRAÇÃO DA NAVE // EQUIPAMENTOS & SKILLS",
+                "SHIP ADMINISTRATION // EQUIPMENT & SKILLS");
+            _titleLbl.text = LocalizationCatalog.T(
+                $"GESTÃO DA NAVE — {activeShip.Callsign} · ITENS & SKILLS",
+                $"SHIP MANAGEMENT — {activeShip.Callsign} · ITEMS & SKILLS");
             _powerKickerLbl.text = LocalizationCatalog.T("PODER ESPACIAL", "SHIP POWER");
             _powerPillLbl.text = $"{stats.CombatPower:N0}";
             _goldKickerLbl.text = LocalizationCatalog.T("SOB", "SOB");
@@ -576,11 +587,13 @@ namespace PlanetDiscover.Presentation.UI
             RebuildInventorySection(loadout);
             RebuildRightSkillsSummary(stats);
 
-            _stageTitleLbl.text = LocalizationCatalog.T("INSPEÇÃO 3D · NAVE-MÃE", "3D INSPECTION · MOTHERSHIP");
+            _stageTitleLbl.text = isPt
+                ? $"INSPEÇÃO 3D · {activeShip.Callsign} {activeShip.NamePt}"
+                : $"3D INSPECTION · {activeShip.Callsign} {activeShip.NameEn}";
             _stageHintLbl.text = LocalizationCatalog.T("Arraste para girar · Scroll Zoom · 2× Resetar", "Drag to rotate · Scroll Zoom · 2× Reset");
-            _footerLeftLbl.text = _allowArsenalCatalog
-                ? LocalizationCatalog.T("[C / ESC] Fechar Arsenal  ·  Adquira novos módulos da Nave na Base de Solo", "[C / ESC] Close Armory  ·  Acquire new Ship modules at the Ground Base")
-                : LocalizationCatalog.T("[C / ESC] Fechar Menu da Nave  ·  Equipa e troca módulos já adquiridos (Arsenal apenas na Base de Solo)", "[C / ESC] Close Ship Menu  ·  Equip and swap owned modules (Armory available only at the Ground Base)");
+            _footerLeftLbl.text = LocalizationCatalog.T(
+                "[C / ESC] Fechar  ·  Equipe/remova módulos da Nave e gerencie Skills (compra e fabricação exclusivas na Forja Espacial)",
+                "[C / ESC] Close  ·  Equip/remove Ship modules and manage Skills (purchasing & crafting are exclusive to the Ship Forge)");
             _footerRightLbl.text = LocalizationCatalog.T("ARMAS · CAMPO DE FORÇA · MOTOR DE DOBRA · IA REGENERATIVA", "WEAPONS · FORCE FIELD · WARP DRIVE · REGEN AI");
 
             RefreshFeedback();
@@ -719,19 +732,17 @@ namespace PlanetDiscover.Presentation.UI
 
         private void RebuildInventorySection(MothershipLoadoutState loadout)
         {
-            if (!_allowArsenalCatalog)
-                _showCatalogTab = false;
-
             var ownedList = MothershipLoadoutSystem.GetExclusiveShipItemsInInventory(_session?.Inventory, _selectedSlotFilter);
-            var catalogList = _allowArsenalCatalog
-                ? MothershipLoadoutSystem.GetOfficialShipModuleCatalog(_selectedSlotFilter)
-                : new List<ItemDefinition>();
 
             _tabOwnedBtn.text = LocalizationCatalog.T($"ESTOQUE DA NAVE ({ownedList.Count})", $"SHIP STORAGE ({ownedList.Count})");
-            _tabCatalogBtn.text = LocalizationCatalog.T($"ARSENAL / MÓDULOS · BASE ({catalogList.Count})", $"ARMORY / MODULES · BASE ({catalogList.Count})");
-            _tabCatalogBtn.style.display = _allowArsenalCatalog ? DisplayStyle.Flex : DisplayStyle.None;
-            _tabOwnedBtn.EnableInClassList("shipmenu-tab-btn--active", !_showCatalogTab);
-            _tabCatalogBtn.EnableInClassList("shipmenu-tab-btn--active", _allowArsenalCatalog && _showCatalogTab);
+            _tabOwnedBtn.EnableInClassList("shipmenu-tab-btn--active", true);
+
+            if (_openForgeBtn != null)
+            {
+                _openForgeBtn.text = LocalizationCatalog.T("🔥 FABRICAR NA FORJA", "🔥 CRAFT AT FORGE");
+                _openForgeBtn.style.display = _onOpenShipForge != null ? DisplayStyle.Flex : DisplayStyle.None;
+                _openForgeBtn.EnableInClassList("shipmenu-tab-btn--active", false);
+            }
 
             _filterClearBtn.style.display = _selectedSlotFilter.HasValue ? DisplayStyle.Flex : DisplayStyle.None;
             if (_selectedSlotFilter.HasValue)
@@ -743,60 +754,32 @@ namespace PlanetDiscover.Presentation.UI
 
             _invScroll.Clear();
 
-            if (!_showCatalogTab || !_allowArsenalCatalog)
+            if (ownedList.Count == 0)
             {
-                if (ownedList.Count == 0)
-                {
-                    var empty = new Label(_allowArsenalCatalog
-                        ? LocalizationCatalog.T(
-                            "Nenhum equipamento exclusivo de nave no estoque para este filtro. Abra a aba ARSENAL / MÓDULOS · BASE para adquirir novos componentes.",
-                            "No exclusive ship equipment in storage for this filter. Open ARMORY / MODULES · BASE to acquire new parts.")
-                        : LocalizationCatalog.T(
-                            "Nenhum equipamento exclusivo de nave disponível no estoque para este filtro. Adquira novos módulos no Arsenal da Base de Solo.",
-                            "No exclusive ship equipment available in storage for this filter. Acquire new modules at the Ground Base Armory."));
-                    empty.style.color = new Color(0.66f, 0.80f, 0.94f);
-                    empty.style.fontSize = 14;
-                    empty.style.whiteSpace = WhiteSpace.Normal;
-                    empty.style.marginTop = 14;
-                    _invScroll.Add(empty);
-                    return;
-                }
-
-                for (int i = 0; i < ownedList.Count; i++)
-                {
-                    var st = ownedList[i];
-                    var def = ItemCatalog.Get(st.ItemId);
-                    if (def == null) continue;
-                    string capturedId = def.Id;
-
-                    var row = BuildModuleRow(def, $"×{st.Quantity}", true, () => OnEquipItem(capturedId));
-                    _invScroll.Add(row);
-                }
+                var empty = new Label(LocalizationCatalog.T(
+                    "Nenhum módulo de nave no estoque para este filtro. Para comprar ou fabricar novos módulos e decodificar Blueprints, acesse a Forja Espacial do Hangar.",
+                    "No ship modules in storage for this filter. To buy or craft new modules and decode Blueprints, visit the Hangar Ship Forge."));
+                empty.style.color = new Color(0.66f, 0.80f, 0.94f);
+                empty.style.fontSize = 13.5f;
+                empty.style.whiteSpace = WhiteSpace.Normal;
+                empty.style.marginTop = 14;
+                _invScroll.Add(empty);
+                return;
             }
-            else
-            {
-                for (int i = 0; i < catalogList.Count; i++)
-                {
-                    var def = catalogList[i];
-                    string capturedId = def.Id;
-                    int owned = _session?.Inventory != null ? _session.Inventory.GetCount(def.Id) : 0;
-                    bool isEquipped = MothershipLoadoutSystem.TryMapSlot(def.EquipSlot, out var s) &&
-                                      string.Equals(loadout.GetEquippedId(s), def.Id, StringComparison.OrdinalIgnoreCase);
 
-                    string qtyTag = isEquipped
-                        ? LocalizationCatalog.T("[EQUIPADO]", "[EQUIPPED]")
-                        : (owned > 0 ? LocalizationCatalog.T($"Na bolsa: {owned}", $"Owned: {owned}") : "");
-                    var row = BuildModuleRow(def, qtyTag, owned > 0 && !isEquipped, () =>
-                    {
-                        if (owned > 0 && !isEquipped) OnEquipItem(capturedId);
-                        else OnBuyModule(capturedId);
-                    });
-                    _invScroll.Add(row);
-                }
+            for (int i = 0; i < ownedList.Count; i++)
+            {
+                var st = ownedList[i];
+                var def = ItemCatalog.Get(st.ItemId);
+                if (def == null) continue;
+                string capturedId = def.Id;
+
+                var row = BuildModuleRow(def, $"×{st.Quantity}", () => OnEquipItem(capturedId));
+                _invScroll.Add(row);
             }
         }
 
-        private VisualElement BuildModuleRow(ItemDefinition def, string badgeText, bool isEquipAction, Action onClick)
+        private VisualElement BuildModuleRow(ItemDefinition def, string badgeText, Action onClick)
         {
             var row = new VisualElement();
             row.AddToClassList("shipmenu-item-row");
@@ -825,21 +808,42 @@ namespace PlanetDiscover.Presentation.UI
 
             var btn = new Button(onClick)
             {
-                text = isEquipAction
-                    ? LocalizationCatalog.T("EQUIPAR", "EQUIP")
-                    : LocalizationCatalog.T($"ADQUIRIR ({Mathf.Max(100, def.BasePrice):N0} SOB)", $"BUY ({Mathf.Max(100, def.BasePrice):N0} SOB)")
+                text = LocalizationCatalog.T("EQUIPAR", "EQUIP")
             };
-            btn.AddToClassList(isEquipAction ? "shipmenu-action-equip" : "shipmenu-action-buy");
+            btn.AddToClassList("shipmenu-action-equip");
 
             row.Add(left);
             row.Add(btn);
             return row;
         }
 
+        private static MothershipSlotType ResolveSynergySlotForSkill(MothershipSkillId id)
+        {
+            switch (id)
+            {
+                case MothershipSkillId.ForceFieldOvercharge:
+                    return MothershipSlotType.ForceField;
+                case MothershipSkillId.WarpSurge:
+                case MothershipSkillId.QuantumWarp:
+                    return MothershipSlotType.WarpDrive;
+                case MothershipSkillId.RegenAiPulse:
+                    return MothershipSlotType.RegenAi;
+                case MothershipSkillId.LaserTwin:
+                case MothershipSkillId.MissileSalvo:
+                case MothershipSkillId.CosmicMine:
+                default:
+                    return MothershipSlotType.Weapon;
+            }
+        }
+
         private void RebuildRightSkillsSummary(MothershipComputedStats stats)
         {
             _skillsPanelHost.Clear();
-            var hdr = new Label(LocalizationCatalog.T("SKILLS DA NAVE (8 FASES VFX/UI) & ENERGIA", "SHIP SKILLS (8 VFX/UI PHASES) & ENERGY"));
+            bool isPt = LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
+
+            var hdr = new Label(LocalizationCatalog.T(
+                "SKILLS DA NAVE (CLIQUE PARA INSPECIONAR & FILTRAR MÓDULO)",
+                "SHIP SKILLS (CLICK TO INSPECT & FILTER LINKED MODULE)"));
             hdr.AddToClassList("shipmenu-section-lbl");
             _skillsPanelHost.Add(hdr);
 
@@ -848,11 +852,31 @@ namespace PlanetDiscover.Presentation.UI
             _skillsPanelHost.Add(grid);
 
             var skills = MothershipLoadoutSystem.GetAllSkills();
+            MothershipSkillDefinition selectedDef = null;
+
             for (int i = 0; i < skills.Count; i++)
             {
                 var sk = skills[i];
-                var card = new VisualElement();
+                bool isSel = sk.Id == _selectedSkillId;
+                if (isSel) selectedDef = sk;
+
+                var card = new VisualElement { name = $"ShipSkillCard_{sk.Id}" };
                 card.AddToClassList("shipmenu-skill-card");
+                if (isSel)
+                {
+                    Color hi = new Color(0.28f, 0.90f, 1.00f, 0.92f);
+                    card.style.borderTopColor = hi; card.style.borderBottomColor = hi;
+                    card.style.borderLeftColor = hi; card.style.borderRightColor = hi;
+                    card.style.backgroundColor = new Color(0.08f, 0.20f, 0.34f, 0.95f);
+                }
+
+                var capturedId = sk.Id;
+                card.RegisterCallback<ClickEvent>(evt =>
+                {
+                    _selectedSkillId = capturedId;
+                    RefreshAll();
+                    evt.StopPropagation();
+                });
 
                 var iconBox = new VisualElement();
                 iconBox.AddToClassList("shipmenu-skill-icon-box");
@@ -884,6 +908,69 @@ namespace PlanetDiscover.Presentation.UI
                 card.Add(meta);
                 grid.Add(card);
             }
+
+            if (selectedDef == null && skills.Count > 0)
+                selectedDef = skills[0];
+
+            if (selectedDef != null)
+            {
+                var synSlot = ResolveSynergySlotForSkill(selectedDef.Id);
+                string synSlotName = MothershipLoadoutSystem.GetSlotName(synSlot, !isPt);
+
+                var detailBox = new VisualElement { name = "ShipSelectedSkillInspector" };
+                detailBox.style.marginTop = 6;
+                detailBox.style.paddingLeft = 10; detailBox.style.paddingRight = 10;
+                detailBox.style.paddingTop = 7; detailBox.style.paddingBottom = 7;
+                detailBox.style.backgroundColor = new Color(0.04f, 0.09f, 0.17f, 0.92f);
+                detailBox.style.borderTopLeftRadius = 6; detailBox.style.borderTopRightRadius = 6;
+                detailBox.style.borderBottomLeftRadius = 6; detailBox.style.borderBottomRightRadius = 6;
+                Color rim = new Color(0.24f, 0.78f, 1.00f, 0.36f);
+                detailBox.style.borderTopWidth = 1f; detailBox.style.borderBottomWidth = 1f;
+                detailBox.style.borderLeftWidth = 1f; detailBox.style.borderRightWidth = 1f;
+                detailBox.style.borderTopColor = rim; detailBox.style.borderBottomColor = rim;
+                detailBox.style.borderLeftColor = rim; detailBox.style.borderRightColor = rim;
+
+                var topRow = new VisualElement();
+                topRow.style.flexDirection = FlexDirection.Row;
+                topRow.style.justifyContent = Justify.SpaceBetween;
+                topRow.style.alignItems = Align.Center;
+                topRow.style.marginBottom = 3;
+
+                var dTitle = new Label($"[{selectedDef.HotkeyLabel}] {(isPt ? selectedDef.NamePt : selectedDef.NameEn)} · {(isPt ? "Sistema" : "System")}: {synSlotName}");
+                dTitle.style.fontSize = 11f;
+                dTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
+                dTitle.style.color = new Color(0.46f, 0.92f, 1.00f);
+
+                var filterSlotBtn = new Button(() =>
+                {
+                    _selectedSlotFilter = synSlot;
+                    RefreshAll();
+                })
+                {
+                    name = "ShipSkillFilterSynergyBtn",
+                    text = isPt ? $"Filtrar {synSlotName}" : $"Filter {synSlotName}"
+                };
+                filterSlotBtn.style.height = 22;
+                filterSlotBtn.style.paddingLeft = 8; filterSlotBtn.style.paddingRight = 8;
+                filterSlotBtn.style.fontSize = 10f;
+                filterSlotBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
+                filterSlotBtn.style.color = new Color(0.92f, 0.98f, 1.00f);
+                filterSlotBtn.style.backgroundColor = new Color(0.10f, 0.30f, 0.48f, 0.92f);
+                filterSlotBtn.style.borderTopLeftRadius = 4; filterSlotBtn.style.borderTopRightRadius = 4;
+                filterSlotBtn.style.borderBottomLeftRadius = 4; filterSlotBtn.style.borderBottomRightRadius = 4;
+
+                topRow.Add(dTitle);
+                topRow.Add(filterSlotBtn);
+
+                var dDesc = new Label(isPt ? selectedDef.DescriptionPt : selectedDef.DescriptionEn);
+                dDesc.style.fontSize = 10.5f;
+                dDesc.style.color = new Color(0.76f, 0.88f, 0.96f);
+                dDesc.style.whiteSpace = WhiteSpace.Normal;
+
+                detailBox.Add(topRow);
+                detailBox.Add(dDesc);
+                _skillsPanelHost.Add(detailBox);
+            }
         }
 
         private void OnEquipItem(string itemId)
@@ -910,22 +997,6 @@ namespace PlanetDiscover.Presentation.UI
                 SfxBus.RaisePickup();
                 _onLoadoutChanged?.Invoke();
             }
-            RefreshAll();
-        }
-
-        private void OnBuyModule(string itemId)
-        {
-            if (_session == null) return;
-            if (!_allowArsenalCatalog)
-            {
-                SetFeedback(LocalizationCatalog.T(
-                    "O Arsenal de módulos está disponível apenas na Base de Solo (Hangar da Base).",
-                    "The module Armory is available only at the Ground Base (Base Hangar)."), true);
-                return;
-            }
-            var res = _session.BuyMothershipModule(itemId);
-            SetFeedback(res.Message, !res.Ok);
-            if (res.Ok) SfxBus.RaisePickup();
             RefreshAll();
         }
 

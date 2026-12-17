@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using PlanetDiscover.Core.Cosmos;
+using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -131,6 +132,44 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(StarMapAtlasRules.MatchesSearch("cap ii", "Vael-Mora", "", "CAP. II"));
             Assert.IsFalse(StarMapAtlasRules.MatchesSearch("jupiter", "Vael-Mora", "Oceania Prime", "CAP. II"));
             Assert.IsTrue(StarMapAtlasRules.MatchesSearch("  ", "x", "", ""));
+        }
+
+        [Test]
+        public void StarMapSun3D_StylesheetAndOffscreenStage_BuildTickAndDisposeCleanly()
+        {
+            var uss = UnityEngine.Resources.Load<UnityEngine.UIElements.StyleSheet>(
+                PlanetDiscover.Presentation.UI.SpaceStarMapSun3DStage.SunCssUssResource);
+            Assert.IsNotNull(uss, "SpaceStarMapSun.uss precisa carregar de Resources/UI/SpaceStarMapSun");
+
+            using (var stage = new PlanetDiscover.Presentation.UI.SpaceStarMapSun3DStage())
+            {
+                stage.EnsureBuilt();
+                Assert.IsTrue(stage.IsBuilt, "Estúdio 3D do Sol precisa construir esfera, câmera e RenderTexture");
+                Assert.IsNotNull(stage.StageTexture, "RenderTexture 3D do Sol não pode ser nulo");
+                Assert.AreEqual(PlanetDiscover.Presentation.UI.SpaceStarMapSun3DStage.StageTextureSize, stage.StageTexture.width);
+                Assert.AreEqual(PlanetDiscover.Presentation.UI.SpaceStarMapSun3DStage.StageTextureSize, stage.StageTexture.height);
+                Assert.AreEqual(4, stage.ProminenceLoopCount, "Sol 3D precisa ter 4 arcos magnéticos de proeminência 3D");
+                Assert.IsTrue(stage.Has3DParticleSystem, "Sol 3D precisa de sistema de partículas 3D de erupções");
+                Assert.Greater(PlanetDiscover.Presentation.UI.SpaceStarMapSun3DStage.SunRadiusToHalfExtentRatio, 0.35f);
+                Assert.Less(PlanetDiscover.Presentation.UI.SpaceStarMapSun3DStage.SunRadiusToHalfExtentRatio, 0.65f);
+
+                stage.SetStageVisible(true);
+                Assert.IsTrue(stage.IsStageVisible);
+                stage.Tick(0.016f, 0.016f);
+                stage.Tick(0.016f, 0.032f);
+
+                using (var expandedMap = new PlanetDiscover.Presentation.UI.SpaceUniverseStarMapView(
+                    () => null, () => null, expanded: true, sharedSunStage: stage))
+                {
+                    Assert.IsTrue(expandedMap.HasLive3DSunLayer, "Atlas Estelar expandido precisa montar camada 3D + partículas CSS do Sol");
+                    Assert.AreEqual(44, expandedMap.SunCssParticleCount, "Atlas expandido precisa ter 44 partículas CSS vivas (4 arquétipos)");
+                    Assert.IsNotNull(expandedMap.Root.Q("StarMapSun3DLayer"));
+                    Assert.IsNotNull(expandedMap.Root.Q("StarMapSun3DViewport"));
+                }
+
+                stage.SetStageVisible(false);
+                Assert.IsFalse(stage.IsStageVisible);
+            }
         }
     }
 }

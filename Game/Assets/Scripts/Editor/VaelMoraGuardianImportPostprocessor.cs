@@ -34,6 +34,8 @@ namespace PlanetDiscover.Editor
             im.meshCompression = ModelImporterMeshCompression.Off;
             im.importBlendShapes = false;
             im.optimizeMeshPolygons = true; im.optimizeMeshVertices = true;
+            im.importNormals = ModelImporterNormals.Calculate;
+            im.normalSmoothingAngle = 60f;
             im.animationCompression = ModelImporterAnimationCompression.KeyframeReductionAndCompression;
             im.skinWeights = ModelImporterSkinWeights.Standard;
             return true;

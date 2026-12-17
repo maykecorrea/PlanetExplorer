@@ -120,12 +120,13 @@ namespace PlanetDiscover.Presentation.UI
             hrt.anchoredPosition = new Vector2(0f, 0f);
             hrt.sizeDelta = new Vector2(-28f, 18f);
 
-            HeaderText = CreateLabel(hdrRow.transform, "ExpHeaderTxt", "✦ NV. 1  ·  EXP", font, 12,
+            var cosmicDisplayFont = PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont ?? font;
+            HeaderText = CreateLabel(hdrRow.transform, "ExpHeaderTxt", "✦ NV. 1  ·  EXP", cosmicDisplayFont, 13,
                 TextAnchor.MiddleLeft, new Color(0.97f, 0.86f, 0.56f, 0.98f));
             HeaderText.fontStyle = FontStyle.Bold;
             AddCrispContour(HeaderText.gameObject, 1.0f);
 
-            // Pop flutuante "+142 EXP" que surge suavemente à direita quando ganha experiência
+            // Pop flutuante "+142 EXP" / "★ SUBIU DE NÍVEL!" que surge suavemente à direita quando ganha experiência
             var popGo = new GameObject("ExpGainPop", typeof(RectTransform));
             popGo.transform.SetParent(hdrRow.transform, false);
             var prt = (RectTransform)popGo.transform;
@@ -133,7 +134,7 @@ namespace PlanetDiscover.Presentation.UI
             prt.anchorMax = new Vector2(0.84f, 1f);
             prt.offsetMin = Vector2.zero;
             prt.offsetMax = Vector2.zero;
-            GainPopText = CreateLabel(popGo.transform, "GainPopTxt", "", font, 11,
+            GainPopText = CreateLabel(popGo.transform, "GainPopTxt", "", cosmicDisplayFont, 12,
                 TextAnchor.MiddleRight, new Color(0.42f, 0.96f, 1.00f, 0f));
             GainPopText.fontStyle = FontStyle.Bold;
             AddCrispContour(GainPopText.gameObject, 0.95f);
@@ -145,7 +146,7 @@ namespace PlanetDiscover.Presentation.UI
             pctRt.anchorMax = new Vector2(1f, 1f);
             pctRt.offsetMin = Vector2.zero;
             pctRt.offsetMax = Vector2.zero;
-            PercentText = CreateLabel(pctGo.transform, "ExpPctTxt", "0%", font, 12,
+            PercentText = CreateLabel(pctGo.transform, "ExpPctTxt", "0%", cosmicDisplayFont, 13,
                 TextAnchor.MiddleRight, new Color(0.68f, 0.94f, 1.00f, 0.98f));
             PercentText.fontStyle = FontStyle.Bold;
             AddCrispContour(PercentText.gameObject, 1.0f);

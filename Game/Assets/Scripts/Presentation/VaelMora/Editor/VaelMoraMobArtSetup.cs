@@ -52,7 +52,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
                 mi.animationType = ModelImporterAnimationType.Generic; mi.avatarSetup = ModelImporterAvatarSetup.NoAvatar; mi.optimizeGameObjects = false;
                 mi.skinWeights = ModelImporterSkinWeights.Standard; mi.meshCompression = ModelImporterMeshCompression.Off; mi.addCollider = false;
                 mi.materialImportMode = ModelImporterMaterialImportMode.None;
-                mi.importNormals = ModelImporterNormals.Import; mi.optimizeMeshPolygons = true; mi.optimizeMeshVertices = true;
+                mi.importNormals = ModelImporterNormals.Calculate; mi.normalSmoothingAngle = 60f; mi.optimizeMeshPolygons = true; mi.optimizeMeshVertices = true;
                 mi.SaveAndReimport();
                 var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
                 var root = new GameObject(a.Id);
@@ -123,14 +123,32 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             string path = ArtDir + "/Materials/Mob_" + id + ".mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (m == null) { m = new Material(Shader.Find("Universal Render Pipeline/Lit")); AssetDatabase.CreateAsset(m, path); }
+            var pbr = VaelMoraMobCombatRules.GetAntiPlasticPbrProfile(id);
             tex.TryGetValue(id + "_albedo", out var alb); tex.TryGetValue(id + "_normal", out var nrm); tex.TryGetValue(id + "_mask", out var msk);
             m.SetTexture("_BaseMap", alb); m.SetColor("_BaseColor", Color.white);
-            if (nrm != null) { m.SetTexture("_BumpMap", nrm); m.SetFloat("_BumpScale", 1f); m.EnableKeyword("_NORMALMAP"); }
-            if (msk != null) { m.SetTexture("_MetallicGlossMap", msk); m.EnableKeyword("_METALLICSPECGLOSSMAP"); m.SetFloat("_Smoothness", 0.8f); m.SetFloat("_SmoothnessTextureChannel", 0f); }
-            // cristais/núcleos do albedo acendem de leve (lê no labirinto escuro e no crepúsculo do Bosque)
-            // com mapa _emis (cristais recortados do albedo: guardião, criatura da Fossa) só os acentos acendem
-            if (tex.TryGetValue(id + "_emis", out var emis) && emis != null) { m.EnableKeyword("_EMISSION"); m.SetTexture("_EmissionMap", emis); m.SetColor("_EmissionColor", new Color(0.35f, 0.38f, 0.38f)); }
-            else { m.EnableKeyword("_EMISSION"); m.SetTexture("_EmissionMap", alb); m.SetColor("_EmissionColor", new Color(0.10f, 0.12f, 0.12f)); }
+            if (nrm != null) { m.SetTexture("_BumpMap", nrm); m.SetFloat("_BumpScale", pbr.BumpScale); m.EnableKeyword("_NORMALMAP"); }
+            if (msk != null)
+            {
+                m.SetTexture("_MetallicGlossMap", msk);
+                m.EnableKeyword("_METALLICSPECGLOSSMAP");
+                m.SetFloat("_Smoothness", pbr.MaxSmoothness);
+                m.SetFloat("_SmoothnessTextureChannel", 0f);
+                m.SetTexture("_OcclusionMap", msk);
+                m.SetFloat("_OcclusionStrength", pbr.OcclusionStrength);
+            }
+            // Emissão seletiva exclusiva nos cristais/núcleos (_emis): elimina o aspecto plastificado/brilhante na pele orgânica!
+            if (tex.TryGetValue(id + "_emis", out var emis) && emis != null)
+            {
+                m.EnableKeyword("_EMISSION");
+                m.SetTexture("_EmissionMap", emis);
+                m.SetColor("_EmissionColor", new Color(pbr.EmisR, pbr.EmisG, pbr.EmisB));
+            }
+            else
+            {
+                m.DisableKeyword("_EMISSION");
+                m.SetTexture("_EmissionMap", null);
+                m.SetColor("_EmissionColor", Color.black);
+            }
             m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             m.enableInstancing = false; EditorUtility.SetDirty(m);
             return m;
@@ -149,6 +167,21 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
             {   // bioluminescência da Fossa: verde-água, pulso lento, aro forte (silhueta contra as rochas escuras)
                 m.SetColor("_GlowColor", new Color(1.3f, 1.7f, 1.6f)); m.SetFloat("_GlowBase", 0.9f); m.SetFloat("_PulseAmp", 1.0f); m.SetFloat("_PulseSpeed", 1.3f);
                 m.SetColor("_RimColor", new Color(0.22f, 0.95f, 0.82f) * 0.85f); m.SetFloat("_RimPower", 2.8f); m.SetFloat("_RimPulse", 0.45f);
+            }
+            else if (id.Contains("slime_rapido"))
+            {   // predador cristalino: olhos e cristas turquesa com pulso predatório sutil (zero brilho na pele!)
+                m.SetColor("_GlowColor", new Color(0.55f, 1.25f, 1.35f)); m.SetFloat("_GlowBase", 0.25f); m.SetFloat("_PulseAmp", 0.85f); m.SetFloat("_PulseSpeed", 2.4f);
+                m.SetColor("_RimColor", new Color(0.18f, 0.65f, 0.72f) * 0.45f); m.SetFloat("_RimPower", 4.0f); m.SetFloat("_RimPulse", 0.35f);
+            }
+            else if (id.Contains("slime_atirador"))
+            {   // morteiro ácido: núcleo bioluminescente esmeralda pulsando antes dos disparos
+                m.SetColor("_GlowColor", new Color(0.42f, 1.35f, 0.78f)); m.SetFloat("_GlowBase", 0.30f); m.SetFloat("_PulseAmp", 0.90f); m.SetFloat("_PulseSpeed", 2.0f);
+                m.SetColor("_RimColor", new Color(0.24f, 0.78f, 0.48f) * 0.45f); m.SetFloat("_RimPower", 3.8f); m.SetFloat("_RimPulse", 0.35f);
+            }
+            else if (id.Contains("slime_bruto"))
+            {   // colosso sísmico: fendas solares douradas e pontas prismáticas
+                m.SetColor("_GlowColor", new Color(1.45f, 1.05f, 0.45f)); m.SetFloat("_GlowBase", 0.32f); m.SetFloat("_PulseAmp", 0.95f); m.SetFloat("_PulseSpeed", 1.5f);
+                m.SetColor("_RimColor", new Color(0.75f, 0.45f, 0.95f) * 0.40f); m.SetFloat("_RimPower", 3.8f); m.SetFloat("_RimPulse", 0.30f);
             }
             else if (id.Contains("aracnideo_veneno"))
             {   // matriarca de obsidiana da caverna: veios esmeralda pulsantes + aro violeta abissal

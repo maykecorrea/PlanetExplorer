@@ -388,10 +388,10 @@ namespace PlanetDiscover.Presentation.UI
 
                 var btn = new Button(() => OpenGemSocketOverlay(slot, -1))
                 {
-                    text = menuLocked ? GT("VER ◈ PREMIUM", "VIEW ◈ PREMIUM") : GT("ENGASTAR ▸", "SOCKET ▸"),
+                    text = menuLocked ? GT("VER PREMIUM", "VIEW PREMIUM") : GT("ENGASTAR", "SOCKET"),
                     tooltip = menuLocked ? GT(GemWorkbenchAccess.DwarfHintPt, GemWorkbenchAccess.DwarfHintEn) : null,
                 };
-                StyleGemButton(btn, menuLocked ? new Color(0.78f, 0.60f, 1f, 1f) : CosmicTheme.Cyan, false);
+                StyleGemButton(btn, menuLocked ? new Color(0.84f, 0.68f, 1f, 1f) : CosmicTheme.Cyan, false, isPremium: menuLocked);
                 row.Add(btn);
                 row.RegisterCallback<PointerEnterEvent>(_ => row.style.backgroundColor = GemCardHoverBg);
                 row.RegisterCallback<PointerLeaveEvent>(_ => row.style.backgroundColor = GemCardSolidBg);
@@ -698,7 +698,7 @@ namespace PlanetDiscover.Presentation.UI
             SetBorderRadius(box.style, 8f);
             box.style.borderLeftWidth = 4f;
             box.style.borderLeftColor = CosmicTheme.Gold;
-            var t = new Label(GT("◈ " + GemWorkbenchAccess.LockedTitlePt, "◈ " + GemWorkbenchAccess.LockedTitleEn));
+            var t = new Label(GT(GemWorkbenchAccess.LockedTitlePt, GemWorkbenchAccess.LockedTitleEn));
             t.style.fontSize = 13.5f;
             t.style.unityFontStyleAndWeight = FontStyle.Bold;
             t.style.color = CosmicTheme.Gold;
@@ -1428,19 +1428,15 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        private static void StyleGemButton(Button b, Color accent, bool primary)
+        private static void StyleGemButton(Button b, Color accent, bool primary, bool isPremium = false)
         {
-            b.style.height = 34;
-            b.style.minWidth = 120;
-            b.style.paddingLeft = 12; b.style.paddingRight = 12;
-            b.style.marginRight = 6; b.style.marginBottom = 4;
-            b.style.fontSize = 13.5f;
-            b.style.unityFontStyleAndWeight = FontStyle.Bold;
-            b.style.color = primary ? CosmicTheme.TextOnGold : accent;
-            b.style.backgroundColor = primary ? accent : new Color(0.04f, 0.06f, 0.13f, 1f);
-            SetBorderWidth(b.style, 1.5f);
-            SetBorderColor(b.style, accent);
-            SetBorderRadius(b.style, 7f);
+            b.AddToClassList("pd-gem-action-btn");
+            if (isPremium) b.AddToClassList("pd-gem-action-btn--premium");
+            else if (primary) b.AddToClassList("pd-gem-action-btn--primary");
+            b.style.marginRight = 6;
+            b.style.marginBottom = 4;
+            if (!isPremium && !primary && accent != CosmicTheme.Cyan)
+                SetBorderColor(b.style, CosmicTheme.WithAlpha(accent, 0.72f));
         }
 
         /// <summary>Teclado/controle quando a janela de engaste está aberta (chamado pelo Update da ficha).</summary>

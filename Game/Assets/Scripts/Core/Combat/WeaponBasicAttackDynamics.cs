@@ -108,7 +108,26 @@ namespace PlanetDiscover.Core.Combat
             {
                 var def = ItemCatalog.Get(unit.EquippedWeaponId);
                 if (def != null)
-                    return ResolveForItem(def);
+                {
+                    var profile = ResolveForItem(def);
+                    if (profile.WeaponKind == WeaponKind.DualPistols)
+                    {
+                        bool dualPistols = unit.IsUsingDualPistols;
+                        profile.BurstCount = dualPistols ? 2 : 1;
+                        profile.BurstIntervalSeconds = dualPistols ? 0.095f : 0f;
+                        profile.ProjectileSpeed = dualPistols ? 48.0f : 42.0f;
+                        profile.PreferredClipHint = dualPistols ? "DualPistol_Fire" : "Pistol_Fire";
+                    }
+                    return profile;
+                }
+            }
+
+            string fallbackProbe = $"{fallbackWeaponResourcePath} {unit?.UnitId} {unit?.ArcanaClassId}".ToLowerInvariant();
+            if (fallbackProbe.Contains("paladina_solar") || fallbackProbe.Contains("aurelia_solis")
+                || fallbackProbe.Contains("party_aurelia") || fallbackProbe.Contains("angelica_solis")
+                || fallbackProbe.Contains("party_angelica"))
+            {
+                return BuildMeleeProfile(WeaponKind.Trident, rangeBonus: 1, twoHanded: true);
             }
 
             WeaponKind fallbackKind = ResolveWeaponKindFromModelPathOrClass(
@@ -493,7 +512,7 @@ namespace PlanetDiscover.Core.Combat
                 if (p.Contains("meialua") || p.Contains("chakram")) return WeaponKind.Chakram;
                 if (p.Contains("leques") || p.Contains("hibrida")) return WeaponKind.WarFans;
                 if (p.Contains("chicot") || p.Contains("whip")) return WeaponKind.Whip;
-                if (p.Contains("lanca") || p.Contains("corsario") || p.Contains("trident")) return WeaponKind.Trident;
+                if (p.Contains("lanca") || p.Contains("corsario") || p.Contains("trident") || p.Contains("paladina_solar")) return WeaponKind.Trident;
                 if (p.Contains("foice") || p.Contains("scythe")) return WeaponKind.Scythe;
                 if (p.Contains("machado") || p.Contains("axe")) return WeaponKind.Axe;
                 if (p.Contains("quebradora") || p.Contains("ancor")) return WeaponKind.AnchorBlade;
@@ -528,7 +547,6 @@ namespace PlanetDiscover.Core.Combat
                     case "arcanista_estelar":
                     case "mago_cosmico":
                     case "aurelia_vance":
-                    case "party_aurelia":
                         return WeaponKind.Staff;
 
                     case "hibrida_draconica":
@@ -537,6 +555,12 @@ namespace PlanetDiscover.Core.Combat
                     case "bio_alquimista":
                         return WeaponKind.WarFans;
 
+                    case "paladina_solar":
+                    case "angelica_solis":
+                    case "party_angelica":
+                    case "aurelia_solis":
+                    case "party_aurelia":
+                    case "party_aurelia_solis":
                     case "lancador_orbital":
                     case "corsario_estelar":
                     case "darian_locke":

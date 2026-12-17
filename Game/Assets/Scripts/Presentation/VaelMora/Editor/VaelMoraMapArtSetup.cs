@@ -45,7 +45,7 @@ namespace PlanetDiscover.Presentation.VaelMora.EditorTools
                 mi.importCameras = false; mi.importLights = false; mi.importBlendShapes = false; mi.importAnimation = false;
                 mi.animationType = ModelImporterAnimationType.None; mi.meshCompression = ModelImporterMeshCompression.Off; mi.addCollider = false;
                 mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard; mi.materialLocation = ModelImporterMaterialLocation.InPrefab;
-                mi.importNormals = ModelImporterNormals.Import; mi.optimizeMeshPolygons = true; mi.optimizeMeshVertices = true;
+                mi.importNormals = ModelImporterNormals.Calculate; mi.normalSmoothingAngle = 60f; mi.optimizeMeshPolygons = true; mi.optimizeMeshVertices = true;
                 mi.SaveAndReimport();
                 var model = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
                 var inst = (GameObject)PrefabUtility.InstantiatePrefab(model);

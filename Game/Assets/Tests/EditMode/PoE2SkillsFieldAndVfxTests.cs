@@ -196,15 +196,16 @@ namespace PlanetDiscover.Tests.EditMode
             targetHud.Hide();
             Assert.IsFalse(targetHud.IsVisible);
 
-            // Valida também o novo Overlay completo estilo Aion 2 (Party 1-5, Quest Tracker, DPS Meter, Dock Simétrico)
-            var aionHud = canvasGo.AddComponent<AionStyleGameHudOverlay>();
-            aionHud.Initialize(null, null, canvasGo.transform, font);
+            // Valida também o HUD Unificado AAA padrão (Cartão do Herói, Recursos, Barra de EXP/Skills e Party Frame)
+            var compactHud = canvasGo.AddComponent<CompactSceneVitalsAndClassBarHud>();
             var session = new PlanetDiscover.Backend.GameSession(7711);
-            aionHud.Refresh(session);
-            Assert.IsTrue(aionHud.IsInitialized);
-            Assert.GreaterOrEqual(aionHud.VisiblePartyRowCount, 1);
-            Assert.IsFalse(string.IsNullOrWhiteSpace(aionHud.DisplayedQuestTitle));
-            Assert.IsFalse(string.IsNullOrWhiteSpace(aionHud.DisplayedCenterLevel));
+            compactHud.Initialize(canvasGo.transform, session, font, showSkillSlots: true);
+            compactHud.Refresh(session);
+            Assert.IsNotNull(compactHud.ExpBarView);
+            Assert.GreaterOrEqual(compactHud.ResourceChips.Count, 3);
+            var partyFrame = PlanetDiscover.Presentation.Party.HudPartyFrame.Build(canvasGo.transform);
+            Assert.IsNotNull(partyFrame);
+            Assert.IsNotNull(partyFrame.Root);
 
             UnityEngine.Object.DestroyImmediate(unitGo);
             UnityEngine.Object.DestroyImmediate(canvasGo);

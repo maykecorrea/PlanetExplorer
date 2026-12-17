@@ -21,13 +21,14 @@ namespace PlanetDiscover.Presentation.UI
         SkillTree = 3,
         Attributes = 4,
         Professions = 5,
-        Party = 6
+        Party = 6,
+        Missions = 7
     }
 
     /// <summary>
     /// Ficha / inventário em TELA CHEIA (Full Screen AAA — sem meia tela):
     /// - Ocupa 100% da tela em 2 colunas lado a lado: conteúdo da aba à esquerda (~60%) e palco 3D amplo do herói à direita (~40%).
-    /// - Abas no topo (Inventário, Equipamentos, Clã, Magias, Nível, Profissões, Grupo), drag/equip, tooltips de comparação, gemas e suporte a gamepad.
+    /// - Abas no topo (Inventário, Equipamentos, Clã, Magias, Nível, Profissões, Grupo, Missões), drag/equip, tooltips de comparação, gemas e suporte a gamepad.
     /// - Palco 3D com Idle ereto limpo, rotação por mouse (arrastar), botões ou analógico direito do controle.
     /// </summary>
     public sealed partial class SplitCharacterModalPanel : MonoBehaviour
@@ -61,12 +62,15 @@ namespace PlanetDiscover.Presentation.UI
         private Image _hero3DImage;
         private VisualElement _heroStageHost;
         private VisualElement _heroStageSquare;
-        // Cenário da ficha (fundo + anel zodiacal + plataforma) e camada frontal (pulso + placa): acompanham o zoom/giro da câmera 3D.
+        // Cenário da ficha (fundo full-bleed com parallax + anel zodiacal + plataforma) e camada frontal (pulso + placa): acompanham zoom/órbita/giro 3D.
         private VisualElement _heroStageEnvBack;
+        private VisualElement _heroStageSanctuaryBg;
         private VisualElement _heroStageEnvFront;
         private VisualElement _heroStageRing;
         private float _appliedHeroEnvScale = -1f;
         private float _appliedHeroEnvOffsetPx = float.NaN;
+        private float _appliedHeroParallaxX = float.NaN;
+        private float _appliedHeroParallaxY = float.NaN;
         private float _heroRingAngle;
         private float _appliedHeroRingAngle = float.NaN;
         private Label _heroInfoName;
@@ -201,7 +205,7 @@ namespace PlanetDiscover.Presentation.UI
                 RefreshPartyRosterSwitcherBar();
                 if (_activeTab == CharacterModalTab.Equipment)
                     EnsureHeroStageSyncedToCurrentUnitIfNeeded();
-                else if (_activeTab == CharacterModalTab.Professions || _activeTab == CharacterModalTab.Party)
+                else if (_activeTab == CharacterModalTab.Professions || _activeTab == CharacterModalTab.Party || _activeTab == CharacterModalTab.Missions)
                     RefreshActiveTabContent();
             }
         }
@@ -254,6 +258,7 @@ namespace PlanetDiscover.Presentation.UI
             CloseProfessionActivatedModal();
             PotionActivationAlertModal.DismissIfOpen();
             ClearProfessionSilhouetteAuraTarget();
+            ClearProfessionConstellationVfx();
             ClearSkillTreeVfxLayers();
             _quickSkillFxSkillId = "";
             _quickSkillFxNodeBox = null;
@@ -285,6 +290,7 @@ namespace PlanetDiscover.Presentation.UI
             UpdateProfessionActivatedCosmicVfx();
             UpdateProfessionSilhouetteAuraVfx();
             UpdateProfessionRadarSciFiVfx();
+            UpdateProfessionConstellationVfx();
             UpdateSkillUpgradeNextGenVfx();
             UpdateSkillTreeConstellationVfx();
             UpdateCharacterNavBridgeVfx();
@@ -491,7 +497,7 @@ namespace PlanetDiscover.Presentation.UI
             return false;
         }
 
-        public const int TotalCharacterModalTabs = 7;
+        public const int TotalCharacterModalTabs = 8;
 
         public void SelectPreviousTab()
         {
@@ -633,6 +639,7 @@ namespace PlanetDiscover.Presentation.UI
             CreateTabButton(tabsBar, CharacterModalTab.Attributes, "NÍVEL", "Atributos", "Textures/UI/Tabs/tab_attributes_icon");
             CreateTabButton(tabsBar, CharacterModalTab.Professions, "PROFISSÕES", "22 Arcanos", "Textures/UI/Tabs/tab_professions_icon");
             CreateTabButton(tabsBar, CharacterModalTab.Party, "GRUPO", "Formação & IA", PartyTabIconResource);
+            CreateTabButton(tabsBar, CharacterModalTab.Missions, "MISSÕES", "Crônicas", MissionsTabIconResource);
 
             tabsHeaderRow.Add(tabsBar);
             panel.Add(tabsHeaderRow);
@@ -750,34 +757,43 @@ namespace PlanetDiscover.Presentation.UI
             float hostW = _heroStageHost.layout.width;
             float hostH = _heroStageHost.layout.height;
             if (hostW < 40f || hostH < 40f) return;
-            float fit = Mathf.Floor(Mathf.Clamp(Mathf.Min(hostW - 8f, hostH - 4f), 200f, InventorySidebarLayout.FullScreenHeroStageMaxSize));
-            if (Mathf.Abs(_heroStageSquare.style.width.value.value - fit) > 1f ||
-                Mathf.Abs(_heroStageSquare.style.height.value.value - fit) > 1f)
+
+            _heroStageSquare.style.width = Length.Percent(100);
+            _heroStageSquare.style.height = Length.Percent(100);
+            SyncHeroPedestalPlatformMaskSize(hostW, hostH);
+
+            if (_heroStage != null)
             {
-                _heroStageSquare.style.width = fit;
-                _heroStageSquare.style.height = fit;
-                SyncHeroPedestalPlatformMaskSize(fit);
+                bool resized = _heroStage.ResizeToViewport(hostW, hostH);
+                if (resized && _hero3DImage != null && _heroStage.StageTexture != null)
+                    _hero3DImage.image = _heroStage.StageTexture;
+                // Personagem bem grande e nítido ocupando ~79% da altura total do palco full-bleed
+                _heroStage.SetViewportFraming(0.050f, 0.840f);
             }
         }
 
         private void ApplyHeroStageSquareSize(float fallbackSize)
         {
             if (_heroStageSquare == null) return;
-            float size = fallbackSize;
-            if (_heroStageHost != null && _heroStageHost.layout.width > 40f && _heroStageHost.layout.height > 40f)
+            // Palco 3D AAA full-bleed: preenche 100% da coluna direita sem caixa quadrada estreita nem bordas mortas
+            _heroStageSquare.style.width = Length.Percent(100);
+            _heroStageSquare.style.height = Length.Percent(100);
+            float w = _heroStageHost != null && _heroStageHost.layout.width > 40f ? _heroStageHost.layout.width : fallbackSize;
+            float h = _heroStageHost != null && _heroStageHost.layout.height > 40f ? _heroStageHost.layout.height : fallbackSize;
+            SyncHeroPedestalPlatformMaskSize(w, h);
+            if (_heroStage != null && _heroStageHost != null && _heroStageHost.layout.width > 40f && _heroStageHost.layout.height > 40f)
             {
-                float hostMax = Mathf.Floor(Mathf.Min(_heroStageHost.layout.width - 8f, _heroStageHost.layout.height - 4f));
-                size = Mathf.Clamp(Mathf.Min(fallbackSize, hostMax), 200f, InventorySidebarLayout.FullScreenHeroStageMaxSize);
+                bool resized = _heroStage.ResizeToViewport(w, h);
+                if (resized && _hero3DImage != null && _heroStage.StageTexture != null)
+                    _hero3DImage.image = _heroStage.StageTexture;
+                _heroStage.SetViewportFraming(0.050f, 0.840f);
             }
-            _heroStageSquare.style.width = size;
-            _heroStageSquare.style.height = size;
-            SyncHeroPedestalPlatformMaskSize(size);
         }
 
         /// <summary>
-        /// A câmera 3D "voa": ao dar zoom a plataforma holográfica inteira (fundo, anel zodiacal, base e placa de Poder
-        /// de Combate) recebe a mesma ampliação/deslocamento do dolly no plano dos pés (mesma conta da Criação de
-        /// Avatar), e o anel gira junto com o herói. Sem isso só o personagem crescia/encolhia sobre um pedestal parado.
+        /// A câmera 3D "voa": ao dar zoom, orbitar ou girar o herói, todo o santuário cósmico full-bleed
+        /// (fundo com parallax de órbita/pitch, anel zodiacal giratório, pedestal e placa de Poder de Combate)
+        /// acompanha em tempo real o movimento e o enquadramento do personagem.
         /// </summary>
         private void SyncHeroStageEnvironmentWithCamera()
         {
@@ -787,9 +803,9 @@ namespace PlanetDiscover.Presentation.UI
                 scale = 1f;
                 offsetV = 0f;
             }
-            scale = Mathf.Clamp(scale, 0.3f, 4f);
+            scale = Mathf.Clamp(scale, 0.35f, 4f);
             float h = _heroStageSquare != null ? _heroStageSquare.layout.height : 0f;
-            if (float.IsNaN(h) || h <= 1f) h = _heroStageSquare != null && _heroStageSquare.style.height.value.unit == LengthUnit.Pixel ? _heroStageSquare.style.height.value.value : 480f;
+            if (float.IsNaN(h) || h <= 1f) h = _heroStageHost != null && _heroStageHost.layout.height > 1f ? _heroStageHost.layout.height : 640f;
             float offsetPx = offsetV * h;
             if (Mathf.Abs(scale - _appliedHeroEnvScale) > 0.0005f || Mathf.Abs(offsetPx - _appliedHeroEnvOffsetPx) > 0.25f || float.IsNaN(_appliedHeroEnvOffsetPx))
             {
@@ -799,15 +815,29 @@ namespace PlanetDiscover.Presentation.UI
                 ApplyHeroEnvTransform(_heroStageEnvFront, scale, offsetPx);
             }
 
-            // Giro: o anel zodiacal acompanha o yaw do herói (suavizado; caminho mais curto ao voltar para "Frente").
+            // Giro + Parallax de profundidade: o anel zodiacal gira 1:1 com o herói e o fundo cósmico full-bleed
+            // desliza em contra-parallax suave conforme o jogador gira ou inclina a câmera 3D.
+            float targetYawDelta = Mathf.DeltaAngle(Hero3DInspectionStage.DefaultYawDegrees, _heroStage.YawDegrees);
+            _heroRingAngle = Mathf.MoveTowardsAngle(_heroRingAngle, targetYawDelta, Mathf.Max(60f, Mathf.Abs(Mathf.DeltaAngle(_heroRingAngle, targetYawDelta)) * 8f) * Time.unscaledDeltaTime);
+
             if (_heroStageRing != null)
             {
-                float target = Mathf.DeltaAngle(Hero3DInspectionStage.DefaultYawDegrees, _heroStage.YawDegrees);
-                _heroRingAngle = Mathf.MoveTowardsAngle(_heroRingAngle, target, Mathf.Max(60f, Mathf.Abs(Mathf.DeltaAngle(_heroRingAngle, target)) * 8f) * Time.unscaledDeltaTime);
                 if (float.IsNaN(_appliedHeroRingAngle) || Mathf.Abs(Mathf.DeltaAngle(_heroRingAngle, _appliedHeroRingAngle)) > 0.02f)
                 {
                     _appliedHeroRingAngle = _heroRingAngle;
                     _heroStageRing.style.rotate = new Rotate(new Angle(-_heroRingAngle, AngleUnit.Degree));
+                }
+            }
+
+            if (_heroStageSanctuaryBg != null)
+            {
+                float parX = Mathf.Sin(_heroRingAngle * Mathf.Deg2Rad) * 28f;
+                float parY = Mathf.Clamp(_heroStage.CurrentOrbitPitchDegrees * 0.55f, -16f, 16f);
+                if (float.IsNaN(_appliedHeroParallaxX) || Mathf.Abs(parX - _appliedHeroParallaxX) > 0.15f || Mathf.Abs(parY - _appliedHeroParallaxY) > 0.15f)
+                {
+                    _appliedHeroParallaxX = parX;
+                    _appliedHeroParallaxY = parY;
+                    _heroStageSanctuaryBg.style.translate = new Translate(parX, parY, 0f);
                 }
             }
         }
@@ -828,13 +858,15 @@ namespace PlanetDiscover.Presentation.UI
             return layer;
         }
 
-        private void SyncHeroPedestalPlatformMaskSize(float stageSize)
+        private void SyncHeroPedestalPlatformMaskSize(float stageWidth, float stageHeight)
         {
             var inner = _heroStageSquare?.Q<VisualElement>("hero_pedestal_platform_inner");
             if (inner != null)
             {
-                inner.style.width = stageSize;
-                inner.style.height = stageSize;
+                float squareBase = Mathf.Clamp(Mathf.Min(stageWidth, stageHeight), 260f, 960f);
+                inner.style.width = squareBase;
+                inner.style.height = squareBase;
+                inner.style.left = Mathf.Round((stageWidth - squareBase) * 0.5f);
             }
         }
 
@@ -905,10 +937,12 @@ namespace PlanetDiscover.Presentation.UI
                         }
                         else
                         {
-                            int idx = GetOrderedTabIndex(_activeTab);
+                            int tabCount = Mathf.Max(1, _navTabsBarContainer.childCount > 0 ? _navTabsBarContainer.childCount : _tabButtons.Count);
+                            int idx = _navTabsBarContainer.IndexOf(activeBtn);
+                            if (idx < 0) idx = Mathf.Clamp(GetOrderedTabIndex(_activeTab), 0, tabCount - 1);
                             float innerX = 2f;
                             float innerW = Mathf.Max(70f, railRect.width - 4f);
-                            targetW = innerW / 7f;
+                            targetW = innerW / tabCount;
                             targetCenterX = innerX + (idx + 0.5f) * targetW;
                         }
 
@@ -947,6 +981,7 @@ namespace PlanetDiscover.Presentation.UI
                 case CharacterModalTab.Attributes: return 4;
                 case CharacterModalTab.Professions: return 5;
                 case CharacterModalTab.Party: return 6;
+                case CharacterModalTab.Missions: return 7;
                 default: return 0;
             }
         }
@@ -960,26 +995,42 @@ namespace PlanetDiscover.Presentation.UI
 
             float t = Application.isPlaying ? Time.unscaledTime : 0.35f;
 
-            // Área útil interna ocupada pelas 7 abas em toda a largura do canal da ponte
+            // Área útil interna ocupada dinamicamente por TODAS as abas montadas (7, 8, 9, 10+ abas)
             float tabsLeft = 2f;
             float tabsW = Mathf.Max(70f, rect.width - 4f);
-            if (_navTabsBarContainer != null && _navTabsBarContainer.layout.width > 40f && _navBridgeEnergyRail != null)
+            bool hasLiveTabsLayout = _navTabsBarContainer != null && _navTabsBarContainer.layout.width > 40f && _navBridgeEnergyRail != null;
+            if (hasLiveTabsLayout)
             {
                 tabsLeft = _navTabsBarContainer.layout.x - _navBridgeEnergyRail.layout.x;
                 tabsW = _navTabsBarContainer.layout.width;
             }
 
-            // 1) Divisores astronômicos sutis (fio hairline + losango de ouro) entre os 7 slots — ZERO caixas retangulares!
+            int tabCount = Mathf.Max(1, _navTabsBarContainer != null && _navTabsBarContainer.childCount > 0
+                ? _navTabsBarContainer.childCount
+                : Mathf.Max(1, _tabButtons.Count));
             int activeIdx = GetOrderedTabIndex(_activeTab);
-            float slotW = tabsW / 7f;
-            for (int d = 1; d < 7; d++)
+            if (_navTabsBarContainer != null && _tabButtons.TryGetValue(_activeTab, out var activeTabEl) && activeTabEl != null)
             {
-                // Mantém o contorno da aba ativa ainda mais limpo (suaviza os divisores imediatos ao lado dela)
+                int liveIdx = _navTabsBarContainer.IndexOf(activeTabEl);
+                if (liveIdx >= 0) activeIdx = liveIdx;
+            }
+            activeIdx = Mathf.Clamp(activeIdx, 0, tabCount - 1);
+
+            // 1) Divisores astronômicos sutis (fio hairline + micro-losango de ouro) entre cada slot
+            float slotW = tabsW / tabCount;
+            float topY = Mathf.Min(10f, rect.height * 0.22f);
+            float botY = rect.height - topY;
+            float midY = rect.height * 0.5f;
+            for (int d = 1; d < tabCount; d++)
+            {
                 bool adjacentActive = (d == activeIdx || d == activeIdx + 1);
                 float x = tabsLeft + d * slotW;
-                float topY = 14f;
-                float botY = rect.height - 14f;
-                float midY = rect.height * 0.5f;
+                if (hasLiveTabsLayout && d < _navTabsBarContainer.childCount)
+                {
+                    var child = _navTabsBarContainer[d];
+                    if (child != null && child.layout.width > 4f)
+                        x = tabsLeft + child.layout.x - 1f;
+                }
 
                 p.lineWidth = 1f;
                 p.strokeColor = adjacentActive
@@ -992,8 +1043,8 @@ namespace PlanetDiscover.Presentation.UI
 
                 if (!adjacentActive)
                 {
-                    float r = 2.6f;
-                    p.fillColor = new Color(0.88f, 0.74f, 0.36f, 0.42f);
+                    float r = 2.2f;
+                    p.fillColor = new Color(0.88f, 0.74f, 0.36f, 0.44f);
                     p.BeginPath();
                     p.MoveTo(new Vector2(x, midY - r));
                     p.LineTo(new Vector2(x + r, midY));
@@ -1011,27 +1062,27 @@ namespace PlanetDiscover.Presentation.UI
                 float dir = (s % 2 == 0) ? 1f : -1f;
                 float phase = Mathf.Repeat(t * speed * dir + s * 0.137f, 1f);
                 float sx = tabsLeft + phase * tabsW;
-                float sy = (s % 2 == 0) ? 5.5f : (rect.height - 5.5f);
+                float sy = (s % 2 == 0) ? 3.0f : (rect.height - 3.0f);
                 float alpha = 0.24f + 0.34f * Mathf.Sin(t * 2.2f + s * 1.7f);
                 p.fillColor = (s % 3 == 0)
                     ? new Color(1.00f, 0.88f, 0.46f, alpha)
                     : new Color(0.46f, 0.94f, 1.00f, alpha);
                 p.BeginPath();
-                p.Arc(new Vector2(sx, sy), (s % 3 == 0) ? 1.7f : 1.25f, 0f, 360f);
+                p.Arc(new Vector2(sx, sy), (s % 3 == 0) ? 1.5f : 1.15f, 0f, 360f);
                 p.Fill();
             }
 
-            // 3) Farol vivo deslizante sob a aba ativa (filamento ouro-ciano + gema focal pulsante)
+            // 3) Farol vivo deslizante sob a aba ativa (filamento ouro-ciano + realce superior)
             float cx = _navBridgeActiveVisualCenterX >= 0f
                 ? _navBridgeActiveVisualCenterX
                 : tabsLeft + (activeIdx + 0.5f) * slotW;
             float w = _navBridgeActiveVisualWidth > 10f ? _navBridgeActiveVisualWidth : slotW;
-            float half = Mathf.Max(26f, w * 0.44f);
+            float half = Mathf.Max(22f, w * 0.42f);
             float breath = 0.78f + 0.22f * Mathf.Sin(t * 2.8f);
-            float baseY = rect.height - 4.5f;
+            float baseY = rect.height - 2.5f;
 
             // Aura inferior quente suave
-            p.lineWidth = 6.5f;
+            p.lineWidth = 5.0f;
             p.strokeColor = new Color(0.98f, 0.78f, 0.28f, 0.16f * breath);
             p.BeginPath();
             p.MoveTo(new Vector2(cx - half, baseY));
@@ -1039,19 +1090,19 @@ namespace PlanetDiscover.Presentation.UI
             p.Stroke();
 
             // Filamento central ouro-ciano nítido
-            p.lineWidth = 2.0f;
-            p.strokeColor = new Color(1.00f, 0.88f, 0.48f, 0.88f * breath);
+            p.lineWidth = 1.8f;
+            p.strokeColor = new Color(1.00f, 0.88f, 0.48f, 0.90f * breath);
             p.BeginPath();
-            p.MoveTo(new Vector2(cx - half * 0.82f, baseY));
-            p.LineTo(new Vector2(cx + half * 0.82f, baseY));
+            p.MoveTo(new Vector2(cx - half * 0.80f, baseY));
+            p.LineTo(new Vector2(cx + half * 0.80f, baseY));
             p.Stroke();
 
             // Brilho ciano no trilho superior alinhado à aba ativa
-            p.lineWidth = 2.2f;
-            p.strokeColor = new Color(0.38f, 0.94f, 1.00f, 0.55f * breath);
+            p.lineWidth = 1.8f;
+            p.strokeColor = new Color(0.38f, 0.94f, 1.00f, 0.58f * breath);
             p.BeginPath();
-            p.MoveTo(new Vector2(cx - half * 0.58f, 4.5f));
-            p.LineTo(new Vector2(cx + half * 0.58f, 4.5f));
+            p.MoveTo(new Vector2(cx - half * 0.55f, 2.5f));
+            p.LineTo(new Vector2(cx + half * 0.55f, 2.5f));
             p.Stroke();
         }
 
@@ -1090,7 +1141,7 @@ namespace PlanetDiscover.Presentation.UI
             var btn = new Button(() => SelectTab(tab)) { text = "" };
             btn.AddToClassList("pd-tab-btn");
             btn.tooltip = label;
-            // Contrato de layout horizontal (mantido inline para validação imediata em EditMode + USS blindada)
+            // Contrato de layout horizontal compacto (mantido inline para validação imediata em EditMode + USS blindada)
             btn.style.flexDirection = FlexDirection.Row;
             btn.style.alignItems = Align.Center;
             btn.style.justifyContent = Justify.Center;
@@ -1098,13 +1149,13 @@ namespace PlanetDiscover.Presentation.UI
             btn.style.flexShrink = 1;
             btn.style.flexBasis = 0;
             btn.style.minWidth = 0;
-            btn.style.minHeight = 70;
+            btn.style.minHeight = 44;
 
             // Realce atmosférico sutil no hover (sem bloco retangular duro)
             var tabBacklight = new VisualElement { name = "character_tab_backlight", pickingMode = PickingMode.Ignore };
             tabBacklight.style.position = Position.Absolute;
-            tabBacklight.style.left = 4; tabBacklight.style.top = 4; tabBacklight.style.right = 4; tabBacklight.style.bottom = 4;
-            SetRadius(tabBacklight, 6f);
+            tabBacklight.style.left = 3; tabBacklight.style.top = 3; tabBacklight.style.right = 3; tabBacklight.style.bottom = 3;
+            SetRadius(tabBacklight, 5f);
             btn.RegisterCallback<PointerEnterEvent>(_ =>
             {
                 if (!btn.ClassListContains("pd-tab-btn-active"))
@@ -1125,7 +1176,7 @@ namespace PlanetDiscover.Presentation.UI
                 activeCrest.style.backgroundImage = new StyleBackground(crestTex);
             btn.Add(activeCrest);
 
-            // Emblema cósmico unificado 54x54 + halo astrolábio vivo quando ativa
+            // Emblema cósmico unificado compacto 42x42 + halo astrolábio vivo quando ativa
             var iconWrap = new VisualElement { name = "character_tab_icon_wrap", pickingMode = PickingMode.Ignore };
             iconWrap.AddToClassList("pd-navbridge-tab-icon-wrap");
             iconWrap.style.width = TabIconSize;
@@ -1133,8 +1184,8 @@ namespace PlanetDiscover.Presentation.UI
 
             var glow = new VisualElement { name = "character_tab_glow", pickingMode = PickingMode.Ignore };
             glow.style.position = Position.Absolute;
-            // Expande só 4 px: com a escala 1.10 do emblema ativo, a borda direita fica em
-            // (27+4)*1.10 = 34,1 px do centro, antes do texto (27 + 8 px de margem = 35 px).
+            // Expande só 3 px: com a escala 1.07 do emblema ativo, a borda direita fica em
+            // (21+3)*1.07 = 25,68 px do centro, antes do texto (21 + 6 px de margem = 27 px).
             glow.style.left = -TabHaloExpand; glow.style.top = -TabHaloExpand;
             glow.style.right = -TabHaloExpand; glow.style.bottom = -TabHaloExpand;
             glow.style.overflow = Overflow.Hidden;
@@ -1182,12 +1233,12 @@ namespace PlanetDiscover.Presentation.UI
             _tabButtons[tab] = btn;
         }
 
-        public const float TabIconSize = 54f;
+        public const float TabIconSize = 42f;
         /// <summary>Expansão do halo da aba ativa além do emblema (px). Limitada para nunca alcançar o texto.</summary>
-        public const float TabHaloExpand = 4f;
+        public const float TabHaloExpand = 3f;
         /// <summary>Fração do raio do glow usada pelo halo (deixa folga para o antialias do Painter2D).</summary>
         public const float TabHaloFit = 0.97f;
-        public const float TabLabelFontSize = 16.5f;
+        public const float TabLabelFontSize = 15f;
 
         private static void SetRadius(VisualElement el, float r)
         {
@@ -1303,7 +1354,7 @@ namespace PlanetDiscover.Presentation.UI
 
             bool inspectingProfession3D = IsInspectingUnlockedProfession3D();
             if (_partyRosterBar != null)
-                _partyRosterBar.style.display = (_activeTab == CharacterModalTab.Party || _activeTab == CharacterModalTab.Clan) ? DisplayStyle.None : DisplayStyle.Flex;
+                _partyRosterBar.style.display = (_activeTab == CharacterModalTab.Party || _activeTab == CharacterModalTab.Clan || _activeTab == CharacterModalTab.Missions) ? DisplayStyle.None : DisplayStyle.Flex;
             SetPartyFormationStageVisible(_activeTab == CharacterModalTab.Party && IsOpen);
 
             if (showRightHeroCol)
@@ -1366,6 +1417,9 @@ namespace PlanetDiscover.Presentation.UI
                     break;
                 case CharacterModalTab.Party:
                     BuildPartyManagementView(_leftContentContainer);
+                    break;
+                case CharacterModalTab.Missions:
+                    BuildMissionsView(_leftContentContainer);
                     break;
                 case CharacterModalTab.Attributes:
                 default:
@@ -4582,14 +4636,14 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         // MENU DE CONTEXTO NO CLIQUE DIREITO (LOGO ACIMA DO MOUSE)
         // =========================================================================
-        private bool TryEquipItemWithStatBanner(string itemId, out string reason)
+        private bool TryEquipItemWithStatBanner(string itemId, out string reason, EquipmentSlot targetSlot = EquipmentSlot.None)
         {
             reason = string.Empty;
             if (_unit == null || string.IsNullOrEmpty(itemId)) return false;
 
             var def = ItemCatalog.Get(itemId);
             var before = EquipStatSnapshot.Capture(_unit);
-            if (!EquipmentManager.EquipItem(_unit, itemId, _inventory, out reason))
+            if (!EquipmentManager.EquipItemInSlot(_unit, itemId, targetSlot, _inventory, out reason))
                 return false;
 
             ResolveSession()?.SyncSquadWeaponMasteryBonuses();
@@ -4598,7 +4652,7 @@ namespace PlanetDiscover.Presentation.UI
             if (def != null)
             {
                 EquipmentEquipBannerOverlay.ShowEquipped(def, deltas);
-                TriggerPedestalEnergyPulse(def.EquipSlot);
+                TriggerPedestalEnergyPulse(targetSlot != EquipmentSlot.None ? targetSlot : def.EquipSlot);
             }
             NotifyUnitEquipmentChanged();
             return true;
@@ -4957,6 +5011,31 @@ namespace PlanetDiscover.Presentation.UI
                 StyleItemContextButton(equipBtn);
                 equipBtn.style.marginBottom = 8;
                 actionsList.Add(equipBtn);
+
+                // 1b. Equipar na Mão Esquerda (para armas de 1 mão compatíveis — ex.: 2 Adagas, 2 Espadas 1M, 2 Pistolas)
+                if (_unit != null && EquipmentManager.IsOneHandWeapon(def)
+                    && EquipmentManager.CanEquipInSlot(_unit, def, EquipmentSlot.Shield, out _))
+                {
+                    var equipOffhandBtn = CreateCleanContextButton($"{eqActionNo++}. Equipar na Mão Esquerda", "pd-ctx-btn-cyan", () =>
+                    {
+                        CloseItemContextMenu();
+                        string eqMsg = string.Empty;
+                        if (_unit != null && TryEquipItemWithStatBanner(capturedItemId, out eqMsg, EquipmentSlot.Shield))
+                        {
+                            _selectedBagPlacementId = string.Empty;
+                            _heroStage?.RefreshEquippedLoadout(_unit);
+                            RebuildLeftContent();
+                        }
+                        else
+                        {
+                            _feedback?.ShowToast(string.IsNullOrEmpty(eqMsg) ? "Não foi possível equipar na Mão Esquerda." : eqMsg, CombatFeedbackStyle.NormalDamage, 2.2f);
+                        }
+                    }, height: 50f);
+                    equipOffhandBtn.name = "ctx_btn_equip_offhand";
+                    StyleItemContextButton(equipOffhandBtn);
+                    equipOffhandBtn.style.marginBottom = 8;
+                    actionsList.Add(equipOffhandBtn);
+                }
 
                 // 2. Evoluir Arma com Pó de Estrela (somente armas/escudos quando há sessão ativa)
                 var dustSession = ResolveSession();
@@ -6221,16 +6300,21 @@ namespace PlanetDiscover.Presentation.UI
             if (_dragDropPreviewEl != null) _dragDropPreviewEl.style.display = DisplayStyle.None;
         }
 
-        public void ShowHoverComparisonForItem(ItemDefinition def, int quantity, Vector2 pointerPos)
+        public void ShowHoverComparisonForItem(ItemDefinition def, int quantity, Vector2 pointerPos, EquipmentSlot forcedCompareSlot = EquipmentSlot.None)
         {
-            ShowHoverComparisonTooltip(def, quantity, pointerPos);
+            ShowHoverComparisonTooltipForSlot(def, quantity, pointerPos, forcedCompareSlot);
         }
 
         private void ShowHoverComparisonTooltip(ItemDefinition def, int quantity, Vector2 pointerPos)
         {
+            ShowHoverComparisonTooltipForSlot(def, quantity, pointerPos, EquipmentSlot.None);
+        }
+
+        private void ShowHoverComparisonTooltipForSlot(ItemDefinition def, int quantity, Vector2 pointerPos, EquipmentSlot forcedCompareSlot)
+        {
             Item3DInspectionStage.UiHolderContext = _unit;
             if (_overlay == null || def == null) return;
-            var report = ItemHoverComparisonEngine.BuildComparison(def, _unit, quantity);
+            var report = ItemHoverComparisonEngine.BuildComparison(def, _unit, quantity, forcedCompareSlot);
             if (report == null) return;
 
             if (_hoverCompareTooltip == null)
@@ -7933,51 +8017,60 @@ namespace PlanetDiscover.Presentation.UI
 
         // =========================================================================
         // =========================================================================
-        // 5. COLUNA DA DIREITA (FULL SCREEN): HERÓI 3D EM DESTAQUE NO PEDESTAL GIRATÓRIO
+        // 5. COLUNA DA DIREITA (FULL SCREEN AAA): HERÓI 3D GIGANTE EM SANTUÁRIO FULL-BLEED RESPONSIVO
         // =========================================================================
         private void BuildRightHeroColumn(VisualElement rightCol)
         {
             rightCol.Clear();
             rightCol.style.position = Position.Relative;
+            rightCol.style.paddingLeft = 0;
+            rightCol.style.paddingRight = 0;
+            rightCol.style.paddingTop = 0;
+            rightCol.style.paddingBottom = 0;
 
-            // Coluna vertical cheia: [identidade no topo] [palco 3D amplo ao centro] [controles de rotação embaixo]
+            // Container full-bleed 100% × 100%: palco ocupa a coluna inteira de ponta a ponta; nome e controles flutuam sobre o santuário
             var pedestalBox = new VisualElement { name = "hero_preview_box" };
             _heroPedestalBox = pedestalBox;
+            pedestalBox.style.position = Position.Relative;
             pedestalBox.style.flexDirection = FlexDirection.Column;
-            pedestalBox.style.alignItems = Align.Center;
-            pedestalBox.style.justifyContent = Justify.SpaceBetween;
+            pedestalBox.style.alignItems = Align.Stretch;
+            pedestalBox.style.justifyContent = Justify.Center;
             pedestalBox.style.width = Length.Percent(100);
             pedestalBox.style.height = Length.Percent(100);
             pedestalBox.style.flexGrow = 1;
             pedestalBox.style.flexShrink = 1;
             pedestalBox.style.minHeight = 0;
-            pedestalBox.style.paddingTop = 8;
-            pedestalBox.style.paddingBottom = 8;
+            pedestalBox.style.paddingTop = 0;
+            pedestalBox.style.paddingBottom = 0;
+            pedestalBox.style.overflow = Overflow.Hidden;
+            SetBorderRadius(pedestalBox.style, 10f);
 
-            var infoCol = new VisualElement { name = "hero_preview_info" };
+            // Identidade flutuante limpa no topo (APENAS o nome dourado do personagem — Nível e HP/MP removidos visualmente)
+            var infoCol = new VisualElement { name = "hero_preview_info", pickingMode = PickingMode.Ignore };
+            infoCol.style.position = Position.Absolute;
+            infoCol.style.top = 10;
+            infoCol.style.left = 0;
+            infoCol.style.right = 0;
             infoCol.style.flexDirection = FlexDirection.Column;
             infoCol.style.alignItems = Align.Center;
             infoCol.style.flexShrink = 0;
-            infoCol.style.marginBottom = 8;
-            _heroInfoName = new Label();
-            _heroInfoName.AddToClassList("pd-title");
-            CosmicNameStyle.Apply(_heroInfoName, 30f);
-            _heroInfoName.style.unityTextAlign = TextAnchor.MiddleCenter;
-            _heroInfoName.style.marginBottom = 2;
-            _heroInfoName.style.whiteSpace = WhiteSpace.Normal;
-            _heroInfoLevel = new Label();
-            _heroInfoLevel.style.fontSize = 15;
-            _heroInfoLevel.style.color = new Color(0.62f, 0.78f, 0.96f);
-            _heroInfoLevel.style.unityTextAlign = TextAnchor.MiddleCenter;
-            _heroInfoLevel.style.marginBottom = 4;
-            _heroInfoVitals = new Label();
-            _heroInfoVitals.style.fontSize = 12;
-            _heroInfoVitals.style.color = new Color(0.92f, 0.96f, 1f);
-            _heroInfoVitals.style.unityTextAlign = TextAnchor.MiddleCenter;
-            _heroInfoVitals.enableRichText = true;
-            _heroInfoVitals.style.display = DisplayStyle.None; // substituído visualmente pelas barras cósmicas HP/MP abaixo (mantido atualizado p/ testes)
 
+            _heroInfoName = new Label { pickingMode = PickingMode.Ignore };
+            _heroInfoName.AddToClassList("pd-title");
+            CosmicNameStyle.Apply(_heroInfoName, 32f);
+            _heroInfoName.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _heroInfoName.style.marginBottom = 0;
+            _heroInfoName.style.whiteSpace = WhiteSpace.Normal;
+            _heroInfoName.style.textShadow = new TextShadow { offset = new Vector2(0f, 2f), blurRadius = 10f, color = new Color(0f, 0f, 0f, 0.92f) };
+
+            // Nível e barras HP/MP ocultos na vitrine AAA (mantidos populados silenciosamente apenas para compatibilidade interna)
+            _heroInfoLevel = new Label { pickingMode = PickingMode.Ignore };
+            _heroInfoLevel.style.display = DisplayStyle.None;
+            _heroInfoVitals = new Label { pickingMode = PickingMode.Ignore };
+            _heroInfoVitals.enableRichText = true;
+            _heroInfoVitals.style.display = DisplayStyle.None;
             var vitalsBarsRow = BuildHeroShowcaseVitalBars();
+            vitalsBarsRow.style.display = DisplayStyle.None;
 
             infoCol.Add(_heroInfoName);
             infoCol.Add(_heroInfoLevel);
@@ -7987,32 +8080,58 @@ namespace PlanetDiscover.Presentation.UI
             var stage = new VisualElement { name = "hero_preview_stage" };
             _heroStageSquare = stage;
             float initialStageSize = InventorySidebarLayout.FullScreenHeroStageSize(1920f, 1080f);
-            stage.style.width = initialStageSize;
-            stage.style.height = initialStageSize;
-            stage.style.flexShrink = 0;
+            stage.style.width = Length.Percent(100);
+            stage.style.height = Length.Percent(100);
+            stage.style.flexGrow = 1;
+            stage.style.flexShrink = 1;
             stage.style.position = Position.Relative;
             stage.style.overflow = Overflow.Hidden;
-            stage.tooltip = "Arraste para girar o personagem 3D";
+            stage.tooltip = "Arraste para girar/orbitar o personagem 3D · Scroll para zoom";
+            stage.style.backgroundColor = new Color(0.012f, 0.026f, 0.068f, 1f);
+
+            var sanctuaryTex = Resources.Load<Texture2D>("Textures/UI/party/bg_party_formation_sanctuary");
             var pedestalTex = Resources.Load<Texture2D>("Textures/UI/panels/bg_hero_pedestal_sidebar");
-            // Cenário que acompanha o zoom/giro da câmera 3D: arte de fundo do pedestal + mandala + plataforma (+ faísca da placa).
-            // Fica numa camada própria (e não no background do palco) para poder escalar/deslocar junto com o herói.
+
+            // Cenário vivo full-bleed que acompanha zoom, órbita e giro 3D: santuário cósmico + mandala + plataforma
             var envBack = NewHeroEnvLayer("hero_stage_env_back");
             _heroStageEnvBack = envBack;
-            stage.style.backgroundColor = new Color(0.016f, 0.043f, 0.102f, 1f); // azul-noite: borda suave quando o zoom afasta o cenário
-            if (pedestalTex != null)
+
+            // CAMADA 0 (FUNDO FULL-BLEED RESPONSIVO COM PARALLAX): preenche 100% da tela com sangria -12% para nunca expor borda ao girar/dar zoom
+            var sanctuaryBg = new VisualElement { name = "hero_stage_sanctuary_bg", pickingMode = PickingMode.Ignore };
+            _heroStageSanctuaryBg = sanctuaryBg;
+            sanctuaryBg.style.position = Position.Absolute;
+            sanctuaryBg.style.left = Length.Percent(-10);
+            sanctuaryBg.style.right = Length.Percent(-10);
+            sanctuaryBg.style.top = Length.Percent(-10);
+            sanctuaryBg.style.bottom = Length.Percent(-10);
+            if (sanctuaryTex != null)
             {
-                envBack.style.backgroundImage = new StyleBackground(pedestalTex);
-                envBack.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                sanctuaryBg.style.backgroundImage = new StyleBackground(sanctuaryTex);
+                sanctuaryBg.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+                sanctuaryBg.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                sanctuaryBg.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
             }
+            else if (pedestalTex != null)
+            {
+                sanctuaryBg.style.backgroundImage = new StyleBackground(pedestalTex);
+                sanctuaryBg.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            }
+            envBack.Add(sanctuaryBg);
+
+            // Véu sutil de profundidade atmosférica para destacar a silhueta e as armaduras metálicas PBR do herói
+            var atmoScrim = new VisualElement { name = "hero_stage_atmo_scrim", pickingMode = PickingMode.Ignore };
+            atmoScrim.style.position = Position.Absolute;
+            atmoScrim.style.left = 0; atmoScrim.style.right = 0; atmoScrim.style.top = 0; atmoScrim.style.bottom = 0;
+            atmoScrim.style.backgroundColor = new Color(0.01f, 0.025f, 0.065f, 0.34f);
+            envBack.Add(atmoScrim);
+
             stage.Add(envBack);
 
-            // CAMADA 1 (MAIS ATRÁS DE TUDO): Mandala cósmica atrás da plataforma e atrás do personagem
+            // CAMADA 1 (ATRÁS DA PLATAFORMA E DO PERSONAGEM): Mandala zodiacal giratória sincronizada com o giro 3D
             _heroStageRing = BuildHeroCosmicConstellationHalo();
             envBack.Add(_heroStageRing);
 
-            // CAMADA 2 (NA FRENTE DA MANDALA, EMBAIXO DOS PÉS): Plataforma física do pedestal.
-            // Se existir PNG isolado "pedestal_platform_only", usa direto; senão recorta a faixa da plataforma
-            // (29% inferiores de bg_hero_pedestal_sidebar) para a mandala passar 100% POR TRÁS da plataforma!
+            // CAMADA 2 (NA FRENTE DA MANDALA, EMBAIXO DOS PÉS): Plataforma física do pedestal centralizada nos pés
             var platformLayer = new VisualElement { name = "hero_pedestal_platform_layer", pickingMode = PickingMode.Ignore };
             platformLayer.style.position = Position.Absolute;
             platformLayer.style.left = 0;
@@ -8023,11 +8142,13 @@ namespace PlanetDiscover.Presentation.UI
             {
                 platformLayer.style.top = 0;
                 platformLayer.style.backgroundImage = new StyleBackground(isolatedPlatformTex);
-                platformLayer.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                platformLayer.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+                platformLayer.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+                platformLayer.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Bottom);
             }
             else if (pedestalTex != null)
             {
-                platformLayer.style.height = Length.Percent(29);
+                platformLayer.style.height = Length.Percent(24);
                 platformLayer.style.overflow = Overflow.Hidden;
                 var innerPlatform = new VisualElement { name = "hero_pedestal_platform_inner", pickingMode = PickingMode.Ignore };
                 innerPlatform.style.position = Position.Absolute;
@@ -8037,11 +8158,12 @@ namespace PlanetDiscover.Presentation.UI
                 innerPlatform.style.height = initialStageSize;
                 innerPlatform.style.backgroundImage = new StyleBackground(pedestalTex);
                 innerPlatform.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                innerPlatform.style.opacity = 0.88f;
                 platformLayer.Add(innerPlatform);
             }
             envBack.Add(platformLayer);
 
-            // Arrastar com o botão esquerdo ou direito diretamente sobre o pedestal move a câmera/herói 3D em qualquer direção
+            // Arrastar com o botão esquerdo ou direito diretamente sobre o santuário orbita o herói 3D e move o parallax do fundo
             stage.RegisterCallback<PointerDownEvent>(evt =>
             {
                 if (evt.button != 0 && evt.button != 1) return;
@@ -8068,7 +8190,7 @@ namespace PlanetDiscover.Presentation.UI
                     stage.ReleasePointer(evt.pointerId);
             });
 
-            // CAMADA 3 (EM CIMA DA PLATAFORMA): Modelo 3D do herói com os pés pousados no centro iluminado
+            // CAMADA 3 (EM CIMA DA PLATAFORMA): Modelo 3D GIGANTE do herói preenchendo o palco full-bleed sem distorcer
             _hero3DImage = new Image { name = "hero_preview_rt" };
             _hero3DImage.scaleMode = ScaleMode.ScaleToFit;
             _hero3DImage.pickingMode = PickingMode.Ignore;
@@ -8081,7 +8203,7 @@ namespace PlanetDiscover.Presentation.UI
                 _hero3DImage.image = _heroStage.StageTexture;
             stage.Add(_hero3DImage);
 
-            // Camada frontal (pulso das runas + placa de Poder de Combate): também grudada na plataforma.
+            // Camada frontal (pulso das runas + placa de Poder de Combate): grudada na plataforma no zoom
             var envFront = NewHeroEnvLayer("hero_stage_env_front");
             _heroStageEnvFront = envFront;
             stage.Add(envFront);
@@ -8094,34 +8216,36 @@ namespace PlanetDiscover.Presentation.UI
             _heroPedestalPulseOverlay.generateVisualContent += ctx => PaintPedestalEquipEnergyPulse(ctx, _heroPedestalPulseOverlay.contentRect);
             envFront.Add(_heroPedestalPulseOverlay);
 
-            // CAMADA 5 (t510u): PLACA DE PODER DE COMBATE gravada no lábio frontal do pedestal; a faísca do anel
-            // zodiacal passa ATRÁS do herói e à frente da plataforma.
+            // CAMADA 5: PLACA DE PODER DE COMBATE gravada na base do pedestal; faísca passa atrás do herói
             _combatPowerPlaque = new CombatPowerPlaque(() => _unit);
             _combatPowerPlaque.AttachTo(stage, _hero3DImage);
-            // A faísca (atrás do herói, à frente da plataforma) e a placa viajam com o cenário no zoom.
             envBack.Add(_combatPowerPlaque.SparkLayer);
             envFront.Add(_combatPowerPlaque);
             _appliedHeroEnvScale = -1f;
             _appliedHeroEnvOffsetPx = float.NaN;
+            _appliedHeroParallaxX = float.NaN;
+            _appliedHeroParallaxY = float.NaN;
             _heroRingAngle = 0f;
             _appliedHeroRingAngle = float.NaN;
 
-            // Coluna direita limpa: SÓ o personagem no palco (sem colunas de equipamentos ao redor do herói)
+            // Coluna direita full-bleed: palco ocupa 100% da largura e 100% da altura da coluna
             _orbitalLeftCol = null;
             _orbitalRightCol = null;
             var stageHost = new VisualElement { name = "hero_showcase_stage_host" };
             _heroStageHost = stageHost;
+            stageHost.style.position = Position.Relative;
             stageHost.style.flexDirection = FlexDirection.Row;
-            stageHost.style.alignItems = Align.Center;
+            stageHost.style.alignItems = Align.Stretch;
             stageHost.style.justifyContent = Justify.Center;
             stageHost.style.flexGrow = 1;
             stageHost.style.flexShrink = 1;
             stageHost.style.minHeight = 0;
             stageHost.style.width = Length.Percent(100);
+            stageHost.style.height = Length.Percent(100);
             stageHost.style.overflow = Overflow.Hidden;
             stageHost.Add(stage);
             stageHost.RegisterCallback<GeometryChangedEvent>(_ => FitHeroStageToHost());
-            // Rolar o scroll do mouse sobre o pedestal da ficha aproxima/afasta o zoom da câmera 3D
+            // Rolar o scroll do mouse sobre o santuário aproxima/afasta o zoom da câmera 3D junto com o cenário
             stageHost.RegisterCallback<WheelEvent>(evt =>
             {
                 if (_heroStage == null || Mathf.Approximately(evt.delta.y, 0f)) return;
@@ -8130,12 +8254,16 @@ namespace PlanetDiscover.Presentation.UI
                 evt.StopPropagation();
             }, TrickleDown.TrickleDown);
 
-            var rotCol = new VisualElement { name = "hero_preview_rotate" };
+            // Controles de rotação translúcidos flutuando na borda inferior (sem roubar altura do fundo full-bleed)
+            var rotCol = new VisualElement { name = "hero_preview_rotate", pickingMode = PickingMode.Ignore };
+            rotCol.style.position = Position.Absolute;
+            rotCol.style.left = 0;
+            rotCol.style.right = 0;
+            rotCol.style.bottom = 8;
             rotCol.style.flexShrink = 0;
             rotCol.style.flexDirection = FlexDirection.Row;
             rotCol.style.justifyContent = Justify.Center;
             rotCol.style.alignItems = Align.Center;
-            rotCol.style.marginTop = 8;
 
             var rotLeft = new Button(() =>
             {
@@ -8143,17 +8271,19 @@ namespace PlanetDiscover.Presentation.UI
             }) { text = "◂  Girar" };
             rotLeft.AddToClassList("pd-btn-secondary");
             rotLeft.style.marginRight = 8;
-            rotLeft.style.height = 32;
+            rotLeft.style.height = 30;
             rotLeft.style.paddingLeft = 14;
             rotLeft.style.paddingRight = 14;
+            rotLeft.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.80f);
             rotLeft.tooltip = "Girar esquerda";
 
             var rotReset = new Button(() => _heroStage?.ResetCameraOrbit()) { text = "↺  Frente" };
             rotReset.AddToClassList("pd-btn-secondary");
             rotReset.style.marginRight = 8;
-            rotReset.style.height = 32;
+            rotReset.style.height = 30;
             rotReset.style.paddingLeft = 12;
             rotReset.style.paddingRight = 12;
+            rotReset.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.80f);
             rotReset.tooltip = "Centralizar frente";
 
             var rotRight = new Button(() =>
@@ -8161,17 +8291,18 @@ namespace PlanetDiscover.Presentation.UI
                 if (_heroStage != null) _heroStage.RotateCharacter(20f);
             }) { text = "Girar  ▸" };
             rotRight.AddToClassList("pd-btn-secondary");
-            rotRight.style.height = 32;
+            rotRight.style.height = 30;
             rotRight.style.paddingLeft = 14;
             rotRight.style.paddingRight = 14;
+            rotRight.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.80f);
             rotRight.tooltip = "Girar direita";
 
             rotCol.Add(rotLeft);
             rotCol.Add(rotReset);
             rotCol.Add(rotRight);
 
-            pedestalBox.Add(infoCol);
             pedestalBox.Add(stageHost);
+            pedestalBox.Add(infoCol);
             pedestalBox.Add(rotCol);
             rightCol.Add(pedestalBox);
             RefreshHeroInfo();

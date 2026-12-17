@@ -3483,21 +3483,18 @@ namespace PlanetDiscover.Presentation.UI
                         ? $"EVOLUIR (+{cost.TargetLevel}) · {directDustCost:N0} PÓ DE ESTRELA"
                         : $"PÓ DE ESTRELA (+{cost.TargetLevel}) · {curDust:N0}/{directDustCost:N0}")
             };
-            dustLevelCta.AddToClassList("pd-tw-btn");
-            dustLevelCta.AddToClassList("pd-tw-btn-cyan");
+            dustLevelCta.AddToClassList("pd-has-art-bg");
+            dustLevelCta.AddToClassList("pd-forge-btn-evolve-aaa");
+            if (!canDirectDustLevelUp)
+                dustLevelCta.AddToClassList("pd-forge-btn--dim");
             dustLevelCta.style.flexShrink = 0;
-            dustLevelCta.style.height = 46;
+            dustLevelCta.style.height = 54;
             dustLevelCta.style.marginTop = 8;
-            dustLevelCta.style.fontSize = 12f;
-            dustLevelCta.style.backgroundColor = canDirectDustLevelUp
-                ? new Color(0.30f, 0.14f, 0.52f, 1.0f)
-                : new Color(0.12f, 0.08f, 0.20f, 1.0f);
-            SetForgeBorder(dustLevelCta, canDirectDustLevelUp ? 1.8f : 1.1f,
-                canDirectDustLevelUp ? CosmicTheme.Hex(0xC27BFF) : new Color(0.45f, 0.34f, 0.58f, 0.78f), 6f);
+            dustLevelCta.style.fontSize = 12.5f;
             dustLevelCta.SetEnabled(cost != null);
             rightCol.Add(dustLevelCta);
 
-            // Botão Inferior Direito: SACRIFICAR (+XP) — Button real com estilo Tailwind rubi suave
+            // Botão Inferior Direito: SACRIFICAR (+XP) — Botão cósmico AAA esculpido rubi-brasa exclusivo
             bool canSacrifice = !string.IsNullOrEmpty(_selectedFodderWeaponId) && !string.IsNullOrEmpty(_selectedForgeWeaponId) && cost != null;
             string capturedSac = _selectedFodderWeaponId;
             int capturedXpGain = xpEach;
@@ -3527,10 +3524,12 @@ namespace PlanetDiscover.Presentation.UI
                 name = "btn_forge_sacrifice",
                 text = canSacrifice ? $"SACRIFICAR (+{xpEach:N0} XP)" : $"SEM FODDER T{reqTier}"
             };
-            sacCta.AddToClassList("pd-tw-btn");
-            sacCta.AddToClassList("pd-tw-btn-crimson");
+            sacCta.AddToClassList("pd-has-art-bg");
+            sacCta.AddToClassList("pd-forge-btn-sacrifice-aaa");
+            if (!canSacrifice)
+                sacCta.AddToClassList("pd-forge-btn--dim");
             sacCta.style.flexShrink = 0;
-            sacCta.style.height = 48;
+            sacCta.style.height = 54;
             sacCta.style.marginTop = 6;
             sacCta.style.fontSize = 13.5f;
             sacCta.SetEnabled(canSacrifice);

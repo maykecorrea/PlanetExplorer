@@ -98,6 +98,7 @@ namespace PlanetDiscover.Presentation.UI
             public RawImage Icon;
             public Image SweepOverlay;
             public Image KindPip;
+            public GameObject TimerBgGo;
             public Text TimerText;
             public HeroActiveEffectViewData Data;
         }
@@ -141,7 +142,7 @@ namespace PlanetDiscover.Presentation.UI
         public void Initialize(Transform canvasRoot, Font font = null)
         {
             if (_rootRt != null) return;
-            _font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _font = PlanetDiscover.Presentation.Party.PartyUiKit.BodyFont ?? font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             _canvas = canvasRoot != null ? canvasRoot.GetComponentInParent<Canvas>() : null;
 
             _rootRt = (RectTransform)transform;
@@ -396,6 +397,42 @@ namespace PlanetDiscover.Presentation.UI
                     Accent = severe ? new Color(1.00f, 0.24f, 0.28f, 1f) : new Color(1.00f, 0.62f, 0.24f, 1f)
                 });
             }
+
+            // 5. Ressonância Irmã de Conjunto de Armadura (quando >= 2 peças do mesmo conjunto estão ativas)
+            var setRes = ArmorSetEvaluator.EvaluateSiblingResonance(hero);
+            if (setRes != null && setRes.HasSiblingLink)
+            {
+                var allSets = ArmorSetEvaluator.EvaluateAllSets(hero);
+                var domSet = allSets.Find(s => string.Equals(s.SetId, setRes.DominantSetId, StringComparison.OrdinalIgnoreCase));
+                if (domSet != null && domSet.TwoPieceActive)
+                {
+                    string armorIconPath = "Textures/UI/StatusEffects/status_01_protect";
+                    var chestDef = !string.IsNullOrEmpty(hero.EquippedArmorId) ? ItemCatalog.Get(hero.EquippedArmorId) : null;
+                    if (chestDef != null)
+                        armorIconPath = chestDef.GetThumbnailResourcePath();
+
+                    var parts = new List<string>(3);
+                    if (domSet.TwoPieceActive && domSet.TwoPiece != null) parts.Add($"(2p) {domSet.TwoPiece.SummaryPt}");
+                    if (domSet.ThreePieceActive && domSet.ThreePiece != null) parts.Add($"(3p) {domSet.ThreePiece.SummaryPt}");
+                    if (domSet.FivePieceActive && domSet.FivePiece != null) parts.Add($"(5p) {domSet.FivePiece.SummaryPt}");
+
+                    bool fullGlow = setRes.AllEquippedArmorSameSet || setRes.IsFullFivePieceSet;
+                    outPositive.Add(new HeroActiveEffectViewData
+                    {
+                        Key = "armorset:" + domSet.SetId,
+                        Kind = HeroEffectKind.Buff,
+                        Title = fullGlow
+                            ? $"✦ {domSet.SetName} ({domSet.EquippedPieces}/{domSet.TotalPieces} · Irmãos)"
+                            : $"{domSet.SetName} ({domSet.EquippedPieces}/{domSet.TotalPieces})",
+                        Summary = string.Join("\n", parts),
+                        IconResourcePath = armorIconPath,
+                        RemainingSeconds = 0f,
+                        TotalSeconds = 0f,
+                        RemainingCombats = 0,
+                        Accent = CosmicTheme.Hex(fullGlow ? setRes.Palette.GlowHex : setRes.Palette.PrimaryHex)
+                    });
+                }
+            }
         }
 
         private static void AppendStatuses(
@@ -494,6 +531,9 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 string timerTxt = d.FormatBadgeTimer();
+                bool hasTimer = !string.IsNullOrEmpty(timerTxt);
+                if (ui.TimerBgGo != null && ui.TimerBgGo.activeSelf != hasTimer)
+                    ui.TimerBgGo.SetActive(hasTimer);
                 if (ui.TimerText.text != timerTxt) ui.TimerText.text = timerTxt;
                 ui.TimerText.color = isDebuff ? new Color(1f, 0.82f, 0.85f) : Color.white;
             }
@@ -613,7 +653,7 @@ namespace PlanetDiscover.Presentation.UI
             pip.color = CosmicTheme.Cyan;
             pip.raycastTarget = false;
 
-            // Pílula de tempo no rodapé do ícone
+            // Pílula de tempo no rodapé do ícone (ocultada automaticamente em efeitos sem contador)
             var timerBgGo = new GameObject("TimerBg", typeof(RectTransform), typeof(Image));
             timerBgGo.transform.SetParent(go.transform, false);
             var tbrt = (RectTransform)timerBgGo.transform;
@@ -655,6 +695,7 @@ namespace PlanetDiscover.Presentation.UI
                 Icon = icon,
                 SweepOverlay = sweep,
                 KindPip = pip,
+                TimerBgGo = timerBgGo,
                 TimerText = timerText
             };
         }

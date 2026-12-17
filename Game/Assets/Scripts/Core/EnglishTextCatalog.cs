@@ -1543,6 +1543,7 @@ namespace PlanetDiscover.Core
             ["Gemas"] = "Gems",
             ["Abrir Gemas e Runas do Herói"] = "Open Hero Gems & Runes",
             ["PODER DE COMBATE"] = "COMBAT POWER",
+            ["PODER DE COMBATE TOTAL"] = "TOTAL COMBAT POWER",
             ["◂  Girar"] = "◂  Rotate",
             ["↺  Frente"] = "↺  Front",
             ["Girar  ▸"] = "Rotate  ▸",

@@ -174,14 +174,31 @@ namespace PlanetDiscover.Core.VaelMora
             return list;
         }
 
+        /// <summary>
+        /// Patrulhas iniciais ao redor dos arredores da Margem dos Destroços (24 m – 62 m do ponto de chegada),
+        /// garantindo ação, vida e combate já nos primeiros minutos da Fase 2 sem invadir a base segura imediata da nave.
+        /// </summary>
+        public static readonly VmMobPlacement[] MargemEarlyOutskirts =
+        {
+            P(VaelMoraMobKind.SlimeRapido,   "margem_slime_rapido_1",   VaelMoraZone.MargemDosDestrocos, 224f, 68f, 218f, 76f, 228f, 74f),
+            P(VaelMoraMobKind.SlimeRapido,   "margem_slime_rapido_2",   VaelMoraZone.MargemDosDestrocos, 276f, 68f, 282f, 76f, 272f, 75f),
+            P(VaelMoraMobKind.SlimeAtirador, "margem_slime_atirador_1", VaelMoraZone.MargemDosDestrocos, 232f, 88f, 226f, 94f),
+            P(VaelMoraMobKind.SlimeAtirador, "margem_slime_atirador_2", VaelMoraZone.MargemDosDestrocos, 268f, 90f, 274f, 96f),
+            P(VaelMoraMobKind.SlimeRapido,   "margem_slime_rapido_3",   VaelMoraZone.MargemDosDestrocos, 240f, 102f, 234f, 110f),
+            P(VaelMoraMobKind.SlimeRapido,   "margem_slime_rapido_4",   VaelMoraZone.MargemDosDestrocos, 262f, 104f, 268f, 112f),
+            P(VaelMoraMobKind.SlimeBruto,    "margem_slime_bruto_1",    VaelMoraZone.MargemDosDestrocos, 222f, 114f, 230f, 120f),
+            P(VaelMoraMobKind.SlimeBruto,    "margem_slime_bruto_2",    VaelMoraZone.MargemDosDestrocos, 278f, 116f, 270f, 122f),
+            P(VaelMoraMobKind.SlimeAtirador, "margem_slime_atirador_3", VaelMoraZone.MargemDosDestrocos, 250f, 128f, 242f, 134f, 258f, 134f),
+        };
+
         public const int SwarmMultiplier = 14;
-        public const int DefaultSwarmExtraCount = 140; // densidade equilibrada pelo mapa 500x500 sem entupir a base segura
+        public const int DefaultSwarmExtraCount = 152; // densidade vibrante pelo mapa 500x500 incluindo arredores da chegada
 
         private static VmMobPlacement[] _swarmCache;
 
         /// <summary>
         /// Enxame determinístico distribuído pela superfície caminhável de 500×500 m,
-        /// respeitando estritamente todas as zonas proibidas (Portão/Pontes/Covil), a base segura (Margem dos Destroços),
+        /// respeitando estritamente todas as zonas proibidas (Portão/Pontes/Covil), a base segura imediata da nave,
         /// ácido, ravina, troncos e zonas seguras de spawn/NPC.
         /// </summary>
         public static VmMobPlacement[] SwarmSurface => _swarmCache ?? (_swarmCache = GenerateSwarmSurface(DefaultSwarmExtraCount));
@@ -189,13 +206,13 @@ namespace PlanetDiscover.Core.VaelMora
         public static VmMobPlacement[] GenerateSwarmSurface(int targetCount)
         {
             var result = new List<VmMobPlacement>(targetCount);
-            var placed = new List<VmVec2>(targetCount + Surface.Length);
+            var placed = new List<VmVec2>(targetCount + Surface.Length + MargemEarlyOutskirts.Length);
             for (int i = 0; i < Surface.Length; i++) placed.Add(Surface[i].Pos);
+            for (int i = 0; i < MargemEarlyOutskirts.Length; i++) placed.Add(MargemEarlyOutskirts[i].Pos);
 
             var rng = new System.Random(30501);
             var pier = new VmCapsule("pier", new VmVec2(332f, 111f), VaelMoraLayout.AbyssDivePoint, 2f);
             var southBridge = VaelMoraLayout.GetRoute("ponte_sul")?.Shape;
-            var safeCamp = VaelMoraLayout.GetZone(VaelMoraZone.MargemDosDestrocos);
             const float minSpacing = 10.5f;
 
             int attempts = 0;
@@ -209,12 +226,11 @@ namespace PlanetDiscover.Core.VaelMora
 
                 if (IsForbidden(p) || VaelMoraLayout.IsAcidWater(p, false) || VaelMoraLayout.IsChasm(p)) continue;
 
-                // Margem dos Destroços é base segura (nave, ponto de descanso, scanner e corredor inicial até a ponte sul)
-                if (safeCamp != null && VmVec2.Distance(p, safeCamp.Center) < safeCamp.Radius + 10f) continue;
-                if (VmVec2.Distance(p, VaelMoraLayout.PlayerSpawn) < 38f) continue;
-                if (VmVec2.Distance(p, VaelMoraLayout.LandingShip) < 34f) continue;
-                if (VmVec2.Distance(p, VaelMoraLayout.RestPoint) < 24f) continue;
-                if (VmVec2.Distance(p, VaelMoraLayout.ScannerOutpost) < 22f) continue;
+                // Mantém livre apenas o acampamento imediato ao redor do spawn/nave/descanso (20–24 m) para que o início já tenha vida ao redor
+                if (VmVec2.Distance(p, VaelMoraLayout.PlayerSpawn) < 24f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.LandingShip) < 22f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.RestPoint) < 16f) continue;
+                if (VmVec2.Distance(p, VaelMoraLayout.ScannerOutpost) < 15f) continue;
                 if (VmVec2.Distance(p, VaelMoraLayout.AureliaEncounterSpot) < 18f) continue;
                 if (VmVec2.Distance(p, VaelMoraLayout.TempleHallCenter) < VaelMoraLayout.TempleHallRadius + 8f) continue;
                 if (VmVec2.Distance(p, VaelMoraLayout.TemplePortico) < 14f) continue;

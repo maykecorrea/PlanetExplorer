@@ -95,10 +95,13 @@ namespace PlanetDiscover.Presentation
                     _solarCrownRemaining = 10f;
                     _solarCrownTickTimer = 0.25f;
                     _solarCrownPowerMult = Mathf.Max(1.0f, s.PowerMultiplier);
-                    PlanetDiscover.Presentation.Vfx.HeroSignatureSkillVfx.TryPlay(ClonePathCatalog.SolMantoSolar, _scene.HeroTransform); // coroa de fogo na cabeça (t804u)
+                    PlanetDiscover.Presentation.Vfx.HeroSignatureSkillVfx.TryPlayPartySolarCrown(
+                        _scene.HeroTransform,
+                        _scene.PartnerTransform,
+                        _scene.ExtraAllyTransform);
                     if (_scene.HeroTransform != null)
                         FloatingDamageNumberSystem.Spawn(_scene.HeroTransform.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, "✦ COROA SOLAR (10s)");
-                    _scene.Toast("✦ Manto da Coroa Solar: Protect + Aura Flamejante (10s)!");
+                    _scene.Toast("✦ Manto da Coroa Solar: Protect + Coroa de Fogo na Party (10s)!");
                     return true;
                 }
 

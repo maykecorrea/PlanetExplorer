@@ -1,0 +1,432 @@
+/* =========================================================================
+ * HANGAR BATTLE FLEET BUILDER & SHIPYARD — AAA FULL-SCREEN MODAL
+ * ========================================================================= */
+
+.fleet-backdrop {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: rgba(3, 7, 18, 0.94);
+    flex-direction: column;
+    padding: 14px 18px;
+}
+
+.fleet-topbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background-color: rgba(8, 17, 36, 0.95);
+    border-width: 1.5px;
+    border-color: rgba(74, 214, 255, 0.56);
+    margin-bottom: 12px;
+}
+
+.fleet-brand-col {
+    flex-direction: column;
+}
+
+.fleet-kicker {
+    font-size: 10px;
+    letter-spacing: 2.4px;
+    color: #6CE8FF;
+    -unity-font-style: bold;
+}
+
+.fleet-title {
+    font-size: 20px;
+    color: #FFE48A;
+    -unity-font-style: bold;
+}
+
+.fleet-res-strip {
+    flex-direction: row;
+    align-items: center;
+}
+
+.fleet-res-pill {
+    padding: 4px 10px;
+    margin-right: 6px;
+    border-radius: 8px;
+    background-color: rgba(14, 28, 54, 0.92);
+    border-width: 1px;
+    border-color: rgba(96, 206, 255, 0.36);
+    font-size: 11px;
+    color: #E2F4FF;
+    -unity-font-style: bold;
+}
+
+.fleet-res-pill--gold {
+    color: #FFE074;
+    border-color: rgba(255, 214, 92, 0.65);
+}
+
+.fleet-nav-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.fleet-nav-btn {
+    height: 32px;
+    padding: 0 13px;
+    margin-left: 6px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(88, 216, 255, 0.60);
+    background-color: rgba(14, 34, 62, 0.92);
+    color: #DCF8FF;
+    font-size: 11px;
+    -unity-font-style: bold;
+}
+
+.fleet-nav-btn:hover {
+    background-color: rgba(24, 64, 108, 0.96);
+    border-color: #88F0FF;
+}
+
+.fleet-nav-btn--story {
+    border-color: rgba(255, 198, 68, 0.85);
+    background-color: rgba(68, 40, 10, 0.92);
+    color: #FFE99E;
+}
+
+.fleet-nav-btn--close {
+    border-color: rgba(255, 92, 122, 0.72);
+    background-color: rgba(58, 14, 26, 0.90);
+    color: #FFB4C4;
+}
+
+/* ---- Main 2-Column Split ---- */
+.fleet-body {
+    flex-grow: 1;
+    flex-direction: row;
+    overflow: hidden;
+}
+
+.fleet-col-left {
+    width: 56%;
+    margin-right: 12px;
+    padding: 12px;
+    border-radius: 12px;
+    background-color: rgba(7, 14, 30, 0.92);
+    border-width: 1px;
+    border-color: rgba(74, 206, 255, 0.38);
+    flex-direction: column;
+}
+
+.fleet-col-right {
+    flex-grow: 1;
+    padding: 12px;
+    border-radius: 12px;
+    background-color: rgba(8, 16, 34, 0.94);
+    border-width: 1.5px;
+    border-color: rgba(255, 210, 88, 0.56);
+    flex-direction: column;
+}
+
+.fleet-sec-hdr {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.fleet-sec-title {
+    font-size: 14px;
+    color: #FFFFFF;
+    -unity-font-style: bold;
+}
+
+.fleet-sec-sub {
+    font-size: 11px;
+    color: #74E8FF;
+    -unity-font-style: bold;
+}
+
+.fleet-filter-row {
+    flex-direction: row;
+    margin-bottom: 8px;
+}
+
+.fleet-filter-btn {
+    height: 26px;
+    padding: 0 11px;
+    margin-right: 6px;
+    border-radius: 13px;
+    border-width: 1px;
+    border-color: rgba(96, 180, 230, 0.42);
+    background-color: rgba(12, 24, 48, 0.85);
+    color: #B4D8F2;
+    font-size: 10px;
+    -unity-font-style: bold;
+}
+
+.fleet-filter-btn--active {
+    border-color: #FFD859;
+    background-color: rgba(76, 52, 14, 0.92);
+    color: #FFF0B4;
+}
+
+.fleet-scroll {
+    flex-grow: 1;
+}
+
+/* ---- Blueprint Ship Card (Left) ---- */
+.fleet-bp-card {
+    flex-direction: row;
+    align-items: center;
+    padding: 10px;
+    margin-bottom: 8px;
+    border-radius: 10px;
+    background-color: rgba(12, 23, 46, 0.92);
+    border-width: 1px;
+    border-color: rgba(84, 198, 255, 0.42);
+}
+
+.fleet-bp-card--archon {
+    border-color: rgba(210, 74, 255, 0.54);
+    background-color: rgba(24, 12, 38, 0.90);
+}
+
+.fleet-bp-card--locked {
+    opacity: 0.78;
+}
+
+.fleet-bp-portrait {
+    width: 78px;
+    height: 78px;
+    border-radius: 8px;
+    background-color: rgba(4, 10, 22, 0.95);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.16);
+    margin-right: 12px;
+    flex-shrink: 0;
+}
+
+.fleet-bp-info {
+    flex-grow: 1;
+    flex-direction: column;
+    margin-right: 10px;
+}
+
+.fleet-bp-name-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.fleet-bp-name {
+    font-size: 13px;
+    color: #FFFFFF;
+    -unity-font-style: bold;
+    margin-right: 8px;
+}
+
+.fleet-bp-tier {
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background-color: rgba(255, 206, 72, 0.22);
+    color: #FFE484;
+    -unity-font-style: bold;
+}
+
+.fleet-bp-role {
+    font-size: 10px;
+    color: #74E8FF;
+    margin-top: 2px;
+}
+
+.fleet-bp-skills {
+    font-size: 10px;
+    color: #B4F8DC;
+    margin-top: 3px;
+    white-space: normal;
+}
+
+.fleet-bp-cost {
+    font-size: 10px;
+    color: #FFD878;
+    margin-top: 4px;
+    -unity-font-style: bold;
+}
+
+.fleet-bp-actions {
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.fleet-build-btn {
+    height: 30px;
+    min-width: 126px;
+    padding: 0 12px;
+    border-radius: 7px;
+    border-width: 1.5px;
+    border-color: #FFD859;
+    background-color: rgba(78, 52, 12, 0.95);
+    color: #FFF2BC;
+    font-size: 10px;
+    -unity-font-style: bold;
+    margin-bottom: 4px;
+}
+
+.fleet-build-btn:hover {
+    background-color: rgba(136, 90, 18, 0.98);
+}
+
+.fleet-pilot-btn {
+    height: 24px;
+    min-width: 126px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(76, 224, 255, 0.64);
+    background-color: rgba(12, 46, 74, 0.90);
+    color: #D2F6FF;
+    font-size: 9px;
+    -unity-font-style: bold;
+}
+
+/* ---- Assembled Active Fleet Unit Card (Right) ---- */
+.fleet-hint-box {
+    padding: 8px 12px;
+    border-radius: 8px;
+    background-color: rgba(16, 44, 66, 0.56);
+    border-width: 1px;
+    border-color: rgba(88, 224, 255, 0.42);
+    font-size: 11px;
+    color: #CBEFFF;
+    white-space: normal;
+    margin-bottom: 8px;
+}
+
+.fleet-unit-card {
+    flex-direction: column;
+    padding: 9px 11px;
+    margin-bottom: 8px;
+    border-radius: 10px;
+    background-color: rgba(12, 24, 46, 0.94);
+    border-width: 1.5px;
+    border-color: rgba(88, 242, 198, 0.58);
+}
+
+.fleet-unit-card--standby {
+    border-color: rgba(126, 146, 178, 0.42);
+    opacity: 0.80;
+}
+
+.fleet-unit-top {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.fleet-unit-portrait {
+    width: 52px;
+    height: 52px;
+    border-radius: 7px;
+    margin-right: 10px;
+    background-color: rgba(4, 10, 22, 0.94);
+}
+
+.fleet-unit-meta {
+    flex-grow: 1;
+}
+
+.fleet-unit-title {
+    font-size: 12px;
+    color: #FFFFFF;
+    -unity-font-style: bold;
+}
+
+.fleet-unit-stats {
+    font-size: 10px;
+    color: #9EE8FF;
+    margin-top: 2px;
+}
+
+.fleet-unit-controls {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.fleet-ctrl-btn {
+    height: 24px;
+    padding: 0 9px;
+    margin-right: 5px;
+    margin-top: 3px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(96, 206, 255, 0.52);
+    background-color: rgba(16, 36, 66, 0.92);
+    color: #DCF8FF;
+    font-size: 9px;
+    -unity-font-style: bold;
+}
+
+.fleet-ctrl-btn--deployed {
+    border-color: #5CF2C8;
+    background-color: rgba(14, 72, 58, 0.92);
+    color: #B4FFE8;
+}
+
+.fleet-ctrl-btn--upgrade {
+    border-color: #FFD859;
+    background-color: rgba(74, 48, 12, 0.92);
+    color: #FFF0B4;
+}
+
+.fleet-ctrl-btn--scrap {
+    border-color: rgba(255, 92, 118, 0.62);
+    background-color: rgba(66, 16, 28, 0.88);
+    color: #FFB4C2;
+}
+
+/* ---- Bottom Launch Footer ---- */
+.fleet-footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background-color: rgba(8, 18, 38, 0.95);
+    border-width: 1px;
+    border-color: rgba(255, 210, 88, 0.48);
+}
+
+.fleet-feedback {
+    font-size: 11px;
+    color: #8CF6D8;
+    -unity-font-style: bold;
+    flex-grow: 1;
+    margin-right: 10px;
+    white-space: normal;
+}
+
+.fleet-launch-btn {
+    height: 40px;
+    padding: 0 22px;
+    border-radius: 10px;
+    border-width: 2px;
+    border-color: #FFE068;
+    background-color: rgba(114, 72, 14, 0.96);
+    color: #FFF7D2;
+    font-size: 13px;
+    -unity-font-style: bold;
+    margin-left: 8px;
+}
+
+.fleet-launch-btn:hover {
+    background-color: rgba(168, 106, 18, 0.98);
+}
+
+.fleet-launch-btn--story {
+    border-color: #52E8FF;
+    background-color: rgba(14, 66, 98, 0.96);
+    color: #E2FAFF;
+}

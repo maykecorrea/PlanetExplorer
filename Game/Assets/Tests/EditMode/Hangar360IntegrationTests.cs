@@ -154,12 +154,23 @@ namespace PlanetDiscover.Tests.EditMode
 
             // Forja fundida (+X), Mesa Tática (-X) e paredes externas bloqueiam passagem
             Assert.IsFalse(HangarInteriorGridData.IsPointWalkable(8.9f, -0.8f, out _));
-            Assert.IsFalse(HangarInteriorGridData.IsPointWalkable(-7.7f, 1.5f, out _));
+            Assert.IsFalse(HangarInteriorGridData.IsPointWalkable(-8.1f, 1.5f, out _));
             Assert.IsFalse(HangarInteriorGridData.IsPointWalkable(0f, 16.0f, out _));
             Assert.IsFalse(HangarInteriorGridData.IsPointWalkable(0f, -16.0f, out _));
             Assert.IsFalse(HangarInteriorGridData.IsPointWalkable(12.2f, 0f, out _));
 
-            // Trava de câmera orbital 360° nunca pode escapar das paredes ou do teto abobadado
+            // Regressão anti-paredes invisíveis: corredores livres onde antes havia caixas infladas DEVEM ser caminháveis
+            Assert.IsTrue(HangarInteriorGridData.IsPointWalkable(-2.2f, 4.8f, out _), "Passagem entre Carrinho de Energia e nariz do Caça deve estar livre.");
+            Assert.IsTrue(HangarInteriorGridData.IsPointWalkable(3.2f, 4.2f, out _), "Passagem entre Console da Forja e nariz do Caça deve estar livre.");
+            Assert.IsTrue(HangarInteriorGridData.IsPointWalkable(-10.0f, -7.0f, out _), "Corredor Leste (onde antes havia muro invisível EastWall_Crates) deve estar livre.");
+            Assert.IsTrue(HangarInteriorGridData.IsPointWalkable(-6.8f, 2.2f, out _), "Espaço diante das telas da Mesa Tática (formato em L) deve estar livre.");
+
+            // Regressão caixotes reais: caixotes físicos que antes não tinham colisão agora bloqueiam passagem
+            Assert.IsFalse(HangarInteriorGridData.IsPointWalkable(-7.0f, 5.9f, out _), "Caixotes reais à frente da Mesa Tática devem ter colisão.");
+            Assert.IsFalse(HangarInteriorGridData.IsPointWalkable(4.1f, 8.0f, out _), "Caixote diagonal SW deve ter colisão.");
+            Assert.IsFalse(HangarInteriorGridData.IsPointWalkable(-7.0f, -12.1f, out _), "Caixote NE_01 deve ter colisão.");
+
+            // Trava de câmera orbital 360° nunca pode escapar das paredes, do teto abobadado ou da chapa do Mezanino Sul
             for (int yaw = 0; yaw < 360; yaw += 15)
             {
                 float rad = yaw * Mathf.Deg2Rad;
@@ -172,6 +183,20 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.LessOrEqual(cy, HangarInteriorGridData.ResolveVaultCeilingYAtX(cx, cz) + 0.01f);
                 Assert.GreaterOrEqual(cy, 0.50f);
             }
+
+            // Regressão: pista inicial de entrada (HeroRunwaySpawnZ) é caminhável e câmera inicial nunca nasce dentro/atrás do Mezanino Sul
+            Assert.IsTrue(HangarInteriorGridData.IsPointWalkable(0f, HangarInteriorGridData.HeroRunwaySpawnZ, out float runwayY));
+            Assert.AreEqual(0f, runwayY, 0.001f);
+
+            // Mesmo com o herói recuado até a Comporta Sul (Z=11.80) e distância 7.4m, a câmera nunca fica dentro da chapa de aço (Y=2.88..3.36, Z=12.65..15.25)
+            HangarInteriorGridData.ResolveUnobstructedCameraPosition(
+                0f, 1.55f, 11.80f,
+                0f, 3.465f, 18.95f,
+                out float southCamX, out float southCamY, out float southCamZ);
+            Assert.IsFalse(HangarInteriorGridData.IsPointInsideCameraBlocker(southCamX, southCamY, southCamZ),
+                $"Câmera próxima à Comporta Sul não pode ficar embutida no Mezanino/verga ({southCamX:F2}, {southCamY:F2}, {southCamZ:F2}).");
+            Assert.Less(southCamY, HangarInteriorGridData.CatwalkUndersideY - 0.10f,
+                "Câmera sob o Mezanino Sul deve ficar claramente abaixo da viga inferior (Y < 2.78m).");
         }
 
         [Test]
@@ -194,12 +219,62 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(ctrl.HangarRoomRoot, "Modelo 3D do Hangar 360° deve ser instanciado no runtime.");
             Assert.IsNotNull(ctrl.HeroTransform, "Herói deve ser instanciado dentro do Hangar 360°.");
 
+            Vector3 initCamPos = ctrl.HangarCamera.transform.position;
+            Assert.IsFalse(HangarInteriorGridData.IsPointInsideCameraBlocker(initCamPos.x, initCamPos.y, initCamPos.z),
+                $"Câmera inicial do Hangar nasceu dentro de um bloqueador estrutural: {initCamPos}");
+            Assert.Less(initCamPos.z, HangarInteriorGridData.SouthMezzanineFrontZ,
+                $"Câmera inicial do Hangar deve nascer à frente da borda do Mezanino Sul (Z < {HangarInteriorGridData.SouthMezzanineFrontZ}).");
+
             var stations = UnityEngine.Object.FindObjectsByType<HangarInteractableStation>(FindObjectsSortMode.None);
             Assert.GreaterOrEqual(stations.Length, 5, "Todas as 5 estações interativas [F] do Hangar devem estar montadas.");
 
             var problems = InteractableVisualGuard.AuditScene(ctrlGo.scene);
             Assert.AreEqual(0, problems.Count,
                 $"InteractableVisualGuard reportou problemas no Hangar 360°:\n{string.Join("\n", problems)}");
+        }
+
+        [Test]
+        public void Hangar360_TacticalConsoleLiveScreens_BuildAll6AnimatedMonitors_WithLiveFrameChanges()
+        {
+            var host = new GameObject("TestLiveConsoleHost");
+            _created.Add(host);
+
+            var live = host.AddComponent<HangarTacticalConsoleLiveController>();
+            var session = new GameSession();
+            live.Initialize(roomRoot: null, vfxParent: host.transform, session: session, tacticalCyanLight: null);
+
+            Assert.IsTrue(live.IsBuilt);
+            Assert.AreEqual(6, live.ScreenCount, "Console Tático (5 monitores) + Console da Forja (1 monitor) devem montar 6 telas vivas.");
+            Assert.GreaterOrEqual(live.DeskLedCount, 10, "Bancada do Console Tático deve ter LEDs físicos pulsantes.");
+
+            // Confere que o shader AAA dedicado existe em Resources
+            var shader = Resources.Load<Shader>(HangarTacticalConsoleLiveController.ScreenShaderResourcePath);
+            Assert.IsNotNull(shader, "Shader VFX_HangarTacticalLiveScreen deve carregar de Resources/Shaders/VFX/.");
+
+            // Confere que cada tela possui malha orientada válida e gera pixels realmente animados entre t=0.2s e t=2.7s
+            for (int i = 0; i < live.ScreenCount; i++)
+            {
+                var mesh = live.GetScreenMesh(i);
+                Assert.IsNotNull(mesh);
+                Assert.AreEqual(4, mesh.vertexCount);
+                Assert.AreEqual(6, mesh.triangles.Length);
+
+                var tex = live.GetScreenTexture(i);
+                Assert.IsNotNull(tex);
+                live.StepAllScreensImmediate(0.20f);
+                var frameA = tex.GetPixels32();
+                live.StepAllScreensImmediate(2.70f);
+                var frameB = tex.GetPixels32();
+
+                int changedPixels = 0;
+                for (int p = 0; p < frameA.Length; p++)
+                {
+                    if (frameA[p].r != frameB[p].r || frameA[p].g != frameB[p].g || frameA[p].b != frameB[p].b)
+                        changedPixels++;
+                }
+                Assert.Greater(changedPixels, 150,
+                    $"Tela viva #{i} ({HangarTacticalConsoleLiveController.DefaultMounts[i].Name}) precisa ter animação real passando na tela.");
+            }
         }
     }
 }

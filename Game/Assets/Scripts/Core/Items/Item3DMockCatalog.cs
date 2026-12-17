@@ -102,8 +102,8 @@ namespace PlanetDiscover.Core.Items
                         return Item3DMockShape.PetCompanion;
                 }
 
-                // 2) IDs específicos de gemas / cristais / relíquias
-                if (IsCrystalOrGemId(id))
+                // 2) IDs específicos de gemas / cristais / relíquias / blueprints holográficos
+                if (IsCrystalOrGemId(id) || id.StartsWith("bp_ship_", StringComparison.Ordinal))
                     return Item3DMockShape.GemCrystal;
 
                 // 3) Demais categorias de item

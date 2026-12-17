@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PlanetDiscover.Core.Cosmos;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -6,7 +7,7 @@ using UnityEngine.Rendering.Universal;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Palco 3D dedicado com RenderTexture transparente para exibir a Nave-Mãe 3D flutuando
+    /// Palco 3D dedicado com RenderTexture transparente para exibir a Nave selecionada em 3D flutuando
     /// à direita no Menu Exclusivo da Nave (<see cref="ShipEquipmentModalView"/>),
     /// seguindo exatamente a mesma lógica isolada do <see cref="Hero3DInspectionStage"/>.
     /// </summary>
@@ -25,6 +26,8 @@ namespace PlanetDiscover.Presentation.UI
         private Camera _stageCam;
         private Transform _shipPivot;
         private GameObject _shipModel;
+        private string _displayedShipId = "";
+        private readonly List<Material> _shipRuntimeMats = new List<Material>();
         private RenderTexture _renderTex;
         private Light _keyLight;
         private Light _rimLight;
@@ -54,6 +57,39 @@ namespace PlanetDiscover.Presentation.UI
             EnsureRenderTexture();
             if (_stageRoot != null) return;
             BuildStudioRig();
+        }
+
+        public void SetDisplayedShip(PlayableShipDefinition def)
+        {
+            EnsureBuilt();
+            def = def ?? PlayableShipCatalog.Get(PlayableShipCatalog.SovereignShipId);
+            if (_shipModel != null && string.Equals(_displayedShipId, def.ShipId, System.StringComparison.OrdinalIgnoreCase))
+                return;
+
+            if (_shipModel != null)
+            {
+                if (Application.isPlaying) Destroy(_shipModel);
+                else DestroyImmediate(_shipModel);
+                _shipModel = null;
+            }
+            for (int i = 0; i < _shipRuntimeMats.Count; i++)
+            {
+                if (_shipRuntimeMats[i] == null) continue;
+                if (Application.isPlaying) Destroy(_shipRuntimeMats[i]);
+                else DestroyImmediate(_shipRuntimeMats[i]);
+            }
+            _shipRuntimeMats.Clear();
+
+            _displayedShipId = def.ShipId;
+            _shipModel = PlayableShipVisualHelper.InstantiateFittedShip(
+                def,
+                _shipPivot,
+                targetRadius: 1.75f,
+                lockedHologram: false,
+                disableShadows: true,
+                createdMaterialsOut: _shipRuntimeMats);
+
+            if (_stageVisible) RenderSingleFrame();
         }
 
         public void SetStageVisible(bool visible)
@@ -408,6 +444,13 @@ namespace PlanetDiscover.Presentation.UI
             EndStageLights();
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            for (int i = 0; i < _shipRuntimeMats.Count; i++)
+            {
+                if (_shipRuntimeMats[i] == null) continue;
+                if (Application.isPlaying) Destroy(_shipRuntimeMats[i]);
+                else DestroyImmediate(_shipRuntimeMats[i]);
+            }
+            _shipRuntimeMats.Clear();
             if (_stageRoot != null)
             {
                 if (Application.isPlaying) Destroy(_stageRoot);

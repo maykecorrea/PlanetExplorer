@@ -178,13 +178,44 @@ namespace PlanetDiscover.Core.VaelMora
                 Add(L, i % 2 == 0 ? "vm_debris_08" : "vm_debris_05", "portao", new VmVec2(250f + (float)Math.Cos(a) * 11.5f, 250f + (float)Math.Sin(a) * 11.5f), -0.15f, true, i * 90f + 20f, 1.15f);
             }
 
-            // ---------------- 1 Margem dos Destroços
-            VmVec2[] cry = { V(200, 70), V(204, 75), V(300, 82), V(306, 76), V(314, 52), V(190, 40), V(196, 45), V(284, 112), V(214, 104), V(322, 94), V(178, 66), V(330, 70) };
-            for (int i = 0; i < cry.Length; i++) Add(L, "vm_crystal_mineral", "margem", cry[i], 0f, false, i * 53f, R(0.8f, 1.7f));
-            VmVec2[] deb = { V(222, 90), V(233, 97), V(288, 58), V(297, 40), V(206, 58), V(270, 96), V(214, 30), V(318, 36), V(186, 86), V(312, 112) };
-            for (int i = 0; i < deb.Length; i++) Add(L, Debris[i % Debris.Length], "margem", deb[i], -0.2f, false, i * 71f, R(1.1f, 1.8f), pitch: R(-8f, 8f), roll: R(-10f, 10f));
-            VmVec2[] mtree = { V(176, 96), V(318, 116), V(200, 124), V(300, 128), V(168, 50), V(334, 46) };
-            for (int i = 0; i < mtree.Length; i++) Add(L, i % 2 == 0 ? "vm_glass_tree_b" : "vm_glass_tree_a", "margem", mtree[i], 0f, false, i * 67f, R(0.65f, 0.9f));
+            // ---------------- 1 Margem dos Destroços (cenário AAA de chegada: ruínas, muralhas, arcos, destroços, cristais e árvores periféricas)
+            VmVec2[] cry = { V(200, 70), V(204, 75), V(300, 82), V(306, 76), V(314, 52), V(190, 40), V(196, 45), V(284, 112), V(214, 104), V(322, 94), V(178, 66), V(330, 70),
+                             V(231, 66), V(269, 68), V(220, 82), V(282, 84), V(233, 108), V(268, 108) };
+            for (int i = 0; i < cry.Length; i++)
+                if (FreeGround(cry[i], 4.5f)) Add(L, "vm_crystal_mineral", "margem", cry[i], 0f, false, i * 53f, R(0.9f, 1.85f));
+
+            VmVec2[] deb = { V(222, 90), V(233, 97), V(288, 58), V(297, 40), V(206, 58), V(270, 96), V(214, 30), V(318, 36), V(186, 86), V(312, 112),
+                             V(229, 54), V(271, 54), V(227, 78), V(273, 78), V(216, 64), V(286, 66), V(236, 126), V(265, 126), V(210, 98), V(292, 98) };
+            for (int i = 0; i < deb.Length; i++)
+                if (FreeGround(deb[i], 4.5f)) Add(L, Debris[i % Debris.Length], "margem", deb[i], -0.18f, false, i * 71f, R(1.15f, 1.95f), pitch: R(-7f, 7f), roll: R(-9f, 9f));
+
+            // Ruínas monumentais e estruturas de posto antigo cercando a clareira de pouso (sempre livres da linha dourada e dentro do chunk margem)
+            var mRuins = new (string piece, VmVec2 pos, float yaw, float scale)[]
+            {
+                ("vm_ruined_building", V(214, 80), 34f, 1.15f),
+                ("vm_ruined_building", V(288, 82), 218f, 1.12f),
+                ("vm_ruined_building", V(206, 112), 62f, 1.05f),
+                ("vm_ruined_building", V(296, 112), 245f, 1.08f),
+                ("vm_temple_arch",     V(250, 108), 0f,  0.88f),
+                ("vm_temple_arch",     V(250, 146), 0f,  0.94f),
+                ("vm_debris_05",       V(235, 84), 25f,  1.45f),
+                ("vm_debris_08",       V(265, 84), 205f, 1.45f),
+                ("vm_debris_05",       V(232, 42), 12f,  1.50f),
+                ("vm_debris_08",       V(268, 42), 192f, 1.50f),
+            };
+            for (int i = 0; i < mRuins.Length; i++)
+            {
+                var r = mRuins[i];
+                var pieceInfo = GetPiece(r.piece);
+                bool solid = pieceInfo != null && (pieceInfo.Collider == VmPieceCollider.Box || pieceInfo.Collider == VmPieceCollider.Trunk);
+                if (!solid || FreeGround(r.pos, 5.2f))
+                    Add(L, r.piece, "margem", r.pos, -0.12f, false, r.yaw, r.scale);
+            }
+
+            VmVec2[] mtree = { V(176, 96), V(318, 116), V(200, 124), V(300, 128), V(168, 50), V(334, 46),
+                               V(196, 66), V(306, 64), V(212, 134), V(288, 136) };
+            for (int i = 0; i < mtree.Length; i++)
+                if (FreeGround(mtree[i], 5.5f)) Add(L, i % 2 == 0 ? "vm_glass_tree_b" : "vm_glass_tree_a", "margem", mtree[i], 0f, false, i * 67f, R(0.68f, 0.96f));
             // colunas que guiam do acampamento até a Ponte Sul
             foreach (float z in new[] { 150f, 178f })
                 for (int s = -1; s <= 1; s += 2) Add(L, z < 160f ? "vm_debris_05" : "vm_debris_08", "margem", V(250f + s * 9f, z), 0f, false, z + s * 30f, 1.3f);

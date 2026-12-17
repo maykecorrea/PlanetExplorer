@@ -104,12 +104,14 @@ namespace PlanetDiscover.Backend
         public AvatarCustomizationData Avatar;
         public WeaponEnchantProgressState WeaponEnchants;
         public PlanetConquestManager PlanetConquest;
+        public CosmicStoryCampaignProgressState CosmicStory;
         public int CrystalDust;
         public PvPRankingProfile PvPProfile;
         public List<CombatUnitState> Squad = new List<CombatUnitState>();
         public List<CombatUnitState> ReserveSquad = new List<CombatUnitState>();
         public List<PartyVitalSnapshot> PartyVitalsAtSave = new List<PartyVitalSnapshot>();
         public string LastCheckpointSocketName;
+        public List<string> AutoSavedFirstEntryPlanets = new List<string>();
         public ActiveSpecialEvent ActiveEvent;
         public bool HasActiveEvent;
         public List<SerializedPlanetGridDto> PlanetGrids = new List<SerializedPlanetGridDto>();
@@ -266,6 +268,33 @@ namespace PlanetDiscover.Backend
                 }
             }
             return 0;
+        }
+
+        /// <summary>
+        /// Retorna o slot manual (1..4) mais recentemente salvo pertencente à campanha informada (último save spot do jogador),
+        /// ou 0 se nenhum slot pertencer a essa campanha.
+        /// </summary>
+        public int FindMostRecentManualSlotForCampaign(string campaignId)
+        {
+            string clean = SanitizeCampaignId(campaignId);
+            if (string.IsNullOrEmpty(clean)) return 0;
+            var summaries = GetAllSlotSummaries();
+            int bestSlot = 0;
+            string bestIso = "";
+            for (int i = 0; i < summaries.Length; i++)
+            {
+                var s = summaries[i];
+                if (s == null || !s.Exists) continue;
+                if (!string.Equals(SanitizeCampaignId(s.CampaignId), clean, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string iso = s.SavedAtIso ?? "";
+                if (bestSlot == 0 || string.CompareOrdinal(iso, bestIso) > 0)
+                {
+                    bestSlot = s.SlotIndex;
+                    bestIso = iso;
+                }
+            }
+            return bestSlot;
         }
 
         /// <summary>
@@ -543,12 +572,16 @@ namespace PlanetDiscover.Backend
                 Avatar = session.Avatar != null ? session.Avatar.Clone() : null,
                 WeaponEnchants = session.WeaponEnchants,
                 PlanetConquest = session.PlanetConquest,
+                CosmicStory = session.CosmicStory,
                 CrystalDust = session.CrystalDust,
                 PvPProfile = session.PvPProfile,
                 Squad = new List<CombatUnitState>(session.PlayerSquad),
                 ReserveSquad = new List<CombatUnitState>(session.ReserveSquad),
                 PartyVitalsAtSave = ConsumableAndFoodRules.CapturePartyVitals(session.PlayerSquad),
                 LastCheckpointSocketName = session.LastCheckpointSocketName,
+                AutoSavedFirstEntryPlanets = session.AutoSavedFirstEntryPlanets != null
+                    ? new List<string>(session.AutoSavedFirstEntryPlanets)
+                    : new List<string>(),
                 ActiveEvent = session.Events.CurrentEvent,
                 HasActiveEvent = session.Events.CurrentEvent != null
             };
@@ -621,6 +654,7 @@ namespace PlanetDiscover.Backend
             session.RestoreAvatarCustomization(snap.Avatar);
             session.RestoreWeaponEnchants(snap.WeaponEnchants);
             session.RestorePlanetConquestState(snap.PlanetConquest);
+            session.RestoreCosmicStoryState(snap.CosmicStory);
             session.RestoreReserveSquad(snap.ReserveSquad);
             session.SyncStoryPartySquadForChapter01();
             SurvivalNeedsSystem.EnsureInitialized(session.PlayerSquad);
@@ -658,6 +692,7 @@ namespace PlanetDiscover.Backend
             }
             if (!string.IsNullOrWhiteSpace(snap.LastCheckpointSocketName))
                 session.LastCheckpointSocketName = snap.LastCheckpointSocketName;
+            session.RestoreAutoSavedFirstEntryPlanets(snap.AutoSavedFirstEntryPlanets);
             session.LastLoadedPartyVitals = snap.PartyVitalsAtSave;
         }
 

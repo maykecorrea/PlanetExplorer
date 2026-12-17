@@ -301,8 +301,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             _respawn = _hero.position;
             _heroAnim?.SetCombatStance(false, false);
             _heroAnim?.SetExplorationLocomotion(0f, false, _hero.position.y - _heroFoot, 0.1f, 0f);
-            if (IsAureliaInParty && _aurelia != null) { _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f); PlaceOnGround(_aurelia, _aurFoot); }
-            if (_valerius != null) { _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f); PlaceOnGround(_valerius, _valFoot); }
+            if (IsAureliaActiveInParty && _aurelia != null) { _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f); PlaceOnGround(_aurelia, _aurFoot); }
+            if (IsValeriusActiveInParty && _valerius != null) { _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f); PlaceOnGround(_valerius, _valFoot); }
             _vy = 0f; _valVy = 0f; _aurVy = 0f;
             if (_camPivot != null) _camPivot.position = _hero.position;
             Mode = VmMode.Arena;

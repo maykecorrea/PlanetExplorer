@@ -167,32 +167,44 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        private sealed class FakeMinimapSource : IKharDunMinimapSource
+        {
+            public PlanetDiscover.Core.Navigation.WalkGridNavGraph Nav { get; } =
+                new PlanetDiscover.Core.Navigation.WalkGridNavGraph(16, 16, 2f, 0.5f, (x, y) => true, (x, y) => 0);
+            public string ZoneTitle => "TERRA NOVA";
+            public bool IsCave => false;
+            public Transform Hero => null;
+            public Transform Partner => null;
+            public float CameraYawDegrees => 0f;
+            public void CollectMarkers(System.Collections.Generic.List<KharDunHudMinimap.Marker> into) { }
+        }
+
         [Test]
         public void M2_F4_Minimap_ThreeStatesCycling_Small_BigOverlay_Hidden()
         {
             var canvasGo = new GameObject("TestCanvas", typeof(RectTransform), typeof(Canvas));
             var font = Resources.Load<Font>("Fonts/PlanetDiscoverRunic");
-            var minimap = _holder.AddComponent<HudMinimapController>();
-            minimap.Initialize(null, canvasGo.transform, font);
+            var minimap = KharDunHudMinimap.Build(canvasGo.transform, font, new FakeMinimapSource());
 
-            // Estado Inicial: SmallRight
-            Assert.AreEqual(MinimapDisplayMode.SmallRight, minimap.DisplayMode);
-            Assert.IsTrue(minimap.IsVisible);
+            Assert.IsNotNull(minimap);
+            // Estado Inicial: Corner
+            Assert.AreEqual(KharDunMinimapMode.Corner, minimap.Mode);
+            Assert.IsFalse(MenuOpenState.BigMapOpen);
 
-            // 1º Ciclo: BigOverlay (Centro, semitransparente, escala 2.2x)
-            minimap.CycleMapState();
-            Assert.AreEqual(MinimapDisplayMode.BigOverlay, minimap.DisplayMode);
-            Assert.IsTrue(minimap.IsVisible);
+            // 1º Ciclo: Expanded (Mapa inteiro centralizado)
+            minimap.CycleMode();
+            Assert.AreEqual(KharDunMinimapMode.Expanded, minimap.Mode);
+            Assert.IsTrue(MenuOpenState.BigMapOpen);
 
             // 2º Ciclo: Hidden (Oculto)
-            minimap.CycleMapState();
-            Assert.AreEqual(MinimapDisplayMode.Hidden, minimap.DisplayMode);
-            Assert.IsFalse(minimap.IsVisible);
+            minimap.CycleMode();
+            Assert.AreEqual(KharDunMinimapMode.Hidden, minimap.Mode);
+            Assert.IsFalse(MenuOpenState.BigMapOpen);
 
-            // 3º Ciclo: Volta para SmallRight
-            minimap.CycleMapState();
-            Assert.AreEqual(MinimapDisplayMode.SmallRight, minimap.DisplayMode);
-            Assert.IsTrue(minimap.IsVisible);
+            // 3º Ciclo: Volta para Corner
+            minimap.CycleMode();
+            Assert.AreEqual(KharDunMinimapMode.Corner, minimap.Mode);
+            Assert.IsFalse(MenuOpenState.BigMapOpen);
 
             if (Application.isPlaying) UnityEngine.Object.Destroy(canvasGo);
             else UnityEngine.Object.DestroyImmediate(canvasGo);

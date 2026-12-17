@@ -328,12 +328,29 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private static void AddCollider(GameObject go, VmPlacement pl)
         {
+            if (pl.Piece == "vm_temple_arch" && pl.Collider == VmPieceCollider.None
+                && !string.Equals(pl.Region, "templo", StringComparison.Ordinal)
+                && !string.Equals(pl.Region, "ruinas", StringComparison.Ordinal))
+            {
+                // Laje interna de pedra do vm_temple_arch (topo nativo em y = 0,42 m, escala acompanhada automaticamente pelo Transform)
+                var floorGo = new GameObject("TempleArchRoad_FloorCollider");
+                floorGo.transform.SetParent(go.transform, false);
+                floorGo.transform.localPosition = new Vector3(0f, 0.21f, 0f);
+                var floorCol = floorGo.AddComponent<BoxCollider>();
+                floorCol.size = new Vector3(8.8f, 0.42f, 9.2f);
+                return;
+            }
+
             switch (pl.Collider)
             {
                 case VmPieceCollider.Trunk:
                 {
                     var piece = VaelMoraMapPlan.GetPiece(pl.Piece);
-                    var cc = go.AddComponent<CapsuleCollider>(); cc.radius = piece != null ? piece.TrunkRadius : 0.5f; cc.height = 7f; cc.center = new Vector3(0f, 3.5f, 0f);
+                    float baseRadius = piece != null ? piece.TrunkRadius : 0.5f;
+                    // Árvores de vidro gigantes (vm_glass_tree_a/b) possuem raízes salientes largas (~1,25 m): alarga cápsula para impedir mobs de entrar nas raízes!
+                    if (pl.Piece == "vm_glass_tree_a" || pl.Piece == "vm_glass_tree_b")
+                        baseRadius = Mathf.Max(baseRadius, 1.25f);
+                    var cc = go.AddComponent<CapsuleCollider>(); cc.radius = baseRadius; cc.height = 7f; cc.center = new Vector3(0f, 3.5f, 0f);
                     break;
                 }
                 case VmPieceCollider.Box:

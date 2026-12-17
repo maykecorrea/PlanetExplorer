@@ -429,7 +429,7 @@ namespace PlanetDiscover.Presentation
                 ? session.PlayerSquad[0]
                 : null;
             if (leaderUnit != null)
-                SyncModularAvatarEquipment(heroGo, leaderUnit, session?.Avatar);
+                SyncModularAvatarEquipment(heroGo, leaderUnit, session?.Avatar, sourceModelResourcePath: modelPath);
 
             // Conecta arma equipada (ou arma padrão do protagonista)
             CharacterWeaponAttachmentController weaponCtrl = null;
@@ -499,11 +499,12 @@ namespace PlanetDiscover.Presentation
                 ?? partnerTransform.gameObject.AddComponent<HeroAnimationController>();
             anim.LoadAllClipsFromResources();
             string partnerIdleLookup = !string.IsNullOrEmpty(profileId) ? profileId : partnerTransform.name;
-            string partnerGenderIdle = CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(partnerIdleLookup);
+            string partnerDistinctIdle = CharacterIdlePersonalityCatalog.GetIdleClip(partnerIdleLookup)
+                ?? CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(partnerIdleLookup);
             if (!string.IsNullOrEmpty(profileId))
-                anim.ApplyProfile(profileId, combatStance: false, preferredIdleClipOverride: partnerGenderIdle);
+                anim.ApplyProfile(profileId, combatStance: false, preferredIdleClipOverride: partnerDistinctIdle);
             else
-                anim.SetPreferredIdleClip(partnerGenderIdle, refreshNow: true);
+                anim.SetPreferredIdleClip(partnerDistinctIdle, refreshNow: true);
             anim.SetCombatStance(false, playTransitionAnim: false);
             anim.PlayPersonalityIdle(partnerIdleLookup, 0.15f, fullLayer: false);
 
@@ -594,7 +595,7 @@ namespace PlanetDiscover.Presentation
             string lookupId = !string.IsNullOrEmpty(optionalProfileId) ? optionalProfileId : go.name;
             string genderIdle = isMonsterIdle
                 ? null
-                : CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(lookupId);
+                : (CharacterIdlePersonalityCatalog.GetIdleClip(lookupId) ?? CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(lookupId));
 
             if (!string.IsNullOrEmpty(optionalProfileId))
                 ctrl.ApplyProfile(optionalProfileId, combatStance, preferredIdleClipOverride: genderIdle);
@@ -661,11 +662,41 @@ namespace PlanetDiscover.Presentation
             GameObject heroGo,
             PlanetDiscover.Core.Combat.CombatUnitState unit,
             PlanetDiscover.Core.Characters.AvatarCustomizationData avatar = null,
-            Transform visualRoot = null)
+            Transform visualRoot = null,
+            string sourceModelResourcePath = null)
         {
             if (heroGo == null || unit == null) return;
-            var assembler = heroGo.GetComponent<PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler>()
+            var existingAsm = heroGo.GetComponent<PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler>();
+            if (existingAsm != null && !string.IsNullOrEmpty(sourceModelResourcePath))
+                existingAsm.SourceModelResourcePath = sourceModelResourcePath;
+            if (!string.IsNullOrEmpty(sourceModelResourcePath)
+                && (sourceModelResourcePath.IndexOf("Hero_Male_Base", StringComparison.OrdinalIgnoreCase) >= 0
+                    || sourceModelResourcePath.IndexOf("Hero_Female_Base", StringComparison.OrdinalIgnoreCase) >= 0
+                    || sourceModelResourcePath.IndexOf("Legendary_", StringComparison.OrdinalIgnoreCase) >= 0
+                    || sourceModelResourcePath.IndexOf("Class_", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                if (existingAsm != null)
+                {
+                    if (visualRoot != null)
+                        existingAsm.SetVisualRoot(visualRoot);
+                    existingAsm.ApplyLoadout(unit, PlanetDiscover.Core.Characters.AvatarGenderArchetype.Male, force: true);
+                }
+                return;
+            }
+            if (!PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler.AllowsArmorVisualOverlays(unit, heroGo))
+            {
+                if (existingAsm != null)
+                {
+                    if (visualRoot != null)
+                        existingAsm.SetVisualRoot(visualRoot);
+                    existingAsm.ApplyLoadout(unit, PlanetDiscover.Core.Characters.AvatarGenderArchetype.Male, force: true);
+                }
+                return;
+            }
+            var assembler = existingAsm
                             ?? heroGo.AddComponent<PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler>();
+            if (!string.IsNullOrEmpty(sourceModelResourcePath))
+                assembler.SourceModelResourcePath = sourceModelResourcePath;
             if (visualRoot != null)
                 assembler.SetVisualRoot(visualRoot);
             bool allyFemale = false;
@@ -864,6 +895,7 @@ namespace PlanetDiscover.Presentation
                     || n.IndexOf("StageContactShadowDisc", StringComparison.OrdinalIgnoreCase) >= 0
                     || n.IndexOf("SkillChargeVfx", StringComparison.OrdinalIgnoreCase) >= 0
                     || n.IndexOf("SkillResidueSmoke", StringComparison.OrdinalIgnoreCase) >= 0
+                    || n.StartsWith(PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.RootObjectName, StringComparison.Ordinal)
                     || n.IndexOf("Telegraph", StringComparison.OrdinalIgnoreCase) >= 0
                     || n.IndexOf("Decal", StringComparison.OrdinalIgnoreCase) >= 0)
                 {

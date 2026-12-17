@@ -49,6 +49,8 @@ namespace PlanetDiscover.Presentation.UI
         private readonly VisualElement _spark;
         private IVisualElementScheduledItem _tickItem;
         private float _stageSize = 480f;
+        private float _stageWidth = 480f;
+        private float _stageHeight = 480f;
 
         // estado
         private string _unitKey;
@@ -150,7 +152,7 @@ namespace PlanetDiscover.Presentation.UI
             RegisterCallback<DetachFromPanelEvent>(_ => _tickItem?.Pause());
         }
 
-        /// <summary>Monta placa + camada de faísca no palco quadrado (a faísca fica ATRÁS da placa).</summary>
+        /// <summary>Monta placa + camada de faísca no palco responsivo (a faísca fica ATRÁS da placa).</summary>
         public void AttachTo(VisualElement stage, VisualElement sparkBehind = null)
         {
             if (stage == null) return;
@@ -159,30 +161,47 @@ namespace PlanetDiscover.Presentation.UI
             stage.Add(this);
             stage.RegisterCallback<GeometryChangedEvent>(evt =>
             {
-                float s = Mathf.Min(stage.layout.width, stage.layout.height);
-                if (s > 8f && Mathf.Abs(s - _stageSize) > 0.5f)
+                float rw = stage.layout.width;
+                float rh = stage.layout.height;
+                float s = Mathf.Min(rw, rh);
+                if (s > 8f && (Mathf.Abs(rw - _stageWidth) > 0.5f || Mathf.Abs(rh - _stageHeight) > 0.5f))
                 {
+                    _stageWidth = rw;
+                    _stageHeight = rh;
                     _stageSize = s;
                     ApplyStageGeometry();
                 }
             });
-            float initial = Mathf.Min(stage.resolvedStyle.width, stage.resolvedStyle.height);
-            if (initial > 8f) _stageSize = initial;
+            float initW = stage.resolvedStyle.width;
+            float initH = stage.resolvedStyle.height;
+            if (initW > 8f && initH > 8f)
+            {
+                _stageWidth = initW;
+                _stageHeight = initH;
+                _stageSize = Mathf.Min(initW, initH);
+            }
             else if (stage.style.width.keyword == StyleKeyword.Undefined && stage.style.width.value.unit == LengthUnit.Pixel)
-                _stageSize = stage.style.width.value.value;
+            {
+                _stageWidth = stage.style.width.value.value;
+                _stageHeight = stage.style.height.value.unit == LengthUnit.Pixel ? stage.style.height.value.value : _stageWidth;
+                _stageSize = Mathf.Min(_stageWidth, _stageHeight);
+            }
             ApplyStageGeometry();
         }
 
-        /// <summary>Tamanho/posição em px a partir do palco: nunca menor que o legível, nunca cobre HP/MP nem o herói.</summary>
+        /// <summary>Tamanho/posição responsivos em px a partir do palco full-bleed: centralizado e acima dos controles de rotação.</summary>
         public void ApplyStageGeometry()
         {
+            float sw = Mathf.Max(120f, _stageWidth);
+            float sh = Mathf.Max(120f, _stageHeight);
             float s = Mathf.Max(120f, _stageSize);
-            float h = Mathf.Clamp(s * 0.135f, 52f, 104f);
-            float w = Mathf.Clamp(s * 0.54f, 210f, 400f);
+            float h = Mathf.Clamp(s * 0.125f, 52f, 92f);
+            float w = Mathf.Clamp(s * 0.52f, 210f, Mathf.Min(390f, sw - 24f));
             style.width = w;
             style.height = h;
-            style.left = (s - w) * 0.5f;
-            style.top = Mathf.Min(s * PlaqueTopFrac, s - h - 2f);
+            style.left = (sw - w) * 0.5f;
+            float bottomReserve = sh > 340f ? 46f : 4f;
+            style.top = Mathf.Min(sh * PlaqueTopFrac, sh - h - bottomReserve);
             LayoutText();
             _spark.MarkDirtyRepaint();
         }
@@ -498,6 +517,13 @@ namespace PlanetDiscover.Presentation.UI
             return new Vector2(cx + Mathf.Cos(a) * R, cy + Mathf.Sin(a) * R);
         }
 
+        private static Vector2 RingPoint(Rect r, float s, float angleDeg)
+        {
+            float a = angleDeg * Mathf.Deg2Rad;
+            float cx = r.width * 0.5f, cy = r.height * RingCenterYFrac, R = s * RingRadiusFrac;
+            return new Vector2(cx + Mathf.Cos(a) * R, cy + Mathf.Sin(a) * R);
+        }
+
         private void PaintSpark(Painter2D p, Rect r, float now)
         {
             float s = Mathf.Min(r.width, r.height);
@@ -505,8 +531,8 @@ namespace PlanetDiscover.Presentation.UI
             float t = SparkProgressAt(now);
             if (t < 0f || t > 1f) return;
 
-            Vector2 launchFrom = new Vector2(s * 0.5f, s * PlaqueTopFrac);
-            Vector2 ringBottom = RingPoint(s, 90f);
+            Vector2 launchFrom = new Vector2(r.width * 0.5f, r.height * PlaqueTopFrac);
+            Vector2 ringBottom = RingPoint(r, s, 90f);
             const float tLaunchEnd = 0.16f, tOrbitEnd = 0.84f;
             Color gold = new Color(1f, 0.84f, 0.38f, 1f);
             Color white = new Color(1f, 0.98f, 0.86f, 1f);
@@ -545,13 +571,13 @@ namespace PlanetDiscover.Presentation.UI
                     float ang0 = 90f + dir * 180f * a0, ang1 = 90f + dir * 180f * aa;
                     float age = ue - a0;
                     p.strokeColor = new Color(gold.r, gold.g, gold.b, 0.80f * Mathf.Clamp01(1f - age * 1.35f) * fade);
-                    Line(p, RingPoint(s, ang0), RingPoint(s, ang1));
+                    Line(p, RingPoint(r, s, ang0), RingPoint(r, s, ang1));
                 }
                 // cometa: cabeça + 16 pontos de cauda
                 for (int k = 16; k >= 0; k--)
                 {
                     float uk = Mathf.Max(0f, ue - k * 0.0125f);
-                    Vector2 pt = RingPoint(s, 90f + dir * 180f * uk);
+                    Vector2 pt = RingPoint(r, s, 90f + dir * 180f * uk);
                     float f = 1f - k / 17f;
                     float rad = s * (0.006f + 0.016f * f);
                     Dot(p, pt, rad * 2.6f, new Color(gold.r, gold.g, gold.b, 0.22f * f * fade));
@@ -563,7 +589,7 @@ namespace PlanetDiscover.Presentation.UI
             if (t > tOrbitEnd - 0.04f)
             {
                 float b = Mathf.Clamp01((t - (tOrbitEnd - 0.04f)) / (1f - (tOrbitEnd - 0.04f)));
-                Vector2 top = RingPoint(s, 270f);
+                Vector2 top = RingPoint(r, s, 270f);
                 float rad = s * (0.015f + 0.05f * b);
                 float al = (1f - b) * 0.95f;
                 Dot(p, top, rad * 1.6f, new Color(gold.r, gold.g, gold.b, 0.18f * al));

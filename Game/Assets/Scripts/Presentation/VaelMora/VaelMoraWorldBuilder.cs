@@ -441,18 +441,30 @@ namespace PlanetDiscover.Presentation.VaelMora
         private static void BuildMargem(VaelMoraWorld w)
         {
             var root = new GameObject("Zone1_MargemDosDestrocos").transform; root.SetParent(w.SurfaceRoot, false);
-            var ship = SlotOrPrim(w, "nave_exploracao_pousada", root, G(VaelMoraLayout.LandingShip.X, VaelMoraLayout.LandingShip.Z), 9f, PrimitiveType.Capsule, new Vector3(10f, 6f, 10f), Lit("ship", new Color(0.85f, 0.85f, 0.9f), 0.7f, 0.6f), 180f);
+            var shipPos = G(VaelMoraLayout.LandingShip.X, VaelMoraLayout.LandingShip.Z);
+            // Nave orientada corretamente para frente/NE (+Z do modelo = proa apontando para a clareira de pouso,
+            // não mais de costas com yaw=180°!), inclinada levemente pelo impacto e assentada firmemente no solo.
+            var ship = SlotOrPrim(w, "nave_exploracao_pousada", root, shipPos, 6.8f, PrimitiveType.Capsule, new Vector3(10f, 6f, 10f), Lit("ship", new Color(0.85f, 0.85f, 0.9f), 0.7f, 0.6f), 16f);
             // Ponto de embarque livre para retorno à Nave-Mãe diretamente no modelo 3D da nave (INTERACTABLE_VISUAL_GUARD)
             if (ship != null)
             {
+                ship.transform.rotation = Quaternion.Euler(-5.5f, 16f, 4.5f);
+                ReseatWorldBoundsOnGround(ship, shipPos.y, embedDepth: 0.55f);
                 AddSnugBoxCollider(ship, 0.72f);
                 Interact(ship, "landing_ship_return", VmInteractKind.BoardLandingShip, 9.5f);
-                var beaconPos = G(VaelMoraLayout.LandingShip.X, VaelMoraLayout.LandingShip.Z + 5.5f, 0.08f);
+
+                // Marca de impacto / vala escurecida atrás e sob o casco da nave
+                var scarMat = Lit("crash_scar", new Color(0.14f, 0.13f, 0.11f), 0.12f, 0.05f);
+                Prim(PrimitiveType.Cylinder, "ShipCrashCrater", root, G(VaelMoraLayout.LandingShip.X - 1.2f, VaelMoraLayout.LandingShip.Z - 3.6f, 0.04f),
+                    new Vector3(11.5f, 0.08f, 16.0f), scarMat, false, Quaternion.Euler(0f, 16f, 0f));
+
+                // Beacon holográfico da rampa de embarque à frente-direita da nave
+                var beaconPos = G(VaelMoraLayout.LandingShip.X + 4.4f, VaelMoraLayout.LandingShip.Z + 5.6f, 0.08f);
                 var pad = Prim(PrimitiveType.Cylinder, "ShipBoardingBeacon", root, beaconPos, new Vector3(3.2f, 0.06f, 3.2f), Fresnel("ship_return_beacon", new Color(0.25f, 0.88f, 1f), 0.55f), false);
                 var bLight = new GameObject("ShipBoardingLight").AddComponent<Light>();
                 bLight.transform.SetParent(pad.transform, false);
                 bLight.transform.localPosition = new Vector3(0f, 2.2f, 0f);
-                bLight.type = LightType.Point; bLight.range = 10f; bLight.intensity = 1.8f; bLight.color = new Color(0.35f, 0.90f, 1f);
+                bLight.type = LightType.Point; bLight.range = 12f; bLight.intensity = 2.0f; bLight.color = new Color(0.35f, 0.90f, 1f);
             }
             var sc = SlotOrPrim(w, "scanner_outpost", root, G(VaelMoraLayout.ScannerOutpost.X, VaelMoraLayout.ScannerOutpost.Z), 2.2f, PrimitiveType.Cylinder, new Vector3(3f, 0.6f, 3f), Stone);
             var mast = Prim(PrimitiveType.Cylinder, "Scanner_Mast", root, G(VaelMoraLayout.ScannerOutpost.X, VaelMoraLayout.ScannerOutpost.Z, 4f), new Vector3(0.35f, 4f, 0.35f), Lit("scan_mast", new Color(0.8f, 0.82f, 0.86f), 0.7f, 0.8f), true);
@@ -468,17 +480,139 @@ namespace PlanetDiscover.Presentation.VaelMora
                 OverrideMaterials(c, Crystal("ciano", new Color(0.05f, 0.25f, 0.35f), new Color(0.3f, 1.4f, 2f)));
                 Interact(c, "cyan_" + i, VmInteractKind.CyanCrystal, 2.4f, i);
             }
-            // destroços espalhados
-            for (int i = 0; i < 8; i++)
+
+            // Cenário AAA da Margem dos Destroços: formações rochosas, muralhas antigas em ruínas,
+            // estruturas de posto avançado, placas de fuselagem e pilones de sinalização ao redor da chegada.
+            BuildMargemCrashSiteArchitecture(w, root);
+            // Mobs iniciais ao redor dos destroços (fora da zona segura imediata da nave/spawn)
+            AddMargemOutskirtsMobs(root);
+        }
+
+        private static void BuildMargemCrashSiteArchitecture(VaelMoraWorld w, Transform root)
+        {
+            var scenRoot = new GameObject("Margem_CrashSiteScenario").transform;
+            scenRoot.SetParent(root, false);
+
+            var basaltMat = LitPbr("margem_basalt", "Textures/VaelMoraMap/T_Map_Layer_stone", new Color(0.36f, 0.38f, 0.36f), new Vector2(2f, 2f), 0.18f, 0.08f);
+            var ruinWallMat = LitPbr("margem_ruin_wall", "Textures/VaelMoraMap/T_Map_Layer_stone", new Color(0.46f, 0.45f, 0.40f), new Vector2(2.4f, 1.4f), 0.24f, 0.12f);
+            var hullMat = LitPbr("wreck_hull", "Textures/PBR/mat_titanium_hull", new Color(0.55f, 0.58f, 0.62f), new Vector2(1.5f, 1.5f), 0.45f, 0.72f);
+            var beaconMat = Crystal("margem_beacon", new Color(0.08f, 0.32f, 0.42f), new Color(0.35f, 1.45f, 1.95f));
+
+            // 1) Afloramentos rochosos e grandes pedras emoldurando a clareira de chegada (esquerda, direita e fundo da nave)
+            var rockClusters = new (float x, float z, float sx, float sy, float sz, float yaw)[]
             {
-                float x = 170f + i * 22f, z = 30f + (i % 3) * 9f;
-                Prim(PrimitiveType.Cube, "Wreck_" + i, root, G(x, z, 0.6f), new Vector3(2.5f + i % 2, 1.2f, 4f), LitPbr("wreck_hull", "Textures/PBR/mat_titanium_hull", new Color(0.55f, 0.58f, 0.62f), new Vector2(1.5f, 1.5f), 0.45f, 0.72f), true, Quaternion.Euler(8f * i, 37f * i, 12f));
+                (226f, 44f, 4.8f, 2.8f, 3.9f, 22f),
+                (222f, 48f, 3.1f, 1.9f, 2.8f, 68f),
+                (232f, 32f, 5.4f, 3.2f, 4.2f, 114f),
+                (274f, 42f, 5.2f, 3.1f, 4.0f, 35f),
+                (279f, 48f, 3.4f, 2.0f, 2.9f, 145f),
+                (268f, 28f, 5.6f, 3.4f, 4.4f, 82f),
+                (218f, 70f, 5.8f, 3.6f, 4.6f, 18f),
+                (213f, 76f, 3.6f, 2.1f, 3.2f, 110f),
+                (284f, 72f, 5.6f, 3.4f, 4.2f, 152f),
+                (290f, 78f, 3.8f, 2.2f, 3.4f, 42f),
+                (228f, 96f, 4.4f, 2.6f, 3.8f, 76f),
+                (276f, 98f, 4.6f, 2.8f, 3.6f, 128f),
+                (204f, 60f, 6.4f, 4.1f, 5.0f, 55f),
+                (298f, 62f, 6.2f, 3.9f, 4.8f, 165f),
+            };
+            for (int i = 0; i < rockClusters.Length; i++)
+            {
+                var r = rockClusters[i];
+                var rock = Prim(PrimitiveType.Sphere, "MargemRock_" + i, scenRoot,
+                    G(r.x, r.z, r.sy * 0.28f), new Vector3(r.sx, r.sy, r.sz), basaltMat, true,
+                    Quaternion.Euler(6f * (i % 3), r.yaw, -5f + 4f * (i % 2)));
+                // Pedra secundária encostada na base para silhueta natural escalonada
+                Prim(PrimitiveType.Sphere, "MargemRockSub_" + i, scenRoot,
+                    G(r.x + Mathf.Cos(r.yaw * Mathf.Deg2Rad) * (r.sx * 0.48f), r.z + Mathf.Sin(r.yaw * Mathf.Deg2Rad) * (r.sz * 0.48f), r.sy * 0.16f),
+                    new Vector3(r.sx * 0.56f, r.sy * 0.52f, r.sz * 0.60f), basaltMat, true,
+                    Quaternion.Euler(10f, r.yaw + 42f, 8f));
+                if (rock != null) AddSnugBoxCollider(rock, 0.80f);
+            }
+
+            // 2) Muralhas quebradas e pilares antigos de ANU formando um corredor monumental de entrada (longe da linha dourada central!)
+            var walls = new (float x, float z, float wLen, float hWall, float thick, float yaw)[]
+            {
+                (234f, 74f, 8.5f, 3.6f, 1.3f, 78f),
+                (266f, 74f, 8.5f, 3.4f, 1.3f, -78f),
+                (224f, 88f, 9.2f, 4.2f, 1.4f, 58f),
+                (278f, 88f, 9.0f, 4.0f, 1.4f, -58f),
+                (237f, 118f, 7.6f, 3.8f, 1.3f, 86f),
+                (263f, 118f, 7.6f, 3.8f, 1.3f, -86f),
+                (212f, 46f, 10.5f, 4.6f, 1.6f, 32f),
+                (288f, 46f, 10.5f, 4.4f, 1.6f, -32f),
+            };
+            for (int i = 0; i < walls.Length; i++)
+            {
+                var wl = walls[i];
+                var wallGo = Prim(PrimitiveType.Cube, "MargemRuinWall_" + i, scenRoot,
+                    G(wl.x, wl.z, wl.hWall * 0.42f), new Vector3(wl.wLen, wl.hWall, wl.thick), ruinWallMat, true,
+                    Quaternion.Euler(0f, wl.yaw, (i % 2 == 0 ? 1.8f : -1.8f)));
+                // Bloco superior quebrado + pilar de canto para silhueta arquitetônica real
+                Prim(PrimitiveType.Cube, "MargemRuinCap_" + i, scenRoot,
+                    G(wl.x, wl.z, wl.hWall * 0.88f), new Vector3(wl.wLen * 0.48f, wl.hWall * 0.34f, wl.thick * 1.15f), ruinWallMat, false,
+                    Quaternion.Euler(0f, wl.yaw + 3f, 0f));
+                if (wallGo != null) AddSnugBoxCollider(wallGo, 0.92f);
+            }
+
+            // 3) Pilares quebrados com arte real de Vael-Mora emoldurando a avenida da nave até a ponte sul
+            var pillarSpots = new (float x, float z, float h, float yaw)[]
+            {
+                (238f, 62f, 5.4f, 18f), (262f, 62f, 5.8f, 198f),
+                (236f, 92f, 6.2f, 42f), (264f, 92f, 5.6f, 222f),
+                (238f, 134f, 6.5f, 12f), (262f, 134f, 6.0f, 192f),
+            };
+            for (int i = 0; i < pillarSpots.Length; i++)
+            {
+                var ps = pillarSpots[i];
+                var pil = SlotOrPrim(w, "pilar_anu_quebrado", scenRoot, G(ps.x, ps.z, -0.1f), ps.h,
+                    PrimitiveType.Cylinder, new Vector3(1.5f, ps.h * 0.5f, 1.5f), ruinWallMat, ps.yaw);
+                if (pil != null) AddSnugBoxCollider(pil, 0.72f);
+            }
+
+            // 4) Estruturas de sinalização e destroços metálicos da nave (caixas de carga, placas inclinadas e balizas ciano)
+            var wreckSpots = new (float x, float z, float sx, float sy, float sz, float yaw, bool hasBeacon)[]
+            {
+                (234f, 48f, 3.4f, 1.3f, 2.2f, 28f, true),
+                (266f, 46f, 3.8f, 1.4f, 2.4f, -34f, true),
+                (228f, 60f, 2.6f, 1.1f, 3.8f, 64f, false),
+                (272f, 62f, 2.8f, 1.2f, 3.6f, -52f, false),
+                (218f, 36f, 4.2f, 1.5f, 2.6f, 15f, false),
+                (282f, 38f, 4.0f, 1.4f, 2.8f, 148f, false),
+                (242f, 22f, 3.2f, 1.2f, 4.4f, 82f, false),
+                (258f, 22f, 3.4f, 1.1f, 4.0f, -74f, false),
+            };
+            for (int i = 0; i < wreckSpots.Length; i++)
+            {
+                var ws = wreckSpots[i];
+                var hull = Prim(PrimitiveType.Cube, "WreckPlate_" + i, scenRoot,
+                    G(ws.x, ws.z, ws.sy * 0.42f), new Vector3(ws.sx, ws.sy, ws.sz), hullMat, true,
+                    Quaternion.Euler(6f + (i % 3) * 3f, ws.yaw, -8f + (i % 2) * 14f));
+                if (hull != null) AddSnugBoxCollider(hull, 0.85f);
+                if (ws.hasBeacon)
+                {
+                    Prim(PrimitiveType.Cylinder, "EmergencyPylon_" + i, scenRoot,
+                        G(ws.x + 1.8f, ws.z + 1.2f, 1.1f), new Vector3(0.22f, 1.1f, 0.22f), hullMat, false);
+                    Prim(PrimitiveType.Sphere, "EmergencyOrb_" + i, scenRoot,
+                        G(ws.x + 1.8f, ws.z + 1.2f, 2.35f), new Vector3(0.42f, 0.42f, 0.42f), beaconMat, false);
+                }
+            }
+        }
+
+        private static void AddMargemOutskirtsMobs(Transform parent)
+        {
+            foreach (var p in VaelMoraMobPlacement.MargemEarlyOutskirts)
+            {
+                AddMob(parent, p.Kind, G(p.Pos.X, p.Pos.Z), p.Id, VmMobSpawnKind.Surface, p.DepthLevelBonus);
+                var s = parent.Find("MobSpawn_" + p.Id)?.GetComponent<VaelMoraMobSpawn>();
+                if (s != null) s.Patrol = p.Patrol;
             }
         }
 
         // ------------------------------------------------------------------ 2 Bosque de Vidro
         private static void BuildBosque(VaelMoraWorld w)
         {
+            VaelMoraMobObstacles.ClearRuntimeObstacles();
             var root = new GameObject("Zone2_BosqueDeVidro").transform; root.SetParent(w.SurfaceRoot, false);
             var rng = new System.Random(2026);
             var glassA = Crystal("glassA", new Color(0.55f, 0.85f, 0.85f), new Color(0.4f, 1.2f, 1.1f));
@@ -499,14 +633,19 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (Mathf.Abs(p.Z - VaelMoraMapPlan.RootTrailCorridorZ) < 6.5f && p.X > 106f && p.X < 210f) continue;
                 if (VaelMoraMapPlan.DistanceToGoldenPaths(p) < VaelMoraMapPlan.PathClearance) continue;
                 var t = SlotOrPrim(w, varA ? "arvore_vidro_a" : "arvore_vidro_b", root, G(x, z, -0.14f), hTree, PrimitiveType.Capsule, new Vector3(1.2f, 6f, 1.2f), varA ? glassA : glassB, yawTree);
-                OverrideMaterials(t, varA ? glassA : glassB);
-                AddTrunkCollider(t, 0.52f, 6.5f);
+                if (t != null && t.name.StartsWith("PROC_"))
+                    OverrideMaterials(t, varA ? glassA : glassB);
+                float rootColR = Mathf.Clamp(hTree * 0.115f, 1.15f, 1.85f);
+                AddTrunkCollider(t, rootColR, 7.0f);
+                VaelMoraMobObstacles.RegisterRuntimeObstacle(x, z, rootColR + 0.55f);
             }
             var drone = SlotOrPrim(w, "drone_engolido_pelo_vidro", root, G(VaelMoraLayout.GlassForestSwallowedDrone.X, VaelMoraLayout.GlassForestSwallowedDrone.Z, 2.5f), 2.2f, PrimitiveType.Sphere, new Vector3(2f, 1f, 2f), Lit("drone", new Color(0.3f, 0.3f, 0.35f), 0.5f, 0.8f), 30f);
             if (drone != null) drone.transform.rotation = Quaternion.Euler(0f, 30f, 38f);
             var trunk = Prim(PrimitiveType.Cylinder, "Glass_Tree_Through_Drone", root, G(VaelMoraLayout.GlassForestSwallowedDrone.X, VaelMoraLayout.GlassForestSwallowedDrone.Z, 6f), new Vector3(1.1f, 6f, 1.1f), glassA, true);
+            VaelMoraMobObstacles.RegisterRuntimeObstacle(VaelMoraLayout.GlassForestSwallowedDrone.X, VaelMoraLayout.GlassForestSwallowedDrone.Z, 1.9f);
             var trunkC = SlotOrPrim(w, "tronco_rachado", root, G(132f, 290f), 4f, PrimitiveType.Cylinder, new Vector3(2f, 2f, 2f), Lit("bark", new Color(0.3f, 0.25f, 0.2f)), 70f);
             AddSnugBoxCollider(trunkC, 0.78f);
+            VaelMoraMobObstacles.RegisterRuntimeObstacle(132f, 290f, 2.4f);
             var chest = SlotOrPrim(w, "bau_reliquia", root, G(129.5f, 292f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 160f);
             AddSnugBoxCollider(chest, 0.80f);
             Interact(chest, "vm_chest_bosque_tronco", VmInteractKind.Chest, 2.6f);
@@ -1979,6 +2118,19 @@ namespace PlanetDiscover.Presentation.VaelMora
             // Plataforma circular de pedra esculpida (substitui o cilindro liso greybox): topo em y = +0,30 m, MeshCollider caminhável e PBR de lajes concêntricas
             BuildGatePlatform(root, c);
             var arch = SlotOrPrim(w, "portao_de_luz_arco", root, new Vector3(c.X, 0.3f, c.Z + 4f), 12f, PrimitiveType.Cube, new Vector3(8f, 12f, 1.5f), Stone);
+            // Piso sólido caminhável rente à laje de mármore interna do vm_temple_arch (0,420 m × 12/9 = +0,56 m sobre topY = 0,30 m → y = 0,86 m)
+            // + 4 rampas suaves nas entradas para subir sem degrau brusco e nunca afundar os joelhos no templo!
+            const float gateArchFloorTopY = 0.86f;
+            var archFloorGo = new GameObject("GateArch_FloorCollider");
+            archFloorGo.transform.SetParent(root, false);
+            archFloorGo.transform.position = new Vector3(c.X, gateArchFloorTopY - 0.30f, c.Z + 4f);
+            var archFloorCol = archFloorGo.AddComponent<BoxCollider>();
+            archFloorCol.size = new Vector3(11.8f, 0.60f, 12.2f);
+            AddGateArchStepRamp(root, "GateArch_Ramp_South", new Vector3(c.X, 0.56f, c.Z + 4f - 6.85f), new Vector3(6.6f, 0.24f, 2.3f), Quaternion.Euler(-14f, 0f, 0f));
+            AddGateArchStepRamp(root, "GateArch_Ramp_North", new Vector3(c.X, 0.56f, c.Z + 4f + 6.85f), new Vector3(6.6f, 0.24f, 2.3f), Quaternion.Euler(14f, 0f, 0f));
+            AddGateArchStepRamp(root, "GateArch_Ramp_West", new Vector3(c.X - 6.65f, 0.56f, c.Z + 4f), new Vector3(2.3f, 0.24f, 6.6f), Quaternion.Euler(0f, 0f, 14f));
+            AddGateArchStepRamp(root, "GateArch_Ramp_East", new Vector3(c.X + 6.65f, 0.56f, c.Z + 4f), new Vector3(2.3f, 0.24f, 6.6f), Quaternion.Euler(0f, 0f, -14f));
+
             string[] lockPieces = { "vm_gate_lock_tree", "vm_gate_lock_serpent", "vm_gate_lock_glob" };
             bool anyLockArt = false;
             for (int i = 0; i < 3; i++)
@@ -2005,13 +2157,23 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Interact(sock, "gate_socket_" + i, VmInteractKind.KeySocket, 3f, i);
             }
             w.PlaceholderLog.Add(anyLockArt ? "portao_encaixe_chave: ARTE FINAL (fechaduras Árvore/Serpente/Glob)" : "portao_encaixe_chave: procedural");
-            var portal = Prim(PrimitiveType.Quad, "GatePortal_Light", root, new Vector3(c.X, 5.5f, c.Z + 4f), new Vector3(6.2f, 9.5f, 1f), Fresnel("portal", new Color(1f, 0.9f, 0.6f), 0.0f), false);
+            var portal = Prim(PrimitiveType.Quad, "GatePortal_Light", root, new Vector3(c.X, 5.8f, c.Z + 4f), new Vector3(6.2f, 9.5f, 1f), Fresnel("portal", new Color(1f, 0.9f, 0.6f), 0.0f), false);
             portal.SetActive(false);
-            Interact(Anchor(root, "Gate_Enter", new Vector3(c.X, 1f, c.Z + 3f)), "gate_enter", VmInteractKind.GateEnter, 3.5f);
+            Interact(Anchor(root, "Gate_Enter", new Vector3(c.X, 1.45f, c.Z + 3f)), "gate_enter", VmInteractKind.GateEnter, 3.5f);
             // linhas douradas (3 caminhos dos territórios até o portão)
             BuildGolden(w, VaelMoraGuardian.GiganteArvore, w.GoldenLinesTree, root);
             BuildGolden(w, VaelMoraGuardian.SerpenteTresCabecas, w.GoldenLinesSerpent, root);
             BuildGolden(w, VaelMoraGuardian.SlimeCosmico, w.GoldenLinesSlime, root);
+        }
+
+        private static void AddGateArchStepRamp(Transform parent, string name, Vector3 pos, Vector3 size, Quaternion rot)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = pos;
+            go.transform.rotation = rot;
+            var bc = go.AddComponent<BoxCollider>();
+            bc.size = size;
         }
 
         private static void BuildGolden(VaelMoraWorld w, VaelMoraGuardian g, List<LineRenderer> list, Transform parent)

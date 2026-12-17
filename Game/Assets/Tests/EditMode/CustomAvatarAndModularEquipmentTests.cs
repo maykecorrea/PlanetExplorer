@@ -309,6 +309,12 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue((visorMask & BodyCoverageMask.HideHair) != 0);
             Assert.IsFalse((visorMask & BodyCoverageMask.HideHead) != 0);
 
+            // Capuz & Máscara fechados (ex.: elm_t1_lt_espectro) ocultam cabelo e cabeça (sem cabelo vazando no capuz)
+            var hoodMaskUnit = new CombatUnitState { EquippedHeadpieceId = "elm_t1_lt_espectro" };
+            BodyCoverageMask hoodMask = AvatarCoverageRules.ComputeCoverageMask(hoodMaskUnit);
+            Assert.IsTrue((hoodMask & BodyCoverageMask.HideHair) != 0);
+            Assert.IsTrue((hoodMask & BodyCoverageMask.HideHead) != 0);
+
             // 5 BlendShapes (Shrink_*)
             Assert.AreEqual(100f, AvatarCoverageRules.GetBlendShapeWeight(fullMask, "Shrink_Torso"), 0.01f);
             Assert.AreEqual(100f, AvatarCoverageRules.GetBlendShapeWeight(fullMask, "Shrink_Arms"), 0.01f);
@@ -1423,6 +1429,181 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Less(AvatarCoverageRules.GetHeadClipY(AvatarGenderArchetype.Male), 1.70f);
             Assert.Less(AvatarCoverageRules.GetHeadClipY(AvatarGenderArchetype.Female), 1.60f);
             Assert.Greater(AvatarCoverageRules.GetHeadClipY(AvatarGenderArchetype.Male), AvatarCoverageRules.GetHeadClipY(AvatarGenderArchetype.Female));
+        }
+
+        [Test]
+        public void CelestialEyeFlameVfx_ResolvesKaelAndValeriusKorr_HasShaderAndEmissives_AndExcludesBounds()
+        {
+            // 1. Resolução pura de arquétipos: Kael -> SolarGold, Valerius Korr -> Azure, demais -> None
+            Assert.AreEqual(
+                PlanetDiscover.Presentation.Characters.CelestialEyeFlameArchetype.KaelSolarGold,
+                PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.ResolveArchetypeFromNames(
+                    "Hero_Male_Base(Clone)", "Models/Characters/Hero_Male_Base", "Mat_Hero_Male_V2"));
+            Assert.AreEqual(
+                PlanetDiscover.Presentation.Characters.CelestialEyeFlameArchetype.KaelSolarGold,
+                PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.ResolveArchetypeFromNames(
+                    "PartySlot_1", "ally_kael", ""));
+            Assert.AreEqual(
+                PlanetDiscover.Presentation.Characters.CelestialEyeFlameArchetype.ValeriusKorrAzure,
+                PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.ResolveArchetypeFromNames(
+                    "Runtime_Partner_ValeriusKorr", "Models/Characters/Legendaries/Legendary_02_ValeriusKorr", ""));
+            Assert.AreEqual(
+                PlanetDiscover.Presentation.Characters.CelestialEyeFlameArchetype.ValeriusKorrAzure,
+                PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.ResolveArchetypeFromNames(
+                    "NPC_ValeriusKorr_Leste", "", "Legendary_02_ValeriusKorr_Mat"));
+
+            // Exclusões explícitas: avatares customizáveis, Aelira, classes e o Anão ferreiro de Koor
+            Assert.AreEqual(
+                PlanetDiscover.Presentation.Characters.CelestialEyeFlameArchetype.None,
+                PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.ResolveArchetypeFromNames(
+                    "Avatar_M01(Clone)", "Models/Characters/Avatars/Avatar_M01", "AvatarBody_M01"));
+            Assert.AreEqual(
+                PlanetDiscover.Presentation.Characters.CelestialEyeFlameArchetype.None,
+                PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.ResolveArchetypeFromNames(
+                    "Avatar_F03(Clone)", "Models/Characters/Avatars/Avatar_F03", "AvatarBody_F03"));
+            Assert.AreEqual(
+                PlanetDiscover.Presentation.Characters.CelestialEyeFlameArchetype.None,
+                PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.ResolveArchetypeFromNames(
+                    "Hero_Female_Base(Clone)", "Models/Characters/Hero_Female_Base", "Mat_Hero_Female_V2"));
+            Assert.AreEqual(
+                PlanetDiscover.Presentation.Characters.CelestialEyeFlameArchetype.None,
+                PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.ResolveArchetypeFromNames(
+                    "NPC_Anao_Koor", "npc_koor_dwarf_merchant", ""));
+            Assert.AreEqual(
+                PlanetDiscover.Presentation.Characters.CelestialEyeFlameArchetype.None,
+                PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.ResolveArchetypeFromNames(
+                    "Class_00_Sucateiro(Clone)", "Models/Characters/Classes/Class_00_Sucateiro", ""));
+
+            // 2. Shader procedural URP e mapas emissivos HDR presentes em Resources/
+            string shaderPath = System.IO.Path.Combine(Application.dataPath, "Resources/Shaders/VFX/VFX_CelestialEyeFlame.shader");
+            Assert.IsTrue(System.IO.File.Exists(shaderPath), shaderPath);
+            string kaelEmPath = System.IO.Path.Combine(Application.dataPath, "Resources/Textures/HeroPBR_V2/hero_male_v2_emissive.png");
+            Assert.IsTrue(System.IO.File.Exists(kaelEmPath), kaelEmPath);
+            string korrEmPath = System.IO.Path.Combine(Application.dataPath, "Resources/Models/Characters/Legendaries/Textures/Legendary_02_ValeriusKorr_emissive.png");
+            Assert.IsTrue(System.IO.File.Exists(korrEmPath), korrEmPath);
+
+            // 3. Instanciação real em Kael e Valerius Korr + exclusão dos bounds de aterramento
+            var targets = new[]
+            {
+                ("Models/Characters/Hero_Male_Base", PlanetDiscover.Presentation.Characters.CelestialEyeFlameArchetype.KaelSolarGold, 7),
+                ("Models/Characters/Legendaries/Legendary_02_ValeriusKorr", PlanetDiscover.Presentation.Characters.CelestialEyeFlameArchetype.ValeriusKorrAzure, 6),
+            };
+            foreach (var (resPath, expectedArchetype, expectedQuads) in targets)
+            {
+                var prefab = Resources.Load<GameObject>(resPath);
+                Assert.IsNotNull(prefab, resPath);
+                var go = UnityEngine.Object.Instantiate(prefab);
+                try
+                {
+                    var vfx = PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.AttachIfEligible(go, resPath);
+                    Assert.IsNotNull(vfx, resPath);
+                    Assert.AreEqual(expectedArchetype, vfx.Archetype, resPath);
+                    Assert.IsTrue(vfx.IsBuilt, resPath);
+                    Assert.AreEqual(expectedQuads, vfx.ActiveFlameRendererCount, resPath);
+
+                    var vfxRoot = go.GetComponentsInChildren<Transform>(true);
+                    Transform flameRoot = null;
+                    for (int i = 0; i < vfxRoot.Length; i++)
+                    {
+                        if (vfxRoot[i].name == PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.RootObjectName)
+                        {
+                            flameRoot = vfxRoot[i];
+                            break;
+                        }
+                    }
+                    Assert.IsNotNull(flameRoot, $"Raiz {PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.RootObjectName} ausente em {resPath}.");
+                    foreach (var r in flameRoot.GetComponentsInChildren<Renderer>(true))
+                    {
+                        Assert.IsTrue(HeroRuntimeSpawnAndLocomotion.ShouldExcludeFromCharacterBounds(r, go.transform),
+                            $"Renderer ocular '{r.name}' deve ser excluído dos bounds de aterramento.");
+                    }
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(go);
+                }
+            }
+        }
+
+        [Test]
+        public void DualWieldOffhand_SameFamilyWeapons_AndPistolPlusShield_EndToEndLoadoutAndPreview()
+        {
+            var unit = new CombatUnitState
+            {
+                UnitId = "hero_kael_test",
+                Name = "Kael",
+                Level = 40,
+                BaseAtk = 20,
+                BaseMag = 10,
+                BaseDef = 10,
+                BaseMaxHp = 300,
+                CurrentHp = 300,
+                BaseSpeed = 10
+            };
+            var inv = new InventorySystem { MaxWeight = 500f };
+            inv.AddItem("w1m_t1_adaga_obsidiana", 2);
+            inv.AddItem("w1m_t2_adaga_veneno", 1);
+            inv.AddItem("w1m_t1_lamina_titanio", 1);
+            inv.AddItem("w1m_t2_sabre_foton", 1);
+            inv.AddItem("w1r_t1_pistola_pulso", 1);
+            inv.AddItem("w1r_t1_pistola_caracol_acido", 1);
+            inv.AddItem("esc_t1_broquel_titanio", 1);
+
+            // 1. 2 Adagas permitidas (incluindo cópias idênticas e distintas) + preview de Mão Esquerda somando ATQ
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, "w1m_t1_adaga_obsidiana", EquipmentSlot.Weapon, inv, out _));
+            var previewLines = SplitCharacterModalPanel.ComputeEquipPreviewStatLines(
+                unit, ItemCatalog.Get("w1m_t1_adaga_obsidiana"), out _, EquipmentSlot.Shield);
+            var atkPreview = previewLines.Find(l => l.Label == "ATQ");
+            Assert.IsNotNull(atkPreview);
+            Assert.Greater(atkPreview.Delta, 0, "Preview de 2ª Adaga na Mão Esquerda deve mostrar ganho positivo de ATQ.");
+
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, "w1m_t2_adaga_veneno", EquipmentSlot.Shield, inv, out _));
+            Assert.AreEqual("w1m_t1_adaga_obsidiana", unit.EquippedWeaponId);
+            Assert.AreEqual("w1m_t2_adaga_veneno", unit.EquippedShieldOrOffhandId);
+
+            // 3D Loadout deve acoplar a 2ª Adaga como arma (offIsShield = false) e não como escudo!
+            CharacterWeaponAttachmentController.ResolveLoadoutForUnit(
+                unit, "hero_kael_base", null,
+                out _, out string mainPath, out string offPath, out bool dualTwin, out _,
+                out bool offIsShield, out _);
+            Assert.IsFalse(string.IsNullOrEmpty(mainPath));
+            Assert.IsFalse(string.IsNullOrEmpty(offPath));
+            Assert.IsFalse(dualTwin);
+            Assert.IsFalse(offIsShield, "2ª Adaga na Mão Esquerda deve resolver offIsShield = false.");
+            Assert.AreNotEqual(WeaponMotionStyle.SwordAndShield,
+                CharacterWeaponAttachmentController.PredictMotionStyle(unit, "hero_kael_base"));
+
+            // 2. Combinações mistas bloqueadas (Adaga + Pistola, Adaga + Espada 1M)
+            Assert.IsFalse(EquipmentManager.EquipItemInSlot(unit, "w1r_t1_pistola_pulso", EquipmentSlot.Shield, inv, out _));
+            Assert.IsFalse(EquipmentManager.EquipItemInSlot(unit, "w1m_t1_lamina_titanio", EquipmentSlot.Shield, inv, out _));
+
+            // 3. Pistola + Escudo permitido + offIsShield = true
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, "w1r_t1_pistola_pulso", EquipmentSlot.Weapon, inv, out _));
+            Assert.IsTrue(string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId), "Trocar Mão Direita para Pistola deve guardar Adaga da Mão Esquerda.");
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, "esc_t1_broquel_titanio", EquipmentSlot.Shield, inv, out _));
+            CharacterWeaponAttachmentController.ResolveLoadoutForUnit(
+                unit, "hero_kael_base", null,
+                out _, out mainPath, out offPath, out _, out _,
+                out offIsShield, out _);
+            Assert.IsTrue(offIsShield, "Pistola + Escudo deve resolver offIsShield = true.");
+            Assert.AreEqual(WeaponMotionStyle.RangedRifleOrBow,
+                CharacterWeaponAttachmentController.PredictMotionStyle(unit, "hero_kael_base"));
+
+            // 4. 2 Pistolas e 2 Espadas 1M permitidos com offIsShield = false
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, "w1r_t1_pistola_caracol_acido", EquipmentSlot.Shield, inv, out _));
+            CharacterWeaponAttachmentController.ResolveLoadoutForUnit(
+                unit, "hero_kael_base", null,
+                out _, out mainPath, out offPath, out _, out _,
+                out offIsShield, out _);
+            Assert.IsFalse(offIsShield, "2 Pistolas devem resolver offIsShield = false.");
+
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, "w1m_t1_lamina_titanio", EquipmentSlot.Weapon, inv, out _));
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, "w1m_t2_sabre_foton", EquipmentSlot.Shield, inv, out _));
+            CharacterWeaponAttachmentController.ResolveLoadoutForUnit(
+                unit, "hero_kael_base", null,
+                out _, out mainPath, out offPath, out _, out _,
+                out offIsShield, out _);
+            Assert.IsFalse(offIsShield, "2 Espadas 1M devem resolver offIsShield = false.");
         }
     }
 }

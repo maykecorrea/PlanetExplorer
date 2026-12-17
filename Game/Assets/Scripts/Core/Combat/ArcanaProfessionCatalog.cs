@@ -259,7 +259,7 @@ namespace PlanetDiscover.Core.Combat
             return eval;
         }
 
-        private static int GetUnitClassLevel(CombatUnitState unit, string classId, ArcanaClassDefinition def)
+        public static int GetUnitClassLevel(CombatUnitState unit, string classId, ArcanaClassDefinition def)
         {
             if (unit == null) return 0;
             if (string.Equals(unit.ArcanaClassId, classId, StringComparison.OrdinalIgnoreCase))

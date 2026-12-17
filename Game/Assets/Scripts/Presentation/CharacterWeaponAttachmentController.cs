@@ -44,6 +44,7 @@ namespace PlanetDiscover.Presentation
         public WeaponEnergyBowstringVfx LeftBowstringVfx => _leftBowstring;
         public string ActiveRightModelPath => _activeRightModelPath;
         public string ActiveLeftModelPath => _activeLeftModelPath;
+        public bool ActiveLeftIsShield => _activeLeftIsShield;
         public string ActiveProfileId => _activeProfileId;
 
         /// <summary>Indica se o <see cref="Renderer"/> pertence a uma arma ou escudo atualmente acoplado nas mãos/antebraços.</summary>
@@ -300,8 +301,13 @@ namespace PlanetDiscover.Presentation
                 case "paladina_solar":
                 case "angelica_solis":
                 case "party_angelica":
+                case "aurelia":
+                case "aurelia_solis":
+                case "party_aurelia":
+                case "party_aurelia_solis":
+                    // Arma Única de 2 Mãos de Aurelia / Angelica Solis: Lança Solar de Solis (ocupa ambas as mãos, sem escudo).
                     mainHandResourcePath = "Models/Weapons/wpn_leg_paladina_solar";
-                    offHandResourcePath = "Models/Weapons/eq_ultra_escudo_nacar";
+                    offHandResourcePath = null;
                     return;
                 case "grao_arquiteto_lamina":
                 case "grao_arconte_lamina":
@@ -524,9 +530,24 @@ namespace PlanetDiscover.Presentation
         public static void ResolveLoadoutForUnit(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants,
             out string activeProfileId, out string mainPath, out string offPath, out bool dualWield, out int mainEnhanceLv)
         {
+            ResolveLoadoutForUnit(unit, fallbackProfileId, weaponEnchants,
+                out activeProfileId, out mainPath, out offPath, out dualWield, out mainEnhanceLv, out _, out _);
+        }
+
+        /// <summary>
+        /// Resolve (sem efeitos colaterais) quais modelos de arma/escudo <see cref="ApplyLoadoutForUnit"/> vai montar,
+        /// distinguindo com precisão se a Mão Esquerda empunha um Escudo (<paramref name="offIsShield"/> = true)
+        /// ou uma 2ª Arma de 1 Mão (<paramref name="offIsShield"/> = false, com nível próprio <paramref name="offEnhanceLv"/>).
+        /// </summary>
+        public static void ResolveLoadoutForUnit(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants,
+            out string activeProfileId, out string mainPath, out string offPath, out bool dualWield, out int mainEnhanceLv,
+            out bool offIsShield, out int offEnhanceLv)
+        {
             activeProfileId = fallbackProfileId;
             ResolveDefaultLoadoutForProfile(fallbackProfileId, out mainPath, out offPath, out dualWield);
             mainEnhanceLv = 0;
+            offIsShield = !dualWield && !string.IsNullOrEmpty(offPath);
+            offEnhanceLv = 0;
 
             if (unit != null)
             {
@@ -540,14 +561,29 @@ namespace PlanetDiscover.Presentation
                 if (isProtagonistOrCustomAvatar)
                 {
                     offPath = null;
+                    offIsShield = false;
                     if (string.IsNullOrEmpty(unit.EquippedWeaponId))
                     {
                         mainPath = null;
                         dualWield = false;
                     }
                 }
+                else
+                {
+                    if (unit.WeaponManuallyUnequipped && string.IsNullOrEmpty(unit.EquippedWeaponId))
+                    {
+                        mainPath = null;
+                        dualWield = false;
+                    }
+                    if (unit.OffhandManuallyUnequipped && string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
+                    {
+                        offPath = null;
+                        offIsShield = false;
+                        offEnhanceLv = 0;
+                    }
+                }
 
-                bool mainIsTwoHanded = false;
+                bool mainOccupiesBoth = false;
                 if (!string.IsNullOrEmpty(unit.EquippedWeaponId))
                 {
                     if (weaponEnchants != null)
@@ -566,48 +602,75 @@ namespace PlanetDiscover.Presentation
                         {
                             mainPath = resolvedWeaponModel;
                             dualWield = wDef.AttachToBothSides;
-                            mainIsTwoHanded = EquipmentManager.IsTwoHandedItem(wDef);
-                            if (mainIsTwoHanded) offPath = null;
+                            mainOccupiesBoth = EquipmentManager.OccupiesBothHands(wDef);
+                            if (mainOccupiesBoth)
+                            {
+                                offPath = null;
+                                offIsShield = false;
+                            }
                         }
                     }
                 }
 
-                if (!mainIsTwoHanded && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
+                if (!mainOccupiesBoth && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
                 {
                     var sDef = ItemCatalog.Get(unit.EquippedShieldOrOffhandId);
                     if (sDef != null)
                     {
-                        string shieldModel = !string.IsNullOrEmpty(sDef.ResourceModelPath)
-                            ? sDef.ResourceModelPath
-                            : (sDef.RarityTier >= EquipmentRarityTier.UltraLegendary
-                                ? "Models/Weapons/eq_ultra_escudo_nacar"
-                                : "Models/Weapons/eq_t4_escudo_lendario");
-                        offPath = shieldModel;
-                        dualWield = false;
-                        // Escudo Colossal de 2 Mãos ocupa ambas as mãos: nenhuma arma fantasma na mão direita!
-                        if (EquipmentManager.IsTwoHandedItem(sDef))
-                            mainPath = null;
+                        if (EquipmentManager.IsOneHandWeapon(sDef))
+                        {
+                            string offWeaponModel = !string.IsNullOrEmpty(sDef.ResourceModelPath)
+                                ? sDef.ResourceModelPath
+                                : ResolveFallbackModelPathForWeaponKind(sDef);
+                            string kaelOffSword = KaelButterflySwordVisual.ResolveModelOverride(unit.EquippedShieldOrOffhandId, unit);
+                            if (!string.IsNullOrEmpty(kaelOffSword)) offWeaponModel = kaelOffSword;
+                            if (!string.IsNullOrEmpty(offWeaponModel))
+                            {
+                                offPath = offWeaponModel;
+                                offIsShield = false;
+                                dualWield = false;
+                                if (weaponEnchants != null)
+                                    offEnhanceLv = weaponEnchants.GetEnhanceLevel(unit.EquippedShieldOrOffhandId);
+                            }
+                        }
+                        else
+                        {
+                            string shieldModel = !string.IsNullOrEmpty(sDef.ResourceModelPath)
+                                ? sDef.ResourceModelPath
+                                : (sDef.RarityTier >= EquipmentRarityTier.UltraLegendary
+                                    ? "Models/Weapons/eq_ultra_escudo_nacar"
+                                    : "Models/Weapons/eq_t4_escudo_lendario");
+                            offPath = shieldModel;
+                            offIsShield = true;
+                            offEnhanceLv = 0;
+                            dualWield = false;
+                            // Escudo Colossal de 2 Mãos ocupa ambas as mãos: nenhuma arma fantasma na mão direita!
+                            if (EquipmentManager.IsTwoHandedItem(sDef))
+                                mainPath = null;
+                        }
                     }
                 }
             }
 
-            // Valerius Korr tem UMA arma canônica (Espada de Lava do vídeo de intro). Sem arma equipada pelo jogador, o
-            // padrão da CLASSE (ex.: espada de duas mãos genérica) não pode substituí-la — antes ele saía com a espada errada.
+            // Valerius Korr tem UMA arma canônica (Espada de Lava do vídeo de intro). Sem arma equipada pelo jogador
+            // (e desde que não tenha sido explicitamente desequipada), o padrão da CLASSE não pode substituí-la.
             bool unitIsValerius = unit != null && (IsValeriusProfile(unit.UnitId) || IsValeriusProfile(unit.ArcanaClassId));
-            if ((IsValeriusProfile(fallbackProfileId) || unitIsValerius) && (unit == null || string.IsNullOrEmpty(unit.EquippedWeaponId)))
+            if ((IsValeriusProfile(fallbackProfileId) || unitIsValerius)
+                && (unit == null || (!unit.WeaponManuallyUnequipped && string.IsNullOrEmpty(unit.EquippedWeaponId) && string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))))
             {
                 activeProfileId = "party_valerius";
                 mainPath = ValeriusLavaBladeResourcePath;
                 offPath = null;
+                offIsShield = false;
+                offEnhanceLv = 0;
                 dualWield = false;
             }
-
         }
 
         /// <summary>Caminhos normalizados de Resources dos modelos de arma do loadout (para pré-carregar com LoadAsync).</summary>
         public static List<string> PredictLoadoutModelPaths(CombatUnitState unit, string fallbackProfileId)
         {
-            ResolveLoadoutForUnit(unit, fallbackProfileId, null, out _, out string main, out string off, out bool dual, out _);
+            ResolveLoadoutForUnit(unit, fallbackProfileId, null, out _, out string main, out string off, out bool dual, out _, out _, out _);
             var list = new List<string>(2);
             string r = NormalizeModelPath(main), l = NormalizeModelPath(dual ? main : off);
             if (!string.IsNullOrEmpty(r)) list.Add(r);
@@ -618,10 +681,11 @@ namespace PlanetDiscover.Presentation
         /// <summary>Estilo de movimento que o loadout vai aplicar (mesma regra do fim de AttachWeapons).</summary>
         public static WeaponMotionStyle PredictMotionStyle(CombatUnitState unit, string fallbackProfileId)
         {
-            ResolveLoadoutForUnit(unit, fallbackProfileId, null, out _, out string main, out string off, out bool dual, out _);
+            ResolveLoadoutForUnit(unit, fallbackProfileId, null, out _, out string main, out string off, out bool dual, out _, out bool offIsShield, out _);
             string left = NormalizeModelPath(dual ? main : off);
-            bool shield = !dual && !string.IsNullOrEmpty(off) && !string.IsNullOrEmpty(left);
-            return WeaponMotionStyleCatalog.ResolveStyleForWeapon(NormalizeModelPath(main), shield);
+            bool shield = !dual && offIsShield && !string.IsNullOrEmpty(left);
+            string primaryMotionPath = !string.IsNullOrEmpty(main) ? main : (!shield ? off : null);
+            return WeaponMotionStyleCatalog.ResolveStyleForWeapon(NormalizeModelPath(primaryMotionPath), shield);
         }
 
         /// <summary>Unidade do último loadout aplicado (id/nome da arma equipada para escolher o conjunto de animação).</summary>
@@ -639,8 +703,12 @@ namespace PlanetDiscover.Presentation
             _loadoutUnit = unit;
             _loadoutWeaponId = unit?.EquippedWeaponId;
             _loadoutOffhandId = unit?.EquippedShieldOrOffhandId;
-            ResolveLoadoutForUnit(unit, fallbackProfileId, weaponEnchants, out _activeProfileId, out string mainPath, out string offPath, out bool dualWield, out int mainEnhanceLv);
-            var att = AttachWeaponsCore(mainPath, dualWield ? mainPath : offPath, !dualWield && !string.IsNullOrEmpty(offPath), mainEnhanceLv, sliced);
+            ResolveLoadoutForUnit(unit, fallbackProfileId, weaponEnchants,
+                out _activeProfileId, out string mainPath, out string offPath, out bool dualWield, out int mainEnhanceLv,
+                out bool offIsShield, out int offEnhanceLv);
+            bool leftIsShield = !dualWield && offIsShield && !string.IsNullOrEmpty(offPath);
+            int leftEnhance = dualWield ? mainEnhanceLv : offEnhanceLv;
+            var att = AttachWeaponsCore(mainPath, dualWield ? mainPath : offPath, leftIsShield, mainEnhanceLv, sliced, leftEnhance);
             while (att.MoveNext()) yield return att.Current;
             ApplyValeriusLavaLookIfNeeded();
 
@@ -764,8 +832,9 @@ namespace PlanetDiscover.Presentation
             return list;
         }
 
-        private IEnumerator AttachWeaponsCore(string rightHandResourcePath, string leftHandResourcePath, bool isOffhandShield, int enhanceLevel, bool sliced)
+        private IEnumerator AttachWeaponsCore(string rightHandResourcePath, string leftHandResourcePath, bool isOffhandShield, int enhanceLevel, bool sliced, int leftEnhanceLevel = -1)
         {
+            int resolvedLeftEnhance = leftEnhanceLevel >= 0 ? leftEnhanceLevel : enhanceLevel;
             var keep = sliced ? new List<UnityEngine.Object>(2) : null;
             var aw = System.Diagnostics.Stopwatch.StartNew(); var at = new System.Text.StringBuilder();
             void AM(string k) { at.Append(k).Append('=').Append(aw.Elapsed.TotalMilliseconds.ToString("0.0")).Append(' '); aw.Restart(); }
@@ -849,13 +918,13 @@ namespace PlanetDiscover.Presentation
                         _leftTrail.ConfigureForWeapon(_leftHandWeaponOrShield.transform, normLeft);
                         if (sliced) yield return null;
                         _leftBladeAura = _leftHandWeaponOrShield.AddComponent<WeaponBladeAuraController>();
-                        _leftBladeAura.ConfigureForWeapon(_leftHandWeaponOrShield.transform, normLeft, enhanceLevel);
+                        _leftBladeAura.ConfigureForWeapon(_leftHandWeaponOrShield.transform, normLeft, resolvedLeftEnhance);
                     }
                 }
             }
             else if (!isOffhandShield)
             {
-                _leftBladeAura?.SetEnhanceLevel(enhanceLevel);
+                _leftBladeAura?.SetEnhanceLevel(resolvedLeftEnhance);
             }
             else
             {
@@ -870,11 +939,18 @@ namespace PlanetDiscover.Presentation
             if (heroAnim != null)
             {
                 bool hasShield = !string.IsNullOrEmpty(_activeLeftModelPath) && _activeLeftIsShield;
-                var style = WeaponMotionStyleCatalog.ResolveStyleForWeapon(_activeRightModelPath, hasShield);
+                string motionWeaponPath = !string.IsNullOrEmpty(_activeRightModelPath)
+                    ? _activeRightModelPath
+                    : (!hasShield ? _activeLeftModelPath : null);
+                var style = WeaponMotionStyleCatalog.ResolveStyleForWeapon(motionWeaponPath, hasShield);
                 heroAnim.ApplyWeaponMotionStyle(style, refreshCurrentClip: true);
-                var equippedDef = _loadoutUnit != null && !string.IsNullOrEmpty(_loadoutUnit.EquippedWeaponId)
-                    ? PlanetDiscover.Core.Items.ItemCatalog.Get(_loadoutUnit.EquippedWeaponId) : null;
-                heroAnim.SetEquippedWeaponModelPath(_activeRightModelPath, equippedDef?.Id, equippedDef?.Name);
+                string primaryEqId = _loadoutUnit != null
+                    ? (!string.IsNullOrEmpty(_loadoutUnit.EquippedWeaponId) ? _loadoutUnit.EquippedWeaponId : _loadoutUnit.EquippedShieldOrOffhandId)
+                    : null;
+                var equippedDef = !string.IsNullOrEmpty(primaryEqId)
+                    ? PlanetDiscover.Core.Items.ItemCatalog.Get(primaryEqId) : null;
+                bool hasOffhandWeapon = !string.IsNullOrEmpty(_activeLeftModelPath) && !_activeLeftIsShield;
+                heroAnim.SetEquippedWeaponModelPath(motionWeaponPath, equippedDef?.Id, equippedDef?.Name, hasOffhandWeapon);
             }
             AM("style");
             LastAttachTimings = at.ToString().Trim();
@@ -1322,6 +1398,7 @@ namespace PlanetDiscover.Presentation
 
                 // 10 Heróis Lendários (p02 dorsal -Z exato medido em Blender)
                 case "paladina_solar": case "angelica_solis": case "party_angelica":
+                case "aurelia": case "aurelia_solis": case "party_aurelia": case "party_aurelia_solis":
                     centerX = -0.028f; forearmAttachY = 0.158f; outerNegZ = 0.034f; return;
                 case "valerius_korr": case "party_valerius": case "grao_arquiteto_lamina": case "grao_arconte_lamina":
                     centerX = -0.003f; forearmAttachY = 0.164f; outerNegZ = 0.116f; return;

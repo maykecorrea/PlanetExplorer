@@ -66,7 +66,8 @@ namespace PlanetDiscover.Core.Items
         public static ItemHoverComparisonReport BuildComparison(
             ItemDefinition candidate,
             CombatUnitState unit,
-            int stackQuantity = 1)
+            int stackQuantity = 1,
+            EquipmentSlot forcedCompareSlot = EquipmentSlot.None)
         {
             if (candidate == null) return null;
             int qty = Math.Max(1, stackQuantity);
@@ -104,8 +105,10 @@ namespace PlanetDiscover.Core.Items
                 return report;
             }
 
-            // Descobre o item atualmente equipado no slot correspondente
-            EquipmentSlot compareSlot = ResolveBestCompareSlot(candidate.EquipSlot, unit);
+            // Descobre o item atualmente equipado no slot correspondente (respeitando Mão Esquerda quando explícito)
+            EquipmentSlot compareSlot = forcedCompareSlot != EquipmentSlot.None
+                ? forcedCompareSlot
+                : ResolveBestCompareSlot(candidate.EquipSlot, unit);
             report.TargetSlot = compareSlot;
             report.TargetSlotDisplayName = EquipmentManager.GetSlotDisplayName(compareSlot);
 

@@ -134,7 +134,7 @@ namespace PlanetDiscover.Presentation.Party
             r.Role.preserveAspect = true;
 
             // Nome (branco, sombra leve) e o ícone pequeno do modo da IA à direita.
-            r.Name = PartyUiKit.Label(body, "Name", "", PartyUiKit.BodyFont, 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold, shadow: true);
+            r.Name = PartyUiKit.Label(body, "Name", "", PartyUiKit.TitleFont, 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold, shadow: true);
             r.Name.horizontalOverflow = HorizontalWrapMode.Overflow;
             PartyUiKit.Place((RectTransform)r.Name.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(BarLeft, -4f), new Vector2(BarWidth - 26f, 18f));
@@ -147,7 +147,7 @@ namespace PlanetDiscover.Presentation.Party
             // HP: paralelogramo vermelho com o número alinhado à direita por cima.
             float hpY = 23f;
             BuildSlantBar(body, "Hp", new Vector2(BarLeft, hpY), new Vector2(BarWidth, HpBarHeight), HpColor, out r.HpFill, out r.HpFillImg);
-            r.HpText = PartyUiKit.Label(body, "HpTxt", "", PartyUiKit.LegacyFont, 11, NumberColor, TextAnchor.MiddleRight, FontStyle.Bold, shadow: false);
+            r.HpText = PartyUiKit.Label(body, "HpTxt", "", PartyUiKit.BodyFont, 11, NumberColor, TextAnchor.MiddleRight, FontStyle.Bold, shadow: false);
             var ol = r.HpText.gameObject.AddComponent<Outline>();
             ol.effectColor = new Color(0f, 0f, 0f, 0.9f);
             ol.effectDistance = new Vector2(1f, -1f);
@@ -187,7 +187,7 @@ namespace PlanetDiscover.Presentation.Party
             var ol = badge.gameObject.AddComponent<Outline>();
             ol.effectColor = new Color(0.96f, 0.80f, 0.38f, 0.95f);
             ol.effectDistance = new Vector2(1f, -1f);
-            r.LevelText = PartyUiKit.Label(badge, "LevelTxt", "", PartyUiKit.LegacyFont, 11, new Color(1f, 0.92f, 0.62f), TextAnchor.MiddleCenter, FontStyle.Bold, shadow: false);
+            r.LevelText = PartyUiKit.Label(badge, "LevelTxt", "", PartyUiKit.BodyFont, 11, new Color(1f, 0.92f, 0.62f), TextAnchor.MiddleCenter, FontStyle.Bold, shadow: false);
             PartyUiKit.Stretch((RectTransform)r.LevelText.transform);
             r.LevelBadge = badge;
             badge.gameObject.SetActive(false);
@@ -212,7 +212,7 @@ namespace PlanetDiscover.Presentation.Party
                 PartyUiKit.Stretch(iconRt, 1.5f, 1.5f, 1.5f, 1.5f);
                 var icon = iconRt.gameObject.AddComponent<RawImage>();
                 icon.raycastTarget = false;
-                var timer = PartyUiKit.Label(root, "Timer", "", PartyUiKit.LegacyFont, 9, Color.white, TextAnchor.LowerCenter, FontStyle.Bold, shadow: false);
+                var timer = PartyUiKit.Label(root, "Timer", "", PartyUiKit.BodyFont, 9, Color.white, TextAnchor.LowerCenter, FontStyle.Bold, shadow: false);
                 PartyUiKit.Stretch((RectTransform)timer.transform, 0f, -1f, 0f, 0f);
                 var tol = timer.gameObject.AddComponent<Outline>();
                 tol.effectColor = new Color(0f, 0f, 0f, 0.95f);

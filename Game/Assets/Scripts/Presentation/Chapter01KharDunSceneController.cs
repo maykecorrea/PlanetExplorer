@@ -291,7 +291,11 @@ namespace PlanetDiscover.Presentation
             {
                 var vkPrefab = Resources.Load<GameObject>("Models/Characters/Legendaries/Legendary_02_ValeriusKorr");
                 if (vkPrefab != null)
+                {
                     _valeriusGateVisual = AttachPrefab(vkSocket, vkPrefab, 1.12f, upgradeMaterials: false);
+                    PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.AttachIfEligible(
+                        _valeriusGateVisual, "Legendary_02_ValeriusKorr");
+                }
                 AddPointLight(vkSocket, "ValeriusAuraLight", new Vector3(0f, 2.5f, 0f), new Color(1.0f, 0.68f, 0.25f), 4.2f, 11f);
             }
 

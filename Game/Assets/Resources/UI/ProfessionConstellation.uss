@@ -1,0 +1,379 @@
+/* ============================================================================
+ * Planet Discover — CONSTELAÇÃO CÓSMICA DOS 22 ARCANOS (SELEÇÃO DE CLASSE AAA)
+ * Artes exclusivas em Resources/Textures/UI/Professions/Constellation/:
+ *   - bg_arcana_constellation_sanctum.png (Nebulosa cósmica 3 pilares + astrolábio)
+ *   - ring_node_ordem.png                 (Medalhão solar ouro astrolábio)
+ *   - ring_node_equilibrio.png            (Medalhão titânio & ciano astral)
+ *   - ring_node_caos.png                  (Medalhão obsidiana & carmesim rúnico)
+ *   - halo_apex_ordem.png                 (Mandala solar Metatron rotativa)
+ *   - halo_apex_equilibrio.png            (Anéis orbitais quânticos ciano)
+ *   - halo_apex_caos.png                  (Singularidade carmesim com raios)
+ * 100% blindado contra .pd-root Label / .pd-root Button via ID #professions_constellation_stage!
+ * ============================================================================ */
+
+#professions_constellation_stage {
+    position: relative;
+    flex-grow: 1;
+    flex-shrink: 0;
+    min-height: 585px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    border-width: 1.4px;
+    border-color: rgba(232, 198, 118, 0.36);
+    background-color: #040712;
+    overflow: hidden;
+}
+
+.pd-const-bg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.94;
+}
+
+.pd-const-vignette-top {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    height: 62px;
+    background-color: rgba(3, 6, 16, 0.56);
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(232, 198, 118, 0.10);
+}
+
+.pd-const-vignette-bottom {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    right: 0;
+    height: 46px;
+    background-color: rgba(3, 6, 16, 0.42);
+}
+
+.pd-const-canvas-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-const-pillar-headers {
+    position: absolute;
+    left: 0;
+    top: 8px;
+    right: 0;
+    height: 44px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: 16px;
+    padding-right: 16px;
+}
+
+.pd-const-pillar-hdr-slot {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 31%;
+}
+
+#professions_constellation_stage Label.pd-const-pillar-title {
+    font-size: 16px;
+    -unity-font-style: bold;
+    letter-spacing: 3.2px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    margin-bottom: 1px;
+}
+
+#professions_constellation_stage Label.pd-const-pillar-sub {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: rgba(196, 212, 236, 0.78);
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+/* Legenda discreta de conexões vivas no canto inferior esquerdo do palco */
+.pd-const-legend-bar {
+    position: absolute;
+    left: 12px;
+    bottom: 8px;
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(5, 9, 22, 0.80);
+    border-width: 1px;
+    border-color: rgba(170, 200, 240, 0.22);
+    border-radius: 999px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+.pd-const-legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    margin-right: 5px;
+}
+
+#professions_constellation_stage Label.pd-const-legend-text {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: rgba(212, 224, 242, 0.88);
+    margin-right: 12px;
+    white-space: nowrap;
+}
+
+#professions_constellation_stage Label.pd-const-legend-counter {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.0px;
+    color: #ffe59c;
+    white-space: nowrap;
+}
+
+/* Halo orbital atrás dos nós Apex / Ativo / Prontos */
+.pd-const-halo {
+    position: absolute;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+/* Nó circular interativo (medalhão + moldura + placa de nome) */
+.pd-const-node {
+    position: absolute;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    overflow: visible;
+    cursor: link;
+}
+
+.pd-const-medallion-box {
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;
+}
+
+.pd-const-portrait-clip {
+    position: absolute;
+    overflow: hidden;
+    background-color: #060a16;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+.pd-const-portrait-img {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-const-portrait-locked-veil {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(6, 10, 22, 0.30);
+}
+
+.pd-const-ring-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-const-crest-badge {
+    position: absolute;
+    top: -4px;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    border-width: 1.2px;
+    background-color: rgba(8, 12, 26, 0.94);
+}
+
+#professions_constellation_stage Label.pd-const-crest-glyph {
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+/* Placa de texto abaixo do medalhão (nunca quebra palavra no meio!) */
+.pd-const-label-stack {
+    position: absolute;
+    flex-direction: column;
+    align-items: center;
+    overflow: visible;
+}
+
+.pd-const-nameplate {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(5, 9, 22, 0.84);
+    border-width: 1px;
+    border-color: rgba(200, 215, 240, 0.18);
+    border-radius: 4px;
+    padding-top: 1.5px;
+    padding-bottom: 1.5px;
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
+#professions_constellation_stage Label.pd-const-tier-tag {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    margin-right: 3px;
+    white-space: nowrap;
+}
+
+#professions_constellation_stage Label.pd-const-name-lbl {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    color: #eef4ff;
+    white-space: nowrap;
+}
+
+#professions_constellation_stage Label.pd-const-state-chip {
+    font-size: 8.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.0px;
+    border-radius: 999px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    padding-left: 6px;
+    padding-right: 6px;
+    margin-top: 2px;
+    white-space: nowrap;
+}
+
+#professions_constellation_stage Label.pd-const-req-pill {
+    position: absolute;
+    top: -18px;
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+    border-radius: 999px;
+    border-width: 1px;
+    padding-top: 1.5px;
+    padding-bottom: 1.5px;
+    padding-left: 7px;
+    padding-right: 7px;
+    white-space: nowrap;
+    display: none;
+}
+
+/* Tooltip flutuante inteligente de Sinergia & Pré-Requisitos */
+#professions_constellation_tooltip {
+    position: absolute;
+    width: 286px;
+    background-color: rgba(6, 11, 26, 0.95);
+    border-width: 1.4px;
+    border-color: rgba(235, 198, 112, 0.62);
+    border-radius: 8px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 12px;
+    padding-right: 12px;
+    flex-direction: column;
+    display: none;
+}
+
+.pd-const-tip-accent {
+    position: absolute;
+    left: 0;
+    top: 8px;
+    bottom: 8px;
+    width: 3px;
+    border-radius: 2px;
+}
+
+#professions_constellation_stage Label.pd-const-tip-kicker {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    margin-bottom: 2px;
+    white-space: nowrap;
+}
+
+#professions_constellation_stage Label.pd-const-tip-title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    letter-spacing: 1.0px;
+    color: #fff6dc;
+    margin-bottom: 2px;
+    white-space: nowrap;
+}
+
+#professions_constellation_stage Label.pd-const-tip-role {
+    font-size: 10.5px;
+    color: #b8cde8;
+    margin-bottom: 7px;
+    white-space: normal;
+}
+
+.pd-const-tip-divider {
+    height: 1px;
+    background-color: rgba(220, 200, 150, 0.20);
+    margin-bottom: 6px;
+}
+
+#professions_constellation_stage Label.pd-const-tip-sec-hdr {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    color: #e6c678;
+    margin-bottom: 4px;
+    white-space: nowrap;
+}
+
+#professions_constellation_stage Label.pd-const-tip-req-line {
+    font-size: 10.5px;
+    margin-bottom: 2.5px;
+    white-space: normal;
+}
+
+#professions_constellation_stage Label.pd-const-tip-evolves {
+    font-size: 10px;
+    color: #8ee6f5;
+    margin-top: 4px;
+    margin-bottom: 4px;
+    white-space: normal;
+}
+
+#professions_constellation_stage Label.pd-const-tip-hint {
+    font-size: 9.5px;
+    -unity-font-style: italic;
+    color: rgba(196, 214, 240, 0.72);
+    margin-top: 3px;
+    white-space: nowrap;
+}

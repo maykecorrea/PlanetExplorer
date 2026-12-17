@@ -68,6 +68,7 @@ namespace PlanetDiscover.Presentation.UI
         private bool _equipSetPanelExpanded;
         private string _selectedEquipCandidateId = "";
         private string _hoveredEquipCandidateId = "";
+        private string _equipDrawerErrorMessage = "";
 
         private VisualElement _orbitalLeftCol;
         private VisualElement _orbitalRightCol;
@@ -141,43 +142,79 @@ namespace PlanetDiscover.Presentation.UI
         public static List<EquipmentProjectedStatLine> ComputeEquipPreviewStatLines(
             CombatUnitState unit,
             ItemDefinition candidateDef,
-            out int projectedElemResistDelta)
+            out int projectedElemResistDelta,
+            EquipmentSlot forcedTargetSlot = EquipmentSlot.None)
         {
             projectedElemResistDelta = 0;
             var list = new List<EquipmentProjectedStatLine>(6);
             if (unit == null) return list;
 
             ItemDefinition currentDef = null;
+            ItemDefinition extraRemovedDef = null;
             if (candidateDef != null && candidateDef.EquipSlot != EquipmentSlot.None)
             {
-                string curId = EquipmentManager.GetEquippedItemId(unit, candidateDef.EquipSlot);
+                EquipmentSlot effectiveSlot = forcedTargetSlot != EquipmentSlot.None
+                    ? forcedTargetSlot
+                    : candidateDef.EquipSlot;
+                string curId = EquipmentManager.GetEquippedItemId(unit, effectiveSlot);
                 if (!string.IsNullOrEmpty(curId) && !string.Equals(curId, candidateDef.Id, StringComparison.OrdinalIgnoreCase))
                     currentDef = ItemCatalog.Get(curId);
                 else if (string.Equals(curId, candidateDef.Id, StringComparison.OrdinalIgnoreCase))
                     candidateDef = null;
+
+                // Considera também eventual item removido na outra mão (arma 2M, escudo 2M ou arma secundária incompatível)
+                if (candidateDef != null)
+                {
+                    if (effectiveSlot == EquipmentSlot.Weapon && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
+                    {
+                        var offDef = ItemCatalog.Get(unit.EquippedShieldOrOffhandId);
+                        bool incompatibleOff = EquipmentManager.IsOneHandWeapon(offDef)
+                            && (!EquipmentManager.IsOneHandWeapon(candidateDef)
+                                || EquipmentManager.GetDualWieldWeaponFamily(candidateDef) != EquipmentManager.GetDualWieldWeaponFamily(offDef));
+                        if (EquipmentManager.OccupiesBothHands(candidateDef) || EquipmentManager.OccupiesBothHands(offDef) || incompatibleOff)
+                            extraRemovedDef = offDef;
+                    }
+                    else if (effectiveSlot == EquipmentSlot.Shield && !string.IsNullOrEmpty(unit.EquippedWeaponId))
+                    {
+                        var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
+                        if (EquipmentManager.OccupiesBothHands(candidateDef) || EquipmentManager.OccupiesBothHands(mainDef))
+                            extraRemovedDef = mainDef;
+                    }
+                }
             }
 
             var setDelta = ArmorSetEvaluator.ComputeProjectedBonusDelta(unit, candidateDef);
 
-            int dAtk = (candidateDef?.BonusAtk ?? 0) - (currentDef?.BonusAtk ?? 0)
-                     + ((candidateDef?.BonusStr ?? 0) - (currentDef?.BonusStr ?? 0)) * 2
+            int remAtk = (currentDef?.BonusAtk ?? 0) + (extraRemovedDef?.BonusAtk ?? 0);
+            int remStr = (currentDef?.BonusStr ?? 0) + (extraRemovedDef?.BonusStr ?? 0);
+            int remMag = (currentDef?.BonusMag ?? 0) + (extraRemovedDef?.BonusMag ?? 0);
+            int remInt = (currentDef?.BonusInt ?? 0) + (extraRemovedDef?.BonusInt ?? 0);
+            int remDef = (currentDef?.BonusDef ?? 0) + (extraRemovedDef?.BonusDef ?? 0);
+            int remSta = (currentDef?.BonusSta ?? 0) + (extraRemovedDef?.BonusSta ?? 0);
+            int remSpd = (currentDef?.BonusSpeed ?? 0) + (extraRemovedDef?.BonusSpeed ?? 0);
+            int remHp  = (currentDef?.BonusMaxHp ?? 0) + (extraRemovedDef?.BonusMaxHp ?? 0);
+            int remMp  = (currentDef?.BonusMaxMp ?? 0) + (extraRemovedDef?.BonusMaxMp ?? 0);
+            float remRes = (currentDef?.BonusElementalResistPercent ?? 0f) + (extraRemovedDef?.BonusElementalResistPercent ?? 0f);
+
+            int dAtk = (candidateDef?.BonusAtk ?? 0) - remAtk
+                     + ((candidateDef?.BonusStr ?? 0) - remStr) * 2
                      + setDelta.BonusAtk;
-            int dMag = (candidateDef?.BonusMag ?? 0) - (currentDef?.BonusMag ?? 0)
-                     + ((candidateDef?.BonusInt ?? 0) - (currentDef?.BonusInt ?? 0)) * 2
+            int dMag = (candidateDef?.BonusMag ?? 0) - remMag
+                     + ((candidateDef?.BonusInt ?? 0) - remInt) * 2
                      + setDelta.BonusMag;
-            int dDef = (candidateDef?.BonusDef ?? 0) - (currentDef?.BonusDef ?? 0)
-                     + ((candidateDef?.BonusSta ?? 0) - (currentDef?.BonusSta ?? 0))
+            int dDef = (candidateDef?.BonusDef ?? 0) - remDef
+                     + ((candidateDef?.BonusSta ?? 0) - remSta)
                      + setDelta.BonusDef;
-            int dSpd = (candidateDef?.BonusSpeed ?? 0) - (currentDef?.BonusSpeed ?? 0)
+            int dSpd = (candidateDef?.BonusSpeed ?? 0) - remSpd
                      + setDelta.BonusSpeed;
-            int dHp  = (candidateDef?.BonusMaxHp ?? 0) - (currentDef?.BonusMaxHp ?? 0)
-                     + ((candidateDef?.BonusSta ?? 0) - (currentDef?.BonusSta ?? 0)) * 8
+            int dHp  = (candidateDef?.BonusMaxHp ?? 0) - remHp
+                     + ((candidateDef?.BonusSta ?? 0) - remSta) * 8
                      + setDelta.BonusMaxHp;
-            int dMp  = (candidateDef?.BonusMaxMp ?? 0) - (currentDef?.BonusMaxMp ?? 0)
-                     + ((candidateDef?.BonusInt ?? 0) - (currentDef?.BonusInt ?? 0)) * 4
+            int dMp  = (candidateDef?.BonusMaxMp ?? 0) - remMp
+                     + ((candidateDef?.BonusInt ?? 0) - remInt) * 4
                      + setDelta.BonusMaxMp;
 
-            float dResPct = ((candidateDef?.BonusElementalResistPercent ?? 0f) - (currentDef?.BonusElementalResistPercent ?? 0f)
+            float dResPct = ((candidateDef?.BonusElementalResistPercent ?? 0f) - remRes
                            + setDelta.BonusElementalResistPercent) * 100f;
             projectedElemResistDelta = Mathf.RoundToInt(dResPct);
 
@@ -396,14 +433,39 @@ namespace PlanetDiscover.Presentation.UI
             var def = !string.IsNullOrEmpty(equippedId) ? ItemCatalog.Get(equippedId) : null;
             bool isEquipped = def != null;
             bool isSelected = _equipSlotDrawerOpen && _selectedEquipSlot == slot;
-            // SELEÇÃO ÚNICA: só a linha selecionada usa o destaque dourado. Antes, Peitoral e qualquer item Lendário+
-            // ficavam dourados e as demais equipadas ficavam azuis — várias linhas "acesas" ao mesmo tempo.
-            // Equipadas e não selecionadas usam o estilo calmo/normal (moldura neutra); o conteúdo (arte + bônus) continua visível.
             bool useGoldStyle = isSelected;
+
+            // Ressonância Irmã de Conjunto: peças do mesmo conjunto brilham na mesma cor cósmica;
+            // quando todas as peças de armadura equipadas pertencem ao mesmo conjunto, todas acendem como irmãs em uníssono!
+            bool hasSiblingGlow = false;
+            bool isUnifiedSiblingFull = false;
+            Color siblingColor = CosmicTheme.Cyan;
+            Color siblingGlowColor = CosmicTheme.Cyan;
+            Color siblingFillColor = new Color(0.04f, 0.08f, 0.16f, 0.94f);
+            ActiveArmorSetState matchingSet = null;
+            if (isEquipped && ArmorSetCatalog.IsArmorSetSlot(slot) && _unit != null)
+            {
+                string rowSetId = ArmorSetCatalog.ResolveArmorSetId(def);
+                if (!string.IsNullOrEmpty(rowSetId))
+                {
+                    var resonance = ArmorSetEvaluator.EvaluateSiblingResonance(_unit);
+                    var allUnitSets = ArmorSetEvaluator.EvaluateAllSets(_unit);
+                    matchingSet = allUnitSets.Find(s => string.Equals(s.SetId, rowSetId, StringComparison.OrdinalIgnoreCase));
+                    if (resonance != null && resonance.TryGetSlotSibling(rowSetId, out var pal, out _, out bool unified))
+                    {
+                        hasSiblingGlow = true;
+                        isUnifiedSiblingFull = unified;
+                        siblingColor = CosmicTheme.Hex(pal.PrimaryHex);
+                        siblingGlowColor = CosmicTheme.Hex(pal.GlowHex);
+                        siblingFillColor = CosmicTheme.Hex(pal.FillHex);
+                    }
+                }
+            }
 
             int bagMatches = CountEquippableBagMatchesForSlot(slot);
 
             var row = new VisualElement { name = $"equip_slot_row_{slot}" };
+            row.AddToClassList("pd-equip-sibling-row");
             row.style.position = Position.Relative;
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.Center;
@@ -416,11 +478,10 @@ namespace PlanetDiscover.Presentation.UI
             row.style.paddingRight = 10;
             row.style.paddingTop = isEquipped ? 3 : 4;
             row.style.paddingBottom = isEquipped ? 3 : 4;
-            // Equipado: a arte da esquerda "sobressai" ~3% da altura além da moldura => sem recorte na linha.
             row.style.overflow = isEquipped ? Overflow.Visible : Overflow.Hidden;
             SetBorderRadius(row.style, 7f);
 
-            // Fundo & Moldura estilo Print 1 (PNG 9-slice se existir, senão Painter2D fiel sem riscos externos)
+            // Fundo & Moldura estilo Print 1 + aura limpa irmã de conjunto quando peças compartilham o mesmo conjunto
             bool hovered = false;
             Texture2D chosenTex = isSelected ? (texGold ?? texCyan ?? texEmpty) : texEmpty;
             if (chosenTex != null)
@@ -433,7 +494,18 @@ namespace PlanetDiscover.Presentation.UI
             rowPaint.style.left = 0; rowPaint.style.top = 0; rowPaint.style.right = 0; rowPaint.style.bottom = 0;
             rowPaint.generateVisualContent += ctx =>
             {
-                PaintWideEquipRowBackdrop(ctx.painter2D, rowPaint.contentRect, isSelected, useGoldStyle, isSelected, hovered, chosenTex != null);
+                PaintWideEquipRowBackdrop(
+                    ctx.painter2D,
+                    rowPaint.contentRect,
+                    isSelected,
+                    useGoldStyle,
+                    isSelected,
+                    hovered,
+                    chosenTex != null,
+                    hasSiblingGlow,
+                    isUnifiedSiblingFull,
+                    siblingColor,
+                    siblingGlowColor);
             };
             row.Add(rowPaint);
 
@@ -446,10 +518,8 @@ namespace PlanetDiscover.Presentation.UI
             leftZone.style.minWidth = 0;
             leftZone.style.paddingRight = 12;
 
-            // Slot da arte: largura fixa (reserva espaço no layout); a caixa visível é absoluta e ocupa
-            // 106% da altura da linha (3% além da moldura em cima e embaixo) -> arte maior e levemente fora do menu.
             var thumbSlot = new VisualElement { name = $"equip_slot_thumb_slot_{slot}", pickingMode = PickingMode.Ignore };
-            thumbSlot.style.width = EquipRowArtSlotWidth;   // mesmo tamanho de slot esquerdo para linhas cheias e vazias
+            thumbSlot.style.width = EquipRowArtSlotWidth;
             thumbSlot.style.height = Length.Percent(100);
             thumbSlot.style.marginRight = 12;
             thumbSlot.style.flexShrink = 0;
@@ -457,20 +527,24 @@ namespace PlanetDiscover.Presentation.UI
             thumbSlot.style.overflow = Overflow.Visible;
 
             var thumbBox = new VisualElement { name = $"equip_slot_thumb_{slot}", pickingMode = PickingMode.Ignore };
+            thumbBox.AddToClassList("pd-equip-sibling-thumb");
             thumbBox.style.justifyContent = Justify.Center;
             thumbBox.style.alignItems = Align.Center;
-            thumbBox.style.backgroundColor = new Color(0.025f, 0.042f, 0.092f, 1f);
-            SetBorderWidth(thumbBox.style, isEquipped ? 1.6f : 1.4f);
+            thumbBox.style.backgroundColor = hasSiblingGlow
+                ? Color.Lerp(new Color(0.025f, 0.042f, 0.092f, 1f), siblingFillColor, isUnifiedSiblingFull ? 0.65f : 0.35f)
+                : new Color(0.025f, 0.042f, 0.092f, 1f);
+            SetBorderWidth(thumbBox.style, isSelected ? 2.2f : (isUnifiedSiblingFull ? 2.1f : (hasSiblingGlow ? 1.8f : (isEquipped ? 1.6f : 1.4f))));
             SetBorderColor(thumbBox.style, isSelected
                 ? CosmicTheme.Gold
-                : (isEquipped ? new Color(0.36f, 0.58f, 0.80f, 0.70f) : new Color(0.32f, 0.46f, 0.68f, 0.48f)));
+                : (hasSiblingGlow
+                    ? CosmicTheme.WithAlpha(isUnifiedSiblingFull ? siblingGlowColor : siblingColor, isUnifiedSiblingFull ? 0.98f : 0.78f)
+                    : (isEquipped ? new Color(0.36f, 0.58f, 0.80f, 0.70f) : new Color(0.32f, 0.46f, 0.68f, 0.48f))));
             SetBorderRadius(thumbBox.style, 7f);
             thumbBox.style.position = Position.Absolute;
             thumbBox.style.left = 0;
             thumbBox.style.right = 0;
             thumbBox.style.top = Length.Percent(-EquipRowArtOverhangPct);
             thumbBox.style.bottom = Length.Percent(-EquipRowArtOverhangPct);
-            // (sem halo/disco atrás da arte da peça equipada: arte limpa sobre o fundo sólido; a seleção já é marcada pela borda dourada)
 
             if (isEquipped)
             {
@@ -503,7 +577,11 @@ namespace PlanetDiscover.Presentation.UI
             var slotTitle = new Label(titleText) { pickingMode = PickingMode.Ignore };
             slotTitle.style.fontSize = 12;
             slotTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            slotTitle.style.color = isSelected ? CosmicTheme.Gold : isEquipped ? CosmicTheme.TextTitle : new Color(0.84f, 0.90f, 0.98f, 0.92f);
+            slotTitle.style.color = isSelected
+                ? CosmicTheme.Gold
+                : (isUnifiedSiblingFull
+                    ? Color.Lerp(Color.white, siblingGlowColor, 0.48f)
+                    : (isEquipped ? CosmicTheme.TextTitle : new Color(0.84f, 0.90f, 0.98f, 0.92f)));
             slotTitle.style.whiteSpace = WhiteSpace.NoWrap;
             slotTitle.style.overflow = Overflow.Hidden;
             slotTitle.style.textOverflow = TextOverflow.Ellipsis;
@@ -515,7 +593,11 @@ namespace PlanetDiscover.Presentation.UI
             var slotDetail = new Label(detailStr) { pickingMode = PickingMode.Ignore };
             slotDetail.style.fontSize = 10.5f;
             slotDetail.style.color = isEquipped
-                ? (isSelected ? new Color(1.00f, 0.90f, 0.56f, 0.96f) : new Color(0.74f, 0.86f, 0.98f, 0.92f))
+                ? (isSelected
+                    ? new Color(1.00f, 0.90f, 0.56f, 0.96f)
+                    : (isUnifiedSiblingFull
+                        ? Color.Lerp(new Color(0.84f, 0.92f, 1.00f, 0.95f), siblingGlowColor, 0.30f)
+                        : new Color(0.74f, 0.86f, 0.98f, 0.92f)))
                 : (bagMatches > 0 ? new Color(0.45f, 0.86f, 0.96f, 0.85f) : new Color(0.56f, 0.66f, 0.78f, 0.78f));
             slotDetail.style.whiteSpace = WhiteSpace.NoWrap;
             slotDetail.style.overflow = Overflow.Hidden;
@@ -568,7 +650,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             thumbBox.Add(centerWrap);
 
-            // ----- ZONA DIREITA: Apenas o desenho ampliado da peça equipada (sem textos de status repetidos!) -----
+            // ----- ZONA DIREITA: Badge cósmico sincronizado do Conjunto (ou "EQUIPAR ▸") -----
             var rightZone = new VisualElement { pickingMode = PickingMode.Ignore };
             rightZone.style.flexDirection = FlexDirection.Row;
             rightZone.style.alignItems = Align.Center;
@@ -576,41 +658,34 @@ namespace PlanetDiscover.Presentation.UI
             rightZone.style.flexShrink = 0;
             rightZone.style.minWidth = isEquipped ? 0 : 94;
 
-            // (equipado: sem segunda arte à direita — exibe badge discreto do Conjunto quando peça de armadura)
-            if (isEquipped && ArmorSetCatalog.IsArmorSetSlot(slot) && _unit != null)
+            if (isEquipped && matchingSet != null)
             {
-                string rowSetId = ArmorSetCatalog.ResolveArmorSetId(def);
-                if (!string.IsNullOrEmpty(rowSetId))
-                {
-                    var allUnitSets = ArmorSetEvaluator.EvaluateAllSets(_unit);
-                    var matchingSet = allUnitSets.Find(s => string.Equals(s.SetId, rowSetId, StringComparison.OrdinalIgnoreCase));
-                    if (matchingSet != null)
-                    {
-                        bool active = matchingSet.TwoPieceActive;
-                        var badge = new VisualElement { name = $"equip_slot_set_badge_{slot}", pickingMode = PickingMode.Ignore };
-                        badge.style.flexDirection = FlexDirection.Row;
-                        badge.style.alignItems = Align.Center;
-                        badge.style.paddingLeft = 7;
-                        badge.style.paddingRight = 7;
-                        badge.style.paddingTop = 2;
-                        badge.style.paddingBottom = 2;
-                        badge.style.backgroundColor = active
-                            ? new Color(0.18f, 0.14f, 0.04f, 0.90f)
-                            : new Color(0.04f, 0.07f, 0.14f, 0.86f);
-                        SetBorderWidth(badge.style, 1f);
-                        SetBorderColor(badge.style, active
-                            ? new Color(0.98f, 0.80f, 0.34f, 0.78f)
-                            : new Color(0.32f, 0.62f, 0.86f, 0.42f));
-                        SetBorderRadius(badge.style, 5f);
+                bool active = matchingSet.TwoPieceActive;
+                var badge = new VisualElement { name = $"equip_slot_set_badge_{slot}", pickingMode = PickingMode.Ignore };
+                badge.AddToClassList("pd-equip-sibling-badge");
+                badge.style.flexDirection = FlexDirection.Row;
+                badge.style.alignItems = Align.Center;
+                badge.style.backgroundColor = hasSiblingGlow
+                    ? CosmicTheme.WithAlpha(siblingFillColor, isUnifiedSiblingFull ? 0.96f : 0.88f)
+                    : new Color(0.04f, 0.07f, 0.14f, 0.86f);
+                SetBorderWidth(badge.style, isUnifiedSiblingFull ? 1.4f : 1f);
+                SetBorderColor(badge.style, hasSiblingGlow
+                    ? CosmicTheme.WithAlpha(isUnifiedSiblingFull ? siblingGlowColor : siblingColor, isUnifiedSiblingFull ? 0.96f : 0.72f)
+                    : new Color(0.32f, 0.62f, 0.86f, 0.42f));
 
-                        var badgeLbl = new Label($"◆ T{matchingSet.Tier} · {matchingSet.EquippedPieces}/{matchingSet.TotalPieces}") { pickingMode = PickingMode.Ignore };
-                        badgeLbl.style.fontSize = 9.5f;
-                        badgeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                        badgeLbl.style.color = active ? CosmicTheme.Gold : new Color(0.64f, 0.82f, 0.96f, 0.90f);
-                        badge.Add(badgeLbl);
-                        rightZone.Add(badge);
-                    }
-                }
+                string labelStr = isUnifiedSiblingFull
+                    ? (matchingSet.FivePieceActive
+                        ? $"✦ IRMÃOS · 5/5"
+                        : $"✦ IRMÃOS · {matchingSet.EquippedPieces}/{matchingSet.TotalPieces}")
+                    : $"◆ T{matchingSet.Tier} · {matchingSet.EquippedPieces}/{matchingSet.TotalPieces}";
+                var badgeLbl = new Label(labelStr) { pickingMode = PickingMode.Ignore };
+                badgeLbl.style.fontSize = 9.5f;
+                badgeLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                badgeLbl.style.color = hasSiblingGlow
+                    ? (isUnifiedSiblingFull ? siblingGlowColor : siblingColor)
+                    : (active ? CosmicTheme.Gold : new Color(0.64f, 0.82f, 0.96f, 0.90f));
+                badge.Add(badgeLbl);
+                rightZone.Add(badge);
             }
             else if (!isEquipped && bagMatches > 0)
             {
@@ -632,7 +707,7 @@ namespace PlanetDiscover.Presentation.UI
                 hovered = true;
                 rowPaint.MarkDirtyRepaint();
                 if (isEquipped && def != null && !IsItemContextMenuOpen)
-                    ShowHoverComparisonTooltip(def, 1, evt.position);
+                    ShowHoverComparisonTooltipForSlot(def, 1, evt.position, slot);
             });
             row.RegisterCallback<PointerMoveEvent>(evt =>
             {
@@ -670,6 +745,7 @@ namespace PlanetDiscover.Presentation.UI
                     }
                     _hoveredEquipCandidateId = "";
                     _selectedEquipCandidateId = "";
+                    _equipDrawerErrorMessage = "";
                     RefreshActiveTabContent();
                 }
             });
@@ -682,6 +758,7 @@ namespace PlanetDiscover.Presentation.UI
             _equipSlotDrawerOpen = false;
             _equipFilterBySlot = false;
             _hoveredEquipCandidateId = "";
+            _equipDrawerErrorMessage = "";
             if (_equipSidePickerHost != null)
                 _equipSidePickerHost.style.display = DisplayStyle.None;
             if (IsOpen && _activeTab == CharacterModalTab.Equipment)
@@ -904,7 +981,12 @@ namespace PlanetDiscover.Presentation.UI
             string equippedId = _unit != null ? EquipmentManager.GetEquippedItemId(_unit, _selectedEquipSlot) : "";
             if (!string.IsNullOrEmpty(equippedId))
             {
-                var unequipBtn = new Button(() => UnequipSlotWithOrbitalFeedback(_selectedEquipSlot)) { text = "DESEQUIPAR" };
+                EquipmentSlot unequipTargetSlot = _selectedEquipSlot;
+                var unequipBtn = new Button(() => UnequipSlotWithOrbitalFeedback(unequipTargetSlot))
+                {
+                    name = "equip_drawer_unequip_btn",
+                    text = "DESEQUIPAR"
+                };
                 unequipBtn.style.height = 26;
                 unequipBtn.style.fontSize = 10;
                 unequipBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -933,6 +1015,23 @@ namespace PlanetDiscover.Presentation.UI
             hdr.Add(title);
             hdr.Add(btnRow);
             drawer.Add(hdr);
+
+            if (!string.IsNullOrEmpty(_equipDrawerErrorMessage))
+            {
+                var errBanner = new Label(_equipDrawerErrorMessage) { name = "equip_drawer_error_banner" };
+                errBanner.style.fontSize = 11f;
+                errBanner.style.unityFontStyleAndWeight = FontStyle.Bold;
+                errBanner.style.color = new Color(1.00f, 0.62f, 0.66f, 1f);
+                errBanner.style.backgroundColor = new Color(0.28f, 0.05f, 0.08f, 0.94f);
+                errBanner.style.whiteSpace = WhiteSpace.Normal;
+                errBanner.style.paddingTop = 6; errBanner.style.paddingBottom = 6;
+                errBanner.style.paddingLeft = 8; errBanner.style.paddingRight = 8;
+                errBanner.style.marginBottom = 8;
+                SetBorderWidth(errBanner.style, 1f);
+                SetBorderColor(errBanner.style, new Color(0.96f, 0.36f, 0.42f, 0.85f));
+                SetBorderRadius(errBanner.style, 6f);
+                drawer.Add(errBanner);
+            }
 
             // Exibe item atualmente equipado no topo para comparação prática
             if (!string.IsNullOrEmpty(equippedId))
@@ -977,7 +1076,7 @@ namespace PlanetDiscover.Presentation.UI
                         bool canAffordDust = !isMaxLv && dustCost > 0 && haveDust >= dustCost;
 
                         string eqCapId = equippedId;
-                        EquipmentSlot eqCapSlot = curDef.EquipSlot;
+                        EquipmentSlot eqCapSlot = _selectedEquipSlot;
                         var lvlUpBtn = new Button(() =>
                         {
                             var res = equipSess.TryLevelUpWeaponWithCrystalDust(eqCapId);
@@ -1021,12 +1120,48 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
+            string offhandRequiredFamilyName = null;
+            if (_selectedEquipSlot == EquipmentSlot.Shield)
+            {
+                var mainWeaponDef = _unit != null && !string.IsNullOrEmpty(_unit.EquippedWeaponId)
+                    ? ItemCatalog.Get(_unit.EquippedWeaponId)
+                    : null;
+                string ruleText;
+                if (EquipmentManager.IsOneHandWeapon(mainWeaponDef))
+                {
+                    offhandRequiredFamilyName = EquipmentManager.GetDualWieldFamilyDisplayName(
+                        EquipmentManager.GetDualWieldWeaponFamily(mainWeaponDef));
+                    ruleText = $"Mão Esquerda: aceita Escudo ou 2ª arma do mesmo tipo ({offhandRequiredFamilyName}).";
+                }
+                else if (EquipmentManager.OccupiesBothHands(mainWeaponDef))
+                {
+                    ruleText = "Mão Esquerda: aceita Escudo ou Arma de 1 Mão (guardará a arma de 2 mãos).";
+                }
+                else
+                {
+                    ruleText = "Mão Esquerda: aceita Escudo ou qualquer Arma de 1 Mão.";
+                }
+
+                var ruleHint = new Label(ruleText) { name = "equip_offhand_rule_hint" };
+                ruleHint.style.fontSize = 10.5f;
+                ruleHint.style.color = new Color(0.72f, 0.92f, 1.00f, 0.92f);
+                ruleHint.style.whiteSpace = WhiteSpace.Normal;
+                ruleHint.style.marginBottom = 6;
+                drawer.Add(ruleHint);
+            }
+
             var candidates = CollectContextualEquippableItems();
             if (candidates.Count == 0)
             {
-                var emptyLbl = new Label($"Nenhum item de {slotName} disponível na mochila.");
+                string emptyText = _selectedEquipSlot == EquipmentSlot.Shield
+                    ? (!string.IsNullOrEmpty(offhandRequiredFamilyName)
+                        ? $"Nenhum Escudo ou {offhandRequiredFamilyName} disponível na mochila."
+                        : "Nenhum Escudo ou Arma de 1 Mão disponível na mochila.")
+                    : $"Nenhum item de {slotName} disponível na mochila.";
+                var emptyLbl = new Label(emptyText);
                 emptyLbl.style.fontSize = 12;
                 emptyLbl.style.color = CosmicTheme.TextMuted;
+                emptyLbl.style.whiteSpace = WhiteSpace.Normal;
                 emptyLbl.style.marginTop = 6;
                 drawer.Add(emptyLbl);
                 return drawer;
@@ -1045,6 +1180,8 @@ namespace PlanetDiscover.Presentation.UI
 
             var list = new VisualElement();
             list.style.flexDirection = FlexDirection.Column;
+
+            EquipmentSlot drawerTargetSlot = _equipFilterBySlot ? _selectedEquipSlot : EquipmentSlot.None;
 
             for (int i = 0; i < candidates.Count; i++)
             {
@@ -1098,7 +1235,7 @@ namespace PlanetDiscover.Presentation.UI
                     card.style.backgroundColor = new Color(0.06f, 0.14f, 0.24f, 0.95f);
                     RefreshEquipmentLivePreview();
                     if (def != null && !IsItemContextMenuOpen)
-                        ShowHoverComparisonTooltip(def, qty, evt.position);
+                        ShowHoverComparisonTooltipForSlot(def, qty, evt.position, drawerTargetSlot);
                 });
                 card.RegisterCallback<PointerMoveEvent>(evt =>
                 {
@@ -1120,7 +1257,7 @@ namespace PlanetDiscover.Presentation.UI
                     if (evt.button == 0 || evt.button == 1)
                     {
                         evt.StopPropagation();
-                        EquipItemWithOrbitalFeedback(capId);
+                        EquipItemWithOrbitalFeedback(capId, drawerTargetSlot);
                     }
                 });
 
@@ -1490,7 +1627,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (p == null || string.IsNullOrEmpty(p.ItemId) || p.Quantity <= 0) continue;
                 if (!seen.Add(p.ItemId)) continue;
                 var def = ItemCatalog.Get(p.ItemId);
-                if (def != null && DoesItemMatchSlotFilter(def.EquipSlot, slot))
+                if (def != null && DoesItemMatchSlotFilter(def, slot, _unit))
                     count++;
             }
             return count;
@@ -1509,17 +1646,20 @@ namespace PlanetDiscover.Presentation.UI
                 if (!seen.Add(p.ItemId)) continue;
                 var def = ItemCatalog.Get(p.ItemId);
                 if (def == null || def.EquipSlot == EquipmentSlot.None || def.EquipSlot == EquipmentSlot.Backpack) continue;
-                if (_equipFilterBySlot && !DoesItemMatchSlotFilter(def.EquipSlot, _selectedEquipSlot)) continue;
+                if (_equipFilterBySlot && !DoesItemMatchSlotFilter(def, _selectedEquipSlot, _unit)) continue;
                 result.Add((p.ItemId, def, _inventory.GetCount(p.ItemId)));
             }
             return result;
         }
 
-        private static bool DoesItemMatchSlotFilter(EquipmentSlot itemSlot, EquipmentSlot filterSlot)
+        private static bool DoesItemMatchSlotFilter(ItemDefinition def, EquipmentSlot filterSlot, CombatUnitState unit)
         {
-            if (itemSlot == filterSlot) return true;
+            if (def == null) return false;
+            if (filterSlot == EquipmentSlot.Shield)
+                return EquipmentManager.CanEquipInSlot(unit, def, EquipmentSlot.Shield, out _);
+            if (def.EquipSlot == filterSlot) return true;
             if ((filterSlot == EquipmentSlot.Ring || filterSlot == EquipmentSlot.Ring2)
-                && (itemSlot == EquipmentSlot.Ring || itemSlot == EquipmentSlot.Ring2))
+                && (def.EquipSlot == EquipmentSlot.Ring || def.EquipSlot == EquipmentSlot.Ring2 || def.EquipSlot == EquipmentSlot.Accessory))
                 return true;
             return false;
         }
@@ -1533,7 +1673,8 @@ namespace PlanetDiscover.Presentation.UI
                 ? ItemCatalog.Get(activeCandidateId)
                 : null;
 
-            var statLines = ComputeEquipPreviewStatLines(_unit, candidateDef, out int elemResistDelta);
+            EquipmentSlot previewTargetSlot = _equipFilterBySlot ? _selectedEquipSlot : EquipmentSlot.None;
+            var statLines = ComputeEquipPreviewStatLines(_unit, candidateDef, out int elemResistDelta, previewTargetSlot);
             if (_equipStatsBarHost != null)
                 RebuildEquipmentLiveStatsBar(_equipStatsBarHost, statLines);
             if (_equipSetPanelHost != null)
@@ -1615,17 +1756,18 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         // AÇÕES DE EQUIPAR / DESEQUIPAR + PULSO NO PEDESTAL E REAÇÃO DO KAEL
         // =========================================================================
-        private void EquipItemWithOrbitalFeedback(string itemId)
+        private void EquipItemWithOrbitalFeedback(string itemId, EquipmentSlot targetSlot = EquipmentSlot.None)
         {
             if (_unit == null || string.IsNullOrEmpty(itemId)) return;
             var def = ItemCatalog.Get(itemId);
             if (def == null) return;
 
-            if (TryEquipItemWithStatBanner(itemId, out string msg))
+            if (TryEquipItemWithStatBanner(itemId, out string msg, targetSlot))
             {
-                _selectedEquipSlot = def.EquipSlot;
+                _selectedEquipSlot = targetSlot != EquipmentSlot.None ? targetSlot : def.EquipSlot;
                 _selectedEquipCandidateId = "";
                 _hoveredEquipCandidateId = "";
+                _equipDrawerErrorMessage = "";
                 _equipSlotDrawerOpen = false;
                 _equipFilterBySlot = false;
                 _heroStage?.RefreshEquippedLoadout(_unit);
@@ -1633,26 +1775,34 @@ namespace PlanetDiscover.Presentation.UI
             }
             else if (!string.IsNullOrEmpty(msg))
             {
-                _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                _equipDrawerErrorMessage = msg;
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.2f);
+                RefreshActiveTabContent();
             }
         }
 
         private void UnequipSlotWithOrbitalFeedback(EquipmentSlot slot)
         {
             if (_unit == null) return;
-            if (EquipmentManager.UnequipSlot(_unit, slot, _inventory, out string msg))
+            var inv = _inventory ?? ResolveSession()?.Inventory;
+            if (EquipmentManager.UnequipSlot(_unit, slot, inv, out string msg))
             {
+                _equipDrawerErrorMessage = "";
                 ResolveSession()?.SyncSquadWeaponMasteryBonuses();
                 _selectedEquipCandidateId = "";
                 _hoveredEquipCandidateId = "";
                 _heroStage?.RefreshEquippedLoadout(_unit);
                 NotifyUnitEquipmentChanged();
                 TriggerPedestalEnergyPulse(slot);
+                if (!string.IsNullOrEmpty(msg))
+                    _feedback?.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 1.8f);
                 RefreshActiveTabContent();
             }
             else if (!string.IsNullOrEmpty(msg))
             {
-                _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                _equipDrawerErrorMessage = msg;
+                _feedback?.ShowToast(msg, CombatFeedbackStyle.NormalDamage, 2.4f);
+                RefreshActiveTabContent();
             }
         }
 
@@ -1793,7 +1943,17 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         private static void PaintWideEquipRowBackdrop(
-            Painter2D p, Rect r, bool equipped, bool goldStyle, bool selected, bool hovered, bool hasCustomTex)
+            Painter2D p,
+            Rect r,
+            bool equipped,
+            bool goldStyle,
+            bool selected,
+            bool hovered,
+            bool hasCustomTex,
+            bool hasSiblingGlow = false,
+            bool isUnifiedSiblingFull = false,
+            Color siblingColor = default,
+            Color siblingGlowColor = default)
         {
             if (r.width < 16f || r.height < 10f) return;
 
@@ -1816,7 +1976,7 @@ namespace PlanetDiscover.Presentation.UI
                 p.ClosePath();
                 p.Fill();
 
-                // Faixa de brilho interno suave nas linhas equipadas ou em hover (estilo Print 1, sem raios externos)
+                // Faixa de brilho interno suave nas linhas equipadas ou em hover
                 if (equipped || selected || hovered)
                 {
                     Color glowCol = goldStyle ? new Color(0.95f, 0.78f, 0.34f, 1f) : new Color(0.24f, 0.84f, 1.00f, 1f);
@@ -1830,7 +1990,6 @@ namespace PlanetDiscover.Presentation.UI
                     p.ClosePath();
                     p.Fill();
 
-                    // Linha de brilho sutil na base e topo interno
                     p.fillColor = new Color(glowCol.r, glowCol.g, glowCol.b, peak);
                     p.BeginPath();
                     p.MoveTo(new Vector2(12f, r.height - 4f));
@@ -1842,16 +2001,63 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
-            // Quando a arte oficial Flow está aplicada, só pinta contorno extra se estiver selecionado ou em hover.
-            if (hasCustomTex && !selected && !hovered) return;
+            // Ressonância Irmã limpa & cósmica: quando peças compartilham o mesmo conjunto,
+            // desenha aura harmônica interna + filetes de luz sincronizados na cor assinatura do conjunto.
+            if (hasSiblingGlow && !selected)
+            {
+                Color sib = isUnifiedSiblingFull ? siblingGlowColor : siblingColor;
+                float washAlpha = isUnifiedSiblingFull ? (hovered ? 0.18f : 0.13f) : (hovered ? 0.11f : 0.065f);
+                p.fillColor = new Color(sib.r, sib.g, sib.b, washAlpha);
+                p.BeginPath();
+                p.MoveTo(new Vector2(7f, 2f));
+                p.LineTo(new Vector2(r.width - 7f, 2f));
+                p.LineTo(new Vector2(r.width - 2f, 7f));
+                p.LineTo(new Vector2(r.width - 2f, r.height - 7f));
+                p.LineTo(new Vector2(r.width - 7f, r.height - 2f));
+                p.LineTo(new Vector2(7f, r.height - 2f));
+                p.LineTo(new Vector2(2f, r.height - 7f));
+                p.LineTo(new Vector2(2f, 7f));
+                p.ClosePath();
+                p.Fill();
 
-            Color border = (selected || (equipped && goldStyle))
-                ? new Color(0.94f, 0.78f, 0.36f, 0.94f)
-                : (equipped
-                    ? new Color(0.32f, 0.86f, 1.00f, 0.90f)
-                    : (hovered ? new Color(0.42f, 0.86f, 1.00f, 0.72f) : new Color(0.26f, 0.50f, 0.76f, 0.38f)));
+                // Filete energético esquerdo + brilho fino no rodapé (efeito irmãos clean)
+                p.fillColor = new Color(sib.r, sib.g, sib.b, isUnifiedSiblingFull ? 0.92f : 0.62f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(2f, 9f));
+                p.LineTo(new Vector2(5.2f, 9f));
+                p.LineTo(new Vector2(5.2f, r.height - 9f));
+                p.LineTo(new Vector2(2f, r.height - 9f));
+                p.ClosePath();
+                p.Fill();
 
-            p.lineWidth = (equipped || selected || hovered) ? 1.6f : 1.0f;
+                if (isUnifiedSiblingFull)
+                {
+                    p.fillColor = new Color(sib.r, sib.g, sib.b, 0.55f);
+                    p.BeginPath();
+                    p.MoveTo(new Vector2(16f, r.height - 3.2f));
+                    p.LineTo(new Vector2(r.width - 16f, r.height - 3.2f));
+                    p.LineTo(new Vector2(r.width - 16f, r.height - 1.2f));
+                    p.LineTo(new Vector2(16f, r.height - 1.2f));
+                    p.ClosePath();
+                    p.Fill();
+                }
+            }
+
+            if (hasCustomTex && !selected && !hovered && !hasSiblingGlow) return;
+
+            Color border;
+            if (selected || (equipped && goldStyle))
+                border = new Color(0.94f, 0.78f, 0.36f, 0.96f);
+            else if (hasSiblingGlow)
+                border = CosmicTheme.WithAlpha(isUnifiedSiblingFull ? siblingGlowColor : siblingColor, isUnifiedSiblingFull ? 0.94f : 0.66f);
+            else if (equipped)
+                border = new Color(0.32f, 0.86f, 1.00f, 0.90f);
+            else if (hovered)
+                border = new Color(0.42f, 0.86f, 1.00f, 0.72f);
+            else
+                border = new Color(0.26f, 0.50f, 0.76f, 0.38f);
+
+            p.lineWidth = (selected || isUnifiedSiblingFull) ? 1.9f : ((equipped || hasSiblingGlow || hovered) ? 1.5f : 1.0f);
             p.strokeColor = border;
             p.BeginPath();
             p.MoveTo(new Vector2(7f, 1f));

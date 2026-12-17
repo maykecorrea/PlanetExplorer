@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.VaelMora;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -83,6 +84,7 @@ namespace PlanetDiscover.Presentation.UI
         private Text _hpNumbersText;
 
         public const string CastBarFrameResource = "Textures/UI/Abilities/Cavern/vfx_cavern_cast_frame";
+        public const string VaelMoraCastBarFrameResource = "Textures/UI/Abilities/VaelMora/ui_vm_cast_frame";
         private GameObject _telegraphBarBg;
         private RectTransform _telegraphBarRect;
         private Image _telegraphFillImage;
@@ -90,7 +92,8 @@ namespace PlanetDiscover.Presentation.UI
         private GameObject _telegraphIconRoot;
         private RawImage _telegraphIconImg;
         private Text _telegraphLabelText;
-        private static Sprite _cachedCastFrameSprite;
+        private string _activeCastFramePath;
+        private static readonly Dictionary<string, Sprite> _castFrameSpriteCache = new Dictionary<string, Sprite>();
         private static readonly Dictionary<string, Texture2D> _castIconTexCache = new Dictionary<string, Texture2D>();
         private RectTransform _debuffRowRect;
         private RectTransform _statusSummaryRect;
@@ -524,12 +527,10 @@ namespace PlanetDiscover.Presentation.UI
             _telegraphFillImage.fillMethod = Image.FillMethod.Horizontal;
             _telegraphFillImage.raycastTarget = false;
 
-            // Moldura personalizada AAA sobre a barra de conjuração (vfx_cavern_cast_frame)
-            var frameTex = Resources.Load<Texture2D>(CastBarFrameResource);
-            if (frameTex != null)
+            // Moldura personalizada AAA sobre a barra de conjuração (troca dinamicamente entre Vael-Mora e Caverna)
+            var defaultFrameSp = LoadCastFrameSprite(CastBarFrameResource) ?? LoadCastFrameSprite(VaelMoraCastBarFrameResource);
+            if (defaultFrameSp != null)
             {
-                if (_cachedCastFrameSprite == null)
-                    _cachedCastFrameSprite = Sprite.Create(frameTex, new Rect(0, 0, frameTex.width, frameTex.height), new Vector2(0.5f, 0.5f));
                 var cfGo = new GameObject("TelegraphCastFrame", typeof(RectTransform), typeof(Image));
                 cfGo.transform.SetParent(_telegraphBarBg.transform, false);
                 var cfrt = (RectTransform)cfGo.transform;
@@ -538,10 +539,11 @@ namespace PlanetDiscover.Presentation.UI
                 cfrt.offsetMin = new Vector2(-34f, -11f);
                 cfrt.offsetMax = new Vector2(34f, 11f);
                 _telegraphFrameOverlay = cfGo.GetComponent<Image>();
-                _telegraphFrameOverlay.sprite = _cachedCastFrameSprite;
+                _telegraphFrameOverlay.sprite = defaultFrameSp;
                 _telegraphFrameOverlay.type = Image.Type.Simple;
                 _telegraphFrameOverlay.preserveAspect = false;
                 _telegraphFrameOverlay.raycastTarget = false;
+                _activeCastFramePath = CastBarFrameResource;
                 tbOut.enabled = false;
             }
 
@@ -1113,11 +1115,31 @@ namespace PlanetDiscover.Presentation.UI
                 _telegraphFillImage.color = baseC;
                 _telegraphLabelText.text = $"⚠ {activeCastName}  ({activeCastRemaining:0.1}s)";
 
+                // Seleciona automaticamente a moldura AAA de Vael-Mora (cristal turquesa/ouro) ou da Caverna
+                if (_telegraphFrameOverlay != null)
+                {
+                    string desiredFrame = VaelMoraMobCombatRules.ResolveCastFrameResource(activeCastIconResource, CastBarFrameResource);
+                    if (_activeCastFramePath != desiredFrame)
+                    {
+                        var sp = LoadCastFrameSprite(desiredFrame) ?? LoadCastFrameSprite(CastBarFrameResource);
+                        if (sp != null)
+                        {
+                            _telegraphFrameOverlay.sprite = sp;
+                            _activeCastFramePath = desiredFrame;
+                        }
+                    }
+                }
+
                 if (_telegraphIconRoot != null && _telegraphIconImg != null)
                 {
                     Texture2D icTex = LoadCastIconTexture(activeCastIconResource);
                     _telegraphIconRoot.SetActive(icTex != null);
-                    if (icTex != null) _telegraphIconImg.texture = icTex;
+                    if (icTex != null)
+                    {
+                        _telegraphIconImg.texture = icTex;
+                        var icOut = _telegraphIconRoot.GetComponent<Outline>();
+                        if (icOut != null) icOut.effectColor = new Color(baseC.r, baseC.g, baseC.b, 0.95f);
+                    }
                 }
             }
             else if (_telegraphBarBg != null)
@@ -1128,6 +1150,17 @@ namespace PlanetDiscover.Presentation.UI
 
             RefreshStatusSquareBadges(statuses, english);
             _statusSummaryText.text = EnemyCombatBarRules.FormatStatusSummaryRichText(_sortedStatusScratch, maxEntries: 4, english: english);
+        }
+
+        private static Sprite LoadCastFrameSprite(string resourcePath)
+        {
+            if (string.IsNullOrEmpty(resourcePath)) return null;
+            if (_castFrameSpriteCache.TryGetValue(resourcePath, out var cached) && cached != null) return cached;
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null) return null;
+            var sp = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f));
+            _castFrameSpriteCache[resourcePath] = sp;
+            return sp;
         }
 
         private static Texture2D LoadCastIconTexture(string resourcePath)

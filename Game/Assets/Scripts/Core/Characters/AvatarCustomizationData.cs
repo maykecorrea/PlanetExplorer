@@ -438,6 +438,31 @@ namespace PlanetDiscover.Core.Characters
     /// </summary>
     public static class AvatarCoverageRules
     {
+        /// <summary>
+        /// Somente Avatares Modulares customizáveis (Avatar_M01..F07 / ClonePath / Clones) montam malhas 3D de roupas e armaduras.
+        /// O Protagonista canônico (Kael / Aelira — Tier Base Herdeiro) e TODOS os Heróis Únicos/Lendários
+        /// (Valerius Korr, Aurelia Solis, Dante, Lucien, Nyra, Rhea, Kieran, Selene, Noxian, Darian) mantêm seu traje esculpido
+        /// exclusivo e trocam visualmente APENAS as armas e escudos 3D (atributos e bônus de conjunto das armaduras seguem 100% ativos).
+        /// </summary>
+        public static bool AllowsVisualArmorOverlays(CombatUnitState unit)
+        {
+            if (unit == null) return false;
+            if (unit.IsCanonicalAlly || PlanetDiscover.Core.Story.PartyLeaderSwitchRules.IsCanonicalAllyUnit(unit, out _))
+                return false;
+
+            if (SkillTreeSystem.IsPlayerCreatedAvatarUnit(unit))
+                return true;
+
+            bool isFemale = !string.IsNullOrEmpty(unit.BodyPresetId)
+                            && unit.BodyPresetId.StartsWith("F", StringComparison.OrdinalIgnoreCase);
+            SkillTreeSystem.ResolveCharacterBaseTier(unit, isFemale, out var tierKind, out _, out _, out _);
+
+            if (tierKind == CharacterBaseTierKind.Heir || tierKind == CharacterBaseTierKind.UniqueHero)
+                return false;
+
+            return true;
+        }
+
         public static BodyCoverageMask GetCoverageForSlotAndItem(EquipmentSlot slot, ItemDefinition def)
         {
             if (def == null || slot == EquipmentSlot.None) return BodyCoverageMask.None;
@@ -480,8 +505,10 @@ namespace PlanetDiscover.Core.Characters
                     return BodyCoverageMask.Feet;
 
                 case EquipmentSlot.Headpiece:
-                    // Elmos fechados/máscaras ocultam cabelo + cabeça; visores ocultam cabelo; coroas/diademas/cocares preservam o cabelo!
-                    if (id.Contains("mascara") || id.Contains("elmo") || id.Contains("helm") || name.Contains("elmo") || name.Contains("capacete"))
+                    // Elmos fechados/máscaras/capuzes ocultam cabelo + cabeça; visores ocultam cabelo; coroas/diademas/cocares preservam o cabelo!
+                    if (id.Contains("mascara") || id.Contains("elmo") || id.Contains("helm")
+                        || name.Contains("elmo") || name.Contains("capacete")
+                        || name.Contains("máscara") || name.Contains("mascara") || name.Contains("capuz"))
                         return BodyCoverageMask.HideHair | BodyCoverageMask.HideHead;
                     if (id.Contains("visor"))
                         return BodyCoverageMask.HideHair;

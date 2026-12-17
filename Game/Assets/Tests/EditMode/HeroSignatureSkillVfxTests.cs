@@ -31,6 +31,14 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void Crown3DModelAndTextures_ExistInResources()
+        {
+            Assert.IsNotNull(Resources.Load<GameObject>(HeroSignatureSkillVfx.CrownModelResourcePath), "Modelo 3D da Coroa de Fogo ausente.");
+            foreach (var p in HeroSignatureSkillVfx.Crown3DTexturePaths)
+                Assert.IsNotNull(Resources.Load<Texture2D>(p), "Textura 3D da Coroa de Fogo ausente: " + p);
+        }
+
+        [Test]
         public void SkillBarIcons_ResolveToOwnTextures()
         {
             Assert.IsNotNull(Resources.Load<Texture2D>("Textures/UI/Skills/" + ClassSkillBarAndCooldownSystem.ResolveIconKey(ClonePathCatalog.SolMantoSolar)));

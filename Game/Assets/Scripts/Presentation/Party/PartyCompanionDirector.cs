@@ -87,7 +87,9 @@ namespace PlanetDiscover.Presentation.Party
         }
 
         /// <summary>O diretor move o parceiro (o seguir antigo do controlador de cena fica desligado).</summary>
-        public bool OwnsPartnerMovement => Scene != null && Scene.PartnerTransform != null && IsValeriusInParty && HasActiveCompanionInSquad;
+        public bool OwnsPartnerMovement =>
+            Scene != null && Scene.PartnerTransform != null && Scene.PartnerTransform.gameObject.activeInHierarchy
+            && IsValeriusInParty && HasActiveCompanionInSquad && Scene.IsActorActiveInParty(Scene.PartnerTransform);
         public bool IsValeriusInParty => Progress != null && Progress.IsPartyMember(PartyCompanionIds.ValeriusKorr);
 
         private GameSession Session => Scene != null ? Scene.Session : null;
@@ -734,33 +736,15 @@ namespace PlanetDiscover.Presentation.Party
             UpdatePortraitRates();
         }
 
-        /// <summary>Oculta o modelo 3D do companheiro no mundo imediatamente quando movido para Reserva e reativa quando volta à formação.</summary>
+        /// <summary>Oculta imediatamente o modelo 3D de qualquer companheiro movido para Reserva (por UnitId) e reativa ao lado do herói quando volta à formação.</summary>
         private void SyncWorldPartnerReserveVisibility()
         {
-            // Protagonista (Kael/Aelira) como parceiro de mundo: some se for para a Reserva (OFF), volta ao lado do herói ao reativar
-            if (Scene != null && Scene.PartnerTransform != null && !IsValeriusInParty && Scene.IsPartnerProtagonistActor)
-            {
-                bool allyActive = Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1;
-                var allyGo = Scene.PartnerTransform.gameObject;
-                if (allyGo.activeSelf != allyActive)
-                {
-                    allyGo.SetActive(allyActive);
-                    if (allyActive) Scene.SnapPartnerNearHero();
-                }
-                return;
-            }
-            if (Scene == null || Scene.PartnerTransform == null || !IsValeriusInParty) return;
-            bool shouldBeVisible = HasActiveCompanionInSquad;
-            var partnerGo = Scene.PartnerTransform.gameObject;
-            if (partnerGo.activeSelf != shouldBeVisible)
-            {
-                partnerGo.SetActive(shouldBeVisible);
-                if (shouldBeVisible)
-                {
-                    _path.Clear();
-                    Scene.SnapPartnerNearHero();
-                }
-            }
+            if (Scene == null) return;
+            bool partnerWasActive = Scene.PartnerTransform != null && Scene.PartnerTransform.gameObject.activeSelf;
+            Scene.SyncCompanionActorsWithActiveSquad();
+            bool partnerNowActive = Scene.PartnerTransform != null && Scene.PartnerTransform.gameObject.activeSelf;
+            if (!partnerWasActive && partnerNowActive)
+                _path.Clear();
         }
 
         public void RefreshHud()
@@ -998,6 +982,8 @@ namespace PlanetDiscover.Presentation.Party
         private bool TryStep(Vector3 from, Vector3 step, Vector3 heroPos, out Vector3 next, out float groundY)
         {
             next = from; groundY = from.y;
+            float mag = new Vector2(step.x, step.z).magnitude;
+            if (mag < 1e-5f) return false;
             Vector3[] tries = { step, new Vector3(step.x, 0f, 0f), new Vector3(0f, 0f, step.z) };
             for (int i = 0; i < tries.Length; i++)
             {
@@ -1006,7 +992,21 @@ namespace PlanetDiscover.Presentation.Party
                 float cx = cand.x, cz = cand.z;
                 PartnerFollowRules.ResolveHeroSeparation(heroPos.x, heroPos.z, ref cx, ref cz);
                 cand = new Vector3(cx, from.y, cz);
-                if (Scene.CanPartnerStep(from, cand, out groundY)) { next = cand; return true; }
+                if (Scene.CanPartnerStep(from, cand, out groundY) && CombatLineOfSightAndDetour.HasClearBodyStep(from, cand, Scene.PartnerTransform))
+                { next = cand; return true; }
+            }
+            // Leque angular de contorno para desviar suavemente de pilares, rochas e quinas
+            Vector3 dir = new Vector3(step.x, 0f, step.z) / mag;
+            float[] angles = { 35f, -35f, 70f, -70f, 105f, -105f, 135f, -135f };
+            for (int a = 0; a < angles.Length; a++)
+            {
+                Vector3 rotStep = Quaternion.Euler(0f, angles[a], 0f) * dir * mag;
+                Vector3 cand = from + rotStep;
+                float cx = cand.x, cz = cand.z;
+                PartnerFollowRules.ResolveHeroSeparation(heroPos.x, heroPos.z, ref cx, ref cz);
+                cand = new Vector3(cx, from.y, cz);
+                if (Scene.CanPartnerStep(from, cand, out groundY) && CombatLineOfSightAndDetour.HasClearBodyStep(from, cand, Scene.PartnerTransform))
+                { next = cand; return true; }
             }
             return false;
         }

@@ -354,6 +354,7 @@ namespace PlanetDiscover.Presentation.UI
             _unlockPopupClassId = "";
             _professionUnlockPopupOverlay = null;
             ClearProfessionSilhouetteAuraTarget();
+            ClearProfessionConstellationVfx();
             _inspectingProfessionClassId = classId;
             if (_activeTab != CharacterModalTab.Professions)
                 _activeTab = CharacterModalTab.Professions;
@@ -724,6 +725,7 @@ namespace PlanetDiscover.Presentation.UI
                 var d = AetherChroniclesCatalog.GetClass(classId);
                 if (p == null || d == null) return;
                 var ev = ArcanaProfessionCatalog.EvaluateUnlock(classId, sideQuests, _unit, chapter, devOverride);
+                var nodeSnap = _constellationSnapshot != null ? _constellationSnapshot.GetNode(classId) : null;
                 if (footerNameLbl != null)
                     footerNameLbl.text = $"{d.Name.ToUpperInvariant()} — ARCANO {ArcanaProfessionCatalog.ToRomanArcana(d.ArcanaNumber)}";
                 if (footerRoleLbl != null)
@@ -731,8 +733,28 @@ namespace PlanetDiscover.Presentation.UI
                 if (footerStatusLbl != null)
                 {
                     bool isCur = _unit != null && string.Equals(_unit.ArcanaClassId, classId, StringComparison.OrdinalIgnoreCase);
-                    footerStatusLbl.text = isCur ? "ATIVA" : (ev.IsUnlocked ? "DESBLOQUEADA" : "BLOQUEADA");
-                    footerStatusLbl.style.color = isCur ? CosmicTheme.Gold : (ev.IsUnlocked ? EmeraldGlow : CosmicTheme.Hex(0xFF9C72));
+                    if (isCur)
+                    {
+                        footerStatusLbl.text = "ATIVA";
+                        footerStatusLbl.style.color = CosmicTheme.Gold;
+                    }
+                    else if (ev.IsUnlocked)
+                    {
+                        footerStatusLbl.text = "DESBLOQUEADA";
+                        footerStatusLbl.style.color = EmeraldGlow;
+                    }
+                    else if (nodeSnap != null && nodeSnap.TotalPrereqCount > 0)
+                    {
+                        footerStatusLbl.text = nodeSnap.AllPrereqsSatisfied
+                            ? $"REQUISITOS CUMPRIDOS ({nodeSnap.SatisfiedPrereqCount}/{nodeSnap.TotalPrereqCount}) · PRONTA P/ PROVAÇÃO"
+                            : $"BLOQUEADA · VÍNCULOS {nodeSnap.SatisfiedPrereqCount}/{nodeSnap.TotalPrereqCount}";
+                        footerStatusLbl.style.color = nodeSnap.AllPrereqsSatisfied ? EmeraldGlow : CosmicTheme.Hex(0xFF9C72);
+                    }
+                    else
+                    {
+                        footerStatusLbl.text = "BLOQUEADA";
+                        footerStatusLbl.style.color = CosmicTheme.Hex(0xFF9C72);
+                    }
                 }
                 if (footerHpFill != null)
                     footerHpFill.style.width = Length.Percent(Mathf.Clamp01(p.DefaultMaxHp / 290f) * 100f);
@@ -744,89 +766,24 @@ namespace PlanetDiscover.Presentation.UI
                     footerActionBtn.text = ev.IsUnlocked ? "INSPECIONAR E CONFIRMAR" : "VER COMO DESBLOQUEAR";
             };
 
-            // Corpo do Mural: 3 pilares lado a lado (ORDEM | EQUILÍBRIO | CAOS) ocupando 100% da largura
-            var pillarsRow = new VisualElement { name = "professions_pillars_row" };
-            pillarsRow.style.flexDirection = FlexDirection.Row;
-            pillarsRow.style.alignItems = Align.Stretch;
-            pillarsRow.style.flexGrow = 1;
-            pillarsRow.style.flexShrink = 0;
-            pillarsRow.style.minHeight = 430; // altura mínima legível; abaixo disso a tela rola (seção Heróis Únicos vem depois)
-            pillarsRow.style.marginBottom = 10;
-
-            var groups = new[] { ArcanaProfessionGroup.Ordem, ArcanaProfessionGroup.Equilibrio, ArcanaProfessionGroup.Caos };
-            for (int g = 0; g < groups.Length; g++)
-            {
-                var grp = groups[g];
-                var grpList = ArcanaProfessionCatalog.GetByGroup(grp);
-                Color grpCol = GetProfessionGroupColor(grp);
-
-                var col = new VisualElement { name = "professions_pillar_" + grp.ToString().ToLowerInvariant() };
-                col.style.flexDirection = FlexDirection.Column;
-                col.style.flexGrow = grpList.Count; // proporcional ao nº de cards (8 / 7 / 7)
-                col.style.flexShrink = 1;
-                col.style.flexBasis = 0;
-                col.style.minWidth = 0;
-                col.style.minHeight = 0;
-                if (g < groups.Length - 1)
-                    col.style.marginRight = 14;
-
-                var grpHeader = new Label(ArcanaProfessionCatalog.GroupTitlePt(grp));
-                grpHeader.style.fontSize = 15;
-                grpHeader.style.unityFontStyleAndWeight = FontStyle.Bold;
-                grpHeader.style.letterSpacing = 2.4f;
-                grpHeader.style.color = grpCol;
-                grpHeader.style.unityTextAlign = TextAnchor.MiddleCenter;
-                grpHeader.style.marginBottom = 6;
-                grpHeader.style.textShadow = CosmicUi.Glow(grpCol, 6f, 0.5f);
-                col.Add(grpHeader);
-
-                // 2 fileiras de fatias verticais altas (4+4 para Ordem; 4+3 para Equilíbrio e Caos)
-                int splitIdx = Mathf.CeilToInt(grpList.Count * 0.5f);
-                for (int rowIdx = 0; rowIdx < 2; rowIdx++)
+            // Corpo do Mural: Constelação Cósmica AAA dos 22 Arcanos (ORDEM | EQUILÍBRIO | CAOS) com conexões vivas
+            var constellationStage = BuildProfessionsConstellationStage(
+                sideQuests, chapter, devOverride,
+                onHoverClass: cid =>
                 {
-                    var cardRow = new VisualElement();
-                    cardRow.style.flexDirection = FlexDirection.Row;
-                    cardRow.style.alignItems = Align.Stretch;
-                    cardRow.style.justifyContent = Justify.Center;
-                    cardRow.style.flexGrow = 1;
-                    cardRow.style.flexShrink = 1;
-                    cardRow.style.minHeight = 0;
-                    if (rowIdx == 0) cardRow.style.marginBottom = 8;
+                    _selectedMuralClassId = cid;
+                    refreshFooter(cid);
+                },
+                onClickClass: cid =>
+                {
+                    var clickEval = ArcanaProfessionCatalog.EvaluateUnlock(cid, sideQuests, _unit, chapter, devOverride);
+                    if (clickEval.IsUnlocked)
+                        OpenProfessionDetail(cid);
+                    else
+                        ShowProfessionUnlockModal(cid);
+                });
 
-                    int start = rowIdx == 0 ? 0 : splitIdx;
-                    int end = rowIdx == 0 ? splitIdx : grpList.Count;
-                    for (int idx = start; idx < end; idx++)
-                    {
-                        var prof = grpList[idx];
-                        var eval = ArcanaProfessionCatalog.EvaluateUnlock(prof.ClassId, sideQuests, _unit, chapter, devOverride);
-                        bool isSelected = string.Equals(_selectedMuralClassId, prof.ClassId, StringComparison.OrdinalIgnoreCase);
-                        bool isActive = _unit != null && string.Equals(_unit.ArcanaClassId, prof.ClassId, StringComparison.OrdinalIgnoreCase);
-
-                        var card = BuildProfessionVerticalBannerCard(
-                            prof, eval, grpCol, isSelected, isActive,
-                            onHover: cid =>
-                            {
-                                _selectedMuralClassId = cid;
-                                refreshFooter(cid);
-                            },
-                            onClick: cid =>
-                            {
-                                var clickEval = ArcanaProfessionCatalog.EvaluateUnlock(cid, sideQuests, _unit, chapter, devOverride);
-                                if (clickEval.IsUnlocked)
-                                    OpenProfessionDetail(cid);
-                                else
-                                    ShowProfessionUnlockModal(cid);
-                            });
-                        if (idx < end - 1) card.style.marginRight = 6;
-                        cardRow.Add(card);
-                    }
-                    col.Add(cardRow);
-                }
-
-                pillarsRow.Add(col);
-            }
-
-            // Corpo rolável: 22 Arcanos (3 pilares) + seção "HERÓIS ÚNICOS" logo abaixo (responsivo)
+            // Corpo rolável: Constelação dos 22 Arcanos + seção "HERÓIS ÚNICOS" logo abaixo (responsivo)
             var bodyScroll = new ScrollView(ScrollViewMode.Vertical) { name = "professions_mural_scroll" };
             bodyScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             bodyScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
@@ -835,7 +792,7 @@ namespace PlanetDiscover.Presentation.UI
             bodyScroll.style.minHeight = 0;
             bodyScroll.style.marginBottom = 10;
             bodyScroll.contentContainer.style.flexGrow = 1;
-            bodyScroll.Add(pillarsRow);
+            bodyScroll.Add(constellationStage);
             BuildUniqueHeroClassesSection(bodyScroll);
             container.Add(bodyScroll);
 
@@ -1267,198 +1224,6 @@ namespace PlanetDiscover.Presentation.UI
 
             backdrop.Add(modal);
             return backdrop;
-        }
-
-        private VisualElement BuildProfessionVerticalBannerCard(
-            ArcanaProfessionProfile prof,
-            ArcanaUnlockEvaluation eval,
-            Color pillarColor,
-            bool isSelected,
-            bool isActive,
-            Action<string> onHover,
-            Action<string> onClick)
-        {
-            var def = AetherChroniclesCatalog.GetClass(prof.ClassId);
-            string displayName = def != null ? def.Name.ToUpperInvariant() : prof.ClassId.ToUpperInvariant();
-
-            var card = new VisualElement { name = "profession_card_" + prof.ClassId };
-            card.style.flexGrow = 1;
-            card.style.flexShrink = 1;
-            card.style.flexBasis = 0;
-            card.style.minWidth = 64;
-            card.style.minHeight = 130;
-            card.style.position = Position.Relative;
-            card.style.overflow = Overflow.Hidden;
-            card.style.backgroundColor = new Color(0.020f, 0.026f, 0.042f, 0.98f);
-            SetBorderRadius(card.style, 6f);
-            string framePath = ProfArtRoot + "frame_card_" + prof.Group.ToString().ToLowerInvariant();
-            var frameTex = Resources.Load<Texture2D>(framePath);
-            bool hasCustomFrame = frameTex != null;
-
-            Color baseBorder = isActive || isSelected
-                ? CosmicTheme.Gold
-                : new Color(pillarColor.r, pillarColor.g, pillarColor.b, eval.IsUnlocked ? 0.68f : 0.30f);
-            SetBorderWidth(card.style, hasCustomFrame ? 0f : (isActive || isSelected ? 2.2f : 1.2f));
-            SetBorderColor(card.style, baseBorder);
-            card.pickingMode = PickingMode.Position;
-            card.tooltip = $"{displayName} (Arcano {ArcanaProfessionCatalog.ToRomanArcana(def != null ? def.ArcanaNumber : 0)}) — {(eval.IsUnlocked ? "Desbloqueada · Clique para inspecionar o 3D e equipar" : "Bloqueada · Clique para ver requisitos de desbloqueio (3D liberado após desbloquear)")}";
-
-            // Arte vertical: revelada colorida se DESBLOQUEADA, ou Silhueta dourada oficial enquanto BLOQUEADA
-            var tex = LoadProfessionCardTexture(prof.ClassId, eval.IsUnlocked);
-            if (tex != null)
-            {
-                var art = new VisualElement
-                {
-                    name = eval.IsUnlocked ? "profession_card_art_revealed" : "profession_card_art_silhouette",
-                    pickingMode = PickingMode.Ignore
-                };
-                art.style.position = Position.Absolute;
-                float inset = hasCustomFrame ? 3f : 0f;
-                art.style.left = inset; art.style.top = inset; art.style.right = inset; art.style.bottom = inset;
-                art.style.backgroundImage = new StyleBackground(tex);
-                art.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
-                art.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
-                art.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
-                art.style.opacity = eval.IsUnlocked ? 1.00f : 0.94f;
-                card.Add(art);
-            }
-
-            // Vinheta inferior escura para leitura cristalina do nome sem encobrir o brilho da silhueta
-            var shade = new VisualElement { pickingMode = PickingMode.Ignore };
-            shade.style.position = Position.Absolute;
-            shade.style.left = hasCustomFrame ? 3f : 0f;
-            shade.style.right = hasCustomFrame ? 3f : 0f;
-            shade.style.bottom = hasCustomFrame ? 3f : 0f;
-            shade.style.height = Length.Percent(32);
-            shade.generateVisualContent += ctx =>
-            {
-                Rect r = shade.contentRect;
-                if (r.width < 2f || r.height < 2f) return;
-                var p = ctx.painter2D;
-                for (int s = 0; s < 5; s++)
-                {
-                    float y0 = r.height * (s / 5f);
-                    float y1 = r.height * ((s + 1) / 5f);
-                    float alpha = s >= 3 ? 1f : Mathf.Pow((s + 1) / 5f, 1.4f) * 0.90f;   // faixa do nome: 100% opaca
-                    p.fillColor = new Color(0.015f, 0.025f, 0.06f, alpha);
-                    p.BeginPath();
-                    p.MoveTo(new Vector2(0, y0));
-                    p.LineTo(new Vector2(r.width, y0));
-                    p.LineTo(new Vector2(r.width, y1));
-                    p.LineTo(new Vector2(0, y1));
-                    p.ClosePath();
-                    p.Fill();
-                }
-            };
-            card.Add(shade);
-
-            // Moldura personalizada opcional do pilar (Flow — oca e transparente ao redor)
-            if (hasCustomFrame)
-            {
-                var frameEl = new VisualElement { pickingMode = PickingMode.Ignore };
-                frameEl.style.position = Position.Absolute;
-                frameEl.style.left = 0; frameEl.style.top = 0; frameEl.style.right = 0; frameEl.style.bottom = 0;
-                frameEl.style.backgroundImage = new StyleBackground(frameTex);
-                frameEl.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
-                frameEl.style.opacity = eval.IsUnlocked ? 0.98f : 0.62f;
-                card.Add(frameEl);
-            }
-
-            // Rim dourado discreto para destaque de seleção / hover sem conflitar com a moldura Flow
-            var focusRim = new VisualElement { pickingMode = PickingMode.Ignore };
-            focusRim.style.position = Position.Absolute;
-            focusRim.style.left = 1; focusRim.style.top = 1; focusRim.style.right = 1; focusRim.style.bottom = 1;
-            SetBorderRadius(focusRim.style, 5f);
-            SetBorderColor(focusRim.style, CosmicTheme.Gold);
-            SetBorderWidth(focusRim.style, isActive || isSelected ? 2f : 0f);
-            focusRim.style.opacity = isActive || isSelected ? 0.92f : 0f;
-            card.Add(focusRim);
-
-            // Topo: Selo de Grau (T1..T5) + Estado (ATIVA ou cadeado)
-            var topRow = new VisualElement { pickingMode = PickingMode.Ignore };
-            topRow.style.position = Position.Absolute;
-            float safeX = hasCustomFrame ? 10f : 4f;
-            float safeTop = hasCustomFrame ? 10f : 4f;
-            topRow.style.left = safeX; topRow.style.right = safeX; topRow.style.top = safeTop;
-            topRow.style.flexDirection = FlexDirection.Row;
-            topRow.style.justifyContent = Justify.SpaceBetween;
-            topRow.style.alignItems = Align.Center;
-
-            var tierPill = new Label($"G{prof.UnlockTier}");
-            tierPill.style.fontSize = 9;
-            tierPill.style.unityFontStyleAndWeight = FontStyle.Bold;
-            tierPill.style.color = prof.UnlockTier >= 4 ? CosmicTheme.Hex(0xFFE99A) : CosmicTheme.TextTitle;
-            tierPill.style.backgroundColor = new Color(0.02f, 0.04f, 0.10f, 0.84f);
-            tierPill.style.paddingLeft = 4; tierPill.style.paddingRight = 4;
-            tierPill.style.paddingTop = 1; tierPill.style.paddingBottom = 1;
-            SetBorderRadius(tierPill.style, 3f);
-            SetBorderWidth(tierPill.style, 1f);
-            SetBorderColor(tierPill.style, new Color(pillarColor.r, pillarColor.g, pillarColor.b, 0.55f));
-            topRow.Add(tierPill);
-
-            if (isActive)
-            {
-                var actPill = new Label("★");
-                actPill.style.fontSize = 11;
-                actPill.style.color = CosmicTheme.Gold;
-                actPill.style.backgroundColor = new Color(0.18f, 0.13f, 0.02f, 0.90f);
-                actPill.style.paddingLeft = 4; actPill.style.paddingRight = 4;
-                SetBorderRadius(actPill.style, 3f);
-                topRow.Add(actPill);
-            }
-            else if (!eval.IsUnlocked)
-            {
-                var lockIcon = new VisualElement { pickingMode = PickingMode.Ignore };
-                lockIcon.style.width = 16;
-                lockIcon.style.height = 16;
-                lockIcon.generateVisualContent += ctx => PaintMiniPadlock(ctx.painter2D, lockIcon.contentRect);
-                topRow.Add(lockIcon);
-            }
-            card.Add(topRow);
-
-            // Rodapé do card: Nome da classe
-            var nameLbl = new Label(displayName);
-            nameLbl.pickingMode = PickingMode.Ignore;
-            nameLbl.style.position = Position.Absolute;
-            nameLbl.style.left = hasCustomFrame ? 9f : 3f;
-            nameLbl.style.right = hasCustomFrame ? 9f : 3f;
-            nameLbl.style.bottom = hasCustomFrame ? 11f : 5f;
-            nameLbl.style.fontSize = 10.5f;
-            nameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            nameLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-            nameLbl.style.color = isActive || isSelected ? CosmicTheme.Hex(0xFFF0B5) : (eval.IsUnlocked ? Color.white : CosmicTheme.Hex(0xA6B4C8));
-            nameLbl.style.whiteSpace = WhiteSpace.Normal;
-            nameLbl.style.overflow = Overflow.Hidden;
-            card.Add(nameLbl);
-
-            card.RegisterCallback<PointerEnterEvent>(_ =>
-            {
-                if (!hasCustomFrame)
-                {
-                    SetBorderColor(card.style, CosmicTheme.Gold);
-                    SetBorderWidth(card.style, 2.2f);
-                }
-                SetBorderWidth(focusRim.style, 2f);
-                focusRim.style.opacity = 0.96f;
-                onHover?.Invoke(prof.ClassId);
-            });
-            card.RegisterCallback<PointerLeaveEvent>(_ =>
-            {
-                if (!hasCustomFrame)
-                {
-                    SetBorderColor(card.style, baseBorder);
-                    SetBorderWidth(card.style, isActive || isSelected ? 2.2f : 1.2f);
-                }
-                SetBorderWidth(focusRim.style, isActive || isSelected ? 2f : 0f);
-                focusRim.style.opacity = isActive || isSelected ? 0.92f : 0f;
-            });
-            card.RegisterCallback<ClickEvent>(evt =>
-            {
-                onClick?.Invoke(prof.ClassId);
-                evt.StopPropagation();
-            });
-
-            return card;
         }
 
         private static VisualElement CreateFooterMiniStatBar(string label, Color barColor, out VisualElement fillEl)

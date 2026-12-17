@@ -202,6 +202,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(Resources.Load<StyleSheet>(SplitCharacterModalPanel.PartyStylesheetResource), "PartyFormationTab.uss ausente.");
             Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PartyStageBackdropResource), "Fundo do santuário 3D ausente.");
             Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PartyInspectorFrameResource), "Moldura cósmica do inspetor ausente.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.PartyTotalPowerFrameResource), "Moldura dourada alada do Poder de Combate Total ausente.");
             Assert.IsNotNull(Resources.Load<Texture2D>(PartyFormation3DStage.GoldPedestalResource), "Pedestal dourado ausente.");
             Assert.IsNotNull(Resources.Load<Texture2D>(PartyFormation3DStage.CyanPedestalResource), "Pedestal ciano ausente.");
 
@@ -245,6 +246,34 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(panel.Q("party_formation_3d_rt"));
                 Assert.IsNotNull(panel.Q("party_character_inspector_panel"));
                 Assert.IsNotNull(panel.Q("party_inspector_frame_art"));
+
+                // Barra superior antiga removida; brasão centralizado de Poder de Combate Total presente no topo do palco 3D
+                Assert.IsNull(panel.Q("party_formation_topbar"), "Linha superior antiga (party_formation_topbar) deve estar removida.");
+                Assert.IsNull(panel.Q("btn_party_active_formation_pill"), "Botão de formação na linha superior deve estar removido.");
+                Assert.IsNull(panel.Q("btn_party_jump_reserve"), "Botão Reserva na linha superior deve estar removido.");
+                Assert.IsNotNull(panel.Q("party_total_power_banner"), "Contêiner centralizado do Poder de Combate Total ausente.");
+                var powerCrest = panel.Q("party_squad_power_crest");
+                Assert.IsNotNull(powerCrest, "Brasão moldurado do Poder de Combate Total ausente.");
+                Assert.IsTrue(powerCrest.ClassListContains("pd-has-art-bg"));
+                Assert.IsNotNull(panel.Q<Label>("party_squad_power_kicker"));
+                var powerValLbl = panel.Q<Label>("party_squad_power_label");
+                Assert.IsNotNull(powerValLbl);
+                int expectedTotalPower = 0;
+                for (int i = 0; i < session.PlayerSquad.Count; i++)
+                    expectedTotalPower += PlanetDiscover.Core.Combat.CombatPowerCalculator.Compute(session.PlayerSquad[i]);
+                Assert.AreEqual(
+                    PlanetDiscover.Core.Combat.CombatPowerCalculator.Format(
+                        expectedTotalPower,
+                        GameSettingsManager.CurrentLanguage == GameLanguage.BR || GameSettingsManager.CurrentLanguage == GameLanguage.PT),
+                    powerValLbl.text,
+                    "Brasão central deve exibir o Poder de Combate Total formatado da equipe ativa.");
+
+                // Mini-cards PC/Fome/Sede removidos do inspetor e botão AUTO EVOLUÇÃO em linha reta única
+                Assert.IsNull(panel.Q("party_inspector_stats"), "Bloco PC/FOME/SEDE deve estar removido do card do herói.");
+                var autoEvoBtn = panel.Q<Button>("btn_party_open_autolevel");
+                Assert.IsNotNull(autoEvoBtn, "Botão AUTO EVOLUÇÃO ausente.");
+                Assert.IsNotNull(autoEvoBtn.Q("auto_evo_inline_row"), "Botão AUTO EVOLUÇÃO deve organizar texto e ícone em linha reta única.");
+                Assert.AreEqual(FlexDirection.Row, autoEvoBtn.Q("auto_evo_inline_row").style.flexDirection.value);
 
                 // Palco 3D real com os 3 personagens ativos em formação + picking 3D direto
                 var stage = modal.PartyFormationStage;

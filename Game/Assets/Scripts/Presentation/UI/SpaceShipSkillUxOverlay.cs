@@ -1,0 +1,779 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Presentation.Input;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace PlanetDiscover.Presentation.UI
+{
+    /// <summary>
+    /// Camada AAA de UI-UX para:
+    /// 1) Barra Dinâmica de 2 a 6 Habilidades Únicas exclusivas da Nave Pilotada (todas as 19 naves),
+    ///    com ícones gerados, recarga, barra de duração, tooltip de atributos e disparo via clique ou [1..6].
+    /// 2) Assinatura visual cinematográfica em <see cref="Painter2D"/> personalizada para cada um dos 15 arquétipos
+    ///    de <see cref="ShipSkillUxArchetype"/> (anéis aceleradores de Railgun, esfera armilar, radar de 18 mísseis,
+    ///    horizonte de eventos de singularidade, 5 lanças abissais do Devorador de Mundos, etc.).
+    /// 3) HUD ao vivo do Modo História Cósmico (Time ANU vs Time Arconte, Onda, Barra de Chefe Cósmico, Rádio da Ponte e Banner de Vitória/Derrota).
+    /// </summary>
+    public sealed class SpaceShipSkillUxOverlay
+    {
+        private sealed class ArchetypeCanvasElement : VisualElement
+        {
+            public ShipSkillUxArchetype Archetype;
+            public Color Primary = new Color(0.26f, 0.90f, 1.00f);
+            public Color Secondary = new Color(1.00f, 0.82f, 0.30f);
+            public float Progress01;
+
+            public ArchetypeCanvasElement()
+            {
+                pickingMode = PickingMode.Ignore;
+                style.position = Position.Absolute;
+                style.left = 0;
+                style.right = 0;
+                style.top = 0;
+                style.bottom = 0;
+                generateVisualContent += OnGenerateVisualContent;
+            }
+
+            private void OnGenerateVisualContent(MeshGenerationContext ctx)
+            {
+                float w = contentRect.width;
+                float h = contentRect.height;
+                if (w < 40f || h < 40f || Progress01 >= 0.99f) return;
+
+                var p = ctx.painter2D;
+                float alpha = Progress01 < 0.14f
+                    ? (Progress01 / 0.14f)
+                    : (Progress01 > 0.72f ? Mathf.Clamp01(1f - (Progress01 - 0.72f) / 0.28f) : 1f);
+                float cx = w * 0.5f;
+                float cy = h * 0.5f;
+                float minDim = Mathf.Min(w, h);
+                float t = Progress01;
+
+                Color c1 = new Color(Primary.r, Primary.g, Primary.b, alpha * 0.72f);
+                Color c2 = new Color(Secondary.r, Secondary.g, Secondary.b, alpha * 0.58f);
+
+                switch (Archetype)
+                {
+                    case ShipSkillUxArchetype.RailgunChargeConduit:
+                    {
+                        // 3 anéis aceleradores dourados + vetor de raio central
+                        for (int r = 0; r < 3; r++)
+                        {
+                            float rad = minDim * (0.14f + r * 0.085f) * (0.75f + t * 0.45f);
+                            p.lineWidth = 3.0f - r * 0.5f;
+                            p.strokeColor = r == 1 ? c2 : c1;
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, cy), rad, 0f, 360f);
+                            p.Stroke();
+                        }
+                        p.lineWidth = 2.4f;
+                        p.strokeColor = c1;
+                        p.BeginPath();
+                        p.MoveTo(new Vector2(cx - minDim * 0.34f, cy));
+                        p.LineTo(new Vector2(cx + minDim * 0.34f, cy));
+                        p.Stroke();
+                        break;
+                    }
+                    case ShipSkillUxArchetype.ArmillaryShieldHalo:
+                    case ShipSkillUxArchetype.PlanetaryArkCommand:
+                    case ShipSkillUxArchetype.FleetResonanceBeacon:
+                    {
+                        // Esfera armilar rotatória / ressonância de frota
+                        float baseRad = minDim * (0.24f + t * 0.10f);
+                        for (int k = 0; k < 4; k++)
+                        {
+                            float angOff = (t * 140f + k * 90f);
+                            p.lineWidth = 2.6f;
+                            p.strokeColor = (k % 2 == 0) ? c1 : c2;
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, cy), baseRad - k * 14f, angOff, angOff + 68f);
+                            p.Stroke();
+                        }
+                        break;
+                    }
+                    case ShipSkillUxArchetype.MissileSalvoRadar:
+                    {
+                        // Grade de travamento de 18 mísseis em anel tático
+                        float rad = minDim * 0.27f;
+                        p.lineWidth = 2.0f;
+                        p.strokeColor = c1;
+                        for (int m = 0; m < 12; m++)
+                        {
+                            float a = (m / 12f) * Mathf.PI * 2f + t * 1.4f;
+                            Vector2 pt = new Vector2(cx + Mathf.Cos(a) * rad, cy + Mathf.Sin(a) * rad);
+                            p.BeginPath();
+                            p.Arc(pt, 7f, 0f, 360f);
+                            p.Stroke();
+                        }
+                        break;
+                    }
+                    case ShipSkillUxArchetype.VoidScytheSlashArc:
+                    {
+                        // Lâminas gêmeas crescentes cortando a tela
+                        float rad = minDim * (0.28f + t * 0.08f);
+                        p.lineWidth = 5.0f;
+                        p.strokeColor = c1;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), rad, -45f + t * 35f, 75f + t * 35f);
+                        p.Stroke();
+                        p.strokeColor = c2;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), rad, 135f - t * 35f, 255f - t * 35f);
+                        p.Stroke();
+                        break;
+                    }
+                    case ShipSkillUxArchetype.ArchonTeslaConduit:
+                    case ShipSkillUxArchetype.WorldEaterCataclysm:
+                    {
+                        // 5 vetores de lanças / relâmpagos convergentes
+                        int spokes = Archetype == ShipSkillUxArchetype.WorldEaterCataclysm ? 5 : 4;
+                        for (int s = 0; s < spokes; s++)
+                        {
+                            float a = -Mathf.PI * 0.5f + (s / (float)spokes) * Mathf.PI * 2f + t * 0.5f;
+                            Vector2 p0 = new Vector2(cx + Mathf.Cos(a) * minDim * 0.42f, cy + Mathf.Sin(a) * minDim * 0.42f);
+                            Vector2 p1 = new Vector2(cx + Mathf.Cos(a + 0.14f) * minDim * 0.25f, cy + Mathf.Sin(a + 0.14f) * minDim * 0.25f);
+                            Vector2 p2 = new Vector2(cx + Mathf.Cos(a) * minDim * 0.12f, cy + Mathf.Sin(a) * minDim * 0.12f);
+                            p.lineWidth = 3.2f;
+                            p.strokeColor = (s % 2 == 0) ? c1 : c2;
+                            p.BeginPath();
+                            p.MoveTo(p0);
+                            p.LineTo(p1);
+                            p.LineTo(p2);
+                            p.Stroke();
+                        }
+                        break;
+                    }
+                    case ShipSkillUxArchetype.SingularityEventHorizon:
+                    case ShipSkillUxArchetype.GravityCrushRings:
+                    {
+                        // Anéis colapsando rumo ao horizonte de eventos
+                        for (int r = 0; r < 4; r++)
+                        {
+                            float phase = Mathf.Repeat(1f - t * 1.6f + r * 0.25f, 1f);
+                            float rad = minDim * (0.08f + phase * 0.30f);
+                            p.lineWidth = 3.2f * (1f - phase * 0.5f);
+                            p.strokeColor = (r % 2 == 0) ? c1 : c2;
+                            p.BeginPath();
+                            p.Arc(new Vector2(cx, cy), rad, r * 40f, r * 40f + 290f);
+                            p.Stroke();
+                        }
+                        break;
+                    }
+                    default:
+                    {
+                        // Prisma / Nanita / Ziggurat / Catedral / Dobra: duplo octógono/halo geométrico
+                        float rad = minDim * (0.19f + t * 0.12f);
+                        p.lineWidth = 2.8f;
+                        p.strokeColor = c1;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), rad, t * 90f, t * 90f + 280f);
+                        p.Stroke();
+                        p.lineWidth = 2.0f;
+                        p.strokeColor = c2;
+                        p.BeginPath();
+                        p.Arc(new Vector2(cx, cy), rad * 0.78f, -t * 120f, -t * 120f + 240f);
+                        p.Stroke();
+                        break;
+                    }
+                }
+            }
+        }
+
+        private sealed class SlotUi
+        {
+            public int Slot1To6;
+            public ShipUniqueSkillDefinition Def;
+            public Button Btn;
+            public Image Icon;
+            public VisualElement CdCurtain;
+            public Label CdLbl;
+            public Label KeyLbl;
+            public Label CostLbl;
+            public Label NameLbl;
+            public VisualElement BuffFill;
+        }
+
+        private static readonly Dictionary<string, Texture2D> IconCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+
+        private SpaceFlightWorld3DController _flightCtrl;
+        private GameSession _session;
+        private Action _onOpenCosmicStory;
+
+        private VisualElement _root;
+        private ArchetypeCanvasElement _uxCanvas;
+        private VisualElement _uxBanner;
+        private Image _uxIcon;
+        private Label _uxKicker;
+        private Label _uxTitle;
+        private Label _uxPhase;
+        private VisualElement _uxProgressFill;
+
+        private VisualElement _dockWrap;
+        private Label _shipCallsignLbl;
+        private Label _shipNameLbl;
+        private Label _fleetCountPill;
+        private VisualElement _skillsRow;
+        private readonly List<SlotUi> _slots = new List<SlotUi>(6);
+        private string _renderedShipId = "";
+
+        private VisualElement _tooltipCard;
+        private Label _ttTitle;
+        private Label _ttTag;
+        private Label _ttDesc;
+        private Label _ttStats;
+
+        // Cosmic Story HUD
+        private VisualElement _storyHudWrap;
+        private Label _storyTitleLbl;
+        private Label _storyWaveLbl;
+        private Label _storyAnuLbl;
+        private Label _storyArchonLbl;
+        private VisualElement _storyTugFill;
+        private VisualElement _storyBossBox;
+        private Label _storyBossLbl;
+        private VisualElement _storyBossHpFill;
+
+        private VisualElement _radioCard;
+        private Label _radioSpeakerLbl;
+        private Label _radioMsgLbl;
+
+        private VisualElement _resultBackdrop;
+        private Label _resultKicker;
+        private Label _resultTitle;
+        private Label _resultSummary;
+        private Button _resultNextBtn;
+        private bool _resultDismissed;
+
+        public void Mount(VisualElement parent, SpaceFlightWorld3DController flightCtrl, GameSession session, Action onOpenCosmicStory)
+        {
+            Dispose();
+            if (parent == null) return;
+
+            _flightCtrl = flightCtrl;
+            _session = session;
+            _onOpenCosmicStory = onOpenCosmicStory;
+
+            _root = new VisualElement { name = "ArmadaUniqueSkillUxRoot", pickingMode = PickingMode.Ignore };
+            _root.AddToClassList("armada-skill-root");
+
+            var sheet = Resources.Load<StyleSheet>("UI/SpaceShipSkillUx");
+            if (sheet != null) _root.styleSheets.Add(sheet);
+
+            BuildUxCastOverlay();
+            BuildDynamicUniqueSkillDock();
+            BuildCosmicStoryHud();
+
+            parent.Add(_root);
+            RebuildSlotsForCurrentShip(force: true);
+        }
+
+        private void BuildUxCastOverlay()
+        {
+            var stage = new VisualElement { pickingMode = PickingMode.Ignore };
+            stage.AddToClassList("armada-ux-stage");
+
+            _uxCanvas = new ArchetypeCanvasElement();
+            stage.Add(_uxCanvas);
+
+            _uxBanner = new VisualElement { pickingMode = PickingMode.Ignore };
+            _uxBanner.AddToClassList("armada-ux-banner");
+            _uxBanner.style.display = DisplayStyle.None;
+
+            _uxIcon = new Image { pickingMode = PickingMode.Ignore };
+            _uxIcon.AddToClassList("armada-ux-icon");
+            _uxBanner.Add(_uxIcon);
+
+            var info = new VisualElement { pickingMode = PickingMode.Ignore };
+            info.AddToClassList("armada-ux-info");
+            _uxKicker = new Label("HABILIDADE ÚNICA") { pickingMode = PickingMode.Ignore };
+            _uxKicker.AddToClassList("armada-ux-kicker");
+            _uxTitle = new Label("") { pickingMode = PickingMode.Ignore };
+            _uxTitle.AddToClassList("armada-ux-title");
+            _uxPhase = new Label("") { pickingMode = PickingMode.Ignore };
+            _uxPhase.AddToClassList("armada-ux-phase");
+            var progBg = new VisualElement { pickingMode = PickingMode.Ignore };
+            progBg.AddToClassList("armada-ux-progress-bg");
+            _uxProgressFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            _uxProgressFill.AddToClassList("armada-ux-progress-fill");
+            progBg.Add(_uxProgressFill);
+
+            info.Add(_uxKicker);
+            info.Add(_uxTitle);
+            info.Add(_uxPhase);
+            info.Add(progBg);
+            _uxBanner.Add(info);
+
+            stage.Add(_uxBanner);
+            _root.Add(stage);
+        }
+
+        private void BuildDynamicUniqueSkillDock()
+        {
+            _dockWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            _dockWrap.AddToClassList("armada-dock-wrap");
+
+            // Tooltip acima da barra
+            _tooltipCard = new VisualElement { pickingMode = PickingMode.Ignore };
+            _tooltipCard.AddToClassList("armada-skill-tooltip");
+            _tooltipCard.style.display = DisplayStyle.None;
+            _ttTitle = new Label("") { pickingMode = PickingMode.Ignore };
+            _ttTitle.AddToClassList("armada-tt-title");
+            _ttTag = new Label("") { pickingMode = PickingMode.Ignore };
+            _ttTag.AddToClassList("armada-tt-tag");
+            _ttDesc = new Label("") { pickingMode = PickingMode.Ignore };
+            _ttDesc.AddToClassList("armada-tt-desc");
+            _ttStats = new Label("") { pickingMode = PickingMode.Ignore };
+            _ttStats.AddToClassList("armada-tt-stats");
+            _tooltipCard.Add(_ttTitle);
+            _tooltipCard.Add(_ttTag);
+            _tooltipCard.Add(_ttDesc);
+            _tooltipCard.Add(_ttStats);
+            _dockWrap.Add(_tooltipCard);
+
+            // Faixa de identificação da Nave Pilotada + Frota + Campanha Cósmica [K]
+            var strip = new VisualElement { pickingMode = PickingMode.Position };
+            strip.AddToClassList("armada-ship-strip");
+
+            _shipCallsignLbl = new Label("XF-01");
+            _shipCallsignLbl.AddToClassList("armada-ship-callsign");
+            _shipNameLbl = new Label("Falcon");
+            _shipNameLbl.AddToClassList("armada-ship-name");
+            _fleetCountPill = new Label("FROTA ANU: 0");
+            _fleetCountPill.AddToClassList("armada-fleet-pill");
+
+            var warpMini = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                _flightCtrl?.TriggerShipSkill(MothershipSkillId.QuantumWarp);
+            }) { text = LocalizationCatalog.T("[TAB] DOBRA", "[TAB] WARP") };
+            warpMini.AddToClassList("armada-mini-btn");
+
+            var storyMini = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                _onOpenCosmicStory?.Invoke();
+            }) { text = LocalizationCatalog.T("⚔ [K] HISTÓRIA CÓSMICA", "⚔ [K] COSMIC STORY") };
+            storyMini.AddToClassList("armada-mini-btn");
+
+            strip.Add(_shipCallsignLbl);
+            strip.Add(_shipNameLbl);
+            strip.Add(_fleetCountPill);
+            strip.Add(warpMini);
+            strip.Add(storyMini);
+            _dockWrap.Add(strip);
+
+            _skillsRow = new VisualElement { pickingMode = PickingMode.Position };
+            _skillsRow.AddToClassList("armada-skills-row");
+            _dockWrap.Add(_skillsRow);
+
+            _root.Add(_dockWrap);
+        }
+
+        private void BuildCosmicStoryHud()
+        {
+            _storyHudWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            _storyHudWrap.AddToClassList("story-hud-wrap");
+            _storyHudWrap.style.display = DisplayStyle.None;
+
+            var card = new VisualElement { pickingMode = PickingMode.Position };
+            card.AddToClassList("story-hud-card");
+
+            var topRow = new VisualElement();
+            topRow.AddToClassList("story-hud-top-row");
+            _storyTitleLbl = new Label("MODO HISTÓRIA CÓSMICO");
+            _storyTitleLbl.AddToClassList("story-hud-title");
+            _storyWaveLbl = new Label("ONDA 1/2");
+            _storyWaveLbl.AddToClassList("story-hud-wave");
+            topRow.Add(_storyTitleLbl);
+            topRow.Add(_storyWaveLbl);
+            card.Add(topRow);
+
+            var teamsRow = new VisualElement();
+            teamsRow.AddToClassList("story-teams-row");
+            _storyAnuLbl = new Label("TIME ANU: 0");
+            _storyAnuLbl.AddToClassList("story-team-anu");
+            _storyArchonLbl = new Label("ARMADA ARCONTE: 0");
+            _storyArchonLbl.AddToClassList("story-team-archon");
+            teamsRow.Add(_storyAnuLbl);
+            teamsRow.Add(_storyArchonLbl);
+            card.Add(teamsRow);
+
+            var tugBg = new VisualElement();
+            tugBg.AddToClassList("story-tug-bg");
+            _storyTugFill = new VisualElement();
+            _storyTugFill.AddToClassList("story-tug-fill");
+            tugBg.Add(_storyTugFill);
+            card.Add(tugBg);
+
+            _storyBossBox = new VisualElement();
+            _storyBossBox.AddToClassList("story-boss-box");
+            _storyBossBox.style.display = DisplayStyle.None;
+            _storyBossLbl = new Label("BOSS");
+            _storyBossLbl.AddToClassList("story-boss-lbl");
+            var bBg = new VisualElement();
+            bBg.AddToClassList("story-boss-hp-bg");
+            _storyBossHpFill = new VisualElement();
+            _storyBossHpFill.AddToClassList("story-boss-hp-fill");
+            bBg.Add(_storyBossHpFill);
+            _storyBossBox.Add(_storyBossLbl);
+            _storyBossBox.Add(bBg);
+            card.Add(_storyBossBox);
+
+            _storyHudWrap.Add(card);
+            _root.Add(_storyHudWrap);
+
+            // Rádio da Ponte
+            _radioCard = new VisualElement { pickingMode = PickingMode.Ignore };
+            _radioCard.AddToClassList("story-radio-card");
+            _radioCard.style.display = DisplayStyle.None;
+            _radioSpeakerLbl = new Label("") { pickingMode = PickingMode.Ignore };
+            _radioSpeakerLbl.AddToClassList("story-radio-speaker");
+            _radioMsgLbl = new Label("") { pickingMode = PickingMode.Ignore };
+            _radioMsgLbl.AddToClassList("story-radio-msg");
+            _radioCard.Add(_radioSpeakerLbl);
+            _radioCard.Add(_radioMsgLbl);
+            _root.Add(_radioCard);
+
+            // Banner de Vitória/Derrota
+            _resultBackdrop = new VisualElement { pickingMode = PickingMode.Position };
+            _resultBackdrop.AddToClassList("story-result-backdrop");
+            _resultBackdrop.style.display = DisplayStyle.None;
+
+            var resCard = new VisualElement();
+            resCard.AddToClassList("story-result-card");
+            _resultKicker = new Label("MODO HISTÓRIA CÓSMICO");
+            _resultKicker.AddToClassList("story-result-kicker");
+            _resultTitle = new Label("VITÓRIA ÉPICA");
+            _resultTitle.AddToClassList("story-result-title");
+            _resultSummary = new Label("");
+            _resultSummary.AddToClassList("story-result-summary");
+
+            var actions = new VisualElement();
+            actions.AddToClassList("story-result-actions");
+
+            _resultNextBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                _resultDismissed = true;
+                _resultBackdrop.style.display = DisplayStyle.None;
+                _onOpenCosmicStory?.Invoke();
+            }) { text = LocalizationCatalog.T("⚔ SELECIONAR PRÓXIMO ATO", "⚔ SELECT NEXT ACT") };
+            _resultNextBtn.AddToClassList("story-result-btn");
+
+            var patrolBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                _resultDismissed = true;
+                _resultBackdrop.style.display = DisplayStyle.None;
+                _flightCtrl?.AbortCosmicStoryBattle();
+            }) { text = LocalizationCatalog.T("CONTINUAR NO ESPAÇO", "CONTINUE IN SPACE") };
+            patrolBtn.AddToClassList("story-result-btn");
+            patrolBtn.AddToClassList("story-result-btn--cyan");
+
+            actions.Add(_resultNextBtn);
+            actions.Add(patrolBtn);
+
+            resCard.Add(_resultKicker);
+            resCard.Add(_resultTitle);
+            resCard.Add(_resultSummary);
+            resCard.Add(actions);
+            _resultBackdrop.Add(resCard);
+            _root.Add(_resultBackdrop);
+        }
+
+        private void RebuildSlotsForCurrentShip(bool force = false)
+        {
+            if (_skillsRow == null) return;
+            var ship = _session != null ? _session.GetActivePilotShip() : PlayableShipCatalog.Get(PlayableShipCatalog.DefaultShipId);
+            string shipId = ship != null ? ship.ShipId : PlayableShipCatalog.DefaultShipId;
+            if (!force && string.Equals(_renderedShipId, shipId, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            _renderedShipId = shipId;
+            _skillsRow.Clear();
+            _slots.Clear();
+
+            bool en = LocalizationCatalog.CurrentLanguage == GameLanguage.English;
+            if (ship != null)
+            {
+                _shipCallsignLbl.text = ship.Callsign;
+                _shipNameLbl.text = en ? ship.NameEn : ship.NamePt;
+            }
+
+            var skills = ShipUniqueSkillCatalog.GetSkillsForShip(shipId);
+            for (int i = 0; i < skills.Count; i++)
+            {
+                var def = skills[i];
+                int slotNum = def.KeySlot;
+                Color accent = ParseHex(def.AccentHex, new Color(0.28f, 0.90f, 1.00f));
+
+                var btn = new Button(() =>
+                {
+                    UIInputBlocker.SwallowPointer();
+                    _flightCtrl?.TriggerUniqueShipSkill(slotNum);
+                });
+                btn.AddToClassList("armada-skill-slot");
+                btn.style.borderTopColor = accent;
+                btn.style.borderBottomColor = accent;
+                btn.style.borderLeftColor = accent;
+                btn.style.borderRightColor = accent;
+
+                var iconBox = new VisualElement { pickingMode = PickingMode.Ignore };
+                iconBox.AddToClassList("armada-skill-icon-box");
+
+                var iconImg = new Image { pickingMode = PickingMode.Ignore, image = LoadSkillIcon(def.IconResourcePath) };
+                iconImg.AddToClassList("armada-skill-icon");
+                iconBox.Add(iconImg);
+
+                var curtain = new VisualElement { pickingMode = PickingMode.Ignore };
+                curtain.AddToClassList("armada-skill-cd-curtain");
+                curtain.style.height = Length.Percent(0f);
+                iconBox.Add(curtain);
+
+                var cdLbl = new Label("") { pickingMode = PickingMode.Ignore };
+                cdLbl.AddToClassList("armada-skill-cd-text");
+                iconBox.Add(cdLbl);
+
+                var keyLbl = new Label($"[{slotNum}]") { pickingMode = PickingMode.Ignore };
+                keyLbl.AddToClassList("armada-skill-key");
+                var costLbl = new Label($"{Mathf.RoundToInt(def.EnergyCost)}E") { pickingMode = PickingMode.Ignore };
+                costLbl.AddToClassList("armada-skill-cost");
+
+                var nameLbl = new Label(def.GetName(en)) { pickingMode = PickingMode.Ignore };
+                nameLbl.AddToClassList("armada-skill-name");
+
+                var buffBg = new VisualElement { pickingMode = PickingMode.Ignore };
+                buffBg.AddToClassList("armada-skill-buff-bg");
+                var buffFill = new VisualElement { pickingMode = PickingMode.Ignore };
+                buffFill.AddToClassList("armada-skill-buff-fill");
+                buffFill.style.backgroundColor = accent;
+                buffBg.Add(buffFill);
+
+                btn.Add(iconBox);
+                btn.Add(keyLbl);
+                btn.Add(costLbl);
+                btn.Add(nameLbl);
+                btn.Add(buffBg);
+
+                var capturedDef = def;
+                btn.RegisterCallback<PointerEnterEvent>(_ => ShowTooltip(capturedDef));
+                btn.RegisterCallback<PointerLeaveEvent>(_ => HideTooltip());
+
+                _skillsRow.Add(btn);
+                _slots.Add(new SlotUi
+                {
+                    Slot1To6 = slotNum,
+                    Def = def,
+                    Btn = btn,
+                    Icon = iconImg,
+                    CdCurtain = curtain,
+                    CdLbl = cdLbl,
+                    KeyLbl = keyLbl,
+                    CostLbl = costLbl,
+                    NameLbl = nameLbl,
+                    BuffFill = buffFill
+                });
+            }
+        }
+
+        private void ShowTooltip(ShipUniqueSkillDefinition def)
+        {
+            if (def == null || _tooltipCard == null) return;
+            bool en = LocalizationCatalog.CurrentLanguage == GameLanguage.English;
+            _ttTitle.text = $"[{def.KeySlot}] {def.GetName(en)}";
+            _ttTag.text = def.GetShortTag(en);
+            _ttDesc.text = def.GetDescription(en);
+            _ttStats.text = en
+                ? $"Energy: {def.EnergyCost:0} · CD: {def.CooldownSeconds:0.0}s · DMG x{def.DamageMultiplier:0.0} · Range: {def.RangeMeters:0}m"
+                : $"Energia: {def.EnergyCost:0} · Recarga: {def.CooldownSeconds:0.0}s · Dano x{def.DamageMultiplier:0.0} · Alcance: {def.RangeMeters:0}m";
+            _tooltipCard.style.display = DisplayStyle.Flex;
+        }
+
+        private void HideTooltip()
+        {
+            if (_tooltipCard != null)
+                _tooltipCard.style.display = DisplayStyle.None;
+        }
+
+        public void Sync(float dt)
+        {
+            if (_root == null || _flightCtrl == null) return;
+
+            RebuildSlotsForCurrentShip(force: false);
+
+            var state = _flightCtrl.ActiveUniqueSkills;
+            bool en = LocalizationCatalog.CurrentLanguage == GameLanguage.English;
+
+            // Atualiza contador de frota aliada voando junto
+            if (_fleetCountPill != null)
+            {
+                _fleetCountPill.text = en
+                    ? $"FLEET: {_flightCtrl.AliveAlliedFleetCount} SHIPS ({_flightCtrl.DeployedPlayerHangarShipCount} HANGAR)"
+                    : $"FROTA: {_flightCtrl.AliveAlliedFleetCount} NAVES ({_flightCtrl.DeployedPlayerHangarShipCount} DO HANGAR)";
+            }
+
+            // Atualiza cada slot [1..N]
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                var s = _slots[i];
+                float cd = state.GetCooldownForSlot1Based(s.Slot1To6);
+                float maxCd = Mathf.Max(0.1f, s.Def.CooldownSeconds);
+                float buffFrac = state.GetBuffNormalizedForSlot1Based(s.Slot1To6);
+
+                if (cd > 0.05f)
+                {
+                    s.CdCurtain.style.height = Length.Percent(Mathf.Clamp01(cd / maxCd) * 100f);
+                    s.CdLbl.text = cd >= 10f ? $"{cd:0}" : $"{cd:0.0}";
+                    s.Btn.AddToClassList("armada-skill-slot--cd");
+                }
+                else
+                {
+                    s.CdCurtain.style.height = Length.Percent(0f);
+                    s.CdLbl.text = "";
+                    s.Btn.RemoveFromClassList("armada-skill-slot--cd");
+                }
+
+                s.BuffFill.style.width = Length.Percent(buffFrac * 100f);
+                s.Btn.EnableInClassList("armada-skill-slot--active", buffFrac > 0.02f);
+            }
+
+            // Atualiza a assinatura visual AAA de UI-UX quando uma habilidade única é disparada!
+            var lastSkill = state.LastTriggeredSkill;
+            float elapsed = state.LastTriggeredElapsed;
+            float dispDur = Mathf.Max(0.5f, state.LastTriggeredDisplayDuration);
+            if (lastSkill != null && elapsed < dispDur)
+            {
+                float progress = Mathf.Clamp01(elapsed / dispDur);
+                Color pCol = ParseHex(lastSkill.AccentHex, new Color(0.28f, 0.90f, 1.00f));
+                Color sCol = ParseHex(lastSkill.SecondaryHex, new Color(1.00f, 0.82f, 0.30f));
+
+                _uxCanvas.Archetype = lastSkill.UxArchetype;
+                _uxCanvas.Primary = pCol;
+                _uxCanvas.Secondary = sCol;
+                _uxCanvas.Progress01 = progress;
+                _uxCanvas.MarkDirtyRepaint();
+
+                _uxBanner.style.display = DisplayStyle.Flex;
+                _uxBanner.style.borderTopColor = pCol;
+                _uxBanner.style.borderBottomColor = pCol;
+                _uxBanner.style.borderLeftColor = pCol;
+                _uxBanner.style.borderRightColor = pCol;
+                _uxIcon.image = LoadSkillIcon(lastSkill.IconResourcePath);
+                _uxKicker.text = $"[{lastSkill.KeySlot}] {lastSkill.GetShortTag(en)}";
+                _uxTitle.text = lastSkill.GetName(en).ToUpperInvariant();
+
+                var phases = lastSkill.GetPhaseNames(en);
+                int pIdx = phases != null && phases.Length > 0
+                    ? Mathf.Clamp(Mathf.FloorToInt(progress * phases.Length), 0, phases.Length - 1)
+                    : 0;
+                _uxPhase.text = (phases != null && phases.Length > 0)
+                    ? $"FASE {pIdx + 1}/{phases.Length} · {phases[pIdx]}"
+                    : "";
+                _uxProgressFill.style.width = Length.Percent((1f - progress) * 100f);
+                _uxProgressFill.style.backgroundColor = pCol;
+            }
+            else
+            {
+                if (_uxBanner.style.display != DisplayStyle.None)
+                {
+                    _uxBanner.style.display = DisplayStyle.None;
+                    _uxCanvas.Progress01 = 1f;
+                    _uxCanvas.MarkDirtyRepaint();
+                }
+            }
+
+            // Atualiza HUD do Modo História Cósmico + Rádio da Ponte
+            SyncCosmicStoryHud(en);
+        }
+
+        private void SyncCosmicStoryHud(bool en)
+        {
+            bool storyOn = _flightCtrl.IsCosmicStoryBattleActive && _flightCtrl.ActiveCosmicStoryAct != null;
+            _storyHudWrap.style.display = storyOn ? DisplayStyle.Flex : DisplayStyle.None;
+
+            if (storyOn)
+            {
+                var act = _flightCtrl.ActiveCosmicStoryAct;
+                _storyTitleLbl.text = $"{act.CodeLabel} · {(en ? act.TitleEn : act.TitlePt)}";
+                _storyWaveLbl.text = en
+                    ? $"WAVE {_flightCtrl.CosmicStoryCurrentWave}/{_flightCtrl.CosmicStoryTotalWaves}"
+                    : $"ONDA {_flightCtrl.CosmicStoryCurrentWave}/{_flightCtrl.CosmicStoryTotalWaves}";
+                _storyAnuLbl.text = en
+                    ? $"TEAM ANU: {_flightCtrl.CosmicStoryTeamAnuAlive}"
+                    : $"TIME ANU: {_flightCtrl.CosmicStoryTeamAnuAlive}";
+                _storyArchonLbl.text = en
+                    ? $"ARCHON ARMADA: {_flightCtrl.CosmicStoryTeamArchonAlive}"
+                    : $"ARMADA ARCONTE: {_flightCtrl.CosmicStoryTeamArchonAlive}";
+
+                int total = Mathf.Max(1, _flightCtrl.CosmicStoryTeamAnuAlive + _flightCtrl.CosmicStoryTeamArchonAlive);
+                _storyTugFill.style.width = Length.Percent(Mathf.Clamp01(_flightCtrl.CosmicStoryTeamAnuAlive / (float)total) * 100f);
+
+                _storyBossBox.style.display = _flightCtrl.CosmicStoryBossAlive ? DisplayStyle.Flex : DisplayStyle.None;
+                if (_flightCtrl.CosmicStoryBossAlive)
+                {
+                    _storyBossLbl.text = $"☠ BOSS: {_flightCtrl.CosmicStoryActiveBossName} ({Mathf.RoundToInt(_flightCtrl.CosmicStoryActiveBossHpNormalized * 100f)}%)";
+                    _storyBossHpFill.style.width = Length.Percent(_flightCtrl.CosmicStoryActiveBossHpNormalized * 100f);
+                }
+
+                if (_flightCtrl.CosmicStoryBattleResolved && !_resultDismissed)
+                {
+                    _resultBackdrop.style.display = DisplayStyle.Flex;
+                    _resultTitle.text = _flightCtrl.CosmicStoryVictory
+                        ? (en ? "✦ EPIC COSMIC VICTORY! ✦" : "✦ VITÓRIA CÓSMICA ÉPICA! ✦")
+                        : (en ? "FLAGSHIP DISABLED" : "NAVE-MÃE AVARIADA");
+                    _resultSummary.text = _flightCtrl.LastCosmicStoryCompletion.SummaryMessage ?? "";
+                }
+                else if (!_flightCtrl.CosmicStoryBattleResolved)
+                {
+                    _resultDismissed = false;
+                    _resultBackdrop.style.display = DisplayStyle.None;
+                }
+            }
+            else
+            {
+                _resultDismissed = false;
+                _resultBackdrop.style.display = DisplayStyle.None;
+            }
+
+            bool showRadio = _flightCtrl.RadioDisplayTimer > 0.05f && !string.IsNullOrEmpty(_flightCtrl.LastRadioMessage);
+            _radioCard.style.display = showRadio ? DisplayStyle.Flex : DisplayStyle.None;
+            if (showRadio)
+            {
+                _radioSpeakerLbl.text = $"📡 {_flightCtrl.LastRadioSpeaker}";
+                _radioMsgLbl.text = _flightCtrl.LastRadioMessage;
+                _radioCard.style.borderLeftColor = ParseHex(_flightCtrl.LastRadioAccentHex, new Color(0.22f, 0.88f, 1.00f));
+            }
+        }
+
+        private static Texture2D LoadSkillIcon(string resPath)
+        {
+            if (string.IsNullOrEmpty(resPath)) return null;
+            if (IconCache.TryGetValue(resPath, out var cached)) return cached;
+            var tex = Resources.Load<Texture2D>(resPath);
+            IconCache[resPath] = tex;
+            return tex;
+        }
+
+        private static Color ParseHex(string hex, Color fallback)
+        {
+            if (!string.IsNullOrEmpty(hex) && ColorUtility.TryParseHtmlString(hex, out Color c))
+                return c;
+            return fallback;
+        }
+
+        public void Dispose()
+        {
+            if (_root != null)
+            {
+                _root.RemoveFromHierarchy();
+                _root = null;
+            }
+            _slots.Clear();
+            _renderedShipId = "";
+        }
+    }
+}

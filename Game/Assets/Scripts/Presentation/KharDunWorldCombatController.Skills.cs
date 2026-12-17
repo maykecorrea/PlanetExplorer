@@ -109,23 +109,30 @@ namespace PlanetDiscover.Presentation
             if (_queuedFreeCast != null && (!committed || canCancelBasicRecovery))
             {
                 var q = _queuedFreeCast;
-                _queuedFreeCast = null;
-                if (Hero.GetSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= q.MpCost)
+                if (Hero.IsOnGlobalCooldown)
                 {
-                    if (committed && canCancelBasicRecovery) ha.CancelTimedAction(blendToIdle: false);
-                    ExecuteFreeCast(q);
-                    committed = true;
+                    // Aguarda o fim do GCD de 1,0s antes de disparar a fila sem perder o comando
+                }
+                else
+                {
+                    _queuedFreeCast = null;
+                    if (Hero.GetEffectiveSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= q.MpCost)
+                    {
+                        if (committed && canCancelBasicRecovery) ha.CancelTimedAction(blendToIdle: false);
+                        ExecuteFreeCast(q);
+                        committed = true;
+                    }
                 }
             }
 
             HandleDodgeInput(committed);
 
-            // Drena Input Buffer AAA com TTL (Relíquia [X] ou Skill [1-8] pressionada um instante antes do fim do CD/recuperação!)
+            // Drena Input Buffer AAA com TTL (Relíquia [X] ou Skill [1-8] pressionada um instante antes do fim do CD/GCD!)
             if ((!committed || canCancelBasicRecovery) && _heroDeathTimer <= 0f)
             {
                 if (_fluidBuffer.HasBufferedRelic)
                 {
-                    float gCd = Hero != null ? Hero.GetSkillCooldown(GenesisRootsSkill.SkillId) : 99f;
+                    float gCd = Hero != null ? Hero.GetEffectiveSkillCooldown(GenesisRootsSkill.SkillId) : 99f;
                     if (gCd <= 0.01f && _fluidBuffer.TryConsume(BufferedCombatActionKind.RelicGenesis, out _))
                     {
                         if (committed && canCancelBasicRecovery) ha.CancelTimedAction(blendToIdle: false);
@@ -139,7 +146,7 @@ namespace PlanetDiscover.Presentation
                     if (slots != null && bSlot < slots.Count)
                     {
                         var bs = slots[bSlot];
-                        if (bs.HasSkill && bs.IsUnlocked && Hero.GetSkillCooldown(bs.SkillId) <= 0.01f && Hero.CurrentMp >= bs.MpCost)
+                        if (bs.HasSkill && bs.IsUnlocked && Hero.GetEffectiveSkillCooldown(bs.SkillId) <= 0.01f && Hero.CurrentMp >= bs.MpCost)
                         {
                             _fluidBuffer.TryConsume(BufferedCombatActionKind.SkillSlot, out _);
                             if (committed && canCancelBasicRecovery) ha.CancelTimedAction(blendToIdle: false);
@@ -233,6 +240,7 @@ namespace PlanetDiscover.Presentation
 
             Hero.CurrentMp -= s.MpCost;
             if (s.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
+            Hero.TriggerGlobalCooldown();
             // Weaving fluido: permite emendar golpe básico logo após a skill em vez de travar por 2.20s!
             _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(HeroBasicAttackInterval, _combatFlow.Flow01);
             _combatFlow.RegisterSkillCast(s.SkillId, s.CooldownTotalSeconds >= 60f, cancelledRecovery);

@@ -72,7 +72,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         public bool IsCave => _ctrl != null && _ctrl.Mode == VmMode.Abyss;
         public Transform Hero => _ctrl != null ? _ctrl.Hero : null;
-        public Transform Partner => _ctrl != null ? _ctrl.Valerius : null;
+        public Transform Partner => (_ctrl != null && _ctrl.Valerius != null && _ctrl.Valerius.gameObject.activeInHierarchy) ? _ctrl.Valerius : null;
         public float CameraYawDegrees => _ctrl != null && Camera.main != null ? Camera.main.transform.eulerAngles.y : 0f;
 
         public void CollectMarkers(List<KharDunHudMinimap.Marker> into)
@@ -97,8 +97,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Label = "CHECKPOINT"
             });
 
-            // Companheira Aurelia
-            if (_ctrl.Aurelia != null)
+            // Companheira Aurelia (apenas se ativa no grupo ou aguardando encontro)
+            if (_ctrl.Aurelia != null && _ctrl.Aurelia.gameObject.activeInHierarchy)
             {
                 into.Add(new KharDunHudMinimap.Marker
                 {
@@ -108,34 +108,143 @@ namespace PlanetDiscover.Presentation.VaelMora
                 });
             }
 
-            // Bosses principais de Vael-Mora (Clareira, Serpente, Abismo)
-            into.Add(new KharDunHudMinimap.Marker
-            {
-                Kind = KharDunHudMinimap.MarkerKind.Boss,
-                WorldX = VaelMoraLayout.GiantTreeArena.X,
-                WorldZ = VaelMoraLayout.GiantTreeArena.Z
-            });
-            into.Add(new KharDunHudMinimap.Marker
-            {
-                Kind = KharDunHudMinimap.MarkerKind.Boss,
-                WorldX = VaelMoraLayout.SerpentAltar.X,
-                WorldZ = VaelMoraLayout.SerpentAltar.Z
-            });
-            into.Add(new KharDunHudMinimap.Marker
-            {
-                Kind = KharDunHudMinimap.MarkerKind.Exit,
-                WorldX = VaelMoraLayout.AbyssDivePoint.X,
-                WorldZ = VaelMoraLayout.AbyssDivePoint.Z
-            });
+            var p = _ctrl.Progress;
+            var lang = GameSettingsManager.CurrentLanguage;
+            bool gateIntroDone = p != null && (p.GateArrivalDialogueSeen || p.KeysOwned > 0 || p.GateOpened);
+            bool treeDone = p != null && p.HasKey(VaelMoraGuardian.GiganteArvore);
+            bool serpentDone = p != null && p.HasKey(VaelMoraGuardian.SerpenteTresCabecas);
+            bool slimeDone = p != null && p.HasKey(VaelMoraGuardian.SlimeCosmico);
 
-            // Templo do Pêndulo / Portão de Luz (missão)
-            into.Add(new KharDunHudMinimap.Marker
+            // Bosses principais de Vael-Mora:
+            // Após chegar ao Portão de Luz, marca os 2 primeiros chefes (Árvore Ancestral + Serpente Cósmica) simultaneamente no mapa (sem névoa, presos na borda)!
+            // Depois que a Serpente libera a Pele de Névoa (ou ambos os 2 primeiros caem), marca o Slime Colossal (Glob) no Abismo!
+            if (!treeDone)
             {
-                Kind = KharDunHudMinimap.MarkerKind.Mission,
-                WorldX = VaelMoraLayout.Center.X,
-                WorldZ = VaelMoraLayout.Center.Z,
-                Label = LocalizationCatalog.T("PORTÃO DE LUZ", "GATE OF LIGHT", GameSettingsManager.CurrentLanguage)
-            });
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Boss,
+                    WorldX = VaelMoraLayout.GiantTreeArena.X,
+                    WorldZ = VaelMoraLayout.GiantTreeArena.Z,
+                    Label = gateIntroDone ? LocalizationCatalog.T("ÁRVORE", "TREE", lang) : null,
+                    AlwaysVisible = gateIntroDone
+                });
+            }
+            if (!serpentDone)
+            {
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Boss,
+                    WorldX = VaelMoraLayout.SerpentAltar.X,
+                    WorldZ = VaelMoraLayout.SerpentAltar.Z,
+                    Label = gateIntroDone ? LocalizationCatalog.T("SERPENTE", "SERPENT", lang) : null,
+                    AlwaysVisible = gateIntroDone
+                });
+            }
+
+            bool showSlimeBoss = gateIntroDone && !slimeDone && (serpentDone || (p != null && p.HasAcidImmunity));
+            if (showSlimeBoss)
+            {
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Boss,
+                    WorldX = VaelMoraLayout.AbyssDivePoint.X,
+                    WorldZ = VaelMoraLayout.AbyssDivePoint.Z,
+                    Label = LocalizationCatalog.T("SLIME · GLOB", "SLIME · GLOB", lang),
+                    AlwaysVisible = true
+                });
+            }
+            else if (!slimeDone)
+            {
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Exit,
+                    WorldX = VaelMoraLayout.AbyssDivePoint.X,
+                    WorldZ = VaelMoraLayout.AbyssDivePoint.Z
+                });
+            }
+
+            // Objetivo principal (bússola dourada + rota A* no minimapa) dinâmico conforme a progressão
+            if (p != null && (p.VaelDefeated || p.Chapter02Completed))
+            {
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Mission,
+                    WorldX = VaelMoraLayout.LandingShip.X,
+                    WorldZ = VaelMoraLayout.LandingShip.Z,
+                    Label = LocalizationCatalog.T("NAVE-MÃE", "MOTHERSHIP", lang)
+                });
+            }
+            else if (p != null && !p.ScannerOutpostActivated)
+            {
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Mission,
+                    WorldX = VaelMoraLayout.ScannerOutpost.X,
+                    WorldZ = VaelMoraLayout.ScannerOutpost.Z,
+                    Label = LocalizationCatalog.T("SCANNER", "SCANNER", lang)
+                });
+            }
+            else if (p != null && !p.AureliaRecruited)
+            {
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Mission,
+                    WorldX = VaelMoraLayout.AureliaEncounterSpot.X,
+                    WorldZ = VaelMoraLayout.AureliaEncounterSpot.Z,
+                    Label = "AURELIA SOLIS"
+                });
+            }
+            else if (!gateIntroDone)
+            {
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Mission,
+                    WorldX = VaelMoraLayout.Center.X,
+                    WorldZ = VaelMoraLayout.Center.Z,
+                    Label = LocalizationCatalog.T("PORTÃO DE LUZ", "GATE OF LIGHT", lang)
+                });
+            }
+            else if (!treeDone || !serpentDone)
+            {
+                // Guia a trilha dourada até o mais próximo entre os 2 primeiros chefes enquanto AMBOS ficam marcados como AlwaysVisible
+                Vector3 hp = _ctrl.Hero != null ? _ctrl.Hero.position : new Vector3(VaelMoraLayout.Center.X, 0f, VaelMoraLayout.Center.Z);
+                float dTree = !treeDone ? Vector2.Distance(new Vector2(hp.x, hp.z), new Vector2(VaelMoraLayout.GiantTreeArena.X, VaelMoraLayout.GiantTreeArena.Z)) : float.MaxValue;
+                float dSerp = !serpentDone ? Vector2.Distance(new Vector2(hp.x, hp.z), new Vector2(VaelMoraLayout.SerpentAltar.X, VaelMoraLayout.SerpentAltar.Z)) : float.MaxValue;
+                bool pickTree = !treeDone && (serpentDone || dTree <= dSerp);
+                var goal = pickTree ? VaelMoraLayout.GiantTreeArena : VaelMoraLayout.SerpentAltar;
+                string label = pickTree
+                    ? LocalizationCatalog.T("BOSS: ÁRVORE ANCESTRAL", "BOSS: ANCESTRAL TREE", lang)
+                    : LocalizationCatalog.T("BOSS: SERPENTE CÓSMICA", "BOSS: COSMIC SERPENT", lang);
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Mission,
+                    WorldX = goal.X,
+                    WorldZ = goal.Z,
+                    Label = label
+                });
+            }
+            else if (!slimeDone)
+            {
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Mission,
+                    WorldX = VaelMoraLayout.AbyssDivePoint.X,
+                    WorldZ = VaelMoraLayout.AbyssDivePoint.Z,
+                    Label = LocalizationCatalog.T("BOSS: SLIME GLOB (ABISMO)", "BOSS: SLIME GLOB (ABYSS)", lang)
+                });
+            }
+            else
+            {
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Mission,
+                    WorldX = VaelMoraLayout.Center.X,
+                    WorldZ = VaelMoraLayout.Center.Z,
+                    Label = p != null && p.GateOpened
+                        ? LocalizationCatalog.T("ENTRAR NO PORTÃO", "ENTER GATE", lang)
+                        : LocalizationCatalog.T("PORTÃO DE LUZ (3/3)", "GATE OF LIGHT (3/3)", lang)
+                });
+            }
         }
     }
 
@@ -174,6 +283,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _lastSyncedSessionMaxHp = _heroUnit.MaxHp;
             }
             EnsureVaelMoraPartySquad();
+            BindVaelMoraSessionStateChanged();
+            SyncVaelMoraActivePartyInWorld();
 
             Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 

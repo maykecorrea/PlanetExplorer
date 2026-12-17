@@ -214,15 +214,28 @@ namespace PlanetDiscover.Presentation.Input
         {
             EnsureInitialized(session);
             if (Theme == null) return;
+            _journalSession = session;
+            _journalFallbackObjective = fallbackObjective ?? "";
+            if (JournalBody != null)
+                JournalBody.text = BuildJournalText(session, fallbackObjective);
+
+            // Diário de Missões integrado ao Menu Principal do Personagem (aba MISSÕES AAA)
+            if (CharacterModal != null)
+            {
+                if (Theme.IsPanelOpen(UI.ExclusivePanelId.Journal))
+                    Theme.CloseAll();
+                if (session != null)
+                    RefreshCharacter(session);
+                CharacterModal.SetMissionsFallbackObjective(_journalFallbackObjective);
+                CharacterModal.Toggle(UI.CharacterModalTab.Missions);
+                return;
+            }
+
             if (Theme.IsPanelOpen(UI.ExclusivePanelId.Journal))
             {
                 Theme.CloseAll();
                 return;
             }
-            _journalSession = session;
-            _journalFallbackObjective = fallbackObjective ?? "";
-            if (JournalBody != null)
-                JournalBody.text = BuildJournalText(session, fallbackObjective);
             RefreshJournalUi();
             Theme.OpenExclusive(UI.ExclusivePanelId.Journal);
         }

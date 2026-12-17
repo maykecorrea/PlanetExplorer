@@ -331,35 +331,35 @@
             </div>
 
             <div class="shop-cards-stack">
-              <!-- CARD 1: CRISTAIS DO ÉTER -->
-              <article class="shop-card" id="promoCard1" tabindex="0" data-item-name="Cristais do Éter" data-item-price="6000" data-item-label="6.000 Soberanos">
+              <!-- CARD 1: SOBERANOS, MINERAIS & ORGÂNICA A PARTIR DE US$ 1.00 -->
+              <article class="shop-card" id="promoCard1" tabindex="0" data-store-cat="sovereigns" data-store-sku="sob_sovereignty_50">
                 <div class="shop-card-media">
-                  <img src="assets/promo_aether_crystals.jpg" alt="Cristais do Éter" class="shop-card-img" />
+                  <img src="assets/store/pack_sob_05_sovereignty.jpg" alt="Soberanos &amp; Recursos Cósmicos" class="shop-card-img" />
                   <div class="shop-card-scrim"></div>
-                  <span class="shop-hover-pill">Ver na Loja</span>
+                  <span class="shop-hover-pill">Abrir Loja AAA</span>
                 </div>
                 <div class="shop-card-footer">
                   <span class="shop-card-ico cyan">✦</span>
                   <div class="shop-card-meta">
-                    <div class="shop-card-name">Cristais do Éter</div>
-                    <div class="shop-card-price">6.000 Soberanos</div>
+                    <div class="shop-card-name">Soberanos &amp; Recursos</div>
+                    <div class="shop-card-price">Pacotes a partir de US$ 1.00</div>
                   </div>
                 </div>
               </article>
 
-              <!-- CARD 2: HERDEIRO DE ANU -->
-              <article class="shop-card founder-card" id="promoCard2" tabindex="0" data-item-name="Herdeiro de Anu — Pacote Fundador" data-item-price="12000" data-item-label="Pacote Fundador">
-                <span class="founder-ribbon">★ PACOTE FUNDADOR</span>
+              <!-- CARD 2: DOMÍNIO SUPREMO — HERDEIRO DE ANU -->
+              <article class="shop-card founder-card" id="promoCard2" tabindex="0" data-store-cat="bundles" data-store-sku="combo_sovereign_80">
+                <span class="founder-ribbon">👑 EDIÇÃO SUPREMA · -54%</span>
                 <div class="shop-card-media">
-                  <img src="assets/promo_founder_pack.jpg" alt="Herdeiro de Anu" class="shop-card-img" />
+                  <img src="assets/store/pack_combo_04_sovereign.jpg" alt="Domínio Supremo — Herdeiro de Anu" class="shop-card-img" />
                   <div class="shop-card-scrim"></div>
-                  <span class="shop-hover-pill">Ver na Loja</span>
+                  <span class="shop-hover-pill">Ver Combo Supremo</span>
                 </div>
                 <div class="shop-card-footer">
                   <span class="shop-card-ico gold">★</span>
                   <div class="shop-card-meta">
                     <div class="shop-card-name">Herdeiro de Anu</div>
-                    <div class="shop-card-price gold-txt">Pacote Fundador</div>
+                    <div class="shop-card-price gold-txt">US$ 79.99 · Combo Triplo</div>
                   </div>
                 </div>
               </article>
@@ -465,51 +465,109 @@
       </section>
     </main>
 
-    <!-- CAMADA Z-50: MODAL LOJA / CHECKOUT & RECARGA DE SOBERANOS -->
-    <div id="storeModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="storeModalTitle">
-      <div class="modal-card store-modal">
-        <div class="modal-head">
-          <div>
-            <span class="bf-eyebrow gold-txt">LOJA DO ÉTER PARTIDO</span>
-            <h2 id="storeModalTitle">CRISTAIS &amp; PACOTES OFICIAIS</h2>
+    <!-- CAMADA Z-50: MODAL LOJA CÓSMICA AAA — SOBERANOS, MINERAIS, MATÉRIA ORGÂNICA & COMBOS -->
+    <div id="storeModalBackdrop" class="modal-backdrop store-backdrop-aaa hidden" role="dialog" aria-modal="true" aria-labelledby="storeModalTitle">
+      <div class="modal-card store-modal store-modal-aaa">
+        <div class="store-crown-ornament" aria-hidden="true">
+          <img src="assets/store/store_modal_crown.png" alt="" />
+        </div>
+
+        <div class="store-aaa-header">
+          <div class="store-aaa-title-group">
+            <span class="store-aaa-eyebrow">EMPÓRIO IMPERIAL · ÉTER PARTIDO</span>
+            <h2 id="storeModalTitle">LOJA CÓSMICA OFICIAL</h2>
+            <p class="store-aaa-lead">Soberanos, Minerais Cósmicos, Matéria Orgânica e Combos Supremos a partir de <strong>US$ 1.00</strong></p>
           </div>
-          <button class="modal-close-btn" data-close-modal="storeModalBackdrop" aria-label="Fechar">✕</button>
+
+          <div class="store-aaa-header-controls">
+            <div class="store-currency-switch" role="group" aria-label="Moeda de exibição">
+              <button type="button" class="currency-opt active" data-currency="USD">US$ USD</button>
+              <button type="button" class="currency-opt" data-currency="BRL">R$ BRL</button>
+            </div>
+            <button class="modal-close-btn store-close-aaa" data-close-modal="storeModalBackdrop" aria-label="Fechar">✕</button>
+          </div>
         </div>
-        <div class="store-balance-bar">
-          <div>Saldo atual na carteira: <strong id="modalWalletBalance">0 Soberanos</strong></div>
-          <div id="modalCheckoutSummary" class="checkout-summary">Selecione um item ou pacote de recarga abaixo</div>
-        </div>
-        <div class="store-modal-grid">
-          <div class="store-offer-card" data-pack="Cristais do Éter" data-cost="6000">
-            <img src="assets/promo_aether_crystals.jpg" alt="Cristais do Éter" />
-            <div class="store-offer-body">
-              <strong>Cristais do Éter</strong>
-              <p>Pacote de energia cósmica para desbloqueios, visuais e relíquias do Éter.</p>
-              <div class="store-offer-foot">
-                <span class="gold-txt">6.000 Soberanos</span>
-                <button class="store-buy-btn" data-select-offer="Cristais do Éter" data-offer-cost="6000">Selecionar</button>
+
+        <!-- BARRA DE CARTEIRA TRIPLA (SOBERANOS · MINERAIS · MATÉRIA ORGÂNICA) -->
+        <div class="store-wallet-strip">
+          <div class="store-wallet-balances">
+            <div class="wallet-pill wallet-pill--sovereigns" title="Soberanos na conta">
+              <img src="assets/store/icon_sovereign.png" alt="Soberanos" class="wallet-pill-icon" />
+              <div class="wallet-pill-text">
+                <span class="wallet-pill-label">SOBERANOS</span>
+                <strong id="modalWalletBalance">0</strong>
+              </div>
+            </div>
+            <div class="wallet-pill wallet-pill--minerals" title="Minerais Cósmicos na conta">
+              <img src="assets/store/icon_minerals.png" alt="Minerais" class="wallet-pill-icon rounded-gem" />
+              <div class="wallet-pill-text">
+                <span class="wallet-pill-label">MINERAIS</span>
+                <strong id="modalMineralsBalance">0</strong>
+              </div>
+            </div>
+            <div class="wallet-pill wallet-pill--organic" title="Matéria Orgânica na conta">
+              <img src="assets/store/icon_organic.png" alt="Matéria Orgânica" class="wallet-pill-icon rounded-gem" />
+              <div class="wallet-pill-text">
+                <span class="wallet-pill-label">MAT. ORGÂNICA</span>
+                <strong id="modalOrganicBalance">0</strong>
               </div>
             </div>
           </div>
-          <div class="store-offer-card featured" data-pack="Herdeiro de Anu" data-cost="12000">
-            <span class="founder-ribbon">★ PACOTE FUNDADOR</span>
-            <img src="assets/promo_founder_pack.jpg" alt="Herdeiro de Anu" />
-            <div class="store-offer-body">
-              <strong>Herdeiro de Anu</strong>
-              <p>Armadura exclusiva, título Fundador, 12.000 Soberanos e acesso antecipado às expansões.</p>
-              <div class="store-offer-foot">
-                <span class="gold-txt">12.000 Soberanos</span>
-                <button class="store-buy-btn" data-select-offer="Herdeiro de Anu" data-offer-cost="12000">Selecionar</button>
-              </div>
-            </div>
+          <div id="modalCheckoutSummary" class="store-guarantee-chip">
+            <span class="guarantee-dot" aria-hidden="true"></span>
+            <span>Entrega imediata · Bônus progressivo até +60%</span>
           </div>
         </div>
-        <div class="topup-strip">
-          <span class="topup-label">RECARGA RÁPIDA DE SOBERANOS:</span>
-          <button class="topup-chip" data-topup="1200">+ 1.200 Soberanos</button>
-          <button class="topup-chip" data-topup="3000">+ 3.000 Soberanos</button>
-          <button class="topup-chip" data-topup="6000">+ 6.000 Soberanos</button>
-          <button class="topup-chip highlight" data-topup="12000">+ 12.000 Soberanos</button>
+
+        <!-- ABAS DE CATEGORIA -->
+        <nav id="storeCategoryTabs" class="store-cat-tabs" aria-label="Categorias da Loja"></nav>
+
+        <!-- ÁREA ROLÁVEL DA VITRINE AAA -->
+        <div id="storeScrollArea" class="store-scroll-area">
+          <div id="storeHeroSpotlight" class="store-hero-spotlight"></div>
+          <div id="storeCatalogRoot" class="store-catalog-root"></div>
+        </div>
+
+        <!-- BARRA INFERIOR DE CHECKOUT DO PACOTE SELECIONADO -->
+        <div id="storeCheckoutDrawer" class="store-checkout-drawer hidden" aria-live="polite">
+          <div class="checkout-pack-preview">
+            <img id="checkoutPackImg" src="" alt="" class="checkout-pack-thumb" />
+            <div class="checkout-pack-info">
+              <div class="checkout-pack-top">
+                <span id="checkoutPackTier" class="tier-pill">MÍTICO</span>
+                <strong id="checkoutPackName">—</strong>
+              </div>
+              <div id="checkoutPackGrants" class="checkout-pack-grants"></div>
+            </div>
+          </div>
+
+          <div class="checkout-controls-col">
+            <div class="checkout-payment-methods" role="group" aria-label="Método de pagamento">
+              <button type="button" class="pay-chip active" data-pay-method="card">💳 Cartão</button>
+              <button type="button" class="pay-chip" data-pay-method="pix">⚡ PIX</button>
+              <button type="button" class="pay-chip" data-pay-method="paypal">🌐 PayPal</button>
+            </div>
+            <div class="checkout-qty-row">
+              <span class="checkout-qty-label">QTD</span>
+              <button type="button" id="checkoutQtyMinus" class="qty-btn" aria-label="Diminuir quantidade">−</button>
+              <span id="checkoutQtyVal" class="qty-val">1</span>
+              <button type="button" id="checkoutQtyPlus" class="qty-btn" aria-label="Aumentar quantidade">+</button>
+            </div>
+          </div>
+
+          <div class="checkout-total-col">
+            <div class="checkout-total-price-box">
+              <span class="checkout-total-label">TOTAL DO PEDIDO</span>
+              <strong id="checkoutTotalPrimary" class="checkout-total-primary">US$ 1.00</strong>
+              <small id="checkoutTotalSecondary" class="checkout-total-secondary">≈ R$ 5,65</small>
+            </div>
+            <div class="checkout-actions">
+              <button type="button" id="checkoutCancelBtn" class="checkout-clear-btn" title="Cancelar seleção">Cancelar</button>
+              <button type="button" id="checkoutConfirmBtn" class="store-op-btn store-op-btn--lg">
+                <span class="store-op-btn-txt">FINALIZAR COMPRA</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -618,6 +676,7 @@
     <div id="portalToast" class="portal-toast hidden" role="status"></div>
   </div>
 
+  <script src="store-catalog.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

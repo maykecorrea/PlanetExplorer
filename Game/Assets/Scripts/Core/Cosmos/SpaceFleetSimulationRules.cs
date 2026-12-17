@@ -1,0 +1,677 @@
+using System;
+
+namespace PlanetDiscover.Core.Cosmos
+{
+    public enum SpaceFleetFaction : byte
+    {
+        AlliedAnu = 0,
+        HostileArchon = 1
+    }
+
+    public enum SpaceFleetTacticalOrder : byte
+    {
+        FocusTarget_F1 = 0,
+        EscortDome_F2 = 1,
+        FreeBreakOrbit_F3 = 2
+    }
+
+    public enum SpaceFleetShipClass : byte
+    {
+        Interceptor = 0,
+        Frigate = 1,
+        SiegeCruiser = 2
+    }
+
+    public struct SpaceFleetAgent
+    {
+        public CosmicVec3 Position;
+        public CosmicVec3 Forward;
+        public CosmicVec3 Velocity;
+        public float Health;
+        public float MaxHealth;
+        public float CruiseSpeed;
+        public float TurnSpeedRad;
+        public float WeaponRange;
+        public float WeaponDamage;
+        public float FireInterval;
+        public float FireCooldown;
+        public int AssignedTargetIndex;
+        public uint RngState;
+        public SpaceFleetFaction Faction;
+        public SpaceFleetShipClass ShipClass;
+        public int TagId;
+        public float SpecialSkillCooldown;
+        public byte Alive;
+    }
+
+    public struct SpaceFleetShotEvent
+    {
+        public CosmicVec3 Origin;
+        public CosmicVec3 EndPoint;
+        /// <summary>&gt;= 0: índice de agente da frota | -2: alvo/Dreadnought travado em [R] | -3: Nave-Mãe.</summary>
+        public int VictimAgentIndex;
+        public float Damage;
+        public SpaceFleetFaction Faction;
+    }
+
+    /// <summary>
+    /// Núcleo puro Zero-GC da Simulação de Frota Orbital 3D (double-buffer, 3 anéis de LOD lógico,
+    /// separação Boids, evasão Keep-Out planetária, break-off tangencial, ordens táticas [F1]/[F2]/[F3]
+    /// e cálculo de Supremacia Orbital por peso de classe). 100% determinístico e testável fora do Unity.
+    /// </summary>
+    public sealed class SpaceFleetSimulationEngine
+    {
+        public const int VictimLockedEnemyCode = -2;
+        public const int VictimPlayerMothershipCode = -3;
+
+        public const float NearLodRadiusMeters = 1200f;
+        public const float MidLodRadiusMeters = 3000f;
+        public const float EscortDomeRadiusMeters = 360f;
+        public const float SeparationRadiusMeters = 40f;
+        public const float BreakOffRadiusMeters = 95f;
+        public const float FireConeMinCos = 0.951f; // ~18 graus
+        public const float MothershipSupremacyWeight = 15f;
+
+        private readonly SpaceFleetAgent[] _bufA;
+        private readonly SpaceFleetAgent[] _bufB;
+        private readonly SpaceFleetShotEvent[] _shots;
+        private bool _readingFromA = true;
+        private int _count;
+        private int _shotCount;
+        private uint _frameCounter;
+        private float _alliedDamageBuffMult = 1f;
+
+        public int Capacity => _bufA.Length;
+        public int AgentCount => _count;
+        public int ShotEventCount => _shotCount;
+        public SpaceFleetTacticalOrder CurrentOrder { get; private set; } = SpaceFleetTacticalOrder.EscortDome_F2;
+        public float OrbitalSupremacyRatio { get; private set; } = 0.5f;
+        public int AliveAlliedCount { get; private set; }
+        public int AliveHostileCount { get; private set; }
+
+        public SpaceFleetSimulationEngine(int maxAgents = 160, int maxShotsPerStep = 256)
+        {
+            int cap = Math.Max(8, maxAgents);
+            _bufA = new SpaceFleetAgent[cap];
+            _bufB = new SpaceFleetAgent[cap];
+            _shots = new SpaceFleetShotEvent[Math.Max(16, maxShotsPerStep)];
+        }
+
+        public SpaceFleetAgent[] CurrentAgents => _readingFromA ? _bufA : _bufB;
+        public SpaceFleetShotEvent GetShotEvent(int index) => _shots[index];
+
+        public void SetTacticalOrder(SpaceFleetTacticalOrder order)
+        {
+            CurrentOrder = order;
+        }
+
+        public void SetAlliedDamageBuff(float mult)
+        {
+            _alliedDamageBuffMult = Math.Max(0.5f, Math.Min(3.0f, mult));
+        }
+
+        public bool DamageAgent(int index, float amount, out bool killed)
+        {
+            killed = false;
+            if (index < 0 || index >= _count || amount <= 0f) return false;
+            var cur = CurrentAgents;
+            var other = _readingFromA ? _bufB : _bufA;
+            var a = cur[index];
+            if (a.Alive == 0) return false;
+            a.Health -= amount;
+            if (a.Health <= 0f)
+            {
+                a.Health = 0f;
+                a.Alive = 0;
+                killed = true;
+            }
+            cur[index] = a;
+            other[index] = a;
+            RecomputeSupremacy(cur, extraHostileWeight: 0f);
+            return true;
+        }
+
+        public int HealAllAllies(float fractionOfMaxHp)
+        {
+            if (fractionOfMaxHp <= 0f) return 0;
+            var cur = CurrentAgents;
+            var other = _readingFromA ? _bufB : _bufA;
+            int healedCount = 0;
+            for (int i = 0; i < _count; i++)
+            {
+                var a = cur[i];
+                if (a.Alive == 0 || a.Faction != SpaceFleetFaction.AlliedAnu) continue;
+                float add = a.MaxHealth * fractionOfMaxHp;
+                a.Health = Math.Min(a.MaxHealth, a.Health + add);
+                cur[i] = a;
+                other[i] = a;
+                healedCount++;
+            }
+            return healedCount;
+        }
+
+        public void PullHostilesToward(CosmicVec3 center, float radiusMeters, float pullMeters)
+        {
+            float radSq = radiusMeters * radiusMeters;
+            var cur = CurrentAgents;
+            var other = _readingFromA ? _bufB : _bufA;
+            for (int i = 0; i < _count; i++)
+            {
+                var a = cur[i];
+                if (a.Alive == 0 || a.Faction != SpaceFleetFaction.HostileArchon) continue;
+                CosmicVec3 toCenter = Sub(center, a.Position);
+                float dSq = toCenter.SqrMagnitude;
+                if (dSq > 16f && dSq <= radSq)
+                {
+                    float d = (float)Math.Sqrt(dSq);
+                    float step = Math.Min(pullMeters, d - 4f);
+                    if (step > 0f)
+                    {
+                        a.Position = Add(a.Position, Scale(toCenter, step / d));
+                        cur[i] = a;
+                        other[i] = a;
+                    }
+                }
+            }
+        }
+
+        public void Clear()
+        {
+            _count = 0;
+            _shotCount = 0;
+            _frameCounter = 0;
+            _alliedDamageBuffMult = 1f;
+            AliveAlliedCount = 0;
+            AliveHostileCount = 0;
+            OrbitalSupremacyRatio = 1f;
+        }
+
+        public static void GetClassDefaults(
+            SpaceFleetShipClass cls,
+            out float hp,
+            out float speed,
+            out float turnDegPerSec,
+            out float range,
+            out float dmg,
+            out float interval)
+        {
+            switch (cls)
+            {
+                case SpaceFleetShipClass.Frigate:
+                    hp = 950f; speed = 62f; turnDegPerSec = 42f; range = 950f; dmg = 26f; interval = 0.85f;
+                    break;
+                case SpaceFleetShipClass.SiegeCruiser:
+                    hp = 2600f; speed = 38f; turnDegPerSec = 20f; range = 1450f; dmg = 75f; interval = 1.90f;
+                    break;
+                default:
+                    hp = 260f; speed = 112f; turnDegPerSec = 115f; range = 680f; dmg = 11f; interval = 0.42f;
+                    break;
+            }
+        }
+
+        public static float ClassSupremacyWeight(SpaceFleetShipClass cls)
+        {
+            switch (cls)
+            {
+                case SpaceFleetShipClass.SiegeCruiser: return 8f;
+                case SpaceFleetShipClass.Frigate: return 3f;
+                default: return 1f;
+            }
+        }
+
+        public int RegisterAgent(
+            SpaceFleetFaction faction,
+            SpaceFleetShipClass shipClass,
+            CosmicVec3 position,
+            CosmicVec3 forward)
+        {
+            return RegisterCustomAgent(faction, shipClass, position, forward, 1f, 1f, 1f, 1f, 0);
+        }
+
+        public int RegisterCustomAgent(
+            SpaceFleetFaction faction,
+            SpaceFleetShipClass shipClass,
+            CosmicVec3 position,
+            CosmicVec3 forward,
+            float hpScale,
+            float dmgScale,
+            float speedScale,
+            float rangeScale,
+            int tagId = 0)
+        {
+            if (_count >= _bufA.Length) return -1;
+            int idx = _count++;
+
+            GetClassDefaults(shipClass, out float hp, out float speed, out float turnDeg, out float range, out float dmg, out float interval);
+            hp *= Math.Max(0.25f, hpScale);
+            dmg *= Math.Max(0.25f, dmgScale);
+            speed *= Math.Max(0.35f, speedScale);
+            range *= Math.Max(0.50f, rangeScale);
+
+            CosmicVec3 fwd = forward.SqrMagnitude > 0.0001f ? forward.Normalized : CosmicVec3.Forward;
+            uint seed = (uint)((idx + 1) * 747796405u + 2891336453u);
+            float initialCd = interval * (0.2f + NextFloat01(ref seed) * 0.8f);
+
+            var agent = new SpaceFleetAgent
+            {
+                Position = position,
+                Forward = fwd,
+                Velocity = Scale(fwd, speed * 0.6f),
+                Health = hp,
+                MaxHealth = hp,
+                CruiseSpeed = speed,
+                TurnSpeedRad = turnDeg * (float)(Math.PI / 180.0),
+                WeaponRange = range,
+                WeaponDamage = dmg,
+                FireInterval = interval,
+                FireCooldown = initialCd,
+                AssignedTargetIndex = -1,
+                RngState = seed,
+                Faction = faction,
+                ShipClass = shipClass,
+                TagId = tagId,
+                SpecialSkillCooldown = 4f + NextFloat01(ref seed) * 6f,
+                Alive = 1
+            };
+
+            _bufA[idx] = agent;
+            _bufB[idx] = agent;
+            RecomputeSupremacy(CurrentAgents, extraHostileWeight: 0f);
+            return idx;
+        }
+
+        public void ReviveAllAround(CosmicVec3 mothershipPos, float alliedRadius = 90f, float hostileRadius = 560f)
+        {
+            var cur = CurrentAgents;
+            var other = _readingFromA ? _bufB : _bufA;
+            int alliedIdx = 0;
+            int hostileIdx = 0;
+            for (int i = 0; i < _count; i++)
+            {
+                var a = cur[i];
+                a.Alive = 1;
+                a.Health = a.MaxHealth;
+                a.AssignedTargetIndex = -1;
+
+                if (a.Faction == SpaceFleetFaction.AlliedAnu)
+                {
+                    float ang = alliedIdx * 0.85f;
+                    float rad = alliedRadius + (alliedIdx % 3) * 28f;
+                    float elev = ((alliedIdx % 3) - 1) * 18f;
+                    a.Position = new CosmicVec3(
+                        mothershipPos.X + (float)Math.Cos(ang) * rad,
+                        mothershipPos.Y + elev,
+                        mothershipPos.Z + (float)Math.Sin(ang) * rad);
+                    alliedIdx++;
+                }
+                else
+                {
+                    float ang = hostileIdx * 0.78f + 0.4f;
+                    float rad = hostileRadius + (hostileIdx % 3) * 75f;
+                    float elev = ((hostileIdx % 3) - 1) * 34f;
+                    a.Position = new CosmicVec3(
+                        mothershipPos.X + (float)Math.Cos(ang) * rad,
+                        mothershipPos.Y + elev,
+                        mothershipPos.Z + (float)Math.Sin(ang) * rad);
+                    hostileIdx++;
+                }
+                cur[i] = a;
+                other[i] = a;
+            }
+            RecomputeSupremacy(cur, extraHostileWeight: 0f);
+        }
+
+        /// <summary>
+        /// Executa 1 passo Zero-GC da simulação de frotas (double-buffer, 3 anéis LOD, Boids, Keep-Out, ordens F1/F2/F3).
+        /// Retorna a quantidade de disparos gerados neste passo (acessíveis via GetShotEvent).
+        /// </summary>
+        public int Step(
+            float dt,
+            CosmicVec3 mothershipPos,
+            CosmicVec3 nearestPlanetCenter,
+            float planetKeepOutRadius,
+            bool hasPlayerLockedTarget,
+            CosmicVec3 playerLockedTargetPos,
+            float extraHostileSupremacyWeight = 0f)
+        {
+            _shotCount = 0;
+            if (_count <= 0 || dt <= 0f)
+            {
+                RecomputeSupremacy(CurrentAgents, extraHostileSupremacyWeight);
+                return 0;
+            }
+
+            float safeDt = dt > 0.05f ? 0.05f : dt;
+            _frameCounter++;
+
+            var readBuf = _readingFromA ? _bufA : _bufB;
+            var writeBuf = _readingFromA ? _bufB : _bufA;
+
+            const float nearSq = NearLodRadiusMeters * NearLodRadiusMeters;
+            const float midSq = MidLodRadiusMeters * MidLodRadiusMeters;
+            const float escortSq = EscortDomeRadiusMeters * EscortDomeRadiusMeters;
+            const float leashSq = 2100f * 2100f;
+
+            for (int i = 0; i < _count; i++)
+            {
+                SpaceFleetAgent self = readBuf[i];
+                if (self.Alive == 0)
+                {
+                    writeBuf[i] = self;
+                    continue;
+                }
+
+                uint rng = self.RngState ^ (_frameCounter * 2654435761u);
+                if (rng == 0u) rng = 1u;
+
+                float distToPlayerSq = DistSq(self.Position, mothershipPos);
+                bool isNear = distToPlayerSq <= nearSq;
+                bool isMid = !isNear && distToPlayerSq <= midSq;
+                bool runHeavy = isNear
+                    || (isMid && ((_frameCounter + (uint)i) & 3u) == 0u)
+                    || (((_frameCounter + (uint)i) & 15u) == 0u);
+
+                self.FireCooldown -= safeDt;
+
+                // 1. Seleção de alvo por ordem tática
+                CosmicVec3 goalPos = mothershipPos;
+                bool hasCombatTarget = false;
+                CosmicVec3 combatTargetPos = CosmicVec3.Zero;
+                int victimCode = -1;
+
+                if (self.Faction == SpaceFleetFaction.AlliedAnu
+                    && CurrentOrder == SpaceFleetTacticalOrder.FocusTarget_F1
+                    && hasPlayerLockedTarget)
+                {
+                    hasCombatTarget = true;
+                    combatTargetPos = playerLockedTargetPos;
+                    goalPos = playerLockedTargetPos;
+                    victimCode = VictimLockedEnemyCode;
+                }
+                else
+                {
+                    if (runHeavy
+                        || self.AssignedTargetIndex < 0
+                        || self.AssignedTargetIndex >= _count
+                        || readBuf[self.AssignedTargetIndex].Alive == 0)
+                    {
+                        self.AssignedTargetIndex = FindBestOpponent(readBuf, i, in self, mothershipPos);
+                    }
+
+                    if (self.AssignedTargetIndex >= 0)
+                    {
+                        SpaceFleetAgent foe = readBuf[self.AssignedTargetIndex];
+                        if (foe.Alive == 1)
+                        {
+                            hasCombatTarget = true;
+                            combatTargetPos = foe.Position;
+                            goalPos = foe.Position;
+                            victimCode = self.AssignedTargetIndex;
+                        }
+                    }
+                    else if (self.Faction == SpaceFleetFaction.HostileArchon && distToPlayerSq <= leashSq)
+                    {
+                        hasCombatTarget = true;
+                        combatTargetPos = mothershipPos;
+                        goalPos = mothershipPos;
+                        victimCode = VictimPlayerMothershipCode;
+                    }
+                    else if (self.Faction == SpaceFleetFaction.AlliedAnu)
+                    {
+                        // Sem inimigos de frota próximos: mantém formação circular ao redor da Nave-Mãe
+                        float formAng = _frameCounter * 0.008f + i * 0.95f;
+                        goalPos = new CosmicVec3(
+                            mothershipPos.X + (float)Math.Cos(formAng) * 115f,
+                            mothershipPos.Y + ((i % 3) - 1) * 22f,
+                            mothershipPos.Z + (float)Math.Sin(formAng) * 115f);
+                    }
+                }
+
+                // Ordem [F2] Cúpula de Escolta: aliados mantêm perímetro de 360m em torno da Nave-Mãe
+                if (self.Faction == SpaceFleetFaction.AlliedAnu && CurrentOrder == SpaceFleetTacticalOrder.EscortDome_F2)
+                {
+                    if (distToPlayerSq > escortSq)
+                        goalPos = mothershipPos;
+                }
+
+                // 2. Direção + Break-Off tangencial (< 95m) para dogfight fluido sem choque frontal
+                CosmicVec3 toGoal = Sub(goalPos, self.Position);
+                float distToGoal = toGoal.Magnitude;
+                CosmicVec3 desiredDir = distToGoal > 0.1f ? Scale(toGoal, 1f / distToGoal) : self.Forward;
+
+                if (hasCombatTarget && distToGoal < BreakOffRadiusMeters)
+                {
+                    CosmicVec3 tangent = Cross(desiredDir, new CosmicVec3(0f, 1f, 0f));
+                    tangent = tangent.SqrMagnitude > 0.0001f ? tangent.Normalized : new CosmicVec3(1f, 0f, 0f);
+                    desiredDir = Add(tangent, new CosmicVec3(0f, 0.25f, 0f)).Normalized;
+                }
+
+                // 3. Separação Boids (anéis próximo/médio) + Evasão Keep-Out do planeta mais próximo
+                if (runHeavy && (isNear || isMid))
+                {
+                    CosmicVec3 sep = ComputeSeparation(readBuf, i, self.Position);
+                    CosmicVec3 combined = Add(desiredDir, Scale(sep, 1.35f));
+                    if (combined.SqrMagnitude > 0.0001f) desiredDir = combined.Normalized;
+                }
+
+                if (planetKeepOutRadius > 1f)
+                {
+                    CosmicVec3 fromPlanet = Sub(self.Position, nearestPlanetCenter);
+                    float planetDist = fromPlanet.Magnitude;
+                    float buffer = 140f;
+                    if (planetDist < planetKeepOutRadius + buffer && planetDist > 0.1f)
+                    {
+                        float push = Clamp01(1f - (planetDist - planetKeepOutRadius) / buffer);
+                        CosmicVec3 outDir = Scale(fromPlanet, 1f / planetDist);
+                        desiredDir = LerpNormalized(desiredDir, outDir, push * 0.92f);
+                    }
+                }
+
+                // 4. Integração esférica suave de orientação (trata vetores antiparalelos 180° sem travar) e posição
+                self.Forward = RotateTowardsUnit(self.Forward, desiredDir, self.TurnSpeedRad * safeDt);
+                self.Velocity = Scale(self.Forward, self.CruiseSpeed);
+                self.Position = Add(self.Position, Scale(self.Velocity, safeDt));
+
+                // 5. Disparo hitscan em cone de 18° com dispersão sutil
+                if (hasCombatTarget && self.FireCooldown <= 0f && _shotCount < _shots.Length)
+                {
+                    CosmicVec3 toVictim = Sub(combatTargetPos, self.Position);
+                    float victimDist = toVictim.Magnitude;
+                    if (victimDist <= self.WeaponRange && victimDist > 5f)
+                    {
+                        float cosAng = Dot(self.Forward, Scale(toVictim, 1f / victimDist));
+                        if (cosAng >= FireConeMinCos)
+                        {
+                            self.FireCooldown = self.FireInterval * (0.88f + NextFloat01(ref rng) * 0.27f);
+                            CosmicVec3 jitter = new CosmicVec3(
+                                (NextFloat01(ref rng) - 0.5f) * 5f,
+                                (NextFloat01(ref rng) - 0.5f) * 5f,
+                                (NextFloat01(ref rng) - 0.5f) * 5f);
+
+                            float effectiveDamage = self.Faction == SpaceFleetFaction.AlliedAnu
+                                ? self.WeaponDamage * _alliedDamageBuffMult
+                                : self.WeaponDamage;
+
+                            _shots[_shotCount++] = new SpaceFleetShotEvent
+                            {
+                                Origin = Add(self.Position, Scale(self.Forward, 4.5f)),
+                                EndPoint = Add(combatTargetPos, jitter),
+                                VictimAgentIndex = victimCode,
+                                Damage = effectiveDamage,
+                                Faction = self.Faction
+                            };
+                        }
+                    }
+                }
+
+                self.RngState = rng;
+                writeBuf[i] = self;
+            }
+
+            _readingFromA = !_readingFromA;
+            var latest = CurrentAgents;
+
+            // Aplica dano interno entre agentes de frota (vítimas >= 0)
+            for (int s = 0; s < _shotCount; s++)
+            {
+                int vIdx = _shots[s].VictimAgentIndex;
+                if (vIdx < 0 || vIdx >= _count) continue;
+                var victim = latest[vIdx];
+                if (victim.Alive == 0) continue;
+                victim.Health -= _shots[s].Damage;
+                if (victim.Health <= 0f)
+                {
+                    victim.Health = 0f;
+                    victim.Alive = 0;
+                }
+                latest[vIdx] = victim;
+            }
+
+            RecomputeSupremacy(latest, extraHostileSupremacyWeight);
+            return _shotCount;
+        }
+
+        private void RecomputeSupremacy(SpaceFleetAgent[] agents, float extraHostileWeight)
+        {
+            float alliedWeight = MothershipSupremacyWeight;
+            float hostileWeight = Math.Max(0f, extraHostileWeight);
+            int aliveA = 0;
+            int aliveH = 0;
+
+            for (int i = 0; i < _count; i++)
+            {
+                if (agents[i].Alive == 0) continue;
+                float w = ClassSupremacyWeight(agents[i].ShipClass);
+                if (agents[i].Faction == SpaceFleetFaction.AlliedAnu)
+                {
+                    alliedWeight += w;
+                    aliveA++;
+                }
+                else
+                {
+                    hostileWeight += w;
+                    aliveH++;
+                }
+            }
+
+            AliveAlliedCount = aliveA;
+            AliveHostileCount = aliveH;
+            float total = alliedWeight + hostileWeight;
+            OrbitalSupremacyRatio = total > 0.01f ? (alliedWeight / total) : 1f;
+        }
+
+        private int FindBestOpponent(SpaceFleetAgent[] readBuf, int selfIdx, in SpaceFleetAgent self, CosmicVec3 mothershipPos)
+        {
+            int bestIdx = -1;
+            float bestScoreSq = float.MaxValue;
+            CosmicVec3 anchor = (self.Faction == SpaceFleetFaction.AlliedAnu && CurrentOrder == SpaceFleetTacticalOrder.EscortDome_F2)
+                ? mothershipPos
+                : self.Position;
+
+            for (int i = 0; i < _count; i++)
+            {
+                if (i == selfIdx) continue;
+                var other = readBuf[i];
+                if (other.Alive == 0 || other.Faction == self.Faction) continue;
+                float dSq = DistSq(anchor, other.Position);
+                if (dSq < bestScoreSq)
+                {
+                    bestScoreSq = dSq;
+                    bestIdx = i;
+                }
+            }
+            return bestIdx;
+        }
+
+        private CosmicVec3 ComputeSeparation(SpaceFleetAgent[] readBuf, int selfIdx, CosmicVec3 myPos)
+        {
+            const float sepSq = SeparationRadiusMeters * SeparationRadiusMeters;
+            float rx = 0f, ry = 0f, rz = 0f;
+            int neighbors = 0;
+
+            for (int i = 0; i < _count && neighbors < 8; i++)
+            {
+                if (i == selfIdx || readBuf[i].Alive == 0) continue;
+                float dx = myPos.X - readBuf[i].Position.X;
+                float dy = myPos.Y - readBuf[i].Position.Y;
+                float dz = myPos.Z - readBuf[i].Position.Z;
+                float dSq = dx * dx + dy * dy + dz * dz;
+                if (dSq < sepSq && dSq > 0.01f)
+                {
+                    float invD = 1f / (float)Math.Sqrt(dSq);
+                    rx += dx * invD;
+                    ry += dy * invD;
+                    rz += dz * invD;
+                    neighbors++;
+                }
+            }
+
+            if (neighbors == 0) return CosmicVec3.Zero;
+            float invN = 1f / neighbors;
+            return new CosmicVec3(rx * invN, ry * invN, rz * invN);
+        }
+
+        private static CosmicVec3 Add(CosmicVec3 a, CosmicVec3 b) => new CosmicVec3(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+        private static CosmicVec3 Sub(CosmicVec3 a, CosmicVec3 b) => new CosmicVec3(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+        private static CosmicVec3 Scale(CosmicVec3 a, float s) => new CosmicVec3(a.X * s, a.Y * s, a.Z * s);
+        private static float Dot(CosmicVec3 a, CosmicVec3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+        private static float DistSq(CosmicVec3 a, CosmicVec3 b)
+        {
+            float dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z;
+            return dx * dx + dy * dy + dz * dz;
+        }
+
+        private static CosmicVec3 Cross(CosmicVec3 a, CosmicVec3 b) => new CosmicVec3(
+            a.Y * b.Z - a.Z * b.Y,
+            a.Z * b.X - a.X * b.Z,
+            a.X * b.Y - a.Y * b.X);
+
+        private static CosmicVec3 LerpNormalized(CosmicVec3 a, CosmicVec3 b, float t)
+        {
+            CosmicVec3 r = new CosmicVec3(
+                a.X + (b.X - a.X) * t,
+                a.Y + (b.Y - a.Y) * t,
+                a.Z + (b.Z - a.Z) * t);
+            return r.SqrMagnitude > 0.00001f ? r.Normalized : (a.SqrMagnitude > 0.00001f ? a.Normalized : CosmicVec3.Forward);
+        }
+
+        private static CosmicVec3 RotateTowardsUnit(CosmicVec3 from, CosmicVec3 to, float maxRadians)
+        {
+            CosmicVec3 a = from.SqrMagnitude > 0.00001f ? from.Normalized : CosmicVec3.Forward;
+            CosmicVec3 b = to.SqrMagnitude > 0.00001f ? to.Normalized : a;
+            if (maxRadians <= 0f) return a;
+
+            float dot = Dot(a, b);
+            if (dot > 0.9999f) return b;
+            if (dot < -0.9999f)
+            {
+                // Antiparalelo (180°): gira ao redor de eixo ortogonal limpo para nunca travar em linha reta
+                CosmicVec3 ortho = Cross(a, new CosmicVec3(0f, 1f, 0f));
+                if (ortho.SqrMagnitude < 0.0001f)
+                    ortho = Cross(a, new CosmicVec3(1f, 0f, 0f));
+                ortho = ortho.Normalized;
+                float step = Math.Min(maxRadians, (float)Math.PI);
+                return Add(Scale(a, (float)Math.Cos(step)), Scale(ortho, (float)Math.Sin(step))).Normalized;
+            }
+
+            float angle = (float)Math.Acos(dot < -1f ? -1f : (dot > 1f ? 1f : dot));
+            if (maxRadians >= angle) return b;
+
+            float t = maxRadians / angle;
+            float sinA = (float)Math.Sin(angle);
+            float wA = (float)Math.Sin((1f - t) * angle) / sinA;
+            float wB = (float)Math.Sin(t * angle) / sinA;
+            return Add(Scale(a, wA), Scale(b, wB)).Normalized;
+        }
+
+        private static float Clamp01(float v) => v < 0f ? 0f : (v > 1f ? 1f : v);
+
+        private static float NextFloat01(ref uint state)
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            return (state & 0x00FFFFFFu) / 16777216f;
+        }
+    }
+}

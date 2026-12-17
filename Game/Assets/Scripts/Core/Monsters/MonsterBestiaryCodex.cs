@@ -371,6 +371,9 @@ namespace PlanetDiscover.Core.Monsters
             if (levelAware)
             {
                 results.AddRange(MonsterEquipmentDropRules.RollEquipment(entry, monsterLevel, rank, safeRng, luckMultiplier));
+                var bpDrop = PlanetDiscover.Core.Cosmos.ShipBlueprintDropRules.RollMonsterBlueprintDrop(monsterLevel, rank, safeRng, luckMultiplier);
+                if (bpDrop != null)
+                    results.Add(bpDrop);
                 return results;
             }
 

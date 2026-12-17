@@ -30,28 +30,29 @@ namespace PlanetDiscover.Presentation.ShipAlive
     /// </summary>
     public static class MotherShipCrewStationCatalog
     {
-        // Tabela oficial de idle parado por gênero (Masculino -> Idle_Parado_Masculino | Feminino -> Idle_Parado_Feminino).
+        // Tabela oficial de idle distinto por tripulante (cada membro da Nave-Mãe com postura única).
         public static readonly Dictionary<string, string> IdleClipByMember = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            { "party_valerius",   CharacterIdlePersonalityCatalog.IdleParadoMasculino },
-            { "party_angelica",   CharacterIdlePersonalityCatalog.IdleParadoFeminino },
-            { "party_kieran",     CharacterIdlePersonalityCatalog.IdleParadoMasculino },
-            { "party_rhea",       CharacterIdlePersonalityCatalog.IdleParadoFeminino },
-            { "party_cibermonge", CharacterIdlePersonalityCatalog.IdleParadoMasculino },
-            { "party_dante",      CharacterIdlePersonalityCatalog.IdleParadoMasculino },
-            { "party_lucien",     CharacterIdlePersonalityCatalog.IdleParadoMasculino },
-            { "party_nyra",       CharacterIdlePersonalityCatalog.IdleParadoFeminino },
-            { "party_selene",     CharacterIdlePersonalityCatalog.IdleParadoFeminino },
-            { "party_noxian",     CharacterIdlePersonalityCatalog.IdleParadoMasculino },
-            { "party_darian",     CharacterIdlePersonalityCatalog.IdleParadoMasculino },
-            { "koor_scavenger",   CharacterIdlePersonalityCatalog.IdleParadoFeminino },
+            { "party_valerius",   "Idle_Authored_grao_arquiteto_lamina" },
+            { "party_angelica",   "Idle_Authored_paladina_solar" },
+            { "party_kieran",     "Idle_Authored_mercenario_dimensional" },
+            { "party_rhea",       "Idle_Authored_quebradora_sistemas" },
+            { "party_cibermonge", "Idle_Authored_cibermonge" },
+            { "party_dante",      "Idle_Authored_engenheiro_balistico" },
+            { "party_lucien",     "Idle_Authored_inquisidor_psionico" },
+            { "party_nyra",       "Idle_Authored_hibrida_draconica" },
+            { "party_selene",     "Idle_Authored_gemea_celeste" },
+            { "party_noxian",     "Idle_Authored_gemeo_abissal" },
+            { "party_darian",     "Idle_Authored_corsario_estelar" },
+            { "koor_scavenger",   CharacterIdlePersonalityCatalog.Negotiating },
         };
 
         public static string IdleFor(string memberId)
         {
             if (memberId != null && IdleClipByMember.TryGetValue(memberId, out var c))
                 return c;
-            return CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(memberId);
+            return CharacterIdlePersonalityCatalog.GetIdleClip(memberId)
+                ?? CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(memberId);
         }
 
         private static CrewStation S(string id, string profile, string name, string model, MotherShipDeckLevel deck,

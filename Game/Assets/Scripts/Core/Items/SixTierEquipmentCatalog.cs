@@ -523,13 +523,6 @@ namespace PlanetDiscover.Core.Items
                 special: "Ataque duplo rápido; +20% esquiva e gera rajada flamejante em cone.", thumb: "Textures/UI/Items/wpn_ultra_leques_eclipse"));
 
             // MODELOS 3D REAIS TIER 6 (ÚNICAS — HERÓIS LENDÁRIOS): Escalonam com o nível do portador (Lv.1..100) e abrem 0->5 Gemas!
-            add(MakeGear("wpn_leg_paladina_solar", "Excalibur Solar — Lâmina de Pena [3D · Única]", "Arma Única de Angelica Solis (Paladina Solar): escala com o nível do portador e desperta 0→5 gemas.",
-                EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 25000, 3.0f, 1, 3, 1, 0,
-                atk: 142, mag: 88, def: 22, mdef: 22, str: 14, intel: 12, sta: 12, crit: 0.18f, hit: 0.16f,
-                wKind: WeaponKind.Sword, wCat: WeaponCombatCategory.OneHandMelee,
-                modelPath: "Models/Weapons/wpn_leg_paladina_solar", ownerHero: "paladina_solar",
-                special: "Escala com o nível do portador (Lv.1→100) + Gemas progressivas (0→5) + Supernova Sagrada (+40% Luz).", thumb: "Textures/UI/Items/wpn_leg_paladina_solar"));
-
             add(MakeGear("wpn_leg_inquisidor", "Rapieira Neural do Inquisidor [3D · Única]", "Arma Única de Lucien Vey (Inquisidor Psiônico): escala com o nível do portador e desperta 0→5 gemas.",
                 EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 25000, 2.4f, 1, 3, 1, 0,
                 atk: 134, mag: 108, intel: 18, dex: 16, spd: 4, crit: 0.22f, hit: 0.20f,
@@ -636,6 +629,13 @@ namespace PlanetDiscover.Core.Items
                 special: "Drena 12% do dano causado como HP e +30% dano em alvos abaixo de 35% HP.", thumb: "Textures/UI/Items/wpn_ultra_foice_abissal"));
 
             // MODELOS 3D REAIS TIER 6 (ÚNICAS — HERÓIS LENDÁRIOS): Escalonam com o nível do portador (Lv.1..100) e abrem 0->5 Gemas!
+            add(MakeGear("wpn_leg_paladina_solar", "Lança Solar de Solis [2 Mãos · 3D · Única]", "Arma Única de 2 Mãos de Aurelia / Angelica Solis (Paladina Solar): lança alada sagrada de éter solar que escala com o nível do portador e desperta 0→5 gemas.",
+                EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 28000, 5.4f, 2, 3, 1, 0,
+                atk: 168, mag: 98, def: 26, mdef: 26, str: 16, intel: 14, sta: 14, range: 1, crit: 0.20f, hit: 0.18f,
+                wKind: WeaponKind.Trident, wCat: WeaponCombatCategory.TwoHandMelee, twoHanded: true,
+                modelPath: "Models/Weapons/wpn_leg_paladina_solar", ownerHero: "paladina_solar",
+                special: "Lança de 2 Mãos · Escala com o nível do portador (Lv.1→100) + Gemas progressivas (0→5) + Supernova Sagrada (+40% Luz e alcance estendido).", thumb: "Textures/UI/Items/wpn_leg_paladina_solar"));
+
             add(MakeGear("wpn_leg_grao_arquiteto", "Lâmina do Arquiteto Supremo — Asa de ANU [3D · Única]", "Arma Única de Valerius Korr (Grão-Arquiteto): escala com o nível do portador e desperta 0→5 gemas.",
                 EquipmentSlot.Weapon, EquipmentRarityTier.Unique, 28000, 5.8f, 2, 3, 1, 0,
                 atk: 178, mag: 95, str: 20, dex: 16, sta: 14, spd: 3, crit: 0.22f, hit: 0.18f,

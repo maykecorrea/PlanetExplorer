@@ -22,9 +22,9 @@ namespace PlanetDiscover.Presentation.UI
     public sealed class HudQuestTrackerCard : MonoBehaviour
     {
         public const float DefaultWidth = InventorySidebarLayout.QuestCardWidth;
-        public const float CollapsedHeight = 60f;
-        public const float ExpandedMinHeight = 176f;
-        public const float ExpandedMaxHeight = 496f;
+        public const float CollapsedHeight = 66f;
+        public const float ExpandedMinHeight = 196f;
+        public const float ExpandedMaxHeight = 540f;
         public const float TopOffset = InventorySidebarLayout.QuestCardTopOffset;
 
         private const int MaxPooledRows = 10;
@@ -260,25 +260,25 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildCosmicShell()
         {
-            // 1) Base de vidro obsidiana profundo 100% contida dentro da moldura
+            // 1) Base de vidro obsidiana profundo 100% contida dentro da moldura (sem wash amarelado)
             var bgGo = CreateStretch("ObsidianBackdrop", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f));
             var bgRt = (RectTransform)bgGo.transform;
-            bgRt.offsetMin = new Vector2(6f, 6f);
-            bgRt.offsetMax = new Vector2(-6f, -6f);
+            bgRt.offsetMin = new Vector2(8f, 8f);
+            bgRt.offsetMax = new Vector2(-8f, -8f);
             var bgImg = bgGo.AddComponent<Image>();
-            bgImg.color = new Color(0.025f, 0.048f, 0.100f, 0.92f);
+            bgImg.color = new Color(0.020f, 0.044f, 0.095f, 0.94f);
             bgImg.raycastTarget = true;
 
-            // 2) Moldura 9-slice exclusiva (astrolábio ouro envelhecido + pontas ciano)
+            // 2) Moldura 9-slice exclusiva AAA (obsidiana + ouro escovado + fechos astrolábio ciano)
             var frameGo = CreateStretch("ChroniclesCosmicFrame", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f));
             var frameImg = frameGo.AddComponent<Image>();
             frameImg.raycastTarget = false;
-            var frameSprite = LoadSlicedSprite(HudUiKit.TexChroniclesTrackerFrame, new Vector4(162f, 162f, 162f, 162f), ref _cachedFrameSprite);
+            var frameSprite = LoadSlicedSprite(HudUiKit.TexChroniclesTrackerFrame, new Vector4(112f, 112f, 112f, 112f), ref _cachedFrameSprite);
             if (frameSprite != null)
             {
                 frameImg.sprite = frameSprite;
                 frameImg.type = Image.Type.Sliced;
-                frameImg.pixelsPerUnitMultiplier = 2.85f;
+                frameImg.pixelsPerUnitMultiplier = 2.60f;
                 frameImg.color = Color.white;
             }
             else
@@ -291,10 +291,10 @@ namespace PlanetDiscover.Presentation.UI
         {
             var header = CreateStretch("Header", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f));
             var headerRt = (RectTransform)header.transform;
-            headerRt.offsetMin = new Vector2(12f, -54f);
-            headerRt.offsetMax = new Vector2(-12f, -10f);
+            headerRt.offsetMin = new Vector2(14f, -60f);
+            headerRt.offsetMax = new Vector2(-14f, -12f);
 
-            // Faixa esculpida de cabeçalho com brasão astrolábio à esquerda
+            // Faixa esculpida de cabeçalho AAA (obsidiana limpa + frisos dourados + pontas ciano)
             var barGo = new GameObject("HeaderRibbonArt", typeof(RectTransform), typeof(Image));
             barGo.transform.SetParent(header.transform, false);
             var barRt = (RectTransform)barGo.transform;
@@ -304,12 +304,12 @@ namespace PlanetDiscover.Presentation.UI
             barRt.offsetMax = Vector2.zero;
             var barImg = barGo.GetComponent<Image>();
             barImg.raycastTarget = false;
-            var headerSprite = LoadSlicedSprite(HudUiKit.TexChroniclesHeaderBar, new Vector4(245f, 36f, 225f, 36f), ref _cachedHeaderSprite);
+            var headerSprite = LoadSlicedSprite(HudUiKit.TexChroniclesHeaderBar, new Vector4(96f, 36f, 96f, 36f), ref _cachedHeaderSprite);
             if (headerSprite != null)
             {
                 barImg.sprite = headerSprite;
                 barImg.type = Image.Type.Sliced;
-                barImg.pixelsPerUnitMultiplier = 3.2f;
+                barImg.pixelsPerUnitMultiplier = 2.40f;
                 barImg.color = Color.white;
             }
             else
@@ -324,7 +324,7 @@ namespace PlanetDiscover.Presentation.UI
             hitRt.anchorMin = Vector2.zero;
             hitRt.anchorMax = Vector2.one;
             hitRt.offsetMin = Vector2.zero;
-            hitRt.offsetMax = new Vector2(-66f, 0f);
+            hitRt.offsetMax = new Vector2(-72f, 0f);
             var hitImg = headerHitGo.GetComponent<Image>();
             hitImg.color = new Color(0f, 0f, 0f, 0f);
             hitImg.raycastTarget = true;
@@ -332,11 +332,11 @@ namespace PlanetDiscover.Presentation.UI
             hitBtn.targetGraphic = hitImg;
             hitBtn.onClick.AddListener(ToggleExpanded);
 
-            // Título principal em Cinzel Decorative (offset esquerdo evita o medalhão astrolábio da faixa)
+            // Título principal em fonte cósmica estilizada AAA (amplo e nítido)
             _headerTitle = CreateLabel(
                 header.transform, "HeaderTitle", "CRÔNICAS DE ANU",
-                12, FontStyle.Bold, HudQuestChrome.HeaderText, TextAnchor.MiddleLeft,
-                Vector2.zero, Vector2.one, new Vector2(44f, 0f), new Vector2(-118f, 0f),
+                14, FontStyle.Bold, HudQuestChrome.HeaderText, TextAnchor.MiddleLeft,
+                Vector2.zero, Vector2.one, new Vector2(18f, 0f), new Vector2(-132f, 0f),
                 useDisplayFont: true);
             _headerTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
 
@@ -347,8 +347,8 @@ namespace PlanetDiscover.Presentation.UI
             bRt.anchorMin = new Vector2(1f, 0.5f);
             bRt.anchorMax = new Vector2(1f, 0.5f);
             bRt.pivot = new Vector2(1f, 0.5f);
-            bRt.anchoredPosition = new Vector2(-72f, 0f);
-            bRt.sizeDelta = new Vector2(56f, 18f);
+            bRt.anchoredPosition = new Vector2(-76f, 0f);
+            bRt.sizeDelta = new Vector2(64f, 20f);
             _headerBadgeBg = badgeGo.GetComponent<Image>();
             _headerBadgeBg.color = new Color(0.10f, 0.20f, 0.32f, 0.92f);
             _headerBadgeBg.raycastTarget = false;
@@ -356,7 +356,7 @@ namespace PlanetDiscover.Presentation.UI
             bOut.effectColor = new Color(0.92f, 0.76f, 0.34f, 0.55f);
             bOut.effectDistance = new Vector2(1f, -1f);
             _headerBadgeText = CreateLabel(
-                badgeGo.transform, "BadgeTxt", "", 9, FontStyle.Bold,
+                badgeGo.transform, "BadgeTxt", "", 10, FontStyle.Bold,
                 new Color(1.00f, 0.92f, 0.66f, 1f), TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             badgeGo.SetActive(false);
@@ -364,11 +364,11 @@ namespace PlanetDiscover.Presentation.UI
             // Botão [J] Diário completo — estritamente DENTRO da área segura direita (sem encostar na borda!)
             var journalBtn = CreateHeaderPillButton(
                 header.transform, "JournalBtn", "J",
-                new Vector2(-42f, 0f), new Vector2(24f, 22f),
+                new Vector2(-44f, 0f), new Vector2(26f, 24f),
                 new Color(0.08f, 0.18f, 0.34f, 0.96f),
                 new Color(0.42f, 0.84f, 1.00f, 0.72f),
                 new Color(0.84f, 0.96f, 1.00f, 1f),
-                11,
+                12,
                 () =>
                 {
                     if (_onOpenJournal != null) _onOpenJournal.Invoke();
@@ -379,29 +379,29 @@ namespace PlanetDiscover.Presentation.UI
             // Botão Recolher/Expandir (▾ / ▸) — alinhado à esquerda da ponta direita da faixa
             var collapseBtn = CreateHeaderPillButton(
                 header.transform, "CollapseBtn", "▾",
-                new Vector2(-14f, 0f), new Vector2(22f, 22f),
+                new Vector2(-14f, 0f), new Vector2(24f, 24f),
                 new Color(0.07f, 0.12f, 0.22f, 0.96f),
                 new Color(0.90f, 0.74f, 0.34f, 0.65f),
                 HudQuestChrome.HeaderText,
-                13,
+                14,
                 ToggleExpanded);
             _chevron = collapseBtn.transform.Find("Lbl")?.GetComponent<Text>();
 
             // Linha divisória dourada sutil abaixo do cabeçalho
             var divGo = CreateStretch("HeaderDivider", new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f));
             var divRt = (RectTransform)divGo.transform;
-            divRt.offsetMin = new Vector2(18f, -59f);
-            divRt.offsetMax = new Vector2(-18f, -58f);
+            divRt.offsetMin = new Vector2(18f, -65f);
+            divRt.offsetMax = new Vector2(-18f, -64f);
             var divImg = divGo.AddComponent<Image>();
-            divImg.color = new Color(0.88f, 0.72f, 0.34f, 0.36f);
+            divImg.color = new Color(0.88f, 0.72f, 0.34f, 0.42f);
             divImg.raycastTarget = false;
         }
 
         private void BuildScrollableBody()
         {
             _bodyRt = (RectTransform)CreateStretch("Body", Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f)).transform;
-            _bodyRt.offsetMin = new Vector2(15f, 14f);
-            _bodyRt.offsetMax = new Vector2(-15f, -64f);
+            _bodyRt.offsetMin = new Vector2(16f, 16f);
+            _bodyRt.offsetMax = new Vector2(-16f, -70f);
 
             var scrollGo = new GameObject("ListScroll", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
             scrollGo.transform.SetParent(_bodyRt, false);
@@ -430,7 +430,7 @@ namespace PlanetDiscover.Presentation.UI
             _listRt.sizeDelta = Vector2.zero;
 
             var vlg = listGo.GetComponent<VerticalLayoutGroup>();
-            vlg.spacing = 7f;
+            vlg.spacing = 8f;
             vlg.childAlignment = TextAnchor.UpperLeft;
             vlg.childControlHeight = true;
             vlg.childControlWidth = true;
@@ -445,7 +445,7 @@ namespace PlanetDiscover.Presentation.UI
             scroll.content = _listRt;
             scroll.viewport = srt;
 
-            _emptyText = CreateLabel(_bodyRt, "EmptyState", "Nenhuma missão ativa no momento.", 11, FontStyle.Italic,
+            _emptyText = CreateLabel(_bodyRt, "EmptyState", "Nenhuma missão ativa no momento.", 12, FontStyle.Italic,
                 HudQuestChrome.MutedText, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(8f, 8f), new Vector2(-8f, -8f));
             _emptyText.gameObject.SetActive(false);
@@ -464,7 +464,7 @@ namespace PlanetDiscover.Presentation.UI
             outl.effectColor = new Color(0.36f, 0.96f, 0.74f, 0.80f);
             outl.effectDistance = new Vector2(1f, -1f);
             _inlineToastText = CreateLabel(
-                _inlineToastGo.transform, "ToastTxt", "", 10, FontStyle.Bold,
+                _inlineToastGo.transform, "ToastTxt", "", 11, FontStyle.Bold,
                 new Color(0.88f, 1.00f, 0.94f, 1f), TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, new Vector2(8f, 2f), new Vector2(-8f, -2f));
             _inlineToastText.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -480,8 +480,8 @@ namespace PlanetDiscover.Presentation.UI
             var go = new GameObject("QuestRow", typeof(RectTransform), typeof(LayoutElement), typeof(Image));
             go.transform.SetParent(parent, false);
             var le = go.GetComponent<LayoutElement>();
-            le.minHeight = 76f;
-            le.preferredHeight = 84f;
+            le.minHeight = 84f;
+            le.preferredHeight = 92f;
             le.flexibleWidth = 1f;
 
             var cardBg = go.GetComponent<Image>();
@@ -511,13 +511,13 @@ namespace PlanetDiscover.Presentation.UI
             tagRt.anchorMin = new Vector2(0f, 1f);
             tagRt.anchorMax = new Vector2(0f, 1f);
             tagRt.pivot = new Vector2(0f, 1f);
-            tagRt.anchoredPosition = new Vector2(11f, -7f);
-            tagRt.sizeDelta = new Vector2(126f, 17f);
+            tagRt.anchoredPosition = new Vector2(12f, -7f);
+            tagRt.sizeDelta = new Vector2(142f, 18f);
             var tagBg = tagGo.GetComponent<Image>();
             tagBg.color = new Color(0.08f, 0.16f, 0.28f, 0.90f);
             tagBg.raycastTarget = false;
             var tagLbl = CreateLabel(
-                tagGo.transform, "TagLbl", "DIÁRIA", 9, FontStyle.Bold,
+                tagGo.transform, "TagLbl", "DIÁRIA", 10, FontStyle.Bold,
                 HudQuestChrome.SecondaryTitle, TextAnchor.MiddleLeft,
                 Vector2.zero, Vector2.one, new Vector2(6f, 0f), new Vector2(-4f, 0f));
 
@@ -529,12 +529,12 @@ namespace PlanetDiscover.Presentation.UI
             pRt.anchorMax = new Vector2(1f, 1f);
             pRt.pivot = new Vector2(1f, 1f);
             pRt.anchoredPosition = new Vector2(-9f, -6f);
-            pRt.sizeDelta = new Vector2(58f, 18f);
+            pRt.sizeDelta = new Vector2(64f, 20f);
             var progBg = progBgGo.GetComponent<Image>();
             progBg.color = new Color(0.04f, 0.10f, 0.20f, 0.94f);
             progBg.raycastTarget = false;
             var progLbl = CreateLabel(
-                progBgGo.transform, "Progress", "0/1", 10, FontStyle.Bold,
+                progBgGo.transform, "Progress", "0/1", 11, FontStyle.Bold,
                 HudQuestChrome.MainTitle, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
@@ -546,7 +546,7 @@ namespace PlanetDiscover.Presentation.UI
             cRt.anchorMax = new Vector2(1f, 1f);
             cRt.pivot = new Vector2(1f, 1f);
             cRt.anchoredPosition = new Vector2(-8f, -5f);
-            cRt.sizeDelta = new Vector2(92f, 20f);
+            cRt.sizeDelta = new Vector2(98f, 22f);
             var claimBg = claimGo.GetComponent<Image>();
             claimBg.color = new Color(0.07f, 0.48f, 0.35f, 0.98f);
             claimBg.raycastTarget = true;
@@ -556,15 +556,15 @@ namespace PlanetDiscover.Presentation.UI
             var claimBtn = claimGo.GetComponent<Button>();
             claimBtn.targetGraphic = claimBg;
             var claimLbl = CreateLabel(
-                claimGo.transform, "ClaimLbl", "✦ RESGATAR", 9, FontStyle.Bold,
+                claimGo.transform, "ClaimLbl", "✦ RESGATAR", 10, FontStyle.Bold,
                 new Color(0.96f, 1.00f, 0.96f, 1f), TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             claimGo.SetActive(false);
 
-            // 3) Título da Missão (limpo, legível, sem borrão neon!)
+            // 3) Título da Missão (limpo, legível, fonte maior AAA!)
             var title = CreateLabel(
-                go.transform, "Title", "", 12, FontStyle.Bold, HudQuestChrome.MainTitle, TextAnchor.UpperLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(11f, -44f), new Vector2(-10f, -28f));
+                go.transform, "Title", "", 13, FontStyle.Bold, HudQuestChrome.MainTitle, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(12f, -46f), new Vector2(-10f, -29f));
             title.horizontalOverflow = HorizontalWrapMode.Wrap;
             title.verticalOverflow = VerticalWrapMode.Overflow;
             title.lineSpacing = 1.08f;
@@ -572,8 +572,8 @@ namespace PlanetDiscover.Presentation.UI
 
             // 4) Descrição do Objetivo (cor prata-azulada de altíssima leitura)
             var obj = CreateLabel(
-                go.transform, "Objective", "", 11, FontStyle.Normal, HudQuestChrome.BodyText, TextAnchor.UpperLeft,
-                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(11f, -76f), new Vector2(-10f, -48f));
+                go.transform, "Objective", "", 12, FontStyle.Normal, HudQuestChrome.BodyText, TextAnchor.UpperLeft,
+                new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(12f, -80f), new Vector2(-10f, -50f));
             obj.horizontalOverflow = HorizontalWrapMode.Wrap;
             obj.verticalOverflow = VerticalWrapMode.Overflow;
             obj.lineSpacing = 1.15f;
@@ -586,8 +586,8 @@ namespace PlanetDiscover.Presentation.UI
             fRt.anchorMin = new Vector2(0f, 1f);
             fRt.anchorMax = new Vector2(1f, 1f);
             fRt.pivot = new Vector2(0f, 1f);
-            fRt.offsetMin = new Vector2(11f, -92f);
-            fRt.offsetMax = new Vector2(-10f, -76f);
+            fRt.offsetMin = new Vector2(12f, -96f);
+            fRt.offsetMax = new Vector2(-10f, -78f);
 
             var railGo = new GameObject("BarRail", typeof(RectTransform), typeof(Image));
             railGo.transform.SetParent(footerGo.transform, false);
@@ -595,7 +595,7 @@ namespace PlanetDiscover.Presentation.UI
             railRt.anchorMin = new Vector2(0f, 0.5f);
             railRt.anchorMax = new Vector2(0.56f, 0.5f);
             railRt.pivot = new Vector2(0f, 0.5f);
-            railRt.sizeDelta = new Vector2(0f, 4f);
+            railRt.sizeDelta = new Vector2(0f, 5f);
             var railImg = railGo.GetComponent<Image>();
             railImg.color = HudQuestChrome.ProgressRailBg;
             railImg.raycastTarget = false;
@@ -616,7 +616,7 @@ namespace PlanetDiscover.Presentation.UI
             fillImg.raycastTarget = false;
 
             var rewardLbl = CreateLabel(
-                footerGo.transform, "RewardHint", "", 9, FontStyle.Bold,
+                footerGo.transform, "RewardHint", "", 10, FontStyle.Bold,
                 HudQuestChrome.RewardText, TextAnchor.MiddleRight,
                 new Vector2(0.56f, 0f), new Vector2(1f, 1f), new Vector2(6f, 0f), Vector2.zero);
 

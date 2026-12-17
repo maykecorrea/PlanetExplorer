@@ -314,7 +314,10 @@ namespace PlanetDiscover.Core.Items
             if (id.Contains("orbe") || id.Contains("orb") || nm.Contains("orbe") || nm.Contains("astrolábio")) return WeaponKind.AntimatterOrb;
             if (id.Contains("foice") || id.Contains("scythe") || nm.Contains("foice")) return WeaponKind.Scythe;
             if (id.Contains("chicot") || id.Contains("whip") || nm.Contains("chicote")) return WeaponKind.Whip;
-            if (id.Contains("trident") || nm.Contains("tridente")) return WeaponKind.Trident;
+            if (id.Contains("trident") || nm.Contains("tridente")
+                || id.Contains("lanca") || id.Contains("alabarda") || id.Contains("paladina_solar")
+                || nm.Contains("lança") || nm.Contains("lanca") || nm.Contains("alabarda"))
+                return WeaponKind.Trident;
             if (id.Contains("leque") || id.Contains("fan") || nm.Contains("leque")) return WeaponKind.WarFans;
             if (id.Contains("chakram") || nm.Contains("chakram") || nm.Contains("meia-lua")) return WeaponKind.Chakram;
             if (id.Contains("rapieir") || id.Contains("rapier") || nm.Contains("rapieira")) return WeaponKind.Rapier;
@@ -342,15 +345,25 @@ namespace PlanetDiscover.Core.Items
             return s.Contains("pistola") || s.Contains("pistol");
         }
 
+        /// <summary>Identifica lanças/alabardas de 2 mãos (ex.: Lança Solar de Solis de Aurelia) para exibir rótulo "Lança" em vez de "Tridente".</summary>
+        public static bool IsLance(ItemDefinition def)
+        {
+            if (def == null) return false;
+            string s = $"{def.Id} {def.Name} {def.ResourceModelPath}".ToLowerInvariant();
+            return s.Contains("lança") || s.Contains("lanca") || s.Contains("alabarda") || s.Contains("paladina_solar");
+        }
+
         public static string GetWeaponKindDisplayName(WeaponKind kind, ItemDefinition def)
         {
             if (kind == WeaponKind.DualPistols && IsSinglePistol(def)) return "Pistola";
+            if ((kind == WeaponKind.Trident || kind == WeaponKind.Axe) && IsLance(def)) return "Lança";
             return GetWeaponKindDisplayName(kind);
         }
 
         public static string GetWeaponKindPluralName(WeaponKind kind, ItemDefinition def)
         {
             if (kind == WeaponKind.DualPistols && IsSinglePistol(def)) return "Pistolas";
+            if ((kind == WeaponKind.Trident || kind == WeaponKind.Axe) && IsLance(def)) return "Lanças";
             return GetWeaponKindPluralName(kind);
         }
 

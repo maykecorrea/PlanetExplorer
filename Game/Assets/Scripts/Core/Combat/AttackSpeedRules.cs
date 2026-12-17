@@ -22,7 +22,9 @@ namespace PlanetDiscover.Core.Combat
         public const float DexBonusPerPoint = 0.03f;
         public const float DexBonusCap = 1.00f;
         public const float MinAttacksPerSecond = 0.40f;
-        public const float MaxAttacksPerSecond = 2.00f;
+        public const float MaxAttacksPerSecond = 2.50f;
+        public const float DualPistolsSpeedMultiplier = 1.28f;
+        public const float DualWieldMeleeSpeedMultiplier = 1.10f;
 
         /// <summary>Ataques/s do herói nível 1 base (Destreza 10, sem arma): 1,5 / 2,2.</summary>
         public static float BaseAttacksPerSecond => CombatTuning.BaseAttackSpeedMultiplier / BaseIntervalSeconds;
@@ -32,15 +34,16 @@ namespace PlanetDiscover.Core.Combat
             return Math.Min(DexBonusCap, Math.Max(0, dexDelta) * DexBonusPerPoint);
         }
 
-        /// <summary>Multiplicador pelo tipo da arma (1,00 = normal).</summary>
+        /// <summary>Multiplicador pelo tipo da arma (1,00 = normal; Pistolas = mais ágeis).</summary>
         public static float WeaponKindMultiplier(WeaponKind kind)
         {
             switch (kind)
             {
+                case WeaponKind.DualPistols:
+                    return 1.22f;
                 case WeaponKind.HiddenBlade:
                 case WeaponKind.Rapier:
                 case WeaponKind.WarFans:
-                case WeaponKind.DualPistols:
                 case WeaponKind.Chakram:
                     return 1.10f;
                 case WeaponKind.Axe:
@@ -52,12 +55,19 @@ namespace PlanetDiscover.Core.Combat
             }
         }
 
+        public static float DualWieldSpeedMultiplier(CombatUnitState u)
+        {
+            if (u == null || !u.IsDualWieldingTwoWeapons) return 1.00f;
+            return u.IsUsingDualPistols ? DualPistolsSpeedMultiplier : DualWieldMeleeSpeedMultiplier;
+        }
+
         public static float AttacksPerSecond(CombatUnitState u)
         {
             if (u == null) return BaseAttacksPerSecond;
             float aps = BaseAttacksPerSecond
                         * (1f + DexBonus(u.DexDelta))
                         * WeaponKindMultiplier(u.EquippedWeaponKind)
+                        * DualWieldSpeedMultiplier(u)
                         * (1f + Math.Max(0f, u.EquippedAttackSpeedBonusPercent));
             return Math.Min(MaxAttacksPerSecond, Math.Max(MinAttacksPerSecond, aps));
         }

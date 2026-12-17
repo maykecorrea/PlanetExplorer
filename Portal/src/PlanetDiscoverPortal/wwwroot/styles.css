@@ -2419,3 +2419,1023 @@ button {
   .bvp-ring { animation: none; opacity: 0.4; }
   .video-theater, .vt-stage { transition: none; }
 }
+
+
+/* ============================================================================
+   EMPÓRIO IMPERIAL AAA — LOJA CÓSMICA DO PORTAL (SOBERANOS, MINERAIS & ORGÂNICA)
+   Molduras OP transparentes por raridade (Raro / Épico / Lendário / Mítico)
+   ============================================================================ */
+.store-backdrop-aaa {
+  background: radial-gradient(circle at 50% 20%, rgba(12, 26, 46, 0.84) 0%, rgba(3, 6, 12, 0.92) 100%);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  backdrop-filter: blur(16px) saturate(1.25);
+  padding: 46px 24px 20px;
+}
+
+.modal-card.store-modal-aaa {
+  position: relative;
+  width: min(96vw, 1260px);
+  max-width: 1260px;
+  max-height: calc(100vh - 64px);
+  padding: 28px 26px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: visible;
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(212, 175, 55, 0.14) 0%, rgba(10, 22, 38, 0) 62%),
+    radial-gradient(ellipse 65% 40% at 88% 100%, rgba(28, 225, 181, 0.08) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(10, 18, 31, 0.97) 0%, rgba(5, 9, 17, 0.99) 100%);
+  border: 1.5px solid rgba(245, 216, 122, 0.56);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 185, 0.34),
+    inset 0 0 0 1px rgba(28, 225, 181, 0.14),
+    0 32px 90px rgba(0, 0, 0, 0.88),
+    0 0 46px rgba(212, 175, 55, 0.18);
+}
+
+/* Coroa Imperial no topo do modal */
+.store-crown-ornament {
+  position: absolute;
+  top: -46px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, 52vw);
+  pointer-events: none;
+  z-index: 6;
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 18px rgba(245, 216, 122, 0.36));
+}
+
+.store-crown-ornament img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Cabeçalho AAA */
+.store-aaa-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 10px;
+}
+
+.store-aaa-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.store-aaa-eyebrow {
+  font-family: var(--font-tech);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: var(--gold-light);
+  text-shadow: 0 0 12px rgba(245, 216, 122, 0.45);
+}
+
+.store-aaa-title-group h2 {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #FFF7DF;
+  text-shadow: 0 2px 14px rgba(212, 175, 55, 0.38);
+}
+
+.store-aaa-lead {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.store-aaa-lead strong {
+  color: var(--cyan-ethereal);
+  font-weight: 700;
+}
+
+.store-aaa-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.store-currency-switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(6, 11, 20, 0.85);
+  border: 1px solid rgba(212, 175, 55, 0.36);
+}
+
+.currency-opt {
+  padding: 5px 11px;
+  border-radius: 7px;
+  font-family: var(--font-tech);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.currency-opt:hover {
+  color: var(--text-primary);
+}
+
+.currency-opt.active {
+  background: linear-gradient(180deg, rgba(243, 198, 63, 0.28) 0%, rgba(164, 122, 26, 0.32) 100%);
+  color: #FFF4CC;
+  box-shadow: inset 0 0 0 1px rgba(245, 216, 122, 0.55);
+}
+
+.store-close-aaa {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  background: rgba(14, 22, 36, 0.9);
+  color: var(--gold-light);
+  font-size: 14px;
+  font-weight: 700;
+  transition: transform 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+
+.store-close-aaa:hover {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: rgba(248, 113, 113, 0.72);
+  color: #FFF;
+  transform: scale(1.05);
+}
+
+/* Faixa de Carteira Tripla (Soberanos · Minerais · Matéria Orgânica) */
+.store-wallet-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(11, 20, 34, 0.92) 0%, rgba(7, 13, 24, 0.95) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.store-wallet-balances {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.wallet-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 12px 5px 7px;
+  border-radius: 10px;
+  background: rgba(5, 10, 18, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.20);
+}
+
+.wallet-pill--sovereigns { border-color: rgba(245, 216, 122, 0.38); }
+.wallet-pill--minerals   { border-color: rgba(56, 189, 248, 0.36); }
+.wallet-pill--organic    { border-color: rgba(52, 211, 153, 0.36); }
+
+.wallet-pill-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 6px rgba(245, 216, 122, 0.35));
+}
+
+.wallet-pill-icon.rounded-gem {
+  border-radius: 50%;
+  border: 1.5px solid rgba(245, 216, 122, 0.55);
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.65);
+}
+
+.wallet-pill-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.wallet-pill-label {
+  font-family: var(--font-tech);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-secondary);
+}
+
+.wallet-pill-text strong {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #FFF;
+}
+
+.wallet-pill--sovereigns .wallet-pill-text strong { color: var(--gold-light); }
+.wallet-pill--minerals   .wallet-pill-text strong { color: #7DD3FC; }
+.wallet-pill--organic    .wallet-pill-text strong { color: #6EE7B7; }
+
+.store-guarantee-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.10);
+  border: 1px solid rgba(28, 225, 181, 0.34);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #B7FCEB;
+}
+
+.guarantee-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--cyan-ethereal);
+  box-shadow: 0 0 8px var(--cyan-ethereal);
+}
+
+/* Abas de Categoria */
+.store-cat-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.store-cat-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 15px;
+  border-radius: 10px;
+  background: rgba(9, 16, 28, 0.85);
+  border: 1px solid rgba(154, 123, 50, 0.30);
+  color: var(--text-secondary);
+  font-family: var(--font-tech);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: transform 160ms ease, background 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.store-cat-tab:hover {
+  color: #FFF4D2;
+  border-color: rgba(245, 216, 122, 0.62);
+  transform: translateY(-1px);
+}
+
+.store-cat-tab.active {
+  color: #FFF8DF;
+  background: linear-gradient(180deg, rgba(212, 175, 55, 0.28) 0%, rgba(102, 74, 16, 0.34) 100%);
+  border-color: var(--gold-light);
+  box-shadow: 0 0 18px rgba(212, 175, 55, 0.28), inset 0 1px 0 rgba(255, 240, 185, 0.35);
+}
+
+.store-cat-tab-ico {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.store-cat-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.42);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--gold-light);
+}
+
+/* Área Rolável */
+.store-scroll-area {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 8px 14px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(212, 175, 55, 0.55) rgba(6, 11, 18, 0.4);
+}
+
+.store-scroll-area::-webkit-scrollbar { width: 8px; }
+.store-scroll-area::-webkit-scrollbar-track { background: rgba(6, 11, 18, 0.45); border-radius: 99px; }
+.store-scroll-area::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #F5D87A, #9A7B32);
+  border-radius: 99px;
+  border: 2px solid rgba(6, 11, 18, 0.65);
+}
+
+/* Hero Spotlight Banner (Combo Supremo) */
+.store-hero-spotlight:empty { display: none; }
+
+.store-hero-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(290px, 430px) 1fr;
+  gap: 22px;
+  align-items: center;
+  padding: 16px 22px 16px 18px;
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse 70% 90% at 22% 50%, rgba(245, 216, 122, 0.16) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 80% at 92% 20%, rgba(28, 225, 181, 0.12) 0%, transparent 65%),
+    linear-gradient(135deg, rgba(19, 28, 46, 0.94) 0%, rgba(8, 13, 24, 0.97) 100%);
+  border: 1.5px solid rgba(255, 224, 130, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 200, 0.32),
+    0 18px 42px rgba(0, 0, 0, 0.65),
+    0 0 32px rgba(245, 185, 66, 0.18);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+
+.store-hero-card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 200, 0.45),
+    0 24px 52px rgba(0, 0, 0, 0.72),
+    0 0 42px rgba(245, 216, 122, 0.30);
+}
+
+.store-hero-card.is-selected {
+  box-shadow:
+    0 0 0 2px #FFE58F,
+    0 22px 50px rgba(0, 0, 0, 0.78),
+    0 0 44px rgba(255, 224, 130, 0.45);
+}
+
+.store-hero-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.store-hero-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.store-hero-info h3 {
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #FFF7DE;
+  text-shadow: 0 2px 12px rgba(245, 185, 66, 0.36);
+}
+
+.store-hero-info p {
+  font-size: 13px;
+  color: #CBD5E1;
+  line-height: 1.48;
+}
+
+.store-hero-perks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.store-perk-tag {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(245, 216, 122, 0.12);
+  border: 1px solid rgba(245, 216, 122, 0.36);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #FFE9A3;
+}
+
+.store-hero-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(245, 216, 122, 0.22);
+}
+
+.store-hero-price-stack {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.store-compare-price {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #94A3B8;
+  text-decoration: line-through;
+}
+
+.store-hero-price-main {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 800;
+  color: #FFE79A;
+  text-shadow: 0 0 14px rgba(245, 216, 122, 0.40);
+}
+
+.store-price-sub-brl {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* Cabeçalhos de Seção */
+.store-catalog-root {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.store-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.store-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(212, 175, 55, 0.26);
+}
+
+.store-section-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.store-section-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid rgba(245, 216, 122, 0.55);
+}
+
+.store-section-head h3 {
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #FFF4D4;
+}
+
+.store-section-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* Grid Responsivo de Pacotes OP */
+.store-packs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+/* Card de Pacote AAA */
+.store-pack-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 15px;
+  padding: 12px 12px 14px;
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 18%, var(--tier-glow, rgba(34, 211, 238, 0.22)) 0%, transparent 72%),
+    linear-gradient(180deg, rgba(13, 22, 37, 0.96) 0%, rgba(6, 10, 19, 0.98) 100%);
+  border: 1px solid rgba(212, 175, 55, 0.34);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 32px rgba(0, 0, 0, 0.58);
+  cursor: pointer;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, border-color 220ms ease;
+}
+
+.store-pack-card--rare      { --tier-accent: #22D3EE; --tier-glow: rgba(34, 211, 238, 0.16); border-color: rgba(56, 189, 248, 0.38); }
+.store-pack-card--epic      { --tier-accent: #38BDF8; --tier-glow: rgba(56, 189, 248, 0.22); border-color: rgba(96, 190, 255, 0.48); }
+.store-pack-card--legendary { --tier-accent: #F5B942; --tier-glow: rgba(245, 185, 66, 0.26); border-color: rgba(245, 185, 66, 0.58); }
+.store-pack-card--mythic    { --tier-accent: #FFE58F; --tier-glow: rgba(255, 224, 130, 0.34); border-color: rgba(255, 229, 143, 0.72); }
+
+.store-pack-card:hover {
+  transform: translateY(-5px);
+  border-color: var(--tier-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 245, 200, 0.26),
+    0 20px 44px rgba(0, 0, 0, 0.72),
+    0 0 30px var(--tier-glow);
+}
+
+.store-pack-card.is-selected {
+  border-color: #FFE58F;
+  box-shadow:
+    0 0 0 2px #FFE58F,
+    0 22px 46px rgba(0, 0, 0, 0.76),
+    0 0 38px rgba(245, 216, 122, 0.42);
+}
+
+/* Fita / Badge de Destaque no Topo */
+.pack-ribbon {
+  position: absolute;
+  top: 7px;
+  right: 10px;
+  z-index: 5;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: var(--font-tech);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.10em;
+  text-transform: uppercase;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+}
+
+.pack-ribbon--cyan {
+  background: linear-gradient(90deg, #0E4F6B, #1693B5);
+  color: #ECFEFF;
+  border: 1px solid rgba(103, 232, 249, 0.75);
+}
+
+.pack-ribbon--emerald {
+  background: linear-gradient(90deg, #065F46, #10B981);
+  color: #ECFDF5;
+  border: 1px solid rgba(110, 231, 183, 0.80);
+}
+
+.pack-ribbon--gold {
+  background: linear-gradient(90deg, #8B5E12, #E6B53A);
+  color: #1A1002;
+  border: 1px solid #FFF0B3;
+}
+
+.pack-ribbon--mythic {
+  background: linear-gradient(90deg, #B45309 0%, #FACC15 50%, #FDE68A 100%);
+  color: #1C0F02;
+  border: 1px solid #FFFBEB;
+  box-shadow: 0 4px 16px rgba(245, 185, 66, 0.55);
+}
+
+/* Palco 3:2 da Arte + Moldura OP Transparente (Pixel-Perfect por Raridade) */
+.pack-art-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.pack-art-window {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #040812;
+  z-index: 1;
+}
+
+/* Insets medidos diretamente da abertura interna real de cada PNG de moldura */
+.pack-art-stage--rare      .pack-art-window { inset: 10.5% 6.5% 10.5% 6.5%; }
+.pack-art-stage--epic      .pack-art-window { inset: 12.5% 7.2% 13.0% 7.2%; }
+.pack-art-stage--legendary .pack-art-window { inset: 15.2% 9.2% 15.0% 9.2%; }
+.pack-art-stage--mythic    .pack-art-window { inset: 16.2% 14.2% 16.5% 14.2%; }
+
+.pack-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), filter 280ms ease;
+}
+
+.store-pack-card:hover .pack-art-img,
+.store-hero-card:hover .pack-art-img {
+  transform: scale(1.07);
+  filter: brightness(1.08) contrast(1.04);
+}
+
+/* Brilho diagonal holográfico dentro da janela da arte */
+.pack-art-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(118deg, transparent 30%, rgba(255, 245, 200, 0.24) 48%, rgba(28, 225, 181, 0.14) 54%, transparent 70%);
+  transform: translateX(-130%);
+  transition: transform 680ms ease;
+  pointer-events: none;
+}
+
+.store-pack-card:hover .pack-art-sheen,
+.store-hero-card:hover .pack-art-sheen {
+  transform: translateX(130%);
+}
+
+.pack-frame-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  z-index: 2;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.78));
+  transition: filter 220ms ease;
+}
+
+.store-pack-card--mythic .pack-frame-overlay {
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 12px rgba(255, 224, 130, 0.34));
+}
+
+.store-pack-card:hover .pack-frame-overlay {
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 16px var(--tier-glow));
+}
+
+/* Corpo do Card */
+.pack-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  padding: 0 4px;
+}
+
+.pack-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tier-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-family: var(--font-tech);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.tier-pill--rare      { background: rgba(34, 211, 238, 0.14); color: #67E8F9; border: 1px solid rgba(34, 211, 238, 0.42); }
+.tier-pill--epic      { background: rgba(56, 189, 248, 0.16); color: #93C5FD; border: 1px solid rgba(56, 189, 248, 0.50); }
+.tier-pill--legendary { background: rgba(245, 185, 66, 0.18); color: #FDE68A; border: 1px solid rgba(245, 185, 66, 0.56); }
+.tier-pill--mythic    { background: linear-gradient(90deg, rgba(245, 158, 11, 0.32), rgba(254, 240, 138, 0.28)); color: #FFF8DC; border: 1px solid rgba(255, 229, 143, 0.78); }
+
+.pack-bonus-micro {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--cyan-ethereal);
+}
+
+.pack-title {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #FFF7E4;
+  line-height: 1.22;
+}
+
+.pack-desc {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.38;
+  min-height: 32px;
+}
+
+/* Chips de Recompensa (Soberanos / Minerais / Matéria Orgânica) */
+.pack-grants-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.grant-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px 5px 6px;
+  border-radius: 8px;
+  background: rgba(5, 10, 19, 0.90);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.grant-chip--sovereigns { border-color: rgba(245, 216, 122, 0.42); color: #FFE8A3; }
+.grant-chip--minerals   { border-color: rgba(56, 189, 248, 0.42); color: #7DD3FC; }
+.grant-chip--organic    { border-color: rgba(52, 211, 153, 0.42); color: #6EE7B7; }
+
+.grant-chip img {
+  width: 20px;
+  height: 20px;
+  object-fit: cover;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.grant-chip--sovereigns img { border-radius: 0; }
+
+/* Rodapé do Card com Botão OP Dourado PNG */
+.pack-card-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid rgba(212, 175, 55, 0.18);
+}
+
+.pack-price-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.pack-price-usd-small {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+/* Botão OP Dourado com Arte PNG Esculpida */
+.store-op-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 156px;
+  height: 46px;
+  padding: 0 28px;
+  background: url('assets/store/store_btn_buy_gold.png') center / 100% 100% no-repeat;
+  border: none;
+  cursor: pointer;
+  transition: transform 170ms ease, filter 170ms ease;
+  filter: drop-shadow(0 5px 14px rgba(0, 0, 0, 0.72));
+}
+
+.store-op-btn:hover {
+  transform: scale(1.045);
+  filter: brightness(1.14) drop-shadow(0 6px 20px rgba(245, 185, 66, 0.52));
+}
+
+.store-op-btn:active {
+  transform: scale(0.98);
+}
+
+.store-op-btn--lg {
+  min-width: 248px;
+  height: 54px;
+  padding: 0 38px;
+}
+
+.store-op-btn-txt {
+  font-family: var(--font-tech);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #FFF9E6;
+  text-shadow: 0 1px 3px rgba(24, 10, 0, 0.96), 0 0 8px rgba(42, 18, 0, 0.85);
+  white-space: nowrap;
+}
+
+.store-op-btn--lg .store-op-btn-txt {
+  font-size: 14.5px;
+  letter-spacing: 0.11em;
+}
+
+/* Barra Inferior de Checkout Interativo */
+.store-checkout-drawer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse 60% 100% at 15% 50%, rgba(245, 216, 122, 0.12) 0%, transparent 70%),
+    linear-gradient(180deg, rgba(16, 26, 44, 0.98) 0%, rgba(8, 13, 24, 0.99) 100%);
+  border: 1.5px solid rgba(245, 216, 122, 0.56);
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.55), 0 0 22px rgba(212, 175, 55, 0.18);
+  animation: checkoutSlideUp 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes checkoutSlideUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.checkout-pack-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 240px;
+  flex: 1 1 260px;
+}
+
+.checkout-pack-thumb {
+  width: 78px;
+  height: 52px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1.5px solid rgba(245, 216, 122, 0.60);
+  flex-shrink: 0;
+}
+
+.checkout-pack-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.checkout-pack-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.checkout-pack-top strong {
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: #FFF7E0;
+}
+
+.checkout-pack-grants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.checkout-controls-col {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.checkout-payment-methods {
+  display: flex;
+  gap: 6px;
+}
+
+.pay-chip {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(6, 11, 20, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+}
+
+.pay-chip:hover { color: #FFF; border-color: rgba(245, 216, 122, 0.55); }
+
+.pay-chip.active {
+  color: #FFF6D6;
+  border-color: var(--gold-light);
+  background: rgba(212, 175, 55, 0.22);
+}
+
+.checkout-qty-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(6, 11, 20, 0.88);
+  border: 1px solid rgba(212, 175, 55, 0.30);
+}
+
+.checkout-qty-label {
+  font-family: var(--font-tech);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-secondary);
+  margin-right: 2px;
+}
+
+.qty-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(245, 216, 122, 0.14);
+  border: 1px solid rgba(245, 216, 122, 0.42);
+  color: var(--gold-light);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.qty-btn:hover { background: rgba(245, 216, 122, 0.28); color: #FFF; }
+
+.qty-val {
+  min-width: 22px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  color: #FFF;
+}
+
+.checkout-total-col {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.checkout-total-price-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
+}
+
+.checkout-total-label {
+  font-family: var(--font-tech);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-secondary);
+}
+
+.checkout-total-primary {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  color: #FFE79A;
+}
+
+.checkout-total-secondary {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--cyan-ethereal);
+}
+
+.checkout-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.checkout-clear-btn {
+  padding: 9px 13px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.checkout-clear-btn:hover {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #FFF;
+}
+
+@media (max-width: 1060px) {
+  .store-packs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .store-hero-card { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 680px) {
+  .store-packs-grid { grid-template-columns: 1fr; }
+  .modal-card.store-modal-aaa { padding: 22px 14px 14px; }
+  .store-crown-ornament { width: 250px; top: -34px; }
+}

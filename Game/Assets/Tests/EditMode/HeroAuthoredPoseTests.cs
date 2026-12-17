@@ -74,8 +74,8 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
-        [TestCase("hero_prince_anu", MaleClipName)]
-        [TestCase("hero_princess_anu", FemaleClipName)]
+        [TestCase("hero_prince_anu", CharacterIdlePersonalityCatalog.HeroicIdleSword)]
+        [TestCase("hero_princess_anu", "Idle_Authored_hero_princess_anu")]
         public void ProtagonistIdle_IsPureGenderClip_WithProceduralFallback_AndGameplayIdleClip(string profileId, string expectedClip)
         {
             var p = CharacterIdlePersonalityCatalog.Get(profileId);
@@ -96,8 +96,8 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(HeroAnimationController.LoadClipByResourceName(prof.IdleClipFallback));
         }
 
-        [TestCase("hero_prince_anu", MaleClipName)]
-        [TestCase("hero_princess_anu", FemaleClipName)]
+        [TestCase("hero_prince_anu", CharacterIdlePersonalityCatalog.HeroicIdleSword)]
+        [TestCase("hero_princess_anu", "Idle_Authored_hero_princess_anu")]
         public void PureGenderIdle_SkipsProceduralLayer_AndKeepsPoseOfTheClip(string profileId, string expectedClip)
         {
             var go = SpawnHero(profileId, out var anim, out var driver);

@@ -178,6 +178,19 @@ namespace PlanetDiscover.Core.VaelMora
             }
         };
 
+        public static readonly VaelMoraScene CenaChegadaPortao = new VaelMoraScene
+        {
+            Id = "vaelmora.chegada_portao", TitlePt = "O Portão de Luz — As Três Chaves dos Guardiões", TitleEn = "The Gate of Light — The Three Guardian Keys",
+            StagePt = "O grupo alcança o Portão de Luz no coração do rio ácido. Diante do arco monumental de mármore branco, três pedestais selados pulsam em silêncio — cada um marcado pelo emblema de um Guardião Colossal.",
+            StageEn = "The party reaches the Gate of Light at the heart of the acid river. Before the monumental white marble arch, three sealed pedestals pulse in silence — each bearing the emblem of a Colossal Guardian.",
+            Lines = {
+                L("vaelmora.portao_chegada.01", Aurelia, "examina os três pedestais selados diante do arco do Portão de Luz", "Aqui está o Portão de Luz… os três selos continuam fechados. Para despertar o portal e alcançar o Cristal, precisamos conquistar as três Chaves Elementais guardadas pelos Colossos de Vael-Mora.", "Here is the Gate of Light… all three seals remain locked. To awaken the portal and reach the Crystal, we must claim the three Elemental Keys guarded by Vael-Mora's Colossi.", dirEn: "inspects the three sealed pedestals before the Gate of Light arch"),
+                L("vaelmora.portao_chegada.02", Valerius, "projeta o rastreamento do Scanner no holomapa tático", "Dois Guardiões podem ser alcançados agora mesmo pela superfície: a Árvore Ancestral a oeste, na Clareira de Vidro, e a Serpente Cósmica a nordeste, na Falésia.", "Two Guardians can be reached on the surface right now: the Ancestral Tree to the west in the Glass Glade, and the Cosmic Serpent to the northeast on the Cliff.", dirEn: "projects the Scanner telemetry onto the tactical holomap"),
+                L("vaelmora.portao_chegada.03", Portador, "observa o terceiro pedestal brilhando em verde abissal rumo ao sudeste", "E a terceira chave? O sinal dela desce direto para o fundo do rio ácido, no Abismo ao sudeste…", "And the third key? Its signal drops straight down beneath the acid river, into the Abyss to the southeast…", dirEn: "watches the third pedestal glowing abyssal green toward the southeast"),
+                L("vaelmora.portao_chegada.04", Aurelia, "marca as rotas dos dois primeiros chefes no mapa do grupo", "Sem proteção, o ácido nos dissolve em segundos. Vençam primeiro a Árvore Ancestral e a Serpente Cósmica — a Serpente concede a Pele de Névoa contra o ácido. Só depois desceremos ao Abismo atrás do Slime Colossal, Glob. Marquei os dois primeiros chefes no mapa!", "Without protection, the acid melts us in seconds. Face the Ancestral Tree and the Cosmic Serpent first — the Serpent grants Mist Skin against the acid. Only then can we dive into the Abyss after the Colossal Slime, Glob. I've marked the first two bosses on the map!", dirEn: "marks both first boss routes on the squad's map"),
+            }
+        };
+
         public static readonly VaelMoraScene Cena2PrimeiraTroca = new VaelMoraScene
         {
             Id = "vaelmora.cena2", TitlePt = "Primeira Troca de Tempo no Templo do Pêndulo", TitleEn = "First Time Shift in the Temple of the Pendulum",
@@ -371,7 +384,7 @@ namespace PlanetDiscover.Core.VaelMora
 
         public static IEnumerable<VaelMoraScene> AllScenes()
         {
-            yield return Cena1Chegada; yield return CenaEncontroAurelia; yield return Cena2PrimeiraTroca; yield return Cena3GiganteArvore;
+            yield return Cena1Chegada; yield return CenaEncontroAurelia; yield return CenaChegadaPortao; yield return Cena2PrimeiraTroca; yield return Cena3GiganteArvore;
             yield return Cena4Serpente; yield return Cena5Slime; yield return Cena6Portao; yield return Cena7VitoriaVael;
         }
 
@@ -408,6 +421,9 @@ namespace PlanetDiscover.Core.VaelMora
             ["vaelmora.ui.amulet_in_bag"] = ("Amuleto guardado na bolsa — equipe no slot de Colar para nado +15% e recarga do Anel −10%.", "Amulet stored in your bag — equip it in the Necklace slot for +15% swim and −10% Ring cooldown."),
             ["vaelmora.ui.wall"] = ("Parede de cristal rachada — só cede a golpes pesados.", "Cracked crystal wall — only heavy blows break it."),
             ["vaelmora.ui.key_insert"] = ("Encaixar chave", "Insert key"),
+            ["vaelmora.ui.key_examine"] = ("Examinar Fechadura do Portão ({0}/3 Chaves)", "Inspect Gate Lock ({0}/3 Keys)"),
+            ["vaelmora.ui.gate_sealed_toast"] = ("Portão de Luz selado ({0}/3 Chaves) — conquiste as Chaves dos Guardiões marcados no mapa!", "Gate of Light sealed ({0}/3 Keys) — claim the Keys from the Guardians marked on the map!"),
+            ["vaelmora.ui.gate_bosses_marked"] = ("OBJETIVO ATUALIZADO · Árvore Ancestral (Oeste) e Serpente Cósmica (Nordeste) marcados no mapa!", "OBJECTIVE UPDATED · Ancestral Tree (West) and Cosmic Serpent (Northeast) marked on the map!"),
             ["vaelmora.ui.gate_open"] = ("Entrar no Portão de Luz", "Enter the Gate of Light"),
             ["vaelmora.ui.inscription"] = ("Ler inscrição", "Read inscription"),
             ["vaelmora.ui.purify"] = ("Purificar bolsa de ácido (segure [F])", "Purify acid pocket (hold [F])"),
@@ -495,10 +511,11 @@ namespace PlanetDiscover.Core.VaelMora
             ["vaelmora.ui.need_aurelia_prism"] = ("Este prisma exige luz solar — encontre Aurelia Solis antes da Ponte Sul.", "This prism requires solar light — find Aurelia Solis before the South Bridge."),
             ["vaelmora.obj.scanner"] = ("Ative o Scanner Outpost na Margem dos Destroços.", "Activate the Scanner Outpost at the Wreckage Shore."),
             ["vaelmora.obj.find_aurelia"] = ("• Avance para o norte até antes da Ponte Sul: investigue o sinal solar (Aurelia Solis)", "• Head north before the South Bridge: investigate the solar signal (Aurelia Solis)"),
+            ["vaelmora.obj.reach_gate"] = ("• Atravesse a Ponte Sul até o Portão de Luz (centro do mapa) para examinar os 3 selos", "• Cross the South Bridge to the Gate of Light (map center) to inspect the 3 seals"),
             ["vaelmora.obj.temple"] = ("• Templo do Pêndulo (norte): resolva a Sala dos Dois Tempos", "• Temple of the Pendulum (north): solve the Hall of Two Times"),
-            ["vaelmora.obj.tree"] = ("• Clareira de Vidro (oeste): Árvore Ancestral (1ª Chave)", "• Glass Glade (west): Ancestral Tree (1st Key)"),
-            ["vaelmora.obj.serpent"] = ("• Falésia da Serpente (nordeste): Serpente Cósmica (2ª Chave)", "• Serpent's Cliff (northeast): Cosmic Serpent (2nd Key)"),
-            ["vaelmora.obj.abyss"] = ("• Abismo do Glob (sudeste): mergulhe — Glob, o Grande Comedor (3ª Chave)", "• Glob's Abyss (southeast): dive — Glob, the Great Devourer (3rd Key)"),
+            ["vaelmora.obj.tree"] = ("• [BOSS 1] Clareira de Vidro (oeste): Árvore Ancestral (1ª Chave)", "• [BOSS 1] Glass Glade (west): Ancestral Tree (1st Key)"),
+            ["vaelmora.obj.serpent"] = ("• [BOSS 2] Falésia da Serpente (nordeste): Serpente Cósmica (2ª Chave + Pele de Névoa)", "• [BOSS 2] Serpent's Cliff (northeast): Cosmic Serpent (2nd Key + Mist Skin)"),
+            ["vaelmora.obj.abyss"] = ("• [BOSS 3] Abismo do Glob (sudeste): mergulhe — Glob, o Grande Comedor (3ª Chave)", "• [BOSS 3] Glob's Abyss (southeast): dive — Glob, the Great Devourer (3rd Key)"),
             ["vaelmora.obj.insert_keys"] = ("Encaixe as 3 chaves no Portão de Luz (centro).", "Insert the 3 keys into the Gate of Light (center)."),
             ["vaelmora.obj.enter_gate"] = ("Entre no Portão de Luz.", "Enter the Gate of Light."),
             ["vaelmora.obj.slime"] = ("Atravesse o labirinto até a câmara de Glob, o Grande Comedor (à direita).", "Cross the labyrinth to Glob, the Great Devourer's chamber (to the right)."),

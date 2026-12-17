@@ -590,7 +590,7 @@ namespace PlanetDiscover.Presentation
             if (uid == "party_valerius" || uid == "valerius_korr"
                 || string.Equals(unit.UnitId, PlanetDiscover.Core.Story.PartyCompanionIds.ValeriusKorr, StringComparison.OrdinalIgnoreCase))
                 return "grao_arquiteto_lamina";
-            if (uid == "party_angelica") return "paladina_solar";
+            if (uid == "party_angelica" || uid == "party_aurelia" || uid == "party_aurelia_solis" || uid == "aurelia_solis") return "paladina_solar";
             if (uid == "party_dante") return "engenheiro_balistico";
             if (uid == "party_lucien") return "inquisidor_psionico";
             if (uid == "party_nyra") return "hibrida_draconica";
@@ -601,7 +601,7 @@ namespace PlanetDiscover.Presentation
             if (uid == "party_darian") return "corsario_estelar";
 
             string nm = (unit.Name ?? string.Empty).ToLowerInvariant();
-            if (nm.Contains("angelica") || nm.Contains("paladina")) return "paladina_solar";
+            if (nm.Contains("angelica") || nm.Contains("aurelia") || nm.Contains("paladina")) return "paladina_solar";
             if (nm.Contains("valerius") || nm.Contains("arquiteto")) return "grao_arquiteto_lamina";
             if (nm.Contains("dante") || nm.Contains("balist") || nm.Contains("balíst")) return "engenheiro_balistico";
             if (nm.Contains("lucien") || nm.Contains("inquisidor")) return "inquisidor_psionico";
@@ -659,15 +659,16 @@ namespace PlanetDiscover.Presentation
         {
             if (p != null && !string.IsNullOrEmpty(p.ProfileId))
             {
-                string genderIdle = CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(p.ProfileId);
+                string distinctIdle = CharacterIdlePersonalityCatalog.GetIdleClip(p.ProfileId)
+                    ?? CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(p.ProfileId);
                 if (string.IsNullOrEmpty(p.IdleClipFallback))
                 {
                     p.IdleClipFallback = !string.IsNullOrEmpty(p.IdleClip) && !p.IdleClip.StartsWith("Idle_Authored_", StringComparison.OrdinalIgnoreCase)
                         ? p.IdleClip
-                        : CharacterIdlePersonalityCatalog.Parado;
+                        : CharacterIdlePersonalityCatalog.GetGenderIdleClipForId(p.ProfileId);
                 }
-                p.IdleClip = genderIdle;
-                p.AfkClip = genderIdle;
+                p.IdleClip = distinctIdle;
+                p.AfkClip = distinctIdle;
             }
             _profiles[p.ProfileId] = p;
         }
@@ -740,21 +741,21 @@ namespace PlanetDiscover.Presentation
             // ==================== 9 ARQUÉTIPOS LENDÁRIOS (10 HERÓIS ÚNICOS DO LIVRO) ====================
             AddProfile(new CharacterMotionProfile
             {
-                ProfileId = "paladina_solar", DisplayName = "Angelica Solis (Paladina Solar)",
+                ProfileId = "paladina_solar", DisplayName = "Aurelia / Angelica Solis (Paladina Solar)",
                 ModelResourcePath = "Models/Characters/Legendaries/Legendary_01_AngelicaSolis",
-                IdleClip = "Idle_Authored_paladina_solar", IdleClipFallback = "Sword_and_Shield_Pack_sword and shield idle (3)",
-                CombatIdleClip = "Sword_and_Shield_Pack_sword and shield block idle",
+                IdleClip = "Idle_Authored_paladina_solar", IdleClipFallback = "Pro_Melee_Axe_Pack_standing idle looking ver. 2",
+                CombatIdleClip = "Pro_Melee_Axe_Pack_standing idle",
                 WalkClip = "ANDARDOHEROI1",
                 RunClip = "Running",
-                Attack1Clip = "Sword_and_Shield_Pack_sword and shield attack",
-                Attack2Clip = "Sword_and_Shield_Pack_sword and shield slash (4)",
-                Attack3Clip = "Sword_and_Shield_Pack_sword and shield power up",
-                DodgeClip = "Sword_and_Shield_Pack_sword and shield strafe",
-                BlockClip = "Sword_and_Shield_Pack_sword and shield block",
-                CastDefaultClip = "Sword_and_Shield_Pack_sword and shield casting (2)",
+                Attack1Clip = "Pro_Melee_Axe_Pack_standing melee attack horizontal",
+                Attack2Clip = "Pro_Melee_Axe_Pack_standing melee combo attack ver. 2",
+                Attack3Clip = "Pro_Melee_Axe_Pack_standing melee run jump attack",
+                DodgeClip = "Pro_Melee_Axe_Pack_standing turn right 90",
+                BlockClip = "Pro_Melee_Axe_Pack_standing block idle",
+                CastDefaultClip = "blessing",
                 VictoryClip = "blessing", AfkClip = "parado",
-                Attack1Speed = 1.04f, Attack2Speed = 1.12f, Attack3Speed = 0.96f, SpineLeanDegrees = 0f, StrikeLungeMeters = 0.26f,
-                PhilosophySignature = "Luz que Vira Ponte — postura solar ereta, cortes radiantes disciplinados e guarda protetora."
+                Attack1Speed = 1.06f, Attack2Speed = 1.14f, Attack3Speed = 1.02f, SpineLeanDegrees = 1f, StrikeLungeMeters = 0.38f,
+                PhilosophySignature = "Lança Solar de Solis — postura solene de 2 mãos, varreduras radiantes de longo alcance e investidas solares."
             });
 
             AddProfile(new CharacterMotionProfile

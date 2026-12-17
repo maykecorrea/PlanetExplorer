@@ -272,6 +272,21 @@ public partial class MainWindow : Window
                     string url = root.TryGetProperty("url", out var u) ? (u.GetString() ?? "") : "";
                     _coordinator.OpenExternalUrl(url);
                     break;
+                case "storeCheckout":
+                    string packName = root.TryGetProperty("packName", out var pn) ? (pn.GetString() ?? "Pacote") : "Pacote";
+                    string sku = root.TryGetProperty("sku", out var sk) ? (sk.GetString() ?? "") : "";
+                    int qty = root.TryGetProperty("quantity", out var q) && q.TryGetInt32(out var qi) ? Math.Max(1, qi) : 1;
+                    int totalCents = root.TryGetProperty("totalUsdCents", out var tc) && tc.TryGetInt32(out var tci) ? Math.Max(0, tci) : 0;
+                    SendEventToWebView("storeCheckoutStatus", new
+                    {
+                        ok = true,
+                        sku,
+                        packName,
+                        quantity = qty,
+                        totalUsdCents = totalCents,
+                        message = $"Checkout oficial pronto para {qty}× {packName} (US$ {totalCents / 100.0:F2})."
+                    });
+                    break;
             }
         }
         catch { }

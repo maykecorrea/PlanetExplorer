@@ -1,9 +1,10 @@
 /* ============================================================================
- * Planet Discover — ASTROLÁBIO DE NAVEGAÇÃO CÓSMICA (BARRA DE ABAS AAA)
- * Concept Art unificada integrando os 7 ícones forjados, a ponte alada e o modal:
- *   - frame_character_nav_bridge.png  (Ponte cósmica panorâmica alada)
- *   - frame_nav_tab_active_crest.png  (Crista iluminada da aba ativa)
- *   - 7 ícones quadrados 256x256 unificados (ouro envelhecido + obsidiana + ciano)
+ * Planet Discover — BARRA DE NAVEGAÇÃO CÓSMICA COMPACTA AAA (HEADER V3)
+ * Arte panorâmica ultra-slim sem asas laterais desperdiçadas (97,8% área útil)
+ * e perfil baixo (54px) para acomodar 8–10+ abas sem truncamento ("PROFISSÕES"):
+ *   - frame_character_nav_bridge.png  (Ponte cósmica compacta 2048×92 · sem asas largas)
+ *   - frame_nav_tab_active_crest.png  (Crista iluminada 512×108 encaixada por dentro)
+ *   - 8 ícones quadrados 256×256 unificados (ouro envelhecido + obsidiana + ciano)
  * 100% blindado contra .pd-root Button (11), .pd-tabs-bar (10) e .pd-tab-btn-active (10)!
  * ============================================================================ */
 
@@ -12,13 +13,14 @@
     flex-direction: row;
     align-items: center;
     flex-shrink: 0;
-    min-height: 94px;
-    margin-top: 4px;
-    margin-bottom: 10px;
-    padding-top: 10px;
-    padding-bottom: 10px;
-    padding-left: 11.0%;
-    padding-right: 11.0%;
+    min-height: 54px;
+    height: 54px;
+    margin-top: 1px;
+    margin-bottom: 4px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    padding-left: 1.1%;
+    padding-right: 1.1%;
     overflow: visible;
     background-color: rgba(0, 0, 0, 0);
 }
@@ -26,9 +28,9 @@
 .pd-navbridge-art {
     position: absolute;
     left: 0;
-    top: -15px;
+    top: -2px;
     right: 0;
-    bottom: -11px;
+    bottom: -2px;
     background-size: 100% 100%;
     background-position: center;
     background-repeat: no-repeat;
@@ -36,13 +38,13 @@
 
 .pd-navbridge-energy-rail {
     position: absolute;
-    left: 11.0%;
-    top: 4px;
-    right: 11.0%;
-    bottom: 4px;
+    left: 1.1%;
+    top: 3px;
+    right: 1.1%;
+    bottom: 3px;
 }
 
-/* Container transparente — mantém EXATAMENTE os 7 botões de aba ocupando 100% da ponte */
+/* Container transparente — ocupa 97,8% da barra (suporta 8 a 10+ abas sem truncar) */
 #character_tabs_shortcut_row #character_sidebar_tabs.pd-tabs-bar {
     flex-direction: row;
     flex-wrap: nowrap;
@@ -53,17 +55,17 @@
     min-width: 0;
     margin-top: 0;
     margin-bottom: 0;
-    padding-top: 2px;
-    padding-bottom: 2px;
-    padding-left: 2px;
-    padding-right: 2px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 1px;
+    padding-right: 1px;
     background-color: rgba(0, 0, 0, 0);
     border-width: 0;
     border-radius: 0;
     overflow: visible;
 }
 
-/* Cada aba sem caixa retangular feia — flutuando integrada ao canal abissal da ponte */
+/* Cada aba compacta flutuando integrada ao canal abissal da ponte */
 #character_tabs_shortcut_row Button.pd-tab-btn {
     position: relative;
     flex-direction: row;
@@ -73,15 +75,16 @@
     flex-shrink: 1;
     flex-basis: 0;
     min-width: 0;
-    min-height: 70px;
+    min-height: 44px;
+    height: 44px;
     margin-top: 0;
     margin-bottom: 0;
-    margin-left: 2px;
-    margin-right: 2px;
-    padding-top: 6px;
-    padding-bottom: 8px;
-    padding-left: 6px;
-    padding-right: 6px;
+    margin-left: 1px;
+    margin-right: 1px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    padding-left: 3px;
+    padding-right: 3px;
     border-width: 0;
     border-radius: 0;
     background-color: rgba(0, 0, 0, 0);
@@ -90,31 +93,32 @@
     background-repeat: no-repeat;
     overflow: visible;
     transition-property: scale, translate;
-    transition-duration: 0.16s, 0.16s;
+    transition-duration: 0.14s, 0.14s;
 }
 
 #character_tabs_shortcut_row Button.pd-tab-btn:hover {
     background-color: rgba(0, 0, 0, 0);
-    scale: 1.025 1.025;
+    scale: 1.02 1.02;
 }
 
 #character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active {
     background-color: rgba(0, 0, 0, 0);
     border-width: 0;
-    translate: 0 -1px;
+    translate: 0 0;
 }
 
 #character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active:hover {
     background-color: rgba(0, 0, 0, 0);
-    scale: 1.02 1.02;
+    scale: 1.015 1.015;
 }
 
+/* Crista encaixada por dentro dos trilhos ciano da barra (nunca sobrepõe as bordas externas) */
 .pd-navbridge-tab-crest {
     position: absolute;
-    left: -2px;
+    left: 0;
     top: 1px;
-    right: -2px;
-    bottom: -2px;
+    right: 0;
+    bottom: 1px;
     background-size: 100% 100%;
     background-position: center;
     background-repeat: no-repeat;
@@ -127,40 +131,40 @@
 
 .pd-navbridge-tab-icon-wrap {
     position: relative;
-    margin-right: 8px;
+    margin-right: 4px;
     flex-shrink: 0;
     overflow: visible;
     transition-property: scale;
-    transition-duration: 0.16s;
+    transition-duration: 0.14s;
 }
 
 #character_tabs_shortcut_row Button.pd-tab-btn:hover .pd-navbridge-tab-icon-wrap {
-    scale: 1.08 1.08;
+    scale: 1.06 1.06;
 }
 
 #character_tabs_shortcut_row Button.pd-tab-btn.pd-tab-btn-active .pd-navbridge-tab-icon-wrap {
-    scale: 1.10 1.10;
+    scale: 1.07 1.07;
 }
 
 #character_tabs_shortcut_row Label#character_tab_label {
-    letter-spacing: 0.65px;
+    letter-spacing: 0.12px;
     -unity-font-style: bold;
     white-space: nowrap;
     -unity-text-align: middle-left;
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 100%;
-    text-shadow: 0 1px 5px rgba(0, 0, 0, 0.96);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.96);
 }
 
 #character_tabs_shortcut_row Label#character_tab_subtitle {
-    font-size: 11px;
-    letter-spacing: 0.35px;
+    font-size: 9.5px;
+    letter-spacing: 0.1px;
     white-space: nowrap;
     -unity-text-align: middle-left;
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 100%;
-    margin-top: 1px;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+    margin-top: 0;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
 }

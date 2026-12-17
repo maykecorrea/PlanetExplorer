@@ -735,5 +735,116 @@ namespace PlanetDiscover.Core.Items
                 case EquipmentSlot.Feet:        feetId = candidate.Id; break;
             }
         }
+
+        /// <summary>
+        /// Cor cósmica assinatura de cada conjunto de armadura para que peças irmãs do mesmo conjunto
+        /// brilhem em uníssono na ficha de Equipamentos e na bandeja de status do HUD.
+        /// </summary>
+        public struct ArmorSetSiblingPalette
+        {
+            public uint PrimaryHex;
+            public uint GlowHex;
+            public uint FillHex;
+            public string ThemeLabelPt;
+        }
+
+        /// <summary>
+        /// Resultado da Ressonância Irmã das peças de armadura equipadas no herói.
+        /// Quando todas as peças de armadura equipadas pertencem ao mesmo conjunto (ou 5/5 completas),
+        /// <see cref="AllEquippedArmorSameSet"/> acende a aura unificada de irmãos em todos os espaços do conjunto.
+        /// </summary>
+        public sealed class ArmorSetSiblingResonance
+        {
+            public string DominantSetId;
+            public string DominantSetName;
+            public int DominantTier;
+            public ArmorWeightClass DominantArchetype;
+            public int EquippedArmorSlotCount;
+            public int DominantSetPieceCount;
+            public bool HasSiblingLink => DominantSetPieceCount >= 2;
+            public bool AllEquippedArmorSameSet => EquippedArmorSlotCount >= 2 && DominantSetPieceCount == EquippedArmorSlotCount;
+            public bool IsFullFivePieceSet => DominantSetPieceCount >= ArmorSetCatalog.FullSetPieceCount;
+            public ArmorSetSiblingPalette Palette;
+            public readonly Dictionary<string, ArmorSetSiblingPalette> SetPalettes = new Dictionary<string, ArmorSetSiblingPalette>(StringComparer.OrdinalIgnoreCase);
+            public readonly Dictionary<string, int> SetPieceCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            public bool TryGetSlotSibling(
+                string slotSetId,
+                out ArmorSetSiblingPalette palette,
+                out int pieceCount,
+                out bool isUnifiedSiblingGlow)
+            {
+                palette = default;
+                pieceCount = 0;
+                isUnifiedSiblingGlow = false;
+                if (string.IsNullOrEmpty(slotSetId)) return false;
+                if (!SetPieceCounts.TryGetValue(slotSetId, out pieceCount) || pieceCount < 2) return false;
+                SetPalettes.TryGetValue(slotSetId, out palette);
+                isUnifiedSiblingGlow = (AllEquippedArmorSameSet || IsFullFivePieceSet)
+                    && string.Equals(slotSetId, DominantSetId, StringComparison.OrdinalIgnoreCase);
+                return true;
+            }
+        }
+
+        public static ArmorSetSiblingPalette ResolveSetSignaturePalette(int tier, ArmorWeightClass archetype)
+        {
+            int t = Math.Max(1, Math.Min(6, tier));
+            switch (t)
+            {
+                case 1: // Explorador Orbital — Ciano Estelar
+                    return new ArmorSetSiblingPalette { PrimaryHex = 0x4CE2FF, GlowHex = 0x8EF2FF, FillHex = 0x0A2438, ThemeLabelPt = "Ciano Orbital" };
+                case 2: // Liga Safira — Safira Cósmica
+                    return new ArmorSetSiblingPalette { PrimaryHex = 0x4FA6FF, GlowHex = 0x9ED0FF, FillHex = 0x0B1E3E, ThemeLabelPt = "Safira Estelar" };
+                case 3: // Arconte Quântico — Esmeralda Quântica
+                    return new ArmorSetSiblingPalette { PrimaryHex = 0x35E8A8, GlowHex = 0x90FFD4, FillHex = 0x082A24, ThemeLabelPt = "Esmeralda Quântica" };
+                case 4: // Solar de ANU — Ouro Solar
+                    return new ArmorSetSiblingPalette { PrimaryHex = 0xFFC84A, GlowHex = 0xFFEA9C, FillHex = 0x2B1F08, ThemeLabelPt = "Ouro Solar" };
+                case 5: // Horizonte de Eventos — Ametista Astral
+                    return new ArmorSetSiblingPalette { PrimaryHex = 0xC678FF, GlowHex = 0xE7C2FF, FillHex = 0x201038, ThemeLabelPt = "Ametista Astral" };
+                default: // Primordial de ANU — Dourado Celestial
+                    return archetype == ArmorWeightClass.Light
+                        ? new ArmorSetSiblingPalette { PrimaryHex = 0x7DF4FF, GlowHex = 0xFFF2B8, FillHex = 0x10283A, ThemeLabelPt = "Prisma Celestial" }
+                        : new ArmorSetSiblingPalette { PrimaryHex = 0xFFD966, GlowHex = 0xFFF6C2, FillHex = 0x302208, ThemeLabelPt = "Ouro Primordial" };
+            }
+        }
+
+        public static ArmorSetSiblingResonance EvaluateSiblingResonance(CombatUnitState unit)
+        {
+            var res = new ArmorSetSiblingResonance();
+            if (unit == null) return res;
+
+            var sets = EvaluateAllSets(unit);
+            int equippedSlots = 0;
+            for (int i = 0; i < ArmorSetCatalog.ArmorSetSlots.Length; i++)
+            {
+                string id = EquipmentManager.GetEquippedItemId(unit, ArmorSetCatalog.ArmorSetSlots[i]);
+                if (!string.IsNullOrEmpty(id) && ItemCatalog.Get(id) != null)
+                    equippedSlots++;
+            }
+            res.EquippedArmorSlotCount = equippedSlots;
+
+            ActiveArmorSetState best = null;
+            for (int i = 0; i < sets.Count; i++)
+            {
+                var st = sets[i];
+                if (st == null || string.IsNullOrEmpty(st.SetId)) continue;
+                var pal = ResolveSetSignaturePalette(st.Tier, st.Archetype);
+                res.SetPalettes[st.SetId] = pal;
+                res.SetPieceCounts[st.SetId] = st.EquippedPieces;
+                if (best == null || st.EquippedPieces > best.EquippedPieces || (st.EquippedPieces == best.EquippedPieces && st.Tier > best.Tier))
+                    best = st;
+            }
+
+            if (best != null)
+            {
+                res.DominantSetId = best.SetId;
+                res.DominantSetName = best.SetName;
+                res.DominantTier = best.Tier;
+                res.DominantArchetype = best.Archetype;
+                res.DominantSetPieceCount = best.EquippedPieces;
+                res.Palette = ResolveSetSignaturePalette(best.Tier, best.Archetype);
+            }
+            return res;
+        }
     }
 }

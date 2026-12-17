@@ -241,14 +241,16 @@ namespace PlanetDiscover.Presentation.Vfx
             };
 
             SpawnGroundLayer(seq);
-            SpawnStageArtLayer(seq);
+            if (!string.Equals(profile.SkillId, ClonePathCatalog.SolMantoSolar, StringComparison.OrdinalIgnoreCase))
+                SpawnStageArtLayer(seq);
             SpawnMicroWeatherLayer(seq);
             if (profile.TemporalGravity != null && profile.TemporalGravity.HasTemporalOrGravityEffect)
                 SpawnTemporalDistortionLens(seq);
             if (profile.Ground != null && profile.Ground.LevitatingDebrisCount > 0)
                 SpawnLevitatingDebris(seq);
 
-            CaptureEnvironmentIfNeeded();
+            if (EnvironmentColorTintEnabled)
+                CaptureEnvironmentIfNeeded();
             _active.Add(seq);
             StepSequenceStage(seq, 0f, 0f);
 
@@ -526,9 +528,16 @@ namespace PlanetDiscover.Presentation.Vfx
 
         // ==================== AMBIENTE & CLIMA (RESTAURÁVEIS) ====================
 
+        /// <summary>
+        /// Controla se habilidades aplicam tingimento global de cor no ambiente (neblina, cor do sol,
+        /// ColorAdjustments/Bloom do URP Volume e tingimento das nuvens). Desativado por padrão para
+        /// manter a paleta natural e limpa do cenário sem poluição visual durante combate.
+        /// </summary>
+        public static bool EnvironmentColorTintEnabled = false;
+
         private void CaptureEnvironmentIfNeeded()
         {
-            if (_envCaptured) return;
+            if (!EnvironmentColorTintEnabled || _envCaptured) return;
             _envCaptured = true;
             _origFogColor = RenderSettings.fogColor;
             _capturedSun = RenderSettings.sun;
@@ -576,7 +585,7 @@ namespace PlanetDiscover.Presentation.Vfx
             w = Mathf.Clamp01(w);
 
             var env = seq.Profile.Environment;
-            if (env != null && _envCaptured)
+            if (EnvironmentColorTintEnabled && env != null && _envCaptured)
             {
                 Color lightTint = ParseHex(env.LightTintHex, seq.Primary);
                 Color fogTint = ParseHex(env.FogTintHex, RenderSettings.fogColor);
@@ -617,9 +626,9 @@ namespace PlanetDiscover.Presentation.Vfx
                 cloudCtrl.ApplySkillWeatherModulation(
                     w,
                     weather.RainIntensityDelta,
-                    weather.CloudDarkness01,
+                    EnvironmentColorTintEnabled ? weather.CloudDarkness01 : 0f,
                     weather.WeatherTimeScale,
-                    seq.Primary,
+                    EnvironmentColorTintEnabled ? seq.Primary : Color.white,
                     reverseUp);
             }
         }

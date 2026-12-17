@@ -63,5 +63,86 @@ namespace PlanetDiscover.Tests
             Assert.IsFalse(SpaceGuardAggroRules.ShouldEngage(true, 2200f, 800f, false, 0f, 0f), "saiu da trela");
             Assert.IsFalse(SpaceGuardAggroRules.ShouldEngage(true, 358f, 450f, true, 0f, 0f), "dobra derruba");
         }
+
+        [Test]
+        public void ShipSensitivity_ScalesTurnAgility_AndPhysicsResponse()
+        {
+            float low = SpaceShipSteeringRules.TurnAgilityMultiplier(0.5f);
+            float mid = SpaceShipSteeringRules.TurnAgilityMultiplier(1.0f);
+            float high = SpaceShipSteeringRules.TurnAgilityMultiplier(2.5f);
+            Assert.Less(low, mid);
+            Assert.Less(mid, high);
+            Assert.AreEqual(1.0f, mid, 1e-4f);
+
+            var slowShip = new SpaceFlightPhysicsWorld();
+            var agileShip = new SpaceFlightPhysicsWorld();
+            slowShip.Ship.TurnSensitivityScale = 0.5f;
+            agileShip.Ship.TurnSensitivityScale = 2.5f;
+            var turnInput = new SpaceFlightControlInput { Yaw = 0.8f };
+
+            for (int i = 0; i < 12; i++)
+            {
+                slowShip.Step(turnInput, 1f / 60f);
+                agileShip.Step(turnInput, 1f / 60f);
+            }
+
+            Assert.Greater(agileShip.Ship.LocalAngularVelocity.Y, slowShip.Ship.LocalAngularVelocity.Y * 1.35f,
+                "sensibilidade mais alta deve deixar a nave visivelmente mais ágil no giro");
+        }
+
+        [Test]
+        public void ShiftFreeCursor_InCombat_NeverMisfiresOrSticksLock()
+        {
+            bool latch = false;
+            bool suppressFire = false;
+
+            // 1. Voo normal em combate: cursor travado e disparo pelo mouse permitido.
+            SpaceShipSteeringRules.ResolveFlightCursorState(
+                readLiveInput: true, shiftHeld: false, altHeld: false, textInputFocused: false,
+                expandedMapOpen: false, uiPointerRequired: false,
+                leftMouseHeld: false, leftMousePressedThisFrame: false,
+                ref latch, ref suppressFire, out bool wantLock, out bool allowFire);
+            Assert.IsTrue(wantLock);
+            Assert.IsTrue(allowFire);
+
+            // 2. Jogador segura SHIFT em combate: libera a setinha e bloqueia disparo pelo mouse.
+            SpaceShipSteeringRules.ResolveFlightCursorState(
+                readLiveInput: true, shiftHeld: true, altHeld: false, textInputFocused: false,
+                expandedMapOpen: false, uiPointerRequired: false,
+                leftMouseHeld: false, leftMousePressedThisFrame: false,
+                ref latch, ref suppressFire, out wantLock, out allowFire);
+            Assert.IsFalse(wantLock);
+            Assert.IsFalse(allowFire);
+
+            // 3. Clique esquerdo com SHIFT pressionado (ex.: clicando no HUD/Mapa/Mira IA): trava latch e suprime tiro.
+            SpaceShipSteeringRules.ResolveFlightCursorState(
+                readLiveInput: true, shiftHeld: true, altHeld: false, textInputFocused: false,
+                expandedMapOpen: false, uiPointerRequired: false,
+                leftMouseHeld: true, leftMousePressedThisFrame: true,
+                ref latch, ref suppressFire, out wantLock, out allowFire);
+            Assert.IsFalse(wantLock);
+            Assert.IsFalse(allowFire);
+            Assert.IsTrue(latch);
+
+            // 4. Jogador solta SHIFT 1 frame ANTES de soltar o clique: cursor permanece livre e NUNCA dispara o laser!
+            SpaceShipSteeringRules.ResolveFlightCursorState(
+                readLiveInput: true, shiftHeld: false, altHeld: false, textInputFocused: false,
+                expandedMapOpen: false, uiPointerRequired: false,
+                leftMouseHeld: true, leftMousePressedThisFrame: false,
+                ref latch, ref suppressFire, out wantLock, out allowFire);
+            Assert.IsFalse(wantLock, "não pode re-travar o cursor no meio do clique solto");
+            Assert.IsFalse(allowFire, "não pode disparar laser por acidente ao soltar SHIFT antes do botão do mouse");
+
+            // 5. Solta o botão esquerdo: volta ao modo jato travado sem disparar; próximo clique volta a disparar normalmente.
+            SpaceShipSteeringRules.ResolveFlightCursorState(
+                readLiveInput: true, shiftHeld: false, altHeld: false, textInputFocused: false,
+                expandedMapOpen: false, uiPointerRequired: false,
+                leftMouseHeld: false, leftMousePressedThisFrame: false,
+                ref latch, ref suppressFire, out wantLock, out allowFire);
+            Assert.IsTrue(wantLock);
+            Assert.IsTrue(allowFire);
+            Assert.IsFalse(latch);
+            Assert.IsFalse(suppressFire);
+        }
     }
 }

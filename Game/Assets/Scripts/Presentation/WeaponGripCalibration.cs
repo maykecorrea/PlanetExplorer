@@ -40,7 +40,6 @@ namespace PlanetDiscover.Presentation
             { "wpn_kael_asa_borboleta", new Vector2(-0.0420f, -0.0042f) },
             { "wpn_leg_hibrida", new Vector2(0.1300f, 0.0000f) },
             { "wpn_leg_mercenario", new Vector2(0.0693f, 0.0183f) },
-            { "wpn_leg_paladina_solar", new Vector2(0.0769f, 0.0001f) },
             { "wpn_t4_espada_2m", new Vector2(-0.0353f, 0.0141f) },
             { "wpn_t4_rifle_lendario", new Vector2(0.0338f, 0.0005f) },
             { "wpn_ultra_foice_abissal", new Vector2(-0.1033f, 0.0019f) },

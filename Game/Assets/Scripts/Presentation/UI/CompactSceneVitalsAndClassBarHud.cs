@@ -377,7 +377,10 @@ namespace PlanetDiscover.Presentation.UI
                 if (d == null || !d.HasSkill)
                     ui.Cd.Reset();
                 else
-                    ui.Cd.Update(d.CooldownRemainingSeconds, d.CooldownTotalSeconds, _frameDt, cheap, d.IsUnlocked);
+                {
+                    float cdDenom = d.ActiveCooldownDisplayTotalSeconds > 0.01f ? d.ActiveCooldownDisplayTotalSeconds : d.CooldownTotalSeconds;
+                    ui.Cd.Update(d.CooldownRemainingSeconds, cdDenom, _frameDt, cheap, d.IsUnlocked);
+                }
                 ApplyReadyFlash(ui);
 
                 if (d == null || !d.HasSkill)

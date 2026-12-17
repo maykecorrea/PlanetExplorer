@@ -27,7 +27,7 @@ namespace PlanetDiscover.Presentation
             var body = _scene.ExtraAllyTransform;
             var u = _scene.ExtraAllyUnit;
             var squad = Session?.PlayerSquad;
-            if (body == null || u == null || squad == null || squad.Count < 3 || ReferenceEquals(squad[0], u) || !squad.Contains(u)) return;
+            if (body == null || !body.gameObject.activeInHierarchy || u == null || squad == null || squad.Count < 2 || ReferenceEquals(squad[0], u) || !squad.Contains(u)) return;
             // Nunca dirige o corpo controlado pelo jogador nem o do parceiro (referências de corpo trocadas = dois donos movendo o mesmo ator)
             if (body == _scene.HeroTransform || body == _scene.PartnerTransform) return;
             if (!ReferenceEquals(_extraLastUnit, u)) { _extraLastUnit = u; _extraAttackTimer = 0f; }
@@ -47,12 +47,13 @@ namespace PlanetDiscover.Presentation
 
             ExtraAllyInCombat = true;
             bool committed = anim != null && anim.IsTimedActionActive && anim.IsActionCommitted;
-            if (!committed && dist > reach - 0.2f)
-                _scene.StepExtraAllyToward(EnemyPos(e), Mathf.Max(1.2f, reach - (ranged ? 1.5f : 0.9f)), dt);
+            bool hasLos = CombatLineOfSightAndDetour.HasCombatLineOfSight(body.position, EnemyPos(e), body, e.T);
+            if (!committed && (dist > reach - 0.2f || !hasLos))
+                _scene.StepExtraAllyToward(EnemyPos(e), hasLos ? Mathf.Max(1.2f, reach - (ranged ? 1.5f : 0.9f)) : 0.8f, dt);
             dist = FlatDist(body.position, EnemyPos(e));
 
             _extraAttackTimer += dt;
-            if (dist > reach || committed) return;
+            if (dist > reach || committed || !hasLos) return;
             if (_extraAttackTimer < PartnerAttackInterval) return;
             _extraAttackTimer = 0f;
 

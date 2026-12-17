@@ -342,6 +342,80 @@ namespace PlanetDiscover.Tests.EditMode
             }
         }
 
+        [Test]
+        public void FirstPlanetEntryAutoSave_SavesToLastSaveSlot_OncePerPlanet_AndRespectsIsolationAndDreamGuard()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "pd_first_entry_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var repo = new LocalJsonSaveRepository(dir);
+
+                // Campanha A ocupa Slot 1; Campanha B salva manualmente no Slot 3 (último save spot do jogador)
+                var campA = new GameSession();
+                campA.Clock.SyncWithRealWorldClock = false;
+                campA.ConfigureSaveRepository(repo);
+                campA.ConfigureNewGameHero("CampAHero", true);
+                Assert.IsTrue(campA.SaveToManualSlot(1, "Khar-Dûn · Slot 1", dir).Ok);
+
+                var campB = new GameSession();
+                campB.Clock.SyncWithRealWorldClock = false;
+                campB.ConfigureSaveRepository(repo);
+                campB.ConfigureNewGameHero("VesperaB", false);
+                Assert.IsTrue(campB.SaveToManualSlot(3, "Nave-Mãe · Ponte", dir).Ok);
+                Assert.AreEqual(3, campB.ActiveSaveSlot);
+
+                // 1ª entrada em Vael-Mora deve salvar automaticamente no Slot 3 (último save spot do jogador!)
+                var firstVm = campB.TryAutoSaveOnFirstPlanetEntry("planet_vael_mora", "Vael-Mora · Margem dos Destroços", "Scene_VaelMora", out int vmSlot, dir);
+                Assert.IsTrue(firstVm.Ok, "1ª entrada em Vael-Mora deve salvar automaticamente.");
+                Assert.AreEqual(3, vmSlot, "Deve sobrescrever o último save spot do jogador (Slot 3).");
+                Assert.IsTrue(campB.HasAutoSavedFirstPlanetEntry("planet_vael_mora"));
+                Assert.AreEqual("Scene_VaelMora", repo.GetAllSlotSummaries()[2].ActiveSceneName);
+                Assert.AreEqual("CampAHero", repo.GetAllSlotSummaries()[0].HeroName, "Slot 1 de outra campanha jamais é tocado.");
+
+                // 2ª entrada no mesmo planeta NÃO deve disparar novamente
+                var secondVm = campB.TryAutoSaveOnFirstPlanetEntry("planet_vael_mora", "Vael-Mora · Margem dos Destroços", "Scene_VaelMora", out int vmSlot2, dir);
+                Assert.IsFalse(secondVm.Ok, "2ª entrada no mesmo planeta não deve repetir o auto-save de 1ª entrada.");
+                Assert.AreEqual(0, vmSlot2);
+
+                // Recarregar o Slot 3 numa nova instância deve preservar AutoSavedFirstEntryPlanets
+                var reloaded = new GameSession();
+                reloaded.Clock.SyncWithRealWorldClock = false;
+                reloaded.ConfigureSaveRepository(repo);
+                Assert.IsTrue(reloaded.LoadFromManualSlot(3, dir).Ok);
+                Assert.IsTrue(reloaded.HasAutoSavedFirstPlanetEntry("planet_vael_mora"), "Planeta já visitado deve persistir no JSON.");
+                Assert.IsFalse(reloaded.TryAutoSaveOnFirstPlanetEntry("planet_vael_mora", "Vael-Mora", "Scene_VaelMora", out _, dir).Ok);
+
+                // Entrar em um 2º planeta (Áurea-Nexo) dispara normalmente no mesmo último save spot (Slot 3)
+                var firstAn = reloaded.TryAutoSaveOnFirstPlanetEntry("planet_aurea_nexo", "Áurea-Nexo · Cidade Estelar", "Scene_AureaNexo", out int anSlot, dir);
+                Assert.IsTrue(firstAn.Ok, "1ª entrada em Áurea-Nexo deve salvar automaticamente.");
+                Assert.AreEqual(3, anSlot);
+                Assert.AreEqual("Scene_AureaNexo", repo.GetAllSlotSummaries()[2].ActiveSceneName);
+
+                // Mundo dos Sonhos nunca dispara auto-save
+                var dreamTicket = PlanetDiscover.Core.Dream.DreamWorldRules.MakeTicket("Scene_VaelMora", "vael_mora", "Camp", 0f, 0f, 0f, 0f);
+                PlanetDiscover.Core.Dream.DreamWorldState.Begin(dreamTicket, 1);
+                try
+                {
+                    var dreamRes = reloaded.TryAutoSaveOnFirstPlanetEntry("planet_dream_world", "Sonho", "Scene_DreamWorld", out int dreamSlot, dir);
+                    Assert.IsFalse(dreamRes.Ok);
+                    Assert.AreEqual(0, dreamSlot);
+                }
+                finally
+                {
+                    PlanetDiscover.Core.Dream.DreamWorldState.ForceAwake();
+                }
+
+                // ResetCampaignIdentityForNewGame limpa o histórico de 1ª entrada
+                reloaded.ResetCampaignIdentityForNewGame();
+                Assert.IsFalse(reloaded.HasAutoSavedFirstPlanetEntry("planet_vael_mora"));
+            }
+            finally
+            {
+                PlanetDiscover.Core.Dream.DreamWorldState.ForceAwake();
+                if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true);
+            }
+        }
+
         private static string StripJsonField(string json, string field)
         {
             string key = "\"" + field + "\":";

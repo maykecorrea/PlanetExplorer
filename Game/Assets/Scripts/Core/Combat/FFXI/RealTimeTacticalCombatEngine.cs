@@ -226,19 +226,30 @@ namespace PlanetDiscover.Core.Combat.FFXI
         public MonsterAiState AiState = MonsterAiState.PatrolIdle;
         public Dictionary<string, float> MonsterSkillCooldowns = new Dictionary<string, float>();
         public Dictionary<string, float> SkillCooldowns = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        public float GlobalCooldownRemaining;
         public PendingMonsterTelegraph ActiveTelegraph;
 
         public float GetSkillCooldown(string skillId)
         {
-            if (string.IsNullOrEmpty(skillId)) return 0f;
-            if (SkillCooldowns != null && SkillCooldowns.TryGetValue(skillId, out float cd) && cd > 0f)
-                return cd;
-            if (MonsterSkillCooldowns != null && MonsterSkillCooldowns.TryGetValue(skillId, out float mcd) && mcd > 0f)
-                return mcd;
-            return 0f;
+            float own = 0f;
+            if (!string.IsNullOrEmpty(skillId))
+            {
+                if (SkillCooldowns != null && SkillCooldowns.TryGetValue(skillId, out float cd) && cd > 0f)
+                    own = cd;
+                else if (MonsterSkillCooldowns != null && MonsterSkillCooldowns.TryGetValue(skillId, out float mcd) && mcd > 0f)
+                    own = mcd;
+            }
+            return Math.Max(own, Math.Max(0f, GlobalCooldownRemaining));
         }
 
         public bool IsSkillOnCooldown(string skillId) => GetSkillCooldown(skillId) > 0.05f;
+        public bool IsOnGlobalCooldown => GlobalCooldownRemaining > 0.05f;
+
+        public void TriggerGlobalCooldown(float seconds = CombatUnitState.GlobalCooldownSeconds)
+        {
+            if (seconds <= 0f) return;
+            GlobalCooldownRemaining = Math.Max(GlobalCooldownRemaining, seconds);
+        }
 
         public void StartSkillCooldown(string skillId, float seconds)
         {
@@ -251,7 +262,10 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
         public void TickSkillCooldowns(float dt)
         {
-            if (dt <= 0f || SkillCooldowns == null || SkillCooldowns.Count == 0) return;
+            if (dt <= 0f) return;
+            if (GlobalCooldownRemaining > 0f)
+                GlobalCooldownRemaining = Math.Max(0f, GlobalCooldownRemaining - dt);
+            if (SkillCooldowns == null || SkillCooldowns.Count == 0) return;
             var keys = new List<string>(SkillCooldowns.Keys);
             for (int i = 0; i < keys.Count; i++)
             {
@@ -2612,6 +2626,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
                 if (slot.CooldownTotalSeconds > 0f)
                     caster.StartSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
+                caster.TriggerGlobalCooldown();
 
                 EmitCharacterMotionEvent(caster, caster, CharacterMotionEventKind.MagicCast, slot.SkillId);
                 message = $"{caster.Name} usou {slot.DisplayName} (+{baseHeal} HP em {healedUnits} aliado(s) · CD {slot.CooldownTotalSeconds:0.#}s)!";
@@ -2633,6 +2648,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
                 if (slot.CooldownTotalSeconds > 0f)
                     caster.StartSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
+                caster.TriggerGlobalCooldown();
 
                 EmitCharacterMotionEvent(caster, caster, CharacterMotionEventKind.MagicCast, slot.SkillId);
                 message = $"{caster.Name} ativou {slot.DisplayName} [{buff}] (CD {slot.CooldownTotalSeconds:0.#}s)!";
@@ -2750,6 +2766,7 @@ namespace PlanetDiscover.Core.Combat.FFXI
 
             if (slot.CooldownTotalSeconds > 0f)
                 caster.StartSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
+            caster.TriggerGlobalCooldown();
 
             EmitCharacterMotionEvent(
                 caster, target,

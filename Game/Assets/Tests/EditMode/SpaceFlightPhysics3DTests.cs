@@ -1834,5 +1834,51 @@ namespace PlanetDiscover.Tests.EditMode
                 Object.DestroyImmediate(host);
             }
         }
+
+        [Test]
+        public void SpaceFleetSimulation_OrdersFocusFireSupremacyAndPlasmaBarGhostTrail()
+        {
+            var shader = Resources.Load<Shader>(SpaceFlightWorld3DController.FleetLaserShaderResource);
+            Assert.IsNotNull(shader, "FleetLaserInstanced.shader precisa carregar de Resources/Shaders/VFX/FleetLaserInstanced.");
+
+            // 1. Motor puro Zero-GC: [F1] Fogo Concentrado dispara eventos reais contra o alvo travado [R] (-2)
+            var engine = new SpaceFleetSimulationEngine(32, 64);
+            engine.RegisterAgent(SpaceFleetFaction.AlliedAnu, SpaceFleetShipClass.Interceptor, new CosmicVec3(0f, 0f, 0f), CosmicVec3.Forward);
+            engine.RegisterAgent(SpaceFleetFaction.AlliedAnu, SpaceFleetShipClass.Frigate, new CosmicVec3(20f, 0f, 0f), CosmicVec3.Forward);
+            engine.RegisterAgent(SpaceFleetFaction.HostileArchon, SpaceFleetShipClass.SiegeCruiser, new CosmicVec3(0f, 0f, 800f), new CosmicVec3(0f, 0f, -1f));
+
+            Assert.Greater(engine.OrbitalSupremacyRatio, 0.5f, "Nave-Mãe + 2 aliados devem superar 1 cruzador na supremacia inicial.");
+            engine.SetTacticalOrder(SpaceFleetTacticalOrder.FocusTarget_F1);
+
+            int focusShots = 0;
+            for (int step = 0; step < 60; step++)
+            {
+                int shots = engine.Step(
+                    dt: 0.05f,
+                    mothershipPos: CosmicVec3.Zero,
+                    nearestPlanetCenter: new CosmicVec3(0f, -2000f, 0f),
+                    planetKeepOutRadius: 300f,
+                    hasPlayerLockedTarget: true,
+                    playerLockedTargetPos: new CosmicVec3(0f, 0f, 320f));
+                for (int s = 0; s < shots; s++)
+                {
+                    if (engine.GetShotEvent(s).VictimAgentIndex == SpaceFleetSimulationEngine.VictimLockedEnemyCode)
+                        focusShots++;
+                }
+            }
+            Assert.Greater(focusShots, 0, "Ordem [F1] Fogo Concentrado deve disparar contra o alvo travado em [R] (-2).");
+
+            // 2. Barra de Plasma Anunnaki UI Toolkit: GhostFill decai suavemente atrás de quedas de HP
+            var bar = new AnunnakiPlasmaBarElement(Color.green, Color.cyan);
+            bar.SnapValue(1.0f);
+            bar.SetValue(0.40f, dt: 0.10f, overcharge01: 0.85f);
+            Assert.AreEqual(0.40f, bar.Fill01, 0.001f);
+            Assert.Greater(bar.GhostFill01, 0.85f, "GhostFill deve decair gradualmente atrás da queda súbita de vida.");
+            Assert.Less(bar.GhostFill01, 1.0f);
+            Assert.AreEqual(0.85f, bar.Overcharge01, 0.001f);
+
+            bar.SnapValue(0.25f);
+            Assert.AreEqual(0.25f, bar.GhostFill01, 0.001f, "SnapValue deve sincronizar GhostFill imediatamente ao trocar de alvo [R].");
+        }
     }
 }

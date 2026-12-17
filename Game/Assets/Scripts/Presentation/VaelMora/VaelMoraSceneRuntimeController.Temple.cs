@@ -346,10 +346,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             var feet = _hero.position - Vector3.up * _heroFoot;
             if (!Temple.Time.Awakened) { _hud.Toast(Ui("vaelmora.ui.ring_dormant"), 2f); _audio.Play(_audio.Deny); return; }
             if (!HeroInsideTemple(feet)) { _hud.Toast(Ui("vaelmora.ui.ring_outside"), 2f); _audio.Play(_audio.Deny); return; }
-            var party = IsAureliaInParty && _aurelia != null
-                ? new[] { ToV3(feet), ToV3(_aurelia.position - Vector3.up * _aurFoot), ToV3(_valerius.position - Vector3.up * _valFoot) }
-                : new[] { ToV3(feet), ToV3(_valerius.position - Vector3.up * _valFoot) };
-            var res = Temple.TryShift(party, IsFreeAndSupported);
+            bool aurHere = IsAureliaActiveInParty && _aurelia != null && _aurelia.gameObject.activeInHierarchy;
+            bool valHere = IsValeriusActiveInParty && _valerius != null && _valerius.gameObject.activeInHierarchy;
+            var partyList = new List<VmVec3>(3) { ToV3(feet) };
+            int aurIdx = -1, valIdx = -1;
+            if (aurHere) { aurIdx = partyList.Count; partyList.Add(ToV3(_aurelia.position - Vector3.up * _aurFoot)); }
+            if (valHere) { valIdx = partyList.Count; partyList.Add(ToV3(_valerius.position - Vector3.up * _valFoot)); }
+            var res = Temple.TryShift(partyList.ToArray(), IsFreeAndSupported);
             if (!res.Succeeded)
             {
                 if (res.Verdict == TimeShiftVerdict.Negado)
@@ -360,17 +363,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             ApplyLayerVisuals();
             var fp = res.FinalPositions;
-            if (fp != null && fp.Length == 3)
+            if (fp != null && fp.Length > 0)
             {
                 _hero.position = FromV3(fp[0]) + Vector3.up * _heroFoot;
-                if (IsAureliaInParty && _aurelia != null) _aurelia.position = FromV3(fp[1]) + Vector3.up * _aurFoot;
-                _valerius.position = FromV3(fp[2]) + Vector3.up * _valFoot;
-                _vy = 0f; _valVy = 0f; _aurVy = 0f;
-            }
-            else if (fp != null && fp.Length == 2)
-            {
-                _hero.position = FromV3(fp[0]) + Vector3.up * _heroFoot;
-                _valerius.position = FromV3(fp[1]) + Vector3.up * _valFoot;
+                if (aurIdx >= 0 && aurIdx < fp.Length && _aurelia != null) _aurelia.position = FromV3(fp[aurIdx]) + Vector3.up * _aurFoot;
+                if (valIdx >= 0 && valIdx < fp.Length && _valerius != null) _valerius.position = FromV3(fp[valIdx]) + Vector3.up * _valFoot;
                 _vy = 0f; _valVy = 0f; _aurVy = 0f;
             }
             _hud.RadialFlash(Temple.IsPast ? new Color(1f, 0.85f, 0.5f) : new Color(0.6f, 1f, 0.6f), 0.18f);

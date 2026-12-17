@@ -136,5 +136,62 @@ namespace PlanetDiscover.Tests.EditMode
             s.EnsureValeriusUniqueSword(val);
             Assert.AreEqual("wpn_ultra_foice_abissal", val.EquippedWeaponId);
         }
+
+        [Test]
+        public void Valerius_ExplicitUnequip_StaysUnequippedAcrossPartySync_AndDrops3DWeapon()
+        {
+            var s = NewGame(8105);
+            var val = s.EnsureValeriusKorrInPlayerSquad();
+            Assert.AreEqual(GameSession.ValeriusUniqueSwordItemId, val.EquippedWeaponId);
+            Assert.IsFalse(val.WeaponManuallyUnequipped);
+
+            Assert.IsTrue(EquipmentManager.UnequipSlot(val, EquipmentSlot.Weapon, s.Inventory, out string reason), reason);
+            Assert.IsTrue(string.IsNullOrEmpty(val.EquippedWeaponId), "Mão direita do Valerius deve ficar vazia após desequipar.");
+            Assert.IsTrue(val.WeaponManuallyUnequipped, "Desequipar deve marcar WeaponManuallyUnequipped.");
+            Assert.GreaterOrEqual(s.Inventory.GetCount(GameSession.ValeriusUniqueSwordItemId), 1, "Espada única deve estar na mochila.");
+
+            // Simula o RefreshActiveTabContent -> RefreshPartyRosterSwitcherBar -> SyncStoryPartySquadForChapter01!
+            s.SyncStoryPartySquadForChapter01();
+            s.EnsureValeriusKorrInPlayerSquad();
+            s.EnsureValeriusUniqueSword(val);
+
+            Assert.IsTrue(string.IsNullOrEmpty(val.EquippedWeaponId), "Sync da party NUNCA pode re-equipar a espada que o jogador acabou de desequipar!");
+            Assert.GreaterOrEqual(s.Inventory.GetCount(GameSession.ValeriusUniqueSwordItemId), 1, "Espada única deve continuar na mochila.");
+
+            // Palco 3D também não pode recolocar Espada de Lava fantasma na mão do Valerius desequipado
+            PlanetDiscover.Presentation.CharacterWeaponAttachmentController.ResolveLoadoutForUnit(
+                val, "party_valerius", s.WeaponEnchants,
+                out _, out string mainPath, out string offPath, out bool dual, out _);
+            Assert.IsNull(mainPath, "Valerius desequipado manualmente deve aparecer sem arma no palco 3D.");
+            Assert.IsNull(offPath);
+            Assert.IsFalse(dual);
+
+            // Re-equipar pela mochila limpa o flag e devolve a arma normalmente
+            Assert.IsTrue(EquipmentManager.EquipItem(val, GameSession.ValeriusUniqueSwordItemId, s.Inventory, out string eqMsg), eqMsg);
+            Assert.AreEqual(GameSession.ValeriusUniqueSwordItemId, val.EquippedWeaponId);
+            Assert.IsFalse(val.WeaponManuallyUnequipped);
+        }
+
+        [Test]
+        public void Aurelia_ExplicitUnequip_StaysUnequippedAcrossEnsureSolarLance()
+        {
+            var s = NewGame(8106);
+            var aurelia = new CombatUnitState
+            {
+                UnitId = "party_aurelia",
+                Name = "Aurelia Solis",
+                ArcanaClassId = "paladina_solar"
+            };
+            s.ReserveSquad.Add(aurelia);
+            s.EnsureAureliaUniqueSolarLance(aurelia);
+            Assert.AreEqual(GameSession.AureliaUniqueLanceItemId, aurelia.EquippedWeaponId);
+
+            Assert.IsTrue(EquipmentManager.UnequipSlot(aurelia, EquipmentSlot.Weapon, s.Inventory, out string reason), reason);
+            Assert.IsTrue(string.IsNullOrEmpty(aurelia.EquippedWeaponId));
+            Assert.GreaterOrEqual(s.Inventory.GetCount(GameSession.AureliaUniqueLanceItemId), 1);
+
+            s.EnsureAureliaUniqueSolarLance(aurelia);
+            Assert.IsTrue(string.IsNullOrEmpty(aurelia.EquippedWeaponId), "EnsureAureliaUniqueSolarLance não pode re-equipar após desequipar manual.");
+        }
     }
 }

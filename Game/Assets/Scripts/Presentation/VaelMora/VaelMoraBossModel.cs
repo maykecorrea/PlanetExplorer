@@ -100,10 +100,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             var normal = Resources.Load<Texture2D>(TextureFolder + spec.Id + "_normal");
             var mask = Resources.Load<Texture2D>(TextureFolder + spec.Id + "_metalsmooth");
             var emis = Resources.Load<Texture2D>(TextureFolder + spec.Id + "_emission");
+            bool isTree = string.Equals(spec.Id, Tree.Id, System.StringComparison.OrdinalIgnoreCase);
             if (albedo != null) { m.SetTexture("_BaseMap", albedo); m.SetTexture("_MainTex", albedo); }
-            m.SetColor("_BaseColor", Color.white);
-            if (normal != null) { m.SetTexture("_BumpMap", normal); m.SetFloat("_BumpScale", 1f); m.EnableKeyword("_NORMALMAP"); }
-            if (mask != null) { m.SetTexture("_MetallicGlossMap", mask); m.SetFloat("_Smoothness", 1f); m.SetFloat("_Metallic", 1f); m.EnableKeyword("_METALLICSPECGLOSSMAP"); }
+            m.SetColor("_BaseColor", isTree ? new Color(1.12f, 1.12f, 1.14f, 1f) : Color.white);
+            if (normal != null) { m.SetTexture("_BumpMap", normal); m.SetFloat("_BumpScale", isTree ? 0.85f : 1f); m.EnableKeyword("_NORMALMAP"); }
+            if (mask != null) { m.SetTexture("_MetallicGlossMap", mask); m.SetFloat("_Smoothness", isTree ? 0.72f : 1f); m.SetFloat("_Metallic", 1f); m.EnableKeyword("_METALLICSPECGLOSSMAP"); }
             else { m.SetFloat("_Smoothness", 0.3f); m.SetFloat("_Metallic", 0f); }
             if (emis != null)
             {

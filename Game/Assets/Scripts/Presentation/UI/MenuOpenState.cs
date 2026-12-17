@@ -7,7 +7,7 @@ namespace PlanetDiscover.Presentation.UI
     /// aparecer por cima de menus (rádio, avisos flutuantes, etc.) — nada de gambiarra por tela.
     /// Alimentado por: <see cref="UIThemeAndPanelManager"/> (painel exclusivo ativo: ficha, habilidades, inventário,
     /// loja, gemas, Speed, configurações, bestiário…), <see cref="PlanetDiscover.Presentation.Input.UIInputBlocker"/>
-    /// (modais de cena: baú, puzzle, diálogos) e o mapa grande (<see cref="HudMinimapController"/>).
+    /// (modais de cena: baú, puzzle, diálogos) e o mapa grande (<see cref="KharDunHudMinimap"/>).
     /// </summary>
     public static class MenuOpenState
     {

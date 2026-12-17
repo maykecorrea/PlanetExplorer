@@ -17,7 +17,9 @@ namespace PlanetDiscover.Core.VaelMora
             { "vm_crystal_mineral", (1.78f, 1.23f) }, { "vm_debris_01", (2.64f, 1.25f) }, { "vm_debris_02", (2.10f, 0.68f) },
             { "vm_debris_03", (2.04f, 1.20f) }, { "vm_debris_04", (1.87f, 1.16f) }, { "vm_debris_05", (2.47f, 2.71f) },
             { "vm_debris_06", (1.99f, 4.27f) }, { "vm_debris_07", (1.69f, 4.47f) }, { "vm_debris_08", (1.70f, 1.80f) },
-            { "vm_debris_10", (2.95f, 2.42f) }, { "vm_debris_15", (1.98f, 1.79f) }, { "vm_debris_17", (1.96f, 1.69f) },
+            { "vm_debris_09", (2.10f, 2.00f) }, { "vm_debris_10", (2.95f, 2.42f) }, { "vm_debris_11", (2.20f, 1.95f) },
+            { "vm_debris_12", (2.30f, 2.10f) }, { "vm_debris_13", (2.15f, 2.05f) }, { "vm_debris_14", (2.25f, 1.90f) },
+            { "vm_debris_15", (1.98f, 1.79f) }, { "vm_debris_16", (2.20f, 2.00f) }, { "vm_debris_17", (1.96f, 1.69f) },
         };
         /// <summary>Meia-largura da Trilha Elevada de Raízes (peça vm_root_walkway tem 4,5 m de largura).</summary>
         public const float RootTrailHalfWidth = 2.4f;
@@ -28,9 +30,44 @@ namespace PlanetDiscover.Core.VaelMora
         private struct Ob { public K Kind; public float X, Z, R, Hx, Hz, Cos, Sin; public VmVec2 A, B; }
         private static List<Ob> _obs;
         private static Dictionary<long, List<int>> _grid;
+        private static readonly List<Ob> _runtimeObs = new List<Ob>();
         private const float Cell = 12f, MaxReach = 9f;
 
         private static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+
+        /// <summary>Limpa obstáculos procedurais registrados pelo construtor de cena (ex.: árvores do Bosque) antes de reconstruir a cena.</summary>
+        public static void ClearRuntimeObstacles()
+        {
+            _runtimeObs.Clear();
+            _obs = null;
+            _grid = null;
+        }
+
+        /// <summary>Registra em tempo de construção um obstáculo circular sólido (tronco/raiz/pilar) para impedir mobs de entrar nele.</summary>
+        public static void RegisterRuntimeObstacle(float x, float z, float radius)
+        {
+            if (radius <= 0.1f) return;
+            var ob = new Ob { Kind = K.Circle, X = x, Z = z, R = radius };
+            _runtimeObs.Add(ob);
+            if (_obs != null && _grid != null)
+            {
+                int idx = _obs.Count;
+                _obs.Add(ob);
+                IndexObstacle(idx, ob);
+            }
+        }
+
+        private static void IndexObstacle(int idx, in Ob ob)
+        {
+            Bounds(ob, out float x0, out float z0, out float x1, out float z1);
+            for (int gx = (int)Math.Floor((x0 - MaxReach) / Cell); gx <= (int)Math.Floor((x1 + MaxReach) / Cell); gx++)
+                for (int gz = (int)Math.Floor((z0 - MaxReach) / Cell); gz <= (int)Math.Floor((z1 + MaxReach) / Cell); gz++)
+                {
+                    long k = Key(gx, gz);
+                    if (!_grid.TryGetValue(k, out var l)) _grid[k] = l = new List<int>();
+                    l.Add(idx);
+                }
+        }
 
         private static void Build()
         {
@@ -40,7 +77,12 @@ namespace PlanetDiscover.Core.VaelMora
                 var pc = VaelMoraMapPlan.GetPiece(pl.Piece);
                 if (pc == null) continue;
                 if (pc.Collider == VmPieceCollider.Trunk)
-                    _obs.Add(new Ob { Kind = K.Circle, X = pl.Pos.X, Z = pl.Pos.Z, R = pc.TrunkRadius * Math.Max(pl.ScaleX, pl.ScaleZ) * VaelMoraMobPlacement.TrunkVisualFactor });
+                {
+                    float baseR = (pl.Piece == "vm_glass_tree_a" || pl.Piece == "vm_glass_tree_b")
+                        ? Math.Max(pc.TrunkRadius, 1.15f)
+                        : pc.TrunkRadius;
+                    _obs.Add(new Ob { Kind = K.Circle, X = pl.Pos.X, Z = pl.Pos.Z, R = baseR * Math.Max(pl.ScaleX, pl.ScaleZ) * VaelMoraMobPlacement.TrunkVisualFactor });
+                }
                 else if (pc.Collider == VmPieceCollider.RaisedDeck || pc.Collider == VmPieceCollider.RootRamp)
                 {
                     // Trilha Elevada: tabuleiro (4,5 × 14 m) e rampas (3,4 × 9 m) são sólidos — o mob contorna e cruza pelo vão do corredor
@@ -54,18 +96,12 @@ namespace PlanetDiscover.Core.VaelMora
                     _obs.Add(new Ob { Kind = K.Rect, X = pl.Pos.X, Z = pl.Pos.Z, Hx = f.X * 0.5f * pl.ScaleX, Hz = f.Z * 0.5f * pl.ScaleZ, Cos = (float)Math.Cos(y), Sin = (float)Math.Sin(y) });
                 }
             }
+            for (int r = 0; r < _runtimeObs.Count; r++)
+                _obs.Add(_runtimeObs[r]);
+
             _grid = new Dictionary<long, List<int>>();
             for (int i = 0; i < _obs.Count; i++)
-            {
-                Bounds(_obs[i], out float x0, out float z0, out float x1, out float z1);
-                for (int gx = (int)Math.Floor((x0 - MaxReach) / Cell); gx <= (int)Math.Floor((x1 + MaxReach) / Cell); gx++)
-                    for (int gz = (int)Math.Floor((z0 - MaxReach) / Cell); gz <= (int)Math.Floor((z1 + MaxReach) / Cell); gz++)
-                    {
-                        long k = Key(gx, gz);
-                        if (!_grid.TryGetValue(k, out var l)) _grid[k] = l = new List<int>();
-                        l.Add(i);
-                    }
-            }
+                IndexObstacle(i, _obs[i]);
         }
 
         private static void Bounds(Ob o, out float x0, out float z0, out float x1, out float z1)
@@ -107,6 +143,29 @@ namespace PlanetDiscover.Core.VaelMora
         /// <summary>Terreno proibido para um mob de raio <paramref name="body"/>: ácido, ravina, caminho final/Covil ou obstáculo.</summary>
         public static bool Blocked(VmVec2 p, float body) =>
             VaelMoraLayout.IsAcidWater(p) || VaelMoraLayout.IsChasm(p) || VaelMoraMobPlacement.IsForbidden(p) || Clearance(p) < body;
+
+        /// <summary>Se o mob nasceu ou foi empurrado para dentro de uma raiz/obstáculo, encontra o ponto livre mais próximo ao redor.</summary>
+        public static bool TryEjectFromObstacles(VmVec2 p, float body, out VmVec2 freePoint)
+        {
+            freePoint = p;
+            if (!Blocked(p, body)) return false;
+            float[] radii = { 1.2f, 2.2f, 3.4f, 4.8f, 6.5f };
+            for (int ri = 0; ri < radii.Length; ri++)
+            {
+                float r = radii[ri];
+                for (int a = 0; a < 16; a++)
+                {
+                    double rad = a * (Math.PI * 2.0 / 16.0);
+                    var cand = new VmVec2(p.X + (float)Math.Cos(rad) * r, p.Z + (float)Math.Sin(rad) * r);
+                    if (!Blocked(cand, body + 0.15f))
+                    {
+                        freePoint = cand;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
     }
 
     /// <summary>Desvio local (leque de direções com memória de lado) + A* em grade de 1 m para contornar a trilha de raízes/destroços.</summary>

@@ -20,6 +20,8 @@ namespace PlanetDiscover.Presentation.UI
         public const string StyleSheetResourcePath = "UI/GlobalCosmicChat";
         public const string BalloonFrameResourcePath = "Textures/UI/Dialogue/dialogue_balloon_cosmic_frame";
         public const string PortraitFrameResourcePath = "Textures/UI/Dialogue/dialogue_portrait_cosmic_frame";
+        public const string CosmicBackdropResourcePath = "Textures/UI/Dialogue/dialogue_cosmic_backdrop_aaa";
+        public const string TopCrestResourcePath = "Textures/UI/Dialogue/dialogue_top_crest_aaa";
 
         // Paleta oficial calibrada para Linear Color Space
         public static readonly Color PureDeepBlackFill = new Color(0.004f, 0.005f, 0.010f, 0.98f);
@@ -38,14 +40,19 @@ namespace PlanetDiscover.Presentation.UI
         private static bool _sheetLoaded;
         private static Texture2D _balloonFrameTex;
         private static Texture2D _portraitFrameTex;
+        private static Texture2D _cosmicBackdropTex;
+        private static Texture2D _topCrestTex;
         private static Sprite _balloonFrameSprite;
         private static Sprite _portraitFrameSprite;
+        private static Sprite _cosmicBackdropSprite;
+        private static Sprite _topCrestSprite;
         private static bool _customArtLoaded;
 
         private static Sprite _deepBlackCssBodySprite;
         private static Sprite _deepShadowSprite;
         private static Sprite _dividerGradientSprite;
         private static Sprite _roundedSprite;
+        private static Sprite _hollowBorderSprite;
         private static Sprite _tailTriangleSprite;
 
         public static StyleSheet LoadStyleSheet()
@@ -62,6 +69,8 @@ namespace PlanetDiscover.Presentation.UI
         public static Texture2D PortraitFrameTexture { get { EnsureCustomArtLoaded(); return _portraitFrameTex; } }
         public static Sprite BalloonFrameSprite { get { EnsureCustomArtLoaded(); return _balloonFrameSprite; } }
         public static Sprite PortraitFrameSprite { get { EnsureCustomArtLoaded(); return _portraitFrameSprite; } }
+        public static Sprite CosmicBackdropSprite { get { EnsureCustomArtLoaded(); return _cosmicBackdropSprite; } }
+        public static Sprite TopCrestSprite { get { EnsureCustomArtLoaded(); return _topCrestSprite; } }
 
         private static void EnsureCustomArtLoaded()
         {
@@ -71,8 +80,8 @@ namespace PlanetDiscover.Presentation.UI
             _balloonFrameTex = Resources.Load<Texture2D>(BalloonFrameResourcePath);
             if (_balloonFrameTex != null && _balloonFrameTex.width > 64 && _balloonFrameTex.height > 64)
             {
-                float bx = Mathf.Clamp(_balloonFrameTex.width * 0.215f, 24f, _balloonFrameTex.width * 0.40f);
-                float by = Mathf.Clamp(_balloonFrameTex.height * 0.265f, 24f, _balloonFrameTex.height * 0.40f);
+                float bx = Mathf.Clamp(_balloonFrameTex.width * 0.175f, 24f, _balloonFrameTex.width * 0.36f);
+                float by = Mathf.Clamp(_balloonFrameTex.height * 0.250f, 24f, _balloonFrameTex.height * 0.38f);
                 _balloonFrameSprite = Sprite.Create(
                     _balloonFrameTex,
                     new Rect(0, 0, _balloonFrameTex.width, _balloonFrameTex.height),
@@ -96,6 +105,32 @@ namespace PlanetDiscover.Presentation.UI
                     SpriteMeshType.FullRect);
                 _portraitFrameSprite.name = "PD_GlobalCosmicPortraitFrame";
             }
+
+            _cosmicBackdropTex = Resources.Load<Texture2D>(CosmicBackdropResourcePath);
+            if (_cosmicBackdropTex != null && _cosmicBackdropTex.width > 64 && _cosmicBackdropTex.height > 64)
+            {
+                _cosmicBackdropSprite = Sprite.Create(
+                    _cosmicBackdropTex,
+                    new Rect(0, 0, _cosmicBackdropTex.width, _cosmicBackdropTex.height),
+                    new Vector2(0.5f, 0.5f),
+                    100f,
+                    0,
+                    SpriteMeshType.FullRect);
+                _cosmicBackdropSprite.name = "PD_GlobalCosmicBackdropAAA";
+            }
+
+            _topCrestTex = Resources.Load<Texture2D>(TopCrestResourcePath);
+            if (_topCrestTex != null && _topCrestTex.width > 32 && _topCrestTex.height > 16)
+            {
+                _topCrestSprite = Sprite.Create(
+                    _topCrestTex,
+                    new Rect(0, 0, _topCrestTex.width, _topCrestTex.height),
+                    new Vector2(0.5f, 0.5f),
+                    100f,
+                    0,
+                    SpriteMeshType.FullRect);
+                _topCrestSprite.name = "PD_GlobalCosmicTopCrestAAA";
+            }
         }
 
         /// <summary>
@@ -109,15 +144,16 @@ namespace PlanetDiscover.Presentation.UI
             public UguiImage InnerBorder;
             public UguiImage BodyBg;
             public UguiImage CustomFrameOverlay;
+            public UguiImage TopCrestOverlay;
             public Color AccentColor = HeroAccentCyan;
 
             public void SetAccent(Color accent)
             {
                 AccentColor = accent;
                 if (InnerBorder != null)
-                    InnerBorder.color = new Color(accent.r, accent.g, accent.b, 0.84f);
+                    InnerBorder.color = new Color(accent.r, accent.g, accent.b, 0.78f);
                 if (OuterNeonHalo != null)
-                    OuterNeonHalo.color = new Color(accent.r, accent.g, accent.b, 0.26f);
+                    OuterNeonHalo.color = new Color(accent.r, accent.g, accent.b, 0.24f);
             }
 
             public void SetVisible(bool visible)
@@ -127,22 +163,24 @@ namespace PlanetDiscover.Presentation.UI
                 if (InnerBorder != null) InnerBorder.enabled = visible;
                 if (BodyBg != null) BodyBg.enabled = visible;
                 if (CustomFrameOverlay != null) CustomFrameOverlay.enabled = visible;
+                if (TopCrestOverlay != null) TopCrestOverlay.enabled = visible;
             }
 
             public void SetAlpha(float alpha)
             {
                 float a = Mathf.Clamp01(alpha);
                 if (OuterDepthShadow != null) OuterDepthShadow.color = new Color(0f, 0f, 0f, 0.90f * a);
-                if (OuterNeonHalo != null) OuterNeonHalo.color = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.28f * a);
-                if (InnerBorder != null) InnerBorder.color = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.84f * a);
+                if (OuterNeonHalo != null) OuterNeonHalo.color = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.26f * a);
+                if (InnerBorder != null) InnerBorder.color = new Color(AccentColor.r, AccentColor.g, AccentColor.b, 0.78f * a);
                 if (BodyBg != null) BodyBg.color = new Color(1f, 1f, 1f, a);
                 if (CustomFrameOverlay != null) CustomFrameOverlay.color = new Color(1f, 1f, 1f, a);
+                if (TopCrestOverlay != null) TopCrestOverlay.color = new Color(1f, 1f, 1f, a);
             }
 
             public void TickPulse(float elapsed, float alphaMultiplier = 1f)
             {
                 if (OuterNeonHalo == null || !OuterNeonHalo.enabled) return;
-                float breath = (0.22f + 0.08f * Mathf.Sin(elapsed * 2.4f)) * Mathf.Clamp01(alphaMultiplier);
+                float breath = (0.20f + 0.08f * Mathf.Sin(elapsed * 2.4f)) * Mathf.Clamp01(alphaMultiplier);
                 OuterNeonHalo.color = new Color(AccentColor.r, AccentColor.g, AccentColor.b, breath);
             }
         }
@@ -243,19 +281,35 @@ namespace PlanetDiscover.Presentation.UI
                 new Color(ac.r, ac.g, ac.b, 0.26f), -haloExpand);
             chrome.OuterNeonHalo = halo;
 
-            // 3. Borda fina luminosa sob a moldura metálica
-            var border = CreateSlicedLayer(boxRt, "GlobalChat_InnerBorder", RoundedSprite,
-                new Color(ac.r, ac.g, ac.b, 0.84f), -borderExpand);
+            // 3. Borda fina luminosa VAZADA (HollowBorderSprite: centro 100% transparente — impossível chapar o fundo!)
+            var border = CreateSlicedLayer(boxRt, "GlobalChat_InnerBorder", HollowBorderSprite,
+                new Color(ac.r, ac.g, ac.b, 0.78f), -borderExpand);
             chrome.InnerBorder = border;
 
-            // 4. Corpo PRETO PROFUNDO obsidiana com efeito CSS interno (reaproveita existingBgImage se houver)
+            // 4. Corpo PRETO PROFUNDO obsidiana AAA (vidro cósmico com nebulosa + astrolábio)
+            // Deixamos existingBgImage transparente e sempre criamos o filho GlobalChat_BodyBg ACIMA do InnerBorder.
             if (existingBgImage != null)
             {
-                existingBgImage.sprite = DeepBlackCssBodySprite;
-                existingBgImage.type = UguiImage.Type.Sliced;
-                existingBgImage.color = Color.white;
+                existingBgImage.sprite = null;
+                existingBgImage.color = new Color(0f, 0f, 0f, 0f);
                 existingBgImage.raycastTarget = false;
-                chrome.BodyBg = existingBgImage;
+            }
+            if (_cosmicBackdropSprite != null)
+            {
+                var bgGo = new GameObject("GlobalChat_BodyBg", typeof(RectTransform), typeof(UguiImage));
+                bgGo.transform.SetParent(boxRt, false);
+                var bgRt = (RectTransform)bgGo.transform;
+                bgRt.anchorMin = Vector2.zero;
+                bgRt.anchorMax = Vector2.one;
+                bgRt.offsetMin = new Vector2(2f, 2f);
+                bgRt.offsetMax = new Vector2(-2f, -2f);
+                var bgImg = bgGo.GetComponent<UguiImage>();
+                bgImg.sprite = _cosmicBackdropSprite;
+                bgImg.type = UguiImage.Type.Simple;
+                bgImg.preserveAspect = false;
+                bgImg.color = Color.white;
+                bgImg.raycastTarget = false;
+                chrome.BodyBg = bgImg;
             }
             else
             {
@@ -266,8 +320,27 @@ namespace PlanetDiscover.Presentation.UI
             if (_balloonFrameSprite != null)
             {
                 var frame = CreateSlicedLayer(boxRt, "GlobalChat_CosmicFrameArt", _balloonFrameSprite, Color.white, frameInset);
-                frame.pixelsPerUnitMultiplier = compact ? Mathf.Max(framePpuMultiplier, 4.4f) : framePpuMultiplier;
+                frame.pixelsPerUnitMultiplier = compact ? Mathf.Max(framePpuMultiplier, 4.2f) : Mathf.Min(framePpuMultiplier, 2.2f);
                 chrome.CustomFrameOverlay = frame;
+            }
+
+            // 6. Crista estelar esculpida centralizada no topo da moldura (somente em caixas de diálogo principais)
+            if (!compact && _topCrestSprite != null)
+            {
+                var crestGo = new GameObject("GlobalChat_TopCrestAAA", typeof(RectTransform), typeof(UguiImage));
+                crestGo.transform.SetParent(boxRt, false);
+                var cRt = (RectTransform)crestGo.transform;
+                cRt.anchorMin = new Vector2(0.5f, 1f);
+                cRt.anchorMax = new Vector2(0.5f, 1f);
+                cRt.pivot = new Vector2(0.5f, 0.5f);
+                cRt.anchoredPosition = new Vector2(0f, -frameInset * 0.55f);
+                cRt.sizeDelta = new Vector2(280f, 64f);
+                var cImg = crestGo.GetComponent<UguiImage>();
+                cImg.sprite = _topCrestSprite;
+                cImg.preserveAspect = true;
+                cImg.color = Color.white;
+                cImg.raycastTarget = false;
+                chrome.TopCrestOverlay = cImg;
             }
 
             if (insertBehindChildren)
@@ -276,10 +349,12 @@ namespace PlanetDiscover.Presentation.UI
                 shadow.transform.SetSiblingIndex(idx++);
                 halo.transform.SetSiblingIndex(idx++);
                 border.transform.SetSiblingIndex(idx++);
-                if (existingBgImage == null && chrome.BodyBg != null)
+                if (chrome.BodyBg != null)
                     chrome.BodyBg.transform.SetSiblingIndex(idx++);
                 if (chrome.CustomFrameOverlay != null)
-                    chrome.CustomFrameOverlay.transform.SetSiblingIndex(idx);
+                    chrome.CustomFrameOverlay.transform.SetSiblingIndex(idx++);
+                if (chrome.TopCrestOverlay != null)
+                    chrome.TopCrestOverlay.transform.SetSiblingIndex(idx);
             }
 
             return chrome;
@@ -681,6 +756,45 @@ namespace PlanetDiscover.Presentation.UI
                 _roundedSprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(r + 2, r + 2, r + 2, r + 2));
                 _roundedSprite.name = "PD_GlobalChatRounded";
                 return _roundedSprite;
+            }
+        }
+
+        /// <summary>Borda arredondada VAZADA 64×64 (3 px de espessura, interior 100% transparente — impede preenchimento chapado).</summary>
+        public static Sprite HollowBorderSprite
+        {
+            get
+            {
+                if (_hollowBorderSprite != null) return _hollowBorderSprite;
+                const int n = 64;
+                const float r = 18f;
+                const float thickness = 3.2f;
+                var tex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+                {
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear,
+                    name = "PD_GlobalChatHollowBorder"
+                };
+                var px = new Color32[n * n];
+                for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float fx = x + 0.5f;
+                    float fy = y + 0.5f;
+                    float cx = Mathf.Clamp(fx, r, n - r);
+                    float cy = Mathf.Clamp(fy, r, n - r);
+                    float d = Vector2.Distance(new Vector2(fx, fy), new Vector2(cx, cy));
+                    float outerMask = Mathf.Clamp01(r - d + 0.5f);
+                    float distWall = Mathf.Min(Mathf.Min(fx, n - fx), Mathf.Min(fy, n - fy));
+                    float inset = Mathf.Min(distWall, r - d);
+                    float innerHole = Mathf.Clamp01((thickness - inset) + 0.5f);
+                    byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(outerMask * innerHole * 255f), 0, 255);
+                    px[y * n + x] = new Color32(255, 255, 255, a);
+                }
+                tex.SetPixels32(px);
+                tex.Apply(false, true);
+                _hollowBorderSprite = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(r + 2, r + 2, r + 2, r + 2));
+                _hollowBorderSprite.name = "PD_GlobalChatHollowBorder";
+                return _hollowBorderSprite;
             }
         }
 

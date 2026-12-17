@@ -1,0 +1,531 @@
+/* =========================================================================
+ * SPACE SHIP UNIQUE SKILLS (2-6) + BESPOKE UI-UX + COSMIC STORY BATTLE HUD
+ * ========================================================================= */
+
+.armada-skill-root {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+/* ---- Bespoke Full-Screen Skill Cast UI-UX Layer (Non-Blocking) ---- */
+.armada-ux-stage {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.armada-ux-banner {
+    position: absolute;
+    top: 96px;
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 18px 8px 10px;
+    border-radius: 12px;
+    background-color: rgba(6, 12, 26, 0.88);
+    border-width: 1.5px;
+    border-color: rgba(64, 224, 255, 0.72);
+    min-width: 340px;
+    max-width: 540px;
+}
+
+.armada-ux-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    border-width: 1.5px;
+    border-color: rgba(255, 214, 92, 0.80);
+    margin-right: 12px;
+    background-color: rgba(12, 22, 42, 0.95);
+}
+
+.armada-ux-info {
+    flex-grow: 1;
+    flex-direction: column;
+}
+
+.armada-ux-kicker {
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: rgba(120, 232, 255, 0.92);
+    -unity-font-style: bold;
+}
+
+.armada-ux-title {
+    font-size: 16px;
+    color: #FFFFFF;
+    -unity-font-style: bold;
+    margin-top: 1px;
+}
+
+.armada-ux-phase {
+    font-size: 11px;
+    color: #FFD966;
+    margin-top: 2px;
+}
+
+.armada-ux-progress-bg {
+    height: 4px;
+    background-color: rgba(255, 255, 255, 0.14);
+    border-radius: 2px;
+    margin-top: 5px;
+    overflow: hidden;
+}
+
+.armada-ux-progress-fill {
+    height: 100%;
+    width: 100%;
+    background-color: #3CE6FF;
+}
+
+/* ---- Dynamic 2-to-6 Unique Skill Dock (Bottom Center above Vitals Dock) ---- */
+.armada-dock-wrap {
+    position: absolute;
+    bottom: 204px;
+    left: 0;
+    right: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.armada-ship-strip {
+    flex-direction: row;
+    align-items: center;
+    padding: 4px 14px;
+    margin-bottom: 6px;
+    border-radius: 16px;
+    background-color: rgba(5, 11, 24, 0.86);
+    border-width: 1px;
+    border-color: rgba(74, 218, 255, 0.45);
+}
+
+.armada-ship-callsign {
+    font-size: 11px;
+    color: #FFD966;
+    -unity-font-style: bold;
+    margin-right: 8px;
+}
+
+.armada-ship-name {
+    font-size: 11px;
+    color: #EAF8FF;
+    -unity-font-style: bold;
+    margin-right: 10px;
+}
+
+.armada-fleet-pill {
+    font-size: 10px;
+    color: #5CF2C8;
+    -unity-font-style: bold;
+    padding: 2px 8px;
+    border-radius: 9px;
+    background-color: rgba(20, 92, 78, 0.42);
+    border-width: 1px;
+    border-color: rgba(92, 242, 200, 0.48);
+    margin-right: 8px;
+}
+
+.armada-mini-btn {
+    height: 22px;
+    padding: 0 9px;
+    margin-left: 4px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(255, 204, 72, 0.72);
+    background-color: rgba(48, 30, 10, 0.82);
+    color: #FFE494;
+    font-size: 10px;
+    -unity-font-style: bold;
+}
+
+.armada-mini-btn:hover {
+    background-color: rgba(112, 70, 16, 0.94);
+    border-color: #FFE27A;
+}
+
+.armada-skills-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 10px;
+    border-radius: 14px;
+    background-color: rgba(4, 9, 20, 0.84);
+    border-width: 1.5px;
+    border-color: rgba(66, 206, 255, 0.42);
+}
+
+.armada-skill-slot {
+    width: 82px;
+    height: 86px;
+    margin-left: 4px;
+    margin-right: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    border-width: 1.5px;
+    border-color: rgba(88, 212, 255, 0.62);
+    background-color: rgba(10, 20, 40, 0.92);
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    overflow: hidden;
+}
+
+.armada-skill-slot:hover {
+    border-color: #FFE278;
+    background-color: rgba(20, 38, 68, 0.98);
+    scale: 1.05 1.05;
+}
+
+.armada-skill-slot--active {
+    border-color: #FFD859;
+    border-width: 2px;
+    background-color: rgba(46, 34, 12, 0.94);
+}
+
+.armada-skill-slot--cd {
+    opacity: 0.72;
+    border-color: rgba(120, 140, 170, 0.45);
+}
+
+.armada-skill-icon-box {
+    width: 46px;
+    height: 46px;
+    border-radius: 7px;
+    overflow: hidden;
+    background-color: rgba(4, 10, 22, 0.9);
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+.armada-skill-icon {
+    width: 100%;
+    height: 100%;
+}
+
+.armada-skill-cd-curtain {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(4, 8, 18, 0.76);
+}
+
+.armada-skill-cd-text {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    -unity-text-align: middle-center;
+    font-size: 14px;
+    color: #FFE066;
+    -unity-font-style: bold;
+}
+
+.armada-skill-key {
+    position: absolute;
+    top: 2px;
+    left: 3px;
+    padding: 0 4px;
+    border-radius: 4px;
+    background-color: rgba(4, 10, 22, 0.90);
+    border-width: 1px;
+    border-color: rgba(255, 214, 92, 0.75);
+    font-size: 9px;
+    color: #FFE278;
+    -unity-font-style: bold;
+}
+
+.armada-skill-cost {
+    position: absolute;
+    top: 2px;
+    right: 3px;
+    font-size: 8px;
+    color: #7EE8FF;
+    -unity-font-style: bold;
+    background-color: rgba(4, 10, 22, 0.85);
+    padding: 0 3px;
+    border-radius: 3px;
+}
+
+.armada-skill-name {
+    font-size: 9px;
+    color: #F2FAFF;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    width: 100%;
+}
+
+.armada-skill-buff-bg {
+    width: 100%;
+    height: 3px;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+}
+
+.armada-skill-buff-fill {
+    height: 100%;
+    width: 0%;
+    background-color: #FFD859;
+}
+
+/* ---- Tooltip Card ---- */
+.armada-skill-tooltip {
+    position: absolute;
+    bottom: 314px;
+    width: 340px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background-color: rgba(5, 10, 24, 0.96);
+    border-width: 1.5px;
+    border-color: rgba(255, 210, 88, 0.72);
+}
+
+.armada-tt-title {
+    font-size: 13px;
+    color: #FFE382;
+    -unity-font-style: bold;
+}
+
+.armada-tt-tag {
+    font-size: 10px;
+    color: #6CE8FF;
+    -unity-font-style: bold;
+    margin-bottom: 4px;
+}
+
+.armada-tt-desc {
+    font-size: 11px;
+    color: #D8ECFF;
+    white-space: normal;
+    margin-bottom: 6px;
+}
+
+.armada-tt-stats {
+    font-size: 10px;
+    color: #9EE8C8;
+    -unity-font-style: bold;
+}
+
+/* ---- Cosmic Story Battle Live HUD (Top Center) ---- */
+.story-hud-wrap {
+    position: absolute;
+    top: 12px;
+    left: 0;
+    right: 0;
+    align-items: center;
+}
+
+.story-hud-card {
+    min-width: 490px;
+    max-width: 620px;
+    padding: 8px 16px;
+    border-radius: 12px;
+    background-color: rgba(6, 12, 26, 0.90);
+    border-width: 1.5px;
+    border-color: rgba(255, 206, 78, 0.76);
+}
+
+.story-hud-top-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 5px;
+}
+
+.story-hud-title {
+    font-size: 13px;
+    color: #FFE48A;
+    -unity-font-style: bold;
+}
+
+.story-hud-wave {
+    font-size: 11px;
+    color: #70EAFF;
+    -unity-font-style: bold;
+    padding: 2px 9px;
+    border-radius: 8px;
+    background-color: rgba(16, 48, 76, 0.75);
+    border-width: 1px;
+    border-color: rgba(112, 234, 255, 0.55);
+}
+
+.story-teams-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+
+.story-team-anu {
+    font-size: 11px;
+    color: #5CF2FF;
+    -unity-font-style: bold;
+}
+
+.story-team-archon {
+    font-size: 11px;
+    color: #FF5D8F;
+    -unity-font-style: bold;
+}
+
+.story-tug-bg {
+    height: 7px;
+    border-radius: 4px;
+    background-color: rgba(255, 58, 108, 0.58);
+    overflow: hidden;
+    margin-bottom: 5px;
+}
+
+.story-tug-fill {
+    height: 100%;
+    width: 50%;
+    background-color: #36DCFF;
+}
+
+.story-boss-box {
+    margin-top: 4px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background-color: rgba(46, 10, 26, 0.85);
+    border-width: 1px;
+    border-color: rgba(255, 62, 118, 0.75);
+}
+
+.story-boss-lbl {
+    font-size: 11px;
+    color: #FF94B4;
+    -unity-font-style: bold;
+    margin-bottom: 3px;
+}
+
+.story-boss-hp-bg {
+    height: 8px;
+    border-radius: 4px;
+    background-color: rgba(18, 4, 12, 0.90);
+    overflow: hidden;
+}
+
+.story-boss-hp-fill {
+    height: 100%;
+    width: 100%;
+    background-color: #FF2E6B;
+}
+
+/* ---- Commander Radio Strip ---- */
+.story-radio-card {
+    position: absolute;
+    left: 20px;
+    top: 120px;
+    width: 340px;
+    padding: 9px 13px;
+    border-radius: 10px;
+    background-color: rgba(6, 14, 30, 0.90);
+    border-left-width: 4px;
+    border-left-color: #38E0FF;
+    border-top-width: 1px;
+    border-right-width: 1px;
+    border-bottom-width: 1px;
+    border-top-color: rgba(100, 220, 255, 0.42);
+    border-right-color: rgba(100, 220, 255, 0.42);
+    border-bottom-color: rgba(100, 220, 255, 0.42);
+}
+
+.story-radio-speaker {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    color: #FFD966;
+    -unity-font-style: bold;
+    margin-bottom: 3px;
+}
+
+.story-radio-msg {
+    font-size: 11px;
+    color: #ECF8FF;
+    white-space: normal;
+}
+
+/* ---- Cosmic Story Resolution Banner ---- */
+.story-result-backdrop {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: rgba(2, 6, 16, 0.68);
+    align-items: center;
+    justify-content: center;
+}
+
+.story-result-card {
+    width: 560px;
+    padding: 22px 26px;
+    border-radius: 16px;
+    background-color: rgba(8, 16, 34, 0.97);
+    border-width: 2px;
+    border-color: #FFD859;
+    align-items: center;
+}
+
+.story-result-kicker {
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: #6CE8FF;
+    -unity-font-style: bold;
+}
+
+.story-result-title {
+    font-size: 24px;
+    color: #FFE484;
+    -unity-font-style: bold;
+    margin-top: 4px;
+    margin-bottom: 10px;
+    -unity-text-align: middle-center;
+}
+
+.story-result-summary {
+    font-size: 13px;
+    color: #E2F2FF;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    margin-bottom: 16px;
+}
+
+.story-result-actions {
+    flex-direction: row;
+    justify-content: center;
+}
+
+.story-result-btn {
+    height: 38px;
+    padding: 0 20px;
+    margin-left: 6px;
+    margin-right: 6px;
+    border-radius: 9px;
+    border-width: 1.5px;
+    border-color: #FFD859;
+    background-color: rgba(68, 44, 12, 0.92);
+    color: #FFF0B3;
+    font-size: 12px;
+    -unity-font-style: bold;
+}
+
+.story-result-btn:hover {
+    background-color: rgba(132, 84, 18, 0.98);
+}
+
+.story-result-btn--cyan {
+    border-color: #48E0FF;
+    background-color: rgba(12, 54, 78, 0.92);
+    color: #DCF8FF;
+}

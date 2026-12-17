@@ -196,7 +196,10 @@ namespace PlanetDiscover.Presentation
         private GameSession Session => _scene != null ? _scene.Session : null;
         private WalkGridNavGraph Nav => _scene != null ? _scene.NavGraph : null;
         private CombatUnitState Hero => Session?.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null;
-        private CombatUnitState PartnerUnit => _scene != null && _scene.PartnerTransform != null && Session?.PlayerSquad != null && Session.PlayerSquad.Count > 1 ? Session.PlayerSquad[1] : null;
+        private CombatUnitState PartnerUnit =>
+            _scene != null && _scene.PartnerTransform != null && _scene.PartnerTransform.gameObject.activeInHierarchy
+                ? _scene.GetActiveUnitForActor(_scene.PartnerTransform)
+                : null;
 
         private System.Func<int, bool> _hotbarCaster;
 
@@ -778,6 +781,7 @@ namespace PlanetDiscover.Presentation
             {
                 var u = squad[s];
                 if (u == null) continue;
+                u.TickGlobalCooldown(dt);
                 if (_heroDeathTimer <= 0f) u.TickPassiveManaRegen(dt);
                 if (u.SkillCooldowns == null) continue;
                 for (int i = u.SkillCooldowns.Count - 1; i >= 0; i--)
@@ -816,10 +820,13 @@ namespace PlanetDiscover.Presentation
                 _target = _hovered;
                 _queuedSlot = -1;
                 _clickedEnemyThisFrame = true;
+                _explicitClickedTarget = true;
+                _autoHuntChainActive = true; // clicar 1x ou 2x em cima do inimigo aproxima e auto-ataca continuamente até abater!
+                _bufferedAttack = true;
+                _autoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
                 EnterEngagedCombat(); // t667u/t668u: clicar para bater = combate engajado (raio curto)
                 if (intent == WorldPointerClickIntent.AttackEnemyAutoChain)
                 {
-                    _autoHuntChainActive = true;
                     CameraOrbitInput.CancelGesture();
                 }
                 if (_hovered == _boss) OnBossClicked(); else _bossFocusZone = CrabHitZone.Body; // foco na pinça (Gênese)
@@ -838,6 +845,7 @@ namespace PlanetDiscover.Presentation
                 // mas preserva o alvo em soft-lock se ainda estiver vivo dentro do alcance de engajamento!
                 CancelAutoRetarget();
                 _autoHuntChainActive = false;
+                _explicitClickedTarget = false;
                 if (_target != null)
                 {
                     float dist = IsAlive(_target) ? Vector3.Distance(HeroPos, EnemyPos(_target)) : 999f;
@@ -927,10 +935,10 @@ namespace PlanetDiscover.Presentation
             if (!s.IsUnlocked) { _scene.Toast(s.LockReasonPt); return; }
             string tacticalBlock = ClassSkillBarAndCooldownSystem.WorldUseBlockReason(s, Session != null ? Session.ActiveLanguage : PlanetDiscover.Core.GameLanguage.BR);
             if (!string.IsNullOrEmpty(tacticalBlock)) { _scene.Toast(tacticalBlock); return; }
-            float cdRem = Hero.GetSkillCooldown(s.SkillId);
+            float cdRem = Hero.GetEffectiveSkillCooldown(s.SkillId);
             if (cdRem > 0.01f)
             {
-                // Tolerância de Input Buffer (0.25s): se a skill está quase pronta, entra na fila fluida!
+                // Tolerância de Input Buffer (0.25s): se a skill/GCD está quase pronto, entra na fila fluida!
                 if (CombatFluidityRules.IsWithinCooldownQueueTolerance(cdRem) && Hero.CurrentMp >= s.MpCost)
                     _fluidBuffer.Queue(BufferedCombatActionKind.SkillSlot, slotIndex);
                 return;
@@ -955,7 +963,7 @@ namespace PlanetDiscover.Presentation
             EnterEngagedCombat(); // t667u: usar habilidade = combate engajado (ataca sozinho quem estiver no raio curto)
             if (TryFreeCastSlot(s)) return; // área em volta de si / mira no chão: sem alvo
             var tgt = _hovered ?? _target;
-            float skillAutoRadius = Mathf.Max(AutoHuntChainRadiusMeters, Mathf.Min(SlotRangeMeters(s) + 1.0f, 8.0f));
+            float skillAutoRadius = Mathf.Max(AutoHuntChainRadiusMeters, Mathf.Min(SlotRangeMeters(s) + 1.0f, 12.0f));
             if (tgt == null || !IsTargetable(tgt)) tgt = FindAutoTarget(HeroPos, skillAutoRadius, false) ?? (IsAlive(tgt) ? tgt : null);
             if (tgt == null) { _scene.Toast($"Sem alvo para {s.DisplayName}."); return; }
             _target = tgt;
@@ -967,6 +975,7 @@ namespace PlanetDiscover.Presentation
             var hero = Hero;
             hero.CurrentMp -= s.MpCost;
             if (s.CooldownTotalSeconds > 0.01f) hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
+            hero.TriggerGlobalCooldown();
             _combatFlow.RegisterSkillCast(s.SkillId, s.CooldownTotalSeconds >= 60f, cancelledRecovery: false);
             Session?.NotifyWorldSkillCast(1);
             PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, HeroPos, HeroPos, _scene.CurrentHeroGroundY);
@@ -1048,6 +1057,8 @@ namespace PlanetDiscover.Presentation
 
             Vector3 tp = EnemyPos(_target);
             bool inReach = AutoCombatRules.InReach(Flat2(HeroPos), Flat2(tp), bodyRadius, reachSurface, _autoInReach);
+            if (inReach && !CombatLineOfSightAndDetour.HasCombatLineOfSight(HeroPos, tp, _scene.HeroTransform, _target.T))
+                inReach = false; // obstáculo sólido no caminho: contorna pelo A* antes de golpear!
             _autoInReach = inReach;
             if (playerSteering && slot == null) return;
             var autoAct = AutoCombatRules.Decide(IsTargetable(_target), IsHeroRooted, inReach);
@@ -1090,9 +1101,10 @@ namespace PlanetDiscover.Presentation
 
             if (slot != null)
             {
-                if (!slot.IsUnlocked || Hero.GetSkillCooldown(slot.SkillId) > 0.01f || Hero.CurrentMp < slot.MpCost) { _queuedSlot = -1; return; }
+                if (!slot.IsUnlocked || Hero.GetEffectiveSkillCooldown(slot.SkillId) > 0.01f || Hero.CurrentMp < slot.MpCost) { _queuedSlot = -1; return; }
                 Hero.CurrentMp -= slot.MpCost;
                 if (slot.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(slot.SkillId, slot.CooldownTotalSeconds);
+                Hero.TriggerGlobalCooldown();
                 _combatFlow.RegisterSkillCast(slot.SkillId, slot.CooldownTotalSeconds >= 60f, canSkillCancel);
                 if (!slot.IsBasicFreeSkill) Session?.NotifyWorldSkillCast(1);
                 PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(slot.SkillId, HeroPos, tp);
@@ -1115,7 +1127,7 @@ namespace PlanetDiscover.Presentation
                     tgt.State != EnemyState.Idle);
                 _bufferedAttack = false;
                 StartHeroStrike(tgt, 1.0f, false, ElementType.Physical, null, range);
-                if (_target == tgt && !_autoHuntChainActive && !_engagedCombat && AutoCombatRules.ShouldDropTargetAfterBasic(chained, tgt.IsBoss, tgt.IsGenesisNode, tgt.State == EnemyState.Idle)) _target = null;
+                if (_target == tgt && !_autoHuntChainActive && !_explicitClickedTarget && !_engagedCombat && AutoCombatRules.ShouldDropTargetAfterBasic(chained, tgt.IsBoss, tgt.IsGenesisNode, tgt.State == EnemyState.Idle)) _target = null;
             }
         }
 
@@ -1215,6 +1227,8 @@ namespace PlanetDiscover.Presentation
         {
             var anim = _scene.HeroAnimator;
             Vector3 tp = EnemyPos(e);
+            if (e != null && !CombatLineOfSightAndDetour.HasCombatLineOfSight(HeroPos, tp, _scene.HeroTransform, e.T))
+                return;
             // Ciclo cheio (AttackTimingRules): antecipação → impacto no quadro do clip → recuperação até o próximo golpe.
             // Velocidade de Ataque alta (≥1,4x) vira combo de 2 golpes; ≥1,8x de 3. Média de dano do combo preservada.
             float basicCycle = HeroBasicAttackInterval;
@@ -1333,7 +1347,9 @@ namespace PlanetDiscover.Presentation
                 Apply = () =>
                 {
                     if (!IsAlive(e) || _heroDeathTimer > 0f) return;
-                    if (FlatDist(HeroPos, EnemyPos(e)) > reach) return; // saiu do alcance: golpe no ar
+                    Vector3 epNow = EnemyPos(e);
+                    if (FlatDist(HeroPos, epNow) > reach) return; // saiu do alcance: golpe no ar
+                    if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(HeroPos, epNow, _scene.HeroTransform, e.T)) return; // parede/obstáculo no meio
                     PerformHeroStrike(e, power, isSkill, effectiveElement, finisher, tag, forceMagicStat);
                 }
             });
@@ -1373,9 +1389,12 @@ namespace PlanetDiscover.Presentation
             _sinceLastBasic += dt;
             if (_queuedSupport != null && (_scene.HeroAnimator == null || !_scene.HeroAnimator.IsActionCommitted))
             {
-                var q = _queuedSupport;
-                _queuedSupport = null;
-                if (_heroDeathTimer <= 0f && Hero.GetSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= q.MpCost) ExecuteSupportSkill(q);
+                if (!Hero.IsOnGlobalCooldown)
+                {
+                    var q = _queuedSupport;
+                    _queuedSupport = null;
+                    if (_heroDeathTimer <= 0f && Hero.GetEffectiveSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= q.MpCost) ExecuteSupportSkill(q);
+                }
             }
             for (int i = _pendingHits.Count - 1; i >= 0; i--)
             {
@@ -1513,6 +1532,7 @@ namespace PlanetDiscover.Presentation
                 ? (partnerProfile.ReachMeters + TargetBodyRadius(e))
                 : (e.IsBoss ? 5.5f : 3.5f);
             if (FlatDist(pt.position, EnemyPos(e)) > partnerReach) return;
+            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(pt.position, EnemyPos(e), pt, e.T)) return;
 
             _partnerAttackTimer = 0f;
             // Skill PRÓPRIA do herói que está no slot de parceiro (barra, recarga e MP dele) — nunca o Corte Solar fixo do Korr.
@@ -1849,10 +1869,12 @@ namespace PlanetDiscover.Presentation
             Vector3 huntGoal = HuntGoal(e, tp, seen);
             float dist = FlatDist(p, tp);
 
+            bool physicalLos = CombatLineOfSightAndDetour.HasCombatLineOfSight(p, tp, e.T, tt);
+
             // Lobo Vulcânico RANGED: ataca de longe cuspindo fogo + ativa habilidade especial Rajada de Magma!
             if (e.IsRangedFireWolf)
             {
-                bool hasLos = seen || HasLineOfSight(e, tp);
+                bool hasLos = physicalLos && (seen || HasLineOfSight(e, tp));
                 if (dist > e.AttackRange || !hasLos)
                 {
                     e.State = EnemyState.Chase;
@@ -1870,10 +1892,10 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            if (dist > e.AttackRange)
+            if (dist > e.AttackRange || !physicalLos)
             {
-                // Bote (gap-closer): alvo a até 4 m — inclusive passando correndo do lado
-                if (MonsterAggressionRules.ShouldLunge(dist, e.AttackRange, e.AttackCd, e.LungeCd) && !IsCrowdControlled(e))
+                // Bote (gap-closer): alvo a até 4 m — somente se não houver parede/pilar/raiz bloqueando
+                if (physicalLos && MonsterAggressionRules.ShouldLunge(dist, e.AttackRange, e.AttackCd, e.LungeCd) && !IsCrowdControlled(e))
                 {
                     e.State = EnemyState.Attack;
                     BeginEnemyStrike(e, tp, targetPartner, true);
@@ -1882,7 +1904,7 @@ namespace PlanetDiscover.Presentation
                 e.State = EnemyState.Chase;
                 float chaseStop = 0.8f; // sem visão: vai até a última posição conhecida
                 Vector3 chaseGoal = huntGoal;
-                if (seen) chaseGoal = ChaseGoal(e, tp, out chaseStop); // slot do cerco
+                if (seen && physicalLos) chaseGoal = ChaseGoal(e, tp, out chaseStop); // slot do cerco
                 FollowPath(e, chaseGoal, MonsterAggressionRules.ChaseSpeed(e.MoveSpeed, dist), chaseStop, dt); // arrancada quando longe
                 return;
             }
@@ -2108,6 +2130,7 @@ namespace PlanetDiscover.Presentation
                 MonsterSwingArcFx.Play(feet, dir, e.Height, e.CurrentMove, hitIndex, Mathf.Max(0, e.StrikeCounter - 1));
             }
             if (FlatDist(p, tp) > e.AttackRange + EnemyDodgeExtraMeters) return; // esquivou saindo do alcance
+            if (!CombatLineOfSightAndDetour.HasCombatLineOfSight(p, tp, e.T, tt)) return; // obstáculo/parede no meio
             if (EnemyStrikeMissedByBlind(e)) return; // Blind: 50% de erro no golpe físico
 
             var unit = targetPartner ? partner : Hero;
@@ -2205,6 +2228,27 @@ namespace PlanetDiscover.Presentation
                     return;
                 }
                 OnHeroDefeated();
+                return;
+            }
+
+            // Revide imediato: com Ataque Automático ligado, ao tomar golpe trava e revida na hora!
+            WorldEnemy attacker = (monsterHit != null && IsTargetable(monsterHit))
+                ? monsterHit
+                : FindAutoTarget(fromPos, AutoAttackToggleRules.LeashMeters, engagedOnly: false);
+            if (AutoAttackToggleRules.ShouldRetaliateOnHit(
+                    AutoAttackToggleState.Enabled,
+                    unit.CurrentHp > 0 && _heroDeathTimer <= 0f,
+                    attacker != null && IsTargetable(attacker),
+                    IsHeroInSafeArea))
+            {
+                if (_target == null || !IsTargetable(_target))
+                    _target = attacker;
+                _autoHuntChainActive = true;
+                _autoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
+                EnterEngagedCombat();
+                _scene?.FaceHeroTowards(EnemyPos(_target));
+                if (_basicCd > 0.08f) _basicCd = 0f;
+                _bufferedAttack = true;
             }
         }
 

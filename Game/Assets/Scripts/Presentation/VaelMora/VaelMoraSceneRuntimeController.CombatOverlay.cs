@@ -169,7 +169,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (val.CurrentMp <= 0) val.CurrentMp = val.MaxMp;
             }
 
-            if (IsAureliaInParty)
+            if (IsAureliaRecruited)
                 EnsureAureliaInPlayerSquad();
         }
 
@@ -179,16 +179,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Session.MainStory != null && Session.MainStory.RecruitedLegendaryIds != null
                 && !Session.MainStory.RecruitedLegendaryIds.Contains("paladina_solar"))
                 Session.MainStory.RecruitedLegendaryIds.Add("paladina_solar");
-            if (Session.Party != null && !Session.Party.Contains("party_aurelia"))
-                Session.Party.TryAddMember("party_aurelia", out _);
 
-            CombatUnitState existing = FindSquadUnitByTag("aurelia", "paladina_solar");
+            CombatUnitState existing = FindSquadUnitByTag("aurelia", "paladina_solar")
+                                       ?? FindReserveUnitByTag("aurelia", "paladina_solar");
             if (existing != null)
             {
+                if (string.IsNullOrWhiteSpace(existing.BaseLineageId))
+                    existing.BaseLineageId = "paladina_solar";
+                Session.EnsureAureliaUniqueSolarLance(existing);
                 KharDunWorldCombatController.ApplyCurveTo(existing);
                 if (existing.CurrentHp <= 0) existing.CurrentHp = existing.MaxHp;
                 return existing;
             }
+
+            if (Session.Party != null && !Session.Party.Contains("party_aurelia"))
+                Session.Party.TryAddMember("party_aurelia", out _);
 
             int lv = _heroUnit != null ? Mathf.Max(1, _heroUnit.Level) : 1;
             var aurelia = new CombatUnitState
@@ -200,6 +205,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 ActiveJob = JobType.StarPaladin,
                 SecondaryJob = JobType.BioMage,
                 ArcanaClassId = "paladina_solar",
+                BaseLineageId = "paladina_solar",
                 BaseMaxHp = 130,
                 CurrentHp = 130,
                 BaseMaxMp = 64,
@@ -210,6 +216,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 BaseSpeed = 14,
                 UnlockedSkillIds = new List<string> { "skill_basic_strike", "skill_leg_supernova_sagrada" }
             };
+            Session.EnsureAureliaUniqueSolarLance(aurelia);
             KharDunWorldCombatController.ApplyCurveTo(aurelia);
             aurelia.CurrentHp = aurelia.MaxHp;
             aurelia.CurrentMp = aurelia.MaxMp;
@@ -224,14 +231,19 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         private CombatUnitState FindSquadUnitByTag(string tokenA, string tokenB)
+            => FindUnitInListByTag(Session?.PlayerSquad, tokenA, tokenB);
+
+        private CombatUnitState FindReserveUnitByTag(string tokenA, string tokenB)
+            => FindUnitInListByTag(Session?.ReserveSquad, tokenA, tokenB);
+
+        private static CombatUnitState FindUnitInListByTag(List<CombatUnitState> list, string tokenA, string tokenB)
         {
-            var squad = Session?.PlayerSquad;
-            if (squad == null) return null;
-            for (int i = 0; i < squad.Count; i++)
+            if (list == null) return null;
+            for (int i = 0; i < list.Count; i++)
             {
-                var u = squad[i];
+                var u = list[i];
                 if (u == null) continue;
-                string hay = ((u.UnitId ?? "") + " " + (u.ArcanaClassId ?? "") + " " + (u.Name ?? "")).ToLowerInvariant();
+                string hay = ((u.UnitId ?? "") + " " + (u.ArcanaClassId ?? "") + " " + (u.BaseLineageId ?? "") + " " + (u.Name ?? "")).ToLowerInvariant();
                 if ((!string.IsNullOrEmpty(tokenA) && hay.Contains(tokenA))
                     || (!string.IsNullOrEmpty(tokenB) && hay.Contains(tokenB)))
                     return u;
@@ -240,7 +252,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         }
 
         private CombatUnitState ValeriusUnit => FindSquadUnitByTag("valerius", "grao_arquiteto");
-        private CombatUnitState AureliaUnit => IsAureliaInParty ? FindSquadUnitByTag("aurelia", "paladina_solar") : null;
+        private CombatUnitState AureliaUnit => IsAureliaRecruited ? FindSquadUnitByTag("aurelia", "paladina_solar") : null;
 
         public void ToggleVaelMoraPartnerAiPanel()
         {

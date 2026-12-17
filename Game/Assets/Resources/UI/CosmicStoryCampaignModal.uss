@@ -1,0 +1,262 @@
+/* =========================================================================
+ * COSMIC STORY CAMPAIGN MODAL — TEAM-VS-TEAM GALACTIC WAR ROOM (AAA)
+ * ========================================================================= */
+
+.cstory-backdrop {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: rgba(2, 6, 16, 0.95);
+    flex-direction: column;
+    padding: 16px 20px;
+}
+
+.cstory-bg-art {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    opacity: 0.34;
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+.cstory-topbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 18px;
+    border-radius: 12px;
+    background-color: rgba(6, 12, 28, 0.90);
+    border-width: 1.5px;
+    border-color: rgba(255, 206, 78, 0.68);
+    margin-bottom: 12px;
+}
+
+.cstory-kicker {
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: #6CE8FF;
+    -unity-font-style: bold;
+}
+
+.cstory-title {
+    font-size: 22px;
+    color: #FFE48A;
+    -unity-font-style: bold;
+}
+
+.cstory-progress-pill {
+    padding: 5px 12px;
+    border-radius: 14px;
+    background-color: rgba(26, 48, 84, 0.85);
+    border-width: 1px;
+    border-color: rgba(112, 232, 255, 0.56);
+    font-size: 11px;
+    color: #D8F8FF;
+    -unity-font-style: bold;
+    margin-right: 10px;
+}
+
+.cstory-body {
+    flex-grow: 1;
+    flex-direction: row;
+    overflow: hidden;
+}
+
+.cstory-acts-col {
+    width: 34%;
+    margin-right: 14px;
+    padding: 10px;
+    border-radius: 12px;
+    background-color: rgba(6, 12, 26, 0.88);
+    border-width: 1px;
+    border-color: rgba(88, 204, 255, 0.42);
+}
+
+.cstory-act-btn {
+    padding: 11px 13px;
+    margin-bottom: 8px;
+    border-radius: 10px;
+    border-width: 1.5px;
+    border-color: rgba(84, 178, 236, 0.40);
+    background-color: rgba(10, 20, 42, 0.90);
+    align-items: flex-start;
+    flex-direction: column;
+}
+
+.cstory-act-btn:hover {
+    border-color: #7CEAFF;
+    background-color: rgba(18, 36, 68, 0.96);
+}
+
+.cstory-act-btn--selected {
+    border-color: #FFD859;
+    background-color: rgba(58, 38, 12, 0.94);
+}
+
+.cstory-act-btn--done {
+    border-color: rgba(92, 242, 198, 0.72);
+}
+
+.cstory-act-btn--locked {
+    opacity: 0.58;
+}
+
+.cstory-act-code {
+    font-size: 10px;
+    letter-spacing: 1.8px;
+    color: #FFD866;
+    -unity-font-style: bold;
+}
+
+.cstory-act-name {
+    font-size: 13px;
+    color: #FFFFFF;
+    -unity-font-style: bold;
+    margin-top: 2px;
+}
+
+.cstory-act-sector {
+    font-size: 10px;
+    color: #9ED6F8;
+    margin-top: 2px;
+}
+
+/* ---- War Room Dossier (Right) ---- */
+.cstory-dossier-col {
+    flex-grow: 1;
+    padding: 16px 18px;
+    border-radius: 12px;
+    background-color: rgba(6, 13, 28, 0.90);
+    border-width: 1.5px;
+    border-color: rgba(255, 206, 78, 0.56);
+    flex-direction: column;
+}
+
+.cstory-dos-title {
+    font-size: 22px;
+    color: #FFE48A;
+    -unity-font-style: bold;
+}
+
+.cstory-dos-sector {
+    font-size: 12px;
+    color: #74E8FF;
+    -unity-font-style: bold;
+    margin-top: 2px;
+    margin-bottom: 8px;
+}
+
+.cstory-dos-briefing {
+    font-size: 12px;
+    color: #E2F2FF;
+    white-space: normal;
+    margin-bottom: 10px;
+}
+
+.cstory-radio-quote {
+    padding: 8px 12px;
+    border-radius: 8px;
+    background-color: rgba(12, 28, 52, 0.85);
+    border-left-width: 3px;
+    border-left-color: #38E0FF;
+    font-size: 11px;
+    color: #C8F4FF;
+    white-space: normal;
+    margin-bottom: 12px;
+}
+
+.cstory-teams-grid {
+    flex-direction: row;
+    flex-grow: 1;
+    margin-bottom: 10px;
+}
+
+.cstory-team-box {
+    flex-grow: 1;
+    width: 48%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background-color: rgba(8, 22, 42, 0.88);
+    border-width: 1px;
+    border-color: rgba(74, 224, 255, 0.52);
+    margin-right: 10px;
+}
+
+.cstory-team-box--archon {
+    margin-right: 0;
+    background-color: rgba(30, 10, 26, 0.88);
+    border-color: rgba(255, 76, 128, 0.58);
+}
+
+.cstory-team-hdr {
+    font-size: 12px;
+    color: #6CEAFF;
+    -unity-font-style: bold;
+    margin-bottom: 6px;
+}
+
+.cstory-team-hdr--archon {
+    color: #FF78A4;
+}
+
+.cstory-team-line {
+    font-size: 11px;
+    color: #E8F6FF;
+    margin-bottom: 3px;
+    white-space: normal;
+}
+
+.cstory-rewards-bar {
+    padding: 9px 13px;
+    border-radius: 9px;
+    background-color: rgba(34, 24, 8, 0.84);
+    border-width: 1px;
+    border-color: rgba(255, 210, 88, 0.56);
+    margin-bottom: 12px;
+}
+
+.cstory-rewards-lbl {
+    font-size: 11px;
+    color: #FFE48A;
+    -unity-font-style: bold;
+    white-space: normal;
+}
+
+.cstory-footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.cstory-start-btn {
+    height: 44px;
+    padding: 0 28px;
+    border-radius: 10px;
+    border-width: 2px;
+    border-color: #FFE274;
+    background-color: rgba(132, 78, 12, 0.96);
+    color: #FFF8D4;
+    font-size: 14px;
+    -unity-font-style: bold;
+    margin-left: 10px;
+}
+
+.cstory-start-btn:hover {
+    background-color: rgba(182, 110, 18, 0.99);
+}
+
+.cstory-secondary-btn {
+    height: 40px;
+    padding: 0 18px;
+    border-radius: 9px;
+    border-width: 1.5px;
+    border-color: #4CE0FF;
+    background-color: rgba(12, 50, 78, 0.92);
+    color: #DCF8FF;
+    font-size: 12px;
+    -unity-font-style: bold;
+}

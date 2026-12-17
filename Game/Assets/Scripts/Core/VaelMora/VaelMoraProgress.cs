@@ -47,6 +47,7 @@ namespace PlanetDiscover.Core.VaelMora
         public bool GoldenPathsRevealed;
         public bool HasAcidImmunity;
         public bool RuinsPrismRelicOpened;
+        public bool GateArrivalDialogueSeen;
         public bool GateOpened;
         public bool EnteredCrystalGuardianArena;
         public bool VaelDefeated;
@@ -184,7 +185,7 @@ namespace PlanetDiscover.Core.VaelMora
             void B(string k, bool v) { if (v) sb.Append(k).Append("=1;"); }
             B("arr", ArrivalCutsceneSeen); B("aur", AureliaRecruited); B("scn", ScannerOutpostActivated); B("ring", RingAwakened); B("fts", FirstTimeShiftSeen);
             B("tmp", TempleSolved); B("mem", HasMemoriaIntactaAnu); B("eb", EastBridgeShortcutOpen); B("gp", GoldenPathsRevealed);
-            B("imm", HasAcidImmunity); B("prism", RuinsPrismRelicOpened); B("gate", GateOpened); B("cga", EnteredCrystalGuardianArena);
+            B("imm", HasAcidImmunity); B("prism", RuinsPrismRelicOpened); B("gatearr", GateArrivalDialogueSeen); B("gate", GateOpened); B("cga", EnteredCrystalGuardianArena);
             B("vael", VaelDefeated); B("ch2", Chapter02Completed); B("dc2", DestinyCrystalClaimed); B("gen", HasCristalDaGeneseViva);
             sb.Append("cc=").Append(CyanCrystalsCollected).Append(';');
             sb.Append("g0=").Append((int)GiganteArvore).Append(";g1=").Append((int)Serpente).Append(";g2=").Append((int)Slime).Append(';');
@@ -219,6 +220,7 @@ namespace PlanetDiscover.Core.VaelMora
                     case "gp": p.GoldenPathsRevealed = on; break;
                     case "imm": p.HasAcidImmunity = on; break;
                     case "prism": p.RuinsPrismRelicOpened = on; break;
+                    case "gatearr": p.GateArrivalDialogueSeen = on; break;
                     case "gate": p.GateOpened = on; break;
                     case "cga": p.EnteredCrystalGuardianArena = on; break;
                     case "vael": p.VaelDefeated = on; break;

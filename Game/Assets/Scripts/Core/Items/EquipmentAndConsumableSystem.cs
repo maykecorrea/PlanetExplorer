@@ -155,6 +155,28 @@ namespace PlanetDiscover.Core.Items
         }
     }
 
+    /// <summary>
+    /// Família de arma de 1 mão usada para validar empunhadura dupla (Mão Direita + Mão Esquerda):
+    /// duas armas só podem ser equipadas simultaneamente quando pertencem à mesma família
+    /// (ex.: 2 Adagas, 2 Espadas 1M, 2 Pistolas, 2 Machadinhas, 2 Maças 1M, 2 Grimórios, 2 Orbes).
+    /// Escudos de 1 mão são sempre compatíveis com qualquer arma de 1 mão (incluindo Pistola + Escudo).
+    /// </summary>
+    public enum DualWieldWeaponFamily
+    {
+        None = 0,
+        OneHandSword = 1,
+        Dagger = 2,
+        OneHandAxe = 3,
+        OneHandMace = 4,
+        Pistol = 5,
+        Spellbook = 6,
+        OrbWand = 7,
+        Chakram = 8,
+        Whip = 9,
+        WarFans = 10,
+        Rapier = 11
+    }
+
     public static class EquipmentManager
     {
         /// <summary>Levantado quando um item foi equipado com sucesso (o SFX de equipar assina; Core não conhece a Presentation).</summary>
@@ -190,6 +212,186 @@ namespace PlanetDiscover.Core.Items
                 || def.WeaponCategory == WeaponCombatCategory.TwoHandMelee
                 || def.WeaponCategory == WeaponCombatCategory.TwoHandRanged
                 || def.WeaponCategory == WeaponCombatCategory.TwoHandShield;
+        }
+
+        /// <summary>
+        /// Retorna verdadeiro se o item ocupa ambas as mãos — seja por ser 2 Mãos ou um par duplo indivisível
+        /// (<see cref="ItemDefinition.AttachToBothSides"/>, ex.: Pistolas Quânticas Gêmeas).
+        /// </summary>
+        public static bool OccupiesBothHands(ItemDefinition def)
+        {
+            if (def == null) return false;
+            return IsTwoHandedItem(def) || def.AttachToBothSides;
+        }
+
+        /// <summary>Retorna verdadeiro se o item é um Escudo (1M ou 2M).</summary>
+        public static bool IsShieldItem(ItemDefinition def)
+        {
+            return def != null && def.Category == ItemCategory.Equipment && def.EquipSlot == EquipmentSlot.Shield;
+        }
+
+        /// <summary>Retorna verdadeiro se o item é uma Arma de 1 Mão elegível para empunhadura simples ou dupla.</summary>
+        public static bool IsOneHandWeapon(ItemDefinition def)
+        {
+            if (def == null || def.Category != ItemCategory.Equipment || def.EquipSlot != EquipmentSlot.Weapon)
+                return false;
+            if (OccupiesBothHands(def))
+                return false;
+
+            if (def.WeaponCategory == WeaponCombatCategory.OneHandMelee
+                || def.WeaponCategory == WeaponCombatCategory.OneHandRanged)
+                return true;
+
+            if (def.WeaponCategory != WeaponCombatCategory.None)
+                return false;
+
+            // Armas legadas do ItemCatalog sem WeaponCategory explícito
+            switch (def.WeaponKind)
+            {
+                case WeaponKind.Sword:
+                case WeaponKind.DualPistols:
+                case WeaponKind.Spellbook:
+                case WeaponKind.AntimatterOrb:
+                case WeaponKind.Chakram:
+                case WeaponKind.Whip:
+                case WeaponKind.WarFans:
+                case WeaponKind.Rapier:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Classifica qualquer Arma de 1 Mão em sua família exata de empunhadura dupla
+        /// (distingue Adaga de Espada 1M, Machadinha, Maça 1M, Pistola, Grimório, Orbe/Cetro etc.).
+        /// </summary>
+        public static DualWieldWeaponFamily GetDualWieldWeaponFamily(ItemDefinition def)
+        {
+            if (!IsOneHandWeapon(def))
+                return DualWieldWeaponFamily.None;
+
+            string probe = $"{def.Id} {def.Name}".ToLowerInvariant();
+
+            if (def.WeaponKind == WeaponKind.DualPistols || probe.Contains("pistola") || probe.Contains("pistol"))
+                return DualWieldWeaponFamily.Pistol;
+            if (def.WeaponKind == WeaponKind.Spellbook || probe.Contains("grimorio") || probe.Contains("grimório") || probe.Contains("spellbook"))
+                return DualWieldWeaponFamily.Spellbook;
+            if (def.WeaponKind == WeaponKind.AntimatterOrb || probe.Contains("orbe") || probe.Contains("varinha") || probe.Contains("cetro"))
+                return DualWieldWeaponFamily.OrbWand;
+            if (def.WeaponKind == WeaponKind.Chakram)
+                return DualWieldWeaponFamily.Chakram;
+            if (def.WeaponKind == WeaponKind.Whip)
+                return DualWieldWeaponFamily.Whip;
+            if (def.WeaponKind == WeaponKind.WarFans)
+                return DualWieldWeaponFamily.WarFans;
+            if (def.WeaponKind == WeaponKind.Rapier || probe.Contains("rapieira") || probe.Contains("rapier"))
+                return DualWieldWeaponFamily.Rapier;
+
+            if (probe.Contains("adaga") || probe.Contains("dagger") || probe.Contains("punhal"))
+                return DualWieldWeaponFamily.Dagger;
+            if (def.WeaponKind == WeaponKind.Axe || probe.Contains("machadinha") || probe.Contains("machado") || probe.Contains("hatchet"))
+                return DualWieldWeaponFamily.OneHandAxe;
+            if (probe.Contains("maca_") || probe.Contains("maça") || probe.Contains("mace") || probe.Contains("martelo") || probe.Contains("clava"))
+                return DualWieldWeaponFamily.OneHandMace;
+            if (def.WeaponKind == WeaponKind.Sword || probe.Contains("espada") || probe.Contains("lamina") || probe.Contains("lâmina") || probe.Contains("sabre") || probe.Contains("katana"))
+                return DualWieldWeaponFamily.OneHandSword;
+
+            return DualWieldWeaponFamily.OneHandSword;
+        }
+
+        public static string GetDualWieldFamilyDisplayName(DualWieldWeaponFamily family)
+        {
+            switch (family)
+            {
+                case DualWieldWeaponFamily.OneHandSword: return "Espada de 1 Mão";
+                case DualWieldWeaponFamily.Dagger: return "Adaga";
+                case DualWieldWeaponFamily.OneHandAxe: return "Machadinha";
+                case DualWieldWeaponFamily.OneHandMace: return "Maça de 1 Mão";
+                case DualWieldWeaponFamily.Pistol: return "Pistola";
+                case DualWieldWeaponFamily.Spellbook: return "Grimório";
+                case DualWieldWeaponFamily.OrbWand: return "Orbe / Cetro";
+                case DualWieldWeaponFamily.Chakram: return "Meia-Lua";
+                case DualWieldWeaponFamily.Whip: return "Chicote";
+                case DualWieldWeaponFamily.WarFans: return "Leques";
+                case DualWieldWeaponFamily.Rapier: return "Rapieira";
+                default: return "Arma de 1 Mão";
+            }
+        }
+
+        /// <summary>
+        /// Valida se <paramref name="candidate"/> pode ser equipado no <paramref name="targetSlot"/> da unidade:
+        /// - Em <see cref="EquipmentSlot.Shield"/> (Mão Esquerda): aceita qualquer Escudo OU uma Arma de 1 Mão
+        ///   da mesma família da arma equipada na Mão Direita (ou qualquer Arma 1M se a Mão Direita estiver vazia/2M).
+        /// - Bloqueia combinações de tipos diferentes (ex.: Adaga + Pistola) e armas de 2 mãos na Mão Esquerda.
+        /// </summary>
+        public static bool CanEquipInSlot(CombatUnitState unit, ItemDefinition candidate, EquipmentSlot targetSlot, out string reason)
+        {
+            reason = string.Empty;
+            if (candidate == null || candidate.Category != ItemCategory.Equipment || candidate.EquipSlot == EquipmentSlot.None)
+            {
+                reason = "Este item não é equipável.";
+                return false;
+            }
+            if (candidate.EquipSlot == EquipmentSlot.Backpack)
+            {
+                reason = "Mochilas devem ser equipadas no slot de Mochila do Esquadrão.";
+                return false;
+            }
+
+            if (targetSlot == EquipmentSlot.Shield)
+            {
+                if (IsShieldItem(candidate))
+                    return true;
+
+                if (candidate.EquipSlot == EquipmentSlot.Weapon)
+                {
+                    if (!IsOneHandWeapon(candidate))
+                    {
+                        reason = "Armas de 2 mãos (ou pares duplos) não podem ser equipadas na Mão Esquerda.";
+                        return false;
+                    }
+
+                    if (unit != null && !string.IsNullOrEmpty(unit.EquippedWeaponId))
+                    {
+                        var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
+                        if (IsOneHandWeapon(mainDef))
+                        {
+                            var mainFam = GetDualWieldWeaponFamily(mainDef);
+                            var offFam = GetDualWieldWeaponFamily(candidate);
+                            if (mainFam != DualWieldWeaponFamily.None && offFam != mainFam)
+                            {
+                                reason = $"Na Mão Esquerda, só é possível combinar Escudo ou outra arma do mesmo tipo ({GetDualWieldFamilyDisplayName(mainFam)}).";
+                                return false;
+                            }
+                        }
+                    }
+                    return true;
+                }
+
+                reason = "A Mão Esquerda aceita apenas Escudo ou Arma de 1 Mão compatível.";
+                return false;
+            }
+
+            if (targetSlot == EquipmentSlot.Ring || targetSlot == EquipmentSlot.Ring2)
+            {
+                bool isRing = candidate.EquipSlot == EquipmentSlot.Ring
+                    || candidate.EquipSlot == EquipmentSlot.Ring2
+                    || candidate.EquipSlot == EquipmentSlot.Accessory;
+                if (!isRing)
+                {
+                    reason = "Este espaço aceita apenas Anéis.";
+                    return false;
+                }
+                return true;
+            }
+
+            if (candidate.EquipSlot != targetSlot)
+            {
+                reason = $"Este item pertence ao espaço [{GetSlotDisplayName(candidate.EquipSlot)}].";
+                return false;
+            }
+            return true;
         }
 
         public static string GetSlotDisplayName(EquipmentSlot slot)
@@ -270,6 +472,21 @@ namespace PlanetDiscover.Core.Items
 
         public static bool EquipItem(CombatUnitState unit, string itemId, InventorySystem inv, out string reason)
         {
+            return EquipItemInSlot(unit, itemId, EquipmentSlot.None, inv, out reason);
+        }
+
+        /// <summary>
+        /// Equipa um item em <paramref name="preferredSlot"/> (ou no espaço padrão do item quando <see cref="EquipmentSlot.None"/>).
+        /// Suporta empunhadura dupla na Mão Esquerda (<see cref="EquipmentSlot.Shield"/>) com 2 armas de 1 mão do mesmo tipo,
+        /// mantendo compatibilidade total com Arma 1M + Escudo 1M (incluindo Pistola + Escudo) e exclusão mútua de 2 Mãos.
+        /// </summary>
+        public static bool EquipItemInSlot(
+            CombatUnitState unit,
+            string itemId,
+            EquipmentSlot preferredSlot,
+            InventorySystem inv,
+            out string reason)
+        {
             if (unit == null)
             {
                 reason = "Unidade inválida.";
@@ -295,12 +512,23 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            EquipmentSlot targetSlot = def.EquipSlot == EquipmentSlot.Accessory ? EquipmentSlot.Ring : def.EquipSlot;
-            // Se equipar um Anel e o Anel 1 já estiver ocupado (com Anel 2 vazio), preenche automaticamente o Anel 2!
-            if (targetSlot == EquipmentSlot.Ring && !string.IsNullOrEmpty(unit.EquippedRingId) && string.IsNullOrEmpty(unit.EquippedRing2Id))
+            EquipmentSlot targetSlot;
+            if (preferredSlot != EquipmentSlot.None)
             {
-                targetSlot = EquipmentSlot.Ring2;
+                targetSlot = preferredSlot == EquipmentSlot.Accessory ? EquipmentSlot.Ring : preferredSlot;
+                if (!CanEquipInSlot(unit, def, targetSlot, out reason))
+                    return false;
             }
+            else
+            {
+                targetSlot = def.EquipSlot == EquipmentSlot.Accessory ? EquipmentSlot.Ring : def.EquipSlot;
+                // Se equipar um Anel e o Anel 1 já estiver ocupado (com Anel 2 vazio), preenche automaticamente o Anel 2!
+                if (targetSlot == EquipmentSlot.Ring && !string.IsNullOrEmpty(unit.EquippedRingId) && string.IsNullOrEmpty(unit.EquippedRing2Id))
+                {
+                    targetSlot = EquipmentSlot.Ring2;
+                }
+            }
+
             string oldItemId = GetEquippedItemId(unit, targetSlot);
 
             if (!inv.RemoveItem(itemId, 1))
@@ -309,36 +537,46 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            // Regra 2 Mãos (Armas 2M e Escudos de 2M):
-            // 1) Equipar arma 2M guarda o Escudo; equipar qualquer arma enquanto usa Escudo 2M guarda o Escudo 2M.
-            // 2) Equipar Escudo 2M guarda qualquer Arma (1M ou 2M); equipar Escudo 1M enquanto usa arma 2M guarda a arma 2M.
+            // Regras de Mãos (2 Mãos + Empunhadura Dupla do Mesmo Tipo + Arma 1M & Escudo 1M):
+            // 1) Ao equipar na Mão Direita: guarda a Mão Esquerda se a nova arma ocupar 2 mãos, se a Mão Esquerda for Escudo 2M,
+            //    ou se a Mão Esquerda contiver uma Arma 1M de família diferente (evita Adaga + Pistola etc.).
+            //    Escudo 1M é preservado com qualquer Arma 1M (incl. Pistola + Escudo)!
+            // 2) Ao equipar na Mão Esquerda: guarda a Mão Direita se o item da Mão Esquerda ocupar 2 mãos (Escudo 2M)
+            //    ou se a Mão Direita estiver com arma de 2 mãos / par duplo.
             string extraUnequippedMsg = "";
             string removedShieldId = null;
             string removedTwoHandId = null;
             if (targetSlot == EquipmentSlot.Weapon && !string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId))
             {
                 var offDef = ItemCatalog.Get(unit.EquippedShieldOrOffhandId);
-                bool offIsTwoHanded = IsTwoHandedItem(offDef);
-                if (IsTwoHandedItem(def) || offIsTwoHanded)
+                bool newOccupiesBoth = OccupiesBothHands(def);
+                bool offIsTwoHanded = OccupiesBothHands(offDef);
+                bool incompatibleOffhandWeapon = IsOneHandWeapon(offDef)
+                    && (!IsOneHandWeapon(def) || GetDualWieldWeaponFamily(def) != GetDualWieldWeaponFamily(offDef));
+
+                if (newOccupiesBoth || offIsTwoHanded || incompatibleOffhandWeapon)
                 {
                     removedShieldId = unit.EquippedShieldOrOffhandId;
                     if (!inv.AddItem(removedShieldId, 1))
                     {
                         inv.AddItem(itemId, 1);
-                        reason = "Inventário cheio/pesado para guardar o escudo.";
+                        reason = $"Inventário cheio/pesado para guardar {offDef?.Name ?? "o item da mão esquerda"}.";
                         return false;
                     }
                     unit.EquippedShieldOrOffhandId = null;
-                    extraUnequippedMsg = offIsTwoHanded
-                        ? $" ({offDef?.Name ?? "Escudo de 2 Mãos"} guardado para empunhar arma)"
-                        : " (Escudo desequipado por usar arma de 2 mãos)";
+                    if (offIsTwoHanded)
+                        extraUnequippedMsg = $" ({offDef?.Name ?? "Escudo de 2 Mãos"} guardado para empunhar arma)";
+                    else if (newOccupiesBoth)
+                        extraUnequippedMsg = $" ({offDef?.Name ?? "Mão Esquerda"} guardado por usar arma de 2 mãos)";
+                    else
+                        extraUnequippedMsg = $" ({offDef?.Name ?? "Arma secundária"} guardada por ser de outro tipo)";
                 }
             }
             else if (targetSlot == EquipmentSlot.Shield && !string.IsNullOrEmpty(unit.EquippedWeaponId))
             {
                 var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
-                bool shieldIsTwoHanded = IsTwoHandedItem(def);
-                if (shieldIsTwoHanded || IsTwoHandedItem(mainDef))
+                bool offIsTwoHanded = OccupiesBothHands(def);
+                if (offIsTwoHanded || OccupiesBothHands(mainDef))
                 {
                     removedTwoHandId = mainDef.Id;
                     if (!inv.AddItem(removedTwoHandId, 1))
@@ -348,9 +586,11 @@ namespace PlanetDiscover.Core.Items
                         return false;
                     }
                     unit.EquippedWeaponId = null;
-                    extraUnequippedMsg = shieldIsTwoHanded
+                    extraUnequippedMsg = offIsTwoHanded
                         ? $" ({mainDef.Name} guardada para empunhar Escudo de 2 Mãos)"
-                        : $" ({mainDef.Name} guardada para empunhar Escudo)";
+                        : (IsOneHandWeapon(def)
+                            ? $" ({mainDef.Name} guardada para equipar arma na Mão Esquerda)"
+                            : $" ({mainDef.Name} guardada para empunhar Escudo)");
                 }
             }
 
@@ -397,6 +637,11 @@ namespace PlanetDiscover.Core.Items
             }
 
             SetEquippedItemId(unit, targetSlot, itemId);
+            if (targetSlot == EquipmentSlot.Weapon) unit.WeaponManuallyUnequipped = false;
+            else if (targetSlot == EquipmentSlot.Shield) unit.OffhandManuallyUnequipped = false;
+            else if (targetSlot == EquipmentSlot.Ring) unit.RingManuallyUnequipped = false;
+            if (!string.IsNullOrEmpty(removedTwoHandId)) unit.WeaponManuallyUnequipped = true;
+            if (!string.IsNullOrEmpty(removedShieldId)) unit.OffhandManuallyUnequipped = true;
             unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
             unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
 
@@ -430,14 +675,21 @@ namespace PlanetDiscover.Core.Items
                 return false;
             }
 
-            if (inv != null && !inv.AddItem(oldItemId, 1))
+            if (inv != null && !inv.TryAddItemWithReason(oldItemId, 1, out InventoryRejectReason rejectReason))
             {
                 GemSocketRules.RestoreReturnedGems(unit, inv, returnedEntries);
-                reason = "Inventário cheio para guardar o equipamento.";
+                reason = rejectReason == InventoryRejectReason.WeightExceeded
+                    ? "Mochila acima do peso máximo para guardar o equipamento."
+                    : (rejectReason == InventoryRejectReason.GridFull
+                        ? "Mochila sem espaço livre na grade para guardar o equipamento."
+                        : "Inventário cheio para guardar o equipamento.");
                 return false;
             }
 
             SetEquippedItemId(unit, slot, null);
+            if (slot == EquipmentSlot.Weapon) unit.WeaponManuallyUnequipped = true;
+            else if (slot == EquipmentSlot.Shield) unit.OffhandManuallyUnequipped = true;
+            else if (slot == EquipmentSlot.Ring) unit.RingManuallyUnequipped = true;
             int returnedGems = returnedEntries?.Count ?? 0;
             unit.CurrentHp = Math.Min(unit.CurrentHp, unit.MaxHp);
             unit.CurrentMp = Math.Min(unit.CurrentMp, unit.MaxMp);
@@ -1144,17 +1396,20 @@ namespace PlanetDiscover.Core.Items
                     break;
                 }
                 case EquipmentSlot.Shield:
+                {
+                    bool isOffhandWeapon = EquipmentManager.IsOneHandWeapon(def);
                     list.Add(new EquipmentVisualBinding
                     {
-                        BindingKey = $"Shield_{def.Id}",
+                        BindingKey = isOffhandWeapon ? $"Weapon_Off_{def.Id}" : $"Shield_{def.Id}",
                         Slot = slot,
                         Anchor = CharacterBoneAnchor.LeftHand,
                         ItemId = def.Id,
                         VisualAssetId = visId,
-                        WeaponKind = WeaponKind.Shield,
+                        WeaponKind = isOffhandWeapon && def.WeaponKind != WeaponKind.None ? def.WeaponKind : WeaponKind.Shield,
                         IsMirroredLeftSide = true
                     });
                     break;
+                }
                 case EquipmentSlot.Armor:
                     list.Add(new EquipmentVisualBinding
                     {

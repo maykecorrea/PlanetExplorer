@@ -299,6 +299,7 @@ namespace PlanetDiscover.Core
             ["EQUIPAR ▸"] = "AUSRÜSTEN ▸",
             ["— vazio —"] = "— leer —",
             ["PODER DE COMBATE"] = "KAMPFKRAFT",
+            ["PODER DE COMBATE TOTAL"] = "GESAMTE KAMPFKRAFT",
             ["◂  Girar"] = "◂  Drehen",
             ["↺  Frente"] = "↺  Vorne",
             ["Girar  ▸"] = "Drehen  ▸",

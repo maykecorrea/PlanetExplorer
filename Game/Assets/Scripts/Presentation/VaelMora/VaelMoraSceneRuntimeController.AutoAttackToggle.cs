@@ -47,7 +47,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             bool manual = movingWithKeys && !_clickedEnemyThisFrame;
             bool paused = AutoAttackToggleRules.UpdatePause(manual, dt, ref _vmAutoAttackIdleSeconds);
-            if (manual) { _autoHuntChainActive = false; return; }
+            if (manual) { _autoHuntChainActive = false; _explicitClickedTarget = false; return; }
 
             bool dead = _heroUnit != null && _heroUnit.CurrentHp <= 0;
             bool canAct = AutoAttackToggleRules.CanAct(true, dead || _hero == null, false, paused, keysBlocked);
@@ -67,6 +67,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                 curOk = true;
                 curDist = AutoCombatRules.SurfaceDistance(f, new Vector2(bp.x, bp.z), br);
             }
+
+            // Alvo clicado explicitamente pelo jogador (1x ou 2x): NUNCA soltar por causa da coleira do Auto-Ataque!
+            if (_explicitClickedTarget && curOk)
+            {
+                _autoHuntChainActive = true;
+                return;
+            }
+            if (!curOk) _explicitClickedTarget = false;
 
             if (curOk && curDist <= AutoAttackToggleRules.LeashMeters)
             {
@@ -106,6 +114,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _lockedBossIndex = bi;
                 _queuedSkillSlot = -1;
                 _autoHuntChainActive = true;
+                _explicitClickedTarget = false;
                 _clickMoveGoal = null;
                 return;
             }
@@ -115,6 +124,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 ClearLockedBossTarget();
                 _queuedSkillSlot = -1;
                 _autoHuntChainActive = true;
+                _explicitClickedTarget = false;
                 _clickMoveGoal = null;
                 return;
             }
@@ -124,6 +134,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     _lockedTarget = null;
                     ClearLockedBossTarget();
+                    _explicitClickedTarget = false;
                     _queuedSkillSlot = -1;
                 }
             }

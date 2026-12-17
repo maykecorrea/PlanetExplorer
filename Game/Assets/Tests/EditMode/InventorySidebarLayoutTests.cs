@@ -165,8 +165,8 @@ namespace PlanetDiscover.Tests.EditMode
                 var panel = uiMgr.Root.Q("character_sidebar_panel");
                 var tabs = panel.Q("character_sidebar_tabs");
                 Assert.IsNotNull(tabs);
-                Assert.AreEqual(6, tabs.childCount);
-                Assert.AreEqual(Wrap.NoWrap, tabs.style.flexWrap.value, "As 6 abas ficam numa linha só.");
+                Assert.AreEqual(SplitCharacterModalPanel.TotalCharacterModalTabs, tabs.childCount);
+                Assert.AreEqual(Wrap.NoWrap, tabs.style.flexWrap.value, "Todas as abas ficam numa linha só.");
                 foreach (var t in tabs.Children())
                     Assert.AreEqual(1f, t.style.flexGrow.value, 0.01f, "Abas com larguras iguais.");
 
@@ -182,7 +182,10 @@ namespace PlanetDiscover.Tests.EditMode
 
                 var stage = panel.Q("hero_preview_stage");
                 Assert.IsNotNull(stage);
-                Assert.AreEqual(stage.style.width.value.value, stage.style.height.value.value, 0.01f, "Palco do pedestal quadrado.");
+                Assert.AreEqual(LengthUnit.Percent, stage.style.width.value.unit, "Palco full-bleed responsivo em largura 100%.");
+                Assert.AreEqual(100f, stage.style.width.value.value, 0.01f);
+                Assert.AreEqual(LengthUnit.Percent, stage.style.height.value.unit, "Palco full-bleed responsivo em altura 100%.");
+                Assert.AreEqual(100f, stage.style.height.value.value, 0.01f);
                 Assert.IsNotNull(panel.Q<Image>("hero_preview_rt"));
                 Assert.AreEqual(ScaleMode.ScaleToFit, panel.Q<Image>("hero_preview_rt").scaleMode, "RenderTexture sem esticar.");
 
@@ -235,7 +238,8 @@ namespace PlanetDiscover.Tests.EditMode
                     CharacterModalTab.Consumables,
                     CharacterModalTab.SkillTree,
                     CharacterModalTab.Attributes,
-                    CharacterModalTab.Professions
+                    CharacterModalTab.Professions,
+                    CharacterModalTab.Missions
                 };
                 foreach (var tab in tabsToCheck)
                 {
@@ -249,11 +253,27 @@ namespace PlanetDiscover.Tests.EditMode
                     modal.Close();
                 }
 
+                modal.Open(CharacterModalTab.Missions);
+                var missionsPanel = uiMgr.Root.Q("character_sidebar_panel");
+                Assert.IsNotNull(missionsPanel.Q("missions_journal_root"), "Aba MISSÕES AAA deve renderizar no menu principal.");
+                Assert.IsNotNull(missionsPanel.Q("missions_hero_banner"), "Banner monumental das Crônicas de ANU deve existir.");
+                Assert.IsNotNull(Resources.Load<StyleSheet>(SplitCharacterModalPanel.MissionsStylesheetResource), "MissionsJournalTab.uss ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.MissionsTabIconResource), "tab_missions_icon.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.MissionsBackdropResource), "bg_missions_chronicle.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.MissionsHeroBannerFrameResource), "frame_missions_hero_banner.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.MissionsCardFrameResource), "frame_missions_card.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.MissionsVaultChestIconResource), "icon_missions_vault_chest.png ausente.");
+                modal.Close();
+
                 modal.Open(CharacterModalTab.Inventory);
                 var tabs = uiMgr.Root.Q("character_sidebar_panel").Q("character_sidebar_tabs");
                 Assert.IsNotNull(Resources.Load<StyleSheet>(SplitCharacterModalPanel.CharacterNavBridgeStylesheetResource), "CharacterNavBridge.uss ausente.");
-                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.CharacterNavBridgeArtResource), "frame_character_nav_bridge.png ausente.");
-                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.CharacterNavActiveCrestResource), "frame_nav_tab_active_crest.png ausente.");
+                var bridgeTex = Resources.Load<Texture2D>(SplitCharacterModalPanel.CharacterNavBridgeArtResource);
+                Assert.IsNotNull(bridgeTex, "frame_character_nav_bridge.png ausente.");
+                Assert.GreaterOrEqual(bridgeTex.width / (float)bridgeTex.height, 18f, "Header panorâmico AAA deve ser slim/ultra-largo (>= 18:1) para maximizar espaço.");
+                var crestTex = Resources.Load<Texture2D>(SplitCharacterModalPanel.CharacterNavActiveCrestResource);
+                Assert.IsNotNull(crestTex, "frame_nav_tab_active_crest.png ausente.");
+                Assert.GreaterOrEqual(crestTex.width / (float)crestTex.height, 3.8f, "Crista ativa compacta deve acompanhar abas slim (>= 3.8:1).");
                 Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.CharacterNavKeycapLeftResource), "btn_nav_keycap_left.png ausente.");
                 Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.CharacterNavKeycapRightResource), "btn_nav_keycap_right.png ausente.");
                 Assert.IsNotNull(uiMgr.Root.Q("character_sidebar_panel").Q("character_nav_bridge_art"), "Arte da ponte panorâmica unificada de abas deve existir.");
@@ -263,18 +283,19 @@ namespace PlanetDiscover.Tests.EditMode
                 int i = 0;
                 foreach (var t in tabs.Children())
                 {
-                    Assert.AreEqual(FlexDirection.Row, t.style.flexDirection.value, "Aba em lista horizontal (ícone grande à esquerda + texto ao lado).");
+                    Assert.AreEqual(FlexDirection.Row, t.style.flexDirection.value, "Aba em lista horizontal (ícone à esquerda + texto ao lado).");
+                    Assert.LessOrEqual(t.style.minHeight.value.value, 52f, "Aba compacta para maximizar espaço vertical da ficha.");
                     Assert.IsNotNull(t.Q("character_tab_active_crest"), "Crista iluminada da aba ativa deve estar acoplada.");
                     var wrap = t.Q("character_tab_icon_wrap");
                     Assert.IsNotNull(wrap);
-                    Assert.That(wrap.style.width.value.value, Is.InRange(42f, 56f), "Ícone grande da aba 42–56 px.");
+                    Assert.That(wrap.style.width.value.value, Is.InRange(42f, 56f), "Ícone da aba compacto e nítido 42–56 px.");
                     var icon = t.Q("character_tab_icon");
                     Assert.IsNotNull(icon, "Ícone recortado carregado.");
                     var tex = icon.style.backgroundImage.value.texture;
                     Assert.AreEqual(tex.width, tex.height, "Ícone recortado quadrado (arte ocupa o ícone todo).");
                     var glow = t.Q("character_tab_glow");
                     Assert.AreEqual(i == 0 ? DisplayStyle.Flex : DisplayStyle.None, glow.style.display.value, "Só a aba ativa tem glow.");
-                    Assert.GreaterOrEqual(t.Q<Label>("character_tab_label").style.fontSize.value.value, 15f, "Rótulo grande e legível ao lado do ícone.");
+                    Assert.GreaterOrEqual(t.Q<Label>("character_tab_label").style.fontSize.value.value, 15f, "Rótulo nítido e legível ao lado do ícone.");
                     i++;
                 }
                 modal.Close();
@@ -589,8 +610,32 @@ namespace PlanetDiscover.Tests.EditMode
                     "Mural de Profissões oculta a coluna lateral 3D e ocupa 100% da largura.");
                 Assert.IsNotNull(panel.Q("professions_standard_header"));
                 Assert.IsNotNull(panel.Q("professions_mural_root"));
+                Assert.IsNotNull(panel.Q("professions_constellation_stage"), "Constelação Cósmica AAA dos 22 Arcanos deve ser montada no Mural.");
+                Assert.IsNotNull(panel.Q("professions_constellation_lines_canvas"), "Camada Painter2D de conexões vivas da Constelação deve existir.");
+                Assert.IsNotNull(panel.Q("professions_constellation_tooltip"), "Tooltip flutuante inteligente de sinergia deve existir.");
                 Assert.IsNotNull(panel.Q("profession_card_vanguarda"));
                 Assert.IsNotNull(panel.Q("profession_card_cavaleiro_vazio"));
+
+                // Artes AAA da Constelação + USS devem existir em Resources
+                Assert.IsNotNull(Resources.Load<StyleSheet>(SplitCharacterModalPanel.ProfConstellationStylesheetResource), "ProfessionConstellation.uss ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfConstellationBackdropResource), "bg_arcana_constellation_sanctum.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfConstellationRingOrdemResource), "ring_node_ordem.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfConstellationRingEquilibrioResource), "ring_node_equilibrio.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfConstellationRingCaosResource), "ring_node_caos.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfConstellationHaloOrdemResource), "halo_apex_ordem.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfConstellationHaloEquilibrioResource), "halo_apex_equilibrio.png ausente.");
+                Assert.IsNotNull(Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfConstellationHaloCaosResource), "halo_apex_caos.png ausente.");
+
+                // Contrato do grafo real de pré-requisitos: Sucateiro Nv.3 satisfaz Vanguarda (Nv.2) e Atirador de Fótons (Nv.2), acendendo as linhas!
+                var constSnap = PlanetDiscover.Core.Combat.ArcanaProfessionConstellationRules.BuildSnapshot(unit, null, 0, false);
+                Assert.AreEqual(22, constSnap.Nodes.Count, "Constelação deve posicionar exatamente os 22 Arcanos.");
+                Assert.GreaterOrEqual(constSnap.Edges.Count, 30, "Constelação deve conectar todas as arestas reais de pré-requisitos do catálogo.");
+                var sucToVang = constSnap.Edges.Find(e => e.FromClassId == "sucateiro" && e.ToClassId == "vanguarda");
+                Assert.IsNotNull(sucToVang, "Conexão real sucateiro -> vanguarda deve existir.");
+                Assert.IsTrue(sucToVang.IsSatisfied, "Com Sucateiro Nv.3 (>=2), a linha sucateiro -> vanguarda deve acender colorida.");
+                var vangToCiber = constSnap.Edges.Find(e => e.FromClassId == "vanguarda" && e.ToClassId == "cibermonge");
+                Assert.IsNotNull(vangToCiber, "Conexão real vanguarda -> cibermonge deve existir.");
+                Assert.IsFalse(vangToCiber.IsSatisfied, "Sem domínio em Vanguarda (Nv.0 < 3), a linha vanguarda -> cibermonge deve permanecer pendente.");
 
                 // Regra: todas as 22 silhuetas e cards revelados existem; bloqueada mostra SILHUETA e desbloqueada mostra arte revelada
                 for (int i = 0; i < all.Count; i++)
@@ -601,6 +646,8 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.IsNotNull(
                         Resources.Load<Texture2D>(SplitCharacterModalPanel.ProfCardsArtRoot + "card_" + all[i].ClassId),
                         $"Card revelado ausente para {all[i].ClassId}");
+                    Assert.IsNotNull(panel.Q("profession_card_" + all[i].ClassId),
+                        $"Medalhão da Constelação ausente para {all[i].ClassId}");
                 }
                 Assert.IsNotNull(panel.Q("profession_card_cavaleiro_vazio").Q("profession_card_art_silhouette"),
                     "Classe bloqueada deve exibir a silhueta oficial no mural.");

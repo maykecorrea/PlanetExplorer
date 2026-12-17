@@ -511,7 +511,11 @@ namespace PlanetDiscover.Presentation.Dream
                     bool mpPaused = IsDreamMenuOpen || UIInputBlocker.AreGameplayKeysBlocked;
                     var mpSquad = _session.PlayerSquad;
                     for (int mi = 0; mi < mpSquad.Count; mi++)
-                        if (mpSquad[mi] != null) mpSquad[mi].TickPassiveManaRegen(mpPaused ? 0f : dt);
+                    {
+                        if (mpSquad[mi] == null) continue;
+                        mpSquad[mi].TickGlobalCooldown(dt);
+                        mpSquad[mi].TickPassiveManaRegen(mpPaused ? 0f : dt);
+                    }
                     PotionBuffSystem.TickPotionBuffs(_session.PlayerSquad, dt);
                 }
                 if (hero.SkillCooldowns != null)
@@ -570,7 +574,7 @@ namespace PlanetDiscover.Presentation.Dream
             var slot = slots[slotIndex];
             if (slot == null || !slot.HasSkill) return false;
 
-            if (hero.GetSkillCooldown(slot.SkillId) > 0.05f) return false;
+            if (hero.GetEffectiveSkillCooldown(slot.SkillId) > 0.05f) return false;
             if (hero.CurrentMp < slot.MpCost)
             {
                 _hud?.Toast(LocalizationCatalog.T("MP insuficiente.", "Not enough MP.", GameSettingsManager.CurrentLanguage), 1.5f);
@@ -580,6 +584,7 @@ namespace PlanetDiscover.Presentation.Dream
             hero.CurrentMp = Mathf.Max(0, hero.CurrentMp - slot.MpCost);
             float cd = slot.CooldownTotalSeconds > 0f ? slot.CooldownTotalSeconds : 2.0f;
             hero.SetSkillCooldown(slot.SkillId, cd);
+            hero.TriggerGlobalCooldown();
 
             Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
             Transform nearestEcho = _nightmare != null ? _nightmare.FindNearestAliveEcho(heroFeet, 18.0f) : null;

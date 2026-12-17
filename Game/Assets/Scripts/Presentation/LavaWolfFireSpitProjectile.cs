@@ -274,6 +274,13 @@ namespace PlanetDiscover.Presentation
                 pos.y += Mathf.Sin(t * Mathf.PI) * _arcHeight;
 
                 Vector3 prev = transform.position;
+                if (t > 0.06f && t < 0.96f && CombatLineOfSightAndDetour.SegmentHitsWorldObstacle(prev, pos, out Vector3 wallHit))
+                {
+                    transform.position = wallHit;
+                    _onImpact = null; // bloqueado por obstáculo sólido: apenas efeito visual sem atravessar parede!
+                    TriggerImpactExplosion();
+                    return;
+                }
                 transform.position = pos;
                 Vector3 dir = pos - prev;
                 if (dir.sqrMagnitude > 0.00008f)

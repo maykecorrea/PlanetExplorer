@@ -43,14 +43,26 @@ namespace PlanetDiscover.Presentation.VaelMora
             public bool Detouring; public Vector3 MoveDir; public float NavY; public float Body = 0.5f;
             public float LineT = -99f; public bool LineOk = true, PathReached = true;
             public System.Func<VmVec2, bool> CoreBlocked, CellBlocked;
-            // habilidades ativas e barra de conjuração UI-UX (aracnídeos da caverna e demais mobs)
+            // habilidades ativas e barra de conjuração UI-UX (mobs de superfície da Fase 2 + aracnídeos da caverna)
             public float SkillCd2;
             public int ActiveSkillSlot;
+            public VaelMoraMobSkillId ActiveSkillId;
             public string ActiveSkillName;
             public float ActiveSkillDuration;
             public string ActiveSkillIconPath;
             public Color ActiveSkillColor;
             public Vector3 CastTargetPos;
+            // locomoção AAA sem deslizamento/moonwalk + salto parabólico real
+            public float FlankDir = 1f;
+            public float FlankSwitchTimer;
+            public float LastYawDeg;
+            public float YawRateDeg;
+            public bool IsLeaping;
+            public float LeapArcHeight;
+            public float LeapElapsed;
+            public float LeapDuration;
+            public Vector3 LeapStartPos;
+            public Vector3 LeapEndPos;
         }
 
         public readonly List<SurfaceMob> SurfaceMobs = new List<SurfaceMob>();
@@ -260,14 +272,32 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (m.Label != null && !hideLegacyLabels && !m.Label.gameObject.activeSelf) m.Label.gameObject.SetActive(true);
                 }
 
-                // Knockback físico suave (validado no terreno)
+                // Ejeção de segurança: se um mob de superfície nasceu ou foi empurrado para dentro de uma raiz/obstáculo, reposiciona imediatamente fora!
+                if (!IsCavernArachnidMob(m.Kind) && m.Kind != VaelMoraMobKind.DroneOrdemCrepuscular)
+                {
+                    var mp2 = new VmVec2(mp.x, mp.z);
+                    if (VaelMoraMobObstacles.TryEjectFromObstacles(mp2, m.Body, out var ejected))
+                    {
+                        float egy = ProbeGround(new Vector3(ejected.X, mp.y + 1.5f, ejected.Z), out bool ef);
+                        if (ef)
+                        {
+                            mp = new Vector3(ejected.X, egy, ejected.Z);
+                            m.T.position = mp;
+                        }
+                    }
+                }
+
+                // Knockback físico suave (validado contra terreno, raízes e paredes sólidas!)
                 if (m.Knockback.sqrMagnitude > 0.0001f)
                 {
                     Vector3 push = m.Knockback * Mathf.Min(1f, dt * 10f);
                     m.Knockback -= push;
                     Vector3 np = mp + push;
+                    var np2 = new VmVec2(np.x, np.z);
                     float gy = ProbeGround(np, out bool gf);
-                    if (gf && gy - mp.y < 1f && !VaelMoraLayout.IsAcidWater(new VmVec2(np.x, np.z)) && !VaelMoraLayout.IsChasm(new VmVec2(np.x, np.z)))
+                    bool obstacleBlocked = !IsCavernArachnidMob(m.Kind) && VaelMoraMobObstacles.Blocked(np2, m.Body);
+                    bool wallBlocked = !CombatLineOfSightAndDetour.HasClearBodyStep(mp, np, m.T, Mathf.Clamp(m.Body * 0.5f, 0.25f, 0.7f));
+                    if (gf && gy - mp.y < 1f && !obstacleBlocked && !wallBlocked && !VaelMoraLayout.IsAcidWater(np2) && !VaelMoraLayout.IsChasm(np2))
                     {
                         np.y = gy;
                         m.T.position = np;
@@ -286,10 +316,20 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (!m.Aggro && d < (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular ? 18f : (IsCavernArachnidMob(m.Kind) ? 16f : 13f)) && Mathf.Abs(mp.y - feet.y) < 8f)
                 {
                     // Durante combate ativo contra a Serpente no Altar, aranhas distantes não invadem a arena central
-                    if (!IsCavernArachnidMob(m.Kind) || SerpentCombat == null || SerpentCombat.Defeated || d < 10f)
+                    if ((!IsCavernArachnidMob(m.Kind) || SerpentCombat == null || SerpentCombat.Defeated || d < 10f)
+                        && CombatLineOfSightAndDetour.HasCombatLineOfSight(mp, feet, m.T, _hero))
                         m.Aggro = true;
                 }
-                if (m.Aggro && Vector3.Distance(Flat(mp), Flat(m.Home)) > 62f) { m.Aggro = false; m.Hp = MobMaxHp(m); m.Telegraph = false; m.DashT = 0f; m.ActiveSkillName = null; }
+                if (m.Aggro && Vector3.Distance(Flat(mp), Flat(m.Home)) > 62f)
+                {
+                    m.Aggro = false;
+                    m.Hp = MobMaxHp(m);
+                    m.Telegraph = false;
+                    m.DashT = 0f;
+                    m.IsLeaping = false;
+                    m.ActiveSkillName = null;
+                    m.ActiveSkillId = VaelMoraMobSkillId.None;
+                }
 
                 bool mobCanAct = m.Statuses.Count == 0 || MapStatusRules.CanAct(m.Statuses);
                 float mobDt = dt * (m.Statuses.Count > 0 ? MapStatusRules.MoveSpeedMultiplier(m.Statuses) : 1f);
@@ -302,15 +342,33 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (m.Aggro && mobCanAct)
                 {
                     var to = Flat(feet - mp);
-                    { var face = m.Detouring && m.MoveDir.sqrMagnitude > 0.01f ? m.MoveDir : to; if (face.sqrMagnitude > 0.01f && m.DashT <= 0f) m.T.rotation = Quaternion.Slerp(m.T.rotation, Quaternion.LookRotation(face.normalized), 1f - Mathf.Exp(-6f * dt)); }
-                    if (IsPhase3SurfaceMob(m.Kind)) TickPhase3Mob(m, d, to, mp, feet, mobDt);
+                    if (IsPhase3SurfaceMob(m.Kind))
+                    {
+                        // Move primeiro e gira alinhado ao vetor real de deslocamento (zero moonwalk/deslizamento lateral!)
+                        float prevYaw = m.T.eulerAngles.y;
+                        m.MoveDir = Vector3.zero;
+                        TickPhase3Mob(m, d, to, mp, feet, mobDt);
+                        Vector3 face = (m.IsLeaping || m.DashT > 0f)
+                            ? Flat(m.DashDir)
+                            : (m.Telegraph ? to : (m.MoveDir.sqrMagnitude > 0.0001f ? m.MoveDir : to));
+                        if (face.sqrMagnitude > 0.0001f)
+                        {
+                            float turnSharpness = (m.Telegraph || m.IsLeaping || m.DashT > 0f) ? 14f : 8.5f;
+                            m.T.rotation = Quaternion.Slerp(m.T.rotation, Quaternion.LookRotation(face.normalized, Vector3.up), 1f - Mathf.Exp(-turnSharpness * dt));
+                        }
+                        float curYaw = m.T.eulerAngles.y;
+                        m.YawRateDeg = dt > 0.001f ? Mathf.DeltaAngle(prevYaw, curYaw) / dt : 0f;
+                        m.LastYawDeg = curYaw;
+                    }
                     else
                     {
+                    bool hasLegLos = CombatLineOfSightAndDetour.HasCombatLineOfSight(mp, feet, m.T, _hero);
+                    { var face = m.Detouring && m.MoveDir.sqrMagnitude > 0.01f ? m.MoveDir : to; if (face.sqrMagnitude > 0.01f && m.DashT <= 0f) m.T.rotation = Quaternion.Slerp(m.T.rotation, Quaternion.LookRotation(face.normalized), 1f - Mathf.Exp(-6f * dt)); }
                     if (m.Kind == VaelMoraMobKind.BrotoDeVidro)
                     {
-                        if (TreeMobRules.TickBrotoFuse(ref m.Fuse, dt, d < 3f, m.HitThisFrame))
+                        if (TreeMobRules.TickBrotoFuse(ref m.Fuse, dt, d < 3f && hasLegLos, m.HitThisFrame))
                         {
-                            if (d < TreeMobRules.BrotoExplosionRadius + 0.5f) DamageHero(MobHitOnHero(m, 2.5f), mp);
+                            if (d < TreeMobRules.BrotoExplosionRadius + 0.5f && hasLegLos) DamageHero(MobHitOnHero(m, 2.5f), mp);
                             KillMob(m);
                             continue;
                         }
@@ -322,34 +380,46 @@ namespace PlanetDiscover.Presentation.VaelMora
                             if (o.Alive && o != m && IsTreeMob(o.Kind) && Vector3.Distance(o.T.position, mp) < TreeMobRules.SporeHealRadius)
                                 o.Hp = Mathf.Min(MobMaxHp(o), o.Hp + Mathf.CeilToInt(TreeMobRules.SporeHealPerSecond(MobMaxHp(o)) * dt));
                         m.SnareCd -= dt;
-                        if (m.SnareCd <= 0f && d < 10f) { m.SnareCd = TreeMobRules.RootSnareInterval; _rootSnareT = TreeMobRules.RootSnareSeconds; _hud.Toast(Ui("vaelmora.ui.snared"), 1.5f); }
+                        if (m.SnareCd <= 0f && d < 10f && hasLegLos) { m.SnareCd = TreeMobRules.RootSnareInterval; _rootSnareT = TreeMobRules.RootSnareSeconds; _hud.Toast(Ui("vaelmora.ui.snared"), 1.5f); }
                     }
                     else if (m.Def.MoveSpeed > 0f && !m.Telegraph)
                     {
-                        if (d > meleeStop)
+                        if (d > meleeStop || !hasLegLos)
                         {
-                            var step = to.normalized * m.Def.MoveSpeed * mobDt;
-                            var np = mp + step;
-                            float gy = ProbeGround(np, out bool f);
-                            if (f && gy - mp.y < 1f) { np.y = m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular ? gy + 2.5f : gy; m.T.position = np; }
+                            var step = to.sqrMagnitude > 0.0001f ? to.normalized * (m.Def.MoveSpeed * mobDt) : Vector3.zero;
+                            if (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular)
+                            {
+                                var np = mp + step;
+                                float gy = ProbeGround(np, out bool f);
+                                if (f && gy - mp.y < 1f && CombatLineOfSightAndDetour.HasClearBodyStep(mp, np, m.T))
+                                { np.y = gy + 2.5f; m.T.position = np; }
+                            }
+                            else
+                            {
+                                StepMob(m, mp, step, feet, steer: true);
+                            }
                         }
                         else if (m.Kind != VaelMoraMobKind.BrotoDeVidro && d < meleeStop - 0.55f && to.sqrMagnitude > 0.0001f)
                         {
                             var back = -to.normalized * (m.Def.MoveSpeed * 0.45f * mobDt);
-                            var np = mp + back;
-                            float gy = ProbeGround(np, out bool f);
-                            if (f && gy - mp.y < 1f && !VaelMoraLayout.IsAcidWater(new VmVec2(np.x, np.z)) && !VaelMoraLayout.IsChasm(new VmVec2(np.x, np.z)))
+                            if (m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular)
                             {
-                                np.y = m.Kind == VaelMoraMobKind.DroneOrdemCrepuscular ? gy + 2.5f : gy;
-                                m.T.position = np;
+                                var np = mp + back;
+                                float gy = ProbeGround(np, out bool f);
+                                if (f && gy - mp.y < 1f && !VaelMoraLayout.IsAcidWater(new VmVec2(np.x, np.z)) && !VaelMoraLayout.IsChasm(new VmVec2(np.x, np.z)))
+                                { np.y = gy + 2.5f; m.T.position = np; }
+                            }
+                            else
+                            {
+                                StepMob(m, mp, back, null, steer: true);
                             }
                         }
                     }
-                    // ataque corpo a corpo telegrafado
+                    // ataque corpo a corpo telegrafado (bloqueado se houver parede/raiz entre o mob e o herói!)
                     m.AtkCd -= dt;
                     if (m.Kind != VaelMoraMobKind.BrotoDeVidro && m.Kind != VaelMoraMobKind.FlorEsporoTecelaDeRaiz)
                     {
-                        if (!m.Telegraph && m.AtkCd <= 0f && d < meleeTrigger) { m.Telegraph = true; m.Timer = EnemyTelegraph; }
+                        if (!m.Telegraph && m.AtkCd <= 0f && d < meleeTrigger && hasLegLos) { m.Telegraph = true; m.Timer = EnemyTelegraph; }
                         if (m.Telegraph)
                         {
                             m.Timer -= dt;
@@ -357,7 +427,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             if (m.Timer <= 0f)
                             {
                                 m.Telegraph = false; m.AtkCd = CombatTuning.FasterSeconds(1.6f); m.T.localScale = Vector3.one;
-                                if (d < hurtR) DamageHero(MobHitOnHero(m), mp);
+                                if (d < hurtR && CombatLineOfSightAndDetour.HasCombatLineOfSight(mp, feet, m.T, _hero)) DamageHero(MobHitOnHero(m), mp);
                             }
                         }
                     }
@@ -446,8 +516,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             _aurHealCd = Mathf.Max(0f, _aurHealCd - dt);
 
             // Poção automática do Valerius conforme PartnerAiSettings.PotionThresholdPercent
-            var valUnit = ValeriusUnit;
-            if (valUnit != null && !valUnit.IsDowned && Session?.Inventory != null)
+            bool valActive = IsValeriusActiveInParty && _valerius != null && _valerius.gameObject.activeInHierarchy;
+            bool aurActive = IsAureliaActiveInParty && _aurelia != null && _aurelia.gameObject.activeInHierarchy;
+            var valUnit = valActive ? ValeriusUnit : null;
+            if (valActive && valUnit != null && !valUnit.IsDowned && Session?.Inventory != null)
             {
                 bool hasPot = Session.Inventory.GetCount("pot_heal") > 0 || Session.Inventory.GetCount("pot_heal_t2") > 0;
                 if (PartnerAiRules.ShouldDrinkPotion(valUnit.CurrentHp, valUnit.MaxHp, settings.PotionThresholdPercent, hasPot, _valPotionCd))
@@ -464,11 +536,11 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             // Seleção oficial de alvo pela tabela PartnerAiRules (respeita Agressivo/Defensivo/Passivo/Seguir)
             SurfaceMob partnerTarget = null;
-            if (settings.Mode != PartnerAiMode.Passive && settings.Mode != PartnerAiMode.Follow && _valerius != null)
+            if (settings.Mode != PartnerAiMode.Passive && settings.Mode != PartnerAiMode.Follow && (valActive || aurActive))
             {
                 _vmPartnerCands.Clear();
                 _vmPartnerCandMobs.Clear();
-                Vector3 vp = _valerius.position;
+                Vector3 vp = valActive ? _valerius.position : _aurelia.position;
                 for (int i = 0; i < SurfaceMobs.Count; i++)
                 {
                     var m = SurfaceMobs[i];
@@ -499,15 +571,17 @@ namespace PlanetDiscover.Presentation.VaelMora
                     partnerTarget = _vmPartnerCandMobs[chosen];
             }
 
-            // Valerius Korr: ataca o alvo escolhido usando seus atributos reais + Corte Solar Supremo (leg_orl_solar_cleave)
-            if (partnerTarget != null && !_pendingChain && _valerius != null)
+            // Valerius Korr: ataca o alvo escolhido usando seus atributos reais + Corte Solar Supremo (SOMENTE quando ativo na formação!)
+            if (valActive && partnerTarget != null && !_pendingChain)
             {
                 Vector3 toVal = _valerius.position - partnerTarget.T.position;
                 toVal.y = 0f;
                 Vector3 standoff = toVal.sqrMagnitude > 0.001f ? toVal.normalized * Mathf.Max(1.6f, partnerTarget.Body + 0.9f) : Vector3.right * 1.8f;
                 _valeriusOverride = partnerTarget.T.position + standoff;
 
-                if (_valAtkCd <= 0f && Vector3.Distance(Flat(_valerius.position), Flat(partnerTarget.T.position)) <= 3.1f + partnerTarget.Body)
+                if (_valAtkCd <= 0f
+                    && Vector3.Distance(Flat(_valerius.position), Flat(partnerTarget.T.position)) <= 3.1f + partnerTarget.Body
+                    && CombatLineOfSightAndDetour.HasCombatLineOfSight(_valerius.position - Vector3.up * _valFoot, partnerTarget.T.position, _valerius, partnerTarget.T))
                 {
                     _valAtkCd = CombatTuning.FasterSeconds(1.9f);
                     var mu = MobUnitFor(partnerTarget);
@@ -535,8 +609,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 _valeriusOverride = null;
             }
 
-            // Aurelia Solis (quando recrutada): cura solar real quando alguém cai < 65% HP e apoia no combate
-            if (IsAureliaInParty && _aurelia != null)
+            // Aurelia Solis (quando recrutada E ativa na formação): cura solar real quando alguém cai < 65% HP e apoia no combate
+            if (aurActive)
             {
                 if (_aurHealCd <= 0f && (partnerTarget != null || InGuardianFight() || _heroHp < HeroMaxHp * 0.65f))
                 {
@@ -547,7 +621,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         HealUnitWithFeedback(_heroUnit, heal, _hero, isHero: true);
                         _audio?.Play(_audio.Chime, 0.45f, 1.35f);
                     }
-                    else if (valUnit != null && valUnit.CurrentHp > 0 && valUnit.CurrentHp < valUnit.MaxHp * 0.60f)
+                    else if (valActive && valUnit != null && valUnit.CurrentHp > 0 && valUnit.CurrentHp < valUnit.MaxHp * 0.60f)
                     {
                         _aurHealCd = 5.5f;
                         int heal = Mathf.Max(1, Mathf.RoundToInt(valUnit.MaxHp * 0.22f));
@@ -561,10 +635,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     Vector3 toAur = _aurelia.position - partnerTarget.T.position;
                     toAur.y = 0f;
-                    Vector3 standoff = toAur.sqrMagnitude > 0.001f ? toAur.normalized * Mathf.Max(1.8f, partnerTarget.Body + 1.1f) : Vector3.left * 1.8f;
+                    // Lança Solar de 2 Mãos: mantém distância estendida de lança e golpeia em varredura solar
+                    Vector3 standoff = toAur.sqrMagnitude > 0.001f ? toAur.normalized * Mathf.Max(2.15f, partnerTarget.Body + 1.35f) : Vector3.left * 2.15f;
                     _aureliaOverride = partnerTarget.T.position + standoff;
 
-                    if (_aurAtkCd <= 0f && Vector3.Distance(Flat(_aurelia.position), Flat(partnerTarget.T.position)) <= 3.1f + partnerTarget.Body)
+                    if (_aurAtkCd <= 0f
+                        && Vector3.Distance(Flat(_aurelia.position), Flat(partnerTarget.T.position)) <= 3.6f + partnerTarget.Body
+                        && CombatLineOfSightAndDetour.HasCombatLineOfSight(_aurelia.position - Vector3.up * _aurFoot, partnerTarget.T.position, _aurelia, partnerTarget.T))
                     {
                         _aurAtkCd = CombatTuning.FasterSeconds(2.1f);
                         var aurUnit = AureliaUnit;
@@ -572,7 +649,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         int aurAtk = aurUnit != null ? aurUnit.EffectiveAtk : (_heroUnit != null ? _heroUnit.EffectiveAtk : 40);
                         int aurLv = aurUnit != null ? aurUnit.Level : HeroLevel;
                         _aurAnim?.TriggerWeaponComboAttack(partnerTarget.T.position, CombatTuning.BaseAttackSpeedMultiplier);
-                        _aurWeapon?.TriggerWeaponSwingTrail(0.32f, new Color(1.0f, 0.88f, 0.35f), 1.25f);
+                        _aurWeapon?.TriggerWeaponSwingTrail(0.36f, new Color(1.0f, 0.88f, 0.35f), 1.40f);
                         int dmg = VaelMoraCombatRules.HeroHit(aurLv, aurAtk, mu.Level, mu.EffectiveDef, 0.95f, false, 1f);
                         DamageMobDetailed(partnerTarget, dmg, false, false, ElementType.Light, _aurelia.position, false, fromPartner: true, attacker: aurUnit);
                     }
@@ -581,6 +658,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     _aureliaOverride = null;
                 }
+            }
+            else if (_aureliaOverride.HasValue && Mode == VmMode.Surface && !InGuardianFight())
+            {
+                _aureliaOverride = null;
             }
         }
 
@@ -760,8 +841,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return;
             }
 
-            if (_lockedTarget != null && (!_lockedTarget.Alive || _lockedTarget.T == null || !_lockedTarget.T.gameObject.activeInHierarchy || Vector3.Distance(Flat(feet), Flat(_lockedTarget.T.position)) > 48f))
+            float maxTether = _explicitClickedTarget ? 75f : 48f;
+            if (_lockedTarget != null && (!_lockedTarget.Alive || _lockedTarget.T == null || !_lockedTarget.T.gameObject.activeInHierarchy || Vector3.Distance(Flat(feet), Flat(_lockedTarget.T.position)) > maxTether))
+            {
                 _lockedTarget = null;
+                _explicitClickedTarget = false;
+            }
 
             // Prioridade idêntica ao padrão AAA (Khar-Dûn + Vael-Mora): alvo travado → mouse → engajado mais próximo → recém-atingido
             int lockedIdx = -1;
@@ -792,16 +877,19 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             string name = LocalizationCatalog.T(shown.Def.NamePt, shown.Def.NameEn, Lang);
             int effLv = EffectiveMobLevel(shown);
-            int maxHp = MobMaxHp(shown);
+            int maxHp = Mathf.Max(1, MobMaxHp(shown));
+            if (shown.Hp > maxHp) shown.Hp = maxHp;
             float dist = Vector3.Distance(Flat(feet), Flat(shown.T.position));
 
-            // Alvo do Alvo (Target-of-Target): mostra Valerius se ele estiver segurando o aggro, senão o Herói
-            var valUnit = ValeriusUnit;
-            bool valHoldsAggro = shown.LastAttackerIsPartner && valUnit != null && !valUnit.IsDowned;
-            string aggroLabel = valHoldsAggro ? valUnit.Name : HeroName;
-            int aggroLv = valHoldsAggro ? valUnit.Level : HeroLevel;
-            float aggroHpPct = valHoldsAggro
-                ? (valUnit.MaxHp > 0 ? Mathf.Clamp01((float)valUnit.CurrentHp / valUnit.MaxHp) : 1f)
+            // Alvo do Alvo (Target-of-Target): mostra Valerius ou Aurelia somente se estiverem ATIVOS na formação, senão o Herói
+            var valUnit = IsValeriusActiveInParty ? ValeriusUnit : null;
+            var aurUnitTot = IsAureliaActiveInParty ? AureliaUnit : null;
+            CombatUnitState partnerAggro = (valUnit != null && !valUnit.IsDowned) ? valUnit : ((aurUnitTot != null && !aurUnitTot.IsDowned) ? aurUnitTot : null);
+            bool partnerHoldsAggro = shown.LastAttackerIsPartner && partnerAggro != null;
+            string aggroLabel = partnerHoldsAggro ? partnerAggro.Name : HeroName;
+            int aggroLv = partnerHoldsAggro ? partnerAggro.Level : HeroLevel;
+            float aggroHpPct = partnerHoldsAggro
+                ? (partnerAggro.MaxHp > 0 ? Mathf.Clamp01((float)partnerAggro.CurrentHp / partnerAggro.MaxHp) : 1f)
                 : (HeroMaxHp > 0f ? Mathf.Clamp01(_heroHp / HeroMaxHp) : 1f);
 
             bool showCast = shown.Telegraph && !string.IsNullOrEmpty(shown.ActiveSkillName) && shown.Timer > 0.01f && shown.ActiveSkillDuration > 0.05f;
@@ -809,8 +897,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 shown.Id ?? shown.Kind.ToString(),
                 name,
                 effLv,
-                Mathf.Max(0, shown.Hp),
-                Mathf.Max(1, maxHp),
+                Mathf.Clamp(shown.Hp, 0, maxHp),
+                maxHp,
                 dist,
                 shown.Def.IsElite,
                 aggroLabel,
@@ -1337,6 +1425,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         // ================================================================ Portão de Luz
         private void TryInsertNextKey()
         {
+            if (Progress != null && !Progress.GateArrivalDialogueSeen && Progress.KeysOwned == 0)
+            {
+                TriggerGateArrivalDialogue();
+                return;
+            }
             foreach (VaelMoraGuardian g in new[] { VaelMoraGuardian.GiganteArvore, VaelMoraGuardian.SerpenteTresCabecas, VaelMoraGuardian.SlimeCosmico })
             {
                 if (Progress.TryInsertKey(g))
@@ -1352,6 +1445,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     return;
                 }
             }
+            if (Progress != null && !Progress.GateOpened)
+            {
+                _hud?.Toast(string.Format(Ui("vaelmora.ui.gate_sealed_toast"), Progress.KeysOwned), 4.2f);
+            }
         }
 
         private void EnterGate()
@@ -1363,8 +1460,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             var c = World.GuardianArenaCenter;
             var entry = ArenaEntryLocal; // com a arte: vestíbulo fora da câmara (checkpoint), nunca no chão da luta
             _hero.position = c + entry + new Vector3(0f, _heroFoot, 0f);
-            if (IsAureliaInParty && _aurelia != null) { _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f); PlaceOnGround(_aurelia, _aurFoot); }
-            if (_valerius != null) { _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f); PlaceOnGround(_valerius, _valFoot); }
+            if (IsAureliaActiveInParty && _aurelia != null) { _aurelia.position = c + entry + new Vector3(-2.5f, _aurFoot, -2f); PlaceOnGround(_aurelia, _aurFoot); }
+            if (IsValeriusActiveInParty && _valerius != null) { _valerius.position = c + entry + new Vector3(2.5f, _valFoot, -2f); PlaceOnGround(_valerius, _valFoot); }
             _hero.rotation = Quaternion.identity; _heroVel = Vector3.zero; _vy = 0f; _valVy = 0f; _aurVy = 0f; _camYaw = 0f; _clickMoveGoal = null;
             _respawn = _hero.position;
             Mode = VmMode.Arena;

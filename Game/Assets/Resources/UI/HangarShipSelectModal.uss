@@ -1,0 +1,796 @@
+/* ============================================================================
+ * PLANET DISCOVER — ACE COMBAT AAA FULL-SCREEN 3D HANGAR SHIP SELECTOR
+ * Blindado sob #AceShipSelectBackdrop contra regras globais (.pd-root)
+ * ============================================================================ */
+
+#AceShipSelectBackdrop {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: #03070F;
+    overflow: hidden;
+    opacity: 1;
+    transition-property: opacity;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-out;
+}
+
+#AceShipSelectBackdrop.ace-entering {
+    opacity: 0;
+}
+
+.ace-bg-layer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+.ace-vignette-left {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 420px;
+    background-color: rgba(3, 8, 18, 0.72);
+    border-right-width: 1px;
+    border-right-color: rgba(56, 224, 255, 0.14);
+}
+
+.ace-vignette-right {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 446px;
+    background-color: rgba(3, 8, 18, 0.74);
+    border-left-width: 1px;
+    border-left-color: rgba(56, 224, 255, 0.14);
+}
+
+.ace-stage-viewport {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.ace-stage-image {
+    width: 100%;
+    height: 100%;
+}
+
+.ace-reticle-layer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+/* ==================== TOP TACTICAL COMMAND BAR ==================== */
+.ace-top-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 62px;
+    padding-left: 22px;
+    padding-right: 22px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    background-color: rgba(4, 10, 22, 0.88);
+    border-bottom-width: 1.5px;
+    border-bottom-color: rgba(56, 224, 255, 0.42);
+}
+
+.ace-brand-wrap {
+    flex-direction: row;
+    align-items: center;
+}
+
+.ace-brand-bar {
+    width: 4px;
+    height: 36px;
+    margin-right: 12px;
+    background-color: #38E0FF;
+    border-radius: 2px;
+}
+
+.ace-brand-col {
+    flex-direction: column;
+}
+
+.ace-kicker {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #FFB830;
+    letter-spacing: 2px;
+    margin: 0;
+    padding: 0;
+}
+
+.ace-title {
+    font-size: 19px;
+    -unity-font-style: bold;
+    color: #EEF9FF;
+    letter-spacing: 1px;
+    margin: 0;
+    padding: 0;
+}
+
+.ace-resources-strip {
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(7, 16, 32, 0.90);
+    border-width: 1px;
+    border-color: rgba(56, 224, 255, 0.28);
+    border-radius: 6px;
+    padding-left: 12px;
+    padding-right: 12px;
+    height: 36px;
+}
+
+.ace-res-pill {
+    flex-direction: row;
+    align-items: center;
+    margin-right: 14px;
+}
+
+.ace-res-pill--last {
+    margin-right: 0;
+}
+
+.ace-res-lbl {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #7FA8C8;
+    margin-right: 5px;
+}
+
+.ace-res-val {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: #EAF7FF;
+}
+
+.ace-res-val--gold {
+    color: #FFD15C;
+}
+
+.ace-res-val--cyan {
+    color: #46EAFF;
+}
+
+.ace-top-actions {
+    flex-direction: row;
+    align-items: center;
+}
+
+.ace-nav-btn {
+    height: 34px;
+    padding-left: 13px;
+    padding-right: 13px;
+    margin-left: 8px;
+    border-radius: 5px;
+    border-width: 1.2px;
+    border-color: rgba(68, 198, 255, 0.48);
+    background-color: rgba(10, 26, 48, 0.92);
+    color: #CBEFFF;
+    font-size: 11px;
+    -unity-font-style: bold;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.14s;
+}
+
+.ace-nav-btn:hover {
+    background-color: rgba(20, 56, 92, 0.96);
+    border-color: #56E8FF;
+    color: #FFFFFF;
+}
+
+.ace-nav-btn--forge {
+    border-color: rgba(255, 166, 56, 0.62);
+    background-color: rgba(46, 22, 8, 0.92);
+    color: #FFD18C;
+}
+
+.ace-nav-btn--forge:hover {
+    background-color: rgba(82, 38, 12, 0.98);
+    border-color: #FFBE54;
+    color: #FFFFFF;
+}
+
+.ace-nav-btn--close {
+    border-color: rgba(255, 96, 108, 0.56);
+    background-color: rgba(44, 12, 18, 0.92);
+    color: #FFB4BA;
+}
+
+.ace-nav-btn--close:hover {
+    background-color: rgba(96, 22, 32, 0.98);
+    border-color: #FF6B78;
+    color: #FFFFFF;
+}
+
+/* ==================== LEFT WING: ACE COMBAT AIRCRAFT ROSTER ==================== */
+.ace-left-wing {
+    position: absolute;
+    left: 20px;
+    top: 76px;
+    bottom: 88px;
+    width: 356px;
+    flex-direction: column;
+    background-color: rgba(5, 12, 24, 0.86);
+    border-width: 1.2px;
+    border-color: rgba(56, 224, 255, 0.34);
+    border-radius: 10px;
+    padding: 12px;
+}
+
+.ace-section-hdr {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(56, 224, 255, 0.22);
+}
+
+.ace-section-title {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #4CE8FF;
+    letter-spacing: 1.5px;
+    margin: 0;
+    padding: 0;
+}
+
+.ace-section-meta {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #FFCA52;
+    margin: 0;
+    padding: 0;
+}
+
+.ace-filter-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+
+.ace-filter-chip {
+    height: 24px;
+    padding-left: 8px;
+    padding-right: 8px;
+    margin-right: 5px;
+    margin-bottom: 5px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: rgba(66, 152, 210, 0.36);
+    background-color: rgba(9, 20, 38, 0.90);
+    color: #8FC0E0;
+    font-size: 10px;
+    -unity-font-style: bold;
+}
+
+.ace-filter-chip:hover {
+    border-color: #4EE8FF;
+    color: #FFFFFF;
+}
+
+.ace-filter-chip--active {
+    background-color: rgba(20, 96, 146, 0.95);
+    border-color: #4EE8FF;
+    color: #FFFFFF;
+}
+
+.ace-roster-scroll {
+    flex-grow: 1;
+}
+
+.ace-ship-card {
+    flex-direction: row;
+    align-items: center;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    margin-bottom: 7px;
+    border-radius: 6px;
+    border-width: 1.2px;
+    border-left-width: 4px;
+    border-color: rgba(52, 118, 172, 0.34);
+    border-left-color: rgba(56, 224, 255, 0.55);
+    background-color: rgba(8, 18, 34, 0.88);
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s;
+}
+
+.ace-ship-card:hover {
+    background-color: rgba(14, 34, 62, 0.94);
+    border-color: rgba(88, 226, 255, 0.65);
+}
+
+.ace-ship-card--selected {
+    background-color: rgba(14, 44, 78, 0.96);
+    border-color: #4CE8FF;
+    border-left-color: #4CE8FF;
+}
+
+.ace-ship-card--active {
+    border-left-color: #FFC93C;
+}
+
+.ace-ship-card--locked {
+    opacity: 0.82;
+    background-color: rgba(8, 13, 24, 0.82);
+    border-left-color: rgba(124, 152, 184, 0.42);
+}
+
+.ace-card-callsign-box {
+    width: 60px;
+    height: 40px;
+    margin-right: 10px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(74, 206, 255, 0.38);
+    background-color: rgba(4, 10, 20, 0.92);
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.ace-card-callsign {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: #54EBFF;
+    margin: 0;
+    padding: 0;
+}
+
+.ace-card-tier {
+    font-size: 9px;
+    color: #FFCB4E;
+    margin: 0;
+    padding: 0;
+}
+
+.ace-card-body {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.ace-card-name {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: #F2FAFF;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ace-card-role {
+    font-size: 9.5px;
+    color: #84B2D2;
+    margin-top: 2px;
+    padding: 0;
+}
+
+.ace-card-badge {
+    padding-left: 7px;
+    padding-right: 7px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    border-radius: 4px;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    margin-left: 6px;
+    flex-shrink: 0;
+}
+
+.ace-card-badge--active {
+    background-color: rgba(255, 198, 56, 0.22);
+    border-width: 1px;
+    border-color: #FFD054;
+    color: #FFE082;
+}
+
+.ace-card-badge--ready {
+    background-color: rgba(46, 214, 148, 0.16);
+    border-width: 1px;
+    border-color: rgba(66, 232, 168, 0.62);
+    color: #76FFBE;
+}
+
+.ace-card-badge--locked {
+    background-color: rgba(96, 118, 146, 0.20);
+    border-width: 1px;
+    border-color: rgba(138, 164, 196, 0.45);
+    color: #B4C8DC;
+}
+
+/* ==================== RIGHT WING: ACE COMBAT TECHNICAL DOSSIER ==================== */
+.ace-right-wing {
+    position: absolute;
+    right: 20px;
+    top: 76px;
+    bottom: 88px;
+    width: 392px;
+    flex-direction: column;
+    background-color: rgba(5, 12, 24, 0.88);
+    border-width: 1.2px;
+    border-color: rgba(56, 224, 255, 0.34);
+    border-radius: 10px;
+    padding: 14px;
+}
+
+.ace-dossier-hdr {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding-bottom: 9px;
+    margin-bottom: 9px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(56, 224, 255, 0.24);
+}
+
+.ace-dossier-callsign {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #FFB830;
+    letter-spacing: 2px;
+    margin: 0;
+    padding: 0;
+}
+
+.ace-dossier-name {
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: #F4FBFF;
+    margin-top: 2px;
+    padding: 0;
+    white-space: normal;
+}
+
+.ace-dossier-role {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #54E8FF;
+    margin-top: 3px;
+    padding: 0;
+}
+
+.ace-cp-box {
+    align-items: flex-end;
+    background-color: rgba(12, 28, 52, 0.90);
+    border-width: 1px;
+    border-color: rgba(255, 202, 74, 0.55);
+    border-radius: 6px;
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    flex-shrink: 0;
+    margin-left: 8px;
+}
+
+.ace-cp-kicker {
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: #FFD166;
+    margin: 0;
+    padding: 0;
+}
+
+.ace-cp-val {
+    font-size: 17px;
+    -unity-font-style: bold;
+    color: #FFFFFF;
+    margin: 0;
+    padding: 0;
+}
+
+.ace-briefing {
+    font-size: 11.5px;
+    color: #B6D4EA;
+    white-space: normal;
+    margin-bottom: 10px;
+    padding-left: 8px;
+    border-left-width: 2px;
+    border-left-color: rgba(56, 224, 255, 0.55);
+}
+
+/* Segmented Ace Combat Performance Bars */
+.ace-stats-panel {
+    flex-direction: column;
+    margin-bottom: 10px;
+}
+
+.ace-stat-row {
+    flex-direction: column;
+    margin-bottom: 7px;
+}
+
+.ace-stat-top {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 3px;
+}
+
+.ace-stat-name {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: #96C2E2;
+    letter-spacing: 1px;
+    margin: 0;
+    padding: 0;
+}
+
+.ace-stat-nums {
+    flex-direction: row;
+    align-items: center;
+}
+
+.ace-stat-val {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #EEF9FF;
+    margin: 0;
+    padding: 0;
+}
+
+.ace-stat-delta {
+    font-size: 10px;
+    -unity-font-style: bold;
+    margin-left: 6px;
+    padding: 0;
+}
+
+.ace-stat-delta--up {
+    color: #46FF9A;
+}
+
+.ace-stat-delta--down {
+    color: #FF626E;
+}
+
+.ace-stat-delta--eq {
+    color: #6B8EA8;
+}
+
+.ace-stat-track {
+    height: 8px;
+    border-radius: 3px;
+    background-color: rgba(12, 26, 46, 0.95);
+    border-width: 1px;
+    border-color: rgba(56, 172, 228, 0.24);
+    overflow: hidden;
+    flex-direction: row;
+}
+
+.ace-stat-fill {
+    height: 100%;
+    background-color: #36DCFF;
+    border-radius: 2px;
+    transition-property: width;
+    transition-duration: 0.24s;
+    transition-timing-function: ease-out;
+}
+
+.ace-stat-marker {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background-color: rgba(255, 224, 112, 0.92);
+}
+
+/* Live Computed Combat Specs Grid */
+.ace-specs-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    background-color: rgba(8, 18, 34, 0.92);
+    border-width: 1px;
+    border-color: rgba(56, 224, 255, 0.22);
+    border-radius: 6px;
+    padding: 7px;
+    margin-bottom: 10px;
+}
+
+.ace-spec-cell {
+    width: 33.3%;
+    flex-direction: column;
+    padding: 3px;
+}
+
+.ace-spec-k {
+    font-size: 9px;
+    color: #7AA2C0;
+    margin: 0;
+    padding: 0;
+}
+
+.ace-spec-v {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: #E6F6FF;
+    margin: 0;
+    padding: 0;
+}
+
+/* Loadout Strip & Unlock Requirements Box */
+.ace-loadout-box {
+    background-color: rgba(8, 18, 34, 0.88);
+    border-width: 1px;
+    border-color: rgba(56, 224, 255, 0.22);
+    border-radius: 6px;
+    padding: 8px;
+    margin-bottom: 8px;
+}
+
+.ace-loadout-line {
+    font-size: 10.5px;
+    color: #BCD8EE;
+    white-space: normal;
+    margin-top: 3px;
+}
+
+.ace-unlock-box {
+    background-color: rgba(34, 20, 8, 0.90);
+    border-width: 1.2px;
+    border-color: rgba(255, 186, 62, 0.62);
+    border-radius: 6px;
+    padding: 9px;
+    margin-bottom: 6px;
+}
+
+.ace-unlock-title {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: #FFD166;
+    margin-bottom: 4px;
+}
+
+.ace-unlock-costs {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #FFF0CC;
+    white-space: normal;
+}
+
+.ace-unlock-hint {
+    font-size: 9.5px;
+    color: #B8CEDF;
+    white-space: normal;
+    margin-top: 4px;
+}
+
+.ace-feedback-lbl {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: #6CEEFF;
+    white-space: normal;
+    margin-top: auto;
+    padding-top: 4px;
+}
+
+.ace-feedback-lbl--err {
+    color: #FF7882;
+}
+
+/* ==================== BOTTOM TACTICAL LAUNCH BAR ==================== */
+.ace-bottom-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 74px;
+    padding-left: 22px;
+    padding-right: 22px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    background-color: rgba(4, 10, 22, 0.90);
+    border-top-width: 1.5px;
+    border-top-color: rgba(56, 224, 255, 0.42);
+}
+
+.ace-cam-controls {
+    flex-direction: row;
+    align-items: center;
+}
+
+.ace-cam-btn {
+    height: 34px;
+    padding-left: 11px;
+    padding-right: 11px;
+    margin-right: 6px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(66, 178, 232, 0.40);
+    background-color: rgba(9, 22, 42, 0.92);
+    color: #A2D2EE;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+}
+
+.ace-cam-btn:hover {
+    border-color: #4CE8FF;
+    color: #FFFFFF;
+}
+
+.ace-cam-btn--active {
+    background-color: rgba(18, 92, 138, 0.96);
+    border-color: #54EBFF;
+    color: #FFFFFF;
+}
+
+.ace-cam-telemetry {
+    font-size: 10.5px;
+    color: #7EA8C8;
+    margin-left: 10px;
+}
+
+.ace-cta-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.ace-cta-secondary {
+    height: 44px;
+    padding-left: 18px;
+    padding-right: 18px;
+    margin-right: 10px;
+    border-radius: 7px;
+    border-width: 1.5px;
+    border-color: #48E4FF;
+    background-color: rgba(12, 54, 88, 0.96);
+    color: #EAF9FF;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+}
+
+.ace-cta-secondary:hover {
+    background-color: rgba(22, 86, 132, 0.98);
+    color: #FFFFFF;
+}
+
+.ace-cta-launch {
+    height: 46px;
+    min-width: 248px;
+    padding-left: 24px;
+    padding-right: 24px;
+    border-radius: 7px;
+    border-width: 1.8px;
+    border-color: #FFF0A8;
+    background-color: #F4B424;
+    color: #080A10;
+    font-size: 13.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.6px;
+}
+
+.ace-cta-launch:hover {
+    background-color: #FFD054;
+    border-color: #FFFFFF;
+}
+
+.ace-cta-launch--disabled {
+    background-color: rgba(74, 86, 102, 0.72);
+    border-color: rgba(132, 152, 174, 0.45);
+    color: #C2D0DE;
+}

@@ -587,12 +587,37 @@ namespace PlanetDiscover.Presentation.UI
 
             if (resolved.Prefab != null)
             {
-                _currentModel = Instantiate(resolved.Prefab, _itemPivot);
-                _currentModel.name = "Item3D_" + resolved.ItemId;
-                _currentModel.transform.localPosition = Vector3.zero;
-                // Pistolas: cano horizontal / coronha para baixo (Item3DViewerOrientationRules); demais itens como importados.
-                _currentModel.transform.localRotation = Item3DViewerOrientationRules.ResolveDisplayRotation(resolved.ResourcePath, resolved.AssetKey, resolved.ItemId);
-                _currentModel.transform.localScale = Vector3.one;
+                bool spawnTwinPair = resolved.ItemDef != null && resolved.ItemDef.AttachToBothSides;
+                if (spawnTwinPair)
+                {
+                    _currentModel = new GameObject("Item3D_" + resolved.ItemId);
+                    _currentModel.transform.SetParent(_itemPivot, false);
+                    _currentModel.transform.localPosition = Vector3.zero;
+                    _currentModel.transform.localRotation = Quaternion.identity;
+                    _currentModel.transform.localScale = Vector3.one;
+
+                    Quaternion baseRot = Item3DViewerOrientationRules.ResolveDisplayRotation(resolved.ResourcePath, resolved.AssetKey, resolved.ItemId);
+                    var a = Instantiate(resolved.Prefab, _currentModel.transform);
+                    a.name = "TwinA";
+                    a.transform.localPosition = new Vector3(-0.08f, 0.03f, -0.09f);
+                    a.transform.localRotation = baseRot * Quaternion.Euler(0f, -8f, 0f);
+                    a.transform.localScale = Vector3.one;
+
+                    var b = Instantiate(resolved.Prefab, _currentModel.transform);
+                    b.name = "TwinB";
+                    b.transform.localPosition = new Vector3(0.08f, -0.03f, 0.09f);
+                    b.transform.localRotation = baseRot * Quaternion.Euler(0f, 8f, 0f);
+                    b.transform.localScale = Vector3.one;
+                }
+                else
+                {
+                    _currentModel = Instantiate(resolved.Prefab, _itemPivot);
+                    _currentModel.name = "Item3D_" + resolved.ItemId;
+                    _currentModel.transform.localPosition = Vector3.zero;
+                    // Pistolas: cano horizontal / coronha para baixo (Item3DViewerOrientationRules); demais itens como importados.
+                    _currentModel.transform.localRotation = Item3DViewerOrientationRules.ResolveDisplayRotation(resolved.ResourcePath, resolved.AssetKey, resolved.ItemId);
+                    _currentModel.transform.localScale = Vector3.one;
+                }
 
                 // Remove colisores, scripts de combate ou animators que possam mover o modelo fora do palco
                 Item3DMockFactory.StripPhysicsComponents(_currentModel);

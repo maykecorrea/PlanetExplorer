@@ -743,10 +743,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         // ================================================================ Ataque Básico + Skills [1–8] direcionados ao Boss
         private void StartSurfaceBasicStrikeOnBoss(VmBossTargetKind kind, int index)
         {
-            _atkCd = LightCooldown;
-            _comboStep = _sinceLastBasic <= LightCooldown + 0.70f ? (_comboStep + 1) % 3 : 0;
+            float basicInterval = HeroBasicAttackInterval;
+            _atkCd = basicInterval;
+            _comboStep = _sinceLastBasic <= basicInterval + 0.70f ? (_comboStep + 1) % 3 : 0;
             _sinceLastBasic = 0f;
-            _comboWindowT = LightCooldown + 0.90f;
+            _comboWindowT = basicInterval + 0.90f;
             bool finisher = _comboStep == 2;
             string tag = "basic_" + (_comboStep + 1);
             LastCastSkillId = tag;

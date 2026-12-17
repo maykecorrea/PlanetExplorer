@@ -370,6 +370,17 @@ namespace PlanetDiscover.Presentation.Vfx
                 Vector3 nextPos = new Vector3(nx, ny, nz);
                 Vector3 tangent = nextPos - p.PrevPos;
 
+                // Trava física: projéteis básicos (pistola/arco/cajado) NUNCA atravessam paredes, raízes ou pilares!
+                if (u < 0.96f && CombatLineOfSightAndDetour.SegmentHitsWorldObstacle(p.PrevPos, nextPos, out Vector3 wallHit))
+                {
+                    Vector3 incomingDir = tangent.sqrMagnitude > 0.0001f ? tangent.normalized : (nextPos - p.Origin).normalized;
+                    var profile = p.Profile;
+                    SafeDestroy(p.Root);
+                    _projectiles.RemoveAt(i);
+                    SpawnImpactEffect(profile, wallHit, incomingDir);
+                    continue;
+                }
+
                 if (p.Root != null)
                 {
                     p.Root.transform.position = nextPos;

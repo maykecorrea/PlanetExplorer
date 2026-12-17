@@ -1,0 +1,769 @@
+/* ============================================================================
+ * Planet Discover — ABA MISSÕES (DIÁRIO DE MISSÕES · CRÔNICAS DE ANU AAA)
+ * Integrada ao Menu Principal do Personagem (8ª aba) + tecla [J] + HUD Tracker
+ * Visual DNA: Obsidiana Cósmica + Ouro Escovado Anunnaki + Ciano Astral
+ * 100% Unity UI Toolkit USS válido (sem propriedades web-only)
+ * ============================================================================ */
+
+.pd-missions-root {
+    position: relative;
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background-color: rgb(4, 8, 18);
+    border-width: 1.5px;
+    border-color: rgba(226, 184, 96, 0.44);
+}
+
+.pd-missions-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.48;
+}
+
+.pd-missions-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(4, 9, 20, 0.72);
+}
+
+.pd-missions-shell {
+    position: relative;
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    min-height: 0;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+/* ============================================================================
+ * 1. BANNER MONUMENTAL DAS CRÔNICAS DE ANU (9-SLICE METÁLICO)
+ * ============================================================================ */
+.pd-missions-hero-banner {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    min-height: 106px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 18px;
+    padding-right: 18px;
+    margin-bottom: 10px;
+    background-color: rgba(7, 13, 28, 0.90);
+    -unity-slice-left: 140;
+    -unity-slice-right: 140;
+    -unity-slice-top: 100;
+    -unity-slice-bottom: 100;
+    -unity-slice-scale: 0.34px;
+    border-radius: 10px;
+}
+
+.pd-missions-hero-left {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-right: 16px;
+}
+
+.pd-missions-crest-orb {
+    width: 68px;
+    height: 68px;
+    margin-right: 14px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 34px;
+    background-color: rgba(11, 20, 40, 0.94);
+    border-width: 2px;
+    border-color: rgba(240, 198, 100, 0.78);
+}
+
+.pd-missions-crest-icon {
+    width: 52px;
+    height: 52px;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-missions-hero-meta {
+    flex-direction: column;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pd-missions-eyebrow-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 2px;
+}
+
+.pd-missions-eyebrow-gem {
+    width: 7px;
+    height: 7px;
+    rotate: 45deg;
+    margin-right: 8px;
+    background-color: rgb(246, 204, 102);
+    border-width: 1px;
+    border-color: rgb(106, 240, 255);
+}
+
+.pd-missions-eyebrow {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 2.0px;
+    color: rgb(236, 200, 120);
+}
+
+.pd-missions-hero-title {
+    font-size: 21px;
+    -unity-font-style: bold;
+    color: rgb(255, 246, 214);
+    letter-spacing: 0.6px;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92);
+}
+
+.pd-missions-hero-objective {
+    font-size: 12.5px;
+    color: rgb(156, 224, 255);
+    white-space: normal;
+    margin-top: 3px;
+}
+
+.pd-missions-hero-right {
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pd-missions-fragments-label {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1.4px;
+    color: rgb(236, 200, 122);
+    margin-bottom: 5px;
+}
+
+.pd-missions-fragments-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.pd-missions-shard {
+    width: 15px;
+    height: 15px;
+    rotate: 45deg;
+    margin-left: 7px;
+    border-width: 1.5px;
+    border-radius: 2px;
+}
+
+.pd-missions-shard-off {
+    background-color: rgba(12, 22, 42, 0.85);
+    border-color: rgba(112, 152, 198, 0.42);
+}
+
+.pd-missions-shard-on {
+    background-color: rgb(250, 206, 94);
+    border-color: rgb(138, 246, 255);
+}
+
+.pd-missions-counters-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pd-missions-counter-pill {
+    flex-direction: row;
+    align-items: center;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-left: 8px;
+    border-radius: 12px;
+    background-color: rgba(9, 18, 36, 0.92);
+    border-width: 1px;
+    border-color: rgba(102, 214, 255, 0.42);
+}
+
+.pd-missions-counter-pill-gold {
+    border-color: rgba(242, 198, 96, 0.62);
+}
+
+.pd-missions-counter-text {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(236, 244, 255);
+}
+
+/* ============================================================================
+ * 2. BARRA DE SUB-ABAS GAMIFICADA (HISTÓRIA · DIÁRIAS · SECUNDÁRIAS)
+ * ============================================================================ */
+.pd-missions-subtabs {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-bottom: 10px;
+}
+
+.pd-missions-subtab-btn {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+    height: 40px;
+    margin-right: 8px;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-radius: 9px;
+    border-width: 1.5px;
+    border-color: rgba(84, 136, 196, 0.38);
+    background-color: rgba(9, 17, 34, 0.88);
+    transition-property: scale, background-color, border-color;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+}
+
+.pd-missions-subtab-btn:hover {
+    background-color: rgba(18, 34, 64, 0.94);
+    border-color: rgba(110, 224, 255, 0.68);
+    scale: 1.01 1.01;
+}
+
+.pd-missions-subtab-btn-active {
+    background-color: rgba(26, 44, 78, 0.96);
+    border-color: rgb(246, 202, 98);
+}
+
+.pd-missions-subtab-btn-active:hover {
+    background-color: rgba(30, 50, 88, 0.98);
+    border-color: rgb(255, 224, 138);
+}
+
+.pd-missions-subtab-label {
+    font-size: 13px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: rgb(192, 214, 240);
+}
+
+.pd-missions-subtab-btn-active .pd-missions-subtab-label {
+    color: rgb(255, 244, 198);
+}
+
+.pd-missions-ready-badge {
+    margin-left: 8px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 8px;
+    padding-right: 8px;
+    border-radius: 10px;
+    background-color: rgba(36, 196, 132, 0.94);
+    border-width: 1px;
+    border-color: rgb(180, 255, 222);
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: rgb(6, 24, 18);
+}
+
+/* ============================================================================
+ * 3. TOAST / AVISO DE RESGATE OU ENIGMA
+ * ============================================================================ */
+.pd-missions-toast {
+    display: none;
+    flex-shrink: 0;
+    white-space: normal;
+    font-size: 13px;
+    -unity-font-style: bold;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 14px;
+    padding-right: 14px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    border-width: 1.5px;
+}
+
+.pd-missions-toast-ok {
+    color: rgb(198, 255, 228);
+    background-color: rgba(10, 48, 36, 0.94);
+    border-color: rgba(74, 240, 178, 0.80);
+}
+
+.pd-missions-toast-err {
+    color: rgb(255, 212, 198);
+    background-color: rgba(68, 18, 22, 0.94);
+    border-color: rgba(255, 114, 96, 0.82);
+}
+
+/* ============================================================================
+ * 4. CORPO ROLÁVEL + CARTÕES ORNAMENTADOS 9-SLICE (ZERO DOS!)
+ * ============================================================================ */
+.pd-missions-scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+}
+
+.pd-missions-split-row {
+    flex-direction: row;
+    align-items: stretch;
+    margin-bottom: 12px;
+}
+
+.pd-missions-col-main {
+    flex-direction: column;
+    flex-grow: 1.35;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin-right: 12px;
+}
+
+.pd-missions-col-side {
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 0;
+}
+
+.pd-missions-card {
+    flex-direction: column;
+    padding-top: 14px;
+    padding-bottom: 14px;
+    padding-left: 16px;
+    padding-right: 16px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    background-color: rgba(8, 15, 30, 0.92);
+    border-width: 1.2px;
+    border-color: rgba(114, 174, 230, 0.36);
+    -unity-slice-left: 90;
+    -unity-slice-right: 90;
+    -unity-slice-top: 90;
+    -unity-slice-bottom: 90;
+    -unity-slice-scale: 0.32px;
+}
+
+.pd-missions-card-gold {
+    border-color: rgba(242, 196, 94, 0.72);
+    background-color: rgba(15, 19, 32, 0.94);
+}
+
+.pd-missions-card-ready {
+    border-color: rgba(74, 240, 174, 0.84);
+    background-color: rgba(9, 32, 28, 0.94);
+}
+
+.pd-missions-card-done {
+    opacity: 0.78;
+    border-color: rgba(96, 132, 168, 0.32);
+}
+
+.pd-missions-card-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.pd-missions-tag-pill {
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 9px;
+    padding-right: 9px;
+    border-radius: 10px;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    color: rgb(255, 232, 162);
+    background-color: rgba(34, 48, 82, 0.90);
+    border-width: 1px;
+    border-color: rgba(240, 194, 92, 0.56);
+}
+
+.pd-missions-tag-cyan {
+    color: rgb(164, 242, 255);
+    background-color: rgba(12, 40, 66, 0.92);
+    border-color: rgba(84, 224, 255, 0.60);
+}
+
+.pd-missions-tag-emerald {
+    color: rgb(166, 255, 218);
+    background-color: rgba(10, 52, 38, 0.94);
+    border-color: rgba(74, 242, 174, 0.74);
+}
+
+.pd-missions-card-title {
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: rgb(255, 245, 210);
+    white-space: normal;
+    margin-bottom: 4px;
+}
+
+.pd-missions-card-subtitle {
+    font-size: 13px;
+    color: rgb(206, 224, 244);
+    white-space: normal;
+}
+
+.pd-missions-quote-box {
+    margin-top: 8px;
+    margin-bottom: 10px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+    background-color: rgba(14, 24, 48, 0.78);
+    border-left-width: 3px;
+    border-left-color: rgb(242, 196, 92);
+    border-radius: 6px;
+}
+
+.pd-missions-quote-text {
+    font-size: 12.5px;
+    -unity-font-style: italic;
+    color: rgb(214, 230, 248);
+    white-space: normal;
+}
+
+.pd-missions-quote-speaker {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(242, 202, 114);
+    margin-top: 4px;
+}
+
+/* Barra de Progresso Cristalina */
+.pd-missions-progress-rail {
+    height: 11px;
+    margin-top: 8px;
+    margin-bottom: 6px;
+    border-radius: 6px;
+    background-color: rgba(4, 10, 22, 0.94);
+    border-width: 1px;
+    border-color: rgba(114, 168, 222, 0.36);
+    overflow: hidden;
+}
+
+.pd-missions-progress-fill {
+    height: 100%;
+    border-radius: 5px;
+    background-color: rgb(242, 194, 82);
+}
+
+.pd-missions-progress-fill-cyan {
+    background-color: rgb(74, 206, 255);
+}
+
+.pd-missions-progress-fill-emerald {
+    background-color: rgb(64, 238, 168);
+}
+
+/* Medalhões de Recompensa */
+.pd-missions-rewards-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.pd-missions-reward-chip {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-right: 7px;
+    margin-bottom: 6px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    border-width: 1px;
+}
+
+.pd-missions-chip-dust {
+    color: rgb(168, 244, 255);
+    background-color: rgba(12, 42, 68, 0.92);
+    border-color: rgba(88, 226, 255, 0.56);
+}
+
+.pd-missions-chip-gold {
+    color: rgb(255, 232, 146);
+    background-color: rgba(48, 34, 12, 0.92);
+    border-color: rgba(246, 200, 92, 0.64);
+}
+
+.pd-missions-chip-xp {
+    color: rgb(214, 192, 255);
+    background-color: rgba(34, 20, 62, 0.92);
+    border-color: rgba(170, 128, 255, 0.56);
+}
+
+.pd-missions-chip-jp {
+    color: rgb(174, 255, 214);
+    background-color: rgba(12, 46, 36, 0.92);
+    border-color: rgba(74, 236, 168, 0.56);
+}
+
+/* Botões Táteis AAA */
+.pd-missions-cta-btn {
+    height: 36px;
+    padding-left: 16px;
+    padding-right: 16px;
+    border-radius: 8px;
+    border-width: 1.5px;
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    color: rgb(255, 252, 238);
+    transition-property: scale;
+    transition-duration: 0.12s;
+}
+
+.pd-missions-cta-btn:hover {
+    scale: 1.03 1.03;
+}
+
+.pd-missions-cta-emerald {
+    background-color: rgba(16, 126, 88, 0.98);
+    border-color: rgb(130, 255, 206);
+}
+
+.pd-missions-cta-gold {
+    background-color: rgba(138, 94, 22, 0.98);
+    border-color: rgb(255, 224, 128);
+}
+
+.pd-missions-cta-cyan {
+    background-color: rgba(20, 84, 142, 0.98);
+    border-color: rgb(120, 228, 255);
+}
+
+.pd-missions-cta-locked {
+    background-color: rgba(26, 34, 50, 0.85);
+    border-color: rgba(102, 122, 152, 0.42);
+    color: rgb(156, 174, 198);
+}
+
+/* Pilares do Dilema de Peso Real */
+.pd-missions-stance-btn {
+    flex-direction: column;
+    align-items: flex-start;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-bottom: 7px;
+    border-radius: 8px;
+    border-width: 1.5px;
+    transition-property: scale, border-color;
+    transition-duration: 0.12s, 0.12s;
+}
+
+.pd-missions-stance-btn:hover {
+    scale: 1.01 1.01;
+}
+
+.pd-missions-stance-shortcut {
+    background-color: rgba(58, 22, 22, 0.86);
+    border-color: rgba(226, 102, 86, 0.56);
+}
+
+.pd-missions-stance-compassion {
+    background-color: rgba(14, 52, 40, 0.86);
+    border-color: rgba(74, 222, 158, 0.56);
+}
+
+.pd-missions-stance-thirdway {
+    background-color: rgba(28, 24, 66, 0.88);
+    border-color: rgba(146, 134, 255, 0.58);
+}
+
+.pd-missions-stance-selected {
+    border-width: 2px;
+    border-color: rgb(255, 218, 112);
+    background-color: rgba(68, 52, 18, 0.94);
+}
+
+.pd-missions-stance-title {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    color: rgb(255, 246, 218);
+    white-space: normal;
+}
+
+.pd-missions-stance-desc {
+    font-size: 11px;
+    color: rgb(198, 214, 236);
+    white-space: normal;
+    margin-top: 2px;
+}
+
+/* Grade de 2 Colunas (Diárias e Secundárias) */
+.pd-missions-grid-2col {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.pd-missions-grid-card {
+    width: 49.2%;
+}
+
+/* Faixa da Linha do Tempo dos Capítulos */
+.pd-missions-timeline-bar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+    border-radius: 9px;
+    background-color: rgba(7, 13, 28, 0.88);
+    border-width: 1px;
+    border-color: rgba(114, 162, 216, 0.30);
+}
+
+.pd-missions-timeline-node {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 9px;
+    padding-right: 9px;
+    margin-right: 6px;
+    margin-bottom: 4px;
+    border-radius: 7px;
+    border-width: 1px;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+}
+
+.pd-missions-node-done {
+    color: rgb(164, 255, 214);
+    background-color: rgba(12, 48, 36, 0.88);
+    border-color: rgba(74, 232, 168, 0.56);
+}
+
+.pd-missions-node-active {
+    color: rgb(255, 242, 186);
+    background-color: rgba(56, 42, 14, 0.94);
+    border-color: rgb(250, 206, 98);
+}
+
+.pd-missions-node-future {
+    color: rgb(128, 148, 176);
+    background-color: rgba(10, 18, 34, 0.74);
+    border-color: rgba(76, 102, 138, 0.30);
+}
+
+/* Card do Baú Cósmico Diário 5/5 */
+.pd-missions-vault-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    background-color: rgba(14, 18, 34, 0.94);
+    border-width: 1.5px;
+    border-color: rgba(242, 196, 92, 0.64);
+    -unity-slice-left: 140;
+    -unity-slice-right: 140;
+    -unity-slice-top: 100;
+    -unity-slice-bottom: 100;
+    -unity-slice-scale: 0.34px;
+}
+
+.pd-missions-vault-icon {
+    width: 66px;
+    height: 66px;
+    margin-right: 14px;
+    flex-shrink: 0;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-missions-pips-row {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 7px;
+}
+
+.pd-missions-pip {
+    flex-grow: 1;
+    height: 9px;
+    margin-right: 6px;
+    border-radius: 5px;
+    border-width: 1px;
+}
+
+.pd-missions-pip-empty {
+    background-color: rgba(8, 16, 32, 0.92);
+    border-color: rgba(102, 142, 188, 0.40);
+}
+
+.pd-missions-pip-filled {
+    background-color: rgb(250, 204, 86);
+    border-color: rgb(255, 240, 176);
+}
+
+/* Chaveiros de Vael-Mora (3 Chaves) */
+.pd-missions-keys-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.pd-missions-key-pill {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-right: 8px;
+    margin-bottom: 4px;
+    border-radius: 8px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    border-width: 1px;
+}
+
+.pd-missions-key-owned {
+    color: rgb(255, 238, 168);
+    background-color: rgba(58, 44, 14, 0.94);
+    border-color: rgb(250, 206, 98);
+}
+
+.pd-missions-key-missing {
+    color: rgb(148, 172, 204);
+    background-color: rgba(10, 18, 36, 0.86);
+    border-color: rgba(82, 114, 158, 0.42);
+}

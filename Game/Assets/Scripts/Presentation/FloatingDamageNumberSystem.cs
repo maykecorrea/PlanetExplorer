@@ -333,9 +333,12 @@ namespace PlanetDiscover.Presentation
             child.transform.localScale = Vector3.one;
 
             var tm = child.AddComponent<TextMesh>();
+            var cosmicFont = PlanetDiscover.Presentation.Party.PartyUiKit.TitleFont;
+            if (cosmicFont != null)
+                tm.font = cosmicFont;
             tm.text = text;
-            tm.fontSize = 64;
-            tm.characterSize = 0.055f;
+            tm.fontSize = 68;
+            tm.characterSize = 0.054f;
             tm.fontStyle = FontStyle.Bold;
             tm.anchor = TextAnchor.MiddleCenter;
             tm.alignment = TextAlignment.Center;
@@ -345,6 +348,8 @@ namespace PlanetDiscover.Presentation
             var mr = child.GetComponent<MeshRenderer>();
             if (mr != null)
             {
+                if (cosmicFont != null && cosmicFont.material != null)
+                    mr.sharedMaterial = cosmicFont.material;
                 mr.sortingOrder = sortingOrder;
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 mr.receiveShadows = false;

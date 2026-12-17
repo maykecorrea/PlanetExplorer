@@ -137,7 +137,27 @@ namespace PlanetDiscover.Presentation.AureaNexo
             BuildOverlayHud();
 
             if (Application.isPlaying)
+            {
                 GameAudioManager.EnsureGlobal()?.PlayBgm(GameBgmTrack.CosmicStarMap);
+                if (_session != null)
+                {
+                    if (_heroActor != null)
+                    {
+                        _session.HeroWorldX = _heroActor.position.x;
+                        _session.HeroWorldZ = _heroActor.position.z;
+                        _session.HeroMapTile = new PlanetDiscover.Core.World.TileCoord(
+                            Mathf.RoundToInt(_heroActor.position.x),
+                            Mathf.RoundToInt(_heroActor.position.z));
+                    }
+                    var autoSaveRes = _session.TryAutoSaveOnFirstPlanetEntry(
+                        "planet_aurea_nexo",
+                        "Áurea-Nexo · Cidade Estelar",
+                        AureaNexoWorldData.SceneName,
+                        out _);
+                    if (autoSaveRes.Ok)
+                        ShowToast(autoSaveRes.Message, 3.6f);
+                }
+            }
         }
 
         private void OnDestroy()

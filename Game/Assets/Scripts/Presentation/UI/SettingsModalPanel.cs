@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Story;
 using PlanetDiscover.Presentation.Input;
 using UnityEngine;
@@ -16,7 +17,7 @@ namespace PlanetDiscover.Presentation.UI
     /// Console cósmico em 5 abas blindado por #SettingsModalRoot em PlanetDiscoverDesignSystem.uss:
     ///   1) Vídeo &amp; Brilho (Tela Cheia, Qualidade, Sombras, VSync, FPS, Calibração de Brilho/Bloom HDR, Cursor, Screen Shake)
     ///   2) Áudio (Música BGM, Efeitos SFX &amp; Falas dos Personagens / Vozes com barras cósmicas ao vivo)
-    ///   3) Controles &amp; Atalhos (Gamepad Xbox/PlayStation + Vibração + 7 Idiomas + Grade de Atalhos do Teclado sem sobreposição)
+    ///   3) Controles &amp; Atalhos (Sensibilidade da Nave, Gamepad + Vibração, 7 Idiomas, Tutoriais e Grade de Atalhos do Teclado)
     ///   4) Lógica de Combate (Alvo/Auto-Attack, Alcance Real, Ritmo, Empurrão, Visibilidade 3D, Victory Beat)
     ///   5) Conta &amp; Sistema (Sessão ativa, Menu Principal, Logout, Recuperar Senha, Dicas de Combate, Sair)
     /// </summary>
@@ -34,6 +35,7 @@ namespace PlanetDiscover.Presentation.UI
         private readonly List<(GraphicsResolutionTier Tier, Button Btn)> _qualityButtons = new List<(GraphicsResolutionTier, Button)>();
         private readonly List<(int Fps, Button Btn)> _fpsButtons = new List<(int, Button)>();
         private readonly List<(float Scale, Button Btn)> _bloomPresetButtons = new List<(float, Button)>();
+        private readonly List<(float Sens, Button Btn)> _shipSensPresetButtons = new List<(float, Button)>();
         private readonly List<(GameLanguage Lang, Button Btn)> _langButtons = new List<(GameLanguage, Button)>();
 
         private sealed class ToggleBinding
@@ -56,6 +58,8 @@ namespace PlanetDiscover.Presentation.UI
         private Label _sfxValueLbl;
         private Slider _voiceSlider;
         private Label _voiceValueLbl;
+        private Slider _shipSensSlider;
+        private Label _shipSensValueLbl;
         private Label _gamepadStatusLbl;
         private readonly Dictionary<GameInputAction, Button> _bindButtons = new Dictionary<GameInputAction, Button>();
         private Label _bindHintLbl;
@@ -712,6 +716,14 @@ namespace PlanetDiscover.Presentation.UI
             rightCol.Add(cursorCard);
 
             var cameraCard = CreateSectionCard("Câmera & Combate");
+            var (camModeRow, camModeBtn) = CreateSettingsToggleRow(
+                "Câmera Fluida Automática",
+                "Ligado: câmera acompanha e rotaciona suavemente atrás do herói. Desligado: Câmera Livre manual 360° (também alternável no ícone de câmera do HUD).",
+                () => GameSettingsManager.CameraMode == CameraFollowMode.FluidAutoFollow,
+                v => GameSettingsManager.SetCameraFollowMode(v ? CameraFollowMode.FluidAutoFollow : CameraFollowMode.FreeManual));
+            camModeBtn.name = "settings_camera_follow_mode_toggle";
+            cameraCard.Add(camModeRow);
+
             var (shakeRow, shakeBtn) = CreateSettingsToggleRow(
                 "Balanço da Tela ao Bater (Screen Shake)",
                 "Ativa ou desliga o tremor/balanço da câmera ao acertar golpes, magias e impactos.",
@@ -878,7 +890,80 @@ namespace PlanetDiscover.Presentation.UI
             pointsGuideBtn.style.fontSize = 11f;
             guidesRow.Add(pointsGuideBtn);
 
+            var shipSensCard = CreateSectionCard("Pilotagem Espacial · Sensibilidade da Nave", goldAccent: true);
+            shipSensCard.Add(CreateHintLabel(
+                "Controla o peso e a velocidade de giro da Nave-Mãe no Espaço 3D (e a agilidade do mouse no modo jato). " +
+                "Em combate espacial, segure [SHIFT] ou [ALT] para mover a setinha livremente sem disparar armas."));
+
+            _shipSensPresetButtons.Clear();
+            var sensPresetRow = CreateChipRow();
+            (float Sens, string Label)[] sensPresets =
+            {
+                (0.70f, "Suave (0,7×)"),
+                (1.00f, "Padrão (1,0×)"),
+                (1.60f, "Ágil (1,6×)"),
+                (2.30f, "Caça (2,3×)")
+            };
+            for (int i = 0; i < sensPresets.Length; i++)
+            {
+                float pv = sensPresets[i].Sens;
+                var b = CreateOptionChip(sensPresets[i].Label, () =>
+                {
+                    GameSettingsManager.SetSpaceShipSensitivity(pv);
+                    if (_shipSensSlider != null) _shipSensSlider.SetValueWithoutNotify(pv);
+                    if (_shipSensValueLbl != null) _shipSensValueLbl.text = $"{pv:0.00}×";
+                    SyncAllCosmicSliderBars();
+                    RefreshOptionChips();
+                });
+                b.name = $"settings_ship_sens_preset_{i}";
+                if (i == sensPresets.Length - 1) b.AddToClassList("pd-settings-chip--last");
+                _shipSensPresetButtons.Add((pv, b));
+                sensPresetRow.Add(b);
+            }
+            shipSensCard.Add(sensPresetRow);
+
+            var (ssRow, ssSlider, ssLbl) = CreateCosmicSliderRow(
+                tabIndex: 2,
+                labelText: "Sensibilidade & Agilidade da Nave",
+                min: SpaceShipSteeringRules.MinSensitivity,
+                max: SpaceShipSteeringRules.MaxSensitivity,
+                initialValue: GameSettingsManager.SpaceShipSensitivity,
+                formatter: v => $"{v:0.00}×",
+                onChanged: v =>
+                {
+                    GameSettingsManager.SetSpaceShipSensitivity(v);
+                    RefreshOptionChips();
+                },
+                gradStart: new Color(0.10f, 0.56f, 0.94f, 1f),
+                gradMid: new Color(0.24f, 0.90f, 1.00f, 1f),
+                gradEnd: new Color(1.00f, 0.80f, 0.28f, 1f),
+                phaseOffset: 0.35f);
+            ssSlider.name = "settings_ship_sensitivity_slider";
+            ssRow.style.marginBottom = 8;
+            _shipSensSlider = ssSlider;
+            _shipSensValueLbl = ssLbl;
+            shipSensCard.Add(ssRow);
+
+            var shipTutBtn = CreateSettingsActionButton(
+                LocalizationCatalog.T("🚀 REVER TUTORIAL DE CONTROLES DA NAVE", "🚀 REPLAY SHIP FLIGHT TUTORIAL"),
+                "pd-settings-btn-sapphire",
+                () =>
+                {
+                    GameSettingsManager.ResetSpaceFlightTutorial();
+                    CloseSettings();
+                    var spaceHud = FindFirstObjectByType<SpaceFlightHudOverlay>();
+                    if (spaceHud != null && spaceHud.IsVisible)
+                        spaceHud.OpenSpaceFlightTutorial();
+                },
+                height: 34f);
+            shipTutBtn.userData = PreLocalizedText.Marker;
+            shipTutBtn.name = "settings_review_space_tutorial";
+            shipTutBtn.style.fontSize = 11f;
+            shipSensCard.Add(shipTutBtn);
+
             padCard.Add(guidesRow);
+
+            leftCol.Add(shipSensCard);
             leftCol.Add(padCard);
 
             // ── Topo Direito: 7 Idiomas em 2 Linhas Explícitas (Zero Wrap/Corte) ────
@@ -1245,6 +1330,8 @@ namespace PlanetDiscover.Presentation.UI
             if (_sfxValueLbl != null) _sfxValueLbl.text = $"{Mathf.RoundToInt(GameSettingsManager.SfxVolume * 100f)}%";
             if (_voiceSlider != null) _voiceSlider.SetValueWithoutNotify(GameSettingsManager.VoiceVolume);
             if (_voiceValueLbl != null) _voiceValueLbl.text = $"{Mathf.RoundToInt(GameSettingsManager.VoiceVolume * 100f)}%";
+            if (_shipSensSlider != null) _shipSensSlider.SetValueWithoutNotify(GameSettingsManager.SpaceShipSensitivity);
+            if (_shipSensValueLbl != null) _shipSensValueLbl.text = $"{GameSettingsManager.SpaceShipSensitivity:0.00}×";
 
             for (int i = 0; i < _allToggles.Count; i++)
             {
@@ -1631,6 +1718,8 @@ namespace PlanetDiscover.Presentation.UI
                 btn.EnableInClassList("pd-settings-chip--active", GameSettingsManager.TargetFrameRate == fps);
             foreach (var (scale, btn) in _bloomPresetButtons)
                 btn.EnableInClassList("pd-settings-chip--active", Mathf.Abs(GameSettingsManager.BloomIntensityScale - scale) < 0.06f);
+            foreach (var (sens, btn) in _shipSensPresetButtons)
+                btn.EnableInClassList("pd-settings-chip--active", Mathf.Abs(GameSettingsManager.SpaceShipSensitivity - sens) < 0.08f);
             foreach (var (lang, btn) in _langButtons)
                 btn.EnableInClassList("pd-settings-lang-btn--active", GameSettingsManager.CurrentLanguage == lang);
         }

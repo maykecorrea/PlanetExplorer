@@ -76,7 +76,8 @@ namespace PlanetDiscover.Presentation
         {
             EnsureSocketsInitialized();
 
-            string signature = EquipmentVisualResolver.ComputeVisualSignature(unit, backpack);
+            bool allowArmorVisuals = PlanetDiscover.Presentation.Characters.ModularAvatarEquipmentAssembler.AllowsArmorVisualOverlays(unit, gameObject);
+            string signature = (allowArmorVisuals ? "A1|" : "A0|") + EquipmentVisualResolver.ComputeVisualSignature(unit, backpack);
             if (!forceRefresh && signature == LastAppliedSignature)
                 return;
 
@@ -86,6 +87,10 @@ namespace PlanetDiscover.Presentation
             var bindings = EquipmentVisualResolver.ResolveBindings(unit, backpack);
             foreach (var binding in bindings)
             {
+                if (!allowArmorVisuals
+                    && binding.Slot != EquipmentSlot.Weapon
+                    && binding.Slot != EquipmentSlot.OffHand)
+                    continue;
                 SpawnAttachmentForBinding(binding);
             }
         }

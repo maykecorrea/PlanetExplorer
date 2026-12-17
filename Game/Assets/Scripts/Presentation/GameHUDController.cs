@@ -1,15 +1,20 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Combat.FFXI;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Farming;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Core.PvP;
 using PlanetDiscover.Core.Quests;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
@@ -30,19 +35,278 @@ namespace PlanetDiscover.Presentation
     }
 
     /// <summary>
-    /// Interface Full HD completa construída em UGUI:
-    /// Barra Superior, Hotbar da Fazenda, HUD Tático CT, Painel do Mapa Estelar,
-    /// Drawer de Sistemas (Inventário/Crafting, Jobs/EXP, Upgrades, Negociação, Animais) e Log ao vivo.
+    /// Fonte de minimapa oficial de Terra Nova / planetas colonizáveis no mesmo componente holográfico
+    /// <see cref="KharDunHudMinimap"/> usado em Khar-Dûn, Vael-Mora e Mundo dos Sonhos — 100% de paridade UI/UX.
+    /// </summary>
+    internal sealed class TerraNovaMinimapSceneSource : IKharDunMinimapSource
+    {
+        private const int HalfTiles = 40;
+        private const int GridSpan = HalfTiles * 2 + 1; // 81×81 tiles centrados em (0, 0)
+        private const int StructureScanRadius = 36;
+
+        private readonly GameBootstrapController _ctrl;
+        private readonly Transform _fallbackHeroAnchor;
+        private WalkGridNavGraph _nav;
+        private string _bakedPlanetId = "";
+
+        public TerraNovaMinimapSceneSource(GameBootstrapController ctrl, Transform fallbackHeroAnchor)
+        {
+            _ctrl = ctrl;
+            _fallbackHeroAnchor = fallbackHeroAnchor;
+            RebuildNavGraph();
+        }
+
+        private void EnsureNavGraphForActivePlanet()
+        {
+            string pid = _ctrl?.Session?.ActivePlanet?.PlanetId ?? "planet_terra_verde";
+            if (_nav != null && string.Equals(pid, _bakedPlanetId, StringComparison.Ordinal))
+                return;
+            RebuildNavGraph();
+        }
+
+        private void RebuildNavGraph()
+        {
+            var grid = _ctrl?.Session?.ActiveGrid;
+            _bakedPlanetId = _ctrl?.Session?.ActivePlanet?.PlanetId ?? "planet_terra_verde";
+            float tileMeters = PlanetSurfaceRenderer.TileScale;
+            float origin = (-HalfTiles - 0.5f) * tileMeters;
+
+            _nav = new WalkGridNavGraph(
+                GridSpan,
+                GridSpan,
+                tileMeters,
+                PlanetSurfaceRenderer.HeightStep,
+                walkable: (gx, gy) =>
+                {
+                    if (grid == null) return true;
+                    int tx = gx - HalfTiles;
+                    int tz = HalfTiles - gy;
+                    return grid.IsWalkable(tx, tz);
+                },
+                elevationSteps: (gx, gy) =>
+                {
+                    if (grid == null) return 0;
+                    int tx = gx - HalfTiles;
+                    int tz = HalfTiles - gy;
+                    var cell = grid.PeekTile(tx, tz);
+                    return Mathf.Clamp(Mathf.RoundToInt(cell.Height), 0, 8);
+                },
+                originX: origin,
+                originZ: origin);
+        }
+
+        public WalkGridNavGraph Nav
+        {
+            get
+            {
+                EnsureNavGraphForActivePlanet();
+                return _nav;
+            }
+        }
+
+        public string ZoneTitle
+        {
+            get
+            {
+                var p = _ctrl?.Session?.ActivePlanet;
+                if (p != null && !string.IsNullOrWhiteSpace(p.Name))
+                    return p.Name.ToUpperInvariant();
+                return "TERRA NOVA";
+            }
+        }
+
+        public bool IsCave => _ctrl?.Session != null
+                              && _ctrl.Session.IsInChapter01KharDun
+                              && _ctrl.Session.Chapter01 != null
+                              && _ctrl.Session.Chapter01.CurrentMap == Chapter01MapId.Map2_KharDunCavern;
+
+        public Transform Hero
+        {
+            get
+            {
+                var live = _ctrl != null ? _ctrl.LiveHeroTransform : null;
+                if (live != null) return live;
+                if (_fallbackHeroAnchor != null && _ctrl?.Session != null)
+                {
+                    _fallbackHeroAnchor.position = PlanetSurfaceRenderer.TileToWorldPos(
+                        _ctrl.Session.HeroWorldX, _ctrl.Session.HeroWorldZ, 0f);
+                    _fallbackHeroAnchor.rotation = Quaternion.Euler(0f, _ctrl.Session.HeroYawDegrees, 0f);
+                }
+                return _fallbackHeroAnchor;
+            }
+        }
+
+        public Transform Partner => null;
+
+        public float CameraYawDegrees => Camera.main != null ? Camera.main.transform.eulerAngles.y : 0f;
+
+        public bool TryGetBaseWorldPosition(out float worldX, out float worldZ)
+        {
+            worldX = 0f;
+            worldZ = 0f;
+            var grid = _ctrl?.Session?.ActiveGrid;
+            if (grid == null) return false;
+
+            for (int tz = -StructureScanRadius; tz <= StructureScanRadius; tz++)
+            {
+                for (int tx = -StructureScanRadius; tx <= StructureScanRadius; tx++)
+                {
+                    var cell = grid.PeekTile(tx, tz);
+                    if (cell.Structure != null && string.Equals(cell.Structure.BuildingId, "base_hub", StringComparison.OrdinalIgnoreCase))
+                    {
+                        worldX = tx * PlanetSurfaceRenderer.TileScale;
+                        worldZ = tz * PlanetSurfaceRenderer.TileScale;
+                        return true;
+                    }
+                }
+            }
+            return true;
+        }
+
+        public void CollectMarkers(List<KharDunHudMinimap.Marker> into)
+        {
+            if (into == null || _ctrl?.Session == null) return;
+            var s = _ctrl.Session;
+            var grid = s.ActiveGrid;
+
+            bool hasBaseMarker = false;
+            if (grid != null)
+            {
+                int centerX = Mathf.Clamp(Mathf.RoundToInt(s.HeroWorldX), -HalfTiles, HalfTiles);
+                int centerZ = Mathf.Clamp(Mathf.RoundToInt(s.HeroWorldZ), -HalfTiles, HalfTiles);
+                int minX = Mathf.Max(-HalfTiles, centerX - StructureScanRadius);
+                int maxX = Mathf.Min(HalfTiles, centerX + StructureScanRadius);
+                int minZ = Mathf.Max(-HalfTiles, centerZ - StructureScanRadius);
+                int maxZ = Mathf.Min(HalfTiles, centerZ + StructureScanRadius);
+
+                var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int tz = minZ; tz <= maxZ; tz++)
+                {
+                    for (int tx = minX; tx <= maxX; tx++)
+                    {
+                        var cell = grid.PeekTile(tx, tz);
+                        if (cell.Structure == null || cell.Structure.Kind == StructureKind.None) continue;
+                        string bid = cell.Structure.BuildingId ?? "";
+                        if (string.IsNullOrEmpty(bid) || bid == "bridge") continue;
+
+                        string dedupKey = bid + "_" + (tx / 3) + "_" + (tz / 3);
+                        if (!seenIds.Add(dedupKey)) continue;
+
+                        float wx = tx * PlanetSurfaceRenderer.TileScale;
+                        float wz = tz * PlanetSurfaceRenderer.TileScale;
+                        if (string.Equals(bid, "base_hub", StringComparison.OrdinalIgnoreCase))
+                        {
+                            hasBaseMarker = true;
+                            into.Add(new KharDunHudMinimap.Marker
+                            {
+                                Kind = KharDunHudMinimap.MarkerKind.Base,
+                                WorldX = wx,
+                                WorldZ = wz,
+                                Label = "BASE"
+                            });
+                        }
+                        else if (string.Equals(bid, "hangar_building", StringComparison.OrdinalIgnoreCase)
+                                 || string.Equals(bid, "starship_pad", StringComparison.OrdinalIgnoreCase))
+                        {
+                            into.Add(new KharDunHudMinimap.Marker
+                            {
+                                Kind = KharDunHudMinimap.MarkerKind.Exit,
+                                WorldX = wx,
+                                WorldZ = wz,
+                                Label = string.Equals(bid, "hangar_building", StringComparison.OrdinalIgnoreCase) ? "HANGAR" : "NAVE"
+                            });
+                        }
+                        else
+                        {
+                            into.Add(new KharDunHudMinimap.Marker
+                            {
+                                Kind = KharDunHudMinimap.MarkerKind.Checkpoint,
+                                WorldX = wx,
+                                WorldZ = wz
+                            });
+                        }
+                    }
+                }
+            }
+
+            if (!hasBaseMarker && !s.IsActivePlanetConquered)
+            {
+                into.Add(new KharDunHudMinimap.Marker
+                {
+                    Kind = KharDunHudMinimap.MarkerKind.Mission,
+                    WorldX = 0f,
+                    WorldZ = 0f,
+                    Label = LocalizationCatalog.T("POUSAR NAVE-MÃE", "LAND MOTHERSHIP", GameSettingsManager.CurrentLanguage)
+                });
+            }
+
+            // Baús de tesouro ainda fechados neste planeta
+            string planetId = s.IsInChapter01KharDun
+                ? "planet_khardun"
+                : (s.ActivePlanet != null ? s.ActivePlanet.PlanetId : "planet_terra_verde");
+            var chests = TreasureChestCatalog.GetChestsForPlanet(planetId);
+            if (chests != null)
+            {
+                int added = 0;
+                for (int i = 0; i < chests.Count && added < 24; i++)
+                {
+                    var ch = chests[i];
+                    if (ch == null) continue;
+                    if (s.TreasureChests != null && s.TreasureChests.IsOpened(ch.ChestId)) continue;
+                    into.Add(new KharDunHudMinimap.Marker
+                    {
+                        Kind = KharDunHudMinimap.MarkerKind.Chest,
+                        WorldX = ch.WorldX,
+                        WorldZ = ch.WorldZ
+                    });
+                    added++;
+                }
+            }
+
+            // Unidades em combate tático/arena
+            if ((s.CurrentMode == GameModeState.TacticalCombat || s.CurrentMode == GameModeState.PvPArena)
+                && s.Combat != null && s.Combat.Units != null)
+            {
+                for (int i = 0; i < s.Combat.Units.Count; i++)
+                {
+                    var u = s.Combat.Units[i];
+                    if (u == null || !u.IsAlive) continue;
+                    into.Add(new KharDunHudMinimap.Marker
+                    {
+                        Kind = u.IsPlayerTeam ? KharDunHudMinimap.MarkerKind.Ally : KharDunHudMinimap.MarkerKind.Enemy,
+                        WorldX = u.Position.X * PlanetSurfaceRenderer.TileScale,
+                        WorldZ = u.Position.Z * PlanetSurfaceRenderer.TileScale
+                    });
+                }
+            }
+            else if (s.CurrentMode == GameModeState.FreeRoamArenaCombat
+                     && s.ArenaCombat != null && s.ArenaCombat.Combatants != null)
+            {
+                for (int i = 0; i < s.ArenaCombat.Combatants.Count; i++)
+                {
+                    var c = s.ArenaCombat.Combatants[i];
+                    if (c == null || !c.IsAlive) continue;
+                    into.Add(new KharDunHudMinimap.Marker
+                    {
+                        Kind = c.IsPlayerTeam ? KharDunHudMinimap.MarkerKind.Ally : KharDunHudMinimap.MarkerKind.Enemy,
+                        WorldX = c.PositionX * PlanetSurfaceRenderer.TileScale,
+                        WorldZ = c.PositionZ * PlanetSurfaceRenderer.TileScale
+                    });
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Interface unificada AAA de Terra Nova e planetas colonizáveis (100% paridade com Khar-Dûn, Vael-Mora e Mundo dos Sonhos):
+    /// Cartão do Herói (topo-esquerdo) + Party Frame + Barra Líquida HP/MP/EXP + 8 Skills da Classe + Atalhos +
+    /// Minimapa Holográfico com Teletransporte à Nave-Mãe + Feed de Saque + Dock Lateral de Consumíveis +
+    /// Prompt [F] 3D Flutuante + Modais de Colônia/Sistemas.
     /// </summary>
     public class GameHUDController : MonoBehaviour
     {
         private GameBootstrapController _ctrl;
         private Font _font;
-
-        private Text _topStatusText;
-        private Text _eventBannerText;
-        private Text _logText;
-        private Text _tileInspectText;
 
         private GameObject _hudCanvasObj;
         private GameObject _combatBar;
@@ -59,8 +323,6 @@ namespace PlanetDiscover.Presentation
         private string _lastSkillSlotsSignature;
         private RawImage _arenaWsBtnIcon;
         private GameObject _forfeitPvpBtn;
-        private GameObject _interactPromptPanel;
-        private Text _interactPromptText;
         private GameObject _freeRoamArenaPanel;
         private GameObject _arenaRow3SandboxDev;
         private GameObject _orbitalSkipDevBtn;
@@ -69,13 +331,22 @@ namespace PlanetDiscover.Presentation
         private Text _stormArcBtnText;
         private Text _stormJudgmentBtnText;
 
+        private TerraNovaMinimapSceneSource _minimapSource;
+        private Transform _heroMinimapAnchor;
+        private VitalCrystalHintOverlay _lowHpHints;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private float _partyHudRefreshTimer;
+
         private HudTab _openTab = HudTab.None;
         private int _missionSubTab; // 0 = História Principal, 1 = Secundárias & Classes, 2 = Diárias
         public CharacterSheetModal CharacterModal { get; private set; }
-        public HudHeaderBar HeaderBar { get; private set; }
-        public HudMinimapController Minimap { get; private set; }
+        public CompactSceneVitalsAndClassBarHud CompactHud { get; private set; }
+        public KharDunHudMinimap UnifiedMinimap { get; private set; }
+        public HudSideItemsDock SideItemsDock { get; private set; }
+        public HudPartyFrame PartyFrame { get; private set; }
+        public PartnerAiControlPanel PartnerAiPanel { get; private set; }
         public CombatTargetHeaderHud TargetHeaderHud { get; private set; }
-        public AionStyleGameHudOverlay AionHud { get; private set; }
+        public Transform HudCanvasRoot => _hudCanvasObj != null ? _hudCanvasObj.transform : null;
 
         public void Initialize(GameBootstrapController controller)
         {
@@ -98,18 +369,40 @@ namespace PlanetDiscover.Presentation
         {
             if (_hudCanvasObj != null && _hudCanvasObj.activeSelf != visible)
                 _hudCanvasObj.SetActive(visible);
+            if (CompactHud != null)
+                CompactHud.enabled = visible;
+            if (!visible)
+            {
+                _worldPrompt.Tick(null, Vector3.zero, null, false, 1f);
+                if (PartnerAiPanel != null && PartnerAiPanel.IsOpen)
+                    PartnerAiPanel.Close();
+            }
         }
 
         public bool IsGameplayHudVisible => _hudCanvasObj != null && _hudCanvasObj.activeSelf;
 
+        private void OnDestroy()
+        {
+            if (_lowHpHints != null)
+                _lowHpHints.OnBaseHealRevealRequested -= RevealBaseOnMinimapFromLowHp;
+            _worldPrompt.Dispose();
+        }
+
+        private void Update()
+        {
+            if (!IsGameplayHudVisible || _ctrl == null || _ctrl.Session == null) return;
+            RefreshPartyHud(force: false);
+            UpdateWorldInteractPrompt(Time.unscaledDeltaTime);
+        }
+
         private void BuildCanvasHierarchy()
         {
-            var canvasGo = new GameObject("HD2D_HUD_Canvas");
+            var canvasGo = new GameObject("TerraNovaUnifiedHudCanvas");
             _hudCanvasObj = canvasGo;
             canvasGo.transform.SetParent(transform, false);
             var canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 10;
+            canvas.sortingOrder = 100;
 
             var scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -118,59 +411,210 @@ namespace PlanetDiscover.Presentation
 
             canvasGo.AddComponent<GraphicRaycaster>();
 
-            BuildEventBanner(canvasGo.transform);
+            var session = _ctrl != null ? _ctrl.Session : null;
+
+            // 1) HUD Unificado Padrão AAA (idêntico a Khar-Dûn, Vael-Mora e Mundo dos Sonhos):
+            //    Topo-esquerdo: Cartão do Herói (Retrato + Nome + Nível + Relógio Cósmico + Recursos + Fome/Sede + Buffs)
+            //    Rodapé-esquerdo: Barra Cósmica de EXP
+            //    Rodapé-central: Barras Líquidas de HP/MP + 8 Skills da Classe + Menu de Atalhos
+            CompactHud = gameObject.GetComponent<CompactSceneVitalsAndClassBarHud>()
+                         ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
+            CompactHud.Initialize(canvasGo.transform, session, _font, showSkillSlots: true);
+
+            // 2) Barra de Alvo / Boss no topo central (ativa apenas durante combate)
+            TargetHeaderHud = gameObject.GetComponent<CombatTargetHeaderHud>()
+                              ?? gameObject.AddComponent<CombatTargetHeaderHud>();
+            TargetHeaderHud.Initialize(canvasGo.transform, _font);
+            TargetHeaderHud.Hide();
+
+            // 3) Trilho Direito Padrão: Minimapa Holográfico + Botão Teletransporte Nave-Mãe + Feed de Saque + Dock Consumíveis
+            LootFeedOverlay.Ensure();
+            LootFeedOverlay.ConfigureRightColumn(LootFeedLayout.Top, LootFeedLayout.DefaultBottomReserve);
+            LowHpBloodOverlay.Ensure().BindSession(session);
+
+            var anchorGo = new GameObject("TerraNovaHeroMinimapAnchor");
+            anchorGo.transform.SetParent(transform, false);
+            _heroMinimapAnchor = anchorGo.transform;
+            _minimapSource = new TerraNovaMinimapSceneSource(_ctrl, _heroMinimapAnchor);
+            UnifiedMinimap = KharDunHudMinimap.Build(canvasGo.transform, _font, _minimapSource);
+            UnifiedMinimap?.SetTeleportToShipHandler(() => _ctrl?.ReturnToMotherShipScene());
+
+            SideItemsDock = HudSideItemsDock.Build(
+                canvasGo.transform,
+                _font,
+                session,
+                () => _ctrl != null ? _ctrl.BuildShortcutHost() : null,
+                ShowSurfaceToast);
+
+            // Conecta o aviso único de vida baixa à revelação da Base no minimapa (idêntico a Khar-Dûn e Vael-Mora)
+            var hints = CompactHud.CrystalHints;
+            if (hints != null && hints != _lowHpHints)
+            {
+                if (_lowHpHints != null) _lowHpHints.OnBaseHealRevealRequested -= RevealBaseOnMinimapFromLowHp;
+                _lowHpHints = hints;
+                _lowHpHints.OnBaseHealRevealRequested += RevealBaseOnMinimapFromLowHp;
+            }
+            if (GameSettingsManager.BaseHealHintTriggeredOnce)
+                RevealBaseOnMinimapFromLowHp();
+
+            // 4) Barra Lateral da Party padrão (logo abaixo do cartão do herói) + Controle de IA [Y]
+            PartyFrame = HudPartyFrame.Build(canvasGo.transform);
+            PartyFrame.Clicked += TogglePartnerAiPanel;
+
+            PartnerAiPanel = gameObject.GetComponent<PartnerAiControlPanel>()
+                             ?? gameObject.AddComponent<PartnerAiControlPanel>();
+            PartnerAiPanel.Build(transform);
+            PartnerAiPanel.SettingsChanged += _ => RefreshPartyHud(force: true);
+
+            // 5) Prompt [F] 3D Flutuante oficial (sobre a construção/baú no mundo — sem caixa fixa colidindo com a barra de skills!)
+            _worldPrompt.Ensure(canvasGo.transform, _font, () =>
+            {
+                if (_ctrl == null || _ctrl.Session == null || _ctrl.IsAnyOverlayOrBuildMenuOpen) return;
+                _ctrl.TryOpenNearbyTreasureChest();
+                _ctrl.InteractWithNearbyBuilding();
+            });
+
+            // 6) Modais de Sistemas / Combate Orbital / Ficha + Atalhos Universais
             BuildBottomCombatBar(canvasGo.transform);
             BuildFreeRoamArenaPanel(canvasGo.transform);
             BuildOrbitalMarshalPanel(canvasGo.transform);
             BuildSideDrawer(canvasGo.transform);
-            BuildLogAndInspector(canvasGo.transform);
-            BuildInteractPrompt(canvasGo.transform);
 
-            Minimap = gameObject.AddComponent<HudMinimapController>();
-            Minimap.Initialize(_ctrl, canvasGo.transform, _font);
-
-            BuildTopBar(canvasGo.transform);
-
-            TargetHeaderHud = gameObject.AddComponent<CombatTargetHeaderHud>();
-            TargetHeaderHud.Initialize(canvasGo.transform, _font);
-
-            AionHud = gameObject.AddComponent<AionStyleGameHudOverlay>();
-            AionHud.Initialize(_ctrl, this, canvasGo.transform, _font);
-            var shortcutsMenu = PlanetDiscover.Presentation.UI.HudShortcutsMenu.Install(canvasGo.transform, _font, () => _ctrl != null ? _ctrl.BuildShortcutHost() : null);
-            DockShortcutsToggleOnSkillBar(canvasGo.transform, shortcutsMenu);
-            LootFeedOverlay.Ensure();
-            LowHpBloodOverlay.Ensure().BindSession(_ctrl != null ? _ctrl.Session : null);
+            if (session != null)
+                GameplayUiRuntime.Ensure(gameObject, session);
+            var shortcutsMenu = canvasGo.GetComponentInChildren<HudShortcutsMenu>(true) ?? FindFirstObjectByType<HudShortcutsMenu>();
+            shortcutsMenu?.SetHostFactory(() => _ctrl != null ? _ctrl.BuildShortcutHost() : null);
 
             CharacterModal = gameObject.AddComponent<CharacterSheetModal>();
             CharacterModal.Initialize(_ctrl, canvasGo.transform, _font);
+
+            RefreshPartyHud(force: true);
         }
 
-        /// <summary>
-        /// Mundo aberto: o botão « do Atalhos fica no FIM da barra de skills (depois do orbe [C] à direita do slot 8),
-        /// com a altura e a base dos slots; o painel sobe do canto direito da doca. Lê os rects reais da doca.
-        /// </summary>
-        public static void DockShortcutsToggleOnSkillBar(Transform canvasRoot, PlanetDiscover.Presentation.UI.HudShortcutsMenu menu)
+        private void RevealBaseOnMinimapFromLowHp()
         {
-            if (canvasRoot == null || menu == null) return;
-            var dock = canvasRoot.Find("AionBottomCenterDock");
-            if (dock == null) return;
-            var lastSlot = dock.Find("MainSkill_7") as RectTransform;
-            var end = (dock.Find("RightSideOrb") as RectTransform) ?? lastSlot;
-            if (lastSlot != null && end != null) menu.DockAfter(end, lastSlot, 12f);
+            if (UnifiedMinimap == null || _minimapSource == null) return;
+            if (_minimapSource.TryGetBaseWorldPosition(out float bx, out float bz))
+                UnifiedMinimap.RevealAndMarkBase(bx, bz);
         }
 
-        private void BuildTopBar(Transform root)
+        private void ShowSurfaceToast(string msg)
         {
-            HeaderBar = gameObject.AddComponent<HudHeaderBar>();
-            HeaderBar.Initialize(_ctrl, this, root, _font);
+            if (string.IsNullOrWhiteSpace(msg)) return;
+            if (_ctrl?.ExclusiveUI?.Feedback != null)
+                _ctrl.ExclusiveUI.Feedback.ShowToast(msg, CombatFeedbackStyle.AchievementToast, 2.4f);
+            else
+                _ctrl?.Session?.Log(msg);
         }
 
-        private void BuildEventBanner(Transform root)
+        public void TogglePartnerAiPanel()
         {
-            var banner = CreatePanel(root, "EventBanner", new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0.5f, 1f), new Vector2(0f, -82f), new Vector2(760f, 36f), new Color(0.035f, 0.055f, 0.110f, 0.92f));
-            _eventBannerText = CreateText(banner.transform, "BannerTxt", "", 17, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            if (PartnerAiPanel == null || _ctrl?.Session == null) return;
+            if (PartnerAiPanel.IsOpen)
+            {
+                PartnerAiPanel.Close();
+                return;
+            }
+            var settings = _ctrl.Session.Chapter01Trilogy?.PartnerAi ?? new PartnerAiSettings();
+            PartnerAiPanel.Open(settings, BuildPartyMemberViews(includeLeader: true));
+        }
+
+        public bool TryClosePartnerAiPanel()
+        {
+            if (PartnerAiPanel != null && PartnerAiPanel.IsOpen)
+            {
+                PartnerAiPanel.Close();
+                return true;
+            }
+            return false;
+        }
+
+        private List<PartyMemberView> BuildPartyMemberViews(bool includeLeader)
+        {
+            var list = new List<PartyMemberView>(4);
+            var s = _ctrl?.Session;
+            var squad = s?.PlayerSquad;
+            if (squad == null || squad.Count == 0) return list;
+
+            bool female = s.Journey != null && s.Journey.HeroIsFemale;
+            string heroPortraitId = s.HeroPortraitId;
+            string heroName = !string.IsNullOrWhiteSpace(s.Journey?.HeroName)
+                ? s.Journey.HeroName.Trim()
+                : (!string.IsNullOrWhiteSpace(squad[0].Name) ? squad[0].Name.Trim() : LocalizationCatalog.T("Portador", "Bearer", GameSettingsManager.CurrentLanguage));
+
+            int start = includeLeader ? 0 : 1;
+            for (int i = start; i < squad.Count; i++)
+            {
+                var u = squad[i];
+                if (u == null) continue;
+                bool isLeader = i == 0;
+                bool isProtag = PartyLeaderSwitchRules.IsProtagonistUnit(u);
+                string portraitKey = PartyPortraitResolver.ResolveKey(u, heroPortraitId, female, s.Avatar, i);
+                string name = isProtag ? heroName : (!string.IsNullOrWhiteSpace(u.Name) ? u.Name.Trim() : PartyCompanionIds.ValeriusDisplayName);
+                string role = isProtag
+                    ? ClassSkillBarAndCooldownSystem.ProtagonistClassDisplayNameFor(female)
+                    : (!string.IsNullOrWhiteSpace(u.ArcanaClassId) ? PartyCompanionLore.Title(u.ArcanaClassId) : u.ActiveJob.ToString());
+                if (isLeader) role = LocalizationCatalog.T("Líder", "Leader", GameSettingsManager.CurrentLanguage) + " · " + role;
+
+                Texture portraitTex = CharacterPortraitView.LoadForDialogueSpeaker(portraitKey, name, fallbackToHero: false);
+                string roleIcon = PartyLeaderSwitchRules.ResolveRoleIconForUnit(u);
+
+                list.Add(new PartyMemberView
+                {
+                    MemberId = !string.IsNullOrWhiteSpace(u.UnitId) ? u.UnitId : ("member_" + i),
+                    Name = name,
+                    Role = role,
+                    Hp = Mathf.Max(0, u.CurrentHp),
+                    MaxHp = Mathf.Max(1, u.MaxHp),
+                    Mp = Mathf.Max(0, u.CurrentMp),
+                    MaxMp = Mathf.Max(1, u.MaxMp),
+                    IsLeader = isLeader,
+                    IsDowned = u.IsDowned || u.CurrentHp <= 0,
+                    Portrait = portraitTex,
+                    PortraitKey = portraitKey,
+                    RoleIcon = roleIcon,
+                    Hunger01 = u.Hunger01,
+                    Thirst01 = u.Thirst01,
+                    HasSurvivalData = true,
+                    DiedFromSurvival = u.DiedFromStarvationOrDehydration,
+                    Level = u.Level,
+                    Buffs = HudPartyFrame.CollectBuffs(u)
+                });
+            }
+            return list;
+        }
+
+        private void RefreshPartyHud(bool force)
+        {
+            if (PartyFrame == null || _ctrl?.Session == null) return;
+            if (!force)
+            {
+                _partyHudRefreshTimer -= Time.unscaledDeltaTime;
+                if (_partyHudRefreshTimer > 0f) return;
+            }
+            _partyHudRefreshTimer = 0.14f;
+
+            var settings = _ctrl.Session.Chapter01Trilogy?.PartnerAi ?? new PartnerAiSettings();
+            var companions = BuildPartyMemberViews(includeLeader: false);
+            bool show = companions.Count > 0 && IsGameplayHudVisible && _ctrl.Session.CurrentMode != GameModeState.OrbitalCombat;
+            PartyFrame.SetVisible(show);
+            if (show)
+                PartyFrame.Refresh(companions, settings.Mode);
+
+            if (PartnerAiPanel != null && PartnerAiPanel.IsOpen)
+                PartnerAiPanel.RefreshMembers(BuildPartyMemberViews(includeLeader: true));
+        }
+
+        private void UpdateWorldInteractPrompt(float dt)
+        {
+            if (_ctrl == null || _ctrl.Session == null) return;
+            bool canShow = IsGameplayHudVisible
+                           && _ctrl.Session.CurrentMode == GameModeState.FarmAndExplore
+                           && !_ctrl.IsAnyOverlayOrBuildMenuOpen;
+            bool hasTarget = canShow && _ctrl.TryGetNearbyInteractableWorldPosition(out Vector3 worldPos, out string label);
+            string promptText = hasTarget ? WorldInteractPromptView.CurrentInteractText(label, socketIsName: false) : "";
+            _worldPrompt.SetAccentOverride(null);
+            _worldPrompt.Tick(Camera.main, hasTarget ? worldPos : Vector3.zero, promptText, hasTarget, dt);
         }
 
         private void BuildBottomCombatBar(Transform root)
@@ -451,59 +895,9 @@ namespace PlanetDiscover.Presentation
             _drawerPanel.SetActive(false);
         }
 
-        private void BuildLogAndInspector(Transform root)
-        {
-            // Substituídos pelo layout limpo Aion 2 (AionStyleGameHudOverlay: Chat translúcido na inferior-esquerda + Quest Tracker sob o Minimapa).
-            // Mantidos ocultos para preservar compatibilidade de referências internas.
-            var insp = CreatePanel(root, "TileInspector", new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(1f, 1f), new Vector2(-14f, -362f), new Vector2(212f, 96f), new Color(0.05f, 0.08f, 0.14f, 0.84f));
-            _tileInspectText = CreateText(insp.transform, "InspectTxt", "", 13, TextAnchor.UpperLeft,
-                Vector2.zero, Vector2.one, new Vector2(10f, 6f), new Vector2(-10f, -6f));
-            insp.SetActive(false);
-
-            var logBox = CreatePanel(root, "EventLog", new Vector2(1f, 0f), new Vector2(1f, 0f),
-                new Vector2(1f, 0f), new Vector2(-14f, 16f), new Vector2(360f, 150f), new Color(0.05f, 0.08f, 0.14f, 0.84f));
-            _logText = CreateText(logBox.transform, "LogTxt", "", 14, TextAnchor.LowerLeft,
-                Vector2.zero, Vector2.one, new Vector2(10f, 6f), new Vector2(-10f, -6f));
-            logBox.SetActive(false);
-        }
-
-        private void BuildInteractPrompt(Transform root)
-        {
-            _interactPromptPanel = CreatePanel(root, "InteractPromptF", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f), new Vector2(0f, 34f), new Vector2(410f, 76f), new Color(0.035f, 0.06f, 0.14f, 0.94f));
-            var frameTex = Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.WorldInteractPromptView.FrameArtResource);
-            if (frameTex != null)
-            {
-                var frameGo = new GameObject("PromptFrameArt", typeof(RectTransform), typeof(RawImage));
-                frameGo.transform.SetParent(_interactPromptPanel.transform, false);
-                var frt = frameGo.GetComponent<RectTransform>();
-                frt.anchorMin = Vector2.zero;
-                frt.anchorMax = Vector2.one;
-                frt.offsetMin = new Vector2(-4f, -6f);
-                frt.offsetMax = new Vector2(4f, 6f);
-                var raw = frameGo.GetComponent<RawImage>();
-                raw.texture = frameTex;
-                raw.raycastTarget = false;
-            }
-            var btn = _interactPromptPanel.AddComponent<Button>();
-            btn.onClick.AddListener(() => _ctrl.InteractWithNearbyBuilding());
-            _interactPromptText = CreateText(_interactPromptPanel.transform, "InteractTxt", "[F] Interagir", 17, TextAnchor.MiddleCenter,
-                Vector2.zero, Vector2.one, new Vector2(22f, 12f), new Vector2(-22f, -12f));
-            _interactPromptText.fontStyle = FontStyle.Bold;
-            _interactPromptText.color = new Color(1.0f, 0.94f, 0.78f);
-            _interactPromptPanel.SetActive(false);
-        }
-
         public void RefreshInteractPrompt()
         {
-            if (_interactPromptPanel == null || _ctrl == null || _ctrl.Session == null) return;
-            bool show = _ctrl.Session.CurrentMode == GameModeState.FarmAndExplore && !string.IsNullOrEmpty(_ctrl.NearbyBuildingId);
-            _interactPromptPanel.SetActive(show);
-            if (show && _interactPromptText != null)
-            {
-                _interactPromptText.text = $"[F]  {_ctrl.NearbyBuildingDisplayName}\n<size=12><color=#7CE8FF>✦ Interagir · Clique ou pressione F</color></size>";
-            }
+            UpdateWorldInteractPrompt(0f);
         }
 
         private bool IsPlanetaryBaseTabBlocked(HudTab tab)
@@ -573,29 +967,18 @@ namespace PlanetDiscover.Presentation
         {
             if (_ctrl == null || _ctrl.Session == null) return;
             var s = _ctrl.Session;
-            var p = s.ActivePlanet;
 
-            if (HeaderBar != null)
-                HeaderBar.Refresh(s);
-            if (Minimap != null)
-                Minimap.Refresh(s);
-            else if (_topStatusText != null)
-            {
-                string phaseTag = PlanetDiscover.Core.TimeEvents.GalacticClock.GetPhaseDisplayName(s.Clock.CurrentPhase);
-                string realTag = s.Clock.SyncWithRealWorldClock ? "24h Real" : "Sim";
-                _topStatusText.text = $"{p.Name} [{ResourceMineSystem.GetRarityDisplayName(p.Rarity)}] · Dia {s.Clock.Day} · {s.Clock.Hour:00}:{s.Clock.Minute:00}:{s.Clock.Second:00} ({realTag} · {phaseTag}) · {s.Inventory.Gold:N0} SOB · Metais:{s.ResourceMine.Metals} Org:{s.ResourceMine.OrganicMatter} Min:{s.ResourceMine.Minerals}";
-            }
-
-            var ev = s.Events.CurrentEvent;
-            _eventBannerText.transform.parent.gameObject.SetActive(ev != null);
-            if (ev != null)
-            {
-                _eventBannerText.text = $"[EVENTO] {ev.Title}: {ev.Description}";
-            }
+            if (CompactHud != null)
+                CompactHud.Refresh(s);
+            if (UnifiedMinimap != null)
+                UnifiedMinimap.Rebake(force: false);
+            if (SideItemsDock != null)
+                SideItemsDock.Bind(s, () => _ctrl != null ? _ctrl.BuildShortcutHost() : null, ShowSurfaceToast);
+            RefreshPartyHud(force: true);
 
             bool isBattleMode = s.CurrentMode == GameModeState.TacticalCombat || s.CurrentMode == GameModeState.PvPArena;
             bool isFreeArena = s.CurrentMode == GameModeState.FreeRoamArenaCombat && s.ArenaCombat != null;
-            // O Dock Simétrico Aion 2 substitui visualmente as antigas caixas retangulares _combatBar e _freeRoamArenaPanel!
+            // O HUD Unificado AAA (CompactSceneVitalsAndClassBarHud) substitui visualmente as antigas caixas retangulares _combatBar e _freeRoamArenaPanel!
             _combatBar.SetActive(false);
             if (_freeRoamArenaPanel != null) _freeRoamArenaPanel.SetActive(false);
             if (_arenaRow3SandboxDev != null) _arenaRow3SandboxDev.SetActive(s.IsWhiteboxSandboxArena && DevModeController.IsDevModeEnabled);
@@ -603,9 +986,6 @@ namespace PlanetDiscover.Presentation
             if (_forfeitPvpBtn != null) _forfeitPvpBtn.SetActive(s.CurrentMode == GameModeState.PvPArena);
             if (_orbitalPanel != null) _orbitalPanel.SetActive(s.CurrentMode == GameModeState.OrbitalCombat);
             RefreshInteractPrompt();
-
-            if (AionHud != null)
-                AionHud.Refresh(s);
 
             if (isFreeArena)
             {
@@ -705,28 +1085,8 @@ namespace PlanetDiscover.Presentation
                                           $"Triângulo: Caça (Infantaria) > Bombardeiro (Tanque) > Artilharia (Longo Alcance) > Caça\n{phaseTxt}";
             }
 
-            int start = Math.Max(0, s.RecentLogs.Count - 6);
-            _logText.text = string.Join("\n", s.RecentLogs.GetRange(start, s.RecentLogs.Count - start));
-
-            RefreshTileInspector();
             if (_drawerPanel.activeSelf) RefreshDrawerContent();
             if (CharacterModal != null && CharacterModal.IsOpen) CharacterModal.Refresh();
-        }
-
-        public void RefreshTileInspector()
-        {
-            if (_ctrl == null || _ctrl.Session == null || _tileInspectText == null) return;
-            var s = _ctrl.Session;
-            var t = _ctrl.HoverTile;
-            var cell = s.ActiveCombatOrSurfaceGrid.PeekTile(t.X, t.Z);
-            string cropInfo = cell.Crop != null && cell.Crop.HasSeed
-                ? $"{cell.Crop.CropId} ({(int)(cell.Crop.GrowthProgress * 100)}%{(cell.Crop.IsWatered ? " Regada" : "")})"
-                : (cell.Crop != null && cell.Crop.IsTilled ? "Solo Arado" : "Nenhum");
-            string structInfo = cell.Structure != null ? cell.Structure.BuildingId : (cell.ResourceNode != Core.World.ResourceNodeType.None ? cell.ResourceNode.ToString() : "Livre");
-            _tileInspectText.text = $"Quadrado ({t.X}, {t.Z}) · Altura: {cell.Height}\n" +
-                                    $"Solo: {cell.Ground} | Estrutura: {structInfo}\n" +
-                                    $"Cultivo: {cropInfo}\n" +
-                                    $"Chunks RAM: {s.ActiveCombatOrSurfaceGrid.LoadedChunkCount} · Modificados: {s.ActiveCombatOrSurfaceGrid.ModifiedChunkCount}";
         }
 
         private void RefreshDrawerContent()
@@ -948,7 +1308,7 @@ namespace PlanetDiscover.Presentation
                     AddDrawerLabel("─── Módulos da Base & Nave ───");
                     CreateButton(_drawerContent, "Cozinha da Base (Cozinhar Alimentos & Banquetes Especiais)",
                         new Color(0.54f, 0.36f, 0.14f), () => _ctrl.OpenBaseKitchenModal());
-                    CreateButton(_drawerContent, "Arsenal da Nave-Mãe (Adquirir Módulos na Base de Solo)",
+                    CreateButton(_drawerContent, "Administração da Nave (Gerenciar Itens & Skills)",
                         new Color(0.14f, 0.44f, 0.62f), () => _ctrl.OpenGroundBaseShipArsenalModal());
                     foreach (var kv in BaseUpgradeManager.Catalog)
                     {
@@ -1312,8 +1672,8 @@ namespace PlanetDiscover.Presentation
                             new Color(0.18f, 0.54f, 0.38f), () => _ctrl.RepairEntireFleetInHangar());
                     }
 
-                    AddDrawerLabel("─── Arsenal de Módulos da Nave-Mãe (Exclusivo Base de Solo) ───");
-                    CreateButton(_drawerContent, "Abrir Arsenal da Nave-Mãe (Adquirir & Equipar Módulos)",
+                    AddDrawerLabel("─── Administração da Nave (Itens & Skills · Compras na Forja) ───");
+                    CreateButton(_drawerContent, "Administração da Nave (Gerenciar Itens & Skills)",
                         new Color(0.14f, 0.44f, 0.62f), () => _ctrl.OpenGroundBaseShipArsenalModal());
 
                     AddDrawerLabel("─── Expansão & Criação de Frota ───");

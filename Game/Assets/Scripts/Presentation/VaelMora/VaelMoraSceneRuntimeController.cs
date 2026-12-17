@@ -75,7 +75,11 @@ namespace PlanetDiscover.Presentation.VaelMora
         private GameObject _aureliaBeaconFx;
         private bool _aureliaEncounterInProgress;
         private CutsceneVideoOverlayController _cutsceneVideoOverlay;
-        private bool IsAureliaInParty => Progress != null && Progress.AureliaRecruited;
+        private bool IsAureliaRecruited => Progress != null && Progress.AureliaRecruited;
+        private bool IsAureliaActiveInParty => IsAureliaRecruited && (Session == null || FindSquadUnitByTag("aurelia", "paladina_solar") != null);
+        private bool IsValeriusActiveInParty => Session == null || ValeriusUnit != null;
+        private bool IsAureliaInParty => IsAureliaActiveInParty;
+        private GameSession _subscribedPartySession;
         private Camera _cam;
         private CinemachineBrain _brain;
         private CinemachineCamera _vSurface, _vSide, _vBoss;
@@ -127,11 +131,81 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void OnDestroy()
         {
+            if (_subscribedPartySession != null)
+            {
+                _subscribedPartySession.OnStateChanged -= OnVaelMoraSessionStateChanged;
+                _subscribedPartySession = null;
+            }
             PlanetDiscover.Presentation.UI.SplitCharacterModalPanel.OnUnitEquipmentChanged -= OnModalUnitEquipmentChanged;
             LevelUpCelestialVfxController.UnregisterTargetResolver(ResolveLevelUpTarget);
             UnregisterHotbarCaster();
             ClearVaelMoraInputGates();
             if (Instance == this) Instance = null;
+        }
+
+        private void BindVaelMoraSessionStateChanged()
+        {
+            if (Session == null || ReferenceEquals(_subscribedPartySession, Session)) return;
+            if (_subscribedPartySession != null)
+                _subscribedPartySession.OnStateChanged -= OnVaelMoraSessionStateChanged;
+            _subscribedPartySession = Session;
+            _subscribedPartySession.OnStateChanged += OnVaelMoraSessionStateChanged;
+        }
+
+        private void OnVaelMoraSessionStateChanged()
+        {
+            SyncVaelMoraActivePartyInWorld();
+        }
+
+        /// <summary>
+        /// Sincroniza imediatamente a visibilidade 3D dos companheiros em Vael-Mora com Formação Ativa vs Reserva:
+        /// membros enviados para Reserva somem do mundo/combate/HUD e, ao voltarem para a formação ativa, reaparecem ao lado do herói!
+        /// </summary>
+        public void SyncVaelMoraActivePartyInWorld()
+        {
+            if (_valerius != null)
+            {
+                bool valActive = IsValeriusActiveInParty;
+                bool wasActive = _valerius.gameObject.activeSelf;
+                if (wasActive != valActive)
+                {
+                    _valerius.gameObject.SetActive(valActive);
+                    _valeriusOverride = null;
+                    if (valActive && _hero != null)
+                    {
+                        Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
+                        Vector3 snap = heroFeet + _hero.right * 2.1f - _hero.forward * 1.6f;
+                        _valerius.position = snap + Vector3.up * _valFoot;
+                        if (Mode == VmMode.Surface) PlaceOnGround(_valerius, _valFoot);
+                        _valVy = 0f;
+                        _valAnim?.ResetAlive(true);
+                    }
+                }
+            }
+
+            if (_aurelia != null)
+            {
+                bool aurShouldShow = !IsAureliaRecruited || IsAureliaActiveInParty;
+                bool wasActive = _aurelia.gameObject.activeSelf;
+                if (wasActive != aurShouldShow)
+                {
+                    _aurelia.gameObject.SetActive(aurShouldShow);
+                    _aureliaOverride = null;
+                    if (aurShouldShow && IsAureliaActiveInParty && _hero != null)
+                    {
+                        Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
+                        Vector3 snap = heroFeet - _hero.right * 2.1f - _hero.forward * 1.6f;
+                        _aurelia.position = snap + Vector3.up * _aurFoot;
+                        if (Mode == VmMode.Surface) PlaceOnGround(_aurelia, _aurFoot);
+                        _aurVy = 0f;
+                        _aurAnim?.ResetAlive(true);
+                    }
+                }
+            }
+
+            if (Banter != null)
+                Banter.AureliaInParty = IsAureliaActiveInParty;
+            RefreshVaelMoraPartyHud(force: true);
         }
 
         private bool ResolveLevelUpTarget(PlanetDiscover.Core.Combat.CombatUnitState unit, out Transform target, out float footOffsetY)
@@ -261,6 +335,29 @@ namespace PlanetDiscover.Presentation.VaelMora
                     _camTargetPitch = CameraOrbitRules.ClampPitch(DefaultSurfacePitchDegrees);
                     _camTargetDistance = DefaultSurfaceDistanceMeters;
                 });
+            }
+
+            if (Application.isPlaying && Session != null)
+            {
+                if (_hero != null)
+                {
+                    Session.HeroWorldX = _hero.position.x;
+                    Session.HeroWorldZ = _hero.position.z;
+                    Session.HeroMapTile = new PlanetDiscover.Core.World.TileCoord(
+                        Mathf.RoundToInt(_hero.position.x),
+                        Mathf.RoundToInt(_hero.position.z));
+                }
+                SaveVaelMoraProgressToSession();
+                string vmLabel = Progress != null && Progress.Chapter02Completed
+                    ? "Vael-Mora · Cidadela (Concluída)"
+                    : "Vael-Mora · Margem dos Destroços";
+                var autoSaveRes = Session.TryAutoSaveOnFirstPlanetEntry(
+                    "planet_vael_mora",
+                    vmLabel,
+                    VaelMoraIds.SceneName,
+                    out _);
+                if (autoSaveRes.Ok)
+                    _hud?.Toast(autoSaveRes.Message, 3.6f);
             }
         }
 
@@ -618,22 +715,24 @@ namespace PlanetDiscover.Presentation.VaelMora
             var lr = fx.AddComponent<LineRenderer>();
             lr.useWorldSpace = false;
             lr.loop = true;
-            lr.positionCount = 32;
-            lr.widthMultiplier = 0.14f;
-            lr.sharedMaterial = VaelMoraVisuals.Gold(true);
-            for (int i = 0; i < 32; i++)
+            lr.positionCount = 48;
+            lr.widthMultiplier = 0.045f;
+            lr.sharedMaterial = VaelMoraVisuals.Gold(false);
+            lr.startColor = new Color(0.98f, 0.80f, 0.34f, 0.72f);
+            lr.endColor = new Color(0.98f, 0.80f, 0.34f, 0.72f);
+            for (int i = 0; i < 48; i++)
             {
-                float a = (i / 32f) * Mathf.PI * 2f;
-                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * 1.45f, 0.05f, Mathf.Sin(a) * 1.45f));
+                float a = (i / 48f) * Mathf.PI * 2f;
+                lr.SetPosition(i, new Vector3(Mathf.Cos(a) * 1.18f, 0.04f, Mathf.Sin(a) * 1.18f));
             }
             var lightGo = new GameObject("AureliaSolarBeaconLight");
             lightGo.transform.SetParent(fx.transform, false);
             lightGo.transform.localPosition = new Vector3(0f, 2.2f, 0f);
             var pt = lightGo.AddComponent<Light>();
             pt.type = LightType.Point;
-            pt.color = new Color(1.00f, 0.86f, 0.42f);
-            pt.intensity = 2.6f;
-            pt.range = 14f;
+            pt.color = new Color(1.00f, 0.84f, 0.42f);
+            pt.intensity = 1.45f;
+            pt.range = 10f;
             pt.shadows = LightShadows.None;
             _aureliaBeaconFx = fx;
         }
@@ -652,7 +751,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void TriggerAureliaEncounter()
         {
-            if (IsAureliaInParty || _aureliaEncounterInProgress) return;
+            if (IsAureliaRecruited || _aureliaEncounterInProgress) return;
             _aureliaEncounterInProgress = true;
             if (_aureliaInteractable != null) _aureliaInteractable.Consumed = true;
             _hud?.ShowPrompt(null);
@@ -894,17 +993,20 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
+        private float _vmCamAutoFollowGrace;
+
         private void UpdateSurfaceCamera(float dt, bool menuOpen)
         {
             if (_camPivot == null || _hero == null) return;
 
+            bool manualOrbit = false;
             if (!menuOpen)
             {
                 // Rotação Q/E (suave ao segurar) + Analógico direito X
-                if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) _camTargetYaw -= 115f * dt;
-                if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) _camTargetYaw += 115f * dt;
+                if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) { _camTargetYaw -= 115f * dt; manualOrbit = true; }
+                if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) { _camTargetYaw += 115f * dt; manualOrbit = true; }
                 Vector2 rStick = DesktopInputRouter.GetRightStickVector();
-                if (Mathf.Abs(rStick.x) > 0.05f) _camTargetYaw += rStick.x * 125f * dt;
+                if (Mathf.Abs(rStick.x) > 0.05f) { _camTargetYaw += rStick.x * 125f * dt; manualOrbit = true; }
 
                 // Órbita livre 360° com botão direito arrastando, botão do meio ou Ctrl + mouse (mesmo sistema de Khar-Dûn)
                 Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
@@ -912,7 +1014,27 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     _camTargetYaw = CameraOrbitRules.ApplyYaw(_camTargetYaw, orbit.x);
                     _camTargetPitch = CameraOrbitRules.ApplyPitch(_camTargetPitch, orbit.y);
+                    manualOrbit = true;
                 }
+
+                // Câmera Fluida Automática ↔ Câmera Livre (alternável pelo ícone de câmera no HUD)
+                Vector3 heroFwd = _hero.forward;
+                heroFwd.y = 0f;
+                Vector3 moveFlat = new Vector3(_heroVel.x, 0f, _heroVel.z);
+                bool heroMoving = moveFlat.sqrMagnitude > 0.25f;
+                bool inCombat = (_lockedTarget != null && _lockedTarget.Alive) || _lockedBossKind != VmBossTargetKind.None;
+                CameraAutoFollowRules.StepFluidFollow(
+                    GameSettingsManager.CameraMode,
+                    dt,
+                    manualOrbit,
+                    heroMoving,
+                    inCombat,
+                    heroFwd,
+                    moveFlat,
+                    ref _vmCamAutoFollowGrace,
+                    ref _camTargetYaw,
+                    ref _camTargetPitch,
+                    CameraAutoFollowRules.IdealPitchDegrees);
 
                 // Zoom livre (scroll do mouse + analógico direito Y: 1,6 m .. 85 m)
                 float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
@@ -1126,8 +1248,35 @@ namespace PlanetDiscover.Presentation.VaelMora
             _acidImmuneContact = Progress.HasAcidImmunity && IsHeroInAcid(pos);
             TickVaelMoraWaterRipples(dt, pos);
             if (Mode == VmMode.Surface && Application.isPlaying)
+            {
+                TryTriggerGateArrivalDialogue(pos);
                 TryTriggerSerpentArrivalIntro(pos);
+            }
             _hud.SetObjective(CurrentObjective());
+        }
+
+        private void TryTriggerGateArrivalDialogue(Vector3 heroFeet)
+        {
+            if (Progress == null || Progress.GateArrivalDialogueSeen || Progress.GateOpened || Progress.KeysOwned >= 3) return;
+            if (_dialogueOpen || BossVideoBlocking || CutsceneVideoOverlayController.AnyPlaying || _aureliaEncounterInProgress) return;
+            float dist = VmVec2.Distance(new VmVec2(heroFeet.x, heroFeet.z), VaelMoraLayout.Center);
+            if (dist > 15.5f) return;
+            TriggerGateArrivalDialogue();
+        }
+
+        private void TriggerGateArrivalDialogue()
+        {
+            if (Progress == null || Progress.GateArrivalDialogueSeen) return;
+            Progress.GateArrivalDialogueSeen = true;
+            SaveVaelMoraProgressToSession();
+            _heroVel = Vector3.zero;
+            _clickMoveGoal = null;
+            PlayScene(VaelMoraDialogueCatalog.CenaChegadaPortao, false, () =>
+            {
+                RefreshWorldFromProgress();
+                _hud?.SetObjective(CurrentObjective());
+                _hud?.Banner(Ui("vaelmora.ui.gate_bosses_marked"), 4.2f);
+            });
         }
 
         public const string SerpentIntroVideoSeenId = "video_serpent_intro_seen";
@@ -1271,11 +1420,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             float back = -Mathf.Max(1.8f, keepDist);
             float side = Mathf.Max(1.8f, keepDist * 0.9f);
 
-            if (IsAureliaInParty)
+            if (IsAureliaActiveInParty && _aurelia != null && _aurelia.gameObject.activeInHierarchy)
             {
                 FollowSurface(_aurelia, _aurAnim, _aurFoot, -side, back, dt, _aureliaOverride);
             }
-            else if (_aurelia != null)
+            else if (!IsAureliaRecruited && _aurelia != null && _aurelia.gameObject.activeInHierarchy)
             {
                 // Mantém Aurelia aguardando em vigília antes da Ponte Sul até o jogador encontrá-la!
                 var aurFeet = _aurelia.position - Vector3.up * _aurFoot;
@@ -1290,12 +1439,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                         TriggerAureliaEncounter();
                 }
             }
-            FollowSurface(_valerius, _valAnim, _valFoot, side, back, dt, _valeriusOverride);
+            if (IsValeriusActiveInParty && _valerius != null && _valerius.gameObject.activeInHierarchy)
+                FollowSurface(_valerius, _valAnim, _valFoot, side, back, dt, _valeriusOverride);
             UpdatePetCompanion(dt, visible: true);
         }
 
         private Vector3? _aureliaOverride, _valeriusOverride;
         private float _valVy, _aurVy;
+        private int _heroDetourSide = 1, _valDetourSide = 1, _aurDetourSide = -1;
 
         private void FollowSurface(Transform c, HeroAnimationController anim, float foot, float side, float back, float dt, Vector3? overrideTarget)
         {
@@ -1366,6 +1517,30 @@ namespace PlanetDiscover.Presentation.VaelMora
                                 vy = 0f;
                             }
                             movedOk = true;
+                        }
+                    }
+                    if (!movedOk && dist > 0.7f)
+                    {
+                        int sideHint = isVal ? _valDetourSide : _aurDetourSide;
+                        Vector3 detDir = CombatLineOfSightAndDetour.ChooseDetourDirection(
+                            feet, goal, 2.0f, ref sideHint,
+                            pt => IsHeroInAcid(pt) || VaelMoraLayout.IsChasm(new VmVec2(pt.x, pt.z)),
+                            c, _hero);
+                        if (isVal) _valDetourSide = sideHint; else _aurDetourSide = sideHint;
+                        float stepMag = desiredMove.magnitude;
+                        if (detDir.sqrMagnitude > 0.001f && TryMove(feet, detDir * stepMag, out var detMoved) && !IsHeroInAcid(detMoved))
+                        {
+                            float nextFloorY = ProbeGround(detMoved, out bool nextHasFloor);
+                            bool cliffAhead = vy >= -0.5f && heroFeet.y >= feet.y - 1.5f
+                                              && (!nextHasFloor || (feet.y - nextFloorY > 3.5f));
+                            if (!cliffAhead)
+                            {
+                                vel = new Vector3(detMoved.x - feet.x, 0f, detMoved.z - feet.z) / Mathf.Max(dt, 1e-4f);
+                                feet.x = detMoved.x;
+                                feet.z = detMoved.z;
+                                if (detMoved.y > feet.y) { feet.y = detMoved.y; vy = 0f; }
+                                movedOk = true;
+                            }
                         }
                     }
                     if (!movedOk && dist > 14f)
@@ -1500,13 +1675,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                 case VmInteractKind.AcidPocket: return Tree.Phase == GuardianPhase.MissaoDePaz && !Tree.IsPocketPurified(it.Index) ? Ui("vaelmora.ui.purify") : null;
                 case VmInteractKind.SerpentAltar: return SerpentFight.IsResolved || SerpentFight.Phase == GuardianPhase.Combate ? null : k + Ui("vaelmora.ui.talk_serpent");
                 case VmInteractKind.DivePoint: return Progress.CanDiveIntoAbyss ? k + Ui("vaelmora.ui.dive") : Ui("vaelmora.ui.dive_locked");
-                case VmInteractKind.KeySocket: return Progress.KeysOwned > Progress.KeysInserted.Count ? k + Ui("vaelmora.ui.key_insert") : null;
+                case VmInteractKind.KeySocket:
+                    if (Progress.KeysOwned > Progress.KeysInserted.Count) return k + Ui("vaelmora.ui.key_insert");
+                    return !Progress.GateOpened ? k + string.Format(Ui("vaelmora.ui.key_examine"), Progress.KeysOwned) : null;
                 case VmInteractKind.GateEnter: return Progress.GateOpened ? k + Ui("vaelmora.ui.gate_open") : null;
                 case VmInteractKind.TempleChain: return Temple.ChainPhysicallyPresent ? k + Ui("vaelmora.ui.chain") : null;
                 case VmInteractKind.TemplePrism: return !Temple.Lock2Broken && !Temple.IsPast && !Temple.AureliaChanneling ? k + Ui("vaelmora.ui.prism") : null;
                 case VmInteractKind.TempleLock3: return Temple.Lock3ExposedRemaining > 0f ? "[Espaço/F] " + Ui("vaelmora.ui.lock3") : null;
                 case VmInteractKind.AbyssAnchor: return k + Ui("vaelmora.ui.anchor_use");
-                case VmInteractKind.AureliaEncounter: return IsAureliaInParty ? null : k + Ui("vaelmora.ui.talk_aurelia");
+                case VmInteractKind.AureliaEncounter: return IsAureliaRecruited ? null : k + Ui("vaelmora.ui.talk_aurelia");
                 case VmInteractKind.BoardLandingShip: return k + Ui("vaelmora.ui.board_ship");
                 case VmInteractKind.ArenaVictoryReturn: return (Progress.VaelDefeated || _arenaDone) ? k + Ui("vaelmora.ui.arena_return_portal") : null;
                 case VmInteractKind.Checkpoint: return k + Ui("vaelmora.ui.checkpoint");
@@ -1779,7 +1956,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (!DebugGodMode) _heroHp = Mathf.Max(0f, _heroHp - amount);
             if (_hero != null)
             {
-                FloatingDamageNumberSystem.Spawn(_hero.position + Vector3.up * 1.5f, -Mathf.Max(1, Mathf.RoundToInt(amount)), DamagePopupKind.Dark);
+                FloatingDamageNumberSystem.Spawn(_hero.position + Vector3.up * 1.5f, Mathf.Max(1, Mathf.RoundToInt(amount)), DamagePopupKind.Physical);
                 if (Application.isPlaying)
                 {
                     VisceralCombatImpactController.PlayStaggeredHitSequence(_hero.position + Vector3.up * 0.9f, from,
@@ -1791,7 +1968,71 @@ namespace PlanetDiscover.Presentation.VaelMora
             _heroAnim?.TriggerTimedHitReact(from);
             _audio?.Play(Mode == VmMode.Abyss ? _audio.DeepImpact : _audio.Impact, 0.7f);
             _invulnT = 0.4f;
-            if (_heroHp <= 0f) Die(Ui("vaelmora.ui.party_down"));
+            if (_heroHp <= 0f)
+            {
+                Die(Ui("vaelmora.ui.party_down"));
+                return;
+            }
+            TryRetaliateOnHeroHit(from);
+        }
+
+        private void TryRetaliateOnHeroHit(Vector3 from)
+        {
+            if (!AutoAttackToggleState.Enabled || (Mode != VmMode.Surface && Mode != VmMode.Arena)) return;
+            if (_hero == null || _heroHp <= 0f) return;
+            Vector3 feet = _hero.position - Vector3.up * _heroFoot;
+
+            // Encontra o agressor mais próximo da origem do golpe (mob de superfície ou boss/soldado)
+            SurfaceMob bestMob = null;
+            float bestMobDist = float.MaxValue;
+            for (int i = 0; i < SurfaceMobs.Count; i++)
+            {
+                var m = SurfaceMobs[i];
+                if (m == null || !m.Alive || m.T == null || !m.T.gameObject.activeInHierarchy) continue;
+                float d = Vector3.Distance(m.T.position, from);
+                if (d < bestMobDist) { bestMobDist = d; bestMob = m; }
+            }
+
+            bool foundBoss = FindAutoBossTarget(from, AutoAttackToggleRules.LeashMeters, out var bk, out int bi, out _);
+            float bestBossDist = float.MaxValue;
+            if (foundBoss && TryGetBossTargetInfo(bk, bi, from, out Vector3 bpos, out _, out _, out _, out _))
+                bestBossDist = Vector3.Distance(bpos, from);
+            else
+                foundBoss = false;
+
+            bool hasCurrent = (_lockedTarget != null && _lockedTarget.Alive)
+                || (_lockedBossKind != VmBossTargetKind.None && IsBossTargetValid(_lockedBossKind, _lockedBossIndex));
+
+            if (foundBoss && bestBossDist <= bestMobDist && bestBossDist <= AutoAttackToggleRules.LeashMeters)
+            {
+                if (!hasCurrent || _lockedBossKind == VmBossTargetKind.None)
+                {
+                    _lockedTarget = null;
+                    _lockedBossKind = bk;
+                    _lockedBossIndex = bi;
+                }
+                _autoHuntChainActive = true;
+                _clickMoveGoal = null;
+                _vmAutoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
+            }
+            else if (bestMob != null && bestMobDist <= AutoAttackToggleRules.LeashMeters)
+            {
+                if (!hasCurrent)
+                {
+                    _lockedTarget = bestMob;
+                    ClearLockedBossTarget();
+                }
+                _autoHuntChainActive = true;
+                _clickMoveGoal = null;
+                _vmAutoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
+            }
+            else if (hasCurrent)
+            {
+                _autoHuntChainActive = true;
+                _vmAutoAttackIdleSeconds = AutoAttackToggleRules.ResumeIdleSeconds;
+            }
+            if (bestMob != null && Vector3.Distance(feet, bestMob.T.position) <= AutoAttackToggleRules.LeashMeters && _atkCd > 0.08f)
+                _atkCd = 0f;
         }
 
         private void TickVaelMoraCosmicTimeAndSurvival(float dt)
@@ -1910,13 +2151,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             _heroAnim?.SetCombatStance(false, false);
             _heroAnim?.SetExplorationLocomotion(0f, false, _hero.position.y - _heroFoot, 0.1f, 0f);
 
-            if (IsAureliaInParty && _aurelia != null)
+            if (IsAureliaActiveInParty && _aurelia != null)
             {
                 _aurelia.position = targetRespawn + new Vector3(-2f, 0f, -2f);
                 PlaceOnGround(_aurelia, _aurFoot);
                 _aurAnim?.ResetAlive(true);
             }
-            if (_valerius != null)
+            if (IsValeriusActiveInParty && _valerius != null)
             {
                 _valerius.position = targetRespawn + new Vector3(2f, 0f, -2f);
                 PlaceOnGround(_valerius, _valFoot);
@@ -2023,13 +2264,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (Progress.VaelDefeated || Progress.Chapter02Completed) return Ui("vaelmora.obj.vael_defeated");
             if (!Progress.ScannerOutpostActivated) return Ui("vaelmora.obj.scanner");
             if (!Progress.AureliaRecruited) return Ui("vaelmora.obj.find_aurelia");
+            if (!Progress.GateArrivalDialogueSeen && Progress.KeysOwned == 0 && !Progress.GateOpened) return Ui("vaelmora.obj.reach_gate");
             if (Progress.GateOpened) return Ui("vaelmora.obj.enter_gate");
             if (Progress.KeysOwned >= 3) return Ui("vaelmora.obj.insert_keys");
             var parts = new List<string>();
-            if (!Progress.TempleSolved) parts.Add(Ui("vaelmora.obj.temple"));
             if (!Tree.IsResolved) parts.Add(Ui("vaelmora.obj.tree"));
             if (!SerpentFight.IsResolved) parts.Add(Ui("vaelmora.obj.serpent"));
-            else if (!Slime.IsResolved) parts.Add(Ui("vaelmora.obj.abyss"));
+            if ((SerpentFight.IsResolved || Progress.HasAcidImmunity) && !Slime.IsResolved) parts.Add(Ui("vaelmora.obj.abyss"));
+            if (!Progress.TempleSolved) parts.Add(Ui("vaelmora.obj.temple"));
             return string.Join("\n", parts);
         }
 

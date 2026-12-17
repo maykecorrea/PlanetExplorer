@@ -72,6 +72,64 @@ namespace PlanetDiscover.Presentation
 
         public bool IsBaseKitchenModalOpen => _baseKitchenModal != null && _baseKitchenModal.IsOpen;
         public bool IsMothershipEquipmentModalOpen => _shipEquipModal != null && _shipEquipModal.IsOpen;
+        public Transform LiveHeroTransform => _surfaceRenderer != null && _surfaceRenderer.LiveHeroObject != null
+            ? _surfaceRenderer.LiveHeroObject.transform
+            : null;
+
+        public bool IsAnyOverlayOrBuildMenuOpen
+        {
+            get
+            {
+                if (IsBaseBuildModeOpen || IsBaseKitchenModalOpen || IsMothershipEquipmentModalOpen) return true;
+                if (_hud != null && (_hud.IsSystemsModalOpen || (_hud.CharacterModal != null && _hud.CharacterModal.IsOpen) || (_hud.PartnerAiPanel != null && _hud.PartnerAiPanel.IsOpen)))
+                    return true;
+                if (ExclusiveUI?.ThemeManager != null && ExclusiveUI.ThemeManager.ActivePanel != ExclusivePanelId.None)
+                    return true;
+                if (PlanetDiscover.Presentation.Input.UIInputBlocker.IsModalOpen)
+                    return true;
+                return false;
+            }
+        }
+
+        public bool TryGetNearbyInteractableWorldPosition(out Vector3 worldPos, out string label)
+        {
+            worldPos = Vector3.zero;
+            label = "";
+            if (Session == null || Session.CurrentMode != GameModeState.FarmAndExplore) return false;
+
+            string planetId = Session.IsInChapter01KharDun
+                ? "planet_khardun"
+                : (Session.ActivePlanet != null ? Session.ActivePlanet.PlanetId : "planet_terra_verde");
+            float heroWx = Session.HeroWorldX * PlanetSurfaceRenderer.TileScale;
+            float heroWz = Session.HeroWorldZ * PlanetSurfaceRenderer.TileScale;
+            var nearChest = TreasureChestCatalog.FindNearestUnopenedChest(planetId, Session.TreasureChests, heroWx, heroWz, 3.6f);
+            if (nearChest != null)
+            {
+                float cy = _surfaceRenderer != null && Session.ActiveGrid != null
+                    ? _surfaceRenderer.GetWorldSurfaceY(
+                        Session.ActiveGrid,
+                        Mathf.RoundToInt(nearChest.WorldX / PlanetSurfaceRenderer.TileScale),
+                        Mathf.RoundToInt(nearChest.WorldZ / PlanetSurfaceRenderer.TileScale))
+                    : nearChest.WorldY;
+                worldPos = new Vector3(nearChest.WorldX, cy + WorldInteractPromptView.WorldHeightOffset, nearChest.WorldZ);
+                label = !string.IsNullOrWhiteSpace(nearChest.DisplayName) ? nearChest.DisplayName : "Abrir Baú do Tesouro";
+                return true;
+            }
+
+            if (!string.IsNullOrEmpty(NearbyBuildingId))
+            {
+                float by = _surfaceRenderer != null && Session.ActiveGrid != null
+                    ? _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, NearbyBuildingTile.X, NearbyBuildingTile.Z)
+                    : 0.45f;
+                worldPos = PlanetSurfaceRenderer.TileToWorldPos(NearbyBuildingTile.X, NearbyBuildingTile.Z, by + WorldInteractPromptView.WorldHeightOffset + 0.55f);
+                label = NearbyBuildingDisplayName;
+                return true;
+            }
+
+            return false;
+        }
+
+        private Func<int, bool> _surfaceHotbarCaster;
 
         private float _moveCooldown;
         private float _clockUiTimer;
@@ -170,6 +228,14 @@ namespace PlanetDiscover.Presentation
             _hud.Initialize(this);
             if (Application.isPlaying && !resumingFromOtherScene)
                 _hud.SetGameplayHudVisible(false);
+
+            _surfaceHotbarCaster = slotIndex =>
+            {
+                if (Session == null || IsAnyOverlayOrBuildMenuOpen) return false;
+                TriggerActiveClassBarSlot(slotIndex);
+                return true;
+            };
+            SkillHotbarInput.Register(_surfaceHotbarCaster);
 
             _conquestHud = gameObject.AddComponent<PlanetConquestHudOverlay>();
             _conquestHud.Initialize(
@@ -821,6 +887,7 @@ namespace PlanetDiscover.Presentation
             else if (Session.CurrentMode == GameModeState.SpaceFlight3D && _spaceFlightWorld != null)
             {
                 bool blockingUi = IsMothershipEquipmentModalOpen
+                               || (_spaceFlightHud != null && _spaceFlightHud.IsTutorialOpen)
                                || (ExclusiveUI?.ThemeManager != null && ExclusiveUI.ThemeManager.ActivePanel != ExclusivePanelId.None)
                                || UIInputBlocker.AreGameplayKeysBlocked;
                 _spaceFlightWorld.StepAndSync(Time.deltaTime, readLiveInput: !blockingUi);
@@ -1043,6 +1110,20 @@ namespace PlanetDiscover.Presentation
                 ToggleJournal = () =>
                 {
                     if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D) return;
+                    var modal = ExclusiveUI != null ? ExclusiveUI.SplitCharacterModal : null;
+                    if (modal != null)
+                    {
+                        if (Session != null)
+                        {
+                            modal.SetSession(Session);
+                            if (Session.PlayerSquad != null && Session.PlayerSquad.Count > 0)
+                                modal.SetUnit(Session.PlayerSquad[0]);
+                            modal.SetInventory(Session.Inventory);
+                            modal.SetMedicalBackpack(Session.MedicalBackpack);
+                        }
+                        modal.Toggle(PlanetDiscover.Presentation.UI.CharacterModalTab.Missions);
+                        return;
+                    }
                     _hud?.ToggleTab(HudTab.StoryCampaign);
                 },
                 ToggleMap = () =>
@@ -1053,23 +1134,30 @@ namespace PlanetDiscover.Presentation
                         _spaceFlightHud?.ToggleRadarCollapsed();
                         return;
                     }
-                    // Na superfície o [M] abre/fecha o mapa grande do planeta (padrão AAA do minimapa);
+                    // Na superfície o [M] abre/fecha o mapa grande do planeta (mesmo componente padrão de Khar-Dûn e Vael-Mora);
                     // o Mapa do Universo fica no espaço (botão Espaço / Plataforma Estelar).
-                    var mm = _hud?.Minimap;
+                    var mm = _hud?.UnifiedMinimap;
                     if (mm != null)
-                        mm.SetDisplayMode(mm.DisplayMode == MinimapDisplayMode.BigOverlay
-                            ? MinimapDisplayMode.SmallRight
-                            : MinimapDisplayMode.BigOverlay);
+                        mm.SetMode(mm.Mode == KharDunMinimapMode.Expanded
+                            ? KharDunMinimapMode.Corner
+                            : KharDunMinimapMode.Expanded);
                 },
                 CycleMinimap = () =>
                 {
                     if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D) return;
-                    _hud?.Minimap?.CycleMapState();
+                    _hud?.UnifiedMinimap?.CycleMode();
+                },
+                TogglePartyAi = () =>
+                {
+                    if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D) return;
+                    _hud?.TogglePartnerAiPanel();
                 },
                 QuickSave = OpenQuickSaveSlots,
                 TryCloseLegacyMenus = TryCloseLegacyShortcutMenus,
                 OpenSettings = () =>
                 {
+                    if (_hud != null && _hud.TryClosePartnerAiPanel())
+                        return;
                     // [ESC] fecha primeiro o modal de sistemas (Crônicas & Missões / Inventário / ...).
                     if (_hud != null && _hud.IsSystemsModalOpen)
                     {
@@ -1081,10 +1169,7 @@ namespace PlanetDiscover.Presentation
                         ReturnToMotherShipScene();
                         return;
                     }
-                    if (ExclusiveUI?.SettingsModal != null)
-                        ExclusiveUI.SettingsModal.Open(returnToMainMenu: false);
-                    else
-                        _hud?.HeaderBar?.ToggleOptionsModal();
+                    ExclusiveUI?.SettingsModal?.Open(returnToMainMenu: false);
                 }
             };
         }
@@ -1100,6 +1185,11 @@ namespace PlanetDiscover.Presentation
 
         private bool TryCloseLegacyShortcutMenus()
         {
+            if (_spaceFlightHud != null && _spaceFlightHud.IsTutorialOpen)
+            {
+                _spaceFlightHud.CloseSpaceFlightTutorial(markSeen: true);
+                return true;
+            }
             if (_spaceFlightHud != null && _spaceFlightHud.IsStarMapExpanded)
             {
                 _spaceFlightHud.SetStarMapExpanded(false);
@@ -1125,14 +1215,11 @@ namespace PlanetDiscover.Presentation
                 _shortcutSaveSlots.Close();
                 return true;
             }
+            if (_hud != null && _hud.TryClosePartnerAiPanel())
+                return true;
             if (_hud?.CharacterModal != null && _hud.CharacterModal.IsOpen)
             {
                 _hud.CharacterModal.Close();
-                return true;
-            }
-            if (_hud?.HeaderBar != null && (_hud.HeaderBar.IsOptionsOpen || _hud.HeaderBar.IsSystemsMenuOpen))
-            {
-                _hud.HeaderBar.CloseAllMenus();
                 return true;
             }
             return false;
@@ -1140,6 +1227,11 @@ namespace PlanetDiscover.Presentation
 
         private void HandleSpaceFlightReturnOrCloseMenu()
         {
+            if (_spaceFlightHud != null && _spaceFlightHud.IsTutorialOpen)
+            {
+                _spaceFlightHud.CloseSpaceFlightTutorial(markSeen: true);
+                return;
+            }
             if (_spaceFlightHud != null && _spaceFlightHud.IsStarMapExpanded)
             {
                 _spaceFlightHud.SetStarMapExpanded(false);
@@ -1166,7 +1258,7 @@ namespace PlanetDiscover.Presentation
 
         public void OpenGroundBaseShipArsenalModal()
         {
-            OpenMothershipEquipmentModalInternal(allowArsenalCatalog: true, startOnArsenalTab: true);
+            OpenMothershipEquipmentModalInternal(allowArsenalCatalog: false, startOnArsenalTab: false);
         }
 
         private void OpenMothershipEquipmentModalInternal(bool allowArsenalCatalog, bool startOnArsenalTab)
@@ -1506,7 +1598,6 @@ namespace PlanetDiscover.Presentation
                 }
                 if (isTacticalGrid)
                 {
-                    _hud.RefreshTileInspector();
                     _dirtyVisual = true;
                 }
             }
@@ -2291,6 +2382,8 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
+            if (_surfaceHotbarCaster != null)
+                SkillHotbarInput.Unregister(_surfaceHotbarCaster);
             GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
             if (Session != null)
             {
@@ -2922,9 +3015,7 @@ namespace PlanetDiscover.Presentation
             {
                 bool inMenu = ExclusiveUI.ThemeManager != null && ExclusiveUI.ThemeManager.IsBlockingFrontendScreenOpen;
                 ExclusiveUI.SettingsModal.Open(returnToMainMenu: inMenu);
-                return;
             }
-            _hud?.HeaderBar?.ToggleOptionsModal();
         }
 
         /// <summary>
@@ -3622,6 +3713,23 @@ namespace PlanetDiscover.Presentation
             _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, 0f));
             _hud?.RefreshAll();
             ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast);
+            if (Application.isPlaying && Session != null)
+            {
+                var landedPlanet = Session.ActivePlanet ?? Session.Galaxy?.GetPlanet(planetId);
+                string keyId = !string.IsNullOrWhiteSpace(landedPlanet?.PlanetId)
+                    ? landedPlanet.PlanetId
+                    : (!string.IsNullOrWhiteSpace(planetId) ? planetId : "terra_nova");
+                string planetName = !string.IsNullOrWhiteSpace(landedPlanet?.Name)
+                    ? landedPlanet.Name
+                    : (isTerraNova ? "Terra Nova" : keyId);
+                var autoSaveRes = Session.TryAutoSaveOnFirstPlanetEntry(
+                    $"planet_{keyId}",
+                    $"{planetName} · Superfície",
+                    "PlanetDiscover",
+                    out _);
+                if (autoSaveRes.Ok)
+                    ExclusiveUI?.Feedback?.ShowToast(autoSaveRes.Message, CombatFeedbackStyle.AchievementToast);
+            }
         }
 
         private void HandleCosmicCombatTacticalInput()

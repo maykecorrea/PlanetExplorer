@@ -14,6 +14,7 @@ namespace PlanetDiscover.Presentation
         private float _autoAttackIdleSeconds = 99f;
         private CombatUnitState _autoAttackLeaderRef;
         private bool _autoAttackWasOn;
+        private bool _explicitClickedTarget;
         private readonly List<AutoAttackCandidate> _autoAttackScratch = new List<AutoAttackCandidate>(32);
 
         private void TickAutoAttackToggle(float dt)
@@ -21,19 +22,19 @@ namespace PlanetDiscover.Presentation
             // Troca de líder: solta o engajamento atual; o toggle continua como estava.
             if (_autoAttackLeaderRef != Hero)
             {
-                if (_autoAttackLeaderRef != null && AutoAttackToggleState.Enabled) { _target = null; _autoHuntChainActive = false; }
+                if (_autoAttackLeaderRef != null && AutoAttackToggleState.Enabled) { _target = null; _autoHuntChainActive = false; _explicitClickedTarget = false; }
                 _autoAttackLeaderRef = Hero;
             }
             if (!AutoAttackToggleState.Enabled)
             {
-                if (_autoAttackWasOn) { _autoAttackWasOn = false; _autoHuntChainActive = false; _target = null; _queuedSlot = -1; }
+                if (_autoAttackWasOn) { _autoAttackWasOn = false; _autoHuntChainActive = false; _explicitClickedTarget = false; _target = null; _queuedSlot = -1; }
                 return;
             }
             _autoAttackWasOn = true;
 
             bool manual = DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.01f && !_clickedEnemyThisFrame;
             bool paused = AutoAttackToggleRules.UpdatePause(manual, dt, ref _autoAttackIdleSeconds);
-            if (manual) { _autoHuntChainActive = false; return; }
+            if (manual) { _autoHuntChainActive = false; _explicitClickedTarget = false; return; }
 
             bool blocked = _scene == null || _scene.HeroInputLockSeconds > 0f || _scene.IsAnyNonPartyModalOpen
                 || PlanetDiscover.Presentation.Input.UIInputBlocker.AreGameplayKeysBlocked;
@@ -41,6 +42,12 @@ namespace PlanetDiscover.Presentation
             if (!canAct) return;
 
             bool curOk = _target != null && IsTargetable(_target);
+            if (_explicitClickedTarget && curOk)
+            {
+                _autoHuntChainActive = true;
+                return;
+            }
+            if (!curOk) _explicitClickedTarget = false;
             float curDist = curOk ? AutoCombatRules.SurfaceDistance(Flat2(HeroPos), Flat2(EnemyPos(_target)), TargetBodyRadius(_target)) : 0f;
 
             _autoAttackScratch.Clear();
@@ -71,6 +78,7 @@ namespace PlanetDiscover.Presentation
                     _queuedSlot = -1;
                     _autoRetargetSeconds = 0f;
                 }
+                _explicitClickedTarget = false;
                 _autoHuntChainActive = true;
                 return;
             }
@@ -78,6 +86,7 @@ namespace PlanetDiscover.Presentation
             if (_target != null && (!curOk || curDist > AutoAttackToggleRules.LeashMeters))
             {
                 _target = null;
+                _explicitClickedTarget = false;
                 _queuedSlot = -1;
             }
         }

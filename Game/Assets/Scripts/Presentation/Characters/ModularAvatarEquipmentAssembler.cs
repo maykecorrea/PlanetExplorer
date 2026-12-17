@@ -330,6 +330,69 @@ namespace PlanetDiscover.Presentation.Characters
         }
 
         /// <summary>
+        /// Caminho Resources do modelo 3D instanciado neste ator (ex.: "Models/Characters/Hero_Male_Base",
+        /// "Models/Characters/Legendaries/Legendary_01_...", "Models/Characters/Avatars/Avatar_M01").
+        /// Garante detecção infalível de corpos esculpidos fixos mesmo quando o palco renomeia o GameObject (ex.: "StageHero3D").
+        /// </summary>
+        public string SourceModelResourcePath { get; set; }
+
+        /// <summary>
+        /// Verifica se a unidade + hierarquia 3D suportam montagem de armaduras/roupas modulares 3D.
+        /// Protagonista canônico (Kael/Aelira: Hero_Male_Base/Hero_Female_Base) e TODOS os Heróis Únicos/Lendários
+        /// (Legendary_01..09) e modelos fixos de Classe (Class_*) nunca montam malhas de armadura por cima do corpo esculpido —
+        /// somente suas armas e escudos 3D mudam visualmente.
+        /// </summary>
+        public static bool AllowsArmorVisualOverlays(CombatUnitState unit, GameObject targetRoot = null)
+        {
+            if (!AvatarCoverageRules.AllowsVisualArmorOverlays(unit))
+                return false;
+            if (targetRoot != null)
+            {
+                var asm = targetRoot.GetComponent<ModularAvatarEquipmentAssembler>();
+                if (asm != null && MatchesFixedSculptedModelName(asm.SourceModelResourcePath))
+                    return false;
+                if (IsFixedSculptedBodyHierarchy(targetRoot))
+                    return false;
+            }
+            return true;
+        }
+
+        private static bool IsFixedSculptedBodyHierarchy(GameObject root)
+        {
+            if (root == null) return false;
+            var transforms = root.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                var t = transforms[i];
+                if (t == null) continue;
+                string n = t.name;
+                if (string.Equals(n, EquippedMeshesRootName, StringComparison.Ordinal)
+                    || n.StartsWith("ModularSocket_", StringComparison.Ordinal))
+                    continue;
+                if (MatchesFixedSculptedModelName(n))
+                    return true;
+            }
+            var smrs = root.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+            for (int i = 0; i < smrs.Length; i++)
+            {
+                var smr = smrs[i];
+                if (smr == null || smr.sharedMesh == null) continue;
+                if (MatchesFixedSculptedModelName(smr.sharedMesh.name))
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool MatchesFixedSculptedModelName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return name.IndexOf("Hero_Male_Base", StringComparison.OrdinalIgnoreCase) >= 0
+                   || name.IndexOf("Hero_Female_Base", StringComparison.OrdinalIgnoreCase) >= 0
+                   || name.IndexOf("Legendary_", StringComparison.OrdinalIgnoreCase) >= 0
+                   || name.IndexOf("Class_", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
         /// Aplica todos os equipamentos modulares equipados na unidade (11 slots), atualiza os 5 BlendShapes,
         /// aplica o MaterialPropertyBlock da Segunda Pele Escura / clip(), compensa soleThickness e repassa
         /// gloveOuterRadiusOffset ao controlador de escudo — aplicando máscaras e recortes SOMENTE para peças
@@ -338,12 +401,12 @@ namespace PlanetDiscover.Presentation.Characters
         public void ApplyLoadout(CombatUnitState unit, AvatarGenderArchetype gender, bool force = false)
         {
             IndexSkeletonIfNeeded();
-            if (unit == null)
+            if (unit == null || !AllowsArmorVisualOverlays(unit, gameObject))
             {
                 ClearEquippedPieces();
                 _logicalCoverageMask = BodyCoverageMask.None;
                 ApplyBodyMaskAndOffsets(BodyCoverageMask.None, 0f, 0f, gender);
-                _lastAppliedSignature = "";
+                _lastAppliedSignature = unit == null ? "" : "__locked_sculpted_outfit__|" + (unit.UnitId ?? "");
                 return;
             }
 

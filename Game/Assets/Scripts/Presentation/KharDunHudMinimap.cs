@@ -54,8 +54,10 @@ namespace PlanetDiscover.Presentation
             public MarkerKind Kind;
             public float WorldX;
             public float WorldZ;
-            /// <summary>Rótulo curto opcional (usado em <see cref="MarkerKind.Mission"/> no banner do Norte de Missão).</summary>
+            /// <summary>Rótulo curto opcional (usado em <see cref="MarkerKind.Mission"/> e marcadores AlwaysVisible como chefes).</summary>
             public string Label;
+            /// <summary>Quando true, ignora a névoa de guerra e gruda na borda do minimapa (ex.: chefes ativos marcados após o Portão de Luz).</summary>
+            public bool AlwaysVisible;
         }
 
         public const string RootName = "PD_KharDunMinimap";
@@ -85,6 +87,7 @@ namespace PlanetDiscover.Presentation
         private Text _zone;
         private RectTransform _northTag;
         private Text _baseTag;
+        private readonly List<Text> _alwaysVisibleTags = new List<Text>();
         private bool _baseMarked;
         private float _baseWorldX;
         private float _baseWorldZ;
@@ -397,6 +400,7 @@ namespace PlanetDiscover.Presentation
         {
             FlushFogPersistence();
             HudSafeArea.Changed -= OnInsetChanged;
+            if (_mode == KharDunMinimapMode.Expanded) MenuOpenState.BigMapOpen = false;
             SetMapPointer(false);
             if (_reliefTex != null) DestroyTex(_reliefTex);
             if (_shadowTex != null) DestroyTex(_shadowTex);
@@ -561,6 +565,18 @@ namespace PlanetDiscover.Presentation
             _baseTag = HudRightRailStyle.AddText(_markers, "BaseTag", _font, "BASE", 10, new Color(0.32f, 1f, 0.68f, 1f), TextAnchor.MiddleCenter);
             HudRightRailStyle.Place(_baseTag, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(44f, 14f));
             _baseTag.gameObject.SetActive(false);
+
+            for (int ti = 0; ti < 4; ti++)
+            {
+                var bt = HudRightRailStyle.AddText(_markers, "BossTag_" + ti, _font, "", 9, new Color(1f, 0.78f, 0.42f, 1f), TextAnchor.MiddleCenter);
+                bt.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var btOut = bt.gameObject.AddComponent<Outline>();
+                btOut.effectColor = new Color(0.03f, 0.04f, 0.08f, 0.92f);
+                btOut.effectDistance = new Vector2(1f, -1f);
+                HudRightRailStyle.Place(bt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(76f, 14f));
+                bt.gameObject.SetActive(false);
+                _alwaysVisibleTags.Add(bt);
+            }
 
             // Rodapé do mapa grande: legenda + dicas de controle
             _legend = HudRightRailStyle.AddText(_root, "Legend", _font,
@@ -1079,6 +1095,8 @@ namespace PlanetDiscover.Presentation
         private void ApplyMode()
         {
             if (_root == null) return;
+            var nav = _src?.Nav;
+            MenuOpenState.BigMapOpen = (_mode == KharDunMinimapMode.Expanded && nav != null);
             if (_mode == KharDunMinimapMode.Hidden)
             {
                 SetMapPointer(false);
@@ -1087,7 +1105,6 @@ namespace PlanetDiscover.Presentation
                 return;
             }
             _root.gameObject.SetActive(true);
-            var nav = _src?.Nav;
             if (_mode == KharDunMinimapMode.Expanded && nav != null)
             {
                 // Mapa de área: ocupa quase toda a tela (responsivo ao canvas), com pan/zoom e relevo 3D leve
@@ -1696,6 +1713,7 @@ namespace PlanetDiscover.Presentation
 
                 _hasActiveMission = false;
                 int used = 0;
+                int usedAlwaysTags = 0;
                 bool baseTagPlaced = false;
                 float pulseBase = Application.isPlaying ? (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 3.8f)) : 1f;
                 for (int i = 0; i < _scratch.Count; i++)
@@ -1710,12 +1728,12 @@ namespace PlanetDiscover.Presentation
                         continue; // renderizado pela camada dedicada de Norte de Missão (sempre acima da névoa!)
                     }
                     if (used >= _pool.Count) continue;
-                    // escondido pela névoa? (aliado, Base e Checkpoint sempre aparecem)
-                    if (m.Kind != MarkerKind.Ally && m.Kind != MarkerKind.Base && m.Kind != MarkerKind.Checkpoint && !IsRevealed(nav, m.WorldX, m.WorldZ)) continue;
+                    // escondido pela névoa? (aliado, Base, Checkpoint e marcadores AlwaysVisible como Bosses ativos sempre aparecem)
+                    if (!m.AlwaysVisible && m.Kind != MarkerKind.Ally && m.Kind != MarkerKind.Base && m.Kind != MarkerKind.Checkpoint && !IsRevealed(nav, m.WorldX, m.WorldZ)) continue;
                     var p = ToLocal(m.WorldX, m.WorldZ);
-                    if (m.Kind == MarkerKind.Base)
+                    if (m.Kind == MarkerKind.Base || m.AlwaysVisible)
                     {
-                        // Base revelada: mesmo fora da janela de zoom, gruda na borda apontando a direção!
+                        // Base ou Boss ativo marcado: mesmo fora da janela de zoom, gruda na borda apontando a direção!
                         float edgeW = Mathf.Max(8f, halfW - 6f);
                         float edgeH = Mathf.Max(8f, halfH - 8f);
                         if (Mathf.Abs(p.x) > edgeW || Mathf.Abs(p.y) > edgeH)
@@ -1738,7 +1756,25 @@ namespace PlanetDiscover.Presentation
                         case MarkerKind.Enemy:
                             img.sprite = HudRightRailStyle.GlowDot; img.color = new Color(1f, 0.30f, 0.32f, 1f); rt.sizeDelta = new Vector2(11f, 11f); break;
                         case MarkerKind.Boss:
-                            img.sprite = HudRightRailStyle.GlowDiamond; img.color = new Color(1f, 0.26f, 0.62f, 1f); rt.sizeDelta = new Vector2(18f, 18f); break;
+                        {
+                            float bsz = m.AlwaysVisible ? (19f + pulseBase * 4f) : 18f;
+                            img.sprite = HudRightRailStyle.GlowDiamond;
+                            img.color = m.AlwaysVisible
+                                ? Color.Lerp(new Color(1f, 0.22f, 0.42f, 1f), new Color(1f, 0.72f, 0.30f, 1f), pulseBase * 0.45f)
+                                : new Color(1f, 0.26f, 0.62f, 1f);
+                            rt.sizeDelta = new Vector2(bsz, bsz);
+                            if (m.AlwaysVisible && !string.IsNullOrEmpty(m.Label) && usedAlwaysTags < _alwaysVisibleTags.Count)
+                            {
+                                var tag = _alwaysVisibleTags[usedAlwaysTags++];
+                                tag.text = m.Label;
+                                tag.gameObject.SetActive(true);
+                                var trt = (RectTransform)tag.transform;
+                                float tagY = p.y + (p.y > halfH - 20f ? -14f : 14f);
+                                float tagX = Mathf.Clamp(p.x, -Mathf.Max(12f, halfW - 38f), Mathf.Max(12f, halfW - 38f));
+                                trt.anchoredPosition = new Vector2(tagX, tagY);
+                            }
+                            break;
+                        }
                         case MarkerKind.Chest:
                             img.sprite = HudRightRailStyle.GlowDiamond; img.color = new Color(1f, 0.82f, 0.30f, 1f); rt.sizeDelta = new Vector2(13f, 13f); break;
                         case MarkerKind.Exit:
@@ -1774,6 +1810,9 @@ namespace PlanetDiscover.Presentation
                 }
                 if (_baseTag != null && !baseTagPlaced && _baseTag.gameObject.activeSelf)
                     _baseTag.gameObject.SetActive(false);
+                for (int i = usedAlwaysTags; i < _alwaysVisibleTags.Count; i++)
+                    if (_alwaysVisibleTags[i] != null && _alwaysVisibleTags[i].gameObject.activeSelf)
+                        _alwaysVisibleTags[i].gameObject.SetActive(false);
                 for (int i = used; i < _pool.Count; i++)
                     if (_pool[i].gameObject.activeSelf) _pool[i].gameObject.SetActive(false);
             }

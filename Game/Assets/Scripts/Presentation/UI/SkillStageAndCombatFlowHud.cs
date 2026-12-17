@@ -449,17 +449,25 @@ namespace PlanetDiscover.Presentation.UI
 
                     _chipWeather.text = (_useEnglish ? "CLIMATE: " : "CLIMA: ") + (_useEnglish ? p.Weather.LabelEn : p.Weather.LabelPt);
                     _chipGround.text = (_useEnglish ? "GROUND: " : "SOLO: ") + (_useEnglish ? p.Ground.LabelEn : p.Ground.LabelPt);
-                    _chipEnv.text = (_useEnglish ? "ENV: " : "AMBIENTE: ") + (_useEnglish ? p.Environment.LabelEn : p.Environment.LabelPt);
+                    bool showEnvChip = PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.EnvironmentColorTintEnabled;
+                    _chipEnv.style.display = showEnvChip ? DisplayStyle.Flex : DisplayStyle.None;
+                    if (showEnvChip)
+                        _chipEnv.text = (_useEnglish ? "ENV: " : "AMBIENTE: ") + (_useEnglish ? p.Environment.LabelEn : p.Environment.LabelPt);
 
                     bool hasTemp = p.TemporalGravity != null && p.TemporalGravity.HasTemporalOrGravityEffect;
                     _chipTemporal.style.display = hasTemp ? DisplayStyle.Flex : DisplayStyle.None;
                     if (hasTemp)
                         _chipTemporal.text = "✦ " + (_useEnglish ? p.TemporalGravity.StatusLabelEn : p.TemporalGravity.StatusLabelPt);
 
-                    if (!string.Equals(_lastArtKey, st.StageArtKey, StringComparison.Ordinal))
+                    string effectiveArtKey = string.Equals(p.SkillId, PlanetDiscover.Core.Combat.ClonePathCatalog.SolMantoSolar, StringComparison.OrdinalIgnoreCase)
+                        ? "Textures/VFX/Skills/vfx_coroa_fogo_3d_art"
+                        : st.StageArtKey;
+                    if (!string.Equals(_lastArtKey, effectiveArtKey, StringComparison.Ordinal))
                     {
-                        _lastArtKey = st.StageArtKey;
-                        var tex = LoadThumb(st.StageArtKey);
+                        _lastArtKey = effectiveArtKey;
+                        var tex = string.Equals(effectiveArtKey, "Textures/VFX/Skills/vfx_coroa_fogo_3d_art", StringComparison.Ordinal)
+                            ? Resources.Load<Texture2D>(effectiveArtKey) ?? LoadThumb(st.StageArtKey)
+                            : LoadThumb(st.StageArtKey);
                         _artThumb.style.backgroundImage = tex != null ? new StyleBackground(tex) : StyleKeyword.None;
                     }
                 }

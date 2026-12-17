@@ -45,9 +45,13 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNull(panel.Q("equip_orbital_left"), "Coluna do personagem não deve ter slots orbitais.");
                 Assert.IsNull(panel.Q("equip_orbital_right"), "Coluna do personagem não deve ter slots orbitais.");
 
-                // Z-Order do palco: Mandala ATRÁS de tudo -> Plataforma -> Personagem 3D em cima da plataforma
+                // Z-Order do palco full-bleed responsivo: Santuário + Mandala ATRÁS -> Plataforma -> Personagem 3D -> Pulso/Placa
                 var stage = panel.Q("hero_preview_stage");
-                Assert.AreEqual(stage.style.width.value.value, stage.style.height.value.value, 0.01f);
+                Assert.AreEqual(LengthUnit.Percent, stage.style.width.value.unit);
+                Assert.AreEqual(100f, stage.style.width.value.value, 0.01f);
+                Assert.AreEqual(LengthUnit.Percent, stage.style.height.value.unit);
+                Assert.AreEqual(100f, stage.style.height.value.value, 0.01f);
+                Assert.IsNotNull(stage.Q("hero_stage_sanctuary_bg"), "Fundo cósmico full-bleed responsivo deve existir.");
                 var mandala = stage.Q("hero_cosmic_constellation_ring");
                 var platform = stage.Q("hero_pedestal_platform_layer");
                 var heroRt = stage.Q("hero_preview_rt");

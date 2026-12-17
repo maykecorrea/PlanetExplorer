@@ -26,6 +26,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string PartyStylesheetResource = "UI/PartyFormationTab";
         public const string PartyStageBackdropResource = "Textures/UI/party/bg_party_formation_sanctuary";
         public const string PartyInspectorFrameResource = "Textures/UI/party/frame_party_inspector_cosmic";
+        public const string PartyTotalPowerFrameResource = "Textures/UI/SkillTree/frame_skill_nameplate_selected";
 
         public const string FormationMapVanguardResource = PartyFormationLayoutRules.MapVanguardWedgeResource;
         public const string FormationMapCrescentResource = PartyFormationLayoutRules.MapCrescentArcResource;
@@ -44,8 +45,8 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _partyHolomapHost;
         private VisualElement _partyReserveSection;
         private VisualElement _partyReserveRowHost;
+        private Label _partySquadPowerKickerLabel;
         private Label _partySquadPowerLabel;
-        private Button _partyActiveFormationPillBtn;
         private Label _partyFormationSubtitleLabel;
         private Label _partyReserveCountTag;
         private VisualElement _partyHeroDeck;
@@ -92,15 +93,15 @@ namespace PlanetDiscover.Presentation.UI
             _partyFormation3DImage.MarkDirtyRepaint();
         }
 
-        public const float PartyStageMinHeightPx = 520f;
+        public const float PartyStageMinHeightPx = 592f;
         public const float PartyStageMaxHeightPx = 1240f;
         private float _partyStageAppliedHeight;
 
-        /// <summary>Altura do viewport 3D = área visível da aba menos a barra superior (limitada). Evita ficar largo e baixo.</summary>
+        /// <summary>Altura do viewport 3D = altura visível da aba (alinhada ao topo da coluna direita, sem barra superior).</summary>
         private void FitPartyStageViewportHeight(float scrollHeightPx)
         {
             if (_partyStageViewport == null || float.IsNaN(scrollHeightPx) || scrollHeightPx < 100f) return;
-            float target = Mathf.Clamp(scrollHeightPx - 86f, PartyStageMinHeightPx, PartyStageMaxHeightPx);
+            float target = Mathf.Clamp(scrollHeightPx - 14f, PartyStageMinHeightPx, PartyStageMaxHeightPx);
             if (Mathf.Abs(target - _partyStageAppliedHeight) < 2f) return;
             _partyStageAppliedHeight = target;
             _partyStageViewport.style.height = target;
@@ -108,15 +109,15 @@ namespace PlanetDiscover.Presentation.UI
             if (_partyInspectorCol != null)
             {
                 // Janelas baixas (ex.: 1280x720): retrato, botões e mapa encolhem para caber sem rolar.
-                bool compact = target < 640f;
+                bool compact = target < 712f;
                 if (compact) _partyInspectorCol.AddToClassList("pd-pi-compact");
                 else _partyInspectorCol.RemoveFromClassList("pd-pi-compact");
             }
             if (_partyHeroDeck != null)
             {
-                // Deck = barra superior + palco: a coluna direita ocupa exatamente a mesma altura (sem rolar a página).
-                _partyHeroDeck.style.height = target + 76f;
-                _partyHeroDeck.style.minHeight = target + 76f;
+                // Palco 3D e coluna direita ocupam exatamente a mesma altura sem linha superior nem folga inferior.
+                _partyHeroDeck.style.height = target;
+                _partyHeroDeck.style.minHeight = target;
             }
         }
 
@@ -193,53 +194,6 @@ namespace PlanetDiscover.Presentation.UI
 
             var stageCol = new VisualElement { name = "party_stage_column" };
             stageCol.AddToClassList("pd-party-stage-col");
-
-            // Barra superior enxuta e imponente (os 4 cards de formação ficam na Central Holotática abaixo!)
-            var topBar = new VisualElement { name = "party_formation_topbar" };
-            topBar.AddToClassList("pd-party-topbar");
-            CosmicOrnateUi.Frame(topBar, CosmicOrnateStyle.Bar);
-
-            var topLeft = new VisualElement();
-            topLeft.AddToClassList("pd-party-topbar-left");
-            var gem = new CosmicGemElement(true) { pickingMode = PickingMode.Ignore };
-            gem.AddToClassList("pd-party-title-gem");
-            var titleLbl = new Label("FORMAÇÃO DO GRUPO 3D") { pickingMode = PickingMode.Ignore };
-            titleLbl.AddToClassList("pd-party-topbar-title");
-            var powerPill = new VisualElement { name = "party_squad_power_pill" };
-            powerPill.AddToClassList("pd-party-power-pill");
-            CosmicOrnateUi.Frame(powerPill, CosmicOrnateStyle.Pill);
-            _partySquadPowerLabel = new Label("") { name = "party_squad_power_label" };
-            _partySquadPowerLabel.AddToClassList("pd-party-power-text");
-            powerPill.Add(_partySquadPowerLabel);
-            topLeft.Add(gem);
-            topLeft.Add(titleLbl);
-            topLeft.Add(powerPill);
-            topBar.Add(topLeft);
-
-            var topRight = new VisualElement();
-            topRight.AddToClassList("pd-party-topbar-right");
-            _partyActiveFormationPillBtn = new Button(() => SetPartyRightTab(0))
-            {
-                name = "btn_party_active_formation_pill",
-                text = "✦ CUNHA DE VANGUARDA"
-            };
-            _partyActiveFormationPillBtn.AddToClassList("pd-party-active-form-pill");
-            CosmicOrnateUi.DressButton(_partyActiveFormationPillBtn, CosmicOrnateStyle.Pill, new Color(1f, 0.95f, 0.77f), 11f, 1f);
-            _partyActiveFormationPillBtn.tooltip = "Abre o painel de Formações (mapa, vantagens e desvantagens) ao lado do palco.";
-            topRight.Add(_partyActiveFormationPillBtn);
-
-            var jumpReserveBtn = new Button(() => SetPartyRightTab(1))
-            {
-                name = "btn_party_jump_reserve",
-                text = "◈ RESERVA"
-            };
-            jumpReserveBtn.AddToClassList("pd-party-scroll-jump-btn");
-            CosmicOrnateUi.DressButton(jumpReserveBtn, CosmicOrnateStyle.Button, new Color(0.76f, 0.94f, 1f), 10.5f);
-            jumpReserveBtn.tooltip = "Abre o elenco em Reserva ao lado do palco.";
-            topRight.Add(jumpReserveBtn);
-
-            topBar.Add(topRight);
-            stageCol.Add(topBar);
 
             // Viewport 3D GIGANTE com fundo observatório + RenderTexture 3D transparente + placas flutuantes
             _partyStageViewport = new VisualElement { name = "party_formation_3d_viewport" };
@@ -322,6 +276,43 @@ namespace PlanetDiscover.Presentation.UI
             _partyNameplatesLayer = new VisualElement { name = "party_formation_nameplates_layer", pickingMode = PickingMode.Ignore };
             _partyNameplatesLayer.AddToClassList("pd-party-nameplates-layer");
             _partyStageViewport.Add(_partyNameplatesLayer);
+
+            // Brasão AAA centralizado no topo do Palco 3D exibindo exclusivamente o Poder de Combate Total do grupo
+            var powerBanner = new VisualElement { name = "party_total_power_banner", pickingMode = PickingMode.Ignore };
+            powerBanner.AddToClassList("pd-party-power-banner");
+
+            var powerCrest = new VisualElement
+            {
+                name = "party_squad_power_crest",
+                pickingMode = PickingMode.Position,
+                tooltip = "Poder de Combate Total somado de todos os heróis ativos na formação 3D."
+            };
+            powerCrest.AddToClassList("pd-party-power-crest");
+            powerCrest.AddToClassList("pd-has-art-bg");
+            var crestTex = Resources.Load<Texture2D>(PartyTotalPowerFrameResource);
+            if (crestTex != null) powerCrest.style.backgroundImage = new StyleBackground(crestTex);
+            else CosmicOrnateUi.Frame(powerCrest, CosmicOrnateStyle.Plate, 1f);
+
+            _partySquadPowerKickerLabel = new Label("PODER DE COMBATE TOTAL")
+            {
+                name = "party_squad_power_kicker",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
+            _partySquadPowerKickerLabel.AddToClassList("pd-party-power-kicker");
+
+            _partySquadPowerLabel = new Label("0")
+            {
+                name = "party_squad_power_label",
+                pickingMode = PickingMode.Ignore,
+                userData = PreLocalizedText.Marker
+            };
+            _partySquadPowerLabel.AddToClassList("pd-party-power-value");
+
+            powerCrest.Add(_partySquadPowerKickerLabel);
+            powerCrest.Add(_partySquadPowerLabel);
+            powerBanner.Add(powerCrest);
+            _partyStageViewport.Add(powerBanner);
 
             var hintBar = new VisualElement { pickingMode = PickingMode.Ignore };
             hintBar.AddToClassList("pd-party-stage-hint-bar");
@@ -498,16 +489,17 @@ namespace PlanetDiscover.Presentation.UI
                 if (activeSquad.Count > 0) _unit = activeSquad[0];
             }
 
-            // 1) Atualiza cabeçalho do palco 3D
+            // 1) Atualiza brasão centralizado de Poder de Combate Total no topo do palco 3D
             int totalPower = 0;
             for (int i = 0; i < activeSquad.Count; i++)
                 if (activeSquad[i] != null) totalPower += CombatPowerCalculator.Compute(activeSquad[i]);
 
-            if (_partySquadPowerLabel != null)
-                _partySquadPowerLabel.text = $"{activeSquad.Count}/{GameSession.MaxActivePartySize} ATIVOS  ·  PODER TOTAL {totalPower}";
+            bool isPt = UiLang == GameLanguage.BR || UiLang == GameLanguage.PT;
+            if (_partySquadPowerKickerLabel != null)
+                _partySquadPowerKickerLabel.text = LocalizationCatalog.TranslateText("PODER DE COMBATE TOTAL", UiLang);
 
-            if (_partyActiveFormationPillBtn != null)
-                CosmicOrnateUi.SetButtonText(_partyActiveFormationPillBtn, $"✦ {formProfile.TitlePt.ToUpperInvariant()}  ▼");
+            if (_partySquadPowerLabel != null)
+                _partySquadPowerLabel.text = CombatPowerCalculator.Format(totalPower, isPt);
 
             if (_partyFormationSubtitleLabel != null)
                 _partyFormationSubtitleLabel.text = $"✦ {formProfile.TitlePt.ToUpperInvariant()} ({formProfile.ShortSummaryPt}) · ARRASTE P/ GIRAR";
@@ -853,7 +845,11 @@ namespace PlanetDiscover.Presentation.UI
                 float anchorX = occupied ? headUv.x * w : feetUv.x * w;
                 float anchorY = occupied ? (headUv.y * h - plateH - 10f) : (feetUv.y * h - plateH * 0.5f);
                 float px = Mathf.Clamp(anchorX - plateW * 0.5f, 8f, Mathf.Max(8f, w - plateW - 8f));
-                float py = Mathf.Clamp(anchorY, 8f, Mathf.Max(8f, h - plateH - 46f));
+                // Evita sobrepor o brasão centralizado de Poder de Combate Total no topo do palco 3D (412x106 @ top=10)
+                const float crestHalfW = 214f;
+                bool overlapsCenterCrestX = (px + plateW) > (w * 0.5f - crestHalfW) && px < (w * 0.5f + crestHalfW);
+                float minTopY = overlapsCenterCrestX ? 122f : 10f;
+                float py = Mathf.Clamp(anchorY, minTopY, Mathf.Max(minTopY, h - plateH - 46f));
                 plate.style.left = px;
                 plate.style.top = py;
             }
@@ -972,7 +968,21 @@ namespace PlanetDiscover.Presentation.UI
 
                 var actBtn = new Button(() =>
                 {
-                    var res = session.SetUnitActiveInParty(captured.UnitId, true);
+                    var currentActive = ResolveActivePartyList(session);
+                    ActionResult res;
+                    if (currentActive.Count >= GameSession.MaxActivePartySize
+                        && _unit != null
+                        && session.IsUnitActiveInParty(_unit.UnitId)
+                        && currentActive.Count > 0
+                        && !string.Equals(currentActive[0].UnitId, _unit.UnitId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        res = session.TrySwapActiveAndReserveUnit(_unit.UnitId, captured.UnitId);
+                    }
+                    else
+                    {
+                        res = session.SetUnitActiveInParty(captured.UnitId, true);
+                    }
+
                     if (!string.IsNullOrEmpty(res.Message))
                         _feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.4f);
                     if (res.Ok)
@@ -985,7 +995,7 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = $"btn_activate_reserve_{u.UnitId}",
-                    text = "+ ATIVAR"
+                    text = ResolveActivePartyList(session).Count >= GameSession.MaxActivePartySize ? "⇄ SUBSTITUIR" : "+ ATIVAR"
                 };
                 actBtn.AddToClassList("pd-party-action-btn");
                 actBtn.AddToClassList("pd-party-action-btn--activate");
@@ -1018,7 +1028,7 @@ namespace PlanetDiscover.Presentation.UI
             bool isActive = activeIdx >= 0;
             bool isLeader = activeIdx == 0;
 
-            // 1) Card do herói: retrato grande emoldurado + nome/status/classe + barras HP/MP legíveis + mini-stats (PC, Fome, Sede)
+            // 1) Card do herói: retrato grande emoldurado + nome/status/classe + barras HP/MP legíveis
             var hdr = new VisualElement { name = "party_inspector_hero_header" };
             hdr.AddToClassList("pd-party-hero-hdr");
             CosmicOrnateUi.Frame(hdr, CosmicOrnateStyle.Card);
@@ -1064,20 +1074,6 @@ namespace PlanetDiscover.Presentation.UI
             meta.Add(barsCol);
             headRow.Add(meta);
             hdr.Add(headRow);
-
-            var statsRow = new VisualElement { name = "party_inspector_stats" };
-            statsRow.AddToClassList("pd-pi-stats");
-            statsRow.Add(BuildPartyMiniStat("PC", CombatPowerCalculator.Compute(unit).ToString(), new Color(1f, 0.84f, 0.42f), "party_inspector_pc"));
-            if (unit.SurvivalNeedsInitialized)
-            {
-                bool hungry = unit.IsHungryWarning;
-                bool thirsty = unit.IsThirstyWarning;
-                statsRow.Add(BuildPartyMiniStat("FOME", $"{Mathf.RoundToInt(unit.Hunger)}%",
-                    hungry ? new Color(1f, 0.56f, 0.38f) : new Color(0.52f, 0.92f, 0.62f), "party_inspector_hunger"));
-                statsRow.Add(BuildPartyMiniStat("SEDE", $"{Mathf.RoundToInt(unit.Thirst)}%",
-                    thirsty ? new Color(1f, 0.56f, 0.38f) : new Color(0.46f, 0.86f, 1f), "party_inspector_thirst"));
-            }
-            hdr.Add(statsRow);
             _partyInspectorFixedHost.Add(hdr);
 
             // 2) Ações do personagem: grade uniforme (mesma largura, texto com ícone)
@@ -1098,7 +1094,7 @@ namespace PlanetDiscover.Presentation.UI
             // Atalhos EQUIP./ATRIBUTOS/MAGIAS/PROFISSÕES removidos daqui: seguem acessíveis pela barra de abas da Ficha.
             actionsSec.Add(BuildAutoEvolutionButton("btn_party_open_autolevel",
                 unit.AutoLevelUpEnabled,
-                unit.AutoLevelUpEnabled ? ExperienceSystem.GetAutoLevelUpDestinyTitle(unit.AutoLevelUpDestiny, GameLanguage.BR) : string.Empty,
+                unit.AutoLevelUpEnabled ? ExperienceSystem.GetAutoLevelUpDestinyTitle(unit.AutoLevelUpDestiny, UiLang) : string.Empty,
                 OpenAutoLevelUpDestinyModal));
 
             if (!isLeader && session != null)
@@ -1129,9 +1125,26 @@ namespace PlanetDiscover.Presentation.UI
 
                 string capturedUnitId = unit.UnitId;
                 bool capturedWasActive = isActive;
+                bool hasCdLock = isActive && unit.GetLongestActiveCooldown(out _, out float lockRemainSec);
+                string toggleLabel = isActive
+                    ? (hasCdLock
+                        ? $"⏳ EM RECARGA ({CombatUnitState.FormatCooldownDuration(lockRemainSec)})"
+                        : "⬇ COLOCAR EM RESERVA")
+                    : (activeSquad.Count >= GameSession.MaxActivePartySize
+                        ? "⇄ TROCAR COM O ÚLTIMO ATIVO"
+                        : "⬆ ATIVAR NA FORMAÇÃO 3D");
                 var toggleBtn = new Button(() =>
                 {
-                    var res = session.SetUnitActiveInParty(capturedUnitId, !capturedWasActive);
+                    ActionResult res;
+                    if (!capturedWasActive && activeSquad.Count >= GameSession.MaxActivePartySize && activeSquad.Count > 1)
+                    {
+                        var lastNonLeader = activeSquad[activeSquad.Count - 1];
+                        res = session.TrySwapActiveAndReserveUnit(lastNonLeader.UnitId, capturedUnitId);
+                    }
+                    else
+                    {
+                        res = session.SetUnitActiveInParty(capturedUnitId, !capturedWasActive);
+                    }
                     if (!string.IsNullOrEmpty(res.Message))
                         _feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.6f);
 
@@ -1139,13 +1152,12 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         if (capturedWasActive)
                         {
-                            // Saiu para a Reserva: some do palco 3D e foca no Líder para deixar o desaparecimento evidente!
+                            // Saiu para a Reserva: mantém o personagem visível no inspetor como RESERVA (com botão ⬆ ATIVAR)
+                            // ou foca o líder caso não esteja mais no roster
+                            var moved = session.FindRosterUnit(capturedUnitId);
                             var updatedActive = ResolveActivePartyList(session);
-                            if (updatedActive.Count > 0)
-                            {
-                                _unit = updatedActive[0];
-                                SyncHeroStageToCurrentUnit();
-                            }
+                            _unit = moved ?? (updatedActive.Count > 0 ? updatedActive[0] : _unit);
+                            SyncHeroStageToCurrentUnit();
                         }
                         else
                         {
@@ -1162,7 +1174,7 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = "btn_party_inspector_toggle_active",
-                    text = isActive ? "⬇ COLOCAR EM RESERVA" : "⬆ ATIVAR NA FORMAÇÃO 3D"
+                    text = toggleLabel
                 };
                 toggleBtn.AddToClassList("pd-party-action-btn");
                 toggleBtn.AddToClassList(isActive ? "pd-party-action-btn--reserve" : "pd-party-action-btn--activate");
@@ -1227,6 +1239,7 @@ namespace PlanetDiscover.Presentation.UI
                     var btn = CreatePartyAiChip($"btn_party_all_mode_{capturedMode}", PartnerAiLabels.Mode(capturedMode).ToUpperInvariant(), allMatch, () =>
                     {
                         session?.ApplyPartyWideAiMode(capturedMode);
+                        _partyStage?.PlayPartyWideAttitudeReaction(capturedMode);
                         _feedback?.ShowToast($"Ordem do grupo: Todos em modo {PartnerAiLabels.Mode(capturedMode)}!", CombatFeedbackStyle.AchievementToast, 2.0f);
                         RefreshPartyManagementUI();
                     });
@@ -1301,6 +1314,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         aiSettings.Mode = cm;
                         session?.NotifyPartyAiChanged();
+                        _partyStage?.PlayAttitudeReaction(_selectedPartySlotIndex, cm);
                         RefreshPartyManagementUI();
                     }));
                 }
@@ -1493,29 +1507,6 @@ namespace PlanetDiscover.Presentation.UI
             if (arcanaDef != null && !string.IsNullOrEmpty(arcanaDef.Name)) return arcanaDef.Name;
             if (profProfile != null && !string.IsNullOrEmpty(profProfile.RoleTitlePt)) return profProfile.RoleTitlePt;
             return "Herdeiro de ANU";
-        }
-
-        /// <summary>Mini-estatística do card do herói: losango colorido + rótulo pequeno + valor em destaque.</summary>
-        private static VisualElement BuildPartyMiniStat(string label, string value, Color accent, string name = null)
-        {
-            var chip = new VisualElement { pickingMode = PickingMode.Ignore };
-            if (!string.IsNullOrEmpty(name)) chip.name = name;
-            chip.AddToClassList("pd-pi-stat");
-            var icon = new VisualElement { pickingMode = PickingMode.Ignore };
-            icon.AddToClassList("pd-pi-stat-icon");
-            icon.style.backgroundColor = accent;
-            chip.Add(icon);
-            var col = new VisualElement { pickingMode = PickingMode.Ignore };
-            col.AddToClassList("pd-pi-stat-col");
-            var l = new Label(label) { pickingMode = PickingMode.Ignore };
-            l.AddToClassList("pd-pi-stat-label");
-            var v = new Label(value) { pickingMode = PickingMode.Ignore };
-            v.AddToClassList("pd-pi-stat-value");
-            v.style.color = accent;
-            col.Add(l);
-            col.Add(v);
-            chip.Add(col);
-            return chip;
         }
 
         private static VisualElement BuildPartyVitalProgressBar(string text, float pct01To100, string fillModifierClass)

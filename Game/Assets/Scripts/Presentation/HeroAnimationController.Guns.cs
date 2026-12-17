@@ -14,12 +14,12 @@ namespace PlanetDiscover.Presentation
         public GunFamily EquippedGunFamily => _gunFamily;
 
         /// <summary>Informado pelo CharacterWeaponAttachmentController ao trocar a arma.</summary>
-        public void SetEquippedWeaponModelPath(string modelPath) => SetEquippedWeaponModelPath(modelPath, null, null);
+        public void SetEquippedWeaponModelPath(string modelPath) => SetEquippedWeaponModelPath(modelPath, null, null, false);
 
-        /// <summary>Como <see cref="SetEquippedWeaponModelPath(string)"/>, também considerando id/nome do item (Pistolas Duplas).</summary>
-        public void SetEquippedWeaponModelPath(string modelPath, string itemId, string itemName)
+        /// <summary>Como <see cref="SetEquippedWeaponModelPath(string)"/>, também considerando id/nome do item e segunda arma na mão esquerda (Pistolas Duplas).</summary>
+        public void SetEquippedWeaponModelPath(string modelPath, string itemId, string itemName, bool hasOffhandWeapon = false)
         {
-            var fam = GunAnimationRules.FamilyForModelPath(modelPath, itemId, itemName);
+            var fam = GunAnimationRules.FamilyForModelPath(modelPath, itemId, itemName, hasOffhandWeapon);
             if (fam == _gunFamily) return;
             _gunFamily = fam;
             RefreshGunCombatLocomotion();

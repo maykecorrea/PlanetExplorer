@@ -1322,6 +1322,10 @@ namespace PlanetDiscover.Core.Combat
                 case "party_angelica":
                 case "angelica_solis":
                 case "angelica":
+                case "party_aurelia":
+                case "party_aurelia_solis":
+                case "aurelia_solis":
+                case "aurelia":
                     return "paladina_solar";
                 case "party_dante":
                 case "dante_ferros":
@@ -1364,7 +1368,7 @@ namespace PlanetDiscover.Core.Combat
             if (string.IsNullOrWhiteSpace(name)) return string.Empty;
             string nm = name.ToLowerInvariant();
             if (nm.Contains("valerius") || nm.Contains("arquiteto")) return "grao_arquiteto_lamina";
-            if (nm.Contains("angelica") || nm.Contains("angélica") || nm.Contains("paladina")) return "paladina_solar";
+            if (nm.Contains("angelica") || nm.Contains("angélica") || nm.Contains("aurelia") || nm.Contains("aurélia") || nm.Contains("paladina")) return "paladina_solar";
             if (nm.Contains("dante") || nm.Contains("ferros") || nm.Contains("balist") || nm.Contains("balíst")) return "engenheiro_balistico";
             if (nm.Contains("lucien") || nm.Contains("inquisidor")) return "inquisidor_psionico";
             if (nm.Contains("nyra") || nm.Contains("dracon") || nm.Contains("dracôn")) return "hibrida_draconica";

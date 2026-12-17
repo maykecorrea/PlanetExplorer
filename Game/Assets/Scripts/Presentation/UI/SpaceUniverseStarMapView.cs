@@ -31,7 +31,7 @@ namespace PlanetDiscover.Presentation.UI
     ///   duplo clique = viajar, botão direito = só selecionar, tooltip de hover, busca e filtros.
     /// Planetas secretos só aparecem depois de descobertos (passar perto ou conquistar).
     /// </summary>
-    public sealed class SpaceUniverseStarMapView
+    public sealed partial class SpaceUniverseStarMapView : IDisposable
     {
         private const int KindSun = 0, KindPlanet = 1, KindHub = 2, KindBlackHole = 3;
 
@@ -143,7 +143,11 @@ namespace PlanetDiscover.Presentation.UI
 
         private const float SchematicMetersPerUnit = 3500f;
 
-        public SpaceUniverseStarMapView(Func<SpaceFlightWorld3DController> ctrl, Func<GameSession> session, bool expanded)
+        public SpaceUniverseStarMapView(
+            Func<SpaceFlightWorld3DController> ctrl,
+            Func<GameSession> session,
+            bool expanded,
+            SpaceStarMapSun3DStage sharedSunStage = null)
         {
             _ctrl = ctrl;
             _session = session;
@@ -162,6 +166,8 @@ namespace PlanetDiscover.Presentation.UI
             _canvas.pickingMode = PickingMode.Position;
             _canvas.generateVisualContent += DrawBackground;
             Root.Add(_canvas);
+
+            BuildSun3DAndCssLayer(sharedSunStage);
 
             _planetLayer = Layer("StarMapPlanets");
             Root.Add(_planetLayer);
@@ -240,7 +246,7 @@ namespace PlanetDiscover.Presentation.UI
             _canvas.RegisterCallback<PointerUpEvent>(OnPointerUp);
             _canvas.RegisterCallback<PointerLeaveEvent>(_ => { _cursorInside = false; _hoverIdx = -1; _tooltip.style.display = DisplayStyle.None; });
             _canvas.RegisterCallback<WheelEvent>(OnWheel);
-            _canvas.RegisterCallback<GeometryChangedEvent>(_ => Repaint());
+            _canvas.RegisterCallback<GeometryChangedEvent>(_ => { _tickAccum = 1f; Repaint(); TickSun3DVisuals(0f, Time.unscaledTime); });
         }
 
         private static VisualElement Layer(string name)
@@ -337,14 +343,18 @@ namespace PlanetDiscover.Presentation.UI
             _tickAccum = 1f;
         }
 
-        /// <summary>Atualiza dados (~30 Hz) e redesenha. Chamar todo frame enquanto visível.</summary>
+        /// <summary>Atualiza Sol 3D + partículas CSS a 60 FPS e dados/rótulos (~30 Hz). Chamar todo frame enquanto visível.</summary>
         public void Tick(float unscaledDt)
         {
+            if (Root.resolvedStyle.display == DisplayStyle.None) return;
             _tickAccum += unscaledDt;
-            if (_tickAccum < 1f / 30f) return;
+            if (_tickAccum < 1f / 30f)
+            {
+                TickSun3DVisuals(unscaledDt, Time.unscaledTime);
+                return;
+            }
             float dt = Math.Min(0.25f, _tickAccum);
             _tickAccum = 0f;
-            if (Root.resolvedStyle.display == DisplayStyle.None) return;
             if (_tweenActive)
             {
                 float k = 1f - Mathf.Exp(-dt * 7.5f);
@@ -359,6 +369,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             RefreshData();
             Repaint();
+            TickSun3DVisuals(unscaledDt, Time.unscaledTime);
         }
 
         // ============================ DADOS ============================
@@ -595,7 +606,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 switch (m.Kind)
                 {
-                    case KindSun: return UniverseStarMapRules.ComputeBodyMarkerRadius(m.SurfaceR, scale, IsExpanded ? 9f : 6f, 30f);
+                    case KindSun: return UniverseStarMapRules.ComputeBodyMarkerRadius(m.SurfaceR, scale, IsExpanded ? 12f : 6.5f, IsExpanded ? 56f : 26f);
                     case KindBlackHole: return UniverseStarMapRules.ComputeBodyMarkerRadius(m.SurfaceR * 0.35f, scale, IsExpanded ? 6f : 4.5f, 22f);
                     case KindHub: return IsExpanded ? 7f : 4.5f;
                     default: return UniverseStarMapRules.ComputeBodyMarkerRadius(m.SurfaceR, scale, IsExpanded ? 6f : 3.5f, 30f);
@@ -615,7 +626,8 @@ namespace PlanetDiscover.Presentation.UI
             float r = u * scale;
             float min = IsExpanded ? 6f : 3.2f;
             if (m.Kind == KindPlanet && m.Section == StarMapSection.Story) min = IsExpanded ? 8f : 3.8f;
-            return Mathf.Clamp(r, min, IsExpanded ? 56f : 26f);
+            float max = m.Kind == KindSun ? (IsExpanded ? 88f : 32f) : (IsExpanded ? 56f : 26f);
+            return Mathf.Clamp(r, min, max);
         }
 
         private static string StripParens(string s)
@@ -1223,24 +1235,10 @@ namespace PlanetDiscover.Presentation.UI
                 Line(p, sun, sun + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * maxR, new Color(0.40f, 0.95f, 1.00f, 0.045f * (1f - k / 5f)), 2f);
             }
 
-            // 5. Sol: halo em gradiente + coroa girando + núcleo
+            // 5. Sol: irradiação cósmica suave + filamentos magnéticos orgânicos (a esfera 3D + coroa + partículas CSS ficam em _sunLayer)
             var sunM = _markers.Count > 0 && _markers[0].Kind == KindSun ? _markers[0] : null;
             float sR = Math.Max(5f, sunM != null ? sunM.Rpx : 8f);
-            float pulse = 1f + 0.05f * Mathf.Sin(t * 2.1f);
-            for (int k = 0; k < 10; k++)
-            {
-                float f = 1f + k * 0.38f;
-                Disc(p, sun, sR * f * pulse, new Color(1.00f, 0.56f + k * 0.01f, 0.16f, 0.085f - k * 0.0072f));
-            }
-            for (int k = 0; k < 12; k++)
-            {
-                float a = t * 0.12f + k * Mathf.PI / 6f;
-                Vector2 dir = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                Line(p, sun + dir * sR * 1.05f, sun + dir * sR * (1.9f + 0.25f * Mathf.Sin(t * 1.3f + k)), new Color(1.00f, 0.80f, 0.40f, 0.16f), 2f);
-            }
-            Disc(p, sun, sR * 1.12f, new Color(1.00f, 0.80f, 0.36f, 0.75f));
-            Disc(p, sun, sR, new Color(1.00f, 0.93f, 0.70f, 1f));
-            Disc(p, sun + new Vector2(-sR * 0.2f, -sR * 0.2f), sR * 0.55f, new Color(1.00f, 0.99f, 0.92f, 0.9f));
+            DrawSunOrganicBackgroundAccent(p, sun, sR, t);
 
             // 6. Rota da Nave-Mãe até o alvo
             if (_hasShip)

@@ -215,6 +215,7 @@ namespace PlanetDiscover.Presentation
             { "hero_male", "hero_prince_anu" }, { "kael", "hero_prince_anu" }, { "ally_kael_anu", "hero_prince_anu" },
             { "hero_female", "hero_princess_anu" }, { "aelira", "hero_princess_anu" }, { "ally_aelira_anu", "hero_princess_anu" },
             { "angelica_solis", "paladina_solar" }, { "party_angelica", "paladina_solar" },
+            { "aurelia", "paladina_solar" }, { "aurelia_solis", "paladina_solar" }, { "party_aurelia", "paladina_solar" }, { "party_aurelia_solis", "paladina_solar" },
             { "grao_arconte_lamina", "grao_arquiteto_lamina" }, { "valerius_korr", "grao_arquiteto_lamina" }, { "valeriuskorr", "grao_arquiteto_lamina" }, { "party_valerius", "grao_arquiteto_lamina" },
             { "dante_ferros", "engenheiro_balistico" }, { "party_dante", "engenheiro_balistico" },
             { "lucien_vey", "inquisidor_psionico" }, { "party_lucien", "inquisidor_psionico" },
@@ -308,6 +309,7 @@ namespace PlanetDiscover.Presentation
                 || low.Contains("princess")
                 || low.Contains("aelira")
                 || low.Contains("angelica")
+                || low.Contains("aurelia")
                 || low.Contains("nyra")
                 || low.Contains("rhea")
                 || low.Contains("selene")
@@ -360,11 +362,11 @@ namespace PlanetDiscover.Presentation
             if (p.Contains("rifle") || p.Contains("engenheiro") || p.Contains("gun") || p.Contains("arma_fogo") || p.Contains("atirador") || p.Contains("fotons"))
                 return IdleWeaponFamily.Rifle;
             if (p.Contains("cajado") || p.Contains("staff") || p.Contains("foice") || p.Contains("scythe") || p.Contains("lanca") || p.Contains("spear")
-                || p.Contains("corsario") || p.Contains("tridente") || p.Contains("hibrida") || p.Contains("inquisidor"))
+                || p.Contains("paladina") || p.Contains("corsario") || p.Contains("tridente") || p.Contains("hibrida") || p.Contains("inquisidor"))
                 return IdleWeaponFamily.Pole;
             if (p.Contains("2m") || p.Contains("greatsword") || p.Contains("grao_arquiteto") || p.Contains("mercenario") || p.Contains("void"))
                 return IdleWeaponFamily.GreatBlade;
-            if (p.Contains("espada") || p.Contains("sword") || p.Contains("lamina") || p.Contains("meialua") || p.Contains("gemeos") || p.Contains("paladina"))
+            if (p.Contains("espada") || p.Contains("sword") || p.Contains("lamina") || p.Contains("meialua") || p.Contains("gemeos"))
                 return IdleWeaponFamily.Blade;
             if (lengthMeters > 1.45f) return IdleWeaponFamily.Pole;
             if (lengthMeters > 1.0f) return IdleWeaponFamily.GreatBlade;
@@ -435,9 +437,10 @@ namespace PlanetDiscover.Presentation
                     new UnityEngine.Vector3(-0.2846f, 0.8978f, 0.1505f), new UnityEngine.Vector3(0.1396f, -0.8877f, 0.4388f), new UnityEngine.Vector3(0.9901f, 0.1304f, -0.0512f));
 
             // ===== 9 Lendários =====
-            Add("paladina_solar", SsIdle, 0.85f, 0.2f, "Paladina solene: postura reta e altiva, braços equilibrados, base firme").Cfg(c =>
+            Add("paladina_solar", SsIdle, 0.85f, 0.2f, "Paladina solene: lança solar em pé, postura reta e altiva, base firme").Cfg(c =>
             {
                 c.BladeCarry = IdleWeaponCarry.BladeSideRest;
+                c.PoleCarry = IdleWeaponCarry.PolePlanted;
                 c.BreathPeriod = 5.2f;
                 c.SwayAmount = 0.012f;
                 c.HeadLookAmount = 0.04f;
@@ -815,22 +818,90 @@ namespace PlanetDiscover.Presentation
                 .NaturalAvatar(poise: 0.78f, armDrop: 0.19f, elbowBend: 0.13f, legSpread: 0.05f)
                 .P("Spine Left-Right", -0.042f).P("Chest Left-Right", 0.032f).P("Head Turn Left-Right", -0.03f).P("Left Upper Leg Front-Back", 0.04f);
 
-            ApplyUnifiedGenderIdlesToAll();
+            AssignDistinctProfileIdlesToAll();
         }
 
+        /// <summary>Pool verificado (Humanoid, loopTime=1, em pé) para alternância/anti-duplicata entre membros do grupo.</summary>
+        public static readonly string[] DistinctMaleStandingIdlePool =
+        {
+            IdleParadoMasculino,
+            HeroicIdleSword,
+            UnarmedLook1,
+            Soldier,
+            UnarmedLook2,
+            AxeLook1,
+            Parado,
+            UnarmedIdle,
+            AxeLook2,
+            AxeIdle,
+            LongbowIdle,
+            SsIdle,
+            SsIdle2,
+            SsIdle3,
+            SsIdle4,
+            Negotiating,
+            "Idle_Combate_Guarda",
+        };
+
+        /// <summary>Pool verificado (Humanoid, loopTime=1, em pé) para personagens femininos e anti-duplicata no grupo.</summary>
+        public static readonly string[] DistinctFemaleStandingIdlePool =
+        {
+            IdleParadoFeminino,
+            "Idle_Authored_hero_princess_anu",
+            UnarmedLook2,
+            UnarmedLook1,
+            UnarmedIdle,
+            Parado,
+            AxeLook2,
+            LongbowIdle,
+            Soldier,
+            AxeLook1,
+            Negotiating,
+            SsIdle2,
+            SsIdle3,
+            Ginga3,
+        };
+
+        /// <summary>Clips exclusivos e distintos para os 14 avatares customizados (M01..M07, F01..F07).</summary>
+        private static readonly Dictionary<string, string> AvatarDistinctIdleClips = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "avatar_m01", IdleParadoMasculino },
+            { "avatar_m02", UnarmedLook1 },
+            { "avatar_m03", Soldier },
+            { "avatar_m04", UnarmedLook2 },
+            { "avatar_m05", AxeLook1 },
+            { "avatar_m06", Parado },
+            { "avatar_m07", UnarmedIdle },
+            { "avatar_f01", IdleParadoFeminino },
+            { "avatar_f02", UnarmedLook2 },
+            { "avatar_f03", UnarmedLook1 },
+            { "avatar_f04", UnarmedIdle },
+            { "avatar_f05", Parado },
+            { "avatar_f06", AxeLook2 },
+            { "avatar_f07", LongbowIdle },
+        };
+
         /// <summary>
-        /// Aplica o idle parado oficial por gênero em TODOS os 48 personagens cadastrados:
-        /// - Todos os personagens masculinos -> <see cref="IdleParadoMasculino"/> (PureClipIdle)
-        /// - Todos os personagens femininos  -> <see cref="IdleParadoFeminino"/> (PureClipIdle)
-        /// Mantém um Fallback procedural seguro em cada entrada e escalona StartNormalized para evitar sincronia robótica.
+        /// Aplica um idle distinto e coerente com o perfil em TODOS os 48 personagens cadastrados:
+        /// - Protagonistas, 9 Lendários e 21+ Classes usam seu próprio clip autorado único (34 clips distintos no disco);
+        /// - Os 14 Avatares Customizados (M01..M07, F01..F07) recebem idles em pé distintos da biblioteca Mixamo;
+        /// - Todos rodam em PureClipIdle (assentados no chão, sem deformação procedural) com Fallback procedural seguro
+        ///   e offset de fase escalonado para movimento orgânico em grupo.
         /// </summary>
-        private static void ApplyUnifiedGenderIdlesToAll()
+        private static void AssignDistinctProfileIdlesToAll()
         {
             int idx = 0;
             foreach (var kv in _map)
             {
                 var p = kv.Value;
                 if (p == null) continue;
+
+                // Preserva o clip único/autorado já definido em Init() (34 personagens) ou o clip distinto do avatar (14 avatares)
+                string distinctClip = p.ClipName;
+                if (AvatarDistinctIdleClips.TryGetValue(p.CharacterId, out string avatarClip))
+                    distinctClip = avatarClip;
+                else if (string.IsNullOrWhiteSpace(distinctClip) || string.Equals(distinctClip, DarkMage, StringComparison.OrdinalIgnoreCase))
+                    distinctClip = GetGenderIdleClipForId(p.CharacterId);
 
                 IdlePersonality fb = (p.AuthoredPose && p.Fallback != null)
                     ? p.Fallback.CloneWithOwnPosture()
@@ -840,6 +911,8 @@ namespace PlanetDiscover.Presentation
                 fb.Fallback = null;
                 fb.LevitateMeters = 0f;
                 fb.LivingMotionScale = 0f;
+                if (string.IsNullOrWhiteSpace(fb.ClipName) || string.Equals(fb.ClipName, DarkMage, StringComparison.OrdinalIgnoreCase))
+                    fb.ClipName = GetGenderIdleClipForId(p.CharacterId);
 
                 p.Fallback = fb;
                 p.PureClipIdle = true;
@@ -849,9 +922,9 @@ namespace PlanetDiscover.Presentation
                 p.AuthoredGripTwistDegrees = 0f;
                 p.AuthoredGripRotation = UnityEngine.Quaternion.identity;
                 p.AuthoredBladeDir = UnityEngine.Vector3.zero;
-                p.ClipName = GetGenderIdleClipForId(p.CharacterId);
+                p.ClipName = distinctClip;
                 p.Speed = 1f;
-                // Offset de fase único por personagem (2% por índice) para naturalidade em grupo e assinatura distinta.
+                // Offset de fase único por personagem para naturalidade em grupo e assinatura distinta.
                 p.StartNormalized = (idx * 0.02f) % 0.98f;
                 p.FreeHandHip = false;
                 p.MaxArmOutDegrees = 0f;
@@ -862,6 +935,225 @@ namespace PlanetDiscover.Presentation
                 p.Posture.Clear();
                 idx++;
             }
+        }
+
+        /// <summary>
+        /// Garante que personagens lado a lado no palco 3D do Grupo NUNCA repitam o mesmo idle:
+        /// começa pelo idle exclusivo do personagem e, se outro slot já estiver usando o mesmo clip,
+        /// alterna deterministicamente pelo pool verificado compatível com o perfil/gênero.
+        /// </summary>
+        public static string ResolveDistinctPartySlotIdleClip(string characterId, int slotIndex, HashSet<string> usedClipsInParty)
+        {
+            string primary = GetIdleClip(characterId);
+            bool isFemale = IsFemaleCharacterId(characterId);
+            if (string.IsNullOrWhiteSpace(primary))
+                primary = GetGenderIdleClip(isFemale);
+
+            if (usedClipsInParty == null)
+                return primary;
+
+            if (usedClipsInParty.Add(primary))
+                return primary;
+
+            string[] pool = isFemale ? DistinctFemaleStandingIdlePool : DistinctMaleStandingIdlePool;
+            int start = Math.Abs(slotIndex * 3 + (characterId != null ? characterId.Length : 0)) % pool.Length;
+            for (int offset = 0; offset < pool.Length; offset++)
+            {
+                string cand = pool[(start + offset) % pool.Length];
+                if (usedClipsInParty.Add(cand))
+                    return cand;
+            }
+
+            // Fallback secundário cruzado caso todos do pool primário já estejam em uso
+            string[] altPool = isFemale ? DistinctMaleStandingIdlePool : DistinctFemaleStandingIdlePool;
+            for (int i = 0; i < altPool.Length; i++)
+            {
+                if (usedClipsInParty.Add(altPool[i]))
+                    return altPool[i];
+            }
+
+            return primary;
+        }
+
+        // ==================== REAÇÕES DE GUERREIRO / PERFIL (CLIQUE NO PALCO & ATITUDES DE IA — ZERO AJOELHAR/BLESSING) ====================
+
+        public const string ReactionTauntBattlecry = "Pro_Melee_Axe_Pack_standing taunt battlecry";
+        public const string ReactionTauntChestThump = "Pro_Melee_Axe_Pack_standing taunt chest thump";
+        public const string ReactionSwordShieldPowerUp = "Sword_and_Shield_Pack_sword and shield power up";
+        public const string ReactionSwordShieldBlock = "Sword_and_Shield_Pack_sword and shield block";
+        public const string ReactionSwordShieldBlock2 = "Sword_and_Shield_Pack_sword and shield block (2)";
+        public const string ReactionSwordShieldBlockIdle = "Sword_and_Shield_Pack_sword and shield block idle";
+        public const string ReactionAxeBlockIdle = "Pro_Melee_Axe_Pack_standing block idle";
+        public const string ReactionSwordShieldCast = "Sword_and_Shield_Pack_sword and shield casting";
+        public const string ReactionSwordShieldCast2 = "Sword_and_Shield_Pack_sword and shield casting (2)";
+        public const string ReactionEndBattleSwordsman = "ENDBATLEESPADAXIM";
+        public const string ReactionTroopDrill1 = "TREINAMENTOTROPAS";
+        public const string ReactionTroopDrill2 = "TREINAMENTOTROPAS2";
+        public const string ReactionVictoryCelebrate = "COMEMORACAO";
+        public const string ReactionCapoeiraKick = "Capoeira_Pack_bencao";
+        public const string ReactionMonkStrike = "golpedaclassemonk";
+        public const string ReactionEquipOverShoulder = "Pro_Melee_Axe_Pack_unarmed equip over shoulder";
+        public const string ReactionEquipUnderarm = "Pro_Melee_Axe_Pack_unarmed equip underarm";
+        public const string ReactionMagicCast = "magic cast 1";
+        public const string ReactionSummonCast = "magiasummoner";
+
+        private static readonly Dictionary<string, string> ClickReactionByProfile = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            // Protagonistas & Lendários — cada um com uma atitude/postura de combate própria (NUNCA blessing/ajoelhado!)
+            { "hero_prince_anu",        ReactionSwordShieldPowerUp },
+            { "hero_princess_anu",      ReactionEndBattleSwordsman },
+            { "grao_arquiteto_lamina",  ReactionTauntChestThump },
+            { "paladina_solar",         ReactionSwordShieldCast },
+            { "engenheiro_balistico",   ReactionTroopDrill1 },
+            { "inquisidor_psionico",    ReactionSwordShieldCast2 },
+            { "hibrida_draconica",      ReactionTauntBattlecry },
+            { "quebradora_sistemas",    ReactionTroopDrill2 },
+            { "mercenario_dimensional", ReactionEquipOverShoulder },
+            { "gemea_celeste",          ReactionVictoryCelebrate },
+            { "gemeo_abissal",          ReactionAxeBlockIdle },
+            { "corsario_estelar",       ReactionEquipUnderarm },
+            { "cibermonge",             ReactionMonkStrike },
+
+            // 21 Classes Arcanas — compatíveis com o estilo marcial/tático/arcano de cada arquétipo
+            { "vanguarda",              ReactionTauntChestThump },
+            { "cavaleiro_vazio",        ReactionTauntBattlecry },
+            { "ronin_cristal",          ReactionEndBattleSwordsman },
+            { "saqueador",              ReactionCapoeiraKick },
+            { "espectro_fase",          ReactionEquipUnderarm },
+            { "atirador_fotons",        ReactionTroopDrill2 },
+            { "sucateiro",              ReactionEquipOverShoulder },
+            { "terraformador",          ReactionSwordShieldBlock },
+            { "lancador_orbital",       ReactionTroopDrill1 },
+            { "emissario",              ReactionVictoryCelebrate },
+            { "bio_alquimista",         ReactionMagicCast },
+            { "luminar",                ReactionSwordShieldCast },
+            { "sintetizador",           ReactionSwordShieldCast2 },
+            { "psionico",               ReactionMagicCast },
+            { "cronomante_estelar",     ReactionSwordShieldCast2 },
+            { "oraculo_quantico",       ReactionSummonCast },
+            { "arcanista_plasma",       ReactionMagicCast },
+            { "tecela_neon",            ReactionCapoeiraKick },
+            { "invocador_cosmico",      ReactionSummonCast },
+            { "holografico",            ReactionTroopDrill2 },
+            { "nucleo_primordial",      ReactionSwordShieldPowerUp },
+
+            // 14 Avatares customizados (M01..M07, F01..F07) — 1 postura de guerreiro distinta por corpo!
+            { "avatar_m01", ReactionSwordShieldPowerUp },
+            { "avatar_m02", ReactionTauntChestThump },
+            { "avatar_m03", ReactionTauntBattlecry },
+            { "avatar_m04", ReactionEndBattleSwordsman },
+            { "avatar_m05", ReactionTroopDrill1 },
+            { "avatar_m06", ReactionEquipOverShoulder },
+            { "avatar_m07", ReactionSwordShieldBlock },
+            { "avatar_f01", ReactionEndBattleSwordsman },
+            { "avatar_f02", ReactionSwordShieldPowerUp },
+            { "avatar_f03", ReactionTroopDrill2 },
+            { "avatar_f04", ReactionEquipUnderarm },
+            { "avatar_f05", ReactionCapoeiraKick },
+            { "avatar_f06", ReactionSwordShieldCast },
+            { "avatar_f07", ReactionVictoryCelebrate },
+        };
+
+        private static readonly string[] WarriorClickFallbackPool =
+        {
+            ReactionSwordShieldPowerUp,
+            ReactionTauntChestThump,
+            ReactionEndBattleSwordsman,
+            ReactionTauntBattlecry,
+            ReactionTroopDrill1,
+            ReactionTroopDrill2,
+            ReactionEquipOverShoulder,
+            ReactionEquipUnderarm,
+            ReactionMonkStrike,
+            ReactionVictoryCelebrate,
+        };
+
+        private static readonly string[] AggressiveAttitudePool =
+        {
+            ReactionTauntBattlecry,
+            ReactionTauntChestThump,
+            ReactionSwordShieldPowerUp,
+            ReactionEndBattleSwordsman,
+            ReactionMonkStrike,
+        };
+
+        private static readonly string[] DefensiveAttitudePool =
+        {
+            ReactionSwordShieldBlock,
+            ReactionSwordShieldBlock2,
+            ReactionAxeBlockIdle,
+            ReactionSwordShieldBlockIdle,
+            "Idle_Combate_Guarda",
+        };
+
+        private static readonly string[] PassiveAttitudePool =
+        {
+            Negotiating,
+            Soldier,
+            Parado,
+            UnarmedLook2,
+            UnarmedLook1,
+        };
+
+        private static readonly string[] FollowAttitudePool =
+        {
+            ReactionTroopDrill1,
+            ReactionTroopDrill2,
+            ReactionVictoryCelebrate,
+            ReactionEquipUnderarm,
+            ReactionEquipOverShoulder,
+        };
+
+        /// <summary>
+        /// Resolve a animação de reação de guerreiro/perfil ao clicar no personagem no palco 3D
+        /// (ou ao equipar armadura). Nunca retorna <c>blessing</c> (ajoelhar/rezar).
+        /// </summary>
+        public static string ResolveShowcaseClickReactionClip(string characterId, string classId, int slotIndex, out float durationSeconds)
+        {
+            durationSeconds = 1.15f;
+            string resolvedChar = ResolveId(characterId);
+            if (!string.IsNullOrEmpty(resolvedChar) && ClickReactionByProfile.TryGetValue(resolvedChar, out string byChar))
+                return byChar;
+
+            string resolvedClass = ResolveId(classId);
+            if (!string.IsNullOrEmpty(resolvedClass) && ClickReactionByProfile.TryGetValue(resolvedClass, out string byClass))
+                return byClass;
+
+            int hash = Math.Abs((characterId ?? classId ?? string.Empty).GetHashCode() + slotIndex * 7);
+            return WarriorClickFallbackPool[hash % WarriorClickFallbackPool.Length];
+        }
+
+        /// <summary>
+        /// Resolve uma postura de guerreiro distinta e coerente com a Atitude de IA escolhida
+        /// (Agressivo, Defensivo, Passivo ou Seguir) — uma variação por personagem/slot, sem ajoelhar.
+        /// </summary>
+        public static string ResolveAttitudeReactionClip(string attitudeKey, string characterId, int slotIndex, out float durationSeconds)
+        {
+            string norm = (attitudeKey ?? string.Empty).Trim().ToLowerInvariant();
+            string[] pool;
+            if (norm.Contains("aggress") || norm.Contains("agress"))
+            {
+                pool = AggressiveAttitudePool;
+                durationSeconds = 1.20f;
+            }
+            else if (norm.Contains("defens") || norm.Contains("guard"))
+            {
+                pool = DefensiveAttitudePool;
+                durationSeconds = 1.10f;
+            }
+            else if (norm.Contains("passiv") || norm.Contains("aguard"))
+            {
+                pool = PassiveAttitudePool;
+                durationSeconds = 1.05f;
+            }
+            else
+            {
+                pool = FollowAttitudePool;
+                durationSeconds = 1.12f;
+            }
+
+            int seed = Math.Abs(slotIndex * 3 + (!string.IsNullOrEmpty(characterId) ? characterId.Length * 5 + characterId[0] : 0));
+            return pool[seed % pool.Length];
         }
 
         /// <summary>Transforma a personalidade procedural em pose autorada; a versão procedural original vira o Fallback.</summary>

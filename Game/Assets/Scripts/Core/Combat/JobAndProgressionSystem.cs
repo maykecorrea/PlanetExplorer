@@ -697,6 +697,10 @@ namespace PlanetDiscover.Core.Combat
         public string EquippedGlovesId;          // Luvas / Manoplas
         public string EquippedHiddenWeaponId;    // Arma Oculta
         public string EquippedPetId;             // Pet Companheiro (1 por vez: status passivos + segue no mapa)
+        /// <summary>Marcado quando o jogador desequipa explicitamente a arma/mão esquerda/anel para impedir re-equip automático ao atualizar a ficha.</summary>
+        public bool WeaponManuallyUnequipped;
+        public bool OffhandManuallyUnequipped;
+        public bool RingManuallyUnequipped;
         public List<EquippedGemSocketEntry> SocketedGems = new List<EquippedGemSocketEntry>(); // Gemas engastadas (0..5 por slot)
 
         public List<string> UnlockedSkillIds = new List<string>();
@@ -745,6 +749,25 @@ namespace PlanetDiscover.Core.Combat
                 UnlockedSkillIds.Add(skillId);
         }
 
+        /// <summary>Recarga global (GCD) de 1,0s aplicada a todas as habilidades após qualquer conjuração.</summary>
+        public const float GlobalCooldownSeconds = 1.0f;
+
+        [NonSerialized] public float GlobalCooldownRemaining;
+
+        public bool IsOnGlobalCooldown => GlobalCooldownRemaining > 0.01f;
+
+        public void TriggerGlobalCooldown(float seconds = GlobalCooldownSeconds)
+        {
+            if (seconds <= 0f) return;
+            GlobalCooldownRemaining = Math.Max(GlobalCooldownRemaining, seconds);
+        }
+
+        public void TickGlobalCooldown(float dt)
+        {
+            if (dt <= 0f || GlobalCooldownRemaining <= 0f) return;
+            GlobalCooldownRemaining = Math.Max(0f, GlobalCooldownRemaining - dt);
+        }
+
         public float GetSkillCooldown(string skillId)
         {
             if (string.IsNullOrEmpty(skillId) || SkillCooldowns == null) return 0f;
@@ -752,7 +775,13 @@ namespace PlanetDiscover.Core.Combat
             return cd != null ? Math.Max(0f, cd.RemainingSeconds) : 0f;
         }
 
-        public bool IsSkillOnCooldown(string skillId) => GetSkillCooldown(skillId) > 0.01f;
+        /// <summary>Retorna o maior tempo restante entre a recarga própria da habilidade e o GCD global (1,0s).</summary>
+        public float GetEffectiveSkillCooldown(string skillId)
+        {
+            return Math.Max(GetSkillCooldown(skillId), Math.Max(0f, GlobalCooldownRemaining));
+        }
+
+        public bool IsSkillOnCooldown(string skillId) => GetEffectiveSkillCooldown(skillId) > 0.01f;
 
         /// <summary>
         /// Retorna true se o personagem possuir QUALQUER habilidade/magia em cooldown (> 0,05s).
@@ -760,6 +789,7 @@ namespace PlanetDiscover.Core.Combat
         /// </summary>
         public bool HasAnySkillOnCooldown()
         {
+            if (GlobalCooldownRemaining > 0.05f) return true;
             if (SkillCooldowns == null || SkillCooldowns.Count == 0) return false;
             for (int i = 0; i < SkillCooldowns.Count; i++)
             {
@@ -969,11 +999,23 @@ namespace PlanetDiscover.Core.Combat
             }
         }
 
+        private ItemDefinition ResolvePrimaryOrOffhandWeaponDef()
+        {
+            if (!string.IsNullOrEmpty(EquippedWeaponId))
+                return ItemCatalog.Get(EquippedWeaponId);
+            if (!string.IsNullOrEmpty(EquippedShieldOrOffhandId))
+            {
+                var off = ItemCatalog.Get(EquippedShieldOrOffhandId);
+                if (EquipmentManager.IsOneHandWeapon(off)) return off;
+            }
+            return null;
+        }
+
         private int ComputeEquippedWeaponMasteryBonus(bool isMagic)
         {
             float extraPct = ActiveWeaponMasteryDamageMult - 1.0f;
-            if (extraPct <= 0.0001f || string.IsNullOrEmpty(EquippedWeaponId)) return 0;
-            var def = ItemCatalog.Get(EquippedWeaponId);
+            if (extraPct <= 0.0001f) return 0;
+            var def = ResolvePrimaryOrOffhandWeaponDef();
             if (def == null) return 0;
             int stat = isMagic ? def.BonusMag : def.BonusAtk;
             if (stat <= 0)
@@ -985,11 +1027,68 @@ namespace PlanetDiscover.Core.Combat
             return Math.Max(1, (int)Math.Round(stat * extraPct));
         }
 
+        /// <summary>
+        /// Verdadeiro sempre que o personagem empunha 2 armas simultaneamente:
+        /// seja uma arma pareada (AttachToBothSides, ex.: Pistolas Duplas) ou 2 armas de 1 mão (Mão Principal + Mão Secundária).
+        /// Regra universal de Dual-Wield: SEMPRE mais dano (+sinergia ofensiva), porém ZERO defesa (DEF) de arma.
+        /// </summary>
+        public bool IsDualWieldingTwoWeapons
+        {
+            get
+            {
+                var main = !string.IsNullOrEmpty(EquippedWeaponId) ? ItemCatalog.Get(EquippedWeaponId) : null;
+                if (main != null && main.AttachToBothSides) return true;
+                if (main == null || string.IsNullOrEmpty(EquippedShieldOrOffhandId)) return false;
+                var off = ItemCatalog.Get(EquippedShieldOrOffhandId);
+                return off != null && EquipmentManager.IsOneHandWeapon(main) && EquipmentManager.IsOneHandWeapon(off);
+            }
+        }
+
+        /// <summary>Verdadeiro quando o personagem empunha Pistolas Duplas (pareadas ou duas pistolas de 1 mão).</summary>
+        public bool IsUsingDualPistols
+        {
+            get
+            {
+                if (!IsDualWieldingTwoWeapons) return false;
+                var main = ResolvePrimaryOrOffhandWeaponDef();
+                if (main == null) return false;
+                return main.WeaponKind == WeaponKind.DualPistols
+                    || EquipmentManager.GetDualWieldWeaponFamily(main) == DualWieldWeaponFamily.Pistol;
+            }
+        }
+
+        private int ComputeDualWieldOffenseBonus(bool isMagic)
+        {
+            if (!IsDualWieldingTwoWeapons) return 0;
+            var main = !string.IsNullOrEmpty(EquippedWeaponId) ? ItemCatalog.Get(EquippedWeaponId) : null;
+            var off = !string.IsNullOrEmpty(EquippedShieldOrOffhandId) ? ItemCatalog.Get(EquippedShieldOrOffhandId) : null;
+            int mainStat = main != null ? (isMagic ? main.BonusMag : main.BonusAtk) : 0;
+            int offStat = (off != null && EquipmentManager.IsOneHandWeapon(off)) ? (isMagic ? off.BonusMag : off.BonusAtk) : 0;
+            int total = mainStat + offStat;
+            if (total <= 0) return 0;
+            // Arma pareada em 1 slot (ex.: Pistolas Duplas): +22% ofensivo; 2 armas separadas (já somam ambas): +15% sinergia
+            bool isPairedSingleItem = main != null && main.AttachToBothSides && offStat <= 0;
+            float pct = isPairedSingleItem ? 0.22f : 0.15f;
+            int floor = isPairedSingleItem ? 3 : 2;
+            return Math.Max(floor, (int)Math.Round(total * pct));
+        }
+
+        private int ComputeExcludedDualWieldWeaponDef()
+        {
+            if (!IsDualWieldingTwoWeapons) return 0;
+            int wDef = 0;
+            var main = !string.IsNullOrEmpty(EquippedWeaponId) ? ItemCatalog.Get(EquippedWeaponId) : null;
+            if (main != null) wDef += main.BonusDef;
+            var off = !string.IsNullOrEmpty(EquippedShieldOrOffhandId) ? ItemCatalog.Get(EquippedShieldOrOffhandId) : null;
+            if (off != null && EquipmentManager.IsOneHandWeapon(off)) wDef += off.BonusDef;
+            return wDef;
+        }
+
         public int EffectiveAtk
         {
             get
             {
-                int eqFood = SumEquipAndFood(e => e.BonusAtk, b => b.BuffAtk) + ActiveArmorSetBonuses.BonusAtk + SumPotionInt(p => p.BonusAtkFlat) + ComputeEquippedWeaponMasteryBonus(isMagic: false);
+                int eqFood = SumEquipAndFood(e => e.BonusAtk, b => b.BuffAtk) + ActiveArmorSetBonuses.BonusAtk + SumPotionInt(p => p.BonusAtkFlat) + ComputeEquippedWeaponMasteryBonus(isMagic: false) + ComputeDualWieldOffenseBonus(isMagic: false);
                 int raw = BaseAtk + BonusFlatAtk + MasteredJobCount * 2 + StrDelta * 2 + eqFood;
                 float jobMult = JobCatalog.Get(ActiveJob).AtkMultiplier;
                 float passiveMult = EquippedPassiveId == "passive_atk_up"
@@ -1004,7 +1103,7 @@ namespace PlanetDiscover.Core.Combat
         {
             get
             {
-                int eqFood = SumEquipAndFood(e => e.BonusMag, b => b.BuffMag) + ActiveArmorSetBonuses.BonusMag + SumPotionInt(p => p.BonusMagFlat) + ComputeEquippedWeaponMasteryBonus(isMagic: true);
+                int eqFood = SumEquipAndFood(e => e.BonusMag, b => b.BuffMag) + ActiveArmorSetBonuses.BonusMag + SumPotionInt(p => p.BonusMagFlat) + ComputeEquippedWeaponMasteryBonus(isMagic: true) + ComputeDualWieldOffenseBonus(isMagic: true);
                 int raw = BaseMag + BonusFlatMag + MasteredJobCount * 2 + IntDelta * 2 + eqFood;
                 float jobMult = JobCatalog.Get(ActiveJob).MagMultiplier;
                 float passiveMult = EquippedPassiveId == "passive_mag_up"
@@ -1015,7 +1114,7 @@ namespace PlanetDiscover.Core.Combat
             }
         }
 
-        public int EffectiveDef => Math.Max(0, BaseDef + BonusFlatDef + StaDelta + SumEquipAndFood(e => e.BonusDef, b => b.BuffDef) + ActiveArmorSetBonuses.BonusDef + SumPotionInt(p => p.BonusDefFlat));
+        public int EffectiveDef => Math.Max(0, BaseDef + BonusFlatDef + StaDelta + (SumEquipAndFood(e => e.BonusDef, b => b.BuffDef) - ComputeExcludedDualWieldWeaponDef()) + ActiveArmorSetBonuses.BonusDef + SumPotionInt(p => p.BonusDefFlat));
         public int EffectiveSpeed => Math.Max(1, BaseSpeed + (DexDelta / 2) + SumEquipAndFood(e => e.BonusSpeed, b => b.BuffSpeed) + ActiveArmorSetBonuses.BonusSpeed + SumPotionInt(p => p.BonusSpeedFlat) + DrinkAndHydrationSystem.GetHydrationSpeedModifier(this));
         public float BonusCritChance => (DexDelta / 2) * 0.01f + DharmaDelta * 0.005f + ActiveWeaponMasteryCritBonus + SumEquipAndFoodFloat(e => e.BonusCritChance, b => b.BuffCritChance) + ActiveArmorSetBonuses.BonusCritChance + SumPotionFloat(p => p.BonusCritChance);
         public float BonusHitChance => (DexDelta / 2) * 0.01f + ActiveWeaponMasteryHitBonus + SumEquipAndFoodFloat(e => e.BonusHitChance, b => b.BuffHitChance) + ActiveArmorSetBonuses.BonusHitChance + SumPotionFloat(p => p.BonusHitChance) + DrinkAndHydrationSystem.GetHydrationHitModifier(this);
@@ -1027,8 +1126,8 @@ namespace PlanetDiscover.Core.Combat
         public float PotionGoldMultiplier => 1.0f + SumPotionFloat(p => p.GoldMultiplierBonus);
         public float PotionCrystalDustMultiplier => 1.0f + SumPotionFloat(p => p.CrystalDustMultiplierBonus);
         public bool HasDebuffImmunity => ActivePotionBuffs != null && ActivePotionBuffs.Exists(p => p.GrantsDebuffImmunity && p.RemainingSeconds > 0f);
-        public int EquippedWeaponBonusRange => ItemCatalog.Get(EquippedWeaponId)?.BonusRange ?? 0;
-        public WeaponKind EquippedWeaponKind => ItemCatalog.Get(EquippedWeaponId)?.WeaponKind ?? WeaponKind.None;
+        public int EquippedWeaponBonusRange => ResolvePrimaryOrOffhandWeaponDef()?.BonusRange ?? 0;
+        public WeaponKind EquippedWeaponKind => ResolvePrimaryOrOffhandWeaponDef()?.WeaponKind ?? WeaponKind.None;
 
         /// <summary>
         /// Soma do bônus percentual de Attack Speed (Anéis de Atributo T1..T6, equipamentos e Conjuntos de Armadura).

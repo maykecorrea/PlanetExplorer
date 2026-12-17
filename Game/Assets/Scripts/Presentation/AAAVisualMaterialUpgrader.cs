@@ -340,6 +340,9 @@ namespace PlanetDiscover.Presentation
                     smr.sharedMaterials = mats;
                 }
             }
+            PlanetDiscover.Presentation.Characters.CharacterCelestialEyeFlameVfx.AttachIfEligible(
+                root,
+                !string.IsNullOrEmpty(modelHint) ? modelHint : charKey);
             return true;
         }
 
