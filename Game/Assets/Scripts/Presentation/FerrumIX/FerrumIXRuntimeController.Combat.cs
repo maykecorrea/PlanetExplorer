@@ -281,7 +281,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             _skillCooldowns[sk.SkillId] = Mathf.Max(2.2f, sk.CooldownTotalSeconds);
 
             float powerMult = Mathf.Max(1.35f, sk.PowerMultiplier);
-            int dmg = Mathf.RoundToInt(Mathf.Max(35f, _heroUnit.Attack * powerMult - target.Defense * 0.35f));
+            int dmg = Mathf.RoundToInt(Mathf.Max(35f, _heroUnit.EffectiveAtk * powerMult - target.Defense * 0.35f));
             bool crit = _combatRng.NextDouble() < 0.24;
             if (crit) dmg = Mathf.RoundToInt(dmg * 1.55f);
 
@@ -295,7 +295,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private void PerformHeroBasicAttack(FerrumEnemyRuntime target)
         {
             if (target == null || !target.Alive) return;
-            float baseAtk = _heroUnit != null ? _heroUnit.Attack : 120f;
+            float baseAtk = _heroUnit != null ? _heroUnit.EffectiveAtk : 120f;
             bool crit = _combatRng.NextDouble() < 0.18;
             int dmg = Mathf.RoundToInt(Mathf.Max(18f, (baseAtk * 0.92f - target.Defense * 0.30f) * (crit ? 1.5f : 1.0f)));
             _heroBasicAttackCd = 0.85f;
@@ -319,10 +319,12 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 var e = _enemies[i];
                 if (!e.Alive || e.Root == null) continue;
 
-                // Debuffs ativos
+                // Debuffs ativos em tempo real
                 for (int s = e.Statuses.Count - 1; s >= 0; s--)
                 {
-                    e.Statuses[s].RemainingTurns = Mathf.Max(0, e.Statuses[s].RemainingTurns);
+                    e.Statuses[s].RemainingSeconds -= dt;
+                    if (e.Statuses[s].RemainingSeconds <= 0f)
+                        e.Statuses.RemoveAt(s);
                 }
 
                 if (e.SteelShieldActive)
@@ -550,7 +552,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private void ApplyDamageToHero(int rawDmg, string label)
         {
             if (_heroUnit == null || _isRewindingDeath) return;
-            int mit = Mathf.Max(1, rawDmg - Mathf.RoundToInt(_heroUnit.Defense * 0.25f));
+            int mit = Mathf.Max(1, rawDmg - Mathf.RoundToInt(_heroUnit.EffectiveDef * 0.25f));
             _heroUnit.CurrentHp = Mathf.Max(0, _heroUnit.CurrentHp - mit);
             FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, mit, DamagePopupKind.Fire);
             if (!string.IsNullOrEmpty(label))
@@ -572,7 +574,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
             AutoAttackToggleState.Enabled = false;
 
             // Aplica perda de XP de sessão não consolidado ao morrer (regra oficial!)
-            _session?.ForfeitSessionUnconsolidatedXpOnDeath(out long xpLost, out _);
+            long xpLost = 0L;
+            _session?.ForfeitSessionUnconsolidatedXpOnDeath(out xpLost, out _);
             string lore = xpLost > 0L
                 ? $"Derrotado em Ferrum-IX — {xpLost:N0} XP não consolidado perdido. Retornando ao último Checkpoint..."
                 : "Derrotado em Ferrum-IX — Retornando ao último Checkpoint...";
@@ -707,11 +710,11 @@ namespace PlanetDiscover.Presentation.FerrumIX
             {
                 if (e.Statuses[i].Type == status)
                 {
-                    e.Statuses[i].RemainingTurns = Mathf.CeilToInt(durationSec);
+                    e.Statuses[i].RemainingSeconds = Mathf.Max(e.Statuses[i].RemainingSeconds, durationSec);
                     return;
                 }
             }
-            e.Statuses.Add(new ActiveStatusEffect { Type = status, RemainingTurns = Mathf.CeilToInt(durationSec) });
+            e.Statuses.Add(new ActiveStatusEffect { Type = status, RemainingSeconds = durationSec });
         }
 
         private FerrumEnemyRuntime FindEnemyByTransform(Transform hit)

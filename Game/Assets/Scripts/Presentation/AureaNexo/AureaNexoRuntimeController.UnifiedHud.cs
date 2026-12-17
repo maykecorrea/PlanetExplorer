@@ -152,7 +152,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     var dropCtrl = WorldGroundDroppedItemsController.EnsureForScene(gameObject.scene, _session);
                     dropCtrl?.RegisterHeroAnchor(
                         _heroActor,
-                        (pos, _) => AureaNexoWorldData.SampleWalkableFloorY(pos.x, pos.z, out _));
+                        (pos, fallbackY) => AureaNexoWorldData.SampleWalkableFloorY(pos.x, pos.z, out _));
                 }
             }
 
@@ -264,7 +264,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     var dropCtrl = WorldGroundDroppedItemsController.FindForScene(gameObject.scene);
                     dropCtrl?.RegisterHeroAnchor(
                         _heroActor,
-                        (pos, _) => AureaNexoWorldData.SampleWalkableFloorY(pos.x, pos.z, out _));
+                        (pos, fallbackY) => AureaNexoWorldData.SampleWalkableFloorY(pos.x, pos.z, out _));
                 }
             }
 

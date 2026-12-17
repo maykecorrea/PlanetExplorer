@@ -151,23 +151,13 @@ namespace PlanetDiscover.Presentation.FerrumIX
             EnsureUnifiedFerrumHudAndSystems();
 
             // 6. Auto-save obrigatório na 1ª entrada no planeta + LiveWorldPoseSync para F5/Checkpoints
-            _session.LiveWorldPoseSync = () =>
-            {
-                if (_heroActor == null) return;
-                _session.CurrentSaveSceneName = FerrumIXIds.SceneName;
-                _session.CurrentSaveLocationLabel = $"Ferrum-IX · {FerrumIXWorldData.GetZoneDisplayName(CurrentZone)}";
-                _session.SaveFerrumIXProgress(_progress.ToSaveString());
-                _session.SetSavedWorldPose(FerrumIXIds.SceneName, _heroActor.position.x, _heroActor.position.z, _heroActor.eulerAngles.y);
-            };
+            _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
             if (Application.isPlaying)
             {
                 _session.TryAutoSaveOnFirstPlanetEntry(
                     FerrumIXIds.SpacePlanetId,
-                    FerrumIXIds.SceneName,
                     "Ferrum-IX · 03a Plataforma Oxidada",
-                    _heroActor != null ? _heroActor.position.x : FerrumIXWorldData.DefaultSpawnX,
-                    _heroActor != null ? _heroActor.position.z : FerrumIXWorldData.DefaultSpawnZ,
-                    _heroActor != null ? _heroActor.eulerAngles.y : 0f,
+                    FerrumIXIds.SceneName,
                     out _);
             }
 
@@ -184,10 +174,23 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
         }
 
+        private void SyncLiveHeroPoseToSession(GameSession targetSession)
+        {
+            if (targetSession == null || _heroActor == null) return;
+            targetSession.UpdateLiveHeroPose(
+                _heroActor.position.x,
+                _heroActor.position.z,
+                _heroActor.eulerAngles.y,
+                FerrumIXIds.SceneName);
+            targetSession.CurrentSaveLocationLabel = $"Ferrum-IX · {FerrumIXWorldData.GetZoneDisplayName(CurrentZone)}";
+            if (_progress != null)
+                targetSession.SaveFerrumIXProgress(_progress.ToSaveString());
+        }
+
         private void OnDestroy()
         {
             CleanupUnifiedFerrumHudSubscriptions();
-            if (_session != null && _session.LiveWorldPoseSync != null)
+            if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
                 _session.LiveWorldPoseSync = null;
         }
 
@@ -226,16 +229,20 @@ namespace PlanetDiscover.Presentation.FerrumIX
             float sz = FerrumIXWorldData.DefaultSpawnZ;
             float syaw = 0f;
 
-            if (_session != null && _session.HasSavedWorldPose
-                && string.Equals(_session.SavedWorldPoseSceneName, FerrumIXIds.SceneName, StringComparison.OrdinalIgnoreCase))
+            if (_session != null && _session.ConsumePendingRestoreExactSavedPose())
             {
-                float candidateY = FerrumIXWorldData.SampleWalkableFloorY(_session.SavedWorldPoseX, _session.SavedWorldPoseZ, out bool ok);
-                if (ok)
+                bool sceneMatches = string.IsNullOrEmpty(_session.CurrentSaveSceneName)
+                    || string.Equals(_session.CurrentSaveSceneName, FerrumIXIds.SceneName, StringComparison.OrdinalIgnoreCase);
+                if (sceneMatches && (Mathf.Abs(_session.HeroWorldX) > 0.01f || Mathf.Abs(_session.HeroWorldZ) > 0.01f))
                 {
-                    sx = _session.SavedWorldPoseX;
-                    sz = _session.SavedWorldPoseZ;
-                    syaw = _session.SavedWorldPoseYaw;
-                    _floorY = candidateY;
+                    float candidateY = FerrumIXWorldData.SampleWalkableFloorY(_session.HeroWorldX, _session.HeroWorldZ, out bool ok);
+                    if (ok)
+                    {
+                        sx = _session.HeroWorldX;
+                        sz = _session.HeroWorldZ;
+                        syaw = _session.HeroYawDegrees;
+                        _floorY = candidateY;
+                    }
                 }
             }
 
@@ -283,7 +290,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             foreach (var cp in _world.Checkpoints)
             {
                 if (cp.Value != null)
-                    cp.Value.SetActivated(_progress.ActivatedCheckpoints.Contains(cp.Key));
+                    cp.Value.SetActivated(_progress.ActivatedCheckpoints.Contains(cp.Key), instant: true);
             }
 
             foreach (var ch in _world.ChestRoots)
@@ -540,7 +547,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     Vector3 aim = (_selectedEnemy.Root.position - dPos);
                     aim.y = 0f;
                     if (aim.sqrMagnitude > 0.01f) _danteFollowActor.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
-                    int danteDmg = Mathf.Max(48, (_heroUnit != null ? _heroUnit.Attack : 120) / 2);
+                    int danteDmg = Mathf.Max(48, (_heroUnit != null ? _heroUnit.EffectiveAtk : 120) / 2);
                     DealDamageToEnemy(_selectedEnemy, danteDmg, isCrit: false, "DANTE · TIRO CIRÚRGICO");
                 }
             }
@@ -818,13 +825,13 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null)
                 go.SetActive(false);
 
-            var rng = new System.Random(chestId.GetHashCode() ^ Environment.TickCount);
+            var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
             var res = TreasureChestCatalog.RollChestContents(
                 chestId,
                 FerrumIXIds.SpacePlanetId,
                 rng,
-                dangerLevel: 2,
-                kind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
+                planetDangerLevel: 2,
+                chestKind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
                 displayName: isSuper ? "Super Baú do Cofre da Refinaria" : "Baú de Suprimentos de Ferrum-IX");
 
             int gold = res != null ? res.GoldEarned : (isSuper ? 420 : 180);
@@ -884,7 +891,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (_session == null) return;
             _progress.ActivatedCheckpoints.Add(cpId);
             if (_world != null && _world.Checkpoints.TryGetValue(cpId, out var vis) && vis != null)
-                vis.SetActivated(true);
+                vis.SetActivated(true, instant: false);
 
             // Consolida XP da sessão + cura completa + salva checkpoint real!
             long consolidatedXp = SessionUnconsolidatedXpRules.ConsolidateSquad(_session.PlayerSquad, _session.ReserveSquad);
@@ -921,7 +928,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             PersistProgress();
             if (_session != null)
             {
-                _session.EnterMotherShipDeck(MotherShipDeckId.Deck1_CommandBridge);
+                _session.EnterMotherShipDeck(PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit);
                 KharDunSceneRuntimeController.SharedPhase1Session = _session;
             }
             if (!MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", _session))

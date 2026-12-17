@@ -162,7 +162,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     var dropCtrl = WorldGroundDroppedItemsController.EnsureForScene(gameObject.scene, _session);
                     dropCtrl?.RegisterHeroAnchor(
                         _heroActor,
-                        (pos, _) => FerrumIXWorldData.SampleWalkableFloorY(pos.x, pos.z, out _));
+                        (pos, fallbackY) => FerrumIXWorldData.SampleWalkableFloorY(pos.x, pos.z, out _));
                 }
             }
 
