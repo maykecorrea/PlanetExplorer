@@ -896,7 +896,8 @@ namespace PlanetDiscover.Presentation.UI
                 "Em combate espacial, segure [SHIFT] ou [ALT] para mover a setinha livremente sem disparar armas."));
 
             _shipSensPresetButtons.Clear();
-            var sensPresetRow = CreateChipRow();
+            var sensPresetRow = new VisualElement();
+            sensPresetRow.AddToClassList("pd-settings-seg-group");
             (float Sens, string Label)[] sensPresets =
             {
                 (0.70f, "Suave (0,7×)"),
@@ -907,14 +908,17 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < sensPresets.Length; i++)
             {
                 float pv = sensPresets[i].Sens;
-                var b = CreateOptionChip(sensPresets[i].Label, () =>
+                var b = new Button(() =>
                 {
                     GameSettingsManager.SetSpaceShipSensitivity(pv);
                     if (_shipSensSlider != null) _shipSensSlider.SetValueWithoutNotify(pv);
                     if (_shipSensValueLbl != null) _shipSensValueLbl.text = $"{pv:0.00}×";
                     SyncAllCosmicSliderBars();
                     RefreshOptionChips();
-                });
+                }) { text = sensPresets[i].Label };
+                b.AddToClassList("pd-settings-styled");
+                b.AddToClassList("pd-settings-chip");
+                b.AddToClassList(PDDesignSystem.TypoFixedClass);
                 b.name = $"settings_ship_sens_preset_{i}";
                 if (i == sensPresets.Length - 1) b.AddToClassList("pd-settings-chip--last");
                 _shipSensPresetButtons.Add((pv, b));

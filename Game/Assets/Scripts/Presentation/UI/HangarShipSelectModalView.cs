@@ -253,9 +253,8 @@ namespace PlanetDiscover.Presentation.UI
             EnsureBuilt();
             if (_backdrop == null) return;
 
-            if (_session != null)
+            if (_session != null && _session.Hangar != null)
             {
-                if (_session.Hangar == null) _session.Hangar = new HangarFleetManager();
                 PlayableShipCatalog.EnsureInitialized(_session.Hangar);
             }
 

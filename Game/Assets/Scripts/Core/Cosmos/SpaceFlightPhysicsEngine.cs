@@ -500,8 +500,8 @@ namespace PlanetDiscover.Core.Cosmos
         public const string PlanetaryMothershipHubId = "hub_planetary_mothership";
         public const string PlanetaryMothershipShipId = "ship_anu_ark_planetary";
         public const string PlanetaryMothershipModelResource = "Models/Ships/Armada/ship_anu_ark_planetary";
-        private const float CosmicHubSemiMajor = 2600f;
-        private const float CosmicHubStartAngle = 0.84f;
+        private const float CosmicHubSemiMajor = 7600f;
+        private const float CosmicHubStartAngle = 5.60f;
         private const float PlanetaryMothershipSemiMajor = 2650f;
         private const float PlanetaryMothershipStartAngle = 4.65f;
         private const float PlanetaryMothershipCruiseOmega = 0.0060f;
@@ -695,32 +695,28 @@ namespace PlanetDiscover.Core.Cosmos
             // 5. Buracos Negros AAA (4 Singularidades Cósmicas com Gravidade & Campo Magnético Extremos — Fuga apenas via Dobra [TAB]!)
             BuildCosmicBlackHoles();
 
-            // 6. Cidades Orbitais / Hubs Galácticos (Áurea-Nexo — Vista Cósmica 3D navegável e acoplável sem alterar Bodies.Count == 27)
+            // 6. Planeta Confederado Galáctico (Áurea-Nexo — Capital Ecumenópole em escala planetária real, sem alterar Bodies.Count == 27)
             OrbitalHubs.Clear();
-            float aureaSemiMajor = CosmicHubSemiMajor; // t689u: posição calibrada (>= 700 m de qualquer órbita de acoplagem)
+            float aureaSemiMajor = CosmicHubSemiMajor; // posição calibrada (>= 300 m além de qualquer anel de acoplagem)
             float aureaOmega = (float)(Math.Sqrt(SunGravitationalParam / (aureaSemiMajor * aureaSemiMajor * aureaSemiMajor)) * 0.14f) * PlanetOrbitalMotionScale;
+            float confBaseR = PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetBaseRadius; // 10.4f -> 873.6 m (Super-Terra Ecumenópole!)
             var aureaHub = new CelestialBodyPhysicsState
             {
                 BodyId = PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId,
-                Name = "Áurea-Nexo (Capital Orbital)",
+                Name = PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetNamePt,
                 IsStar = false,
-                VisualPlanetIndex = 0,
-                GravityClass = CelestialGravityClass.Terrestrial,
-                MassEarthUnits = 0.85f,
-                SurfaceGravityG = 1.0f,
-                MagneticFieldGauss = 0.65f,
-                MagnetosphereRadius = 64f,
-                SurfaceRadius = 22.0f,
-                AtmosphereRadius = 26.0f,
-                DockingOrbitRadius = 46.0f,
-                GravityWellRadius = 96.0f,
-                GravitationalParameter = 120f,
+                VisualPlanetIndex = 27,
+                SurfaceRadius = confBaseR,
+                AtmosphereRadius = confBaseR + 3.6f,
+                DockingOrbitRadius = confBaseR + 19.0f,
                 SemiMajorAxis = aureaSemiMajor,
-                Eccentricity = 0.015f,
-                InclinationDeg = 1.8f,
+                Eccentricity = 0.014f,
+                InclinationDeg = 1.6f,
                 OrbitalAngleRad = CosmicHubStartAngle,
                 AngularSpeedRadPerSec = aureaOmega
             };
+            AssignBodyMassGravityAndMagnetosphere(aureaHub, massEarth: 2.85f, surfaceG: 1.42f, magGauss: 3.40f, CelestialGravityClass.SuperEarth, dipoleTiltDeg: 6.5f);
+            ApplyCosmicPlanetScale(aureaHub);
             EvaluateKeplerPositionAndVelocity(aureaHub);
             OrbitalHubs.Add(aureaHub);
 
@@ -1017,6 +1013,12 @@ namespace PlanetDiscover.Core.Cosmos
             return true;
         }
 
+        private static bool IsSolidPlanetaryHub(CelestialBodyPhysicsState hub)
+        {
+            return hub != null
+                && !string.Equals(hub.BodyId, PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>
         /// Retorna true se <paramref name="worldPos"/> estiver dentro do volume sólido de qualquer planeta ou estrela.
         /// Durante a Dobra Espacial a nave atravessa planetas sem bloqueio, mas rematerializar dentro de um corpo celeste é morte instantânea.
@@ -1032,6 +1034,17 @@ namespace PlanetDiscover.Core.Cosmos
                 if (CosmicVec3.Distance(worldPos, b.Position) <= lethalRadius)
                 {
                     containingBody = b;
+                    return true;
+                }
+            }
+            for (int i = 0; i < OrbitalHubs.Count; i++)
+            {
+                var h = OrbitalHubs[i];
+                if (!IsSolidPlanetaryHub(h)) continue;
+                float lethalRadius = h.SurfaceRadius + SpacePlanetKeepOutRules.ShipHullRadius;
+                if (CosmicVec3.Distance(worldPos, h.Position) <= lethalRadius)
+                {
+                    containingBody = h;
                     return true;
                 }
             }
@@ -1745,6 +1758,21 @@ namespace PlanetDiscover.Core.Cosmos
                 CosmicVec3 kp = Ship.Position;
                 CosmicVec3 kv = Ship.Velocity;
                 if (SpacePlanetKeepOutRules.ResolveSegment(b.Position, keepOut, prevShipPos, ref kp, ref kv, b.Velocity, out float impact))
+                {
+                    Ship.Position = kp;
+                    Ship.Velocity = kv;
+                    if (impact > Ship.LastCollisionImpulse) Ship.LastCollisionImpulse = impact;
+                    if (impact > 4f) OnCollisionImpact?.Invoke(impact);
+                }
+            }
+            for (int i = 0; i < OrbitalHubs.Count; i++)
+            {
+                var h = OrbitalHubs[i];
+                if (!IsSolidPlanetaryHub(h)) continue;
+                float keepOut = SpacePlanetKeepOutRules.KeepOutRadius(h.SurfaceRadius, h.AtmosphereRadius, isStar: false);
+                CosmicVec3 kp = Ship.Position;
+                CosmicVec3 kv = Ship.Velocity;
+                if (SpacePlanetKeepOutRules.ResolveSegment(h.Position, keepOut, prevShipPos, ref kp, ref kv, h.Velocity, out float impact))
                 {
                     Ship.Position = kp;
                     Ship.Velocity = kv;

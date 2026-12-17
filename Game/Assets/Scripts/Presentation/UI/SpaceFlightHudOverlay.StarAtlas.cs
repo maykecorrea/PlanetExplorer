@@ -108,22 +108,26 @@ namespace PlanetDiscover.Presentation.UI
                     if (hub == null) continue;
                     string hubId = hub.BodyId;
                     bool isCentralBase = string.Equals(hubId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+                    bool isConfedPlanet = StarMapAtlasRules.IsConfederatedCapitalPlanet(hubId);
                     Color accent = isCentralBase ? new Color(0.24f, 0.96f, 0.88f) : AtlasGold;
-                    Color rowBg = isCentralBase ? new Color(0.04f, 0.22f, 0.24f, 0.96f) : new Color(0.20f, 0.15f, 0.05f, 0.94f);
-                    var rowBtn = AtlasRowButton(rowBg, new Color(accent.r, accent.g, accent.b, 0.65f));
+                    Color rowBg = isCentralBase ? new Color(0.04f, 0.22f, 0.24f, 0.96f) : new Color(0.18f, 0.14f, 0.04f, 0.96f);
+                    var rowBtn = AtlasRowButton(rowBg, new Color(accent.r, accent.g, accent.b, 0.72f));
                     rowBtn.name = "SpaceRadarHub_" + hubId;
 
-                    rowBtn.Add(AtlasBadge(isCentralBase ? (en ? "BASE" : "BASE") : "HUB", accent, 48));
+                    string badgeLabel = isCentralBase ? "BASE" : (isConfedPlanet ? "CAPITAL" : "HUB");
+                    rowBtn.Add(AtlasBadge(badgeLabel, accent, isConfedPlanet ? 54 : 48));
 
                     var thumb = new VisualElement();
                     thumb.pickingMode = PickingMode.Ignore;
-                    thumb.style.width = 20; thumb.style.height = 20; thumb.style.flexShrink = 0; thumb.style.marginRight = 7;
-                    SetRadius(thumb, 10);
-                    SetBorder(thumb, 1.2f, accent);
+                    thumb.style.width = 22; thumb.style.height = 22; thumb.style.flexShrink = 0; thumb.style.marginRight = 7;
+                    SetRadius(thumb, 11);
+                    SetBorder(thumb, 1.4f, accent);
                     thumb.style.overflow = Overflow.Hidden;
                     Texture2D hubPortrait = isCentralBase
                         ? LoadSpaceArt("Textures/UI/Ships/ship_anu_ark_planetary")
-                        : LoadSpaceArt("Textures/UI/Loading/loading_aurea_nexo");
+                        : (isConfedPlanet
+                            ? (SpaceUniverseStarMapView.LoadConfederatedPlanetTexture() ?? LoadSpaceArt("Textures/UI/Loading/loading_aurea_nexo"))
+                            : LoadSpaceArt("Textures/UI/Loading/loading_aurea_nexo"));
                     if (hubPortrait != null)
                     {
                         thumb.style.backgroundImage = new StyleBackground(hubPortrait);
@@ -134,10 +138,14 @@ namespace PlanetDiscover.Presentation.UI
 
                     string hubTitle = isCentralBase
                         ? (en ? "Planetary Mothership" : "Nave-Mãe Planetária")
-                        : hub.Name;
+                        : (isConfedPlanet
+                            ? (en ? AureaNexoWorldData.ConfederatedPlanetNameEn : AureaNexoWorldData.ConfederatedPlanetNamePt)
+                            : hub.Name);
                     string hubSub = isCentralBase
                         ? (en ? "Central Base · Consolidate & Save XP" : "Base Central · Salva e Consolida XP")
-                        : (en ? "Orbital Capital · Safe Harbor" : "Capital Orbital · Porto Seguro");
+                        : (isConfedPlanet
+                            ? (en ? "Aurea-Nexo · Main City · Safe Harbor" : "Áurea-Nexo · Cidade Principal · Porto Seguro")
+                            : (en ? "Orbital Capital · Safe Harbor" : "Capital Orbital · Porto Seguro"));
 
                     var col = new VisualElement();
                     col.pickingMode = PickingMode.Ignore;
@@ -173,7 +181,9 @@ namespace PlanetDiscover.Presentation.UI
 
                     rowBtn.tooltip = isCentralBase
                         ? (en ? "Click: fly back to Planetary Mothership & save XP (Checkpoint)" : "Clique: retornar à Nave-Mãe Planetária e salvar XP (Checkpoint)")
-                        : (en ? "Click: travel to orbital hub" : "Clique: viajar para o hub orbital");
+                        : (isConfedPlanet
+                            ? (en ? "Click: travel to Galactic Confederated Planet (Aurea-Nexo Main City)" : "Clique: viajar para o Planeta Confederado Galáctico (Áurea-Nexo · Cidade Principal)")
+                            : (en ? "Click: travel to orbital hub" : "Clique: viajar para o hub orbital"));
                     rowBtn.clicked += () =>
                     {
                         UIInputBlocker.SwallowPointer();
@@ -188,10 +198,10 @@ namespace PlanetDiscover.Presentation.UI
                     _atlasRows.Add(new AtlasListRow
                     {
                         Element = rowBtn,
-                        Section = StarMapSection.Exploration,
+                        Section = isConfedPlanet ? StarMapSection.Story : StarMapSection.Exploration,
                         Name = hubTitle,
                         Sub = hubSub,
-                        Chapter = isCentralBase ? "BASE" : "HUB",
+                        Chapter = badgeLabel,
                         IsBase = true,
                         Searchable = true
                     });
@@ -964,6 +974,50 @@ namespace PlanetDiscover.Presentation.UI
                     : (pendingXp > 0L
                         ? (en ? $"RETURN & SAVE +{pendingXp:N0} XP" : $"RETORNAR E SALVAR +{pendingXp:N0} XP")
                         : (en ? "RETURN TO MOTHERSHIP" : "RETORNAR À NAVE-MÃE"));
+                _atlasTravelBtn.SetEnabled(!engagedHere);
+                return;
+            }
+
+            if (StarMapAtlasRules.IsConfederatedCapitalPlanet(body.BodyId))
+            {
+                Color capAccent = AtlasGold;
+                if (changed)
+                {
+                    var capTex = SpaceUniverseStarMapView.LoadConfederatedPlanetTexture()
+                              ?? LoadSpaceArt("Textures/UI/Loading/loading_aurea_nexo");
+                    if (capTex != null)
+                    {
+                        _atlasDetailsImg.style.backgroundImage = new StyleBackground(capTex);
+                        _atlasDetailsImg.style.backgroundSize = new StyleBackgroundSize(new BackgroundSize(BackgroundSizeType.Cover));
+                    }
+                    SetBorder(_atlasDetailsImg, 2f, capAccent);
+                }
+
+                string capBadge = en ? "GALACTIC CAPITAL" : "CAPITAL GALÁCTICA";
+                _atlasDetailsBadge.text = capBadge;
+                _atlasDetailsBadge.style.width = Mathf.Max(92f, capBadge.Length * 6.2f + 12f);
+                _atlasDetailsBadge.style.color = capAccent;
+                _atlasDetailsBadge.style.backgroundColor = new Color(0.24f, 0.18f, 0.04f, 0.94f);
+                SetBorder(_atlasDetailsBadge, 1f, capAccent);
+                _atlasDetailsName.text = en ? AureaNexoWorldData.ConfederatedPlanetNameEn : AureaNexoWorldData.ConfederatedPlanetNamePt;
+                _atlasDetailsSub.text = en ? "Aurea-Nexo · Ecumenopolis (Super-Earth)" : "Áurea-Nexo · Ecumenópole (Super-Terra)";
+
+                int idxCap = 0;
+                SetDetailRow(ref idxCap, en ? "Role" : "Função",
+                    en ? "<color=#FFD866>Main City · 9 Districts & Safe Harbor</color>" : "<color=#FFD866>Cidade Principal · 9 Distritos & Porto Seguro</color>");
+                SetDetailRow(ref idxCap, en ? "Districts" : "Serviços",
+                    en ? "Forge · Exchange · Bank · Apothecary · Clans · Shipyard" : "Forja · Bolsa · Banco · Botica · Clãs · Estaleiro");
+                SetDetailRow(ref idxCap, en ? "Threat" : "Ameaça",
+                    en ? "<color=#7CF0C8>Protected Orbit · Confederated Fleet</color>" : "<color=#7CF0C8>Órbita Protegida · Frota Confederada</color>");
+                SetDetailRow(ref idxCap, en ? "Distance" : "Distância",
+                    $"{UniverseStarMapRules.FormatDistance(alt, en)} · ETA {UniverseStarMapRules.FormatEta(d / cruise)}");
+                SetDetailRow(ref idxCap, en ? "Landing" : "Pouso",
+                    en ? "<color=#7CF0E0>Docking clear [F] (Aurea-Nexo)</color>" : "<color=#7CF0E0>Pouso liberado [F] (Áurea-Nexo)</color>");
+                for (int i = idxCap; i < _atlasDetailRows.Count; i++) _atlasDetailRows[i].Row.style.display = DisplayStyle.None;
+
+                _atlasTravelBtn.text = engagedHere
+                    ? (en ? "EN ROUTE TO CAPITAL..." : "A CAMINHO DA CAPITAL...")
+                    : (en ? "TRAVEL TO CAPITAL" : "VIAJAR À CAPITAL");
                 _atlasTravelBtn.SetEnabled(!engagedHere);
                 return;
             }

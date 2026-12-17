@@ -328,7 +328,7 @@ namespace PlanetDiscover.Presentation.UI
             _nameText.resizeTextForBestFit = true;
             _nameText.resizeTextMinSize = 11;
             _nameText.resizeTextMaxSize = 16;
-            _nameText.horizontalOverflow = HorizontalWrapMode.Truncate;
+            _nameText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _nameText.verticalOverflow = VerticalWrapMode.Truncate;
             AddCrispTextContour(_nameText.gameObject, 1.15f);
 
@@ -342,7 +342,7 @@ namespace PlanetDiscover.Presentation.UI
             _distRect.sizeDelta = new Vector2(74f, 20f);
             _distText = CreateLabel(distGo.transform, "DistTxt", "0,0m", font, 12, TextAnchor.MiddleRight, new Color(0.88f, 0.94f, 1.00f, 0.96f));
             _distText.fontStyle = FontStyle.Bold;
-            _distText.horizontalOverflow = HorizontalWrapMode.Truncate;
+            _distText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _distText.verticalOverflow = VerticalWrapMode.Truncate;
             AddCrispTextContour(_distText.gameObject, 0.95f);
 
@@ -459,7 +459,7 @@ namespace PlanetDiscover.Presentation.UI
             _hpNumbersText.resizeTextForBestFit = true;
             _hpNumbersText.resizeTextMinSize = 10;
             _hpNumbersText.resizeTextMaxSize = 13;
-            _hpNumbersText.horizontalOverflow = HorizontalWrapMode.Truncate;
+            _hpNumbersText.horizontalOverflow = HorizontalWrapMode.Wrap;
             _hpNumbersText.verticalOverflow = VerticalWrapMode.Truncate;
             AddCrispTextContour(_hpNumbersText.gameObject, 1.15f);
 

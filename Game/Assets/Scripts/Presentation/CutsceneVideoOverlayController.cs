@@ -30,6 +30,8 @@ namespace PlanetDiscover.Presentation
         public const string Chapter01DwarfShipRepairCueId = "cenarioA_dwarf_ship_repair";
         public const string Chapter01DwarfShipRepairVideoRelativePath = "Videos/khardun_dwarf_ship_repair.mp4";
         public const string VaelMoraAureliaIntroVideoRelativePath = "Cutscenes/aurelia_solis_intro.mp4";
+        /// <summary>Vídeo cinematográfico de saída da Nave-Mãe exibido após o loading sempre que o jogador escolhe ir para o Modo Nave (SpaceFlight3D).</summary>
+        public const string SpaceFlightLaunchVideoRelativePath = "Videos/mothership_launch_space_flight.mp4";
         /// <summary>
         /// Padrão das cutscenes in-game (Koor Falls, etc.): o vídeo fica mudo e a BGM do jogo continua.
         /// Exceções com áudio nativo e BGM suspensa: abertura, conserto da nave e a derrota do Colosso.

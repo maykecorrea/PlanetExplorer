@@ -711,7 +711,7 @@ namespace PlanetDiscover.Presentation
                 light.shadows = LightShadows.None;
 
                 var env = lg.AddComponent<KharDunEnvLight>();
-                env.LightMode = ls.PulseCrystal ? KharDunEnvLight.Mode.CrystalPulse : KharDunEnvLight.Mode.TorchFlicker;
+                env.LightMode = ls.PulseCrystal ? KharDunEnvLight.Mode.CrystalPulse : KharDunEnvLight.Mode.Torch;
                 env.BaseIntensity = ls.Intensity;
                 env.BaseRange = ls.Range;
                 env.PulseAmount = ls.PulseCrystal ? 0.14f : 0.07f;

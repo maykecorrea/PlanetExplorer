@@ -975,10 +975,10 @@ namespace PlanetDiscover.Presentation
                 && !(Session.Journey != null && Session.Journey.Chapter01Completed))
             {
                 Session.Chapter01Trilogy.ActiveMap = SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares
-                    ? Chapter01MapId.Map2_KharDunCenarioB
+                    ? Chapter01MapId.Map2_KharDunCavern
                     : (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
                         ? Chapter01MapId.Map3_KharDunCenarioC
-                        : Chapter01MapId.Map1_KharDunCenarioA);
+                        : Chapter01MapId.Map1_KharDunSurface);
             }
             Session.SynchronizeChronologicalStoryProgress();
             Session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;

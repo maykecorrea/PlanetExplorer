@@ -497,7 +497,7 @@ namespace PlanetDiscover.Presentation.UI
             _skillsRow.Clear();
             _slots.Clear();
 
-            bool en = LocalizationCatalog.CurrentLanguage == GameLanguage.English;
+            bool en = GameSettingsManager.CurrentLanguage == GameLanguage.EN;
             if (ship != null)
             {
                 _shipCallsignLbl.text = ship.Callsign;
@@ -583,7 +583,7 @@ namespace PlanetDiscover.Presentation.UI
         private void ShowTooltip(ShipUniqueSkillDefinition def)
         {
             if (def == null || _tooltipCard == null) return;
-            bool en = LocalizationCatalog.CurrentLanguage == GameLanguage.English;
+            bool en = GameSettingsManager.CurrentLanguage == GameLanguage.EN;
             _ttTitle.text = $"[{def.KeySlot}] {def.GetName(en)}";
             _ttTag.text = def.GetShortTag(en);
             _ttDesc.text = def.GetDescription(en);
@@ -606,7 +606,7 @@ namespace PlanetDiscover.Presentation.UI
             RebuildSlotsForCurrentShip(force: false);
 
             var state = _flightCtrl.ActiveUniqueSkills;
-            bool en = LocalizationCatalog.CurrentLanguage == GameLanguage.English;
+            bool en = GameSettingsManager.CurrentLanguage == GameLanguage.EN;
 
             // Atualiza contador de frota aliada voando junto
             if (_fleetCountPill != null)

@@ -439,7 +439,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             tw.AddToClassList("pc-card-thumb-wrap--sm");
             var img = new VisualElement();
             img.AddToClassList("pc-card-thumb");
-            var tex = !string.IsNullOrEmpty(u.ThumbnailPath) ? Resources.Load<Texture2D>(u.ThumbnailPath) : null;
+            var tex = !string.IsNullOrEmpty(u.PortraitPath) ? Resources.Load<Texture2D>(u.PortraitPath) : null;
             if (tex != null) img.style.backgroundImage = new StyleBackground(tex);
             tw.Add(img);
             top.Add(tw);
@@ -480,7 +480,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
             card.Add(actRow);
 
             var uidLocal = u.Id;
-            var canTrain = spawner != null ? _sim.CanTrain(spawner, uidLocal) : SquadCommandResult.RequiresBuilding;
+            var canTrain = spawner != null ? _sim.CanTrain(spawner, uidLocal) : SquadCommandResult.MissingRequirement;
             var trainBtn = new Button(() =>
             {
                 if (spawner == null)
@@ -604,7 +604,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                     : live.HeroDead
                         ? $"ABATIDO · Renasce no Altar em {Mathf.CeilToInt(live.ReviveTimer)}s"
                         : $"EM CAMPO (Nv.{live.Level}) · HP {Mathf.CeilToInt(live.Hp)}/{Mathf.CeilToInt(live.MaxHp)}";
-                var meta = new Label($"{gen.ArchetypePt}  ·  {liveTag}");
+                var meta = new Label($"{gen.RolePt}  ·  {liveTag}");
                 meta.AddToClassList("pc-card-meta");
                 body.Add(meta);
 

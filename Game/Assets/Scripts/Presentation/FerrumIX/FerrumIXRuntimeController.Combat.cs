@@ -1,0 +1,768 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.FerrumIX;
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.FerrumIX
+{
+    public sealed partial class FerrumIXRuntimeController
+    {
+        internal sealed class FerrumEnemyRuntime
+        {
+            public FerrumIXEnemySpawnSpec Spec;
+            public Transform Root;
+            public Vector3 HomePos;
+            public float MaxHp;
+            public float Hp;
+            public float Attack;
+            public float Defense;
+            public float AttackCooldown;
+            public float SkillCooldown;
+            public float TelegraphTimer;
+            public float TelegraphDuration;
+            public string ActiveSkillName = "";
+            public GameObject TelegraphRingGo;
+            public int BossPhase = 1;
+            public bool Alive = true;
+            public bool SteelShieldActive;
+            public float SteelShieldTimer;
+            public readonly List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>();
+            public RectTransform OverheadRoot;
+            public Image OverheadFill;
+            public Text OverheadLabel;
+        }
+
+        private readonly List<FerrumEnemyRuntime> _enemies = new List<FerrumEnemyRuntime>();
+        private FerrumEnemyRuntime _selectedEnemy;
+        private float _heroBasicAttackCd;
+        private float _globalSkillGcd;
+        private readonly Dictionary<string, float> _skillCooldowns = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        private float _lastEnemyClickTime;
+        private string _lastEnemyClickId = "";
+        private Transform _overheadBarsParent;
+        private readonly System.Random _combatRng = new System.Random(3009);
+
+        private void SpawnAllFerrumEnemies()
+        {
+            var specs = FerrumIXWorldData.GetEnemySpawns();
+            var host = new GameObject("FerrumIX_Enemies_3D");
+            if (_world?.WorldRoot != null) host.transform.SetParent(_world.WorldRoot.transform, false);
+
+            var loader = new FerrumIXAssetSlotLoader();
+            for (int i = 0; i < specs.Count; i++)
+                SpawnSingleEnemy(specs[i], host.transform, loader);
+        }
+
+        private void SpawnSingleEnemy(FerrumIXEnemySpawnSpec spec, Transform parent, FerrumIXAssetSlotLoader loader)
+        {
+            if (spec == null) return;
+            if (spec.IsMiniBoss && _progress != null && _progress.SiegeWalkerDefeated) return;
+            if (spec.IsFinalBoss && _progress != null && _progress.KargosDefeated) return;
+
+            float fy = FerrumIXWorldData.SampleWalkableFloorY(spec.PosX, spec.PosZ, out _);
+            var root = new GameObject($"Enemy_{spec.SpawnId}");
+            root.transform.SetParent(parent, false);
+            root.transform.position = new Vector3(spec.PosX, fy, spec.PosZ);
+
+            GameObject prefab = !string.IsNullOrEmpty(spec.DropInModelPath) ? Resources.Load<GameObject>(spec.DropInModelPath) : null;
+            if (prefab == null && !string.IsNullOrEmpty(spec.FallbackModelPath))
+                prefab = Resources.Load<GameObject>(spec.FallbackModelPath);
+
+            if (prefab != null)
+            {
+                var inst = Instantiate(prefab, root.transform);
+                inst.name = spec.SpawnId + "_Visual";
+                foreach (var c in inst.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                var dummySpec = new FerrumIXAssetSlotSpec
+                {
+                    SlotId = spec.SpawnId,
+                    ExpectedSizeX = spec.VisualHeightMeters * 1.2f,
+                    ExpectedSizeY = spec.VisualHeightMeters,
+                    ExpectedSizeZ = spec.VisualHeightMeters * 1.2f,
+                    AutoFitHeight = true
+                };
+                loader.SanitizeAndFixMaterials(inst, dummySpec);
+                NormalizeEnemyVisualHeight(inst, spec.VisualHeightMeters);
+            }
+            else
+            {
+                var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                Destroy(body.GetComponent<Collider>());
+                body.transform.SetParent(root.transform, false);
+                body.transform.localPosition = new Vector3(0f, spec.VisualHeightMeters * 0.5f, 0f);
+                body.transform.localScale = new Vector3(spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f);
+                body.GetComponent<MeshRenderer>().sharedMaterial = loader.GetOrCreateIndustrialMaterial(
+                    "EnemyArmor", new Color(0.55f, 0.22f, 0.12f), 0.7f, 0.35f, new Color(0.8f, 0.25f, 0.08f));
+            }
+
+            // Colisor de seleção/clique limpo
+            var cap = root.AddComponent<CapsuleCollider>();
+            cap.center = new Vector3(0f, spec.VisualHeightMeters * 0.5f, 0f);
+            cap.radius = Mathf.Max(0.75f, spec.VisualHeightMeters * 0.36f);
+            cap.height = Mathf.Max(1.6f, spec.VisualHeightMeters);
+
+            // Escala real de HP/ATK/DEF progressiva por nível (Lv. 22 -> 34) + multiplicador de Boss/Dilema!
+            float baseHp = 480f + (spec.Level - 20) * 95f;
+            if (spec.IsMiniBoss) baseHp *= 4.2f;
+            if (spec.IsFinalBoss) baseHp *= 6.8f * (_progress != null ? _progress.BossHpMultiplier : 1f);
+
+            var enemy = new FerrumEnemyRuntime
+            {
+                Spec = spec,
+                Root = root.transform,
+                HomePos = root.transform.position,
+                MaxHp = baseHp,
+                Hp = baseHp,
+                Attack = (spec.IsFinalBoss ? 145f : spec.IsMiniBoss ? 115f : 58f) + (spec.Level - 20) * 5.2f,
+                Defense = (spec.IsFinalBoss ? 68f : spec.IsMiniBoss ? 48f : 24f) + (spec.Level - 20) * 2.5f,
+                AttackCooldown = 1.4f,
+                SkillCooldown = spec.IsFinalBoss ? 5.5f : 7.5f
+            };
+            _enemies.Add(enemy);
+        }
+
+        private void SpawnDilemmaHordeReinforcementsIfNeeded()
+        {
+            int extra = _progress != null ? _progress.ExtraHordeCount : 0;
+            if (extra <= 0 || _world?.WorldRoot == null) return;
+            var host = _world.WorldRoot.transform.Find("FerrumIX_Enemies_3D") ?? _world.WorldRoot.transform;
+            var loader = new FerrumIXAssetSlotLoader();
+            for (int i = 0; i < extra; i++)
+            {
+                float angle = (i / (float)extra) * Mathf.PI * 2f;
+                var sp = new FerrumIXEnemySpawnSpec
+                {
+                    SpawnId = $"ferrum_horde_{i + 1:00}",
+                    SpeciesId = i % 2 == 0 ? FerrumIXIds.SlagHoundSpeciesId : FerrumIXIds.RailTrooperSpeciesId,
+                    DisplayNamePt = i % 2 == 0 ? "Cão de Escória da Horda" : "Soldado Balístico da Horda",
+                    DisplayNameEn = i % 2 == 0 ? "Horde Slag Hound" : "Horde Rail Trooper",
+                    Zone = FerrumIXZoneId.Zone03d_NucleoDaRefinaria,
+                    Level = 31 + (i % 2),
+                    IsHordeReinforcement = true,
+                    PosX = Mathf.Cos(angle) * 22f,
+                    PosZ = 88f + Mathf.Sin(angle) * 10f,
+                    PatrolRadius = 8f,
+                    DropInModelPath = i % 2 == 0
+                        ? "Models/Monsters/monster_slag_hound"
+                        : $"{FerrumIXIds.DropInModelsRoot}/Monsters/monster_ferrum_rail_trooper",
+                    FallbackModelPath = i % 2 == 0
+                        ? "Models/Monsters/monster_slag_hound"
+                        : "Models/Characters/Classes/Class_07_LancadorOrbital",
+                    VisualHeightMeters = 1.9f
+                };
+                SpawnSingleEnemy(sp, host, loader);
+            }
+        }
+
+        private void HandleWorldLeftClick(Vector2 screenPos)
+        {
+            if (MainCamera == null) return;
+            Ray ray = MainCamera.ScreenPointToRay(screenPos);
+            if (Physics.Raycast(ray, out var hit, 220f))
+            {
+                // 1. Clicou em um inimigo? Seleciona — e clique duplo (2×) inicia Auto-Attack e perseguição!
+                var clickedEnemy = FindEnemyByTransform(hit.transform);
+                if (clickedEnemy != null && clickedEnemy.Alive)
+                {
+                    _selectedEnemy = clickedEnemy;
+                    bool isDouble = string.Equals(_lastEnemyClickId, clickedEnemy.Spec.SpawnId, StringComparison.Ordinal)
+                                 && (Time.unscaledTime - _lastEnemyClickTime) <= 0.45f;
+                    _lastEnemyClickId = clickedEnemy.Spec.SpawnId;
+                    _lastEnemyClickTime = Time.unscaledTime;
+                    if (isDouble)
+                        AutoAttackToggleState.Enabled = true;
+                    return;
+                }
+
+                // 2. Clicou no solo caminhável? Move até lá
+                float y = FerrumIXWorldData.SampleWalkableFloorY(hit.point.x, hit.point.z, out bool ok);
+                if (ok)
+                {
+                    _moveTargetPos = new Vector3(hit.point.x, y, hit.point.z);
+                    _hasMoveTarget = true;
+                }
+            }
+        }
+
+        private void TickCombatAndEnemies(float dt)
+        {
+            _heroBasicAttackCd = Mathf.Max(0f, _heroBasicAttackCd - dt);
+            _globalSkillGcd = Mathf.Max(0f, _globalSkillGcd - dt);
+
+            var kb = Keyboard.current;
+            // [Espaço] liga/desliga Auto-Attack e trava o inimigo mais próximo se não houver alvo!
+            if (kb != null && kb.spaceKey.wasPressedThisFrame)
+            {
+                bool on = AutoAttackToggleState.Toggle();
+                if (on && (_selectedEnemy == null || !_selectedEnemy.Alive))
+                    _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 28f);
+            }
+
+            // Atalhos de Skills [1..8] com GCD global de 1,0s!
+            PollSkillHotbarKeys(kb);
+
+            // Auto-Attack do Herói (sincronizado com AutoAttackToggleState + Medalhão do HUD)
+            if (AutoAttackToggleState.Enabled)
+            {
+                if (_selectedEnemy == null || !_selectedEnemy.Alive)
+                    _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 20f);
+
+                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+                {
+                    Vector3 toE = _selectedEnemy.Root.position - _heroActor.position;
+                    toE.y = 0f;
+                    float dist = toE.magnitude;
+                    float attackRange = 3.4f;
+                    if (dist > attackRange)
+                    {
+                        _moveTargetPos = _selectedEnemy.Root.position;
+                        _hasMoveTarget = true;
+                    }
+                    else
+                    {
+                        _hasMoveTarget = false;
+                        if (toE.sqrMagnitude > 0.01f)
+                            _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(toE.normalized, Vector3.up), 14f * dt);
+                        if (_heroBasicAttackCd <= 0f)
+                            PerformHeroBasicAttack(_selectedEnemy);
+                    }
+                }
+            }
+
+            // Tick de todos os inimigos, telemetria de skills, fases do General Kargos e barras overhead
+            TickAllEnemiesAi(dt);
+            UpdateTargetHeaderAndOverheadBars();
+        }
+
+        private void PollSkillHotbarKeys(Keyboard kb)
+        {
+            if (kb == null || _globalSkillGcd > 0f) return;
+            int slotPressed = -1;
+            if (kb.digit1Key.wasPressedThisFrame) slotPressed = 0;
+            else if (kb.digit2Key.wasPressedThisFrame) slotPressed = 1;
+            else if (kb.digit3Key.wasPressedThisFrame) slotPressed = 2;
+            else if (kb.digit4Key.wasPressedThisFrame) slotPressed = 3;
+            else if (kb.digit5Key.wasPressedThisFrame) slotPressed = 4;
+            else if (kb.digit6Key.wasPressedThisFrame) slotPressed = 5;
+            else if (kb.digit7Key.wasPressedThisFrame) slotPressed = 6;
+            else if (kb.digit8Key.wasPressedThisFrame) slotPressed = 7;
+
+            if (slotPressed < 0) return;
+            TryCastHeroSkillSlot(slotPressed);
+        }
+
+        private void TryCastHeroSkillSlot(int slotIndex)
+        {
+            if (_heroUnit == null || _globalSkillGcd > 0f) return;
+            var slots = _session?.GetActiveHeroSkillBarSlots();
+            if (slots == null || slotIndex < 0 || slotIndex >= slots.Count) return;
+            var sk = slots[slotIndex];
+            if (sk == null || !sk.HasSkill || !sk.IsUnlocked || string.IsNullOrEmpty(sk.SkillId)) return;
+
+            if (_skillCooldowns.TryGetValue(sk.SkillId, out float cd) && cd > 0f) return;
+            if (_heroUnit.CurrentMp < sk.MpCost)
+            {
+                ShowToast(IsEnglish ? "Not enough MP!" : "MP insuficiente!", 1.8f);
+                return;
+            }
+
+            var target = (_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, 16f);
+            if (target == null) return;
+            _selectedEnemy = target;
+
+            _heroUnit.CurrentMp = Mathf.Max(0, _heroUnit.CurrentMp - sk.MpCost);
+            _globalSkillGcd = 1.0f; // Trava global de 1,0s entre quaisquer 2 skills!
+            _skillCooldowns[sk.SkillId] = Mathf.Max(2.2f, sk.CooldownTotalSeconds);
+
+            float powerMult = Mathf.Max(1.35f, sk.PowerMultiplier);
+            int dmg = Mathf.RoundToInt(Mathf.Max(35f, _heroUnit.Attack * powerMult - target.Defense * 0.35f));
+            bool crit = _combatRng.NextDouble() < 0.24;
+            if (crit) dmg = Mathf.RoundToInt(dmg * 1.55f);
+
+            DealDamageToEnemy(target, dmg, crit, sk.DisplayName);
+            if (sk.InflictsStatus != StatusEffectType.None)
+                AddEnemyStatus(target, sk.InflictsStatus, 6f);
+
+            _unifiedCompactHud?.Refresh(_session);
+        }
+
+        private void PerformHeroBasicAttack(FerrumEnemyRuntime target)
+        {
+            if (target == null || !target.Alive) return;
+            float baseAtk = _heroUnit != null ? _heroUnit.Attack : 120f;
+            bool crit = _combatRng.NextDouble() < 0.18;
+            int dmg = Mathf.RoundToInt(Mathf.Max(18f, (baseAtk * 0.92f - target.Defense * 0.30f) * (crit ? 1.5f : 1.0f)));
+            _heroBasicAttackCd = 0.85f;
+            DealDamageToEnemy(target, dmg, crit, null);
+        }
+
+        private void TickAllEnemiesAi(float dt)
+        {
+            Vector3 heroPos = _heroActor.position;
+
+            // Atualiza cooldowns das skills do jogador
+            if (_skillCooldowns.Count > 0)
+            {
+                var keys = new List<string>(_skillCooldowns.Keys);
+                for (int i = 0; i < keys.Count; i++)
+                    _skillCooldowns[keys[i]] = Mathf.Max(0f, _skillCooldowns[keys[i]] - dt);
+            }
+
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (!e.Alive || e.Root == null) continue;
+
+                // Debuffs ativos
+                for (int s = e.Statuses.Count - 1; s >= 0; s--)
+                {
+                    e.Statuses[s].RemainingTurns = Mathf.Max(0, e.Statuses[s].RemainingTurns);
+                }
+
+                if (e.SteelShieldActive)
+                {
+                    e.SteelShieldTimer -= dt;
+                    if (e.SteelShieldTimer <= 0f) e.SteelShieldActive = false;
+                }
+
+                Vector3 ePos = e.Root.position;
+                Vector3 toHero = heroPos - ePos;
+                toHero.y = 0f;
+                float distToHero = toHero.magnitude;
+                float aggroRadius = e.Spec.IsFinalBoss ? 34f : (e.Spec.IsMiniBoss ? 22f : 16f);
+
+                // Fases do Chefe Final General Blindado Kargos!
+                if (e.Spec.IsFinalBoss && distToHero <= 34f)
+                {
+                    float hpFrac = e.Hp / Mathf.Max(1f, e.MaxHp);
+                    if (e.BossPhase == 1 && hpFrac < 0.99f && e.AttackCooldown > 1.35f)
+                        ShowToast(FerrumIXDialogueCatalog.GetKargosBattleCry(1, IsEnglish), 3.6f);
+                    if (e.BossPhase == 1 && hpFrac <= 0.65f)
+                    {
+                        e.BossPhase = 2;
+                        e.SteelShieldActive = true;
+                        e.SteelShieldTimer = 10f;
+                        e.Hp = Mathf.Min(e.MaxHp, e.Hp + e.MaxHp * 0.08f);
+                        ShowToast(FerrumIXDialogueCatalog.GetKargosBattleCry(2, IsEnglish), 4.2f);
+                    }
+                    else if (e.BossPhase == 2 && hpFrac <= 0.35f)
+                    {
+                        e.BossPhase = 3;
+                        ShowToast(FerrumIXDialogueCatalog.GetKargosBattleCry(3, IsEnglish), 4.2f);
+                    }
+                }
+
+                // Telegrafia ativa de habilidade inimiga
+                if (e.TelegraphTimer > 0f)
+                {
+                    e.TelegraphTimer -= dt;
+                    if (e.TelegraphTimer <= 0f)
+                    {
+                        if (e.TelegraphRingGo != null) Destroy(e.TelegraphRingGo);
+                        e.TelegraphRingGo = null;
+                        float aoeRadius = e.Spec.IsFinalBoss ? 7.5f : 5.2f;
+                        if (distToHero <= aoeRadius)
+                        {
+                            int skillDmg = Mathf.RoundToInt(e.Attack * (e.Spec.IsFinalBoss ? 1.85f : 1.45f));
+                            ApplyDamageToHero(skillDmg, e.ActiveSkillName);
+                        }
+                        e.ActiveSkillName = "";
+                    }
+                    continue;
+                }
+
+                if (distToHero <= aggroRadius)
+                {
+                    if (toHero.sqrMagnitude > 0.01f)
+                        e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), 8f * dt);
+
+                    bool isRanged = e.Spec.SpeciesId == FerrumIXIds.SmogDroneSpeciesId || e.Spec.SpeciesId == FerrumIXIds.RailTrooperSpeciesId;
+                    float desiredRange = isRanged ? 11.5f : (e.Spec.IsFinalBoss ? 3.8f : 3.0f);
+
+                    if (distToHero > desiredRange)
+                    {
+                        float spd = e.Spec.IsFinalBoss ? 4.1f : (e.Spec.IsMiniBoss ? 3.8f : 4.7f);
+                        Vector3 next = ePos + toHero.normalized * (spd * dt);
+                        float ny = FerrumIXWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
+                        if (ok && Vector3.Distance(next, e.HomePos) <= aggroRadius + 16f)
+                            e.Root.position = new Vector3(next.x, ny, next.z);
+                    }
+                    else
+                    {
+                        e.AttackCooldown -= dt;
+                        e.SkillCooldown -= dt;
+
+                        if (e.SkillCooldown <= 0f)
+                        {
+                            e.SkillCooldown = e.Spec.IsFinalBoss ? 7.5f : 9.5f;
+                            StartEnemyTelegraphedSkill(e);
+                        }
+                        else if (e.AttackCooldown <= 0f)
+                        {
+                            e.AttackCooldown = e.Spec.IsFinalBoss ? 1.65f : 1.85f;
+                            int dmg = Mathf.RoundToInt(e.Attack * (0.85f + (float)_combatRng.NextDouble() * 0.25f));
+                            ApplyDamageToHero(dmg, null);
+                        }
+                    }
+                }
+            }
+        }
+
+        private void StartEnemyTelegraphedSkill(FerrumEnemyRuntime e)
+        {
+            if (e.Spec.IsFinalBoss)
+            {
+                e.ActiveSkillName = e.BossPhase >= 3 ? "TERREMOTO DA FORNALHA" : "MARTELADA DE FUNDIÇÃO";
+                e.TelegraphDuration = 1.25f;
+            }
+            else if (e.Spec.IsMiniBoss)
+            {
+                e.ActiveSkillName = "SALVA DE MORTEIROS TÉRMICOS";
+                e.TelegraphDuration = 1.15f;
+            }
+            else if (e.Spec.SpeciesId == FerrumIXIds.SlagHoundSpeciesId)
+            {
+                e.ActiveSkillName = "ARRANCADA INCANDESCENTE";
+                e.TelegraphDuration = 0.95f;
+            }
+            else if (e.Spec.SpeciesId == FerrumIXIds.SmogDroneSpeciesId)
+            {
+                e.ActiveSkillName = "NUVEM DE FUMAÇA ÁCIDA";
+                e.TelegraphDuration = 0.90f;
+            }
+            else
+            {
+                e.ActiveSkillName = "DISPARO BALÍSTICO PERFURANTE";
+                e.TelegraphDuration = 0.95f;
+            }
+
+            e.TelegraphTimer = e.TelegraphDuration;
+            float radius = e.Spec.IsFinalBoss ? 7.5f : 5.2f;
+            var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            ring.name = "EnemyTelegraphRing";
+            Destroy(ring.GetComponent<Collider>());
+            ring.transform.position = e.Root.position + Vector3.up * 0.08f;
+            ring.transform.localScale = new Vector3(radius * 2f, 0.04f, radius * 2f);
+            var mr = ring.GetComponent<MeshRenderer>();
+            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+            var m = new Material(sh);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(1.00f, 0.26f, 0.08f, 0.42f));
+            mr.sharedMaterial = m;
+            e.TelegraphRingGo = ring;
+        }
+
+        private void DealDamageToEnemy(FerrumEnemyRuntime e, int rawDmg, bool isCrit, string skillTag)
+        {
+            if (e == null || !e.Alive) return;
+            float dmg = e.SteelShieldActive ? rawDmg * 0.55f : rawDmg;
+            int finalDmg = Mathf.Max(1, Mathf.RoundToInt(dmg));
+            e.Hp = Mathf.Max(0f, e.Hp - finalDmg);
+
+            Vector3 popPos = (e.Root != null ? e.Root.position : _heroActor.position) + Vector3.up * (e.Spec.VisualHeightMeters + 0.35f);
+            FloatingDamageNumberSystem.Spawn(popPos, finalDmg, DamagePopupKind.Physical, isCrit);
+            if (!string.IsNullOrEmpty(skillTag))
+                FloatingDamageNumberSystem.Spawn(popPos + Vector3.up * 0.45f, 0, DamagePopupKind.Status, false, false, skillTag);
+
+            if (e.Hp <= 0f)
+                OnEnemyDefeated(e);
+        }
+
+        private void OnEnemyDefeated(FerrumEnemyRuntime e)
+        {
+            e.Alive = false;
+            if (e.TelegraphRingGo != null) Destroy(e.TelegraphRingGo);
+            if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
+
+            Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
+            if (e.Root != null) e.Root.gameObject.SetActive(false);
+
+            // Recompensas: XP + Loot 3D no chão (incluindo Égide da Fornalha de Kargos!)
+            MonsterCombatRank rank = e.Spec.IsFinalBoss ? MonsterCombatRank.UniqueBoss
+                : (e.Spec.IsMiniBoss ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
+
+            int xp = (e.Spec.IsFinalBoss ? 1450 : e.Spec.IsMiniBoss ? 680 : 195) + e.Spec.Level * 12;
+            int gold = (e.Spec.IsFinalBoss ? 620 : e.Spec.IsMiniBoss ? 260 : 58) + e.Spec.Level * 4;
+
+            if (_session != null)
+            {
+                if (_session.PlayerSquad != null)
+                {
+                    int jp = Math.Max(15, xp / 12);
+                    for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                    {
+                        var u = _session.PlayerSquad[i];
+                        if (u == null) continue;
+                        ExperienceSystem.AwardExperience(u, xp, jp, _session.PlayerSquad);
+                    }
+                }
+                _session.AwardCombatKillWeaponMasteryXp(xp);
+                _session.Bestiary?.RecordKill(e.Spec.SpeciesId, 1);
+                _session.NotifyWorldEnemyDefeated(1, isBoss: e.Spec.IsMiniBoss || e.Spec.IsFinalBoss);
+
+                var drops = KillDropRules.Roll(e.Spec.SpeciesId, _combatRng, _heroUnit, _heroUnit, e.Spec.Level, rank);
+                var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
+                lootMgr?.SpawnMonsterLootDrops(
+                    deathPos,
+                    gold,
+                    drops,
+                    groundYSampler: (pt, defY) =>
+                    {
+                        float gy = FerrumIXWorldData.SampleWalkableFloorY(pt.x, pt.z, out bool ok);
+                        return ok ? gy : defY;
+                    });
+
+                LootFeedOverlay.PresentKill(null, xp, 0);
+            }
+
+            // Marcos narrativos de Mini-Boss & Chefe Final!
+            if (e.Spec.IsMiniBoss)
+            {
+                _progress.SiegeWalkerDefeated = true;
+                PersistProgress();
+                ShowToast(IsEnglish
+                    ? "✦ FERRUM-IX SIEGE WALKER DESTROYED! Advance North into General Kargos's Furnace Arena!"
+                    : "✦ ANDARILHO DE CERCO DESTRUÍDO! Avance ao Norte até a Caldeira do General Blindado Kargos!", 4.8f);
+            }
+            else if (e.Spec.IsFinalBoss)
+            {
+                _progress.KargosDefeated = true;
+                if (_world?.KineticCrystalAltarRoot != null)
+                    _world.KineticCrystalAltarRoot.SetActive(true);
+                PersistProgress();
+                ShowToast(IsEnglish
+                    ? "✦ ARMORED GENERAL KARGOS DEFEATED! Claim Fragment 3/7 — Kinetic Crystal [F] at the North pedestal!"
+                    : "✦ GENERAL BLINDADO KARGOS DERROTADO! Recolha o Fragmento 3/7 — Cristal Cinético [F] no pedestal ao Norte!", 5.5f);
+            }
+
+            if (ReferenceEquals(_selectedEnemy, e))
+                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 16f);
+
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
+        }
+
+        private void ApplyDamageToHero(int rawDmg, string label)
+        {
+            if (_heroUnit == null || _isRewindingDeath) return;
+            int mit = Mathf.Max(1, rawDmg - Mathf.RoundToInt(_heroUnit.Defense * 0.25f));
+            _heroUnit.CurrentHp = Mathf.Max(0, _heroUnit.CurrentHp - mit);
+            FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, mit, DamagePopupKind.Fire);
+            if (!string.IsNullOrEmpty(label))
+                FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, label);
+
+            // Se o jogador estiver com Auto-Attack ativo e sofrer golpe, revida imediatamente!
+            if (AutoAttackToggleState.Enabled && (_selectedEnemy == null || !_selectedEnemy.Alive))
+                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 18f);
+
+            _unifiedCompactHud?.Refresh(_session);
+            if (_heroUnit.CurrentHp <= 0)
+                TriggerFerrumDeathRewind();
+        }
+
+        private void TriggerFerrumDeathRewind()
+        {
+            if (_isRewindingDeath) return;
+            _isRewindingDeath = true;
+            AutoAttackToggleState.Enabled = false;
+
+            // Aplica perda de XP de sessão não consolidado ao morrer (regra oficial!)
+            _session?.ForfeitSessionUnconsolidatedXpOnDeath(out long xpLost, out _);
+            string lore = xpLost > 0L
+                ? $"Derrotado em Ferrum-IX — {xpLost:N0} XP não consolidado perdido. Retornando ao último Checkpoint..."
+                : "Derrotado em Ferrum-IX — Retornando ao último Checkpoint...";
+
+            TimeLoopRewindOverlay.Play(lore, midRestore: () =>
+            {
+                _isRewindingDeath = false;
+                if (_session?.PlayerSquad != null)
+                {
+                    for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                    {
+                        var u = _session.PlayerSquad[i];
+                        if (u == null) continue;
+                        u.CurrentHp = u.MaxHp;
+                        u.CurrentMp = u.MaxMp;
+                    }
+                }
+                float rx = FerrumIXWorldData.DefaultSpawnX;
+                float rz = FerrumIXWorldData.DefaultSpawnZ;
+                if (_progress.ActivatedCheckpoints.Contains(FerrumIXIds.Checkpoint03Refinery)) { rx = -18f; rz = 88f; }
+                else if (_progress.ActivatedCheckpoints.Contains(FerrumIXIds.Checkpoint02SouthDome)) { rx = -116f; rz = -14f; }
+                _floorY = FerrumIXWorldData.SampleWalkableFloorY(rx, rz, out _);
+                if (_heroActor != null) _heroActor.position = new Vector3(rx, _floorY, rz);
+                _unifiedCompactHud?.Refresh(_session);
+            });
+        }
+
+        private void UpdateTargetHeaderAndOverheadBars()
+        {
+            // 1. Barra de Alvo / Chefe no topo central (CombatTargetHeaderHud)
+            if (_targetHeader != null)
+            {
+                var shown = (_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, 14f);
+                if (shown == null || !shown.Alive || shown.Root == null)
+                {
+                    _targetHeader.Hide();
+                }
+                else
+                {
+                    float dist = Vector3.Distance(_heroActor.position, shown.Root.position);
+                    string name = IsEnglish ? shown.Spec.DisplayNameEn : shown.Spec.DisplayNamePt;
+                    bool showCast = shown.TelegraphTimer > 0.01f && !string.IsNullOrEmpty(shown.ActiveSkillName);
+                    float heroPct = _heroUnit != null && _heroUnit.MaxHp > 0 ? Mathf.Clamp01((float)_heroUnit.CurrentHp / _heroUnit.MaxHp) : 1f;
+                    _targetHeader.RefreshForWorldTarget(
+                        shown.Spec.SpeciesId,
+                        name,
+                        shown.Spec.Level,
+                        Mathf.CeilToInt(shown.Hp),
+                        Mathf.CeilToInt(shown.MaxHp),
+                        dist,
+                        shown.Spec.IsMiniBoss || shown.Spec.IsFinalBoss,
+                        _heroUnit != null ? _heroUnit.Name : "Portador",
+                        _heroUnit != null ? _heroUnit.Level : 22,
+                        heroPct,
+                        shown.Statuses,
+                        showCast ? shown.ActiveSkillName : null,
+                        showCast ? shown.TelegraphTimer : 0f,
+                        showCast ? shown.TelegraphDuration : 0f,
+                        null,
+                        showCast ? (Color?)new Color(1.0f, 0.44f, 0.14f) : null,
+                        IsEnglish);
+                }
+            }
+
+            // 2. Barras compactas de HP acima dos monstros em combate
+            if (_hudCanvas == null || MainCamera == null) return;
+            if (_overheadBarsParent == null)
+            {
+                var g = new GameObject("FerrumIX_OverheadEnemyBars", typeof(RectTransform));
+                g.transform.SetParent(_hudCanvas.transform, false);
+                g.transform.SetAsFirstSibling();
+                var rt = g.GetComponent<RectTransform>();
+                rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+                _overheadBarsParent = g.transform;
+            }
+
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (!e.Alive || e.Root == null) continue;
+                float dist = Vector3.Distance(_heroActor.position, e.Root.position);
+                bool showBar = dist <= 26f && (e.Hp < e.MaxHp || ReferenceEquals(e, _selectedEnemy) || e.Spec.IsMiniBoss || e.Spec.IsFinalBoss);
+                Vector3 wp = e.Root.position + Vector3.up * (e.Spec.VisualHeightMeters + 0.55f);
+                Vector3 sp = MainCamera.WorldToScreenPoint(wp);
+                if (!showBar || sp.z <= 0.1f)
+                {
+                    if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
+                    continue;
+                }
+
+                if (e.OverheadRoot == null) CreateEnemyOverheadBar(e);
+                e.OverheadRoot.gameObject.SetActive(true);
+                e.OverheadRoot.position = new Vector3(sp.x, sp.y, 0f);
+                e.OverheadFill.fillAmount = Mathf.Clamp01(e.Hp / Mathf.Max(1f, e.MaxHp));
+                e.OverheadLabel.text = $"Nv.{e.Spec.Level} {(IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt)}";
+            }
+        }
+
+        private void CreateEnemyOverheadBar(FerrumEnemyRuntime e)
+        {
+            var barGo = new GameObject("Bar_" + e.Spec.SpawnId, typeof(RectTransform), typeof(Image));
+            barGo.transform.SetParent(_overheadBarsParent, false);
+            var rt = barGo.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(e.Spec.IsFinalBoss ? 126f : 84f, 10f);
+            barGo.GetComponent<Image>().color = new Color(0.05f, 0.05f, 0.07f, 0.86f);
+
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(barGo.transform, false);
+            var frt = fillGo.GetComponent<RectTransform>();
+            frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one;
+            frt.offsetMin = new Vector2(1f, 1f); frt.offsetMax = new Vector2(-1f, -1f);
+            var fill = fillGo.GetComponent<Image>();
+            fill.type = Image.Type.Filled;
+            fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.color = e.Spec.IsFinalBoss ? new Color(1.00f, 0.42f, 0.12f) : new Color(0.92f, 0.24f, 0.20f);
+
+            var lbl = CreateUiText("Lbl", barGo.transform, _hudFont, 11, TextAnchor.LowerCenter,
+                e.Spec.IsFinalBoss ? new Color(1.00f, 0.84f, 0.42f) : Color.white,
+                new Vector2(0f, 14f), new Vector2(180f, 18f));
+            lbl.fontStyle = FontStyle.Bold;
+
+            e.OverheadRoot = rt;
+            e.OverheadFill = fill;
+            e.OverheadLabel = lbl;
+        }
+
+        private static void AddEnemyStatus(FerrumEnemyRuntime e, StatusEffectType status, float durationSec)
+        {
+            if (e == null || status == StatusEffectType.None) return;
+            for (int i = 0; i < e.Statuses.Count; i++)
+            {
+                if (e.Statuses[i].Type == status)
+                {
+                    e.Statuses[i].RemainingTurns = Mathf.CeilToInt(durationSec);
+                    return;
+                }
+            }
+            e.Statuses.Add(new ActiveStatusEffect { Type = status, RemainingTurns = Mathf.CeilToInt(durationSec) });
+        }
+
+        private FerrumEnemyRuntime FindEnemyByTransform(Transform hit)
+        {
+            if (hit == null) return null;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e.Root != null && (hit == e.Root || hit.IsChildOf(e.Root)))
+                    return e;
+            }
+            return null;
+        }
+
+        private FerrumEnemyRuntime FindNearestAliveEnemy(Vector3 pos, float maxDist)
+        {
+            FerrumEnemyRuntime best = null;
+            float bestD = maxDist;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (!e.Alive || e.Root == null) continue;
+                float d = Vector3.Distance(pos, e.Root.position);
+                if (d < bestD) { bestD = d; best = e; }
+            }
+            return best;
+        }
+
+        private static void NormalizeEnemyVisualHeight(GameObject inst, float targetHeight)
+        {
+            Bounds combined = default;
+            bool has = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                if (!has) { combined = r.bounds; has = true; }
+                else combined.Encapsulate(r.bounds);
+            }
+            if (!has || combined.size.y < 0.05f) return;
+            float s = Mathf.Clamp(targetHeight / combined.size.y, 0.05f, 25f);
+            inst.transform.localScale = Vector3.one * s;
+            // Re-assenta pés em Y = 0
+            has = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                if (!has) { combined = r.bounds; has = true; }
+                else combined.Encapsulate(r.bounds);
+            }
+            if (has && inst.transform.parent != null)
+                inst.transform.localPosition += new Vector3(0f, inst.transform.parent.position.y - combined.min.y, 0f);
+        }
+    }
+}

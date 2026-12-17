@@ -117,6 +117,14 @@ namespace PlanetDiscover.Core.World
         public const string HubBodyId = "hub_aurea_nexo";
         public const string MapLoadingId = "aurea_nexo_orbital";
 
+        public const string ConfederatedPlanetNamePt = "Planeta Confederado Galáctico";
+        public const string ConfederatedPlanetNameEn = "Galactic Confederated Planet";
+        public const string ConfederatedPlanetSubtitlePt = "Áurea-Nexo · Cidade Principal";
+        public const string ConfederatedPlanetSubtitleEn = "Aurea-Nexo · Capital City";
+        public const string ConfederatedPlanetTexturePrefix = "Textures/Planets/planet_confederado_galactico";
+        /// <summary>Raio base pré-escala do Planeta Confederado Galáctico (×84 = 873,6 m — Super-Terra Ecumenópole maior que planetas padrão).</summary>
+        public const float ConfederatedPlanetBaseRadius = 10.4f;
+
         public const string OrbitalMacroModelPath = "Models/AureaNexo/aurea_nexo_orbital_macro";
         public const string OrbitalMacroManifestPath = "Textures/AureaNexo/aurea_nexo_orbital_macro_materials";
         public const string CityBaseModelPath = "Models/AureaNexo/aurea_nexo_city_base";

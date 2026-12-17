@@ -256,7 +256,7 @@ namespace PlanetDiscover.Presentation.UI.PlanetaryConquest
                 gName.AddToClassList("pc-card-title--archon");
                 body.Add(gName);
 
-                var gMeta = new Label($"Arquétipo: {gen.ArchetypePt}  ·  HP {gen.HeroDef.Body.MaxHp:0}  ·  Dano {gen.HeroDef.Body.Damage}  ·  Alcance {gen.HeroDef.Body.AttackRange:0.#}m");
+                var gMeta = new Label($"Arquétipo: {gen.RolePt}  ·  HP {gen.HeroDef.Body.MaxHp:0}  ·  Dano {gen.HeroDef.Body.Damage}  ·  Alcance {gen.HeroDef.Body.AttackRange:0.#}m");
                 gMeta.AddToClassList("pc-card-meta");
                 body.Add(gMeta);
 

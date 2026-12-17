@@ -133,6 +133,7 @@ namespace PlanetDiscover.Backend
         public KharDunCenarioCBossDilemmaState CenarioCBossDilemma { get; private set; } = new KharDunCenarioCBossDilemmaState();
         public Chapter01TrilogyProgressState Chapter01Trilogy { get; private set; } = new Chapter01TrilogyProgressState();
         public string VaelMoraProgressSerialized { get; private set; } = "";
+        public string FerrumIXProgressSerialized { get; private set; } = "";
         public event Action<KharDunCenarioCBossDilemmaState> OnCenarioCSlowMoDilemmaStarted;
         public event Action<List<DialogueTurn>> OnDwarfShipGratitudeDialogueTriggered;
         public event Action<CenarioCDilemmaChoice, string> OnCenarioCDilemmaResolved;
@@ -1685,6 +1686,29 @@ namespace PlanetDiscover.Backend
             OnStateChanged?.Invoke();
         }
 
+        public void RestoreFerrumIXProgress(string serialized)
+        {
+            FerrumIXProgressSerialized = serialized ?? "";
+        }
+
+        public void SaveFerrumIXProgress(string serialized)
+        {
+            FerrumIXProgressSerialized = serialized ?? "";
+            if (!string.IsNullOrWhiteSpace(FerrumIXProgressSerialized) && MainStory != null)
+            {
+                var fx = PlanetDiscover.Core.FerrumIX.FerrumIXProgress.FromSaveString(FerrumIXProgressSerialized);
+                if (fx != null)
+                {
+                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                    if (fx.DanteRecruited && !MainStory.RecruitedLegendaryIds.Contains(PlanetDiscover.Core.FerrumIX.FerrumIXIds.DanteLegendaryClassId))
+                        MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.FerrumIX.FerrumIXIds.DanteLegendaryClassId);
+                    if (fx.PressureGridSolved && MainStory.CurrentChapterIndex == 3)
+                        MainStory.ChapterPuzzleSolved = true;
+                }
+            }
+            OnStateChanged?.Invoke();
+        }
+
         /// <summary>
         /// Sincroniza em ordem cronológica estrita todas as máquinas de estado de missão do backend
         /// (<see cref="MainStory"/>, <see cref="Journey"/>, <see cref="Chapter01Trilogy"/>,
@@ -1801,10 +1825,12 @@ namespace PlanetDiscover.Backend
             Journey.PrologueCompleted = false;
             Journey.Chapter01Completed = false;
             Journey.Chapter02Completed = false;
+            Journey.Chapter03Completed = false;
             Journey.DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
             WeaponEnchants = new WeaponEnchantProgressState();
             SyncSquadWeaponMasteryBonuses();
             VaelMoraProgressSerialized = "";
+            FerrumIXProgressSerialized = "";
             Journey.MotherShipUnlocked = false;
             Journey.FirstPlanetConquered = false;
             Journey.ConqueredPlanetIds = new List<string>();
@@ -1886,10 +1912,12 @@ namespace PlanetDiscover.Backend
             Journey.PrologueCompleted = false;
             Journey.Chapter01Completed = false;
             Journey.Chapter02Completed = false;
+            Journey.Chapter03Completed = false;
             Journey.DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
             WeaponEnchants = new WeaponEnchantProgressState();
             SyncSquadWeaponMasteryBonuses();
             VaelMoraProgressSerialized = "";
+            FerrumIXProgressSerialized = "";
             Journey.MotherShipUnlocked = false;
             Journey.FirstPlanetConquered = false;
             Journey.ConqueredPlanetIds = new List<string>();
@@ -2787,6 +2815,146 @@ namespace PlanetDiscover.Backend
 
             CurrentSaveLocationLabel = "Vael-Mora — Arena Cósmica (Concluída)";
             string msg = "💎 FRAGMENTO 2/7 (CRISTAL DA CHAMA SOLAR) CONQUISTADO! +650 SOB · +140 Pó de Estrela · Capítulo II (Vael-Mora) concluído!";
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        /// <summary>
+        /// Garante que Dante Ferros (Engenheiro Balístico · Cap. III Ferrum-IX) esteja recrutado na equipe
+        /// ou reserva com seu rifle único <c>wpn_leg_engenheiro</c> (Canhão Gravitacional Singular).
+        /// </summary>
+        public CombatUnitState EnsureDanteFerrosInPlayerSquad()
+        {
+            string unitId = PlanetDiscover.Core.FerrumIX.FerrumIXIds.DantePartyUnitId;
+            string classId = PlanetDiscover.Core.FerrumIX.FerrumIXIds.DanteLegendaryClassId;
+            CombatUnitState existing = FindRosterUnit(unitId) ?? FindRosterUnit("party_" + classId);
+            if (existing != null)
+            {
+                EnsureDanteUniqueRifle(existing);
+                if (MainStory != null)
+                {
+                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                    if (!MainStory.RecruitedLegendaryIds.Contains(classId))
+                        MainStory.RecruitedLegendaryIds.Add(classId);
+                }
+                OnStateChanged?.Invoke();
+                return existing;
+            }
+
+            int leaderLv = PlayerSquad != null && PlayerSquad.Count > 0 && PlayerSquad[0] != null
+                ? Math.Max(22, PlayerSquad[0].Level)
+                : 22;
+            var dante = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(leaderLv);
+            dante.UnitId = unitId;
+            dante.Name = "Dante Ferros";
+            dante.IsPlayerTeam = true;
+            dante.IsCanonicalAlly = true;
+            dante.IsSeasonalEventMember = false;
+            dante.BaseLineageId = classId;
+            dante.ArcanaClassId = classId;
+            EnsureDanteUniqueRifle(dante);
+
+            if (PlayerSquad != null && PlayerSquad.Count < 5)
+                PlayerSquad.Add(dante);
+            else if (ReserveSquad != null)
+                ReserveSquad.Add(dante);
+
+            if (MainStory != null)
+            {
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                if (!MainStory.RecruitedLegendaryIds.Contains(classId))
+                    MainStory.RecruitedLegendaryIds.Add(classId);
+            }
+
+            Log("✦ Dante Ferros (Engenheiro Balístico) juntou-se ao Esquadrão com o Canhão Gravitacional Singular!");
+            OnStateChanged?.Invoke();
+            return dante;
+        }
+
+        public void EnsureDanteUniqueRifle(CombatUnitState dante)
+        {
+            if (dante == null) return;
+            string rifleId = PlanetDiscover.Core.FerrumIX.FerrumIXIds.DanteUniqueWeaponId;
+            if (ItemCatalog.Get(rifleId) == null) return;
+            if (string.IsNullOrEmpty(dante.EquippedWeaponId) && !dante.WeaponManuallyUnequipped)
+            {
+                dante.EquippedWeaponId = rifleId;
+                dante.EquippedShieldOrOffhandId = null;
+            }
+        }
+
+        /// <summary>
+        /// Conclui oficialmente a 3ª Fase (Capítulo III — Ferrum-IX): marca Chapter03Completed,
+        /// registra conquista de Ferrum-IX, recruta Dante Ferros, concede idempotentemente o
+        /// Fragmento 3/7 — Cristal Cinético (<c>crystal_03_cinetico</c>) e avança para o Cap. IV (Nó-Zero).
+        /// </summary>
+        public ActionResult CompleteChapter03FerrumIX() => CompleteChapter03FerrumIX(out _);
+
+        public ActionResult CompleteChapter03FerrumIX(out bool crystalNewlyGranted)
+        {
+            crystalNewlyGranted = false;
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            bool firstCompletion = !Journey.Chapter03Completed;
+            Journey.PrologueCompleted = true;
+            Journey.Chapter01Completed = true;
+            Journey.Chapter02Completed = true;
+            Journey.Chapter03Completed = true;
+            Journey.MotherShipUnlocked = true;
+            Journey.RegisterConqueredPlanet(PlanetDiscover.Core.FerrumIX.FerrumIXIds.SpacePlanetId);
+            PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.FerrumIX.FerrumIXIds.SpacePlanetId, Galaxy);
+
+            EnsureDanteFerrosInPlayerSquad();
+
+            if (MainStory != null)
+            {
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                string canonical = PlanetDiscover.Core.FerrumIX.FerrumIXIds.DestinyCrystalCanonicalName;
+                if (!MainStory.CollectedSwordFragmentNames.Contains(canonical))
+                    MainStory.CollectedSwordFragmentNames.Add(canonical);
+                MainStory.SwordFragmentsCollected = Math.Max(MainStory.SwordFragmentsCollected, 3);
+                if (!MainStory.CompletedChapterIds.Contains(PlanetDiscover.Core.FerrumIX.FerrumIXIds.ChapterId))
+                    MainStory.CompletedChapterIds.Add(PlanetDiscover.Core.FerrumIX.FerrumIXIds.ChapterId);
+                if (MainStory.CurrentChapterIndex < 4)
+                    MainStory.CurrentChapterIndex = 4;
+            }
+
+            var sync = SyncDestinyCrystalGems();
+            crystalNewlyGranted = sync != null && sync.Granted.Contains(PlanetDiscover.Core.FerrumIX.FerrumIXIds.DestinyCrystalItemId);
+            if (!crystalNewlyGranted && Inventory != null)
+            {
+                var units = new List<CombatUnitState>();
+                if (PlayerSquad != null) units.AddRange(PlayerSquad);
+                if (ReserveSquad != null) units.AddRange(ReserveSquad);
+                crystalNewlyGranted = DestinyCrystalGems.GrantIfMissing(
+                    PlanetDiscover.Core.FerrumIX.FerrumIXIds.DestinyCrystalItemId, Inventory, units);
+            }
+
+            if (firstCompletion)
+            {
+                if (Inventory != null)
+                {
+                    Inventory.Gold += 900;
+                    Inventory.TryAddItemWithReason("pot_crit_t1", 2, out _);
+                }
+                CrystalDust += 180;
+                if (PlayerSquad != null)
+                {
+                    for (int i = 0; i < PlayerSquad.Count; i++)
+                    {
+                        var u = PlayerSquad[i];
+                        if (u == null) continue;
+                        ExperienceSystem.AwardExperience(u, 2800, 120);
+                        u.CurrentHp = u.MaxHp;
+                        u.CurrentMp = u.MaxMp;
+                    }
+                }
+                AwardCombatKillWeaponMasteryXp(2800);
+            }
+
+            CurrentSaveSceneName = PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName;
+            CurrentSaveLocationLabel = "Ferrum-IX — Núcleo da Refinaria (Concluído)";
+            string msg = "💎 FRAGMENTO 3/7 (CRISTAL CINÉTICO) CONQUISTADO! +900 SOB · +180 Pó de Estrela · Capítulo III (Ferrum-IX) concluído!";
             Log(msg);
             OnStateChanged?.Invoke();
             return ActionResult.Success(msg);

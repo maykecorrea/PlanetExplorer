@@ -616,7 +616,9 @@ namespace PlanetDiscover.Presentation
             bool canShow = IsGameplayHudVisible
                            && _ctrl.Session.CurrentMode == GameModeState.FarmAndExplore
                            && !_ctrl.IsAnyOverlayOrBuildMenuOpen;
-            bool hasTarget = canShow && _ctrl.TryGetNearbyInteractableWorldPosition(out Vector3 worldPos, out string label);
+            Vector3 worldPos = Vector3.zero;
+            string label = "";
+            bool hasTarget = canShow && _ctrl.TryGetNearbyInteractableWorldPosition(out worldPos, out label);
             string promptText = hasTarget ? WorldInteractPromptView.CurrentInteractText(label, socketIsName: false) : "";
             _worldPrompt.SetAccentOverride(null);
             _worldPrompt.Tick(Camera.main, hasTarget ? worldPos : Vector3.zero, promptText, hasTarget, dt);

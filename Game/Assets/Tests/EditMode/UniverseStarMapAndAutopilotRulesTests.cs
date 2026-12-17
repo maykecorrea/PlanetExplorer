@@ -238,7 +238,10 @@ namespace PlanetDiscover.Tests.EditMode
                 "Oceania Prime (Vael-Mora) precisa abrir a cena real quando liberada.");
             Assert.IsTrue(TerraNovaOrbitalEntryRules.IsKharDunPlanetId("planet_khardun"));
             Assert.IsFalse(TerraNovaOrbitalEntryRules.IsKharDunPlanetId("planet_duna"));
-            Assert.IsFalse(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_ferrum"));
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_ferrum"),
+                "Ferrum-IX (3ª Fase · Cap. III) agora abre a cena oficial Scene_FerrumIX.");
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsFerrumPlanetId("planet_ferrum"));
+            Assert.IsFalse(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_vyr"));
         }
 
         [Test]

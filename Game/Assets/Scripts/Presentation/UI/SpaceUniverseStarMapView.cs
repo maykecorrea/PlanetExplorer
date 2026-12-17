@@ -54,6 +54,7 @@ namespace PlanetDiscover.Presentation.UI
             public bool FirstBase;
             public bool Locked;
             public bool Dim;
+            public bool IsPlanetHub;
             public int VisualIdx;
             public StarMapPoint P;
         }
@@ -398,7 +399,7 @@ namespace PlanetDiscover.Presentation.UI
             var m = _markerPool[idx];
             m.Id = null; m.Kind = KindPlanet; m.Rx = m.Rz = m.Wx = m.Wz = 0f; m.SurfaceR = m.OrbitR = m.Rpx = 0f;
             m.Name = ""; m.Subtitle = ""; m.Chapter = ""; m.Section = StarMapSection.Exploration;
-            m.Enemies = 0; m.Conquered = m.FirstBase = m.Locked = m.Dim = false; m.VisualIdx = 0;
+            m.Enemies = 0; m.Conquered = m.FirstBase = m.Locked = m.Dim = m.IsPlanetHub = false; m.VisualIdx = 0;
             return m;
         }
 
@@ -530,27 +531,37 @@ namespace PlanetDiscover.Presentation.UI
                 var h = pw.OrbitalHubs[i];
                 if (h == null) continue;
                 bool isCentralMothership = string.Equals(h.BodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+                bool isConfedCapital = StarMapAtlasRules.IsConfederatedCapitalPlanet(h.BodyId);
                 // Atualiza posição esquemática ao vivo para hubs móveis (ex.: Nave-Mãe Planetária vagando no espaço!)
                 var liveSchem = StarMapAtlasRules.SchematicHub(h.Position.X, h.Position.Z);
                 _schematic[h.BodyId] = liveSchem;
 
                 var m = NewMarker(mi++);
-                m.Id = h.BodyId; m.Kind = KindHub; m.Rx = h.Position.X; m.Rz = h.Position.Z; m.SurfaceR = h.SurfaceRadius;
+                m.Id = h.BodyId; m.Kind = KindHub; m.IsPlanetHub = isConfedCapital;
+                m.Rx = h.Position.X; m.Rz = h.Position.Z; m.SurfaceR = h.SurfaceRadius;
                 m.OrbitR = (float)Math.Sqrt(m.Rx * m.Rx + m.Rz * m.Rz);
-                m.Col = isCentralMothership ? new Color(0.24f, 0.96f, 0.88f, 1f) : Gold;
+                m.VisualIdx = isConfedCapital ? 27 : h.VisualPlanetIndex;
+                m.Col = isCentralMothership
+                    ? new Color(0.24f, 0.96f, 0.88f, 1f)
+                    : (isConfedCapital ? new Color(0.32f, 0.88f, 1.00f, 1f) : Gold);
                 m.Name = isCentralMothership
                     ? (en ? "Planetary Mothership" : "Nave-Mãe Planetária")
-                    : StripParens(h.Name);
+                    : (isConfedCapital
+                        ? (en ? PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetNameEn : PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetNamePt)
+                        : StripParens(h.Name));
                 m.Subtitle = isCentralMothership
                     ? (en ? "Central Base · Consolidate & Save XP" : "Base Central · Consolida e Salva XP")
-                    : (en ? "Orbital capital" : "Capital orbital");
-                m.Chapter = isCentralMothership ? "BASE" : "";
-                m.FirstBase = isCentralMothership;
-                m.Conquered = isCentralMothership;
-                m.Section = StarMapSection.Exploration;
+                    : (isConfedCapital
+                        ? (en ? PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetSubtitleEn : PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetSubtitlePt)
+                        : (en ? "Orbital capital" : "Capital orbital"));
+                m.Chapter = isCentralMothership ? "BASE" : (isConfedCapital ? "CAPITAL" : "");
+                m.FirstBase = isCentralMothership || isConfedCapital;
+                m.Conquered = isCentralMothership || isConfedCapital;
+                m.Section = isConfedCapital ? StarMapSection.Story : StarMapSection.Exploration;
                 m.Dim = (Filter != StarMapFilter.All
-                         && Filter != StarMapFilter.Exploration
-                         && !(Filter == StarMapFilter.MyBases && isCentralMothership))
+                         && !(Filter == StarMapFilter.Story && isConfedCapital)
+                         && !(Filter == StarMapFilter.Exploration && !isConfedCapital)
+                         && !(Filter == StarMapFilter.MyBases && (isCentralMothership || isConfedCapital)))
                     || (hasQuery && !StarMapAtlasRules.MatchesSearch(q, m.Name, m.Subtitle, m.Chapter));
                 _anchorsReal.Add(new StarMapPoint(m.Rx, m.Rz));
                 _anchorsSchem.Add(liveSchem);
@@ -641,7 +652,10 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     case KindSun: return UniverseStarMapRules.ComputeBodyMarkerRadius(m.SurfaceR, scale, IsExpanded ? 12f : 6.5f, IsExpanded ? 56f : 26f);
                     case KindBlackHole: return UniverseStarMapRules.ComputeBodyMarkerRadius(m.SurfaceR * 0.35f, scale, IsExpanded ? 6f : 4.5f, 22f);
-                    case KindHub: return IsExpanded ? 7f : 4.5f;
+                    case KindHub:
+                        return m.IsPlanetHub
+                            ? UniverseStarMapRules.ComputeBodyMarkerRadius(m.SurfaceR, scale, IsExpanded ? 8f : 5f, 34f)
+                            : (IsExpanded ? 7f : 4.5f);
                     default: return UniverseStarMapRules.ComputeBodyMarkerRadius(m.SurfaceR, scale, IsExpanded ? 6f : 3.5f, 30f);
                 }
             }
@@ -650,7 +664,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 case KindSun: u = 0.20f; break;
                 case KindBlackHole: u = 0.075f; break;
-                case KindHub: u = 0.075f; break;
+                case KindHub: u = m.IsPlanetHub ? 0.140f : 0.075f; break;
                 default:
                     u = m.Section == StarMapSection.Story ? 0.125f : 0.092f;
                     if (m.SurfaceR > 1000f) u += 0.03f; // gigantes (Júpiter Titã)
@@ -658,7 +672,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             float r = u * scale;
             float min = IsExpanded ? 6f : 3.2f;
-            if (m.Kind == KindPlanet && m.Section == StarMapSection.Story) min = IsExpanded ? 8f : 3.8f;
+            if ((m.Kind == KindPlanet && m.Section == StarMapSection.Story) || m.IsPlanetHub) min = IsExpanded ? 9f : 4.4f;
             float max = m.Kind == KindSun ? (IsExpanded ? 88f : 32f) : (IsExpanded ? 56f : 26f);
             return Mathf.Clamp(r, min, max);
         }
@@ -708,10 +722,26 @@ namespace PlanetDiscover.Presentation.UI
         // ============================ PLANETAS TEXTURIZADOS ============================
 
         private static readonly Dictionary<int, Texture2D> TexCache = new Dictionary<int, Texture2D>();
+        private static Texture2D _confederatedPlanetTexCache;
+        private static bool _confederatedPlanetTexLoaded;
 
-        /// <summary>Mesmo albedo do planeta no mundo 3D (Cosmos GLB primeiro, legado como reserva).</summary>
+        /// <summary>Textura RGB opaca exclusiva do Planeta Confederado Galáctico (Áurea-Nexo) para o Atlas Estelar.</summary>
+        public static Texture2D LoadConfederatedPlanetTexture()
+        {
+            if (_confederatedPlanetTexLoaded) return _confederatedPlanetTexCache;
+            _confederatedPlanetTexLoaded = true;
+            string prefix = PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetTexturePrefix;
+            _confederatedPlanetTexCache = Resources.Load<Texture2D>($"{prefix}_tex")
+                                        ?? Resources.Load<Texture2D>($"{prefix}_albedo");
+            return _confederatedPlanetTexCache;
+        }
+
+        /// <summary>Mesmo albedo do planeta no mundo 3D (Planeta Confederado idx=27, Cosmos GLB primeiro, legado como reserva).</summary>
         public static Texture2D LoadPlanetTexture(int visualIdx)
         {
+            if (visualIdx == 27)
+                return LoadConfederatedPlanetTexture() ?? LoadPlanetTexture(3);
+
             int idx = Mathf.Clamp(visualIdx, 1, 26);
             if (TexCache.TryGetValue(idx, out var t)) return t;
             string cosmos = idx == 26 ? "Textures/Planets/Cosmos/planet_cosmos_jupiter" : $"Textures/Planets/Cosmos/planet_cosmos_{idx:00}";
@@ -729,7 +759,7 @@ namespace PlanetDiscover.Presentation.UI
             for (int i = 0; i < _markers.Count; i++)
             {
                 var m = _markers[i];
-                if (m.Kind != KindPlanet) continue;
+                if (m.Kind != KindPlanet && !m.IsPlanetHub) continue;
                 if (m.P.X < -m.Rpx * 2f || m.P.X > _w + m.Rpx * 2f || m.P.Y < -m.Rpx * 2f || m.P.Y > _h + m.Rpx * 2f) continue;
                 if (!_discs.TryGetValue(m.Id, out var disc))
                 {
@@ -739,7 +769,7 @@ namespace PlanetDiscover.Presentation.UI
                     disc.style.borderTopLeftRadius = Length.Percent(50); disc.style.borderTopRightRadius = Length.Percent(50);
                     disc.style.borderBottomLeftRadius = Length.Percent(50); disc.style.borderBottomRightRadius = Length.Percent(50);
                     disc.style.overflow = Overflow.Hidden;
-                    var tex = LoadPlanetTexture(m.VisualIdx);
+                    var tex = m.IsPlanetHub ? LoadConfederatedPlanetTexture() : LoadPlanetTexture(m.VisualIdx);
                     if (tex != null)
                     {
                         disc.style.backgroundImage = new StyleBackground(tex);
@@ -834,7 +864,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 case KindSun: return IsExpanded && !RealScale ? 1 : -1;
                 case KindBlackHole: return IsExpanded || upx > 70f ? 3 : -1;
-                case KindHub: return (IsExpanded && upx > 70f) || upx > 140f ? 2 : -1;
+                case KindHub:
+                    if (m.IsPlanetHub) return 8;
+                    return (IsExpanded && upx > 70f) || upx > 140f ? 2 : -1;
             }
             if (m.FirstBase) return 8;
             if (RealScale)
@@ -882,7 +914,7 @@ namespace PlanetDiscover.Presentation.UI
                 var m = _markers[Order[k]];
                 bool big = Prio[k] >= 6;
                 int fs = IsExpanded ? (Prio[k] >= 10 ? 14 : big ? 12 : 11) : (Prio[k] >= 10 ? 11 : 9);
-                string badge = m.Kind == KindPlanet ? m.Chapter : (m.Kind == KindBlackHole ? m.Subtitle : "");
+                string badge = (m.Kind == KindPlanet || m.IsPlanetHub) ? m.Chapter : (m.Kind == KindBlackHole ? m.Subtitle : "");
                 if (m.Kind == KindPlanet && m.Section == StarMapSection.Secret) badge = en ? "SECRET" : "SECRETO";
                 if (!IsExpanded && Prio[k] < 10) badge = "";
                 float tw = m.Name.Length * fs * 0.62f + 6f;
@@ -1074,6 +1106,17 @@ namespace PlanetDiscover.Presentation.UI
                     ? (en ? "Click: focus · Double-click: return & save XP" : "Clique: focar · Duplo clique: retornar e salvar XP")
                     : (en ? "Click: fly back to Central Base & save XP" : "Clique: voar para a Base Central e salvar XP");
                 body = $"<color=#7CF0E0>{m.Subtitle}</color>\n{distTxt} · ETA {eta}\n{xpLine}\n<color=#9FD8FF>{hint}</color>";
+            }
+            else if (m.IsPlanetHub)
+            {
+                string eta = UniverseStarMapRules.FormatEta(dist / cruise);
+                string servicesLine = en
+                    ? "<color=#FFD866>Capital Ecumenopolis · Safe Harbor (9 Districts)</color>\nForge · Exchange · Bank · Apothecary · Clans · Shipyard"
+                    : "<color=#FFD866>Capital Ecumenópole · Porto Seguro (9 Distritos)</color>\nForja · Bolsa · Banco · Botica · Clãs · Estaleiro";
+                string hint = IsExpanded
+                    ? (en ? "Click: focus · Double-click: travel to Capital" : "Clique: focar · Duplo clique: viajar à Capital")
+                    : (en ? "Click: travel & land in Aurea-Nexo" : "Clique: viajar e pousar em Áurea-Nexo");
+                body = $"<color=#9FC8F0>{m.Subtitle}</color>\n{distTxt} · ETA {eta}\n{servicesLine}\n<color=#9FD8FF>{hint}</color>";
             }
             else
             {
@@ -1426,21 +1469,21 @@ namespace PlanetDiscover.Presentation.UI
                 Vector2 c = new Vector2(m.P.X, m.P.Y);
                 if (!Inside(c, w, h, m.Rpx * 3f)) continue;
                 float r = m.Rpx;
-                if (m.Kind == KindHub)
+                if (m.Kind == KindHub && !m.IsPlanetHub)
                 {
                     float a0 = m.Dim ? 0.3f : 1f;
-                    Hexagon(p, c, r * 1.3f, new Color(1.00f, 0.82f, 0.30f, 0.22f * a0), true);
-                    Hexagon(p, c, r * 1.3f, new Color(Gold.r, Gold.g, Gold.b, a0), false);
-                    Hexagon(p, c, r * 0.6f, new Color(1.00f, 0.92f, 0.60f, 0.9f * a0), true);
+                    Hexagon(p, c, r * 1.3f, new Color(m.Col.r, m.Col.g, m.Col.b, 0.22f * a0), true);
+                    Hexagon(p, c, r * 1.3f, new Color(m.Col.r, m.Col.g, m.Col.b, a0), false);
+                    Hexagon(p, c, r * 0.6f, new Color(0.75f, 1.00f, 0.96f, 0.9f * a0), true);
                     continue;
                 }
                 float dimA = m.Dim ? 0.25f : 1f;
                 Vector2 away = (c - sun).sqrMagnitude > 1f ? (c - sun).normalized : new Vector2(0.7f, 0.7f);
 
                 // lado noturno: 3 crescentes sobrepostos = degradê suave
-                Crescent(p, c, r, away, -0.55f, new Color(0f, 0f, 0.02f, 0.30f));
-                Crescent(p, c, r, away, 0.05f, new Color(0f, 0f, 0.02f, 0.28f));
-                Crescent(p, c, r, away, 0.55f, new Color(0f, 0f, 0.02f, 0.20f));
+                Crescent(p, c, r, away, -0.55f, new Color(0f, 0f, 0.02f, m.IsPlanetHub ? 0.22f : 0.30f));
+                Crescent(p, c, r, away, 0.05f, new Color(0f, 0f, 0.02f, m.IsPlanetHub ? 0.20f : 0.28f));
+                Crescent(p, c, r, away, 0.55f, new Color(0f, 0f, 0.02f, m.IsPlanetHub ? 0.14f : 0.20f));
                 // atmosfera fina + luz de borda do lado do Sol
                 Color atm = m.Section == StarMapSection.Secret ? Violet : m.Col;
                 Circle(p, c, r + 1.2f, new Color(atm.r, atm.g, atm.b, 0.55f * dimA), 1.2f);
@@ -1448,6 +1491,15 @@ namespace PlanetDiscover.Presentation.UI
                 Circle(p, c, r + 6f, new Color(atm.r, atm.g, atm.b, 0.06f * dimA), 4f);
                 float la = Mathf.Atan2(-away.y, -away.x);
                 Arc(p, c, r - 0.6f, la - 1.05f, la + 1.05f, new Color(1.00f, 0.95f, 0.84f, 0.55f * dimA), 1.4f);
+
+                if (m.IsPlanetHub)
+                {
+                    // Anel orbital imperial dourado-ciano exclusivo do Planeta Confederado Galáctico
+                    Circle(p, c, r + 4.8f, new Color(Gold.r, Gold.g, Gold.b, 0.72f * dimA), 1.35f);
+                    float spinRing = t * 0.65f;
+                    Arc(p, c, r + 7.4f, spinRing, spinRing + 1.7f, new Color(0.36f, 0.92f, 1.00f, 0.68f * dimA), 1.2f);
+                    Arc(p, c, r + 7.4f, spinRing + Mathf.PI, spinRing + Mathf.PI + 1.7f, new Color(Gold.r, Gold.g, Gold.b, 0.68f * dimA), 1.2f);
+                }
 
                 if (m.Section == StarMapSection.Secret)
                     DashedCircle(p, c, r + 9f, new Color(Violet.r, Violet.g, Violet.b, 0.6f * dimA), 1.2f, 18);

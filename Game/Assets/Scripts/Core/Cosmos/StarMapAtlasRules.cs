@@ -79,7 +79,12 @@ namespace PlanetDiscover.Core.Cosmos
                 Order = 2, LabelPt = "CAP. II", LabelEn = "CH. II", Display = "Vael-Mora", SubPt = "Oceania Prime", SubEn = "Oceania Prime",
                 GuardPt = "Árvore Ancestral · Serpente · Glob", GuardEn = "Ancestral Tree · Serpent · Glob"
             },
-            ["planet_ferrum"] = new StoryDef { Order = 3, LabelPt = "CAP. III", LabelEn = "CH. III" },
+            ["planet_ferrum"] = new StoryDef
+            {
+                Order = 3, LabelPt = "CAP. III", LabelEn = "CH. III", Display = "Ferrum-IX",
+                SubPt = "Fornalha Industrial · Dante Ferros", SubEn = "Industrial Furnace · Dante Ferros",
+                GuardPt = "Andarilho de Cerco · General Kargos", GuardEn = "Siege Walker · General Kargos"
+            },
             ["planet_vyr"] = new StoryDef { Order = 6, LabelPt = "CAP. VI", LabelEn = "CH. VI" },
             ["planet_fenda"] = new StoryDef { Order = 7, LabelPt = "CAP. VII", LabelEn = "CH. VII" },
             ["planet_eclipse"] = new StoryDef { Order = 8, LabelPt = "CAP. VIII", LabelEn = "CH. VIII" },
@@ -94,6 +99,12 @@ namespace PlanetDiscover.Core.Cosmos
             return false;
         }
 
+        public static bool IsConfederatedCapitalPlanet(string bodyId)
+        {
+            return !string.IsNullOrEmpty(bodyId)
+                && string.Equals(bodyId, PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId, StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool IsStoryPlanet(string bodyId) => !string.IsNullOrEmpty(bodyId) && Story.ContainsKey(bodyId);
 
         public static StarMapSection SectionOf(string bodyId)
@@ -105,6 +116,25 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>Descreve um corpo do voo (id + nome bruto do nó) para lista/mapa.</summary>
         public static StarMapPlanetEntry Describe(string bodyId, string rawName, bool english)
         {
+            if (IsConfederatedCapitalPlanet(bodyId))
+            {
+                return new StarMapPlanetEntry
+                {
+                    BodyId = bodyId ?? PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId,
+                    DisplayName = english
+                        ? PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetNameEn
+                        : PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetNamePt,
+                    Subtitle = english
+                        ? PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetSubtitleEn
+                        : PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetSubtitlePt,
+                    ChapterLabel = "CAPITAL",
+                    ChapterOrder = -1,
+                    Section = StarMapSection.Exploration,
+                    GuardiansPt = "Frota Confederada de Áurea-Nexo (Porto Seguro)",
+                    GuardiansEn = "Aurea-Nexo Confederated Fleet (Safe Harbor)"
+                };
+            }
+
             string baseName = UniverseStarMapRules.SplitChapterLabel(rawName ?? "", out string rawChapter);
             int endgameIdx = baseName.IndexOf("(Endgame)", StringComparison.OrdinalIgnoreCase);
             if (endgameIdx > 0) baseName = baseName.Substring(0, endgameIdx).Trim();

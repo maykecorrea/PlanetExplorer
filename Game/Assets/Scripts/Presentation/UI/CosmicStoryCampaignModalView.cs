@@ -87,7 +87,7 @@ namespace PlanetDiscover.Presentation.UI
             _backdrop.style.display = DisplayStyle.Flex;
             _backdrop.BringToFront();
             UIInputBlocker.RegisterPickArea(_backdrop);
-            SfxBus.RaisePanel("cosmic_story_campaign", true);
+            PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel("cosmic_story_campaign", true);
         }
 
         public void Hide()
@@ -285,7 +285,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void RefreshAll()
         {
-            bool en = LocalizationCatalog.CurrentLanguage == GameLanguage.English;
+            bool en = GameSettingsManager.CurrentLanguage == GameLanguage.EN;
             var acts = CosmicStoryCampaignCatalog.GetAllActs();
             var prog = _session?.CosmicStory;
 

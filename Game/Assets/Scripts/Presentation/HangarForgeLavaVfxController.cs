@@ -574,7 +574,7 @@ namespace PlanetDiscover.Presentation
             hem.rateOverTime = 9f;
 
             var hsh = haloPs.shape;
-            hsh.shapeType = ParticleSystemShapeType.Cylinder;
+            hsh.shapeType = ParticleSystemShapeType.ConeVolume;
             hsh.radius = 0.18f;
             hsh.scale = new Vector3(1f, 1f, streamHeight * 0.82f);
             hsh.rotation = new Vector3(90f, 0f, 0f);
@@ -719,7 +719,7 @@ namespace PlanetDiscover.Presentation
             wem.rateOverTime = 8.5f;
 
             var wsh = wispPs.shape;
-            wsh.shapeType = ParticleSystemShapeType.Cylinder;
+            wsh.shapeType = ParticleSystemShapeType.ConeVolume;
             wsh.radius = 0.36f;
             wsh.radiusThickness = 0.42f;
             wsh.scale = new Vector3(1f, 1f, Mathf.Max(1.0f, (_spoutTopY - _poolSurfaceY) * 0.72f));

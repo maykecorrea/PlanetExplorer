@@ -309,6 +309,22 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
+            bool chapter03Completed = session.Journey != null && session.Journey.Chapter03Completed;
+            if (!chapter03Completed && !string.IsNullOrWhiteSpace(session.FerrumIXProgressSerialized))
+            {
+                var fx = PlanetDiscover.Core.FerrumIX.FerrumIXProgress.FromSaveString(session.FerrumIXProgressSerialized);
+                if (fx != null && !fx.Chapter03Completed && !fx.KineticCrystalClaimed)
+                {
+                    entry.SourceId = "chapter03_ferrumix";
+                    entry.CategoryTag = "HISTÓRIA · CAP. III";
+                    entry.Title = "Ferrum-IX: Fornalha Industrial";
+                    entry.Current = fx.ProgressStepCount;
+                    entry.Required = PlanetDiscover.Core.FerrumIX.FerrumIXProgress.TotalProgressSteps;
+                    entry.Objective = fx.GetChronologicalObjectiveSummaryPt();
+                    return entry;
+                }
+            }
+
             if (session.Journey != null && session.Journey.IsDwarfForgeMissionActive)
             {
                 session.Journey.EnsureDwarfForgeMissionStartedAfterChapter02();

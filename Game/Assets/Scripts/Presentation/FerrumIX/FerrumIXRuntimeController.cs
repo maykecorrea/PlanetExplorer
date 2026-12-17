@@ -1,0 +1,1119 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.FerrumIX;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.FerrumIX
+{
+    /// <summary>
+    /// Controlador Runtime AAA da <b>3ª Fase — Capítulo III: Ferrum-IX ("Karma é Só Recuo de Cano")</b>
+    /// (<c>Scene_FerrumIX.unity</c>):
+    /// - Constrói o mundo industrial vulcânico 400m × 400m via <see cref="FerrumIXWorldBuilder"/> (4 Zonas:
+    ///   03a Plataforma Oxidada → 03b Cúpulas Civis / Dra. Neda → 03c Malha de Pressão → 03d Núcleo da Refinaria);
+    /// - Recrutamento e combate acompanhado de <b>Dante Ferros (Engenheiro Balístico)</b> com rifle único;
+    /// - Puzzle integrado <b>A Malha de Pressão</b> (3 Manômetros Alfa/Beta/Gama) + <b>Dilema Moral da Cúpula Sul</b> (3 vias);
+    /// - Combate em tempo real com monstros progressivos (Lv. 22 → 34), Mini-Boss <b>Andarilho de Cerco</b> e Chefe Final
+    ///   <b>General Blindado Kargos</b> (3 fases + BossUnique <c>Égide da Fornalha de Kargos</c>);
+    /// - Conquista do <b>Fragmento 3/7 — Cristal Cinético</b> + HUD Unificado AAA, Minimapa Holográfico,
+    ///   Crônicas de ANU, Chat Global, Rádio Cósmica (<c>bgm_ferrum_ix</c>) e 100% conformidade com <see cref="InteractableVisualGuard"/>.
+    /// </summary>
+    public sealed partial class FerrumIXRuntimeController : MonoBehaviour
+    {
+        public static string ReturnSceneName = "PlanetDiscover";
+
+        public Camera MainCamera;
+        public float HeroMoveSpeed = 6.6f;
+        public float OrbitYawDegrees = 0f;
+        public float OrbitPitchDegrees = 20f;
+        public float OrbitDistanceMeters = 10.2f;
+
+        public FerrumIXZoneId CurrentZone { get; private set; } = FerrumIXZoneId.Zone03a_PlataformaOxidada;
+        public Transform HeroTransform => _heroActor;
+        public Transform DanteTransform => _danteFollowActor;
+        public FerrumIXProgress Progress => _progress;
+        public FerrumIXBuiltWorld BuiltWorld => _world;
+
+        private GameSession _session;
+        private CombatUnitState _heroUnit;
+        private FerrumIXProgress _progress;
+        private FerrumIXBuiltWorld _world;
+
+        private HeroRuntimeRig _heroRig;
+        private Transform _heroActor;
+        private float _floorY;
+        private float _jumpVelY;
+        private bool _grounded = true;
+        private bool _orbitDragging;
+        private Vector2 _lastPointer;
+
+        // Auto-movimento por clique/duplo-clique no solo
+        private bool _hasMoveTarget;
+        private Vector3 _moveTargetPos;
+
+        // Dante Ferros acompanhando em campo após recrutamento
+        private Transform _danteFollowActor;
+        private float _danteFireCooldown;
+
+        // Proximidade [F] & Modais Cósmicos Ornamentados AAA
+        private FerrumIXInteractableStation _nearestStation;
+        private WorldLootDrop3D _nearestLootDrop;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private bool _narrativeModalOpen;
+        private GameObject _narrativeModalPanel;
+        private Text _narrativeModalTitle;
+        private Text _narrativeModalBody;
+        private Transform _narrativeModalButtonsRoot;
+        private Text _zoneBannerText;
+        private GameObject _toastRootGo;
+        private Text _toastText;
+        private float _toastTimer;
+        private float _lavaHazardTick;
+        private bool _isRewindingDeath;
+
+        private Canvas _hudCanvas;
+        private Font _hudFont;
+        private SaveSlotsModalPanel _saveSlotsModal;
+
+        private bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+
+        private bool IsUiBlockingMovement =>
+            _narrativeModalOpen
+            || _isRewindingDeath
+            || IsGameplayUiBlockingWorld()
+            || (_saveSlotsModal != null && _saveSlotsModal.IsOpen)
+            || UIInputBlocker.IsModalOpen;
+
+        private void Awake()
+        {
+            if (MainCamera == null) MainCamera = Camera.main;
+            if (MainCamera == null)
+            {
+                var camGo = new GameObject("Main Camera");
+                camGo.tag = "MainCamera";
+                MainCamera = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+            MainCamera.farClipPlane = 1800f;
+            MainCamera.clearFlags = CameraClearFlags.SolidColor;
+            MainCamera.backgroundColor = new Color(0.22f, 0.12f, 0.07f, 1f);
+        }
+
+        private void Start()
+        {
+            InitializeRuntime();
+        }
+
+        public void InitializeRuntime(GameSession injectedSession = null)
+        {
+            if (_world != null) return;
+
+            _session = injectedSession ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession(7742);
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+
+            _progress = FerrumIXProgress.FromSaveString(_session.FerrumIXProgressSerialized);
+            _session.CurrentSaveSceneName = FerrumIXIds.SceneName;
+            _session.CurrentSaveLocationLabel = "Ferrum-IX — 03a Plataforma Oxidada";
+            _session.NotifyWorldPlanetVisited(FerrumIXIds.SpacePlanetId);
+
+            if (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+            {
+                _heroUnit = _session.PlayerSquad[0];
+                KharDunWorldCombatController.ApplyCurveTo(_heroUnit);
+                if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
+            }
+
+            // 1. Constrói o mundo 3D completo de Ferrum-IX (400m×400m, 4 zonas, lava, anéis orbitais e slots plug-and-play)
+            var builder = new FerrumIXWorldBuilder();
+            _world = builder.Build(transform);
+
+            // 2. Spawna o Herói no ponto inicial (ou pose restaurada do save!)
+            SpawnHeroAtStartOrSavedPose();
+
+            // 3. Spawna os monstros progressivos (Lv. 22 -> 34), Mini-Boss Andarilho e Chefe Final General Kargos
+            SpawnAllFerrumEnemies();
+
+            // 4. Sincroniza estado visual salvo (manômetros, portão blindado, baús, checkpoints, cristal e Dante)
+            ApplySavedWorldVisualState();
+
+            // 5. Monta HUD Unificado AAA, Minimapa, Crônicas, Dock, Chat, Rádio e Modais Cósmicos
+            BuildOverlayHudAndModal();
+            EnsureUnifiedFerrumHudAndSystems();
+
+            // 6. Auto-save obrigatório na 1ª entrada no planeta + LiveWorldPoseSync para F5/Checkpoints
+            _session.LiveWorldPoseSync = () =>
+            {
+                if (_heroActor == null) return;
+                _session.CurrentSaveSceneName = FerrumIXIds.SceneName;
+                _session.CurrentSaveLocationLabel = $"Ferrum-IX · {FerrumIXWorldData.GetZoneDisplayName(CurrentZone)}";
+                _session.SaveFerrumIXProgress(_progress.ToSaveString());
+                _session.SetSavedWorldPose(FerrumIXIds.SceneName, _heroActor.position.x, _heroActor.position.z, _heroActor.eulerAngles.y);
+            };
+            if (Application.isPlaying)
+            {
+                _session.TryAutoSaveOnFirstPlanetEntry(
+                    FerrumIXIds.SpacePlanetId,
+                    FerrumIXIds.SceneName,
+                    "Ferrum-IX · 03a Plataforma Oxidada",
+                    _heroActor != null ? _heroActor.position.x : FerrumIXWorldData.DefaultSpawnX,
+                    _heroActor != null ? _heroActor.position.z : FerrumIXWorldData.DefaultSpawnZ,
+                    _heroActor != null ? _heroActor.eulerAngles.y : 0f,
+                    out _);
+            }
+
+            // 7. Trava obrigatória de visual 3D em runtime (docs/INTERACTABLE_VISUAL_GUARD.md)
+            InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "FerrumIX");
+
+            if (!_progress.IntroSeen && Application.isPlaying)
+            {
+                _progress.IntroSeen = true;
+                PersistProgress();
+                ShowToast(IsEnglish
+                    ? "✦ Welcome to Ferrum-IX (Ch. III)! Speak with Dante Ferros [F] on the Oxidized Platform."
+                    : "✦ Bem-vindo a Ferrum-IX (Cap. III)! Fale com Dante Ferros [F] na Plataforma Oxidada.", 4.6f);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            CleanupUnifiedFerrumHudSubscriptions();
+            if (_session != null && _session.LiveWorldPoseSync != null)
+                _session.LiveWorldPoseSync = null;
+        }
+
+        private void Update()
+        {
+            if (_world == null || _heroActor == null) return;
+            float dt = Mathf.Min(0.05f, Time.deltaTime);
+
+            TickAmbientWorldVfx(dt);
+            TickToast(dt);
+            PollGlobalShortcutsInFerrum();
+
+            if (!IsUiBlockingMovement)
+            {
+                TickCameraOrbitInput(dt);
+                TickHeroLocomotionAndGroundClick(dt);
+                TickDanteCompanionFollowAndFire(dt);
+                TickCombatAndEnemies(dt);
+                TickInteractionProximityAndPrompt(dt);
+            }
+            else
+            {
+                _worldPrompt.Hide(dt);
+                var kb = Keyboard.current;
+                if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
+                    CloseNarrativeModal();
+            }
+
+            UpdateCameraTransform();
+            UpdateZoneBannerAndHud();
+        }
+
+        private void SpawnHeroAtStartOrSavedPose()
+        {
+            float sx = FerrumIXWorldData.DefaultSpawnX;
+            float sz = FerrumIXWorldData.DefaultSpawnZ;
+            float syaw = 0f;
+
+            if (_session != null && _session.HasSavedWorldPose
+                && string.Equals(_session.SavedWorldPoseSceneName, FerrumIXIds.SceneName, StringComparison.OrdinalIgnoreCase))
+            {
+                float candidateY = FerrumIXWorldData.SampleWalkableFloorY(_session.SavedWorldPoseX, _session.SavedWorldPoseZ, out bool ok);
+                if (ok)
+                {
+                    sx = _session.SavedWorldPoseX;
+                    sz = _session.SavedWorldPoseZ;
+                    syaw = _session.SavedWorldPoseYaw;
+                    _floorY = candidateY;
+                }
+            }
+
+            _floorY = FerrumIXWorldData.SampleWalkableFloorY(sx, sz, out _);
+            Vector3 spawnPos = new Vector3(sx, _floorY, sz);
+
+            _heroRig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
+                existingPlaceholder: null,
+                fallbackSpawnPos: spawnPos,
+                fallbackYawDegrees: syaw,
+                session: _session,
+                parent: null,
+                combatStance: true,
+                equipWeapon: true);
+
+            if (_heroRig != null && _heroRig.Transform != null)
+            {
+                _heroActor = _heroRig.Transform;
+                _heroActor.name = "Hero_FerrumIX";
+                _heroActor.position = new Vector3(sx, _floorY + _heroRig.FootOffsetY, sz);
+                _heroActor.rotation = Quaternion.Euler(0f, syaw, 0f);
+                if (_heroUnit != null)
+                    HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, _heroUnit, _session?.Avatar);
+            }
+            else
+            {
+                var fb = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                fb.name = "Hero_FerrumIX";
+                fb.transform.position = spawnPos + Vector3.up;
+                _heroActor = fb.transform;
+            }
+        }
+
+        private void ApplySavedWorldVisualState()
+        {
+            if (_world == null || _progress == null) return;
+
+            UpdateManometerBeaconColor(FerrumIXInteractKind.ManometerAlpha, _progress.ManometerAlphaEqualized);
+            UpdateManometerBeaconColor(FerrumIXInteractKind.ManometerBeta, _progress.ManometerBetaEqualized);
+            UpdateManometerBeaconColor(FerrumIXInteractKind.ManometerGamma, _progress.ManometerGammaEqualized);
+
+            if (_progress.RefineryGateOpened)
+                SetBlastGateVisualOpen(true);
+
+            foreach (var cp in _world.Checkpoints)
+            {
+                if (cp.Value != null)
+                    cp.Value.SetActivated(_progress.ActivatedCheckpoints.Contains(cp.Key));
+            }
+
+            foreach (var ch in _world.ChestRoots)
+            {
+                if (ch.Value != null && _progress.OpenedChests.Contains(ch.Key))
+                    ch.Value.SetActive(false);
+            }
+
+            if (_world.KineticCrystalAltarRoot != null)
+                _world.KineticCrystalAltarRoot.SetActive(_progress.KargosDefeated && !_progress.KineticCrystalClaimed);
+
+            if (_progress.DanteRecruited)
+                ActivateDanteCompanionInField();
+        }
+
+        private void UpdateManometerBeaconColor(FerrumIXInteractKind kind, bool equalized)
+        {
+            if (_world == null || !_world.ManometerBeacons.TryGetValue(kind, out var mr) || mr == null || mr.sharedMaterial == null)
+                return;
+            Color col = equalized ? new Color(0.18f, 0.94f, 1.00f, 1f) : new Color(1.00f, 0.22f, 0.14f, 1f);
+            if (mr.sharedMaterial.HasProperty("_BaseColor")) mr.sharedMaterial.SetColor("_BaseColor", col);
+            if (mr.sharedMaterial.HasProperty("_EmissionColor"))
+            {
+                mr.sharedMaterial.EnableKeyword("_EMISSION");
+                mr.sharedMaterial.SetColor("_EmissionColor", col * 2.8f);
+            }
+        }
+
+        private void SetBlastGateVisualOpen(bool open)
+        {
+            if (_world?.BlastGateEnergyBarrier != null)
+                _world.BlastGateEnergyBarrier.SetActive(!open);
+            if (_world?.BlastGateVisualRoot != null && open)
+                _world.BlastGateVisualRoot.transform.position = new Vector3(0f, 16.5f, 76f); // eleva o portão blindado!
+        }
+
+        private void ActivateDanteCompanionInField()
+        {
+            if (_world?.DanteNpcRoot != null)
+                _world.DanteNpcRoot.SetActive(false); // Dante sai do posto estático e passa a acompanhar o herói!
+
+            if (_danteFollowActor != null) return;
+            var dantePrefab = Resources.Load<GameObject>("Models/Characters/Legendaries/Legendary_03_DanteFerros");
+            if (dantePrefab == null) return;
+
+            Vector3 pos = _heroActor != null ? _heroActor.position + new Vector3(2.2f, 0f, -1.8f) : new Vector3(2f, 0f, -155f);
+            var go = Instantiate(dantePrefab);
+            go.name = "Companion_DanteFerros";
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            go.transform.position = pos;
+            _danteFollowActor = go.transform;
+        }
+
+        private void TickAmbientWorldVfx(float dt)
+        {
+            if (_world == null) return;
+            float t = Time.time;
+            for (int i = 0; i < _world.OrbitalRings.Count; i++)
+            {
+                var ring = _world.OrbitalRings[i];
+                if (ring != null)
+                    ring.Rotate(Vector3.up, (i % 2 == 0 ? 1.4f : -1.0f) * dt, Space.Self);
+            }
+
+            for (int i = 0; i < _world.SkyFreighters.Count; i++)
+            {
+                var f = _world.SkyFreighters[i];
+                if (f.Ship == null) continue;
+                float a = f.Angle + t * f.Speed;
+                float x = Mathf.Cos(a) * f.Radius;
+                float z = 20f + Mathf.Sin(a) * f.Radius;
+                f.Ship.position = new Vector3(x, f.Height + Mathf.Sin(t * 0.7f + i) * 1.8f, z);
+                Vector3 tan = new Vector3(-Mathf.Sin(a) * Mathf.Sign(f.Speed), 0f, Mathf.Cos(a) * Mathf.Sign(f.Speed));
+                if (tan.sqrMagnitude > 0.001f)
+                    f.Ship.rotation = Quaternion.LookRotation(tan, Vector3.up);
+            }
+
+            for (int i = 0; i < _world.AnimatedLavaMaterials.Count; i++)
+            {
+                var m = _world.AnimatedLavaMaterials[i];
+                if (m != null && m.HasProperty("_FlowTime"))
+                    m.SetFloat("_FlowTime", t);
+            }
+        }
+
+        private void TickCameraOrbitInput(float dt)
+        {
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+            if (mouse.rightButton.isPressed)
+            {
+                Vector2 pos = mouse.position.ReadValue();
+                if (_orbitDragging)
+                {
+                    Vector2 delta = pos - _lastPointer;
+                    OrbitYawDegrees += delta.x * 0.24f;
+                    OrbitPitchDegrees = Mathf.Clamp(OrbitPitchDegrees - delta.y * 0.18f, 8f, 62f);
+                }
+                _orbitDragging = true;
+                _lastPointer = pos;
+            }
+            else
+            {
+                _orbitDragging = false;
+            }
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(scroll) > 0.01f)
+                OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.012f, 5.5f, 20f);
+        }
+
+        private void TickHeroLocomotionAndGroundClick(float dt)
+        {
+            var kb = Keyboard.current;
+            Vector2 move = Vector2.zero;
+            if (kb != null)
+            {
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
+            }
+
+            bool sprint = kb != null && kb.leftShiftKey.isPressed;
+
+            // Clique esquerdo: seleciona inimigo (2× ataca) ou move até o ponto clicado no solo
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsPointerOverUi())
+                HandleWorldLeftClick(mouse.position.ReadValue());
+
+            Vector3 wishDir = Vector3.zero;
+            if (move.sqrMagnitude > 0.01f)
+            {
+                _hasMoveTarget = false;
+                Quaternion yawQ = Quaternion.Euler(0f, OrbitYawDegrees, 0f);
+                wishDir = (yawQ * new Vector3(move.x, 0f, move.y)).normalized;
+            }
+            else if (_hasMoveTarget)
+            {
+                Vector3 toTarget = _moveTargetPos - _heroActor.position;
+                toTarget.y = 0f;
+                if (toTarget.magnitude > 0.9f)
+                    wishDir = toTarget.normalized;
+                else
+                    _hasMoveTarget = false;
+            }
+
+            float speed = HeroMoveSpeed * (sprint ? 1.42f : 1.0f);
+            Vector3 cur = _heroActor.position;
+            if (wishDir.sqrMagnitude > 0.001f)
+            {
+                Vector3 next = cur + wishDir * (speed * dt);
+                bool gateBlocked = !_progress.RefineryGateOpened && next.z > 73.5f && cur.z <= 74.5f && Mathf.Abs(next.x) < 22f;
+                float nextFloorY = FerrumIXWorldData.SampleWalkableFloorY(next.x, next.z, out bool nextWalkable);
+                if (!gateBlocked && nextWalkable && Mathf.Abs(nextFloorY - _floorY) <= 2.8f)
+                {
+                    cur.x = next.x;
+                    cur.z = next.z;
+                    _floorY = nextFloorY;
+                }
+                else
+                {
+                    // Tenta deslizar por eixo separado (X ou Z)
+                    float yX = FerrumIXWorldData.SampleWalkableFloorY(next.x, cur.z, out bool okX);
+                    if (!gateBlocked && okX && Mathf.Abs(yX - _floorY) <= 2.8f) { cur.x = next.x; _floorY = yX; }
+                    float yZ = FerrumIXWorldData.SampleWalkableFloorY(cur.x, next.z, out bool okZ);
+                    if (!gateBlocked && okZ && Mathf.Abs(yZ - _floorY) <= 2.8f) { cur.z = next.z; _floorY = yZ; }
+                }
+
+                Quaternion targetRot = Quaternion.LookRotation(wishDir, Vector3.up);
+                _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, targetRot, 1f - Mathf.Exp(-12f * dt));
+
+                if (GameSettingsManager.CameraMode == CameraFollowMode.FluidAutoFollow && !_orbitDragging && Mathf.Abs(move.x) > 0.15f)
+                {
+                    OrbitYawDegrees = Mathf.LerpAngle(OrbitYawDegrees, _heroActor.eulerAngles.y, 1f - Mathf.Exp(-2.4f * dt));
+                }
+            }
+
+            // Pulo (tecla Q ou C — Espaço é reservado para Auto-Attack conforme padrão oficial!)
+            if (_grounded && kb != null && (kb.qKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame))
+            {
+                _jumpVelY = 6.8f;
+                _grounded = false;
+            }
+            if (!_grounded)
+            {
+                _jumpVelY -= 19.5f * dt;
+                cur.y += _jumpVelY * dt;
+                float groundTarget = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+                if (cur.y <= groundTarget)
+                {
+                    cur.y = groundTarget;
+                    _jumpVelY = 0f;
+                    _grounded = true;
+                }
+            }
+            else
+            {
+                cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+            }
+
+            _heroActor.position = cur;
+
+            // Atualiza animação de caminhada/idle do herói
+            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+            if (animCtrl != null)
+            {
+                float moveSpeedNorm = wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f;
+                animCtrl.SetExplorationLocomotion(moveSpeedNorm, sprint, _floorY, dt);
+            }
+
+            // Checa risco térmico se o jogador chegar na borda da lava/ácido (dano suave de alerta)
+            _lavaHazardTick -= dt;
+            if (_lavaHazardTick <= 0f && (FerrumIXWorldData.IsMoltenLavaChannel(cur.x, cur.z) || FerrumIXWorldData.IsAcidTrench(cur.x, cur.z)))
+            {
+                float checkY = FerrumIXWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool onDeck);
+                if (!onDeck && cur.y <= checkY + 0.5f)
+                {
+                    _lavaHazardTick = 1.1f;
+                    ApplyDamageToHero(Mathf.Max(12, _heroUnit != null ? _heroUnit.MaxHp / 18 : 25), "CALOR DA ESCÓRIA");
+                }
+            }
+        }
+
+        private void TickDanteCompanionFollowAndFire(float dt)
+        {
+            if (_danteFollowActor == null || _heroActor == null) return;
+            Vector3 desired = _heroActor.position - _heroActor.forward * 2.4f + _heroActor.right * 1.8f;
+            float gy = FerrumIXWorldData.SampleWalkableFloorY(desired.x, desired.z, out bool ok);
+            desired.y = ok ? gy : _floorY;
+
+            Vector3 dPos = _danteFollowActor.position;
+            Vector3 delta = desired - dPos;
+            delta.y = 0f;
+            if (delta.magnitude > 1.35f)
+            {
+                Vector3 step = delta.normalized * Mathf.Min(delta.magnitude, HeroMoveSpeed * 1.15f * dt);
+                dPos.x += step.x;
+                dPos.z += step.z;
+                float fy = FerrumIXWorldData.SampleWalkableFloorY(dPos.x, dPos.z, out bool okStep);
+                dPos.y = okStep ? fy : _floorY;
+                _danteFollowActor.position = dPos;
+                _danteFollowActor.rotation = Quaternion.Slerp(_danteFollowActor.rotation, Quaternion.LookRotation(delta.normalized, Vector3.up), 10f * dt);
+            }
+
+            // Dante dispara tiros de precisão contra o alvo ativo do jogador em combate!
+            _danteFireCooldown -= dt;
+            if (_danteFireCooldown <= 0f && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            {
+                float dist = Vector3.Distance(dPos, _selectedEnemy.Root.position);
+                if (dist <= 22f)
+                {
+                    _danteFireCooldown = 2.4f;
+                    Vector3 aim = (_selectedEnemy.Root.position - dPos);
+                    aim.y = 0f;
+                    if (aim.sqrMagnitude > 0.01f) _danteFollowActor.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
+                    int danteDmg = Mathf.Max(48, (_heroUnit != null ? _heroUnit.Attack : 120) / 2);
+                    DealDamageToEnemy(_selectedEnemy, danteDmg, isCrit: false, "DANTE · TIRO CIRÚRGICO");
+                }
+            }
+        }
+
+        private void TickInteractionProximityAndPrompt(float dt)
+        {
+            _nearestStation = null;
+            _nearestLootDrop = null;
+
+            // 1. Prioriza coleta de loot físico 3D no chão (SOB / itens dropados de monstros e chefes)
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null && _heroActor != null)
+                _nearestLootDrop = lootMgr.FindNearestCollectible(_heroActor.position, 4.2f);
+
+            // 2. Procura estação interativa [F] mais próxima
+            float bestDist = float.MaxValue;
+            if (_nearestLootDrop == null && _world != null && _heroActor != null)
+            {
+                Vector3 hp = _heroActor.position;
+                for (int i = 0; i < _world.Interactables.Count; i++)
+                {
+                    var st = _world.Interactables[i];
+                    if (st == null || !st.gameObject.activeInHierarchy) continue;
+                    float d = Vector3.Distance(hp, st.transform.position);
+                    if (d <= st.SearchRadiusMeters && d < bestDist)
+                    {
+                        bestDist = d;
+                        _nearestStation = st;
+                    }
+                }
+            }
+
+            if (_nearestLootDrop != null)
+            {
+                string txt = WorldInteractPromptView.CurrentInteractText(_nearestLootDrop.BuildPromptText(GameSettingsManager.CurrentLanguage), socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestLootDrop.transform.position + Vector3.up * 1.15f, txt, true, dt);
+            }
+            else if (_nearestStation != null)
+            {
+                string label = IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt;
+                string txt = WorldInteractPromptView.CurrentInteractText(label, socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
+            }
+            else
+            {
+                _worldPrompt.Hide(dt);
+            }
+
+            var kb = Keyboard.current;
+            if (kb != null && kb.fKey.wasPressedThisFrame)
+                ExecuteCurrentInteract();
+        }
+
+        private void ExecuteCurrentInteract()
+        {
+            if (_nearestLootDrop != null)
+            {
+                var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+                if (lootMgr != null && _session != null)
+                {
+                    lootMgr.TryCollect(_nearestLootDrop, _session, _heroActor, msg => ShowToast(msg, 3.0f));
+                    _unifiedCompactHud?.Refresh(_session);
+                }
+                return;
+            }
+            if (_nearestStation != null)
+                HandleStationInteraction(_nearestStation);
+        }
+
+        private void HandleStationInteraction(FerrumIXInteractableStation st)
+        {
+            if (st == null) return;
+            switch (st.InteractKind)
+            {
+                case FerrumIXInteractKind.Checkpoint:
+                    ActivateCheckpoint(st.InteractRefId, IsEnglish ? st.DisplayNameEn : st.DisplayNamePt, openSaveSlotsModal: true);
+                    break;
+
+                case FerrumIXInteractKind.DanteCompanion:
+                    OpenDanteRecruitmentModal();
+                    break;
+
+                case FerrumIXInteractKind.DoctorNedaDilemma:
+                    OpenDoctorNedaDilemmaModal();
+                    break;
+
+                case FerrumIXInteractKind.ManometerAlpha:
+                case FerrumIXInteractKind.ManometerBeta:
+                case FerrumIXInteractKind.ManometerGamma:
+                    HandleManometerInteraction(st.InteractKind);
+                    break;
+
+                case FerrumIXInteractKind.RefineryBlastGate:
+                    HandleRefineryBlastGateInteraction();
+                    break;
+
+                case FerrumIXInteractKind.MedicStation:
+                    HealSquadAtSouthDomeMedic();
+                    break;
+
+                case FerrumIXInteractKind.TreasureChest:
+                case FerrumIXInteractKind.SuperChest:
+                    OpenFerrumTreasureChest(st.InteractRefId, st.InteractKind == FerrumIXInteractKind.SuperChest);
+                    break;
+
+                case FerrumIXInteractKind.KineticCrystalAltar:
+                    ClaimKineticCrystalFragment03();
+                    break;
+
+                case FerrumIXInteractKind.MothershipExtractionPad:
+                    ReturnToMotherShipFromFerrumIX();
+                    break;
+            }
+        }
+
+        private void OpenDanteRecruitmentModal()
+        {
+            bool en = IsEnglish;
+            var buttons = new List<(string, Action)>();
+            if (!_progress.DanteRecruited)
+            {
+                buttons.Add((en ? "✦ Recruit Dante Ferros (Ballistic Engineer)" : "✦ Recrutar Dante Ferros (Engenheiro Balístico)", () =>
+                {
+                    _progress.DanteRecruited = true;
+                    _session?.EnsureDanteFerrosInPlayerSquad();
+                    ActivateDanteCompanionInField();
+                    PersistProgress();
+                    CloseNarrativeModal();
+                    ShowToast(en
+                        ? "✦ Dante Ferros joined your squad with his Gravitational Pulse Rifle!"
+                        : "✦ Dante Ferros juntou-se ao Esquadrão com o Canhão Gravitacional Singular!", 4.4f);
+                }));
+            }
+            else
+            {
+                buttons.Add((en ? "Review Pressure Grid Objective" : "Revisar Objetivo da Malha de Pressão", CloseNarrativeModal));
+            }
+            OpenNarrativeModal(FerrumIXDialogueCatalog.GetDanteIntroTitle(en), FerrumIXDialogueCatalog.GetDanteIntroBody(en), buttons);
+        }
+
+        private void OpenDoctorNedaDilemmaModal()
+        {
+            bool en = IsEnglish;
+            _progress.MetDoctorNeda = true;
+            var buttons = new List<(string, Action)>();
+
+            if (_progress.DilemmaChoice == FerrumIXDilemmaChoice.None)
+            {
+                if (_progress.CanChooseThirdWay)
+                {
+                    buttons.Add((en
+                        ? "✦ [THIRD WAY] Kinetic Bypass (Pressure Grid 3/3 · Saves Dr. Neda +90 Dust)"
+                        : "✦ [TERCEIRA VIA] Bypass Cinético (Malha 3/3 · Salva Dra. Neda +90 Pó)",
+                        () => ResolveSouthDomeDilemma(FerrumIXDilemmaChoice.ThirdWayKineticBypass)));
+                }
+                buttons.Add((en
+                    ? "⚔ [COMPASSION] Thermodynamic Trial (Brutal Horde · Saves Dr. Neda +110 Dust)"
+                    : "⚔ [COMPAIXÃO] Provação Termodinâmica (Horda Brutal · Salva Dra. Neda +110 Pó)",
+                    () => ResolveSouthDomeDilemma(FerrumIXDilemmaChoice.CompassionBrutalHorde)));
+
+                buttons.Add((en
+                    ? "⚡ [SHORTCUT] Fast Core Extraction (+350 SOB · Sacrifices South Dome)"
+                    : "⚡ [ATALHO] Extração Rápida (+350 SOB · Sacrifica a Cúpula Sul)",
+                    () => ResolveSouthDomeDilemma(FerrumIXDilemmaChoice.ShortcutExtract)));
+            }
+            else
+            {
+                buttons.Add((en ? "Rest & Heal Squad (100% HP/MP)" : "Restaurar 100% HP/MP no Posto Médico", () =>
+                {
+                    CloseNarrativeModal();
+                    HealSquadAtSouthDomeMedic();
+                }));
+            }
+
+            OpenNarrativeModal(FerrumIXDialogueCatalog.GetDoctorNedaTitle(en), FerrumIXDialogueCatalog.GetDoctorNedaBody(_progress, en), buttons);
+        }
+
+        private void ResolveSouthDomeDilemma(FerrumIXDilemmaChoice choice)
+        {
+            _progress.DilemmaChoice = choice;
+            if (choice == FerrumIXDilemmaChoice.ShortcutExtract && _session?.Inventory != null)
+                _session.Inventory.Gold += 350;
+            else if (choice == FerrumIXDilemmaChoice.CompassionBrutalHorde && _session != null)
+                _session.CrystalDust += 110;
+            else if (choice == FerrumIXDilemmaChoice.ThirdWayKineticBypass && _session != null)
+                _session.CrystalDust += 90;
+
+            SpawnDilemmaHordeReinforcementsIfNeeded();
+            PersistProgress();
+            CloseNarrativeModal();
+
+            string msg = choice == FerrumIXDilemmaChoice.ThirdWayKineticBypass
+                ? "✦ TERCEIRA VIA ATIVADA! Bypass Cinético salvou os 400 operários e liberou o Portão da Refinaria!"
+                : choice == FerrumIXDilemmaChoice.CompassionBrutalHorde
+                    ? "⚔ PROVAÇÃO TERMODINÂMICA! Cúpula Sul evacuada — horda de reforço detectada na Refinaria!"
+                    : "⚡ ATALHO ESCOLHIDO (+350 SOB). O bloqueio da Refinaria foi forçado.";
+            ShowToast(msg, 4.5f);
+        }
+
+        private void HandleManometerInteraction(FerrumIXInteractKind kind)
+        {
+            bool already = (kind == FerrumIXInteractKind.ManometerAlpha && _progress.ManometerAlphaEqualized)
+                        || (kind == FerrumIXInteractKind.ManometerBeta && _progress.ManometerBetaEqualized)
+                        || (kind == FerrumIXInteractKind.ManometerGamma && _progress.ManometerGammaEqualized);
+            if (already)
+            {
+                ShowToast(IsEnglish ? "This pressure manometer is already equalized." : "Este manômetro já está equalizado em equilíbrio ciano.", 2.6f);
+                return;
+            }
+
+            if (kind == FerrumIXInteractKind.ManometerAlpha) _progress.ManometerAlphaEqualized = true;
+            else if (kind == FerrumIXInteractKind.ManometerBeta) _progress.ManometerBetaEqualized = true;
+            else if (kind == FerrumIXInteractKind.ManometerGamma) _progress.ManometerGammaEqualized = true;
+
+            UpdateManometerBeaconColor(kind, true);
+            PersistProgress();
+
+            string toast = FerrumIXDialogueCatalog.GetManometerSuccessToast(kind, _progress.ManometersEqualizedCount, IsEnglish);
+            if (_progress.PressureGridSolved)
+            {
+                toast += IsEnglish
+                    ? " · PRESSURE GRID SOLVED! Return to Dr. Neda for the Third Way or breach the Refinery Gate!"
+                    : " · MALHA DE PRESSÃO EQUALIZADA! Fale com Dra. Neda para a Terceira Via ou destrave o Portão!";
+            }
+            ShowToast(toast, 4.5f);
+        }
+
+        private void HandleRefineryBlastGateInteraction()
+        {
+            if (_progress.RefineryGateOpened)
+            {
+                ShowToast(IsEnglish ? "The Refinery Blast Gate is already open." : "O Portão Blindado da Refinaria já está aberto.", 2.4f);
+                return;
+            }
+
+            if (!_progress.CanOpenRefineryGate)
+            {
+                ShowToast(IsEnglish
+                    ? $"🔒 Refinery Gate sealed! Equalize the 3 Manometers ({_progress.ManometersEqualizedCount}/3 East) or decide the South Dome Dilemma (West)."
+                    : $"🔒 Portão da Refinaria selado! Equalize os 3 Manômetros ({_progress.ManometersEqualizedCount}/3 Leste) ou decida o Dilema na Cúpula Sul (Oeste).", 4.4f);
+                return;
+            }
+
+            _progress.RefineryGateOpened = true;
+            SetBlastGateVisualOpen(true);
+            PersistProgress();
+            ShowToast(IsEnglish
+                ? "✦ REFINERY BLAST GATE UNLOCKED! Destroy the Siege Walker and confront General Kargos!"
+                : "✦ PORTÃO BLINDADO DA REFINARIA DESTRAVADO! Destrua o Andarilho de Cerco e enfrente o General Kargos!", 4.5f);
+        }
+
+        private void HealSquadAtSouthDomeMedic()
+        {
+            if (_session?.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var u = _session.PlayerSquad[i];
+                    if (u == null) continue;
+                    u.CurrentHp = u.MaxHp;
+                    u.CurrentMp = u.MaxMp;
+                }
+            }
+            if (_heroActor != null)
+                FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, _heroUnit != null ? _heroUnit.MaxHp : 500, DamagePopupKind.Heal);
+            _unifiedCompactHud?.Refresh(_session);
+            ShowToast(IsEnglish ? "✦ South Dome Medical Pod: 100% HP & MP restored!" : "✦ Posto Médico da Cúpula Sul: 100% de HP e MP restaurados!", 3.2f);
+        }
+
+        private void OpenFerrumTreasureChest(string chestId, bool isSuper)
+        {
+            if (string.IsNullOrEmpty(chestId) || _progress.OpenedChests.Contains(chestId)) return;
+            _progress.OpenedChests.Add(chestId);
+            if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null)
+                go.SetActive(false);
+
+            var rng = new System.Random(chestId.GetHashCode() ^ Environment.TickCount);
+            var res = TreasureChestCatalog.RollChestContents(
+                chestId,
+                FerrumIXIds.SpacePlanetId,
+                rng,
+                dangerLevel: 2,
+                kind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
+                displayName: isSuper ? "Super Baú do Cofre da Refinaria" : "Baú de Suprimentos de Ferrum-IX");
+
+            int gold = res != null ? res.GoldEarned : (isSuper ? 420 : 180);
+            int dust = res != null ? res.CrystalDustEarned : 0;
+            string firstItemName = "Suprimentos de Ferrum-IX";
+            if (_session?.Inventory != null)
+            {
+                _session.Inventory.Gold += gold;
+                _session.CrystalDust += dust;
+                if (res?.DroppedItems != null)
+                {
+                    for (int i = 0; i < res.DroppedItems.Count; i++)
+                    {
+                        var d = res.DroppedItems[i];
+                        if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
+                        _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
+                        if (i == 0) firstItemName = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                    }
+                }
+            }
+            PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+
+            ShowToast($"✦ {(isSuper ? "SUPER BAÚ" : "BAÚ")} ABERTO: +{gold} SOB · {firstItemName}!", 3.8f);
+        }
+
+        private void ClaimKineticCrystalFragment03()
+        {
+            if (!_progress.KargosDefeated)
+            {
+                ShowToast(IsEnglish ? "Defeat Armored General Kargos first!" : "Derrote o General Blindado Kargos primeiro!", 3.0f);
+                return;
+            }
+            if (_progress.KineticCrystalClaimed) return;
+
+            _progress.KineticCrystalClaimed = true;
+            _progress.Chapter03Completed = true;
+            if (_world?.KineticCrystalAltarRoot != null)
+                _world.KineticCrystalAltarRoot.SetActive(false);
+
+            _session?.CompleteChapter03FerrumIX(out _);
+            PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
+
+            bool en = IsEnglish;
+            var buttons = new List<(string, Action)>
+            {
+                (en ? "✦ Return to Planetary Mothership (Next: Ch. IV Node-Zero)" : "✦ Retornar à Nave-Mãe Planetária (Próx.: Cap. IV Nó-Zero)", ReturnToMotherShipFromFerrumIX),
+                (en ? "Continue Exploring Ferrum-IX" : "Continuar Explorando Ferrum-IX", CloseNarrativeModal)
+            };
+            OpenNarrativeModal(FerrumIXDialogueCatalog.GetChapterVictoryTitle(en), FerrumIXDialogueCatalog.GetChapterVictoryBody(_progress, en), buttons);
+        }
+
+        private void ActivateCheckpoint(string cpId, string label, bool openSaveSlotsModal)
+        {
+            if (_session == null) return;
+            _progress.ActivatedCheckpoints.Add(cpId);
+            if (_world != null && _world.Checkpoints.TryGetValue(cpId, out var vis) && vis != null)
+                vis.SetActivated(true);
+
+            // Consolida XP da sessão + cura completa + salva checkpoint real!
+            long consolidatedXp = SessionUnconsolidatedXpRules.ConsolidateSquad(_session.PlayerSquad, _session.ReserveSquad);
+            if (_session.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var u = _session.PlayerSquad[i];
+                    if (u == null) continue;
+                    u.CurrentHp = u.MaxHp;
+                    u.CurrentMp = u.MaxMp;
+                }
+            }
+
+            PersistProgress();
+            float px = _heroActor != null ? _heroActor.position.x : FerrumIXWorldData.DefaultSpawnX;
+            float pz = _heroActor != null ? _heroActor.position.z : FerrumIXWorldData.DefaultSpawnZ;
+            float pyaw = _heroActor != null ? _heroActor.eulerAngles.y : 0f;
+
+            _session.ActivateAndPersistCheckpoint(cpId, label, FerrumIXIds.SceneName, out int savedSlot, px, pz, pyaw);
+            _unifiedCompactHud?.Refresh(_session);
+
+            string xpNote = consolidatedXp > 0L ? $" (+{consolidatedXp:N0} XP consolidado)" : "";
+            ShowToast(savedSlot > 0
+                ? $"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!"
+                : $"✦ Checkpoint Salvo em Ferrum-IX{xpNote}!", 3.8f);
+
+            if (openSaveSlotsModal && _saveSlotsModal != null)
+                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+        }
+
+        public void ReturnToMotherShipFromFerrumIX()
+        {
+            PersistProgress();
+            if (_session != null)
+            {
+                _session.EnterMotherShipDeck(MotherShipDeckId.Deck1_CommandBridge);
+                KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            }
+            if (!MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", _session))
+                SceneManager.LoadScene("Scene_MotherShip_Base", LoadSceneMode.Single);
+        }
+
+        private void PersistProgress()
+        {
+            if (_session != null && _progress != null)
+                _session.SaveFerrumIXProgress(_progress.ToSaveString());
+        }
+
+        private void UpdateCameraTransform()
+        {
+            if (MainCamera == null || _heroActor == null) return;
+            Quaternion rot = Quaternion.Euler(OrbitPitchDegrees, OrbitYawDegrees, 0f);
+            Vector3 pivot = _heroActor.position + Vector3.up * 1.75f;
+            Vector3 camPos = pivot - (rot * Vector3.forward) * OrbitDistanceMeters;
+            MainCamera.transform.SetPositionAndRotation(camPos, rot);
+        }
+
+        private void UpdateZoneBannerAndHud()
+        {
+            if (_heroActor == null) return;
+            var z = FerrumIXWorldData.ClassifyZone(_heroActor.position.x, _heroActor.position.z);
+            if (z != CurrentZone)
+            {
+                CurrentZone = z;
+                if (_zoneBannerText != null)
+                    _zoneBannerText.text = $"FERRUM-IX · {FerrumIXWorldData.GetZoneDisplayName(z, IsEnglish).ToUpperInvariant()}";
+            }
+        }
+
+        private void BuildOverlayHudAndModal()
+        {
+            var canvasGo = new GameObject("FerrumIX_HudCanvas");
+            canvasGo.transform.SetParent(transform, false);
+            _hudCanvas = canvasGo.AddComponent<Canvas>();
+            _hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _hudCanvas.sortingOrder = 100;
+            canvasGo.AddComponent<GraphicRaycaster>();
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            _hudFont = PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            // Banner de Zona AAA no topo central
+            var banner = new GameObject("ZoneBanner", typeof(RectTransform));
+            banner.transform.SetParent(canvasGo.transform, false);
+            var brt = banner.GetComponent<RectTransform>();
+            brt.anchorMin = new Vector2(0.5f, 1f);
+            brt.anchorMax = new Vector2(0.5f, 1f);
+            brt.anchoredPosition = new Vector2(0f, -24f);
+            brt.sizeDelta = new Vector2(540f, 38f);
+            CosmicOrnateGraphic.Create(banner.transform, "BannerFrame", CosmicOrnateStyle.Header, 7f);
+            _zoneBannerText = CreateUiText("ZoneTitle", banner.transform, _hudFont, 15, TextAnchor.MiddleCenter,
+                new Color(1.00f, 0.88f, 0.56f), Vector2.zero, new Vector2(520f, 32f));
+            _zoneBannerText.fontStyle = FontStyle.Bold;
+            _zoneBannerText.text = $"FERRUM-IX · {FerrumIXWorldData.GetZoneDisplayName(CurrentZone, IsEnglish).ToUpperInvariant()}";
+
+            // Toast cósmico
+            _toastRootGo = new GameObject("ToastCard", typeof(RectTransform));
+            _toastRootGo.transform.SetParent(canvasGo.transform, false);
+            var trt = _toastRootGo.GetComponent<RectTransform>();
+            trt.anchorMin = new Vector2(0.5f, 0.86f);
+            trt.anchorMax = new Vector2(0.5f, 0.86f);
+            trt.anchoredPosition = Vector2.zero;
+            trt.sizeDelta = new Vector2(760f, 44f);
+            CosmicOrnateGraphic.Create(_toastRootGo.transform, "ToastFrame", CosmicOrnateStyle.Pill, 13f);
+            _toastText = CreateUiText("ToastText", _toastRootGo.transform, _hudFont, 14, TextAnchor.MiddleCenter,
+                new Color(1.00f, 0.94f, 0.72f), Vector2.zero, new Vector2(720f, 38f));
+            _toastText.fontStyle = FontStyle.Bold;
+            _toastRootGo.SetActive(false);
+
+            // Modal Narrativo / Dilema Cósmico Ornamentado AAA
+            _narrativeModalPanel = new GameObject("FerrumIX_NarrativeModal", typeof(RectTransform));
+            _narrativeModalPanel.transform.SetParent(canvasGo.transform, false);
+            var mrt = _narrativeModalPanel.GetComponent<RectTransform>();
+            mrt.anchorMin = new Vector2(0.5f, 0.5f);
+            mrt.anchorMax = new Vector2(0.5f, 0.5f);
+            mrt.sizeDelta = new Vector2(820f, 560f);
+            CosmicOrnateGraphic.Create(_narrativeModalPanel.transform, "ModalFrame", CosmicOrnateStyle.Panel, 19f);
+
+            var header = new GameObject("ModalHeader", typeof(RectTransform));
+            header.transform.SetParent(_narrativeModalPanel.transform, false);
+            var hrt = header.GetComponent<RectTransform>();
+            hrt.anchoredPosition = new Vector2(0f, 232f);
+            hrt.sizeDelta = new Vector2(770f, 54f);
+            CosmicOrnateGraphic.Create(header.transform, "HeaderFrame", CosmicOrnateStyle.Header, 5f);
+            _narrativeModalTitle = CreateUiText("Title", header.transform, _hudFont, 18, TextAnchor.MiddleCenter,
+                new Color(1.00f, 0.88f, 0.52f), Vector2.zero, new Vector2(740f, 44f));
+            _narrativeModalTitle.fontStyle = FontStyle.Bold;
+
+            var bodyCard = new GameObject("BodyCard", typeof(RectTransform));
+            bodyCard.transform.SetParent(_narrativeModalPanel.transform, false);
+            var bcrd = bodyCard.GetComponent<RectTransform>();
+            bcrd.anchoredPosition = new Vector2(0f, 70f);
+            bcrd.sizeDelta = new Vector2(760f, 236f);
+            CosmicOrnateGraphic.Create(bodyCard.transform, "BodyFrame", CosmicOrnateStyle.Card, 11f);
+            _narrativeModalBody = CreateUiText("Body", bodyCard.transform, _hudFont, 14, TextAnchor.UpperLeft,
+                new Color(0.92f, 0.96f, 1.00f), Vector2.zero, new Vector2(720f, 210f));
+
+            var btnsGo = new GameObject("ButtonsRoot", typeof(RectTransform), typeof(VerticalLayoutGroup));
+            btnsGo.transform.SetParent(_narrativeModalPanel.transform, false);
+            var br = btnsGo.GetComponent<RectTransform>();
+            br.anchoredPosition = new Vector2(0f, -155f);
+            br.sizeDelta = new Vector2(760f, 196f);
+            var vlg = btnsGo.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 8f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandHeight = false;
+            _narrativeModalButtonsRoot = btnsGo.transform;
+
+            _narrativeModalPanel.SetActive(false);
+        }
+
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        {
+            if (_narrativeModalPanel == null) return;
+            _narrativeModalTitle.text = title;
+            _narrativeModalBody.text = body;
+            for (int i = _narrativeModalButtonsRoot.childCount - 1; i >= 0; i--)
+                Destroy(_narrativeModalButtonsRoot.GetChild(i).gameObject);
+
+            if (buttons != null)
+            {
+                for (int i = 0; i < buttons.Count; i++)
+                    AddModalButton(buttons[i].Label, buttons[i].OnClick, isDanger: false, seed: 11f + i * 5f);
+            }
+            AddModalButton(IsEnglish ? "Close [ESC]" : "Fechar [ESC]", CloseNarrativeModal, isDanger: true, seed: 89f);
+
+            _narrativeModalPanel.SetActive(true);
+            _narrativeModalOpen = true;
+            UIInputBlocker.SetModalOpen("ferrum_ix_modal", true);
+        }
+
+        private void CloseNarrativeModal()
+        {
+            if (_narrativeModalPanel != null) _narrativeModalPanel.SetActive(false);
+            _narrativeModalOpen = false;
+            UIInputBlocker.SetModalOpen("ferrum_ix_modal", false);
+        }
+
+        private void AddModalButton(string label, Action onClick, bool isDanger, float seed)
+        {
+            var go = new GameObject("Btn_" + label, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            go.transform.SetParent(_narrativeModalButtonsRoot, false);
+            go.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.004f);
+            go.GetComponent<LayoutElement>().preferredHeight = 40f;
+            var ornate = CosmicOrnateGraphic.Create(go.transform, "Ornate", isDanger ? CosmicOrnateStyle.DangerButton : CosmicOrnateStyle.Button, seed);
+            ornate.raycastTarget = false;
+            go.GetComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
+            var txt = CreateUiText("Label", go.transform, _hudFont, 14, TextAnchor.MiddleCenter,
+                isDanger ? new Color(1.00f, 0.86f, 0.86f) : Color.white, Vector2.zero, new Vector2(720f, 34f));
+            txt.fontStyle = FontStyle.Bold;
+            txt.raycastTarget = false;
+            txt.text = label;
+        }
+
+        public void ShowToast(string msg, float seconds = 3.2f)
+        {
+            if (_toastText == null) return;
+            _toastText.text = msg;
+            if (_toastRootGo != null) _toastRootGo.SetActive(true);
+            _toastTimer = seconds;
+            SfxBus.RaiseToast(msg);
+        }
+
+        private void TickToast(float dt)
+        {
+            if (_toastTimer <= 0f) return;
+            _toastTimer -= dt;
+            if (_toastTimer <= 0f && _toastRootGo != null)
+                _toastRootGo.SetActive(false);
+        }
+
+        private static Text CreateUiText(string name, Transform parent, Font font, int fontSize, TextAnchor align, Color color, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            var t = go.GetComponent<Text>();
+            t.font = font;
+            t.fontSize = fontSize;
+            t.alignment = align;
+            t.color = color;
+            return t;
+        }
+    }
+}

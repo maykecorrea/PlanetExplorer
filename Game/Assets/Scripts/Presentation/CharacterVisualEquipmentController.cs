@@ -89,7 +89,7 @@ namespace PlanetDiscover.Presentation
             {
                 if (!allowArmorVisuals
                     && binding.Slot != EquipmentSlot.Weapon
-                    && binding.Slot != EquipmentSlot.OffHand)
+                    && binding.Slot != EquipmentSlot.Shield)
                     continue;
                 SpawnAttachmentForBinding(binding);
             }

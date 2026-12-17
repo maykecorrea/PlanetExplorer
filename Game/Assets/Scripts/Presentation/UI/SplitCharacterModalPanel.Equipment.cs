@@ -455,9 +455,9 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         hasSiblingGlow = true;
                         isUnifiedSiblingFull = unified;
-                        siblingColor = CosmicTheme.Hex(pal.PrimaryHex);
-                        siblingGlowColor = CosmicTheme.Hex(pal.GlowHex);
-                        siblingFillColor = CosmicTheme.Hex(pal.FillHex);
+                        siblingColor = CosmicTheme.Hex((int)pal.PrimaryHex);
+                        siblingGlowColor = CosmicTheme.Hex((int)pal.GlowHex);
+                        siblingFillColor = CosmicTheme.Hex((int)pal.FillHex);
                     }
                 }
             }

@@ -84,7 +84,7 @@ namespace PlanetDiscover.Presentation.UI
             _backdrop.style.display = DisplayStyle.Flex;
             _backdrop.BringToFront();
             UIInputBlocker.RegisterPickArea(_backdrop);
-            SfxBus.RaisePanel("hangar_fleet_builder", true);
+            PlanetDiscover.Presentation.Audio.SfxBus.RaisePanel("hangar_fleet_builder", true);
         }
 
         public void Hide()
@@ -335,9 +335,9 @@ namespace PlanetDiscover.Presentation.UI
         public void RefreshAll()
         {
             if (_session == null) return;
-            bool en = LocalizationCatalog.CurrentLanguage == GameLanguage.English;
+            bool en = GameSettingsManager.CurrentLanguage == GameLanguage.EN;
 
-            if (_session.Hangar == null) _session.Hangar = new HangarFleetManager();
+            if (_session.Hangar == null) return;
             HangarBattleFleetRules.EnsureInitialized(_session.Hangar);
 
             int metals = Math.Max(_session.ResourceMine?.Metals ?? 0, _session.Inventory?.GetCount("res_metals") ?? 0);

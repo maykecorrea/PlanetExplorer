@@ -1125,7 +1125,8 @@ namespace PlanetDiscover.Presentation.UI
 
                 string capturedUnitId = unit.UnitId;
                 bool capturedWasActive = isActive;
-                bool hasCdLock = isActive && unit.GetLongestActiveCooldown(out _, out float lockRemainSec);
+                float lockRemainSec = 0f;
+                bool hasCdLock = isActive && unit.GetLongestActiveCooldown(out _, out lockRemainSec);
                 string toggleLabel = isActive
                     ? (hasCdLock
                         ? $"⏳ EM RECARGA ({CombatUnitState.FormatCooldownDuration(lockRemainSec)})"
@@ -1239,7 +1240,7 @@ namespace PlanetDiscover.Presentation.UI
                     var btn = CreatePartyAiChip($"btn_party_all_mode_{capturedMode}", PartnerAiLabels.Mode(capturedMode).ToUpperInvariant(), allMatch, () =>
                     {
                         session?.ApplyPartyWideAiMode(capturedMode);
-                        _partyStage?.PlayPartyWideAttitudeReaction(capturedMode);
+                        _partyFormationStage?.PlayPartyWideAttitudeReaction(capturedMode);
                         _feedback?.ShowToast($"Ordem do grupo: Todos em modo {PartnerAiLabels.Mode(capturedMode)}!", CombatFeedbackStyle.AchievementToast, 2.0f);
                         RefreshPartyManagementUI();
                     });
@@ -1314,7 +1315,8 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         aiSettings.Mode = cm;
                         session?.NotifyPartyAiChanged();
-                        _partyStage?.PlayAttitudeReaction(_selectedPartySlotIndex, cm);
+                        if (activeIdx >= 0)
+                            _partyFormationStage?.PlayAttitudeReaction(activeIdx, cm);
                         RefreshPartyManagementUI();
                     }));
                 }

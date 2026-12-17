@@ -153,11 +153,20 @@ namespace PlanetDiscover.Tests.EditMode
             var world = new SpaceFlightPhysicsWorld(galaxy, 7742);
 
             Assert.AreEqual(27, world.Bodies.Count, "Contagem canônica de 27 corpos planetários/estelar preservada.");
-            Assert.GreaterOrEqual(world.OrbitalHubs.Count, 2, "Hubs orbitais incluem Áurea-Nexo e a Nave-Mãe Planetária (Base Central).");
+            Assert.GreaterOrEqual(world.OrbitalHubs.Count, 2, "Hubs orbitais incluem Planeta Confederado Galáctico (Áurea-Nexo) e a Nave-Mãe Planetária (Base Central).");
             var hub = world.GetBody(AureaNexoWorldData.HubBodyId);
             Assert.IsNotNull(hub);
             Assert.AreEqual(AureaNexoWorldData.HubBodyId, hub.BodyId);
-            Assert.Greater(hub.DockingOrbitRadius, 30f);
+            Assert.AreEqual(AureaNexoWorldData.ConfederatedPlanetNamePt, hub.Name);
+            Assert.GreaterOrEqual(hub.SurfaceRadius, 800f, "Planeta Confederado Galáctico deve estar em escala planetária real (Super-Terra Ecumenópole ~873,6m).");
+            Assert.Greater(hub.AtmosphereRadius, hub.SurfaceRadius);
+            Assert.Greater(hub.DockingOrbitRadius, hub.AtmosphereRadius);
+            Assert.IsTrue(StarMapAtlasRules.IsConfederatedCapitalPlanet(hub.BodyId));
+            var descPt = StarMapAtlasRules.Describe(hub.BodyId, hub.Name, english: false);
+            Assert.AreEqual(AureaNexoWorldData.ConfederatedPlanetNamePt, descPt.DisplayName);
+            Assert.AreEqual("CAPITAL", descPt.ChapterLabel);
+            Assert.IsTrue(world.TryFindBodyContainingPoint(hub.Position, out var solidHit) && solidHit.BodyId == hub.BodyId,
+                "Rematerializar dentro do Planeta Confederado Galáctico deve ser detectado como corpo planetário sólido.");
 
             world.SpawnShipNearPlanet(AureaNexoWorldData.HubBodyId);
             Assert.AreEqual(AureaNexoWorldData.HubBodyId, world.SelectedTargetBodyId);
@@ -180,7 +189,11 @@ namespace PlanetDiscover.Tests.EditMode
                 "Textures/AureaNexo/tex_energy_crystal_cyan_veins_normal",
                 "Textures/AureaNexo/tex_dome_cosmic_stained_glass_normal",
                 "Textures/AureaNexo/tex_floor_dock_heavy_metal_normal",
-                "Textures/UI/Loading/loading_aurea_nexo"
+                "Textures/UI/Loading/loading_aurea_nexo",
+                "Textures/Planets/planet_confederado_galactico_albedo",
+                "Textures/Planets/planet_confederado_galactico_emissive",
+                "Textures/Planets/planet_confederado_galactico_normal",
+                "Textures/Planets/planet_confederado_galactico_tex"
             };
             foreach (string t in textures)
                 Assert.IsNotNull(Resources.Load<Texture2D>(t), $"Textura faltando em Resources: {t}");

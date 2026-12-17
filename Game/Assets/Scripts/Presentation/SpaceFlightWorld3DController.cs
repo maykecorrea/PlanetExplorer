@@ -913,7 +913,7 @@ namespace PlanetDiscover.Presentation
                         targetRadius: 30f,
                         lockedHologram: false,
                         disableShadows: false,
-                        createdMaterialsOut: _playerShipRuntimeMaterials);
+                        createdMaterialsOut: _playerShipRuntimeMats);
                     arkVisual.name = "PlanetaryMothership_CentralBase_3D";
                     Vector3 initVel = ToV3(hub.Velocity);
                     if (initVel.sqrMagnitude > 0.01f)
@@ -948,32 +948,12 @@ namespace PlanetDiscover.Presentation
                     continue;
                 }
 
-                var cityRoot = new GameObject("AureaNexo_VistaCosmica_3D");
-                cityRoot.transform.SetParent(pivot.transform, false);
-                // 1000m de diâmetro orbital -> ~46m em escala de voo espacial 6-DOF (imponente ao lado dos planetas e da nave!)
-                const float spaceCityScale = 0.046f;
-                cityRoot.transform.localScale = Vector3.one * spaceCityScale;
-
-                var macroPrefab = Resources.Load<GameObject>(PlanetDiscover.Core.World.AureaNexoWorldData.OrbitalMacroModelPath);
-                if (macroPrefab != null)
-                {
-                    var baseInst = Instantiate(macroPrefab, cityRoot.transform);
-                    baseInst.name = "aurea_nexo_orbital_macro_Base";
-                    baseInst.transform.localPosition = Vector3.zero;
-                    baseInst.transform.localRotation = Quaternion.identity;
-                    foreach (var c in baseInst.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
-                    hubLoader.BindManifestMaterials(baseInst, PlanetDiscover.Core.World.AureaNexoWorldData.OrbitalMacroManifestPath);
-                }
-
-                // Popula automaticamente os 28 slots Macro (Cidadela, Liceu, 6 Pavilhões, 8 Obeliscos, 12 Fragatas) — auto-swap dos 3D reais!
-                var macroSlotsHost = new GameObject("MacroDropInSlots_3D");
-                macroSlotsHost.transform.SetParent(cityRoot.transform, false);
-                hubLoader.PopulateSlots(macroSlotsHost.transform, PlanetDiscover.Core.World.AureaNexoWorldData.GetOrbitalMacroAssetSlots(), addColliders: false);
-
-                _planetSpinTargets[hub.BodyId] = cityRoot.transform;
+                // Planeta Confederado Galáctico (Áurea-Nexo — Ecumenópole AAA em escala planetária real com construções 3D visíveis do espaço + atmosfera!)
+                var planetSpin = BuildConfederatedGalacticPlanet3D(pivot.transform, hub, hubLoader);
+                _planetSpinTargets[hub.BodyId] = planetSpin;
 
                 var dockRing = BuildRingLine(pivot.transform, "DockingOrbitRing", hub.DockingOrbitRadius,
-                    new Color(0.98f, 0.82f, 0.34f, 0.82f), 0.24f);
+                    new Color(0.98f, 0.82f, 0.34f, 0.82f), 0.18f * 25f);
                 _planetDockRings[hub.BodyId] = dockRing;
             }
         }
@@ -1114,9 +1094,12 @@ namespace PlanetDiscover.Presentation
             lr.material = _lineMat;
 
             bool isFirstBase = string.Equals(body.BodyId, PlanetConquestManager.RecommendedFirstBasePlanetId, StringComparison.OrdinalIgnoreCase);
-            Color c = isFirstBase
-                ? new Color(1.00f, 0.82f, 0.26f, 0.34f)
-                : new Color(0.28f, 0.62f, 0.94f, 0.16f);
+            bool isConfederatedCapital = string.Equals(body.BodyId, PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId, StringComparison.OrdinalIgnoreCase);
+            Color c = isConfederatedCapital
+                ? new Color(0.98f, 0.84f, 0.36f, 0.42f)
+                : isFirstBase
+                    ? new Color(1.00f, 0.82f, 0.26f, 0.34f)
+                    : new Color(0.28f, 0.62f, 0.94f, 0.16f);
             lr.startColor = c;
             lr.endColor = c;
 

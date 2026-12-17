@@ -117,8 +117,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             catch { heroName = null; }
 
             _previousActive = SceneManager.GetActiveScene();
-            _prevCursorLock = Cursor.lockState;
-            _prevCursorVisible = Cursor.visible;
+            _prevCursorLock = UnityEngine.Cursor.lockState;
+            _prevCursorVisible = UnityEngine.Cursor.visible;
             CaptureRenderSettings();
 
             UguiEventSystemBootstrap.Ensure();
@@ -127,8 +127,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _prevTimeScale = Time.timeScale;
             Time.timeScale = 0f;
             UIInputBlocker.OpenModal(InputOwner);
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            UnityEngine.Cursor.lockState = CursorLockMode.None;
+            UnityEngine.Cursor.visible = true;
 
             _scene = SceneManager.CreateScene(RuntimeSceneName + "_" + Time.frameCount);
             SceneManager.SetActiveScene(_scene);
@@ -170,8 +170,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             RestoreRenderSettings();
             ResumeLoadedScenes();
             Time.timeScale = _prevTimeScale <= 0f ? 1f : _prevTimeScale;
-            Cursor.lockState = _prevCursorLock;
-            Cursor.visible = _prevCursorVisible;
+            UnityEngine.Cursor.lockState = _prevCursorLock;
+            UnityEngine.Cursor.visible = _prevCursorVisible;
             UIInputBlocker.CloseModal(InputOwner);
             RestoreEventSystemAndInput();
 

@@ -125,10 +125,17 @@ namespace PlanetDiscover.Presentation.UI
 
         public static bool IsAnyTransitioning => _globalInstance != null && _globalInstance._isTransitioning;
 
+        /// <summary>
+        /// Disparado imediatamente antes do fade-out da tela de loading (100% "Pronto!"), permitindo que vídeos
+        /// cinematográficos pós-loading (ex.: saída da Nave-Mãe no Modo Nave) iniciem sob a cortina sem nenhum flash 3D.
+        /// </summary>
+        public static event Action<string> OnBeforeFadeOut;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticsOnPlay()
         {
             _globalInstance = null;
+            OnBeforeFadeOut = null;
         }
 
         static MapTransitionLoadingController()
@@ -228,8 +235,8 @@ namespace PlanetDiscover.Presentation.UI
             Register("hangar_360_interior", "HANGAR ESPACIAL 360°", "BAÍA SUBTERRÂNEA & FORJA DE NAVES",
                 "Explore o Hangar completo em 360°, inspecione o Caça Estelar Leve, equipe módulos na Forja e decole para o Espaço 3D.",
                 "Textures/UI/Hangar/hangar_360_banner_art", new Color(0.28f, 0.86f, 1.0f));
-            Register("aurea_nexo_orbital", "CAPITAL ORBITAL · HUB GALÁCTICO", "ÁUREA-NEXO — CIDADE DOS ANÉIS GRAVITACIONAIS",
-                "Percorra o Átrio do Soberano, negocie na Bolsa Prismática, aceite contratos imperiais, pesquise no Liceu Astral e contemple a Vista Cósmica [V].",
+            Register("aurea_nexo_orbital", "PLANETA CONFEDERADO GALÁCTICO · CAPITAL", "PLANETA CONFEDERADO GALÁCTICO — ÁUREA-NEXO",
+                "Explore os 9 distritos da Cidade Principal: Grande Empório, Bolsa Prismática, Banco Quântico, Forja Aether, Botica, Clãs, Estaleiro e Vista Cósmica [V].",
                 "Textures/UI/Loading/loading_aurea_nexo", new Color(0.95f, 0.78f, 0.34f));
             Register("arena_whitebox_combat", "SIMULAÇÃO TÁTICA", "ARENA LIVRE 360° — TESTE DE COMBATE",
                 "Use terreno alto (+40% dano), ataques pelas costas (+45%) e Critical Knockback para derrubar inimigos de platôs.",
@@ -606,6 +613,8 @@ namespace PlanetDiscover.Presentation.UI
                 while (Time.realtimeSinceStartup - _backdropStartedAt < LoadingVideoRules.MinDisplaySeconds)
                     yield return null;
 
+                OnBeforeFadeOut?.Invoke(targetMapId);
+
                 if (_overlay != null)
                 {
                     float t = 0f;
@@ -766,6 +775,10 @@ namespace PlanetDiscover.Presentation.UI
                 return "mothership_hub";
             if (string.Equals(sceneName, PlanetDiscover.Core.World.HangarInteriorGridData.SceneName, StringComparison.OrdinalIgnoreCase))
                 return PlanetDiscover.Core.World.HangarInteriorGridData.LoadingMapId;
+            if (string.Equals(sceneName, PlanetDiscover.Core.World.AureaNexoWorldData.SceneName, StringComparison.OrdinalIgnoreCase))
+                return PlanetDiscover.Core.World.AureaNexoWorldData.MapLoadingId;
+            if (string.Equals(sceneName, PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                return PlanetDiscover.Core.FerrumIX.FerrumIXIds.LoadingMapId;
             return "planet_terra_verde";
         }
 
@@ -1457,6 +1470,8 @@ namespace PlanetDiscover.Presentation.UI
                 yield return GlideToCompleteAndShowReadyRoutine();
                 yield return null;
                 yield return new WaitForSecondsRealtime(0.28f);
+
+                OnBeforeFadeOut?.Invoke(targetMapId);
 
                 if (_globalGroup != null && _globalCanvas != null)
                 {

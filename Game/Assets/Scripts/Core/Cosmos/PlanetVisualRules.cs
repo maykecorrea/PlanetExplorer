@@ -15,6 +15,8 @@ namespace PlanetDiscover.Core.Cosmos
         public const float DefaultAmbient = 0.32f;
         /// <summary>Terra Nova é o planeta-base e fica perto do Sol: o lado noturno nunca pode sumir contra o espaço.</summary>
         public const float TerraNovaAmbient = 0.46f;
+        /// <summary>Planeta Confederado Galáctico (Áurea-Nexo): capital ecumenópole iluminada com visibilidade orbital premium.</summary>
+        public const float ConfederatedPlanetAmbient = 0.42f;
 
         /// <summary>Raio medido (bounds do renderer) próximo o bastante do raio físico do corpo.</summary>
         public static bool IsRenderedRadiusSane(float measuredRadius, float targetRadius)
@@ -33,7 +35,10 @@ namespace PlanetDiscover.Core.Cosmos
 
         public static float AmbientFor(string bodyId)
         {
-            return TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(bodyId) ? TerraNovaAmbient : DefaultAmbient;
+            if (TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(bodyId)) return TerraNovaAmbient;
+            if (string.Equals(bodyId, PlanetDiscover.Core.World.AureaNexoWorldData.HubBodyId, System.StringComparison.OrdinalIgnoreCase))
+                return ConfederatedPlanetAmbient;
+            return DefaultAmbient;
         }
     }
 }

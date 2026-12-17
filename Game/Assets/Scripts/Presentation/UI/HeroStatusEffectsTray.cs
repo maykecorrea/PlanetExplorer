@@ -480,7 +480,7 @@ namespace PlanetDiscover.Presentation.UI
                         IconResourcePath = armorIconPath,
                         RemainingSeconds = 0f,
                         TotalSeconds = 0f,
-                        Accent = CosmicTheme.Hex(fullGlow ? setRes.Palette.GlowHex : setRes.Palette.PrimaryHex)
+                        Accent = CosmicTheme.Hex((int)(fullGlow ? setRes.Palette.GlowHex : setRes.Palette.PrimaryHex))
                     });
                 }
             }

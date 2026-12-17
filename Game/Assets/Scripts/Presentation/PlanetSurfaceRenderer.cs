@@ -597,7 +597,7 @@ namespace PlanetDiscover.Presentation
 
                 bool isColonySurface = session.CurrentMode != GameModeState.PvPArena
                                     && session.ActivePlanet != null
-                                    && !string.Equals(session.ActivePlanet.PlanetId, PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
+                                    && !string.Equals(session.ActivePlanet.PlanetId, PlanetDiscover.Core.Cosmos.PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
 
                 if (isColonySurface && session.ActivePlanet.PlanetId == "planet_terra_verde")
                 {

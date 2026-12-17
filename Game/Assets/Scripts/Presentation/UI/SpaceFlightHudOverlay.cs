@@ -819,6 +819,7 @@ namespace PlanetDiscover.Presentation.UI
             if (canDock)
             {
                 bool isPlanetaryMothership = string.Equals(tel.DominantBodyId, SpaceFlightPhysicsWorld.PlanetaryMothershipHubId, StringComparison.OrdinalIgnoreCase);
+                bool isConfederatedCapital = StarMapAtlasRules.IsConfederatedCapitalPlanet(tel.DominantBodyId);
                 if (isPlanetaryMothership)
                 {
                     _dockTitle.text = LocalizationCatalog.T("NAVE-MÃE PLANETÁRIA · BASE CENTRAL", "PLANETARY MOTHERSHIP · CENTRAL BASE");
@@ -835,6 +836,19 @@ namespace PlanetDiscover.Presentation.UI
                         : LocalizationCatalog.T("[F] RETORNAR À NAVE-MÃE (CHECKPOINT)", "[F] RETURN TO MOTHERSHIP (CHECKPOINT)");
                     _dockLandBtn.style.backgroundColor = new Color(0.06f, 0.50f, 0.36f, 0.98f);
                     _dockLandBtn.style.color = new Color(1.00f, 0.95f, 0.64f);
+                }
+                else if (isConfederatedCapital)
+                {
+                    _dockTitle.text = LocalizationCatalog.T("PLANETA CONFEDERADO GALÁCTICO", "GALACTIC CONFEDERATED PLANET");
+                    _dockSub.text = LocalizationCatalog.T(
+                        $"Áurea-Nexo · Cidade Principal (Porto Seguro) · Altitude: {tel.AltitudeAboveDominantBody:0} m",
+                        $"Aurea-Nexo · Capital City (Safe Harbor) · Altitude: {tel.AltitudeAboveDominantBody:0} m");
+                    _dockLandBtn.SetEnabled(true);
+                    _dockLandBtn.text = LocalizationCatalog.T(
+                        "[F] POUSAR EM PLANETA CONFEDERADO GALÁCTICO",
+                        "[F] LAND ON GALACTIC CONFEDERATED PLANET");
+                    _dockLandBtn.style.backgroundColor = new Color(0.10f, 0.42f, 0.62f, 0.98f);
+                    _dockLandBtn.style.color = new Color(1.00f, 0.90f, 0.52f);
                 }
                 else
                 {

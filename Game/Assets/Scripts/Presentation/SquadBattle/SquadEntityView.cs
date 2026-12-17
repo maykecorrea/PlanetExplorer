@@ -88,8 +88,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 var prefab = !string.IsNullOrEmpty(def.ModelPath) ? Resources.Load<GameObject>(def.ModelPath) : null;
                 var dedicated = Resources.Load<GameObject>("Models/SquadBattle/Units/" + def.Id);
                 if (dedicated != null) prefab = dedicated;
-                if (prefab == null && !string.IsNullOrEmpty(def.FallbackModelPath))
-                    prefab = Resources.Load<GameObject>(def.FallbackModelPath);
+                if (prefab == null && e.IsHero && e.Hero != null)
+                {
+                    var genDef = SquadConquestCatalog.GetArchonGeneral(e.Hero.HeroId);
+                    if (genDef != null && !string.IsNullOrEmpty(genDef.FallbackModelPath))
+                        prefab = Resources.Load<GameObject>(genDef.FallbackModelPath);
+                }
                 GameObject m;
                 if (prefab != null)
                 {

@@ -622,8 +622,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
             var en = Sim.Get(ids[0]);
             Texture portrait = null;
-            if (en.Unit != null && !string.IsNullOrEmpty(en.Unit.ThumbnailPath))
-                portrait = Resources.Load<Texture2D>(en.Unit.ThumbnailPath);
+            if (en.Unit != null && !string.IsNullOrEmpty(en.Unit.PortraitPath))
+                portrait = Resources.Load<Texture2D>(en.Unit.PortraitPath);
             if (portrait == null && en.Building != null && !string.IsNullOrEmpty(en.Building.ThumbnailPath))
                 portrait = Resources.Load<Texture2D>(en.Building.ThumbnailPath);
             if (portrait == null)

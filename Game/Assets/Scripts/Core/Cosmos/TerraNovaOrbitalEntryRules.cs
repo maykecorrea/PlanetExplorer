@@ -26,6 +26,9 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>Corpo do Voo Espacial 3D que abre a cena oficial de Vael-Mora (Oceania Prime).</summary>
         public const string VaelMoraSpacePlanetId = "planet_oceania";
 
+        /// <summary>Corpo do Voo Espacial 3D que abre a cena oficial da 3ª Fase — Ferrum-IX (Cap. III).</summary>
+        public const string FerrumSpacePlanetId = "planet_ferrum";
+
         public static bool IsKharDunPlanetId(string planetId)
         {
             if (string.IsNullOrWhiteSpace(planetId)) return false;
@@ -35,13 +38,24 @@ namespace PlanetDiscover.Core.Cosmos
                 || string.Equals(id, "khardun", StringComparison.OrdinalIgnoreCase);
         }
 
+        public static bool IsFerrumPlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string id = planetId.Trim();
+            return string.Equals(id, FerrumSpacePlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_ferrum_ix", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "ferrum-ix", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "ferrum_ix", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "ferrum", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool IsPlayableSurfacePlanetId(string planetId)
         {
             if (string.IsNullOrWhiteSpace(planetId)) return false;
             if (IsTerraNovaPlanetId(planetId)) return true;
+            if (IsFerrumPlanetId(planetId)) return true;
             string id = planetId.Trim();
-            // IDs reais do Voo Espacial 3D (StarGalaxySystem): planet_khardun (Cap. I) e planet_oceania (Vael-Mora, Cap. II).
-            // Antes só os apelidos "khar-dun"/"vael-mora" batiam, e esses planetas caíam no interior mock "Em breve".
+            // IDs reais do Voo Espacial 3D (StarGalaxySystem): planet_khardun (Cap. I), planet_oceania (Cap. II) e planet_ferrum (Cap. III).
             return string.Equals(id, PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(id, VaelMoraSpacePlanetId, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(id, "khar-dun", StringComparison.OrdinalIgnoreCase)

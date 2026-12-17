@@ -212,7 +212,7 @@ namespace PlanetDiscover.Presentation
                 label.resizeTextForBestFit = true;
                 label.resizeTextMinSize = 11;
                 label.resizeTextMaxSize = 15;
-                label.horizontalOverflow = HorizontalWrapMode.Truncate;
+                label.horizontalOverflow = HorizontalWrapMode.Wrap;
                 label.verticalOverflow = VerticalWrapMode.Truncate;
                 label.color = new Color(1f, 0.95f, 0.84f);
                 var lo = label.GetComponent<Outline>() ?? label.gameObject.AddComponent<Outline>();
@@ -233,7 +233,7 @@ namespace PlanetDiscover.Presentation
                 _epicBossTitle.resizeTextForBestFit = true;
                 _epicBossTitle.resizeTextMinSize = 9;
                 _epicBossTitle.resizeTextMaxSize = 11;
-                _epicBossTitle.horizontalOverflow = HorizontalWrapMode.Truncate;
+                _epicBossTitle.horizontalOverflow = HorizontalWrapMode.Wrap;
                 _epicBossTitle.verticalOverflow = VerticalWrapMode.Truncate;
                 _epicBossTitle.color = new Color(0.98f, 0.81f, 0.44f);
                 var to = _epicBossTitle.gameObject.AddComponent<Outline>();
@@ -253,7 +253,7 @@ namespace PlanetDiscover.Presentation
                 _epicBossHpText.resizeTextForBestFit = true;
                 _epicBossHpText.resizeTextMinSize = 10;
                 _epicBossHpText.resizeTextMaxSize = 13;
-                _epicBossHpText.horizontalOverflow = HorizontalWrapMode.Truncate;
+                _epicBossHpText.horizontalOverflow = HorizontalWrapMode.Wrap;
                 _epicBossHpText.verticalOverflow = VerticalWrapMode.Truncate;
                 _epicBossHpText.color = new Color(1f, 0.94f, 0.80f);
                 var ho = _epicBossHpText.gameObject.AddComponent<Outline>();
@@ -377,7 +377,7 @@ namespace PlanetDiscover.Presentation
                 _postureText.resizeTextForBestFit = true;
                 _postureText.resizeTextMinSize = 9;
                 _postureText.resizeTextMaxSize = 11;
-                _postureText.horizontalOverflow = HorizontalWrapMode.Truncate;
+                _postureText.horizontalOverflow = HorizontalWrapMode.Wrap;
                 _postureText.verticalOverflow = VerticalWrapMode.Truncate;
                 _postureText.color = new Color(0.96f, 0.84f, 0.56f, 0.95f);
                 var ptrt = (RectTransform)_postureText.transform;

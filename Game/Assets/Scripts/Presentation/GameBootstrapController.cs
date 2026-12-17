@@ -202,6 +202,8 @@ namespace PlanetDiscover.Presentation
                 ? KharDunSceneRuntimeController.SharedPhase1Session
                 : new GameSession(7742);
             KharDunSceneRuntimeController.SharedPhase1Session = Session;
+            MapTransitionLoadingController.OnBeforeFadeOut -= HandleLoadingBeforeFadeOut;
+            MapTransitionLoadingController.OnBeforeFadeOut += HandleLoadingBeforeFadeOut;
 
             SaveRepo = !string.IsNullOrEmpty(LocalAccountDatabaseService.ActiveUserSaveDirectory)
                 ? new LocalJsonSaveRepository(LocalAccountDatabaseService.ActiveUserSaveDirectory)
@@ -375,6 +377,7 @@ namespace PlanetDiscover.Presentation
                         _hud?.SetGameplayHudVisible(false);
                         _surfaceRenderer?.SetWorldVisible(false);
                         _conquestHud?.SetVisible(false);
+                        ArmSpaceFlightLaunchVideo();
                     }
                     else
                     {
@@ -649,7 +652,8 @@ namespace PlanetDiscover.Presentation
 
         public bool ShouldSuppressPlanetaryWorldAndHud()
         {
-            if (_openingVideoInProgress || _isTransitioningOutOfFrontend || CutsceneVideoOverlayController.AnyPlaying)
+            if (_openingVideoInProgress || _isTransitioningOutOfFrontend || CutsceneVideoOverlayController.AnyPlaying
+                || _pendingSpaceFlightLaunchVideo || _spaceFlightLaunchVideoInProgress)
                 return true;
             if (ExclusiveUI?.MapLoading != null && ExclusiveUI.MapLoading.IsTransitioning)
                 return true;
@@ -672,8 +676,16 @@ namespace PlanetDiscover.Presentation
         {
             if (Session == null) return;
 
+            if (_pendingSpaceFlightLaunchVideo && Session.CurrentMode == GameModeState.SpaceFlight3D)
+            {
+                bool loadingStillActive = MapTransitionLoadingController.IsAnyTransitioning
+                    || (ExclusiveUI?.MapLoading != null && ExclusiveUI.MapLoading.IsTransitioning);
+                if (!loadingStillActive)
+                    TryStartPendingSpaceFlightLaunchVideo();
+            }
+
             // Durante Seleção de Idioma, Vídeo de Abertura, Apresentação/Login, Menu Principal, Criação do Herói,
-            // Prólogo e transições de cena (MapLoading / LoadScene para Khar-Dûn ou Nave-Mãe):
+            // Prólogo, Vídeo de Saída da Nave-Mãe e transições de cena (MapLoading / LoadScene):
             // mantém Base Terra Nova, HUD de gameplay e Rádio 100% ocultos e bloqueia cliques no mundo 3D!
             bool inFrontend = ShouldSuppressPlanetaryWorldAndHud();
             BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(inFrontend);
@@ -682,11 +694,16 @@ namespace PlanetDiscover.Presentation
             {
                 _hud?.SetGameplayHudVisible(false);
                 _conquestHud?.SetVisible(false);
+                if (_pendingSpaceFlightLaunchVideo || _spaceFlightLaunchVideoInProgress)
+                    _spaceFlightHud?.SetVisible(false);
                 ClearSurfaceClickMove();
                 if (_surfaceRenderer != null && _surfaceRenderer.IsWorldVisible)
                     _surfaceRenderer.SetWorldVisible(false);
-                bool loadingOrLeavingFrontend = _isTransitioningOutOfFrontend ||
-                                                (ExclusiveUI?.MapLoading != null && ExclusiveUI.MapLoading.IsTransitioning);
+                bool loadingOrLeavingFrontend = _isTransitioningOutOfFrontend
+                    || _pendingSpaceFlightLaunchVideo
+                    || _spaceFlightLaunchVideoInProgress
+                    || MapTransitionLoadingController.IsAnyTransitioning
+                    || (ExclusiveUI?.MapLoading != null && ExclusiveUI.MapLoading.IsTransitioning);
                 if (AudioManager != null && !_openingVideoInProgress && !CutsceneVideoOverlayController.AnyPlaying && !loadingOrLeavingFrontend)
                 {
                     var activePanel = ExclusiveUI?.ThemeManager != null
@@ -1895,7 +1912,7 @@ namespace PlanetDiscover.Presentation
             _cosmicCombatHud?.SetVisible(isOrbital);
             if (_spaceFlightWorld != null && _spaceFlightWorld.IsActive != isSpaceFlight)
                 _spaceFlightWorld.SetActive(isSpaceFlight, Session.ActivePlanet?.PlanetId);
-            _spaceFlightHud?.SetVisible(isSpaceFlight);
+            _spaceFlightHud?.SetVisible(isSpaceFlight && !IsSpaceFlightLaunchVideoPendingOrPlaying);
             if (!isSpaceFlight && IsMothershipEquipmentModalOpen)
                 CloseMothershipEquipmentModal();
             if (isSpaceFlight || isOrbital)
@@ -2362,9 +2379,7 @@ namespace PlanetDiscover.Presentation
                 _dirtyVisual = true;
                 return;
             }
-            _dirtyVisual = true;
-            RefreshVisualsNow();
-            _spaceFlightHud?.SetStarMapExpanded(true);
+            BeginSpaceFlightEntryWithLoadingAndVideo(openStarMapAfterVideo: true);
         }
 
         public void TravelToSelectedPlanet()
@@ -2674,6 +2689,8 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
+            MapTransitionLoadingController.OnBeforeFadeOut -= HandleLoadingBeforeFadeOut;
+            UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", false);
             if (_surfaceHotbarCaster != null)
                 SkillHotbarInput.Unregister(_surfaceHotbarCaster);
             GameSettingsManager.OnSettingsChanged -= HandleSettingsChanged;
@@ -3147,6 +3164,12 @@ namespace PlanetDiscover.Presentation
                     loadingMapId = PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId;
                     return true;
                 }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName;
+                    loadingMapId = PlanetDiscover.Core.FerrumIX.FerrumIXIds.LoadingMapId;
+                    return true;
+                }
                 if (string.Equals(explicitScene, "Scene_MotherShip_Base", StringComparison.OrdinalIgnoreCase))
                 {
                     targetScene = "Scene_MotherShip_Base";
@@ -3194,6 +3217,15 @@ namespace PlanetDiscover.Presentation
                 PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.OpenStoryGate(session.Journey != null && session.Journey.Chapter01Completed);
                 targetScene = PlanetDiscover.Core.VaelMora.VaelMoraIds.SceneName;
                 loadingMapId = PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId;
+                return true;
+            }
+
+            bool savedInFerrum = !string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                                 && session.CurrentSaveLocationLabel.IndexOf("Ferrum-IX", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (savedInFerrum)
+            {
+                targetScene = PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName;
+                loadingMapId = PlanetDiscover.Core.FerrumIX.FerrumIXIds.LoadingMapId;
                 return true;
             }
 
@@ -3973,16 +4005,124 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private bool _pendingSpaceFlightLaunchVideo;
+        private bool _spaceFlightLaunchVideoInProgress;
+        private bool _openStarMapAfterSpaceFlightVideo;
+        public bool IsSpaceFlightLaunchVideoPendingOrPlaying => _pendingSpaceFlightLaunchVideo || _spaceFlightLaunchVideoInProgress;
+
+        private void ArmSpaceFlightLaunchVideo()
+        {
+            if (!Application.isPlaying) return;
+            _pendingSpaceFlightLaunchVideo = true;
+            _spaceFlightLaunchVideoInProgress = false;
+            UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", true);
+            _spaceFlightHud?.SetVisible(false);
+        }
+
+        private void HandleLoadingBeforeFadeOut(string targetMapId)
+        {
+            if (!_pendingSpaceFlightLaunchVideo || Session == null || Session.CurrentMode != GameModeState.SpaceFlight3D)
+                return;
+            TryStartPendingSpaceFlightLaunchVideo();
+        }
+
+        private void TryStartPendingSpaceFlightLaunchVideo()
+        {
+            if (!_pendingSpaceFlightLaunchVideo || _spaceFlightLaunchVideoInProgress) return;
+            _pendingSpaceFlightLaunchVideo = false;
+            if (!Application.isPlaying || Session == null || Session.CurrentMode != GameModeState.SpaceFlight3D)
+            {
+                FinishSpaceFlightLaunchVideo();
+                return;
+            }
+
+            _spaceFlightLaunchVideoInProgress = true;
+            _spaceFlightHud?.SetVisible(false);
+            _hud?.SetGameplayHudVisible(false);
+            _conquestHud?.SetVisible(false);
+            BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
+            GlobalOnlineChatOverlay.Instance?.SetExternallySuppressed(true);
+            VoiceLineService.Instance?.Stop();
+            AudioManager?.SetBgmSuspended(true);
+
+            if (_openingVideoOverlay == null)
+                _openingVideoOverlay = GetComponent<CutsceneVideoOverlayController>() ?? gameObject.AddComponent<CutsceneVideoOverlayController>();
+
+            bool started = _openingVideoOverlay.TryPlayStoryCutscene(
+                CutsceneVideoOverlayController.SpaceFlightLaunchVideoRelativePath,
+                _ => FinishSpaceFlightLaunchVideo(),
+                hideHud: true,
+                playVideoAudio: true);
+
+            if (!started)
+                FinishSpaceFlightLaunchVideo();
+        }
+
+        private void FinishSpaceFlightLaunchVideo()
+        {
+            bool openStarMap = _openStarMapAfterSpaceFlightVideo;
+            _openStarMapAfterSpaceFlightVideo = false;
+            _pendingSpaceFlightLaunchVideo = false;
+            _spaceFlightLaunchVideoInProgress = false;
+            UIInputBlocker.SetModalOpen("SpaceFlightLaunchVideo", false);
+            AudioManager?.SetBgmSuspended(false);
+            if (Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D)
+            {
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                if (openStarMap)
+                    _spaceFlightHud?.SetStarMapExpanded(true);
+            }
+        }
+
+        private void BeginSpaceFlightEntryWithLoadingAndVideo(bool openStarMapAfterVideo)
+        {
+            _openStarMapAfterSpaceFlightVideo = openStarMapAfterVideo;
+
+            if (Application.isPlaying && ExclusiveUI?.MapLoading != null && !ExclusiveUI.MapLoading.IsTransitioning)
+            {
+                ExclusiveUI.MapLoading.TransitionToMap(Session, "cosmic_universe_map", () =>
+                {
+                    ArmSpaceFlightLaunchVideo();
+                    _dirtyVisual = true;
+                    RefreshVisualsNow();
+                });
+                return;
+            }
+
+            if (Application.isPlaying)
+            {
+                ArmSpaceFlightLaunchVideo();
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                TryStartPendingSpaceFlightLaunchVideo();
+                return;
+            }
+
+            _dirtyVisual = true;
+            RefreshVisualsNow();
+            if (openStarMapAfterVideo)
+                _spaceFlightHud?.SetStarMapExpanded(true);
+        }
+
         public void LaunchSpaceFlight3D()
         {
+            bool alreadyInSpace = Session != null && Session.CurrentMode == GameModeState.SpaceFlight3D;
             var res = Session.LaunchIntoSpaceFlight3D();
             if (!res.Ok)
             {
                 ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.NormalDamage);
                 return;
             }
-            _dirtyVisual = true;
-            RefreshVisualsNow();
+
+            if (alreadyInSpace)
+            {
+                _dirtyVisual = true;
+                RefreshVisualsNow();
+                return;
+            }
+
+            BeginSpaceFlightEntryWithLoadingAndVideo(openStarMapAfterVideo: false);
         }
 
         public void LandOrConquerFromSpaceFlight(string planetId)
@@ -4003,6 +4143,25 @@ namespace PlanetDiscover.Presentation
                     Session))
                 {
                     UnityEngine.SceneManagement.SceneManager.LoadScene(MotherShipInteriorRuntimeController.VaelMoraSceneName, UnityEngine.SceneManagement.LoadSceneMode.Single);
+                }
+                return;
+            }
+
+            // Capítulo III — Ferrum-IX (planet_ferrum): Fornalha Industrial · Dante Ferros · General Kargos · Cristal Cinético 3/7
+            if (TerraNovaOrbitalEntryRules.IsFerrumPlanetId(planetId)
+                && Application.CanStreamedLevelBeLoaded(PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName))
+            {
+                Session?.NotifyWorldPlanetVisited(PlanetDiscover.Core.FerrumIX.FerrumIXIds.SpacePlanetId);
+                Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (!MapTransitionLoadingController.TransitionToScene(
+                    PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName,
+                    PlanetDiscover.Core.FerrumIX.FerrumIXIds.LoadingMapId,
+                    Session))
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(
+                        PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName,
+                        UnityEngine.SceneManagement.LoadSceneMode.Single);
                 }
                 return;
             }

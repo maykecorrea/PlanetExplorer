@@ -103,6 +103,7 @@ namespace PlanetDiscover.Backend
         public KharDunCenarioCBossDilemmaState CenarioCBossDilemma;
         public Chapter01TrilogyProgressState Chapter01Trilogy;
         public string VaelMoraProgressSerialized;
+        public string FerrumIXProgressSerialized;
         public PlayerJourneyProgressState Journey;
         public AvatarCustomizationData Avatar;
         public WeaponEnchantProgressState WeaponEnchants;
@@ -657,6 +658,7 @@ namespace PlanetDiscover.Backend
                 CenarioCBossDilemma = session.CenarioCBossDilemma,
                 Chapter01Trilogy = session.Chapter01Trilogy,
                 VaelMoraProgressSerialized = session.VaelMoraProgressSerialized ?? "",
+                FerrumIXProgressSerialized = session.FerrumIXProgressSerialized ?? "",
                 Journey = session.Journey,
                 Avatar = session.Avatar != null ? session.Avatar.Clone() : null,
                 WeaponEnchants = session.WeaponEnchants,
@@ -739,6 +741,7 @@ namespace PlanetDiscover.Backend
             session.RestoreCenarioCBossDilemmaState(snap.CenarioCBossDilemma);
             session.RestoreChapter01TrilogyState(snap.Chapter01Trilogy);
             session.RestoreVaelMoraProgress(snap.VaelMoraProgressSerialized);
+            session.RestoreFerrumIXProgress(snap.FerrumIXProgressSerialized);
             session.RestoreJourneyState(snap.Journey);
             session.RestoreAvatarCustomization(snap.Avatar);
             session.RestoreWeaponEnchants(snap.WeaponEnchants);

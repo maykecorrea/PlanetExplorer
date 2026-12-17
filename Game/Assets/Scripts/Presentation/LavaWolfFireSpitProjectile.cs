@@ -277,7 +277,7 @@ namespace PlanetDiscover.Presentation
                 if (t > 0.06f && t < 0.96f && CombatLineOfSightAndDetour.SegmentHitsWorldObstacle(prev, pos, out Vector3 wallHit))
                 {
                     transform.position = wallHit;
-                    _onImpact = null; // bloqueado por obstáculo sólido: apenas efeito visual sem atravessar parede!
+                    _onImpactAtPos = null; // bloqueado por obstáculo sólido: apenas efeito visual sem atravessar parede!
                     TriggerImpactExplosion();
                     return;
                 }
