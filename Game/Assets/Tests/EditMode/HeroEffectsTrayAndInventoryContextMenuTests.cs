@@ -91,6 +91,49 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
+        public void HeroStatusEffectsTray_FoodAndDrinkBuffs_ShowLiveRealTimeCountdowns_NeverCombates()
+        {
+            var canvasGo = new GameObject("HeroFoodCountdownCanvas", typeof(RectTransform), typeof(Canvas));
+            try
+            {
+                var session = new GameSession(9209);
+                session.ConfigureNewGameHero("Kael", false, CharacterPortraitCatalog.DefaultMalePortraitId);
+                var hero = session.PlayerSquad[0];
+
+                session.Inventory.AddItem("food_atk_steak", 1);
+                session.Inventory.AddItem("drink_cryo_mineral_tonic", 1);
+                Assert.IsTrue(session.EatFoodBuff(hero.UnitId, "food_atk_steak").Ok);
+                Assert.IsTrue(session.DrinkBeverage(hero.UnitId, "drink_cryo_mineral_tonic").Ok);
+
+                // Avança 18s de tempo real: 10:00 -> 09:42 e 15:00 -> 14:42
+                session.Tick(18f);
+
+                var tray = HeroStatusEffectsTray.Build(canvasGo.transform);
+                tray.Refresh(hero);
+
+                HeroActiveEffectViewData steakFx = null;
+                HeroActiveEffectViewData cryoFx = null;
+                for (int i = 0; i < tray.ActivePositiveEffects.Count; i++)
+                {
+                    var fx = tray.ActivePositiveEffects[i];
+                    if (fx.Key == "food:food_atk_steak") steakFx = fx;
+                    if (fx.Key == "drink:drink_cryo_mineral_tonic") cryoFx = fx;
+                    StringAssert.DoesNotContain("combate", fx.FormatDetailedTimer().ToLowerInvariant());
+                }
+
+                Assert.IsNotNull(steakFx, "Buff de comida deve aparecer na bandeja.");
+                Assert.IsNotNull(cryoFx, "Buff de bebida deve aparecer na bandeja.");
+                Assert.AreEqual("09:42", steakFx.FormatBadgeTimer());
+                Assert.AreEqual("Restante: 09:42", steakFx.FormatDetailedTimer());
+                Assert.AreEqual("14:42", cryoFx.FormatBadgeTimer());
+            }
+            finally
+            {
+                Object.DestroyImmediate(canvasGo);
+            }
+        }
+
+        [Test]
         public void SplitCharacterModal_MovesWeightAndSovereignsWithIconsToHeader_AndDeletesBottomSelectionBar()
         {
             var holder = new GameObject("SplitInvHeaderTestHost");

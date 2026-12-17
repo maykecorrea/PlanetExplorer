@@ -632,7 +632,11 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var def = ItemCatalog.Get(d.ItemId);
                 EquipmentRarityTier dTier = MonsterBestiaryCodex.ResolveDropTier(d);
-                Color dCol = SplitCharacterModalPanel.GetTierHighlightColor(dTier);
+                bool isBossDrop = dTier == EquipmentRarityTier.BossUnique || BossUniqueItemRules.IsBossExclusive(def);
+                Color dCol = isBossDrop
+                    ? new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f)
+                    : SplitCharacterModalPanel.GetTierHighlightColor(dTier);
+                Color bossGold = new Color(BossUniqueItemRules.GoldAccentR, BossUniqueItemRules.GoldAccentG, BossUniqueItemRules.GoldAccentB, 1f);
 
                 var row = new VisualElement();
                 row.style.flexDirection = FlexDirection.Row;
@@ -642,8 +646,10 @@ namespace PlanetDiscover.Presentation.UI
                 row.style.paddingLeft = 10; row.style.paddingRight = 10;
                 row.style.paddingTop = 6; row.style.paddingBottom = 6;
                 PDDesignSystem.SetUniformRadius(row, 4);
-                row.style.backgroundColor = new Color(0.04f + dCol.r * 0.06f, 0.06f + dCol.g * 0.06f, 0.13f + dCol.b * 0.06f, 0.85f);
-                row.style.borderLeftWidth = 2f; row.style.borderLeftColor = dCol;
+                row.style.backgroundColor = isBossDrop
+                    ? new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.92f)
+                    : new Color(0.04f + dCol.r * 0.06f, 0.06f + dCol.g * 0.06f, 0.13f + dCol.b * 0.06f, 0.85f);
+                row.style.borderLeftWidth = isBossDrop ? 3f : 2f; row.style.borderLeftColor = dCol;
 
                 var leftPart = new VisualElement();
                 leftPart.style.flexDirection = FlexDirection.Row;
@@ -662,12 +668,15 @@ namespace PlanetDiscover.Presentation.UI
                 }
 
                 string qtyLabel = d.MaxQty > d.MinQty ? $"{d.MinQty}–{d.MaxQty}× " : "";
-                var dropName = NeonLabel($"{qtyLabel}{(def != null ? def.Name : d.ItemId)}", 12, Color.white);
+                string itemLabel = isBossDrop
+                    ? $"{qtyLabel}{(def != null ? def.Name : d.ItemId)}  [{BossUniqueItemRules.TierBadgePt}]"
+                    : $"{qtyLabel}{(def != null ? def.Name : d.ItemId)}";
+                var dropName = NeonLabel(itemLabel, 12, isBossDrop ? bossGold : Color.white, isBossDrop);
                 dropName.style.whiteSpace = WhiteSpace.Normal;
                 dropName.style.flexShrink = 1;
                 dropName.style.minWidth = 0;
                 leftPart.Add(dropName);
-                var pctLbl = NeonLabel($"{Mathf.RoundToInt(d.DropChance * 100f)}%", 13, dCol, true);
+                var pctLbl = NeonLabel($"{Mathf.RoundToInt(d.DropChance * 100f)}%", 13, isBossDrop ? bossGold : dCol, true);
                 pctLbl.style.marginLeft = 8;
                 pctLbl.style.flexShrink = 0;
 

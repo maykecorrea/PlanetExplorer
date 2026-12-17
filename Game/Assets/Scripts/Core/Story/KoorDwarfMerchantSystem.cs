@@ -247,8 +247,9 @@ namespace PlanetDiscover.Core.Story
 
         public void AddStockEntry(string itemId, int maxStock = -1)
         {
+            if (!BossUniqueItemRules.CanAppearInShopForSale(itemId)) return; // Únicos de Chefe NUNCA entram no estoque de nenhuma loja
             var def = ItemCatalog.Get(itemId);
-            if (def != null && !HistoricalItemRules.CanListInShop(def)) return; // históricos/Pets nunca entram no estoque
+            if (def != null && (!HistoricalItemRules.CanListInShop(def) || !BossUniqueItemRules.CanAppearInShopForSale(def))) return; // históricos/Pets/BossUnique nunca entram no estoque
             int basePrice = def != null ? Math.Max(1, def.BasePrice) : 40;
             string name = def != null ? def.Name : itemId;
             Stock.Add(new MerchantStockEntry
@@ -297,6 +298,11 @@ namespace PlanetDiscover.Core.Story
             if (protDef != null && !HistoricalItemRules.CanListInShop(protDef))
             {
                 message = HistoricalItemRules.IsPet(protDef) ? $"{protDef.Name} é um Pet companheiro e não está à venda." : $"{protDef.Name} é um item histórico e não está à venda.";
+                return false;
+            }
+            if (!BossUniqueItemRules.CanAppearInShopForSale(itemId) || (protDef != null && !BossUniqueItemRules.CanAppearInShopForSale(protDef)))
+            {
+                message = BossUniqueItemRules.ShopBuyRefusal(protDef, true);
                 return false;
             }
             if (inventory == null)
@@ -563,6 +569,7 @@ namespace PlanetDiscover.Core.Story
         {
             if (def == null || def.BasePrice <= 0) return false;
             if (def.IsSellProtected || def.IsStoryBound || def.IsExtremelyRare || def.IsSpecialFood) return false;
+            if (BossUniqueItemRules.IsBossExclusive(def) || !def.CanBeSoldByShop) return false; // Únicos de Chefe NUNCA à venda!
             if (!string.IsNullOrEmpty(def.OwnerHeroOrClassId)) return false;
             if (def.RequiredLevel > CuratedMaxRequiredLevel) return false;
             if (def.RarityTier != EquipmentRarityTier.Normal && def.RarityTier != EquipmentRarityTier.Rare) return false;
@@ -604,6 +611,8 @@ namespace PlanetDiscover.Core.Story
             {
                 var entry = Stock[i];
                 if (entry == null)
+                    return false;
+                if (!BossUniqueItemRules.CanAppearInShopForSale(entry.ItemId))
                     return false;
                 if (IsAlwaysUnlimitedPotion(entry.ItemId))
                 {

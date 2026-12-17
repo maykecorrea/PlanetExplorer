@@ -152,7 +152,7 @@ namespace PlanetDiscover.Presentation
                 for (int i = 0; i < unit.ActiveFoodBuffs.Count; i++)
                 {
                     var f = unit.ActiveFoodBuffs[i];
-                    if (f == null || (f.RemainingCombats <= 0 && f.RemainingDays <= 0)) continue;
+                    if (f == null || f.RemainingSeconds <= 0f) continue;
                     activeEffectCount++;
                     var c = Resolve(f.FoodId);
                     outPalette.Add(c.Primary);

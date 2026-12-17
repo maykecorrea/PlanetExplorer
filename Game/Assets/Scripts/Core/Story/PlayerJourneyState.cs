@@ -59,6 +59,11 @@ namespace PlanetDiscover.Core.Story
 
         public bool IsPlanetaryBaseUnlocked => FirstPlanetConquered || (ConqueredPlanetIds != null && ConqueredPlanetIds.Count > 0);
         public bool IsDwarfForgeMissionActive => Chapter02Completed && DwarfForgeMission != DwarfForgeMissionStage.Completed;
+        /// <summary>
+        /// Teletransporte quântico de retorno à Nave-Mãe (botão ao lado do minimapa):
+        /// disponível SOMENTE após concluir a 1ª fase (Khar-Dûn) e embarcar na Nave-Mãe.
+        /// </summary>
+        public bool IsBeamToMotherShipUnlocked => Chapter01Completed && MotherShipUnlocked;
 
         public void EnsureDwarfForgeMissionStartedAfterChapter02()
         {

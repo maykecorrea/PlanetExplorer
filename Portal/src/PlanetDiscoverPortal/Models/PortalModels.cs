@@ -111,6 +111,7 @@ public sealed class PortalSettings
 {
     [JsonPropertyName("installRootDir")] public string InstallRootDir { get; set; } = "";
     [JsonPropertyName("customGamePaths")] public Dictionary<string, string> CustomGamePaths { get; set; } = new();
+    [JsonPropertyName("apiBaseUrl")] public string ApiBaseUrl { get; set; } = "https://167-172-205-195.sslip.io";
 }
 
 public sealed class DeltaPlan

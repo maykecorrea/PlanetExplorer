@@ -108,11 +108,11 @@ namespace PlanetDiscover.Core.TimeEvents
 
         /// <summary>Texto compacto para exibir ao lado do nome do herói no HUD (Sol Central Cósmico · Data e Hora).</summary>
         public string FormatCosmicDateAndTimeCompact() =>
-            $"☀ Sol Central · {FormatCosmicDateShort()} · {FormatCosmicTimeShort()}";
+            $"✦ Sol Central · {FormatCosmicDateShort()} · {FormatCosmicTimeShort()}";
 
         /// <summary>Versão ainda mais curta caso o cartão esteja estreito.</summary>
         public string FormatCosmicDateAndTimeBadge() =>
-            $"☀ {FormatCosmicDateShort()} · {FormatCosmicTimeShort()}";
+            $"✦ {FormatCosmicDateShort()} · {FormatCosmicTimeShort()}";
 
         /// <summary>Descrição completa para tooltips e cabeçalhos de lojas/diários.</summary>
         public string FormatCosmicFullSummary() =>

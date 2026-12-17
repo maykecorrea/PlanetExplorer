@@ -274,7 +274,7 @@ namespace PlanetDiscover.Presentation.UI
                 string actToRun = _selectedActId;
                 Hide();
                 _onLaunchStoryAct?.Invoke(actToRun);
-            }) { text = LocalizationCatalog.T("⚔ INICIAR BATALHA ÉPICA", "⚔ LAUNCH EPIC BATTLE") };
+            }) { text = LocalizationCatalog.T("✦ INICIAR BATALHA ÉPICA", "✦ LAUNCH EPIC BATTLE") };
             _startActBtn.AddToClassList("cstory-start-btn");
             footer.Add(_startActBtn);
 
@@ -314,7 +314,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (completed) btn.AddToClassList("cstory-act-btn--done");
                 if (!unlocked) btn.AddToClassList("cstory-act-btn--locked");
 
-                string badge = completed ? "✓ CONCLUÍDO" : (unlocked ? "✦ DISPONÍVEL" : "🔒 BLOQUEADO");
+                string badge = completed ? "✓ CONCLUÍDO" : (unlocked ? "✦ DISPONÍVEL" : "◇ BLOQUEADO");
                 var code = new Label($"{act.CodeLabel} · {badge}");
                 code.AddToClassList("cstory-act-code");
                 var name = new Label(en ? act.TitleEn : act.TitlePt);
@@ -334,7 +334,7 @@ namespace PlanetDiscover.Presentation.UI
             _dosTitleLbl.text = $"{cur.CodeLabel} — {(en ? cur.TitleEn : cur.TitlePt)}";
             _dosSectorLbl.text = $"{(en ? cur.SectorNameEn : cur.SectorNamePt)} · {(en ? "Rec. Fleet" : "Frota Rec.")}: {cur.RecommendedFleetSize} naves ({cur.RecommendedFleetPower:N0} Poder)";
             _dosBriefingLbl.text = en ? cur.BriefingEn : cur.BriefingPt;
-            _dosRadioLbl.text = $"📡 {cur.OpeningRadioSpeaker}: \"{(en ? cur.OpeningRadioEn : cur.OpeningRadioPt)}\"";
+            _dosRadioLbl.text = $"▸ {cur.OpeningRadioSpeaker}: \"{(en ? cur.OpeningRadioEn : cur.OpeningRadioPt)}\"";
 
             // Time ANU
             _anuTeamList.Clear();
@@ -358,7 +358,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var e = cur.InitialAlliedTeam[i];
                 var d = PlayableShipCatalog.Get(e.ShipCatalogId);
-                AddTeamLine(_anuTeamList, $"🛡 {e.Count}× {(en ? d.NameEn : d.NamePt)} (ANU NPC)");
+                AddTeamLine(_anuTeamList, $"◆ {e.Count}× {(en ? d.NameEn : d.NamePt)} (ANU NPC)");
             }
 
             // Time Arconte
@@ -371,7 +371,7 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     var hs = wave.HostileShips[h];
                     var d = PlayableShipCatalog.Get(hs.ShipCatalogId);
-                    string bossTag = hs.IsBoss ? $" ☠ BOSS ({(en ? hs.BossTitleEn : hs.BossTitlePt)})" : "";
+                    string bossTag = hs.IsBoss ? $" ★ BOSS ({(en ? hs.BossTitleEn : hs.BossTitlePt)})" : "";
                     AddTeamLine(_archonTeamList, $"   • {hs.Count}× {(en ? d.NameEn : d.NamePt)}{bossTag}");
                 }
             }
@@ -389,8 +389,8 @@ namespace PlanetDiscover.Presentation.UI
 
             _startActBtn.SetEnabled(curUnlocked);
             _startActBtn.text = curUnlocked
-                ? (en ? $"⚔ LAUNCH {cur.CodeLabel} ({deployedFleet.Count + 1} YOUR SHIPS)" : $"⚔ INICIAR {cur.CodeLabel} ({deployedFleet.Count + 1} SUAS NAVES)")
-                : (en ? "🔒 COMPLETE PREVIOUS ACT FIRST" : "🔒 COMPLETE O ATO ANTERIOR PRIMEIRO");
+                ? (en ? $"✦ LAUNCH {cur.CodeLabel} ({deployedFleet.Count + 1} YOUR SHIPS)" : $"✦ INICIAR {cur.CodeLabel} ({deployedFleet.Count + 1} SUAS NAVES)")
+                : (en ? "◇ COMPLETE PREVIOUS ACT FIRST" : "◇ COMPLETE O ATO ANTERIOR PRIMEIRO");
         }
 
         private static void AddTeamLine(VisualElement parent, string text)

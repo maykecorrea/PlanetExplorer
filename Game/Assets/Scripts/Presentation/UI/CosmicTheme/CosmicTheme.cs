@@ -107,6 +107,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             switch (tier)
             {
+                case EquipmentRarityTier.BossUnique: return Hex(BossUniqueItemRules.HexPrimary);
                 case EquipmentRarityTier.Unique: return Hex(0xFFD23C);
                 case EquipmentRarityTier.UltraLegendary: return Hex(0xFF8A3C);
                 case EquipmentRarityTier.Legendary: return Hex(0xFFC44A);

@@ -146,7 +146,7 @@ namespace PlanetDiscover.Core.Items
     /// - Cada preparo qualitativo (<see cref="CookWithOutcome"/>) pode gerar:
     ///     1) Falha (prato queimado / infusão perdida por instabilidade térmica);
     ///     2) Sucesso (alimento ou bebida padrão pronta);
-    ///     3) Grande Sucesso (Obra-Prima / ★ Reserva — gera a versão de NÍVEL SUPERIOR <c>*_superior</c> com raridade +1, buffs ~+50% e +2 combates).
+    ///     3) Grande Sucesso (Obra-Prima / ★ Reserva — gera a versão de NÍVEL SUPERIOR <c>*_superior</c> com raridade +1, buffs ~+50% e +5 min de duração).
     /// - A melhoria do Laboratório/Cozinha reduz a chance de falha e amplia a taxa de Grande Sucesso.
     /// - Despensa integrada com taxa logística +35% anti-exploit, incentivando o cultivo gratuito na Base.
     /// </summary>
@@ -841,7 +841,7 @@ namespace PlanetDiscover.Core.Items
             for (int i = 0; i < unit.ActiveFoodBuffs.Count; i++)
             {
                 var b = unit.ActiveFoodBuffs[i];
-                if (b == null) continue;
+                if (b == null || b.RemainingSeconds <= 0f) continue;
                 bool sameFamily = string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), targetFamily, StringComparison.OrdinalIgnoreCase);
                 bool specialConflict = foodDef.IsSpecialFood && b.IsSpecialFood && b.IsDrink == foodDef.IsDrink;
                 if (sameFamily || specialConflict)
@@ -885,8 +885,8 @@ namespace PlanetDiscover.Core.Items
             if (def.BuffHitChance > 0f) parts.Add(english ? $"+{(int)Math.Round(def.BuffHitChance * 100f)}% Hit" : $"+{(int)Math.Round(def.BuffHitChance * 100f)}% Acerto");
             if (def.IsDrink && def.CtBoost > 0.5f) parts.Add($"+{def.CtBoost:0}% CT");
             if (def.HealHp > 0) parts.Add(english ? $"Restores {def.HealHp} HP" : $"Cura {def.HealHp} HP");
-            if (def.BuffDurationCombats > 0)
-                parts.Add(english ? $"{def.BuffDurationCombats} combats" : $"{def.BuffDurationCombats} combates");
+            if (def.BuffDurationSeconds > 0f)
+                parts.Add(PotionBuffSystem.FormatDurationLabel(def.BuffDurationSeconds, english));
             return string.Join(" · ", parts);
         }
 

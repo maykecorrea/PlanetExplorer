@@ -24,6 +24,7 @@ public sealed class PortalCoordinator
     private bool _portalUpdateInProgress;
 
     public PortalCatalog Catalog { get; private set; } = new();
+    public PortalConfigStore ConfigStore => _config;
     public string LocalPortalVersion { get; }
     public string? RemotePortalUpdateUrl { get; private set; }
     public string? RemotePortalUpdateVersion { get; private set; }

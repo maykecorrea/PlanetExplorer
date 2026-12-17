@@ -144,5 +144,21 @@ namespace PlanetDiscover.Tests
             Assert.IsFalse(latch);
             Assert.IsFalse(suppressFire);
         }
+
+        [Test]
+        public void TextInputFocused_AlwaysFreesFlightCursor_AndSuppressesWeaponFire()
+        {
+            bool latch = false;
+            bool suppressFire = false;
+
+            SpaceShipSteeringRules.ResolveFlightCursorState(
+                readLiveInput: true, shiftHeld: false, altHeld: false, textInputFocused: true,
+                expandedMapOpen: false, uiPointerRequired: false,
+                leftMouseHeld: false, leftMousePressedThisFrame: false,
+                ref latch, ref suppressFire, out bool wantLock, out bool allowFire);
+
+            Assert.IsFalse(wantLock, "Com o chat ou busca focado, o cursor precisa ficar livre para clicar em minimizar/enviar.");
+            Assert.IsFalse(allowFire, "Com o chat focado, clicar no botão minimizar nunca pode disparar armas da nave.");
+        }
     }
 }

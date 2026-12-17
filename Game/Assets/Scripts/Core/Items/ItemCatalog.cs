@@ -33,7 +33,6 @@ namespace PlanetDiscover.Core.Items
         Armor = 2,         // Corpo / Peitoral
         Accessory = 3,     // Acessório genérico (legado)
         Shield = 4,        // Escudo / Mão Secundária
-        Shoulder = 5,      // Ombro
         Forearm = 6,       // Antebraço
         Arm = 7,           // Braço
         LegShinKnee = 8,   // Perna / Caneleira / Joelho
@@ -53,8 +52,8 @@ namespace PlanetDiscover.Core.Items
     }
 
     /// <summary>
-    /// Escala oficial de 6 Tiers de Raridade dos Equipamentos de Planet Discover:
-    /// 1 = Normal | 2 = Raro | 3 = Épico | 4 = Lendário | 5 = Ultra Lendário | 6 = Únicas
+    /// Escala oficial de Raridade dos Equipamentos e Relíquias de Planet Discover:
+    /// 1 = Normal | 2 = Raro | 3 = Épico | 4 = Lendário | 5 = Ultra Lendário | 6 = Únicas | 7 = Único de Chefe (exclusivo de Bosses, nunca vendido em lojas)
     /// </summary>
     public enum EquipmentRarityTier
     {
@@ -63,7 +62,8 @@ namespace PlanetDiscover.Core.Items
         Epic = 3,
         Legendary = 4,
         UltraLegendary = 5,
-        Unique = 6
+        Unique = 6,
+        BossUnique = 7
     }
 
     public enum WeaponCombatCategory
@@ -141,16 +141,22 @@ namespace PlanetDiscover.Core.Items
         public bool DisallowQuickUse; // Bloqueia atalhos da Barra de Uso Rápido (ex.: Poção do Esquecimento)
         public bool IsExtremelyRare; // Ex: Poção de Mana Estelar
         public bool IsStoryBound;    // Camada HISTÓRICO / ÚNICO (HistoricalItemRules): nunca vendido, listado em loja nem descartado
+        public bool IsBossExclusive; // Camada ÚNICO DE CHEFE (BossUniqueItemRules): nunca vendido em lojas e exclusivo de Chefes
+        public string BossSourceSpeciesId; // SpeciesId do Chefe dono deste drop exclusivo (quando aplicável)
 
         /// <summary>Indica se o item pode ser anexado aos slots de Uso Rápido (R/T/G/V).</summary>
         public bool CanAssignToQuickUse => !DisallowQuickUse;
 
         /// <summary>Item histórico (camada HISTÓRICO / ÚNICO).</summary>
         public bool IsHistorical => IsStoryBound;
+        /// <summary>Item exclusivo de Chefe (tier ÚNICO DE CHEFE / BossUnique).</summary>
+        public bool IsBossUnique => BossUniqueItemRules.IsBossExclusive(this);
         /// <summary>Histórico ou Pet: não vende, não descarta, não aparece em loja (regra de dado — UIs herdam).</summary>
         public bool IsSellProtected => HistoricalItemRules.IsProtected(this);
         public bool CanSell => HistoricalItemRules.CanSell(this);
         public bool CanDiscard => HistoricalItemRules.CanDiscard(this);
+        /// <summary>Pode aparecer à venda na vitrine/compra de qualquer loja NPC?</summary>
+        public bool CanBeSoldByShop => HistoricalItemRules.CanListInShop(this) && BossUniqueItemRules.CanAppearInShopForSale(this);
 
         // Se for equipamento / arma / armadura / acessório / mochila
         public EquipmentSlot EquipSlot = EquipmentSlot.None;
@@ -217,8 +223,7 @@ namespace PlanetDiscover.Core.Items
         public int BuffMaxMp;
         public float BuffCritChance;
         public float BuffHitChance;
-        public int BuffDurationCombats = 3;
-        public int BuffDurationDays = 1;
+        public float BuffDurationSeconds = 600f;
     }
 
     public static class ItemCatalog
@@ -423,21 +428,21 @@ namespace PlanetDiscover.Core.Items
                 });
             }
 
-            AddPot("pot_fury_t1", "Poção de Fúria Cinética", "+8 ATQ e +12% ATQ físico por 3 min (3 combates).", 95, weight: 0.25f, reqLv: 1);
-            AddPot("pot_fury_t2", "Elixir de Fúria Solar", "+18 ATQ, +22% ATQ físico e +5% Crítico por 5 min (5 combates).", 260, weight: 0.30f, reqLv: 3);
-            AddPot("pot_arcane_t1", "Tônico de Foco Arcano", "+8 MAG, +12% MAG e +15 MP Máx por 3 min (3 combates).", 95, weight: 0.25f, reqLv: 1);
-            AddPot("pot_arcane_t2", "Elixir de Supernova Mental", "+18 MAG, +24% MAG, +30 MP Máx + Super-Sintonia por 5 min (5 combates).", 270, weight: 0.30f, reqLv: 3);
-            AddPot("pot_iron_t1", "Soro Pele de Titânio", "+8 DEF, -12% Dano Recebido + Campo Físico por 3 min (3 combates).", 90, weight: 0.25f, reqLv: 1);
-            AddPot("pot_aegis_t2", "Elixir Aegis Duplo", "+16 DEF, -20% Dano Recebido + Campo Físico e Campo Arcano por 5 min (5 combates).", 265, weight: 0.30f, reqLv: 3);
-            AddPot("pot_reflect_veil", "Frasco Espelho de Fase", "+10 DEF, +10 MAG + Espelho de Fase por 3 min (3 combates).", 220, weight: 0.25f, reqLv: 2);
-            AddPot("pot_haste_t1", "Poção de Reflexos Quânticos", "+4 VEL, +18% de Aceleração, +1 Movimento + Aceleração por 3 min (3 combates).", 140, ctBoost: 25f, weight: 0.25f, reqLv: 1);
-            AddPot("pot_crit_t1", "Elixir Olho de Águia", "+15% Crítico, +25% Dano Crítico e +10% Precisão por 4 min (4 combates).", 165, weight: 0.25f, reqLv: 2);
-            AddPot("pot_vital_regen", "Soro Bio-Regenerativo", "+45 HP Máx, cura 40 HP, +6 HP/seg + Nanoregeneração por 4 min (4 combates).", 130, healHp: 40, weight: 0.25f, reqLv: 1);
-            AddPot("pot_panacea", "Panacéia Estelar", "Purifica todos os efeitos negativos + Imunidade a Efeitos Negativos por 2 min (2 combates).", 180, healHp: 35, weight: 0.25f, reqLv: 2);
-            AddPot("pot_phoenix_serum", "Soro Fênix de ANU", "Revive aliado caído (50% HP) ou aplica Backup Vital preventivo + 30 HP Máx.", 320, healHp: 60, weight: 0.30f, reqLv: 3);
-            AddPot("pot_xp_boost", "Tônico Neural de Sabedoria", "+50% XP e +50% JP por 10 min (6 combates).", 290, weight: 0.30f, reqLv: 2);
-            AddPot("pot_crystal_luck", "Elixir Ressonância de Cristal", "+40% Pó de Estrela e +35% SOB por 10 min (6 combates).", 310, weight: 0.30f, reqLv: 2);
-            AddPot("pot_supreme_anu", "Elixir Supremo da Borboleta de ANU", "Bônus Supremo multi-atributo + Aceleração + Nanoregeneração + 25% XP/JP/Cristal por 6 min!", 950, healHp: 100, rare: true, weight: 0.40f, reqLv: 5);
+            AddPot("pot_fury_t1", "Poção de Fúria Cinética", "+8 ATQ e +12% ATQ físico por 5 min.", 95, weight: 0.25f, reqLv: 1);
+            AddPot("pot_fury_t2", "Elixir de Fúria Solar", "+18 ATQ, +22% ATQ físico e +5% Crítico por 10 min.", 260, weight: 0.30f, reqLv: 3);
+            AddPot("pot_arcane_t1", "Tônico de Foco Arcano", "+8 MAG, +12% MAG e +15 MP Máx por 5 min.", 95, weight: 0.25f, reqLv: 1);
+            AddPot("pot_arcane_t2", "Elixir de Supernova Mental", "+18 MAG, +24% MAG, +30 MP Máx + Super-Sintonia por 10 min.", 270, weight: 0.30f, reqLv: 3);
+            AddPot("pot_iron_t1", "Soro Pele de Titânio", "+8 DEF, -12% Dano Recebido + Campo Físico por 5 min.", 90, weight: 0.25f, reqLv: 1);
+            AddPot("pot_aegis_t2", "Elixir Aegis Duplo", "+16 DEF, -20% Dano Recebido + Campo Físico e Campo Arcano por 10 min.", 265, weight: 0.30f, reqLv: 3);
+            AddPot("pot_reflect_veil", "Frasco Espelho de Fase", "+10 DEF, +10 MAG + Espelho de Fase por 10 min.", 220, weight: 0.25f, reqLv: 2);
+            AddPot("pot_haste_t1", "Poção de Reflexos Quânticos", "+4 VEL, +18% de Aceleração, +1 Movimento + Aceleração por 5 min.", 140, ctBoost: 25f, weight: 0.25f, reqLv: 1);
+            AddPot("pot_crit_t1", "Elixir Olho de Águia", "+15% Crítico, +25% Dano Crítico e +10% Precisão por 5 min.", 165, weight: 0.25f, reqLv: 2);
+            AddPot("pot_vital_regen", "Soro Bio-Regenerativo", "+45 HP Máx, cura 40 HP, +6 HP/seg + Nanoregeneração por 5 min.", 130, healHp: 40, weight: 0.25f, reqLv: 1);
+            AddPot("pot_panacea", "Panacéia Estelar", "Purifica todos os efeitos negativos + Imunidade a Efeitos Negativos por 5 min.", 180, healHp: 35, weight: 0.25f, reqLv: 2);
+            AddPot("pot_phoenix_serum", "Soro Fênix de ANU", "Revive aliado caído (50% HP) ou aplica Backup Vital preventivo + 30 HP Máx por 10 min.", 320, healHp: 60, weight: 0.30f, reqLv: 3);
+            AddPot("pot_xp_boost", "Tônico Neural de Sabedoria", "+50% XP e +50% JP por 15 min.", 290, weight: 0.30f, reqLv: 2);
+            AddPot("pot_crystal_luck", "Elixir Ressonância de Cristal", "+40% Pó de Estrela e +35% SOB por 15 min.", 310, weight: 0.30f, reqLv: 2);
+            AddPot("pot_supreme_anu", "Elixir Supremo da Borboleta de ANU", "Bônus Supremo multi-atributo + Aceleração + Nanoregeneração + 25% XP/JP/Cristal por 15 min!", 950, healHp: 100, rare: true, weight: 0.40f, reqLv: 5);
 
             Add(new ItemDefinition
             {
@@ -689,7 +694,7 @@ namespace PlanetDiscover.Core.Items
 
         private static void RegisterArmorsAndAccessories()
         {
-            // ARMADURAS (Corpo, Ombro, Antebraço, Braço, Perna/Caneleira/Joelho, Pés)
+            // ARMADURAS (Corpo, Antebraço, Braço, Perna/Caneleira/Joelho, Pés)
             Add(new ItemDefinition
             {
                 Id = "eq_exoarmor",
@@ -706,23 +711,6 @@ namespace PlanetDiscover.Core.Items
                 EquipSlot = EquipmentSlot.Armor,
                 BonusDef = 12,
                 BonusMaxHp = 25
-            });
-            Add(new ItemDefinition
-            {
-                Id = "eq_shoulder_pauldron",
-                Name = "Ombreira de Quitina & Liga (Ombro)",
-                Description = "Proteção assimétrica de ombro combinando casco espacial e carapaça.",
-                Category = ItemCategory.Equipment,
-                BasePrice = 150,
-                MaxStack = 1,
-                Weight = 4.0f,
-                GridWidth = 2,
-                GridHeight = 2,
-                RequiredLevel = 2,
-                GemSlots = 2,
-                EquipSlot = EquipmentSlot.Shoulder,
-                BonusDef = 6,
-                BonusAtk = 3
             });
             Add(new ItemDefinition
             {
@@ -1037,8 +1025,7 @@ namespace PlanetDiscover.Core.Items
                 HealHp = 8,
                 RestoreHunger = 45f,
                 RestoreThirst = 0f,
-                BuffDurationCombats = 0,
-                BuffDurationDays = 0
+                BuffDurationSeconds = 0f
             });
             Add(new ItemDefinition
             {
@@ -1053,8 +1040,7 @@ namespace PlanetDiscover.Core.Items
                 HealHp = 12,
                 RestoreHunger = 55f,
                 RestoreThirst = 5f,
-                BuffDurationCombats = 0,
-                BuffDurationDays = 0
+                BuffDurationSeconds = 0f
             });
             Add(new ItemDefinition
             {
@@ -1069,8 +1055,7 @@ namespace PlanetDiscover.Core.Items
                 HealHp = 14,
                 RestoreHunger = 42f,
                 RestoreThirst = 28f,
-                BuffDurationCombats = 0,
-                BuffDurationDays = 0
+                BuffDurationSeconds = 0f
             });
             Add(new ItemDefinition
             {
@@ -1088,8 +1073,7 @@ namespace PlanetDiscover.Core.Items
                 HydrationShieldHours = 4f,
                 RestoreHunger = 0f,
                 RestoreThirst = 55f,
-                BuffDurationCombats = 0,
-                BuffDurationDays = 0
+                BuffDurationSeconds = 0f
             });
             Add(new ItemDefinition
             {
@@ -1109,8 +1093,7 @@ namespace PlanetDiscover.Core.Items
                 HealHp = 12,
                 RestoreHunger = 0f,
                 RestoreThirst = 80f,
-                BuffDurationCombats = 0,
-                BuffDurationDays = 0
+                BuffDurationSeconds = 0f
             });
             Add(new ItemDefinition
             {
@@ -1130,14 +1113,13 @@ namespace PlanetDiscover.Core.Items
                 CtBoost = 10f,
                 RestoreHunger = 0f,
                 RestoreThirst = 68f,
-                BuffDurationCombats = 0,
-                BuffDurationDays = 0
+                BuffDurationSeconds = 0f
             });
             Add(new ItemDefinition
             {
                 Id = "drink_solar_nectar",
                 Name = "Néctar Hidratante Solar",
-                Description = "Néctar doce de frutos cósmicos: +4% Crít e +5% Acerto por 3 combates. Restaura +78 Sede, +12 Fome, +10 HP e Escudo (-25% sede por 6h).",
+                Description = "Néctar doce de frutos cósmicos: +4% Crít e +5% Acerto por 10 min. Restaura +78 Sede, +12 Fome, +10 HP e Escudo (-25% sede por 6h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1152,14 +1134,13 @@ namespace PlanetDiscover.Core.Items
                 RestoreThirst = 78f,
                 BuffCritChance = 0.04f,
                 BuffHitChance = 0.05f,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
             Add(new ItemDefinition
             {
                 Id = "drink_cryo_mineral_tonic",
                 Name = "Tônico Mineral Criogênico [Raro]",
-                Description = "Hidratação criogênica rara: +5 DEF e +35 HP Máx por 4 combates, limpa Queimadura/Veneno, +100 Sede, +18 Fome, +25 HP e Escudo (-45% sede por 10h).",
+                Description = "Hidratação criogênica rara: +5 DEF e +35 HP Máx por 15 min, limpa Queimadura/Veneno, +100 Sede, +18 Fome, +25 HP e Escudo (-45% sede por 10h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Rare,
                 RequiredLevel = 3,
@@ -1175,8 +1156,7 @@ namespace PlanetDiscover.Core.Items
                 RestoreThirst = 100f,
                 BuffDef = 5,
                 BuffMaxHp = 35,
-                BuffDurationCombats = 4,
-                BuffDurationDays = 2
+                BuffDurationSeconds = 900f
             });
 
             // BEBIDAS ARTESANAIS, CAFÉS, ENERGÉTICOS, INFUSÕES & TAVERNA CÓSMICA (Empilham com comida sólida!)
@@ -1184,7 +1164,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "drink_starfruit_juice",
                 Name = "Suco Gelado de Fruta-Cristal",
-                Description = "Suco cristalino revigorante: +7 MAG e +15 MP Máx por 3 combates. Restaura +82 Sede, +16 Fome, +22 HP e Escudo (-30% sede por 7h).",
+                Description = "Suco cristalino revigorante: +7 MAG e +15 MP Máx por 10 min. Restaura +82 Sede, +16 Fome, +22 HP e Escudo (-30% sede por 7h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1199,14 +1179,13 @@ namespace PlanetDiscover.Core.Items
                 RestoreThirst = 82f,
                 BuffMag = 7,
                 BuffMaxMp = 15,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
             Add(new ItemDefinition
             {
                 Id = "drink_galactic_milkshake",
                 Name = "Vitamina Cremosa de Leite Galáctico",
-                Description = "Bebida láctea nutritiva: +40 HP Máx e +5 DEF por 3 combates. Restaura +72 Sede, +35 Fome, +32 HP e Escudo (-25% sede por 6h).",
+                Description = "Bebida láctea nutritiva: +40 HP Máx e +5 DEF por 10 min. Restaura +72 Sede, +35 Fome, +32 HP e Escudo (-25% sede por 6h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1221,14 +1200,13 @@ namespace PlanetDiscover.Core.Items
                 RestoreThirst = 72f,
                 BuffMaxHp = 40,
                 BuffDef = 5,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
             Add(new ItemDefinition
             {
                 Id = "drink_cosmic_espresso",
                 Name = "Café Espresso de Grãos Cósmicos",
-                Description = "Estimulante aromático: +3 VEL e +6% Acerto por 3 combates, +22% CT imediato, limpa Lentidão/Sono, +50 Sede e Escudo (-15% sede por 5h).",
+                Description = "Estimulante aromático: +3 VEL e +6% Acerto por 10 min, +22% CT imediato, limpa Lentidão/Sono, +50 Sede e Escudo (-15% sede por 5h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1244,14 +1222,13 @@ namespace PlanetDiscover.Core.Items
                 RestoreThirst = 50f,
                 BuffSpeed = 3,
                 BuffHitChance = 0.06f,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
             Add(new ItemDefinition
             {
                 Id = "drink_plasma_energy",
                 Name = "Energético de Plasma Solar [Raro]",
-                Description = "Cápsula pressurizada de alta voltagem: +4 VEL, +8 ATQ e +8% Crít por 4 combates, +35% CT imediato, +65 Sede, +15 HP e Escudo (-25% sede por 6h).",
+                Description = "Cápsula pressurizada de alta voltagem: +4 VEL, +8 ATQ e +8% Crít por 15 min, +35% CT imediato, +65 Sede, +15 HP e Escudo (-25% sede por 6h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Rare,
                 RequiredLevel = 2,
@@ -1268,14 +1245,13 @@ namespace PlanetDiscover.Core.Items
                 BuffSpeed = 4,
                 BuffAtk = 8,
                 BuffCritChance = 0.08f,
-                BuffDurationCombats = 4,
-                BuffDurationDays = 2
+                BuffDurationSeconds = 900f
             });
             Add(new ItemDefinition
             {
                 Id = "drink_lunar_herbal_infusion",
                 Name = "Infusão Herbal de Trigo Lunar",
-                Description = "Infusão purificadora: +8 MAG, +22 MP Máx e +4 DEF por 3 combates, limpa Veneno/Silêncio/Cegueira, +86 Sede, +10 Fome, +18 HP e Escudo (-35% sede por 8h).",
+                Description = "Infusão purificadora: +8 MAG, +22 MP Máx e +4 DEF por 10 min, limpa Veneno/Silêncio/Cegueira, +86 Sede, +10 Fome, +18 HP e Escudo (-35% sede por 8h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1292,14 +1268,13 @@ namespace PlanetDiscover.Core.Items
                 BuffMag = 8,
                 BuffMaxMp = 22,
                 BuffDef = 4,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
             Add(new ItemDefinition
             {
                 Id = "drink_koor_spiced_ale",
                 Name = "Cerveja Especiada das Forjas de Koor",
-                Description = "Receita tradicional dos anões de Koor: +9 ATQ, +6 DEF e +25 HP Máx por 3 combates. Restaura +75 Sede, +15 Fome, +24 HP e Escudo (-30% sede por 8h).",
+                Description = "Receita tradicional dos anões de Koor: +9 ATQ, +6 DEF e +25 HP Máx por 10 min. Restaura +75 Sede, +15 Fome, +24 HP e Escudo (-30% sede por 8h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1315,14 +1290,13 @@ namespace PlanetDiscover.Core.Items
                 BuffAtk = 9,
                 BuffDef = 6,
                 BuffMaxHp = 25,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
             Add(new ItemDefinition
             {
                 Id = "drink_nebula_cider",
                 Name = "Cidra Espumante de Nebulosa [Raro]",
-                Description = "Espumante estrelado de precisão: +10% Crít, +8% Acerto e +2 VEL por 4 combates, +15% CT, +90 Sede, +14 Fome, +28 HP e Escudo (-35% sede por 9h).",
+                Description = "Espumante estrelado de precisão: +10% Crít, +8% Acerto e +2 VEL por 15 min, +15% CT, +90 Sede, +14 Fome, +28 HP e Escudo (-35% sede por 9h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Rare,
                 RequiredLevel = 2,
@@ -1339,14 +1313,13 @@ namespace PlanetDiscover.Core.Items
                 BuffCritChance = 0.10f,
                 BuffHitChance = 0.08f,
                 BuffSpeed = 2,
-                BuffDurationCombats = 4,
-                BuffDurationDays = 2
+                BuffDurationSeconds = 900f
             });
             Add(new ItemDefinition
             {
                 Id = "drink_void_lotus_elixir",
                 Name = "Infusão de Lótus do Vazio [Especial]",
-                Description = "Elixir líquido arcano especial (empilha com banquetes!): +14 MAG, +35 MP Máx, +8 DEF e +8% Crít por 5 combates, purifica todos os debuffs, +100 Sede, +25 Fome, +45 HP e Escudo (-50% sede por 14h).",
+                Description = "Elixir líquido arcano especial (empilha com banquetes!): +14 MAG, +35 MP Máx, +8 DEF e +8% Crít por 20 min, purifica todos os debuffs, +100 Sede, +25 Fome, +45 HP e Escudo (-50% sede por 14h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Epic,
                 RequiredLevel = 3,
@@ -1365,14 +1338,13 @@ namespace PlanetDiscover.Core.Items
                 BuffMaxMp = 35,
                 BuffDef = 8,
                 BuffCritChance = 0.08f,
-                BuffDurationCombats = 5,
-                BuffDurationDays = 2
+                BuffDurationSeconds = 1200f
             });
             Add(new ItemDefinition
             {
                 Id = "drink_anu_royal_mead",
                 Name = "Hidromel Real de ANU [Especial]",
-                Description = "Néctar real soberano (empilha com banquetes!): +12 ATQ, +10 MAG, +8 DEF, +3 VEL e +55 HP Máx por 5 combates, +25% CT, purifica todos os debuffs, +100 Sede, +35 Fome, +60 HP e Escudo (-55% sede por 16h).",
+                Description = "Néctar real soberano (empilha com banquetes!): +12 ATQ, +10 MAG, +8 DEF, +3 VEL e +55 HP Máx por 20 min, +25% CT, purifica todos os debuffs, +100 Sede, +35 Fome, +60 HP e Escudo (-55% sede por 16h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Epic,
                 RequiredLevel = 3,
@@ -1393,8 +1365,7 @@ namespace PlanetDiscover.Core.Items
                 BuffDef = 8,
                 BuffSpeed = 3,
                 BuffMaxHp = 55,
-                BuffDurationCombats = 5,
-                BuffDurationDays = 2
+                BuffDurationSeconds = 1200f
             });
 
             // 1 COMIDA PARA CADA STATUS (Buffs + Nutrição/Hidratação)
@@ -1402,7 +1373,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_atk_steak",
                 Name = "Bife Tostado de Nabo Estelar",
-                Description = "Bônus de Força (+8 ATQ) por 3 combates. Restaura +65 Fome e +10 Sede.",
+                Description = "Bônus de Força (+8 ATQ) por 10 min. Restaura +65 Fome e +10 Sede.",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1412,14 +1383,13 @@ namespace PlanetDiscover.Core.Items
                 RestoreHunger = 65f,
                 RestoreThirst = 10f,
                 BuffAtk = 8,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
             Add(new ItemDefinition
             {
                 Id = "food_int_elixir_soup",
                 Name = "Caldo Místico de Fruta-Cristal",
-                Description = "Bônus de Inteligência / Poder Mágico (+10 MAG) por 3 combates. Restaura +48 Fome e +62 Sede.",
+                Description = "Bônus de Inteligência / Poder Mágico (+10 MAG) por 10 min. Restaura +48 Fome e +62 Sede.",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1429,14 +1399,13 @@ namespace PlanetDiscover.Core.Items
                 RestoreHunger = 48f,
                 RestoreThirst = 62f,
                 BuffMag = 10,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
             Add(new ItemDefinition
             {
                 Id = "food_hp_pie",
                 Name = "Torta Vital de Trigo Lunar",
-                Description = "Bônus de Vitalidade (+45 HP Máx) por 3 combates. Restaura +70 Fome e +12 Sede.",
+                Description = "Bônus de Vitalidade (+45 HP Máx) por 10 min. Restaura +70 Fome e +12 Sede.",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1446,14 +1415,13 @@ namespace PlanetDiscover.Core.Items
                 RestoreHunger = 70f,
                 RestoreThirst = 12f,
                 BuffMaxHp = 45,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
             Add(new ItemDefinition
             {
                 Id = "food_mp_tea",
                 Name = "Chá Nebuloso de Sabedoria",
-                Description = "Bônus de Sabedoria (+25 Mana Máxima) por 3 combates. Restaura +20 Fome, +75 Sede e Escudo (-30% sede por 7h).",
+                Description = "Bônus de Sabedoria (+25 Mana Máxima) por 10 min. Restaura +20 Fome, +75 Sede e Escudo (-30% sede por 7h).",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1467,14 +1435,13 @@ namespace PlanetDiscover.Core.Items
                 RestoreHunger = 20f,
                 RestoreThirst = 75f,
                 BuffMaxMp = 25,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
             Add(new ItemDefinition
             {
                 Id = "food_def_fondue",
                 Name = "Fondue Cremoso Galáctico",
-                Description = "Bônus de Resistência (+7 DEF) por 3 combates. Restaura +62 Fome e +20 Sede.",
+                Description = "Bônus de Resistência (+7 DEF) por 10 min. Restaura +62 Fome e +20 Sede.",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1484,14 +1451,13 @@ namespace PlanetDiscover.Core.Items
                 RestoreHunger = 62f,
                 RestoreThirst = 20f,
                 BuffDef = 7,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
             Add(new ItemDefinition
             {
                 Id = "food_spd_pepper",
                 Name = "Espetinho Picante Solar",
-                Description = "Bônus de Agilidade (+3 Velocidade / CT mais rápido) por 3 combates. Restaura +58 Fome.",
+                Description = "Bônus de Agilidade (+3 Velocidade / CT mais rápido) por 10 min. Restaura +58 Fome.",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1501,14 +1467,13 @@ namespace PlanetDiscover.Core.Items
                 RestoreHunger = 58f,
                 RestoreThirst = 5f,
                 BuffSpeed = 3,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
             Add(new ItemDefinition
             {
                 Id = "food_crit_omelet",
                 Name = "Omelete de Ovo de Cristal",
-                Description = "Bônus de Precisão (+12% Crítico e +8% Acerto) por 3 combates. Restaura +60 Fome e +15 Sede.",
+                Description = "Bônus de Precisão (+12% Crítico e +8% Acerto) por 10 min. Restaura +60 Fome e +15 Sede.",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Normal,
                 RequiredLevel = 1,
@@ -1519,8 +1484,7 @@ namespace PlanetDiscover.Core.Items
                 RestoreThirst = 15f,
                 BuffCritChance = 0.12f,
                 BuffHitChance = 0.08f,
-                BuffDurationCombats = 3,
-                BuffDurationDays = 1
+                BuffDurationSeconds = 600f
             });
 
             // COMIDAS ESPECIAIS (Banquetes lendários da Cozinha Unificada — Nave-Mãe & Base Planetária)
@@ -1528,7 +1492,7 @@ namespace PlanetDiscover.Core.Items
             {
                 Id = "food_special_tupa_feast",
                 Name = "Banquete Cósmico de Tupã [Especial]",
-                Description = "Banquete cósmico completo: +12 ATQ, +12 MAG, +8 DEF, +3 VEL, +60 HP Máx, +30 MP Máx e +10% Crítico por 5 combates. Restaura +100 Fome e +85 Sede.",
+                Description = "Banquete cósmico completo: +12 ATQ, +12 MAG, +8 DEF, +3 VEL, +60 HP Máx, +30 MP Máx e +10% Crítico por 20 min. Restaura +100 Fome e +85 Sede.",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Epic,
                 BasePrice = 450,
@@ -1547,14 +1511,13 @@ namespace PlanetDiscover.Core.Items
                 BuffMaxMp = 30,
                 BuffCritChance = 0.10f,
                 BuffHitChance = 0.06f,
-                BuffDurationCombats = 5,
-                BuffDurationDays = 2
+                BuffDurationSeconds = 1200f
             });
             Add(new ItemDefinition
             {
                 Id = "food_special_aether_ambrosia",
                 Name = "Ambrosia de Aether [Especial]",
-                Description = "Elixir gastronômico arcano: +18 MAG, +40 MP Máx, +6 DEF e +10% Crítico por 5 combates. Restaura +80 Fome e +100 Sede.",
+                Description = "Elixir gastronômico arcano: +18 MAG, +40 MP Máx, +6 DEF e +10% Crítico por 20 min. Restaura +80 Fome e +100 Sede.",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Epic,
                 BasePrice = 380,
@@ -1569,14 +1532,13 @@ namespace PlanetDiscover.Core.Items
                 BuffMaxMp = 40,
                 BuffDef = 6,
                 BuffCritChance = 0.10f,
-                BuffDurationCombats = 5,
-                BuffDurationDays = 2
+                BuffDurationSeconds = 1200f
             });
             Add(new ItemDefinition
             {
                 Id = "food_special_titan_ration",
                 Name = "Ração de Guerra dos Exilados [Especial]",
-                Description = "Ração tática de alto vigor: +15 ATQ, +10 DEF, +80 HP Máx e +3 VEL por 5 combates. Restaura +100 Fome e +75 Sede.",
+                Description = "Ração tática de alto vigor: +15 ATQ, +10 DEF, +80 HP Máx e +3 VEL por 20 min. Restaura +100 Fome e +75 Sede.",
                 Category = ItemCategory.Food,
                 RarityTier = EquipmentRarityTier.Epic,
                 BasePrice = 360,
@@ -1591,8 +1553,7 @@ namespace PlanetDiscover.Core.Items
                 BuffDef = 10,
                 BuffMaxHp = 80,
                 BuffSpeed = 3,
-                BuffDurationCombats = 5,
-                BuffDurationDays = 2
+                BuffDurationSeconds = 1200f
             });
 
             RegisterSuperiorFoodVariants();
@@ -1601,7 +1562,7 @@ namespace PlanetDiscover.Core.Items
         /// <summary>
         /// Registra automaticamente a versão de NÍVEL SUPERIOR (★ Superior / ★ Reserva / ★ Obra-Prima) de cada prato culinário
         /// e bebida artesanal para recompensas de GRANDE SUCESSO na Cozinha: +1 grau de raridade, +50% nos buffs principais,
-        /// Escudo de Hidratação fortalecido, cura/nutrição aprimoradas e +2 combates de duração.
+        /// Escudo de Hidratação fortalecido, cura/nutrição aprimoradas e +5 min de duração.
         /// </summary>
         private static void RegisterSuperiorFoodVariants()
         {
@@ -1648,8 +1609,8 @@ namespace PlanetDiscover.Core.Items
                 float supThirst = b.RestoreThirst > 0f ? Math.Min(100f, b.RestoreThirst + 20f) : 0f;
                 float supShieldRed = b.IsDrink ? Math.Min(DrinkAndHydrationSystem.MaxHydrationDrainReduction, (b.HydrationDrainReduction > 0f ? b.HydrationDrainReduction : 0.25f) + 0.10f) : 0f;
                 float supShieldHrs = b.IsDrink ? Math.Min(DrinkAndHydrationSystem.MaxHydrationShieldHours, (b.HydrationShieldHours > 0f ? b.HydrationShieldHours : 5f) + 4f) : 0f;
-                int supCombats = Math.Max(4, b.BuffDurationCombats + 2);
-                int supDays = Math.Max(2, b.BuffDurationDays + 1);
+                float supDurationSeconds = Math.Max(900f, b.BuffDurationSeconds + 300f);
+                int supMins = Math.Max(1, (int)Math.Round(supDurationSeconds / 60f));
 
                 string cleanBaseName = b.Name.Replace(" [Especial]", "").Replace(" [Raro]", "").Trim();
                 string supName = b.IsSpecialFood
@@ -1676,7 +1637,7 @@ namespace PlanetDiscover.Core.Items
                 string shieldSuffix = b.IsDrink && supShieldRed > 0f
                     ? $" · Escudo (-{(int)Math.Round(supShieldRed * 100f)}% sede · {supShieldHrs:0}h)"
                     : "";
-                string desc = $"[Nível Superior — Grande Sucesso] {string.Join(", ", statSummary)} por {supCombats} combates · Cura {supHeal} HP · +{Math.Round(supHunger)} Fome / +{Math.Round(supThirst)} Sede{shieldSuffix}.";
+                string desc = $"[Nível Superior — Grande Sucesso] {string.Join(", ", statSummary)} por {supMins} min · Cura {supHeal} HP · +{Math.Round(supHunger)} Fome / +{Math.Round(supThirst)} Sede{shieldSuffix}.";
 
                 Add(new ItemDefinition
                 {
@@ -1710,8 +1671,7 @@ namespace PlanetDiscover.Core.Items
                     BuffMaxMp = supMp,
                     BuffCritChance = supCrit,
                     BuffHitChance = supHit,
-                    BuffDurationCombats = supCombats,
-                    BuffDurationDays = supDays
+                    BuffDurationSeconds = supDurationSeconds
                 });
             }
         }
@@ -2125,11 +2085,15 @@ namespace PlanetDiscover.Core.Items
 
             // 7 Cristais do Destino como gemas únicas (encaixes do destino da Espada do Destino) — DestinyCrystalGems.cs
             DestinyCrystalGems.RegisterAll(Add);
+
+            // Tier dedicada ÚNICO DE CHEFE (BossUnique): relíquias e equipamentos exclusivos de Chefes (nunca à venda em lojas)
+            BossUniqueItemRules.RegisterCuratedBossUniqueItems(Add);
         }
 
         private static void Add(ItemDefinition def)
         {
             HistoricalItemRules.ApplyFlags(def);
+            BossUniqueItemRules.ApplyFlags(def);
             if (string.IsNullOrEmpty(def.ThumbnailResourcePath))
                 def.ThumbnailResourcePath = "Textures/UI/Items/" + def.Id;
 
@@ -2155,7 +2119,7 @@ namespace PlanetDiscover.Core.Items
                     || def.WeaponKind == WeaponKind.Scythe
                     || def.WeaponKind == WeaponKind.Trident
                     || def.WeaponKind == WeaponKind.AnchorBlade
-                    || def.WeaponKind == WeaponKind.Axe;
+                    || (def.WeaponKind == WeaponKind.Axe && def.WeaponCategory != WeaponCombatCategory.OneHandMelee);
                 def.IsTwoHanded = isTwoHandedWeapon;
                 def.GridWidth = 1;
                 def.GridHeight = isTwoHandedWeapon ? 2 : 1;

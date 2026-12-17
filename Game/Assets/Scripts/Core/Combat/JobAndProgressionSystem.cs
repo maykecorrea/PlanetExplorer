@@ -192,8 +192,8 @@ namespace PlanetDiscover.Core.Combat
         public string Name;
         public bool IsSpecialFood;
         public bool IsDrink;
-        public int RemainingCombats;
-        public int RemainingDays;
+        public float RemainingSeconds;
+        public float TotalSeconds;
         public int BuffAtk;
         public int BuffMag;
         public int BuffDef;
@@ -202,6 +202,20 @@ namespace PlanetDiscover.Core.Combat
         public int BuffMaxMp;
         public float BuffCritChance;
         public float BuffHitChance;
+
+        public string BuildCompactSummary(bool english = false)
+        {
+            var parts = new List<string>(8);
+            if (BuffAtk > 0) parts.Add(english ? $"+{BuffAtk} ATK" : $"+{BuffAtk} ATQ");
+            if (BuffMag > 0) parts.Add($"+{BuffMag} MAG");
+            if (BuffDef > 0) parts.Add($"+{BuffDef} DEF");
+            if (BuffSpeed > 0) parts.Add(english ? $"+{BuffSpeed} SPD" : $"+{BuffSpeed} VEL");
+            if (BuffMaxHp > 0) parts.Add(english ? $"+{BuffMaxHp} Max HP" : $"+{BuffMaxHp} HP Máx");
+            if (BuffMaxMp > 0) parts.Add(english ? $"+{BuffMaxMp} Max MP" : $"+{BuffMaxMp} MP Máx");
+            if (BuffCritChance > 0f) parts.Add(english ? $"+{(int)Math.Round(BuffCritChance * 100f)}% Crit" : $"+{(int)Math.Round(BuffCritChance * 100f)}% Crít");
+            if (BuffHitChance > 0f) parts.Add(english ? $"+{(int)Math.Round(BuffHitChance * 100f)}% Hit" : $"+{(int)Math.Round(BuffHitChance * 100f)}% Acerto");
+            return string.Join(" · ", parts);
+        }
     }
 
     public enum TroopOriginKind
@@ -681,11 +695,10 @@ namespace PlanetDiscover.Core.Combat
         public TileCoord Position;
         public Facing4 Facing = Facing4.South;
 
-        // Equipamentos completos: Arma Principal + Armaduras (Corpo, Ombro, Antebraço, Braço, Perna/Caneleira/Joelho, Pés) + Acessórios (Cabeça, Colar, Anel, Arma Oculta)
+        // Equipamentos completos: Arma Principal + Armaduras (Corpo, Antebraço, Braço, Perna/Caneleira/Joelho, Pés) + Acessórios (Cabeça, Colar, Anel, Arma Oculta)
         public string EquippedWeaponId;
         public string EquippedShieldOrOffhandId;
         public string EquippedArmorId;           // Corpo / Peitoral
-        public string EquippedShoulderId;        // Ombro
         public string EquippedForearmId;         // Antebraço
         public string EquippedArmId;             // Braço
         public string EquippedLegShinKneeId;     // Perna / Caneleira / Joelho
@@ -879,7 +892,6 @@ namespace PlanetDiscover.Core.Combat
             if (!string.IsNullOrEmpty(EquippedWeaponId)) yield return EquippedWeaponId;
             if (!string.IsNullOrEmpty(EquippedShieldOrOffhandId)) yield return EquippedShieldOrOffhandId;
             if (!string.IsNullOrEmpty(EquippedArmorId)) yield return EquippedArmorId;
-            if (!string.IsNullOrEmpty(EquippedShoulderId)) yield return EquippedShoulderId;
             if (!string.IsNullOrEmpty(EquippedForearmId)) yield return EquippedForearmId;
             if (!string.IsNullOrEmpty(EquippedArmId)) yield return EquippedArmId;
             if (!string.IsNullOrEmpty(EquippedLegShinKneeId)) yield return EquippedLegShinKneeId;
@@ -920,7 +932,7 @@ namespace PlanetDiscover.Core.Combat
             if (ActiveFoodBuffs != null)
             {
                 foreach (var b in ActiveFoodBuffs)
-                    total += foodSelector(b);
+                    if (b != null && b.RemainingSeconds > 0f) total += foodSelector(b);
             }
             return total;
         }
@@ -940,7 +952,7 @@ namespace PlanetDiscover.Core.Combat
             if (ActiveFoodBuffs != null)
             {
                 foreach (var b in ActiveFoodBuffs)
-                    total += foodSelector(b);
+                    if (b != null && b.RemainingSeconds > 0f) total += foodSelector(b);
             }
             return total;
         }
@@ -951,7 +963,7 @@ namespace PlanetDiscover.Core.Combat
             if (ActivePotionBuffs != null)
             {
                 foreach (var p in ActivePotionBuffs)
-                    if (p.RemainingSeconds > 0f) total += selector(p);
+                    if (p != null && p.RemainingSeconds > 0f) total += selector(p);
             }
             return total;
         }
@@ -962,9 +974,16 @@ namespace PlanetDiscover.Core.Combat
             if (ActivePotionBuffs != null)
             {
                 foreach (var p in ActivePotionBuffs)
-                    if (p.RemainingSeconds > 0f) total += selector(p);
+                    if (p != null && p.RemainingSeconds > 0f) total += selector(p);
             }
             return total;
+        }
+
+        /// <summary>Avança todos os buffs temporais ativos (poções, comidas e bebidas) em tempo real.</summary>
+        public void TickActiveBuffs(float deltaSeconds, List<string> expiredLogs = null)
+        {
+            if (deltaSeconds <= 0f) return;
+            PotionBuffSystem.TickPotionBuffs(new[] { this }, deltaSeconds, expiredLogs);
         }
 
         public ArmorSetTotalBonuses ActiveArmorSetBonuses => ArmorSetEvaluator.ComputeTotalBonuses(this);

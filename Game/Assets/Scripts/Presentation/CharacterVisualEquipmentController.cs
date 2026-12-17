@@ -216,8 +216,6 @@ namespace PlanetDiscover.Presentation
                 case CharacterBoneAnchor.SpineBackpack: bone = HumanBodyBones.UpperChest; break;
                 case CharacterBoneAnchor.Neck: bone = HumanBodyBones.Neck; break;
                 case CharacterBoneAnchor.Head: bone = HumanBodyBones.Head; break;
-                case CharacterBoneAnchor.LeftShoulder: bone = HumanBodyBones.LeftShoulder; break;
-                case CharacterBoneAnchor.RightShoulder: bone = HumanBodyBones.RightShoulder; break;
                 case CharacterBoneAnchor.LeftUpperArm: bone = HumanBodyBones.LeftUpperArm; break;
                 case CharacterBoneAnchor.RightUpperArm: bone = HumanBodyBones.RightUpperArm; break;
                 case CharacterBoneAnchor.LeftForearm: bone = HumanBodyBones.LeftLowerArm; break;
@@ -250,8 +248,6 @@ namespace PlanetDiscover.Presentation
                     break;
                 case CharacterBoneAnchor.Neck: candidates = new[] { "Neck", "Neck1" }; break;
                 case CharacterBoneAnchor.Head: candidates = new[] { "Head", "HeadTop_End" }; break;
-                case CharacterBoneAnchor.LeftShoulder: candidates = new[] { "LeftShoulder", "Shoulder_L", "shoulder.L" }; break;
-                case CharacterBoneAnchor.RightShoulder: candidates = new[] { "RightShoulder", "Shoulder_R", "shoulder.R" }; break;
                 case CharacterBoneAnchor.LeftUpperArm: candidates = new[] { "LeftArm", "LeftUpperArm", "upper_arm.L", "Arm_L" }; break;
                 case CharacterBoneAnchor.RightUpperArm: candidates = new[] { "RightArm", "RightUpperArm", "upper_arm.R", "Arm_R" }; break;
                 case CharacterBoneAnchor.LeftForearm: candidates = new[] { "LeftForeArm", "LeftLowerArm", "forearm.L", "ForeArm_L" }; break;
@@ -320,8 +316,6 @@ namespace PlanetDiscover.Presentation
                 case CharacterBoneAnchor.SpineBackpack: return new Vector3(0f, 0.72f, -0.22f);
                 case CharacterBoneAnchor.Neck: return new Vector3(0f, 0.92f, 0.04f);
                 case CharacterBoneAnchor.Head: return new Vector3(0f, 1.05f, 0f);
-                case CharacterBoneAnchor.LeftShoulder: return new Vector3(-0.22f, 0.85f, 0f);
-                case CharacterBoneAnchor.RightShoulder: return new Vector3(0.22f, 0.85f, 0f);
                 case CharacterBoneAnchor.LeftUpperArm: return new Vector3(-0.27f, 0.74f, 0f);
                 case CharacterBoneAnchor.RightUpperArm: return new Vector3(0.27f, 0.74f, 0f);
                 case CharacterBoneAnchor.LeftForearm: return new Vector3(-0.32f, 0.56f, 0.04f);
@@ -362,9 +356,6 @@ namespace PlanetDiscover.Presentation
                 case EquipmentSlot.Armor:
                     CreatePart(root.transform, PrimitiveType.Cube, "ChestPlate", new Vector3(0f, 0f, 0.03f), new Vector3(0.34f, 0.32f, 0.22f), new Color(0.24f, 0.28f, 0.36f), metallic: 0.7f);
                     CreatePart(root.transform, PrimitiveType.Sphere, "ChestReactor", new Vector3(0f, 0.04f, 0.14f), new Vector3(0.08f, 0.08f, 0.04f), new Color(0.15f, 0.9f, 1f), emission: true);
-                    break;
-                case EquipmentSlot.Shoulder:
-                    CreatePart(root.transform, PrimitiveType.Sphere, "Pauldron", Vector3.zero, new Vector3(0.18f, 0.14f, 0.20f), new Color(0.36f, 0.28f, 0.22f), metallic: 0.5f);
                     break;
                 case EquipmentSlot.Arm:
                     CreatePart(root.transform, PrimitiveType.Cylinder, "ArmGuard", Vector3.zero, new Vector3(0.12f, 0.10f, 0.12f), new Color(0.35f, 0.42f, 0.52f), metallic: 0.7f);

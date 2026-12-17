@@ -3,6 +3,7 @@ using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Input;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -69,6 +70,7 @@ namespace PlanetDiscover.Presentation.UI
         private string _lastSignature;
 
         public bool IsVictoryBannerShowing => _victoryVisible;
+        public bool IsTrackerVisible => _isVisible && _trackerCard != null && _trackerCard.style.display != DisplayStyle.None;
 
         public void Initialize(
             GameSession session,
@@ -95,10 +97,20 @@ namespace PlanetDiscover.Presentation.UI
 
         public void SetVisible(bool visible)
         {
+            if (_isBuilt && _isVisible == visible)
+                return;
             _isVisible = visible;
             EnsureBuilt();
             if (_trackerCard != null)
                 _trackerCard.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            if (visible)
+                RefreshNow(force: true);
+        }
+
+        private void OnDestroy()
+        {
+            if (_root != null)
+                UIInputBlocker.UnregisterPanelRoot(_root);
         }
 
         public void ShowConquestVictoryBanner(ColonyFoundingReward reward)
@@ -310,6 +322,7 @@ namespace PlanetDiscover.Presentation.UI
             _root.Clear();
             _root.pickingMode = PickingMode.Ignore;
             _root.AddToClassList("tn-hud-root");
+            UIInputBlocker.RegisterPanelRoot(_root);
 
             var uss = Resources.Load<StyleSheet>(StylesheetResourcePath);
             if (uss != null) _root.styleSheets.Add(uss);

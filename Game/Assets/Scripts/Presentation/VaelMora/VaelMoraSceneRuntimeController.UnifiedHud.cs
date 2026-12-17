@@ -17,7 +17,7 @@ namespace PlanetDiscover.Presentation.VaelMora
     /// Fonte de minimapa para o planeta Vael-Mora (500×500 m) no mesmo componente oficial
     /// <see cref="KharDunHudMinimap"/> usado em Khar-Dûn — garantindo 100% de paridade UI/UX em solo.
     /// </summary>
-    internal sealed class VaelMoraMinimapSceneSource : IKharDunMinimapSource
+    internal sealed class VaelMoraMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource
     {
         private readonly VaelMoraSceneRuntimeController _ctrl;
         private readonly WalkGridNavGraph _nav;
@@ -74,6 +74,13 @@ namespace PlanetDiscover.Presentation.VaelMora
         public Transform Hero => _ctrl != null ? _ctrl.Hero : null;
         public Transform Partner => (_ctrl != null && _ctrl.Valerius != null && _ctrl.Valerius.gameObject.activeInHierarchy) ? _ctrl.Valerius : null;
         public float CameraYawDegrees => _ctrl != null && Camera.main != null ? Camera.main.transform.eulerAngles.y : 0f;
+
+        public void CollectExtraBeamTargets(List<Transform> into)
+        {
+            if (into == null || _ctrl == null) return;
+            if (_ctrl.IsAureliaActiveInParty && _ctrl.Aurelia != null && _ctrl.Aurelia.gameObject.activeInHierarchy && !into.Contains(_ctrl.Aurelia))
+                into.Add(_ctrl.Aurelia);
+        }
 
         public void CollectMarkers(List<KharDunHudMinimap.Marker> into)
         {
@@ -255,6 +262,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private CombatTargetHeaderHud _vmTargetHeader;
         private KharDunHudMinimap _vmMinimap;
         private VaelMoraMinimapSceneSource _vmMinimapSource;
+        private HudQuestTrackerCard _vmQuestTracker;
         private HudSideItemsDock _vmItemsDock;
         private SaveSlotsModalPanel _vmSaveSlots;
         private bool _unifiedHudBuilt;
@@ -262,6 +270,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private int _lastSyncedSessionMaxHp = -1;
 
         public bool IsVaelMoraMenuOpen { get; private set; }
+        public HudQuestTrackerCard QuestTracker => _vmQuestTracker;
 
         private void EnsureUnifiedGroundHud()
         {
@@ -310,14 +319,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             _vmTargetHeader.Initialize(cGo.transform, font);
             _vmTargetHeader.Hide();
 
-            // 3) Trilho Direito Completo: Minimapa + Feed de Saque + Dock Lateral de Itens/Poções
-            LootFeedOverlay.Ensure();
-            LootFeedOverlay.ConfigureRightColumn(LootFeedLayout.Top, LootFeedLayout.DefaultBottomReserve);
+            // 3) Trilho Direito Completo: Minimapa + Rastreador Cósmico AAA de Missões + Dock Lateral de Itens/Poções
             LowHpBloodOverlay.Ensure().BindSession(Session);
 
             _vmMinimapSource = new VaelMoraMinimapSceneSource(this);
             _vmMinimap = KharDunHudMinimap.Build(cGo.transform, font, _vmMinimapSource);
-            _vmMinimap?.SetTeleportToShipHandler(ReturnToMotherShipFromVaelMora);
+            _vmMinimap?.SetTeleportToShipHandler(
+                ReturnToMotherShipFromVaelMora,
+                () => Session?.Journey != null && Session.Journey.IsBeamToMotherShipUnlocked);
+            _vmQuestTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
+                cGo.transform,
+                Session,
+                font,
+                onOpenJournal: () => GameplayUiRuntime.Ensure(gameObject, Session)?.ToggleJournal(Session, CurrentObjective()),
+                onClaimFeedback: msg => _hud?.Toast(msg, 3f),
+                sceneObjectiveFallbackProvider: CurrentObjective);
             _vmItemsDock = HudSideItemsDock.Build(cGo.transform, font, Session, BuildVaelMoraShortcutHost, msg => _hud?.Toast(msg, 3f));
 
             // Conecta o aviso único de vida baixa à revelação da Base no minimapa (idêntico a Khar-Dûn)

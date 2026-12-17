@@ -113,6 +113,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private DwarfMerchantAndBlacksmithModal _dwarfModal;
         private KitchenCookingModalView _kitchenModal;
         private SaveSlotsModalPanel _saveSlotsModal;
+        private CheckpointBannerUI _checkpointBanner;
+        private bool _checkpointVaultAutoSavedInRange;
 
         private void Start()
         {
@@ -126,6 +128,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
             _session = KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession();
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            _session.SynchronizeChronologicalStoryProgress();
+            _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
             _loader = new AureaNexoAssetSlotLoader();
             _contracts = AureaNexoHubRules.BuildDefaultContracts();
 
@@ -141,14 +145,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 GameAudioManager.EnsureGlobal()?.PlayBgm(GameBgmTrack.CosmicStarMap);
                 if (_session != null)
                 {
-                    if (_heroActor != null)
-                    {
-                        _session.HeroWorldX = _heroActor.position.x;
-                        _session.HeroWorldZ = _heroActor.position.z;
-                        _session.HeroMapTile = new PlanetDiscover.Core.World.TileCoord(
-                            Mathf.RoundToInt(_heroActor.position.x),
-                            Mathf.RoundToInt(_heroActor.position.z));
-                    }
+                    SyncLiveHeroPoseToSession(_session);
                     var autoSaveRes = _session.TryAutoSaveOnFirstPlanetEntry(
                         "planet_aurea_nexo",
                         "Áurea-Nexo · Cidade Estelar",
@@ -160,8 +157,20 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
         }
 
+        private void SyncLiveHeroPoseToSession(GameSession targetSession)
+        {
+            if (targetSession == null || _heroActor == null) return;
+            targetSession.UpdateLiveHeroPose(
+                _heroActor.position.x,
+                _heroActor.position.z,
+                _heroActor.eulerAngles.y,
+                AureaNexoWorldData.SceneName);
+        }
+
         private void OnDestroy()
         {
+            if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
+                _session.LiveWorldPoseSync = null;
             if (_serviceModalOpen)
                 UIInputBlocker.SetModalOpen(ModalGateOwner, false);
         }
@@ -369,13 +378,30 @@ namespace PlanetDiscover.Presentation.AureaNexo
         private void SpawnHeroAndPet()
         {
             Vector3 spawn = new Vector3(AureaNexoWorldData.DefaultSpawnX, AureaNexoWorldData.DefaultSpawnY, AureaNexoWorldData.DefaultSpawnZ);
+            float spawnYaw = 0f;
+            bool restoredSavedPose = false;
+            if (_session != null && _session.ConsumePendingRestoreExactSavedPose())
+            {
+                bool sceneMatches = string.IsNullOrEmpty(_session.CurrentSaveSceneName)
+                    || string.Equals(_session.CurrentSaveSceneName, AureaNexoWorldData.SceneName, StringComparison.OrdinalIgnoreCase);
+                if (sceneMatches && (Mathf.Abs(_session.HeroWorldX) > 0.01f || Mathf.Abs(_session.HeroWorldZ) > 0.01f))
+                {
+                    float savedY = AureaNexoWorldData.SampleWalkableFloorY(_session.HeroWorldX, _session.HeroWorldZ, out bool walkable);
+                    if (walkable)
+                    {
+                        spawn = new Vector3(_session.HeroWorldX, savedY, _session.HeroWorldZ);
+                        spawnYaw = _session.HeroYawDegrees;
+                        restoredSavedPose = true;
+                    }
+                }
+            }
             _floorY = AureaNexoWorldData.SampleWalkableFloorY(spawn.x, spawn.z, out _);
             spawn.y = _floorY;
 
             _heroRig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
                 existingPlaceholder: GameObject.Find("Hero_AureaNexo"),
                 fallbackSpawnPos: spawn,
-                fallbackYawDegrees: 0f,
+                fallbackYawDegrees: spawnYaw,
                 session: _session,
                 parent: null,
                 combatStance: false,
@@ -386,7 +412,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 _heroActor = _heroRig.Transform;
                 _heroActor.name = "Hero_AureaNexo";
                 _heroActor.position = new Vector3(spawn.x, _floorY + _heroRig.FootOffsetY, spawn.z);
-                _heroActor.rotation = Quaternion.identity;
+                _heroActor.rotation = Quaternion.Euler(0f, spawnYaw, 0f);
+                if (restoredSavedPose) OrbitYawDegrees = spawnYaw;
                 var leader = _session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
                 if (leader != null && _session != null)
                     HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, leader, _session.Avatar);
@@ -397,6 +424,21 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 fb.name = "Hero_AureaNexo_Fallback";
                 fb.transform.position = spawn + Vector3.up;
                 _heroActor = fb.transform;
+            }
+
+            if (restoredSavedPose && _heroActor != null)
+            {
+                for (int i = 0; i < _stations.Count; i++)
+                {
+                    if (_stations[i].Spec.StationKind != AureaNexoStationKind.CheckpointSaveVault) continue;
+                    if (Vector2.Distance(
+                        new Vector2(_heroActor.position.x, _heroActor.position.z),
+                        new Vector2(_stations[i].WorldPos.x, _stations[i].WorldPos.z)) < KharDunSceneRuntimeController.CheckpointRearmRadiusMeters)
+                    {
+                        _checkpointVaultAutoSavedInRange = true;
+                        break;
+                    }
+                }
             }
 
             if (_heroActor != null && Application.isPlaying)
@@ -584,6 +626,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
             Vector3 hp = _heroActor.position;
             RuntimeStation best = null;
             float bestD = float.MaxValue;
+            RuntimeStation nearestCheckpointVault = null;
+            float bestCpHorizDist = float.MaxValue;
 
             for (int i = 0; i < _stations.Count; i++)
             {
@@ -594,6 +638,35 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     bestD = d;
                     best = st;
                 }
+                if (st.Spec.StationKind == AureaNexoStationKind.CheckpointSaveVault)
+                {
+                    float hDist = Vector2.Distance(new Vector2(hp.x, hp.z), new Vector2(st.WorldPos.x, st.WorldPos.z));
+                    if (hDist < bestCpHorizDist)
+                    {
+                        bestCpHorizDist = hDist;
+                        nearestCheckpointVault = st;
+                    }
+                }
+            }
+
+            if (nearestCheckpointVault != null)
+            {
+                if (bestCpHorizDist <= KharDunSceneRuntimeController.CheckpointAutoTriggerRadiusMeters)
+                {
+                    if (!_checkpointVaultAutoSavedInRange)
+                    {
+                        _checkpointVaultAutoSavedInRange = true;
+                        ActivateAndAutoSaveCheckpointVault(openSaveSlotsModal: false);
+                    }
+                }
+                else if (bestCpHorizDist >= KharDunSceneRuntimeController.CheckpointRearmRadiusMeters)
+                {
+                    _checkpointVaultAutoSavedInRange = false;
+                }
+            }
+            else
+            {
+                _checkpointVaultAutoSavedInRange = false;
             }
 
             _nearestStation = best;
@@ -775,11 +848,58 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void OpenCheckpointVaultModal()
         {
-            CloseServiceModal();
+            ActivateAndAutoSaveCheckpointVault(openSaveSlotsModal: true);
+        }
+
+        private void ActivateAndAutoSaveCheckpointVault(bool openSaveSlotsModal)
+        {
+            if (openSaveSlotsModal) CloseServiceModal();
             if (_session == null) return;
+
+            const string cpId = "AureaNexo_CheckpointVault";
+            const string cpLabel = "Áurea-Nexo · Cofre de Checkpoint";
+            Vector3 hp = _heroActor != null ? _heroActor.position : Vector3.zero;
+            float yaw = _heroActor != null ? _heroActor.eulerAngles.y : _session.HeroYawDegrees;
+            var saveRes = _session.ActivateAndPersistCheckpoint(
+                cpId,
+                cpLabel,
+                AureaNexoWorldData.SceneName,
+                out int savedSlot,
+                worldX: _heroActor != null ? hp.x : (float?)null,
+                worldZ: _heroActor != null ? hp.z : (float?)null,
+                yawDegrees: yaw);
+
+            string bannerText = savedSlot >= 1
+                ? LocalizationCatalog.T($"JOGO SALVO · Slot {savedSlot}", $"GAME SAVED · Slot {savedSlot}", _session.ActiveLanguage)
+                : LocalizationCatalog.T("JOGO SALVO · Checkpoint", "GAME SAVED · Checkpoint", _session.ActiveLanguage);
+            ShowCheckpointSavedBanner(bannerText);
+
+            if (!openSaveSlotsModal && saveRes.Ok)
+            {
+                ShowToast(savedSlot >= 1
+                    ? $"✦ Jogo salvo automaticamente no Slot {savedSlot}! ([F] p/ 4 Slots)"
+                    : "✦ Jogo salvo automaticamente na Campanha! ([F] p/ 4 Slots)", 3.5f);
+                return;
+            }
+
             if (_saveSlotsModal == null)
                 _saveSlotsModal = GetComponent<SaveSlotsModalPanel>() ?? gameObject.AddComponent<SaveSlotsModalPanel>();
-            _saveSlotsModal.Open(_session, "Áurea-Nexo · Capital Estelar", () => ShowToast("Progresso sincronizado no Cofre de Checkpoint de Áurea-Nexo."));
+            _saveSlotsModal.Open(_session, cpLabel, () => ShowToast("Progresso sincronizado no Cofre de Checkpoint de Áurea-Nexo."));
+        }
+
+        private void ShowCheckpointSavedBanner(string bannerText)
+        {
+            if (_checkpointBanner == null)
+            {
+                _checkpointBanner = FindFirstObjectByType<CheckpointBannerUI>();
+                if (_checkpointBanner == null)
+                {
+                    var theme = EnsureUiTheme();
+                    _checkpointBanner = gameObject.AddComponent<CheckpointBannerUI>();
+                    _checkpointBanner.Initialize(theme);
+                }
+            }
+            _checkpointBanner.ShowBanner(bannerText);
         }
 
         // ==================== MODAIS INTERATIVOS DE SERVIÇOS DOS 9 DISTRITOS ====================

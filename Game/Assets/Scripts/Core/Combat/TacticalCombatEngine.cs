@@ -185,8 +185,6 @@ namespace PlanetDiscover.Core.Combat
 
         public void EndEncounter()
         {
-            if (IsActive)
-                ConsumableAndFoodRules.AdvanceCombatBuffs(Units);
             IsActive = false;
             IsTacticalPaused = false;
         }

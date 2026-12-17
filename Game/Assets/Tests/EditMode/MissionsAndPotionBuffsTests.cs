@@ -301,10 +301,15 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(hero.EffectiveAtk, atkWithFuryT1);
             Assert.IsFalse(session.DrinkBuffPotion(hero.UnitId, "pot_fury_t1").Ok, "Categoria ativa volta a bloquear qualquer poção do mesmo tipo.");
 
-            // 3. Regen em tempo real via Tick(deltaSeconds)
+            // 3. Regen em tempo real via Tick(deltaSeconds) + zero decaimento por contagem de combates
+            float furyRemBeforeCombat = hero.ActivePotionBuffs.Find(b => b.PotionId == "pot_fury_t2").RemainingSeconds;
+            ConsumableAndFoodRules.AdvanceCombatBuffs(session.PlayerSquad);
+            Assert.AreEqual(furyRemBeforeCombat, hero.ActivePotionBuffs.Find(b => b.PotionId == "pot_fury_t2").RemainingSeconds, 0.001f,
+                "Fim de combate não deve reduzir a duração das poções (100% controladas por tempo real).");
             hero.CurrentHp = 40;
             session.Tick(5.0f);
             Assert.Greater(hero.CurrentHp, 40, "Soro Bio-Regenerativo + Elixir Supremo devem curar HP em tempo real.");
+            Assert.AreEqual(furyRemBeforeCombat - 5.0f, hero.ActivePotionBuffs.Find(b => b.PotionId == "pot_fury_t2").RemainingSeconds, 0.01f);
 
             // 4. Panacéia purifica debuffs ativos e ativa Imunidade a Debuffs
             hero.Statuses.Add(new ActiveStatusEffect { Type = StatusEffectType.Poison, RemainingSeconds = 30f });

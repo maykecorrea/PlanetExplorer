@@ -187,7 +187,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             else
             {
-                kicker = pt ? "⚠  ALERTA DE SINCRONIZAÇÃO  ⚠" : "⚠  SYNCHRONIZATION ALERT  ⚠";
+                kicker = pt ? "✦  ALERTA DE SINCRONIZAÇÃO  ✦" : "✦  SYNCHRONIZATION ALERT  ✦";
                 title = isSave
                     ? (pt ? "NÃO FOI POSSÍVEL SALVAR" : "FAILED TO SAVE GAME")
                     : (pt ? "NÃO FOI POSSÍVEL CARREGAR" : "FAILED TO LOAD GAME");
@@ -205,7 +205,7 @@ namespace PlanetDiscover.Presentation.UI
                         : (pt ? "Não foi possível ler os dados deste slot ou ele ainda está vazio." : "Unable to read this save slot or it is still empty.")));
 
             string slotBadge = slotIndex >= 1
-                ? $"{SaveSlotTextFormatter.FormatSlotCode(slotIndex)}  ·  {SaveSlotTextFormatter.ToRoman(slotIndex)}"
+                ? $"{SaveSlotTextFormatter.FormatSlotCode(slotIndex)} · {SaveSlotTextFormatter.ToRoman(slotIndex)}"
                 : (pt ? "CHECKPOINT" : "CHECKPOINT");
 
             string heroLine = string.Empty;
@@ -223,14 +223,14 @@ namespace PlanetDiscover.Presentation.UI
                         !string.IsNullOrWhiteSpace(summary.LocationLabel) ? summary.LocationLabel : fallbackLocationLabel);
                     string cleanTs = SaveSlotTextFormatter.FormatTimestamp(summary.SavedAtIso);
                     detailLine = !string.IsNullOrWhiteSpace(cleanTs)
-                        ? $"◈  {cleanLoc}   ·   ◷  {cleanTs}"
-                        : $"◈  {cleanLoc}";
+                        ? $"◆  {cleanLoc}  ·  {cleanTs}"
+                        : $"◆  {cleanLoc}";
                 }
                 else
                 {
                     string cleanLoc = SaveSlotTextFormatter.FormatLocation(fallbackLocationLabel);
                     heroLine = pt ? "Progresso Sincronizado" : "Progress Synchronized";
-                    detailLine = $"◈  {cleanLoc}";
+                    detailLine = $"◆  {cleanLoc}";
                 }
             }
             else

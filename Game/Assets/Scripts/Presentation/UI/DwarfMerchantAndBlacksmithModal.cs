@@ -56,7 +56,6 @@ namespace PlanetDiscover.Presentation.UI
 
         // Estado do Ferreiro + Modal Visual de Guia de Brilho das Armas (+2 -> +11)
         private string _selectedForgeWeaponId = "";
-        private string _selectedFodderWeaponId = "";
         private string _selectedDismantleItemId = "";
         private string _forgeStatusMessage = "";
         private bool _forgeStatusIsSuccess;
@@ -153,12 +152,73 @@ namespace PlanetDiscover.Presentation.UI
             public int NewLevel;
             public float PrevMultiplier;
             public float NewMultiplier;
+            public float PrevDamageBonusPct;
+            public float NewDamageBonusPct;
+            public int PrevEffectiveAtk;
+            public int NewEffectiveAtk;
+            public int PrevEffectiveMag;
+            public int NewEffectiveMag;
             public bool UnlockedRuneSlot;
+            public int UnlockedRuneSlotIndex;
+            public string UnlockedAuraLabel;
+            public int PrevTypeMasteryLevel;
+            public int NewTypeMasteryLevel;
+            public string WeaponKindPluralName;
+            public float AppliedSuccessChance;
+            public float NextFervorBonusPct;
+            public bool Regressed;
+            public bool WasMissingMaterials;
             public string DetailMessage;
         }
 
+        private enum EnchantResultParticleKind
+        {
+            IgnitionBurst = 0,
+            RisingForgeSpark = 1,
+            StardustBokeh = 2,
+            ConstellationStar = 3
+        }
+
+        private sealed class EnchantResultParticleNode
+        {
+            public EnchantResultParticleKind Kind;
+            public VisualElement El;
+            public float BaseAngle;
+            public float StartRx;
+            public float StartRy;
+            public float Travel;
+            public float OriginX;
+            public float OriginY;
+            public float RiseSpeed;
+            public float DriftAmp;
+            public float DriftFreq;
+            public float PhaseOffset;
+            public float CycleSpeed;
+            public float SpinSpeed;
+            public float BaseAlpha;
+            public bool IsStreakSpark;
+        }
+
+        private const float EnchantResultBurstDuration = 1.45f;
+        private const int EnchantResultBurstCount = 24;
+        private const int EnchantResultRisingSparkCount = 28;
+        private const int EnchantResultStardustCount = 24;
+        private const int EnchantResultConstellationStarCount = 16;
+
         private EnchantResultModalData _enchantResultModal;
         private VisualElement _enchantResultBackdropVfx;
+        private VisualElement _enchantResultNebulaOuter;
+        private VisualElement _enchantResultNebulaMid;
+        private VisualElement _enchantResultNebulaCore;
+        private VisualElement _enchantResultConstellationVfx;
+        private VisualElement _enchantResultParticleField;
+        private readonly List<EnchantResultParticleNode> _enchantResultParticles =
+            new List<EnchantResultParticleNode>(EnchantResultBurstCount + EnchantResultRisingSparkCount + EnchantResultStardustCount + EnchantResultConstellationStarCount);
+        private Texture2D _enchantAuraSuccessTex;
+        private Texture2D _enchantAuraFailTex;
+        private Texture2D _enchantParticleOrbTex;
+        private Texture2D _enchantParticleStarTex;
+        private Texture2D _enchantParticleStreakTex;
         private VisualElement _enchantResultCard;
         private VisualElement _enchantResultCardVfx;
         private float _enchantResultElapsed;
@@ -167,6 +227,11 @@ namespace PlanetDiscover.Presentation.UI
         public const string ForgeResultModalFailArtPath = "Textures/UI/Forge/forge_result_modal_fail";
         public const string ForgeResultCloseBtnSuccessArtPath = "Textures/UI/Forge/forge_result_btn_close_success";
         public const string ForgeResultCloseBtnFailArtPath = "Textures/UI/Forge/forge_result_btn_close_fail";
+        public const string ForgeResultAuraSuccessArtPath = SaveLoadAlertModal.SuccessAuraArtResource;
+        public const string ForgeResultAuraFailArtPath = SaveLoadAlertModal.ErrorAuraArtResource;
+        public const string ForgeResultParticleOrbArtPath = SaveLoadAlertModal.ParticleOrbArtResource;
+        public const string ForgeResultParticleStarArtPath = SaveLoadAlertModal.ParticleStarArtResource;
+        public const string ForgeResultParticleStreakArtPath = SaveLoadAlertModal.ParticleStreakArtResource;
         public const string EnchantGlowGuideTextureResourcePath = "Textures/UI/panels/guide_blacksmith_enchant_glow";
         public const string OfficialDwarfPortraitResourcePath = "Textures/UI/panels/npc_dwarf_blacksmith_portrait";
         public const string HubStyleSheetResourcePath = "UI/DwarfWorkshopHubModal";
@@ -206,6 +271,13 @@ namespace PlanetDiscover.Presentation.UI
         public bool IsDismantleResultPopupOpen => _dismantleResultPopup != null;
         public bool IsEnchantResultModalOpen => _enchantResultModal != null;
         public bool LastEnchantResultWasSuccess => _enchantResultModal != null && _enchantResultModal.IsSuccess;
+        public bool HasEnchantResultParticleBackdropBuilt =>
+            _enchantResultNebulaOuter != null
+            && _enchantResultNebulaMid != null
+            && _enchantResultNebulaCore != null
+            && _enchantResultConstellationVfx != null
+            && _enchantResultParticles.Count >= 40;
+        public int EnchantResultParticleCount => _enchantResultParticles.Count;
         public bool IsForgeUpgradeVfxActive => _forgeFxKind != ForgeNextGenFxKind.None && _forgeFxElapsed < _forgeFxDuration;
         public event Action<GameSession> OnWeaponEnhanced;
         public event Action<bool> OnForgeActionPerformed;
@@ -341,6 +413,12 @@ namespace PlanetDiscover.Presentation.UI
             _forgeCtaHovered = false;
             _forgeCtaHover01 = 0f;
             _enchantResultBackdropVfx = null;
+            _enchantResultNebulaOuter = null;
+            _enchantResultNebulaMid = null;
+            _enchantResultNebulaCore = null;
+            _enchantResultConstellationVfx = null;
+            _enchantResultParticleField = null;
+            _enchantResultParticles.Clear();
             _enchantResultCard = null;
             _enchantResultCardVfx = null;
             _gemBurstOverlay = null;
@@ -660,7 +738,6 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         private void BuildChoiceHubView(VisualElement root)
         {
-            var titleFont = CosmicNameStyle.DisplayFont;
             var bodyFont = PartyUiKit.BodyFont;
 
             // Camada 1: Fundo arquitetônico escuro da Sala de Máquinas & Forja Cósmica
@@ -681,83 +758,7 @@ namespace PlanetDiscover.Presentation.UI
             safeContent.AddToClassList("pd-dh-safe-content");
             root.Add(safeContent);
 
-            // ---- Cabeçalho Monumental + Telemetria de Recursos ao Vivo ----
-            var header = new VisualElement();
-            header.AddToClassList("pd-dh-header");
-
-            var titleCol = new VisualElement();
-            titleCol.AddToClassList("pd-dh-title-col");
-
-            var kicker = new Label("SALA DE MÁQUINAS  ·  NAVE-MÃE");
-            kicker.AddToClassList("pd-dh-kicker");
-            ApplyHubFont(kicker, bodyFont);
-            titleCol.Add(kicker);
-
-            var mainTitle = new Label("O ANÃO — MERCADOR & FERREIRO");
-            mainTitle.AddToClassList("pd-dh-title");
-            ApplyHubFont(mainTitle, titleFont);
-            titleCol.Add(mainTitle);
-            header.Add(titleCol);
-
-            var headerRight = new VisualElement();
-            headerRight.AddToClassList("pd-dh-header-right");
-
-            var resStrip = new VisualElement { name = "dwarf_hub_resource_strip" };
-            resStrip.AddToClassList("pd-dh-res-strip");
-            resStrip.Add(BuildHubResourcePill(
-                "Textures/UI/panels/loot_screen_04_icon_sovereign_coins",
-                $"SOB {(_session?.Inventory?.Gold ?? 0):N0}",
-                new Color(1.00f, 0.90f, 0.56f),
-                null,
-                bodyFont));
-            resStrip.Add(BuildHubResourcePill(
-                CosmicTheme.IconCrystalDust,
-                $"Pó de Estrela {(_session?.CrystalDust ?? 0):N0}",
-                new Color(0.84f, 0.66f, 1.00f),
-                "pd-dh-res-pill--dust",
-                bodyFont));
-            resStrip.Add(BuildHubResourcePill(
-                "Textures/UI/panels/icon_resource_metal",
-                $"Metais {(_session?.ResourceMine?.Metals ?? 0):N0}",
-                new Color(0.76f, 0.89f, 0.98f),
-                "pd-dh-res-pill--metal",
-                bodyFont));
-            resStrip.Add(BuildHubResourcePill(
-                "Textures/UI/panels/icon_resource_mineral",
-                $"Minerais {(_session?.ResourceMine?.Minerals ?? 0):N0}",
-                new Color(0.50f, 0.94f, 1.00f),
-                "pd-dh-res-pill--mineral",
-                bodyFont));
-            headerRight.Add(resStrip);
-
-            var closeBtn = new Button(Close) { name = "btn_dwarf_hub_close", text = "FECHAR [ESC]" };
-            closeBtn.AddToClassList("pd-dh-close-btn");
-            ApplyHubFont(closeBtn, bodyFont);
-            headerRight.Add(closeBtn);
-            header.Add(headerRight);
-            safeContent.Add(header);
-
-            // ---- Divisor Ornamental Ouro-Ciano ----
-            var divider = new VisualElement { pickingMode = PickingMode.Ignore };
-            divider.AddToClassList("pd-dh-divider");
-            var divLineL = new VisualElement { pickingMode = PickingMode.Ignore };
-            divLineL.AddToClassList("pd-dh-divider-line");
-            var divBeamL = new VisualElement { pickingMode = PickingMode.Ignore };
-            divBeamL.AddToClassList("pd-dh-divider-beam");
-            var divGem = new VisualElement { pickingMode = PickingMode.Ignore };
-            divGem.AddToClassList("pd-dh-divider-gem");
-            var divBeamR = new VisualElement { pickingMode = PickingMode.Ignore };
-            divBeamR.AddToClassList("pd-dh-divider-beam");
-            var divLineR = new VisualElement { pickingMode = PickingMode.Ignore };
-            divLineR.AddToClassList("pd-dh-divider-line");
-            divider.Add(divLineL);
-            divider.Add(divBeamL);
-            divider.Add(divGem);
-            divider.Add(divBeamR);
-            divider.Add(divLineR);
-            safeContent.Add(divider);
-
-            // ---- Santuário de Retrato & Diálogo do Anão ----
+            // ---- Santuário de Retrato & Diálogo do Anão (100% abaixo do brasão superior, com botão FECHAR limpo) ----
             bool present = _session?.KoorDwarfMerchant != null && _session.KoorDwarfMerchant.IsPresentInShipEngineRoom;
             bool bitter = present && _session.KoorDwarfMerchant.SurvivedAloneWithoutRescue && !_session.KoorDwarfMerchant.IsRescuedToShipEngineRoom;
             int surchargePct = _session?.KoorDwarfMerchant?.AffinitySurchargePercent ?? 0;
@@ -859,6 +860,9 @@ namespace PlanetDiscover.Presentation.UI
             speechCol.Add(speech);
             npcBanner.Add(speechCol);
 
+            var npcActions = new VisualElement { name = "dwarf_hub_npc_actions" };
+            npcActions.AddToClassList("pd-dh-npc-actions");
+
             if (present)
             {
                 var talkBtn = new Button(() =>
@@ -876,8 +880,15 @@ namespace PlanetDiscover.Presentation.UI
                 };
                 talkBtn.AddToClassList("pd-dh-talk-btn");
                 ApplyHubFont(talkBtn, bodyFont);
-                npcBanner.Add(talkBtn);
+                npcActions.Add(talkBtn);
             }
+
+            var closeBtn = new Button(Close) { name = "btn_dwarf_hub_close", text = "FECHAR [ESC]" };
+            closeBtn.AddToClassList("pd-dh-close-btn");
+            ApplyHubFont(closeBtn, bodyFont);
+            npcActions.Add(closeBtn);
+
+            npcBanner.Add(npcActions);
             safeContent.Add(npcBanner);
 
             // ---- Faixa de Missão Ativa (se houver) ----
@@ -962,12 +973,6 @@ namespace PlanetDiscover.Presentation.UI
 
             safeContent.Add(cardsRow);
 
-            // ---- Rodapé discreto de atalhos ----
-            var hintLbl = new Label("[1] Empório Universal   ·   [2] Oficina do Ferreiro   ·   [Q / E] Atalho Rápido   ·   [ESC] Fechar");
-            hintLbl.AddToClassList("pd-dh-bottom-hint");
-            ApplyHubFont(hintLbl, bodyFont);
-            safeContent.Add(hintLbl);
-
             // Camada 4: Moldura externa esculpida com brasão astrolábio sobreposta sem interceptar cliques
             var outerFrame = new VisualElement { name = "dwarf_hub_outer_frame", pickingMode = PickingMode.Ignore };
             outerFrame.AddToClassList("pd-dh-outer-frame");
@@ -975,38 +980,6 @@ namespace PlanetDiscover.Presentation.UI
             if (outerFrameTex != null)
                 outerFrame.style.backgroundImage = new StyleBackground(outerFrameTex);
             root.Add(outerFrame);
-        }
-
-        private VisualElement BuildHubResourcePill(string iconPath, string text, Color valueColor, string variantClass, Font bodyFont)
-        {
-            var pill = new VisualElement();
-            pill.AddToClassList("pd-dh-res-pill");
-            if (!string.IsNullOrEmpty(variantClass))
-                pill.AddToClassList(variantClass);
-
-            var iconTex = Resources.Load<Texture2D>(iconPath);
-            if (iconTex != null)
-            {
-                var iconWrap = new VisualElement { pickingMode = PickingMode.Ignore };
-                iconWrap.AddToClassList("pd-dh-res-icon");
-                var img = new Image
-                {
-                    image = iconTex,
-                    scaleMode = CosmicTheme.IconHasOpaqueBackground(iconPath) ? ScaleMode.ScaleAndCrop : ScaleMode.ScaleToFit,
-                    pickingMode = PickingMode.Ignore
-                };
-                img.style.width = Length.Percent(100);
-                img.style.height = Length.Percent(100);
-                iconWrap.Add(img);
-                pill.Add(iconWrap);
-            }
-
-            var lbl = new Label(text);
-            lbl.AddToClassList("pd-dh-res-text");
-            lbl.style.color = valueColor;
-            ApplyHubFont(lbl, bodyFont);
-            pill.Add(lbl);
-            return pill;
         }
 
         private VisualElement BuildBigServiceCard(
@@ -1597,6 +1570,12 @@ namespace PlanetDiscover.Presentation.UI
             _enchantResultModal = null;
             _enchantResultElapsed = 0f;
             _enchantResultBackdropVfx = null;
+            _enchantResultNebulaOuter = null;
+            _enchantResultNebulaMid = null;
+            _enchantResultNebulaCore = null;
+            _enchantResultConstellationVfx = null;
+            _enchantResultParticleField = null;
+            _enchantResultParticles.Clear();
             _enchantResultCard = null;
             _enchantResultCardVfx = null;
             RebuildView();
@@ -1608,7 +1587,8 @@ namespace PlanetDiscover.Presentation.UI
             float safeDt = Mathf.Clamp(dt, 0.001f, 0.05f);
             _enchantResultElapsed += safeDt;
 
-            _enchantResultBackdropVfx?.MarkDirtyRepaint();
+            UpdateEnchantResultBackdropParticles(_enchantResultElapsed);
+            _enchantResultConstellationVfx?.MarkDirtyRepaint();
             _enchantResultCardVfx?.MarkDirtyRepaint();
 
             if (_enchantResultCard != null)
@@ -1641,10 +1621,563 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private void EnsureEnchantResultVfxTextures()
+        {
+            if (_enchantAuraSuccessTex == null) _enchantAuraSuccessTex = Resources.Load<Texture2D>(ForgeResultAuraSuccessArtPath);
+            if (_enchantAuraFailTex == null) _enchantAuraFailTex = Resources.Load<Texture2D>(ForgeResultAuraFailArtPath);
+            if (_enchantParticleOrbTex == null) _enchantParticleOrbTex = Resources.Load<Texture2D>(ForgeResultParticleOrbArtPath);
+            if (_enchantParticleStarTex == null) _enchantParticleStarTex = Resources.Load<Texture2D>(ForgeResultParticleStarArtPath);
+            if (_enchantParticleStreakTex == null) _enchantParticleStreakTex = Resources.Load<Texture2D>(ForgeResultParticleStreakArtPath);
+        }
+
         /// <summary>
-        /// Modal AAA de Resultado do Encantamento com 2 artes exclusivas e efeitos CSS/Painter2D distintos:
-        /// - Positivo (Sucesso): moldura celestial ouro/ciano, raios estelares girando, onda prismática e botão alado personalizado.
-        /// - Negativo (Falha): moldura obsidiana/magma rachada, pulso carmesim, raios instáveis nos cantos e botão rubi forjado.
+        /// Constrói o fundo cósmico AAA de partículas atrás do Modal de Resultado do Encantamento:
+        /// 3 camadas de brilho volumétrico suave + anéis orbitais sutis de constelação (Painter2D) +
+        /// campo vivo de partículas GPU texturizadas (ignição radial, faíscas douradas/ciano ascendentes,
+        /// poeira estelar/bokeh e estrelas cintilantes) — ZERO raios triangulares/chapados.
+        /// </summary>
+        private void BuildEnchantResultCosmicParticleBackdrop(VisualElement host, float cardW, float cardH, bool ok)
+        {
+            _enchantResultParticles.Clear();
+            if (host == null) return;
+
+            EnsureEnchantResultVfxTextures();
+            bool lowSpec = PerformanceProfile.IsLowSpec;
+            Texture2D auraTex = ok
+                ? (_enchantAuraSuccessTex ?? _enchantAuraFailTex)
+                : (_enchantAuraFailTex ?? _enchantAuraSuccessTex);
+
+            // 1) Brilho Volumétrico Multi-Camada em Parallax (3 camadas suaves sem bordas duras)
+            var nebulaOuter = new VisualElement { name = "enchant_result_nebula_outer", pickingMode = PickingMode.Ignore };
+            nebulaOuter.style.position = Position.Absolute;
+            nebulaOuter.style.width = 1580;
+            nebulaOuter.style.height = 1160;
+            nebulaOuter.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            nebulaOuter.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            nebulaOuter.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            nebulaOuter.style.backgroundRepeat = new BackgroundRepeat(Repeat.NoRepeat, Repeat.NoRepeat);
+            if (auraTex != null) nebulaOuter.style.backgroundImage = new StyleBackground(auraTex);
+            nebulaOuter.style.unityBackgroundImageTintColor = ok
+                ? new Color(0.74f, 0.95f, 1.00f, 1f)
+                : new Color(1.00f, 0.72f, 0.66f, 1f);
+            host.Add(nebulaOuter);
+            _enchantResultNebulaOuter = nebulaOuter;
+
+            var nebulaMid = new VisualElement { name = "enchant_result_nebula_mid", pickingMode = PickingMode.Ignore };
+            nebulaMid.style.position = Position.Absolute;
+            nebulaMid.style.width = 1280;
+            nebulaMid.style.height = 940;
+            nebulaMid.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            nebulaMid.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            nebulaMid.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            nebulaMid.style.backgroundRepeat = new BackgroundRepeat(Repeat.NoRepeat, Repeat.NoRepeat);
+            if (auraTex != null) nebulaMid.style.backgroundImage = new StyleBackground(auraTex);
+            nebulaMid.style.unityBackgroundImageTintColor = ok
+                ? new Color(1.00f, 0.86f, 0.44f, 1f)
+                : new Color(1.00f, 0.50f, 0.20f, 1f);
+            host.Add(nebulaMid);
+            _enchantResultNebulaMid = nebulaMid;
+
+            var nebulaCore = new VisualElement { name = "enchant_result_nebula_core", pickingMode = PickingMode.Ignore };
+            nebulaCore.style.position = Position.Absolute;
+            nebulaCore.style.width = 1080;
+            nebulaCore.style.height = 820;
+            nebulaCore.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+            nebulaCore.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            nebulaCore.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            nebulaCore.style.backgroundRepeat = new BackgroundRepeat(Repeat.NoRepeat, Repeat.NoRepeat);
+            if (_enchantParticleOrbTex != null) nebulaCore.style.backgroundImage = new StyleBackground(_enchantParticleOrbTex);
+            nebulaCore.style.unityBackgroundImageTintColor = ok
+                ? new Color(0.92f, 0.95f, 1.00f, 1f)
+                : new Color(1.00f, 0.40f, 0.22f, 1f);
+            host.Add(nebulaCore);
+            _enchantResultNebulaCore = nebulaCore;
+
+            // 2) Anéis Orbitais Sutis de Constelação + Onda Harmônica Fina (Painter2D — ZERO cunhas sólidas)
+            var constellationVfx = new VisualElement { name = "enchant_result_constellation_vfx", pickingMode = PickingMode.Ignore };
+            constellationVfx.style.position = Position.Absolute;
+            constellationVfx.style.left = 0; constellationVfx.style.top = 0;
+            constellationVfx.style.right = 0; constellationVfx.style.bottom = 0;
+            constellationVfx.generateVisualContent += ctx =>
+            {
+                PaintEnchantResultConstellationRingsVfx(
+                    ctx.painter2D,
+                    constellationVfx.contentRect,
+                    cardW,
+                    cardH,
+                    _enchantResultElapsed,
+                    ok);
+            };
+            host.Add(constellationVfx);
+            _enchantResultConstellationVfx = constellationVfx;
+
+            // 3) Campo Vivo de Partículas Cósmicas & Faíscas da Forja (âncora central 0x0, pure GPU transforms)
+            var field = new VisualElement { name = "enchant_result_particle_field", pickingMode = PickingMode.Ignore };
+            field.style.position = Position.Absolute;
+            field.style.width = 0;
+            field.style.height = 0;
+            field.style.overflow = Overflow.Visible;
+            host.Add(field);
+            _enchantResultParticleField = field;
+
+            Color cGold    = ok ? new Color(1.00f, 0.85f, 0.34f, 1f) : new Color(1.00f, 0.46f, 0.18f, 1f);
+            Color cCyan    = ok ? new Color(0.28f, 0.94f, 1.00f, 1f) : new Color(0.96f, 0.24f, 0.26f, 1f);
+            Color cAmber   = ok ? new Color(1.00f, 0.72f, 0.26f, 1f) : new Color(1.00f, 0.72f, 0.30f, 1f);
+            Color cPearl   = ok ? new Color(0.96f, 0.99f, 1.00f, 1f) : new Color(1.00f, 0.88f, 0.80f, 1f);
+
+            Color PickColor(int slot)
+            {
+                return slot == 0 ? cGold : (slot == 1 ? cCyan : (slot == 2 ? cAmber : cPearl));
+            }
+
+            int burstCount  = lowSpec ? 12 : EnchantResultBurstCount;
+            int risingCount = lowSpec ? 16 : EnchantResultRisingSparkCount;
+            int dustCount   = lowSpec ? 12 : EnchantResultStardustCount;
+            int starCount   = lowSpec ? 8  : EnchantResultConstellationStarCount;
+
+            // 3a) Faíscas-cometa radiais de ignição saindo suavemente por trás do modal na abertura
+            for (int i = 0; i < burstCount; i++)
+            {
+                float h1 = EnchantResultHash01(i * 19 + 5);
+                float h2 = EnchantResultHash01(i * 37 + 13);
+                float h3 = EnchantResultHash01(i * 53 + 29);
+                float angle = (i / (float)burstCount) * Mathf.PI * 2f + (h1 - 0.5f) * 0.22f;
+                float w = Mathf.Lerp(46f, 102f, h2);
+                float h = Mathf.Lerp(9f, 17f, h1);
+                int slot = i % 4;
+
+                var el = CreateEnchantResultParticleEl(_enchantParticleStreakTex, w, h, PickColor(slot));
+                field.Add(el);
+                _enchantResultParticles.Add(new EnchantResultParticleNode
+                {
+                    Kind = EnchantResultParticleKind.IgnitionBurst,
+                    El = el,
+                    BaseAngle = angle,
+                    StartRx = Mathf.Lerp(325f, 425f, h1),
+                    StartRy = Mathf.Lerp(240f, 315f, h2),
+                    Travel = Mathf.Lerp(155f, 310f, h3),
+                    PhaseOffset = h1 * 0.16f,
+                    BaseAlpha = Mathf.Lerp(0.70f, 0.96f, h2)
+                });
+            }
+
+            // 3b) Faíscas ascendentes douradas & ciano da forja subindo pelos flancos e acima do brasão
+            for (int i = 0; i < risingCount; i++)
+            {
+                float h1 = EnchantResultHash01(i * 29 + 7);
+                float h2 = EnchantResultHash01(i * 43 + 17);
+                float h3 = EnchantResultHash01(i * 61 + 31);
+                bool isStreak = (i % 3) != 0 && _enchantParticleStreakTex != null;
+                bool isFlank = (i % 10) < 7;
+
+                float originX;
+                float originY;
+                float riseDist;
+                if (isFlank)
+                {
+                    float side = (i % 2 == 0) ? -1f : 1f;
+                    originX = side * Mathf.Lerp(360f, 615f, h1);
+                    originY = Mathf.Lerp(260f, 460f, h2);
+                    riseDist = Mathf.Lerp(640f, 940f, h3);
+                }
+                else
+                {
+                    originX = Mathf.Lerp(-360f, 360f, h1);
+                    originY = Mathf.Lerp(-230f, -295f, h2);
+                    riseDist = Mathf.Lerp(220f, 360f, h3);
+                }
+
+                float w = isStreak ? Mathf.Lerp(24f, 50f, h2) : Mathf.Lerp(8f, 18f, h2);
+                float h = isStreak ? Mathf.Lerp(6f, 11f, h1) : w;
+                int slot = (i % 4 == 0) ? 0 : ((i % 4 == 1) ? 1 : ((i % 4 == 2) ? 2 : 3));
+
+                var el = CreateEnchantResultParticleEl(isStreak ? _enchantParticleStreakTex : _enchantParticleOrbTex, w, h, PickColor(slot));
+                field.Add(el);
+                _enchantResultParticles.Add(new EnchantResultParticleNode
+                {
+                    Kind = EnchantResultParticleKind.RisingForgeSpark,
+                    El = el,
+                    OriginX = originX,
+                    OriginY = originY,
+                    RiseSpeed = riseDist,
+                    DriftAmp = Mathf.Lerp(14f, 40f, h1),
+                    DriftFreq = Mathf.Lerp(1.2f, 2.6f, h2),
+                    PhaseOffset = h3,
+                    CycleSpeed = Mathf.Lerp(0.18f, 0.36f, h1),
+                    BaseAlpha = isStreak ? Mathf.Lerp(0.62f, 0.94f, h2) : Mathf.Lerp(0.68f, 0.96f, h1),
+                    IsStreakSpark = isStreak
+                });
+            }
+
+            // 3c) Poeira estelar suave & bokeh luminosos orbitando/flutuando ao redor da moldura
+            for (int i = 0; i < dustCount; i++)
+            {
+                float h1 = EnchantResultHash01(i * 23 + 11);
+                float h2 = EnchantResultHash01(i * 41 + 19);
+                float h3 = EnchantResultHash01(i * 59 + 37);
+                bool bigBokeh = (i % 5) == 0;
+                float size = bigBokeh ? Mathf.Lerp(34f, 52f, h1) : Mathf.Lerp(8f, 22f, h2);
+                float angle = (i * 2.399963f) + (h3 - 0.5f) * 0.34f;
+                int slot = i % 4;
+
+                var el = CreateEnchantResultParticleEl(_enchantParticleOrbTex, size, size, PickColor(slot));
+                field.Add(el);
+                _enchantResultParticles.Add(new EnchantResultParticleNode
+                {
+                    Kind = EnchantResultParticleKind.StardustBokeh,
+                    El = el,
+                    BaseAngle = angle,
+                    StartRx = Mathf.Lerp(400f, 615f, h1),
+                    StartRy = Mathf.Lerp(290f, 440f, h2),
+                    Travel = Mathf.Lerp(45f, 135f, h3),
+                    RiseSpeed = Mathf.Lerp(28f, 82f, h2),
+                    DriftAmp = Mathf.Lerp(12f, 30f, h1),
+                    DriftFreq = Mathf.Lerp(0.95f, 2.2f, h3),
+                    PhaseOffset = h3,
+                    CycleSpeed = Mathf.Lerp(0.12f, 0.25f, h1),
+                    BaseAlpha = bigBokeh ? Mathf.Lerp(0.24f, 0.40f, h2) : Mathf.Lerp(0.56f, 0.90f, h1)
+                });
+            }
+
+            // 3d) Estrelas cintilantes de 4 pontas na coroa de constelação externa
+            for (int i = 0; i < starCount; i++)
+            {
+                float h1 = EnchantResultHash01(i * 31 + 47);
+                float h2 = EnchantResultHash01(i * 53 + 67);
+                float size = Mathf.Lerp(20f, 46f, h1);
+                float angle = (i / (float)starCount) * Mathf.PI * 2f + (h2 - 0.5f) * 0.28f;
+                int slot = (i % 3 == 0) ? 3 : ((i % 3 == 1) ? 0 : 1);
+
+                var el = CreateEnchantResultParticleEl(_enchantParticleStarTex, size, size, PickColor(slot));
+                field.Add(el);
+                _enchantResultParticles.Add(new EnchantResultParticleNode
+                {
+                    Kind = EnchantResultParticleKind.ConstellationStar,
+                    El = el,
+                    BaseAngle = angle,
+                    StartRx = Mathf.Lerp(435f, 640f, h1),
+                    StartRy = Mathf.Lerp(315f, 455f, h2),
+                    DriftAmp = Mathf.Lerp(6f, 18f, h2),
+                    DriftFreq = Mathf.Lerp(0.70f, 1.35f, h1),
+                    PhaseOffset = h2 * Mathf.PI * 2f,
+                    CycleSpeed = Mathf.Lerp(1.5f, 2.9f, h1),
+                    SpinSpeed = (i % 2 == 0 ? 1f : -1f) * Mathf.Lerp(7f, 19f, h2),
+                    BaseAlpha = Mathf.Lerp(0.68f, 0.98f, h1)
+                });
+            }
+        }
+
+        private static VisualElement CreateEnchantResultParticleEl(Texture2D tex, float width, float height, Color tint)
+        {
+            var el = new VisualElement { pickingMode = PickingMode.Ignore };
+            el.style.position = Position.Absolute;
+            el.style.width = width;
+            el.style.height = height;
+            el.style.left = -width * 0.5f;
+            el.style.top = -height * 0.5f;
+            el.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+            el.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            el.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Center);
+            el.style.backgroundRepeat = new BackgroundRepeat(Repeat.NoRepeat, Repeat.NoRepeat);
+            if (tex != null)
+                el.style.backgroundImage = new StyleBackground(tex);
+            el.style.unityBackgroundImageTintColor = tint;
+            el.style.opacity = 0f;
+            return el;
+        }
+
+        private void UpdateEnchantResultBackdropParticles(float t)
+        {
+            bool ok = _enchantResultModal == null || _enchantResultModal.IsSuccess;
+            float entryPop = t < 0.52f ? Mathf.SmoothStep(0.78f, 1.04f, t / 0.52f) : 1f;
+            float flashDecay = Mathf.Exp(-3.1f * t);
+
+            // 1) Brilho Volumétrico Multi-Camada em Parallax
+            if (_enchantResultNebulaOuter != null)
+            {
+                float sc = entryPop * (1.00f + 0.045f * Mathf.Sin(t * 1.10f));
+                _enchantResultNebulaOuter.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                _enchantResultNebulaOuter.style.rotate = new Rotate(Angle.Degrees(t * (ok ? 1.5f : -1.2f)));
+                _enchantResultNebulaOuter.style.opacity = (0.80f + 0.12f * Mathf.Sin(t * 1.45f)) * Mathf.Clamp01(t / 0.25f + 0.38f);
+            }
+            if (_enchantResultNebulaMid != null)
+            {
+                float sc2 = entryPop * (1.03f + 0.055f * Mathf.Cos(t * 0.94f));
+                _enchantResultNebulaMid.style.scale = new Scale(new Vector3(sc2, sc2, 1f));
+                _enchantResultNebulaMid.style.rotate = new Rotate(Angle.Degrees(180f - t * (ok ? 2.1f : -1.4f)));
+                _enchantResultNebulaMid.style.opacity = (0.42f + 0.14f * Mathf.Sin(t * 1.85f + 1.1f)) * Mathf.Clamp01(t / 0.30f + 0.28f);
+            }
+            if (_enchantResultNebulaCore != null)
+            {
+                float sc3 = (1.00f + 0.06f * Mathf.Sin(t * 2.1f)) + flashDecay * (ok ? 0.22f : 0.10f);
+                _enchantResultNebulaCore.style.scale = new Scale(new Vector3(sc3, sc3, 1f));
+                _enchantResultNebulaCore.style.opacity = Mathf.Clamp01((ok ? 0.32f : 0.26f) + 0.07f * Mathf.Sin(t * 2.2f) + flashDecay * (ok ? 0.34f : 0.18f));
+            }
+
+            // 2) Partículas GPU Texturizadas (ignição radial + faíscas ascendentes + stardust/bokeh + estrelas)
+            for (int i = 0; i < _enchantResultParticles.Count; i++)
+            {
+                var p = _enchantResultParticles[i];
+                if (p.Kind == EnchantResultParticleKind.IgnitionBurst)
+                {
+                    float localT = t - p.PhaseOffset;
+                    if (localT <= 0f || localT >= EnchantResultBurstDuration)
+                    {
+                        p.El.style.opacity = 0f;
+                        continue;
+                    }
+                    float u = Mathf.Clamp01(localT / EnchantResultBurstDuration);
+                    float easeOut = 1f - (1f - u) * (1f - u) * (1f - u);
+                    float cos = Mathf.Cos(p.BaseAngle);
+                    float sin = Mathf.Sin(p.BaseAngle);
+                    float x = cos * (p.StartRx + p.Travel * easeOut);
+                    float y = sin * (p.StartRy + p.Travel * 0.72f * easeOut);
+                    float fadeIn = Mathf.Clamp01(u / 0.10f);
+                    float fadeOut = 1f - Mathf.SmoothStep(0.28f, 1.0f, u);
+                    float sx = Mathf.Lerp(1.30f, 0.34f, easeOut);
+                    float sy = Mathf.Lerp(1.05f, 0.46f, easeOut);
+
+                    p.El.style.translate = new Translate(x, y, 0f);
+                    p.El.style.rotate = new Rotate(Angle.Degrees(p.BaseAngle * Mathf.Rad2Deg));
+                    p.El.style.scale = new Scale(new Vector3(sx, sy, 1f));
+                    p.El.style.opacity = p.BaseAlpha * fadeIn * fadeOut;
+                }
+                else if (p.Kind == EnchantResultParticleKind.RisingForgeSpark)
+                {
+                    float phase = Mathf.Repeat(t * p.CycleSpeed + p.PhaseOffset, 1f);
+                    float swayArg = t * p.DriftFreq + p.PhaseOffset * 12.566f;
+                    float x = p.OriginX + Mathf.Sin(swayArg) * p.DriftAmp;
+                    float y = p.OriginY - phase * p.RiseSpeed;
+                    float lifeFade = Mathf.Sin(phase * Mathf.PI);
+                    float flicker = 0.74f + 0.26f * Mathf.Sin(t * 7.2f + i * 1.9f);
+                    float sc = Mathf.Lerp(1.04f, 0.46f, phase) * (0.85f + 0.20f * lifeFade);
+
+                    p.El.style.translate = new Translate(x, y, 0f);
+                    if (p.IsStreakSpark)
+                    {
+                        float vx = Mathf.Cos(swayArg) * p.DriftAmp * p.DriftFreq;
+                        float vy = -p.RiseSpeed * p.CycleSpeed;
+                        float angleDeg = Mathf.Atan2(vy, vx) * Mathf.Rad2Deg;
+                        p.El.style.rotate = new Rotate(Angle.Degrees(angleDeg));
+                    }
+                    p.El.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                    p.El.style.opacity = p.BaseAlpha * lifeFade * flicker;
+                }
+                else if (p.Kind == EnchantResultParticleKind.StardustBokeh)
+                {
+                    float phase = Mathf.Repeat(t * p.CycleSpeed + p.PhaseOffset, 1f);
+                    float cos = Mathf.Cos(p.BaseAngle);
+                    float sin = Mathf.Sin(p.BaseAngle);
+                    float outward = phase * p.Travel;
+                    float sway = Mathf.Sin(t * p.DriftFreq + p.PhaseOffset * 9.42f) * p.DriftAmp;
+                    float x = cos * (p.StartRx + outward) + sway;
+                    float y = sin * (p.StartRy + outward * 0.70f) - phase * p.RiseSpeed;
+                    float lifeFade = Mathf.Sin(phase * Mathf.PI);
+                    float twinkle = 0.72f + 0.28f * Mathf.Sin(t * (p.DriftFreq * 2.2f) + i * 1.3f);
+                    float sc = Mathf.Lerp(0.62f, 1.15f, lifeFade);
+
+                    p.El.style.translate = new Translate(x, y, 0f);
+                    p.El.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                    p.El.style.opacity = p.BaseAlpha * lifeFade * twinkle;
+                }
+                else // ConstellationStar
+                {
+                    float angle = p.BaseAngle + t * (ok ? 0.032f : -0.022f);
+                    float driftX = Mathf.Cos(t * p.DriftFreq + p.PhaseOffset) * p.DriftAmp;
+                    float driftY = Mathf.Sin(t * p.DriftFreq * 0.85f + p.PhaseOffset) * p.DriftAmp;
+                    float x = Mathf.Cos(angle) * p.StartRx + driftX;
+                    float y = Mathf.Sin(angle) * p.StartRy + driftY;
+                    float twinkle = 0.5f + 0.5f * Mathf.Sin(t * p.CycleSpeed + p.PhaseOffset);
+                    float sharpTwinkle = twinkle * twinkle;
+                    float sc = 0.52f + 0.72f * sharpTwinkle;
+
+                    p.El.style.translate = new Translate(x, y, 0f);
+                    p.El.style.rotate = new Rotate(Angle.Degrees(t * p.SpinSpeed + p.PhaseOffset * 20f));
+                    p.El.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                    p.El.style.opacity = p.BaseAlpha * (0.20f + 0.80f * sharpTwinkle);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Pinta apenas anéis orbitais sutis de constelação, nós estelares com filamentos finos e onda
+        /// harmônica delicada na abertura atrás do modal (ZERO cunhas/raios sólidos chapados).
+        /// </summary>
+        private static void PaintEnchantResultConstellationRingsVfx(
+            Painter2D p,
+            Rect rect,
+            float cardW,
+            float cardH,
+            float elapsed,
+            bool isSuccess)
+        {
+            if (p == null || rect.width < 64f || rect.height < 64f)
+                return;
+
+            p.lineCap = LineCap.Round;
+            p.lineJoin = LineJoin.Round;
+
+            Vector2 center = new Vector2(rect.width * 0.5f, rect.height * 0.5f);
+            float pulse = 0.86f + 0.14f * Mathf.Sin(elapsed * 2.2f);
+            float entryFade = Mathf.Clamp01(elapsed / 0.35f + 0.25f);
+            float openT = Mathf.Clamp01(elapsed / 0.95f);
+            float easeOut = 1f - Mathf.Pow(1f - openT, 3f);
+
+            Color primary   = isSuccess ? new Color(1.00f, 0.85f, 0.36f, 1f) : new Color(0.96f, 0.28f, 0.26f, 1f);
+            Color secondary = isSuccess ? new Color(0.30f, 0.94f, 1.00f, 1f) : new Color(1.00f, 0.52f, 0.20f, 1f);
+            Color starCore  = isSuccess ? new Color(0.98f, 0.99f, 1.00f, 1f) : new Color(1.00f, 0.86f, 0.78f, 1f);
+
+            // 1) Onda harmônica fina na abertura (0 -> 0.95s)
+            if (openT < 1f)
+            {
+                float ringAlpha = Mathf.Pow(1f - openT, 1.65f);
+                float rx1 = Mathf.Lerp(cardW * 0.48f, cardW * 0.78f, easeOut);
+                float ry1 = Mathf.Lerp(cardH * 0.48f, cardH * 0.78f, easeOut);
+                DrawTiltedEllipseStroke(p, center, rx1, ry1, 0f, Mathf.Lerp(3.0f, 0.6f, openT),
+                    new Color(primary.r, primary.g, primary.b, ringAlpha * (isSuccess ? 0.44f : 0.28f)));
+
+                if (isSuccess)
+                {
+                    float rx2 = Mathf.Lerp(cardW * 0.44f, cardW * 0.71f, easeOut);
+                    float ry2 = Mathf.Lerp(cardH * 0.44f, cardH * 0.71f, easeOut);
+                    DrawTiltedEllipseStroke(p, center, rx2, ry2, 0f, Mathf.Lerp(1.8f, 0.5f, openT),
+                        new Color(secondary.r, secondary.g, secondary.b, ringAlpha * 0.52f));
+                }
+            }
+
+            // 2) Anel orbital primário de constelação (fino, elegante, elíptico ao redor do card 4:3)
+            float rxA = cardW * 0.61f * (0.99f + 0.01f * pulse);
+            float ryA = cardH * 0.63f * (0.99f + 0.01f * pulse);
+            float tiltA = (isSuccess ? -0.10f : 0.08f) + Mathf.Sin(elapsed * 0.35f) * 0.015f;
+
+            DrawTiltedEllipseStroke(p, center, rxA, ryA, tiltA, 1.0f,
+                new Color(primary.r, primary.g, primary.b, (isSuccess ? 0.14f : 0.11f) * pulse * entryFade));
+
+            float rotA = elapsed * (isSuccess ? 0.10f : -0.06f);
+            int arcCountA = isSuccess ? 4 : 2;
+            for (int i = 0; i < arcCountA; i++)
+            {
+                float a0 = rotA + (i / (float)arcCountA) * Mathf.PI * 2f;
+                float sweep = isSuccess ? 0.72f : 0.55f;
+                Color arcCol = (i % 2 == 0) ? primary : secondary;
+                DrawTiltedEllipseArc(p, center, rxA, ryA, tiltA, a0, a0 + sweep, 1.5f,
+                    new Color(arcCol.r, arcCol.g, arcCol.b, (isSuccess ? 0.30f : 0.22f) * pulse * entryFade));
+
+                // Pequena centelha guia na ponta de cada arco orbital
+                Vector2 tip = EvalTiltedEllipsePoint(center, rxA, ryA, tiltA, a0 + sweep);
+                p.fillColor = new Color(arcCol.r, arcCol.g, arcCol.b, 0.24f * pulse * entryFade);
+                p.BeginPath(); p.Arc(tip, 5.2f, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
+                p.fillColor = new Color(starCore.r, starCore.g, starCore.b, 0.80f * entryFade);
+                p.BeginPath(); p.Arc(tip, 1.8f, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
+            }
+
+            // 3) Segundo anel astrolábio contra-rotativo + filamentos sutis de constelação (somente sucesso)
+            if (isSuccess)
+            {
+                float rxB = cardW * 0.665f;
+                float ryB = cardH * 0.685f;
+                float tiltB = 0.12f - Mathf.Cos(elapsed * 0.28f) * 0.015f;
+                float rotB = -elapsed * 0.07f + 0.45f;
+
+                DrawTiltedEllipseStroke(p, center, rxB, ryB, tiltB, 0.9f,
+                    new Color(secondary.r, secondary.g, secondary.b, 0.11f * pulse * entryFade));
+
+                for (int i = 0; i < 3; i++)
+                {
+                    float a0 = rotB + (i / 3f) * Mathf.PI * 2f;
+                    DrawTiltedEllipseArc(p, center, rxB, ryB, tiltB, a0, a0 + 0.62f, 1.15f,
+                        new Color(secondary.r, secondary.g, secondary.b, 0.22f * pulse * entryFade));
+                }
+
+                // 8 nós estelares ligados aos pares por fios finíssimos de carta celeste
+                const int nodeCount = 8;
+                for (int i = 0; i < nodeCount; i++)
+                {
+                    float a = rotB * 0.65f + (i / (float)nodeCount) * Mathf.PI * 2f;
+                    float radScale = (i % 2 == 0) ? 1.00f : 1.07f;
+                    Vector2 nodePt = EvalTiltedEllipsePoint(center, rxB * radScale, ryB * radScale, tiltB, a);
+                    float tw = 0.45f + 0.55f * Mathf.Sin(elapsed * 2.4f + i * 1.35f);
+
+                    if (i % 2 == 0)
+                    {
+                        float nextA = rotB * 0.65f + ((i + 1) / (float)nodeCount) * Mathf.PI * 2f;
+                        Vector2 nextPt = EvalTiltedEllipsePoint(center, rxB * 1.07f, ryB * 1.07f, tiltB, nextA);
+                        p.lineWidth = 0.75f;
+                        p.strokeColor = new Color(primary.r, primary.g, primary.b, 0.13f * entryFade);
+                        p.BeginPath();
+                        p.MoveTo(nodePt);
+                        p.LineTo(nextPt);
+                        p.Stroke();
+                    }
+
+                    Color nCol = (i % 2 == 0) ? primary : secondary;
+                    p.fillColor = new Color(nCol.r, nCol.g, nCol.b, 0.22f * tw * entryFade);
+                    p.BeginPath(); p.Arc(nodePt, 4.6f, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
+                    p.fillColor = new Color(starCore.r, starCore.g, starCore.b, 0.82f * tw * entryFade);
+                    p.BeginPath(); p.Arc(nodePt, 1.5f, Angle.Degrees(0f), Angle.Degrees(360f)); p.Fill();
+                }
+            }
+        }
+
+        private static Vector2 EvalTiltedEllipsePoint(Vector2 center, float rx, float ry, float tiltRad, float angleRad)
+        {
+            float lx = Mathf.Cos(angleRad) * rx;
+            float ly = Mathf.Sin(angleRad) * ry;
+            float ct = Mathf.Cos(tiltRad);
+            float st = Mathf.Sin(tiltRad);
+            return new Vector2(center.x + lx * ct - ly * st, center.y + lx * st + ly * ct);
+        }
+
+        private static void DrawTiltedEllipseStroke(Painter2D p, Vector2 center, float rx, float ry, float tiltRad, float lineWidth, Color color)
+        {
+            if (color.a <= 0.004f || rx <= 2f || ry <= 2f) return;
+            const int segs = 72;
+            p.lineWidth = lineWidth;
+            p.strokeColor = color;
+            p.BeginPath();
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                Vector2 pt = EvalTiltedEllipsePoint(center, rx, ry, tiltRad, a);
+                if (i == 0) p.MoveTo(pt); else p.LineTo(pt);
+            }
+            p.ClosePath();
+            p.Stroke();
+        }
+
+        private static void DrawTiltedEllipseArc(Painter2D p, Vector2 center, float rx, float ry, float tiltRad, float startRad, float endRad, float lineWidth, Color color)
+        {
+            if (color.a <= 0.004f || rx <= 2f || ry <= 2f) return;
+            const int segs = 24;
+            p.lineWidth = lineWidth;
+            p.strokeColor = color;
+            p.BeginPath();
+            for (int i = 0; i <= segs; i++)
+            {
+                float a = Mathf.Lerp(startRad, endRad, i / (float)segs);
+                Vector2 pt = EvalTiltedEllipsePoint(center, rx, ry, tiltRad, a);
+                if (i == 0) p.MoveTo(pt); else p.LineTo(pt);
+            }
+            p.Stroke();
+        }
+
+        private static float EnchantResultHash01(int seed)
+        {
+            unchecked
+            {
+                uint n = (uint)seed * 747796405u + 2891336453u;
+                n = ((n >> ((int)((n >> 28) + 4u))) ^ n) * 277803737u;
+                n = (n >> 22) ^ n;
+                return (n & 0x00FFFFFFu) / 16777215f;
+            }
+        }
+
+        /// <summary>
+        /// Modal AAA de Resultado do Encantamento com 2 artes exclusivas e campo cósmico de partículas AAA:
+        /// - Positivo (Sucesso): moldura celestial ouro/ciano, brilho volumétrico multi-camada, anéis orbitais sutis
+        ///   de constelação, poeira estelar e faíscas douradas/ciano ascendentes + botão alado personalizado.
+        /// - Negativo (Falha): moldura obsidiana/magma rachada, nebulosa carmesim suave, brasas vulcânicas
+        ///   ascendentes e botão rubi forjado.
         /// </summary>
         private VisualElement BuildEnchantResultModalOverlay(EnchantResultModalData data)
         {
@@ -1655,15 +2188,15 @@ namespace PlanetDiscover.Presentation.UI
             var bodyFont = PartyUiKit.BodyFont;
 
             // Dimensões 4:3 (mesma proporção 1024x768 das molduras) com safe-area 100% interna às bordas esculpidas
-            const float cardW = 760f;
-            const float cardH = 570f;
+            const float cardW = 800f;
+            const float cardH = 600f;
 
             var backdrop = new VisualElement { name = ok ? "enchant_result_modal_success_backdrop" : "enchant_result_modal_fail_backdrop" };
             backdrop.style.position = Position.Absolute;
             backdrop.style.left = 0; backdrop.style.top = 0; backdrop.style.right = 0; backdrop.style.bottom = 0;
             backdrop.style.backgroundColor = ok
-                ? new Color(0.012f, 0.018f, 0.044f, 0.86f)
-                : new Color(0.024f, 0.014f, 0.018f, 0.88f);
+                ? new Color(0.008f, 0.014f, 0.036f, 0.88f)
+                : new Color(0.022f, 0.010f, 0.016f, 0.90f);
             backdrop.style.alignItems = Align.Center;
             backdrop.style.justifyContent = Justify.Center;
             backdrop.RegisterCallback<MouseDownEvent>(evt =>
@@ -1675,25 +2208,19 @@ namespace PlanetDiscover.Presentation.UI
                 }
             });
 
-            // Camada atmosférica sutil atrás do card (sem caixas/retângulos grossos explodindo fora da moldura)
+            // Camada AAA de fundo atrás do card: nebulosa volumétrica + anéis sutis de constelação + 92 partículas GPU
             var bgVfx = new VisualElement { name = "enchant_result_backdrop_vfx", pickingMode = PickingMode.Ignore };
             bgVfx.style.position = Position.Absolute;
             bgVfx.style.left = 0; bgVfx.style.top = 0; bgVfx.style.right = 0; bgVfx.style.bottom = 0;
-            bgVfx.generateVisualContent += ctx =>
-            {
-                Rect r = bgVfx.contentRect;
-                NextGenUpgradeCssVfx.PaintEnchantResultModalBackdropVfx(
-                    ctx.painter2D,
-                    r,
-                    cardW,
-                    cardH,
-                    _enchantResultElapsed,
-                    ok);
-            };
+            bgVfx.style.alignItems = Align.Center;
+            bgVfx.style.justifyContent = Justify.Center;
+            bgVfx.style.overflow = Overflow.Hidden;
+            BuildEnchantResultCosmicParticleBackdrop(bgVfx, cardW, cardH, ok);
+            UpdateEnchantResultBackdropParticles(0.06f);
             backdrop.Add(bgVfx);
             _enchantResultBackdropVfx = bgVfx;
 
-            // Card Principal com Arte Personalizada 4:3 (safe-area 108px laterais, >106px topo, >82-98px base)
+            // Card Principal com Arte Personalizada 4:3 (safe-area 108px laterais, >=104/108px topo, >=90px base)
             var card = new VisualElement { name = ok ? "enchant_result_modal_card_success" : "enchant_result_modal_card_fail" };
             card.AddToClassList("pd-enchant-result-card");
             card.AddToClassList(ok ? "pd-enchant-result-card--success" : "pd-enchant-result-card--fail");
@@ -1705,8 +2232,8 @@ namespace PlanetDiscover.Presentation.UI
             card.style.flexDirection = FlexDirection.Column;
             card.style.alignItems = Align.Center;
             card.style.justifyContent = Justify.SpaceBetween;
-            card.style.paddingTop = ok ? 114 : 106;
-            card.style.paddingBottom = ok ? 82 : 98;
+            card.style.paddingTop = ok ? 108 : 104;
+            card.style.paddingBottom = ok ? 90 : 94;
             card.style.paddingLeft = 108;
             card.style.paddingRight = 108;
 
@@ -1740,22 +2267,30 @@ namespace PlanetDiscover.Presentation.UI
             closeX.AddToClassList("pd-enchant-close-x");
             closeX.AddToClassList(ok ? "pd-enchant-close-x--success" : "pd-enchant-close-x--fail");
             closeX.style.position = Position.Absolute;
-            closeX.style.top = ok ? 96 : 92;
+            closeX.style.top = ok ? 94 : 92;
             closeX.style.right = 98;
             ApplyHubFont(closeX, bodyFont);
             card.Add(closeX);
 
-            // 1. Cabeçalho Limpo e Elegante (filetes finos + losango discreto + título Cinzel — ZERO pílula oval ou ⚠)
+            // 1. Cabeçalho Limpo e Elegante (filetes finos + losango discreto + título Cinzel — ZERO ⚠)
             var header = new VisualElement { pickingMode = PickingMode.Ignore };
             header.style.alignItems = Align.Center;
             header.style.width = Length.Percent(100);
             header.style.flexShrink = 0;
 
+            bool hasRuneUnlock = data.UnlockedRuneSlot || data.UnlockedRuneSlotIndex > 0;
+            bool hasAuraUnlock = !string.IsNullOrWhiteSpace(data.UnlockedAuraLabel);
             string kickerTxt = ok
-                ? (data.UnlockedRuneSlot
+                ? (hasRuneUnlock
                     ? (pt ? "SLOT DE RUNA DESBLOQUEADO" : "RUNE SLOT UNLOCKED")
-                    : (pt ? "ENCANTAMENTO CONCLUÍDO" : "ENCHANTMENT SUCCEEDED"))
-                : (pt ? "ENCANTAMENTO FALHOU" : "ENCHANTMENT FAILED");
+                    : (hasAuraUnlock
+                        ? (pt ? "NOVA AURA 3D DESBLOQUEADA" : "NEW 3D AURA UNLOCKED")
+                        : (pt ? "ENCANTAMENTO CONCLUÍDO" : "ENCHANTMENT SUCCEEDED")))
+                : (data.WasMissingMaterials
+                    ? (pt ? "ITENS NECESSÁRIOS FALTANDO" : "MISSING REQUIRED ITEMS")
+                    : (data.Regressed
+                        ? (pt ? "REGRESSÃO CRÍTICA NA FORJA" : "CRITICAL FORGE REGRESSION")
+                        : (pt ? "ENCANTAMENTO FALHOU" : "ENCHANTMENT FAILED")));
 
             Color accentLine = ok
                 ? new Color(0.36f, 0.88f, 1.00f, 0.48f)
@@ -1768,10 +2303,10 @@ namespace PlanetDiscover.Presentation.UI
             kickerRow.style.flexDirection = FlexDirection.Row;
             kickerRow.style.alignItems = Align.Center;
             kickerRow.style.justifyContent = Justify.Center;
-            kickerRow.style.marginBottom = 6;
+            kickerRow.style.marginBottom = 4;
 
             var lineL = new VisualElement { pickingMode = PickingMode.Ignore };
-            lineL.style.width = 48; lineL.style.height = 1; lineL.style.backgroundColor = accentLine;
+            lineL.style.width = 44; lineL.style.height = 1; lineL.style.backgroundColor = accentLine;
             var gemL = new VisualElement { pickingMode = PickingMode.Ignore };
             gemL.style.width = 5; gemL.style.height = 5; gemL.style.marginLeft = 8; gemL.style.marginRight = 10;
             gemL.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
@@ -1780,7 +2315,7 @@ namespace PlanetDiscover.Presentation.UI
             var kickerLbl = new Label(kickerTxt) { name = "enchant_result_kicker_label", pickingMode = PickingMode.Ignore };
             kickerLbl.style.fontSize = 10.5f;
             kickerLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            kickerLbl.style.letterSpacing = 2.6f;
+            kickerLbl.style.letterSpacing = 2.4f;
             kickerLbl.style.color = ok ? new Color(0.56f, 0.94f, 1.00f) : new Color(0.96f, 0.66f, 0.60f);
             ApplyHubFont(kickerLbl, bodyFont);
 
@@ -1789,7 +2324,7 @@ namespace PlanetDiscover.Presentation.UI
             gemR.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
             gemR.style.backgroundColor = accentGem;
             var lineR = new VisualElement { pickingMode = PickingMode.Ignore };
-            lineR.style.width = 48; lineR.style.height = 1; lineR.style.backgroundColor = accentLine;
+            lineR.style.width = 44; lineR.style.height = 1; lineR.style.backgroundColor = accentLine;
 
             kickerRow.Add(lineL);
             kickerRow.Add(gemL);
@@ -1799,12 +2334,14 @@ namespace PlanetDiscover.Presentation.UI
             header.Add(kickerRow);
 
             string titleTxt = ok
-                ? (pt ? $"ARMA APRIMORADA  +{data.NewLevel}" : $"WEAPON ENHANCED  +{data.NewLevel}")
-                : (pt ? "FORJA INSTÁVEL" : "UNSTABLE FORGE");
+                ? (pt ? $"ARMA ENCANTADA  +{data.NewLevel}" : $"WEAPON ENCHANTED  +{data.NewLevel}")
+                : (data.WasMissingMaterials
+                    ? (pt ? "ITENS INSUFICIENTES" : "INSUFFICIENT MATERIALS")
+                    : (pt ? "FORJA INSTÁVEL" : "UNSTABLE FORGE"));
             var titleLbl = new Label(titleTxt) { name = "enchant_result_title_label", pickingMode = PickingMode.Ignore };
-            titleLbl.style.fontSize = 22f;
+            titleLbl.style.fontSize = 21f;
             titleLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
-            titleLbl.style.letterSpacing = 2.0f;
+            titleLbl.style.letterSpacing = 1.8f;
             titleLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
             titleLbl.style.color = ok ? new Color(1.00f, 0.94f, 0.72f) : new Color(1.00f, 0.84f, 0.80f);
             titleLbl.style.unityTextOutlineWidth = 0.9f;
@@ -1819,7 +2356,7 @@ namespace PlanetDiscover.Presentation.UI
             header.Add(titleLbl);
             card.Add(header);
 
-            // 2. Centro: Medalhão da Arma + Cards de Status + Diagnóstico Limpo (100% dentro da largura útil de 544px)
+            // 2. Centro: Medalhão da Arma + Chips de Status + Painel Estruturado de Melhorias & Desbloqueios
             var centerWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             centerWrap.style.width = Length.Percent(100);
             centerWrap.style.flexDirection = FlexDirection.Column;
@@ -1832,14 +2369,14 @@ namespace PlanetDiscover.Presentation.UI
             weaponRow.style.alignItems = Align.Center;
             weaponRow.style.justifyContent = Justify.Center;
             weaponRow.style.width = Length.Percent(100);
-            weaponRow.style.marginBottom = 14;
+            weaponRow.style.marginBottom = 10;
 
             var weaponMedal = new VisualElement { pickingMode = PickingMode.Ignore };
-            weaponMedal.style.width = 84; weaponMedal.style.height = 84;
-            weaponMedal.style.marginRight = 16;
+            weaponMedal.style.width = 72; weaponMedal.style.height = 72;
+            weaponMedal.style.marginRight = 14;
             weaponMedal.style.flexShrink = 0;
-            weaponMedal.style.paddingLeft = 8; weaponMedal.style.paddingRight = 8;
-            weaponMedal.style.paddingTop = 8; weaponMedal.style.paddingBottom = 8;
+            weaponMedal.style.paddingLeft = 6; weaponMedal.style.paddingRight = 6;
+            weaponMedal.style.paddingTop = 6; weaponMedal.style.paddingBottom = 6;
             weaponMedal.style.alignItems = Align.Center;
             weaponMedal.style.justifyContent = Justify.Center;
             weaponMedal.style.backgroundColor = ok
@@ -1868,12 +2405,12 @@ namespace PlanetDiscover.Presentation.UI
 
             string displayWpnName = !string.IsNullOrWhiteSpace(data.WeaponName) ? data.WeaponName : "Arma Forjada";
             var wpnNameLbl = new Label(displayWpnName) { pickingMode = PickingMode.Ignore };
-            wpnNameLbl.style.fontSize = 15.5f;
+            wpnNameLbl.style.fontSize = 15f;
             wpnNameLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
             wpnNameLbl.style.letterSpacing = 0.4f;
             wpnNameLbl.style.color = new Color(0.98f, 0.96f, 0.92f);
             wpnNameLbl.style.whiteSpace = WhiteSpace.Normal;
-            wpnNameLbl.style.marginBottom = 8;
+            wpnNameLbl.style.marginBottom = 6;
             ApplyHubFont(wpnNameLbl, bodyFont);
             infoCol.Add(wpnNameLbl);
 
@@ -1883,18 +2420,25 @@ namespace PlanetDiscover.Presentation.UI
 
             if (ok)
             {
-                int pctGain = Mathf.RoundToInt((data.NewMultiplier - data.PrevMultiplier) * 100f);
+                int prevBonusPct = Mathf.RoundToInt(data.PrevDamageBonusPct > 0f || data.PrevLevel == 0
+                    ? data.PrevDamageBonusPct * 100f
+                    : (data.PrevMultiplier - 1f) * 100f);
+                int newBonusPct = Mathf.RoundToInt(data.NewDamageBonusPct > 0f
+                    ? data.NewDamageBonusPct * 100f
+                    : (data.NewMultiplier - 1f) * 100f);
+                int deltaPct = Math.Max(0, newBonusPct - prevBonusPct);
+
                 chipsRow.Add(BuildEnchantStatChip(
-                    pt ? "NÍVEL" : "LEVEL",
+                    pt ? "NÍVEL DA ARMA" : "WEAPON LEVEL",
                     $"+{data.PrevLevel}  →  +{data.NewLevel}",
                     new Color(1.00f, 0.88f, 0.44f),
                     isFail: false,
                     marginRight: 10,
                     bodyFont: bodyFont));
                 chipsRow.Add(BuildEnchantStatChip(
-                    pt ? "PODER DA ARMA" : "WEAPON POWER",
-                    $"×{data.PrevMultiplier:0.00} → ×{data.NewMultiplier:0.00}" + (pctGain > 0 ? $" (+{pctGain}%)" : ""),
-                    new Color(0.46f, 0.95f, 1.00f),
+                    pt ? "BÔNUS DE DANO" : "DAMAGE BONUS",
+                    $"+{prevBonusPct}% → +{newBonusPct}%" + (deltaPct > 0 ? $" (+{deltaPct}%)" : ""),
+                    new Color(0.42f, 0.98f, 0.78f),
                     isFail: false,
                     marginRight: 0,
                     bodyFont: bodyFont));
@@ -1902,16 +2446,33 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 chipsRow.Add(BuildEnchantStatChip(
-                    pt ? "NÍVEL PRESERVADO" : "LEVEL KEPT",
-                    $"+{data.PrevLevel}",
-                    new Color(1.00f, 0.82f, 0.68f),
+                    data.Regressed
+                        ? (pt ? "NÍVEL RECUADO" : "LEVEL DROPPED")
+                        : (pt ? "NÍVEL PRESERVADO" : "LEVEL KEPT"),
+                    data.Regressed ? $"+{data.PrevLevel} → +{data.NewLevel}" : $"+{data.NewLevel}",
+                    data.Regressed ? new Color(1.00f, 0.56f, 0.52f) : new Color(1.00f, 0.84f, 0.64f),
                     isFail: true,
                     marginRight: 10,
                     bodyFont: bodyFont));
+
+                string secondCap = data.WasMissingMaterials
+                    ? (pt ? "MOTIVO" : "REASON")
+                    : (data.NextFervorBonusPct > 0.001f
+                        ? (pt ? "FERVOR DA BIGORNA" : "ANVIL FERVOR")
+                        : (pt ? "STATUS" : "STATUS"));
+                string secondVal = data.WasMissingMaterials
+                    ? (pt ? "FALTA MATERIAL" : "MISSING ITEMS")
+                    : (data.NextFervorBonusPct > 0.001f
+                        ? $"+{Mathf.RoundToInt(data.NextFervorBonusPct * 100f)}% PRÓX. CHANCE"
+                        : (pt ? "NÃO APRIMORADO" : "NOT ENHANCED"));
+                Color secondCol = data.NextFervorBonusPct > 0.001f && !data.WasMissingMaterials
+                    ? new Color(1.00f, 0.86f, 0.38f)
+                    : new Color(1.00f, 0.56f, 0.54f);
+
                 chipsRow.Add(BuildEnchantStatChip(
-                    pt ? "STATUS" : "STATUS",
-                    pt ? "NÃO APRIMORADO" : "NOT ENHANCED",
-                    new Color(1.00f, 0.56f, 0.54f),
+                    secondCap,
+                    secondVal,
+                    secondCol,
                     isFail: true,
                     marginRight: 0,
                     bodyFont: bodyFont));
@@ -1920,32 +2481,145 @@ namespace PlanetDiscover.Presentation.UI
             weaponRow.Add(infoCol);
             centerWrap.Add(weaponRow);
 
-            // Caixa limpa e discreta de diagnóstico / resultado (obsidiana + filete lateral de cor)
-            var detailBox = new VisualElement { name = "enchant_result_detail_box", pickingMode = PickingMode.Ignore };
-            detailBox.style.width = Length.Percent(100);
-            detailBox.style.paddingLeft = 18; detailBox.style.paddingRight = 18;
-            detailBox.style.paddingTop = 11; detailBox.style.paddingBottom = 11;
-            detailBox.style.backgroundColor = ok
-                ? new Color(0.04f, 0.08f, 0.16f, 0.82f)
-                : new Color(0.11f, 0.05f, 0.07f, 0.84f);
-            SetForgeBorder(detailBox, 1.0f,
-                ok ? new Color(0.32f, 0.84f, 1.00f, 0.28f) : new Color(0.90f, 0.36f, 0.34f, 0.30f), 8f);
-            detailBox.style.borderLeftWidth = 3f;
-            detailBox.style.borderLeftColor = ok
-                ? new Color(0.38f, 0.90f, 1.00f, 0.88f)
-                : new Color(0.96f, 0.40f, 0.34f, 0.88f);
+            if (ok)
+            {
+                // Caixa AAA Estruturada: apresenta TUDO o que foi melhorado e desbloqueado na arma!
+                var unlocksBox = new VisualElement { name = "enchant_result_unlocks_box", pickingMode = PickingMode.Ignore };
+                unlocksBox.style.width = Length.Percent(100);
+                unlocksBox.style.paddingLeft = 16; unlocksBox.style.paddingRight = 16;
+                unlocksBox.style.paddingTop = 10; unlocksBox.style.paddingBottom = 10;
+                unlocksBox.style.backgroundColor = new Color(0.036f, 0.072f, 0.148f, 0.88f);
+                SetForgeBorder(unlocksBox, 1.1f, new Color(0.36f, 0.86f, 1.00f, 0.34f), 9f);
+                unlocksBox.style.borderLeftWidth = 3f;
+                unlocksBox.style.borderLeftColor = new Color(0.40f, 0.94f, 1.00f, 0.90f);
 
-            var detailLbl = new Label(string.IsNullOrWhiteSpace(data.DetailMessage)
-                ? (ok ? "Energia cósmica selada com perfeição na lâmina!" : "A forja não conseguiu estabilizar o encantamento.")
-                : data.DetailMessage) { pickingMode = PickingMode.Ignore };
-            detailLbl.style.fontSize = 12f;
-            detailLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
-            detailLbl.style.whiteSpace = WhiteSpace.Normal;
-            detailLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
-            detailLbl.style.color = ok ? new Color(0.86f, 0.96f, 1.00f) : new Color(0.95f, 0.88f, 0.87f);
-            ApplyHubFont(detailLbl, bodyFont);
-            detailBox.Add(detailLbl);
-            centerWrap.Add(detailBox);
+                var unlocksHdr = new Label(pt ? "MELHORIAS & DESBLOQUEIOS APLICADOS" : "APPLIED UPGRADES & UNLOCKS")
+                {
+                    pickingMode = PickingMode.Ignore
+                };
+                unlocksHdr.style.fontSize = 10f;
+                unlocksHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
+                unlocksHdr.style.letterSpacing = 1.6f;
+                unlocksHdr.style.color = new Color(0.62f, 0.92f, 1.00f);
+                unlocksHdr.style.marginBottom = 7;
+                ApplyHubFont(unlocksHdr, bodyFont);
+                unlocksBox.Add(unlocksHdr);
+
+                bool addedStatLine = false;
+                if (data.NewEffectiveAtk > data.PrevEffectiveAtk)
+                {
+                    int dAtk = data.NewEffectiveAtk - data.PrevEffectiveAtk;
+                    unlocksBox.Add(BuildEnchantResultUnlockRow(
+                        pt ? "ATQ" : "ATK",
+                        $"{data.PrevEffectiveAtk:N0}  →  {data.NewEffectiveAtk:N0}  (+{dAtk:N0})",
+                        new Color(0.42f, 0.98f, 0.76f),
+                        new Color(0.06f, 0.22f, 0.18f, 0.92f),
+                        bodyFont));
+                    addedStatLine = true;
+                }
+                if (data.NewEffectiveMag > data.PrevEffectiveMag)
+                {
+                    int dMag = data.NewEffectiveMag - data.PrevEffectiveMag;
+                    unlocksBox.Add(BuildEnchantResultUnlockRow(
+                        "MAG",
+                        $"{data.PrevEffectiveMag:N0}  →  {data.NewEffectiveMag:N0}  (+{dMag:N0})",
+                        new Color(0.56f, 0.86f, 1.00f),
+                        new Color(0.06f, 0.18f, 0.30f, 0.92f),
+                        bodyFont));
+                    addedStatLine = true;
+                }
+                if (!addedStatLine)
+                {
+                    unlocksBox.Add(BuildEnchantResultUnlockRow(
+                        pt ? "PODER" : "POWER",
+                        $"×{data.PrevMultiplier:0.00}  →  ×{data.NewMultiplier:0.00}",
+                        new Color(0.42f, 0.98f, 0.76f),
+                        new Color(0.06f, 0.22f, 0.18f, 0.92f),
+                        bodyFont));
+                }
+
+                if (hasRuneUnlock)
+                {
+                    int slotIdx = data.UnlockedRuneSlotIndex > 0
+                        ? data.UnlockedRuneSlotIndex
+                        : BlacksmithEnchantAndDismantleSystem.GetUnlockedRuneSlotsForEnhanceLevel(data.NewLevel);
+                    unlocksBox.Add(BuildEnchantResultUnlockRow(
+                        pt ? "LIBERADO" : "UNLOCKED",
+                        pt ? $"{slotIdx}º Slot de Runa desbloqueado! Já pode encaixar uma nova Runa."
+                           : $"Rune Slot #{slotIdx} unlocked! You can socket a new Rune now.",
+                        new Color(1.00f, 0.88f, 0.38f),
+                        new Color(0.28f, 0.20f, 0.05f, 0.94f),
+                        bodyFont));
+                }
+
+                if (hasAuraUnlock)
+                {
+                    unlocksBox.Add(BuildEnchantResultUnlockRow(
+                        pt ? "VISUAL 3D" : "3D VISUAL",
+                        data.UnlockedAuraLabel,
+                        new Color(0.84f, 0.68f, 1.00f),
+                        new Color(0.20f, 0.10f, 0.34f, 0.94f),
+                        bodyFont));
+                }
+
+                if (data.NewTypeMasteryLevel > data.PrevTypeMasteryLevel)
+                {
+                    string plural = !string.IsNullOrWhiteSpace(data.WeaponKindPluralName) ? data.WeaponKindPluralName : "Armas";
+                    float sharedPct = data.NewTypeMasteryLevel * 2.5f;
+                    unlocksBox.Add(BuildEnchantResultUnlockRow(
+                        pt ? "MAESTRIA" : "MASTERY",
+                        pt ? $"{plural}: Nv. {data.PrevTypeMasteryLevel} → Nv. {data.NewTypeMasteryLevel} (+{sharedPct:0.#}% ATQ/MAG em todas)"
+                           : $"{plural}: Lv. {data.PrevTypeMasteryLevel} → Lv. {data.NewTypeMasteryLevel} (+{sharedPct:0.#}% ATK/MAG to all)",
+                        new Color(0.56f, 0.96f, 0.84f),
+                        new Color(0.06f, 0.22f, 0.20f, 0.92f),
+                        bodyFont));
+                }
+
+                centerWrap.Add(unlocksBox);
+            }
+            else
+            {
+                // Caixa limpa e clara de diagnóstico de falha / Fervor da Bigorna
+                var detailBox = new VisualElement { name = "enchant_result_detail_box", pickingMode = PickingMode.Ignore };
+                detailBox.style.width = Length.Percent(100);
+                detailBox.style.paddingLeft = 18; detailBox.style.paddingRight = 18;
+                detailBox.style.paddingTop = 12; detailBox.style.paddingBottom = 12;
+                detailBox.style.backgroundColor = new Color(0.11f, 0.05f, 0.07f, 0.86f);
+                SetForgeBorder(detailBox, 1.0f, new Color(0.90f, 0.36f, 0.34f, 0.34f), 8f);
+                detailBox.style.borderLeftWidth = 3f;
+                detailBox.style.borderLeftColor = new Color(0.96f, 0.40f, 0.34f, 0.90f);
+
+                var detailLbl = new Label(string.IsNullOrWhiteSpace(data.DetailMessage)
+                    ? "A forja não conseguiu estabilizar o encantamento."
+                    : data.DetailMessage) { pickingMode = PickingMode.Ignore };
+                detailLbl.style.fontSize = 12.5f;
+                detailLbl.style.unityFontStyleAndWeight = FontStyle.Normal;
+                detailLbl.style.whiteSpace = WhiteSpace.Normal;
+                detailLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                detailLbl.style.color = new Color(0.96f, 0.90f, 0.88f);
+                ApplyHubFont(detailLbl, bodyFont);
+                detailBox.Add(detailLbl);
+
+                if (!data.WasMissingMaterials && data.NextFervorBonusPct > 0.001f)
+                {
+                    var fervorTip = new Label(pt
+                        ? $"Fervor da Bigorna ativo: sua próxima tentativa nesta arma ganha +{Mathf.RoundToInt(data.NextFervorBonusPct * 100f)}% de chance extra!"
+                        : $"Anvil Fervor active: your next attempt on this weapon gains +{Mathf.RoundToInt(data.NextFervorBonusPct * 100f)}% bonus chance!")
+                    {
+                        pickingMode = PickingMode.Ignore
+                    };
+                    fervorTip.style.fontSize = 11.5f;
+                    fervorTip.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    fervorTip.style.whiteSpace = WhiteSpace.Normal;
+                    fervorTip.style.unityTextAlign = TextAnchor.MiddleCenter;
+                    fervorTip.style.color = new Color(1.00f, 0.88f, 0.44f);
+                    fervorTip.style.marginTop = 6;
+                    ApplyHubFont(fervorTip, bodyFont);
+                    detailBox.Add(fervorTip);
+                }
+
+                centerWrap.Add(detailBox);
+            }
 
             card.Add(centerWrap);
 
@@ -1953,10 +2627,10 @@ namespace PlanetDiscover.Presentation.UI
             var closeBtn = new Button(CloseEnchantResultModal) { name = "btn_enchant_result_close" };
             closeBtn.AddToClassList("pd-enchant-close-btn");
             closeBtn.AddToClassList(ok ? "pd-enchant-close-btn--success" : "pd-enchant-close-btn--fail");
-            closeBtn.style.width = ok ? 248 : 212;
-            closeBtn.style.height = 56;
+            closeBtn.style.width = ok ? 240 : 208;
+            closeBtn.style.height = 52;
             closeBtn.style.flexShrink = 0;
-            closeBtn.style.marginTop = 10;
+            closeBtn.style.marginTop = 8;
             closeBtn.style.position = Position.Relative;
 
             var btnArt = Resources.Load<Texture2D>(ok ? ForgeResultCloseBtnSuccessArtPath : ForgeResultCloseBtnFailArtPath);
@@ -1992,6 +2666,42 @@ namespace PlanetDiscover.Presentation.UI
 
             backdrop.Add(card);
             return backdrop;
+        }
+
+        private static VisualElement BuildEnchantResultUnlockRow(string badgeText, string description, Color accentCol, Color badgeBgCol, Font bodyFont)
+        {
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.marginBottom = 5;
+
+            var pill = new Label(badgeText) { pickingMode = PickingMode.Ignore };
+            pill.style.flexShrink = 0;
+            pill.style.minWidth = 78;
+            pill.style.marginRight = 10;
+            pill.style.fontSize = 9.5f;
+            pill.style.unityFontStyleAndWeight = FontStyle.Bold;
+            pill.style.letterSpacing = 0.8f;
+            pill.style.unityTextAlign = TextAnchor.MiddleCenter;
+            pill.style.color = accentCol;
+            pill.style.backgroundColor = badgeBgCol;
+            pill.style.paddingLeft = 7; pill.style.paddingRight = 7;
+            pill.style.paddingTop = 2; pill.style.paddingBottom = 2;
+            SetForgeBorder(pill, 1f, new Color(accentCol.r, accentCol.g, accentCol.b, 0.56f), 5f);
+            ApplyHubFont(pill, bodyFont);
+            row.Add(pill);
+
+            var txt = new Label(description) { pickingMode = PickingMode.Ignore };
+            txt.style.flexGrow = 1;
+            txt.style.minWidth = 0;
+            txt.style.fontSize = 12f;
+            txt.style.unityFontStyleAndWeight = FontStyle.Bold;
+            txt.style.color = new Color(0.95f, 0.97f, 1.00f);
+            txt.style.whiteSpace = WhiteSpace.Normal;
+            ApplyHubFont(txt, bodyFont);
+            row.Add(txt);
+
+            return row;
         }
 
         private static VisualElement BuildEnchantStatChip(string caption, string value, Color valueColor, bool isFail, float marginRight, Font bodyFont = null)
@@ -2331,7 +3041,7 @@ namespace PlanetDiscover.Presentation.UI
             ApplyHubFont(title, titleFont);
             card.Add(title);
 
-            var quote = new Label("\"Cada arma tem seu tipo e sua Maestria! Abatendo monstros sua arma sobe até +17 (10 XP de mob = 1 XP), fortalecendo aquela arma 100% e compartilhando a Maestria com todas do mesmo tipo!\" — O Anão Ferreiro");
+            var quote = new Label("\"Simples e direto na bigorna: traga os 4 itens necessários, veja sua Probabilidade de Sucesso e clique em ENCANTAR ARMA! Cada falha aumenta +10% na próxima chance pelo Fervor da Bigorna!\" — O Anão Ferreiro");
             quote.style.fontSize = 12;
             quote.style.color = new Color(0.84f, 0.92f, 0.98f);
             quote.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -2340,7 +3050,7 @@ namespace PlanetDiscover.Presentation.UI
             ApplyHubFont(quote, bodyFont);
             card.Add(quote);
 
-            // 4 Passos Práticos: Como Funciona a Maestria & Forja (+0 -> +17)
+            // 4 Passos Práticos: Como Funciona o Encantamento AAA (+0 -> +17)
             var howGrid = new VisualElement();
             howGrid.style.flexDirection = FlexDirection.Row;
             howGrid.style.flexWrap = Wrap.Wrap;
@@ -2348,20 +3058,20 @@ namespace PlanetDiscover.Presentation.UI
             howGrid.style.marginBottom = 10;
 
             howGrid.Add(BuildForgeRuleStepCard(
-                "1. COMBATE & MAESTRIA (+0 → +17)",
-                "Matar monstros evolui a arma equipada: a cada 10 XP do mob a arma ganha 1 XP! Meta inicial de 350 XP (+0→+1), subindo +150%, +300%, +450%... até +17 (+220% ATK/MAG).",
+                "1. ITENS NECESSÁRIOS & CHANCE (+0 → +17)",
+                "Escolha a arma, confira os 4 itens necessários (Pó de Estrela, SOB, Metais e Minerais) e a Probabilidade de Sucesso, e clique em ENCANTAR ARMA — sem barreira de XP!",
                 new Color(1.00f, 0.82f, 0.30f)));
             howGrid.Add(BuildForgeRuleStepCard(
-                "2. MAESTRIA POR TIPO DE ARMA",
-                "Espadas, Machados, Cajados, Arcos e cada tipo têm Maestria própria! Vale 100% na arma equipada e compartilha bônus de ATQ/MAG, Crítico e Precisão com TODAS as outras armas daquele tipo.",
+                "2. PROTEÇÃO & FERVOR DA BIGORNA",
+                "De +1 até +4 é 100% garantido e +5/+6 nunca regridem. Se falhar, o Fervor da Bigorna soma +10% de chance extra a cada tentativa até chegar a 100% garantido!",
                 new Color(0.32f, 0.88f, 1.00f)));
             howGrid.Add(BuildForgeRuleStepCard(
-                "3. PÓ DE ESTRELA, FORJA & 6 RUNAS",
-                "Use Pó de Estrela diretamente para subir o nível das armas (+0 → +17) ou como catalisador na bigorna (junto a SOB, Metais e Minerais). Nos marcos +2, +4, +6, +8, +10 e +11 você libera até 6 espaços de Runa e acende a aura 3D da lâmina!",
+                "3. RUNAS, AURAS 3D & RESULTADO",
+                "Ao encantar, o modal mostra tudo que subiu (ATQ, MAG, % de Dano) e o que foi liberado: 6 Slots de Runa (+2/+4/+6/+8/+10/+11) e Auras 3D na lâmina (+2/+5/+8/+11)!",
                 new Color(0.72f, 0.54f, 1.00f)));
             howGrid.Add(BuildForgeRuleStepCard(
-                "4. GEMAS (2→1) & DESMONTAR SOBRAS",
-                "Funda 2 Gemas iguais em 1 mais forte na aba GEMAS & RUNAS, e desmonte equipamentos sobrando para obter Metais e Minerais para a bigorna!",
+                "4. MAESTRIA, GEMAS (2→1) & DESMONTAR",
+                "Subir armas eleva também a Maestria passiva daquele tipo. Funda 2 Gemas iguais em GEMAS & RUNAS e desmonte equipamentos sobrando para ganhar Metais e Minerais!",
                 new Color(0.30f, 0.92f, 0.66f)));
             card.Add(howGrid);
 
@@ -2406,7 +3116,7 @@ namespace PlanetDiscover.Presentation.UI
             stagesRow.style.justifyContent = Justify.SpaceBetween;
             stagesRow.style.marginBottom = 12;
 
-            stagesRow.Add(BuildGlowStageBadge("+0 / +1", "AÇO PURO", "Sem brilho · 350 XP p/ +1", new Color(0.36f, 0.38f, 0.44f)));
+            stagesRow.Add(BuildGlowStageBadge("+0 / +1", "AÇO PURO", "100% garantido · +6% Dano", new Color(0.36f, 0.38f, 0.44f)));
             stagesRow.Add(BuildGlowStageBadge("+2 → +4", "MEIO COLORIDA", "Aura ciano suave + Runas 1–2", new Color(0.30f, 0.82f, 1.00f)));
             stagesRow.Add(BuildGlowStageBadge("+5 → +7", "COLORIDA VIVA", "Brilho forte + faíscas + Runa 3", new Color(0.68f, 0.48f, 1.00f)));
             stagesRow.Add(BuildGlowStageBadge("+8 → +17", "SUPREMA CÓSMICA", "Aura máxima + Anel Rúnico + 6 Runas!", new Color(1.00f, 0.82f, 0.28f)));
@@ -2515,32 +3225,15 @@ namespace PlanetDiscover.Presentation.UI
             var targetDef = !string.IsNullOrEmpty(_selectedForgeWeaponId) ? ItemCatalog.Get(_selectedForgeWeaponId) : null;
             var rec = !string.IsNullOrEmpty(_selectedForgeWeaponId) ? _session?.WeaponEnchants?.GetOrCreate(_selectedForgeWeaponId) : null;
             int curLv = rec != null ? rec.EnhanceLevel : 0;
+            int consecutiveFails = rec != null ? rec.ConsecutiveFails : 0;
             var cost = !string.IsNullOrEmpty(_selectedForgeWeaponId) ? BlacksmithEnchantAndDismantleSystem.GetUpgradeCost(_selectedForgeWeaponId, curLv) : null;
             int unlockedRunes = BlacksmithEnchantAndDismantleSystem.GetUnlockedRuneSlotsForEnhanceLevel(curLv);
             int reqTier = targetDef != null ? Math.Max(1, (int)targetDef.RarityTier) : 1;
-            int xpEach = BlacksmithEnchantAndDismantleSystem.GetSacrificeXpForTier(reqTier);
+            float baseChance = cost != null ? cost.SuccessChance : 1f;
+            float fervorBonus = cost != null ? BlacksmithEnchantAndDismantleSystem.GetFervorBonusChance(consecutiveFails) : 0f;
+            float effectiveChance = cost != null ? BlacksmithEnchantAndDismantleSystem.GetEffectiveSuccessChance(baseChance, consecutiveFails) : 1f;
 
-            // Coleta fodders elegíveis (mesma Tier na bolsa)
-            var fodderIds = new List<string>();
-            if (_session?.Inventory?.GridPlacements != null && targetDef != null)
-            {
-                var seenFod = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var p in _session.Inventory.GridPlacements)
-                {
-                    if (p == null || string.IsNullOrEmpty(p.ItemId) || !seenFod.Add(p.ItemId)) continue;
-                    var def = ItemCatalog.Get(p.ItemId);
-                    if (def == null || (def.EquipSlot != EquipmentSlot.Weapon && def.EquipSlot != EquipmentSlot.Shield)) continue;
-                    if ((int)def.RarityTier != reqTier) continue;
-                    if (_session.Inventory.GetCount(p.ItemId) <= 0) continue;
-                    fodderIds.Add(p.ItemId);
-                }
-            }
-            if (fodderIds.Count == 0)
-                _selectedFodderWeaponId = "";
-            else if (string.IsNullOrEmpty(_selectedFodderWeaponId) || !fodderIds.Exists(id => string.Equals(id, _selectedFodderWeaponId, StringComparison.OrdinalIgnoreCase)))
-                _selectedFodderWeaponId = fodderIds[0];
-
-            // Layout 3 Colunas fiel ao Print AAA (Esquerda: Inventário + Detalhes/Preview | Centro: Altar de Energia c/ nosso asset | Direita: Fodder & Recursos + Sacrificar)
+            // Layout 3 Colunas AAA simplificado (Esquerda: Inventário + Atributos | Centro: Probabilidade + Altar 3D + Encantar | Direita: 4 Itens Necessários + Guia)
             var columns = new VisualElement();
             columns.style.flexDirection = FlexDirection.Row;
             columns.style.flexGrow = 1;
@@ -2553,10 +3246,10 @@ namespace PlanetDiscover.Presentation.UI
             var goldAccent = new Color(0.98f, 0.85f, 0.36f);
 
             // =========================================================================
-            // COLUNA 1 (ESQUERDA — 27%, compacta): INVENTÁRIO DO JOGADOR + DETALHES & PREVIEW (+2..+11)
+            // COLUNA 1 (ESQUERDA — 26%): INVENTÁRIO DE ARMAS + ATRIBUTOS & MARCOS (+2..+11)
             // =========================================================================
             var leftCol = new VisualElement();
-            leftCol.style.width = Length.Percent(27);
+            leftCol.style.width = Length.Percent(26);
             leftCol.style.minWidth = 260;
             leftCol.style.maxWidth = 390;
             leftCol.style.flexShrink = 0;
@@ -2636,22 +3329,15 @@ namespace PlanetDiscover.Presentation.UI
                         var lvTag = new Label($"+{lv}");
                         lvTag.pickingMode = PickingMode.Ignore;
                         lvTag.style.position = Position.Absolute;
-                        lvTag.style.right = 2; lvTag.style.bottom = 7;
-                        lvTag.style.fontSize = 9.5f;
+                        lvTag.style.right = 3; lvTag.style.bottom = 3;
+                        lvTag.style.fontSize = 10f;
                         lvTag.style.unityFontStyleAndWeight = FontStyle.Bold;
                         lvTag.style.color = goldAccent;
-                        lvTag.style.backgroundColor = new Color(0f, 0f, 0f, 0.78f);
-                        lvTag.style.paddingLeft = 3; lvTag.style.paddingRight = 3;
+                        lvTag.style.backgroundColor = new Color(0f, 0f, 0f, 0.82f);
+                        lvTag.style.paddingLeft = 4; lvTag.style.paddingRight = 4;
+                        lvTag.style.borderTopLeftRadius = 3; lvTag.style.borderTopRightRadius = 3;
+                        lvTag.style.borderBottomLeftRadius = 3; lvTag.style.borderBottomRightRadius = 3;
                         slot.Add(lvTag);
-                    }
-                    var slotDef = ItemCatalog.Get(wId);
-                    var microBar = WeaponMasteryXpBarView.Build(_session?.WeaponEnchants, slotDef, WeaponMasteryBarSize.MicroStrip);
-                    if (microBar != null)
-                    {
-                        microBar.style.position = Position.Absolute;
-                        microBar.style.left = 2; microBar.style.right = 2; microBar.style.bottom = 2;
-                        microBar.style.width = StyleKeyword.Auto;
-                        slot.Add(microBar);
                     }
                     if (isEquipped)
                     {
@@ -2681,7 +3367,7 @@ namespace PlanetDiscover.Presentation.UI
             invCard.Add(invScroll);
             leftCol.Add(invCard);
 
-            // Card Inferior Esquerdo: Status da Arma Selecionada + Maestria + Preview (+0 → +17)
+            // Card Inferior Esquerdo: Status Efetivos da Arma + Marcos (+2 → +11)
             var detailCard = new VisualElement();
             detailCard.style.flexShrink = 0;
             detailCard.style.marginTop = 8;
@@ -2696,7 +3382,7 @@ namespace PlanetDiscover.Presentation.UI
             detTop.style.marginBottom = 8;
 
             var selThumb = new VisualElement();
-            selThumb.style.width = 84; selThumb.style.height = 84;
+            selThumb.style.width = 80; selThumb.style.height = 80;
             selThumb.style.flexShrink = 0;
             selThumb.style.marginRight = 10;
             selThumb.style.backgroundColor = Color.black;
@@ -2727,8 +3413,18 @@ namespace PlanetDiscover.Presentation.UI
             detName.style.whiteSpace = WhiteSpace.Normal;
             detMeta.Add(detName);
 
+            int nextLvPreview = Math.Min(BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel, curLv + 1);
             float curMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(curLv);
-            float nextMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(Math.Min(BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel, curLv + 1));
+            float nextMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(nextLvPreview);
+            int curBonusPct = Mathf.RoundToInt((curMult - 1f) * 100f);
+            int nextBonusPct = Mathf.RoundToInt((nextMult - 1f) * 100f);
+            int baseAtk = targetDef?.BonusAtk ?? 0;
+            int baseMag = targetDef?.BonusMag ?? 0;
+            int curEffAtk = BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(baseAtk, curLv);
+            int nextEffAtk = BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(baseAtk, nextLvPreview);
+            int curEffMag = BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(baseMag, curLv);
+            int nextEffMag = BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(baseMag, nextLvPreview);
+
             var statGrid = new VisualElement();
             statGrid.style.flexDirection = FlexDirection.Row;
             statGrid.style.justifyContent = Justify.SpaceBetween;
@@ -2736,15 +3432,21 @@ namespace PlanetDiscover.Presentation.UI
 
             var statColL = new VisualElement();
             statColL.style.flexGrow = 1;
-            statColL.Add(MakeForgeStatLine($"ATQ: +{(targetDef?.BonusAtk ?? 0)}", new Color(0.92f, 0.94f, 0.98f)));
-            statColL.Add(MakeForgeStatLine($"MAG: +{(targetDef?.BonusMag ?? 0)}", new Color(0.92f, 0.94f, 0.98f)));
-            statColL.Add(MakeForgeStatLine($"Dano: ×{curMult:0.00} → ×{nextMult:0.00}", new Color(0.42f, 0.96f, 0.72f)));
+            statColL.Add(MakeForgeStatLine(
+                baseAtk > 0 ? (cost != null ? $"ATQ: {curEffAtk} → {nextEffAtk}" : $"ATQ: {curEffAtk}") : "ATQ: —",
+                baseAtk > 0 ? new Color(0.92f, 0.96f, 1.00f) : new Color(0.56f, 0.62f, 0.70f)));
+            statColL.Add(MakeForgeStatLine(
+                baseMag > 0 ? (cost != null ? $"MAG: {curEffMag} → {nextEffMag}" : $"MAG: {curEffMag}") : "MAG: —",
+                baseMag > 0 ? new Color(0.76f, 0.90f, 1.00f) : new Color(0.56f, 0.62f, 0.70f)));
+            statColL.Add(MakeForgeStatLine(
+                cost != null ? $"Dano: +{curBonusPct}% → +{nextBonusPct}%" : $"Dano: +{curBonusPct}% (MÁX)",
+                new Color(0.42f, 0.96f, 0.72f)));
 
             var statColR = new VisualElement();
             statColR.style.flexGrow = 1;
             statColR.Add(MakeForgeStatLine($"Tipo: {masterySnap.WeaponKindDisplayName}", new Color(0.98f, 0.86f, 0.42f)));
-            statColR.Add(MakeForgeStatLine($"Maestria: Nv.{masterySnap.TypeMasteryLevel}/{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel}", new Color(0.76f, 0.64f, 1.00f)));
             statColR.Add(MakeForgeStatLine($"Runas: {unlockedRunes}/6 · T{reqTier}", cyanAccent));
+            statColR.Add(MakeForgeStatLine($"Maestria: Nv.{masterySnap.TypeMasteryLevel}/{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel}", new Color(0.76f, 0.64f, 1.00f)));
 
             statGrid.Add(statColL);
             statGrid.Add(statColR);
@@ -2752,8 +3454,8 @@ namespace PlanetDiscover.Presentation.UI
             detTop.Add(detMeta);
             detailCard.Add(detTop);
 
-            // Faixa Preview (+2 -> +4 -> +6 -> +8 -> +10 -> +11) de desbloqueio das 6 Runas
-            var prevTitle = new Label("Preview · Marcos de Brilho & 6 Runas (+0 → +17)");
+            // Faixa Marcos (+2 -> +4 -> +6 -> +8 -> +10 -> +11) de desbloqueio das 6 Runas & Auras 3D
+            var prevTitle = new Label("Marcos · Runas & Auras 3D (+2 → +11)");
             prevTitle.style.fontSize = 10f;
             prevTitle.style.color = new Color(0.76f, 0.82f, 0.90f);
             prevTitle.style.unityTextAlign = TextAnchor.MiddleCenter;
@@ -2772,7 +3474,7 @@ namespace PlanetDiscover.Presentation.UI
                 bool open = i < unlockedRunes;
                 var mBox = new VisualElement();
                 mBox.style.flexGrow = 1;
-                mBox.style.height = 62;
+                mBox.style.height = 60;
                 mBox.style.backgroundColor = open ? new Color(0.08f, 0.18f, 0.24f, 1.0f) : new Color(0.030f, 0.042f, 0.072f, 1.0f);
                 mBox.style.alignItems = Align.Center;
                 mBox.style.justifyContent = Justify.Center;
@@ -2782,7 +3484,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (pTex != null)
                 {
                     var img = new Image { image = pTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                    img.style.width = 36; img.style.height = 36;
+                    img.style.width = 34; img.style.height = 34;
                     img.style.opacity = open ? 1.0f : 0.50f;
                     mBox.Add(img);
                 }
@@ -2807,7 +3509,7 @@ namespace PlanetDiscover.Presentation.UI
             columns.Add(leftCol);
 
             // =========================================================================
-            // COLUNA 2 (CENTRO — ~49% larga e centralizada): ALTAR DE ENERGIA COM ANEL CENTRALIZADO!
+            // COLUNA 2 (CENTRO — ~44%): PROBABILIDADE DE SUCESSO + ALTAR 3D + ENCANTAR ARMA
             // =========================================================================
             var centerCol = new VisualElement();
             centerCol.style.flexGrow = 1;
@@ -2817,37 +3519,241 @@ namespace PlanetDiscover.Presentation.UI
             centerCol.style.flexDirection = FlexDirection.Column;
             centerCol.style.marginRight = 12;
 
-            // Topo: Card ALTAR DE ENERGIA + Barra Personalizada CSS/Painter2D de XP & Maestria (+0 → +17)
-            var altarHeaderCard = new VisualElement();
+            // Topo AAA: Painel Limpo de PROBABILIDADE + FERVOR + RISCO + PRÓXIMOS GANHOS (ZERO barras de XP confusas!)
+            var altarHeaderCard = new VisualElement { name = "BlacksmithEnchantChanceHeader" };
             altarHeaderCard.style.flexShrink = 0;
             altarHeaderCard.style.backgroundColor = cardBgCol;
-            altarHeaderCard.style.paddingLeft = 12; altarHeaderCard.style.paddingRight = 12;
-            altarHeaderCard.style.paddingTop = 8; altarHeaderCard.style.paddingBottom = 8;
+            altarHeaderCard.style.paddingLeft = 14; altarHeaderCard.style.paddingRight = 14;
+            altarHeaderCard.style.paddingTop = 10; altarHeaderCard.style.paddingBottom = 10;
             altarHeaderCard.style.marginBottom = 8;
             altarHeaderCard.style.alignItems = Align.Stretch;
-            SetForgeBorder(altarHeaderCard, 1.4f, cardBorderCol, 6f);
+            SetForgeBorder(altarHeaderCard, 1.4f, cardBorderCol, 8f);
 
-            var altarTitle = new Label("ALTAR DE ENERGIA & MAESTRIA DA ARMA");
-            altarTitle.style.fontSize = 13.5f;
-            altarTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-            altarTitle.style.color = new Color(0.96f, 0.94f, 0.88f);
-            altarTitle.style.unityTextAlign = TextAnchor.MiddleCenter;
-            altarTitle.style.marginBottom = 2;
-            altarHeaderCard.Add(altarTitle);
+            var hdrTopRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            hdrTopRow.style.flexDirection = FlexDirection.Row;
+            hdrTopRow.style.alignItems = Align.Center;
+            hdrTopRow.style.justifyContent = Justify.SpaceBetween;
+            hdrTopRow.style.marginBottom = 6;
 
-            int curXp = rec != null ? rec.CurrentXp : 0;
-            string forgeSuffix = cost != null
-                ? $"Forja: {cost.SuccessChance * 100f:0.#}%{(cost.RegressionChance > 0f ? $" (Risco → +{cost.RegressionTargetLevel})" : "")}"
-                : null;
-            var masteryWidget = targetDef != null
-                ? WeaponMasteryXpBarView.Build(_session?.WeaponEnchants, targetDef, WeaponMasteryBarSize.FullCard, extraBarSuffix: forgeSuffix, showForgeHint: true)
-                : null;
-            if (masteryWidget != null)
+            var altarTitle = new Label("ALTAR DE ENCANTAMENTO") { pickingMode = PickingMode.Ignore };
+            altarTitle.style.fontSize = 13f;
+            altarTitle.style.unityFontStyleAndWeight = FontStyle.Normal;
+            altarTitle.style.letterSpacing = 1.4f;
+            altarTitle.style.color = new Color(1.00f, 0.91f, 0.62f);
+            ApplyHubFont(altarTitle, forgeTitleFont);
+            hdrTopRow.Add(altarTitle);
+
+            var stepPill = new Label(cost != null
+                ? $"+{curLv}  →  +{cost.TargetLevel}"
+                : $"★ NÍVEL MÁXIMO +{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel}")
             {
-                masteryWidget.style.marginTop = 2;
-                masteryWidget.style.marginBottom = 0;
-                altarHeaderCard.Add(masteryWidget);
+                pickingMode = PickingMode.Ignore
+            };
+            stepPill.style.fontSize = 11.5f;
+            stepPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+            stepPill.style.letterSpacing = 0.8f;
+            stepPill.style.color = cost != null ? new Color(1.00f, 0.90f, 0.46f) : new Color(0.46f, 0.98f, 0.78f);
+            stepPill.style.backgroundColor = new Color(0.08f, 0.14f, 0.24f, 0.96f);
+            stepPill.style.paddingLeft = 9; stepPill.style.paddingRight = 9;
+            stepPill.style.paddingTop = 2; stepPill.style.paddingBottom = 2;
+            SetForgeBorder(stepPill, 1f, new Color(0.98f, 0.84f, 0.36f, 0.56f), 5f);
+            ApplyHubFont(stepPill, forgeBodyFont);
+            hdrTopRow.Add(stepPill);
+            altarHeaderCard.Add(hdrTopRow);
+
+            if (cost != null)
+            {
+                Color chanceCol = effectiveChance >= 0.999f
+                    ? new Color(0.36f, 0.98f, 0.72f)
+                    : (effectiveChance >= 0.60f
+                        ? new Color(0.42f, 0.92f, 1.00f)
+                        : (effectiveChance >= 0.30f
+                            ? new Color(1.00f, 0.84f, 0.36f)
+                            : new Color(1.00f, 0.56f, 0.44f)));
+
+                var chanceMidRow = new VisualElement { pickingMode = PickingMode.Ignore };
+                chanceMidRow.style.flexDirection = FlexDirection.Row;
+                chanceMidRow.style.alignItems = Align.Center;
+                chanceMidRow.style.justifyContent = Justify.SpaceBetween;
+                chanceMidRow.style.marginBottom = 6;
+
+                var chanceLeft = new VisualElement { pickingMode = PickingMode.Ignore };
+                chanceLeft.style.flexDirection = FlexDirection.Row;
+                chanceLeft.style.alignItems = Align.Center;
+
+                var chanceCapWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+                chanceCapWrap.style.marginRight = 10;
+
+                var chanceCap = new Label("PROBABILIDADE DE SUCESSO") { pickingMode = PickingMode.Ignore };
+                chanceCap.style.fontSize = 9f;
+                chanceCap.style.unityFontStyleAndWeight = FontStyle.Bold;
+                chanceCap.style.letterSpacing = 1.2f;
+                chanceCap.style.color = new Color(0.68f, 0.82f, 0.94f);
+                ApplyHubFont(chanceCap, forgeBodyFont);
+                chanceCapWrap.Add(chanceCap);
+
+                var chanceValRow = new VisualElement { pickingMode = PickingMode.Ignore };
+                chanceValRow.style.flexDirection = FlexDirection.Row;
+                chanceValRow.style.alignItems = Align.Center;
+
+                var chanceValLbl = new Label($"{effectiveChance * 100f:0.#}%")
+                {
+                    name = "forge_success_chance_value",
+                    pickingMode = PickingMode.Ignore
+                };
+                chanceValLbl.style.fontSize = 23f;
+                chanceValLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                chanceValLbl.style.color = chanceCol;
+                chanceValLbl.style.marginRight = 8;
+                ApplyHubFont(chanceValLbl, forgeBodyFont);
+                chanceValRow.Add(chanceValLbl);
+
+                if (fervorBonus > 0.001f)
+                {
+                    var fervorBadge = new Label($"+{Mathf.RoundToInt(fervorBonus * 100f)}% FERVOR")
+                    {
+                        name = "forge_fervor_bonus_pill",
+                        pickingMode = PickingMode.Ignore
+                    };
+                    fervorBadge.style.fontSize = 10f;
+                    fervorBadge.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    fervorBadge.style.letterSpacing = 0.7f;
+                    fervorBadge.style.color = new Color(1.00f, 0.90f, 0.42f);
+                    fervorBadge.style.backgroundColor = new Color(0.28f, 0.20f, 0.04f, 0.96f);
+                    fervorBadge.style.paddingLeft = 7; fervorBadge.style.paddingRight = 7;
+                    fervorBadge.style.paddingTop = 2; fervorBadge.style.paddingBottom = 2;
+                    SetForgeBorder(fervorBadge, 1f, new Color(1.00f, 0.84f, 0.32f, 0.70f), 5f);
+                    ApplyHubFont(fervorBadge, forgeBodyFont);
+                    chanceValRow.Add(fervorBadge);
+                }
+                chanceCapWrap.Add(chanceValRow);
+                chanceLeft.Add(chanceCapWrap);
+                chanceMidRow.Add(chanceLeft);
+
+                // Pílula transparente de Risco / Proteção
+                string riskLabelTxt = BlacksmithEnchantAndDismantleSystem.GetRiskSummaryLabel(cost, consecutiveFails);
+                bool hasDropRisk = effectiveChance < 0.9999f && cost.RegressionChance > 0.0001f;
+                bool isGuaranteed = effectiveChance >= 0.9999f;
+                Color riskColor = isGuaranteed
+                    ? new Color(0.44f, 0.98f, 0.76f)
+                    : (hasDropRisk ? new Color(1.00f, 0.62f, 0.56f) : new Color(0.56f, 0.90f, 1.00f));
+                Color riskBg = isGuaranteed
+                    ? new Color(0.05f, 0.24f, 0.16f, 0.94f)
+                    : (hasDropRisk ? new Color(0.30f, 0.08f, 0.10f, 0.94f) : new Color(0.06f, 0.16f, 0.28f, 0.94f));
+
+                var riskPill = new Label(riskLabelTxt) { name = "forge_risk_pill", pickingMode = PickingMode.Ignore };
+                riskPill.style.fontSize = 10f;
+                riskPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+                riskPill.style.letterSpacing = 0.7f;
+                riskPill.style.color = riskColor;
+                riskPill.style.backgroundColor = riskBg;
+                riskPill.style.paddingLeft = 9; riskPill.style.paddingRight = 9;
+                riskPill.style.paddingTop = 4; riskPill.style.paddingBottom = 4;
+                SetForgeBorder(riskPill, 1f, new Color(riskColor.r, riskColor.g, riskColor.b, 0.56f), 6f);
+                ApplyHubFont(riskPill, forgeBodyFont);
+                chanceMidRow.Add(riskPill);
+                altarHeaderCard.Add(chanceMidRow);
+
+                // Barra visual de probabilidade (Base + Fervor dourado)
+                var probTrack = new VisualElement { pickingMode = PickingMode.Ignore };
+                probTrack.style.height = 8;
+                probTrack.style.width = Length.Percent(100);
+                probTrack.style.flexDirection = FlexDirection.Row;
+                probTrack.style.backgroundColor = new Color(0.08f, 0.12f, 0.20f, 0.98f);
+                probTrack.style.borderTopLeftRadius = 4; probTrack.style.borderTopRightRadius = 4;
+                probTrack.style.borderBottomLeftRadius = 4; probTrack.style.borderBottomRightRadius = 4;
+                probTrack.style.overflow = Overflow.Hidden;
+                probTrack.style.marginBottom = 7;
+
+                float basePctFill = Mathf.Clamp01(baseChance) * 100f;
+                float fervorPctFill = Mathf.Clamp01(effectiveChance - baseChance) * 100f;
+                var baseFill = new VisualElement { pickingMode = PickingMode.Ignore };
+                baseFill.style.height = Length.Percent(100);
+                baseFill.style.width = Length.Percent(basePctFill);
+                baseFill.style.backgroundColor = chanceCol;
+                probTrack.Add(baseFill);
+
+                if (fervorPctFill > 0.1f)
+                {
+                    var fervorFill = new VisualElement { pickingMode = PickingMode.Ignore };
+                    fervorFill.style.height = Length.Percent(100);
+                    fervorFill.style.width = Length.Percent(fervorPctFill);
+                    fervorFill.style.backgroundColor = new Color(1.00f, 0.84f, 0.28f, 1.0f);
+                    probTrack.Add(fervorFill);
+                }
+                altarHeaderCard.Add(probTrack);
+
+                // Faixa Preview 1-linha: o que sobe e o que libera ao vencer este encantamento!
+                var previewStrip = new VisualElement { name = "forge_next_level_preview_strip", pickingMode = PickingMode.Ignore };
+                previewStrip.style.flexDirection = FlexDirection.Row;
+                previewStrip.style.flexWrap = Wrap.Wrap;
+                previewStrip.style.alignItems = Align.Center;
+                previewStrip.style.justifyContent = Justify.Center;
+                previewStrip.style.backgroundColor = new Color(0.028f, 0.044f, 0.082f, 0.92f);
+                previewStrip.style.paddingLeft = 8; previewStrip.style.paddingRight = 8;
+                previewStrip.style.paddingTop = 5; previewStrip.style.paddingBottom = 5;
+                SetForgeBorder(previewStrip, 1f, new Color(0.26f, 0.44f, 0.62f, 0.42f), 6f);
+
+                int deltaDmgPct = Math.Max(0, nextBonusPct - curBonusPct);
+                string nextStatsSummary = $"Ao vencer:  Dano +{curBonusPct}% → +{nextBonusPct}% (+{deltaDmgPct}%)";
+                if (nextEffAtk > curEffAtk) nextStatsSummary += $"  ·  ATQ +{nextEffAtk - curEffAtk}";
+                if (nextEffMag > curEffMag) nextStatsSummary += $"  ·  MAG +{nextEffMag - curEffMag}";
+
+                var prevStatLbl = new Label(nextStatsSummary) { pickingMode = PickingMode.Ignore };
+                prevStatLbl.style.fontSize = 11f;
+                prevStatLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                prevStatLbl.style.color = new Color(0.76f, 0.96f, 0.88f);
+                prevStatLbl.style.marginRight = 6;
+                ApplyHubFont(prevStatLbl, forgeBodyFont);
+                previewStrip.Add(prevStatLbl);
+
+                if (cost.UnlocksRuneSlotIndex > 0)
+                {
+                    var runeUnlockPill = new Label($"★ LIBERA {cost.UnlocksRuneSlotIndex}ª RUNA") { pickingMode = PickingMode.Ignore };
+                    runeUnlockPill.style.fontSize = 9.5f;
+                    runeUnlockPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    runeUnlockPill.style.color = new Color(1.00f, 0.90f, 0.42f);
+                    runeUnlockPill.style.backgroundColor = new Color(0.28f, 0.20f, 0.04f, 0.96f);
+                    runeUnlockPill.style.paddingLeft = 6; runeUnlockPill.style.paddingRight = 6;
+                    runeUnlockPill.style.paddingTop = 1; runeUnlockPill.style.paddingBottom = 1;
+                    runeUnlockPill.style.marginLeft = 4;
+                    SetForgeBorder(runeUnlockPill, 1f, new Color(1.00f, 0.84f, 0.34f, 0.68f), 4f);
+                    ApplyHubFont(runeUnlockPill, forgeBodyFont);
+                    previewStrip.Add(runeUnlockPill);
+                }
+
+                string nextAura = BlacksmithEnchantAndDismantleSystem.GetAuraMilestoneUnlockedAtLevel(cost.TargetLevel);
+                if (!string.IsNullOrEmpty(nextAura))
+                {
+                    var auraUnlockPill = new Label("★ LIBERA AURA 3D") { pickingMode = PickingMode.Ignore };
+                    auraUnlockPill.style.fontSize = 9.5f;
+                    auraUnlockPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    auraUnlockPill.style.color = new Color(0.86f, 0.72f, 1.00f);
+                    auraUnlockPill.style.backgroundColor = new Color(0.20f, 0.10f, 0.34f, 0.96f);
+                    auraUnlockPill.style.paddingLeft = 6; auraUnlockPill.style.paddingRight = 6;
+                    auraUnlockPill.style.paddingTop = 1; auraUnlockPill.style.paddingBottom = 1;
+                    auraUnlockPill.style.marginLeft = 4;
+                    SetForgeBorder(auraUnlockPill, 1f, new Color(0.76f, 0.56f, 1.00f, 0.68f), 4f);
+                    ApplyHubFont(auraUnlockPill, forgeBodyFont);
+                    previewStrip.Add(auraUnlockPill);
+                }
+
+                altarHeaderCard.Add(previewStrip);
             }
+            else
+            {
+                var maxLbl = new Label($"Potência Suprema alcançada! Dano +{curBonusPct}% e todos os 6 Slots de Runa liberados.")
+                {
+                    pickingMode = PickingMode.Ignore
+                };
+                maxLbl.style.fontSize = 11.5f;
+                maxLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                maxLbl.style.color = new Color(0.56f, 0.98f, 0.80f);
+                maxLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+                ApplyHubFont(maxLbl, forgeBodyFont);
+                altarHeaderCard.Add(maxLbl);
+            }
+
             centerCol.Add(altarHeaderCard);
 
             // Palco Central do Altar: recorte simétrico de `bg_blacksmith_forge_modal` (centralizando exatamente o Anel Dourado!)
@@ -3091,36 +3997,34 @@ namespace PlanetDiscover.Presentation.UI
                 centerCol.Add(statusBanner);
             }
 
-            // Botão Principal Inferior do Centro: FORJAR UPGRADE (+N) — Button real com estilo Tailwind next-gen + brilho especular
+            // Botão Principal Inferior do Centro: ENCANTAR ARMA (+N) — exige APENAS os 4 itens necessários (ZERO bloqueio de XP!)
             int curDust = _session?.CrystalDust ?? 0;
             long curSov = _session?.Inventory?.Gold ?? 0;
             int curMet = _session?.ResourceMine?.Metals ?? 0;
             int curMin = _session?.ResourceMine?.Minerals ?? 0;
-            bool hasReqXp = cost != null && curXp >= cost.XpRequired;
             bool hasReqDust = cost != null && curDust >= cost.CrystalDustCost;
             bool hasReqSov = cost != null && curSov >= cost.SovereignCost;
             bool hasReqMet = cost != null && curMet >= cost.MetalCost;
             bool hasReqMin = cost != null && curMin >= cost.MineralCost;
-            bool canForgeNow = cost != null && hasReqXp && hasReqDust && hasReqSov && hasReqMet && hasReqMin;
+            bool canForgeNow = cost != null && hasReqDust && hasReqSov && hasReqMet && hasReqMin;
             _forgeReadyToForge = canForgeNow;
 
-            string missingHint = "";
+            string missingSummary = "";
             if (cost != null && !canForgeNow)
             {
-                var missing = new List<string>(5);
-                if (!hasReqXp) missing.Add($"XP ({curXp:N0}/{cost.XpRequired:N0})");
+                var missing = new List<string>(4);
                 if (!hasReqDust) missing.Add("Pó de Estrela");
                 if (!hasReqSov) missing.Add("SOB");
                 if (!hasReqMet) missing.Add("Metais");
                 if (!hasReqMin) missing.Add("Minerais");
-                missingHint = "  |  Falta: " + string.Join(", ", missing);
+                missingSummary = "Falta: " + string.Join(", ", missing);
             }
 
             // Contêiner com overflow: Visible para as Chamas Cósmicas e Raios orbitarem ao redor da borda do botão
             var forgeCtaShell = new VisualElement { name = "btn_forge_upgrade_shell" };
             forgeCtaShell.style.flexShrink = 0;
             forgeCtaShell.style.height = 64;
-            forgeCtaShell.style.marginTop = 12;
+            forgeCtaShell.style.marginTop = 10;
             forgeCtaShell.style.marginBottom = 4;
             forgeCtaShell.style.marginLeft = 4;
             forgeCtaShell.style.marginRight = 4;
@@ -3186,7 +4090,7 @@ namespace PlanetDiscover.Presentation.UI
             _forgeCtaSheenOverlay = ctaSheen;
 
             // Texto principal bem nítido e destacado sobre o fundo preto puro
-            var forgeCtaTitle = new Label(cost != null ? $"FORJAR UPGRADE (+{cost.TargetLevel})" : $"ARMA NO NÍVEL MÁXIMO (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})");
+            var forgeCtaTitle = new Label(cost != null ? $"ENCANTAR ARMA (+{cost.TargetLevel})" : $"ARMA NO NÍVEL MÁXIMO (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})");
             forgeCtaTitle.pickingMode = PickingMode.Ignore;
             forgeCtaTitle.style.fontSize = 18.5f;
             forgeCtaTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
@@ -3204,18 +4108,21 @@ namespace PlanetDiscover.Presentation.UI
             ApplyHubFont(forgeCtaTitle, forgeBodyFont);
             forgeCta.Add(forgeCtaTitle);
 
-            // Texto inferior limpo e bem legível (custo / requisito)
-            var forgeCtaSub = new Label(cost != null
-                ? $"{cost.CrystalDustCost:N0} Pó de Estrela · {cost.SovereignCost:N0} SOB · {cost.MetalCost:N0} Metais · {cost.MineralCost:N0} Minerais{missingHint}"
-                : "Maestria Suprema (+17) e todos os 6 slots de Runa liberados!");
+            // Texto inferior limpo e direto (chance real quando pronto, ou itens faltantes)
+            string ctaSubText = cost == null
+                ? "Potência Suprema (+17) e todos os 6 slots de Runa liberados!"
+                : (canForgeNow
+                    ? $"Chance de Sucesso: {effectiveChance * 100f:0.#}%{(fervorBonus > 0.001f ? $" (+{Mathf.RoundToInt(fervorBonus * 100f)}% Fervor)" : "")}  ·  Todos os itens prontos!"
+                    : missingSummary);
+            var forgeCtaSub = new Label(ctaSubText);
             forgeCtaSub.pickingMode = PickingMode.Ignore;
-            forgeCtaSub.style.fontSize = 11f;
+            forgeCtaSub.style.fontSize = 11.5f;
             forgeCtaSub.style.unityFontStyleAndWeight = FontStyle.Bold;
             forgeCtaSub.style.marginTop = 3f;
             forgeCtaSub.style.unityTextAlign = TextAnchor.MiddleCenter;
             forgeCtaSub.style.color = canForgeNow
-                ? new Color(0.98f, 0.92f, 0.72f, 1.0f)
-                : new Color(0.94f, 0.80f, 0.76f, 1.0f);
+                ? new Color(0.68f, 0.98f, 0.84f, 1.0f)
+                : new Color(1.00f, 0.76f, 0.72f, 1.0f);
             forgeCtaSub.style.textShadow = new TextShadow
             {
                 offset = new Vector2(0f, 1f),
@@ -3266,40 +4173,40 @@ namespace PlanetDiscover.Presentation.UI
             columns.Add(centerCol);
 
             // =========================================================================
-            // COLUNA 3 (DIREITA — 26%): SACRIFÍCIO LEVE & RECURSOS + BOTÃO SACRIFICAR (+XP)
+            // COLUNA 3 (DIREITA — 30%): ITENS NECESSÁRIOS (4 MATERIAIS) + COMO FUNCIONA + MAESTRIA PASSIVA
             // =========================================================================
             var rightCol = new VisualElement();
-            rightCol.style.width = Length.Percent(26);
-            rightCol.style.minWidth = 280;
-            rightCol.style.maxWidth = 390;
+            rightCol.style.width = Length.Percent(30);
+            rightCol.style.minWidth = 290;
+            rightCol.style.maxWidth = 420;
             rightCol.style.flexShrink = 0;
             rightCol.style.minHeight = 0;
             rightCol.style.flexDirection = FlexDirection.Column;
 
-            var fodderCard = new VisualElement();
-            fodderCard.style.flexGrow = 1;
-            fodderCard.style.flexShrink = 1;
-            fodderCard.style.minHeight = 0;
-            fodderCard.style.backgroundColor = cardBgCol;
-            fodderCard.style.paddingLeft = 14; fodderCard.style.paddingRight = 14;
-            fodderCard.style.paddingTop = 12; fodderCard.style.paddingBottom = 12;
-            SetForgeBorder(fodderCard, 1.4f, cardBorderCol, 8f);
+            var reqCard = new VisualElement { name = "forge_requirements_panel" };
+            reqCard.style.flexGrow = 1;
+            reqCard.style.flexShrink = 1;
+            reqCard.style.minHeight = 0;
+            reqCard.style.backgroundColor = cardBgCol;
+            reqCard.style.paddingLeft = 14; reqCard.style.paddingRight = 14;
+            reqCard.style.paddingTop = 12; reqCard.style.paddingBottom = 10;
+            SetForgeBorder(reqCard, 1.4f, cardBorderCol, 8f);
 
-            var fodHdrRow = new VisualElement();
-            fodHdrRow.style.flexDirection = FlexDirection.Row;
-            fodHdrRow.style.alignItems = Align.Center;
-            fodHdrRow.style.justifyContent = Justify.Center;
-            fodHdrRow.style.flexShrink = 0;
-            fodHdrRow.style.marginBottom = 8;
+            var reqHdrRow = new VisualElement();
+            reqHdrRow.style.flexDirection = FlexDirection.Row;
+            reqHdrRow.style.alignItems = Align.Center;
+            reqHdrRow.style.justifyContent = Justify.Center;
+            reqHdrRow.style.flexShrink = 0;
+            reqHdrRow.style.marginBottom = 8;
 
-            var fodHdr = new Label("SACRIFÍCIO & RECURSOS");
-            fodHdr.style.fontSize = 13.5f;
-            fodHdr.style.unityFontStyleAndWeight = FontStyle.Normal;
-            fodHdr.style.letterSpacing = 1.2f;
-            fodHdr.style.color = new Color(1.00f, 0.91f, 0.62f);
-            fodHdr.style.marginRight = 8;
-            ApplyHubFont(fodHdr, forgeTitleFont);
-            fodHdrRow.Add(fodHdr);
+            var reqHdr = new Label("ITENS NECESSÁRIOS");
+            reqHdr.style.fontSize = 13.5f;
+            reqHdr.style.unityFontStyleAndWeight = FontStyle.Normal;
+            reqHdr.style.letterSpacing = 1.2f;
+            reqHdr.style.color = new Color(1.00f, 0.91f, 0.62f);
+            reqHdr.style.marginRight = 8;
+            ApplyHubFont(reqHdr, forgeTitleFont);
+            reqHdrRow.Add(reqHdr);
 
             var tierPill = new Label($"TIER {reqTier}");
             tierPill.style.fontSize = 10f;
@@ -3311,229 +4218,120 @@ namespace PlanetDiscover.Presentation.UI
             tierPill.style.paddingTop = 2; tierPill.style.paddingBottom = 2;
             SetForgeBorder(tierPill, 1f, new Color(0.36f, 0.86f, 1.00f, 0.56f), 5f);
             ApplyHubFont(tierPill, forgeBodyFont);
-            fodHdrRow.Add(tierPill);
-            fodderCard.Add(fodHdrRow);
+            reqHdrRow.Add(tierPill);
+            reqCard.Add(reqHdrRow);
 
-            var fodDivider = new VisualElement { pickingMode = PickingMode.Ignore };
-            fodDivider.style.height = 1;
-            fodDivider.style.flexShrink = 0;
-            fodDivider.style.marginBottom = 10;
-            fodDivider.style.backgroundColor = new Color(0.92f, 0.78f, 0.42f, 0.28f);
-            fodderCard.Add(fodDivider);
+            var reqDivider = new VisualElement { pickingMode = PickingMode.Ignore };
+            reqDivider.style.height = 1;
+            reqDivider.style.flexShrink = 0;
+            reqDivider.style.marginBottom = 10;
+            reqDivider.style.backgroundColor = new Color(0.92f, 0.78f, 0.42f, 0.28f);
+            reqCard.Add(reqDivider);
 
-            var fodScroll = new ScrollView(ScrollViewMode.Vertical);
-            fodScroll.style.flexGrow = 1;
-            fodScroll.style.flexShrink = 1;
-            fodScroll.style.minHeight = 0;
-            fodScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            var reqScroll = new ScrollView(ScrollViewMode.Vertical);
+            reqScroll.style.flexGrow = 1;
+            reqScroll.style.flexShrink = 1;
+            reqScroll.style.minHeight = 0;
+            reqScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
 
-            if (fodderIds.Count > 0)
+            if (cost != null)
             {
-                foreach (string fid in fodderIds)
-                {
-                    var fDef = ItemCatalog.Get(fid);
-                    int qty = _session.Inventory.GetCount(fid);
-                    bool selFod = string.Equals(fid, _selectedFodderWeaponId, StringComparison.OrdinalIgnoreCase);
-
-                    var fRow = new VisualElement();
-                    fRow.style.flexDirection = FlexDirection.Row;
-                    fRow.style.alignItems = Align.Center;
-                    fRow.style.paddingLeft = 10; fRow.style.paddingRight = 10;
-                    fRow.style.paddingTop = 9; fRow.style.paddingBottom = 9;
-                    fRow.style.marginBottom = 8;
-                    fRow.style.backgroundColor = selFod ? new Color(0.068f, 0.165f, 0.245f, 1.0f) : new Color(0.032f, 0.048f, 0.084f, 1.0f);
-                    SetForgeBorder(fRow, selFod ? 2.0f : 1.1f, selFod ? cyanAccent : new Color(0.28f, 0.38f, 0.50f, 0.72f), 8f);
-
-                    var fThumb = new VisualElement { pickingMode = PickingMode.Ignore };
-                    fThumb.style.width = 76; fThumb.style.height = 76;
-                    fThumb.style.flexShrink = 0;
-                    fThumb.style.marginRight = 12;
-                    fThumb.style.backgroundColor = new Color(0.020f, 0.030f, 0.055f, 1.0f);
-                    fThumb.style.paddingLeft = 4; fThumb.style.paddingRight = 4;
-                    fThumb.style.paddingTop = 4; fThumb.style.paddingBottom = 4;
-                    fThumb.style.overflow = Overflow.Hidden;
-                    SetForgeBorder(fThumb, 1.6f, selFod ? cyanAccent : new Color(0.56f, 0.48f, 0.30f, 0.78f), 8f);
-                    var fTex = SplitCharacterModalPanel.ResolveItemIconTexture(fid);
-                    if (fTex != null)
-                    {
-                        var img = new Image { image = fTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                        img.style.width = Length.Percent(100); img.style.height = Length.Percent(100);
-                        fThumb.Add(img);
-                    }
-                    fRow.Add(fThumb);
-
-                    var fInfo = new VisualElement { pickingMode = PickingMode.Ignore };
-                    fInfo.style.flexGrow = 1; fInfo.style.minWidth = 0; fInfo.style.marginRight = 8;
-                    var fName = new Label(fDef?.Name ?? fid);
-                    fName.style.fontSize = 13.5f;
-                    fName.style.unityFontStyleAndWeight = FontStyle.Bold;
-                    fName.style.color = selFod ? new Color(0.68f, 0.96f, 1.0f) : new Color(0.94f, 0.96f, 1.00f);
-                    fName.style.whiteSpace = WhiteSpace.Normal;
-                    fName.style.marginBottom = 4;
-                    ApplyHubFont(fName, forgeBodyFont);
-
-                    var fSub = new Label($"Sacrifício leve  ·  +{xpEach:N0} XP");
-                    fSub.style.fontSize = 11.5f;
-                    fSub.style.unityFontStyleAndWeight = FontStyle.Bold;
-                    fSub.style.color = new Color(0.46f, 0.90f, 1.00f);
-                    fSub.style.whiteSpace = WhiteSpace.Normal;
-                    ApplyHubFont(fSub, forgeBodyFont);
-
-                    fInfo.Add(fName);
-                    fInfo.Add(fSub);
-                    fRow.Add(fInfo);
-
-                    var fQty = new Label($"×{qty}");
-                    fQty.pickingMode = PickingMode.Ignore;
-                    fQty.style.flexShrink = 0;
-                    fQty.style.fontSize = 14f;
-                    fQty.style.unityFontStyleAndWeight = FontStyle.Bold;
-                    fQty.style.color = goldAccent;
-                    ApplyHubFont(fQty, forgeBodyFont);
-                    fRow.Add(fQty);
-
-                    string capturedFodId = fid;
-                    fRow.RegisterCallback<ClickEvent>(_ => { _selectedFodderWeaponId = capturedFodId; RebuildView(); });
-                    fodScroll.Add(fRow);
-                }
+                reqScroll.Add(BuildForgeResourceRequirementRow(CosmicTheme.IconCrystalDust, "Pó de Estrela", curDust, cost.CrystalDustCost, forgeBodyFont));
+                reqScroll.Add(BuildForgeResourceRequirementRow("Textures/UI/panels/loot_screen_04_icon_sovereign_coins", "Soberanos (SOB)", curSov, cost.SovereignCost, forgeBodyFont));
+                reqScroll.Add(BuildForgeResourceRequirementRow("Textures/UI/panels/icon_resource_metal", "Metais", curMet, cost.MetalCost, forgeBodyFont));
+                reqScroll.Add(BuildForgeResourceRequirementRow("Textures/UI/panels/icon_resource_mineral", "Minerais", curMin, cost.MineralCost, forgeBodyFont));
             }
             else
             {
-                var emptyCard = new VisualElement { name = "forge_empty_fodder_callout", pickingMode = PickingMode.Ignore };
-                emptyCard.style.paddingLeft = 14; emptyCard.style.paddingRight = 14;
-                emptyCard.style.paddingTop = 12; emptyCard.style.paddingBottom = 12;
-                emptyCard.style.marginBottom = 12;
-                emptyCard.style.backgroundColor = new Color(0.032f, 0.052f, 0.092f, 0.94f);
-                SetForgeBorder(emptyCard, 1.0f, new Color(0.32f, 0.56f, 0.78f, 0.36f), 8f);
-                emptyCard.style.borderLeftWidth = 3f;
-                emptyCard.style.borderLeftColor = new Color(0.38f, 0.88f, 1.00f, 0.84f);
+                var maxCard = new VisualElement { pickingMode = PickingMode.Ignore };
+                maxCard.style.paddingLeft = 14; maxCard.style.paddingRight = 14;
+                maxCard.style.paddingTop = 14; maxCard.style.paddingBottom = 14;
+                maxCard.style.marginBottom = 10;
+                maxCard.style.backgroundColor = new Color(0.04f, 0.14f, 0.12f, 0.94f);
+                SetForgeBorder(maxCard, 1.2f, new Color(0.36f, 0.96f, 0.72f, 0.60f), 8f);
 
-                var emptyTitle = new Label($"Nenhuma arma Tier {reqTier} sobrando");
-                emptyTitle.style.fontSize = 13f;
-                emptyTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-                emptyTitle.style.color = new Color(0.92f, 0.96f, 1.00f);
-                emptyTitle.style.whiteSpace = WhiteSpace.Normal;
-                emptyTitle.style.marginBottom = 5;
-                ApplyHubFont(emptyTitle, forgeBodyFont);
+                var maxT = new Label($"★ NÍVEL MÁXIMO (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})") { pickingMode = PickingMode.Ignore };
+                maxT.style.fontSize = 13.5f;
+                maxT.style.unityFontStyleAndWeight = FontStyle.Bold;
+                maxT.style.color = new Color(0.56f, 0.98f, 0.80f);
+                maxT.style.marginBottom = 4;
+                ApplyHubFont(maxT, forgeBodyFont);
 
-                var emptyHint = new Label("Abata monstros com esta arma equipada (10 XP mob = +1 XP) para evoluir Maestria até +17.");
-                emptyHint.style.fontSize = 11.5f;
-                emptyHint.style.color = new Color(0.72f, 0.82f, 0.92f);
-                emptyHint.style.whiteSpace = WhiteSpace.Normal;
-                ApplyHubFont(emptyHint, forgeBodyFont);
+                var maxD = new Label("Esta arma já atingiu o poder supremo (+220% de Dano) e liberou todos os 6 Slots de Runa!") { pickingMode = PickingMode.Ignore };
+                maxD.style.fontSize = 11.5f;
+                maxD.style.color = new Color(0.84f, 0.94f, 0.92f);
+                maxD.style.whiteSpace = WhiteSpace.Normal;
+                ApplyHubFont(maxD, forgeBodyFont);
 
-                emptyCard.Add(emptyTitle);
-                emptyCard.Add(emptyHint);
-                fodScroll.Add(emptyCard);
+                maxCard.Add(maxT);
+                maxCard.Add(maxD);
+                reqScroll.Add(maxCard);
             }
 
-            // Recursos de Forja logo abaixo na coluna Fodder & Recursos (Pó de Estrela + Metais + Minerais)
-            if (cost != null)
+            // Guia Limpo & Curto: Como Funciona o Encantamento (padrão AAA transparente)
+            var guideCard = new VisualElement { name = "forge_how_it_works_card", pickingMode = PickingMode.Ignore };
+            guideCard.style.marginTop = 4;
+            guideCard.style.marginBottom = 6;
+            guideCard.style.paddingLeft = 12; guideCard.style.paddingRight = 12;
+            guideCard.style.paddingTop = 10; guideCard.style.paddingBottom = 10;
+            guideCard.style.backgroundColor = new Color(0.028f, 0.046f, 0.084f, 0.94f);
+            SetForgeBorder(guideCard, 1.0f, new Color(0.34f, 0.62f, 0.84f, 0.34f), 8f);
+            guideCard.style.borderLeftWidth = 3f;
+            guideCard.style.borderLeftColor = new Color(0.38f, 0.88f, 1.00f, 0.84f);
+
+            var guideHdr = new Label("COMO FUNCIONA O ENCANTAMENTO") { pickingMode = PickingMode.Ignore };
+            guideHdr.style.fontSize = 10.5f;
+            guideHdr.style.unityFontStyleAndWeight = FontStyle.Bold;
+            guideHdr.style.letterSpacing = 1.2f;
+            guideHdr.style.color = new Color(0.62f, 0.94f, 1.00f);
+            guideHdr.style.marginBottom = 6;
+            ApplyHubFont(guideHdr, forgeBodyFont);
+            guideCard.Add(guideHdr);
+
+            string[] guideLines =
             {
-                var resHdrRow = new VisualElement { pickingMode = PickingMode.Ignore };
-                resHdrRow.style.flexDirection = FlexDirection.Row;
-                resHdrRow.style.alignItems = Align.Center;
-                resHdrRow.style.marginTop = 6;
-                resHdrRow.style.marginBottom = 10;
-
-                var resGem = new VisualElement { pickingMode = PickingMode.Ignore };
-                resGem.style.width = 6; resGem.style.height = 6; resGem.style.marginRight = 8;
-                resGem.style.rotate = new Rotate(new Angle(45f, AngleUnit.Degree));
-                resGem.style.backgroundColor = goldAccent;
-
-                var resTitle = new Label("RECURSOS DO PRÓXIMO NÍVEL");
-                resTitle.style.fontSize = 11.5f;
-                resTitle.style.unityFontStyleAndWeight = FontStyle.Bold;
-                resTitle.style.letterSpacing = 1.4f;
-                resTitle.style.color = new Color(1.00f, 0.88f, 0.46f);
-                resTitle.style.marginRight = 8;
-                ApplyHubFont(resTitle, forgeBodyFont);
-
-                var resLine = new VisualElement { pickingMode = PickingMode.Ignore };
-                resLine.style.flexGrow = 1; resLine.style.height = 1;
-                resLine.style.backgroundColor = new Color(0.96f, 0.82f, 0.38f, 0.34f);
-
-                resHdrRow.Add(resGem);
-                resHdrRow.Add(resTitle);
-                resHdrRow.Add(resLine);
-                fodScroll.Add(resHdrRow);
-
-                int haveDust = _session?.CrystalDust ?? 0;
-                int haveMetals = _session?.ResourceMine?.Metals ?? 0;
-                int haveMinerals = _session?.ResourceMine?.Minerals ?? 0;
-                fodScroll.Add(BuildForgeResourceRequirementRow(CosmicTheme.IconCrystalDust, "Pó de Estrela", haveDust, cost.CrystalDustCost, forgeBodyFont));
-                fodScroll.Add(BuildForgeResourceRequirementRow("Textures/UI/panels/icon_resource_metal", "Metais", haveMetals, cost.MetalCost, forgeBodyFont));
-                fodScroll.Add(BuildForgeResourceRequirementRow("Textures/UI/panels/icon_resource_mineral", "Minerais", haveMinerals, cost.MineralCost, forgeBodyFont));
+                "• Reúna os 4 itens acima e clique em ENCANTAR ARMA.",
+                "• +1 a +4 são 100% garantidos; +5 e +6 nunca regridem.",
+                "• Fervor da Bigorna: cada falha soma +10% na próxima chance até 100%.",
+                "• Marcos +2/+4/+6/+8/+10/+11 liberam Runas e Auras 3D."
+            };
+            for (int g = 0; g < guideLines.Length; g++)
+            {
+                var gl = new Label(guideLines[g]) { pickingMode = PickingMode.Ignore };
+                gl.style.fontSize = 11f;
+                gl.style.color = g == 2 ? new Color(1.00f, 0.90f, 0.52f) : new Color(0.80f, 0.88f, 0.96f);
+                gl.style.whiteSpace = WhiteSpace.Normal;
+                gl.style.marginBottom = g < guideLines.Length - 1 ? 3 : 0;
+                ApplyHubFont(gl, forgeBodyFont);
+                guideCard.Add(gl);
             }
+            reqScroll.Add(guideCard);
+            reqCard.Add(reqScroll);
 
-            fodderCard.Add(fodScroll);
-            rightCol.Add(fodderCard);
+            // Rodapé discreto de Maestria Passiva compartilhada por tipo de arma (sem competir com o encantamento)
+            var passivePill = new VisualElement { name = "forge_passive_mastery_pill", pickingMode = PickingMode.Ignore };
+            passivePill.style.flexShrink = 0;
+            passivePill.style.marginTop = 8;
+            passivePill.style.paddingLeft = 10; passivePill.style.paddingRight = 10;
+            passivePill.style.paddingTop = 6; passivePill.style.paddingBottom = 6;
+            passivePill.style.backgroundColor = new Color(0.056f, 0.044f, 0.118f, 0.96f);
+            SetForgeBorder(passivePill, 1f, new Color(0.68f, 0.54f, 1.00f, 0.44f), 6f);
 
-            // Botão Direto de Evolução com Pó de Estrela (sobe +1 nível diretamente consumindo Pó de Estrela)
-            int directDustCost = (_session != null && !string.IsNullOrEmpty(_selectedForgeWeaponId) && cost != null)
-                ? BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(_session.WeaponEnchants, _selectedForgeWeaponId)
-                : 0;
-            bool canDirectDustLevelUp = cost != null && directDustCost > 0 && curDust >= directDustCost;
-            var dustLevelCta = new Button(() => ExecuteForgeCrystalDustLevelUp())
+            float sharedMasteryPct = masterySnap.SharedTypeDamageBonusPct * 100f;
+            var passiveLbl = new Label($"✦ Maestria {masterySnap.WeaponKindPluralName}: Nv. {masterySnap.TypeMasteryLevel}/{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel}  ·  +{sharedMasteryPct:0.#}% ATQ/MAG em todas")
             {
-                name = "btn_forge_crystal_levelup",
-                text = cost == null
-                    ? $"NÍVEL MÁXIMO (+{BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel})"
-                    : (canDirectDustLevelUp
-                        ? $"EVOLUIR (+{cost.TargetLevel}) · {directDustCost:N0} PÓ DE ESTRELA"
-                        : $"PÓ DE ESTRELA (+{cost.TargetLevel}) · {curDust:N0}/{directDustCost:N0}")
+                pickingMode = PickingMode.Ignore
             };
-            dustLevelCta.AddToClassList("pd-has-art-bg");
-            dustLevelCta.AddToClassList("pd-forge-btn-evolve-aaa");
-            if (!canDirectDustLevelUp)
-                dustLevelCta.AddToClassList("pd-forge-btn--dim");
-            dustLevelCta.style.flexShrink = 0;
-            dustLevelCta.style.height = 54;
-            dustLevelCta.style.marginTop = 8;
-            dustLevelCta.style.fontSize = 12.5f;
-            dustLevelCta.SetEnabled(cost != null);
-            rightCol.Add(dustLevelCta);
+            passiveLbl.style.fontSize = 10.5f;
+            passiveLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+            passiveLbl.style.color = new Color(0.84f, 0.74f, 1.00f);
+            passiveLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            passiveLbl.style.whiteSpace = WhiteSpace.Normal;
+            ApplyHubFont(passiveLbl, forgeBodyFont);
+            passivePill.Add(passiveLbl);
+            reqCard.Add(passivePill);
 
-            // Botão Inferior Direito: SACRIFICAR (+XP) — Botão cósmico AAA esculpido rubi-brasa exclusivo
-            bool canSacrifice = !string.IsNullOrEmpty(_selectedFodderWeaponId) && !string.IsNullOrEmpty(_selectedForgeWeaponId) && cost != null;
-            string capturedSac = _selectedFodderWeaponId;
-            int capturedXpGain = xpEach;
-            var sacCta = new Button(() =>
-            {
-                if (!canSacrifice || _session == null) return;
-                var res = _session.TryFeedWeaponSacrificeXp(_selectedForgeWeaponId, capturedSac, 1);
-                _forgeStatusMessage = res.Message ?? "";
-                _forgeStatusIsSuccess = res.Ok;
-                _forgeStatusWeaponId = _selectedForgeWeaponId;
-                _feedback?.ShowToast(res.Message, res.Ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage, 2.0f);
-                if (res.Ok)
-                {
-                    TriggerForgeNextGenVfx(
-                        ForgeNextGenFxKind.SacrificeXp,
-                        1.15f,
-                        NextGenUpgradeCssVfx.GetSacrificePalette(),
-                        curLv,
-                        "✦  INFUSÃO DO ALTAR  ✦",
-                        $"+{capturedXpGain:N0} XP ABSORVIDO",
-                        targetDef != null ? targetDef.Name : "Energia concentrada na arma");
-                    OnForgeActionPerformed?.Invoke(false);
-                }
-                RebuildView();
-            })
-            {
-                name = "btn_forge_sacrifice",
-                text = canSacrifice ? $"SACRIFICAR (+{xpEach:N0} XP)" : $"SEM FODDER T{reqTier}"
-            };
-            sacCta.AddToClassList("pd-has-art-bg");
-            sacCta.AddToClassList("pd-forge-btn-sacrifice-aaa");
-            if (!canSacrifice)
-                sacCta.AddToClassList("pd-forge-btn--dim");
-            sacCta.style.flexShrink = 0;
-            sacCta.style.height = 54;
-            sacCta.style.marginTop = 6;
-            sacCta.style.fontSize = 13.5f;
-            sacCta.SetEnabled(canSacrifice);
-            rightCol.Add(sacCta);
+            rightCol.Add(reqCard);
             columns.Add(rightCol);
 
             root.Add(columns);
@@ -3568,9 +4366,9 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_forgeStatusIsSuccess)
             {
-                int newLv = _session.WeaponEnchants?.GetEnhanceLevel(_selectedForgeWeaponId) ?? (prevLv + 1);
+                int newLv = res.NewLevel;
                 float newMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(newLv);
-                bool unlockedRune = newLv == 2 || newLv == 4 || newLv == 6 || newLv == 8 || newLv == 10 || newLv == 11;
+                bool unlockedRune = res.UnlockedRuneSlotIndex > 0 || newLv == 2 || newLv == 4 || newLv == 6 || newLv == 8 || newLv == 10 || newLv == 11;
                 string kicker = unlockedRune ? "✦  SLOT DE RUNA DESBLOQUEADO  ✦" : "✦  EVOLUÇÃO COM PÓ DE ESTRELA  ✦";
                 string title = $"+{newLv} EVOLUÍDO";
                 string sub = $"{weaponLabel}  ·  Dano ×{prevMult:0.00} → ×{newMult:0.00}";
@@ -3584,18 +4382,7 @@ namespace PlanetDiscover.Presentation.UI
                     title,
                     sub);
 
-                _enchantResultModal = new EnchantResultModalData
-                {
-                    IsSuccess = true,
-                    WeaponId = _selectedForgeWeaponId,
-                    WeaponName = weaponLabel,
-                    PrevLevel = prevLv,
-                    NewLevel = newLv,
-                    PrevMultiplier = prevMult,
-                    NewMultiplier = newMult,
-                    UnlockedRuneSlot = unlockedRune,
-                    DetailMessage = _forgeStatusMessage
-                };
+                _enchantResultModal = BuildEnchantResultModalData(res, _selectedForgeWeaponId, weaponLabel, targetDef, prevLv, prevMult, _forgeStatusMessage);
                 _enchantResultElapsed = 0f;
 
                 TryPlayForgeEnchantVideo();
@@ -3622,10 +4409,13 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         public BlacksmithUpgradeResult ExecuteForgeEnhance()
+            => ExecuteForgeEnhance(null, null);
+
+        public BlacksmithUpgradeResult ExecuteForgeEnhance(double? forcedSuccessRoll, double? forcedRegressionRoll = null)
         {
             if (_session == null || string.IsNullOrEmpty(_selectedForgeWeaponId))
             {
-                _forgeStatusMessage = "Selecione uma arma válida para forjar o upgrade.";
+                _forgeStatusMessage = "Selecione uma arma válida para encantar.";
                 _forgeStatusIsSuccess = false;
                 _forgeStatusWeaponId = _selectedForgeWeaponId;
                 TriggerForgeNextGenVfx(
@@ -3645,8 +4435,8 @@ namespace PlanetDiscover.Presentation.UI
             float prevMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(prevLv);
             var targetDef = ItemCatalog.Get(_selectedForgeWeaponId);
 
-            var res = _session.TryEnhanceWeaponAtBlacksmith(_selectedForgeWeaponId);
-            _forgeStatusMessage = res?.Message ?? "Não foi possível realizar o upgrade da arma.";
+            var res = _session.TryEnhanceWeaponAtBlacksmith(_selectedForgeWeaponId, forcedSuccessRoll, forcedRegressionRoll);
+            _forgeStatusMessage = res?.Message ?? "Não foi possível realizar o encantamento da arma.";
             _forgeStatusIsSuccess = res != null && res.Ok;
             _forgeStatusWeaponId = _selectedForgeWeaponId;
 
@@ -3657,11 +4447,11 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_forgeStatusIsSuccess)
             {
-                int newLv = _session.WeaponEnchants?.GetEnhanceLevel(_selectedForgeWeaponId) ?? (prevLv + 1);
+                int newLv = res.NewLevel;
                 float newMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(newLv);
-                bool unlockedRune = newLv == 2 || newLv == 4 || newLv == 6 || newLv == 8 || newLv == 10 || newLv == 11;
-                string kicker = unlockedRune ? "✦  SLOT DE RUNA DESBLOQUEADO  ✦" : "✦  ASCENSÃO DA FORJA  ✦";
-                string title = $"+{newLv} APRIMORADO";
+                bool unlockedRune = res.UnlockedRuneSlotIndex > 0 || newLv == 2 || newLv == 4 || newLv == 6 || newLv == 8 || newLv == 10 || newLv == 11;
+                string kicker = unlockedRune ? "✦  SLOT DE RUNA DESBLOQUEADO  ✦" : "✦  ENCANTAMENTO CONCLUÍDO  ✦";
+                string title = $"+{newLv} ENCANTADO";
                 string sub = $"{weaponLabel}  ·  Dano ×{prevMult:0.00} → ×{newMult:0.00}";
 
                 TriggerForgeNextGenVfx(
@@ -3673,20 +4463,7 @@ namespace PlanetDiscover.Presentation.UI
                     title,
                     sub);
 
-                _enchantResultModal = new EnchantResultModalData
-                {
-                    IsSuccess = true,
-                    WeaponId = _selectedForgeWeaponId,
-                    WeaponName = weaponLabel,
-                    PrevLevel = prevLv,
-                    NewLevel = newLv,
-                    PrevMultiplier = prevMult,
-                    NewMultiplier = newMult,
-                    UnlockedRuneSlot = unlockedRune,
-                    DetailMessage = unlockedRune
-                        ? $"{weaponLabel} atingiu +{newLv} e desbloqueou um novo Slot de Runa! ({_forgeStatusMessage})"
-                        : _forgeStatusMessage
-                };
+                _enchantResultModal = BuildEnchantResultModalData(res, _selectedForgeWeaponId, weaponLabel, targetDef, prevLv, prevMult, _forgeStatusMessage);
                 _enchantResultElapsed = 0f;
 
                 TryPlayForgeEnchantVideo();
@@ -3707,23 +4484,80 @@ namespace PlanetDiscover.Presentation.UI
                     "",
                     "");
 
-                _enchantResultModal = new EnchantResultModalData
-                {
-                    IsSuccess = false,
-                    WeaponId = _selectedForgeWeaponId,
-                    WeaponName = weaponLabel,
-                    PrevLevel = prevLv,
-                    NewLevel = prevLv,
-                    PrevMultiplier = prevMult,
-                    NewMultiplier = prevMult,
-                    UnlockedRuneSlot = false,
-                    DetailMessage = _forgeStatusMessage
-                };
+                _enchantResultModal = BuildEnchantResultModalData(res, _selectedForgeWeaponId, weaponLabel, targetDef, prevLv, prevMult, _forgeStatusMessage);
                 _enchantResultElapsed = 0f;
             }
 
             RebuildView();
             return res;
+        }
+
+        private EnchantResultModalData BuildEnchantResultModalData(
+            BlacksmithUpgradeResult res,
+            string weaponId,
+            string weaponLabel,
+            ItemDefinition targetDef,
+            int fallbackPrevLv,
+            float fallbackPrevMult,
+            string fallbackMessage)
+        {
+            bool ok = res != null && res.Ok;
+            int prevLv = res != null ? res.PreviousLevel : fallbackPrevLv;
+            int newLv = res != null && (res.Ok || res.Outcome == BlacksmithUpgradeOutcomeKind.FailedRegressed || res.Outcome == BlacksmithUpgradeOutcomeKind.FailedNoDrop)
+                ? res.NewLevel
+                : (_session?.WeaponEnchants?.GetEnhanceLevel(weaponId) ?? fallbackPrevLv);
+            float prevMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(prevLv);
+            float newMult = BlacksmithEnchantAndDismantleSystem.GetDamageBonusMultiplier(newLv);
+            var kind = BlacksmithEnchantAndDismantleSystem.ResolveWeaponKind(targetDef);
+            var snap = BlacksmithEnchantAndDismantleSystem.ComputeWeaponMasterySnapshot(_session?.WeaponEnchants, weaponId);
+
+            int unlockedSlotIdx = res != null ? res.UnlockedRuneSlotIndex : 0;
+            bool unlockedRune = ok && (unlockedSlotIdx > 0 || newLv == 2 || newLv == 4 || newLv == 6 || newLv == 8 || newLv == 10 || newLv == 11);
+            string auraLabel = ok
+                ? (!string.IsNullOrWhiteSpace(res?.UnlockedAuraLabel)
+                    ? res.UnlockedAuraLabel
+                    : BlacksmithEnchantAndDismantleSystem.GetAuraMilestoneUnlockedAtLevel(newLv))
+                : "";
+
+            return new EnchantResultModalData
+            {
+                IsSuccess = ok,
+                WeaponId = weaponId,
+                WeaponName = weaponLabel,
+                PrevLevel = prevLv,
+                NewLevel = newLv,
+                PrevMultiplier = prevMult > 0f ? prevMult : fallbackPrevMult,
+                NewMultiplier = newMult > 0f ? newMult : fallbackPrevMult,
+                PrevDamageBonusPct = res != null && (res.Ok || res.Outcome != BlacksmithUpgradeOutcomeKind.Invalid)
+                    ? res.PreviousDamageBonusPct
+                    : (prevMult - 1f),
+                NewDamageBonusPct = res != null && (res.Ok || res.Outcome != BlacksmithUpgradeOutcomeKind.Invalid)
+                    ? res.NewDamageBonusPct
+                    : (newMult - 1f),
+                PrevEffectiveAtk = res != null && (res.Ok || res.Outcome != BlacksmithUpgradeOutcomeKind.Invalid)
+                    ? res.PreviousEffectiveAtk
+                    : BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(targetDef?.BonusAtk ?? 0, prevLv),
+                NewEffectiveAtk = res != null && (res.Ok || res.Outcome != BlacksmithUpgradeOutcomeKind.Invalid)
+                    ? res.NewEffectiveAtk
+                    : BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(targetDef?.BonusAtk ?? 0, newLv),
+                PrevEffectiveMag = res != null && (res.Ok || res.Outcome != BlacksmithUpgradeOutcomeKind.Invalid)
+                    ? res.PreviousEffectiveMag
+                    : BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(targetDef?.BonusMag ?? 0, prevLv),
+                NewEffectiveMag = res != null && (res.Ok || res.Outcome != BlacksmithUpgradeOutcomeKind.Invalid)
+                    ? res.NewEffectiveMag
+                    : BlacksmithEnchantAndDismantleSystem.ComputeEffectiveWeaponStat(targetDef?.BonusMag ?? 0, newLv),
+                UnlockedRuneSlot = unlockedRune,
+                UnlockedRuneSlotIndex = unlockedSlotIdx,
+                UnlockedAuraLabel = auraLabel,
+                PrevTypeMasteryLevel = res != null ? res.PreviousTypeMasteryLevel : snap.TypeMasteryLevel,
+                NewTypeMasteryLevel = res != null ? res.NewTypeMasteryLevel : snap.TypeMasteryLevel,
+                WeaponKindPluralName = kind != WeaponKind.None ? snap.WeaponKindPluralName : "Armas",
+                AppliedSuccessChance = res != null ? res.AppliedSuccessChance : 0f,
+                NextFervorBonusPct = res != null ? res.NextFervorBonusPct : 0f,
+                Regressed = res != null && res.Outcome == BlacksmithUpgradeOutcomeKind.FailedRegressed,
+                WasMissingMaterials = res == null || res.Outcome == BlacksmithUpgradeOutcomeKind.Invalid,
+                DetailMessage = fallbackMessage
+            };
         }
 
         private static Label MakeForgeStatLine(string text, Color col)
@@ -3736,11 +4570,11 @@ namespace PlanetDiscover.Presentation.UI
             return l;
         }
 
-        private static VisualElement BuildForgeResourceRequirementRow(string iconPath, string name, int have, int need, Font bodyFont = null)
+        private static VisualElement BuildForgeResourceRequirementRow(string iconPath, string name, long have, long need, Font bodyFont = null)
         {
             bool ok = have >= need;
-            int missing = Math.Max(0, need - have);
-            float ratio = need > 0 ? Mathf.Clamp01(have / (float)need) : 1f;
+            long missing = Math.Max(0L, need - have);
+            float ratio = need > 0 ? Mathf.Clamp01((float)(have / (double)need)) : 1f;
             Color accentCol = ok
                 ? new Color(0.32f, 0.94f, 0.62f, 1.0f)
                 : new Color(0.98f, 0.42f, 0.42f, 1.0f);
@@ -6032,6 +6866,7 @@ namespace PlanetDiscover.Presentation.UI
                 case 4: return "LENDÁRIO";
                 case 5: return "ULTRA LENDÁRIO";
                 case 6: return "ÚNICA DE ANU";
+                case 7: return "ÚNICO DE CHEFE";
                 default: return "COMUM";
             }
         }
@@ -6043,7 +6878,6 @@ namespace PlanetDiscover.Presentation.UI
                 case EquipmentSlot.Weapon: return "ARMA";
                 case EquipmentSlot.Shield: return "ESCUDO";
                 case EquipmentSlot.Armor: return "ARMADURA";
-                case EquipmentSlot.Shoulder: return "OMBREIRA";
                 case EquipmentSlot.Forearm: return "ANTEBRAÇO";
                 case EquipmentSlot.Arm: return "BRAÇADEIRA";
                 case EquipmentSlot.LegShinKnee: return "PERNAS";

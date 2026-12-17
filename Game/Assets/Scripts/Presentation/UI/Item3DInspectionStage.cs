@@ -707,6 +707,20 @@ namespace PlanetDiscover.Presentation.UI
             if (_stageVisible) RenderSingleFrame();
         }
 
+        /// <summary>
+        /// Aplica multiplicador de distância relativo ao enquadramento padrão (&lt; 1 aproxima o modelo 3D para preencher melhor a vitrine).
+        /// Mantido automaticamente se o viewport mudar de tamanho (<see cref="SetDisplayInfo"/>).
+        /// </summary>
+        public void SetZoomMultiplier(float multiplier)
+        {
+            if (_boundsRadius <= 0f || _fitDistance <= 0.0001f) return;
+            float clampedRatio = Mathf.Clamp(multiplier, Item3DFraming.MinZoomRatio, Item3DFraming.MaxZoomRatio);
+            _targetCamDistance = Mathf.Clamp(_fitDistance * clampedRatio, _minCamDistance, _maxCamDistance);
+            _camDistance = _targetCamDistance;
+            ApplyTransformImmediate();
+            if (_stageVisible) RenderSingleFrame();
+        }
+
         private static void CollectRendererBounds(GameObject model, List<Bounds> into)
         {
             var renderers = model.GetComponentsInChildren<Renderer>(true);

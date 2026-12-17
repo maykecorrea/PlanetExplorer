@@ -82,6 +82,7 @@ namespace PlanetDiscover.Tests.EditMode
 
                 Assert.IsNotNull(hud.CompactHud, "Terra Nova deve montar o CompactSceneVitalsAndClassBarHud padrão.");
                 Assert.IsNotNull(hud.UnifiedMinimap, "Terra Nova deve montar o KharDunHudMinimap holográfico padrão.");
+                Assert.IsNotNull(hud.QuestTrackerCard, "Terra Nova deve montar o Rastreador AAA de Missões abaixo do minimapa.");
                 Assert.IsNotNull(hud.SideItemsDock, "Terra Nova deve montar o HudSideItemsDock padrão.");
                 Assert.IsNotNull(hud.PartyFrame, "Terra Nova deve montar o HudPartyFrame padrão.");
                 Assert.IsNotNull(hud.PartnerAiPanel, "Terra Nova deve montar o PartnerAiControlPanel padrão.");
@@ -94,6 +95,9 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNull(root.Find("AAA_MinimapRoot"), "Minimapa quadrado legado deve estar removido.");
                 Assert.IsNull(root.Find("TileInspector"), "TileInspector legado deve estar removido.");
                 Assert.IsNull(root.Find("EventLog"), "EventLog legado deve estar removido.");
+                Assert.IsNull(root.Find("CombatBar"), "CombatBar UGUI legado deve estar removido.");
+                Assert.IsNull(root.Find("FreeRoamArenaFFXIBar"), "FreeRoamArenaFFXIBar UGUI legado deve estar removido.");
+                Assert.IsNull(root.Find("CharacterSheetModal"), "CharacterSheetModal UGUI legado deve estar removido.");
             }
             finally
             {

@@ -117,6 +117,7 @@ namespace PlanetDiscover.Presentation.UI
         public Vector2 CustomDockPosition => _customDockPos;
         public bool IsDragging => _isDragging;
         public bool IsTutorialOpen => _tutorial != null && _tutorial.IsOpen;
+        public Button CollapseButton => _collapseBtn;
 
         /// <summary>
         /// Indica se o chat ocupa a zona padrão inferior esquerda (usado pelo card de telemetria espacial
@@ -226,10 +227,18 @@ namespace PlanetDiscover.Presentation.UI
         public void SetCollapsed(bool collapsed)
         {
             _collapsed = collapsed;
-            if (_collapsed && _isInputFocused)
+            if (_collapsed)
             {
                 _inputField?.Blur();
-                SetInputFocus(false);
+                _tradePriceField?.Blur();
+                _collapseBtn?.Blur();
+                if (_isInputFocused)
+                    SetInputFocus(false);
+                else
+                {
+                    UIInputBlocker.SetModalOpen(ChatTypingOwner, false);
+                    GameCursorTheme.SetUiPointerRequired(ChatTypingOwner, false);
+                }
             }
             RefreshDockChrome();
         }
@@ -353,6 +362,8 @@ namespace PlanetDiscover.Presentation.UI
             UnhookService();
             EndDrag(savePosition: false);
             SetInputFocus(false);
+            GameCursorTheme.SetUiPointerRequired(ChatTypingOwner, false);
+            GameCursorTheme.SetUiPointerRequired(ChatDraggingOwner, false);
             if (_tutorial != null && _tutorial.IsOpen) _tutorial.Close();
             GlobalChatTutorial.CancelGuard = false;
             if (_document != null && _document.rootVisualElement != null)
@@ -443,6 +454,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_isInputFocused == focused) return;
             _isInputFocused = focused;
             UIInputBlocker.SetModalOpen(ChatTypingOwner, focused);
+            GameCursorTheme.SetUiPointerRequired(ChatTypingOwner, focused);
             UpdateInputPlaceholderVisibility();
         }
 
@@ -529,7 +541,12 @@ namespace PlanetDiscover.Presentation.UI
             _onlinePill.AddToClassList("pd-online-pill");
             rightHeader.Add(_onlinePill);
 
-            _clanModalBtn = new Button(OpenClanModal) { text = "" };
+            _clanModalBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                OpenClanModal();
+            }) { text = "", focusable = false };
+            UIInputBlocker.AllowFreeCursorModifierClicks(_clanModalBtn);
             _clanModalBtn.AddToClassList("pd-clan-btn");
             _clanBtnIcon = new VisualElement { pickingMode = PickingMode.Ignore };
             _clanBtnIcon.AddToClassList("pd-clan-btn-icon");
@@ -542,14 +559,24 @@ namespace PlanetDiscover.Presentation.UI
             _clanModalBtn.Add(_clanBtnLabel);
             rightHeader.Add(_clanModalBtn);
 
-            _resizeBtn = new Button(() => SetExpandedWide(!_expandedWide)) { text = "" };
+            _resizeBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                SetExpandedWide(!_expandedWide);
+            }) { text = "", focusable = false };
+            UIInputBlocker.AllowFreeCursorModifierClicks(_resizeBtn);
             _resizeBtn.AddToClassList("pd-icon-tool-btn");
             _resizeGlyph = new VisualElement { pickingMode = PickingMode.Ignore };
             _resizeGlyph.AddToClassList("pd-resize-glyph");
             _resizeBtn.Add(_resizeGlyph);
             rightHeader.Add(_resizeBtn);
 
-            _collapseBtn = new Button(() => SetCollapsed(!_collapsed)) { text = "▼" };
+            _collapseBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                SetCollapsed(!_collapsed);
+            }) { name = "GlobalChatCollapseButton", text = "▼", focusable = false };
+            UIInputBlocker.AllowFreeCursorModifierClicks(_collapseBtn);
             _collapseBtn.AddToClassList("pd-collapse-btn");
             rightHeader.Add(_collapseBtn);
 
@@ -584,7 +611,12 @@ namespace PlanetDiscover.Presentation.UI
             // Barra de Link de Item (visível somente na aba TRADE)
             _tradeBar = new VisualElement { name = "TradeItemLinkBar" };
             _tradeBar.AddToClassList("pd-chat-trade-bar");
-            var linkBtn = new Button(CycleLinkedInventoryItem) { text = "+ ITEM" };
+            var linkBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                CycleLinkedInventoryItem();
+            }) { text = "+ ITEM", focusable = false };
+            UIInputBlocker.AllowFreeCursorModifierClicks(linkBtn);
             linkBtn.AddToClassList("pd-chat-trade-link-btn");
             _tradeBar.Add(linkBtn);
 
@@ -602,7 +634,12 @@ namespace PlanetDiscover.Presentation.UI
             unitLbl.AddToClassList("pd-chat-trade-unit");
             _tradeBar.Add(unitLbl);
 
-            var clearLinkBtn = new Button(ClearLinkedTradeItem) { text = "×" };
+            var clearLinkBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                ClearLinkedTradeItem();
+            }) { text = "×", focusable = false };
+            UIInputBlocker.AllowFreeCursorModifierClicks(clearLinkBtn);
             clearLinkBtn.AddToClassList("pd-chat-trade-clear-btn");
             clearLinkBtn.tooltip = IsPt ? "Limpar item linkado" : "Clear linked item";
             _tradeBar.Add(clearLinkBtn);
@@ -649,7 +686,12 @@ namespace PlanetDiscover.Presentation.UI
             inputWrap.Add(_inputPlaceholder);
             _inputBar.Add(inputWrap);
 
-            _sendBtn = new Button(SubmitCurrentInput) { text = IsPt ? "ENVIAR" : "SEND" };
+            _sendBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                SubmitCurrentInput();
+            }) { text = IsPt ? "ENVIAR" : "SEND", focusable = false };
+            UIInputBlocker.AllowFreeCursorModifierClicks(_sendBtn);
             _sendBtn.AddToClassList("pd-chat-send-btn");
             _inputBar.Add(_sendBtn);
             _dock.Add(_inputBar);
@@ -667,7 +709,12 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Botão "?" discreto: reabre o guia do chat (mesmo efeito do comando /ajuda).</summary>
         private Button BuildHelpButton()
         {
-            _helpBtn = new Button(StartChatTutorial) { name = "GlobalChatHelpButton", text = "?" };
+            _helpBtn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                StartChatTutorial();
+            }) { name = "GlobalChatHelpButton", text = "?", focusable = false };
+            UIInputBlocker.AllowFreeCursorModifierClicks(_helpBtn);
             _helpBtn.userData = PreLocalizedText.Marker;
             _helpBtn.tooltip = IsPt ? "Guia do chat (ou digite /ajuda)" : "Chat guide (or type /ajuda)";
             _helpBtn.focusable = false;
@@ -766,6 +813,7 @@ namespace PlanetDiscover.Presentation.UI
             surface.CapturePointer(evt.pointerId);
             _dock.AddToClassList("pd-chat-dock--dragging");
             UIInputBlocker.SetModalOpen(ChatDraggingOwner, true);
+            GameCursorTheme.SetUiPointerRequired(ChatDraggingOwner, true);
             evt.StopPropagation();
         }
 
@@ -818,7 +866,10 @@ namespace PlanetDiscover.Presentation.UI
                 cap.ReleasePointer(pid);
             _dock?.RemoveFromClassList("pd-chat-dock--dragging");
             if (wasDragging)
+            {
                 UIInputBlocker.SetModalOpen(ChatDraggingOwner, false);
+                GameCursorTheme.SetUiPointerRequired(ChatDraggingOwner, false);
+            }
             if (savePosition && _hasCustomPosition)
                 SaveCustomPositionToPrefs();
         }
@@ -932,7 +983,12 @@ namespace PlanetDiscover.Presentation.UI
 
         private Button CreateTabButton(string label, OnlineChatChannel channel)
         {
-            var btn = new Button(() => SwitchToChannel(channel, expandIfCollapsed: true)) { text = label };
+            var btn = new Button(() =>
+            {
+                UIInputBlocker.SwallowPointer();
+                SwitchToChannel(channel, expandIfCollapsed: true);
+            }) { text = label, focusable = false };
+            UIInputBlocker.AllowFreeCursorModifierClicks(btn);
             btn.AddToClassList("pd-chat-tab");
             return btn;
         }
@@ -1193,7 +1249,12 @@ namespace PlanetDiscover.Presentation.UI
                 msg.style.marginBottom = 14;
                 cta.Add(msg);
 
-                var btn = new Button(OpenClanModal) { text = IsPt ? "ABRIR QUARTEL DE CLÃS" : "OPEN CLAN HQ" };
+                var btn = new Button(() =>
+                {
+                    UIInputBlocker.SwallowPointer();
+                    OpenClanModal();
+                }) { text = IsPt ? "ABRIR QUARTEL DE CLÃS" : "OPEN CLAN HQ", focusable = false };
+                UIInputBlocker.AllowFreeCursorModifierClicks(btn);
                 btn.AddToClassList("pd-btn-primary");
                 cta.Add(btn);
                 _feedScroll.Add(cta);

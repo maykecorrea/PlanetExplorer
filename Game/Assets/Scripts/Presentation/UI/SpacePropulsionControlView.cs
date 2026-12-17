@@ -523,6 +523,7 @@ namespace PlanetDiscover.Presentation.UI
             };
             _hudOpenModalBtn.AddToClassList("pd-sp-open-modal-btn");
             HudCard.Add(_hudOpenModalBtn);
+            UIInputBlocker.AllowFreeCursorModifierClicksInHierarchy(HudCard, disableFocusable: true);
         }
 
         private void BuildPropulsionModal(VisualElement host)
@@ -774,6 +775,7 @@ namespace PlanetDiscover.Presentation.UI
             _modalStopBtn.AddToClassList("pd-sp-action-btn");
             _modalStopBtn.AddToClassList("pd-sp-action-btn--brake");
             actionsGrid.Add(_modalStopBtn);
+            UIInputBlocker.AllowFreeCursorModifierClicksInHierarchy(ModalScrim, disableFocusable: true);
         }
 
         private VisualElement BuildFramedBarGroup(

@@ -189,7 +189,7 @@ namespace PlanetDiscover.Presentation.UI
                     idleLookupId, i, usedIdleClips);
                 slot.IdleClipName = distinctIdleClip;
 
-                string sig = $"{unit.UnitId}|{unit.BodyPresetId}|{profileId}|{modelPath}|{distinctIdleClip}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}|{unit.EquippedHeadpieceId}|{unit.EquippedArmorId}|{unit.EquippedShoulderId}|{unit.EquippedArmId}|{unit.EquippedForearmId}|{unit.EquippedGlovesId}|{unit.EquippedLegShinKneeId}|{unit.EquippedFeetId}";
+                string sig = $"{unit.UnitId}|{unit.BodyPresetId}|{profileId}|{modelPath}|{distinctIdleClip}|{unit.EquippedWeaponId}|{unit.EquippedShieldOrOffhandId}|{unit.EquippedHeadpieceId}|{unit.EquippedArmorId}|{unit.EquippedArmId}|{unit.EquippedForearmId}|{unit.EquippedGlovesId}|{unit.EquippedLegShinKneeId}|{unit.EquippedFeetId}";
                 bool respawned = !string.Equals(slot.Signature, sig, StringComparison.Ordinal) || slot.CharacterGo == null;
                 if (respawned)
                 {

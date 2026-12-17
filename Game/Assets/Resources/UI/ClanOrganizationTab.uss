@@ -13,10 +13,11 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    border-radius: 12px;
+    border-radius: 10px;
     background-color: rgb(4, 8, 18);
     border-width: 1.5px;
-    border-color: rgba(212, 174, 92, 0.42);
+    border-color: rgba(218, 180, 96, 0.52);
+    -unity-font-definition: resource("Fonts/PlanetDiscoverRunic");
 }
 
 .pd-clantab-backdrop {
@@ -26,7 +27,7 @@
     right: 0;
     bottom: 0;
     background-size: cover;
-    opacity: 0.44;
+    opacity: 0.56;
 }
 
 .pd-clantab-scrim {
@@ -35,7 +36,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 9, 20, 0.72);
+    background-color: rgba(4, 9, 20, 0.58);
 }
 
 .pd-clantab-shell {
@@ -65,13 +66,13 @@
     padding-left: 18px;
     padding-right: 18px;
     margin-bottom: 10px;
-    background-color: rgba(7, 13, 28, 0.90);
+    background-color: rgba(7, 13, 28, 0.88);
     -unity-slice-left: 150;
     -unity-slice-right: 150;
     -unity-slice-top: 130;
     -unity-slice-bottom: 130;
     -unity-slice-scale: 0.34px;
-    border-radius: 10px;
+    border-radius: 8px;
 }
 
 .pd-clantab-hero-left {
@@ -134,6 +135,7 @@
 
 .pd-clantab-eyebrow {
     font-size: 10.5px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     letter-spacing: 2.2px;
     color: rgb(232, 198, 120);
@@ -148,11 +150,12 @@
 
 .pd-clantab-tag-pill {
     font-size: 13px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     letter-spacing: 1.4px;
     color: rgb(14, 20, 34);
     background-color: rgb(242, 204, 104);
-    border-radius: 5px;
+    border-radius: 4px;
     padding-top: 2px;
     padding-bottom: 2px;
     padding-left: 8px;
@@ -162,6 +165,7 @@
 
 .pd-clantab-title {
     font-size: 24px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     letter-spacing: 1.1px;
     color: rgb(255, 246, 220);
@@ -177,7 +181,7 @@
     padding-bottom: 3px;
     padding-left: 9px;
     padding-right: 9px;
-    border-radius: 999px;
+    border-radius: 4px;
     border-width: 1px;
     margin-right: 6px;
 }
@@ -222,7 +226,7 @@
 .pd-clantab-xp-track {
     height: 10px;
     width: 240px;
-    border-radius: 999px;
+    border-radius: 4px;
     background-color: rgba(6, 12, 24, 0.95);
     border-width: 1px;
     border-color: rgba(102, 214, 255, 0.42);
@@ -233,7 +237,7 @@
 .pd-clantab-xp-fill {
     height: 100%;
     background-color: rgb(74, 228, 255);
-    border-radius: 999px;
+    border-radius: 3px;
 }
 
 .pd-clantab-xp-text {
@@ -258,7 +262,7 @@
     padding-right: 10px;
     margin-right: 7px;
     margin-bottom: 3px;
-    border-radius: 6px;
+    border-radius: 5px;
     background-color: rgba(10, 18, 36, 0.90);
     border-width: 1px;
     border-color: rgba(120, 182, 236, 0.28);
@@ -305,7 +309,7 @@
     padding-bottom: 3px;
     padding-left: 10px;
     padding-right: 10px;
-    border-radius: 999px;
+    border-radius: 4px;
     margin-bottom: 7px;
     border-width: 1px;
     color: rgb(116, 252, 186);
@@ -325,7 +329,7 @@
 }
 
 /* ============================================================================
- * 2. SUB-NAVEGAÇÃO ESTILIZADA + TOAST DE FEEDBACK
+ * 2. SUB-NAVEGAÇÃO ESTILIZADA (9-SLICE ATIVA AAA) + TOAST DE FEEDBACK
  * ============================================================================ */
 .pd-clantab-subnav {
     flex-direction: row;
@@ -337,10 +341,10 @@
     padding-bottom: 5px;
     padding-left: 8px;
     padding-right: 8px;
-    border-radius: 9px;
-    background-color: rgba(7, 13, 28, 0.90);
+    border-radius: 7px;
+    background-color: rgba(7, 13, 28, 0.88);
     border-width: 1px;
-    border-color: rgba(112, 184, 236, 0.28);
+    border-color: rgba(212, 174, 92, 0.34);
 }
 
 .pd-clantab-subnav-tabs {
@@ -350,18 +354,19 @@
 }
 
 #clan_organization_root Button.pd-clantab-subtab-btn {
-    height: 34px;
+    height: 36px;
     margin-right: 6px;
     padding-top: 0;
     padding-bottom: 0;
-    padding-left: 14px;
-    padding-right: 14px;
-    border-radius: 7px;
+    padding-left: 16px;
+    padding-right: 16px;
+    border-radius: 5px;
     border-width: 1px;
-    border-color: rgba(118, 174, 224, 0.26);
-    background-color: rgba(12, 22, 42, 0.84);
+    border-color: rgba(118, 174, 224, 0.24);
+    background-color: rgba(12, 22, 42, 0.80);
     color: rgb(188, 212, 238);
     font-size: 11.5px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     letter-spacing: 1px;
     transition-property: background-color, border-color, color;
@@ -375,10 +380,15 @@
 }
 
 #clan_organization_root Button.pd-clantab-subtab-btn--active {
-    background-color: rgba(58, 42, 14, 0.95);
-    border-color: rgb(246, 206, 102);
-    border-bottom-width: 2.5px;
-    color: rgb(255, 238, 176);
+    background-color: transparent;
+    border-width: 0;
+    -unity-slice-left: 72;
+    -unity-slice-right: 72;
+    -unity-slice-top: 20;
+    -unity-slice-bottom: 20;
+    -unity-slice-scale: 0.42px;
+    color: rgb(255, 242, 190);
+    text-shadow: 0 0 8px rgba(102, 232, 255, 0.45);
 }
 
 .pd-clantab-toast {
@@ -389,7 +399,7 @@
     padding-bottom: 7px;
     padding-left: 14px;
     padding-right: 14px;
-    border-radius: 7px;
+    border-radius: 6px;
     border-width: 1px;
     border-left-width: 3.5px;
     border-color: rgba(74, 240, 184, 0.56);
@@ -449,13 +459,23 @@
     padding-bottom: 16px;
     padding-left: 18px;
     padding-right: 18px;
-    background-color: rgba(7, 13, 28, 0.92);
+    background-color: rgba(7, 13, 28, 0.86);
     -unity-slice-left: 150;
     -unity-slice-right: 150;
     -unity-slice-top: 130;
     -unity-slice-bottom: 130;
     -unity-slice-scale: 0.30px;
-    border-radius: 10px;
+    border-radius: 8px;
+}
+
+.pd-clantab-card--featured {
+    padding-top: 24px;
+    background-color: rgba(14, 15, 24, 0.90);
+    -unity-slice-left: 96;
+    -unity-slice-right: 96;
+    -unity-slice-top: 112;
+    -unity-slice-bottom: 96;
+    -unity-slice-scale: 0.34px;
 }
 
 .pd-clantab-section-head {
@@ -470,6 +490,7 @@
 
 .pd-clantab-section-title {
     font-size: 13px;
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
     -unity-font-style: bold;
     letter-spacing: 1.8px;
     color: rgb(250, 220, 138);
@@ -696,7 +717,7 @@
 .pd-clantab-online-dot {
     width: 9px;
     height: 9px;
-    border-radius: 999px;
+    border-radius: 5px;
     margin-right: 10px;
     flex-shrink: 0;
     background-color: rgb(92, 114, 138);
@@ -764,7 +785,7 @@
 #clan_organization_root Button.pd-clantab-swatch {
     width: 30px;
     height: 30px;
-    border-radius: 999px;
+    border-radius: 15px;
     margin-right: 8px;
     margin-bottom: 6px;
     border-width: 2px;
@@ -796,7 +817,7 @@
 .pd-clantab-bar-track {
     height: 8px;
     flex-grow: 1;
-    border-radius: 999px;
+    border-radius: 4px;
     background-color: rgba(6, 12, 24, 0.94);
     border-width: 1px;
     border-color: rgba(120, 176, 226, 0.28);
@@ -805,13 +826,13 @@
 
 .pd-clantab-bar-fill {
     height: 100%;
-    border-radius: 999px;
+    border-radius: 3px;
 }
 
 .pd-clantab-rank-medal {
     width: 32px;
     height: 32px;
-    border-radius: 999px;
+    border-radius: 6px;
     align-items: center;
     justify-content: center;
     margin-right: 10px;
@@ -881,7 +902,7 @@ Scroller.unity-scroller--vertical .unity-base-slider__tracker {
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);
-    border-radius: 999px;
+    border-radius: 4px;
 }
 
 Scroller.unity-scroller--vertical .unity-base-slider__dragger {
@@ -896,7 +917,7 @@ Scroller.unity-scroller--vertical .unity-base-slider__dragger {
     background-image: none;
     border-width: 1.5px;
     border-color: rgba(244, 206, 108, 0.90);
-    border-radius: 999px;
+    border-radius: 4px;
     transition-property: background-color, border-color, width, left;
     transition-duration: 0.16s, 0.16s, 0.14s, 0.14s;
 }
@@ -959,7 +980,7 @@ Scroller.unity-scroller--horizontal .unity-base-slider__tracker {
     background-image: none;
     border-width: 1px;
     border-color: rgba(214, 176, 88, 0.36);
-    border-radius: 999px;
+    border-radius: 4px;
 }
 
 Scroller.unity-scroller--horizontal .unity-base-slider__dragger {
@@ -974,7 +995,7 @@ Scroller.unity-scroller--horizontal .unity-base-slider__dragger {
     background-image: none;
     border-width: 1.5px;
     border-color: rgba(244, 206, 108, 0.90);
-    border-radius: 999px;
+    border-radius: 4px;
     transition-property: background-color, border-color, height, top;
     transition-duration: 0.16s, 0.16s, 0.14s, 0.14s;
 }

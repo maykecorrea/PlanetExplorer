@@ -1,0 +1,1437 @@
+/* ============================================================================
+ * PLANET DISCOVER — CONSOLE AAA DO NÚCLEO QUÂNTICO & CONTROLE DO MOTOR
+ * Sala de Máquinas (Deck 02) · Combustível de Dobra · Motor · Reator · Escudo
+ * Estética Cósmica Imperial ANU: vidro obsidiana, titânio esculpido, ouro antigo,
+ * plasma ciano/violeta/esmeralda/âmbar · 100% compatível com Unity 6 UI Toolkit.
+ * ============================================================================ */
+
+.pd-rc-backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(2, 5, 13, 0.86);
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.pd-rc-window {
+    position: relative;
+    width: 1400px;
+    max-width: 97%;
+    height: 860px;
+    max-height: 95%;
+    background-color: rgba(0, 0, 0, 0);
+    overflow: visible;
+    flex-direction: column;
+}
+
+.pd-rc-bg-art {
+    position: absolute;
+    left: 16px;
+    top: 16px;
+    right: 16px;
+    bottom: 16px;
+    border-radius: 38px;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    opacity: 0.44;
+    overflow: hidden;
+}
+
+.pd-rc-bg-glass {
+    position: absolute;
+    left: 16px;
+    top: 16px;
+    right: 16px;
+    bottom: 16px;
+    border-radius: 38px;
+    background-color: rgba(4, 9, 22, 0.86);
+    overflow: hidden;
+}
+
+.pd-rc-shell-frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-rc-safe-content {
+    position: relative;
+    flex-grow: 1;
+    flex-direction: column;
+    padding: 50px 54px 48px 54px;
+    min-height: 0;
+    min-width: 0;
+}
+
+/* ============================================================================
+   1. CABEÇALHO DE COMANDO & FAIXA DE RECURSOS
+   ============================================================================ */
+.pd-rc-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px 12px 24px;
+    margin-bottom: 12px;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(232, 192, 92, 0.34);
+    flex-shrink: 0;
+}
+
+.pd-rc-header-left {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pd-rc-emblem-wrap {
+    width: 48px;
+    height: 48px;
+    margin-right: 12px;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pd-rc-title-stack {
+    flex-direction: column;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.pd-rc-kicker {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 2.2px;
+    color: rgb(94, 232, 255);
+    margin: 0 0 2px 0;
+    padding: 0;
+}
+
+.pd-rc-title {
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 21px;
+    -unity-font-style: bold;
+    letter-spacing: 1.8px;
+    color: rgb(252, 230, 162);
+    text-shadow: 0 2px 8px rgba(242, 196, 78, 0.45);
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: rgba(4, 8, 18, 0.92);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-rc-header-right {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.pd-rc-res-strip {
+    flex-direction: row;
+    align-items: center;
+    margin-right: 10px;
+}
+
+.pd-rc-res-plaque {
+    flex-direction: row;
+    align-items: center;
+    height: 34px;
+    padding: 0 10px 0 7px;
+    margin-left: 6px;
+    background-color: rgba(7, 15, 34, 0.92);
+    border-top-width: 1px;
+    border-bottom-width: 1px;
+    border-left-width: 2px;
+    border-right-width: 1px;
+    border-top-color: rgba(114, 186, 234, 0.24);
+    border-bottom-color: rgba(54, 212, 242, 0.22);
+    border-left-color: rgba(72, 224, 255, 0.72);
+    border-right-color: rgba(114, 186, 234, 0.20);
+    border-radius: 5px;
+}
+
+.pd-rc-res-plaque--gold {
+    border-left-color: rgba(248, 206, 86, 0.92);
+    border-top-color: rgba(248, 206, 86, 0.32);
+    background-color: rgba(24, 18, 7, 0.92);
+}
+
+.pd-rc-res-plaque--warp {
+    border-left-color: rgba(176, 114, 255, 0.92);
+    background-color: rgba(16, 10, 34, 0.92);
+}
+
+.pd-rc-res-icon {
+    width: 20px;
+    height: 20px;
+    margin-right: 6px;
+    flex-shrink: 0;
+}
+
+.pd-rc-res-val {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: rgb(236, 246, 255);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-rc-res-val--gold {
+    color: rgb(255, 220, 116);
+}
+
+.pd-rc-res-val--warp {
+    color: rgb(220, 184, 255);
+}
+
+.pd-rc-close-btn {
+    height: 34px;
+    padding: 0 15px;
+    background-color: rgba(44, 12, 24, 0.94);
+    border-width: 1.25px;
+    border-color: rgba(236, 98, 120, 0.68);
+    border-radius: 6px;
+    color: rgb(255, 224, 230);
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    flex-shrink: 0;
+    transition-property: background-color, border-color, color, scale;
+    transition-duration: 0.16s;
+}
+
+.pd-rc-close-btn:hover {
+    background-color: rgba(138, 28, 48, 0.96);
+    border-color: rgba(255, 146, 164, 0.95);
+    color: rgb(255, 252, 254);
+}
+
+.pd-rc-close-btn:active {
+    scale: 0.97 0.97;
+}
+
+/* ============================================================================
+   2. WORKSPACE EM 2 COLUNAS (TELEMETRIA À ESQUERDA · CONTROLES À DIREITA)
+   ============================================================================ */
+.pd-rc-workspace {
+    flex-direction: row;
+    flex-grow: 1;
+    min-height: 0;
+    min-width: 0;
+}
+
+/* ---- Coluna Esquerda: Núcleo Vivo Painter2D & Telemetria ---- */
+.pd-rc-left-col {
+    width: 392px;
+    margin-right: 18px;
+    flex-direction: column;
+    flex-shrink: 0;
+    min-height: 0;
+}
+
+.pd-rc-holo-card {
+    position: relative;
+    height: 266px;
+    margin-bottom: 10px;
+    background-color: rgba(4, 10, 24, 0.90);
+    border-width: 1.25px;
+    border-top-color: rgba(84, 228, 255, 0.50);
+    border-bottom-color: rgba(232, 190, 82, 0.42);
+    border-left-color: rgba(68, 198, 238, 0.28);
+    border-right-color: rgba(68, 198, 238, 0.28);
+    border-radius: 11px;
+    overflow: hidden;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pd-rc-holo-canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-rc-holo-overlay {
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+}
+
+.pd-rc-holo-mode-pill {
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.6px;
+    color: rgb(116, 242, 255);
+    background-color: rgba(5, 18, 36, 0.92);
+    border-width: 1px;
+    border-color: rgba(84, 232, 255, 0.58);
+    border-radius: 4px;
+    padding: 2px 9px;
+    margin-bottom: 4px;
+}
+
+.pd-rc-holo-mode-pill--eco {
+    color: rgb(104, 252, 194);
+    border-color: rgba(74, 238, 174, 0.68);
+    background-color: rgba(6, 30, 24, 0.92);
+}
+
+.pd-rc-holo-mode-pill--overdrive {
+    color: rgb(255, 198, 104);
+    border-color: rgba(255, 142, 62, 0.80);
+    background-color: rgba(42, 16, 8, 0.92);
+}
+
+.pd-rc-holo-fuel-big {
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 27px;
+    -unity-font-style: bold;
+    color: rgb(246, 252, 255);
+    text-shadow: 0 2px 10px rgba(68, 228, 255, 0.72);
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: rgba(4, 8, 18, 0.94);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-rc-holo-fuel-sub {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: rgb(164, 224, 248);
+    margin: 1px 0 0 0;
+    padding: 0;
+}
+
+.pd-rc-holo-corner-tl {
+    position: absolute;
+    left: 10px;
+    top: 8px;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    color: rgba(128, 220, 248, 0.88);
+}
+
+.pd-rc-holo-corner-tr {
+    position: absolute;
+    right: 10px;
+    top: 8px;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: rgb(255, 214, 120);
+}
+
+.pd-rc-holo-corner-bl {
+    position: absolute;
+    left: 10px;
+    bottom: 8px;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: rgba(154, 198, 232, 0.88);
+}
+
+.pd-rc-holo-corner-br {
+    position: absolute;
+    right: 10px;
+    bottom: 8px;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: rgb(146, 240, 212);
+}
+
+/* Status Operacional */
+.pd-rc-status-banner {
+    flex-direction: row;
+    align-items: center;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+    background-color: rgba(7, 22, 36, 0.92);
+    border-width: 1px;
+    border-left-width: 3px;
+    border-color: rgba(62, 214, 246, 0.36);
+    border-left-color: rgb(62, 228, 255);
+    border-radius: 7px;
+    flex-shrink: 0;
+}
+
+.pd-rc-status-banner--eco {
+    background-color: rgba(6, 28, 24, 0.92);
+    border-color: rgba(64, 228, 168, 0.40);
+    border-left-color: rgb(68, 242, 178);
+}
+
+.pd-rc-status-banner--overdrive {
+    background-color: rgba(36, 18, 8, 0.92);
+    border-color: rgba(255, 168, 68, 0.48);
+    border-left-color: rgb(255, 182, 72);
+}
+
+.pd-rc-status-banner--warn {
+    background-color: rgba(44, 12, 16, 0.94);
+    border-color: rgba(255, 94, 108, 0.62);
+    border-left-color: rgb(255, 84, 102);
+}
+
+.pd-rc-status-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 5px;
+    background-color: rgb(64, 238, 255);
+    margin-right: 9px;
+    flex-shrink: 0;
+}
+
+.pd-rc-status-banner--eco .pd-rc-status-dot {
+    background-color: rgb(72, 246, 180);
+}
+
+.pd-rc-status-banner--overdrive .pd-rc-status-dot {
+    background-color: rgb(255, 184, 68);
+}
+
+.pd-rc-status-banner--warn .pd-rc-status-dot {
+    background-color: rgb(255, 86, 104);
+}
+
+.pd-rc-status-text {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    color: rgb(216, 244, 255);
+    white-space: normal;
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+}
+
+/* Matriz 2x2 de Multiplicadores Reais */
+.pd-rc-mult-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+}
+
+.pd-rc-mult-card {
+    width: 48.6%;
+    padding: 9px 11px;
+    margin-bottom: 8px;
+    background-color: rgba(7, 14, 32, 0.92);
+    border-width: 1px;
+    border-top-width: 2px;
+    border-color: rgba(76, 134, 186, 0.28);
+    border-top-color: rgba(72, 224, 255, 0.68);
+    border-radius: 8px;
+    flex-direction: column;
+}
+
+.pd-rc-mult-card--gold {
+    border-top-color: rgba(246, 202, 88, 0.78);
+}
+
+.pd-rc-mult-card--violet {
+    border-top-color: rgba(176, 118, 255, 0.78);
+}
+
+.pd-rc-mult-card--emerald {
+    border-top-color: rgba(72, 232, 174, 0.78);
+}
+
+.pd-rc-mult-k {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    color: rgb(146, 184, 218);
+    margin: 0 0 2px 0;
+    padding: 0;
+}
+
+.pd-rc-mult-v {
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: rgb(236, 248, 255);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-rc-mult-v--good {
+    color: rgb(98, 248, 190);
+}
+
+.pd-rc-mult-v--hot {
+    color: rgb(255, 176, 84);
+}
+
+.pd-rc-mult-sub {
+    font-size: 9.5px;
+    color: rgba(164, 198, 228, 0.85);
+    margin: 2px 0 0 0;
+    padding: 0;
+}
+
+/* Cartão Compacto de Comando & Órbita */
+.pd-rc-orbit-card {
+    flex-direction: row;
+    align-items: center;
+    padding: 10px 12px;
+    background-color: rgba(7, 13, 29, 0.92);
+    border-width: 1px;
+    border-color: rgba(224, 184, 82, 0.30);
+    border-radius: 9px;
+    flex-grow: 1;
+    min-height: 82px;
+}
+
+.pd-rc-portrait-frame {
+    width: 62px;
+    height: 62px;
+    margin-right: 12px;
+    border-radius: 8px;
+    border-width: 1.5px;
+    border-color: rgba(232, 192, 92, 0.64);
+    background-color: rgba(4, 8, 18, 0.96);
+    overflow: hidden;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.pd-rc-portrait-img {
+    width: 100%;
+    height: 100%;
+}
+
+.pd-rc-orbit-info {
+    flex-direction: column;
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.pd-rc-orbit-commander {
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(248, 224, 148);
+    margin: 0 0 3px 0;
+    padding: 0;
+}
+
+.pd-rc-orbit-line {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: rgb(174, 224, 248);
+    margin: 1px 0;
+    padding: 0;
+    white-space: normal;
+}
+
+.pd-rc-orbit-line--muted {
+    color: rgb(156, 186, 214);
+    -unity-font-style: normal;
+}
+
+/* ============================================================================
+   3. COLUNA DIREITA: ABAS & ÁREA INTERATIVA DE GERENCIAMENTO
+   ============================================================================ */
+.pd-rc-right-col {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.pd-rc-tab-bar {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 12px;
+    flex-shrink: 0;
+}
+
+.pd-rc-tab-btn {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 42px;
+    margin-right: 8px;
+    padding: 0 12px;
+    background-color: rgba(8, 16, 36, 0.92);
+    border-width: 1.25px;
+    border-bottom-width: 2px;
+    border-color: rgba(84, 142, 198, 0.30);
+    border-bottom-color: rgba(84, 142, 198, 0.36);
+    border-radius: 8px;
+    color: rgb(164, 198, 228);
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.16s;
+}
+
+.pd-rc-tab-btn--last {
+    margin-right: 0;
+}
+
+.pd-rc-tab-btn:hover {
+    background-color: rgba(14, 28, 58, 0.95);
+    border-color: rgba(94, 226, 255, 0.54);
+    color: rgb(230, 246, 255);
+}
+
+.pd-rc-tab-btn--active {
+    background-color: rgba(12, 34, 62, 0.98);
+    border-top-color: rgba(246, 206, 92, 0.86);
+    border-left-color: rgba(84, 232, 255, 0.62);
+    border-right-color: rgba(84, 232, 255, 0.62);
+    border-bottom-color: rgb(84, 236, 255);
+    color: rgb(255, 236, 174);
+    text-shadow: 0 0 10px rgba(248, 204, 84, 0.42);
+}
+
+.pd-rc-scroll {
+    flex-grow: 1;
+    min-height: 0;
+    padding-right: 4px;
+}
+
+/* Cartões de seção internos */
+.pd-rc-section {
+    padding: 14px 16px;
+    margin-bottom: 12px;
+    background-color: rgba(6, 13, 30, 0.92);
+    border-width: 1px;
+    border-color: rgba(74, 168, 224, 0.26);
+    border-radius: 10px;
+    flex-direction: column;
+}
+
+.pd-rc-section-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.pd-rc-section-title {
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 1.5px;
+    color: rgb(246, 218, 134);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-rc-section-meta {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(118, 224, 252);
+    margin: 0;
+    padding: 0;
+}
+
+/* ---- TAB 1: COMBUSTÍVEL DE DOBRA ---- */
+.pd-rc-fuel-hero-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.pd-rc-fuel-hero-val {
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: rgb(104, 240, 255);
+}
+
+.pd-rc-mini-link-btn {
+    height: 28px;
+    padding: 0 12px;
+    background-color: rgba(24, 22, 10, 0.92);
+    border-width: 1px;
+    border-color: rgba(242, 198, 86, 0.62);
+    border-radius: 5px;
+    color: rgb(252, 224, 134);
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+}
+
+.pd-rc-mini-link-btn:hover {
+    background-color: rgba(62, 46, 14, 0.96);
+    border-color: rgb(255, 226, 128);
+    color: rgb(255, 248, 220);
+}
+
+.pd-rc-fuel-sub-strip {
+    flex-direction: row;
+    justify-content: space-between;
+    margin-top: 8px;
+}
+
+.pd-rc-fuel-sub-chip {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: rgb(164, 206, 236);
+}
+
+.pd-rc-bar-shell {
+    position: relative;
+    width: 100%;
+    height: 36px;
+    justify-content: center;
+    align-items: center;
+    margin-top: 2px;
+    margin-bottom: 4px;
+}
+
+.pd-rc-bar-chamber {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    top: 6px;
+    bottom: 6px;
+    border-radius: 5px;
+    background-color: rgba(4, 8, 20, 0.96);
+    overflow: hidden;
+}
+
+.pd-rc-bar-canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.pd-rc-bar-bezel {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-size: 100% 100%;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+.pd-rc-bar-center-val {
+    position: relative;
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    color: rgb(250, 252, 255);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-rc-source-row {
+    flex-direction: row;
+    justify-content: space-between;
+}
+
+.pd-rc-source-card {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin-right: 10px;
+    padding: 11px 12px;
+    background-color: rgba(9, 17, 38, 0.94);
+    border-width: 1.25px;
+    border-color: rgba(82, 144, 198, 0.30);
+    border-radius: 9px;
+    flex-direction: row;
+    align-items: center;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.16s;
+}
+
+.pd-rc-source-card--last {
+    margin-right: 0;
+}
+
+.pd-rc-source-card:hover {
+    background-color: rgba(14, 28, 60, 0.96);
+    border-color: rgba(94, 226, 255, 0.56);
+}
+
+.pd-rc-source-card--selected {
+    background-color: rgba(14, 36, 68, 0.98);
+    border-color: rgb(88, 236, 255);
+    border-top-color: rgb(248, 206, 92);
+}
+
+.pd-rc-source-icon {
+    width: 34px;
+    height: 34px;
+    margin-right: 10px;
+    flex-shrink: 0;
+}
+
+.pd-rc-source-info {
+    flex-direction: column;
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.pd-rc-source-title {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: rgb(240, 248, 255);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-rc-source-rate {
+    font-size: 10px;
+    color: rgb(138, 212, 242);
+    margin: 2px 0;
+    padding: 0;
+}
+
+.pd-rc-source-stock {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(248, 214, 118);
+    margin: 0;
+    padding: 0;
+}
+
+/* Botões de Reabastecimento (+5 / +10 / 100%) */
+.pd-rc-batch-row {
+    flex-direction: row;
+    justify-content: space-between;
+}
+
+.pd-rc-batch-card {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin-right: 10px;
+    padding: 13px 14px;
+    background-color: rgba(9, 26, 48, 0.95);
+    border-width: 1.5px;
+    border-color: rgba(68, 224, 255, 0.56);
+    border-top-color: rgba(246, 206, 92, 0.72);
+    border-radius: 9px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.16s;
+}
+
+.pd-rc-batch-card--last {
+    margin-right: 0;
+}
+
+.pd-rc-batch-card--full {
+    background-color: rgba(22, 16, 48, 0.96);
+    border-color: rgba(182, 120, 255, 0.74);
+    border-top-color: rgba(252, 214, 104, 0.86);
+}
+
+.pd-rc-batch-card:hover {
+    background-color: rgba(16, 48, 82, 0.98);
+    border-color: rgb(118, 246, 255);
+}
+
+.pd-rc-batch-card--full:hover {
+    background-color: rgba(40, 24, 82, 0.98);
+    border-color: rgb(212, 164, 255);
+}
+
+.pd-rc-batch-card:active {
+    scale: 0.97 0.97;
+}
+
+.pd-rc-batch-card--disabled {
+    background-color: rgba(12, 16, 28, 0.72);
+    border-color: rgba(92, 108, 134, 0.28);
+    opacity: 0.62;
+}
+
+.pd-rc-batch-card--disabled:hover {
+    background-color: rgba(12, 16, 28, 0.72);
+    border-color: rgba(92, 108, 134, 0.28);
+}
+
+.pd-rc-batch-title {
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: rgb(246, 252, 255);
+    margin: 0 0 3px 0;
+    padding: 0;
+}
+
+.pd-rc-batch-gain {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(104, 242, 255);
+    margin: 0 0 6px 0;
+    padding: 0;
+}
+
+.pd-rc-batch-cost {
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    color: rgb(255, 220, 118);
+    background-color: rgba(4, 10, 24, 0.88);
+    border-width: 1px;
+    border-color: rgba(242, 198, 84, 0.34);
+    border-radius: 5px;
+    padding: 3px 10px;
+}
+
+.pd-rc-batch-cost--blocked {
+    color: rgb(255, 134, 146);
+    border-color: rgba(240, 96, 112, 0.42);
+}
+
+/* ---- TAB 2: CONFIGURAÇÃO DO MOTOR & ALOCAÇÃO ---- */
+.pd-rc-modes-row {
+    flex-direction: row;
+    justify-content: space-between;
+}
+
+.pd-rc-mode-card {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin-right: 10px;
+    padding: 12px 13px;
+    background-color: rgba(8, 15, 34, 0.94);
+    border-width: 1.5px;
+    border-color: rgba(82, 132, 186, 0.30);
+    border-radius: 9px;
+    flex-direction: column;
+    transition-property: background-color, border-color;
+    transition-duration: 0.16s;
+}
+
+.pd-rc-mode-card--last {
+    margin-right: 0;
+}
+
+.pd-rc-mode-card:hover {
+    background-color: rgba(14, 26, 54, 0.96);
+    border-color: rgba(104, 212, 248, 0.56);
+}
+
+.pd-rc-mode-card--active-eco {
+    background-color: rgba(8, 36, 30, 0.98);
+    border-color: rgb(78, 244, 182);
+}
+
+.pd-rc-mode-card--active-balanced {
+    background-color: rgba(10, 32, 58, 0.98);
+    border-color: rgb(82, 232, 255);
+    border-top-color: rgb(248, 208, 92);
+}
+
+.pd-rc-mode-card--active-overdrive {
+    background-color: rgba(48, 18, 10, 0.98);
+    border-color: rgb(255, 154, 62);
+}
+
+.pd-rc-mode-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 5px;
+}
+
+.pd-rc-mode-name {
+    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: rgb(248, 250, 255);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-rc-mode-tag {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background-color: rgba(10, 20, 42, 0.90);
+    color: rgb(146, 186, 222);
+}
+
+.pd-rc-mode-tag--active {
+    background-color: rgba(246, 204, 86, 0.24);
+    color: rgb(255, 228, 134);
+    border-width: 1px;
+    border-color: rgba(248, 206, 92, 0.72);
+}
+
+.pd-rc-mode-desc {
+    font-size: 10.5px;
+    color: rgb(180, 214, 240);
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+/* Barras de Calibração de Energia (Impulso / Eficiência / Resfriamento) */
+.pd-rc-cal-actions {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pd-rc-cal-action-btn {
+    height: 26px;
+    padding: 0 10px;
+    margin-left: 6px;
+    background-color: rgba(12, 24, 48, 0.94);
+    border-width: 1px;
+    border-color: rgba(84, 212, 248, 0.46);
+    border-radius: 5px;
+    color: rgb(186, 236, 255);
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+}
+
+.pd-rc-cal-action-btn:hover {
+    background-color: rgba(20, 48, 86, 0.98);
+    border-color: rgb(118, 242, 255);
+    color: rgb(255, 255, 255);
+}
+
+.pd-rc-channel-row {
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    background-color: rgba(8, 15, 34, 0.92);
+    border-width: 1px;
+    border-color: rgba(74, 132, 186, 0.26);
+    border-radius: 8px;
+    flex-direction: column;
+}
+
+.pd-rc-channel-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 7px;
+}
+
+.pd-rc-channel-name {
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 0.8px;
+    color: rgb(238, 246, 255);
+}
+
+.pd-rc-channel-impact {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: rgb(124, 228, 252);
+}
+
+.pd-rc-channel-ctrl {
+    flex-direction: row;
+    align-items: center;
+}
+
+.pd-rc-step-btn {
+    width: 30px;
+    height: 26px;
+    padding: 0;
+    background-color: rgba(14, 28, 56, 0.96);
+    border-width: 1px;
+    border-color: rgba(86, 208, 248, 0.56);
+    border-radius: 5px;
+    color: rgb(232, 248, 255);
+    font-size: 15px;
+    -unity-font-style: bold;
+    flex-shrink: 0;
+}
+
+.pd-rc-step-btn:hover {
+    background-color: rgba(26, 62, 106, 0.98);
+    border-color: rgb(134, 244, 255);
+}
+
+.pd-rc-pips-track {
+    flex-direction: row;
+    flex-grow: 1;
+    margin: 0 10px;
+    height: 20px;
+    align-items: center;
+}
+
+.pd-rc-pip {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 16px;
+    margin-right: 4px;
+    border-radius: 3px;
+    background-color: rgba(18, 28, 52, 0.92);
+    border-width: 1px;
+    border-color: rgba(82, 118, 162, 0.30);
+    transition-property: background-color, border-color;
+    transition-duration: 0.14s;
+}
+
+.pd-rc-pip--last {
+    margin-right: 0;
+}
+
+.pd-rc-pip:hover {
+    border-color: rgba(232, 246, 255, 0.72);
+}
+
+.pd-rc-pip--filled-thrust {
+    background-color: rgb(246, 178, 58);
+    border-color: rgb(255, 224, 134);
+}
+
+.pd-rc-pip--filled-eff {
+    background-color: rgb(156, 102, 255);
+    border-color: rgb(214, 182, 255);
+}
+
+.pd-rc-pip--filled-cool {
+    background-color: rgb(44, 214, 174);
+    border-color: rgb(148, 252, 224);
+}
+
+.pd-rc-channel-val {
+    width: 44px;
+    margin-left: 8px;
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: rgb(250, 228, 148);
+    -unity-text-align: middle-right;
+    flex-shrink: 0;
+}
+
+/* ---- TAB 3: UPGRADES DE SUBSISTEMAS & ESCUDO ---- */
+.pd-rc-upg-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.pd-rc-upg-card {
+    width: 49%;
+    padding: 13px 14px;
+    margin-bottom: 11px;
+    background-color: rgba(7, 14, 33, 0.95);
+    border-width: 1.25px;
+    border-top-width: 2.5px;
+    border-color: rgba(82, 146, 204, 0.30);
+    border-top-color: rgba(72, 224, 255, 0.78);
+    border-radius: 10px;
+    flex-direction: column;
+}
+
+.pd-rc-upg-card--tank {
+    border-top-color: rgba(176, 114, 255, 0.84);
+}
+
+.pd-rc-upg-card--stab {
+    border-top-color: rgba(68, 232, 178, 0.84);
+}
+
+.pd-rc-upg-card--shield {
+    border-top-color: rgba(248, 206, 86, 0.86);
+}
+
+.pd-rc-upg-head {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.pd-rc-upg-icon {
+    width: 40px;
+    height: 40px;
+    margin-right: 10px;
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: rgba(124, 204, 248, 0.36);
+    background-color: rgba(4, 10, 24, 0.96);
+    padding: 3px;
+    flex-shrink: 0;
+}
+
+.pd-rc-upg-title-col {
+    flex-direction: column;
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.pd-rc-upg-title {
+    font-size: 12.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.7px;
+    color: rgb(248, 232, 176);
+    margin: 0;
+    padding: 0;
+}
+
+.pd-rc-upg-sub {
+    font-size: 10px;
+    color: rgb(156, 194, 224);
+    white-space: normal;
+    margin: 2px 0 0 0;
+    padding: 0;
+}
+
+.pd-rc-upg-lv-pill {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: rgb(104, 240, 255);
+    background-color: rgba(8, 28, 48, 0.94);
+    border-width: 1px;
+    border-color: rgba(78, 224, 255, 0.50);
+    border-radius: 5px;
+    padding: 3px 8px;
+    flex-shrink: 0;
+    margin-left: 6px;
+}
+
+.pd-rc-upg-pips {
+    flex-direction: row;
+    margin-bottom: 9px;
+}
+
+.pd-rc-upg-pip {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 5px;
+    margin-right: 4px;
+    border-radius: 2px;
+    background-color: rgba(24, 38, 66, 0.90);
+}
+
+.pd-rc-upg-pip--last {
+    margin-right: 0;
+}
+
+.pd-rc-upg-pip--on {
+    background-color: rgb(78, 234, 255);
+}
+
+.pd-rc-upg-preview {
+    padding: 8px 10px;
+    margin-bottom: 9px;
+    background-color: rgba(4, 10, 24, 0.90);
+    border-width: 1px;
+    border-color: rgba(74, 148, 206, 0.24);
+    border-radius: 7px;
+    flex-direction: column;
+}
+
+.pd-rc-upg-stat-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 3px;
+}
+
+.pd-rc-upg-stat-before {
+    font-size: 10.5px;
+    color: rgb(164, 194, 222);
+}
+
+.pd-rc-upg-stat-arrow {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: rgb(248, 208, 92);
+    margin: 0 5px;
+}
+
+.pd-rc-upg-stat-after {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    color: rgb(104, 248, 196);
+}
+
+.pd-rc-upg-delta {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(252, 224, 134);
+    margin-top: 3px;
+}
+
+.pd-rc-cost-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-bottom: 9px;
+}
+
+.pd-rc-cost-chip {
+    flex-direction: row;
+    align-items: center;
+    padding: 2px 7px;
+    margin-right: 5px;
+    margin-bottom: 4px;
+    background-color: rgba(8, 22, 34, 0.92);
+    border-width: 1px;
+    border-color: rgba(74, 218, 168, 0.44);
+    border-radius: 4px;
+}
+
+.pd-rc-cost-chip--missing {
+    background-color: rgba(38, 12, 18, 0.92);
+    border-color: rgba(244, 96, 114, 0.56);
+}
+
+.pd-rc-cost-icon {
+    width: 14px;
+    height: 14px;
+    margin-right: 4px;
+    flex-shrink: 0;
+}
+
+.pd-rc-cost-txt {
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: rgb(168, 248, 212);
+}
+
+.pd-rc-cost-chip--missing .pd-rc-cost-txt {
+    color: rgb(255, 146, 158);
+}
+
+.pd-rc-upg-btn {
+    height: 34px;
+    background-color: rgba(14, 52, 76, 0.96);
+    border-width: 1.25px;
+    border-color: rgba(84, 232, 255, 0.78);
+    border-top-color: rgba(248, 208, 92, 0.84);
+    border-radius: 6px;
+    color: rgb(255, 242, 198);
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.15s;
+}
+
+.pd-rc-upg-btn:hover {
+    background-color: rgba(22, 82, 118, 0.98);
+    border-color: rgb(142, 248, 255);
+    color: rgb(255, 255, 255);
+}
+
+.pd-rc-upg-btn:active {
+    scale: 0.975 0.975;
+}
+
+.pd-rc-upg-btn--disabled {
+    background-color: rgba(16, 22, 36, 0.78);
+    border-color: rgba(96, 112, 138, 0.34);
+    color: rgb(146, 164, 188);
+}
+
+.pd-rc-upg-btn--disabled:hover {
+    background-color: rgba(16, 22, 36, 0.78);
+    border-color: rgba(96, 112, 138, 0.34);
+    color: rgb(146, 164, 188);
+}
+
+.pd-rc-upg-btn--max {
+    background-color: rgba(14, 34, 28, 0.88);
+    border-color: rgba(78, 228, 174, 0.52);
+    color: rgb(134, 246, 204);
+}
+
+/* ============================================================================
+   4. RODAPÉ DE TELEMETRIA & FEEDBACK AO VIVO
+   ============================================================================ */
+.pd-rc-footer {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 24px 0 24px;
+    margin-top: 10px;
+    border-top-width: 1px;
+    border-top-color: rgba(74, 196, 238, 0.24);
+    flex-shrink: 0;
+}
+
+.pd-rc-feedback-pill {
+    flex-direction: row;
+    align-items: center;
+    flex-grow: 1;
+    min-width: 0;
+    margin-right: 12px;
+    padding: 6px 12px;
+    background-color: rgba(6, 15, 34, 0.92);
+    border-width: 1px;
+    border-left-width: 3px;
+    border-color: rgba(74, 186, 236, 0.30);
+    border-left-color: rgb(74, 226, 255);
+    border-radius: 6px;
+}
+
+.pd-rc-feedback-pill--ok {
+    background-color: rgba(7, 30, 24, 0.94);
+    border-color: rgba(68, 232, 174, 0.44);
+    border-left-color: rgb(74, 246, 184);
+}
+
+.pd-rc-feedback-pill--err {
+    background-color: rgba(42, 12, 18, 0.94);
+    border-color: rgba(244, 96, 116, 0.52);
+    border-left-color: rgb(255, 92, 112);
+}
+
+.pd-rc-feedback-text {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    color: rgb(206, 238, 255);
+    white-space: normal;
+}
+
+.pd-rc-feedback-pill--ok .pd-rc-feedback-text {
+    color: rgb(164, 252, 214);
+}
+
+.pd-rc-feedback-pill--err .pd-rc-feedback-text {
+    color: rgb(255, 178, 188);
+}
+
+.pd-rc-confirm-btn {
+    height: 34px;
+    padding: 0 20px;
+    background-color: rgba(14, 30, 58, 0.96);
+    border-width: 1.25px;
+    border-color: rgba(242, 200, 88, 0.64);
+    border-radius: 6px;
+    color: rgb(252, 230, 162);
+    font-size: 11.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    flex-shrink: 0;
+}
+
+.pd-rc-confirm-btn:hover {
+    background-color: rgba(24, 52, 92, 0.98);
+    border-color: rgb(255, 224, 128);
+    color: rgb(255, 252, 236);
+}

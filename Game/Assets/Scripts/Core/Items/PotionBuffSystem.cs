@@ -63,9 +63,8 @@ namespace PlanetDiscover.Core.Items
         // Status Effects 3D aplicados ao beber (Protect, Shell, Haste, Regen, Reraise, Reflect, Faith...)
         public List<StatusEffectType> InflictedBuffStatuses = new List<StatusEffectType>();
 
-        // Duração (expira quando tempo OU combates chegam a zero)
-        public float DurationSeconds = 180f;
-        public int DurationCombats = 3;
+        // Duração 100% controlada por tempo real (segundos)
+        public float DurationSeconds = 300f;
 
         // Feedback visual 3D associado ao beber a poção
         public string VfxSkillId = "alq_soro";
@@ -81,7 +80,6 @@ namespace PlanetDiscover.Core.Items
 
         public float RemainingSeconds;
         public float TotalSeconds;
-        public int RemainingCombats;
 
         public int BonusAtkFlat;
         public float BonusAtkPercent;
@@ -152,8 +150,8 @@ namespace PlanetDiscover.Core.Items
     /// Catálogo e motor completo do Sistema de Buff de Poções &amp; Elixires Cósmicos:
     /// - 15 Poções de Buff (9 categorias distintas que empilham entre si sem conflito!)
     /// - Regra inteligente de renovação/upgrade dentro da mesma categoria
-    /// - Integração em tempo real (Regen HP/s + contagem regressiva), por combate, limpeza de debuffs,
-    ///   imunidade a debuffs, Reraise/Revive e multiplicadores de XP/JP/Ouro/Pó de Estrela.
+    /// - Duração 100% controlada por tempo real (Regen HP/s + contagem regressiva em segundos/minutos),
+    ///   limpeza de debuffs, imunidade a debuffs, Reraise/Revive e multiplicadores de XP/JP/Ouro/Pó de Estrela.
     /// </summary>
     public static class PotionBuffSystem
     {
@@ -195,6 +193,43 @@ namespace PlanetDiscover.Core.Items
 
         public static bool IsBuffPotion(string itemId) => Get(itemId) != null;
 
+        /// <summary>Formata duração total em rótulo limpo de tempo (ex.: "5 min", "10 min", "15 min", "45s").</summary>
+        public static string FormatDurationLabel(float seconds, bool english = false)
+        {
+            if (seconds <= 0f) return string.Empty;
+            int totalSec = Math.Max(1, (int)Math.Ceiling(seconds));
+            if (totalSec >= 3600)
+            {
+                int h = totalSec / 3600;
+                int m = (totalSec % 3600) / 60;
+                return m > 0 ? $"{h}h {m:00}m" : $"{h}h";
+            }
+            if (totalSec >= 60)
+            {
+                int m = totalSec / 60;
+                int s = totalSec % 60;
+                return s == 0 ? $"{m} min" : $"{m}m {s:00}s";
+            }
+            return $"{totalSec}s";
+        }
+
+        /// <summary>Formata contagem regressiva ao vivo no formato MM:SS (ex.: "09:42") ou H:MM:SS.</summary>
+        public static string FormatLiveCountdown(float remainingSeconds)
+        {
+            if (remainingSeconds <= 0f) return "00:00";
+            int totalSec = Math.Max(1, (int)Math.Ceiling(remainingSeconds));
+            if (totalSec >= 3600)
+            {
+                int h = totalSec / 3600;
+                int m = (totalSec % 3600) / 60;
+                int s = totalSec % 60;
+                return $"{h}:{m:00}:{s:00}";
+            }
+            int mins = totalSec / 60;
+            int secs = totalSec % 60;
+            return $"{mins:00}:{secs:00}";
+        }
+
         private static void Add(PotionBuffDefinition def)
         {
             _catalog[def.ItemId] = def;
@@ -208,27 +243,25 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_fury_t1",
                 DisplayName = "Poção de Fúria Cinética",
-                Description = "+8 ATQ e +12% ATQ físico por 3 min (3 combates).",
+                Description = "+8 ATQ e +12% ATQ físico por 5 min.",
                 Category = PotionBuffCategory.OffensivePhysical,
                 Tier = 1,
                 BonusAtkFlat = 8,
                 BonusAtkPercent = 0.12f,
-                DurationSeconds = 180f,
-                DurationCombats = 3,
+                DurationSeconds = 300f,
                 VfxSkillId = "suc_focus"
             });
             Add(new PotionBuffDefinition
             {
                 ItemId = "pot_fury_t2",
                 DisplayName = "Elixir de Fúria Solar",
-                Description = "+18 ATQ, +22% ATQ físico e +5% Crítico por 5 min (5 combates).",
+                Description = "+18 ATQ, +22% ATQ físico e +5% Crítico por 10 min.",
                 Category = PotionBuffCategory.OffensivePhysical,
                 Tier = 2,
                 BonusAtkFlat = 18,
                 BonusAtkPercent = 0.22f,
                 BonusCritChance = 0.05f,
-                DurationSeconds = 300f,
-                DurationCombats = 5,
+                DurationSeconds = 600f,
                 VfxSkillId = "leg_pal_nova"
             });
 
@@ -237,29 +270,27 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_arcane_t1",
                 DisplayName = "Tônico de Foco Arcano",
-                Description = "+8 MAG, +12% MAG e +15 MP Máx por 3 min (3 combates).",
+                Description = "+8 MAG, +12% MAG e +15 MP Máx por 5 min.",
                 Category = PotionBuffCategory.OffensiveMagical,
                 Tier = 1,
                 BonusMagFlat = 8,
                 BonusMagPercent = 0.12f,
                 BonusMaxMp = 15,
-                DurationSeconds = 180f,
-                DurationCombats = 3,
+                DurationSeconds = 300f,
                 VfxSkillId = "alq_eter"
             });
             Add(new PotionBuffDefinition
             {
                 ItemId = "pot_arcane_t2",
                 DisplayName = "Elixir de Supernova Mental",
-                Description = "+18 MAG, +24% MAG, +30 MP Máx e status Super-Sintonia por 5 min (5 combates).",
+                Description = "+18 MAG, +24% MAG, +30 MP Máx e status Super-Sintonia por 10 min.",
                 Category = PotionBuffCategory.OffensiveMagical,
                 Tier = 2,
                 BonusMagFlat = 18,
                 BonusMagPercent = 0.24f,
                 BonusMaxMp = 30,
                 InflictedBuffStatuses = new List<StatusEffectType> { StatusEffectType.Faith },
-                DurationSeconds = 300f,
-                DurationCombats = 5,
+                DurationSeconds = 600f,
                 VfxSkillId = "psi_faith"
             });
 
@@ -268,43 +299,40 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_iron_t1",
                 DisplayName = "Soro Pele de Titânio",
-                Description = "+8 DEF, -12% Dano Recebido e status Campo Físico por 3 min (3 combates).",
+                Description = "+8 DEF, -12% Dano Recebido e status Campo Físico por 5 min.",
                 Category = PotionBuffCategory.DefensiveGuard,
                 Tier = 1,
                 BonusDefFlat = 8,
                 DamageReductionPct = 0.12f,
                 InflictedBuffStatuses = new List<StatusEffectType> { StatusEffectType.Protect },
-                DurationSeconds = 180f,
-                DurationCombats = 3,
+                DurationSeconds = 300f,
                 VfxSkillId = "lum_prot"
             });
             Add(new PotionBuffDefinition
             {
                 ItemId = "pot_aegis_t2",
                 DisplayName = "Elixir Aegis Duplo",
-                Description = "+16 DEF, -20% Dano Recebido + Campo Físico e Campo Arcano por 5 min (5 combates).",
+                Description = "+16 DEF, -20% Dano Recebido + Campo Físico e Campo Arcano por 10 min.",
                 Category = PotionBuffCategory.DefensiveGuard,
                 Tier = 2,
                 BonusDefFlat = 16,
                 DamageReductionPct = 0.20f,
                 InflictedBuffStatuses = new List<StatusEffectType> { StatusEffectType.Protect, StatusEffectType.Shell },
-                DurationSeconds = 300f,
-                DurationCombats = 5,
+                DurationSeconds = 600f,
                 VfxSkillId = "inv_sup"
             });
             Add(new PotionBuffDefinition
             {
                 ItemId = "pot_reflect_veil",
                 DisplayName = "Frasco Espelho de Fase",
-                Description = "+10 DEF, +10 MAG e status Espelho de Fase (rebate magia inimiga) por 3 min (3 combates).",
+                Description = "+10 DEF, +10 MAG e status Espelho de Fase (rebate magia inimiga) por 10 min.",
                 Category = PotionBuffCategory.DefensiveGuard,
                 Tier = 2,
                 BonusDefFlat = 10,
                 BonusMagFlat = 10,
                 DamageReductionPct = 0.10f,
                 InflictedBuffStatuses = new List<StatusEffectType> { StatusEffectType.Reflect },
-                DurationSeconds = 180f,
-                DurationCombats = 3,
+                DurationSeconds = 600f,
                 VfxSkillId = "ron_sup"
             });
 
@@ -313,7 +341,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_haste_t1",
                 DisplayName = "Poção de Reflexos Quânticos",
-                Description = "+4 Velocidade, +18% de Aceleração, +1 Movimento e status Aceleração por 3 min (3 combates).",
+                Description = "+4 Velocidade, +18% de Aceleração, +1 Movimento e status Aceleração por 5 min.",
                 Category = PotionBuffCategory.AgilityHaste,
                 Tier = 1,
                 InstantCtBoost = 25f,
@@ -321,8 +349,7 @@ namespace PlanetDiscover.Core.Items
                 BonusHastePct = 0.18f,
                 BonusMoveRange = 1,
                 InflictedBuffStatuses = new List<StatusEffectType> { StatusEffectType.Haste },
-                DurationSeconds = 180f,
-                DurationCombats = 3,
+                DurationSeconds = 300f,
                 VfxSkillId = "cro_haste"
             });
 
@@ -331,14 +358,13 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_crit_t1",
                 DisplayName = "Elixir Olho de Águia",
-                Description = "+15% Crítico, +25% Dano Crítico e +10% Precisão por 4 min (4 combates).",
+                Description = "+15% Crítico, +25% Dano Crítico e +10% Precisão por 5 min.",
                 Category = PotionBuffCategory.PrecisionCritical,
                 Tier = 1,
                 BonusCritChance = 0.15f,
                 BonusCritDamage = 0.25f,
                 BonusHitChance = 0.10f,
-                DurationSeconds = 240f,
-                DurationCombats = 4,
+                DurationSeconds = 300f,
                 VfxSkillId = "ati_carga"
             });
 
@@ -347,15 +373,14 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_vital_regen",
                 DisplayName = "Soro Bio-Regenerativo",
-                Description = "+45 HP Máx, cura 40 HP instantâneo, +6 HP/seg e status Nanoregeneração por 4 min (4 combates).",
+                Description = "+45 HP Máx, cura 40 HP instantâneo, +6 HP/seg e status Nanoregeneração por 5 min.",
                 Category = PotionBuffCategory.VitalityRegen,
                 Tier = 1,
                 InstantHealHp = 40,
                 BonusMaxHp = 45,
                 RegenHpPerSecond = 6f,
                 InflictedBuffStatuses = new List<StatusEffectType> { StatusEffectType.Regen },
-                DurationSeconds = 240f,
-                DurationCombats = 4,
+                DurationSeconds = 300f,
                 VfxSkillId = "lum_regen"
             });
 
@@ -364,14 +389,13 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_panacea",
                 DisplayName = "Panacéia Estelar",
-                Description = "Purifica TODOS os efeitos negativos imediatamente e concede Imunidade a Efeitos Negativos por 2 min (2 combates).",
+                Description = "Purifica TODOS os efeitos negativos imediatamente e concede Imunidade a Efeitos Negativos por 5 min.",
                 Category = PotionBuffCategory.StatusImmunity,
                 Tier = 2,
                 InstantHealHp = 35,
                 CleanseAllDebuffs = true,
                 GrantsDebuffImmunity = true,
-                DurationSeconds = 120f,
-                DurationCombats = 2,
+                DurationSeconds = 300f,
                 VfxSkillId = "alq_purif"
             });
 
@@ -380,15 +404,14 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_phoenix_serum",
                 DisplayName = "Soro Fênix de ANU",
-                Description = "Revive aliado caído (50% HP) ou aplica Backup Vital + 30 HP Máx se estiver vivo.",
+                Description = "Revive aliado caído (50% HP) ou aplica Backup Vital + 30 HP Máx por 10 min se estiver vivo.",
                 Category = PotionBuffCategory.VitalityRegen,
                 Tier = 2,
                 InstantHealHp = 60,
                 CanReviveDowned = true,
                 BonusMaxHp = 30,
                 InflictedBuffStatuses = new List<StatusEffectType> { StatusEffectType.Reraise },
-                DurationSeconds = 300f,
-                DurationCombats = 3,
+                DurationSeconds = 600f,
                 VfxSkillId = "lum_reraise"
             });
 
@@ -397,26 +420,24 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_xp_boost",
                 DisplayName = "Tônico Neural de Sabedoria",
-                Description = "+50% XP e +50% JP ganhos em combates e missões por 10 min (6 combates).",
+                Description = "+50% XP e +50% JP ganhos em combates e missões por 15 min.",
                 Category = PotionBuffCategory.ProgressionAndLoot,
                 Tier = 2,
                 XpMultiplierBonus = 0.50f,
                 JpMultiplierBonus = 0.50f,
-                DurationSeconds = 600f,
-                DurationCombats = 6,
+                DurationSeconds = 900f,
                 VfxSkillId = "ora_accelerate_pulse"
             });
             Add(new PotionBuffDefinition
             {
                 ItemId = "pot_crystal_luck",
                 DisplayName = "Elixir Ressonância de Cristal",
-                Description = "+40% Pó de Estrela e +35% SOB obtidos em batalhas e diárias por 10 min (6 combates).",
+                Description = "+40% Pó de Estrela e +35% SOB obtidos em batalhas e diárias por 15 min.",
                 Category = PotionBuffCategory.ProgressionAndLoot,
                 Tier = 2,
                 CrystalDustMultiplierBonus = 0.40f,
                 GoldMultiplierBonus = 0.35f,
-                DurationSeconds = 600f,
-                DurationCombats = 6,
+                DurationSeconds = 900f,
                 VfxSkillId = "sin_song"
             });
 
@@ -425,7 +446,7 @@ namespace PlanetDiscover.Core.Items
             {
                 ItemId = "pot_supreme_anu",
                 DisplayName = "Elixir Supremo da Borboleta de ANU",
-                Description = "+15 ATQ/MAG, +12 DEF, +4 VEL, +80 HP Máx, +12% Crítico, +25% XP/JP/Cristal + Aceleração & Nanoregeneração por 6 min!",
+                Description = "+15 ATQ/MAG, +12 DEF, +4 VEL, +80 HP Máx, +12% Crítico, +25% XP/JP/Cristal + Aceleração & Nanoregeneração por 15 min!",
                 Category = PotionBuffCategory.CosmicElixir,
                 Tier = 3,
                 InstantHealHp = 100,
@@ -445,8 +466,7 @@ namespace PlanetDiscover.Core.Items
                 JpMultiplierBonus = 0.25f,
                 CrystalDustMultiplierBonus = 0.25f,
                 InflictedBuffStatuses = new List<StatusEffectType> { StatusEffectType.Haste, StatusEffectType.Regen },
-                DurationSeconds = 360f,
-                DurationCombats = 5,
+                DurationSeconds = 900f,
                 VfxSkillId = "lum_holy"
             });
         }
@@ -592,7 +612,6 @@ namespace PlanetDiscover.Core.Items
                 Tier = def.Tier,
                 RemainingSeconds = def.DurationSeconds,
                 TotalSeconds = def.DurationSeconds,
-                RemainingCombats = def.DurationCombats,
                 BonusAtkFlat = def.BonusAtkFlat,
                 BonusAtkPercent = def.BonusAtkPercent,
                 BonusMagFlat = def.BonusMagFlat,
@@ -646,7 +665,8 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Atualiza a duração em tempo real e a regeneração contínua (HP/s) dos buffs de poção de todo o esquadrão.
+        /// Atualiza em tempo real (deltaSeconds) a duração e regeneração contínua (HP/MP/s) de todos os buffs
+        /// de poções, comidas e bebidas do esquadrão, expirando automaticamente ao zerar o cronômetro.
         /// </summary>
         public static void TickPotionBuffs(IEnumerable<CombatUnitState> units, float deltaSeconds, List<string> expiredLogs = null)
         {
@@ -659,6 +679,11 @@ namespace PlanetDiscover.Core.Items
                 for (int i = u.ActivePotionBuffs.Count - 1; i >= 0; i--)
                 {
                     var b = u.ActivePotionBuffs[i];
+                    if (b == null)
+                    {
+                        u.ActivePotionBuffs.RemoveAt(i);
+                        continue;
+                    }
                     float beforeRem = Math.Max(0f, b.RemainingSeconds);
                     float effDt = Math.Min(deltaSeconds, beforeRem);
                     b.RemainingSeconds -= deltaSeconds;
@@ -709,24 +734,9 @@ namespace PlanetDiscover.Core.Items
                 u.CurrentHp = Math.Min(u.CurrentHp, u.MaxHp);
                 u.CurrentMp = Math.Min(u.CurrentMp, u.MaxMp);
             }
-        }
 
-        /// <summary>Decrementa a contagem de combates dos buffs de poção ao fim de cada batalha.</summary>
-        public static void AdvanceCombatPotionBuffs(IEnumerable<CombatUnitState> units)
-        {
-            if (units == null) return;
-            foreach (var u in units)
-            {
-                if (u?.ActivePotionBuffs == null) continue;
-                for (int i = u.ActivePotionBuffs.Count - 1; i >= 0; i--)
-                {
-                    u.ActivePotionBuffs[i].RemainingCombats--;
-                    if (u.ActivePotionBuffs[i].RemainingCombats <= 0)
-                        u.ActivePotionBuffs.RemoveAt(i);
-                }
-                u.CurrentHp = Math.Min(u.CurrentHp, u.MaxHp);
-                u.CurrentMp = Math.Min(u.CurrentMp, u.MaxMp);
-            }
+            // Buffs culinários (comidas e bebidas) também são 100% controlados pelo mesmo relógio real.
+            ConsumableAndFoodRules.TickFoodBuffs(units, deltaSeconds, expiredLogs);
         }
 
         public static bool IsDebuff(StatusEffectType type)

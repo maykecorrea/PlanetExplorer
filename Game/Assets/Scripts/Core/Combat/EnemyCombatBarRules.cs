@@ -288,5 +288,97 @@ namespace PlanetDiscover.Core.Combat
 
             return sb.ToString();
         }
+
+        // ===== Regras puras da Barra de Vida de Chefe (layout compacto AAA + textos organizados sem colisão) =====
+
+        /// <summary>Dimensões nativas da textura hud_boss_hp_frame.png (1293×314).</summary>
+        public const float EpicBossFrameNativeWidth = 1293f;
+        public const float EpicBossFrameNativeHeight = 314f;
+
+        /// <summary>Janela transparente real da cavidade de HP em hud_boss_hp_frame.png (sem vazar no trilho inferior).</summary>
+        public const float EpicBossCavityX0 = 230f;
+        public const float EpicBossCavityX1 = 1072f;
+        public const float EpicBossCavityTop = 135f;
+        public const float EpicBossCavityBottom = 235f;
+
+        /// <summary>Y da ponta inferior visível da moldura (origem topo-esquerda) em hud_boss_hp_frame.png.</summary>
+        public const float EpicBossFrameVisibleBottomY = 285f;
+
+        /// <summary>Meia-largura máxima do corredor superior seguro (1920×1080) entre Party (esq.) e Minimapa (dir.).</summary>
+        public const float MaxSafeTopCorridorHalfWidth = 340f;
+
+        /// <summary>Tamanho compacto AAA da barra épica de chefe (41% mais estreita e 52% mais baixa que 1080×262).</summary>
+        public const float EpicBossRootWidth = 640f;
+        public const float EpicBossRootHeight = 126f;
+        public const float EpicBossRootTopOffset = -6f;
+
+        /// <summary>Dimensões compactas do trilho de Postura logo abaixo da moldura.</summary>
+        public const float EpicBossPostureWidth = 356f;
+        public const float EpicBossPostureHeight = 9f;
+
+        /// <summary>
+        /// Posição Y (em relação à âncora inferior do root da barra) para encaixar o topo do trilho de Postura
+        /// exatamente 5px abaixo da ponta inferior visível da moldura — sem vão vazio nem sobreposição.
+        /// </summary>
+        public static float ComputeEpicBossPostureTopOffsetY()
+            => EpicBossRootHeight * (EpicBossFrameNativeHeight - EpicBossFrameVisibleBottomY) / EpicBossFrameNativeHeight - 5f;
+
+        /// <summary>Formata inteiro não-negativo com separador de milhar determinístico ("4.492" em PT, "4,492" em EN).</summary>
+        public static string FormatNumberGrouped(int value, bool english = false)
+        {
+            int clamped = value < 0 ? 0 : value;
+            string raw = clamped.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            int len = raw.Length;
+            if (len <= 3) return raw;
+
+            char sep = english ? ',' : '.';
+            var sb = new StringBuilder(len + (len - 1) / 3);
+            int firstGroup = len % 3;
+            if (firstGroup == 0) firstGroup = 3;
+            sb.Append(raw, 0, firstGroup);
+            for (int i = firstGroup; i < len; i += 3)
+            {
+                sb.Append(sep);
+                sb.Append(raw, i, 3);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Formata o valor de HP direito-alinhado da barra de chefe/alvo: "4.492 / 4.492 (100%)" (PT) ou "4,492 / 4,492 (100%)" (EN).</summary>
+        public static string FormatBossHpText(int currentHp, int maxHp, bool english = false)
+        {
+            int cur = currentHp < 0 ? 0 : currentHp;
+            int max = maxHp < 1 ? 1 : maxHp;
+            if (cur > max) cur = max;
+            int pct = (int)Math.Round(cur * 100.0 / max);
+            if (pct < 0) pct = 0;
+            else if (pct > 100) pct = 100;
+            return $"{FormatNumberGrouped(cur, english)} / {FormatNumberGrouped(max, english)} ({pct}%)";
+        }
+
+        /// <summary>Formata o cabeçalho centralizado de patente/nível/fase: "✦  CHEFE  ·  Nv. 10  ·  Fase I  ✦".</summary>
+        public static string FormatBossHeaderText(int level, string phaseLabel = null, bool english = false)
+        {
+            int lv = level < 1 ? 1 : level;
+            string rank = english ? "BOSS" : "CHEFE";
+            string lvTag = english ? "Lv." : "Nv.";
+            string phasePart = string.IsNullOrWhiteSpace(phaseLabel) ? string.Empty : $"  ·  {phaseLabel.Trim()}";
+            return $"✦  {rank}  ·  {lvTag} {lv}{phasePart}  ✦";
+        }
+
+        /// <summary>Limpa o nome do chefe (remove eventuais sufixos legados "· Nv."/"· Lv." e aplica reticências se exceder maxChars).</summary>
+        public static string FormatBossDisplayName(string rawName, int maxChars = 44)
+        {
+            if (string.IsNullOrWhiteSpace(rawName)) return string.Empty;
+            string name = rawName.Trim();
+
+            int nvIdx = name.IndexOf("· Nv.", StringComparison.OrdinalIgnoreCase);
+            if (nvIdx < 0) nvIdx = name.IndexOf("· Lv.", StringComparison.OrdinalIgnoreCase);
+            if (nvIdx > 0) name = name.Substring(0, nvIdx).TrimEnd();
+
+            if (maxChars >= 4 && name.Length > maxChars)
+                return name.Substring(0, maxChars - 1).TrimEnd() + "…";
+            return name;
+        }
     }
 }

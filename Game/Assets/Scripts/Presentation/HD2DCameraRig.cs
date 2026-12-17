@@ -92,6 +92,16 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        /// <summary>
+        /// Garante modo livre na superfície sem sobrescrever o zoom/pitch escolhidos pelo jogador durante o caminhar.
+        /// Só aplica os padrões se a câmera estava travada anteriormente.
+        /// </summary>
+        public void EnsureSurfaceModeUnlocked(float defaultPitchDeg = 48f, float defaultDist = 19.5f)
+        {
+            if (IsMonsterMapHeightLocked)
+                SetMonsterMapCameraLock(false, defaultPitchDeg, defaultDist);
+        }
+
         public void SetScenarioFocusBounds(Vector2 minXZ, Vector2 maxXZ, bool enabled = true)
         {
             FocusMinXZ = new Vector2(Mathf.Min(minXZ.x, maxXZ.x), Mathf.Min(minXZ.y, maxXZ.y));
@@ -213,49 +223,29 @@ namespace PlanetDiscover.Presentation
         private bool _hasAutoFocusPoint;
         private float _hd2dAutoFollowGrace;
 
+        private bool _manualOrbitThisFrame;
+
         private void Update()
         {
             float dt = Time.unscaledDeltaTime;
             bool menuBlocked = UIInputBlocker.IsModalOpen || UIInputBlocker.AreConfirmKeysBlocked;
+            _manualOrbitThisFrame = false;
 
             if (!menuBlocked)
             {
-                bool manualOrbit = false;
-                if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) { _targetYaw = Mathf.Repeat(_targetYaw - 115f * dt, 360f); manualOrbit = true; }
-                if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) { _targetYaw = Mathf.Repeat(_targetYaw + 115f * dt, 360f); manualOrbit = true; }
+                if (GameInputBindings.IsHeld(GameInputAction.CameraLeft)) { _targetYaw = Mathf.Repeat(_targetYaw - 115f * dt, 360f); _manualOrbitThisFrame = true; }
+                if (GameInputBindings.IsHeld(GameInputAction.CameraRight)) { _targetYaw = Mathf.Repeat(_targetYaw + 115f * dt, 360f); _manualOrbitThisFrame = true; }
                 Vector2 rStick = DesktopInputRouter.GetRightStickVector();
-                if (Mathf.Abs(rStick.x) > 0.05f) { _targetYaw = Mathf.Repeat(_targetYaw + rStick.x * 125f * dt, 360f); manualOrbit = true; }
+                if (Mathf.Abs(rStick.x) > 0.05f) { _targetYaw = Mathf.Repeat(_targetYaw + rStick.x * 125f * dt, 360f); _manualOrbitThisFrame = true; }
 
                 Vector2 orbit = CameraOrbitInput.Poll().OrbitDelta;
                 if (orbit.sqrMagnitude > 0f)
                 {
-                    manualOrbit = true;
+                    _manualOrbitThisFrame = true;
                     ApplyFree360OrbitInput(
                         orbit.x * CameraOrbitRules.YawDegreesPerPixel,
                         -orbit.y * CameraOrbitRules.PitchDegreesPerPixel,
                         0f);
-                }
-
-                if (!IsStarMapView && dt > 0.0001f)
-                {
-                    Vector3 moveDelta = _hasAutoFocusPoint ? (_focusPoint - _lastAutoFocusPoint) : Vector3.zero;
-                    moveDelta.y = 0f;
-                    _lastAutoFocusPoint = _focusPoint;
-                    _hasAutoFocusPoint = true;
-                    bool heroMoving = (moveDelta.sqrMagnitude / (dt * dt)) > 0.35f;
-                    CameraAutoFollowRules.StepFluidFollow(
-                        GameSettingsManager.CameraMode,
-                        dt,
-                        manualOrbit,
-                        heroMoving,
-                        inCombat: false,
-                        heroMoving ? moveDelta.normalized : Vector3.zero,
-                        moveDelta,
-                        ref _hd2dAutoFollowGrace,
-                        ref _targetYaw,
-                        ref _targetPitch,
-                        CameraAutoFollowRules.IdealPitchDegrees);
-                    _targetYaw = Mathf.Repeat(_targetYaw, 360f);
                 }
 
                 float zoomDelta = DesktopInputRouter.GetCameraZoomDelta(dt);
@@ -283,8 +273,36 @@ namespace PlanetDiscover.Presentation
                 if (_hitStopRemaining <= 0f)
                     EndHitStop();
             }
+        }
 
-            UpdateTransform(Mathf.Clamp01(Time.unscaledDeltaTime * SmoothSpeed));
+        private void LateUpdate()
+        {
+            float dt = Time.unscaledDeltaTime;
+            bool menuBlocked = UIInputBlocker.IsModalOpen || UIInputBlocker.AreConfirmKeysBlocked;
+            if (!menuBlocked && !IsStarMapView && dt > 0.0001f)
+            {
+                Vector3 moveDelta = _hasAutoFocusPoint ? (_focusPoint - _lastAutoFocusPoint) : Vector3.zero;
+                moveDelta.y = 0f;
+                _lastAutoFocusPoint = _focusPoint;
+                _hasAutoFocusPoint = true;
+                bool heroMoving = (moveDelta.sqrMagnitude / (dt * dt)) > 0.35f;
+                CameraAutoFollowRules.StepFluidFollow(
+                    GameSettingsManager.CameraMode,
+                    dt,
+                    _manualOrbitThisFrame,
+                    heroMoving,
+                    inCombat: false,
+                    heroMoving ? moveDelta.normalized : Vector3.zero,
+                    moveDelta,
+                    ref _hd2dAutoFollowGrace,
+                    ref _targetYaw,
+                    ref _targetPitch,
+                    CameraAutoFollowRules.IdealPitchDegrees);
+                _targetYaw = Mathf.Repeat(_targetYaw, 360f);
+            }
+            _manualOrbitThisFrame = false;
+
+            UpdateTransform(Mathf.Clamp01(dt * SmoothSpeed));
         }
 
         private void UpdateTransform(float t)

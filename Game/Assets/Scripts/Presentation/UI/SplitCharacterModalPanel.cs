@@ -4759,7 +4759,10 @@ namespace PlanetDiscover.Presentation.UI
             if (isEquipmentItem)
             {
                 string eqMsg = string.Empty;
-                if (_unit != null && TryEquipItemWithStatBanner(placement.ItemId, out eqMsg))
+                EquipmentSlot quickSlot = _unit != null
+                    ? EquipmentManager.ResolveQuickEquipTargetSlot(_unit, def)
+                    : EquipmentSlot.None;
+                if (_unit != null && TryEquipItemWithStatBanner(placement.ItemId, out eqMsg, quickSlot))
                 {
                     _selectedBagPlacementId = string.Empty;
                     HideHoverComparisonTooltip();
@@ -4984,6 +4987,8 @@ namespace PlanetDiscover.Presentation.UI
             actionsList.style.flexShrink = 0;
 
             string capturedItemId = placement.ItemId;
+            ItemQuality capturedQuality = placement.Quality;
+            int capturedQty = qty;
             bool isUsable = IsUsableInventoryItem(def);
             bool isEquippable = def != null && def.EquipSlot != EquipmentSlot.None && def.EquipSlot != EquipmentSlot.Backpack;
             bool isGem = def != null && GemSocketManager.IsGem(def);
@@ -4991,12 +4996,18 @@ namespace PlanetDiscover.Presentation.UI
             if (isEquippable)
             {
                 int eqActionNo = 1;
-                // 1. Equipar
-                var equipBtn = CreateCleanContextButton($"{eqActionNo++}. Equipar", "pd-ctx-btn-gold", () =>
+                bool isOneHandWeapon = EquipmentManager.IsOneHandWeapon(def);
+                string primaryEquipLabel = isOneHandWeapon
+                    ? $"{eqActionNo++}. Equipar na Mão Direita"
+                    : $"{eqActionNo++}. Equipar";
+                EquipmentSlot primaryEquipSlot = isOneHandWeapon ? EquipmentSlot.Weapon : EquipmentSlot.None;
+
+                // 1. Equipar (Mão Direita para armas de 1 mão; slot padrão para os demais)
+                var equipBtn = CreateCleanContextButton(primaryEquipLabel, "pd-ctx-btn-gold", () =>
                 {
                     CloseItemContextMenu();
                     string eqMsg = string.Empty;
-                    if (_unit != null && TryEquipItemWithStatBanner(capturedItemId, out eqMsg))
+                    if (_unit != null && TryEquipItemWithStatBanner(capturedItemId, out eqMsg, primaryEquipSlot))
                     {
                         _selectedBagPlacementId = string.Empty;
                         _heroStage?.RefreshEquippedLoadout(_unit);
@@ -5012,10 +5023,10 @@ namespace PlanetDiscover.Presentation.UI
                 equipBtn.style.marginBottom = 8;
                 actionsList.Add(equipBtn);
 
-                // 1b. Equipar na Mão Esquerda (para armas de 1 mão compatíveis — ex.: 2 Adagas, 2 Espadas 1M, 2 Pistolas)
-                if (_unit != null && EquipmentManager.IsOneHandWeapon(def)
-                    && EquipmentManager.CanEquipInSlot(_unit, def, EquipmentSlot.Shield, out _))
+                // 2. Equipar na Mão Esquerda — sempre visível para TODA arma de 1 mão!
+                if (_unit != null && isOneHandWeapon)
                 {
+                    bool canOffhand = EquipmentManager.CanEquipInSlot(_unit, def, EquipmentSlot.Shield, out string offhandRejectReason);
                     var equipOffhandBtn = CreateCleanContextButton($"{eqActionNo++}. Equipar na Mão Esquerda", "pd-ctx-btn-cyan", () =>
                     {
                         CloseItemContextMenu();
@@ -5028,11 +5039,13 @@ namespace PlanetDiscover.Presentation.UI
                         }
                         else
                         {
-                            _feedback?.ShowToast(string.IsNullOrEmpty(eqMsg) ? "Não foi possível equipar na Mão Esquerda." : eqMsg, CombatFeedbackStyle.NormalDamage, 2.2f);
+                            _feedback?.ShowToast(string.IsNullOrEmpty(eqMsg) ? "Não foi possível equipar na Mão Esquerda." : eqMsg, CombatFeedbackStyle.NormalDamage, 2.4f);
                         }
                     }, height: 50f);
                     equipOffhandBtn.name = "ctx_btn_equip_offhand";
                     StyleItemContextButton(equipOffhandBtn);
+                    if (!canOffhand && !string.IsNullOrEmpty(offhandRejectReason))
+                        equipOffhandBtn.tooltip = offhandRejectReason;
                     equipOffhandBtn.style.marginBottom = 8;
                     actionsList.Add(equipOffhandBtn);
                 }
@@ -5097,19 +5110,19 @@ namespace PlanetDiscover.Presentation.UI
                 inspectBtn.style.marginBottom = 8;
                 actionsList.Add(inspectBtn);
 
-                // Descartar
+                // Descartar (cai fisicamente em 3D no chão do mapa atual; limpo ao sair do mapa)
                 var discardBtn = CreateCleanContextButton($"{eqActionNo}. Descartar", "pd-ctx-btn-crimson", () =>
                 {
                     CloseItemContextMenu();
-                    if (DiscardInventoryItem(capturedItemId, out string dMsg))
+                    if (DiscardInventoryItem(capturedItemId, 1, out string dMsg, capturedQuality))
                     {
                         _selectedBagPlacementId = string.Empty;
-                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 1.8f);
+                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 2.2f);
                         RebuildLeftContent();
                     }
                     else
                     {
-                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 1.8f);
+                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
                     }
                 }, height: 50f);
                 discardBtn.name = "ctx_btn_discard";
@@ -5180,25 +5193,52 @@ namespace PlanetDiscover.Presentation.UI
                 actionNo++;
                 }
 
-                // Descartar (sempre disponível; numeração acompanha as ações realmente exibidas)
-                var discardBtn = CreateCleanContextButton($"{actionNo}. Descartar", "pd-ctx-btn-crimson", () =>
+                // Descartar (cai fisicamente em 3D no chão do mapa atual; limpo ao sair do mapa)
+                string singleDiscardLabel = capturedQty > 1 ? $"{actionNo}. Descartar (1x)" : $"{actionNo}. Descartar";
+                var discardBtn = CreateCleanContextButton(singleDiscardLabel, "pd-ctx-btn-crimson", () =>
                 {
                     CloseItemContextMenu();
-                    if (DiscardInventoryItem(capturedItemId, out string dMsg))
+                    if (DiscardInventoryItem(capturedItemId, 1, out string dMsg, capturedQuality))
                     {
                         _selectedBagPlacementId = string.Empty;
-                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 1.8f);
+                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 2.2f);
                         RebuildLeftContent();
                     }
                     else
                     {
-                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 1.8f);
+                        _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
                     }
                 }, height: 50f);
                 discardBtn.name = "ctx_btn_discard";
                 StyleItemContextButton(discardBtn);
                 var discardDef = ItemCatalog.Get(capturedItemId);
-                if (HistoricalItemRules.CanDiscard(discardDef)) actionsList.Add(discardBtn);
+                if (HistoricalItemRules.CanDiscard(discardDef))
+                {
+                    if (capturedQty > 1)
+                        discardBtn.style.marginBottom = 8;
+                    actionsList.Add(discardBtn);
+
+                    if (capturedQty > 1)
+                    {
+                        var discardStackBtn = CreateCleanContextButton($"{actionNo + 1}. Descartar Pilha (×{capturedQty})", "pd-ctx-btn-crimson", () =>
+                        {
+                            CloseItemContextMenu();
+                            if (DiscardInventoryItem(capturedItemId, capturedQty, out string dMsg, capturedQuality))
+                            {
+                                _selectedBagPlacementId = string.Empty;
+                                _feedback?.ShowToast(dMsg, CombatFeedbackStyle.AchievementToast, 2.2f);
+                                RebuildLeftContent();
+                            }
+                            else
+                            {
+                                _feedback?.ShowToast(dMsg, CombatFeedbackStyle.NormalDamage, 2.0f);
+                            }
+                        }, height: 46f);
+                        discardStackBtn.name = "ctx_btn_discard_stack";
+                        StyleItemContextButton(discardStackBtn);
+                        actionsList.Add(discardStackBtn);
+                    }
+                }
                 else if (discardDef != null) actionsList.Add(BuildHistoricalSeal(discardDef)); // histórico/Pet: sem "Descartar"
             }
 
@@ -5351,6 +5391,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (def == null) return "Item";
             if (GemSocketManager.IsGem(def)) return "Gema de Encaixe";
+            if (EquipmentManager.IsOneHandWeapon(def)) return "Arma 1 Mão (Dir. / Esq.)";
             if (def.EquipSlot != EquipmentSlot.None)
                 return EquipmentManager.GetSlotDisplayName(def.EquipSlot);
             switch (def.Category)
@@ -5380,6 +5421,7 @@ namespace PlanetDiscover.Presentation.UI
                 case EquipmentRarityTier.Legendary:      return "Lendário";
                 case EquipmentRarityTier.UltraLegendary: return "Ultra Lendário";
                 case EquipmentRarityTier.Unique:         return "Único";
+                case EquipmentRarityTier.BossUnique:     return BossUniqueItemRules.TierLabelPt;
                 default:                                 return "Comum";
             }
         }
@@ -5523,8 +5565,8 @@ namespace PlanetDiscover.Presentation.UI
                 if (buffDef.CrystalDustMultiplierBonus > 0f)
                     lines.Add(($"★ Bônus de Pó de Estrela: +{buffDef.CrystalDustMultiplierBonus * 100f:0}%", cosmicCol, true));
 
-                if (buffDef.DurationSeconds > 0f || buffDef.DurationCombats > 0)
-                    lines.Add(($"⏱ Duração: {buffDef.DurationSeconds:0}s ou {buffDef.DurationCombats} combate(s)", neutral, false));
+                if (buffDef.DurationSeconds > 0f)
+                    lines.Add(($"⏱ Duração: {PotionBuffSystem.FormatDurationLabel(buffDef.DurationSeconds)}", neutral, false));
             }
 
             // 4. Alimentos, Bebidas & Sobrevivência (Fome & Sede)
@@ -5562,8 +5604,8 @@ namespace PlanetDiscover.Presentation.UI
                     string buffPrefix = def.IsDrink ? "★ Buff de Bebida (empilha com comida):" : "★ Buff Alimentar:";
                     lines.Add(($"{buffPrefix} {string.Join(" · ", foodParts)}", def.IsDrink ? manaCol : buffCol, true));
                 }
-                if (def.BuffDurationCombats > 0 || def.BuffDurationDays > 0)
-                    lines.Add(($"⏱ Duração: {def.BuffDurationCombats} combate(s) / {def.BuffDurationDays} dia(s)", neutral, false));
+                if (def.BuffDurationSeconds > 0f)
+                    lines.Add(($"⏱ Duração: {PotionBuffSystem.FormatDurationLabel(def.BuffDurationSeconds)}", neutral, false));
             }
 
             // 5. Gemas de Encaixe
@@ -6155,9 +6197,14 @@ namespace PlanetDiscover.Presentation.UI
 
         public bool DiscardInventoryItem(string itemId, out string message)
         {
-            if (_inventory == null || string.IsNullOrEmpty(itemId))
+            return DiscardInventoryItem(itemId, 1, out message, exactQuality: null);
+        }
+
+        public bool DiscardInventoryItem(string itemId, int quantity, out string message, ItemQuality? exactQuality = null)
+        {
+            if (_inventory == null || string.IsNullOrEmpty(itemId) || quantity <= 0)
             {
-                message = "Não foi possível descartar o item.";
+                message = GemUiPt ? "Não foi possível descartar o item." : "Could not discard the item.";
                 return false;
             }
             var def = ItemCatalog.Get(itemId);
@@ -6168,13 +6215,42 @@ namespace PlanetDiscover.Presentation.UI
                 if (!GemUiPt && !string.IsNullOrEmpty(def.Name)) message = message.Replace(def.Name, PlanetDiscover.Core.EnglishTextCatalog.Translate(def.Name));
                 return false;
             }
-            if (_inventory.RemoveItem(itemId, 1))
+
+            int available = _inventory.GetCount(itemId, exactQuality);
+            if (available <= 0)
             {
+                message = GemUiPt ? $"Não foi possível descartar {displayName}." : $"Could not discard {displayName}.";
+                return false;
+            }
+
+            int dropQty = Mathf.Clamp(quantity, 1, available);
+            if (_inventory.RemoveItem(itemId, dropQty, exactQuality))
+            {
+                var session = ResolveSession();
+                session?.NotifyStateChanged();
                 RefreshHeaderResourceIndicators();
-                message = $"Descartado: {displayName} (1x).";
+
+                var dropped = WorldGroundDroppedItemsController.DropDiscardedItemForActiveScene(
+                    itemId,
+                    dropQty,
+                    exactQuality ?? ItemQuality.Normal,
+                    session);
+
+                if (dropped != null)
+                {
+                    message = GemUiPt
+                        ? $"Descartado no chão: {displayName} ({dropQty}x)."
+                        : $"Dropped on ground: {displayName} ({dropQty}x).";
+                }
+                else
+                {
+                    message = GemUiPt
+                        ? $"Descartado: {displayName} ({dropQty}x)."
+                        : $"Discarded: {displayName} ({dropQty}x).";
+                }
                 return true;
             }
-            message = $"Não foi possível descartar {displayName}.";
+            message = GemUiPt ? $"Não foi possível descartar {displayName}." : $"Could not discard {displayName}.";
             return false;
         }
 
@@ -6314,7 +6390,10 @@ namespace PlanetDiscover.Presentation.UI
         {
             Item3DInspectionStage.UiHolderContext = _unit;
             if (_overlay == null || def == null) return;
-            var report = ItemHoverComparisonEngine.BuildComparison(def, _unit, quantity, forcedCompareSlot);
+            EquipmentSlot effectiveCompareSlot = forcedCompareSlot;
+            if (effectiveCompareSlot == EquipmentSlot.None && _unit != null && EquipmentManager.IsOneHandWeapon(def))
+                effectiveCompareSlot = EquipmentManager.ResolveQuickEquipTargetSlot(_unit, def);
+            var report = ItemHoverComparisonEngine.BuildComparison(def, _unit, quantity, effectiveCompareSlot);
             if (report == null) return;
 
             if (_hoverCompareTooltip == null)
@@ -6639,6 +6718,21 @@ namespace PlanetDiscover.Presentation.UI
                 if (report.SetPreview != null)
                 {
                     body.Add(BuildAaaHoverArmorSetBox(report.SetPreview));
+                }
+
+                if (EquipmentManager.IsOneHandWeapon(def) && effectiveCompareSlot == EquipmentSlot.Shield)
+                {
+                    var dwHint = new Label("✦ Duplo-clique (2×): equipa na Mão Esquerda (Empunhadura Dupla) · Clique direito: escolher mão")
+                    {
+                        name = "hover_tooltip_dual_wield_hint",
+                        pickingMode = PickingMode.Ignore
+                    };
+                    dwHint.style.fontSize = 10.5f;
+                    dwHint.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    dwHint.style.color = new Color(0.46f, 0.94f, 1.00f, 0.98f);
+                    dwHint.style.whiteSpace = WhiteSpace.Normal;
+                    dwHint.style.marginTop = 5;
+                    body.Add(dwHint);
                 }
             }
             else
@@ -7991,7 +8085,6 @@ namespace PlanetDiscover.Presentation.UI
                     case EquipmentSlot.Headpiece: return "eq_head_cocar_tech";
                     case EquipmentSlot.LegShinKnee: return "eq_leg_greaves";
                     case EquipmentSlot.Feet: return "eq_feet_boots";
-                    case EquipmentSlot.Shoulder: return "eq_shoulder_pauldron";
                     case EquipmentSlot.Forearm: return "eq_forearm_bracer";
                     case EquipmentSlot.Arm: return "eq_arm_vambrace";
                     case EquipmentSlot.Gloves: return "wpn_t4_luva_lendaria";
@@ -8322,6 +8415,7 @@ namespace PlanetDiscover.Presentation.UI
                 case EquipmentRarityTier.Legendary:      return new Color(1.00f, 0.72f, 0.18f, 1.00f); // T4 Ouro Solar
                 case EquipmentRarityTier.UltraLegendary: return new Color(1.00f, 0.24f, 0.50f, 1.00f); // T5 Carmesim Neon
                 case EquipmentRarityTier.Unique:         return new Color(1.00f, 0.92f, 0.45f, 1.00f); // T6 Dourado Cósmico
+                case EquipmentRarityTier.BossUnique:     return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1.00f); // T7 Único de Chefe
                 default:                                 return new Color(0.85f, 0.72f, 0.32f, 0.85f);
             }
         }
@@ -8336,6 +8430,7 @@ namespace PlanetDiscover.Presentation.UI
                 case EquipmentRarityTier.Legendary:      return new Color(0.30f, 0.19f, 0.05f, 0.88f);
                 case EquipmentRarityTier.UltraLegendary: return new Color(0.32f, 0.06f, 0.16f, 0.90f);
                 case EquipmentRarityTier.Unique:         return new Color(0.34f, 0.27f, 0.07f, 0.94f);
+                case EquipmentRarityTier.BossUnique:     return new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.96f);
                 default:                                 return new Color(0.06f, 0.12f, 0.22f, 0.72f);
             }
         }

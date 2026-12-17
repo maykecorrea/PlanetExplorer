@@ -1886,7 +1886,7 @@ namespace PlanetDiscover.Presentation.UI
             card.Add(newGameBtn);
 
             // Modo Batalha de Esquadrão (RTS): abre por cima e devolve ao menu ao sair.
-            var squadBattleBtn = CreateStyledButton("⚔ BATALHA DE ESQUADRÃO", ButtonVariant.SapphireAction, () =>
+            var squadBattleBtn = CreateStyledButton("BATALHA DE ESQUADRÃO", ButtonVariant.SapphireAction, () =>
             {
                 PlanetDiscover.Presentation.SquadBattle.SquadBattleLauncher.Launch();
             }, height: 50f);

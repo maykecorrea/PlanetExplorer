@@ -421,7 +421,6 @@ namespace PlanetDiscover.Presentation.Characters
             {
                 (EquipmentSlot.Headpiece, unit.EquippedHeadpieceId),
                 (EquipmentSlot.Armor, unit.EquippedArmorId),
-                (EquipmentSlot.Shoulder, unit.EquippedShoulderId),
                 (EquipmentSlot.Arm, unit.EquippedArmId),
                 (EquipmentSlot.Forearm, unit.EquippedForearmId),
                 (EquipmentSlot.Gloves, unit.EquippedGlovesId),
@@ -711,8 +710,8 @@ namespace PlanetDiscover.Presentation.Characters
 
         /// <summary>
         /// Encaixe rígido AAA: mede o comprimento real do osso (até a junta filha) e o tamanho da malha (bounds em mundo)
-        /// e aplica <see cref="EquipmentFitRules.ComputeRigidPlacement"/> — ombreira na junta do ombro e acima do deltoide,
-        /// braçadeiras no meio do osso, coroa sobre o crânio — em vez de colar o pivô da malha na cabeça do osso.
+        /// e aplica <see cref="EquipmentFitRules.ComputeRigidPlacement"/> — braçadeiras no meio do osso e coroa sobre o crânio —
+        /// em vez de colar o pivô da malha na cabeça do osso.
         /// </summary>
         private void FitRigidPieceToBone(GameObject inst, Transform socket, EquipmentSlot slot, Renderer[] renderers)
         {
@@ -910,7 +909,7 @@ namespace PlanetDiscover.Presentation.Characters
 
         private static string BuildSignature(CombatUnitState u, AvatarGenderArchetype g)
         {
-            return $"{(int)g}|{u.EquippedHeadpieceId}|{u.EquippedArmorId}|{u.EquippedShoulderId}|{u.EquippedArmId}|{u.EquippedForearmId}|{u.EquippedGlovesId}|{u.EquippedLegShinKneeId}|{u.EquippedFeetId}";
+            return $"{(int)g}|{u.EquippedHeadpieceId}|{u.EquippedArmorId}|{u.EquippedArmId}|{u.EquippedForearmId}|{u.EquippedGlovesId}|{u.EquippedLegShinKneeId}|{u.EquippedFeetId}";
         }
     }
 }

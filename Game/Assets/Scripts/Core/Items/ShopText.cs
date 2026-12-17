@@ -152,6 +152,7 @@ namespace PlanetDiscover.Core.Items
                 case EquipmentRarityTier.Legendary: return T("LENDÁRIO", "LEGENDARY");
                 case EquipmentRarityTier.UltraLegendary: return T("ULTRA LENDÁRIO", "ULTRA LEGENDARY");
                 case EquipmentRarityTier.Unique: return T("ÚNICO", "UNIQUE");
+                case EquipmentRarityTier.BossUnique: return T(BossUniqueItemRules.TierLabelPt, BossUniqueItemRules.TierLabelEn);
                 default: return T("COMUM", "COMMON");
             }
         }

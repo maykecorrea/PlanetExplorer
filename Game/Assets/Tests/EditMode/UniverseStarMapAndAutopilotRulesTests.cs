@@ -240,5 +240,49 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(TerraNovaOrbitalEntryRules.IsKharDunPlanetId("planet_duna"));
             Assert.IsFalse(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_ferrum"));
         }
+
+        [Test]
+        public void ExpandedStarMap_DoubleClickResolution_WorksWithUnreliableClickCountAndFocusShift()
+        {
+            // 1. Mesmo com PointerUpEvent.clickCount == 1 (New Input System / CapturePointer), 2 cliques rápidos no mesmo planeta ativam viagem.
+            string hitSame = UniverseStarMapRules.ResolveExpandedLeftClickDoubleClickTarget(
+                hitBodyId: "planet_oceania", eventClickCount: 1, clickX: 420f, clickY: 260f, nowSeconds: 10.22f,
+                lastBodyId: "planet_oceania", lastClickX: 420f, lastClickY: 260f, lastClickTimeSeconds: 10.00f);
+            Assert.AreEqual("planet_oceania", hitSame);
+
+            // 2. Se o foco deslocou o planeta para longe do cursor entre o 1º e 2º clique (hitBodyId == null), proximidade + janela ainda ativam!
+            string afterFocusSlide = UniverseStarMapRules.ResolveExpandedLeftClickDoubleClickTarget(
+                hitBodyId: null, eventClickCount: 1, clickX: 428f, clickY: 266f, nowSeconds: 10.35f,
+                lastBodyId: "planet_oceania", lastClickX: 420f, lastClickY: 260f, lastClickTimeSeconds: 10.00f);
+            Assert.AreEqual("planet_oceania", afterFocusSlide);
+
+            // 3. Clique rápido nativo (clickCount >= 2) ativa imediatamente.
+            string nativeDouble = UniverseStarMapRules.ResolveExpandedLeftClickDoubleClickTarget(
+                hitBodyId: "planet_khardun", eventClickCount: 2, clickX: 100f, clickY: 100f, nowSeconds: 20f,
+                lastBodyId: null, lastClickX: 0f, lastClickY: 0f, lastClickTimeSeconds: 0f);
+            Assert.AreEqual("planet_khardun", nativeDouble);
+
+            // 4. Fora da janela temporal (> 0.50s) ou longe do clique anterior não dispara viagem acidental.
+            string tooSlow = UniverseStarMapRules.ResolveExpandedLeftClickDoubleClickTarget(
+                hitBodyId: "planet_oceania", eventClickCount: 1, clickX: 420f, clickY: 260f, nowSeconds: 11.00f,
+                lastBodyId: "planet_oceania", lastClickX: 420f, lastClickY: 260f, lastClickTimeSeconds: 10.00f);
+            Assert.IsNull(tooSlow);
+
+            string tooFar = UniverseStarMapRules.ResolveExpandedLeftClickDoubleClickTarget(
+                hitBodyId: null, eventClickCount: 1, clickX: 520f, clickY: 260f, nowSeconds: 10.20f,
+                lastBodyId: "planet_oceania", lastClickX: 420f, lastClickY: 260f, lastClickTimeSeconds: 10.00f);
+            Assert.IsNull(tooFar);
+        }
+
+        [Test]
+        public void Autopilot_EngageGraceWindow_IgnoresMouseJitterButHonorsExplicitKeyboardInput()
+        {
+            Assert.IsFalse(SpaceAutopilotRules.ShouldCancelForManualInput(default, 0.95f, ignoreMouseDuringGrace: true),
+                "Pico residual de mouse ao fechar o Mapa do Universo não pode cancelar o piloto automático recém-ligado.");
+            Assert.IsTrue(SpaceAutopilotRules.ShouldCancelForManualInput(new SpaceFlightControlInput { ThrottleForward = 1f }, 0f, ignoreMouseDuringGrace: true),
+                "Comando explícito de teclado (W/S/A/D/X) sempre devolve controle ao piloto mesmo durante a janela de graça.");
+            Assert.IsTrue(SpaceAutopilotRules.ShouldCancelForManualInput(default, 0.95f, ignoreMouseDuringGrace: false),
+                "Após a janela de graça, movimento forte do mouse volta a assumir o controle.");
+        }
     }
 }

@@ -14,8 +14,9 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
-    /// Valida o sistema completo da **Forja Espacial**, **Blueprints de Nave**, **Drops de Monstros/Chefes/Naves Orbitais**,
-    /// **11 Artes AAA + USS** e os **4 Sub-Modais** do <see cref="ShipForgeModalView"/> integrados ao <see cref="HangarInteriorRuntimeController"/>.
+    /// Valida o sistema completo da **Forja Espacial**, **Blueprints de Nave**, **Deltas de Equipamento**,
+    /// **Fundição de Sobressalentes**, **Reciclagem em Lote**, **Drops de Monstros/Chefes/Naves Orbitais**,
+    /// **12 Artes AAA + USS** e os **5 Sub-Modais** do <see cref="ShipForgeModalView"/> integrados ao <see cref="HangarInteriorRuntimeController"/>.
     /// </summary>
     public class ShipForgeAndBlueprintDropTests
     {
@@ -52,6 +53,15 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(13, recipes.Count, "A Forja Espacial deve conter todos os 13 módulos exclusivos da Nave-Mãe.");
             Assert.AreEqual(9, ShipForgeBlueprintSystem.GetTotalBlueprintCount(), "Devem existir exatamente 9 módulos avançados trancados por Blueprint.");
 
+            // Garante cobertura 100% de TODO o catálogo oficial de equipamentos de nave
+            var officialCatalog = MothershipLoadoutSystem.GetOfficialShipModuleCatalog();
+            Assert.AreEqual(13, officialCatalog.Count);
+            for (int i = 0; i < officialCatalog.Count; i++)
+            {
+                Assert.IsNotNull(ShipForgeBlueprintSystem.GetRecipeByItemId(officialCatalog[i].Id),
+                    $"Equipamento oficial de nave {officialCatalog[i].Id} precisa ter receita na Forja Espacial.");
+            }
+
             var seenItemIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var seenBpIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -59,6 +69,10 @@ namespace PlanetDiscover.Tests.EditMode
             {
                 var r = recipes[i];
                 Assert.IsTrue(seenItemIds.Add(r.ItemId), $"ItemId duplicado na Forja: {r.ItemId}");
+
+                // Zero wording de "comprar" / "buy" nas receitas
+                Assert.IsFalse((r.DropSourcePt ?? "").IndexOf("comprar", StringComparison.OrdinalIgnoreCase) >= 0);
+                Assert.IsFalse((r.DropSourceEn ?? "").IndexOf("buy", StringComparison.OrdinalIgnoreCase) >= 0);
 
                 var itemDef = ItemCatalog.Get(r.ItemId);
                 Assert.IsNotNull(itemDef, $"Item da receita ausente no ItemCatalog: {r.ItemId}");
@@ -95,7 +109,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(recipe);
             Assert.IsFalse(recipe.RequiresBlueprint);
 
-            // Zera recursos para testar bloqueio por falta de materiais
+            // Zera recursos para testar bloqueio e cálculo exato de faltas
             session.Inventory.Gold = 0;
             session.ResourceMine.Metals = 0;
             session.ResourceMine.Minerals = 0;
@@ -107,6 +121,14 @@ namespace PlanetDiscover.Tests.EditMode
             int beforeInvOrganic = session.Inventory.GetCount("res_organic");
             if (beforeInvOrganic > 0) session.Inventory.RemoveItem("res_organic", beforeInvOrganic);
 
+            var shortfall = ShipForgeBlueprintSystem.ComputeMaterialShortfall(recipe, session.ResourceMine, session.Inventory);
+            Assert.IsFalse(shortfall.HasAll);
+            Assert.AreEqual(recipe.MetalsCost, shortfall.MissingMetals);
+            Assert.AreEqual(recipe.MineralsCost, shortfall.MissingMinerals);
+            Assert.AreEqual(recipe.OrganicCost, shortfall.MissingOrganic);
+            Assert.AreEqual(recipe.SovereignsCost, shortfall.MissingSovereigns);
+            Assert.AreEqual(0, ShipForgeBlueprintSystem.CountCraftableRecipes(session.Hangar, session.ResourceMine, session.Inventory));
+
             var failRes = session.ForgeShipModule(itemId, autoEquip: false);
             Assert.IsFalse(failRes.Ok, "Forja deve falhar sem Metais/Minerais/Orgânica/SOB suficientes.");
 
@@ -115,6 +137,9 @@ namespace PlanetDiscover.Tests.EditMode
             session.ResourceMine.AddResource(PlanetResourceType.Minerals, recipe.MineralsCost + 4, session.Inventory);
             session.ResourceMine.AddResource(PlanetResourceType.OrganicMatter, recipe.OrganicCost + 3, session.Inventory);
             session.Inventory.Gold = recipe.SovereignsCost + 50;
+
+            Assert.IsTrue(ShipForgeBlueprintSystem.ComputeMaterialShortfall(recipe, session.ResourceMine, session.Inventory).HasAll);
+            Assert.GreaterOrEqual(ShipForgeBlueprintSystem.CountCraftableRecipes(session.Hangar, session.ResourceMine, session.Inventory), 1);
 
             int beforeQty = session.Inventory.GetCount(itemId);
             var okRes = session.ForgeShipModule(itemId, autoEquip: false);
@@ -168,36 +193,92 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void Forge_DuplicateBlueprintRecycle_GrantsResourcesAndSovereigns()
+        public void Forge_DuplicateBlueprintRecycle_SingleAndBatch_PreservesUndecodedBlueprints()
         {
             var session = new GameSession();
             var recipe = ShipForgeBlueprintSystem.GetRecipeByBlueprintId("bp_ship_wpn_rail_missiles");
+            var lockedRecipe = ShipForgeBlueprintSystem.GetRecipeByBlueprintId("bp_ship_warp_tachyon_core");
             Assert.IsNotNull(recipe);
+            Assert.IsNotNull(lockedRecipe);
 
-            Assert.IsTrue(session.Inventory.AddItem(recipe.BlueprintItemId, 2));
+            Assert.IsTrue(session.Inventory.AddItem(recipe.BlueprintItemId, 3));
+            Assert.IsTrue(session.Inventory.AddItem(lockedRecipe.BlueprintItemId, 1));
 
             // Não pode reciclar antes de decodificar a primeira cópia
             var earlyRecycle = session.RecycleDuplicateShipBlueprint(recipe.BlueprintItemId);
             Assert.IsFalse(earlyRecycle.Ok);
+            Assert.AreEqual(0, ShipForgeBlueprintSystem.CountDuplicateBlueprintsInInventory(session.Hangar, session.Inventory));
 
-            // Decodifica 1 cópia
+            // Decodifica 1 cópia de rail_missiles (sobram 2 extras; tachyon_core permanece não decodificado)
             var dec = session.UnlockShipForgeBlueprint(recipe.BlueprintItemId);
             Assert.IsTrue(dec.Ok);
-            Assert.AreEqual(1, session.Inventory.GetCount(recipe.BlueprintItemId));
+            Assert.AreEqual(2, session.Inventory.GetCount(recipe.BlueprintItemId));
+            Assert.AreEqual(2, ShipForgeBlueprintSystem.CountDuplicateBlueprintsInInventory(session.Hangar, session.Inventory));
 
             int metals0 = session.ResourceMine.Metals;
             int minerals0 = session.ResourceMine.Minerals;
             int organic0 = session.ResourceMine.OrganicMatter;
             int gold0 = session.Inventory.Gold;
 
-            // Recicla a cópia extra
+            // Recicla 1 cópia individual
             var rec = session.RecycleDuplicateShipBlueprint(recipe.BlueprintItemId);
             Assert.IsTrue(rec.Ok, rec.Message);
-            Assert.AreEqual(0, session.Inventory.GetCount(recipe.BlueprintItemId));
+            Assert.AreEqual(1, session.Inventory.GetCount(recipe.BlueprintItemId));
             Assert.AreEqual(metals0 + recipe.RecycleMetals, session.ResourceMine.Metals);
             Assert.AreEqual(minerals0 + recipe.RecycleMinerals, session.ResourceMine.Minerals);
             Assert.AreEqual(organic0 + recipe.RecycleOrganic, session.ResourceMine.OrganicMatter);
             Assert.AreEqual(gold0 + recipe.RecycleSovereigns, session.Inventory.Gold);
+
+            // Recicla em lote a cópia extra restante — sem tocar no Blueprint ainda não decodificado!
+            var batch = ShipForgeBlueprintSystem.TryRecycleAllDuplicateBlueprints(session.Hangar, session.ResourceMine, session.Inventory);
+            Assert.IsTrue(batch.Ok, batch.Message);
+            Assert.AreEqual(1, batch.RecycledCount);
+            Assert.AreEqual(0, session.Inventory.GetCount(recipe.BlueprintItemId));
+            Assert.AreEqual(1, session.Inventory.GetCount(lockedRecipe.BlueprintItemId),
+                "Reciclagem em lote nunca pode consumir Blueprint ainda não decodificado.");
+        }
+
+        [Test]
+        public void Forge_UpgradeDeltaAndSpareModuleSmelting_ComputeAccurateGainsAndReturn45Percent()
+        {
+            var session = new GameSession();
+            var loadout = session.GetOrCreateMothershipLoadout();
+            loadout.SetEquippedId(MothershipSlotType.Weapon, "ship_wpn_twin_laser");
+
+            // Comparação T1 -> T4 Lendário mostra ganho claro de PC e ATQ
+            var delta = ShipForgeBlueprintSystem.ComputeUpgradeDelta(loadout, "ship_wpn_nova_plasma_cannon");
+            Assert.IsTrue(delta.Valid);
+            Assert.IsTrue(delta.IsUpgrade);
+            Assert.IsFalse(delta.IsSameAsEquipped);
+            Assert.Greater(delta.CombatPowerDelta, 0);
+            Assert.Greater(delta.AttackDelta, 15f);
+            Assert.Greater(delta.CritPercentDelta, 10f);
+            var chips = ShipForgeBlueprintSystem.FormatUpgradeDeltaChips(delta, english: false);
+            Assert.GreaterOrEqual(chips.Count, 3);
+
+            // Mesmo módulo equipado tem delta 0 e flag IsSameAsEquipped
+            var sameDelta = ShipForgeBlueprintSystem.ComputeUpgradeDelta(loadout, "ship_wpn_twin_laser");
+            Assert.IsTrue(sameDelta.IsSameAsEquipped);
+            Assert.AreEqual(0, sameDelta.CombatPowerDelta);
+
+            // Fundição de cópia sobressalente devolve 45% dos recursos sem desequipar o instalado
+            Assert.IsTrue(session.Inventory.AddItem("ship_wpn_twin_laser", 1));
+            var yield = ShipForgeBlueprintSystem.GetModuleSmeltYield("ship_wpn_twin_laser");
+            Assert.IsTrue(yield.Valid);
+            int m0 = session.ResourceMine.Metals;
+            int min0 = session.ResourceMine.Minerals;
+            int org0 = session.ResourceMine.OrganicMatter;
+            int g0 = session.Inventory.Gold;
+
+            var smelt = ShipForgeBlueprintSystem.TrySmeltSpareShipModule(session.ResourceMine, session.Inventory, "ship_wpn_twin_laser");
+            Assert.IsTrue(smelt.Ok, smelt.Message);
+            Assert.AreEqual(0, session.Inventory.GetCount("ship_wpn_twin_laser"));
+            Assert.AreEqual("ship_wpn_twin_laser", loadout.GetEquippedId(MothershipSlotType.Weapon),
+                "Fundir cópia sobressalente não pode remover o módulo equipado.");
+            Assert.AreEqual(m0 + yield.Metals, session.ResourceMine.Metals);
+            Assert.AreEqual(min0 + yield.Minerals, session.ResourceMine.Minerals);
+            Assert.AreEqual(org0 + yield.Organic, session.ResourceMine.OrganicMatter);
+            Assert.AreEqual(g0 + yield.Sovereigns, session.Inventory.Gold);
         }
 
         [Test]
@@ -253,7 +334,7 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void ArtAndUi_All11ShipForgeTexturesStyleSheetAnd4SubModals_LoadAndCycleCleanly()
+        public void ArtAndUi_All12ShipForgeTexturesStyleSheetAnd5SubModals_LoadAndCycleCleanly()
         {
             Assert.IsNotNull(Resources.Load<StyleSheet>(ShipForgeModalView.StyleSheetResourcePath),
                 $"USS ausente em Resources/{ShipForgeModalView.StyleSheetResourcePath}");
@@ -268,6 +349,7 @@ namespace PlanetDiscover.Tests.EditMode
                 ShipForgeModalView.CraftBtnResourcePath,
                 ShipForgeModalView.UnlockBtnResourcePath,
                 ShipForgeModalView.EmblemResourcePath,
+                ShipForgeModalView.ResultBurstResourcePath,
                 ShipForgeModalView.BlueprintRareIconPath,
                 ShipForgeModalView.BlueprintEpicIconPath,
                 ShipForgeModalView.BlueprintLegendaryIconPath
@@ -294,7 +376,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(ctrl.ShipForgeModal);
             Assert.AreEqual("ship_wpn_twin_laser", ctrl.ShipForgeModal.SelectedRecipeItemId);
 
-            // Cicla pelos 4 Sub-Modais AAA e valida HandleEscape fechando o sub-modal primeiro
+            // Cicla pelos 5 Sub-Modais AAA e valida HandleEscape fechando o sub-modal primeiro
             ctrl.ShipForgeModal.OpenForgeConfirmModal("ship_wpn_twin_laser");
             Assert.IsTrue(ctrl.ShipForgeModal.IsAnySubModalOpen);
             ctrl.ShipForgeModal.HandleEscape();
@@ -314,9 +396,42 @@ namespace PlanetDiscover.Tests.EditMode
             ctrl.ShipForgeModal.HandleEscape();
             Assert.IsFalse(ctrl.ShipForgeModal.IsAnySubModalOpen);
 
-            // Segundo Escape fecha o painel da Forja Espacial
+            ctrl.ShipForgeModal.OpenSmeltConfirmModal("ship_wpn_twin_laser");
+            Assert.IsTrue(ctrl.ShipForgeModal.IsAnySubModalOpen);
+            ctrl.ShipForgeModal.HandleEscape();
+            Assert.IsFalse(ctrl.ShipForgeModal.IsAnySubModalOpen);
+
+            // Escape seguinte fecha o painel da Forja Espacial
             ctrl.ShipForgeModal.HandleEscape();
             Assert.IsFalse(ctrl.IsShipForgeModalOpen);
+        }
+
+        [Test]
+        public void ShipEquipmentAndForge_UseOfficialSovereignCoin_LevelShipStage_AndForgeOnly()
+        {
+            Assert.AreEqual(CosmicTheme.IconSovereignCoin3D, ShipEquipmentModalView.SovereignsIconResourcePath,
+                "Menu da Nave deve usar a moeda oficial de Soberanos (CosmicTheme.IconSovereignCoin3D).");
+            Assert.AreEqual(CosmicTheme.IconSovereignCoin3D, ShipForgeModalView.SovereignsIconPath,
+                "Forja Espacial deve usar a moeda oficial de Soberanos (CosmicTheme.IconSovereignCoin3D).");
+            Assert.IsNotNull(Resources.Load<Texture2D>(CosmicTheme.IconSovereignCoin3D),
+                "Textura oficial icon_sovereign_coin_3d deve carregar em Resources.");
+
+            var stageGo = new GameObject("TestShip3DStage");
+            _created.Add(stageGo);
+            var stage = stageGo.AddComponent<Ship3DInspectionStage>();
+            stage.EnsureBuilt();
+            stage.ResetOrbit();
+
+            Assert.IsNotNull(stage.ShipPivot);
+            Assert.IsNotNull(stage.StageCamera);
+            float pivotPitchX = Mathf.DeltaAngle(0f, stage.ShipPivot.localEulerAngles.x);
+            Assert.AreEqual(0f, pivotPitchX, 0.05f, "Nave 3D no palco deve permanecer nivelada (pitch apenas na câmera, nunca entortando o casco).");
+            Assert.Greater(stage.StageCamera.transform.localPosition.y, 0.5f, "Câmera orbital deve prover a elevação de ângulo heroico.");
+
+            var equipGo = new GameObject("TestShipEquipModal");
+            _created.Add(equipGo);
+            var modal = equipGo.AddComponent<ShipEquipmentModalView>();
+            Assert.IsFalse(modal.IsArsenalCatalogAllowed, "Compra direta de peças no Menu da Nave deve permanecer desabilitada (somente Forja Espacial).");
         }
     }
 }

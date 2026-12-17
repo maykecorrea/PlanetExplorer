@@ -155,33 +155,6 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
-
-            PublishCombatFlowToHud();
-        }
-
-        private void PublishCombatFlowToHud()
-        {
-            if (!Application.isPlaying) return;
-            string bufLabel = null;
-            if (_fluidBuffer.HasBufferedDodge) bufLabel = "FILA: ESQUIVA [SHIFT]";
-            else if (_fluidBuffer.HasBufferedRelic) bufLabel = "FILA: RAÍZES DA GÊNESE";
-            else if (_fluidBuffer.BufferedSkillSlot >= 0) bufLabel = $"FILA: SKILL [{_fluidBuffer.BufferedSkillSlot + 1}]";
-
-            bool inFight = (_target != null && IsAlive(_target)) || _combatFlow.ComboChain > 0 || _combatFlow.Flow01 > 0.02f || _dodge.CooldownLeft > 0.05f || bufLabel != null;
-            PlanetDiscover.Presentation.UI.SkillStageAndCombatFlowHud.PublishCombatFlow(
-                new PlanetDiscover.Presentation.UI.CombatFlowHudSnapshot
-                {
-                    Visible = inFight,
-                    Flow01 = _combatFlow.Flow01,
-                    RankLabel = _combatFlow.CurrentRankLabel,
-                    ComboChain = _combatFlow.ComboChain,
-                    PerfectDodgeCounterActive = _combatFlow.IsPerfectDodgeCounterActive,
-                    DodgeCooldownRemaining = _dodge.CooldownLeft,
-                    DodgeCooldownTotal = DodgeRollState.CooldownSeconds,
-                    DodgeInvulnerable = _dodge.IsInvulnerable,
-                    BufferedActionLabel = bufLabel
-                },
-                Session != null && Session.ActiveLanguage == PlanetDiscover.Core.GameLanguage.EN);
         }
 
         // ===== Gestos de suporte: cura / buff / invocação (cai no MagicHeal se o perfil não tiver o clip) =====

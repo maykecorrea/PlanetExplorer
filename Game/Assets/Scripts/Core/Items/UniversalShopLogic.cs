@@ -127,8 +127,10 @@ namespace PlanetDiscover.Core.Items
                     {
                         var entry = shop.Stock[i];
                         if (entry == null || string.IsNullOrEmpty(entry.ItemId)) continue;
+                        if (!BossUniqueItemRules.CanAppearInShopForSale(entry.ItemId)) continue; // Únicos de Chefe NUNCA à venda em lojas
                         var def = ItemCatalog.Get(entry.ItemId);
-                        if (def != null && !HistoricalItemRules.CanListInShop(def)) continue; // históricos/Pets nunca à venda
+                        if (def == null) continue; // ignora itens removidos/legados (ex.: eq_shoulder_pauldron de saves antigos)
+                        if (!HistoricalItemRules.CanListInShop(def) || !BossUniqueItemRules.CanAppearInShopForSale(def)) continue; // históricos/Pets/BossUnique nunca à venda
                         var cat = ClassifyCategory(def);
                         string rawName = !string.IsNullOrEmpty(entry.DisplayName) ? entry.DisplayName : (def?.Name ?? entry.ItemId);
                         string name = Tr(rawName);
@@ -324,6 +326,7 @@ namespace PlanetDiscover.Core.Items
         {
             if (def == null) return false;
             if (HistoricalItemRules.IsProtected(def)) return false; // históricos/Pets nunca são sucata
+            if (BossUniqueItemRules.IsBossExclusive(def)) return false; // Únicos de Chefe nunca são sucata
             if (GemSocketManager.IsGem(def.Id)) return false;
             if (def.Category == ItemCategory.Consumable || def.Category == ItemCategory.Food) return false;
             if (def.Category == ItemCategory.Seed || def.Category == ItemCategory.Crop) return false;
@@ -445,6 +448,7 @@ namespace PlanetDiscover.Core.Items
                 case EquipmentRarityTier.Legendary: return "LENDÁRIO";
                 case EquipmentRarityTier.UltraLegendary: return "ULTRA LENDÁRIO";
                 case EquipmentRarityTier.Unique: return "ÚNICO";
+                case EquipmentRarityTier.BossUnique: return BossUniqueItemRules.TierLabelPt;
                 default: return "COMUM";
             }
         }

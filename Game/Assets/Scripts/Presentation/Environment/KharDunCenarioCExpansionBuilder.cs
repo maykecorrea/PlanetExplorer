@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation.AureaNexo;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -11,24 +13,32 @@ namespace PlanetDiscover.Presentation
     /// <summary>
     /// Construtor runtime AAA da expansão 5× do Cenário C de Khar-Dûn (180×74 = 288 m × 118,4 m):
     /// 1) Remove o Boss do antigo ponto curto (antiga câmara oeste vira "Salão dos Ecos" abrindo passagem ampla);
-    /// 2) Remove paredes/rochas assadas da antiga borda oeste que bloqueavam a passagem para as profundezas 5×;
+    /// 2) Revisa/remove props legados mal posicionados ou duplicados (ex.: pedestais brancos amontoados em checkpoints)
+    ///    e garante PBR real em props assados restantes;
     /// 3) Gera pisos 3D de pedra detalhada (albedo + normal + tangentes + MeshCollider + degraus) para toda a
     ///    área expandida 5× e a nova Fenda de Magma na Cidadela Final;
     /// 4) Reposiciona os sockets do Boss, Auto-Checkpoint de entrada, Fenda de Magma, Galeria Desabando,
-    ///    luzes de luta e pilares dos 2 portões lá no EXTREMO FINAL Oeste da fase;
+    ///    luzes de luta e pilares monumentais AAA dos 2 portões (Obeliscos Flutuantes de Áurea-Nexo + Pilares da Serpente);
     /// 5) Instancia todos os novos sockets (E6..E15, Generais Profundos, 4 novos Baús), visuais 3D dos inimigos
-    ///    e ambientação AAA (arcos monumentais, cristais luminosos com textura, lanternas e luzes de caverna).
+    ///    e ambientação épica AAA nas 6 zonas integrando Cidade (Áurea-Nexo), Ruínas (Vael-Mora), Forja/Bazar do Anão
+    ///    (Ship/Hangar), Caverna Nativa (Khar-Dûn) e Flora Bioluminescente (Stage01Props).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class KharDunCenarioCExpansionBuilder : MonoBehaviour
     {
         public const string RootName = "KharDun_CenarioC_5xExpansion";
+        public const string VisualOnlyDressingRootName = "Cavern5x_EnvironmentalDressing_CavernVisualOnly";
         public const int FloorChunkCells = 24;
 
         public int BuiltFloorChunkCount { get; private set; }
         public int SpawnedExpansionEnemyCount { get; private set; }
         public int SpawnedExpansionPropCount { get; private set; }
+        public int DistinctDressingAssetCount { get; private set; }
+        public int RetiredLegacyPropCount { get; private set; }
         public bool BossRelocatedToFarEnd { get; private set; }
+
+        private AureaNexoAssetSlotLoader _aureaLoader;
+        private readonly Dictionary<string, Material> _pbrMatCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
 
         public static KharDunCenarioCExpansionBuilder EnsureInScene(KharDunSceneRuntimeController runtime, KharDunCenarioCGridData grid)
         {
@@ -46,7 +56,9 @@ namespace PlanetDiscover.Presentation
 
         private void Build(KharDunSceneRuntimeController runtime, KharDunCenarioCGridData grid)
         {
-            // 1. Abre a antiga parede oeste da cena assada e desativa qualquer Boss assado no ponto antigo
+            _aureaLoader = new AureaNexoAssetSlotLoader();
+
+            // 1. Abre a antiga parede oeste, desativa o Boss antigo e revisa/repara props assados repetitivos ou sem textura
             ClearLegacyWesternBoundaryAndOldBoss(grid);
 
             // 2. Constrói pisos 3D detalhados + degraus + Fenda de Magma no extremo final da caverna 5×
@@ -65,16 +77,16 @@ namespace PlanetDiscover.Presentation
             }
             SyncSocketsAndSpawnExpansionEnemies(socketsRoot, grid);
 
-            // 4. Reposiciona luzes da arena do Boss e pilares dos 2 portões para a nova Cidadela Final
+            // 4. Reposiciona luzes da arena do Boss e pilares monumentais AAA dos 2 portões na Cidadela Final
             RelocateAndRebuildBossCitadelLightingAndPylons(grid);
 
-            // 5. Ambientação AAA nas novas galerias 5× (arcos, cristais luminosos, lanternas, pilares e pontos de luz)
+            // 5. Ambientação épica AAA em todas as 6 zonas (Cidade do Koor, Entrada, Ruínas, Águas, Abismo & Cidadela Final)
             DressExpandedCavernGalleries(grid);
 
             Physics.SyncTransforms();
         }
 
-        private static void ClearLegacyWesternBoundaryAndOldBoss(KharDunCenarioCGridData grid)
+        private void ClearLegacyWesternBoundaryAndOldBoss(KharDunCenarioCGridData grid)
         {
             // Esconde malhas assadas de parede/magma da planta antiga 60×44:
             // o KharDunCavernEnclosureController recria TODOS os paredões (detalhados, com tangentes e textura seamless)
@@ -100,6 +112,22 @@ namespace PlanetDiscover.Presentation
                     tr.gameObject.SetActive(false);
                     continue;
                 }
+
+                // Retira props legados duplicados/errados próximos a checkpoints ou no antigo Salão dos Ecos
+                if (tr.GetComponentInParent<CheckpointMonolithVisual>() == null
+                    && KharDunCenarioCEpicDressingCatalog.ShouldRetireLegacyBakedProp(n, tr.position.x, tr.position.z, grid))
+                {
+                    // Só age na raiz do prop legado (evita contar sub-malhas)
+                    if (tr.parent == null || !KharDunCenarioCEpicDressingCatalog.ShouldRetireLegacyBakedProp(tr.parent.name, tr.parent.position.x, tr.parent.position.z, grid))
+                    {
+                        tr.gameObject.SetActive(false);
+                        RetiredLegacyPropCount++;
+                    }
+                    continue;
+                }
+
+                // Garante textura PBR em props legados assados que permaneceram na cena (nunca branco liso!)
+                RepairUntexturedLegacyKharDunPropIfNeeded(tr);
 
                 // Anel de bordas assado da planta 60×44 (Edge_*): são blocos de 12-14 m esticados na vertical (escala não
                 // uniforme) pensados para ficar FORA do mapa antigo. Na planta 5× (X -192..96, Z -24..94) o anel antigo cai
@@ -134,6 +162,38 @@ namespace PlanetDiscover.Presentation
                             tr.gameObject.SetActive(false);
                     }
                 }
+            }
+        }
+
+        private void RepairUntexturedLegacyKharDunPropIfNeeded(Transform tr)
+        {
+            if (tr == null) return;
+            string low = tr.name.ToLowerInvariant();
+            string stem = null;
+            if (low.StartsWith("cave_entrance_arch_khardun", StringComparison.Ordinal)) stem = "cave_entrance_arch_khardun";
+            else if (low.StartsWith("prop_mine_support_arch", StringComparison.Ordinal)) stem = "prop_mine_support_arch";
+            else if (low.StartsWith("prop_water_basin", StringComparison.Ordinal)) stem = "prop_water_basin";
+            else if (low.StartsWith("camp_shelter_khardun", StringComparison.Ordinal)) stem = "camp_shelter_khardun";
+            else if (low.StartsWith("camp_supplies_khardun", StringComparison.Ordinal)) stem = "camp_supplies_khardun";
+            else if (low.StartsWith("prop_crystal_pedestal", StringComparison.Ordinal)) stem = "prop_crystal_pedestal";
+            if (stem == null) return;
+
+            var renderers = tr.GetComponentsInChildren<MeshRenderer>(true);
+            for (int r = 0; r < renderers.Length; r++)
+            {
+                var mr = renderers[r];
+                if (mr == null) continue;
+                var cur = mr.sharedMaterial;
+                bool needsFix = cur == null
+                    || cur.shader == null
+                    || cur.shader.name.Contains("Error")
+                    || (cur.HasProperty("_BaseMap") && cur.GetTexture("_BaseMap") == null && cur.mainTexture == null);
+                if (!needsFix) continue;
+
+                Material pbr = stem == "prop_crystal_pedestal"
+                    ? KharDunSceneRuntimeController.ResolveCrystalPedestalBasePbrMaterial()
+                    : ResolveKharDunNativePropPbr(stem);
+                if (pbr != null) mr.sharedMaterial = pbr;
             }
         }
 
@@ -508,21 +568,29 @@ namespace PlanetDiscover.Presentation
             MoveNamedLight("Light_Boss_Colosso_MagmaRim", new Vector3(minX + 4.5f, 5.8f, minZ + 12f));
             MoveNamedLight("Light_Boss_Colosso_VioletRim", new Vector3(midX - 3f, 7.0f, maxZ - 14f));
 
-            // Cria pilares monumentais ladeando os 2 portões da nova Cidadela Final
+            // Cria pilares monumentais AAA ladeando os 2 portões da nova Cidadela Final
+            // (Obeliscos Flutuantes de Cristal de Áurea-Nexo no Portão 0 + Pilares da Serpente de Vael-Mora no Portão 1,
+            // substituindo definitivamente os antigos pedestais brancos sem textura!)
             var pylonsRoot = new GameObject("Cavern5x_FinalBossGatePylons").transform;
             pylonsRoot.SetParent(transform, false);
-            var pillarPrefab = Resources.Load<GameObject>("Models/KharDun/prop_crystal_pedestal")
-                               ?? Resources.Load<GameObject>("Models/KharDun/prop_crystal_lantern");
+            var pylonsVisualContainer = new GameObject("GatePylons_CavernVisualOnly").transform;
+            pylonsVisualContainer.SetParent(pylonsRoot, false);
+
             for (int i = 0; i < KharDunCenarioCGridData.BossArenaGateCount; i++)
             {
                 KharDunCenarioCGridData.GetBossArenaGate(i, out int gx0, out int gy0, out int gx1, out int gy1);
+                KharDunCenarioCEpicDressingCatalog.GetBossGatePylonSpec(
+                    i, out string resPath, out var lib, out float targetH, out float extraZ);
+
+                var pillarPrefab = Resources.Load<GameObject>(resPath)
+                                   ?? Resources.Load<GameObject>("Models/KharDun/cavern_light_pillar_4sides");
                 float gxW = KharDunCenarioCGridData.GridToWorldX(gx0) + 0.35f;
-                float zNorth = KharDunCenarioCGridData.GridToWorldZ(gy0) + 1.15f;
-                float zSouth = KharDunCenarioCGridData.GridToWorldZ(gy1) - 1.15f;
+                float zNorth = KharDunCenarioCGridData.GridToWorldZ(gy0) + extraZ;
+                float zSouth = KharDunCenarioCGridData.GridToWorldZ(gy1) - extraZ;
                 float py = grid.GetWorldYAt(gx0, (gy0 + gy1) / 2);
 
-                SpawnGatePylon(pylonsRoot, pillarPrefab, $"BossGate{i}_Pylon_North", new Vector3(gxW, py, zNorth));
-                SpawnGatePylon(pylonsRoot, pillarPrefab, $"BossGate{i}_Pylon_South", new Vector3(gxW, py, zSouth));
+                SpawnGatePylon(pylonsVisualContainer, pillarPrefab, resPath, lib, $"BossGate{i}_Pylon_North", new Vector3(gxW, py, zNorth), 180f, targetH, i == 0 ? 8f : 0f);
+                SpawnGatePylon(pylonsVisualContainer, pillarPrefab, resPath, lib, $"BossGate{i}_Pylon_South", new Vector3(gxW, py, zSouth), 0f, targetH, i == 0 ? -8f : 0f);
             }
         }
 
@@ -532,14 +600,31 @@ namespace PlanetDiscover.Presentation
             if (go != null) go.transform.position = newPos;
         }
 
-        private void SpawnGatePylon(Transform parent, GameObject prefab, string name, Vector3 pos)
+        private void SpawnGatePylon(
+            Transform parent,
+            GameObject prefab,
+            string resourcePath,
+            KharDunCenarioCAssetLibrary library,
+            string name,
+            Vector3 pos,
+            float yawDeg,
+            float targetHeight,
+            float spinDegPerSec)
         {
             GameObject go;
             if (prefab != null)
             {
-                go = Instantiate(prefab, pos, Quaternion.identity, parent);
+                go = Instantiate(prefab, pos, Quaternion.Euler(0f, yawDeg, 0f), parent);
                 go.name = name;
-                HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(go.transform, 3.6f);
+                string fileName = Path.GetFileNameWithoutExtension(resourcePath);
+                ApplyCuratedPropPbr(go, library, fileName, "cyan");
+                ScaleAndGroundProp(go.transform, pos.y - 0.06f, targetHeight, KharDunCenarioCPropRole.CitadelSentinel);
+                if (Mathf.Abs(spinDegPerSec) > 0.01f)
+                {
+                    var spinner = go.AddComponent<AureaNexoAmbientSpinner>();
+                    spinner.DegreesPerSecond = spinDegPerSec;
+                    spinner.BobVertically = false;
+                }
             }
             else
             {
@@ -549,151 +634,476 @@ namespace PlanetDiscover.Presentation
                 go.transform.position = pos + Vector3.up * 1.8f;
                 go.transform.localScale = new Vector3(0.85f, 1.8f, 0.85f);
             }
-            foreach (var c in go.GetComponentsInChildren<Collider>(true))
-                if (c != null) c.enabled = false;
+            StripCollidersSafe(go);
             SpawnedExpansionPropCount++;
         }
 
         private void DressExpandedCavernGalleries(KharDunCenarioCGridData grid)
         {
-            var dressRoot = new GameObject("Cavern5x_EnvironmentalDressing").transform;
+            var dressRoot = new GameObject(VisualOnlyDressingRootName).transform;
             dressRoot.SetParent(transform, false);
 
-            var crystalPrefab = Resources.Load<GameObject>("Models/KharDun/prop_crystal_cluster");
-            var lanternPrefab = Resources.Load<GameObject>("Models/KharDun/prop_crystal_lantern");
-            var pedestalPrefab = Resources.Load<GameObject>("Models/KharDun/prop_crystal_pedestal");
-            var archPrefab = Resources.Load<GameObject>("Models/KharDun/cave_entrance_arch_khardun");
+            var props = KharDunCenarioCEpicDressingCatalog.BuildAllProps();
+            var prefabCache = new Dictionary<string, GameObject>(StringComparer.OrdinalIgnoreCase);
+            var distinctLoaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // 1) Arcos monumentais nas 2 grandes travessias (saída do Salão dos Ecos e entrada da Cidadela Final)
-            if (archPrefab != null)
+            for (int i = 0; i < props.Count; i++)
             {
-                SpawnMonumentalArch(dressRoot, archPrefab, "Arch_GatewayToDeepCaverns", grid, 118, 36, 90f, 8.5f);
-                SpawnMonumentalArch(dressRoot, archPrefab, "Arch_GatewayToCrystalAbyss", grid, 72, 36, 90f, 8.2f);
-                SpawnMonumentalArch(dressRoot, archPrefab, "Arch_GatewayToFinalCitadel", grid, 26, 35, 90f, 9.2f);
-            }
+                var spec = props[i];
+                if (spec == null || string.IsNullOrWhiteSpace(spec.ResourcePath)) continue;
 
-            // 2) Aglomerados de cristais brilhantes encostados nas paredes (NUNCA bloqueando caminhos!)
-            var crystalSpots = new (int gx, int gy, float scale, string variant)[]
-            {
-                // Transição do Salão dos Ecos -> Galerias das Águas
-                (117, 31, 2.3f, "cyan"), (117, 41, 2.1f, "cyan"),
-                (112, 27, 2.5f, "cyan"), (112, 45, 2.4f, "cyan"),
-                // Ala Norte Alagada
-                (108,  9, 2.6f, "cyan"), ( 92,  9, 2.4f, "cyan"), ( 80, 10, 2.2f, "violet"),
-                (108, 22, 2.0f, "cyan"), ( 84, 22, 2.2f, "cyan"),
-                // Salão Central das Águas Subterrâneas
-                ( 90, 28, 2.5f, "cyan"), (110, 44, 2.3f, "cyan"), ( 89, 44, 2.4f, "violet"),
-                // Ala Sul Submersa
-                (108, 50, 2.4f, "cyan"), ( 92, 64, 2.6f, "violet"), ( 78, 51, 2.3f, "cyan"),
-                (108, 64, 2.1f, "amber"),
-                // Ponte & Câmara dos Cristais Gigantes
-                ( 65, 29, 2.9f, "violet"), ( 47, 29, 2.8f, "cyan"), ( 65, 43, 2.7f, "cyan"), ( 47, 43, 2.9f, "violet"),
-                // Galeria Cristalina Norte
-                ( 62,  9, 2.8f, "violet"), ( 48,  9, 2.6f, "cyan"), ( 34, 10, 2.5f, "violet"),
-                ( 62, 23, 2.3f, "cyan"),
-                // Lago Subterrâneo Sul
-                ( 62, 49, 2.5f, "cyan"), ( 48, 64, 2.7f, "cyan"), ( 34, 63, 2.5f, "violet"),
-                // Avenida do Colosso & Vestíbulo Final
-                ( 32, 32, 2.6f, "violet"), ( 32, 40, 2.6f, "violet"),
-                ( 24, 30, 2.4f, "amber"),  ( 24, 41, 2.4f, "amber"),
-                // Bordas da Cidadela Final do Boss
-                ( 18, 17, 2.8f, "violet"), (  5, 17, 2.8f, "cyan"),
-                ( 18, 55, 2.8f, "violet"), (  6, 55, 2.6f, "amber"),
-            };
+                int gx = Mathf.Clamp(Mathf.RoundToInt(spec.GridX), 0, KharDunCenarioCGridData.Width - 1);
+                int gy = Mathf.Clamp(Mathf.RoundToInt(spec.GridY), 0, KharDunCenarioCGridData.Height - 1);
 
-            if (crystalPrefab != null)
-            {
-                for (int i = 0; i < crystalSpots.Length; i++)
+                if (!prefabCache.TryGetValue(spec.ResourcePath, out GameObject prefab))
                 {
-                    var sp = crystalSpots[i];
-                    if (!grid.InBounds(sp.gx, sp.gy)) continue;
-                    Vector3 pos = new Vector3(
-                        KharDunCenarioCGridData.GridToWorldX(sp.gx),
-                        grid.GetWorldYAt(sp.gx, sp.gy) - 0.08f,
-                        KharDunCenarioCGridData.GridToWorldZ(sp.gy));
-                    var inst = Instantiate(crystalPrefab, pos, Quaternion.Euler(0f, (i * 53f) % 360f, 0f), dressRoot);
-                    inst.name = $"prop_crystal_cluster_5x_{i:00}";
-                    HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(inst.transform, sp.scale);
-                    foreach (var c in inst.GetComponentsInChildren<Collider>(true))
-                        if (c != null) c.enabled = false;
-                    var pbr = KharDunSceneRuntimeController.ResolveCrystalClusterPbrMaterial(sp.variant);
-                    if (pbr != null)
-                    {
-                        foreach (var mr in inst.GetComponentsInChildren<MeshRenderer>(true))
-                            if (mr != null) mr.sharedMaterial = pbr;
-                    }
-                    SpawnedExpansionPropCount++;
+                    prefab = Resources.Load<GameObject>(spec.ResourcePath);
+                    prefabCache[spec.ResourcePath] = prefab;
                 }
+                if (prefab == null) continue;
+
+                float wx = KharDunCenarioCGridData.GridToWorldX(spec.GridX);
+                float wz = KharDunCenarioCGridData.GridToWorldZ(spec.GridY);
+                float floorY = grid.GetWorldYAt(gx, gy);
+                Vector3 pos = new Vector3(wx, floorY + spec.VerticalOffsetMeters, wz);
+
+                var inst = Instantiate(prefab, pos, Quaternion.Euler(0f, spec.YawDegrees, 0f), dressRoot);
+                inst.name = spec.Id;
+
+                string fileName = Path.GetFileNameWithoutExtension(spec.ResourcePath);
+                ApplyCuratedPropPbr(inst, spec.Library, fileName, spec.ColorVariant);
+                ScaleAndGroundProp(inst.transform, floorY + spec.VerticalOffsetMeters, spec.TargetHeightMeters, spec.Role);
+                StripCollidersSafe(inst);
+
+                if (Mathf.Abs(spec.GentleSpinDegPerSec) > 0.01f)
+                {
+                    var spinner = inst.AddComponent<AureaNexoAmbientSpinner>();
+                    spinner.DegreesPerSecond = spec.GentleSpinDegPerSec;
+                    spinner.BobVertically = false;
+                }
+
+                distinctLoaded.Add(spec.ResourcePath);
+                SpawnedExpansionPropCount++;
             }
 
-            // 3) Lanternas de cristal & pedestais luminosos iluminando as galerias e poças d'água
-            var lanternSpots = new (int gx, int gy, Color glow)[]
-            {
-                (114, 36, new Color(0.38f, 0.88f, 1.00f)),
-                (100, 36, new Color(0.45f, 0.92f, 1.00f)),
-                ( 96, 15, new Color(0.36f, 0.90f, 1.00f)),
-                ( 96, 57, new Color(0.42f, 0.86f, 1.00f)),
-                ( 78, 36, new Color(0.70f, 0.62f, 1.00f)),
-                ( 57, 36, new Color(0.68f, 0.56f, 1.00f)),
-                ( 50, 16, new Color(0.42f, 0.92f, 1.00f)),
-                ( 48, 56, new Color(0.36f, 0.90f, 1.00f)),
-                ( 38, 36, new Color(0.84f, 0.54f, 1.00f)),
-                ( 25, 36, new Color(1.00f, 0.72f, 0.34f)),
-            };
+            DistinctDressingAssetCount = distinctLoaded.Count;
 
-            for (int i = 0; i < lanternSpots.Length; i++)
+            // Iluminação cênica sem sombra nas 6 zonas (bazar quente de Koor, aqueduto ciano, catedral violeta, vestíbulo dourado)
+            var lights = KharDunCenarioCEpicDressingCatalog.BuildAccentLights();
+            for (int i = 0; i < lights.Count; i++)
             {
-                var lp = lanternSpots[i];
+                var ls = lights[i];
+                int gx = Mathf.Clamp(Mathf.RoundToInt(ls.GridX), 0, KharDunCenarioCGridData.Width - 1);
+                int gy = Mathf.Clamp(Mathf.RoundToInt(ls.GridY), 0, KharDunCenarioCGridData.Height - 1);
                 Vector3 pos = new Vector3(
-                    KharDunCenarioCGridData.GridToWorldX(lp.gx),
-                    grid.GetWorldYAt(lp.gx, lp.gy),
-                    KharDunCenarioCGridData.GridToWorldZ(lp.gy));
+                    KharDunCenarioCGridData.GridToWorldX(ls.GridX),
+                    grid.GetWorldYAt(gx, gy) + ls.HeightAboveFloor,
+                    KharDunCenarioCGridData.GridToWorldZ(ls.GridY));
 
-                // Coloca lanterna/pedestal 2.2m deslocado do centro para nunca atrapalhar combate
-                GameObject propPrefab = (i % 2 == 0) ? lanternPrefab : pedestalPrefab;
-                if (propPrefab != null)
-                {
-                    Vector3 propPos = pos + new Vector3(0f, 0f, (i % 2 == 0 ? 3.2f : -3.2f));
-                    var pInst = Instantiate(propPrefab, propPos, Quaternion.Euler(0f, i * 45f, 0f), dressRoot);
-                    pInst.name = (i % 2 == 0 ? "prop_crystal_lantern_5x_" : "prop_crystal_pedestal_5x_") + i;
-                    HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(pInst.transform, 2.2f);
-                    foreach (var c in pInst.GetComponentsInChildren<Collider>(true))
-                        if (c != null) c.enabled = false;
-                    SpawnedExpansionPropCount++;
-                }
-
-                // Luz ampla sem sombra iluminando as paredes rochosas e as poças d'água próximas
-                var lg = new GameObject($"Light_Cavern5x_Gallery_{i:00}");
+                var lg = new GameObject(ls.Name);
                 lg.transform.SetParent(dressRoot, false);
-                lg.transform.position = pos + Vector3.up * 5.2f;
+                lg.transform.position = pos;
                 var light = lg.AddComponent<Light>();
                 light.type = LightType.Point;
-                light.color = lp.glow;
-                light.intensity = 13.5f;
-                light.range = 28f;
+                light.color = new Color(ls.R, ls.G, ls.B);
+                light.intensity = ls.Intensity;
+                light.range = ls.Range;
                 light.shadows = LightShadows.None;
+
                 var env = lg.AddComponent<KharDunEnvLight>();
-                env.LightMode = KharDunEnvLight.Mode.CrystalPulse;
-                env.BaseIntensity = 13.5f;
-                env.BaseRange = 28f;
-                env.PulseAmount = 0.14f;
+                env.LightMode = ls.PulseCrystal ? KharDunEnvLight.Mode.CrystalPulse : KharDunEnvLight.Mode.TorchFlicker;
+                env.BaseIntensity = ls.Intensity;
+                env.BaseRange = ls.Range;
+                env.PulseAmount = ls.PulseCrystal ? 0.14f : 0.07f;
                 env.Priority = 2.0f;
             }
         }
 
-        private void SpawnMonumentalArch(Transform parent, GameObject prefab, string name, KharDunCenarioCGridData grid, int gx, int gy, float yaw, float targetHeight)
+        private static void ScaleAndGroundProp(Transform tr, float targetBottomY, float targetHeightMeters, KharDunCenarioCPropRole role)
         {
-            Vector3 pos = new Vector3(
-                KharDunCenarioCGridData.GridToWorldX(gx),
-                grid.GetWorldYAt(gx, gy) - 0.15f,
-                KharDunCenarioCGridData.GridToWorldZ(gy));
-            var inst = Instantiate(prefab, pos, Quaternion.Euler(0f, yaw, 0f), parent);
-            inst.name = name;
-            HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(inst.transform, targetHeight);
-            // Arco puramente decorativo no alto: desativa colisores internos para o herói e a party passarem livremente
-            foreach (var c in inst.GetComponentsInChildren<Collider>(true))
-                if (c != null) c.enabled = false;
-            SpawnedExpansionPropCount++;
+            if (tr == null) return;
+
+            if (role == KharDunCenarioCPropRole.FloorInlay)
+            {
+                // Placas/mosaicos de piso são rasos: escala pela largura horizontal (~3,2 m) em vez da altura Y!
+                Physics.SyncTransforms();
+                if (TryComputeRendererBounds(tr, out Bounds preB))
+                {
+                    float curSpan = Mathf.Max(preB.size.x, preB.size.z);
+                    if (curSpan > 0.05f)
+                    {
+                        float factor = Mathf.Clamp(3.2f / curSpan, 0.25f, 3.5f);
+                        tr.localScale *= factor;
+                    }
+                    Physics.SyncTransforms();
+                    if (TryComputeRendererBounds(tr, out Bounds postB))
+                    {
+                        if (postB.size.y > 0.22f)
+                        {
+                            Vector3 ls = tr.localScale;
+                            ls.y *= (0.14f / postB.size.y);
+                            tr.localScale = ls;
+                            Physics.SyncTransforms();
+                            TryComputeRendererBounds(tr, out postB);
+                        }
+                        tr.position += new Vector3(0f, targetBottomY - postB.min.y, 0f);
+                    }
+                }
+                return;
+            }
+
+            HeroRuntimeSpawnAndLocomotion.ScaleUprightToTargetHeight(tr, targetHeightMeters);
+            Physics.SyncTransforms();
+            if (TryComputeRendererBounds(tr, out Bounds b))
+                tr.position += new Vector3(0f, targetBottomY - b.min.y, 0f);
+        }
+
+        private static bool TryComputeRendererBounds(Transform root, out Bounds bounds)
+        {
+            bounds = default;
+            var rends = root.GetComponentsInChildren<Renderer>(true);
+            bool any = false;
+            for (int i = 0; i < rends.Length; i++)
+            {
+                if (rends[i] == null) continue;
+                if (!any) { bounds = rends[i].bounds; any = true; }
+                else bounds.Encapsulate(rends[i].bounds);
+            }
+            return any;
+        }
+
+        private static void StripCollidersSafe(GameObject go)
+        {
+            if (go == null) return;
+            var cols = go.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var c = cols[i];
+                if (c == null) continue;
+                c.enabled = false;
+                if (!Application.isPlaying) DestroyImmediate(c);
+            }
+        }
+
+        private void ApplyCuratedPropPbr(GameObject inst, KharDunCenarioCAssetLibrary library, string assetFileName, string variant)
+        {
+            if (inst == null || string.IsNullOrEmpty(assetFileName)) return;
+
+            switch (library)
+            {
+                case KharDunCenarioCAssetLibrary.AureaNexo:
+                {
+                    if (_aureaLoader == null) _aureaLoader = new AureaNexoAssetSlotLoader();
+                    if (!_aureaLoader.ApplyAssetMaterials(inst, assetFileName))
+                        AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, assetFileName);
+                    EnsureNoMissingOrPinkMaterial(inst, assetFileName);
+                    break;
+                }
+
+                case KharDunCenarioCAssetLibrary.VaelMoraMapFbx:
+                {
+                    SetupFbxLodGroupIfNeeded(inst);
+                    if (!ApplyVaelMoraMapPiecePbr(inst, assetFileName))
+                        AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, assetFileName);
+                    break;
+                }
+
+                case KharDunCenarioCAssetLibrary.VaelMoraPrefab:
+                {
+                    SetupFbxLodGroupIfNeeded(inst);
+                    EnsureNoMissingOrPinkMaterial(inst, assetFileName);
+                    break;
+                }
+
+                case KharDunCenarioCAssetLibrary.KharDunNative:
+                {
+                    string v = string.IsNullOrEmpty(variant) ? "cyan" : variant;
+                    if (assetFileName.Equals("prop_crystal_cluster", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AssignSingleMaterial(inst, KharDunSceneRuntimeController.ResolveCrystalClusterPbrMaterial(v));
+                    }
+                    else if (assetFileName.Equals("prop_crystal_lantern", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AssignSingleMaterial(inst, KharDunSceneRuntimeController.ResolveCrystalLanternPbrMaterial(v));
+                    }
+                    else if (assetFileName.Equals("prop_crystal_pedestal", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AssignSingleMaterial(inst, KharDunSceneRuntimeController.ResolveCrystalPedestalBasePbrMaterial());
+                    }
+                    else
+                    {
+                        var mat = ResolveKharDunNativePropPbr(assetFileName);
+                        if (mat != null) AssignSingleMaterial(inst, mat);
+                        else AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, assetFileName);
+                    }
+                    break;
+                }
+
+                case KharDunCenarioCAssetLibrary.ShipOrHangar:
+                {
+                    var mat = ResolveShipOrHangarPropPbr(assetFileName);
+                    if (mat != null) AssignSingleMaterial(inst, mat);
+                    else AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, assetFileName);
+                    break;
+                }
+
+                case KharDunCenarioCAssetLibrary.Stage01OrProps:
+                {
+                    if (assetFileName.StartsWith("prop_orange_crystal", StringComparison.OrdinalIgnoreCase))
+                    {
+                        AssignSingleMaterial(inst, KharDunSceneRuntimeController.ResolveFacetedCrystalGemPbrMaterial("amber"));
+                    }
+                    else
+                    {
+                        var mat = ResolveStage01PropPbr(assetFileName, variant);
+                        if (mat != null) AssignSingleMaterial(inst, mat);
+                        else AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, assetFileName);
+                    }
+                    break;
+                }
+            }
+        }
+
+        private Material ResolveKharDunNativePropPbr(string assetFileName)
+        {
+            string key = "kd_" + assetFileName;
+            if (_pbrMatCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            var albedo = Resources.Load<Texture2D>("Textures/KharDun/" + assetFileName + "_albedo");
+            if (albedo == null) return null;
+            var normal = Resources.Load<Texture2D>("Textures/KharDun/" + assetFileName + "_normal");
+            var emissive = Resources.Load<Texture2D>("Textures/KharDun/" + assetFileName + "_emissive")
+                        ?? Resources.Load<Texture2D>("Textures/KharDun/" + assetFileName + "_emission");
+            var metallicMap = Resources.Load<Texture2D>("Textures/KharDun/" + assetFileName + "_metallic_smoothness");
+
+            bool isBioFlora = assetFileName.Contains("mushroom") || assetFileName.Contains("flora");
+            bool isLightPillar = assetFileName.Contains("light_pillar");
+
+            var mat = BuildLitMaterial(
+                "KD_Epic_" + assetFileName,
+                albedo, normal, metallicMap, emissive,
+                baseTint: new Color(0.92f, 0.92f, 0.96f, 1f),
+                metallic: isBioFlora ? 0.04f : 0.16f,
+                smoothness: isBioFlora ? 0.42f : 0.36f,
+                bumpScale: 1.15f,
+                emissionColor: emissive != null
+                    ? new Color(1.35f, 1.45f, 1.65f, 1f)
+                    : (isBioFlora ? new Color(0.10f, 0.36f, 0.44f, 1f)
+                    : (isLightPillar ? new Color(0.24f, 0.56f, 0.72f, 1f) : (Color?)null)));
+
+            _pbrMatCache[key] = mat;
+            return mat;
+        }
+
+        private Material ResolveShipOrHangarPropPbr(string assetFileName)
+        {
+            string key = "sh_" + assetFileName;
+            if (_pbrMatCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            string prefix = null;
+            if (Resources.Load<Texture2D>("Textures/Ship/" + assetFileName + "_albedo") != null)
+            {
+                prefix = "Textures/Ship/" + assetFileName;
+            }
+            else if (assetFileName.StartsWith("hangar_", StringComparison.OrdinalIgnoreCase))
+            {
+                string shortName = assetFileName.Substring("hangar_".Length);
+                if (Resources.Load<Texture2D>("Textures/Hangar/hangar_prop_" + shortName + "_albedo") != null)
+                    prefix = "Textures/Hangar/hangar_prop_" + shortName;
+                else if (Resources.Load<Texture2D>("Textures/Hangar/" + assetFileName + "_albedo") != null)
+                    prefix = "Textures/Hangar/" + assetFileName;
+            }
+
+            if (prefix == null) return null;
+
+            var albedo = Resources.Load<Texture2D>(prefix + "_albedo");
+            var normal = Resources.Load<Texture2D>(prefix + "_normal");
+            var metallic = Resources.Load<Texture2D>(prefix + "_metallic");
+            var emissive = Resources.Load<Texture2D>(prefix + "_emissive");
+
+            var mat = BuildLitMaterial(
+                "SH_Epic_" + assetFileName,
+                albedo, normal, metallic, emissive,
+                baseTint: new Color(0.94f, 0.92f, 0.90f, 1f),
+                metallic: metallic != null ? 0.78f : 0.45f,
+                smoothness: 0.54f,
+                bumpScale: 1.05f,
+                emissionColor: emissive != null ? new Color(1.45f, 1.15f, 0.75f, 1f) : (Color?)null);
+
+            _pbrMatCache[key] = mat;
+            return mat;
+        }
+
+        private Material ResolveStage01PropPbr(string assetFileName, string variant)
+        {
+            string key = "s1_" + assetFileName + "_" + (variant ?? "");
+            if (_pbrMatCache.TryGetValue(key, out var cached) && cached != null) return cached;
+
+            var albedo = Resources.Load<Texture2D>("Textures/Stage01Props/" + assetFileName + "_albedo");
+            if (albedo == null) return null;
+
+            bool isViolet = string.Equals(variant, "violet", StringComparison.OrdinalIgnoreCase);
+            bool isBio = assetFileName.Contains("mushroom") || assetFileName.Contains("flower");
+            Color? em = isBio
+                ? (isViolet ? new Color(0.42f, 0.16f, 0.65f, 1f) : new Color(0.10f, 0.45f, 0.52f, 1f))
+                : (Color?)null;
+
+            var mat = BuildLitMaterial(
+                "S1_Epic_" + assetFileName,
+                albedo, null, null, isBio ? albedo : null,
+                baseTint: Color.white,
+                metallic: 0.06f,
+                smoothness: isBio ? 0.52f : 0.34f,
+                bumpScale: 1.0f,
+                emissionColor: em);
+
+            _pbrMatCache[key] = mat;
+            return mat;
+        }
+
+        private bool ApplyVaelMoraMapPiecePbr(GameObject go, string pieceId)
+        {
+            string key = "vm_" + pieceId;
+            if (!_pbrMatCache.TryGetValue(key, out var mat) || mat == null)
+            {
+                const string dir = "Textures/VaelMora/Map/";
+                var albedo = Resources.Load<Texture2D>(dir + pieceId + "_albedo");
+                if (albedo == null) return false;
+                var normal = Resources.Load<Texture2D>(dir + pieceId + "_normal");
+                var mask = Resources.Load<Texture2D>(dir + pieceId + "_mask");
+                var emit = Resources.Load<Texture2D>(dir + pieceId + "_emit");
+
+                mat = BuildLitMaterial(
+                    "VM_Epic_" + pieceId,
+                    albedo, normal, mask, emit,
+                    baseTint: new Color(0.90f, 0.90f, 0.95f, 1f),
+                    metallic: mask != null ? 0.95f : 0.12f,
+                    smoothness: mask != null ? 0.92f : 0.36f,
+                    bumpScale: 1.05f,
+                    emissionColor: emit != null ? new Color(1.35f, 1.45f, 1.55f, 1f) : (Color?)null);
+
+                _pbrMatCache[key] = mat;
+            }
+            AssignSingleMaterial(go, mat);
+            return true;
+        }
+
+        private static Material BuildLitMaterial(
+            string matName,
+            Texture2D albedo,
+            Texture2D normal,
+            Texture2D metallicGloss,
+            Texture2D emissive,
+            Color baseTint,
+            float metallic,
+            float smoothness,
+            float bumpScale,
+            Color? emissionColor)
+        {
+            Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var mat = new Material(sh) { name = matName, enableInstancing = true };
+
+            if (albedo != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", albedo);
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseTint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseTint);
+
+            if (normal != null && mat.HasProperty("_BumpMap"))
+            {
+                mat.SetTexture("_BumpMap", normal);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", bumpScale);
+                mat.EnableKeyword("_NORMALMAP");
+            }
+            if (metallicGloss != null && mat.HasProperty("_MetallicGlossMap"))
+            {
+                mat.SetTexture("_MetallicGlossMap", metallicGloss);
+                mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+            }
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+
+            if (emissionColor.HasValue && mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                if (emissive != null && mat.HasProperty("_EmissionMap"))
+                    mat.SetTexture("_EmissionMap", emissive);
+                mat.SetColor("_EmissionColor", emissionColor.Value);
+            }
+
+            return mat;
+        }
+
+        private static void AssignSingleMaterial(GameObject go, Material mat)
+        {
+            if (go == null || mat == null) return;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                var shared = r.sharedMaterials;
+                if (shared == null || shared.Length <= 1)
+                {
+                    r.sharedMaterial = mat;
+                }
+                else
+                {
+                    for (int m = 0; m < shared.Length; m++) shared[m] = mat;
+                    r.sharedMaterials = shared;
+                }
+                r.shadowCastingMode = ShadowCastingMode.On;
+                r.receiveShadows = true;
+            }
+        }
+
+        private static void EnsureNoMissingOrPinkMaterial(GameObject go, string hint)
+        {
+            if (go == null) return;
+            bool anyBroken = false;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                var mats = r.sharedMaterials;
+                if (mats == null || mats.Length == 0) { anyBroken = true; break; }
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    if (mats[m] == null || mats[m].shader == null || mats[m].shader.name.Contains("Error"))
+                    {
+                        anyBroken = true;
+                        break;
+                    }
+                }
+                if (anyBroken) break;
+            }
+            if (anyBroken)
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(go, hint);
+        }
+
+        private static void SetupFbxLodGroupIfNeeded(GameObject go)
+        {
+            if (go == null || go.GetComponent<LODGroup>() != null) return;
+            var lod0 = new List<Renderer>();
+            var lod1 = new List<Renderer>();
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                if (r.name.EndsWith("_LOD0", StringComparison.Ordinal)) lod0.Add(r);
+                else if (r.name.EndsWith("_LOD1", StringComparison.Ordinal)) lod1.Add(r);
+            }
+            if (lod0.Count == 0 || lod1.Count == 0) return;
+            var grp = go.AddComponent<LODGroup>();
+            grp.SetLODs(new[]
+            {
+                new LOD(0.12f, lod0.ToArray()),
+                new LOD(0.012f, lod1.ToArray())
+            });
+            grp.RecalculateBounds();
         }
 
         private static Material CreateCavernStoneFloorMaterial()

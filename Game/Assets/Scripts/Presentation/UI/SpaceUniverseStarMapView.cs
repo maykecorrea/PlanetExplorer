@@ -123,8 +123,14 @@ namespace PlanetDiscover.Presentation.UI
         private bool _dragging;
         private bool _pointerDown;
         private int _downButton;
+        private int _pointerDownClickCount;
         private Vector2 _downPos;
         private float _downPanX, _downPanZ;
+        private float _lastLeftClickTime = -10f;
+        private Vector2 _lastLeftClickPos;
+        private string _lastLeftClickBodyId;
+        private string _pendingFocusBodyId;
+        private float _pendingFocusAtTime = -1f;
         private float _tickAccum;
         private string _selectedId;
         private string _autopilotId;
@@ -279,6 +285,8 @@ namespace PlanetDiscover.Presentation.UI
         public void ResetView()
         {
             _tweenActive = false;
+            _pendingFocusBodyId = null;
+            _lastLeftClickBodyId = null;
             _zoom = 1f;
             _panX = 0f;
             _panZ = 0f;
@@ -288,6 +296,7 @@ namespace PlanetDiscover.Presentation.UI
         public void CenterOnShip()
         {
             if (!_hasShip) return;
+            _pendingFocusBodyId = null;
             StartTween(_shipX, _shipZ, Math.Max(_zoom, RealScale ? 2.6f : 2.0f));
         }
 
@@ -297,6 +306,8 @@ namespace PlanetDiscover.Presentation.UI
             RealScale = !RealScale;
             _viewInitialized = false;
             _tweenActive = false;
+            _pendingFocusBodyId = null;
+            _lastLeftClickBodyId = null;
             _tickAccum = 1f;
         }
 
@@ -315,6 +326,7 @@ namespace PlanetDiscover.Presentation.UI
         /// <summary>Câmera suave até o corpo (e aproxima um pouco).</summary>
         public void FocusBody(string bodyId)
         {
+            _pendingFocusBodyId = null;
             var m = FindMarker(bodyId);
             if (m == null) return;
             float targetZoom = Math.Max(_zoom, RealScale ? 3.2f : 1.9f);
@@ -347,6 +359,12 @@ namespace PlanetDiscover.Presentation.UI
         public void Tick(float unscaledDt)
         {
             if (Root.resolvedStyle.display == DisplayStyle.None) return;
+            if (!string.IsNullOrEmpty(_pendingFocusBodyId) && Time.unscaledTime >= _pendingFocusAtTime)
+            {
+                string focusId = _pendingFocusBodyId;
+                _pendingFocusBodyId = null;
+                FocusBody(focusId);
+            }
             _tickAccum += unscaledDt;
             if (_tickAccum < 1f / 30f)
             {
@@ -1058,7 +1076,13 @@ namespace PlanetDiscover.Presentation.UI
             if (_pointerDown && _downButton == 0)
             {
                 Vector2 d = _cursor - _downPos;
-                if (!_dragging && d.sqrMagnitude > 25f) { _dragging = true; _tweenActive = false; }
+                if (!_dragging && d.sqrMagnitude > 36f)
+                {
+                    _dragging = true;
+                    _tweenActive = false;
+                    _pendingFocusBodyId = null;
+                    _lastLeftClickBodyId = null;
+                }
                 if (_dragging)
                 {
                     float scale = Math.Max(1e-6f, _fitScale * _zoom);
@@ -1075,6 +1099,7 @@ namespace PlanetDiscover.Presentation.UI
             UIInputBlocker.SwallowPointer();
             _pointerDown = true;
             _downButton = evt.button;
+            _pointerDownClickCount = evt.clickCount;
             _dragging = false;
             _downPos = new Vector2(evt.localPosition.x, evt.localPosition.y);
             _downPanX = _panX;
@@ -1089,33 +1114,86 @@ namespace PlanetDiscover.Presentation.UI
             if (_canvas.HasPointerCapture(evt.pointerId))
                 _canvas.ReleasePointer(evt.pointerId);
             bool wasDrag = _dragging;
+            int clickCount = Math.Max(evt.clickCount, _pointerDownClickCount);
             _pointerDown = false;
+            _pointerDownClickCount = 0;
             _dragging = false;
             evt.StopPropagation();
             if (wasDrag) return;
 
             Vector2 p = new Vector2(evt.localPosition.x, evt.localPosition.y);
-            int idx = UniverseStarMapRules.HitTest(_hitPoints, _hitRadii, p.x, p.y, IsExpanded ? 11f : 9f);
-            if (idx < 0)
+            float now = Time.unscaledTime;
+            int idx = UniverseStarMapRules.HitTest(_hitPoints, _hitRadii, p.x, p.y, IsExpanded ? 14f : 10f);
+            Marker hitMarker = idx >= 0 ? _markers[idx] : null;
+            string hitTravelId = (hitMarker != null && (hitMarker.Kind == KindPlanet || hitMarker.Kind == KindHub))
+                ? hitMarker.Id
+                : null;
+
+            // Mapa expandido + botão esquerdo: resolve duplo clique mesmo se o foco tiver movido o planeta ou clickCount voltar 1.
+            if (IsExpanded && evt.button == 0)
             {
-                if (evt.clickCount >= 2) ResetView();
+                string doubleClickTarget = UniverseStarMapRules.ResolveExpandedLeftClickDoubleClickTarget(
+                    hitTravelId,
+                    clickCount,
+                    p.x, p.y,
+                    now,
+                    _lastLeftClickBodyId,
+                    _lastLeftClickPos.x, _lastLeftClickPos.y,
+                    _lastLeftClickTime);
+                if (!string.IsNullOrEmpty(doubleClickTarget))
+                {
+                    _pendingFocusBodyId = null;
+                    _lastLeftClickBodyId = null;
+                    _tweenActive = false;
+                    OnBodyActivated?.Invoke(doubleClickTarget);
+                    _tickAccum = 1f;
+                    return;
+                }
+            }
+
+            if (hitMarker == null)
+            {
+                _pendingFocusBodyId = null;
+                _lastLeftClickBodyId = null;
+                if (clickCount >= 2) ResetView();
                 return;
             }
-            var m = _markers[idx];
-            if (m.Kind == KindSun) return;
-            if (m.Kind == KindBlackHole)
+            if (hitMarker.Kind == KindSun)
             {
-                if (evt.button == 0) OnBlackHoleActivated?.Invoke(m.Id);
+                _pendingFocusBodyId = null;
+                _lastLeftClickBodyId = null;
                 return;
             }
-            if (evt.button == 1) OnBodySelected?.Invoke(m.Id);
+            if (hitMarker.Kind == KindBlackHole)
+            {
+                _pendingFocusBodyId = null;
+                _lastLeftClickBodyId = null;
+                if (evt.button == 0) OnBlackHoleActivated?.Invoke(hitMarker.Id);
+                return;
+            }
+            if (evt.button == 1)
+            {
+                _pendingFocusBodyId = null;
+                _lastLeftClickBodyId = null;
+                OnBodySelected?.Invoke(hitMarker.Id);
+            }
             else if (evt.button == 0)
             {
-                if (!IsExpanded || evt.clickCount >= 2) OnBodyActivated?.Invoke(m.Id);
+                if (!IsExpanded)
+                {
+                    _pendingFocusBodyId = null;
+                    _lastLeftClickBodyId = null;
+                    OnBodyActivated?.Invoke(hitMarker.Id);
+                }
                 else
                 {
-                    OnBodySelected?.Invoke(m.Id);
-                    FocusBody(m.Id);
+                    _lastLeftClickBodyId = hitMarker.Id;
+                    _lastLeftClickPos = p;
+                    _lastLeftClickTime = now;
+                    OnBodySelected?.Invoke(hitMarker.Id);
+                    // Adia levemente o tween de foco para o 2º clique do duplo clique cair exatamente no mesmo planeta.
+                    _pendingFocusBodyId = hitMarker.Id;
+                    _pendingFocusAtTime = now + UniverseStarMapRules.ExpandedFocusDelaySeconds;
                 }
             }
             _tickAccum = 1f;

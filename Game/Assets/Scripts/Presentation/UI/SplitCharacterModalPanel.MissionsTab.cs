@@ -258,30 +258,26 @@ namespace PlanetDiscover.Presentation.UI
                     switch (s.Journey.DwarfForgeMission)
                     {
                         case DwarfForgeMissionStage.TalkToDwarfOnShip:
-                            return "◆ Missão Ativa na Nave-Mãe: Fale com o Ferreiro Anão na doca da nave.";
+                            return "◆ Missão Ativa na Nave-Mãe: Fale com o Ferreiro Anão na Sala de Máquinas (Deck 2).";
                         case DwarfForgeMissionStage.OpenDwarfItemShop:
                             return "◆ Missão Ativa na Nave-Mãe: Abra a vitrine de itens do Ferreiro Anão.";
-                        case DwarfForgeMissionStage.VisitForge:
+                        case DwarfForgeMissionStage.GoToForgeAndLearn:
                             return "◆ Missão Ativa na Nave-Mãe: Visite a Forja Estelar e aprenda a evoluir equipamentos.";
                     }
                 }
 
-                if (!string.IsNullOrWhiteSpace(s.VaelMoraProgressSerialized))
+                bool phase1Done = (s.Journey != null && s.Journey.Chapter01Completed)
+                    || (s.Chapter01Trilogy != null && s.Chapter01Trilogy.Phase1Completed);
+                if (!phase1Done && s.Chapter01Trilogy != null && !string.IsNullOrWhiteSpace(s.Chapter01Trilogy.ActiveObjectiveText))
+                    return "◆ Khar-Dûn (Capítulo I): " + s.Chapter01Trilogy.ActiveObjectiveText.Trim();
+
+                bool ch2Done = s.Journey != null && s.Journey.Chapter02Completed;
+                if (!ch2Done && !string.IsNullOrWhiteSpace(s.VaelMoraProgressSerialized))
                 {
                     var vm = VaelMoraProgress.FromSaveString(s.VaelMoraProgressSerialized);
-                    if (vm != null && !vm.Chapter02Completed)
-                    {
-                        if (!vm.TempleSolved)
-                            return "◆ Vael-Mora (Capítulo II): Explore o Templo Octogonal e desperte o Anel Dimensional.";
-                        if (vm.KeysOwned < 3)
-                            return $"◆ Vael-Mora (Capítulo II): Conquiste as 3 Chaves dos Guardiões ({vm.KeysOwned}/3 obtidas) para abrir o Portão Selado.";
-                        if (!vm.VaelDefeated)
-                            return "◆ Vael-Mora (Capítulo II): Insira as 3 Chaves no Portão do Templo e enfrente o Guardião do Cristal.";
-                    }
+                    if (vm != null && !vm.Chapter02Completed && !vm.VaelDefeated)
+                        return "◆ Vael-Mora (Capítulo II): " + vm.GetChronologicalObjectiveSummaryPt();
                 }
-
-                if (s.Chapter01Trilogy != null && !s.Chapter01Trilogy.Phase1Completed && !string.IsNullOrWhiteSpace(s.Chapter01Trilogy.ActiveObjectiveText))
-                    return "◆ Khar-Dûn (Capítulo I): " + s.Chapter01Trilogy.ActiveObjectiveText.Trim();
 
                 var ch = s.MainStory != null ? MainStoryChroniclesCatalog.GetCurrentChapter(s.MainStory) : null;
                 if (ch != null && !string.IsNullOrWhiteSpace(ch.ObjectiveSummary))
@@ -593,38 +589,9 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (s == null) return;
 
-            if (!string.IsNullOrWhiteSpace(s.VaelMoraProgressSerialized))
-            {
-                var vm = VaelMoraProgress.FromSaveString(s.VaelMoraProgressSerialized);
-                if (vm != null && !vm.Chapter02Completed)
-                {
-                    var card = CreateMissionsCard(gold: true);
-                    card.name = "missions_vaelmora_expedition_card";
-                    card.Add(CreateMissionsTagRow("◆ EXPEDIÇÃO PLANETÁRIA · VAEL-MORA", $"CHAVES {vm.KeysOwned}/3", cyan: vm.KeysOwned < 3, emerald: vm.KeysOwned >= 3));
-
-                    string stepTitle = !vm.TempleSolved
-                        ? "Desperte o Templo Octogonal de Vael-Mora"
-                        : (vm.KeysOwned < 3
-                            ? "Conquiste as 3 Chaves dos Guardiões"
-                            : "Abra o Portão do Templo e Enfrente o Guardião do Cristal");
-                    var t = new Label(stepTitle);
-                    t.AddToClassList("pd-missions-card-title");
-                    t.style.fontSize = 15.5f;
-                    card.Add(t);
-
-                    var keysRow = new VisualElement();
-                    keysRow.AddToClassList("pd-missions-keys-row");
-                    AddKeyPill(keysRow, "Chave do Gigante Árvore", vm.HasKey(VaelMoraGuardian.GiganteArvore));
-                    AddKeyPill(keysRow, "Chave da Serpente Tricéfala", vm.HasKey(VaelMoraGuardian.SerpenteTresCabecas));
-                    AddKeyPill(keysRow, "Chave do Slime Cósmico", vm.HasKey(VaelMoraGuardian.SlimeCosmico));
-                    card.Add(keysRow);
-
-                    content.Add(card);
-                    return;
-                }
-            }
-
-            if (s.Chapter01Trilogy != null && !s.Chapter01Trilogy.Phase1Completed && !string.IsNullOrWhiteSpace(s.Chapter01Trilogy.ActiveObjectiveText))
+            bool phase1Done = (s.Journey != null && s.Journey.Chapter01Completed)
+                || (s.Chapter01Trilogy != null && s.Chapter01Trilogy.Phase1Completed);
+            if (!phase1Done && s.Chapter01Trilogy != null && !string.IsNullOrWhiteSpace(s.Chapter01Trilogy.ActiveObjectiveText))
             {
                 var card = CreateMissionsCard(gold: true);
                 card.name = "missions_khardun_expedition_card";
@@ -634,6 +601,37 @@ namespace PlanetDiscover.Presentation.UI
                 t.style.fontSize = 15.5f;
                 card.Add(t);
                 content.Add(card);
+                return;
+            }
+
+            bool ch2Done = s.Journey != null && s.Journey.Chapter02Completed;
+            if (!ch2Done && !string.IsNullOrWhiteSpace(s.VaelMoraProgressSerialized))
+            {
+                var vm = VaelMoraProgress.FromSaveString(s.VaelMoraProgressSerialized);
+                if (vm != null && !vm.Chapter02Completed && !vm.VaelDefeated)
+                {
+                    var card = CreateMissionsCard(gold: true);
+                    card.name = "missions_vaelmora_expedition_card";
+                    card.Add(CreateMissionsTagRow("◆ EXPEDIÇÃO PLANETÁRIA · VAEL-MORA", $"CHAVES {vm.KeysOwned}/3", cyan: vm.KeysOwned < 3, emerald: vm.KeysOwned >= 3));
+
+                    var t = new Label(vm.GetChronologicalStepTitlePt());
+                    t.AddToClassList("pd-missions-card-title");
+                    t.style.fontSize = 15.5f;
+                    card.Add(t);
+
+                    var sub = new Label(vm.GetChronologicalObjectiveSummaryPt());
+                    sub.AddToClassList("pd-missions-card-subtitle");
+                    card.Add(sub);
+
+                    var keysRow = new VisualElement();
+                    keysRow.AddToClassList("pd-missions-keys-row");
+                    AddKeyPill(keysRow, "Chave do Gigante Árvore", vm.HasKey(VaelMoraGuardian.GiganteArvore));
+                    AddKeyPill(keysRow, "Chave da Serpente Tricéfala", vm.HasKey(VaelMoraGuardian.SerpenteTresCabecas));
+                    AddKeyPill(keysRow, "Chave do Slime Cósmico", vm.HasKey(VaelMoraGuardian.SlimeCosmico));
+                    card.Add(keysRow);
+
+                    content.Add(card);
+                }
             }
         }
 
@@ -680,8 +678,9 @@ namespace PlanetDiscover.Presentation.UI
         {
             var chapters = MainStoryChroniclesCatalog.Chapters;
             if (chapters == null || chapters.Count == 0) return;
-            int curIdx = s?.MainStory != null ? s.MainStory.CurrentChapterIndex : 0;
-            bool allDone = s?.MainStory != null && s.MainStory.ChroniclesCompleted;
+            var currentCh = s?.MainStory != null ? MainStoryChroniclesCatalog.GetCurrentChapter(s.MainStory) : null;
+            int curIdx = currentCh != null ? currentCh.ChapterIndex : (s?.MainStory != null ? s.MainStory.CurrentChapterIndex : 0);
+            bool allDone = s?.MainStory != null && (s.MainStory.ChroniclesCompleted || currentCh == null);
 
             var strip = new VisualElement { name = "missions_chapter_timeline" };
             strip.AddToClassList("pd-missions-timeline-bar");
@@ -690,8 +689,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var c = chapters[i];
                 if (c == null) continue;
-                bool done = allDone || i < curIdx;
-                bool active = !allDone && i == curIdx;
+                bool doneById = s?.MainStory?.CompletedChapterIds != null && s.MainStory.CompletedChapterIds.Contains(c.ChapterId);
+                bool done = allDone || doneById || i < curIdx;
+                bool active = !allDone && !done && i == curIdx;
                 string prefix = done ? "✓ " : (active ? "✦ " : "");
                 var node = new Label($"{prefix}{c.ActLabel}");
                 node.AddToClassList("pd-missions-timeline-node");

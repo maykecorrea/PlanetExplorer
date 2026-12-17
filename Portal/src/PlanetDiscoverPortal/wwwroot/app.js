@@ -296,10 +296,14 @@
   }
 
   function syncWalletUi() {
-    if ($('sovereignsBalance')) $('sovereignsBalance').textContent = fmtNumber(prefs.sovereigns);
-    if ($('modalWalletBalance')) $('modalWalletBalance').textContent = fmtNumber(prefs.sovereigns);
-    if ($('modalMineralsBalance')) $('modalMineralsBalance').textContent = fmtNumber(prefs.minerals);
-    if ($('modalOrganicBalance')) $('modalOrganicBalance').textContent = fmtNumber(prefs.organic);
+    const live = window.PDPortalAccount?.getEffectiveWallet ? window.PDPortalAccount.getEffectiveWallet() : null;
+    const sob = live ? live.sovereigns : prefs.sovereigns;
+    const min = live ? live.minerals : prefs.minerals;
+    const org = live ? live.organic : prefs.organic;
+    if ($('sovereignsBalance')) $('sovereignsBalance').textContent = fmtNumber(sob);
+    if ($('modalWalletBalance')) $('modalWalletBalance').textContent = fmtNumber(sob);
+    if ($('modalMineralsBalance')) $('modalMineralsBalance').textContent = fmtNumber(min);
+    if ($('modalOrganicBalance')) $('modalOrganicBalance').textContent = fmtNumber(org);
   }
 
   function syncCurrencyButtons() {
@@ -565,8 +569,27 @@
       minerals: (pack.grants.minerals || 0) * selectedStoreQty,
       organic: (pack.grants.organic || 0) * selectedStoreQty,
     };
-    const payLabels = { card: 'Cartão', pix: 'PIX', paypal: 'PayPal' };
-    const payLabel = payLabels[selectedPayMethod] || 'Cartão';
+
+    if (window.PDPortalAccount?.submitAuthenticatedCheckout) {
+      window.PDPortalAccount.submitAuthenticatedCheckout(
+        {
+          sku: pack.sku,
+          packName: pack.name,
+          quantity: selectedStoreQty,
+          paymentMethod: selectedPayMethod,
+          currency: prefs.currency,
+          totalUsdCents,
+          grants,
+        },
+        {
+          onCompleted: () => {
+            clearSelectedStorePack();
+            syncWalletUi();
+          },
+        }
+      );
+      return;
+    }
 
     post('storeCheckout', {
       sku: pack.sku,
@@ -577,13 +600,6 @@
       totalUsdCents,
       grants,
     });
-
-    const summaryParts = [];
-    if (grants.sovereigns > 0) summaryParts.push(`+${fmtNumber(grants.sovereigns)} Soberanos`);
-    if (grants.minerals > 0) summaryParts.push(`+${fmtNumber(grants.minerals)} Minerais`);
-    if (grants.organic > 0) summaryParts.push(`+${fmtNumber(grants.organic)} Mat. Orgânica`);
-
-    showToast(`Pedido preparado (${payLabel}): ${selectedStoreQty}× ${pack.name} (${formatStorePricePrimary(totalUsdCents / 100)}) · ${summaryParts.join(' · ')}`);
     playUiSfx('play');
   }
 
@@ -1656,12 +1672,19 @@
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       closeAllPopovers();
+      if ($('authModalBackdrop') && !$('authModalBackdrop').classList.contains('hidden')) {
+        $('authModalBackdrop').classList.add('hidden');
+        return;
+      }
+      if ($('dashboardModalBackdrop')) $('dashboardModalBackdrop').classList.add('hidden');
       $('storeModalBackdrop').classList.add('hidden');
       $('portalSettingsBackdrop').classList.add('hidden');
       if (activeTopView !== 'home') openTopTab('home');
     } else if (e.key === 'Enter' && activeTopView === 'home') {
       const anyModalOpen = !$('storeModalBackdrop').classList.contains('hidden') ||
-                           !$('portalSettingsBackdrop').classList.contains('hidden');
+                           !$('portalSettingsBackdrop').classList.contains('hidden') ||
+                           ($('authModalBackdrop') && !$('authModalBackdrop').classList.contains('hidden')) ||
+                           ($('dashboardModalBackdrop') && !$('dashboardModalBackdrop').classList.contains('hidden'));
       if (!anyModalOpen && document.activeElement === document.body) {
         const btn = $('primaryActionBtn');
         if (btn && !btn.disabled) btn.click();
@@ -1676,6 +1699,9 @@
     window.chrome.webview.addEventListener('message', evt => {
       const msg = evt.data;
       if (!msg) return;
+      if (window.PDPortalAccount?.handleWebViewMessage && window.PDPortalAccount.handleWebViewMessage(msg)) {
+        return;
+      }
       if (msg.type === 'snapshot') {
         snapshot = msg.payload;
         if (!selectedGameId && snapshot.catalog?.games?.length) {
@@ -1707,6 +1733,19 @@
         renderPortalUpdate();
         renderSelectedGame();
       }
+    });
+  }
+
+  // Inicialização da Conta & Painel do Explorador
+  if (window.PDPortalAccount?.init) {
+    window.PDPortalAccount.init({
+      showToast,
+      playSfx: playUiSfx,
+      openStoreModal,
+      getDisplayCurrency: () => prefs.currency || 'USD',
+    });
+    window.PDPortalAccount.onStateChange(() => {
+      syncWalletUi();
     });
   }
 

@@ -52,6 +52,60 @@ namespace PlanetDiscover.Core.Cosmos
         public int RecycledMinerals;
         public int RecycledOrganic;
         public int RecycledSovereigns;
+        public int RecycledCount;
+    }
+
+    public struct ShipForgeMaterialShortfall
+    {
+        public int MissingMetals;
+        public int MissingMinerals;
+        public int MissingOrganic;
+        public int MissingSovereigns;
+
+        public bool HasAll => MissingMetals <= 0 && MissingMinerals <= 0 && MissingOrganic <= 0 && MissingSovereigns <= 0;
+
+        public string FormatMissingSummary(bool english)
+        {
+            if (HasAll) return "";
+            var parts = new List<string>(4);
+            if (MissingMetals > 0) parts.Add(english ? $"{MissingMetals:N0} Metals" : $"{MissingMetals:N0} Metais");
+            if (MissingMinerals > 0) parts.Add(english ? $"{MissingMinerals:N0} Minerals" : $"{MissingMinerals:N0} Minerais");
+            if (MissingOrganic > 0) parts.Add(english ? $"{MissingOrganic:N0} Organic" : $"{MissingOrganic:N0} Orgânica");
+            if (MissingSovereigns > 0) parts.Add($"{MissingSovereigns:N0} SOB");
+            return string.Join(" · ", parts);
+        }
+    }
+
+    public struct ShipForgeSmeltYield
+    {
+        public bool Valid;
+        public int Metals;
+        public int Minerals;
+        public int Organic;
+        public int Sovereigns;
+    }
+
+    public struct ShipForgeUpgradeDelta
+    {
+        public bool Valid;
+        public MothershipSlotType Slot;
+        public string EquippedItemId;
+        public bool IsSlotEmpty;
+        public bool IsSameAsEquipped;
+        public int CurrentCombatPower;
+        public int ProjectedCombatPower;
+        public int CombatPowerDelta;
+        public float AttackDelta;
+        public float DefenseDelta;
+        public float MaxHullDelta;
+        public float MaxShieldDelta;
+        public float CruiseSpeedDelta;
+        public float HullRegenDelta;
+        public float EnergyRegenDelta;
+        public float MaxEnergyDelta;
+        public float CritPercentDelta;
+
+        public bool IsUpgrade => Valid && !IsSameAsEquipped && CombatPowerDelta > 0;
     }
 
     /// <summary>
@@ -692,6 +746,253 @@ namespace PlanetDiscover.Core.Cosmos
                         $"{def.Name} forged successfully and sent to Hangar storage!")
             };
         }
+
+        public static ShipForgeMaterialShortfall ComputeMaterialShortfall(
+            ShipForgeRecipe recipe,
+            ResourceMineSystem resourceMine,
+            InventorySystem inv)
+        {
+            if (recipe == null)
+                return default;
+            var have = ReadMaterials(resourceMine, inv);
+            return new ShipForgeMaterialShortfall
+            {
+                MissingMetals = Math.Max(0, recipe.MetalsCost - have.HaveMetals),
+                MissingMinerals = Math.Max(0, recipe.MineralsCost - have.HaveMinerals),
+                MissingOrganic = Math.Max(0, recipe.OrganicCost - have.HaveOrganic),
+                MissingSovereigns = Math.Max(0, recipe.SovereignsCost - have.HaveSovereigns)
+            };
+        }
+
+        public static int CountCraftableRecipes(
+            HangarFleetManager hangar,
+            ResourceMineSystem resourceMine,
+            InventorySystem inv)
+        {
+            if (inv == null) return 0;
+            int count = 0;
+            for (int i = 0; i < AllRecipes.Length; i++)
+            {
+                var r = AllRecipes[i];
+                if (IsRecipeUnlocked(hangar, r) && HasMaterials(r, resourceMine, inv))
+                    count++;
+            }
+            return count;
+        }
+
+        public static int CountDuplicateBlueprintsInInventory(HangarFleetManager hangar, InventorySystem inv)
+        {
+            if (inv == null) return 0;
+            int total = 0;
+            for (int i = 0; i < AllRecipes.Length; i++)
+            {
+                var r = AllRecipes[i];
+                if (!r.RequiresBlueprint) continue;
+                if (IsRecipeUnlocked(hangar, r))
+                    total += Math.Max(0, inv.GetCount(r.BlueprintItemId));
+            }
+            return total;
+        }
+
+        /// <summary>
+        /// Recicla em lote TODAS as cópias extras de Blueprints já decodificados na bolsa,
+        /// preservando intactos quaisquer Blueprints ainda não decodificados.
+        /// </summary>
+        public static ShipForgeActionResult TryRecycleAllDuplicateBlueprints(
+            HangarFleetManager hangar,
+            ResourceMineSystem resourceMine,
+            InventorySystem inv)
+        {
+            if (hangar == null || inv == null)
+                return Fail(LocalizationCatalog.T("Forja Espacial indisponível.", "Ship Forge unavailable."));
+
+            int totalCount = 0;
+            int totalMetals = 0;
+            int totalMinerals = 0;
+            int totalOrganic = 0;
+            int totalSovereigns = 0;
+
+            for (int i = 0; i < AllRecipes.Length; i++)
+            {
+                var r = AllRecipes[i];
+                if (!r.RequiresBlueprint || !IsRecipeUnlocked(hangar, r)) continue;
+                int qty = inv.GetCount(r.BlueprintItemId);
+                if (qty <= 0) continue;
+                if (!inv.RemoveItem(r.BlueprintItemId, qty)) continue;
+
+                totalCount += qty;
+                totalMetals += r.RecycleMetals * qty;
+                totalMinerals += r.RecycleMinerals * qty;
+                totalOrganic += r.RecycleOrganic * qty;
+                totalSovereigns += r.RecycleSovereigns * qty;
+            }
+
+            if (totalCount <= 0)
+                return Fail(LocalizationCatalog.T(
+                    "Nenhuma cópia duplicada de Blueprint já decodificado na bolsa.",
+                    "No spare copies of already-decoded Blueprints in your bag."));
+
+            GrantResource(PlanetResourceType.Metals, totalMetals, resourceMine, inv);
+            GrantResource(PlanetResourceType.Minerals, totalMinerals, resourceMine, inv);
+            GrantResource(PlanetResourceType.OrganicMatter, totalOrganic, resourceMine, inv);
+            inv.Gold += totalSovereigns;
+
+            return new ShipForgeActionResult
+            {
+                Ok = true,
+                RecycledCount = totalCount,
+                RecycledMetals = totalMetals,
+                RecycledMinerals = totalMinerals,
+                RecycledOrganic = totalOrganic,
+                RecycledSovereigns = totalSovereigns,
+                Message = LocalizationCatalog.T(
+                    $"{totalCount} Blueprint(s) extra(s) reciclado(s): +{totalMetals} Metais, +{totalMinerals} Minerais, +{totalOrganic} Orgânica e +{totalSovereigns:N0} SOB!",
+                    $"{totalCount} spare Blueprint(s) salvaged: +{totalMetals} Metals, +{totalMinerals} Minerals, +{totalOrganic} Organic & +{totalSovereigns:N0} SOB!")
+            };
+        }
+
+        /// <summary>
+        /// Calcula o retorno (45% dos custos de forja) ao fundir 1 módulo excedente da Nave-Mãe no cadinho da Forja Espacial.
+        /// </summary>
+        public static ShipForgeSmeltYield GetModuleSmeltYield(string itemId)
+        {
+            var recipe = GetRecipeByItemId(itemId);
+            if (recipe == null)
+                return default;
+
+            return new ShipForgeSmeltYield
+            {
+                Valid = true,
+                Metals = Math.Max(1, (int)Math.Ceiling(recipe.MetalsCost * 0.45f)),
+                Minerals = Math.Max(1, (int)Math.Ceiling(recipe.MineralsCost * 0.45f)),
+                Organic = Math.Max(1, (int)Math.Ceiling(recipe.OrganicCost * 0.45f)),
+                Sovereigns = Math.Max(20, (int)Math.Ceiling(recipe.SovereignsCost * 0.45f))
+            };
+        }
+
+        /// <summary>
+        /// Funde 1 cópia sobressalente (no estoque do Hangar, sem remover o módulo equipado) recuperando 45% dos materiais da forja.
+        /// </summary>
+        public static ShipForgeActionResult TrySmeltSpareShipModule(
+            ResourceMineSystem resourceMine,
+            InventorySystem inv,
+            string itemId)
+        {
+            if (inv == null)
+                return Fail(LocalizationCatalog.T("Forja Espacial indisponível.", "Ship Forge unavailable."));
+
+            var recipe = GetRecipeByItemId(itemId);
+            var def = ItemCatalog.Get(itemId);
+            if (recipe == null || !MothershipLoadoutSystem.IsExclusiveShipEquipment(def))
+                return Fail(LocalizationCatalog.T("Módulo espacial inválido para fundição de sucata.", "Invalid ship module for smelting."));
+
+            if (inv.GetCount(def.Id) <= 0)
+                return Fail(LocalizationCatalog.T(
+                    $"Você não possui cópia sobressalente de {def.Name} no estoque do Hangar.",
+                    $"You do not own a spare copy of {def.Name} in Hangar storage."));
+
+            if (!inv.RemoveItem(def.Id, 1))
+                return Fail(LocalizationCatalog.T("Falha ao fundir o módulo do estoque.", "Failed to smelt module from storage."));
+
+            var yield = GetModuleSmeltYield(def.Id);
+            GrantResource(PlanetResourceType.Metals, yield.Metals, resourceMine, inv);
+            GrantResource(PlanetResourceType.Minerals, yield.Minerals, resourceMine, inv);
+            GrantResource(PlanetResourceType.OrganicMatter, yield.Organic, resourceMine, inv);
+            inv.Gold += yield.Sovereigns;
+
+            return new ShipForgeActionResult
+            {
+                Ok = true,
+                CraftedItemId = def.Id,
+                RecycledCount = 1,
+                RecycledMetals = yield.Metals,
+                RecycledMinerals = yield.Minerals,
+                RecycledOrganic = yield.Organic,
+                RecycledSovereigns = yield.Sovereigns,
+                Message = LocalizationCatalog.T(
+                    $"{def.Name.Replace(" [Nave]", "")} fundido no cadinho: +{yield.Metals} Metais, +{yield.Minerals} Minerais, +{yield.Organic} Orgânica e +{yield.Sovereigns:N0} SOB!",
+                    $"{def.Name.Replace(" [Nave]", "")} smelted in crucible: +{yield.Metals} Metals, +{yield.Minerals} Minerals, +{yield.Organic} Organic & +{yield.Sovereigns:N0} SOB!")
+            };
+        }
+
+        /// <summary>
+        /// Compara numericamente o impacto exato (Poder de Combate, Ataque, Defesa, Casco, Escudo, Dobra, Regen e Crítico)
+        /// de instalar <paramref name="candidateItemId"/> no lugar do módulo atualmente equipado na Nave-Mãe.
+        /// </summary>
+        public static ShipForgeUpgradeDelta ComputeUpgradeDelta(MothershipLoadoutState currentLoadout, string candidateItemId)
+        {
+            var def = ItemCatalog.Get(candidateItemId);
+            if (!MothershipLoadoutSystem.IsExclusiveShipEquipment(def) ||
+                !MothershipLoadoutSystem.TryMapSlot(def.EquipSlot, out var slot))
+                return default;
+
+            var beforeStats = MothershipLoadoutSystem.ComputeStats(currentLoadout);
+            string equippedId = currentLoadout != null ? currentLoadout.GetEquippedId(slot) : "";
+            bool same = !string.IsNullOrEmpty(equippedId) &&
+                        string.Equals(equippedId, def.Id, StringComparison.OrdinalIgnoreCase);
+
+            var projectedLoadout = new MothershipLoadoutState
+            {
+                WeaponItemId = currentLoadout != null ? currentLoadout.WeaponItemId : "",
+                ForceFieldItemId = currentLoadout != null ? currentLoadout.ForceFieldItemId : "",
+                WarpDriveItemId = currentLoadout != null ? currentLoadout.WarpDriveItemId : "",
+                RegenAiItemId = currentLoadout != null ? currentLoadout.RegenAiItemId : ""
+            };
+            projectedLoadout.SetEquippedId(slot, def.Id);
+            var afterStats = MothershipLoadoutSystem.ComputeStats(projectedLoadout);
+
+            return new ShipForgeUpgradeDelta
+            {
+                Valid = true,
+                Slot = slot,
+                EquippedItemId = equippedId ?? "",
+                IsSlotEmpty = string.IsNullOrEmpty(equippedId),
+                IsSameAsEquipped = same,
+                CurrentCombatPower = beforeStats.CombatPower,
+                ProjectedCombatPower = afterStats.CombatPower,
+                CombatPowerDelta = afterStats.CombatPower - beforeStats.CombatPower,
+                AttackDelta = afterStats.Attack - beforeStats.Attack,
+                DefenseDelta = afterStats.Defense - beforeStats.Defense,
+                MaxHullDelta = afterStats.MaxHullHp - beforeStats.MaxHullHp,
+                MaxShieldDelta = afterStats.MaxShieldHp - beforeStats.MaxShieldHp,
+                CruiseSpeedDelta = afterStats.CruiseSpeed - beforeStats.CruiseSpeed,
+                HullRegenDelta = afterStats.HullRegenPerSec - beforeStats.HullRegenPerSec,
+                EnergyRegenDelta = afterStats.EnergyRegenPerSec - beforeStats.EnergyRegenPerSec,
+                MaxEnergyDelta = afterStats.MaxAttackEnergy - beforeStats.MaxAttackEnergy,
+                CritPercentDelta = (afterStats.CritChance - beforeStats.CritChance) * 100f
+            };
+        }
+
+        public static List<string> FormatUpgradeDeltaChips(ShipForgeUpgradeDelta delta, bool english)
+        {
+            var chips = new List<string>(6);
+            if (!delta.Valid || delta.IsSameAsEquipped) return chips;
+
+            if (delta.CombatPowerDelta != 0)
+                chips.Add($"{SignedInt(delta.CombatPowerDelta)} {(english ? "CP" : "PC")}");
+            if (Math.Abs(delta.AttackDelta) >= 0.5f)
+                chips.Add($"{SignedInt((int)Math.Round(delta.AttackDelta))} {(english ? "ATK" : "ATQ")}");
+            if (Math.Abs(delta.DefenseDelta) >= 0.5f)
+                chips.Add($"{SignedInt((int)Math.Round(delta.DefenseDelta))} DEF");
+            if (Math.Abs(delta.MaxHullDelta) >= 0.5f)
+                chips.Add($"{SignedInt((int)Math.Round(delta.MaxHullDelta))} {(english ? "Hull" : "Casco")}");
+            if (Math.Abs(delta.MaxShieldDelta) >= 0.5f)
+                chips.Add($"{SignedInt((int)Math.Round(delta.MaxShieldDelta))} {(english ? "Shield" : "Escudo")}");
+            if (Math.Abs(delta.CruiseSpeedDelta) >= 0.5f)
+                chips.Add($"{SignedInt((int)Math.Round(delta.CruiseSpeedDelta))} m/s");
+            if (Math.Abs(delta.HullRegenDelta) >= 0.25f)
+                chips.Add($"{SignedFloat(delta.HullRegenDelta)} HP/s");
+            if (Math.Abs(delta.EnergyRegenDelta) >= 0.25f)
+                chips.Add($"{SignedFloat(delta.EnergyRegenDelta)} EN/s");
+            if (Math.Abs(delta.MaxEnergyDelta) >= 0.5f)
+                chips.Add($"{SignedInt((int)Math.Round(delta.MaxEnergyDelta))} EN");
+            if (Math.Abs(delta.CritPercentDelta) >= 0.5f)
+                chips.Add($"{SignedInt((int)Math.Round(delta.CritPercentDelta))}% {(english ? "Crit" : "Crít")}");
+            return chips;
+        }
+
+        private static string SignedInt(int v) => v > 0 ? $"+{v}" : v.ToString();
+        private static string SignedFloat(float v) => v > 0f ? $"+{v:0.#}" : $"{v:0.#}";
 
         private static void ConsumeResource(PlanetResourceType type, int amount, ResourceMineSystem resourceMine, InventorySystem inv)
         {

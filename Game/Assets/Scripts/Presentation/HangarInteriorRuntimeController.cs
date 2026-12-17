@@ -54,8 +54,8 @@ namespace PlanetDiscover.Presentation
         public Camera HangarCamera;
         public float HeroMoveSpeed = 3.2f;
         public float OrbitYawDegrees = 180f;   // 180° olha de Sul (+Z) para Norte (-Z): enquadra Herói, Caça, Forja, Mesa e Comporta!
-        public float OrbitPitchDegrees = 12f;
-        public float OrbitDistanceMeters = 4.5f;
+        public float OrbitPitchDegrees = 15f;
+        public float OrbitDistanceMeters = 4.6f;
 
         private const float MinOrbitPitch = -28f; // permite olhar livremente para cima no teto abobadado & ponte rolante!
         private const float MaxOrbitPitch = 56f;
@@ -143,6 +143,7 @@ namespace PlanetDiscover.Presentation
 
         private bool _orbitDragging;
         private Vector2 _lastPointerPos;
+        private int _initialCameraSnapFrames;
 
         private Light _forgeGlowLight;
         private Light _forgeUpperFillLight;
@@ -282,8 +283,9 @@ namespace PlanetDiscover.Presentation
 
             HD2DEnvironmentController.HarmonizeActiveSceneVolumes(false);
             OrbitYawDegrees = 180f;
-            OrbitPitchDegrees = 12f;
-            OrbitDistanceMeters = 4.5f;
+            OrbitPitchDegrees = 15f;
+            OrbitDistanceMeters = 4.6f;
+            _initialCameraSnapFrames = 3;
             UpdateOrbit360Camera(0f, instant: true);
 
             if (Application.isPlaying)
@@ -904,9 +906,9 @@ namespace PlanetDiscover.Presentation
 
             var spawnDef = HangarInteriorGridData.GetAllSockets().Find(s => s.Kind == HangarStationKind.Spawn);
             Vector3 spawnPos = spawnDef != null ? ResolveAnchorOrDefaultPos(spawnDef) : new Vector3(0f, 0f, HangarInteriorGridData.HeroRunwaySpawnZ);
-            // Evita spawn encostado sob o Mezanino Sul (Z=12,65..15,25): posiciona o Herói na pista aberta central
+            // Evita spawn encostado sob o Mezanino Sul (Z=12,65..15,25): posiciona sempre o Herói na pista aberta central (Z=7,05m)
             // olhando para o Caça Estelar, Forja e Mesa Tática com câmera 100% livre na entrada.
-            if (spawnPos.z > 9.20f)
+            if (spawnPos.z > 8.40f)
                 spawnPos = new Vector3(0f, 0f, HangarInteriorGridData.HeroRunwaySpawnZ);
             float floorY = HangarInteriorGridData.ResolveFloorY(spawnPos.x, spawnPos.z);
             spawnPos.y = floorY;
@@ -1435,6 +1437,43 @@ namespace PlanetDiscover.Presentation
                 EffectiveHeroMoveSpeed);
         }
 
+        private void LateUpdate()
+        {
+            if (!IsInitialized || _initialCameraSnapFrames <= 0) return;
+            _initialCameraSnapFrames--;
+            if (!IsAnyModalOpen)
+                UpdateOrbit360Camera(0f, instant: true);
+        }
+
+        private static bool ShouldIgnoreHangarCameraHit(RaycastHit hit, Vector3 pivot)
+        {
+            var col = hit.collider;
+            if (col == null) return true;
+            var r = col.GetComponent<Renderer>();
+            if (r != null && !r.enabled) return true;
+
+            // Ignora piso plano ou painéis rentes ao chão abaixo da altura do peito para nunca puxar a câmera contra o piso
+            if (hit.normal.y > 0.78f && hit.point.y < pivot.y - 0.50f)
+                return true;
+
+            string nm = col.gameObject.name;
+            if (!string.IsNullOrEmpty(nm) &&
+                (nm.IndexOf("Anchor", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 nm.IndexOf("Floor", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 nm.IndexOf("Runway", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 nm.IndexOf("Decal", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 nm.IndexOf("Glass", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 nm.IndexOf("Holo", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 nm.IndexOf("Glow", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 nm.IndexOf("Cable", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 nm.IndexOf("Wire", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 nm.IndexOf("Light", StringComparison.OrdinalIgnoreCase) >= 0))
+            {
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>Posiciona a câmera orbital livre 360° garantindo 0% de clipping ou obstrução contra paredes, mezanino, passarelas ou teto.</summary>
         public void UpdateOrbit360Camera(float dt, bool instant)
         {
@@ -1454,7 +1493,7 @@ namespace PlanetDiscover.Presentation
                 wallMargin: 0.72f);
             Vector3 clampedPos = new Vector3(cx, cy, cz);
 
-            // Varredura física 3D (SphereCastAll) contra as malhas reais do Hangar (mezanino, passarelas, colunas, nave, forja)
+            // Varredura física 3D (SphereCastAll) contra as malhas estruturais reais do Hangar (mezanino, passarelas, colunas, nave, forja)
             // para que a câmera nunca fique atrás de uma chapa metálica ou obstáculo em nenhum ângulo 360°.
             Vector3 toCam = clampedPos - pivot;
             float rayDist = toCam.magnitude;
@@ -1463,7 +1502,7 @@ namespace PlanetDiscover.Presentation
             {
                 if (instant) Physics.SyncTransforms();
                 Vector3 rayDir = toCam / rayDist;
-                var hits = Physics.SphereCastAll(pivot, 0.26f, rayDir, rayDist, ~0, QueryTriggerInteraction.Ignore);
+                var hits = Physics.SphereCastAll(pivot, 0.24f, rayDir, rayDist, ~0, QueryTriggerInteraction.Ignore);
                 float nearestHit = rayDist;
                 for (int i = 0; i < hits.Length; i++)
                 {
@@ -1473,8 +1512,9 @@ namespace PlanetDiscover.Presentation
                     if (_heroActor != null && (ht == _heroActor || ht.IsChildOf(_heroActor))) continue;
                     if (_petController != null && (ht == _petController.transform || ht.IsChildOf(_petController.transform))) continue;
                     if (_roomRoot != null && ht != _roomRoot.transform && !ht.IsChildOf(_roomRoot.transform)) continue;
+                    if (ShouldIgnoreHangarCameraHit(hits[i], pivot)) continue;
 
-                    if (hits[i].distance > 0.05f && hits[i].distance < nearestHit)
+                    if (hits[i].distance > 0.15f && hits[i].distance < nearestHit)
                     {
                         nearestHit = hits[i].distance;
                         pulledByCollision = true;
@@ -1483,7 +1523,7 @@ namespace PlanetDiscover.Presentation
 
                 if (pulledByCollision)
                 {
-                    float safeDist = Mathf.Max(1.35f, nearestHit - 0.22f);
+                    float safeDist = Mathf.Max(1.65f, nearestHit - 0.24f);
                     Vector3 resolved = pivot + rayDir * safeDist;
                     HangarInteriorGridData.ClampCameraInsideEnclosure(
                         resolved.x, resolved.y, resolved.z,

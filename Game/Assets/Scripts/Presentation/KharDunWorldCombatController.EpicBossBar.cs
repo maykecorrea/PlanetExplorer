@@ -1,5 +1,7 @@
+using System;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation.Party;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,14 +10,19 @@ namespace PlanetDiscover.Presentation
 {
     public sealed partial class KharDunWorldCombatController
     {
-        // ===== Barra épica de Boss (t806u): moldura ornamentada hud_boss_hp_frame, nome + título, rastro de dano,
-        // marcadores de fase, brilho/pulso em vida baixa, entrada animada e saída suave. =====
+        // ===== Barra épica de Boss compacta AAA: moldura ornamentada hud_boss_hp_frame (640×126),
+        // nome limpo no berço superior entre as asas, cabeçalho centralizado no trilho superior,
+        // HP alinhado à direita dentro da cavidade (zero colisão), marcadores de fase na borda inferior,
+        // postura compacta e fileira de debuffs logo abaixo. =====
         private const string EpicBossFrameResource = "Textures/UI/hud_header/hud_boss_hp_frame";
-        // hud_boss_hp_frame.png 1293×314; cavidade transparente x=[219..1072], y=[135..268] (origem topo-esquerda)
-        private const float EpicFrameW = 1293f, EpicFrameH = 314f;
-        private const float EpicCavX0 = 219f, EpicCavX1 = 1072f, EpicCavTop = 135f, EpicCavBottom = 268f;
-        private const float EpicBossRootW = 1080f;
-        private const float EpicBossRootH = EpicBossRootW * EpicFrameH / EpicFrameW;
+        private const float EpicFrameW = EnemyCombatBarRules.EpicBossFrameNativeWidth;
+        private const float EpicFrameH = EnemyCombatBarRules.EpicBossFrameNativeHeight;
+        private const float EpicCavX0 = EnemyCombatBarRules.EpicBossCavityX0;
+        private const float EpicCavX1 = EnemyCombatBarRules.EpicBossCavityX1;
+        private const float EpicCavTop = EnemyCombatBarRules.EpicBossCavityTop;
+        private const float EpicCavBottom = EnemyCombatBarRules.EpicBossCavityBottom;
+        private const float EpicBossRootW = EnemyCombatBarRules.EpicBossRootWidth;
+        private const float EpicBossRootH = EnemyCombatBarRules.EpicBossRootHeight;
 
         private bool _epicBossBuilt;
         private CanvasGroup _epicBossGroup;
@@ -72,8 +79,7 @@ namespace PlanetDiscover.Presentation
                 float m = dx + dy;
                 float outer = Mathf.Clamp01((1f - m) * 8f);
                 float inner = Mathf.Clamp01((0.55f - m) * 8f);
-                // losango vazado com miolo claro
-                float a = Mathf.Max(outer - inner * 0.0f, 0f);
+                float a = Mathf.Max(outer, 0f);
                 byte lum = inner > 0.5f ? (byte)255 : (byte)235;
                 px[y * s + x] = new Color32(lum, lum, lum, (byte)Mathf.RoundToInt(a * 255f));
             }
@@ -92,7 +98,7 @@ namespace PlanetDiscover.Presentation
             return rt;
         }
 
-        /// <summary>Transforma a barra do Boss existente na barra épica (roda uma vez, depois de EnsureUi).</summary>
+        /// <summary>Transforma a barra do Boss existente na barra épica compacta AAA (roda uma vez, depois de EnsureUi).</summary>
         private void EnsureEpicBossBar()
         {
             if (_epicBossBuilt || _bossBarRoot == null || _bossBarFill == null) return;
@@ -100,7 +106,7 @@ namespace PlanetDiscover.Presentation
 
             _epicBossRootRt = (RectTransform)_bossBarRoot.transform;
             _epicBossRootRt.sizeDelta = new Vector2(EpicBossRootW, EpicBossRootH);
-            _epicBossRootRt.anchoredPosition = new Vector2(0f, -6f);
+            _epicBossRootRt.anchoredPosition = new Vector2(0f, EnemyCombatBarRules.EpicBossRootTopOffset);
             _epicBossGroup = _bossBarRoot.GetComponent<CanvasGroup>() ?? _bossBarRoot.AddComponent<CanvasGroup>();
             _epicBossGroup.blocksRaycasts = false;
             _epicBossGroup.interactable = false;
@@ -109,21 +115,21 @@ namespace PlanetDiscover.Presentation
             float cy0 = (EpicFrameH - EpicCavBottom) / EpicFrameH, cy1 = (EpicFrameH - EpicCavTop) / EpicFrameH;
 
             // Brilho de fundo (aura) atrás da moldura
-            var glowRt = StretchChild("EpicGlow", _bossBarRoot.transform, 0.04f, -0.25f, 0.96f, 1.05f);
+            var glowRt = StretchChild("EpicGlow", _bossBarRoot.transform, 0.06f, -0.18f, 0.94f, 1.04f);
             glowRt.SetAsFirstSibling();
             _epicBossGlow = glowRt.gameObject.AddComponent<Image>();
             _epicBossGlow.sprite = EpicGlowSprite();
             _epicBossGlow.raycastTarget = false;
             _epicBossGlow.color = new Color(0.75f, 0.18f, 0.55f, 0.0f);
 
-            // Cavidade existente: realinha ao vão da moldura de boss
+            // Cavidade existente: realinha exatamente à janela transparente da moldura (y=135..235, zero vazamento)
             var cavity = _bossBarFill.transform.parent as RectTransform;
             if (cavity != null)
             {
                 cavity.anchorMin = new Vector2(cx0, cy0); cavity.anchorMax = new Vector2(cx1, cy1);
                 cavity.offsetMin = cavity.offsetMax = Vector2.zero;
                 var back = cavity.Find("Back")?.GetComponent<Image>();
-                if (back != null) back.color = new Color(0.05f, 0.02f, 0.06f, 0.94f);
+                if (back != null) back.color = new Color(0.05f, 0.02f, 0.06f, 0.95f);
             }
 
             // Rastro de dano (fantasma atrasado) atrás do preenchimento
@@ -137,9 +143,8 @@ namespace PlanetDiscover.Presentation
                 _whiteSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
             _epicBossGhost.sprite = EpicBossFillGraphic.TrailGradientSprite();
 
-            // Preenchimento: gradiente carmesim animado (mesmo gráfico das barras de monstro, com fluxo próprio)
-            _bossBarFill.color = new Color(0.80f, 0.08f, 0.16f, 1f);
             // Preenchimento rico: textura líquida carmesim com bisel, brilho e reflexo na ponta
+            _bossBarFill.color = new Color(0.80f, 0.08f, 0.16f, 1f);
             _epicBossRichFill = EpicBossFillGraphic.Create(_bossBarFill.transform);
             _bossBarFill.enabled = false;
 
@@ -164,15 +169,17 @@ namespace PlanetDiscover.Presentation
             }
             else if (oldFrame != null) oldFrame.gameObject.SetActive(true);
 
-            // Marcadores de fase (50% e 25%) dentro da cavidade
+            // Marcadores de fase (50% e 25%) encaixados na borda inferior da cavidade (fora do texto!)
             for (int i = 0; i < _epicBossMarks.Length; i++)
             {
                 var m = new GameObject("PhaseMark" + i, typeof(RectTransform));
-                m.transform.SetParent(cavity != null ? cavity : _bossBarRoot.transform, false);
+                m.transform.SetParent(_bossBarRoot.transform, false);
                 var mrt = (RectTransform)m.transform;
-                float mx = EpicBossPhaseMarks[i];
-                mrt.anchorMin = mrt.anchorMax = new Vector2(mx, 0.5f);
-                mrt.sizeDelta = new Vector2(16f, 16f);
+                float mx = Mathf.Lerp(cx0, cx1, EpicBossPhaseMarks[i]);
+                mrt.anchorMin = mrt.anchorMax = new Vector2(mx, cy0);
+                mrt.pivot = new Vector2(0.5f, 0.5f);
+                mrt.anchoredPosition = new Vector2(0f, 0.5f);
+                mrt.sizeDelta = new Vector2(10f, 10f);
                 var img = m.AddComponent<Image>();
                 img.sprite = EpicDiamondSprite();
                 img.raycastTarget = false;
@@ -180,106 +187,138 @@ namespace PlanetDiscover.Presentation
                 _epicBossMarks[i] = img;
             }
 
-            // Nome (dentro da cavidade, sobre o preenchimento) + título acima da moldura
+            // Camada de texto AAA em 3 faixas 100% independentes (ZERO sobreposição):
+            // 1) Nome do Chefe centralizado no berço superior entre as asas (acima do trilho)
+            // 2) Cabeçalho "✦ CHEFE · Nv. 10 · Fase I ✦" centralizado no trilho escuro superior
+            // 3) HP numérico "4.492 / 4.492 (100%)" alinhado à direita dentro da cavidade de vida
+            Font titleFont = PartyUiKit.TitleFont;
+            Font bodyFont = PartyUiKit.BodyFont;
+
             var label = _bossBarText;
             if (label != null)
             {
-                label.transform.SetParent(cavity != null ? cavity : _bossBarRoot.transform, false);
+                label.transform.SetParent(_bossBarRoot.transform, false);
+                label.transform.SetAsLastSibling();
                 var lrt = (RectTransform)label.transform;
-                lrt.anchorMin = new Vector2(0f, 0f); lrt.anchorMax = new Vector2(1f, 1f);
+                lrt.anchorMin = lrt.anchorMax = new Vector2(0.5f, (EpicFrameH - 52f) / EpicFrameH);
                 lrt.pivot = new Vector2(0.5f, 0.5f);
-                lrt.offsetMin = new Vector2(14f, 0f); lrt.offsetMax = new Vector2(-110f, 0f);
-                label.alignment = TextAnchor.MiddleLeft;
-                label.fontSize = 24;
-                label.fontStyle = FontStyle.Bold;
+                lrt.anchoredPosition = Vector2.zero;
+                lrt.sizeDelta = new Vector2(420f, 24f);
+                if (titleFont != null) label.font = titleFont;
+                bool isNativeBoldTitle = titleFont != null && titleFont.name.IndexOf("CosmicTitle", StringComparison.OrdinalIgnoreCase) >= 0;
+                label.fontStyle = isNativeBoldTitle ? FontStyle.Normal : FontStyle.Bold;
+                label.alignment = TextAnchor.MiddleCenter;
+                label.fontSize = 15;
+                label.resizeTextForBestFit = true;
+                label.resizeTextMinSize = 11;
+                label.resizeTextMaxSize = 15;
+                label.horizontalOverflow = HorizontalWrapMode.Truncate;
+                label.verticalOverflow = VerticalWrapMode.Truncate;
                 label.color = new Color(1f, 0.95f, 0.84f);
-                label.horizontalOverflow = HorizontalWrapMode.Overflow;
+                var lo = label.GetComponent<Outline>() ?? label.gameObject.AddComponent<Outline>();
+                lo.effectColor = new Color(0.02f, 0.01f, 0.04f, 0.96f);
+                lo.effectDistance = new Vector2(1.2f, -1.2f);
                 var sh = label.GetComponent<Shadow>() ?? label.gameObject.AddComponent<Shadow>();
                 sh.effectColor = new Color(0f, 0f, 0f, 0.85f);
-                sh.effectDistance = new Vector2(2f, -2f);
+                sh.effectDistance = new Vector2(1.5f, -1.5f);
 
-                _epicBossHpText = MakeText("EpicHpNumbers", label.transform.parent, 20, new Vector2(200f, 30f));
-                var hrt = (RectTransform)_epicBossHpText.transform;
-                hrt.anchorMin = new Vector2(1f, 0f); hrt.anchorMax = new Vector2(1f, 1f);
-                hrt.pivot = new Vector2(1f, 0.5f);
-                hrt.sizeDelta = new Vector2(200f, 0f);
-                hrt.anchoredPosition = new Vector2(-14f, 0f);
-                _epicBossHpText.alignment = TextAnchor.MiddleRight;
-                _epicBossHpText.fontStyle = FontStyle.Bold;
-                _epicBossHpText.color = new Color(1f, 0.93f, 0.78f);
-                var ho = _epicBossHpText.gameObject.AddComponent<Outline>();
-                ho.effectColor = new Color(0.02f, 0.01f, 0.04f, 0.95f);
-                ho.effectDistance = new Vector2(1.3f, -1.3f);
-
-                _epicBossTitle = MakeText("EpicBossTitle", _bossBarRoot.transform, 15, new Vector2(700f, 22f));
+                _epicBossTitle = MakeText("EpicBossTitle", _bossBarRoot.transform, 11, new Vector2(380f, 18f));
+                if (bodyFont != null) _epicBossTitle.font = bodyFont;
                 var trt = (RectTransform)_epicBossTitle.transform;
-                // faixa superior da moldura (acima da cavidade)
-                // trilho superior da moldura (y≈96..132 de 314)
                 trt.anchorMin = trt.anchorMax = new Vector2(0.5f, (EpicFrameH - 114f) / EpicFrameH);
                 trt.pivot = new Vector2(0.5f, 0.5f);
                 trt.anchoredPosition = Vector2.zero;
+                _epicBossTitle.alignment = TextAnchor.MiddleCenter;
                 _epicBossTitle.fontStyle = FontStyle.Bold;
-                _epicBossTitle.color = new Color(0.98f, 0.80f, 0.42f);
+                _epicBossTitle.resizeTextForBestFit = true;
+                _epicBossTitle.resizeTextMinSize = 9;
+                _epicBossTitle.resizeTextMaxSize = 11;
+                _epicBossTitle.horizontalOverflow = HorizontalWrapMode.Truncate;
+                _epicBossTitle.verticalOverflow = VerticalWrapMode.Truncate;
+                _epicBossTitle.color = new Color(0.98f, 0.81f, 0.44f);
                 var to = _epicBossTitle.gameObject.AddComponent<Outline>();
-                to.effectColor = new Color(0.02f, 0.01f, 0.04f, 0.95f);
-                to.effectDistance = new Vector2(1.2f, -1.2f);
-            }
+                to.effectColor = new Color(0.02f, 0.01f, 0.04f, 0.96f);
+                to.effectDistance = new Vector2(1.1f, -1.1f);
 
+                _epicBossHpText = MakeText("EpicHpNumbers", _bossBarRoot.transform, 13, Vector2.zero);
+                if (bodyFont != null) _epicBossHpText.font = bodyFont;
+                var hrt = (RectTransform)_epicBossHpText.transform;
+                hrt.anchorMin = new Vector2(cx0, cy0);
+                hrt.anchorMax = new Vector2(cx1, cy1);
+                hrt.pivot = new Vector2(1f, 0.5f);
+                hrt.offsetMin = new Vector2(14f, 2f);
+                hrt.offsetMax = new Vector2(-12f, -2f);
+                _epicBossHpText.alignment = TextAnchor.MiddleRight;
+                _epicBossHpText.fontStyle = FontStyle.Bold;
+                _epicBossHpText.resizeTextForBestFit = true;
+                _epicBossHpText.resizeTextMinSize = 10;
+                _epicBossHpText.resizeTextMaxSize = 13;
+                _epicBossHpText.horizontalOverflow = HorizontalWrapMode.Truncate;
+                _epicBossHpText.verticalOverflow = VerticalWrapMode.Truncate;
+                _epicBossHpText.color = new Color(1f, 0.94f, 0.80f);
+                var ho = _epicBossHpText.gameObject.AddComponent<Outline>();
+                ho.effectColor = new Color(0.02f, 0.01f, 0.04f, 0.96f);
+                ho.effectDistance = new Vector2(1.2f, -1.2f);
+            }
 
             _epicBossTrail = new DelayedVitalBarModel(1f) { HoldSeconds = 0.35f, DrainPerSecond = 0.28f };
         }
 
         private GameObject _epicLaidPosture, _epicLaidDebuffs;
+        private bool _epicLastPostureActive;
 
-        /// <summary>Postura + fase logo abaixo da moldura; debuffs abaixo da postura (a postura nasce depois, em EnsureGenesisHud).</summary>
+        /// <summary>Postura + fase encaixadas logo abaixo da ponta inferior visível da moldura; debuffs logo abaixo da postura.</summary>
         private void LayoutEpicBossAttachments()
         {
-            float belowFrame = -(EpicBossRootH * (EpicFrameH - 284f) / EpicFrameH) - 6f; // base visível da moldura (y=284/314)
+            float postureTopY = EnemyCombatBarRules.ComputeEpicBossPostureTopOffsetY();
             if (_postureRoot != null && _epicLaidPosture != _postureRoot)
             {
                 _epicLaidPosture = _postureRoot;
-                ((RectTransform)_postureRoot.transform).anchoredPosition = new Vector2(0f, belowFrame - 2f);
+                ((RectTransform)_postureRoot.transform).anchoredPosition = new Vector2(0f, postureTopY);
                 StyleEpicPosture();
             }
-            if (_bossDebuffRow != null && _epicLaidDebuffs != _bossDebuffRow)
+
+            bool postureOn = _postureRoot != null && _postureRoot.activeSelf;
+            if (_bossDebuffRow != null && (_epicLaidDebuffs != _bossDebuffRow || _epicLastPostureActive != postureOn))
             {
                 _epicLaidDebuffs = _bossDebuffRow;
-                ((RectTransform)_bossDebuffRow.transform).anchoredPosition = new Vector2(0f, belowFrame - 46f);
+                _epicLastPostureActive = postureOn;
+                float debuffY = postureOn ? (postureTopY - 32f) : (postureTopY - 2f);
+                ((RectTransform)_bossDebuffRow.transform).anchoredPosition = new Vector2(0f, debuffY);
                 if (_bossDebuffSummary != null)
-                    ((RectTransform)_bossDebuffSummary.transform).anchoredPosition = new Vector2(0f, belowFrame - 78f);
+                    ((RectTransform)_bossDebuffSummary.transform).anchoredPosition = new Vector2(0f, debuffY - 28f);
             }
         }
 
-
         private Image _epicPostureSheen;
 
-        /// <summary>Barra de postura com trilho fino ornamentado (ouro/obsidiana, pontas em losango), preenchimento dourado em degradê e rótulo menor.</summary>
+        /// <summary>Barra de postura compacta com trilho fino ornamentado (ouro/obsidiana, pontas em losango) e rótulo legível.</summary>
         private void StyleEpicPosture()
         {
             if (_postureRoot == null) return;
             var prt = (RectTransform)_postureRoot.transform;
-            const float railW = 600f, railH = 12f;
+            float railW = EnemyCombatBarRules.EpicBossPostureWidth;
+            float railH = EnemyCombatBarRules.EpicBossPostureHeight;
             prt.sizeDelta = new Vector2(railW, railH);
             var bg = _postureRoot.GetComponent<Image>();
             if (bg != null) bg.color = new Color(0.025f, 0.018f, 0.03f, 0.92f);
             var outline = _postureRoot.GetComponent<Outline>() ?? _postureRoot.AddComponent<Outline>();
             outline.effectColor = new Color(0.78f, 0.60f, 0.28f, 0.9f);
-            outline.effectDistance = new Vector2(1.2f, -1.2f);
+            outline.effectDistance = new Vector2(1.1f, -1.1f);
             var inner = _postureRoot.GetComponent<Shadow>() ?? _postureRoot.AddComponent<Shadow>();
             inner.effectColor = new Color(0f, 0f, 0f, 0.7f);
-            inner.effectDistance = new Vector2(0f, -2f);
+            inner.effectDistance = new Vector2(0f, -1.5f);
 
             if (_postureFill != null)
             {
                 var frt = _postureFill.rectTransform;
                 frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one;
-                frt.offsetMin = new Vector2(3f, 3f); frt.offsetMax = new Vector2(-3f, -3f);
+                frt.offsetMin = new Vector2(2f, 2f); frt.offsetMax = new Vector2(-2f, -2f);
                 _postureFill.sprite = EpicBossFillGraphic.GoldGradientSprite();
                 _postureFill.type = Image.Type.Filled;
                 _postureFill.fillMethod = Image.FillMethod.Horizontal;
                 _postureFill.fillOrigin = 0;
                 _postureFill.color = Color.white;
-                // reflexo fino no topo do preenchimento
                 var sheen = new GameObject("PostureSheen", typeof(RectTransform));
                 sheen.transform.SetParent(_postureFill.transform, false);
                 var srt = (RectTransform)sheen.transform;
@@ -291,14 +330,14 @@ namespace PlanetDiscover.Presentation
                 _epicPostureSheen.raycastTarget = false;
             }
 
-            // filetes dourados + losangos nas pontas do trilho
+            // filetes dourados + losangos compactos nas pontas do trilho
             for (int side = -1; side <= 1; side += 2)
             {
                 var d = new GameObject(side < 0 ? "PostureCapL" : "PostureCapR", typeof(RectTransform));
                 d.transform.SetParent(_postureRoot.transform, false);
                 var drt = (RectTransform)d.transform;
                 drt.anchorMin = drt.anchorMax = new Vector2(side < 0 ? 0f : 1f, 0.5f);
-                drt.sizeDelta = new Vector2(15f, 15f);
+                drt.sizeDelta = new Vector2(11f, 11f);
                 drt.localRotation = Quaternion.Euler(0f, 0f, 45f);
                 var di = d.AddComponent<Image>();
                 di.sprite = _whiteSprite;
@@ -306,7 +345,7 @@ namespace PlanetDiscover.Presentation
                 di.raycastTarget = false;
                 var dOut = d.AddComponent<Outline>();
                 dOut.effectColor = new Color(0.12f, 0.07f, 0.02f, 0.95f);
-                dOut.effectDistance = new Vector2(1f, -1f);
+                dOut.effectDistance = new Vector2(0.9f, -0.9f);
                 var core = new GameObject("Core", typeof(RectTransform));
                 core.transform.SetParent(d.transform, false);
                 var crt = (RectTransform)core.transform;
@@ -322,8 +361,8 @@ namespace PlanetDiscover.Presentation
                 var lrt = (RectTransform)line.transform;
                 lrt.anchorMin = lrt.anchorMax = new Vector2(side < 0 ? 0f : 1f, 0.5f);
                 lrt.pivot = new Vector2(side < 0 ? 1f : 0f, 0.5f);
-                lrt.anchoredPosition = new Vector2(side < 0 ? -10f : 10f, 0f);
-                lrt.sizeDelta = new Vector2(70f, 1.6f);
+                lrt.anchoredPosition = new Vector2(side < 0 ? -8f : 8f, 0f);
+                lrt.sizeDelta = new Vector2(36f, 1.4f);
                 var li = line.AddComponent<Image>();
                 li.sprite = EpicBossFillGraphic.TrailGradientSprite();
                 li.color = new Color(1f, 0.85f, 0.55f, 0.75f);
@@ -332,9 +371,18 @@ namespace PlanetDiscover.Presentation
 
             if (_postureText != null)
             {
-                _postureText.fontSize = 12;
+                var bodyFont = PartyUiKit.BodyFont;
+                if (bodyFont != null) _postureText.font = bodyFont;
+                _postureText.fontSize = 11;
+                _postureText.resizeTextForBestFit = true;
+                _postureText.resizeTextMinSize = 9;
+                _postureText.resizeTextMaxSize = 11;
+                _postureText.horizontalOverflow = HorizontalWrapMode.Truncate;
+                _postureText.verticalOverflow = VerticalWrapMode.Truncate;
                 _postureText.color = new Color(0.96f, 0.84f, 0.56f, 0.95f);
-                ((RectTransform)_postureText.transform).anchoredPosition = new Vector2(0f, -16f);
+                var ptrt = (RectTransform)_postureText.transform;
+                ptrt.sizeDelta = new Vector2(420f, 18f);
+                ptrt.anchoredPosition = new Vector2(0f, -14f);
                 var po = _postureText.GetComponent<Outline>() ?? _postureText.gameObject.AddComponent<Outline>();
                 po.effectColor = new Color(0.02f, 0.01f, 0.04f, 0.95f);
                 po.effectDistance = new Vector2(1f, -1f);
@@ -448,29 +496,30 @@ namespace PlanetDiscover.Presentation
                 _epicBossMarks[i].color = passed ? new Color(0.45f, 0.38f, 0.30f, 0.55f) : new Color(1f, 0.86f, 0.45f, 0.95f);
             }
 
-            // Textos: nome na barra, números à direita, título/nível acima
+            // Textos 100% separados e organizados: Nome no topo, Cabeçalho no trilho, HP à direita na cavidade
             bool en = Session != null && Session.ActiveLanguage == GameLanguage.EN;
             if (_bossBarText != null && _boss != null)
             {
-                _bossBarText.text = _boss.Name;
-                _bossBarText.alignment = TextAnchor.MiddleLeft;
+                _bossBarText.text = EnemyCombatBarRules.FormatBossDisplayName(_boss.Name);
+                _bossBarText.alignment = TextAnchor.MiddleCenter;
             }
             if (_epicBossHpText != null && _boss != null)
-                _epicBossHpText.text = $"{Mathf.Max(0, _boss.Hp)} / {_boss.MaxHp}  <size=16>{Mathf.RoundToInt(hp01 * 100f)}%</size>";
-            if (_epicBossHpText != null) _epicBossHpText.supportRichText = true;
+            {
+                _epicBossHpText.supportRichText = false;
+                _epicBossHpText.text = EnemyCombatBarRules.FormatBossHpText(_boss.Hp, _boss.MaxHp, en);
+            }
             if (_epicBossTitle != null && _boss != null)
             {
-                string title = en ? "BOSS" : "CHEFE";
-                string phase = "";
+                string phase = null;
                 var brain = BossBrain;
                 if (brain != null && brain.Genesis != null)
                 {
                     var g = brain.Genesis;
-                    phase = "  ·  " + (g.Phase == CrabGenesisPhase.Phase1 ? (en ? "Phase I" : "Fase I")
+                    phase = g.Phase == CrabGenesisPhase.Phase1 ? (en ? "Phase I" : "Fase I")
                         : g.Phase == CrabGenesisPhase.Phase2SporeBloom ? (en ? "Phase II" : "Fase II")
-                        : (en ? "Phase III" : "Fase III"));
+                        : (en ? "Phase III" : "Fase III");
                 }
-                _epicBossTitle.text = $"✦  {title}  ·  {(en ? "Lv." : "Nv.")} {_boss.Level}{phase}  ✦";
+                _epicBossTitle.text = EnemyCombatBarRules.FormatBossHeaderText(_boss.Level, phase, en);
             }
         }
     }

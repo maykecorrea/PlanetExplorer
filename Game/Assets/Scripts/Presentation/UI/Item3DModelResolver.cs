@@ -77,7 +77,7 @@ namespace PlanetDiscover.Presentation.UI
 
         /// <summary>
         /// Política oficial de vitrine 3D na UI (Hover Tooltip, Menu de Contexto, Loja, Forja, Tela Cheia):
-        /// SOMENTE Armas (incluindo Escudo e Arma Oculta), Armaduras em geral (Peitoral, Cabeça, Ombro,
+        /// SOMENTE Armas (incluindo Escudo e Arma Oculta), Armaduras em geral (Peitoral, Cabeça,
         /// Braço, Antebraço, Luvas, Pernas/Caneleiras e Botas) e Pets possuem visualização 3D na UI.
         ///
         /// Itens comuns, Anéis, Colares, Acessórios/Relíquias, Poções, Comidas, Sementes, Minérios,
@@ -96,7 +96,6 @@ namespace PlanetDiscover.Presentation.UI
                 case EquipmentSlot.HiddenWeapon:
                 case EquipmentSlot.Armor:
                 case EquipmentSlot.Headpiece:
-                case EquipmentSlot.Shoulder:
                 case EquipmentSlot.Arm:
                 case EquipmentSlot.Forearm:
                 case EquipmentSlot.Gloves:

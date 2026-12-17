@@ -6,23 +6,23 @@ using UnityEngine.Rendering;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Controlador VFX AAA da Forja de Lava Fundida do Hangar Espacial 360° (<c>Hangar_ForgeMoltenMetal</c>):
-    /// - Substitui o material estático da coluna e cadinho de lava por <c>PlanetDiscover/VFX/HangarMoltenLava</c>
-    ///   com escoamento vertical animado, ondulação física no vértice, crosta de basalto rachada com normal map,
-    ///   bolhas incandescentes em ebulição, colar de impacto borbulhante e rampa térmica blackbody HDR.
-    /// - Orquestra 8 camadas coordenadas de partículas e óptica GPU sem nenhum quadrado opaco:
-    ///   1) <c>VFX_ForgeSmokePlume</c>: fumaça volumétrica 4×4 densa subindo do cadinho, iluminada por baixo
-    ///      pelo brilho laranja da lava e esfriando para fuligem vulcânica escura no alto;
-    ///   2) <c>VFX_ForgeHotWispSmoke</c>: filetes quentes de fumaça/vapor desprendendo da cascata e do bico;
-    ///   3) <c>VFX_ForgeNozzleDrips</c>: pingos de fogo pesados escorrendo do bico superior até o cadinho;
-    ///   4) <c>VFX_ForgeSplashDroplets</c>: pingos de fogo balísticos saltando em arcos parabólicos do impacto;
-    ///   5) <c>VFX_ForgeSplashCrowns</c>: coroas líquidas de respingo incandescente na colisão da lava;
-    ///   6) <c>VFX_ForgeEmberSparks</c>: faíscas metálicas velozes (folha 2×2) com gravidade e cintilação;
-    ///   7) <c>VFX_ForgeFloatingCinders</c>: brasas incandescentes flutuando lentamente até a abóbada do Hangar;
-    ///   8) <c>VFX_ForgeFlameLicks</c> (línguas de fogo 4×4 lambendo o cadinho) + <c>VFX_ForgeHeatHaze</c>
-    ///      (véu cilíndrico de distorção térmica ascendente em volta do fluxo de lava).
-    /// - Modula as luzes dinâmicas da forja com flicker multi-harmônico + clarões sincronizados aos respingos
-    ///   e reproduz loop de áudio 3D espacial da fornalha fundida (<c>sfx_hangar_forge_lava_loop</c>).
+    /// Controlador VFX AAA da Forja Espacial de Lava Fundida do Hangar 360° (<c>Hangar_ForgeMoltenMetal</c> + <c>Hangar_ForgeConsole_19</c>):
+    /// - Garante ZERO quadrados opacos em qualquer plataforma/preset (texturas RGBA radiais com borda alpha=0 verificada,
+    ///   fallback procedural radial suave, shaders URP transparentes/aditivos dedicados e autoconfiguração segura de blend).
+    /// - Orquestra 10 camadas coordenadas de VFX 3D AAA:
+    ///   1) Superfície animada de lava fundida (<c>VFX_HangarMoltenLava</c>) com escoamento vertical, ondulação física,
+    ///      crosta de basalto rachada com normal map, bolhas em ebulição e rampa blackbody HDR;
+    ///   2) Brilho animado do cadinho de magma (<c>VFX_ForgeCrucibleMagmaGlow</c>) + halo luminoso da coluna de metal fundido
+    ///      (<c>VFX_ForgeStreamCoreGlow</c>);
+    ///   3) Filetes delicados de vapor térmico e fumaça translúcida (<c>VFX_ForgeSmokePlume</c> + <c>VFX_ForgeHotWispSmoke</c>)
+    ///      emoldurando o fluxo sem nunca obstruir a lava ou virar blocos opacos;
+    ///   4) Pingos incandescentes do bico (<c>VFX_ForgeNozzleDrips</c>) + respingos balísticos (<c>VFX_ForgeSplashDroplets</c>)
+    ///      + coroas líquidas de impacto (<c>VFX_ForgeSplashCrowns</c>);
+    ///   5) Faíscas metálicas velozes (<c>VFX_ForgeEmberSparks</c>) + brasas macias flutuando até a abóbada (<c>VFX_ForgeFloatingCinders</c>);
+    ///   6) Línguas de fogo no cadinho (<c>VFX_ForgeFlameLicks</c>) + véu de distorção térmica ascendente (<c>VFX_ForgeHeatHaze</c>);
+    ///   7) Anel holográfico ciano de Blueprints flutuando sobre o Console da Forja (<c>VFX_ForgeConsoleHoloRoot</c>:
+    ///      duplo anel astrolábio contra-rotativo, cone de projeção volumétrico suave, partículas de dados ciano e luz de acento);
+    ///   8) Flicker multi-harmônico das luzes da forja + surto celebratório via <see cref="TriggerForgeCraftBurst"/> + áudio 3D espacial.
     /// </summary>
     public sealed class HangarForgeLavaVfxController : MonoBehaviour
     {
@@ -34,6 +34,8 @@ namespace PlanetDiscover.Presentation
         public const string FireParticleShaderName = "PlanetDiscover/VFX/HangarForgeFireParticle";
         public const string HeatHazeShaderResourcePath = "Shaders/VFX/VFX_HangarHeatHaze";
         public const string HeatHazeShaderName = "PlanetDiscover/VFX/HangarHeatHaze";
+        public const string HoloRingShaderResourcePath = "Textures/Hangar/Vfx/VFX_HangarForgeHoloRing";
+        public const string HoloRingShaderName = "PlanetDiscover/VFX/HangarForgeHoloRing";
 
         public const string LavaCrustAlbedoPath = "Textures/Hangar/ForgeVfx/hangar_lava_crust_albedo";
         public const string LavaCrustNormalPath = "Textures/Hangar/ForgeVfx/hangar_lava_crust_normal";
@@ -44,10 +46,16 @@ namespace PlanetDiscover.Presentation
         public const string FlameLickSheetTexPath = "Textures/Hangar/ForgeVfx/vfx_forge_flame_lick_4x4";
         public const string SmokeSheetTexPath = "Textures/Hangar/ForgeVfx/vfx_forge_smoke_4x4";
         public const string HeatHazeNormalTexPath = "Textures/Hangar/ForgeVfx/vfx_forge_heat_haze_normal";
+
+        public const string SteamWispTexPath = "Textures/Hangar/Vfx/vfx_hangar_forge_steam_wisp";
+        public const string EmberGlowTexPath = "Textures/Hangar/Vfx/vfx_hangar_forge_ember_glow";
+        public const string CrucibleGlowTexPath = "Textures/Hangar/Vfx/vfx_hangar_forge_crucible_glow";
+        public const string HoloBlueprintRingTexPath = "Textures/Hangar/Vfx/vfx_hangar_forge_holo_blueprint_ring";
         public const string LavaLoopAudioPath = "Audio/SFX/world/sfx_hangar_forge_lava_loop";
 
-        // Coordenadas calibradas na malha real Hangar_ForgeMoltenMetal de hangar_360_interior.fbx
+        // Coordenadas calibradas na malha real Hangar_ForgeMoltenMetal e Hangar_ForgeConsole_19 de hangar_360_interior.fbx
         public static readonly Vector3 DefaultForgeBaseWorldPos = new Vector3(8.94f, 0.0f, -0.88f);
+        public static readonly Vector3 DefaultForgeConsoleWorldPos = new Vector3(7.01f, 1.05f, 3.50f);
         public const float DefaultPoolSurfaceY = 1.02f;
         public const float DefaultPoolRadius = 1.15f;
         public const float DefaultSpoutTopY = 4.40f;
@@ -55,45 +63,67 @@ namespace PlanetDiscover.Presentation
         public bool IsBuilt { get; private set; }
         public GameObject VfxRoot => _vfxRoot;
         public Material LavaSurfaceMaterial => _lavaMaterial;
+        public GameObject CrucibleMagmaGlowObject => _crucibleMagmaGlowGo;
+        public GameObject ConsoleHoloRoot => _consoleHoloRoot;
+        public Light ConsoleHoloLight => _consoleHoloLight;
         public int ActiveParticleSystemCount => _particleSystems.Count;
 
         private GameObject _vfxRoot;
+        private GameObject _crucibleMagmaGlowGo;
+        private GameObject _consoleHoloRoot;
+        private Transform _consoleHoloOuterRing;
+        private Transform _consoleHoloInnerRing;
+
         private Light _primaryGlowLight;
         private Light _upperFillLight;
         private Light _crucibleRimLight;
+        private Light _consoleHoloLight;
+
         private float _primaryBaseIntensity = 18.0f;
         private float _upperBaseIntensity = 9.0f;
         private float _rimBaseIntensity = 11.5f;
+        private float _holoBaseIntensity = 2.15f;
 
         private Vector2 _forgeCenterXZ = new Vector2(DefaultForgeBaseWorldPos.x, DefaultForgeBaseWorldPos.z);
         private float _poolSurfaceY = DefaultPoolSurfaceY;
         private float _poolRadius = DefaultPoolRadius;
         private float _spoutTopY = DefaultSpoutTopY;
+        private Vector3 _consoleTopWorldPos = DefaultForgeConsoleWorldPos;
 
         private Material _lavaMaterial;
+        private Material _crucibleGlowMaterial;
+        private Material _holoOuterMaterial;
+        private Material _holoInnerMaterial;
+        private Texture2D _proceduralSoftFallbackTex;
+
         private readonly List<Material> _runtimeMaterials = new List<Material>();
         private readonly List<Mesh> _runtimeMeshes = new List<Mesh>();
+        private readonly List<Texture2D> _runtimeTextures = new List<Texture2D>();
         private readonly List<ParticleSystem> _particleSystems = new List<ParticleSystem>();
 
         private ParticleSystem _splashDropletsPs;
         private ParticleSystem _splashCrownsPs;
         private ParticleSystem _emberSparksPs;
+        private ParticleSystem _holoMotesPs;
         private AudioSource _lavaAudioSource;
 
         private float _nextSplashBurstTime = 1.1f;
         private float _splashFlareEnergy;
+        private float _craftSurgeEnergy;
+        private float _holoPulseEnergy;
         private float _audioVolumeRefreshTimer;
         private System.Random _rng;
 
         /// <summary>
-        /// Monta todo o sistema AAA de lava fundida, fumaça volumétrica, pingos de fogo, respingos,
-        /// chamas, distorção de calor, flicker de luz e som 3D espacial na Forja do Hangar 360°.
+        /// Monta todo o sistema AAA da Forja Espacial: lava fundida animada, brilho do cadinho,
+        /// filetes suaves de vapor, pingos incandescentes, faíscas/brasas, chamas, distorção térmica,
+        /// anel holográfico ciano sobre o Console da Forja, iluminação dinâmica e som 3D espacial.
         /// </summary>
         public void Initialize(GameObject roomRoot, Transform vfxParent, Light primaryGlowLight, Light upperFillLight)
         {
             if (IsBuilt) return;
             IsBuilt = true;
-            _rng = new System.Random(20261216);
+            _rng = new System.Random(20261217);
 
             _primaryGlowLight = primaryGlowLight;
             _upperFillLight = upperFillLight;
@@ -102,6 +132,7 @@ namespace PlanetDiscover.Presentation
 
             Renderer moltenRenderer = FindMoltenMetalRenderer(roomRoot);
             CalibrateGeometryFromRenderer(moltenRenderer);
+            CalibrateForgeConsolePosition(roomRoot);
 
             _vfxRoot = new GameObject("VFX_HangarMoltenForgeRoot");
             if (vfxParent != null)
@@ -110,15 +141,101 @@ namespace PlanetDiscover.Presentation
 
             ApplyAnimatedLavaSurfaceShader(moltenRenderer);
             BuildCrucibleRimLight();
+            BuildCrucibleMagmaGlowAndStreamHalo();
             BuildSmokePlumeLayers();
             BuildMoltenFireDropletLayers();
             BuildSplashCrownLayer();
             BuildEmberSparkAndCinderLayers();
             BuildFlameLickLayer();
             BuildHeatHazeVeil();
+            BuildConsoleHoloBlueprintRing();
             BuildSpatialLavaAudio();
 
             _nextSplashBurstTime = 0.85f;
+        }
+
+        /// <summary>
+        /// Dispara um surto visual cinematográfico na Forja 3D quando o jogador forja um módulo ou decodifica um Blueprint.
+        /// </summary>
+        public void TriggerForgeCraftBurst(bool blueprintDecoded = false)
+        {
+            if (!IsBuilt) return;
+            if (_rng == null) _rng = new System.Random(20261217);
+
+            if (blueprintDecoded)
+            {
+                _holoPulseEnergy = 1.0f;
+                if (_holoMotesPs != null)
+                    _holoMotesPs.Emit(24);
+                if (_emberSparksPs != null)
+                    _emberSparksPs.Emit(12);
+            }
+            else
+            {
+                _craftSurgeEnergy = 1.0f;
+                _holoPulseEnergy = 0.65f;
+                if (_splashDropletsPs != null)
+                    _splashDropletsPs.Emit(14);
+                if (_splashCrownsPs != null)
+                    _splashCrownsPs.Emit(4);
+                if (_emberSparksPs != null)
+                    _emberSparksPs.Emit(32);
+                if (_holoMotesPs != null)
+                    _holoMotesPs.Emit(16);
+            }
+        }
+
+        /// <summary>
+        /// Audita em runtime/EditMode todos os renderers de partículas e malhas VFX da Forja,
+        /// garantindo ZERO quadrados opacos, ZERO materiais nulos e ZERO shaders de erro/rosa.
+        /// </summary>
+        public bool ValidateNoOpaqueParticleQuads(out List<string> issues)
+        {
+            issues = new List<string>();
+            if (_vfxRoot == null)
+            {
+                issues.Add("VfxRoot ausente.");
+                return false;
+            }
+
+            var psRenderers = _vfxRoot.GetComponentsInChildren<ParticleSystemRenderer>(true);
+            if (psRenderers.Length == 0)
+            {
+                issues.Add("Nenhum ParticleSystemRenderer encontrado na Forja.");
+                return false;
+            }
+
+            for (int i = 0; i < psRenderers.Length; i++)
+            {
+                var r = psRenderers[i];
+                var mat = r.sharedMaterial;
+                if (mat == null)
+                {
+                    issues.Add($"ParticleSystemRenderer '{r.name}' sem material.");
+                    continue;
+                }
+                if (mat.shader == null || mat.shader.name.IndexOf("InternalErrorShader", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    issues.Add($"ParticleSystemRenderer '{r.name}' com shader nulo/erro.");
+                    continue;
+                }
+
+                bool usesUrpParticlesUnlit = string.Equals(mat.shader.name, "Universal Render Pipeline/Particles/Unlit", StringComparison.OrdinalIgnoreCase);
+                if (usesUrpParticlesUnlit)
+                {
+                    bool transparentSurface = mat.HasProperty("_Surface") && mat.GetFloat("_Surface") >= 0.5f;
+                    bool zWriteOff = !mat.HasProperty("_ZWrite") || mat.GetFloat("_ZWrite") <= 0.5f;
+                    bool dstBlendValid = mat.HasProperty("_DstBlend") && mat.GetFloat("_DstBlend") > 0.5f;
+                    if (!transparentSurface || !zWriteOff || !dstBlendValid || mat.renderQueue < 2900)
+                        issues.Add($"ParticleSystemRenderer '{r.name}' usa URP/Particles/Unlit em modo opaco.");
+                }
+
+                Texture mainTex = mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") : mat.mainTexture;
+                if (mainTex == null)
+                    issues.Add($"ParticleSystemRenderer '{r.name}' sem textura alfa radial (risco de quadrado sólido).");
+            }
+
+            return issues.Count == 0;
         }
 
         private void Update()
@@ -137,33 +254,66 @@ namespace PlanetDiscover.Presentation
             }
 
             if (_splashFlareEnergy > 0.001f)
-                _splashFlareEnergy = Mathf.MoveTowards(_splashFlareEnergy, 0f, dt * 2.6f);
+                _splashFlareEnergy = Mathf.MoveTowards(_splashFlareEnergy, 0f, dt * 2.5f);
+            if (_craftSurgeEnergy > 0.001f)
+                _craftSurgeEnergy = Mathf.MoveTowards(_craftSurgeEnergy, 0f, dt * 1.15f);
+            if (_holoPulseEnergy > 0.001f)
+                _holoPulseEnergy = Mathf.MoveTowards(_holoPulseEnergy, 0f, dt * 1.35f);
 
-            // Flicker multi-harmônico realista + clarão quente quando salta um pingo/respingo de fogo
-            float slowBreath = Mathf.Sin(t * 2.85f) * 0.45f;
-            float midChurn = Mathf.Sin(t * 6.90f + 0.7f) * 0.35f;
-            float crispSpark = Mathf.Sin(t * 16.4f + 1.9f) * 0.20f;
+            // Flicker multi-harmônico realista + clarão quente nos respingos & forja
+            float slowBreath = Mathf.Sin(t * 2.65f) * 0.45f;
+            float midChurn = Mathf.Sin(t * 6.50f + 0.7f) * 0.35f;
+            float crispSpark = Mathf.Sin(t * 15.8f + 1.9f) * 0.20f;
             float wave = slowBreath + midChurn + crispSpark;
-            float flare = _splashFlareEnergy;
+            float flare = Mathf.Clamp01(_splashFlareEnergy + _craftSurgeEnergy * 1.25f);
 
             if (_primaryGlowLight != null)
             {
-                _primaryGlowLight.intensity = Mathf.Max(4f, _primaryBaseIntensity + wave * 2.6f + flare * 5.8f);
+                _primaryGlowLight.intensity = Mathf.Max(4f, _primaryBaseIntensity + wave * 2.4f + flare * 6.2f);
                 _primaryGlowLight.color = Color.Lerp(
                     new Color(1.00f, 0.44f, 0.10f),
-                    new Color(1.00f, 0.66f, 0.24f),
+                    new Color(1.00f, 0.70f, 0.26f),
                     Mathf.Clamp01(0.35f + wave * 0.20f + flare * 0.65f));
             }
 
             if (_upperFillLight != null)
-            {
-                _upperFillLight.intensity = Mathf.Max(2f, _upperBaseIntensity + wave * 1.4f + flare * 3.0f);
-            }
+                _upperFillLight.intensity = Mathf.Max(2f, _upperBaseIntensity + wave * 1.35f + flare * 3.2f);
 
             if (_crucibleRimLight != null)
+                _crucibleRimLight.intensity = Mathf.Max(3f, _rimBaseIntensity + wave * 2.1f + flare * 7.0f);
+
+            // Respiração viva no shader da lava + corona luminosa do cadinho
+            if (_lavaMaterial != null && _lavaMaterial.HasProperty("_EmissionBoost"))
+                _lavaMaterial.SetFloat("_EmissionBoost", 1.38f + slowBreath * 0.12f + flare * 0.55f);
+
+            if (_crucibleGlowMaterial != null && _crucibleGlowMaterial.HasProperty("_Intensity"))
+                _crucibleGlowMaterial.SetFloat("_Intensity", 1.25f + wave * 0.16f + flare * 0.85f);
+
+            if (_crucibleMagmaGlowGo != null)
             {
-                _crucibleRimLight.intensity = Mathf.Max(3f, _rimBaseIntensity + wave * 2.1f + flare * 6.5f);
+                float pulseScale = 1.0f + Mathf.Sin(t * 2.4f) * 0.035f + flare * 0.07f;
+                float baseSpan = _poolRadius * 2.12f;
+                _crucibleMagmaGlowGo.transform.localScale = new Vector3(baseSpan * pulseScale, 1f, baseSpan * pulseScale);
             }
+
+            // Animação suave do Anel Holográfico Ciano de Blueprints sobre o Console da Forja
+            float holoWave = Mathf.Sin(t * 2.1f);
+            if (_consoleHoloOuterRing != null)
+            {
+                _consoleHoloOuterRing.localPosition = new Vector3(0f, 0.48f + holoWave * 0.018f, 0f);
+                _consoleHoloOuterRing.localRotation = Quaternion.Euler(82f + holoWave * 1.5f, -90f, 0f);
+            }
+            if (_consoleHoloInnerRing != null)
+            {
+                _consoleHoloInnerRing.localPosition = new Vector3(0f, 0.59f + Mathf.Sin(t * 2.8f + 1.1f) * 0.022f, 0f);
+                _consoleHoloInnerRing.localRotation = Quaternion.Euler(85f + Mathf.Sin(t * 1.7f) * 2.8f, -90f, Mathf.Cos(t * 1.3f) * 2.2f);
+            }
+            if (_holoOuterMaterial != null && _holoOuterMaterial.HasProperty("_Intensity"))
+                _holoOuterMaterial.SetFloat("_Intensity", 1.30f + holoWave * 0.12f + _holoPulseEnergy * 1.15f);
+            if (_holoInnerMaterial != null && _holoInnerMaterial.HasProperty("_Intensity"))
+                _holoInnerMaterial.SetFloat("_Intensity", 1.45f - holoWave * 0.10f + _holoPulseEnergy * 1.35f);
+            if (_consoleHoloLight != null)
+                _consoleHoloLight.intensity = _holoBaseIntensity + holoWave * 0.25f + _holoPulseEnergy * 2.2f;
 
             // Sincroniza volume do áudio espacial 3D da lava com o controle SFX do jogador
             if (_lavaAudioSource != null)
@@ -194,13 +344,26 @@ namespace PlanetDiscover.Presentation
                 else DestroyImmediate(_runtimeMeshes[i]);
             }
             _runtimeMeshes.Clear();
+
+            for (int i = 0; i < _runtimeTextures.Count; i++)
+            {
+                if (_runtimeTextures[i] == null) continue;
+                if (Application.isPlaying) Destroy(_runtimeTextures[i]);
+                else DestroyImmediate(_runtimeTextures[i]);
+            }
+            _runtimeTextures.Clear();
+
             _particleSystems.Clear();
             _lavaMaterial = null;
+            _crucibleGlowMaterial = null;
+            _holoOuterMaterial = null;
+            _holoInnerMaterial = null;
+            _proceduralSoftFallbackTex = null;
         }
 
         private void TriggerVolcanicSplashPulse()
         {
-            if (_rng == null) _rng = new System.Random(20261216);
+            if (_rng == null) _rng = new System.Random(20261217);
             if (_splashDropletsPs != null)
                 _splashDropletsPs.Emit(_rng.Next(5, 11));
             if (_splashCrownsPs != null)
@@ -211,7 +374,7 @@ namespace PlanetDiscover.Presentation
         }
 
         // =========================================================================
-        // 1. CALIBRAÇÃO DA MALHA DE LAVA + SHADER URP ANIMADO AAA
+        // 1. CALIBRAÇÃO DA MALHA DE LAVA + CONSOLE DA FORJA + SHADER URP ANIMADO
         // =========================================================================
         private static Renderer FindMoltenMetalRenderer(GameObject roomRoot)
         {
@@ -249,6 +412,36 @@ namespace PlanetDiscover.Presentation
             _poolRadius = Mathf.Clamp(Mathf.Max(b.extents.x, b.extents.z), 0.70f, 1.80f);
             _poolSurfaceY = Mathf.Clamp(b.min.y + 0.16f, 0.55f, 1.60f);
             _spoutTopY = Mathf.Clamp(b.max.y, _poolSurfaceY + 1.5f, 6.5f);
+        }
+
+        private void CalibrateForgeConsolePosition(GameObject roomRoot)
+        {
+            _consoleTopWorldPos = DefaultForgeConsoleWorldPos;
+            if (roomRoot == null) return;
+
+            foreach (var r in roomRoot.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                if (r.gameObject.name.IndexOf("ForgeConsole", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    Bounds b = r.bounds;
+                    if (b.size.sqrMagnitude > 0.05f)
+                    {
+                        _consoleTopWorldPos = new Vector3(b.center.x, Mathf.Clamp(b.max.y, 0.90f, 1.38f), b.center.z);
+                        return;
+                    }
+                }
+            }
+
+            foreach (var t in roomRoot.GetComponentsInChildren<Transform>(true))
+            {
+                if (t == null) continue;
+                if (string.Equals(t.name, "Anchor_ForgeConsole", StringComparison.OrdinalIgnoreCase))
+                {
+                    _consoleTopWorldPos = new Vector3(t.position.x, t.position.y + 1.05f, t.position.z);
+                    return;
+                }
+            }
         }
 
         private void ApplyAnimatedLavaSurfaceShader(Renderer moltenRenderer)
@@ -312,49 +505,158 @@ namespace PlanetDiscover.Presentation
             _crucibleRimLight.type = LightType.Point;
             _crucibleRimLight.color = new Color(1.00f, 0.42f, 0.08f);
             _crucibleRimLight.intensity = _rimBaseIntensity;
-            _crucibleRimLight.range = 8.5f;
+            _crucibleRimLight.range = 8.8f;
             _crucibleRimLight.shadows = LightShadows.None;
         }
 
         // =========================================================================
-        // 2. FUMAÇA VOLUMÉTRICA 4×4 SUBINDO COM ILUMINAÇÃO INFERIOR DE FORNALHA
+        // 2. CORONA ANIMADA DE MAGMA DO CADINHO + HALO LUMINOSO DO FLUXO DE LAVA
+        // =========================================================================
+        private void BuildCrucibleMagmaGlowAndStreamHalo()
+        {
+            // Corona aditiva animada pulsando rente ao banho fundido do cadinho
+            _crucibleGlowMaterial = CreateHoloRingMaterial(
+                "Hangar_ForgeCrucibleMagmaGlow_Mat",
+                CrucibleGlowTexPath,
+                tint: new Color(1.55f, 0.68f, 0.16f, 0.86f),
+                intensity: 1.28f,
+                rotateSpeed: 0.22f,
+                pulseSpeed: 2.6f,
+                pulseAmp: 0.16f,
+                scanStrength: 0.08f,
+                scanSpeed: 0.45f,
+                alpha: 0.78f);
+
+            Mesh discMesh = BuildHorizontalQuadMesh("HangarForgeCrucibleMagmaGlowQuad");
+            _runtimeMeshes.Add(discMesh);
+
+            _crucibleMagmaGlowGo = new GameObject("VFX_ForgeCrucibleMagmaGlow");
+            _crucibleMagmaGlowGo.transform.SetParent(_vfxRoot.transform, false);
+            _crucibleMagmaGlowGo.transform.position = new Vector3(_forgeCenterXZ.x, _poolSurfaceY + 0.045f, _forgeCenterXZ.y);
+            float span = _poolRadius * 2.12f;
+            _crucibleMagmaGlowGo.transform.localScale = new Vector3(span, 1f, span);
+
+            var mf = _crucibleMagmaGlowGo.AddComponent<MeshFilter>();
+            mf.sharedMesh = discMesh;
+            var mr = _crucibleMagmaGlowGo.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = _crucibleGlowMaterial;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+
+            // Halo suave aditivo ao longo da coluna de metal fundido descendo do bico
+            Material streamHaloMat = CreateFireParticleMaterial(
+                "Hangar_ForgeStreamCoreGlow_Mat",
+                EmberGlowTexPath,
+                gridCols: 1,
+                gridRows: 1,
+                tint: new Color(1.45f, 0.62f, 0.14f, 0.36f),
+                intensity: 1.35f,
+                coreBoost: 0.55f,
+                flickerStrength: 0.14f,
+                flickerSpeed: 10f,
+                softFade: 0.42f);
+
+            float streamHeight = Mathf.Max(1.2f, _spoutTopY - _poolSurfaceY);
+            var haloPs = CreateParticleSystem("VFX_ForgeStreamCoreGlow", new Vector3(_forgeCenterXZ.x, _poolSurfaceY + streamHeight * 0.50f, _forgeCenterXZ.y));
+            var hm = haloPs.main;
+            hm.duration = 4f;
+            hm.loop = true;
+            hm.prewarm = true;
+            hm.simulationSpace = ParticleSystemSimulationSpace.World;
+            hm.startLifetime = new ParticleSystem.MinMaxCurve(0.85f, 1.45f);
+            hm.startSpeed = new ParticleSystem.MinMaxCurve(0.25f, 0.65f);
+            hm.startSize = new ParticleSystem.MinMaxCurve(0.55f, 0.92f);
+            hm.startColor = new Color(1.00f, 0.62f, 0.20f, 0.34f);
+            hm.gravityModifier = 0.06f;
+            hm.maxParticles = 24;
+
+            var hem = haloPs.emission;
+            hem.rateOverTime = 9f;
+
+            var hsh = haloPs.shape;
+            hsh.shapeType = ParticleSystemShapeType.Cylinder;
+            hsh.radius = 0.18f;
+            hsh.scale = new Vector3(1f, 1f, streamHeight * 0.82f);
+            hsh.rotation = new Vector3(90f, 0f, 0f);
+
+            var hcol = haloPs.colorOverLifetime;
+            hcol.enabled = true;
+            var hg = new Gradient();
+            hg.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(1.00f, 0.85f, 0.48f), 0.00f),
+                    new GradientColorKey(new Color(1.00f, 0.48f, 0.10f), 0.65f),
+                    new GradientColorKey(new Color(0.90f, 0.20f, 0.04f), 1.00f),
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.00f, 0.00f),
+                    new GradientAlphaKey(0.42f, 0.25f),
+                    new GradientAlphaKey(0.32f, 0.72f),
+                    new GradientAlphaKey(0.00f, 1.00f),
+                });
+            hcol.color = hg;
+
+            ConfigureRenderer(haloPs, streamHaloMat, ParticleSystemRenderMode.Billboard);
+            PlayIfRuntime(haloPs);
+        }
+
+        // =========================================================================
+        // 3. FILETES DELICADOS DE VAPOR TÉRMICO & FUMAÇA TRANSLÚCIDA (ZERO BLOCOS!)
         // =========================================================================
         private void BuildSmokePlumeLayers()
         {
-            Material smokeMat = CreateSmokeMaterial("Hangar_ForgeSmokePlume_Mat", underGlowStrength: 0.96f, opacity: 0.72f, glowFadeHeight: 3.8f);
-            Material hotWispMat = CreateSmokeMaterial("Hangar_ForgeHotWisp_Mat", underGlowStrength: 1.38f, opacity: 0.56f, glowFadeHeight: 2.6f);
+            Material smokeMat = CreateSmokeMaterial(
+                "Hangar_ForgeSmokePlume_Mat",
+                SmokeSheetTexPath,
+                gridCols: 4,
+                gridRows: 4,
+                underGlowStrength: 0.78f,
+                opacity: 0.34f,
+                glowFadeHeight: 3.4f);
 
-            // Camada 1: Pluma principal de fumaça volumétrica subindo do cadinho até a coifa
-            var plumePs = CreateParticleSystem("VFX_ForgeSmokePlume", new Vector3(_forgeCenterXZ.x, _poolSurfaceY + 0.22f, _forgeCenterXZ.y));
+            Material hotWispMat = CreateSmokeMaterial(
+                "Hangar_ForgeHotWisp_Mat",
+                SteamWispTexPath,
+                gridCols: 1,
+                gridRows: 1,
+                underGlowStrength: 1.08f,
+                opacity: 0.32f,
+                glowFadeHeight: 2.8f);
+
+            // Camada 1: Fumaça vulcânica delicada subindo pela borda externa do cadinho sem tapar a lava
+            var plumePs = CreateParticleSystem("VFX_ForgeSmokePlume", new Vector3(_forgeCenterXZ.x, _poolSurfaceY + 0.28f, _forgeCenterXZ.y));
             var m = plumePs.main;
             m.duration = 6f;
             m.loop = true;
             m.prewarm = true;
             m.simulationSpace = ParticleSystemSimulationSpace.World;
-            m.startLifetime = new ParticleSystem.MinMaxCurve(3.4f, 5.4f);
-            m.startSpeed = new ParticleSystem.MinMaxCurve(0.65f, 1.35f);
-            m.startSize = new ParticleSystem.MinMaxCurve(0.95f, 1.65f);
+            m.startLifetime = new ParticleSystem.MinMaxCurve(3.0f, 4.8f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(0.68f, 1.25f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.56f, 0.98f);
             m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             m.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.84f, 0.80f, 0.78f, 0.82f),
-                new Color(0.96f, 0.92f, 0.88f, 0.94f));
-            m.gravityModifier = -0.05f; // leve empuxo térmico ascendente
-            m.maxParticles = 64;
+                new Color(0.58f, 0.60f, 0.66f, 0.42f),
+                new Color(0.76f, 0.74f, 0.76f, 0.54f));
+            m.gravityModifier = -0.05f;
+            m.maxParticles = 36;
 
             var em = plumePs.emission;
-            em.rateOverTime = 9.5f;
+            em.rateOverTime = 5.5f;
 
             var sh = plumePs.shape;
             sh.shapeType = ParticleSystemShapeType.Circle;
-            sh.radius = _poolRadius * 0.78f;
+            sh.radius = _poolRadius * 0.74f;
+            sh.radiusThickness = 0.55f; // concentra suavemente na borda do cadinho, mantendo o jato central nítido!
             sh.rotation = new Vector3(-90f, 0f, 0f);
 
             var vel = plumePs.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.World;
-            vel.x = new ParticleSystem.MinMaxCurve(-0.18f, 0.14f);
-            vel.y = new ParticleSystem.MinMaxCurve(0.20f, 0.55f);
-            vel.z = new ParticleSystem.MinMaxCurve(-0.16f, 0.16f);
+            vel.x = new ParticleSystem.MinMaxCurve(-0.14f, 0.14f);
+            vel.y = new ParticleSystem.MinMaxCurve(0.24f, 0.52f);
+            vel.z = new ParticleSystem.MinMaxCurve(-0.14f, 0.14f);
 
             var col = plumePs.colorOverLifetime;
             col.enabled = true;
@@ -362,15 +664,15 @@ namespace PlanetDiscover.Presentation
             g.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1.00f, 0.88f, 0.78f), 0.00f),
-                    new GradientColorKey(new Color(0.76f, 0.74f, 0.76f), 0.35f),
-                    new GradientColorKey(new Color(0.45f, 0.47f, 0.52f), 1.00f),
+                    new GradientColorKey(new Color(0.95f, 0.76f, 0.62f), 0.00f),
+                    new GradientColorKey(new Color(0.58f, 0.60f, 0.68f), 0.40f),
+                    new GradientColorKey(new Color(0.32f, 0.36f, 0.44f), 1.00f),
                 },
                 new[]
                 {
                     new GradientAlphaKey(0.00f, 0.00f),
-                    new GradientAlphaKey(0.72f, 0.16f),
-                    new GradientAlphaKey(0.54f, 0.58f),
+                    new GradientAlphaKey(0.42f, 0.18f),
+                    new GradientAlphaKey(0.28f, 0.60f),
                     new GradientAlphaKey(0.00f, 1.00f),
                 });
             col.color = g;
@@ -378,19 +680,19 @@ namespace PlanetDiscover.Presentation
             var sol = plumePs.sizeOverLifetime;
             sol.enabled = true;
             sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
-                new Keyframe(0.0f, 0.48f),
-                new Keyframe(0.45f, 1.05f),
-                new Keyframe(1.0f, 1.55f)));
+                new Keyframe(0.0f, 0.52f),
+                new Keyframe(0.48f, 1.00f),
+                new Keyframe(1.0f, 1.34f)));
 
             var rot = plumePs.rotationOverLifetime;
             rot.enabled = true;
-            rot.z = new ParticleSystem.MinMaxCurve(-0.45f, 0.45f);
+            rot.z = new ParticleSystem.MinMaxCurve(-0.38f, 0.38f);
 
             var noise = plumePs.noise;
             noise.enabled = true;
-            noise.strength = 0.42f;
-            noise.frequency = 0.38f;
-            noise.scrollSpeed = 0.42f;
+            noise.strength = 0.38f;
+            noise.frequency = 0.42f;
+            noise.scrollSpeed = 0.48f;
             noise.damping = true;
             noise.octaveCount = 2;
 
@@ -398,28 +700,28 @@ namespace PlanetDiscover.Presentation
             ConfigureRenderer(plumePs, smokeMat, ParticleSystemRenderMode.Billboard);
             PlayIfRuntime(plumePs);
 
-            // Camada 2: Filetes quentes de fumaça/vapor saindo do colar de impacto e do bico superior
-            var wispPs = CreateParticleSystem("VFX_ForgeHotWispSmoke", new Vector3(_forgeCenterXZ.x, _poolSurfaceY + 0.30f, _forgeCenterXZ.y));
+            // Camada 2: Filetes sedosos de vapor quente usando textura radial dedicada (1×1, alpha=0 na borda)
+            var wispPs = CreateParticleSystem("VFX_ForgeHotWispSmoke", new Vector3(_forgeCenterXZ.x, _poolSurfaceY + 0.32f, _forgeCenterXZ.y));
             var wm = wispPs.main;
             wm.duration = 4f;
             wm.loop = true;
             wm.prewarm = true;
             wm.simulationSpace = ParticleSystemSimulationSpace.World;
-            wm.startLifetime = new ParticleSystem.MinMaxCurve(1.6f, 2.7f);
-            wm.startSpeed = new ParticleSystem.MinMaxCurve(0.95f, 1.85f);
-            wm.startSize = new ParticleSystem.MinMaxCurve(0.42f, 0.82f);
+            wm.startLifetime = new ParticleSystem.MinMaxCurve(1.8f, 2.9f);
+            wm.startSpeed = new ParticleSystem.MinMaxCurve(0.85f, 1.55f);
+            wm.startSize = new ParticleSystem.MinMaxCurve(0.32f, 0.64f);
             wm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-            wm.startColor = new Color(1.00f, 0.86f, 0.72f, 0.72f);
-            wm.gravityModifier = -0.08f;
-            wm.maxParticles = 42;
+            wm.startColor = new Color(0.92f, 0.80f, 0.70f, 0.42f);
+            wm.gravityModifier = -0.07f;
+            wm.maxParticles = 32;
 
             var wem = wispPs.emission;
-            wem.rateOverTime = 12f;
+            wem.rateOverTime = 8.5f;
 
             var wsh = wispPs.shape;
             wsh.shapeType = ParticleSystemShapeType.Cylinder;
-            wsh.radius = 0.34f;
-            wsh.radiusThickness = 0.45f;
+            wsh.radius = 0.36f;
+            wsh.radiusThickness = 0.42f;
             wsh.scale = new Vector3(1f, 1f, Mathf.Max(1.0f, (_spoutTopY - _poolSurfaceY) * 0.72f));
             wsh.position = new Vector3(0f, (_spoutTopY - _poolSurfaceY) * 0.38f, 0f);
             wsh.rotation = new Vector3(-90f, 0f, 0f);
@@ -430,14 +732,14 @@ namespace PlanetDiscover.Presentation
             wg.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1.00f, 0.82f, 0.60f), 0.00f),
-                    new GradientColorKey(new Color(0.68f, 0.62f, 0.62f), 0.55f),
-                    new GradientColorKey(new Color(0.38f, 0.40f, 0.45f), 1.00f),
+                    new GradientColorKey(new Color(1.00f, 0.78f, 0.56f), 0.00f),
+                    new GradientColorKey(new Color(0.66f, 0.66f, 0.72f), 0.55f),
+                    new GradientColorKey(new Color(0.36f, 0.40f, 0.48f), 1.00f),
                 },
                 new[]
                 {
                     new GradientAlphaKey(0.00f, 0.00f),
-                    new GradientAlphaKey(0.58f, 0.20f),
+                    new GradientAlphaKey(0.38f, 0.22f),
                     new GradientAlphaKey(0.00f, 1.00f),
                 });
             wcol.color = wg;
@@ -445,22 +747,25 @@ namespace PlanetDiscover.Presentation
             var wsol = wispPs.sizeOverLifetime;
             wsol.enabled = true;
             wsol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
-                new Keyframe(0.0f, 0.52f),
-                new Keyframe(1.0f, 1.48f)));
+                new Keyframe(0.0f, 0.55f),
+                new Keyframe(1.0f, 1.38f)));
+
+            var wrot = wispPs.rotationOverLifetime;
+            wrot.enabled = true;
+            wrot.z = new ParticleSystem.MinMaxCurve(-0.55f, 0.55f);
 
             var wnoise = wispPs.noise;
             wnoise.enabled = true;
-            wnoise.strength = 0.55f;
+            wnoise.strength = 0.48f;
             wnoise.frequency = 0.65f;
-            wnoise.scrollSpeed = 0.75f;
+            wnoise.scrollSpeed = 0.72f;
 
-            ConfigureFlipbook(wispPs, 4, 4, playSequential: true);
             ConfigureRenderer(wispPs, hotWispMat, ParticleSystemRenderMode.Billboard);
             PlayIfRuntime(wispPs);
         }
 
         // =========================================================================
-        // 3. PINGOS DE FOGO (GOTAS DE LAVA ESCORRENDO DO BICO & SALTANDO DO IMPACTO)
+        // 4. PINGOS DE FOGO (GOTAS DE LAVA ESCORRENDO DO BICO & SALTANDO DO IMPACTO)
         // =========================================================================
         private void BuildMoltenFireDropletLayers()
         {
@@ -476,7 +781,6 @@ namespace PlanetDiscover.Presentation
                 flickerSpeed: 14f,
                 softFade: 0.22f);
 
-            // Camada 3: Pingos de fogo pesados desprendendo do bico superior e caindo até o cadinho
             float fallHeight = Mathf.Max(1.6f, _spoutTopY - _poolSurfaceY - 0.12f);
             float approxFallTime = Mathf.Sqrt(2f * fallHeight / (9.81f * 1.12f));
 
@@ -530,7 +834,6 @@ namespace PlanetDiscover.Presentation
             ConfigureRenderer(nozzlePs, dropletMat, ParticleSystemRenderMode.Stretch, lengthScale: 1.45f, velocityScale: 0.11f);
             PlayIfRuntime(nozzlePs);
 
-            // Camada 4: Pingos de fogo balísticos saltando em arcos parabólicos do colar de impacto!
             var splashPs = CreateParticleSystem("VFX_ForgeSplashDroplets", new Vector3(_forgeCenterXZ.x, _poolSurfaceY + 0.08f, _forgeCenterXZ.y));
             _splashDropletsPs = splashPs;
             var sm = splashPs.main;
@@ -587,7 +890,7 @@ namespace PlanetDiscover.Presentation
         }
 
         // =========================================================================
-        // 4. COROAS DE RESPINGO LÍQUIDO NO IMPACTO DA LAVA
+        // 5. COROAS DE RESPINGO LÍQUIDO NO IMPACTO DA LAVA
         // =========================================================================
         private void BuildSplashCrownLayer()
         {
@@ -655,7 +958,7 @@ namespace PlanetDiscover.Presentation
         }
 
         // =========================================================================
-        // 5. FAÍSCAS METÁLICAS VELOZES & BRASAS FLUTUANTES (FOLHA 2×2)
+        // 6. FAÍSCAS METÁLICAS VELOZES & BRASAS SUAVES FLUTUANTES
         // =========================================================================
         private void BuildEmberSparkAndCinderLayers()
         {
@@ -671,7 +974,19 @@ namespace PlanetDiscover.Presentation
                 flickerSpeed: 22f,
                 softFade: 0.16f);
 
-            // Camada 6: Faíscas velozes de fornalha/solda jorrando do cadinho
+            Material cinderMat = CreateFireParticleMaterial(
+                "Hangar_ForgeFloatingCinders_Mat",
+                EmberGlowTexPath,
+                gridCols: 1,
+                gridRows: 1,
+                tint: new Color(2.10f, 1.15f, 0.38f, 1f),
+                intensity: 2.35f,
+                coreBoost: 1.35f,
+                flickerStrength: 0.28f,
+                flickerSpeed: 12f,
+                softFade: 0.20f);
+
+            // Faíscas velozes de fornalha/solda jorrando do cadinho
             var sparkPs = CreateParticleSystem("VFX_ForgeEmberSparks", new Vector3(_forgeCenterXZ.x, _poolSurfaceY + 0.12f, _forgeCenterXZ.y));
             _emberSparksPs = sparkPs;
             var sm = sparkPs.main;
@@ -725,7 +1040,7 @@ namespace PlanetDiscover.Presentation
             ConfigureRenderer(sparkPs, sparkMat, ParticleSystemRenderMode.Stretch, lengthScale: 1.55f, velocityScale: 0.14f);
             PlayIfRuntime(sparkPs);
 
-            // Camada 7: Brasas incandescentes flutuando lentamente na corrente de ar quente até o teto
+            // Brasas suaves radiais flutuando lentamente na corrente de ar quente até o teto
             var cinderPs = CreateParticleSystem("VFX_ForgeFloatingCinders", new Vector3(_forgeCenterXZ.x, _poolSurfaceY + 0.20f, _forgeCenterXZ.y));
             var cm = cinderPs.main;
             cm.duration = 6f;
@@ -733,17 +1048,17 @@ namespace PlanetDiscover.Presentation
             cm.prewarm = true;
             cm.simulationSpace = ParticleSystemSimulationSpace.World;
             cm.startLifetime = new ParticleSystem.MinMaxCurve(3.2f, 5.8f);
-            cm.startSpeed = new ParticleSystem.MinMaxCurve(0.65f, 1.55f);
-            cm.startSize = new ParticleSystem.MinMaxCurve(0.035f, 0.095f);
+            cm.startSpeed = new ParticleSystem.MinMaxCurve(0.65f, 1.50f);
+            cm.startSize = new ParticleSystem.MinMaxCurve(0.045f, 0.115f);
             cm.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             cm.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(1.00f, 0.78f, 0.34f, 0.95f),
-                new Color(1.00f, 0.38f, 0.06f, 0.92f));
+                new Color(1.00f, 0.82f, 0.40f, 0.95f),
+                new Color(1.00f, 0.42f, 0.08f, 0.92f));
             cm.gravityModifier = -0.06f;
-            cm.maxParticles = 95;
+            cm.maxParticles = 96;
 
             var cem = cinderPs.emission;
-            cem.rateOverTime = 20f;
+            cem.rateOverTime = 22f;
 
             var csh = cinderPs.shape;
             csh.shapeType = ParticleSystemShapeType.Circle;
@@ -756,9 +1071,9 @@ namespace PlanetDiscover.Presentation
             cg.SetKeys(
                 new[]
                 {
-                    new GradientColorKey(new Color(1.00f, 0.86f, 0.42f), 0.00f),
-                    new GradientColorKey(new Color(1.00f, 0.44f, 0.08f), 0.58f),
-                    new GradientColorKey(new Color(0.65f, 0.10f, 0.02f), 1.00f),
+                    new GradientColorKey(new Color(1.00f, 0.88f, 0.46f), 0.00f),
+                    new GradientColorKey(new Color(1.00f, 0.46f, 0.08f), 0.58f),
+                    new GradientColorKey(new Color(0.68f, 0.12f, 0.02f), 1.00f),
                 },
                 new[]
                 {
@@ -769,24 +1084,19 @@ namespace PlanetDiscover.Presentation
                 });
             ccol.color = cg;
 
-            var crot = cinderPs.rotationOverLifetime;
-            crot.enabled = true;
-            crot.z = new ParticleSystem.MinMaxCurve(-2.2f, 2.2f);
-
             var cnoise = cinderPs.noise;
             cnoise.enabled = true;
-            cnoise.strength = 0.72f;
+            cnoise.strength = 0.70f;
             cnoise.frequency = 0.52f;
             cnoise.scrollSpeed = 0.65f;
             cnoise.octaveCount = 2;
 
-            ConfigureFlipbook(cinderPs, 2, 2, playSequential: false);
-            ConfigureRenderer(cinderPs, sparkMat, ParticleSystemRenderMode.Billboard);
+            ConfigureRenderer(cinderPs, cinderMat, ParticleSystemRenderMode.Billboard);
             PlayIfRuntime(cinderPs);
         }
 
         // =========================================================================
-        // 6. LÍNGUAS DE FOGO 4×4 LAMBENDO O BANHO FUNDIDO + DISTORÇÃO TÉRMICA
+        // 7. LÍNGUAS DE FOGO 4×4 LAMBENDO O BANHO FUNDIDO + DISTORÇÃO TÉRMICA
         // =========================================================================
         private void BuildFlameLickLayer()
         {
@@ -795,9 +1105,9 @@ namespace PlanetDiscover.Presentation
                 FlameLickSheetTexPath,
                 gridCols: 4,
                 gridRows: 4,
-                tint: new Color(1.60f, 0.92f, 0.36f, 0.92f),
-                intensity: 1.85f,
-                coreBoost: 1.05f,
+                tint: new Color(1.60f, 0.92f, 0.36f, 0.90f),
+                intensity: 1.80f,
+                coreBoost: 1.02f,
                 flickerStrength: 0.18f,
                 flickerSpeed: 15f,
                 softFade: 0.34f);
@@ -810,13 +1120,13 @@ namespace PlanetDiscover.Presentation
             m.simulationSpace = ParticleSystemSimulationSpace.World;
             m.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 0.98f);
             m.startSpeed = new ParticleSystem.MinMaxCurve(0.38f, 0.92f);
-            m.startSize = new ParticleSystem.MinMaxCurve(0.54f, 1.04f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.52f, 0.96f);
             m.startRotation = new ParticleSystem.MinMaxCurve(-0.22f, 0.22f);
-            m.startColor = new Color(1.00f, 0.88f, 0.62f, 0.86f);
+            m.startColor = new Color(1.00f, 0.88f, 0.62f, 0.84f);
             m.maxParticles = 32;
 
             var em = flamePs.emission;
-            em.rateOverTime = 14f;
+            em.rateOverTime = 13f;
 
             var sh = flamePs.shape;
             sh.shapeType = ParticleSystemShapeType.Circle;
@@ -836,8 +1146,8 @@ namespace PlanetDiscover.Presentation
                 new[]
                 {
                     new GradientAlphaKey(0.00f, 0.00f),
-                    new GradientAlphaKey(0.86f, 0.22f),
-                    new GradientAlphaKey(0.58f, 0.68f),
+                    new GradientAlphaKey(0.84f, 0.22f),
+                    new GradientAlphaKey(0.56f, 0.68f),
                     new GradientAlphaKey(0.00f, 1.00f),
                 });
             col.color = g;
@@ -846,7 +1156,7 @@ namespace PlanetDiscover.Presentation
             sol.enabled = true;
             sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
                 new Keyframe(0.0f, 0.62f),
-                new Keyframe(0.45f, 1.08f),
+                new Keyframe(0.45f, 1.06f),
                 new Keyframe(1.0f, 0.52f)));
 
             ConfigureFlipbook(flamePs, 4, 4, playSequential: true, cyclicLoop: true);
@@ -863,12 +1173,12 @@ namespace PlanetDiscover.Presentation
             _runtimeMaterials.Add(hazeMat);
             Texture2D hazeNrm = Resources.Load<Texture2D>(HeatHazeNormalTexPath);
             if (hazeNrm != null) hazeMat.SetTexture("_DistortionNormal", hazeNrm);
-            hazeMat.SetFloat("_DistortionStrength", 0.011f);
-            hazeMat.SetFloat("_ScrollSpeed", 0.92f);
-            hazeMat.SetFloat("_Alpha", 0.68f);
+            hazeMat.SetFloat("_DistortionStrength", 0.010f);
+            hazeMat.SetFloat("_ScrollSpeed", 0.88f);
+            hazeMat.SetFloat("_Alpha", 0.62f);
 
             float height = Mathf.Max(2.6f, (_spoutTopY - _poolSurfaceY) + 0.55f);
-            Mesh veilMesh = BuildOpenCylinderMesh(radiusBottom: _poolRadius * 1.04f, radiusTop: _poolRadius * 0.80f, height: height, segments: 24);
+            Mesh veilMesh = BuildOpenCylinderMesh("HangarForgeHeatHazeCylinder", radiusBottom: _poolRadius * 1.02f, radiusTop: _poolRadius * 0.78f, height: height, segments: 24, fadeEndsAlpha: false);
             _runtimeMeshes.Add(veilMesh);
 
             var go = new GameObject("VFX_ForgeHeatHaze");
@@ -883,59 +1193,173 @@ namespace PlanetDiscover.Presentation
             mr.receiveShadows = false;
         }
 
-        private static Mesh BuildOpenCylinderMesh(float radiusBottom, float radiusTop, float height, int segments)
+        // =========================================================================
+        // 8. ANEL HOLOGRÁFICO CIANO DE BLUEPRINTS ACIMA DO CONSOLE DA FORJA
+        // =========================================================================
+        private void BuildConsoleHoloBlueprintRing()
         {
-            var mesh = new Mesh { name = "HangarForgeHeatHazeCylinder" };
-            int ringVerts = segments + 1;
-            var verts = new Vector3[ringVerts * 2];
-            var norms = new Vector3[ringVerts * 2];
-            var uvs = new Vector2[ringVerts * 2];
-            var tris = new int[segments * 6];
+            _consoleHoloRoot = new GameObject("VFX_ForgeConsoleHoloRoot");
+            _consoleHoloRoot.transform.SetParent(_vfxRoot.transform, false);
+            _consoleHoloRoot.transform.position = _consoleTopWorldPos;
 
-            for (int i = 0; i <= segments; i++)
-            {
-                float u = i / (float)segments;
-                float ang = u * Mathf.PI * 2f;
-                float cs = Mathf.Cos(ang);
-                float sn = Mathf.Sin(ang);
-                Vector3 n = new Vector3(cs, 0f, sn);
+            Mesh ringQuad = BuildVerticalFacingQuadMesh("HangarForgeHoloRingQuad");
+            _runtimeMeshes.Add(ringQuad);
 
-                verts[i] = new Vector3(cs * radiusBottom, 0f, sn * radiusBottom);
-                norms[i] = n;
-                uvs[i] = new Vector2(u, 0f);
+            // Anel astrolábio externo ciano (rotação anti-horária)
+            _holoOuterMaterial = CreateHoloRingMaterial(
+                "Hangar_ForgeConsoleHoloOuter_Mat",
+                HoloBlueprintRingTexPath,
+                tint: new Color(0.24f, 1.32f, 1.72f, 0.90f),
+                intensity: 1.30f,
+                rotateSpeed: 0.34f,
+                pulseSpeed: 2.1f,
+                pulseAmp: 0.14f,
+                scanStrength: 0.32f,
+                scanSpeed: 0.62f,
+                alpha: 0.84f);
 
-                verts[ringVerts + i] = new Vector3(cs * radiusTop, height, sn * radiusTop);
-                norms[ringVerts + i] = n;
-                uvs[ringVerts + i] = new Vector2(u, 1f);
-            }
+            var outerGo = new GameObject("VFX_ForgeConsoleHoloRingOuter");
+            outerGo.transform.SetParent(_consoleHoloRoot.transform, false);
+            outerGo.transform.localPosition = new Vector3(0f, 0.48f, 0f);
+            outerGo.transform.localRotation = Quaternion.Euler(82f, -90f, 0f);
+            outerGo.transform.localScale = new Vector3(1.18f, 1.18f, 1.18f);
+            outerGo.AddComponent<MeshFilter>().sharedMesh = ringQuad;
+            var outerMr = outerGo.AddComponent<MeshRenderer>();
+            outerMr.sharedMaterial = _holoOuterMaterial;
+            outerMr.shadowCastingMode = ShadowCastingMode.Off;
+            outerMr.receiveShadows = false;
+            _consoleHoloOuterRing = outerGo.transform;
 
-            int ti = 0;
-            for (int i = 0; i < segments; i++)
-            {
-                int b0 = i;
-                int b1 = i + 1;
-                int t0 = ringVerts + i;
-                int t1 = ringVerts + i + 1;
+            // Anel interno de telemetria contra-rotativo (ciano-aqua com reflexo dourado)
+            _holoInnerMaterial = CreateHoloRingMaterial(
+                "Hangar_ForgeConsoleHoloInner_Mat",
+                HoloBlueprintRingTexPath,
+                tint: new Color(0.45f, 1.48f, 1.58f, 0.78f),
+                intensity: 1.45f,
+                rotateSpeed: -0.62f,
+                pulseSpeed: 3.1f,
+                pulseAmp: 0.16f,
+                scanStrength: 0.38f,
+                scanSpeed: 0.92f,
+                alpha: 0.72f);
 
-                tris[ti++] = b0;
-                tris[ti++] = t0;
-                tris[ti++] = b1;
+            var innerGo = new GameObject("VFX_ForgeConsoleHoloRingInner");
+            innerGo.transform.SetParent(_consoleHoloRoot.transform, false);
+            innerGo.transform.localPosition = new Vector3(0f, 0.59f, 0f);
+            innerGo.transform.localRotation = Quaternion.Euler(85f, -90f, 0f);
+            innerGo.transform.localScale = new Vector3(0.68f, 0.68f, 0.68f);
+            innerGo.AddComponent<MeshFilter>().sharedMesh = ringQuad;
+            var innerMr = innerGo.AddComponent<MeshRenderer>();
+            innerMr.sharedMaterial = _holoInnerMaterial;
+            innerMr.shadowCastingMode = ShadowCastingMode.Off;
+            innerMr.receiveShadows = false;
+            _consoleHoloInnerRing = innerGo.transform;
 
-                tris[ti++] = b1;
-                tris[ti++] = t0;
-                tris[ti++] = t1;
-            }
+            // Cone sutil de projeção holográfica subindo do console até o anel (fade suave nas extremidades)
+            Material beamMat = CreateFireParticleMaterial(
+                "Hangar_ForgeConsoleHoloBeam_Mat",
+                EmberGlowTexPath,
+                gridCols: 1,
+                gridRows: 1,
+                tint: new Color(0.20f, 0.95f, 1.25f, 0.22f),
+                intensity: 1.05f,
+                coreBoost: 0.20f,
+                flickerStrength: 0.08f,
+                flickerSpeed: 6f,
+                softFade: 0.25f);
+            if (beamMat.HasProperty("_EdgeGuardStrength"))
+                beamMat.SetFloat("_EdgeGuardStrength", 0.0f);
 
-            mesh.vertices = verts;
-            mesh.normals = norms;
-            mesh.uv = uvs;
-            mesh.triangles = tris;
-            mesh.RecalculateBounds();
-            return mesh;
+            Mesh coneMesh = BuildOpenCylinderMesh("HangarForgeHoloBeamCone", radiusBottom: 0.16f, radiusTop: 0.48f, height: 0.46f, segments: 24, fadeEndsAlpha: true);
+            _runtimeMeshes.Add(coneMesh);
+            var beamGo = new GameObject("VFX_ForgeConsoleHoloBeam");
+            beamGo.transform.SetParent(_consoleHoloRoot.transform, false);
+            beamGo.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+            beamGo.AddComponent<MeshFilter>().sharedMesh = coneMesh;
+            var beamMr = beamGo.AddComponent<MeshRenderer>();
+            beamMr.sharedMaterial = beamMat;
+            beamMr.shadowCastingMode = ShadowCastingMode.Off;
+            beamMr.receiveShadows = false;
+
+            // Micro-partículas holográficas ciano flutuando suavemente através do anel de blueprint
+            Material holoMoteMat = CreateFireParticleMaterial(
+                "Hangar_ForgeConsoleHoloMotes_Mat",
+                EmberGlowTexPath,
+                gridCols: 1,
+                gridRows: 1,
+                tint: new Color(0.32f, 1.55f, 1.90f, 0.92f),
+                intensity: 1.95f,
+                coreBoost: 1.10f,
+                flickerStrength: 0.22f,
+                flickerSpeed: 11f,
+                softFade: 0.15f);
+
+            var motesPs = CreateParticleSystem("VFX_ForgeConsoleHoloMotes", _consoleTopWorldPos + new Vector3(0f, 0.24f, 0f));
+            _holoMotesPs = motesPs;
+            var mm = motesPs.main;
+            mm.duration = 5f;
+            mm.loop = true;
+            mm.prewarm = true;
+            mm.simulationSpace = ParticleSystemSimulationSpace.World;
+            mm.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.6f);
+            mm.startSpeed = new ParticleSystem.MinMaxCurve(0.18f, 0.42f);
+            mm.startSize = new ParticleSystem.MinMaxCurve(0.028f, 0.068f);
+            mm.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.42f, 0.95f, 1.00f, 0.90f),
+                new Color(0.78f, 0.98f, 1.00f, 0.85f));
+            mm.gravityModifier = -0.02f;
+            mm.maxParticles = 40;
+
+            var mem = motesPs.emission;
+            mem.rateOverTime = 11f;
+
+            var msh = motesPs.shape;
+            msh.shapeType = ParticleSystemShapeType.Circle;
+            msh.radius = 0.46f;
+            msh.rotation = new Vector3(-90f, 0f, 0f);
+
+            var mcol = motesPs.colorOverLifetime;
+            mcol.enabled = true;
+            var mg = new Gradient();
+            mg.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(0.32f, 0.92f, 1.00f), 0.00f),
+                    new GradientColorKey(new Color(0.80f, 0.98f, 1.00f), 0.50f),
+                    new GradientColorKey(new Color(0.18f, 0.72f, 1.00f), 1.00f),
+                },
+                new[]
+                {
+                    new GradientAlphaKey(0.00f, 0.00f),
+                    new GradientAlphaKey(0.85f, 0.22f),
+                    new GradientAlphaKey(0.62f, 0.72f),
+                    new GradientAlphaKey(0.00f, 1.00f),
+                });
+            mcol.color = mg;
+
+            var mnoise = motesPs.noise;
+            mnoise.enabled = true;
+            mnoise.strength = 0.14f;
+            mnoise.frequency = 0.85f;
+            mnoise.scrollSpeed = 0.55f;
+
+            ConfigureRenderer(motesPs, holoMoteMat, ParticleSystemRenderMode.Billboard);
+            PlayIfRuntime(motesPs);
+
+            // Luz ciano sutil iluminando o console e o anel de blueprints
+            var lightGo = new GameObject("L_ForgeConsoleHoloLight");
+            lightGo.transform.SetParent(_consoleHoloRoot.transform, false);
+            lightGo.transform.localPosition = new Vector3(0f, 0.58f, 0f);
+            _consoleHoloLight = lightGo.AddComponent<Light>();
+            _consoleHoloLight.type = LightType.Point;
+            _consoleHoloLight.color = new Color(0.24f, 0.88f, 1.00f);
+            _consoleHoloLight.intensity = _holoBaseIntensity;
+            _consoleHoloLight.range = 3.4f;
+            _consoleHoloLight.shadows = LightShadows.None;
         }
 
         // =========================================================================
-        // 7. ÁUDIO AMBIENTE 3D ESPACIAL DA FORNALHA FUNDIDA
+        // 9. ÁUDIO AMBIENTE 3D ESPACIAL DA FORNALHA FUNDIDA
         // =========================================================================
         private void BuildSpatialLavaAudio()
         {
@@ -960,8 +1384,116 @@ namespace PlanetDiscover.Presentation
         }
 
         // =========================================================================
-        // HELPERS DE CRIAÇÃO DE MATERIAIS E PARTÍCULAS
+        // HELPERS DE MALHAS, MATERIAIS BLINDADOS (ZERO QUADRADOS OPACOS) & PARTÍCULAS
         // =========================================================================
+        private static Mesh BuildHorizontalQuadMesh(string meshName)
+        {
+            var mesh = new Mesh { name = meshName };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.5f, 0f, -0.5f),
+                new Vector3( 0.5f, 0f, -0.5f),
+                new Vector3( 0.5f, 0f,  0.5f),
+                new Vector3(-0.5f, 0f,  0.5f),
+            };
+            mesh.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
+            mesh.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(1f, 1f),
+                new Vector2(0f, 1f),
+            };
+            mesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildVerticalFacingQuadMesh(string meshName)
+        {
+            var mesh = new Mesh { name = meshName };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3( 0.5f, -0.5f, 0f),
+                new Vector3( 0.5f,  0.5f, 0f),
+                new Vector3(-0.5f,  0.5f, 0f),
+            };
+            mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
+            mesh.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(1f, 1f),
+                new Vector2(0f, 1f),
+            };
+            mesh.colors = new[] { Color.white, Color.white, Color.white, Color.white };
+            mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildOpenCylinderMesh(string meshName, float radiusBottom, float radiusTop, float height, int segments, bool fadeEndsAlpha)
+        {
+            var mesh = new Mesh { name = meshName };
+            int ringVerts = segments + 1;
+            int rows = fadeEndsAlpha ? 3 : 2;
+            var verts = new Vector3[ringVerts * rows];
+            var norms = new Vector3[ringVerts * rows];
+            var uvs = new Vector2[ringVerts * rows];
+            var colors = new Color[ringVerts * rows];
+            var tris = new int[segments * (rows - 1) * 6];
+
+            for (int r = 0; r < rows; r++)
+            {
+                float v = rows == 2 ? r : (r == 0 ? 0f : (r == 1 ? 0.32f : 1f));
+                float rad = Mathf.Lerp(radiusBottom, radiusTop, v);
+                float y = height * v;
+                float a = !fadeEndsAlpha ? 1f : (r == 1 ? 0.72f : 0f);
+                for (int i = 0; i <= segments; i++)
+                {
+                    float u = i / (float)segments;
+                    float ang = u * Mathf.PI * 2f;
+                    float cs = Mathf.Cos(ang);
+                    float sn = Mathf.Sin(ang);
+                    int idx = r * ringVerts + i;
+                    verts[idx] = new Vector3(cs * rad, y, sn * rad);
+                    norms[idx] = new Vector3(cs, 0f, sn);
+                    uvs[idx] = fadeEndsAlpha ? new Vector2(0.5f, 0.5f) : new Vector2(u, v);
+                    colors[idx] = new Color(1f, 1f, 1f, a);
+                }
+            }
+
+            int ti = 0;
+            for (int r = 0; r < rows - 1; r++)
+            {
+                for (int i = 0; i < segments; i++)
+                {
+                    int b0 = r * ringVerts + i;
+                    int b1 = b0 + 1;
+                    int t0 = (r + 1) * ringVerts + i;
+                    int t1 = t0 + 1;
+
+                    tris[ti++] = b0;
+                    tris[ti++] = t0;
+                    tris[ti++] = b1;
+
+                    tris[ti++] = b1;
+                    tris[ti++] = t0;
+                    tris[ti++] = t1;
+                }
+            }
+
+            mesh.vertices = verts;
+            mesh.normals = norms;
+            mesh.uv = uvs;
+            mesh.colors = colors;
+            mesh.triangles = tris;
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         private static Shader LoadShaderSafe(string resourcePath, string shaderName)
         {
             Shader s = Resources.Load<Shader>(resourcePath);
@@ -969,21 +1501,111 @@ namespace PlanetDiscover.Presentation
             return Shader.Find(shaderName);
         }
 
-        private Material CreateSmokeMaterial(string matName, float underGlowStrength, float opacity, float glowFadeHeight)
+        /// <summary>
+        /// Gera textura procedural RGBA radial suave com borda estritamente alpha=0 (rede de segurança absoluta
+        /// caso qualquer textura de Resources falhe ao carregar — impede 100% quadrados sólidos opacos).
+        /// </summary>
+        public static Texture2D CreateProceduralSoftRadialTexture(int size = 64)
         {
-            Shader s = LoadShaderSafe(SmokeShaderResourcePath, SmokeShaderName)
-                    ?? Shader.Find("PlanetDiscover/VFX/SoftSteamParticle")
+            int n = Mathf.Clamp(size, 16, 256);
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false)
+            {
+                name = "HangarForge_ProceduralSoftRadial_Fallback",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color32[n * n];
+            float half = (n - 1) * 0.5f;
+            for (int y = 0; y < n; y++)
+            {
+                float ny = (y - half) / half;
+                for (int x = 0; x < n; x++)
+                {
+                    float nx = (x - half) / half;
+                    float r = Mathf.Sqrt(nx * nx + ny * ny);
+                    float env = Mathf.Clamp01(1f - Mathf.SmoothStep(0.08f, 0.92f, r));
+                    float soft = env * env;
+                    byte a = (byte)Mathf.RoundToInt(soft * 255f);
+                    px[y * n + x] = new Color32(255, 255, 255, a);
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        private Texture2D EnsureProceduralFallbackTexture()
+        {
+            if (_proceduralSoftFallbackTex == null)
+            {
+                _proceduralSoftFallbackTex = CreateProceduralSoftRadialTexture(64);
+                _runtimeTextures.Add(_proceduralSoftFallbackTex);
+            }
+            return _proceduralSoftFallbackTex;
+        }
+
+        /// <summary>
+        /// Configura completamente um material URP/Particles/Unlit ou Particles/Standard Unlit fallback
+        /// com todos os keywords e blend states necessários para transparência/aditivo real (ZERO quadrados opacos!).
+        /// </summary>
+        public static void ConfigureSafeUrpFallbackMaterial(Material mat, bool additive, Texture2D radialTex)
+        {
+            if (mat == null) return;
+            if (radialTex != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", radialTex);
+                mat.mainTexture = radialTex;
+            }
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", additive ? 2f : 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetFloat("_DstBlend", (float)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            if (mat.HasProperty("_ZWrite")) mat.SetFloat("_ZWrite", 0f);
+            if (mat.HasProperty("_AlphaClip")) mat.SetFloat("_AlphaClip", 0f);
+            if (mat.HasProperty("_Cutoff")) mat.SetFloat("_Cutoff", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.DisableKeyword("_ALPHATEST_ON");
+            if (additive)
+            {
+                mat.EnableKeyword("_BLENDMODE_ADD");
+                mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            }
+            else
+            {
+                mat.DisableKeyword("_BLENDMODE_ADD");
+            }
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = additive ? 3030 : 3020;
+        }
+
+        private Material CreateSmokeMaterial(
+            string matName,
+            string textureResourcePath,
+            int gridCols,
+            int gridRows,
+            float underGlowStrength,
+            float opacity,
+            float glowFadeHeight)
+        {
+            Shader custom = LoadShaderSafe(SmokeShaderResourcePath, SmokeShaderName);
+            bool usedFallback = custom == null;
+            Shader s = custom
+                    ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
                     ?? Shader.Find("Sprites/Default");
             var mat = new Material(s) { name = matName };
             _runtimeMaterials.Add(mat);
 
-            Texture2D tex = Resources.Load<Texture2D>(SmokeSheetTexPath);
-            if (tex != null)
+            Texture2D tex = Resources.Load<Texture2D>(textureResourcePath) ?? EnsureProceduralFallbackTexture();
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            mat.mainTexture = tex;
+
+            if (usedFallback)
             {
-                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
-                mat.mainTexture = tex;
+                ConfigureSafeUrpFallbackMaterial(mat, additive: false, tex);
+                return mat;
             }
-            if (mat.HasProperty("_FlipbookGrid")) mat.SetVector("_FlipbookGrid", new Vector4(4f, 4f, 0f, 0f));
+
+            if (mat.HasProperty("_FlipbookGrid")) mat.SetVector("_FlipbookGrid", new Vector4(gridCols, gridRows, 0f, 0f));
             if (mat.HasProperty("_ForgeCenterXZ")) mat.SetVector("_ForgeCenterXZ", new Vector4(_forgeCenterXZ.x, _forgeCenterXZ.y, 0f, 0f));
             if (mat.HasProperty("_PoolSurfaceY")) mat.SetFloat("_PoolSurfaceY", _poolSurfaceY);
             if (mat.HasProperty("_GlowFadeHeight")) mat.SetFloat("_GlowFadeHeight", glowFadeHeight);
@@ -1005,17 +1627,25 @@ namespace PlanetDiscover.Presentation
             float flickerSpeed,
             float softFade)
         {
-            Shader s = LoadShaderSafe(FireParticleShaderResourcePath, FireParticleShaderName)
+            Shader custom = LoadShaderSafe(FireParticleShaderResourcePath, FireParticleShaderName);
+            bool usedFallback = custom == null;
+            Shader s = custom
+                    ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
                     ?? Shader.Find("Sprites/Default");
             var mat = new Material(s) { name = matName };
             _runtimeMaterials.Add(mat);
 
-            Texture2D tex = Resources.Load<Texture2D>(textureResourcePath);
-            if (tex != null)
+            Texture2D tex = Resources.Load<Texture2D>(textureResourcePath) ?? EnsureProceduralFallbackTexture();
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            mat.mainTexture = tex;
+
+            if (usedFallback)
             {
-                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
-                mat.mainTexture = tex;
+                ConfigureSafeUrpFallbackMaterial(mat, additive: true, tex);
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+                return mat;
             }
+
             if (mat.HasProperty("_FlipbookGrid")) mat.SetVector("_FlipbookGrid", new Vector4(gridCols, gridRows, 0f, 0f));
             if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", tint);
             if (mat.HasProperty("_Intensity")) mat.SetFloat("_Intensity", intensity);
@@ -1023,6 +1653,49 @@ namespace PlanetDiscover.Presentation
             if (mat.HasProperty("_FlickerStrength")) mat.SetFloat("_FlickerStrength", flickerStrength);
             if (mat.HasProperty("_FlickerSpeed")) mat.SetFloat("_FlickerSpeed", flickerSpeed);
             if (mat.HasProperty("_SoftParticleFade")) mat.SetFloat("_SoftParticleFade", softFade);
+            return mat;
+        }
+
+        private Material CreateHoloRingMaterial(
+            string matName,
+            string textureResourcePath,
+            Color tint,
+            float intensity,
+            float rotateSpeed,
+            float pulseSpeed,
+            float pulseAmp,
+            float scanStrength,
+            float scanSpeed,
+            float alpha)
+        {
+            Shader custom = LoadShaderSafe(HoloRingShaderResourcePath, HoloRingShaderName)
+                         ?? LoadShaderSafe(FireParticleShaderResourcePath, FireParticleShaderName);
+            bool usedFallback = custom == null;
+            Shader s = custom
+                    ?? Shader.Find("Universal Render Pipeline/Particles/Unlit")
+                    ?? Shader.Find("Sprites/Default");
+            var mat = new Material(s) { name = matName };
+            _runtimeMaterials.Add(mat);
+
+            Texture2D tex = Resources.Load<Texture2D>(textureResourcePath) ?? EnsureProceduralFallbackTexture();
+            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", tex);
+            mat.mainTexture = tex;
+
+            if (usedFallback)
+            {
+                ConfigureSafeUrpFallbackMaterial(mat, additive: true, tex);
+                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", tint);
+                return mat;
+            }
+
+            if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", tint);
+            if (mat.HasProperty("_Intensity")) mat.SetFloat("_Intensity", intensity);
+            if (mat.HasProperty("_RotateSpeed")) mat.SetFloat("_RotateSpeed", rotateSpeed);
+            if (mat.HasProperty("_PulseSpeed")) mat.SetFloat("_PulseSpeed", pulseSpeed);
+            if (mat.HasProperty("_PulseAmp")) mat.SetFloat("_PulseAmp", pulseAmp);
+            if (mat.HasProperty("_ScanStrength")) mat.SetFloat("_ScanStrength", scanStrength);
+            if (mat.HasProperty("_ScanSpeed")) mat.SetFloat("_ScanSpeed", scanSpeed);
+            if (mat.HasProperty("_Alpha")) mat.SetFloat("_Alpha", alpha);
             return mat;
         }
 

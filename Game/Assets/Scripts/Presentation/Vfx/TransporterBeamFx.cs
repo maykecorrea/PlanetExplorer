@@ -47,6 +47,7 @@ namespace PlanetDiscover.Presentation.Vfx
 
         private static readonly Dictionary<int, TransporterBeamFx> Active = new Dictionary<int, TransporterBeamFx>();
         private static readonly List<Renderer> TmpRenderers = new List<Renderer>(32);
+        private static readonly List<Light> TmpLights = new List<Light>(8);
         private static readonly List<Vector3> TmpVerts = new List<Vector3>(4096);
         private static Mesh _bakeMesh;
         private static float _pendingArrivalAt = -1f;
@@ -61,7 +62,21 @@ namespace PlanetDiscover.Presentation.Vfx
             public bool HideOnly;
         }
 
+        private struct AuxRendererSlot
+        {
+            public Renderer R;
+            public bool WasEnabled;
+        }
+
+        private struct AuxLightSlot
+        {
+            public Light L;
+            public bool WasEnabled;
+        }
+
         private readonly List<RendererSlot> _slots = new List<RendererSlot>(16);
+        private readonly List<AuxRendererSlot> _auxRenderers = new List<AuxRendererSlot>(8);
+        private readonly List<AuxLightSlot> _auxLights = new List<AuxLightSlot>(4);
         private readonly Dictionary<Material, Material> _fallbackCache = new Dictionary<Material, Material>();
         private Transform _target;
         private int _targetId;
@@ -209,6 +224,8 @@ namespace PlanetDiscover.Presentation.Vfx
         private void CollectRenderers()
         {
             TmpRenderers.Clear();
+            _auxRenderers.Clear();
+            _auxLights.Clear();
             _target.GetComponentsInChildren(false, TmpRenderers);
             Shader fallback = null;
             bool fallbackLooked = false;
@@ -216,7 +233,11 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 var r = TmpRenderers[i];
                 if (r == null || !r.enabled) continue;
-                if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer || r is BillboardRenderer || r is SpriteRenderer) continue;
+                if (r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer || r is BillboardRenderer || r is SpriteRenderer)
+                {
+                    _auxRenderers.Add(new AuxRendererSlot { R = r, WasEnabled = r.enabled });
+                    continue;
+                }
                 if (!(r is SkinnedMeshRenderer) && !(r is MeshRenderer)) continue;
 
                 var mats = r.sharedMaterials;
@@ -249,6 +270,16 @@ namespace PlanetDiscover.Presentation.Vfx
                 _slots.Add(slot);
             }
             TmpRenderers.Clear();
+
+            TmpLights.Clear();
+            _target.GetComponentsInChildren(false, TmpLights);
+            for (int i = 0; i < TmpLights.Count; i++)
+            {
+                var l = TmpLights[i];
+                if (l != null && l.enabled)
+                    _auxLights.Add(new AuxLightSlot { L = l, WasEnabled = l.enabled });
+            }
+            TmpLights.Clear();
 
             for (int i = 0; i < _slots.Count; i++)
             {
@@ -628,6 +659,18 @@ namespace PlanetDiscover.Presentation.Vfx
                 s.R.SetPropertyBlock(_mpb);
             }
 
+            bool showAux = f.Dissolve < 0.55f;
+            for (int i = 0; i < _auxRenderers.Count; i++)
+            {
+                var ar = _auxRenderers[i];
+                if (ar.R != null && ar.R.enabled != showAux) ar.R.enabled = showAux;
+            }
+            for (int i = 0; i < _auxLights.Count; i++)
+            {
+                var al = _auxLights[i];
+                if (al.L != null && al.L.enabled != showAux) al.L.enabled = showAux;
+            }
+
             ApplyLights(f.Light01, f.Ground01);
 
             if (!emit || _pointCount == 0) return;
@@ -709,6 +752,10 @@ namespace PlanetDiscover.Presentation.Vfx
         {
             for (int i = 0; i < _slots.Count; i++)
                 if (_slots[i].R != null) _slots[i].R.enabled = false;
+            for (int i = 0; i < _auxRenderers.Count; i++)
+                if (_auxRenderers[i].R != null) _auxRenderers[i].R.enabled = false;
+            for (int i = 0; i < _auxLights.Count; i++)
+                if (_auxLights[i].L != null) _auxLights[i].L.enabled = false;
         }
 
         private void StopAndRestoreVisibilityOnly()
@@ -754,6 +801,16 @@ namespace PlanetDiscover.Presentation.Vfx
             {
                 var s = _slots[i];
                 if (s.R != null) s.R.enabled = s.WasEnabled;
+            }
+            for (int i = 0; i < _auxRenderers.Count; i++)
+            {
+                var ar = _auxRenderers[i];
+                if (ar.R != null) ar.R.enabled = ar.WasEnabled;
+            }
+            for (int i = 0; i < _auxLights.Count; i++)
+            {
+                var al = _auxLights[i];
+                if (al.L != null) al.L.enabled = al.WasEnabled;
             }
         }
 

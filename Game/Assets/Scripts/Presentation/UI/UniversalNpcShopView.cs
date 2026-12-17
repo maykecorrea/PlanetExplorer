@@ -397,9 +397,9 @@ namespace PlanetDiscover.Presentation.UI
             _leftColumn.style.justifyContent = Justify.FlexStart;
             _leftColumn.style.alignItems = Align.Stretch;
             _leftColumn.style.marginRight = 10;
-            _leftColumn.style.paddingTop = 2;
-            _leftColumn.style.paddingLeft = 2;
-            _leftColumn.style.paddingRight = 2;
+            _leftColumn.style.paddingTop = 58;
+            _leftColumn.style.paddingLeft = 10;
+            _leftColumn.style.paddingRight = 4;
 
             // Nome do NPC direto no modal (sem caixa escura retangular — tipografia AAA Cinzel + ornamento dourado/ciano)
             var vendorHeaderCard = new VisualElement { name = "ShopVendorHeaderLeft", pickingMode = PickingMode.Ignore };
@@ -799,13 +799,15 @@ namespace PlanetDiscover.Presentation.UI
             rightCol.style.minHeight = 0;
             rightCol.style.flexDirection = FlexDirection.Column;
             rightCol.style.alignItems = Align.Stretch;
+            rightCol.style.paddingTop = 22;
+            rightCol.style.paddingRight = 10;
 
-            // Retrato circular ornamentado no topo da coluna direita (proporcionado para dar máxima área ao Inspetor + 3D)
+            // Retrato circular ornamentado no topo da coluna direita (abaixo da filigrana da borda superior direita)
             var portraitWrap = new VisualElement();
             portraitWrap.style.flexShrink = 0;
             portraitWrap.style.alignItems = Align.Center;
-            portraitWrap.style.marginTop = -2;
-            portraitWrap.style.marginBottom = 6;
+            portraitWrap.style.marginTop = 4;
+            portraitWrap.style.marginBottom = 8;
             portraitWrap.Add(BuildOrnateCircularPortrait());
             rightCol.Add(portraitWrap);
 
@@ -943,13 +945,13 @@ namespace PlanetDiscover.Presentation.UI
             bool compactHeight,
             Action onClick)
         {
-            float totalH = compactHeight ? 66f : 74f;
-            float medallionSize = compactHeight ? 60f : 68f;
+            float totalH = compactHeight ? 78f : 86f;
+            float medallionSize = compactHeight ? 68f : 74f;
 
             var btn = new VisualElement();
             btn.style.height = totalH;
             btn.style.flexShrink = 0;
-            btn.style.marginBottom = compactHeight ? 5 : 7;
+            btn.style.marginBottom = compactHeight ? 6 : 8;
             btn.style.position = Position.Relative;
             btn.style.flexDirection = FlexDirection.Row;
             btn.style.alignItems = Align.Center;
@@ -957,10 +959,10 @@ namespace PlanetDiscover.Presentation.UI
             // 1. Banner Pontiagudo à direita (arte real shop_tab_banner_active / inactive)
             var bannerWrap = new VisualElement { pickingMode = PickingMode.Ignore };
             bannerWrap.style.position = Position.Absolute;
-            bannerWrap.style.left = medallionSize * 0.48f;
+            bannerWrap.style.left = medallionSize * 0.46f;
             bannerWrap.style.right = 0;
-            bannerWrap.style.top = compactHeight ? 5 : 7;
-            bannerWrap.style.bottom = compactHeight ? 5 : 7;
+            bannerWrap.style.top = compactHeight ? 4 : 6;
+            bannerWrap.style.bottom = compactHeight ? 4 : 6;
 
             var bannerTex = LoadTex(isActive ? _theme.TabBannerActivePath : _theme.TabBannerInactivePath);
             Image bannerImg = null;
@@ -993,6 +995,7 @@ namespace PlanetDiscover.Presentation.UI
             float diskSize = medallionSize * 0.78f;
             innerDisk.style.width = diskSize;
             innerDisk.style.height = diskSize;
+            innerDisk.style.overflow = Overflow.Hidden;
             innerDisk.style.backgroundColor = isActive
                 ? new Color(0.05f, 0.14f, 0.17f, 0.96f)
                 : new Color(0.06f, 0.07f, 0.08f, 0.96f);
@@ -1004,7 +1007,7 @@ namespace PlanetDiscover.Presentation.UI
             if (iconTex != null)
             {
                 var iconImg = new Image { image = iconTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
-                float iconScale = iconResourcePath != null && iconResourcePath.Contains("sell_pouch") ? 0.94f : 0.74f;
+                float iconScale = iconResourcePath != null && (iconResourcePath.Contains("sell_pouch") || iconResourcePath.Contains("buyback")) ? 0.92f : 0.78f;
                 iconImg.style.width = diskSize * iconScale;
                 iconImg.style.height = diskSize * iconScale;
                 innerDisk.Add(iconImg);
@@ -1025,49 +1028,60 @@ namespace PlanetDiscover.Presentation.UI
             }
             btn.Add(medallion);
 
-            // 3. Textos centralizados no corpo do banner
+            // 3. Textos grandes centralizados preenchendo todo o espaço útil do banner
             var textCol = new VisualElement { pickingMode = PickingMode.Ignore };
             textCol.style.flexGrow = 1;
+            textCol.style.flexShrink = 1;
+            textCol.style.minWidth = 0;
             textCol.style.flexDirection = FlexDirection.Column;
             textCol.style.alignItems = Align.Center;
             textCol.style.justifyContent = Justify.Center;
-            textCol.style.paddingLeft = 2;
-            textCol.style.paddingRight = 14;
+            textCol.style.paddingLeft = 4;
+            textCol.style.paddingRight = 16;
 
-            var titleLbl = ShopUi.MakeLabel(title, 14.5f, Color.white, true, TextAnchor.MiddleCenter);
+            float titleSize = compactHeight ? 20.5f : 22.5f;
+            var titleLbl = ShopUi.MakeLabel(title, titleSize, Color.white, true, TextAnchor.MiddleCenter);
             titleLbl.pickingMode = PickingMode.Ignore;
-            titleLbl.style.fontSize = compactHeight ? 13.5f : 15f;
+            titleLbl.style.fontSize = titleSize;
+            titleLbl.style.letterSpacing = 1.1f;
             titleLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-            titleLbl.style.color = isActive ? new Color(0.99f, 0.95f, 0.82f) : new Color(0.90f, 0.84f, 0.70f);
+            titleLbl.style.color = isActive ? new Color(1.00f, 0.96f, 0.84f) : new Color(0.93f, 0.87f, 0.72f);
             titleLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
+            titleLbl.style.textShadow = new TextShadow
+            {
+                offset = new Vector2(0f, 1.5f),
+                blurRadius = 4f,
+                color = new Color(0f, 0f, 0f, 0.92f)
+            };
             textCol.Add(titleLbl);
 
             if (isCloseKeycap)
             {
                 var keycap = new VisualElement { pickingMode = PickingMode.Ignore };
                 keycap.style.marginTop = 3;
-                keycap.style.width = 42;
-                keycap.style.height = 22;
+                keycap.style.width = 56;
+                keycap.style.height = 25;
                 keycap.style.alignItems = Align.Center;
                 keycap.style.justifyContent = Justify.Center;
                 ApplyStretchedBackdrop(keycap, _theme.SquareButtonFramePath, new Color(0.18f, 0.17f, 0.15f, 0.95f), _theme.BronzeBorder);
 
-                var escLbl = ShopUi.MakeLabel(subBadge, 11.5f, Color.white, true, TextAnchor.MiddleCenter);
+                var escLbl = ShopUi.MakeLabel(subBadge, 13.5f, Color.white, true, TextAnchor.MiddleCenter);
                 escLbl.pickingMode = PickingMode.Ignore;
-                escLbl.style.fontSize = 11.5f;
+                escLbl.style.fontSize = 13.5f;
                 escLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                escLbl.style.color = new Color(0.92f, 0.88f, 0.78f);
+                escLbl.style.color = new Color(0.95f, 0.91f, 0.80f);
                 keycap.Add(escLbl);
                 textCol.Add(keycap);
             }
             else
             {
-                var subLbl = ShopUi.MakeLabel(subBadge, 13f, Color.white, true, TextAnchor.MiddleCenter);
+                float subSize = compactHeight ? 15f : 16.5f;
+                var subLbl = ShopUi.MakeLabel(subBadge, subSize, Color.white, true, TextAnchor.MiddleCenter);
                 subLbl.pickingMode = PickingMode.Ignore;
-                subLbl.style.marginTop = 1;
-                subLbl.style.fontSize = compactHeight ? 12.2f : 13.5f;
+                subLbl.style.marginTop = 2;
+                subLbl.style.fontSize = subSize;
                 subLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                subLbl.style.color = isActive ? new Color(0.96f, 0.90f, 0.72f) : new Color(0.84f, 0.76f, 0.58f);
+                subLbl.style.color = isActive ? new Color(0.98f, 0.92f, 0.74f) : new Color(0.88f, 0.80f, 0.62f);
                 subLbl.style.unityTextAlign = TextAnchor.MiddleCenter;
                 textCol.Add(subLbl);
             }
@@ -1754,14 +1768,18 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement BuildRarityPill(EquipmentRarityTier rarity)
         {
+            bool isBoss = rarity == EquipmentRarityTier.BossUnique;
             var pill = new VisualElement { pickingMode = PickingMode.Ignore };
             pill.style.alignSelf = Align.FlexStart;
             pill.style.paddingLeft = 8; pill.style.paddingRight = 8;
             pill.style.paddingTop = 2; pill.style.paddingBottom = 2;
-            pill.style.backgroundColor = new Color(0.08f, 0.10f, 0.14f, 0.95f);
-            SetBorder(pill, 1f, GetRarityBorderColor(rarity));
+            pill.style.backgroundColor = isBoss
+                ? new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.96f)
+                : new Color(0.08f, 0.10f, 0.14f, 0.95f);
+            SetBorder(pill, isBoss ? 1.3f : 1f, GetRarityBorderColor(rarity));
             SetRadius(pill, 4f);
-            pill.Add(ShopUi.MakeLabel(ShopText.RarityLabel(rarity), 10.5f, GetRarityColor(rarity), true, TextAnchor.MiddleCenter));
+            string label = isBoss ? "★ " + ShopText.RarityLabel(rarity) : ShopText.RarityLabel(rarity);
+            pill.Add(ShopUi.MakeLabel(label, 10.5f, GetRarityColor(rarity), true, TextAnchor.MiddleCenter));
             return pill;
         }
 
@@ -2109,8 +2127,8 @@ namespace PlanetDiscover.Presentation.UI
                 // 1A. MODO VITRINE AMPLO (sempre para 3D Miniatura e para itens com texto leve/médio — aproveita todo o espaço liberado!)
                 float artHeight = has3DPreview
                     ? (layout.UseShowcaseLayout
-                        ? Mathf.Round(Mathf.Clamp(layout.ArtSize, 186f, 246f))
-                        : Mathf.Round(Mathf.Clamp(availH * 0.35f, 168f, 214f)))
+                        ? Mathf.Round(Mathf.Clamp(Mathf.Max(layout.ArtSize, availH * 0.52f), 268f, 360f))
+                        : Mathf.Round(Mathf.Clamp(availH * 0.48f, 254f, 336f)))
                     : layout.ArtSize;
 
                 var showcaseFrame = BuildInspectorArtShowcase(row.ItemId, row.Rarity, artHeight);
@@ -2289,6 +2307,7 @@ namespace PlanetDiscover.Presentation.UI
             opts.Interactive = true;
             opts.ShowCompactToolbar = true;
             opts.LightingPreset = Item3DLightingPreset.StudioNeutral;
+            opts.InitialZoomMultiplier = 0.76f;
             Item3DInspectionStage.UiHolderContext = null; // loja/forja: sem portador
             var viewport3D = Item3DViewportFactory.TryCreateInteractive3DViewport(itemId, opts);
             bool has3D = viewport3D != null;
@@ -2305,10 +2324,10 @@ namespace PlanetDiscover.Presentation.UI
             box.style.justifyContent = Justify.Center;
             box.style.backgroundColor = new Color(rb.r * 0.14f + 0.015f, rb.g * 0.14f + 0.015f, rb.b * 0.14f + 0.025f, 0.98f);
             box.style.overflow = Overflow.Hidden;
-            box.style.paddingLeft = has3D ? 3 : 10;
-            box.style.paddingRight = has3D ? 3 : 10;
-            box.style.paddingTop = has3D ? 3 : 8;
-            box.style.paddingBottom = has3D ? 3 : 8;
+            box.style.paddingLeft = has3D ? 0 : 10;
+            box.style.paddingRight = has3D ? 0 : 10;
+            box.style.paddingTop = has3D ? 0 : 8;
+            box.style.paddingBottom = has3D ? 0 : 8;
             SetRadius(box, 10f);
             SetBorder(box, 1.8f, new Color(rb.r, rb.g, rb.b, 0.78f));
 
@@ -2497,6 +2516,7 @@ namespace PlanetDiscover.Presentation.UI
                 case EquipmentRarityTier.Legendary: return new Color(1f, 0.78f, 0.30f);
                 case EquipmentRarityTier.UltraLegendary: return new Color(1f, 0.46f, 0.34f);
                 case EquipmentRarityTier.Unique: return new Color(0.32f, 0.96f, 0.90f);
+                case EquipmentRarityTier.BossUnique: return new Color(BossUniqueItemRules.GoldAccentR, BossUniqueItemRules.GoldAccentG, BossUniqueItemRules.GoldAccentB, 1f);
                 default: return new Color(0.78f, 0.76f, 0.72f);
             }
         }
@@ -2510,6 +2530,7 @@ namespace PlanetDiscover.Presentation.UI
                 case EquipmentRarityTier.Legendary: return new Color(0.92f, 0.68f, 0.24f, 0.95f);
                 case EquipmentRarityTier.UltraLegendary: return new Color(0.94f, 0.36f, 0.26f, 0.95f);
                 case EquipmentRarityTier.Unique: return new Color(0.28f, 0.88f, 0.86f, 0.95f);
+                case EquipmentRarityTier.BossUnique: return new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 0.98f);
                 default: return new Color(0.54f, 0.46f, 0.34f, 0.92f);
             }
         }

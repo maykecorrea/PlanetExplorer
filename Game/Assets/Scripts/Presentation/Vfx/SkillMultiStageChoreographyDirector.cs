@@ -9,7 +9,7 @@ using UnityEngine.Rendering.Universal;
 namespace PlanetDiscover.Presentation.Vfx
 {
     /// <summary>
-    /// Snapshot imutável de telemetria lido em tempo real pela UI-UX AAA (<see cref="UI.SkillStageAndCombatFlowHud"/>).
+    /// Snapshot imutável de telemetria da coreografia multi-estágio de habilidades.
     /// </summary>
     public struct ActiveSkillStageSnapshot
     {
@@ -31,8 +31,7 @@ namespace PlanetDiscover.Presentation.Vfx
     /// 1. SOLO (Decal Dinâmico VFX_SkillGroundDynamicLayer + 19 artes exclusivas + Detritos 3D Levitando/Caindo por Gravidade)
     /// 2. AMBIENTE (URP ColorAdjustments, Bloom, Fog e Luz Direcional com restauração 100% garantida)
     /// 3. CLIMA (Modulação bidirecional de DynamicCloudAndRainController + Micro-Clima 3D: chuva congelada/invertida, raios, nevasca, brasas, esporos, poeira)
-    /// 4. DISTORÇÃO TEMPORAL & GRAVIDADE (Shader URP VFX_TemporalGravityDistortion com refração real + lenteamento gravitacional + dilatação temporal segura)
-    /// 5. UI-UX AO VIVO (alimenta SkillStageAndCombatFlowHud com estágio atual, estilo visual e telemetria).
+    /// 4. DISTORÇÃO TEMPORAL & GRAVIDADE (Shader URP VFX_TemporalGravityDistortion com refração real + lenteamento gravitacional + dilatação temporal segura).
     /// </summary>
     public sealed class SkillMultiStageChoreographyDirector : MonoBehaviour
     {
@@ -199,7 +198,6 @@ namespace PlanetDiscover.Presentation.Vfx
             CombatCameraFeel.TriggerFovPunch(3.2f, 0.26f);
             VisceralCombatImpactController.SpawnRealityDistortionCastStart(
                 heroPos, new Color(0.28f, 0.96f, 1.0f, 1f), maxRadius: 5.4f, duration: 0.44f, distortionStrength: 0.088f);
-            UI.SkillStageAndCombatFlowHud.NotifyPerfectDodgeFlash();
         }
 
         public static void ResetAll()
@@ -253,10 +251,6 @@ namespace PlanetDiscover.Presentation.Vfx
                 CaptureEnvironmentIfNeeded();
             _active.Add(seq);
             StepSequenceStage(seq, 0f, 0f);
-
-            // Garante o HUD de estágios ativo em runtime
-            if (Application.isPlaying)
-                UI.SkillStageAndCombatFlowHud.EnsureActive();
         }
 
         private void Update()

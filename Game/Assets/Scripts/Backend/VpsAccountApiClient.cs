@@ -348,5 +348,20 @@ namespace PlanetDiscover.Backend
         public void DeleteSaveAsync(string token, string slot, int baseVersion, Action<VpsResult<VpsSaveResponseDto>> onDone) =>
             _http.SendAsync(Req("DELETE", SlotPath(slot), token, new VpsDeleteSaveBody { baseVersion = baseVersion }), SaveTimeoutSeconds,
                 r => onDone?.Invoke(Parse<VpsSaveResponseDto>(r)));
+
+        // ---------------- portal dashboard & compras ----------------
+        public void PostGameProfileAsync(string token, VpsGameProfilePayload payload, Action<VpsResult<VpsGameProfileSyncResponseDto>> onDone = null)
+        {
+            if (string.IsNullOrEmpty(token) || payload == null) return;
+            _http.SendAsync(Req("POST", "/api/account/game-profile", token, payload), SaveTimeoutSeconds,
+                r => onDone?.Invoke(Parse<VpsGameProfileSyncResponseDto>(r)));
+        }
+
+        public void ClaimPortalEntitlementsAsync(string token, Action<VpsResult<VpsClaimEntitlementsResponseDto>> onDone)
+        {
+            if (string.IsNullOrEmpty(token)) return;
+            _http.SendAsync(Req("POST", "/api/account/entitlements/claim", token, new VpsLogoutBody()), SaveTimeoutSeconds,
+                r => onDone?.Invoke(Parse<VpsClaimEntitlementsResponseDto>(r)));
+        }
     }
 }

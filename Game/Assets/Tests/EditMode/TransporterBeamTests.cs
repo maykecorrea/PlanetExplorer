@@ -198,7 +198,55 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(0, into.Count);
         }
 
-        private sealed class Src : IKharDunMinimapSource
+        [Test]
+        public void BeamTargets_IncludesExtraPartyCompanions_LikeKael_WithoutDuplicates()
+        {
+            var hero = new GameObject("Vespera"); _spawned.Add(hero);
+            var partner = new GameObject("Valerius"); _spawned.Add(partner);
+            var kael = new GameObject("Kael"); _spawned.Add(kael);
+            var into = new List<Transform>();
+
+            var src = new SrcWithExtra
+            {
+                Hero = hero.transform,
+                Partner = partner.transform,
+                ExtraAllies = { kael.transform, partner.transform }
+            };
+
+            KharDunHudMinimap.CollectBeamTargets(src, into);
+            Assert.AreEqual(3, into.Count, "Herói, Parceiro e Kael (acompanhante extra) devem teletransportar juntos sem duplicatas.");
+            Assert.AreSame(hero.transform, into[0]);
+            Assert.AreSame(partner.transform, into[1]);
+            Assert.AreSame(kael.transform, into[2]);
+        }
+
+        [Test]
+        public void Play_OnCharacter_HidesAndRestoresAuxVfxParticleAndLight()
+        {
+            var kael = new GameObject("KaelWithEyeFlame"); _spawned.Add(kael);
+            var body = GameObject.CreatePrimitive(PrimitiveType.Capsule); _spawned.Add(body);
+            body.transform.SetParent(kael.transform, false);
+
+            var eyeVfx = new GameObject("CelestialEyeFlameVfxRoot"); _spawned.Add(eyeVfx);
+            eyeVfx.transform.SetParent(kael.transform, false);
+            var ps = eyeVfx.AddComponent<ParticleSystem>();
+            var psr = eyeVfx.GetComponent<ParticleSystemRenderer>();
+            var light = eyeVfx.AddComponent<Light>();
+            psr.enabled = true;
+            light.enabled = true;
+
+            // Materialize começa dissolvido (Dissolve == 1): luz ocular e partículas auxiliares começam ocultas.
+            var fx = TransporterBeamFx.Play(kael.transform, TransporterBeamMode.Materialize, playSound: false);
+            Assert.IsNotNull(fx);
+            Assert.IsFalse(psr.enabled, "Partículas auxiliares (fogo ocular) precisam ocultar enquanto o corpo está dissolvido.");
+            Assert.IsFalse(light.enabled, "Luz ocular auxiliar precisa ocultar enquanto o corpo está dissolvido.");
+
+            fx.StopAndRestore();
+            Assert.IsTrue(psr.enabled, "Partículas auxiliares devem restaurar ao finalizar o teletransporte.");
+            Assert.IsTrue(light.enabled, "Luz ocular auxiliar deve restaurar ao finalizar o teletransporte.");
+        }
+
+        private class Src : IKharDunMinimapSource
         {
             public PlanetDiscover.Core.Navigation.WalkGridNavGraph Nav { get; set; }
             public string ZoneTitle { get; set; } = "Teste";
@@ -207,6 +255,19 @@ namespace PlanetDiscover.Tests.EditMode
             public Transform Partner { get; set; }
             public float CameraYawDegrees { get; set; }
             public void CollectMarkers(List<KharDunHudMinimap.Marker> into) { }
+        }
+
+        private sealed class SrcWithExtra : Src, IKharDunExtraBeamTargetsSource
+        {
+            public readonly List<Transform> ExtraAllies = new List<Transform>();
+            public void CollectExtraBeamTargets(List<Transform> into)
+            {
+                for (int i = 0; i < ExtraAllies.Count; i++)
+                {
+                    var t = ExtraAllies[i];
+                    if (t != null && !into.Contains(t)) into.Add(t);
+                }
+            }
         }
     }
 }

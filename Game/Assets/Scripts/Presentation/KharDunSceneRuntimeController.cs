@@ -671,8 +671,8 @@ namespace PlanetDiscover.Presentation
         // Compartilhado entre as cenas A -> B -> C (a GameSession é a mesma): o aviso do disco toca só na 1ª ativação de cada um
         private static readonly CheckpointFeedbackTracker CheckpointFeedback = new CheckpointFeedbackTracker();
         private readonly HashSet<string> _autoSavedCheckpointsInRange = new HashSet<string>(StringComparer.Ordinal);
-        public const float CheckpointAutoTriggerRadiusMeters = 3.2f;
-        public const float CheckpointRearmRadiusMeters = 5.6f;
+        public const float CheckpointAutoTriggerRadiusMeters = 4.2f;
+        public const float CheckpointRearmRadiusMeters = 6.8f;
         private TreasureChestWorldController _sceneChestController;
         private TreasureChestLootModalPanel _chestLootModal;
         private GameplayTutorialOverlay _tutorial;
@@ -970,6 +970,18 @@ namespace PlanetDiscover.Presentation
             }
             if (LocalAccountDatabaseService.ActiveLoggedInAccount != null)
                 Session.ActiveAccountId = LocalAccountDatabaseService.ActiveLoggedInAccount.AccountId;
+            if (Session.Chapter01Trilogy != null
+                && !Session.Chapter01Trilogy.Phase1Completed
+                && !(Session.Journey != null && Session.Journey.Chapter01Completed))
+            {
+                Session.Chapter01Trilogy.ActiveMap = SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares
+                    ? Chapter01MapId.Map2_KharDunCenarioB
+                    : (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso
+                        ? Chapter01MapId.Map3_KharDunCenarioC
+                        : Chapter01MapId.Map1_KharDunCenarioA);
+            }
+            Session.SynchronizeChronologicalStoryProgress();
+            Session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
             Session.SyncStoryPartySquadForChapter01();
             PlanetDiscover.Presentation.Input.GameInputBindings.LoadForAccount(Session.ActiveAccountId);
             { InitStep("session"); if (sliced) { yield return null; _initSw.Restart(); } }
@@ -1134,28 +1146,41 @@ namespace PlanetDiscover.Presentation
             InitStep("audio");
             if (Application.isPlaying && Session != null)
             {
-                if (HeroTransform != null)
-                {
-                    Session.HeroWorldX = HeroTransform.position.x;
-                    Session.HeroWorldZ = HeroTransform.position.z;
-                    Session.HeroMapTile = new PlanetDiscover.Core.World.TileCoord(
-                        Mathf.RoundToInt(HeroTransform.position.x),
-                        Mathf.RoundToInt(HeroTransform.position.z));
-                }
-                string kdScene = SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares
-                    ? SceneNameB
-                    : (SceneKind == KharDunSceneKind.CenarioC_SubterraneoKoor ? SceneNameC : SceneNameA);
-                string kdLabel = SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares
-                    ? "Khar-Dûn · Caverna dos 4 Pilares"
-                    : (SceneKind == KharDunSceneKind.CenarioC_SubterraneoKoor
-                        ? "Khar-Dûn · Subterrâneo de Koor"
-                        : "Khar-Dûn · Cratera da Nave");
+                SyncLiveHeroPoseToSession(Session);
+                string kdScene = ResolveCurrentKharDunSceneName();
+                string kdLabel = ResolveCurrentKharDunLocationLabel();
                 var autoSaveRes = Session.TryAutoSaveOnFirstPlanetEntry("planet_khar_dun", kdLabel, kdScene, out _);
                 if (autoSaveRes.Ok)
                     ShowToast(autoSaveRes.Message);
             }
             LastInitTimings = _initTl.ToString().Trim();
             _runtimeReady = true;
+        }
+
+        private string ResolveCurrentKharDunSceneName()
+        {
+            if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares) return SceneNameB;
+            if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso) return SceneNameC;
+            return SceneNameA;
+        }
+
+        private string ResolveCurrentKharDunLocationLabel()
+        {
+            if (SceneKind == KharDunSceneKind.CenarioB_CavernaDos4Pilares)
+                return "Khar-Dûn · Caverna dos 4 Pilares";
+            if (SceneKind == KharDunSceneKind.CenarioC_CidadeDoKoorEColosso)
+                return "Khar-Dûn · Cidade do Koor";
+            return "Khar-Dûn · Cratera da Nave";
+        }
+
+        private void SyncLiveHeroPoseToSession(GameSession targetSession)
+        {
+            if (targetSession == null) return;
+            Vector3 pos = _heroActor != null ? _heroActor.position : CameraFocusPoint;
+            float yaw = _heroActor != null ? _heroActor.eulerAngles.y : targetSession.HeroYawDegrees;
+            string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (string.IsNullOrWhiteSpace(sceneName)) sceneName = ResolveCurrentKharDunSceneName();
+            targetSession.UpdateLiveHeroPose(pos.x, pos.z, yaw, sceneName);
         }
 
         private GameBgmTrack ResolveDefaultExplorationBgmTrack()
@@ -1241,9 +1266,18 @@ namespace PlanetDiscover.Presentation
         public void OnPillarPuzzleSolved()
         {
             var p = Session?.Chapter01Trilogy;
-            if (p != null) p.CenarioBCrystalBridgeMaterialized = true;
+            if (p != null)
+            {
+                p.CenarioBPillarPuzzleSolved = true;
+                p.CenarioBCrystalBridgeMaterialized = true;
+                p.ReconcileChronologicalState(Session?.CenarioCBossDilemma, Session?.Journey?.Chapter01Completed == true);
+            }
+            if (Session?.MainStory != null && Session.MainStory.CurrentChapterIndex == 1)
+                Session.MainStory.ChapterPuzzleSolved = true;
+            Session?.SynchronizeChronologicalStoryProgress();
             SyncSceneVisualsWithProgress();
             RefreshPropNavigationBlocks();
+            Session?.NotifyStateChanged();
             ShowToast(p != null && p.CenarioBPillarSolvedByPartner
                 ? "Valerius resolveu o enigma! Os pilares brilham em roxo e azul — a Ponte de Cristal se materializou."
                 : "ENIGMA RESOLVIDO! Os pilares brilham em roxo e azul — a Ponte de Cristal se materializou sobre o Precipício!");
@@ -1666,7 +1700,7 @@ namespace PlanetDiscover.Presentation
             return mat;
         }
 
-        private static Material ResolveCrystalLanternPbrMaterial(string variant)
+        public static Material ResolveCrystalLanternPbrMaterial(string variant)
         {
             bool isViolet = string.Equals(variant, "violet", StringComparison.OrdinalIgnoreCase);
             bool isAmber = string.Equals(variant, "amber", StringComparison.OrdinalIgnoreCase);
@@ -1760,7 +1794,7 @@ namespace PlanetDiscover.Presentation
             return mat;
         }
 
-        private static Material ResolveCrystalPedestalBasePbrMaterial()
+        public static Material ResolveCrystalPedestalBasePbrMaterial()
         {
             if (_cachedCrystalPedestalBaseMat != null) return _cachedCrystalPedestalBaseMat;
             var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
@@ -1780,14 +1814,24 @@ namespace PlanetDiscover.Presentation
             if (normal != null && mat.HasProperty("_BumpMap"))
             {
                 mat.SetTexture("_BumpMap", normal);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.15f);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.20f);
                 mat.EnableKeyword("_NORMALMAP");
             }
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.92f, 0.94f, 0.98f, 1f));
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.14f);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.36f);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(0.88f, 0.90f, 0.95f, 1f));
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.16f);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.40f);
             _cachedCrystalPedestalBaseMat = mat;
             return mat;
+        }
+
+        private static bool IsInsideCuratedVisualOnlyDressing(Transform tr)
+        {
+            for (Transform cur = tr; cur != null; cur = cur.parent)
+            {
+                if (cur.name.IndexOf("CavernVisualOnly", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+            return false;
         }
 
         private static bool IsCrystalPropName(string lowerName)
@@ -1832,6 +1876,8 @@ namespace PlanetDiscover.Presentation
             {
                 var tr = allTransforms[i];
                 if (tr == null) continue;
+                // Props AAA curados (AureaNexo, VaelMora, KharDun 5x) já recebem PBR dedicado em KharDunCenarioCExpansionBuilder
+                if (IsInsideCuratedVisualOnlyDressing(tr)) continue;
                 string low = tr.name.ToLowerInvariant();
                 if (!IsCrystalPropName(low)) continue;
 
@@ -1958,7 +2004,16 @@ namespace PlanetDiscover.Presentation
                         continue;
                     }
 
-                    if (isPedestal || isDestiny02 || isBridge)
+                    // prop_crystal_pedestal usa atlas único de pedra vulcânica esculpida com veios ciano (prop_crystal_pedestal_albedo);
+                    // antes, o match por nome de material contendo "crystal" pintava o pedestal inteiro de gema roxa!
+                    if (isPedestal)
+                    {
+                        var baseMat = ResolveCrystalPedestalBasePbrMaterial();
+                        if (baseMat != null) mr.sharedMaterial = baseMat;
+                        continue;
+                    }
+
+                    if (isDestiny02 || isBridge)
                     {
                         var mats = mr.sharedMaterials;
                         if (mats == null || mats.Length == 0) continue;
@@ -1974,14 +2029,7 @@ namespace PlanetDiscover.Presentation
                                                  || mn.Contains("cristal")
                                                  || sm == null;
 
-                            // Base do pedestal: aplica o material PBR da base em qualquer slot que não seja cristal,
-                            // independente do nome do material importado (antes só casava com "basalt").
-                            if (isPedestal && !isCrystalSlot)
-                            {
-                                var baseMat = ResolveCrystalPedestalBasePbrMaterial();
-                                if (baseMat != null) { mats[m] = baseMat; changed = true; }
-                            }
-                            else if (isCrystalSlot)
+                            if (isCrystalSlot)
                             {
                                 var gemMat = ResolveFacetedCrystalGemPbrMaterial(isBridge ? "cyan" : variant);
                                 if (gemMat != null) { mats[m] = gemMat; changed = true; }
@@ -2303,6 +2351,35 @@ namespace PlanetDiscover.Presentation
                 defaultYaw = dreamYaw;
                 spawnedFromReturnJourney = true;
             }
+            // Carregou um Save Game (Continuar / 4 Slots): restaura a posição/rotação exata salva no Checkpoint ou mundo!
+            bool restoredFromSavedGame = false;
+            if (!spawnedFromReturnJourney && Session != null && Session.ConsumePendingRestoreExactSavedPose())
+            {
+                string activeSceneName = ResolveCurrentKharDunSceneName();
+                bool sceneMatches = string.IsNullOrEmpty(Session.CurrentSaveSceneName)
+                    || string.Equals(Session.CurrentSaveSceneName, activeSceneName, StringComparison.OrdinalIgnoreCase);
+                if (sceneMatches)
+                {
+                    if (Mathf.Abs(Session.HeroWorldX) > 0.01f || Mathf.Abs(Session.HeroWorldZ) > 0.01f)
+                    {
+                        defaultSpawn = new Vector3(Session.HeroWorldX, defaultSpawn.y, Session.HeroWorldZ);
+                        defaultYaw = Session.HeroYawDegrees;
+                        spawnedFromReturnJourney = true;
+                        restoredFromSavedGame = true;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(Session.LastCheckpointSocketName))
+                    {
+                        Transform savedCp = FindSocket(Session.LastCheckpointSocketName);
+                        if (savedCp != null)
+                        {
+                            defaultSpawn = savedCp.position;
+                            defaultYaw = Session.HeroYawDegrees;
+                            spawnedFromReturnJourney = true;
+                            restoredFromSavedGame = true;
+                        }
+                    }
+                }
+            }
 
             var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
                 existingPlaceholder: placeholderGo,
@@ -2334,6 +2411,8 @@ namespace PlanetDiscover.Presentation
                     _heroActor.rotation = Quaternion.Euler(0f, defaultYaw, 0f);
                 BindHeroPotionAura();
             }
+            if (restoredFromSavedGame)
+                PreArmNearbyCheckpointsInRange(validSpawn);
 
             bool partnerInParty = Session?.Chapter01Trilogy != null &&
                 Session.Chapter01Trilogy.IsPartyMember(PartyCompanionIds.ValeriusKorr);
@@ -2676,6 +2755,21 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        private void PreArmNearbyCheckpointsInRange(Vector3 heroPos)
+        {
+            var socketsRoot = GameObject.Find("06_Gameplay_Sockets_And_Triggers") ?? GameObject.Find("05_Gameplay_Sockets_And_Triggers");
+            if (socketsRoot == null) return;
+            foreach (Transform child in socketsRoot.transform)
+            {
+                if (child == null || !child.name.StartsWith("Socket_Checkpoint_", StringComparison.Ordinal)) continue;
+                float distCp = Vector2.Distance(
+                    new Vector2(heroPos.x, heroPos.z),
+                    new Vector2(child.position.x, child.position.z));
+                if (distCp < CheckpointRearmRadiusMeters)
+                    _autoSavedCheckpointsInRange.Add(child.name);
+            }
+        }
+
         private const string ModalGateOwner = "khardun-scene-modals";
 
         private void OnEnable()
@@ -2691,6 +2785,8 @@ namespace PlanetDiscover.Presentation
 
         private void OnDisable()
         {
+            if (Session != null && Session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
+                Session.LiveWorldPoseSync = null;
             SplitCharacterModalPanel.OnUnitEquipmentChanged -= OnModalUnitEquipmentChanged;
             LevelUpCelestialVfxController.UnregisterTargetResolver(ResolveLevelUpTarget);
             // Cena saindo com modal aberto não pode deixar o portão estático fechado para a próxima cena.
@@ -3494,7 +3590,9 @@ namespace PlanetDiscover.Presentation
             }
             prog.RecruitValeriusKorrAtEastGate();
             Session?.EnsureValeriusKorrInPlayerSquad();
+            Session?.SynchronizeChronologicalStoryProgress();
             SyncSceneVisualsWithProgress();
+            Session?.NotifyStateChanged();
             ShowToast("Valerius Korr juntou-se ao grupo! Entrada da Caverna (Cenário B) liberada.");
         }
 
@@ -3598,15 +3696,16 @@ namespace PlanetDiscover.Presentation
             if (_nearestInteractable != null)
                 InteractableVisualGuard.VerifyRuntime(_nearestInteractable, "prompt [F] em " + SceneKind);
 
-            // Auto-Checkpoint + Auto-Save automático ao PASSAR por qualquer Checkpoint (sem necessidade de clicar!)
+            // Auto-Checkpoint + Save Game completo automático ao PASSAR perto de qualquer Checkpoint (usa posição real do herói!)
             if (socketsRoot != null)
             {
+                Vector3 heroBodyPos = _heroActor != null ? _heroActor.position : CameraFocusPoint;
                 foreach (Transform child in socketsRoot.transform)
                 {
                     string cpName = child.name;
                     if (!cpName.StartsWith("Socket_Checkpoint_", StringComparison.Ordinal)) continue;
                     float distCp = Vector2.Distance(
-                        new Vector2(CameraFocusPoint.x, CameraFocusPoint.z),
+                        new Vector2(heroBodyPos.x, heroBodyPos.z),
                         new Vector2(child.position.x, child.position.z));
                     if (distCp <= CheckpointAutoTriggerRadiusMeters)
                     {
@@ -3825,14 +3924,21 @@ namespace PlanetDiscover.Presentation
                 {
                     prog.CenarioBCaveUnlocked = true;
                 }
-                if (prog.EnterCenarioB()) TryEnterNextCenario();
+                if (prog.EnterCenarioB())
+                {
+                    Session.SynchronizeChronologicalStoryProgress();
+                    Session.NotifyStateChanged();
+                    TryEnterNextCenario();
+                }
                 else ShowToast("Fale com Valerius Korr ao sul da entrada antes de descer à caverna!");
                 return;
             }
             if (n == "Socket_FloorInscriptionTablet" || n == "Socket_FloorInscription_Tablet")
             {
                 prog.InspectCenarioBTablet();
+                Session.SynchronizeChronologicalStoryProgress();
                 SyncSceneVisualsWithProgress();
+                Session.NotifyStateChanged();
                 ShowToast("Ative na ordem para desbloquear o caminho: 1º NE [C] → 2º SE [◇] → 3º NW [^^] → 4º SW [C*]!");
                 _pillarPuzzle?.OpenTabletInscription();
                 return;
@@ -3848,7 +3954,11 @@ namespace PlanetDiscover.Presentation
                 int idx = n.EndsWith("NE") ? 0 : (n.EndsWith("SE") ? 1 : (n.EndsWith("NW") ? 2 : 3));
                 int face = prog.RotateCenarioBPillar(idx);
                 bool solved = prog.VerifyCenarioBPillars(out bool ambush);
+                if (solved && Session.MainStory != null && Session.MainStory.CurrentChapterIndex == 1)
+                    Session.MainStory.ChapterPuzzleSolved = true;
+                Session.SynchronizeChronologicalStoryProgress();
                 SyncSceneVisualsWithProgress();
+                Session.NotifyStateChanged();
                 ShowToast(solved
                     ? "ENIGMA RESOLVIDO! A Ponte de Cristal se materializou sobre o Precipício!"
                     : $"Pilar {idx + 1} girado para face {(CavernPillarSymbol)face}. {(ambush ? "Ajuste os demais pilares!" : "")}");
@@ -3858,6 +3968,7 @@ namespace PlanetDiscover.Presentation
             {
                 if (prog.CollectCenarioBFloatingCrystal())
                 {
+                    Session.RecordCenarioBFloatingCrystalCollected();
                     ActivateCenarioBHiddenPortalAfterCrystalPickup();
                     SyncSceneVisualsWithProgress();
                     PlayCenarioBCrystalGreenCutscene();
@@ -3876,7 +3987,12 @@ namespace PlanetDiscover.Presentation
                 }
                 if (!prog.CenarioBHiddenPortalActive && prog.CenarioBFloatingCrystalCollected)
                     prog.CenarioBHiddenPortalActive = true;
-                if (prog.EnterCenarioC()) TryEnterNextCenario();
+                if (prog.EnterCenarioC())
+                {
+                    Session.SynchronizeChronologicalStoryProgress();
+                    Session.NotifyStateChanged();
+                    TryEnterNextCenario();
+                }
                 else ShowToast("O Portal Oculto só abre depois que você coletar o Cristal Flutuante!");
                 return;
             }
@@ -4326,7 +4442,12 @@ namespace PlanetDiscover.Presentation
         /// <summary>Derrota no mapa: volta ao último Checkpoint usado (ou ao spawn do cenário).</summary>
         /// <summary>Parceiro levantado (checkpoint): reaparece ao lado do herói em vez de deslizar pelo mapa.</summary>
         /// <summary>Reaplica objetivo/luzes/baús conforme o progresso (após entrar na party).</summary>
-        public void RefreshProgressVisuals() => SyncSceneVisualsWithProgress();
+        public void RefreshProgressVisuals()
+        {
+            Session?.SynchronizeChronologicalStoryProgress();
+            SyncSceneVisualsWithProgress();
+            Session?.NotifyStateChanged();
+        }
 
         private bool IsValeriusJoinDone() =>
             Session?.Chapter01Trilogy != null &&
@@ -5503,7 +5624,9 @@ namespace PlanetDiscover.Presentation
             Session.Chapter01Trilogy.ActiveMap = Chapter01MapId.Map3_KharDunCenarioC;
             if (!Session.Chapter01Trilogy.KoorDwarfShopTutorialCompleted)
                 newlyCompleted = Session.Chapter01Trilogy.CompleteKoorDwarfShopTutorial() || newlyCompleted;
+            Session.SynchronizeChronologicalStoryProgress();
             SyncSceneVisualsWithProgress();
+            Session.NotifyStateChanged();
             if (newlyCompleted)
             {
                 ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
@@ -5513,8 +5636,9 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Ativa o Checkpoint 3D, levanta aliados caídos, grava o snapshot de rewind e SALVA AUTOMATICAMENTE
-        /// o personagem no slot ativo ao passar (sem necessidade de clicar; clicar ou [F] abre os 4 slots se quiser).
+        /// Ativa o Checkpoint 3D, levanta aliados caídos, grava o snapshot de rewind e executa um SAVE GAME COMPLETO
+        /// no slot ativo da campanha (posição exata do herói + disco + nuvem VPS) ao passar perto.
+        /// Clicar ou apertar [F] abre ainda os 4 Slots caso o jogador queira gerenciar ou carregar outro slot.
         /// </summary>
         private void ActivateAndAutoSaveCheckpoint(Transform cpSocket, bool openSaveSlotsModal)
         {
@@ -5529,39 +5653,53 @@ namespace PlanetDiscover.Presentation
             _lastSafeSocketName = sockName;
             _worldCombat?.ReviveDownedPartyAtCheckpoint(isCampOrShip: false);
 
-            // Persiste checkpoint de forma 100% isolada por campanha (nunca sobrescreve Slot 1 de outro jogo!)
+            // Persiste Save Game completo com pose real do herói de forma 100% isolada por campanha (nunca sobrescreve outra campanha!)
             string activeSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (string.IsNullOrWhiteSpace(activeSceneName)) activeSceneName = ResolveCurrentKharDunSceneName();
+            string locationLabel = $"{ResolveCurrentKharDunLocationLabel()} — Checkpoint";
+            Vector3 heroPos = _heroActor != null ? _heroActor.position : CameraFocusPoint;
+            float heroYaw = _heroActor != null ? _heroActor.eulerAngles.y : Session.HeroYawDegrees;
+
             var saveRes = Session.ActivateAndPersistCheckpoint(
                 sockName,
-                $"{SceneKind} · {sockName}",
+                locationLabel,
                 activeSceneName,
-                out int savedSlot);
+                out int savedSlot,
+                worldX: heroPos.x,
+                worldZ: heroPos.z,
+                yawDegrees: heroYaw);
+
+            string bannerText = savedSlot >= 1
+                ? PlanetDiscover.Core.LocalizationCatalog.T($"JOGO SALVO · Slot {savedSlot}", $"GAME SAVED · Slot {savedSlot}", Session.ActiveLanguage)
+                : PlanetDiscover.Core.LocalizationCatalog.T("JOGO SALVO · Checkpoint", "GAME SAVED · Checkpoint", Session.ActiveLanguage);
 
             if (firstActivation || !openSaveSlotsModal)
-                ShowCheckpointActivatedFeedback();
+                ShowCheckpointActivatedFeedback(bannerText);
 
             if (!openSaveSlotsModal && saveRes.Ok)
             {
                 if (savedSlot >= 1)
                 {
                     ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
-                        $"✦ Checkpoint ativado e salvo no Slot {savedSlot}! ([F] ou clique p/ 4 Slots)",
-                        $"✦ Checkpoint activated & auto-saved to Slot {savedSlot}! ([F] or click for 4 Slots)"));
+                        $"✦ Jogo salvo automaticamente no Slot {savedSlot}! ([F] ou clique p/ 4 Slots)",
+                        $"✦ Game auto-saved to Slot {savedSlot}! ([F] or click for 4 Slots)",
+                        Session.ActiveLanguage));
                 }
                 else
                 {
                     ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
-                        "✦ Checkpoint isolado da campanha salvo! (4 Slots ocupados — [F] p/ gerenciar)",
-                        "✦ Isolated campaign checkpoint saved! (4 Slots full — [F] to manage)"));
+                        "✦ Jogo salvo automaticamente na Campanha! (4 Slots ocupados — [F] p/ gerenciar)",
+                        "✦ Campaign game auto-saved! (4 Slots full — [F] to manage)",
+                        Session.ActiveLanguage));
                 }
             }
 
             if (openSaveSlotsModal)
-                OpenSaveSlotsPanel($"{SceneKind} · {sockName}");
+                OpenSaveSlotsPanel(locationLabel);
         }
 
-        /// <summary>1ª ativação de um disco de checkpoint: banner "Checkpoint ativado" + som que já existe no projeto (GameSfxKind.CheckpointSave).</summary>
-        private void ShowCheckpointActivatedFeedback()
+        /// <summary>Feedback AAA de Save Game no Checkpoint: banner "JOGO SALVO · Slot X" + som (GameSfxKind.CheckpointSave).</summary>
+        private void ShowCheckpointActivatedFeedback(string bannerText = null)
         {
             if (_checkpointBanner == null)
             {
@@ -5575,7 +5713,10 @@ namespace PlanetDiscover.Presentation
                     _checkpointBanner.Initialize(theme);
                 }
             }
-            _checkpointBanner.ShowBanner("Checkpoint ativado");
+            string label = !string.IsNullOrWhiteSpace(bannerText)
+                ? bannerText
+                : PlanetDiscover.Core.LocalizationCatalog.T("JOGO SALVO · Checkpoint", "GAME SAVED · Checkpoint", Session != null ? Session.ActiveLanguage : GameSettingsManager.CurrentLanguage);
+            _checkpointBanner.ShowBanner(label);
 
             // Garante GameAudioManager global persistente + AudioListener ativo na cena.
             var audio = GameAudioManager.EnsureGlobal();
@@ -5593,7 +5734,7 @@ namespace PlanetDiscover.Presentation
         {
             if (Session == null) Session = new GameSession();
             Session.Chapter01Trilogy.CenarioBCrystalBridgeMaterialized = true;
-            Session.Chapter01Trilogy.CollectCenarioBFloatingCrystal();
+            Session.RecordCenarioBFloatingCrystalCollected();
             SyncCenarioBFloatingCrystalVisibility(collected: true);
             SyncCenarioBHiddenDoorAndAura(isOpen: true, snapIfAlreadyOpen: false);
             if (HiddenPortalStrongLight != null)
@@ -5625,10 +5766,21 @@ namespace PlanetDiscover.Presentation
             return false;
         }
 
+        public bool CanBeamToMotherShipFromField() =>
+            Session?.Journey != null && Session.Journey.IsBeamToMotherShipUnlocked;
+
         public void TeleportToMotherShipFromField()
         {
             Time.timeScale = 1f;
             if (Session == null) Session = SharedPhase1Session ?? new GameSession();
+            if (!CanBeamToMotherShipFromField())
+            {
+                ShowToast(PlanetDiscover.Core.LocalizationCatalog.T(
+                    "Conclua a 1ª fase (Khar-Dûn) e embarque na Nave-Mãe para liberar o teletransporte.",
+                    "Complete Phase 1 (Khar-Dûn) and board the Mothership to unlock quantum teleport.",
+                    GameSettingsManager.CurrentLanguage));
+                return;
+            }
             bool dwarfMission = Session.Journey != null && Session.Journey.IsDwarfForgeMissionActive;
             var targetDeck = dwarfMission
                 ? PlanetDiscover.Core.World.MotherShipDeckLevel.Level2_EngineRoom

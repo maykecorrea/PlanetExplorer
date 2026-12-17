@@ -176,10 +176,10 @@ namespace PlanetDiscover.Core.World
 
         /// <summary>
         /// Posição Z inicial do Herói na pista central aberta ao entrar no Hangar 360°:
-        /// 2,00 m ao sul do casco do Caça Estelar (Z=5,75) e 4,90 m à frente da borda do Mezanino Sul (Z=12,65),
-        /// garantindo enquadramento inicial limpo (Herói + Caça + Forja + Mesa Tática + Comporta) sem obstrução do mezanino.
+        /// 1,30 m ao sul do casco do Caça Estelar (Z=5,75) e 5,60 m à frente da borda do Mezanino Sul (Z=12,65),
+        /// garantindo enquadramento inicial limpo (Herói + Caça + Forja + Mesa Tática + Comporta) com >1,15 m de folga livre diante do mezanino.
         /// </summary>
-        public const float HeroRunwaySpawnZ = 7.75f;
+        public const float HeroRunwaySpawnZ = 7.05f;
         public const float SouthMezzanineFrontZ = 12.65f;
         public const float CatwalkUndersideY = 2.88f;
 
@@ -516,9 +516,9 @@ namespace PlanetDiscover.Core.World
                 }
             }
 
-            // Fallback seguro no ponto de spawn diante da comporta Sul
+            // Fallback seguro no ponto de spawn na pista central aberta
             outX = 0f;
-            outZ = 11.80f;
+            outZ = HeroRunwaySpawnZ;
             floorY = ResolveFloorY(outX, outZ);
             return false;
         }
@@ -534,7 +534,7 @@ namespace PlanetDiscover.Core.World
                     AnchorName = "Anchor_HeroSpawn",
                     LabelPt = "Entrada do Hangar",
                     LabelEn = "Hangar Entrance",
-                    X = 0.00f, Y = 0.00f, Z = 11.80f, YawDegrees = 180f,
+                    X = 0.00f, Y = 0.00f, Z = HeroRunwaySpawnZ, YawDegrees = 180f,
                     InteractionRadiusMeters = 0f,
                     VisualSearchRadiusMeters = 1.5f,
                     PropModelResourcePath = ""

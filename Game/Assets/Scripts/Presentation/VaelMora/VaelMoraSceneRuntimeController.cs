@@ -76,7 +76,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         private bool _aureliaEncounterInProgress;
         private CutsceneVideoOverlayController _cutsceneVideoOverlay;
         private bool IsAureliaRecruited => Progress != null && Progress.AureliaRecruited;
-        private bool IsAureliaActiveInParty => IsAureliaRecruited && (Session == null || FindSquadUnitByTag("aurelia", "paladina_solar") != null);
+        internal bool IsAureliaActiveInParty => IsAureliaRecruited && (Session == null || FindSquadUnitByTag("aurelia", "paladina_solar") != null);
         private bool IsValeriusActiveInParty => Session == null || ValeriusUnit != null;
         private bool IsAureliaInParty => IsAureliaActiveInParty;
         private GameSession _subscribedPartySession;
@@ -131,6 +131,8 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void OnDestroy()
         {
+            if (Session != null && Session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
+                Session.LiveWorldPoseSync = null;
             if (_subscribedPartySession != null)
             {
                 _subscribedPartySession.OnStateChanged -= OnVaelMoraSessionStateChanged;
@@ -297,6 +299,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Session.CurrentSaveLocationLabel = Progress.Chapter02Completed
                     ? "Vael-Mora — Cidadela (Concluída)"
                     : "Vael-Mora — Superfície";
+                Session.SynchronizeChronologicalStoryProgress();
+                Session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
             }
             SyncRuntimeMachinesFromRestoredProgress();
             PlanetDiscover.Presentation.UI.SplitCharacterModalPanel.OnUnitEquipmentChanged -= OnModalUnitEquipmentChanged;
@@ -339,14 +343,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             if (Application.isPlaying && Session != null)
             {
-                if (_hero != null)
-                {
-                    Session.HeroWorldX = _hero.position.x;
-                    Session.HeroWorldZ = _hero.position.z;
-                    Session.HeroMapTile = new PlanetDiscover.Core.World.TileCoord(
-                        Mathf.RoundToInt(_hero.position.x),
-                        Mathf.RoundToInt(_hero.position.z));
-                }
+                SyncLiveHeroPoseToSession(Session);
                 SaveVaelMoraProgressToSession();
                 string vmLabel = Progress != null && Progress.Chapter02Completed
                     ? "Vael-Mora · Cidadela (Concluída)"
@@ -359,6 +356,16 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (autoSaveRes.Ok)
                     _hud?.Toast(autoSaveRes.Message, 3.6f);
             }
+        }
+
+        private void SyncLiveHeroPoseToSession(GameSession targetSession)
+        {
+            if (targetSession == null || _hero == null) return;
+            targetSession.UpdateLiveHeroPose(
+                _hero.position.x,
+                _hero.position.z,
+                _hero.eulerAngles.y,
+                VaelMoraIds.SceneName);
         }
 
         private void SyncRuntimeMachinesFromRestoredProgress()
@@ -615,13 +622,37 @@ namespace PlanetDiscover.Presentation.VaelMora
                 ? World.RuinsHouseCheckpoint.position + new Vector3(-2.4f, 0.25f, 0f)
                 : new Vector3(sp.X, 2f, sp.Z);
             float spawnYaw = spawnAtRuinsCp ? 90f : 0f;
+            bool restoredSavedPose = false;
+
+            if (Session != null && Session.ConsumePendingRestoreExactSavedPose())
+            {
+                bool sceneMatches = string.IsNullOrEmpty(Session.CurrentSaveSceneName)
+                    || string.Equals(Session.CurrentSaveSceneName, VaelMoraIds.SceneName, StringComparison.OrdinalIgnoreCase);
+                if (sceneMatches && (Mathf.Abs(Session.HeroWorldX) > 0.01f || Mathf.Abs(Session.HeroWorldZ) > 0.01f))
+                {
+                    Vector3 savedProbe = new Vector3(Session.HeroWorldX, 60f, Session.HeroWorldZ);
+                    float gy = ProbeGround(savedProbe, out bool foundGround);
+                    if (foundGround && gy >= VaelMoraWorldBuilder.RavineY + 8f)
+                    {
+                        spawn = new Vector3(Session.HeroWorldX, gy + 0.25f, Session.HeroWorldZ);
+                        spawnYaw = Session.HeroYawDegrees;
+                        restoredSavedPose = true;
+                    }
+                }
+            }
+
             var rig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(null, spawn, spawnYaw, Session, World.Root, false, true);
             _hero = rig.Transform; _heroAnim = rig.AnimatorController; _heroFoot = rig.FootOffsetY;
             _heroWeapon = rig.WeaponController ?? (_hero != null ? _hero.GetComponent<CharacterWeaponAttachmentController>() : null);
             StripColliders(_hero);
             PlaceOnGround(_hero, _heroFoot);
             _respawn = _hero.position;
-            if (spawnAtRuinsCp) _activeAutoCheckpointId = VaelMoraWorldBuilder.RuinsHouseCheckpointId;
+            if (spawnAtRuinsCp
+                || (restoredSavedPose && World != null && World.RuinsHouseCheckpoint != null
+                    && Vector3.Distance(Flat(_hero.position), Flat(World.RuinsHouseCheckpoint.position)) < KharDunSceneRuntimeController.CheckpointRearmRadiusMeters))
+            {
+                _activeAutoCheckpointId = VaelMoraWorldBuilder.RuinsHouseCheckpointId;
+            }
 
             // Valerius já acompanha o Portador desde Khar-Dûn / Nave-Mãe
             Vector3 valSpawn = spawnAtRuinsCp ? spawn + new Vector3(-1.4f, 0f, -1.6f) : spawn + new Vector3(2.2f, 0f, -2f);
@@ -1706,9 +1737,28 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (Session != null)
                     {
                         foreach (var u in Session.PlayerSquad) { if (u != null) { u.CurrentHp = u.MaxHp; u.CurrentMp = u.MaxMp; } }
-                        Session.RememberCheckpointSnapshot();
+                        string restLabel = LocalizationCatalog.T("Vael-Mora · Ponto de Descanso", "Vael-Mora · Rest Point", Lang);
+                        float restYaw = _hero != null ? _hero.eulerAngles.y : Session.HeroYawDegrees;
+                        var restSave = Session.ActivateAndPersistCheckpoint(
+                            "VaelMora_Rest",
+                            restLabel,
+                            VaelMoraIds.SceneName,
+                            out int restSlot,
+                            worldX: _hero != null ? _hero.position.x : (float?)null,
+                            worldZ: _hero != null ? _hero.position.z : (float?)null,
+                            yawDegrees: restYaw);
+                        string bannerRest = restSlot >= 1
+                            ? LocalizationCatalog.T($"JOGO SALVO · Slot {restSlot}", $"GAME SAVED · Slot {restSlot}", Lang)
+                            : LocalizationCatalog.T("JOGO SALVO", "GAME SAVED", Lang);
+                        ShowVaelMoraCheckpointBanner(bannerRest);
+                        _hud.Toast(restSave.Ok && restSlot >= 1
+                            ? LocalizationCatalog.T($"✦ Jogo salvo no Slot {restSlot} · HP/MP 100% restaurados!", $"✦ Game saved to Slot {restSlot} · HP/MP 100% restored!", Lang)
+                            : LocalizationCatalog.T("✦ Jogo salvo · HP/MP 100% restaurados!", "✦ Game saved · HP/MP 100% restored!", Lang), 3.4f);
                     }
-                    _hud.Toast(LocalizationCatalog.T("Ponto de Controle salvo · HP/MP 100% restaurados!", "Checkpoint saved · HP/MP 100% restored!", Lang), 3f);
+                    else
+                    {
+                        _hud.Toast(LocalizationCatalog.T("Ponto de Controle salvo · HP/MP 100% restaurados!", "Checkpoint saved · HP/MP 100% restored!", Lang), 3f);
+                    }
                     break;
                 case VmInteractKind.Checkpoint:
                     ActivateVaelMoraCheckpoint(it, openSaveSlotsModal: true);
@@ -1790,7 +1840,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             if (it == null) return;
             string cpId = string.IsNullOrWhiteSpace(it.Id) ? VaelMoraWorldBuilder.RuinsHouseCheckpointId : it.Id;
-            string cpLabel = LocalizationCatalog.T("Vael-Mora · Casa das Ruínas", "Vael-Mora · Ruins Sanctuary", Lang);
+            string cpLabel = LocalizationCatalog.T("Vael-Mora · Casa das Ruínas — Checkpoint", "Vael-Mora · Ruins Sanctuary — Checkpoint", Lang);
 
             // Ponto de respawn seguro dentro da casa sobre a laje de pedra, ao lado do monólito (fora do colisor do plinto)
             Vector3 safeRespawn = it.transform.position + new Vector3(-2.4f, _heroFoot + 0.05f, 0f);
@@ -1803,6 +1853,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             monolith?.SetActivated(true, instant: false);
 
             bool firstActivation = _checkpointFeedback.TryMarkFirst(Session, cpId);
+            string bannerText = LocalizationCatalog.T("JOGO SALVO · Checkpoint", "GAME SAVED · Checkpoint", Lang);
             if (Session != null)
             {
                 if (Session.PlayerSquad != null)
@@ -1815,20 +1866,31 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 Session.Chapter01Trilogy?.MarkCheckpointActivated(cpId);
                 string activeSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-                var saveRes = Session.ActivateAndPersistCheckpoint(cpId, cpLabel, activeSceneName, out int savedSlot);
+                if (string.IsNullOrWhiteSpace(activeSceneName)) activeSceneName = VaelMoraIds.SceneName;
+                float heroYaw = _hero != null ? _hero.eulerAngles.y : 90f;
+                var saveRes = Session.ActivateAndPersistCheckpoint(
+                    cpId,
+                    cpLabel,
+                    activeSceneName,
+                    out int savedSlot,
+                    worldX: safeRespawn.x,
+                    worldZ: safeRespawn.z,
+                    yawDegrees: heroYaw);
+                if (savedSlot >= 1)
+                    bannerText = LocalizationCatalog.T($"JOGO SALVO · Slot {savedSlot}", $"GAME SAVED · Slot {savedSlot}", Lang);
                 if (!openSaveSlotsModal && saveRes.Ok)
                 {
                     if (savedSlot >= 1)
                     {
                         _hud?.Toast(LocalizationCatalog.T(
-                            $"✦ Checkpoint ativado e salvo no Slot {savedSlot}! ([F] p/ 4 Slots)",
-                            $"✦ Checkpoint activated & auto-saved to Slot {savedSlot}! ([F] for 4 Slots)", Lang), 3.4f);
+                            $"✦ Jogo salvo automaticamente no Slot {savedSlot}! ([F] p/ 4 Slots)",
+                            $"✦ Game auto-saved to Slot {savedSlot}! ([F] for 4 Slots)", Lang), 3.6f);
                     }
                     else
                     {
                         _hud?.Toast(LocalizationCatalog.T(
-                            "✦ Checkpoint isolado da campanha salvo! (4 Slots ocupados — [F] p/ gerenciar)",
-                            "✦ Isolated campaign checkpoint saved! (4 Slots full — [F] to manage)", Lang), 3.4f);
+                            "✦ Jogo salvo automaticamente na Campanha! (4 Slots ocupados — [F] p/ gerenciar)",
+                            "✦ Campaign game auto-saved! (4 Slots full — [F] to manage)", Lang), 3.6f);
                     }
                 }
                 else
@@ -1842,7 +1904,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
 
             if (firstActivation || !openSaveSlotsModal)
-                ShowVaelMoraCheckpointBanner();
+                ShowVaelMoraCheckpointBanner(bannerText);
 
             if (openSaveSlotsModal)
             {
@@ -1853,7 +1915,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
         }
 
-        private void ShowVaelMoraCheckpointBanner()
+        private void ShowVaelMoraCheckpointBanner(string bannerText = null)
         {
             if (_checkpointBanner == null)
             {
@@ -1867,7 +1929,10 @@ namespace PlanetDiscover.Presentation.VaelMora
                     _checkpointBanner.Initialize(theme);
                 }
             }
-            _checkpointBanner.ShowBanner(LocalizationCatalog.T("Checkpoint ativado", "Checkpoint activated", Lang));
+            string label = !string.IsNullOrWhiteSpace(bannerText)
+                ? bannerText
+                : LocalizationCatalog.T("JOGO SALVO · Checkpoint", "GAME SAVED · Checkpoint", Lang);
+            _checkpointBanner.ShowBanner(label);
             var audio = PlanetDiscover.Presentation.Audio.GameAudioManager.EnsureGlobal();
             audio?.EnsureInitialized();
         }

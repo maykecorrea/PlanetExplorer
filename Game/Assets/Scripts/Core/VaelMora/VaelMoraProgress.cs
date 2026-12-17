@@ -166,6 +166,44 @@ namespace PlanetDiscover.Core.VaelMora
             return newlyDefeated;
         }
 
+        /// <summary>
+        /// Resumo cronológico único da etapa ativa em Vael-Mora (Capítulo II), compartilhado entre
+        /// o HUD lateral, o Diário de Missões e a cena 3D de Vael-Mora.
+        /// </summary>
+        public string GetChronologicalObjectiveSummaryPt()
+        {
+            if (Chapter02Completed || VaelDefeated)
+                return "Capítulo II concluído! Retorne à Nave-Mãe e fale com o Anão na Sala de Máquinas (Deck 2).";
+            if (!ScannerOutpostActivated)
+                return "Ative o Posto de Scanner na margem de Vael-Mora para mapear o território.";
+            if (!AureliaRecruited)
+                return "Encontre e recrute Aurelia Solis antes da Ponte Sul de Vael-Mora.";
+            if (!GateArrivalDialogueSeen && KeysOwned == 0 && !GateOpened)
+                return "Avance até o Portão de Luz central para descobrir o selo das 3 Chaves.";
+            if (KeysOwned < 3)
+            {
+                if (!HasKey(VaelMoraGuardian.GiganteArvore) || !HasKey(VaelMoraGuardian.SerpenteTresCabecas))
+                    return $"Conquiste as 3 Chaves dos Guardiões ({KeysOwned}/3) — enfrente o Gigante Árvore e a Serpente Tricéfala.";
+                if (!HasKey(VaelMoraGuardian.SlimeCosmico))
+                    return $"Conquiste a 3ª Chave ({KeysOwned}/3) — mergulhe no Abismo Submerso contra o Slime Cósmico.";
+                return $"Conquiste as 3 Chaves dos Guardiões ({KeysOwned}/3) para abrir o Portão de Luz.";
+            }
+            if (!GateOpened)
+                return "Insira as 3 Chaves dos Guardiões no Portão de Luz central.";
+            return "Atravesse o Portão de Luz aberto e enfrente Vael, o Guardião do Cristal!";
+        }
+
+        public string GetChronologicalStepTitlePt()
+        {
+            if (Chapter02Completed || VaelDefeated) return "Vael-Mora Concluída — Fragmento 2/7 Obtido";
+            if (!ScannerOutpostActivated) return "Ative o Posto de Scanner em Vael-Mora";
+            if (!AureliaRecruited) return "Encontre e Recrute Aurelia Solis";
+            if (!GateArrivalDialogueSeen && KeysOwned == 0 && !GateOpened) return "Alcance o Portão de Luz Central";
+            if (KeysOwned < 3) return $"Conquiste as 3 Chaves dos Guardiões ({KeysOwned}/3)";
+            if (!GateOpened) return "Insira as 3 Chaves no Portão de Luz";
+            return "Enfrente Vael, o Guardião do Cristal";
+        }
+
         public CrystalGuardianFightModifiers BuildCrystalGuardianModifiers()
         {
             var m = new CrystalGuardianFightModifiers();

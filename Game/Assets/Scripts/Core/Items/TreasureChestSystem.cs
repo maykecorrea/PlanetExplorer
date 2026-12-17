@@ -294,6 +294,7 @@ namespace PlanetDiscover.Core.Items
                     {
                         var def = ItemCatalog.Get(d.ItemId);
                         if (def == null) continue;
+                        if (BossUniqueItemRules.IsBossExclusive(def)) continue; // Exclusivos de Chefe NUNCA entram em baús comuns de mapa
                         if (def.Category != ItemCategory.Equipment)
                             AddUnique(kv.Value.CommonLootItems, d.ItemId);
                         else

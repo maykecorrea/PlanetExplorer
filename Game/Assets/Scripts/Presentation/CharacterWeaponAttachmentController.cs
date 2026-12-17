@@ -691,21 +691,51 @@ namespace PlanetDiscover.Presentation
         /// <summary>Unidade do último loadout aplicado (id/nome da arma equipada para escolher o conjunto de animação).</summary>
         private CombatUnitState _loadoutUnit;
         private string _loadoutWeaponId, _loadoutOffhandId;
+        private WeaponEnchantProgressState _boundWeaponEnchants;
+        private bool _lastDualWield;
+        private int _lastAppliedRightEnhanceLevel = -1;
+        private int _lastAppliedLeftEnhanceLevel = -1;
+        private float _enchantSyncTimer;
 
-        /// <summary>As mãos já mostram o loadout atual desta unidade (mesma unidade, mesma arma e mesmo escudo/offhand).</summary>
+        /// <summary>As mãos já mostram o loadout atual desta unidade (mesma unidade, mesma arma, mesmo escudo/offhand e mesmos níveis de encantamento).</summary>
         public bool IsShowingLoadoutOf(CombatUnitState unit)
-            => unit != null && ReferenceEquals(_loadoutUnit, unit)
-               && string.Equals(_loadoutWeaponId ?? "", unit.EquippedWeaponId ?? "", StringComparison.Ordinal)
-               && string.Equals(_loadoutOffhandId ?? "", unit.EquippedShieldOrOffhandId ?? "", StringComparison.Ordinal);
+            => IsShowingLoadoutOf(unit, _boundWeaponEnchants);
+
+        /// <summary>Verifica se o loadout e os níveis de encantamento atualmente montados correspondem à unidade e ao progresso informado.</summary>
+        public bool IsShowingLoadoutOf(CombatUnitState unit, WeaponEnchantProgressState weaponEnchants)
+        {
+            if (unit == null || !ReferenceEquals(_loadoutUnit, unit)) return false;
+            if (!string.Equals(_loadoutWeaponId ?? "", unit.EquippedWeaponId ?? "", StringComparison.Ordinal)) return false;
+            if (!string.Equals(_loadoutOffhandId ?? "", unit.EquippedShieldOrOffhandId ?? "", StringComparison.Ordinal)) return false;
+
+            if (weaponEnchants != null)
+            {
+                int expectedRight = !string.IsNullOrEmpty(unit.EquippedWeaponId)
+                    ? weaponEnchants.GetEnhanceLevel(unit.EquippedWeaponId)
+                    : 0;
+                int expectedLeft = _activeLeftIsShield
+                    ? 0
+                    : (_lastDualWield
+                        ? expectedRight
+                        : (!string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId)
+                            ? weaponEnchants.GetEnhanceLevel(unit.EquippedShieldOrOffhandId)
+                            : 0));
+                if (expectedRight != _lastAppliedRightEnhanceLevel || expectedLeft != _lastAppliedLeftEnhanceLevel)
+                    return false;
+            }
+            return true;
+        }
 
         private IEnumerator ApplyLoadoutForUnitCore(CombatUnitState unit, string fallbackProfileId, WeaponEnchantProgressState weaponEnchants, bool sliced)
         {
             _loadoutUnit = unit;
             _loadoutWeaponId = unit?.EquippedWeaponId;
             _loadoutOffhandId = unit?.EquippedShieldOrOffhandId;
+            _boundWeaponEnchants = weaponEnchants;
             ResolveLoadoutForUnit(unit, fallbackProfileId, weaponEnchants,
                 out _activeProfileId, out string mainPath, out string offPath, out bool dualWield, out int mainEnhanceLv,
                 out bool offIsShield, out int offEnhanceLv);
+            _lastDualWield = dualWield;
             bool leftIsShield = !dualWield && offIsShield && !string.IsNullOrEmpty(offPath);
             int leftEnhance = dualWield ? mainEnhanceLv : offEnhanceLv;
             var att = AttachWeaponsCore(mainPath, dualWield ? mainPath : offPath, leftIsShield, mainEnhanceLv, sliced, leftEnhance);
@@ -713,6 +743,11 @@ namespace PlanetDiscover.Presentation
             ApplyValeriusLavaLookIfNeeded();
 
             // Cristais do Destino engastados na Espada do Destino tingem e acendem a aura da lâmina
+            SyncDestinyResonance(unit);
+        }
+
+        private void SyncDestinyResonance(CombatUnitState unit)
+        {
             if (_rightBladeAura != null)
             {
                 if (unit != null && DestinyCrystalGems.TryGetAuraResonance(unit, out float cr, out float cg, out float cb, out int crystalCount))
@@ -720,27 +755,85 @@ namespace PlanetDiscover.Presentation
                 else if (_rightBladeAura.DestinyResonanceCount > 0)
                     _rightBladeAura.ApplyDestinyResonance(Color.white, 0);
             }
+            if (_leftBladeAura != null && !_activeLeftIsShield && _lastDualWield)
+            {
+                if (unit != null && DestinyCrystalGems.TryGetAuraResonance(unit, out float cr, out float cg, out float cb, out int crystalCount))
+                    _leftBladeAura.ApplyDestinyResonance(new Color(cr, cg, cb, 1f), crystalCount);
+                else if (_leftBladeAura.DestinyResonanceCount > 0)
+                    _leftBladeAura.ApplyDestinyResonance(Color.white, 0);
+            }
+        }
+
+        /// <summary>
+        /// Re-sincroniza ao vivo os níveis de encantamento (+0..+17) nas auras 3D das mãos direita e esquerda
+        /// usando o <see cref="WeaponEnchantProgressState"/> vinculado — garante atualização imediata após Forja,
+        /// Pó de Estrela, evolução por XP de combate ou regressão em qualquer cena.
+        /// </summary>
+        public bool RefreshBoundWeaponEnchants(WeaponEnchantProgressState overrideEnchants = null)
+        {
+            var enchants = overrideEnchants ?? _boundWeaponEnchants;
+            if (enchants == null || _loadoutUnit == null) return false;
+            if (overrideEnchants != null) _boundWeaponEnchants = overrideEnchants;
+
+            int rightLv = !string.IsNullOrEmpty(_loadoutWeaponId)
+                ? enchants.GetEnhanceLevel(_loadoutWeaponId)
+                : 0;
+            int leftLv = _activeLeftIsShield
+                ? 0
+                : (_lastDualWield
+                    ? rightLv
+                    : (!string.IsNullOrEmpty(_loadoutOffhandId)
+                        ? enchants.GetEnhanceLevel(_loadoutOffhandId)
+                        : 0));
+
+            bool changed = rightLv != _lastAppliedRightEnhanceLevel || leftLv != _lastAppliedLeftEnhanceLevel;
+            if (!changed) return false;
+
+            SyncWeaponEnhanceLevels(rightLv, leftLv);
+            return true;
+        }
+
+        private void Update()
+        {
+            if (!Application.isPlaying || _boundWeaponEnchants == null || _loadoutUnit == null) return;
+            _enchantSyncTimer += Time.deltaTime;
+            if (_enchantSyncTimer < 0.25f) return;
+            _enchantSyncTimer = 0f;
+            RefreshBoundWeaponEnchants();
         }
 
         public void ApplyLoadoutForProfile(string profileOrClassId, int enhanceLevel = 0)
         {
+            _loadoutUnit = null;
+            _loadoutWeaponId = null;
+            _loadoutOffhandId = null;
+            _boundWeaponEnchants = null;
             _activeProfileId = profileOrClassId;
             ResolveDefaultLoadoutForProfile(profileOrClassId, out string mainPath, out string offPath, out bool dualWield);
+            _lastDualWield = dualWield;
             if (IsValeriusProfile(profileOrClassId))
             {
                 mainPath = ValeriusLavaBladeResourcePath;
                 offPath = null;
                 dualWield = false;
+                _lastDualWield = false;
             }
             AttachWeapons(mainPath, dualWield ? mainPath : offPath, isOffhandShield: !dualWield && !string.IsNullOrEmpty(offPath), enhanceLevel);
             ApplyValeriusLavaLookIfNeeded();
         }
 
         public void SyncWeaponEnhanceLevel(int enhanceLevel)
+            => SyncWeaponEnhanceLevels(enhanceLevel, _activeLeftIsShield ? 0 : enhanceLevel);
+
+        public void SyncWeaponEnhanceLevels(int rightEnhanceLevel, int leftEnhanceLevel)
         {
-            _rightBladeAura?.SetEnhanceLevel(enhanceLevel);
+            int clampedRight = Mathf.Clamp(rightEnhanceLevel, 0, WeaponBladeAuraController.MaxGlowEnhanceLevel);
+            int clampedLeft = _activeLeftIsShield ? 0 : Mathf.Clamp(leftEnhanceLevel, 0, WeaponBladeAuraController.MaxGlowEnhanceLevel);
+            _lastAppliedRightEnhanceLevel = clampedRight;
+            _lastAppliedLeftEnhanceLevel = clampedLeft;
+            _rightBladeAura?.SetEnhanceLevel(clampedRight);
             if (!_activeLeftIsShield)
-                _leftBladeAura?.SetEnhanceLevel(enhanceLevel);
+                _leftBladeAura?.SetEnhanceLevel(clampedLeft);
         }
 
         public void AttachWeapons(string rightHandResourcePath, string leftHandResourcePath = null, bool isOffhandShield = false, int enhanceLevel = 0)
@@ -887,10 +980,22 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
-            else
+            else if (_rightHandWeapon != null)
             {
-                _rightBladeAura?.SetEnhanceLevel(enhanceLevel);
+                if (_rightBladeAura == null)
+                {
+                    _rightBladeAura = _rightHandWeapon.GetComponent<WeaponBladeAuraController>()
+                        ?? _rightHandWeapon.AddComponent<WeaponBladeAuraController>();
+                    _rightBladeAura.ConfigureForWeapon(_rightHandWeapon.transform, normRight, enhanceLevel);
+                }
+                else
+                {
+                    _rightBladeAura.SetEnhanceLevel(enhanceLevel);
+                }
             }
+            _lastAppliedRightEnhanceLevel = !string.IsNullOrEmpty(normRight)
+                ? Mathf.Clamp(enhanceLevel, 0, WeaponBladeAuraController.MaxGlowEnhanceLevel)
+                : 0;
 
             if (_activeLeftModelPath != normLeft || _activeLeftIsShield != isOffhandShield)
             {
@@ -922,14 +1027,26 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
-            else if (!isOffhandShield)
+            else if (!isOffhandShield && _leftHandWeaponOrShield != null)
             {
-                _leftBladeAura?.SetEnhanceLevel(resolvedLeftEnhance);
+                if (_leftBladeAura == null)
+                {
+                    _leftBladeAura = _leftHandWeaponOrShield.GetComponent<WeaponBladeAuraController>()
+                        ?? _leftHandWeaponOrShield.AddComponent<WeaponBladeAuraController>();
+                    _leftBladeAura.ConfigureForWeapon(_leftHandWeaponOrShield.transform, normLeft, resolvedLeftEnhance);
+                }
+                else
+                {
+                    _leftBladeAura.SetEnhanceLevel(resolvedLeftEnhance);
+                }
             }
-            else
+            else if (isOffhandShield)
             {
                 RepositionEquippedShieldForGloveOffset();
             }
+            _lastAppliedLeftEnhanceLevel = (!isOffhandShield && !string.IsNullOrEmpty(normLeft))
+                ? Mathf.Clamp(resolvedLeftEnhance, 0, WeaponBladeAuraController.MaxGlowEnhanceLevel)
+                : 0;
 
             if (sliced) yield return null;
             aw.Restart();

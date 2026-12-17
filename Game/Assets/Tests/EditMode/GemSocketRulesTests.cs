@@ -22,7 +22,7 @@ namespace PlanetDiscover.Tests
 
         private static ItemDefinition PickNoSocketItem() =>
             ItemCatalog.All.Where(d => d != null && d.Category == ItemCategory.Equipment && d.GemSlots == 0
-                                       && (d.EquipSlot == EquipmentSlot.Feet || d.EquipSlot == EquipmentSlot.Shoulder || d.EquipSlot == EquipmentSlot.Headpiece
+                                       && (d.EquipSlot == EquipmentSlot.Feet || d.EquipSlot == EquipmentSlot.Headpiece
                                            || d.EquipSlot == EquipmentSlot.Gloves || d.EquipSlot == EquipmentSlot.Necklace))
                 .OrderBy(d => d.Id, StringComparer.Ordinal).First();
 

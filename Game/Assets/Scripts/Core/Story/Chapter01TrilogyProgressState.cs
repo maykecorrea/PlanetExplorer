@@ -334,7 +334,123 @@ namespace PlanetDiscover.Core.Story
             return added;
         }
 
+        public const string DefaultCrateraObjectiveText =
+            "Explore a Cratera da Nave, fortaleça-se nos 3 caminhos (Lv. 1–5) e encontre Valerius Korr na Entrada da Caverna a Leste.";
+
         public const string ValeriusNextObjectiveText = "Atravesse a Entrada da Caverna com Valerius Korr até o Cenário B (Lv. 3–5).";
+
+        public const string CenarioBTabletObjectiveText =
+            "Cenário B: Leia a Placa 'SÍMBOLOS DOS PILARES' — ative na ordem para desbloquear o caminho (Ponte de Cristal).";
+
+        public const string CenarioBPillarsObjectiveText =
+            "Ative na ordem para desbloquear o caminho (1º NE → 2º SE → 3º NW → 4º SW): [C] → [◇] → [^^] → [C*].";
+
+        public const string CenarioBCrystalObjectiveText =
+            "Ponte de Cristal materializada sobre o Precipício! Atravesse até a Ilha Central e pegue o Cristal Flutuante.";
+
+        public const string CenarioBPortalObjectiveText =
+            "Cristal coletado! O Portal Oculto a Oeste abriu com luz intensa — atravesse para o Cenário C (Cidade do Koor)!";
+
+        /// <summary>
+        /// Reconcilia em ordem cronológica estrita os marcos da Fase 1 (Cenário A → B → C → Dilema → Retorno à Nave)
+        /// e corrige <see cref="ActiveObjectiveText"/> caso um save antigo ou transição tenha ficado preso em etapa anterior.
+        /// </summary>
+        public void ReconcileChronologicalState(KharDunCenarioCBossDilemmaState dilemma = null, bool journeyChapter01Completed = false)
+        {
+            EnsurePartyData();
+
+            bool completedByDilemma = dilemma != null &&
+                ((dilemma.ChosenOption == CenarioCDilemmaChoice.AbandonCityGoDirect && !dilemma.PendingReturnToCrashedShip && dilemma.Phase == CenarioCBossSequencePhase.DecisionResolved) ||
+                 (dilemma.BacktrackEscapeCompleted && !dilemma.PendingReturnToCrashedShip));
+
+            if (journeyChapter01Completed || Phase1Completed || completedByDilemma)
+            {
+                Phase1Completed = true;
+                ValeriusKorrRecruited = true;
+                CenarioBCaveUnlocked = true;
+                CenarioBCrystalBridgeMaterialized = true;
+                CenarioBFloatingCrystalCollected = true;
+                CenarioBHiddenPortalActive = true;
+                EnsurePartyData();
+                return;
+            }
+
+            // Propagação monotônica para frente dos pré-requisitos da trilogia
+            if (ActiveMap == Chapter01MapId.Map3_KharDunCenarioC)
+            {
+                CenarioBHiddenPortalActive = true;
+                CenarioBFloatingCrystalCollected = true;
+                CenarioBCrystalBridgeMaterialized = true;
+                CenarioBPillarPuzzleSolved = true;
+                CenarioBCaveUnlocked = true;
+                ValeriusKorrRecruited = true;
+            }
+            else if (CenarioBHiddenPortalActive || CenarioBFloatingCrystalCollected)
+            {
+                CenarioBHiddenPortalActive = true;
+                CenarioBFloatingCrystalCollected = true;
+                CenarioBCrystalBridgeMaterialized = true;
+                CenarioBPillarPuzzleSolved = true;
+                CenarioBCaveUnlocked = true;
+            }
+            else if (CenarioBCrystalBridgeMaterialized || CenarioBPillarPuzzleSolved)
+            {
+                CenarioBCrystalBridgeMaterialized = true;
+                CenarioBPillarPuzzleSolved = true;
+                CenarioBCaveUnlocked = true;
+            }
+            else if (ActiveMap == Chapter01MapId.Map2_KharDunCavern)
+            {
+                CenarioBCaveUnlocked = true;
+            }
+
+            if (ValeriusKorrRecruited || IsPartyMember(PartyCompanionIds.ValeriusKorr))
+            {
+                ValeriusKorrRecruited = true;
+                CenarioBCaveUnlocked = true;
+            }
+
+            // Dilema pós-boss / desabamento / retorno à nave sempre tem precedência sobre objetivos anteriores
+            if (dilemma != null &&
+                (dilemma.PendingReturnToCrashedShip ||
+                 dilemma.Phase == CenarioCBossSequencePhase.CavernCollapsingToDoor ||
+                 dilemma.AwaitingDwarfEvacuationTalk ||
+                 dilemma.EvacuationCountdownActive ||
+                 (dilemma.ChosenOption == CenarioCDilemmaChoice.SaveCidadeDoKoor && dilemma.MustBacktrackThroughEntry && !dilemma.BacktrackEscapeCompleted)))
+            {
+                UpdateObjectiveAfterCenarioCDilemma(dilemma);
+                return;
+            }
+
+            // Atualiza ActiveObjectiveText conforme a etapa cronológica mais avançada da Fase 1
+            if (ActiveMap == Chapter01MapId.Map3_KharDunCenarioC)
+            {
+                ActiveObjectiveText = KoorDwarfShopTutorialCompleted
+                    ? CenarioCBossObjectiveText
+                    : CenarioCTalkToDwarfObjectiveText;
+            }
+            else if (CenarioBHiddenPortalActive || CenarioBFloatingCrystalCollected)
+            {
+                ActiveObjectiveText = CenarioBPortalObjectiveText;
+            }
+            else if (CenarioBCrystalBridgeMaterialized || CenarioBPillarPuzzleSolved)
+            {
+                ActiveObjectiveText = CenarioBCrystalObjectiveText;
+            }
+            else if (ActiveMap == Chapter01MapId.Map2_KharDunCavern)
+            {
+                if (!CenarioBPillarWarActive)
+                    ActiveObjectiveText = CenarioBTabletRead ? CenarioBPillarsObjectiveText : CenarioBTabletObjectiveText;
+            }
+            else if (ValeriusKorrRecruited || CenarioBCaveUnlocked)
+            {
+                ActiveObjectiveText = ValeriusNextObjectiveText;
+            }
+            else if (string.IsNullOrWhiteSpace(ActiveObjectiveText))
+            {
+                ActiveObjectiveText = DefaultCrateraObjectiveText;
+            }
+        }
 
         /// <summary>Normaliza dados de party vindos de saves antigos (campos nulos, recrutado sem lista).</summary>
         public void EnsurePartyData()

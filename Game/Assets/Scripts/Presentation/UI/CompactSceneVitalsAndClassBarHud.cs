@@ -54,6 +54,7 @@ namespace PlanetDiscover.Presentation.UI
         private GameObject _portraitFrame;
         private RectTransform _identityCardRt;
         private CosmicNeonGraphic _cardAura;
+        private Image _anuChassisImage;
         private RectTransform _cardDividerRt;
         private HeroIdentityCardInteraction _cardInteraction;
         private RectTransform _cardTooltipRt;
@@ -87,15 +88,15 @@ namespace PlanetDiscover.Presentation.UI
             public Color Accent;
         }
 
-        private readonly List<ResourceChipView> _resChips = new List<ResourceChipView>(3);
+        private readonly List<ResourceChipView> _resChips = new List<ResourceChipView>(4);
         public IReadOnlyList<ResourceChipView> ResourceChips => _resChips;
         public HeroIdentityCardInteraction CardInteraction => _cardInteraction;
         public HeroStatusEffectsTray StatusEffectsTray => _statusTray;
         private HeroStatusEffectsTray _statusTray;
         public VitalCrystalHintOverlay CrystalHints => _crystalHints;
         private VitalCrystalHintOverlay _crystalHints;
-        public const float ResChipHeight = 28f;
-        public const float ResIconSize = 22f;
+        public const float ResChipHeight = 25f;
+        public const float ResIconSize = 18f;
         public const float SurvivalRowHeight = 16f;
         private LiquidVitalBarView _hpView;
         private LiquidVitalBarView _mpView;
@@ -145,7 +146,7 @@ namespace PlanetDiscover.Presentation.UI
             var tl = new System.Text.StringBuilder();
             void M(string k) { tl.Append(k).Append('=').Append(sw.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); sw.Restart(); PlanetDiscover.Presentation.Loading.FrameTag.Init = "vitals." + k; }
             _session = session;
-            _font = font ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            _font = font ?? PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             _showSkillSlots = showSkillSlots;
             _canvas = canvasRoot != null ? canvasRoot.GetComponentInParent<Canvas>() : null;
 
@@ -264,11 +265,15 @@ namespace PlanetDiscover.Presentation.UI
                     _hpBar.SetTarget(hpPct);
                     _mpBar.SetTarget(mpPct);
                 }
-                if (_leaderSwitchPulseTimer > 0f && _cardAura != null)
+                if (_leaderSwitchPulseTimer > 0f)
                 {
                     _leaderSwitchPulseTimer = Mathf.Max(0f, _leaderSwitchPulseTimer - _frameDt);
                     float pulse = Mathf.Sin((_leaderSwitchPulseTimer / 0.55f) * Mathf.PI);
-                    _cardAura.color = Color.Lerp(Color.white, new Color(0.55f, 0.96f, 1.0f, 1f), pulse * 0.85f);
+                    Color pulseTint = Color.Lerp(Color.white, new Color(0.88f, 0.98f, 1.0f, 1f), pulse * 0.70f);
+                    if (_anuChassisImage != null)
+                        _anuChassisImage.color = pulseTint;
+                    else if (_cardAura != null)
+                        _cardAura.color = Color.Lerp(Color.white, new Color(0.55f, 0.96f, 1.0f, 1f), pulse * 0.85f);
                 }
                 string hpLabel = $"{hero.CurrentHp:N0} / {hero.MaxHp:N0}";
                 string mpLabel = $"{hero.CurrentMp:N0} / {hero.MaxMp:N0}";
@@ -693,8 +698,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildTopLeftIdentityCard(Transform root)
         {
-            // Cartão = área clicável (Image transparente) + superfície cósmica procedural (vidro, nebulosa, estrelas,
-            // borda neon com cometas, gemas). Sem shader suportado, volta para a moldura frame_deity_gold.
+            // Cartão Soberano Cósmico ANU: área clicável + chassi obsidiana-ouro 9-slice + fecho inferior em ConduitSpineX (22px)
+            // que se encaixa fisicamente nos condutos da Bandeja de Buffs e das Placas da Party.
             var card = new GameObject("CompactHeroIdentityCard", typeof(RectTransform), typeof(Image));
             card.transform.SetParent(root, false);
             _identityCardRt = (RectTransform)card.transform;
@@ -706,67 +711,148 @@ namespace PlanetDiscover.Presentation.UI
             hit.color = new Color(0f, 0f, 0f, 0f);
             hit.raycastTarget = true;
 
+            // Mantém CardAura (CosmicNeonStyle.Panel) para compatibilidade de testes/fallback; quando a arte ANU carrega, ela assume o visual limpo.
             _cardAura = CosmicTheme.AddNeonBehind(card.transform, CosmicNeonStyle.Panel, "CardAura");
-            if (_cardAura == null)
-                HudUiKit.AddFrame(card.transform, HudUiKit.TexDeityGold);
 
-            // Retrato limpo (recorte com alpha), SEM moldura (regra do Mayke). O clique é do cartão inteiro.
+            var chassisSp = HudTopLeftLayout.AnuHeroChassisSprite;
+            if (chassisSp != null)
+            {
+                if (_cardAura != null) _cardAura.enabled = false;
+                var chGo = new GameObject("AnuHeroChassisArt", typeof(RectTransform), typeof(Image));
+                chGo.transform.SetParent(card.transform, false);
+                var chRt = (RectTransform)chGo.transform;
+                chRt.anchorMin = Vector2.zero;
+                chRt.anchorMax = Vector2.one;
+                chRt.offsetMin = Vector2.zero;
+                chRt.offsetMax = Vector2.zero;
+                _anuChassisImage = chGo.GetComponent<Image>();
+                _anuChassisImage.sprite = chassisSp;
+                _anuChassisImage.type = Image.Type.Sliced;
+                _anuChassisImage.pixelsPerUnitMultiplier = 160f / HudTopLeftLayout.CardHeight;
+                _anuChassisImage.fillCenter = true;
+                _anuChassisImage.color = Color.white;
+                _anuChassisImage.raycastTarget = false;
+            }
+            else if (_cardAura == null)
+            {
+                HudUiKit.AddFrame(card.transform, HudUiKit.TexDeityGold);
+            }
+
+            // Halo celeste astrolábio aberto atrás do retrato recortado (sem caixa opaca sobre o rosto).
+            if (HudTopLeftLayout.AnuPortraitHaloTexture != null)
+            {
+                var haloGo = new GameObject("AnuPortraitHalo", typeof(RectTransform), typeof(RawImage));
+                haloGo.transform.SetParent(card.transform, false);
+                var hRt = (RectTransform)haloGo.transform;
+                hRt.anchorMin = hRt.anchorMax = new Vector2(0f, 1f);
+                hRt.pivot = new Vector2(0f, 1f);
+                hRt.anchoredPosition = new Vector2(HudTopLeftLayout.Pad - 2f, -(HudTopLeftLayout.Pad - 2f));
+                hRt.sizeDelta = new Vector2(HudTopLeftLayout.PortraitSize + 4f, HudTopLeftLayout.PortraitSize + 4f);
+                var hRaw = haloGo.GetComponent<RawImage>();
+                hRaw.texture = HudTopLeftLayout.AnuPortraitHaloTexture;
+                hRaw.color = new Color(1f, 1f, 1f, 0.62f);
+                hRaw.raycastTarget = false;
+            }
+
+            // Retrato limpo (recorte com alpha), SEM moldura pesada (regra do Mayke). O clique é do cartão inteiro.
             _portraitFrame = CharacterPortraitView.CreateFramedUgui(
                 card.transform, "HeroPortraitFrame",
                 new Vector2(HudTopLeftLayout.Pad, -HudTopLeftLayout.Pad),
                 new Vector2(HudTopLeftLayout.PortraitSize, HudTopLeftLayout.PortraitSize),
                 CharacterPortraitView.LoadPreferred("hero"));
 
-            _headerText = CreateLeftLabel(card.transform, "HeroHdr", "Kael", CosmicTheme.FontName, FontStyle.Bold, CosmicTheme.TextTitle);
-            AddGlow(_headerText, CosmicTheme.Cyan, 0.45f);
+            // Fecho de acoplamento energético ciano-dourado na borda inferior (eixo X = 22px -> conecta Buffs e Party).
+            if (HudTopLeftLayout.AnuDockClaspTexture != null)
+            {
+                var claspGo = new GameObject("AnuDockClasp", typeof(RectTransform), typeof(RawImage));
+                claspGo.transform.SetParent(card.transform, false);
+                var clRt = (RectTransform)claspGo.transform;
+                clRt.anchorMin = clRt.anchorMax = new Vector2(0f, 0f);
+                clRt.pivot = new Vector2(0.5f, 0.5f);
+                clRt.anchoredPosition = new Vector2(HudTopLeftLayout.ConduitSpineX, 1f);
+                clRt.sizeDelta = new Vector2(20f, 20f);
+                var clRaw = claspGo.GetComponent<RawImage>();
+                clRaw.texture = HudTopLeftLayout.AnuDockClaspTexture;
+                clRaw.color = Color.white;
+                clRaw.raycastTarget = false;
+            }
+
+            _headerText = CreateLeftLabel(card.transform, "HeroHdr", "Kael", 16, FontStyle.Bold, HudTopLeftLayout.AnuTitleIvory);
+            if (PartyUiKit.TitleFont != null) _headerText.font = PartyUiKit.TitleFont;
+
+            var pillSp = HudTopLeftLayout.AnuPillBadgeSprite;
 
             var lv = new GameObject("LvTxt", typeof(RectTransform));
             lv.transform.SetParent(card.transform, false);
             _levelBadgeRt = (RectTransform)lv.transform;
             _levelBadgeRt.anchorMin = _levelBadgeRt.anchorMax = new Vector2(0f, 1f);
             _levelBadgeRt.pivot = new Vector2(0f, 1f);
-            var lvAura = CosmicTheme.AddNeonBehind(lv.transform, CosmicNeonStyle.Keycap, "LvAura");
-            if (lvAura != null) lvAura.Radius = 5f;
+            ApplyAnuPillBackdrop(lv, pillSp, 19f);
             _levelBadgeText = CreateLabel(lv.transform, "LvLabel", "Nv. 1", 11, FontStyle.Bold,
-                new Color(1f, 0.93f, 0.70f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                HudTopLeftLayout.AnuGoldBright, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _levelBadgeText.horizontalOverflow = HorizontalWrapMode.Overflow;
 
-            // Relógio do Sol Central Cósmico posicionado logo ao lado do nome e nível do herói
+            // Relógio do Sol Central Cósmico em cápsula obsidiana-ouro ANU (glifo verificado ✦)
             var clk = new GameObject("CosmicClockBadge", typeof(RectTransform));
             clk.transform.SetParent(card.transform, false);
             _cosmicClockBadgeRt = (RectTransform)clk.transform;
             _cosmicClockBadgeRt.anchorMin = _cosmicClockBadgeRt.anchorMax = new Vector2(0f, 1f);
             _cosmicClockBadgeRt.pivot = new Vector2(0f, 1f);
-            var clkAura = CosmicTheme.AddNeonBehind(clk.transform, CosmicNeonStyle.Keycap, "ClockAura");
-            if (clkAura != null) clkAura.Radius = 5f;
-            _cosmicClockText = CreateLabel(clk.transform, "ClockLabel", "☀ Sol Central · A1·D01 · 06:00", 10, FontStyle.Bold,
-                new Color(1f, 0.92f, 0.62f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            ApplyAnuPillBackdrop(clk, pillSp, 19f);
+            _cosmicClockText = CreateLabel(clk.transform, "ClockLabel", "✦ Sol Central · A1·D01 · 06:00", 10, FontStyle.Bold,
+                HudTopLeftLayout.AnuGoldBright, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _cosmicClockText.horizontalOverflow = HorizontalWrapMode.Overflow;
-            AddGlow(_cosmicClockText, CosmicTheme.Gold, 0.42f);
 
-            _classBadgeText = CreateLeftLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 11, FontStyle.Bold, CosmicTheme.Gold);
-            AddGlow(_classBadgeText, CosmicTheme.GoldDeep, 0.40f);
+            _classBadgeText = CreateLeftLabel(card.transform, "ClassHdr", "✦ HERDEIRO DE ANU", 11, FontStyle.Bold, HudTopLeftLayout.AnuGold);
 
-            var divG = CosmicNeonGraphic.Create(card.transform, "CardDivider", CosmicNeonStyle.TitleUnderline);
-            _cardDividerRt = (RectTransform)divG.transform;
+            // Filete dourado ANU ultrafino separando identidade de recursos (limpo, sem brilho roxo)
+            var divGo = new GameObject("CardDivider", typeof(RectTransform), typeof(Image));
+            divGo.transform.SetParent(card.transform, false);
+            _cardDividerRt = (RectTransform)divGo.transform;
             _cardDividerRt.anchorMin = _cardDividerRt.anchorMax = new Vector2(0f, 1f);
             _cardDividerRt.pivot = new Vector2(0f, 1f);
-            divG.enabled = CosmicTheme.NeonAvailable;
+            var divImg = divGo.GetComponent<Image>();
+            divImg.color = new Color(HudTopLeftLayout.AnuGold.r, HudTopLeftLayout.AnuGold.g, HudTopLeftLayout.AnuGold.b, 0.58f);
+            divImg.raycastTarget = false;
 
             _resChips.Clear();
-            _resChips.Add(CreateResourceChip(card.transform, "sovereigns", "SOB", CosmicTheme.IconSovereigns, CosmicTheme.Gold));
-            _resChips.Add(CreateResourceChip(card.transform, "metals", "Metais", CosmicTheme.IconMetals, CosmicTheme.Hex(0xB9C9E0)));
-            _resChips.Add(CreateResourceChip(card.transform, "minerals", "Minerais", CosmicTheme.IconMinerals, CosmicTheme.Cyan));
-            _resChips.Add(CreateResourceChip(card.transform, "organic", "Matéria Orgânica", CosmicTheme.IconOrganic, CosmicTheme.Hex(0x4ADE80)));
+            _resChips.Add(CreateResourceChip(card.transform, "sovereigns", "SOB", CosmicTheme.IconSovereigns, HudTopLeftLayout.AnuGoldBright));
+            _resChips.Add(CreateResourceChip(card.transform, "metals", "Metais", CosmicTheme.IconMetals, CosmicTheme.Hex(0xCADAEF)));
+            _resChips.Add(CreateResourceChip(card.transform, "minerals", "Minerais", CosmicTheme.IconMinerals, CosmicTheme.Hex(0x7AE8FF)));
+            _resChips.Add(CreateResourceChip(card.transform, "organic", "Matéria Orgânica", CosmicTheme.IconOrganic, CosmicTheme.Hex(0x72ECA2)));
 
-            // Linha de sobrevivência: Fome (âmbar) e Sede (ciano) do personagem principal
+            // Linha de sobrevivência: Fome (âmbar-ouro) e Sede (ciano-éter) com brilho vítreo
             BuildHeroSurvivalBars(card.transform);
 
             _cardInteraction = card.AddComponent<HeroIdentityCardInteraction>();
             _cardInteraction.Aura = _cardAura;
+            _cardInteraction.AnuChassisImage = _anuChassisImage;
 
             BuildCardTooltip(card.transform);
             FitIdentityCard();
+        }
+
+        private static void ApplyAnuPillBackdrop(GameObject host, Sprite pillSp, float targetHeight)
+        {
+            if (pillSp != null)
+            {
+                var bg = host.AddComponent<Image>();
+                bg.sprite = pillSp;
+                bg.type = Image.Type.Sliced;
+                bg.pixelsPerUnitMultiplier = 64f / Mathf.Max(12f, targetHeight);
+                bg.fillCenter = true;
+                bg.color = Color.white;
+                bg.raycastTarget = false;
+            }
+            else
+            {
+                var bg = host.AddComponent<Image>();
+                bg.color = HudTopLeftLayout.AnuObsidianBg;
+                bg.raycastTarget = false;
+                var ol = host.AddComponent<Outline>();
+                ol.effectColor = HudTopLeftLayout.AnuGoldRim;
+                ol.effectDistance = new Vector2(1f, -1f);
+            }
         }
 
         private void BuildHeroSurvivalBars(Transform card)
@@ -778,11 +864,11 @@ namespace PlanetDiscover.Presentation.UI
             _survivalRowRt.pivot = new Vector2(0f, 1f);
             _survivalRowRt.sizeDelta = new Vector2(220f, SurvivalRowHeight);
 
-            CreateMiniSurvivalBar(row.transform, "HungerBar", 0f, 0.485f, new Color(0.96f, 0.62f, 0.14f, 1f), "FOME 100%", out _hungerFill, out _hungerText);
-            CreateMiniSurvivalBar(row.transform, "ThirstBar", 0.515f, 1f, new Color(0.18f, 0.82f, 0.98f, 1f), "SEDE 100%", out _thirstFill, out _thirstText);
+            CreateMiniSurvivalBar(row.transform, "HungerBar", 0f, 0.485f, new Color(0.86f, 0.54f, 0.12f, 1f), HudTopLeftLayout.AnuGoldRim, "FOME 100%", out _hungerFill, out _hungerText);
+            CreateMiniSurvivalBar(row.transform, "ThirstBar", 0.515f, 1f, new Color(0.12f, 0.68f, 0.86f, 1f), new Color(0.32f, 0.74f, 0.88f, 0.72f), "SEDE 100%", out _thirstFill, out _thirstText);
         }
 
-        private void CreateMiniSurvivalBar(Transform parent, string name, float anchorLeft, float anchorRight, Color fillColor, string initialText, out Image fillImg, out Text labelTxt)
+        private void CreateMiniSurvivalBar(Transform parent, string name, float anchorLeft, float anchorRight, Color fillColor, Color rimColor, string initialText, out Image fillImg, out Text labelTxt)
         {
             var box = new GameObject(name, typeof(RectTransform), typeof(Image));
             box.transform.SetParent(parent, false);
@@ -792,11 +878,11 @@ namespace PlanetDiscover.Presentation.UI
             brt.offsetMin = Vector2.zero;
             brt.offsetMax = Vector2.zero;
             var bg = box.GetComponent<Image>();
-            bg.color = new Color(0.04f, 0.06f, 0.11f, 0.90f);
+            bg.color = new Color(0.025f, 0.04f, 0.075f, 0.92f);
             bg.raycastTarget = false;
 
             var border = box.AddComponent<Outline>();
-            border.effectColor = new Color(fillColor.r, fillColor.g, fillColor.b, 0.42f);
+            border.effectColor = rimColor;
             border.effectDistance = new Vector2(1f, -1f);
 
             var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
@@ -815,11 +901,23 @@ namespace PlanetDiscover.Presentation.UI
             fillImg.color = fillColor;
             fillImg.raycastTarget = false;
 
+            // Brilho vítreo superior (faixa especular AAA sobre a metade de cima da barra)
+            var sheenGo = new GameObject("Sheen", typeof(RectTransform), typeof(Image));
+            sheenGo.transform.SetParent(box.transform, false);
+            var srt = (RectTransform)sheenGo.transform;
+            srt.anchorMin = new Vector2(0f, 0.52f);
+            srt.anchorMax = new Vector2(1f, 1f);
+            srt.offsetMin = new Vector2(1f, 0f);
+            srt.offsetMax = new Vector2(-1f, -1f);
+            var sheenImg = sheenGo.GetComponent<Image>();
+            sheenImg.color = new Color(1f, 0.98f, 0.94f, 0.16f);
+            sheenImg.raycastTarget = false;
+
             labelTxt = CreateLabel(box.transform, "Txt", initialText, 9, FontStyle.Bold, Color.white,
                 TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             labelTxt.horizontalOverflow = HorizontalWrapMode.Overflow;
             var lo = labelTxt.gameObject.AddComponent<Outline>();
-            lo.effectColor = new Color(0f, 0f, 0f, 0.92f);
+            lo.effectColor = new Color(0f, 0f, 0f, 0.94f);
             lo.effectDistance = new Vector2(1f, -1f);
         }
 
@@ -830,27 +928,36 @@ namespace PlanetDiscover.Presentation.UI
             var rt = (RectTransform)go.transform;
             rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            rt.sizeDelta = new Vector2(80f, ResChipHeight);
-            var aura = CosmicTheme.AddNeonBehind(go.transform, CosmicNeonStyle.Tile, "ChipAura");
-            if (aura != null) { aura.Radius = 8f; aura.GlowPad = 7f; }
+            rt.sizeDelta = new Vector2(72f, ResChipHeight);
+
+            var pillSp = HudTopLeftLayout.AnuPillBadgeSprite;
+            CosmicNeonGraphic aura = null;
+            if (pillSp != null)
+            {
+                ApplyAnuPillBackdrop(go, pillSp, ResChipHeight);
+            }
+            else
+            {
+                aura = CosmicTheme.AddNeonBehind(go.transform, CosmicNeonStyle.Tile, "ChipAura");
+                if (aura != null) { aura.Radius = 6f; aura.GlowPad = 4f; }
+            }
 
             var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
             iconGo.transform.SetParent(go.transform, false);
             var irt = (RectTransform)iconGo.transform;
             irt.anchorMin = irt.anchorMax = new Vector2(0f, 0.5f);
             irt.pivot = new Vector2(0f, 0.5f);
-            irt.anchoredPosition = new Vector2(CosmicTheme.Space4, 0f);
+            irt.anchoredPosition = new Vector2(7f, 0f);
             irt.sizeDelta = new Vector2(ResIconSize, ResIconSize);
             var raw = iconGo.GetComponent<RawImage>();
             raw.texture = CosmicTheme.LoadIcon(iconPath);
             raw.raycastTarget = false;
             if (raw.texture == null) raw.color = new Color(1f, 1f, 1f, 0f);
 
-            var value = CreateLabel(go.transform, "Value", "0", CosmicTheme.FontValue, FontStyle.Bold,
-                Color.Lerp(accent, Color.white, 0.35f), TextAnchor.MiddleLeft,
-                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(CosmicTheme.Space4 + ResIconSize + 6f, 0f), Vector2.zero);
+            var value = CreateLabel(go.transform, "Value", "0", 12, FontStyle.Bold,
+                accent, TextAnchor.MiddleLeft,
+                new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(7f + ResIconSize + 5f, 0f), Vector2.zero);
             value.horizontalOverflow = HorizontalWrapMode.Overflow;
-            AddGlow(value, accent, 0.35f);
 
             return new ResourceChipView { Id = id, DisplayName = displayName, IconPath = iconPath, Root = rt, Icon = raw, Value = value, Aura = aura, Accent = accent };
         }
@@ -877,9 +984,17 @@ namespace PlanetDiscover.Presentation.UI
             _cardTooltipRt = (RectTransform)go.transform;
             _cardTooltipRt.anchorMin = _cardTooltipRt.anchorMax = new Vector2(0f, 1f);
             _cardTooltipRt.pivot = new Vector2(0f, 1f);
-            _cardTooltipAura = CosmicTheme.AddNeonBehind(go.transform, CosmicNeonStyle.Card, "TipAura");
-            if (_cardTooltipAura != null) _cardTooltipAura.Radius = 6f;
-            _cardTooltipText = CreateLabel(go.transform, "TipText", "", 12, FontStyle.Bold, CosmicTheme.TextTitle,
+            var pillSp = HudTopLeftLayout.AnuPillBadgeSprite;
+            if (pillSp != null)
+            {
+                ApplyAnuPillBackdrop(go, pillSp, 26f);
+            }
+            else
+            {
+                _cardTooltipAura = CosmicTheme.AddNeonBehind(go.transform, CosmicNeonStyle.Card, "TipAura");
+                if (_cardTooltipAura != null) _cardTooltipAura.Radius = 6f;
+            }
+            _cardTooltipText = CreateLabel(go.transform, "TipText", "", 11, FontStyle.Bold, HudTopLeftLayout.AnuTitleIvory,
                 TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
             _cardTooltipText.horizontalOverflow = HorizontalWrapMode.Overflow;
             go.SetActive(false);
@@ -912,7 +1027,7 @@ namespace PlanetDiscover.Presentation.UI
             else if (index == -3)
             {
                 text = string.IsNullOrEmpty(_lastCosmicClockTooltip) ? "Sol Central Cósmico · Ciclo 24h (Dormir = 12h)" : _lastCosmicClockTooltip;
-                accent = CosmicTheme.Gold;
+                accent = HudTopLeftLayout.AnuGoldBright;
                 x = _cosmicClockBadgeRt != null ? _cosmicClockBadgeRt.anchoredPosition.x : HudTopLeftLayout.TextLeft;
             }
             else if (index == -4)
@@ -924,11 +1039,11 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 text = CardHintText();
-                accent = CosmicTheme.Cyan;
+                accent = HudTopLeftLayout.AnuCyan;
                 x = HudTopLeftLayout.TextLeft;
             }
             _cardTooltipText.text = text;
-            if (_cardTooltipText != null) { var o = _cardTooltipText.GetComponent<Outline>(); if (o == null) o = _cardTooltipText.gameObject.AddComponent<Outline>(); o.effectDistance = new Vector2(1f, -1f); o.effectColor = CosmicTheme.WithAlpha(accent, 0.6f); }
+            _cardTooltipText.color = Color.Lerp(accent, HudTopLeftLayout.AnuTitleIvory, 0.45f);
             float w = HudTopLeftLayout.Preferred(_cardTooltipText) + 2f * CosmicTheme.Space12;
             _cardTooltipRt.sizeDelta = new Vector2(w, 26f);
             _cardTooltipRt.anchoredPosition = new Vector2(x, -(HudTopLeftLayout.CardHeight + CosmicTheme.Space12));
@@ -958,32 +1073,35 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
-        /// Largura = conteúdo + padding (escala 8/12/16). Linha 1: nome + selo "Nv. N" + Sol Central Cósmico;
-        /// linha 2: classe; filete neon; linha 3: chips de recursos; linha 4: barras de Fome &amp; Sede.
+        /// Largura = conteúdo + respiro interno da moldura ANU (escala 8/12/16). Linha 1: nome + selo "Nv. N" + Sol Central Cósmico;
+        /// linha 2: classe; filete dourado ANU; linha 3: cápsulas de recursos; linha 4: barras cristalinas de Fome &amp; Sede.
         /// </summary>
         private void FitIdentityCard()
         {
             if (_identityCardRt == null) return;
+            const float chipGap = 6f;
+            const float rightBezelPad = 12f;
+
             float nameW = HudTopLeftLayout.Preferred(_headerText);
-            float lvW = HudTopLeftLayout.Preferred(_levelBadgeText) + 2f * CosmicTheme.Space8;
-            float clkW = _cosmicClockText != null ? HudTopLeftLayout.Preferred(_cosmicClockText) + 2f * CosmicTheme.Space8 : 0f;
+            float lvW = HudTopLeftLayout.Preferred(_levelBadgeText) + 14f;
+            float clkW = _cosmicClockText != null ? HudTopLeftLayout.Preferred(_cosmicClockText) + 16f : 0f;
             float classW = HudTopLeftLayout.Preferred(_classBadgeText);
             float chipsW = 0f;
             for (int i = 0; i < _resChips.Count; i++)
             {
                 var c = _resChips[i];
-                float w = CosmicTheme.Space4 + ResIconSize + 6f + HudTopLeftLayout.Preferred(c.Value) + CosmicTheme.Space8;
+                float w = 7f + ResIconSize + 5f + HudTopLeftLayout.Preferred(c.Value) + 9f;
                 c.Root.sizeDelta = new Vector2(w, ResChipHeight);
-                chipsW += w + (i > 0 ? CosmicTheme.Space8 : 0f);
+                chipsW += w + (i > 0 ? chipGap : 0f);
             }
-            float line1 = nameW + HudTopLeftLayout.NameLevelGap + lvW + (clkW > 0f ? HudTopLeftLayout.Space8 + clkW : 0f);
+            float line1 = nameW + HudTopLeftLayout.NameLevelGap + lvW + (clkW > 0f ? 6f + clkW : 0f);
             float textW = Mathf.Max(line1, classW, chipsW, 220f);
-            float width = HudTopLeftLayout.WidthForTextColumn(textW + CosmicTheme.Space4);
+            float width = HudTopLeftLayout.WidthForTextColumn(textW + 6f);
             _identityCardRt.sizeDelta = new Vector2(width, HudTopLeftLayout.CardHeight);
             HudTopLeftLayout.SetCurrentCardWidth(width);
 
             float x = HudTopLeftLayout.TextLeft;
-            float y = -HudTopLeftLayout.Pad;
+            float y = -(HudTopLeftLayout.Pad + 2f);
             PlaceLeft(_headerText, x, y, nameW + 2f, 20f);
             float lvX = x + nameW + HudTopLeftLayout.NameLevelGap;
             if (_levelBadgeRt != null)
@@ -993,16 +1111,16 @@ namespace PlanetDiscover.Presentation.UI
             }
             if (_cosmicClockBadgeRt != null)
             {
-                _cosmicClockBadgeRt.anchoredPosition = new Vector2(lvX + lvW + HudTopLeftLayout.Space8, y - 1f);
+                _cosmicClockBadgeRt.anchoredPosition = new Vector2(lvX + lvW + 6f, y - 1f);
                 _cosmicClockBadgeRt.sizeDelta = new Vector2(clkW, 19f);
             }
             y -= 21f;
-            PlaceLeft(_classBadgeText, x, y, classW + 2f, 16f);
+            PlaceLeft(_classBadgeText, x, y, classW + 2f, 15f);
             y -= 16f;
             if (_cardDividerRt != null)
             {
-                _cardDividerRt.anchoredPosition = new Vector2(x, y - 1f);
-                _cardDividerRt.sizeDelta = new Vector2(Mathf.Max(40f, width - x - HudTopLeftLayout.Pad), 5f);
+                _cardDividerRt.anchoredPosition = new Vector2(x, y);
+                _cardDividerRt.sizeDelta = new Vector2(Mathf.Max(40f, width - x - rightBezelPad), 1.5f);
             }
             float chipTop = -(HudTopLeftLayout.Pad + 44f);
             float cx = x;
@@ -1010,12 +1128,12 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var c = _resChips[i];
                 c.Root.anchoredPosition = new Vector2(cx, chipTop);
-                cx += c.Root.sizeDelta.x + CosmicTheme.Space8;
+                cx += c.Root.sizeDelta.x + chipGap;
             }
             if (_survivalRowRt != null)
             {
-                float survTop = chipTop - ResChipHeight - 5f;
-                float survW = Mathf.Max(180f, width - x - HudTopLeftLayout.Pad);
+                float survTop = chipTop - ResChipHeight - 6f;
+                float survW = Mathf.Max(180f, width - x - rightBezelPad);
                 _survivalRowRt.anchoredPosition = new Vector2(x, survTop);
                 _survivalRowRt.sizeDelta = new Vector2(survW, SurvivalRowHeight);
             }

@@ -14,15 +14,19 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Painel AAA completo da **Forja Espacial** do Hangar 360° (UI Toolkit + <c>UI/ShipForgeModal.uss</c>):
-    /// - Fabrica todos os 13 módulos exclusivos da Nave-Mãe consumindo Metais, Minerais, Matéria Orgânica e Soberanos.
+    /// Painel AAA completo da **Forja Espacial** do Hangar 360° (UI Toolkit + <c>UI/ShipForgeModal.uss</c> + <c>Painter2D</c>):
+    /// - Fabrica todos os 13 módulos exclusivos da Nave-Mãe consumindo Metais, Minerais, Matéria Orgânica e Soberanos
+    ///   (com moeda oficial <see cref="CosmicTheme.IconSovereignCoin3D"/> e ZERO texto de "compra").
+    /// - Exibe faixa ativa dos 4 slots instalados na Nave-Mãe + Poder de Combate total + comparação numérica (delta) ao vivo.
     /// - Bloqueia os 9 módulos Raros/Épicos/Lendários por Blueprints (<c>bp_ship_*</c>) dropados por monstros, chefes e naves orbitais.
-    /// - Recicla Blueprints duplicados por recursos extras.
-    /// - Inclui os 4 sub-modais AAA completos com molduras esculpidas exclusivas:
-    ///   1) Modal de Confirmação de Forja (com opção "Equipar imediatamente na Nave");
-    ///   2) Modal de Resultado Épico da Forja (com botão rápido "Equipar na Nave");
-    ///   3) Modal de Decodificação de Blueprint (transforma o Blueprint da bolsa em projeto desbloqueado permanente);
-    ///   4) Modal Guia de Drops de Blueprints (tabela completa de taxas/origens de monstros, chefes e naves orbitais).
+    /// - Recicla Blueprints duplicados (individual ou em lote) e funde módulos sobressalentes no cadinho (retorno de 45%).
+    /// - Aciona surto visual na Forja 3D (<see cref="HangarForgeLavaVfxController.TriggerForgeCraftBurst"/>) ao forjar ou decodificar.
+    /// - Inclui 5 sub-modais AAA emoldurados:
+    ///   1) Confirmação de Forja (com ícones reais de recursos, delta de PC e opção "Equipar imediatamente na Nave");
+    ///   2) Resultado Épico da Forja (com explosão radial + partículas Painter2D e botão rápido "Equipar na Nave");
+    ///   3) Decodificação de Blueprint (com feixe scanner holográfico ciano e prévia de custos);
+    ///   4) Guia Tático de Drops de Blueprints (3 cartões de taxas + tabela dos 9 projetos com atalho direto);
+    ///   5) Confirmação de Fundição de Módulo Sobressalente (retorno 45% de Metais/Minerais/Orgânica/SOB).
     /// </summary>
     public sealed class ShipForgeModalView : MonoBehaviour
     {
@@ -35,6 +39,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string CraftBtnResourcePath = "Textures/UI/ShipForge/btn_ship_forge_craft";
         public const string UnlockBtnResourcePath = "Textures/UI/ShipForge/btn_ship_forge_unlock";
         public const string EmblemResourcePath = "Textures/UI/ShipForge/icon_ship_forge_emblem";
+        public const string ResultBurstResourcePath = "Textures/UI/ShipForge/vfx_ship_forge_result_burst";
         public const string BlueprintRareIconPath = ShipForgeBlueprintSystem.BlueprintIconRarePath;
         public const string BlueprintEpicIconPath = ShipForgeBlueprintSystem.BlueprintIconEpicPath;
         public const string BlueprintLegendaryIconPath = ShipForgeBlueprintSystem.BlueprintIconLegendaryPath;
@@ -42,7 +47,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string MetalsIconPath = "Textures/UI/Items/res_metals";
         public const string MineralsIconPath = "Textures/UI/Items/res_minerals";
         public const string OrganicIconPath = "Textures/UI/Items/res_organic";
-        public const string SovereignsIconPath = "Textures/UI/SpaceCombat/icon_space_sovereign_coin";
+        public const string SovereignsIconPath = CosmicTheme.IconSovereignCoin3D;
 
         private enum ForgeTabFilter
         {
@@ -60,7 +65,8 @@ namespace PlanetDiscover.Presentation.UI
             ConfirmForge = 1,
             ForgeResult = 2,
             BlueprintUnlock = 3,
-            DropGuide = 4
+            DropGuide = 4,
+            ConfirmSmelt = 5
         }
 
         private static readonly Dictionary<string, Texture2D> TexCache =
@@ -84,15 +90,22 @@ namespace PlanetDiscover.Presentation.UI
         private Label _organicValLbl;
         private Label _goldValLbl;
         private Label _bpProgressLbl;
+        private Button _recycleAllBtn;
+        private VisualElement _loadoutSlotsHost;
+        private Label _shipPowerValLbl;
         private VisualElement _tabsHost;
         private VisualElement _recipeGridHost;
 
+        private VisualElement _showcaseVfxCanvas;
+        private Image _showcaseBurstImg;
         private Image _showcaseFrameImg;
         private Image _showcaseIconImg;
+        private VisualElement _inspBadgesRow;
         private Label _inspNameLbl;
         private Label _inspDescLbl;
         private Label _inspStatsLbl;
         private Label _inspCompareLbl;
+        private VisualElement _inspDeltaStrip;
 
         private VisualElement _bpStatusBox;
         private Image _bpStatusIconImg;
@@ -100,14 +113,21 @@ namespace PlanetDiscover.Presentation.UI
         private Label _bpStatusSubLbl;
         private Button _bpStatusActionBtn;
 
+        private Label _matShortfallLbl;
         private VisualElement _matGridHost;
         private Label _feedbackLbl;
         private Button _primaryCtaBtn;
         private Button _equipNowBtn;
+        private Button _smeltSpareBtn;
 
         private VisualElement _subModalBackdrop;
         private VisualElement _subModalCard;
+        private VisualElement _subModalVfxCanvas;
         private VisualElement _subModalContent;
+
+        private IVisualElementScheduledItem _vfxAnimSchedule;
+        private float _vfxAnimTime;
+        private bool _showcaseSelectedIsHolo;
 
         private ForgeTabFilter _activeTab = ForgeTabFilter.All;
         private SubModalKind _activeSubModal = SubModalKind.None;
@@ -152,8 +172,8 @@ namespace PlanetDiscover.Presentation.UI
             _activeTab = ForgeTabFilter.All;
             CloseSubModal();
             _feedbackMsg = LocalizationCatalog.T(
-                "Selecione um módulo para forjar com Metais, Minerais, Matéria Orgânica e SOB. Módulos avançados exigem Blueprints.",
-                "Select a module to forge using Metals, Minerals, Organic Matter & SOB. Advanced modules require Blueprints.");
+                "Forje todos os módulos exclusivos da Nave aqui usando Metais, Minerais, Matéria Orgânica e Soberanos.",
+                "Forge all exclusive Ship modules here using Metals, Minerals, Organic Matter & Sovereigns.");
             _feedbackIsError = false;
 
             RefreshAll();
@@ -161,6 +181,8 @@ namespace PlanetDiscover.Presentation.UI
             _backdrop.BringToFront();
             UIInputBlocker.RegisterPickArea(_backdrop);
             SfxBus.RaisePanel("ship_forge", true);
+
+            StartAmbientVfxLoop();
 
             if (_shell != null)
             {
@@ -178,6 +200,7 @@ namespace PlanetDiscover.Presentation.UI
 
         public void Hide()
         {
+            StopAmbientVfxLoop();
             CloseSubModal();
             if (_backdrop != null)
             {
@@ -207,6 +230,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            StopAmbientVfxLoop();
             if (_backdrop != null)
             {
                 UIInputBlocker.UnregisterPickArea(_backdrop);
@@ -320,7 +344,6 @@ namespace PlanetDiscover.Presentation.UI
             _shell = new VisualElement { name = "ShipForgeShell" };
             _shell.AddToClassList("sf-shell");
 
-            // Fundo abissal de fundição + scrim
             var bgTex = LoadTex(BgSanctumResourcePath);
             if (bgTex != null)
             {
@@ -333,10 +356,10 @@ namespace PlanetDiscover.Presentation.UI
             scrim.AddToClassList("sf-bg-scrim");
             _shell.Add(scrim);
 
-            // Conteúdo interativo da janela
             var window = new VisualElement { name = "ShipForgeWindow" };
             window.AddToClassList("sf-window");
             BuildHeader(window);
+            BuildActiveLoadoutStrip(window);
             BuildToolbar(window);
             BuildBody(window);
             _shell.Add(window);
@@ -356,7 +379,6 @@ namespace PlanetDiscover.Presentation.UI
                 _shell.Add(frameImg);
             }
 
-            // Host dos 4 Sub-Modais (Confirmação, Resultado, Decodificação Blueprint, Guia de Drops)
             BuildSubModalHost(_shell);
 
             _backdrop.Add(_shell);
@@ -404,7 +426,7 @@ namespace PlanetDiscover.Presentation.UI
             var dropGuideBtn = new Button(OpenDropGuideModal)
             {
                 name = "ShipForgeDropGuideBtn",
-                text = LocalizationCatalog.T("📘 DROPS DE BLUEPRINTS", "📘 BLUEPRINT DROPS")
+                text = LocalizationCatalog.T("◈ GUIA DE BLUEPRINTS", "◈ BLUEPRINT GUIDE")
             };
             dropGuideBtn.AddToClassList("sf-header-btn");
             right.Add(dropGuideBtn);
@@ -418,7 +440,7 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = "ShipForgeOpenLoadoutBtn",
-                    text = LocalizationCatalog.T("⚙ EQUIPAR NAVE", "⚙ SHIP LOADOUT")
+                    text = LocalizationCatalog.T("✦ EQUIPAR NAVE", "✦ SHIP LOADOUT")
                 };
                 equipModalBtn.AddToClassList("sf-header-btn");
                 equipModalBtn.AddToClassList("sf-header-btn--gold");
@@ -432,6 +454,28 @@ namespace PlanetDiscover.Presentation.UI
             header.Add(left);
             header.Add(right);
             parent.Add(header);
+        }
+
+        private void BuildActiveLoadoutStrip(VisualElement parent)
+        {
+            var strip = new VisualElement { name = "ShipForgeActiveLoadoutStrip" };
+            strip.AddToClassList("sf-loadout-strip");
+
+            _loadoutSlotsHost = new VisualElement { name = "ShipForgeLoadoutSlotsRow" };
+            _loadoutSlotsHost.AddToClassList("sf-loadout-slots-row");
+            strip.Add(_loadoutSlotsHost);
+
+            var powerBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            powerBox.AddToClassList("sf-power-badge");
+            var pk = new Label(LocalizationCatalog.T("PODER DA NAVE", "SHIP POWER")) { pickingMode = PickingMode.Ignore };
+            pk.AddToClassList("sf-power-kicker");
+            _shipPowerValLbl = new Label("0 PC") { pickingMode = PickingMode.Ignore };
+            _shipPowerValLbl.AddToClassList("sf-power-val");
+            powerBox.Add(pk);
+            powerBox.Add(_shipPowerValLbl);
+            strip.Add(powerBox);
+
+            parent.Add(strip);
         }
 
         private VisualElement BuildResourcePill(string modClass, string iconPath, string label, out Label valLbl)
@@ -469,13 +513,26 @@ namespace PlanetDiscover.Presentation.UI
             _tabsHost.AddToClassList("sf-tabs-row");
             bar.Add(_tabsHost);
 
+            var rightRow = new VisualElement();
+            rightRow.AddToClassList("sf-toolbar-right");
+
+            _recycleAllBtn = new Button(OnRecycleAllDuplicateBlueprintsClicked)
+            {
+                name = "ShipForgeRecycleAllBtn",
+                text = LocalizationCatalog.T("◈ RECICLAR EXTRAS", "◈ SALVAGE SPARES")
+            };
+            _recycleAllBtn.AddToClassList("sf-recycle-all-btn");
+            _recycleAllBtn.style.display = DisplayStyle.None;
+            rightRow.Add(_recycleAllBtn);
+
             var bpPill = new VisualElement { name = "ShipForgeBlueprintProgressPill" };
             bpPill.AddToClassList("sf-bp-progress-pill");
             _bpProgressLbl = new Label("PROJETOS: 0/9");
             _bpProgressLbl.AddToClassList("sf-bp-progress-lbl");
             bpPill.Add(_bpProgressLbl);
-            bar.Add(bpPill);
+            rightRow.Add(bpPill);
 
+            bar.Add(rightRow);
             parent.Add(bar);
         }
 
@@ -500,26 +557,50 @@ namespace PlanetDiscover.Presentation.UI
 
             var showcase = new VisualElement();
             showcase.AddToClassList("sf-showcase-box");
+
+            _showcaseVfxCanvas = new VisualElement { name = "ShipForgeShowcaseVfx", pickingMode = PickingMode.Ignore };
+            _showcaseVfxCanvas.AddToClassList("sf-showcase-vfx");
+            _showcaseVfxCanvas.generateVisualContent += PaintShowcaseAmbientVfx;
+            showcase.Add(_showcaseVfxCanvas);
+
             _showcaseFrameImg = new Image { scaleMode = ScaleMode.StretchToFill, pickingMode = PickingMode.Ignore };
             _showcaseFrameImg.AddToClassList("sf-showcase-frame");
 
             var showcaseInner = new VisualElement();
             showcaseInner.AddToClassList("sf-showcase-inner");
+
+            var iconWrap = new VisualElement { pickingMode = PickingMode.Ignore };
+            iconWrap.AddToClassList("sf-showcase-icon-wrap");
+            var burstTex = LoadTex(ResultBurstResourcePath);
+            if (burstTex != null)
+            {
+                _showcaseBurstImg = new Image { image = burstTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                _showcaseBurstImg.AddToClassList("sf-showcase-burst");
+                iconWrap.Add(_showcaseBurstImg);
+            }
             _showcaseIconImg = new Image { scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
             _showcaseIconImg.AddToClassList("sf-showcase-icon");
+            iconWrap.Add(_showcaseIconImg);
 
             var showcaseInfo = new VisualElement();
             showcaseInfo.AddToClassList("sf-showcase-info");
+            _inspBadgesRow = new VisualElement();
+            _inspBadgesRow.AddToClassList("sf-insp-badges-row");
             _inspNameLbl = new Label(); _inspNameLbl.AddToClassList("sf-insp-name");
             _inspDescLbl = new Label(); _inspDescLbl.AddToClassList("sf-insp-desc");
             _inspStatsLbl = new Label(); _inspStatsLbl.AddToClassList("sf-insp-stats");
             _inspCompareLbl = new Label(); _inspCompareLbl.AddToClassList("sf-insp-compare");
+            _inspDeltaStrip = new VisualElement { name = "ShipForgeDeltaStrip" };
+            _inspDeltaStrip.AddToClassList("sf-delta-strip");
+
+            showcaseInfo.Add(_inspBadgesRow);
             showcaseInfo.Add(_inspNameLbl);
             showcaseInfo.Add(_inspDescLbl);
             showcaseInfo.Add(_inspStatsLbl);
             showcaseInfo.Add(_inspCompareLbl);
+            showcaseInfo.Add(_inspDeltaStrip);
 
-            showcaseInner.Add(_showcaseIconImg);
+            showcaseInner.Add(iconWrap);
             showcaseInner.Add(showcaseInfo);
             showcase.Add(showcaseInner);
             showcase.Add(_showcaseFrameImg);
@@ -546,16 +627,21 @@ namespace PlanetDiscover.Presentation.UI
             _bpStatusBox.Add(_bpStatusActionBtn);
             right.Add(_bpStatusBox);
 
-            // Grade de Materiais Necessários
+            // Cabeçalho + Grade de 4 Materiais Necessários
+            var matHdrRow = new VisualElement();
+            matHdrRow.AddToClassList("sf-mat-header-row");
             var matHdr = new Label(LocalizationCatalog.T("MATERIAIS NECESSÁRIOS PARA FORJA", "REQUIRED FORGE MATERIALS"));
             matHdr.AddToClassList("sf-section-hdr");
-            right.Add(matHdr);
+            _matShortfallLbl = new Label();
+            matHdrRow.Add(matHdr);
+            matHdrRow.Add(_matShortfallLbl);
+            right.Add(matHdrRow);
 
             _matGridHost = new VisualElement { name = "ShipForgeMaterialsGrid" };
             _matGridHost.AddToClassList("sf-mat-grid");
             right.Add(_matGridHost);
 
-            // Área de Ação (Feedback + Botão Molten CTA + Equipar)
+            // Área de Ação (Feedback + Botão Molten CTA + Equipar + Fundir Extra)
             var actionArea = new VisualElement();
             actionArea.AddToClassList("sf-action-area");
 
@@ -578,6 +664,15 @@ namespace PlanetDiscover.Presentation.UI
             _equipNowBtn.AddToClassList("sf-secondary-cta");
             ctaRow.Add(_equipNowBtn);
 
+            _smeltSpareBtn = new Button(() => OpenSmeltConfirmModal(_selectedItemId))
+            {
+                name = "ShipForgeSmeltSpareBtn",
+                text = LocalizationCatalog.T("✦ FUNDIR", "✦ SMELT")
+            };
+            _smeltSpareBtn.AddToClassList("sf-secondary-cta");
+            _smeltSpareBtn.AddToClassList("sf-smelt-cta");
+            ctaRow.Add(_smeltSpareBtn);
+
             actionArea.Add(ctaRow);
             right.Add(actionArea);
 
@@ -598,6 +693,11 @@ namespace PlanetDiscover.Presentation.UI
 
             _subModalCard = new VisualElement { name = "ShipForgeSubModalCard" };
             _subModalCard.AddToClassList("sf-submodal-card");
+
+            _subModalVfxCanvas = new VisualElement { name = "ShipForgeSubModalVfx", pickingMode = PickingMode.Ignore };
+            _subModalVfxCanvas.AddToClassList("sf-submodal-vfx");
+            _subModalVfxCanvas.generateVisualContent += PaintSubModalAmbientVfx;
+            _subModalCard.Add(_subModalVfxCanvas);
 
             _subModalContent = new VisualElement { name = "ShipForgeSubModalContent" };
             _subModalContent.AddToClassList("sf-submodal-content");
@@ -621,12 +721,151 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
+        // RENDERIZAÇÃO PAINTER2D ANIMADA (BRASAS DA FORJA & SCANNER HOLOGRÁFICO)
+        // =========================================================================
+        private void StartAmbientVfxLoop()
+        {
+            if (!Application.isPlaying || _shell == null) return;
+            StopAmbientVfxLoop();
+            _vfxAnimSchedule = _shell.schedule.Execute(() =>
+            {
+                if (!IsOpen) return;
+                _vfxAnimTime += 0.033f;
+                _showcaseVfxCanvas?.MarkDirtyRepaint();
+                if (IsAnySubModalOpen)
+                    _subModalVfxCanvas?.MarkDirtyRepaint();
+            }).Every(33);
+        }
+
+        private void StopAmbientVfxLoop()
+        {
+            _vfxAnimSchedule?.Pause();
+            _vfxAnimSchedule = null;
+        }
+
+        private void PaintShowcaseAmbientVfx(MeshGenerationContext ctx)
+        {
+            var rect = _showcaseVfxCanvas.contentRect;
+            if (rect.width < 10f || rect.height < 10f) return;
+            var p = ctx.painter2D;
+            float t = _vfxAnimTime;
+
+            Color primary = _showcaseSelectedIsHolo
+                ? new Color(0.22f, 0.88f, 1.00f, 0.24f)
+                : new Color(1.00f, 0.58f, 0.16f, 0.24f);
+            Color secondary = _showcaseSelectedIsHolo
+                ? new Color(0.55f, 0.96f, 1.00f, 0.18f)
+                : new Color(1.00f, 0.84f, 0.42f, 0.20f);
+
+            // Anéis astrolábio sutis centrados no pedestal do ícone
+            Vector2 center = new Vector2(82f, rect.height * 0.5f);
+            float baseRad = 58f;
+            float deg = (t * (_showcaseSelectedIsHolo ? 34f : 18f)) % 360f;
+
+            p.lineWidth = 1.6f;
+            p.strokeColor = primary;
+            p.BeginPath();
+            p.Arc(center, baseRad, Angle.Degrees(deg), Angle.Degrees(deg + 115f));
+            p.Stroke();
+            p.BeginPath();
+            p.Arc(center, baseRad, Angle.Degrees(deg + 180f), Angle.Degrees(deg + 295f));
+            p.Stroke();
+
+            p.lineWidth = 1.1f;
+            p.strokeColor = secondary;
+            float invDeg = (360f - (t * 26f) % 360f);
+            p.BeginPath();
+            p.Arc(center, baseRad * 0.82f, Angle.Degrees(invDeg), Angle.Degrees(invDeg + 85f));
+            p.Stroke();
+
+            // 10 partículas sutis subindo (brasas douradas para módulo / fótons ciano para blueprint)
+            for (int i = 0; i < 10; i++)
+            {
+                float phase = (t * (0.24f + (i % 4) * 0.06f) + i * 0.137f) % 1f;
+                float px = 22f + ((i * 73.7f) % Mathf.Max(40f, rect.width - 44f)) + Mathf.Sin(t * 1.9f + i * 1.7f) * 8f;
+                float py = rect.height * (1.0f - phase);
+                float alpha = Mathf.Sin(phase * Mathf.PI) * 0.46f;
+                float r = 1.4f + (i % 3) * 0.7f;
+                p.fillColor = _showcaseSelectedIsHolo
+                    ? new Color(0.45f, 0.96f, 1.00f, alpha)
+                    : new Color(1.00f, 0.72f + (i % 2) * 0.20f, 0.24f, alpha);
+                p.BeginPath();
+                p.Arc(new Vector2(px, py), r, Angle.Degrees(0f), Angle.Degrees(360f));
+                p.Fill();
+            }
+        }
+
+        private void PaintSubModalAmbientVfx(MeshGenerationContext ctx)
+        {
+            var rect = _subModalVfxCanvas.contentRect;
+            if (rect.width < 20f || rect.height < 20f) return;
+            var p = ctx.painter2D;
+            float t = _vfxAnimTime;
+
+            bool isBlueprint = _activeSubModal == SubModalKind.BlueprintUnlock || _activeSubModal == SubModalKind.DropGuide;
+            bool isResult = _activeSubModal == SubModalKind.ForgeResult;
+
+            Vector2 c = new Vector2(rect.width * 0.5f, 185f);
+            if (isResult)
+            {
+                // Raios solares + anéis giratórios de celebração na Forja concluída
+                float rot = t * 24f;
+                p.lineWidth = 1.8f;
+                p.strokeColor = new Color(1.00f, 0.80f, 0.30f, 0.34f);
+                p.BeginPath();
+                p.Arc(c, 74f, Angle.Degrees(rot), Angle.Degrees(rot + 130f));
+                p.Stroke();
+                p.BeginPath();
+                p.Arc(c, 74f, Angle.Degrees(rot + 180f), Angle.Degrees(rot + 310f));
+                p.Stroke();
+
+                p.lineWidth = 1.2f;
+                p.strokeColor = new Color(0.35f, 0.94f, 1.00f, 0.28f);
+                float r2 = 360f - (t * 36f) % 360f;
+                p.BeginPath();
+                p.Arc(c, 92f, Angle.Degrees(r2), Angle.Degrees(r2 + 90f));
+                p.Stroke();
+                p.BeginPath();
+                p.Arc(c, 92f, Angle.Degrees(r2 + 180f), Angle.Degrees(r2 + 270f));
+                p.Stroke();
+            }
+            else if (isBlueprint)
+            {
+                // Feixe scanner holográfico ciano horizontal sutil
+                float scanY = 92f + ((t * 58f) % Mathf.Max(80f, rect.height - 170f));
+                p.lineWidth = 1.4f;
+                p.strokeColor = new Color(0.26f, 0.90f, 1.00f, 0.22f);
+                p.BeginPath();
+                p.MoveTo(new Vector2(42f, scanY));
+                p.LineTo(new Vector2(rect.width - 42f, scanY));
+                p.Stroke();
+            }
+
+            // Partículas sutis no fundo do sub-modal
+            int count = isResult ? 18 : 10;
+            for (int i = 0; i < count; i++)
+            {
+                float phase = (t * (0.22f + (i % 5) * 0.05f) + i * 0.119f) % 1f;
+                float px = 48f + ((i * 97.3f) % Mathf.Max(60f, rect.width - 96f)) + Mathf.Sin(t * 2.1f + i) * 10f;
+                float py = rect.height - 32f - phase * (rect.height - 96f);
+                float a = Mathf.Sin(phase * Mathf.PI) * (isResult ? 0.56f : 0.34f);
+                p.fillColor = isBlueprint
+                    ? new Color(0.38f, 0.94f, 1.00f, a)
+                    : new Color(1.00f, 0.78f, 0.28f, a);
+                p.BeginPath();
+                p.Arc(new Vector2(px, py), isResult ? 2.1f : 1.5f, Angle.Degrees(0f), Angle.Degrees(360f));
+                p.Fill();
+            }
+        }
+
+        // =========================================================================
         // RENDERIZAÇÃO & SINCRONIZAÇÃO DE ESTADO
         // =========================================================================
         public void RefreshAll()
         {
             if (!IsReady) return;
             RefreshHeaderBalances();
+            RefreshActiveLoadoutStrip();
             RefreshTabs();
             RefreshRecipeGrid();
             RefreshInspector();
@@ -643,15 +882,101 @@ namespace PlanetDiscover.Presentation.UI
             int unlocked = ShipForgeBlueprintSystem.GetUnlockedBlueprintCount(_session?.Hangar);
             int total = ShipForgeBlueprintSystem.GetTotalBlueprintCount();
             int pending = ShipForgeBlueprintSystem.CountUndecodedBlueprintsInInventory(_session?.Hangar, _session?.Inventory);
+            int craftable = ShipForgeBlueprintSystem.CountCraftableRecipes(_session?.Hangar, _session?.ResourceMine, _session?.Inventory);
+            int duplicates = ShipForgeBlueprintSystem.CountDuplicateBlueprintsInInventory(_session?.Hangar, _session?.Inventory);
+
+            if (_recycleAllBtn != null)
+            {
+                _recycleAllBtn.style.display = duplicates > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                _recycleAllBtn.text = LocalizationCatalog.T(
+                    $"◈ RECICLAR EXTRAS (×{duplicates})",
+                    $"◈ SALVAGE SPARES (×{duplicates})");
+            }
+
             if (_bpProgressLbl != null)
             {
-                _bpProgressLbl.text = pending > 0
-                    ? LocalizationCatalog.T(
-                        $"📘 PROJETOS: {unlocked}/{total}  ·  ✨ {pending} NOVO(S) NA BOLSA!",
-                        $"📘 BLUEPRINTS: {unlocked}/{total}  ·  ✨ {pending} NEW IN BAG!")
-                    : LocalizationCatalog.T(
-                        $"📘 PROJETOS DESBLOQUEADOS: {unlocked}/{total}",
-                        $"📘 UNLOCKED BLUEPRINTS: {unlocked}/{total}");
+                if (pending > 0)
+                {
+                    _bpProgressLbl.text = LocalizationCatalog.T(
+                        $"◈ PROJETOS: {unlocked}/{total}  ·  ✦ {pending} NOVO(S) NA BOLSA!",
+                        $"◈ BLUEPRINTS: {unlocked}/{total}  ·  ✦ {pending} NEW IN BAG!");
+                }
+                else
+                {
+                    _bpProgressLbl.text = LocalizationCatalog.T(
+                        $"◈ PROJETOS: {unlocked}/{total}  ·  ✦ {craftable} PRONTO(S)",
+                        $"◈ BLUEPRINTS: {unlocked}/{total}  ·  ✦ {craftable} READY");
+                }
+            }
+        }
+
+        private void RefreshActiveLoadoutStrip()
+        {
+            if (_loadoutSlotsHost == null) return;
+            _loadoutSlotsHost.Clear();
+
+            bool isEn = IsEnglish();
+            var loadout = _session?.GetOrCreateMothershipLoadout();
+            var stats = MothershipLoadoutSystem.ComputeStats(loadout);
+            if (_shipPowerValLbl != null)
+                _shipPowerValLbl.text = isEn ? $"{stats.CombatPower:N0} CP" : $"{stats.CombatPower:N0} PC";
+
+            MothershipSlotType[] slots =
+            {
+                MothershipSlotType.Weapon,
+                MothershipSlotType.ForceField,
+                MothershipSlotType.WarpDrive,
+                MothershipSlotType.RegenAi
+            };
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var slot = slots[i];
+                string eqId = loadout != null ? loadout.GetEquippedId(slot) : "";
+                var eqDef = !string.IsNullOrEmpty(eqId) ? ItemCatalog.Get(eqId) : null;
+                ForgeTabFilter slotTab = MapSlotToTab(slot);
+
+                var chip = new VisualElement { name = $"ShipForgeLoadoutSlot_{slot}" };
+                chip.AddToClassList("sf-loadout-chip");
+                if (_activeTab == slotTab) chip.AddToClassList("sf-loadout-chip--active");
+
+                string iconPath = eqDef != null && !string.IsNullOrEmpty(eqDef.ThumbnailResourcePath)
+                    ? eqDef.ThumbnailResourcePath
+                    : MothershipLoadoutSystem.GetSlotDefaultIconPath(slot);
+                var tex = LoadTex(iconPath) ?? LoadTex(MothershipLoadoutSystem.GetSlotDefaultIconPath(slot));
+                if (tex != null)
+                {
+                    var ico = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                    ico.AddToClassList("sf-loadout-chip-ico");
+                    chip.Add(ico);
+                }
+
+                var txt = new VisualElement { pickingMode = PickingMode.Ignore };
+                txt.AddToClassList("sf-loadout-chip-txt");
+                var sl = new Label(GetShortSlotLabel(slot, isEn)) { pickingMode = PickingMode.Ignore };
+                sl.AddToClassList("sf-loadout-chip-slot");
+                var nm = new Label(eqDef != null
+                    ? eqDef.Name.Replace(" [Nave]", "")
+                    : LocalizationCatalog.T("Slot Vazio", "Empty Slot"))
+                {
+                    pickingMode = PickingMode.Ignore
+                };
+                nm.AddToClassList("sf-loadout-chip-name");
+                txt.Add(sl);
+                txt.Add(nm);
+                chip.Add(txt);
+
+                ForgeTabFilter capturedTab = slotTab;
+                string capturedEq = eqId;
+                chip.RegisterCallback<ClickEvent>(_ =>
+                {
+                    _activeTab = _activeTab == capturedTab ? ForgeTabFilter.All : capturedTab;
+                    if (!string.IsNullOrEmpty(capturedEq) && ShipForgeBlueprintSystem.GetRecipeByItemId(capturedEq) != null)
+                        _selectedItemId = capturedEq;
+                    RefreshAll();
+                });
+
+                _loadoutSlotsHost.Add(chip);
             }
         }
 
@@ -661,15 +986,15 @@ namespace PlanetDiscover.Presentation.UI
             _tabsHost.Clear();
 
             AddTab(ForgeTabFilter.All, LocalizationCatalog.T("✦ TODOS (13)", "✦ ALL (13)"), false);
-            AddTab(ForgeTabFilter.Weapons, LocalizationCatalog.T("⚔ ARMAS (4)", "⚔ WEAPONS (4)"), false);
-            AddTab(ForgeTabFilter.ForceField, LocalizationCatalog.T("🛡 ESCUDOS (3)", "🛡 SHIELDS (3)"), false);
-            AddTab(ForgeTabFilter.WarpDrive, LocalizationCatalog.T("⚡ DOBRA (3)", "⚡ WARP (3)"), false);
-            AddTab(ForgeTabFilter.RegenAi, LocalizationCatalog.T("✚ IA REGEN (3)", "✚ REGEN AI (3)"), false);
+            AddTab(ForgeTabFilter.Weapons, LocalizationCatalog.T("✦ ARMAS (4)", "✦ WEAPONS (4)"), false);
+            AddTab(ForgeTabFilter.ForceField, LocalizationCatalog.T("◆ ESCUDOS (3)", "◆ SHIELDS (3)"), false);
+            AddTab(ForgeTabFilter.WarpDrive, LocalizationCatalog.T("▸ DOBRA (3)", "▸ WARP (3)"), false);
+            AddTab(ForgeTabFilter.RegenAi, LocalizationCatalog.T("+ IA REGEN (3)", "+ REGEN AI (3)"), false);
 
             int pending = ShipForgeBlueprintSystem.CountUndecodedBlueprintsInInventory(_session?.Hangar, _session?.Inventory);
             string bpTabLbl = pending > 0
-                ? LocalizationCatalog.T($"📘 BLUEPRINTS (9) · +{pending}", $"📘 BLUEPRINTS (9) · +{pending}")
-                : LocalizationCatalog.T("📘 BLUEPRINTS (9)", "📘 BLUEPRINTS (9)");
+                ? LocalizationCatalog.T($"◈ BLUEPRINTS (9) · +{pending}", $"◈ BLUEPRINTS (9) · +{pending}")
+                : LocalizationCatalog.T("◈ BLUEPRINTS (9)", "◈ BLUEPRINTS (9)");
             AddTab(ForgeTabFilter.Blueprints, bpTabLbl, true);
         }
 
@@ -678,6 +1003,7 @@ namespace PlanetDiscover.Presentation.UI
             var btn = new Button(() =>
             {
                 _activeTab = tab;
+                RefreshActiveLoadoutStrip();
                 RefreshTabs();
                 RefreshRecipeGrid();
             })
@@ -708,6 +1034,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             bool isEn = IsEnglish();
+            var loadout = _session?.GetOrCreateMothershipLoadout();
             for (int i = 0; i < list.Count; i++)
             {
                 var r = list[i];
@@ -719,9 +1046,12 @@ namespace PlanetDiscover.Presentation.UI
                 bool canDecode = !unlocked && bpCount > 0;
                 bool hasMats = ShipForgeBlueprintSystem.HasMaterials(r, _session?.ResourceMine, _session?.Inventory);
                 int ownedQty = _session?.Inventory != null ? _session.Inventory.GetCount(r.ItemId) : 0;
+                string eqId = loadout != null ? loadout.GetEquippedId(r.Slot) : "";
+                bool isEquipped = !string.IsNullOrEmpty(eqId) && string.Equals(eqId, r.ItemId, StringComparison.OrdinalIgnoreCase);
 
                 var card = new VisualElement { name = $"ShipForgeCard_{r.ItemId}" };
                 card.AddToClassList("sf-recipe-card");
+                card.AddToClassList(GetCardRarityBorderClass(r.Rarity));
                 if (string.Equals(_selectedItemId, r.ItemId, StringComparison.OrdinalIgnoreCase))
                     card.AddToClassList("sf-recipe-card--selected");
                 else if (canDecode)
@@ -742,6 +1072,7 @@ namespace PlanetDiscover.Presentation.UI
 
                 var iconBox = new VisualElement { pickingMode = PickingMode.Ignore };
                 iconBox.AddToClassList("sf-card-icon-box");
+                iconBox.AddToClassList(GetIconBoxRarityClass(r.Rarity));
                 string iconPath = (_activeTab == ForgeTabFilter.Blueprints || !unlocked)
                     ? ShipForgeBlueprintSystem.ResolveBlueprintIconPath(r.Rarity)
                     : (!string.IsNullOrEmpty(def.ThumbnailResourcePath) ? def.ThumbnailResourcePath : MothershipLoadoutSystem.GetSlotDefaultIconPath(r.Slot));
@@ -762,10 +1093,19 @@ namespace PlanetDiscover.Presentation.UI
                 var rarLbl = new Label(GetRarityLabel(r.Rarity, isEn)) { pickingMode = PickingMode.Ignore };
                 rarLbl.AddToClassList("sf-rarity-tag");
                 rarLbl.AddToClassList(GetRarityClass(r.Rarity));
+                var tierLbl = new Label($"T{r.Tier}") { pickingMode = PickingMode.Ignore };
+                tierLbl.AddToClassList("sf-tier-tag");
                 var slotLbl = new Label(GetShortSlotLabel(r.Slot, isEn)) { pickingMode = PickingMode.Ignore };
                 slotLbl.AddToClassList("sf-slot-tag");
                 tags.Add(rarLbl);
+                tags.Add(tierLbl);
                 tags.Add(slotLbl);
+                if (isEquipped)
+                {
+                    var eqTag = new Label(LocalizationCatalog.T("✓ EQUIPADO", "✓ EQUIPPED")) { pickingMode = PickingMode.Ignore };
+                    eqTag.AddToClassList("sf-equipped-tag");
+                    tags.Add(eqTag);
+                }
 
                 string displayName = def.Name.Replace(" [Nave]", "");
                 var nameLbl = new Label(ownedQty > 0 ? $"{displayName} (×{ownedQty})" : displayName) { pickingMode = PickingMode.Ignore };
@@ -789,22 +1129,22 @@ namespace PlanetDiscover.Presentation.UI
                 Label statusLbl;
                 if (canDecode)
                 {
-                    statusLbl = new Label(LocalizationCatalog.T($"✨ DECODIFICAR ({bpCount})", $"✨ DECODE ({bpCount})"));
+                    statusLbl = new Label(LocalizationCatalog.T($"✦ DECODIFICAR ({bpCount})", $"✦ DECODE ({bpCount})"));
                     statusLbl.AddToClassList("sf-status-decode");
                 }
                 else if (!unlocked)
                 {
-                    statusLbl = new Label(LocalizationCatalog.T("🔒 BLUEPRINT", "🔒 BLUEPRINT"));
+                    statusLbl = new Label(LocalizationCatalog.T("◇ BLUEPRINT", "◇ BLUEPRINT"));
                     statusLbl.AddToClassList("sf-status-locked");
                 }
                 else if (hasMats)
                 {
-                    statusLbl = new Label(LocalizationCatalog.T("🔥 PRONTO", "🔥 READY"));
+                    statusLbl = new Label(LocalizationCatalog.T("✦ FORJAR", "✦ READY"));
                     statusLbl.AddToClassList("sf-status-ok");
                 }
                 else
                 {
-                    statusLbl = new Label(LocalizationCatalog.T("FALTAM ITENS", "NEED MATS"));
+                    statusLbl = new Label(LocalizationCatalog.T("FALTAM MATS", "NEED MATS"));
                     statusLbl.AddToClassList("sf-status-short");
                 }
                 statusLbl.pickingMode = PickingMode.Ignore;
@@ -830,11 +1170,16 @@ namespace PlanetDiscover.Presentation.UI
             int bpCount = ShipForgeBlueprintSystem.CountInventoryBlueprintsForRecipe(_session?.Inventory, recipe);
             bool canDecode = !unlocked && bpCount > 0;
             bool hasMats = ShipForgeBlueprintSystem.HasMaterials(recipe, _session?.ResourceMine, _session?.Inventory);
+            var shortfall = ShipForgeBlueprintSystem.ComputeMaterialShortfall(recipe, _session?.ResourceMine, _session?.Inventory);
             int ownedQty = _session?.Inventory != null ? _session.Inventory.GetCount(recipe.ItemId) : 0;
 
-            // Pedestal showcase + moldura
+            _showcaseSelectedIsHolo = !unlocked;
+            _showcaseVfxCanvas?.MarkDirtyRepaint();
+
             if (_showcaseFrameImg != null)
                 _showcaseFrameImg.image = LoadTex(unlocked ? CardUnlockedFrameResourcePath : CardLockedFrameResourcePath);
+            if (_showcaseBurstImg != null)
+                _showcaseBurstImg.style.opacity = unlocked ? 0.50f : 0.25f;
 
             string iconPath = !string.IsNullOrEmpty(def.ThumbnailResourcePath)
                 ? def.ThumbnailResourcePath
@@ -842,33 +1187,63 @@ namespace PlanetDiscover.Presentation.UI
             if (_showcaseIconImg != null)
                 _showcaseIconImg.image = LoadTex(iconPath) ?? LoadTex(MothershipLoadoutSystem.GetSlotDefaultIconPath(recipe.Slot));
 
+            if (_inspBadgesRow != null)
+            {
+                _inspBadgesRow.Clear();
+                var rLbl = new Label(GetRarityLabel(recipe.Rarity, isEn));
+                rLbl.AddToClassList("sf-rarity-tag");
+                rLbl.AddToClassList(GetRarityClass(recipe.Rarity));
+                var tLbl = new Label($"TIER {recipe.Tier}");
+                tLbl.AddToClassList("sf-tier-tag");
+                var sLbl = new Label(MothershipLoadoutSystem.GetSlotName(recipe.Slot, isEn));
+                sLbl.AddToClassList("sf-slot-tag");
+                _inspBadgesRow.Add(rLbl);
+                _inspBadgesRow.Add(tLbl);
+                _inspBadgesRow.Add(sLbl);
+            }
+
             if (_inspNameLbl != null) _inspNameLbl.text = def.Name.Replace(" [Nave]", "");
             if (_inspDescLbl != null) _inspDescLbl.text = def.Description;
             if (_inspStatsLbl != null) _inspStatsLbl.text = MothershipLoadoutSystem.FormatPartBonusSummary(def, isEn);
 
-            // Comparação com módulo atualmente equipado nesse slot
+            // Comparação numérica (Delta ao vivo vs módulo atualmente equipado na Nave-Mãe)
+            var loadout = _session?.GetOrCreateMothershipLoadout();
+            var delta = ShipForgeBlueprintSystem.ComputeUpgradeDelta(loadout, def.Id);
             if (_inspCompareLbl != null)
             {
-                var loadout = _session?.GetOrCreateMothershipLoadout();
-                string eqId = loadout != null ? loadout.GetEquippedId(recipe.Slot) : "";
-                var eqDef = !string.IsNullOrEmpty(eqId) ? ItemCatalog.Get(eqId) : null;
-                if (eqDef == null)
+                if (!delta.Valid || delta.IsSlotEmpty)
                 {
                     _inspCompareLbl.text = LocalizationCatalog.T(
-                        $"Slot atual ({GetShortSlotLabel(recipe.Slot, false)}): Vazio",
-                        $"Current slot ({GetShortSlotLabel(recipe.Slot, true)}): Empty");
+                        $"Slot atual ({GetShortSlotLabel(recipe.Slot, false)}): Vazio — ganho direto ao instalar",
+                        $"Current slot ({GetShortSlotLabel(recipe.Slot, true)}): Empty — direct upgrade on install");
                 }
-                else if (string.Equals(eqDef.Id, def.Id, StringComparison.OrdinalIgnoreCase))
+                else if (delta.IsSameAsEquipped)
                 {
                     _inspCompareLbl.text = LocalizationCatalog.T(
-                        "✓ Este módulo já está equipado na Nave-Mãe.",
-                        "✓ This module is already equipped on the Mothership.");
+                        "✓ Este módulo já está instalado na Nave-Mãe.",
+                        "✓ This module is already installed on the Mothership.");
                 }
                 else
                 {
+                    var eqDef = ItemCatalog.Get(delta.EquippedItemId);
+                    string eqName = eqDef != null ? eqDef.Name.Replace(" [Nave]", "") : delta.EquippedItemId;
                     _inspCompareLbl.text = LocalizationCatalog.T(
-                        $"Equipado hoje: {eqDef.Name.Replace(" [Nave]", "")} ({MothershipLoadoutSystem.FormatPartBonusSummary(eqDef, false)})",
-                        $"Currently equipped: {eqDef.Name.Replace(" [Nave]", "")} ({MothershipLoadoutSystem.FormatPartBonusSummary(eqDef, true)})");
+                        $"Comparado ao equipado ({eqName}):",
+                        $"Compared to equipped ({eqName}):");
+                }
+            }
+
+            if (_inspDeltaStrip != null)
+            {
+                _inspDeltaStrip.Clear();
+                var chips = ShipForgeBlueprintSystem.FormatUpgradeDeltaChips(delta, isEn);
+                for (int i = 0; i < chips.Count; i++)
+                {
+                    var cLbl = new Label(chips[i]);
+                    cLbl.AddToClassList("sf-delta-chip");
+                    if (chips[i].StartsWith("-", StringComparison.Ordinal))
+                        cLbl.AddToClassList("sf-delta-chip--neg");
+                    _inspDeltaStrip.Add(cLbl);
                 }
             }
 
@@ -889,7 +1264,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (!recipe.RequiresBlueprint)
                 {
                     _bpStatusTitleLbl.text = LocalizationCatalog.T("✓ PROJETO PADRÃO DA FROTA (LIBERADO)", "✓ STANDARD FLEET SCHEMATIC (UNLOCKED)");
-                    _bpStatusSubLbl.text = LocalizationCatalog.T("Disponível na Forja Espacial sem precisar de Blueprint.", "Available at the Ship Forge without requiring a Blueprint.");
+                    _bpStatusSubLbl.text = LocalizationCatalog.T("Forja imediata no Hangar sem necessidade de Blueprint.", "Ready to forge at the Hangar without requiring a Blueprint.");
                     _bpStatusActionBtn.style.display = DisplayStyle.None;
                 }
                 else if (unlocked && bpCount > 0)
@@ -898,7 +1273,7 @@ namespace PlanetDiscover.Presentation.UI
                     _bpStatusSubLbl.text = LocalizationCatalog.T(
                         $"Recicle a cópia extra por +{recipe.RecycleMetals} Met, +{recipe.RecycleMinerals} Min, +{recipe.RecycleOrganic} Org e +{recipe.RecycleSovereigns:N0} SOB.",
                         $"Salvage spare copy for +{recipe.RecycleMetals} Met, +{recipe.RecycleMinerals} Min, +{recipe.RecycleOrganic} Org & +{recipe.RecycleSovereigns:N0} SOB.");
-                    _bpStatusActionBtn.text = LocalizationCatalog.T("♻ RECICLAR", "♻ SALVAGE");
+                    _bpStatusActionBtn.text = LocalizationCatalog.T("◈ RECICLAR", "◈ SALVAGE");
                     _bpStatusActionBtn.style.display = DisplayStyle.Flex;
                 }
                 else if (unlocked)
@@ -910,22 +1285,40 @@ namespace PlanetDiscover.Presentation.UI
                 else if (canDecode)
                 {
                     var bpDef = ItemCatalog.Get(recipe.BlueprintItemId);
-                    _bpStatusTitleLbl.text = LocalizationCatalog.T($"✨ {bpDef?.Name ?? "BLUEPRINT"} NA BOLSA (×{bpCount})!", $"✨ {bpDef?.Name ?? "BLUEPRINT"} IN BAG (×{bpCount})!");
-                    _bpStatusSubLbl.text = LocalizationCatalog.T("Decodifique agora para desbloquear esta receita permanentemente.", "Decode now to permanently unlock this recipe.");
-                    _bpStatusActionBtn.text = LocalizationCatalog.T("🔓 DECODIFICAR", "🔓 DECODE");
+                    _bpStatusTitleLbl.text = LocalizationCatalog.T($"✦ {bpDef?.Name ?? "BLUEPRINT"} NA BOLSA (×{bpCount})!", $"✦ {bpDef?.Name ?? "BLUEPRINT"} IN BAG (×{bpCount})!");
+                    _bpStatusSubLbl.text = LocalizationCatalog.T("Decodifique agora para liberar esta receita permanentemente.", "Decode now to permanently unlock this schematic.");
+                    _bpStatusActionBtn.text = LocalizationCatalog.T("✦ DECODIFICAR", "✦ DECODE");
                     _bpStatusActionBtn.style.display = DisplayStyle.Flex;
                 }
                 else
                 {
                     var bpDef = ItemCatalog.Get(recipe.BlueprintItemId);
-                    _bpStatusTitleLbl.text = LocalizationCatalog.T($"🔒 REQUER: {bpDef?.Name ?? recipe.BlueprintItemId}", $"🔒 REQUIRES: {bpDef?.Name ?? recipe.BlueprintItemId}");
+                    _bpStatusTitleLbl.text = LocalizationCatalog.T($"◇ REQUER: {bpDef?.Name ?? recipe.BlueprintItemId}", $"◇ REQUIRES: {bpDef?.Name ?? recipe.BlueprintItemId}");
                     _bpStatusSubLbl.text = isEn ? recipe.DropSourceEn : recipe.DropSourcePt;
-                    _bpStatusActionBtn.text = LocalizationCatalog.T("📘 ONDE DROPA", "📘 DROP TABLE");
+                    _bpStatusActionBtn.text = LocalizationCatalog.T("◈ ONDE DROPA", "◈ DROP TABLE");
                     _bpStatusActionBtn.style.display = DisplayStyle.Flex;
                 }
             }
 
-            // Grade de 4 Materiais Necessários
+            // Resumo de faltas + Grade de 4 Materiais com barra de progresso
+            if (_matShortfallLbl != null)
+            {
+                _matShortfallLbl.RemoveFromClassList("sf-mat-shortfall-hdr");
+                _matShortfallLbl.RemoveFromClassList("sf-mat-ready-hdr");
+                if (shortfall.HasAll)
+                {
+                    _matShortfallLbl.text = LocalizationCatalog.T("✓ 100% DOS MATERIAIS PRONTOS", "✓ 100% MATERIALS READY");
+                    _matShortfallLbl.AddToClassList("sf-mat-ready-hdr");
+                }
+                else
+                {
+                    _matShortfallLbl.text = LocalizationCatalog.T(
+                        $"Faltam: {shortfall.FormatMissingSummary(false)}",
+                        $"Missing: {shortfall.FormatMissingSummary(true)}");
+                    _matShortfallLbl.AddToClassList("sf-mat-shortfall-hdr");
+                }
+            }
+
             if (_matGridHost != null)
             {
                 _matGridHost.Clear();
@@ -941,19 +1334,19 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (canDecode)
                 {
-                    _primaryCtaBtn.text = LocalizationCatalog.T("🔓 DECODIFICAR BLUEPRINT", "🔓 DECODE BLUEPRINT");
+                    _primaryCtaBtn.text = LocalizationCatalog.T("✦ DECODIFICAR BLUEPRINT", "✦ DECODE BLUEPRINT");
                     _primaryCtaBtn.style.backgroundImage = new StyleBackground(LoadTex(UnlockBtnResourcePath));
                     _primaryCtaBtn.RemoveFromClassList("sf-primary-cta--disabled");
                 }
                 else if (!unlocked)
                 {
-                    _primaryCtaBtn.text = LocalizationCatalog.T("🔒 PROJETO BLOQUEADO (VER DROPS)", "🔒 LOCKED (VIEW DROP TABLE)");
+                    _primaryCtaBtn.text = LocalizationCatalog.T("◇ PROJETO BLOQUEADO (VER DROPS)", "◇ LOCKED (VIEW DROP TABLE)");
                     _primaryCtaBtn.style.backgroundImage = new StyleBackground(LoadTex(UnlockBtnResourcePath));
                     _primaryCtaBtn.AddToClassList("sf-primary-cta--disabled");
                 }
                 else if (hasMats)
                 {
-                    _primaryCtaBtn.text = LocalizationCatalog.T("🔥 FORJAR MÓDULO ESPACIAL", "🔥 FORGE SHIP MODULE");
+                    _primaryCtaBtn.text = LocalizationCatalog.T("✦ FORJAR MÓDULO ESPACIAL", "✦ FORGE SHIP MODULE");
                     _primaryCtaBtn.style.backgroundImage = new StyleBackground(LoadTex(CraftBtnResourcePath));
                     _primaryCtaBtn.RemoveFromClassList("sf-primary-cta--disabled");
                 }
@@ -969,6 +1362,12 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _equipNowBtn.style.display = ownedQty > 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 _equipNowBtn.text = LocalizationCatalog.T($"⚡ EQUIPAR (×{ownedQty})", $"⚡ EQUIP (×{ownedQty})");
+            }
+
+            if (_smeltSpareBtn != null)
+            {
+                _smeltSpareBtn.style.display = ownedQty > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                _smeltSpareBtn.text = LocalizationCatalog.T("✦ FUNDIR", "✦ SMELT");
             }
 
             if (_feedbackLbl != null)
@@ -995,20 +1394,57 @@ namespace PlanetDiscover.Presentation.UI
 
             var col = new VisualElement { pickingMode = PickingMode.Ignore };
             col.AddToClassList("sf-mat-text");
+
+            var topRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            topRow.AddToClassList("sf-mat-top-row");
             var nLbl = new Label(name) { pickingMode = PickingMode.Ignore };
             nLbl.AddToClassList("sf-mat-name");
+            topRow.Add(nLbl);
+            if (missing)
+            {
+                var defLbl = new Label($"-{need - have:N0}") { pickingMode = PickingMode.Ignore };
+                defLbl.AddToClassList("sf-mat-deficit");
+                topRow.Add(defLbl);
+            }
+
             var qLbl = new Label($"{have:N0} / {need:N0}") { pickingMode = PickingMode.Ignore };
             qLbl.AddToClassList("sf-mat-qty");
             if (missing) qLbl.AddToClassList("sf-mat-qty--missing");
-            col.Add(nLbl);
+
+            var barTrack = new VisualElement { pickingMode = PickingMode.Ignore };
+            barTrack.AddToClassList("sf-mat-bar-track");
+            var barFill = new VisualElement { pickingMode = PickingMode.Ignore };
+            barFill.AddToClassList("sf-mat-bar-fill");
+            if (missing) barFill.AddToClassList("sf-mat-bar-fill--missing");
+            float pct = need > 0 ? Mathf.Clamp01(have / (float)need) * 100f : 100f;
+            barFill.style.width = Length.Percent(pct);
+            barTrack.Add(barFill);
+
+            col.Add(topRow);
             col.Add(qLbl);
+            col.Add(barTrack);
             tile.Add(col);
             _matGridHost.Add(tile);
         }
 
         // =========================================================================
-        // AÇÕES DO JOGADOR + OS 4 SUB-MODAIS AAA
+        // AÇÕES DO JOGADOR + OS 5 SUB-MODAIS AAA
         // =========================================================================
+        private void OnRecycleAllDuplicateBlueprintsClicked()
+        {
+            if (_session == null) return;
+            var res = ShipForgeBlueprintSystem.TryRecycleAllDuplicateBlueprints(_session.Hangar, _session.ResourceMine, _session.Inventory);
+            _feedbackMsg = res.Message;
+            _feedbackIsError = !res.Ok;
+            if (res.Ok)
+            {
+                SfxBus.RaiseToast(res.Message);
+                Notify3DForgeBurst(blueprintDecoded: true);
+                _onStateMutated?.Invoke();
+            }
+            RefreshAll();
+        }
+
         private void OnBpStatusBtnClicked()
         {
             var recipe = ShipForgeBlueprintSystem.GetRecipeByItemId(_selectedItemId);
@@ -1030,6 +1466,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (res.Ok)
                 {
                     SfxBus.RaiseToast(res.Message);
+                    Notify3DForgeBurst(blueprintDecoded: true);
                     _onStateMutated?.Invoke();
                 }
                 RefreshAll();
@@ -1058,11 +1495,12 @@ namespace PlanetDiscover.Presentation.UI
                 OpenDropGuideModal();
                 return;
             }
-            if (!ShipForgeBlueprintSystem.HasMaterials(recipe, _session?.ResourceMine, _session?.Inventory))
+            var shortfall = ShipForgeBlueprintSystem.ComputeMaterialShortfall(recipe, _session?.ResourceMine, _session?.Inventory);
+            if (!shortfall.HasAll)
             {
                 _feedbackMsg = LocalizationCatalog.T(
-                    "Faltam Metais, Minerais, Matéria Orgânica ou Soberanos para forjar este módulo.",
-                    "Missing Metals, Minerals, Organic Matter or Sovereigns to forge this module.");
+                    $"Faltam recursos para forjar: {shortfall.FormatMissingSummary(false)}.",
+                    $"Missing forge materials: {shortfall.FormatMissingSummary(true)}.");
                 _feedbackIsError = true;
                 SfxBus.RaiseToast(_feedbackMsg);
                 RefreshInspector();
@@ -1097,8 +1535,10 @@ namespace PlanetDiscover.Presentation.UI
             _subModalCard.RemoveFromClassList("sf-submodal-card--wide");
             _subModalContent.Clear();
 
+            bool isEn = IsEnglish();
             var kicker = new Label(LocalizationCatalog.T("CONFIRMAR FUNDIÇÃO ESTELAR", "CONFIRM STELLAR FORGING"));
             kicker.AddToClassList("sf-sub-kicker");
+            kicker.AddToClassList("sf-sub-kicker--gold");
             var title = new Label(def.Name.Replace(" [Nave]", ""));
             title.AddToClassList("sf-sub-title");
 
@@ -1109,17 +1549,24 @@ namespace PlanetDiscover.Presentation.UI
             icon.AddToClassList("sf-sub-icon");
             heroRow.Add(icon);
 
-            var stats = new Label(MothershipLoadoutSystem.FormatPartBonusSummary(def, IsEnglish()));
+            var delta = ShipForgeBlueprintSystem.ComputeUpgradeDelta(_session?.GetOrCreateMothershipLoadout(), def.Id);
+            string deltaLine = delta.Valid && !delta.IsSameAsEquipped && delta.CombatPowerDelta != 0
+                ? LocalizationCatalog.T(
+                    $"\nImpacto na Nave: {delta.CurrentCombatPower:N0} → {delta.ProjectedCombatPower:N0} PC ({(delta.CombatPowerDelta > 0 ? "+" : "")}{delta.CombatPowerDelta} PC)",
+                    $"\nShip Impact: {delta.CurrentCombatPower:N0} → {delta.ProjectedCombatPower:N0} CP ({(delta.CombatPowerDelta > 0 ? "+" : "")}{delta.CombatPowerDelta} CP)")
+                : "";
+
+            var stats = new Label(MothershipLoadoutSystem.FormatPartBonusSummary(def, isEn) + deltaLine);
             stats.AddToClassList("sf-sub-body");
 
             var costs = new VisualElement();
             costs.AddToClassList("sf-sub-cost-strip");
-            costs.Add(MakeSubChip(LocalizationCatalog.T($"-{recipe.MetalsCost} Metais", $"-{recipe.MetalsCost} Metals")));
-            costs.Add(MakeSubChip(LocalizationCatalog.T($"-{recipe.MineralsCost} Minerais", $"-{recipe.MineralsCost} Minerals")));
-            costs.Add(MakeSubChip(LocalizationCatalog.T($"-{recipe.OrganicCost} Mat. Orgânica", $"-{recipe.OrganicCost} Organic")));
-            costs.Add(MakeSubChip($"-{recipe.SovereignsCost:N0} SOB"));
+            costs.Add(MakeSubCostChip(MetalsIconPath, LocalizationCatalog.T($"-{recipe.MetalsCost} Metais", $"-{recipe.MetalsCost} Metals")));
+            costs.Add(MakeSubCostChip(MineralsIconPath, LocalizationCatalog.T($"-{recipe.MineralsCost} Minerais", $"-{recipe.MineralsCost} Minerals")));
+            costs.Add(MakeSubCostChip(OrganicIconPath, LocalizationCatalog.T($"-{recipe.OrganicCost} Orgânica", $"-{recipe.OrganicCost} Organic")));
+            costs.Add(MakeSubCostChip(SovereignsIconPath, $"-{recipe.SovereignsCost:N0} SOB"));
 
-            var autoEqToggle = new Toggle(LocalizationCatalog.T("Equipar imediatamente na Nave-Mãe após forjar", "Immediately equip on Mothership after forging"))
+            var autoEqToggle = new Toggle(LocalizationCatalog.T("Equipar imediatamente na Nave-Mãe após forjar", "Immediately install on Mothership after forging"))
             {
                 name = "ShipForgeAutoEquipToggle",
                 value = _autoEquipOnForge
@@ -1133,7 +1580,7 @@ namespace PlanetDiscover.Presentation.UI
             var confirmBtn = new Button(() => ExecuteConfirmedForge(recipe.ItemId))
             {
                 name = "ShipForgeConfirmExecuteBtn",
-                text = LocalizationCatalog.T("🔥 CONFIRMAR FORJA", "🔥 CONFIRM FORGE")
+                text = LocalizationCatalog.T("✦ CONFIRMAR FORJA", "✦ CONFIRM FORGE")
             };
             confirmBtn.AddToClassList("sf-primary-cta");
             confirmBtn.style.backgroundImage = new StyleBackground(LoadTex(CraftBtnResourcePath));
@@ -1156,8 +1603,7 @@ namespace PlanetDiscover.Presentation.UI
             _subModalContent.Add(autoEqToggle);
             _subModalContent.Add(btnRow);
 
-            _subModalBackdrop.style.display = DisplayStyle.Flex;
-            _subModalBackdrop.BringToFront();
+            ShowSubModal();
         }
 
         private void ExecuteConfirmedForge(string itemId)
@@ -1175,6 +1621,7 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             SfxBus.RaiseToast(res.Message);
+            Notify3DForgeBurst(blueprintDecoded: false);
             _onStateMutated?.Invoke();
             RefreshAll();
             OpenForgeResultModal(itemId, res.AutoEquipped);
@@ -1191,25 +1638,40 @@ namespace PlanetDiscover.Presentation.UI
             _subModalCard.RemoveFromClassList("sf-submodal-card--wide");
             _subModalContent.Clear();
 
-            var kicker = new Label(LocalizationCatalog.T("✦ FUNDIÇÃO CONCLUÍDA COM SUCESSO ✦", "✦ STELLAR FORGING COMPLETE ✦"));
+            bool isEn = IsEnglish();
+            string rarityTitle = GetRarityLabel(recipe.Rarity, isEn);
+            var kicker = new Label(LocalizationCatalog.T(
+                $"✦ FUNDIÇÃO {rarityTitle} CONCLUÍDA ✦",
+                $"✦ {rarityTitle} FORGING COMPLETE ✦"));
             kicker.AddToClassList("sf-sub-kicker");
+            kicker.AddToClassList("sf-sub-kicker--gold");
+
             var title = new Label(def.Name.Replace(" [Nave]", ""));
             title.AddToClassList("sf-sub-title");
 
             var heroRow = new VisualElement();
             heroRow.AddToClassList("sf-sub-hero-row");
+            var burstTex = LoadTex(ResultBurstResourcePath);
+            if (burstTex != null)
+            {
+                var burst = new Image { image = burstTex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                burst.AddToClassList("sf-sub-burst-bg");
+                heroRow.Add(burst);
+            }
             string iconPath = !string.IsNullOrEmpty(def.ThumbnailResourcePath) ? def.ThumbnailResourcePath : MothershipLoadoutSystem.GetSlotDefaultIconPath(recipe.Slot);
             var icon = new Image { image = LoadTex(iconPath), scaleMode = ScaleMode.ScaleToFit };
             icon.AddToClassList("sf-sub-icon");
             heroRow.Add(icon);
 
-            var desc = new Label(wasAutoEquipped
+            var currentStats = MothershipLoadoutSystem.ComputeStats(_session?.GetOrCreateMothershipLoadout());
+            string cpFooter = isEn ? $"\nTotal Ship Power: {currentStats.CombatPower:N0} CP" : $"\nPoder Total da Nave: {currentStats.CombatPower:N0} PC";
+            var desc = new Label((wasAutoEquipped
                 ? LocalizationCatalog.T(
                     $"Módulo forjado e instalado automaticamente na Nave-Mãe!\n{MothershipLoadoutSystem.FormatPartBonusSummary(def, false)}",
                     $"Module forged and automatically installed on the Mothership!\n{MothershipLoadoutSystem.FormatPartBonusSummary(def, true)}")
                 : LocalizationCatalog.T(
                     $"Módulo forjado e guardado no estoque do Hangar!\n{MothershipLoadoutSystem.FormatPartBonusSummary(def, false)}",
-                    $"Module forged and stored in Hangar inventory!\n{MothershipLoadoutSystem.FormatPartBonusSummary(def, true)}"));
+                    $"Module forged and stored in Hangar inventory!\n{MothershipLoadoutSystem.FormatPartBonusSummary(def, true)}")) + cpFooter);
             desc.AddToClassList("sf-sub-body");
 
             var btnRow = new VisualElement();
@@ -1231,7 +1693,7 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = "ShipForgeResultEquipBtn",
-                    text = LocalizationCatalog.T("⚡ EQUIPAR NA NAVE AGORA", "⚡ EQUIP ON SHIP NOW")
+                    text = LocalizationCatalog.T("⚡ EQUIPAR NA NAVE AGORA", "⚡ INSTALL ON SHIP NOW")
                 };
                 eqBtn.AddToClassList("sf-primary-cta");
                 eqBtn.style.backgroundImage = new StyleBackground(LoadTex(CraftBtnResourcePath));
@@ -1254,8 +1716,7 @@ namespace PlanetDiscover.Presentation.UI
             _subModalContent.Add(desc);
             _subModalContent.Add(btnRow);
 
-            _subModalBackdrop.style.display = DisplayStyle.Flex;
-            _subModalBackdrop.BringToFront();
+            ShowSubModal();
         }
 
         // ---- SUB-MODAL 3: DECODIFICAÇÃO DE BLUEPRINT ----
@@ -1279,7 +1740,7 @@ namespace PlanetDiscover.Presentation.UI
             heroRow.AddToClassList("sf-sub-hero-row");
             var bpIcon = new Image { image = LoadTex(ShipForgeBlueprintSystem.ResolveBlueprintIconPath(recipe.Rarity)), scaleMode = ScaleMode.ScaleToFit };
             bpIcon.AddToClassList("sf-sub-icon");
-            var arrow = new Label("➜");
+            var arrow = new Label("→");
             arrow.AddToClassList("sf-sub-arrow");
             string modIconPath = !string.IsNullOrEmpty(def.ThumbnailResourcePath) ? def.ThumbnailResourcePath : MothershipLoadoutSystem.GetSlotDefaultIconPath(recipe.Slot);
             var modIcon = new Image { image = LoadTex(modIconPath), scaleMode = ScaleMode.ScaleToFit };
@@ -1289,9 +1750,16 @@ namespace PlanetDiscover.Presentation.UI
             heroRow.Add(modIcon);
 
             var desc = new Label(LocalizationCatalog.T(
-                $"Consumir 1× {bpDef?.Name ?? "Blueprint"} para liberar permanentemente a fabricação de {def.Name.Replace(" [Nave]", "")} na Forja Espacial.\nBônus do módulo: {MothershipLoadoutSystem.FormatPartBonusSummary(def, false)}",
-                $"Consume 1× {bpDef?.Name ?? "Blueprint"} to permanently unlock forging {def.Name.Replace(" [Nave]", "")} in the Ship Forge.\nModule stats: {MothershipLoadoutSystem.FormatPartBonusSummary(def, true)}"));
+                $"Consumir 1× {bpDef?.Name ?? "Blueprint"} para liberar permanentemente a forja de {def.Name.Replace(" [Nave]", "")}.\nBônus do módulo: {MothershipLoadoutSystem.FormatPartBonusSummary(def, false)}",
+                $"Consume 1× {bpDef?.Name ?? "Blueprint"} to permanently unlock forging {def.Name.Replace(" [Nave]", "")}.\nModule stats: {MothershipLoadoutSystem.FormatPartBonusSummary(def, true)}"));
             desc.AddToClassList("sf-sub-body");
+
+            var costPreview = new VisualElement();
+            costPreview.AddToClassList("sf-sub-cost-strip");
+            costPreview.Add(MakeSubCostChip(MetalsIconPath, LocalizationCatalog.T($"Forja: {recipe.MetalsCost} Metais", $"Forge: {recipe.MetalsCost} Metals")));
+            costPreview.Add(MakeSubCostChip(MineralsIconPath, LocalizationCatalog.T($"{recipe.MineralsCost} Minerais", $"{recipe.MineralsCost} Minerals")));
+            costPreview.Add(MakeSubCostChip(OrganicIconPath, LocalizationCatalog.T($"{recipe.OrganicCost} Orgânica", $"{recipe.OrganicCost} Organic")));
+            costPreview.Add(MakeSubCostChip(SovereignsIconPath, $"{recipe.SovereignsCost:N0} SOB"));
 
             var btnRow = new VisualElement();
             btnRow.AddToClassList("sf-sub-btn-row");
@@ -1305,6 +1773,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (res.Ok)
                 {
                     SfxBus.RaiseToast(res.Message);
+                    Notify3DForgeBurst(blueprintDecoded: true);
                     _onStateMutated?.Invoke();
                 }
                 CloseSubModal();
@@ -1312,7 +1781,7 @@ namespace PlanetDiscover.Presentation.UI
             })
             {
                 name = "ShipForgeDecodeConfirmBtn",
-                text = LocalizationCatalog.T("🔓 DECODIFICAR & DESBLOQUEAR", "🔓 DECODE & UNLOCK")
+                text = LocalizationCatalog.T("✦ DECODIFICAR & DESBLOQUEAR", "✦ DECODE & UNLOCK")
             };
             decodeBtn.AddToClassList("sf-primary-cta");
             decodeBtn.style.backgroundImage = new StyleBackground(LoadTex(UnlockBtnResourcePath));
@@ -1331,10 +1800,10 @@ namespace PlanetDiscover.Presentation.UI
             _subModalContent.Add(title);
             _subModalContent.Add(heroRow);
             _subModalContent.Add(desc);
+            _subModalContent.Add(costPreview);
             _subModalContent.Add(btnRow);
 
-            _subModalBackdrop.style.display = DisplayStyle.Flex;
-            _subModalBackdrop.BringToFront();
+            ShowSubModal();
         }
 
         // ---- SUB-MODAL 4: GUIA TÁTICO DE DROP DE BLUEPRINTS ----
@@ -1351,10 +1820,24 @@ namespace PlanetDiscover.Presentation.UI
             var title = new Label(LocalizationCatalog.T("ONDE DROPAR PROJETOS DE MÓDULOS ESPACIAIS", "WHERE TO DROP SHIP MODULE BLUEPRINTS"));
             title.AddToClassList("sf-sub-title");
 
-            var summary = new Label(LocalizationCatalog.T(
-                "• Monstros Soldados Nv.3+: 2,8%–8,5% (Raro Nv.3–9 · Raro/Épico Nv.10–24 · Épico/Lendário Nv.25+)\n• Monstros Generais (Elites): 22% base (até 55% com Sorte/Darma)  ·  Chefes Únicos (Bosses): 52% base (até 92%)\n• Naves Inimigas em Órbita (Espaço 3D): Caças 8% · Cruzadores c/ Escudo 24% · Dreadnoughts Boss 68%",
-                "• Soldier Monsters Lv.3+: 2.8%–8.5% (Rare Lv.3–9 · Rare/Epic Lv.10–24 · Epic/Legendary Lv.25+)\n• General Monsters (Elites): 22% base (up to 55% w/ Luck)  ·  Unique Bosses: 52% base (up to 92%)\n• Orbital Enemy Ships (3D Space): Fighters 8% · Shielded Cruisers 24% · Boss Dreadnoughts 68%"));
-            summary.AddToClassList("sf-sub-body");
+            // 3 Cartões de Fontes de Drop (escaneáveis em 1 segundo!)
+            var tiersRow = new VisualElement();
+            tiersRow.AddToClassList("sf-guide-tiers-row");
+            tiersRow.Add(BuildDropTierCard(
+                LocalizationCatalog.T("SOLDADOS PLANETÁRIOS (NV.3+)", "PLANETARY SOLDIERS (LV.3+)"),
+                LocalizationCatalog.T("2,8%–8,5% base · Raro (Nv.3–9), Raro/Épico (Nv.10–24), Épico/Lendário (Nv.25+)",
+                    "2.8%–8.5% base · Rare (Lv.3–9), Rare/Epic (Lv.10–24), Epic/Legendary (Lv.25+)"),
+                isBoss: false));
+            tiersRow.Add(BuildDropTierCard(
+                LocalizationCatalog.T("GENERAIS & CHEFES ÚNICOS", "GENERALS & UNIQUE BOSSES"),
+                LocalizationCatalog.T("Generais: 22% base (até 55%) · Chefes Únicos: 52% base (até 92% c/ Sorte)",
+                    "Generals: 22% base (up to 55%) · Unique Bosses: 52% base (up to 92% w/ Luck)"),
+                isBoss: true));
+            tiersRow.Add(BuildDropTierCard(
+                LocalizationCatalog.T("NAVES EM ÓRBITA (ESPAÇO 3D)", "ORBITAL SHIPS (3D SPACE)"),
+                LocalizationCatalog.T("Caças: 8% · Cruzadores c/ Escudo: 24% · Dreadnoughts Boss: 68%",
+                    "Fighters: 8% · Shielded Cruisers: 24% · Boss Dreadnoughts: 68%"),
+                isBoss: false));
 
             var scroll = new ScrollView(ScrollViewMode.Vertical) { name = "ShipForgeDropGuideScroll" };
             scroll.AddToClassList("sf-guide-scroll");
@@ -1385,26 +1868,32 @@ namespace PlanetDiscover.Presentation.UI
                 left.Add(ico);
                 left.Add(info);
 
-                Label badge;
-                if (unlocked)
+                row.Add(left);
+
+                if (!unlocked && inBag > 0)
                 {
-                    badge = new Label(LocalizationCatalog.T("✓ DESBLOQUEADO", "✓ UNLOCKED"));
-                    badge.AddToClassList("sf-status-ok");
-                }
-                else if (inBag > 0)
-                {
-                    badge = new Label(LocalizationCatalog.T($"✨ NA BOLSA (×{inBag})", $"✨ IN BAG (×{inBag})"));
-                    badge.AddToClassList("sf-status-decode");
+                    string capturedId = r.ItemId;
+                    var decNowBtn = new Button(() =>
+                    {
+                        _selectedItemId = capturedId;
+                        OpenBlueprintUnlockModal(capturedId);
+                    })
+                    {
+                        text = LocalizationCatalog.T($"✦ DECODIFICAR (×{inBag})", $"✦ DECODE (×{inBag})")
+                    };
+                    decNowBtn.AddToClassList("sf-mini-btn");
+                    row.Add(decNowBtn);
                 }
                 else
                 {
-                    badge = new Label(LocalizationCatalog.T("🔒 PENDENTE", "🔒 LOCKED"));
-                    badge.AddToClassList("sf-status-locked");
+                    Label badge = unlocked
+                        ? new Label(LocalizationCatalog.T("✓ DESBLOQUEADO", "✓ UNLOCKED"))
+                        : new Label(LocalizationCatalog.T("◇ PENDENTE", "◇ LOCKED"));
+                    badge.AddToClassList(unlocked ? "sf-status-ok" : "sf-status-locked");
+                    badge.AddToClassList("sf-status-badge");
+                    row.Add(badge);
                 }
-                badge.AddToClassList("sf-status-badge");
 
-                row.Add(left);
-                row.Add(badge);
                 scroll.Add(row);
             }
 
@@ -1417,12 +1906,101 @@ namespace PlanetDiscover.Presentation.UI
 
             _subModalContent.Add(kicker);
             _subModalContent.Add(title);
-            _subModalContent.Add(summary);
+            _subModalContent.Add(tiersRow);
             _subModalContent.Add(scroll);
             _subModalContent.Add(closeBtn);
 
+            ShowSubModal();
+        }
+
+        // ---- SUB-MODAL 5: CONFIRMAR FUNDIÇÃO DE MÓDULO SOBRESSALENTE (45% RETORNO) ----
+        public void OpenSmeltConfirmModal(string itemId)
+        {
+            var recipe = ShipForgeBlueprintSystem.GetRecipeByItemId(itemId);
+            var def = ItemCatalog.Get(itemId);
+            var yield = ShipForgeBlueprintSystem.GetModuleSmeltYield(itemId);
+            if (recipe == null || def == null || !yield.Valid || _subModalContent == null) return;
+
+            _activeSubModal = SubModalKind.ConfirmSmelt;
+            _subModalCard.RemoveFromClassList("sf-submodal-card--wide");
+            _subModalContent.Clear();
+
+            var kicker = new Label(LocalizationCatalog.T("RECICLAGEM NO CADINHO · RETORNO DE 45%", "CRUCIBLE SMELTING · 45% MATERIAL RETURN"));
+            kicker.AddToClassList("sf-sub-kicker");
+            kicker.AddToClassList("sf-sub-kicker--gold");
+            var title = new Label(def.Name.Replace(" [Nave]", ""));
+            title.AddToClassList("sf-sub-title");
+
+            var heroRow = new VisualElement();
+            heroRow.AddToClassList("sf-sub-hero-row");
+            string iconPath = !string.IsNullOrEmpty(def.ThumbnailResourcePath) ? def.ThumbnailResourcePath : MothershipLoadoutSystem.GetSlotDefaultIconPath(recipe.Slot);
+            var icon = new Image { image = LoadTex(iconPath), scaleMode = ScaleMode.ScaleToFit };
+            icon.AddToClassList("sf-sub-icon");
+            heroRow.Add(icon);
+
+            var body = new Label(LocalizationCatalog.T(
+                "Fundir 1 cópia sobressalente deste módulo no cadinho da Forja Espacial? O módulo equipado na Nave-Mãe NÃO será afetado.",
+                "Smelt 1 spare copy of this module in the Ship Forge crucible? The module currently installed on the Mothership will NOT be affected."));
+            body.AddToClassList("sf-sub-body");
+
+            var returns = new VisualElement();
+            returns.AddToClassList("sf-sub-cost-strip");
+            returns.Add(MakeSubCostChip(MetalsIconPath, LocalizationCatalog.T($"+{yield.Metals} Metais", $"+{yield.Metals} Metals")));
+            returns.Add(MakeSubCostChip(MineralsIconPath, LocalizationCatalog.T($"+{yield.Minerals} Minerais", $"+{yield.Minerals} Minerals")));
+            returns.Add(MakeSubCostChip(OrganicIconPath, LocalizationCatalog.T($"+{yield.Organic} Orgânica", $"+{yield.Organic} Organic")));
+            returns.Add(MakeSubCostChip(SovereignsIconPath, $"+{yield.Sovereigns:N0} SOB"));
+
+            var btnRow = new VisualElement();
+            btnRow.AddToClassList("sf-sub-btn-row");
+
+            var smeltBtn = new Button(() =>
+            {
+                if (_session == null) return;
+                var res = ShipForgeBlueprintSystem.TrySmeltSpareShipModule(_session.ResourceMine, _session.Inventory, recipe.ItemId);
+                _feedbackMsg = res.Message;
+                _feedbackIsError = !res.Ok;
+                if (res.Ok)
+                {
+                    SfxBus.RaiseToast(res.Message);
+                    Notify3DForgeBurst(blueprintDecoded: false);
+                    _onStateMutated?.Invoke();
+                }
+                CloseSubModal();
+                RefreshAll();
+            })
+            {
+                name = "ShipForgeSmeltConfirmBtn",
+                text = LocalizationCatalog.T("✦ CONFIRMAR FUNDIÇÃO", "✦ CONFIRM SMELT")
+            };
+            smeltBtn.AddToClassList("sf-primary-cta");
+            smeltBtn.style.backgroundImage = new StyleBackground(LoadTex(CraftBtnResourcePath));
+
+            var cancelBtn = new Button(CloseSubModal)
+            {
+                name = "ShipForgeSmeltCancelBtn",
+                text = LocalizationCatalog.T("CANCELAR", "CANCEL")
+            };
+            cancelBtn.AddToClassList("sf-secondary-cta");
+
+            btnRow.Add(smeltBtn);
+            btnRow.Add(cancelBtn);
+
+            _subModalContent.Add(kicker);
+            _subModalContent.Add(title);
+            _subModalContent.Add(heroRow);
+            _subModalContent.Add(body);
+            _subModalContent.Add(returns);
+            _subModalContent.Add(btnRow);
+
+            ShowSubModal();
+        }
+
+        private void ShowSubModal()
+        {
+            if (_subModalBackdrop == null) return;
             _subModalBackdrop.style.display = DisplayStyle.Flex;
             _subModalBackdrop.BringToFront();
+            _subModalVfxCanvas?.MarkDirtyRepaint();
         }
 
         public void CloseSubModal()
@@ -1435,11 +2013,55 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         // HELPERS
         // =========================================================================
-        private static Label MakeSubChip(string txt)
+        private static void Notify3DForgeBurst(bool blueprintDecoded)
         {
-            var l = new Label(txt);
-            l.AddToClassList("sf-sub-chip");
-            return l;
+            var vfx = FindFirstObjectByType<HangarForgeLavaVfxController>();
+            if (vfx != null && vfx.IsBuilt)
+                vfx.TriggerForgeCraftBurst(blueprintDecoded);
+        }
+
+        private VisualElement BuildDropTierCard(string titleText, string descText, bool isBoss)
+        {
+            var card = new VisualElement();
+            card.AddToClassList("sf-guide-tier-card");
+            if (isBoss) card.AddToClassList("sf-guide-tier-card--boss");
+            var t = new Label(titleText);
+            t.AddToClassList("sf-guide-tier-title");
+            if (isBoss) t.AddToClassList("sf-guide-tier-card--boss-title");
+            var d = new Label(descText);
+            d.AddToClassList("sf-guide-tier-desc");
+            card.Add(t);
+            card.Add(d);
+            return card;
+        }
+
+        private VisualElement MakeSubCostChip(string iconPath, string txt)
+        {
+            var chip = new VisualElement { pickingMode = PickingMode.Ignore };
+            chip.AddToClassList("sf-sub-chip");
+            var tex = LoadTex(iconPath);
+            if (tex != null)
+            {
+                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                img.AddToClassList("sf-sub-chip-icon");
+                chip.Add(img);
+            }
+            var l = new Label(txt) { pickingMode = PickingMode.Ignore };
+            l.AddToClassList("sf-sub-chip-lbl");
+            chip.Add(l);
+            return chip;
+        }
+
+        private static ForgeTabFilter MapSlotToTab(MothershipSlotType slot)
+        {
+            switch (slot)
+            {
+                case MothershipSlotType.Weapon:     return ForgeTabFilter.Weapons;
+                case MothershipSlotType.ForceField: return ForgeTabFilter.ForceField;
+                case MothershipSlotType.WarpDrive:  return ForgeTabFilter.WarpDrive;
+                case MothershipSlotType.RegenAi:    return ForgeTabFilter.RegenAi;
+                default:                            return ForgeTabFilter.All;
+            }
         }
 
         private static bool IsEnglish()
@@ -1464,6 +2086,28 @@ namespace PlanetDiscover.Presentation.UI
                 case EquipmentRarityTier.Epic:      return "sf-rarity-epic";
                 case EquipmentRarityTier.Rare:      return "sf-rarity-rare";
                 default:                            return "sf-rarity-normal";
+            }
+        }
+
+        private static string GetCardRarityBorderClass(EquipmentRarityTier tier)
+        {
+            switch (tier)
+            {
+                case EquipmentRarityTier.Legendary: return "sf-card--rarity-legendary";
+                case EquipmentRarityTier.Epic:      return "sf-card--rarity-epic";
+                case EquipmentRarityTier.Rare:      return "sf-card--rarity-rare";
+                default:                            return "sf-card--rarity-normal";
+            }
+        }
+
+        private static string GetIconBoxRarityClass(EquipmentRarityTier tier)
+        {
+            switch (tier)
+            {
+                case EquipmentRarityTier.Legendary: return "sf-card-icon-box--legendary";
+                case EquipmentRarityTier.Epic:      return "sf-card-icon-box--epic";
+                case EquipmentRarityTier.Rare:      return "sf-card-icon-box--rare";
+                default:                            return "";
             }
         }
 

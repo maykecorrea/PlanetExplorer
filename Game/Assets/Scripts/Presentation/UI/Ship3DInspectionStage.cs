@@ -16,9 +16,9 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Vector3 StageOrigin = new Vector3(1200f, -500f, 1200f);
         public const int StageTextureWidth = 1280;
         public const int StageTextureHeight = 840;
-        public const float DefaultYawDegrees = -32f;
-        public const float DefaultPitchDegrees = 14f;
-        public const float DefaultCamDistance = 4.45f;
+        public const float DefaultYawDegrees = -34f;
+        public const float DefaultPitchDegrees = 12f;
+        public const float DefaultCamDistance = 4.65f;
         private const float MinCamDistance = 2.85f;
         private const float MaxCamDistance = 6.80f;
 
@@ -39,7 +39,7 @@ namespace PlanetDiscover.Presentation.UI
         private float _yawDegrees = DefaultYawDegrees;
         private float _pitchDegrees = DefaultPitchDegrees;
         private float _camDistance = DefaultCamDistance;
-        private float _autoSpinSpeed = 14f;
+        private float _autoSpinSpeed = 12f;
         private float _equipPulseRemaining;
         private bool _stageVisible;
 
@@ -50,7 +50,11 @@ namespace PlanetDiscover.Presentation.UI
 
         public RenderTexture StageTexture => _renderTex;
         public GameObject ShipModel => _shipModel;
+        public Transform ShipPivot => _shipPivot;
+        public Camera StageCamera => _stageCam;
         public bool IsStageVisible => _stageVisible;
+        public float CurrentYawDegrees => _yawDegrees;
+        public float CurrentPitchDegrees => _pitchDegrees;
 
         public void EnsureBuilt()
         {
@@ -104,9 +108,10 @@ namespace PlanetDiscover.Presentation.UI
         public void AddOrbitDelta(float deltaX, float deltaY)
         {
             _yawDegrees += deltaX * 0.45f;
-            _pitchDegrees = Mathf.Clamp(_pitchDegrees - deltaY * 0.30f, -38f, 45f);
+            _pitchDegrees = Mathf.Clamp(_pitchDegrees + deltaY * 0.30f, -24f, 40f);
             _autoSpinSpeed = 0f;
-            UpdateShipPose(0f);
+            ApplyCameraTransform();
+            UpdateShipPose(Application.isPlaying ? Time.unscaledTime : 0f);
             if (!Application.isPlaying) RenderSingleFrame();
         }
 
@@ -114,7 +119,7 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (Mathf.Approximately(scrollDeltaY, 0f)) return;
             _camDistance = Mathf.Clamp(_camDistance + scrollDeltaY * 0.14f, MinCamDistance, MaxCamDistance);
-            ApplyCameraDistance();
+            ApplyCameraTransform();
             if (!Application.isPlaying) RenderSingleFrame();
         }
 
@@ -123,17 +128,20 @@ namespace PlanetDiscover.Presentation.UI
             _yawDegrees = DefaultYawDegrees;
             _pitchDegrees = DefaultPitchDegrees;
             _camDistance = DefaultCamDistance;
-            _autoSpinSpeed = 14f;
-            ApplyCameraDistance();
+            _autoSpinSpeed = 12f;
+            ApplyCameraTransform();
             UpdateShipPose(0f);
+            if (_stageVisible && !Application.isPlaying) RenderSingleFrame();
         }
 
-        private void ApplyCameraDistance()
+        private void ApplyCameraTransform()
         {
             if (_stageCam == null || _stageRoot == null) return;
-            float camY = 0.26f * (_camDistance / DefaultCamDistance);
-            _stageCam.transform.localPosition = new Vector3(0f, camY, _camDistance);
-            _stageCam.transform.LookAt(_stageRoot.transform.position + new Vector3(0f, -0.04f, 0f), Vector3.up);
+            float pitchRad = _pitchDegrees * Mathf.Deg2Rad;
+            float camY = Mathf.Sin(pitchRad) * _camDistance + 0.14f;
+            float camZ = Mathf.Cos(pitchRad) * _camDistance;
+            _stageCam.transform.localPosition = new Vector3(0f, camY, camZ);
+            _stageCam.transform.LookAt(_stageRoot.transform.position + new Vector3(0f, -0.02f, 0f), Vector3.up);
         }
 
         public void TriggerEquipPulse()
@@ -231,10 +239,11 @@ namespace PlanetDiscover.Presentation.UI
         private void UpdateShipPose(float t)
         {
             if (_shipPivot == null) return;
-            float hoverY = Mathf.Sin(t * 1.75f) * 0.14f;
-            float gentleRoll = Mathf.Sin(t * 1.15f) * 3.2f;
+            // Mantém o casco 100% nivelado na horizontal (pitch fica somente na câmera orbital — nunca entorta a nave)
+            float hoverY = Application.isPlaying ? Mathf.Sin(t * 1.65f) * 0.08f : 0f;
+            float gentleRoll = Application.isPlaying ? Mathf.Sin(t * 1.05f) * 1.2f : 0f;
             _shipPivot.localPosition = new Vector3(0f, hoverY, 0f);
-            _shipPivot.localRotation = Quaternion.Euler(_pitchDegrees, _yawDegrees, gentleRoll);
+            _shipPivot.localRotation = Quaternion.Euler(0f, _yawDegrees, gentleRoll);
         }
 
         private void EnsureRenderTexture()
@@ -271,32 +280,15 @@ namespace PlanetDiscover.Presentation.UI
             _shipPivot = new GameObject("FloatingShipPivot").transform;
             _shipPivot.SetParent(_stageRoot.transform, false);
 
-            var prefab = Resources.Load<GameObject>("Models/Ships/ship_cosmic_base");
-            if (prefab != null)
-            {
-                _shipModel = Instantiate(prefab, _shipPivot);
-                SpaceFlightWorld3DController.NormalizeImportedShipOrientation(_shipModel);
-                foreach (var c in _shipModel.GetComponentsInChildren<Collider>(true))
-                {
-                    if (Application.isPlaying) Destroy(c);
-                    else DestroyImmediate(c);
-                }
-                FitShipModel(_shipModel, 1.75f);
-                ApplyShipStudioMaterial(_shipModel);
-            }
-            else
-            {
-                _shipModel = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                var col = _shipModel.GetComponent<Collider>();
-                if (col != null)
-                {
-                    if (Application.isPlaying) Destroy(col);
-                    else DestroyImmediate(col);
-                }
-                _shipModel.transform.SetParent(_shipPivot, false);
-                _shipModel.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                _shipModel.transform.localScale = new Vector3(1.1f, 1.7f, 1.1f);
-            }
+            var defaultDef = PlayableShipCatalog.Get(PlayableShipCatalog.SovereignShipId);
+            _displayedShipId = defaultDef.ShipId;
+            _shipModel = PlayableShipVisualHelper.InstantiateFittedShip(
+                defaultDef,
+                _shipPivot,
+                targetRadius: 1.75f,
+                lockedHologram: false,
+                disableShadows: true,
+                createdMaterialsOut: _shipRuntimeMats);
 
             // Anel holográfico sutil sob a nave flutuando
             var ringGo = new GameObject("ShipHoloPedestalRing");
@@ -342,7 +334,7 @@ namespace PlanetDiscover.Presentation.UI
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
             RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
 
-            ApplyCameraDistance();
+            ApplyCameraTransform();
 
             UpdateShipPose(0f);
             _stageRoot.SetActive(false);

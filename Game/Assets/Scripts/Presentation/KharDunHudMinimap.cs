@@ -35,6 +35,16 @@ namespace PlanetDiscover.Presentation
     }
 
     /// <summary>
+    /// Extensão opcional de <see cref="IKharDunMinimapSource"/> para cenários com acompanhantes extras
+    /// em campo (ex.: Kael / Aelira em Khar-Dûn, Aurelia em Vael-Mora) para que todos os membros ativos
+    /// da equipe se desmaterializem juntos no teletransporte para a Nave-Mãe.
+    /// </summary>
+    public interface IKharDunExtraBeamTargetsSource
+    {
+        void CollectExtraBeamTargets(List<Transform> into);
+    }
+
+    /// <summary>
     /// Minimapa holográfico das cenas de Khar-Dûn (Cratera, Caverna dos 4 Pilares, Cidade do Koor).
     /// Antes ele só existia no HUD do GameBootstrap (cena PlanetDiscover), que é destruído no LoadScene,
     /// então nas cenas jogáveis não havia minimapa nenhum. Este é montado pelo próprio KharDunSceneRuntimeController.
@@ -985,10 +995,11 @@ namespace PlanetDiscover.Presentation
             return LocalizationCatalog.T("TELETRANSPORTE → NAVE", "BEAM TO MOTHERSHIP", GameSettingsManager.CurrentLanguage);
         }
 
-        private void RefreshBeamButtonVisibility()
+        public void RefreshBeamButtonVisibility()
         {
             if (_beamHost == null) return;
-            bool show = _mode == KharDunMinimapMode.Corner && _onTeleportToShip != null;
+            bool unlocked = _canTeleportToShip == null || _canTeleportToShip();
+            bool show = _mode == KharDunMinimapMode.Corner && _onTeleportToShip != null && unlocked;
             _beamHost.gameObject.SetActive(show);
             if (!show && _beamTooltip != null)
             {
@@ -1012,7 +1023,7 @@ namespace PlanetDiscover.Presentation
             StartCoroutine(RunStarTrekBeamUpSequence());
         }
 
-        private static readonly List<Transform> BeamTargets = new List<Transform>(6);
+        private static readonly List<Transform> BeamTargets = new List<Transform>(8);
 
         private IEnumerator RunStarTrekBeamUpSequence()
         {
@@ -1020,7 +1031,7 @@ namespace PlanetDiscover.Presentation
             if (_beamTooltip != null) _beamTooltip.SetActive(false);
             Time.timeScale = 1f;
 
-            // Teletransporte AAA estilo Star Trek: herói, parceiro e pets se desfazem em energia (sem cilindro/domo).
+            // Teletransporte AAA estilo Star Trek: herói, parceiro, acompanhantes extras (ex.: Kael/Aelira/Aurelia) e pets se desfazem em energia.
             CollectBeamTargets(_src, BeamTargets);
             float duration = PlanetDiscover.Presentation.Vfx.TransporterBeamTimeline.DefaultDuration;
             bool leadDone = false;
@@ -1047,14 +1058,18 @@ namespace PlanetDiscover.Presentation
             _onTeleportToShip?.Invoke();
         }
 
-        /// <summary>Herói primeiro (dono do som), depois parceiro e pets ativos — sem duplicatas.</summary>
+        /// <summary>Herói primeiro (dono do som), depois parceiro, acompanhantes extras ativos (Kael/Aelira/Aurelia) e pets — sem duplicatas.</summary>
         public static void CollectBeamTargets(IKharDunMinimapSource src, List<Transform> into)
         {
             into.Clear();
             var hero = src?.Hero;
-            if (hero != null) into.Add(hero);
+            if (hero != null && (hero.gameObject.activeInHierarchy || !Application.isPlaying))
+                into.Add(hero);
             var partner = src?.Partner;
-            if (partner != null && !into.Contains(partner)) into.Add(partner);
+            if (partner != null && (partner.gameObject.activeInHierarchy || !Application.isPlaying) && !into.Contains(partner))
+                into.Add(partner);
+            if (src is IKharDunExtraBeamTargetsSource extraSource)
+                extraSource.CollectExtraBeamTargets(into);
             if (!Application.isPlaying) return;
             var pets = UnityEngine.Object.FindObjectsByType<PetCompanionController>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             for (int i = 0; i < pets.Length; i++)
@@ -1556,7 +1571,16 @@ namespace PlanetDiscover.Presentation
             if (nav == null) return;
 
             _sigTimer -= dt;
-            if (_sigTimer <= 0f) { _sigTimer = 2f; Rebake(force: false); }
+            if (_sigTimer <= 0f)
+            {
+                _sigTimer = 2f;
+                Rebake(force: false);
+                RefreshBeamButtonVisibility();
+            }
+            else if (forceMarkers)
+            {
+                RefreshBeamButtonVisibility();
+            }
             if (_baseTex == null) return;
 
             var hero = _src.Hero;
@@ -2045,7 +2069,7 @@ namespace PlanetDiscover.Presentation
     }
 
     /// <summary>Adaptador da cena real de Khar-Dûn para o minimapa.</summary>
-    public sealed class KharDunMinimapSceneSource : IKharDunMinimapSource
+    public sealed class KharDunMinimapSceneSource : IKharDunMinimapSource, IKharDunExtraBeamTargetsSource
     {
         private readonly KharDunSceneRuntimeController _ctrl;
         private readonly List<KharDunWorldCombatController.SfxEnemyView> _enemies = new List<KharDunWorldCombatController.SfxEnemyView>(48);
@@ -2087,6 +2111,15 @@ namespace PlanetDiscover.Presentation
         public Transform Hero => _ctrl != null ? _ctrl.HeroTransform : null;
         public Transform Partner => _ctrl != null ? _ctrl.PartnerTransform : null;
         public float CameraYawDegrees => _ctrl != null && _ctrl.TacticalCamera != null ? _ctrl.TacticalCamera.transform.eulerAngles.y : 0f;
+
+        /// <summary>Inclui o 3º acompanhante ativo em campo (ex.: Kael / Aelira) no feixe de teletransporte da equipe.</summary>
+        public void CollectExtraBeamTargets(List<Transform> into)
+        {
+            if (into == null || _ctrl == null) return;
+            var extra = _ctrl.ExtraAllyTransform;
+            if (extra != null && (extra.gameObject.activeInHierarchy || !Application.isPlaying) && !into.Contains(extra))
+                into.Add(extra);
+        }
 
         public string ZoneTitle
         {

@@ -785,7 +785,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_heroInstance == null || unit == null) return;
             string sig = BuildLoadoutSignature(unit, _activeProfileId)
                          + "|" + unit.EquippedHeadpieceId + "|" + unit.EquippedArmorId + "|"
-                         + unit.EquippedShoulderId + "|" + unit.EquippedArmId + "|" + unit.EquippedForearmId + "|"
+                         + unit.EquippedArmId + "|" + unit.EquippedForearmId + "|"
                          + unit.EquippedGlovesId + "|" + unit.EquippedLegShinKneeId + "|" + unit.EquippedFeetId;
             bool sameLoadout = string.Equals(_lastAppliedLoadoutSignature, sig, StringComparison.Ordinal);
 

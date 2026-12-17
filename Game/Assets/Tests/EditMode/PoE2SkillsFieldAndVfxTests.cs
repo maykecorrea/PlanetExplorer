@@ -255,9 +255,16 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(aura.IsCombatFlareActive, "+1 não deve inflamar aura de encantamento!");
 
             aura.SetEnhanceLevel(2);
-            Assert.IsTrue(aura.IsAuraCurrentlyVisible, "+2 DEVE acender o primeiro brilho (Meio Colorida)!");
+            Assert.IsTrue(aura.IsAuraCurrentlyVisible, "+2 DEVE acender o primeiro brilho (Despertar Sutil)!");
             Assert.AreEqual(WeaponEnchantGlowTier.Awakened, aura.CurrentGlowProfile.Tier);
+            Assert.IsTrue(aura.CurrentGlowProfile.HasBladeParticles, "+2 já DEVE soltar partículas sutis na lâmina!");
+            Assert.Greater(aura.CurrentGlowProfile.ParticleRate, 0f, "+2 já DEVE ter taxa positiva de partículas!");
             float em2 = aura.CurrentGlowProfile.BaseEmission;
+            float rate2 = aura.CurrentGlowProfile.TotalParticleRate;
+
+            aura.SetEnhanceLevel(4);
+            Assert.Greater(aura.CurrentGlowProfile.BaseEmission, em2, "+4 deve brilhar mais forte que +2!");
+            Assert.Greater(aura.CurrentGlowProfile.TotalParticleRate, rate2, "+4 deve emitir mais partículas que +2!");
 
             aura.SetEnhanceLevel(6);
             Assert.AreEqual(WeaponEnchantGlowTier.Vibrant, aura.CurrentGlowProfile.Tier);
@@ -268,6 +275,13 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(WeaponEnchantGlowTier.Transcendent, aura.CurrentGlowProfile.Tier);
             Assert.IsTrue(aura.IsPermanentHiltRingVisible, "+8..+11 deve ativar anel rúnico permanente na guarda!");
             Assert.Greater(aura.CurrentGlowProfile.BaseEmission, 4.0f, "+11 deve atingir brilho máximo divino!");
+            float em11 = aura.CurrentGlowProfile.BaseEmission;
+            float rate11 = aura.CurrentGlowProfile.TotalParticleRate;
+
+            aura.SetEnhanceLevel(17);
+            Assert.AreEqual(17, aura.CurrentEnhanceLevel, "+17 não deve ser truncado para +11!");
+            Assert.Greater(aura.CurrentGlowProfile.BaseEmission, em11, "+17 deve brilhar mais forte que +11!");
+            Assert.Greater(aura.CurrentGlowProfile.TotalParticleRate, rate11, "+17 deve emitir mais partículas que +11!");
             aura.TriggerCombatAuraFlare(0.5f);
             Assert.IsTrue(aura.IsCombatFlareActive, "Aura da espada encantada deve inflamar durante o ataque!");
 

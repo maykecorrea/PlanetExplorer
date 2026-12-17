@@ -79,7 +79,10 @@ namespace PlanetDiscover.Backend
         public TileCoord HeroMapTile;
         public float HeroWorldX;
         public float HeroWorldZ;
+        public float HeroYawDegrees;
         public bool HasExactWorldPos;
+        public int ActiveMotherShipDeck;
+        public bool HasActiveMotherShipDeck;
         public GalacticClock Clock;
         public InventorySystem Inventory;
         public LivestockSystem Livestock;
@@ -530,6 +533,89 @@ namespace PlanetDiscover.Backend
             return result;
         }
 
+        /// <summary>
+        /// Procura o Save Game mais recente em toda a pasta do jogador: avalia os 4 slots manuais
+        /// (<c>save_slot_1..4</c>) e também qualquer save de checkpoint de campanha (<c>cp_*.json</c>),
+        /// garantindo que "Continuar" sempre recarregue o progresso mais atual gravado em qualquer Checkpoint.
+        /// </summary>
+        public bool FindMostRecentSaveAcrossAll(
+            out string bestSlotName,
+            out int manualSlotIndex,
+            out SaveSlotSummary bestSummary,
+            string accountIdHint = null)
+        {
+            bestSlotName = null;
+            manualSlotIndex = 0;
+            bestSummary = null;
+            string bestIso = "";
+            DateTime bestWriteUtc = DateTime.MinValue;
+
+            for (int i = 1; i <= TotalManualSaveSlots; i++)
+            {
+                string slotName = GetManualSlotName(i);
+                if (!TryReadSlotMetadata(slotName, out var summary, accountIdHint) || summary == null || !summary.Exists)
+                    continue;
+                string iso = summary.SavedAtIso ?? "";
+                DateTime writeUtc = File.GetLastWriteTimeUtc(GetPath(slotName));
+                int isoCmp = string.CompareOrdinal(iso, bestIso);
+                if (bestSummary == null || isoCmp > 0 || (isoCmp == 0 && writeUtc >= bestWriteUtc))
+                {
+                    bestIso = iso;
+                    bestWriteUtc = writeUtc;
+                    bestSlotName = slotName;
+                    manualSlotIndex = i;
+                    bestSummary = summary;
+                }
+            }
+
+            try
+            {
+                if (Directory.Exists(_baseDirectory))
+                {
+                    foreach (string file in Directory.GetFiles(_baseDirectory, "cp_*.json"))
+                    {
+                        string cpSlot = Path.GetFileNameWithoutExtension(file);
+                        if (string.IsNullOrWhiteSpace(cpSlot)) continue;
+                        if (!TryReadSlotMetadata(cpSlot, out var cpSummary, accountIdHint) || cpSummary == null || !cpSummary.Exists)
+                            continue;
+                        string iso = cpSummary.SavedAtIso ?? "";
+                        DateTime writeUtc = File.GetLastWriteTimeUtc(file);
+                        int isoCmp = string.CompareOrdinal(iso, bestIso);
+                        bool sameCampaignAsBest = bestSummary != null
+                            && !string.IsNullOrWhiteSpace(bestSummary.CampaignId)
+                            && string.Equals(SanitizeCampaignId(bestSummary.CampaignId), SanitizeCampaignId(cpSummary.CampaignId), StringComparison.OrdinalIgnoreCase);
+
+                        // Mesmo segundo & mesma campanha -> preserva o slot manual visível (save_slot_X).
+                        // Timestamp ISO mais novo ou outra campanha gravada mais tarde no mesmo segundo -> cp_* vence!
+                        bool isNewer = bestSummary == null
+                            || isoCmp > 0
+                            || (isoCmp == 0 && !sameCampaignAsBest && writeUtc > bestWriteUtc);
+                        if (isNewer)
+                        {
+                            bestIso = iso;
+                            bestWriteUtc = writeUtc;
+                            bestSlotName = cpSlot;
+                            manualSlotIndex = 0;
+                            bestSummary = cpSummary;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Pasta inacessível: mantém resultado dos slots manuais
+            }
+
+            return bestSummary != null && !string.IsNullOrEmpty(bestSlotName);
+        }
+
+        public bool HasAnySaveAcrossAll(string accountIdHint = null)
+        {
+            if (FindMostRecentSaveAcrossAll(out _, out _, out _, accountIdHint))
+                return true;
+            return Exists("save_slot_1");
+        }
+
         public string SerializeToJson(GameSession session)
         {
             var snap = new GameSaveSnapshot
@@ -547,7 +633,10 @@ namespace PlanetDiscover.Backend
                 HeroMapTile = session.HeroMapTile,
                 HeroWorldX = session.HeroWorldX,
                 HeroWorldZ = session.HeroWorldZ,
+                HeroYawDegrees = session.HeroYawDegrees,
                 HasExactWorldPos = true,
+                ActiveMotherShipDeck = (int)session.ActiveMotherShipDeck,
+                HasActiveMotherShipDeck = true,
                 Clock = session.Clock,
                 Inventory = session.Inventory,
                 Livestock = session.Livestock,
@@ -657,6 +746,8 @@ namespace PlanetDiscover.Backend
             session.RestoreCosmicStoryState(snap.CosmicStory);
             session.RestoreReserveSquad(snap.ReserveSquad);
             session.SyncStoryPartySquadForChapter01();
+            // Auto-cura e garante sequência cronológica estrita da história (Prólogo -> Cap. I -> Cap. II -> Cap. III..Epílogo)
+            session.SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             SurvivalNeedsSystem.EnsureInitialized(session.PlayerSquad);
             SurvivalNeedsSystem.EnsureInitialized(session.ReserveSquad);
             // Engaste de Gemas: vincula saves antigos ao item equipado e devolve gemas órfãs/adulteradas à bolsa.
@@ -684,16 +775,23 @@ namespace PlanetDiscover.Backend
             {
                 session.HeroWorldX = snap.HeroWorldX;
                 session.HeroWorldZ = snap.HeroWorldZ;
+                session.HeroYawDegrees = snap.HeroYawDegrees;
             }
             else
             {
                 session.HeroWorldX = snap.HeroMapTile.X;
                 session.HeroWorldZ = snap.HeroMapTile.Z;
             }
+            if (snap.HasActiveMotherShipDeck && Enum.IsDefined(typeof(MotherShipDeckLevel), snap.ActiveMotherShipDeck))
+            {
+                session.RestoreActiveMotherShipDeck((MotherShipDeckLevel)snap.ActiveMotherShipDeck);
+            }
             if (!string.IsNullOrWhiteSpace(snap.LastCheckpointSocketName))
                 session.LastCheckpointSocketName = snap.LastCheckpointSocketName;
             session.RestoreAutoSavedFirstEntryPlanets(snap.AutoSavedFirstEntryPlanets);
             session.LastLoadedPartyVitals = snap.PartyVitalsAtSave;
+            if (Application.isPlaying && VpsAccountBackend.ActiveBackend != null && VpsAccountBackend.ActiveBackend.IsOnline)
+                VpsAccountBackend.ActiveBackend.SyncGameProfileAndClaimPortalPurchases(session);
         }
 
         public bool Save(GameSession session, string slotName = "save_slot_1")

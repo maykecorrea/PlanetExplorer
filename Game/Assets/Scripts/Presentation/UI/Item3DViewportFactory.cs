@@ -23,6 +23,8 @@ namespace PlanetDiscover.Presentation.UI
         public string ImageElementName;
         public string PassiveHintText;
         public Action OnExpandRequested;
+        /// <summary>Multiplicador inicial de distância (&lt; 1 aproxima o modelo 3D para ocupar mais espaço na vitrine; 1 = padrão).</summary>
+        public float InitialZoomMultiplier;
 
         public static Item3DViewportOptions CreateDefault(string ownerKey, Color accentColor)
         {
@@ -39,7 +41,8 @@ namespace PlanetDiscover.Presentation.UI
                 CircularClip = false,
                 ImageElementName = "item_3d_viewport_image",
                 PassiveHintText = "[ALT] Girar 3D · [V] Ver Base · [F] Tela Cheia",
-                OnExpandRequested = null
+                OnExpandRequested = null,
+                InitialZoomMultiplier = 1f
             };
         }
     }
@@ -107,6 +110,8 @@ namespace PlanetDiscover.Presentation.UI
             string ownerKey = string.IsNullOrEmpty(options.OwnerKey) ? "Item3DViewport" : options.OwnerKey;
             if (!stage.TryShowItem(itemId, ownerKey)) return null;
             stage.ApplyLightingPreset(options.LightingPreset);
+            if (options.InitialZoomMultiplier > 0.01f && !Mathf.Approximately(options.InitialZoomMultiplier, 1f))
+                stage.SetZoomMultiplier(options.InitialZoomMultiplier);
             return BuildViewportElement(null, itemId, options, ownerKey);
         }
 
@@ -117,6 +122,8 @@ namespace PlanetDiscover.Presentation.UI
             string ownerKey = string.IsNullOrEmpty(options.OwnerKey) ? "Item3DViewport" : options.OwnerKey;
             if (!stage.TryShowItem(def, ownerKey)) return null;
             stage.ApplyLightingPreset(options.LightingPreset);
+            if (options.InitialZoomMultiplier > 0.01f && !Mathf.Approximately(options.InitialZoomMultiplier, 1f))
+                stage.SetZoomMultiplier(options.InitialZoomMultiplier);
             return BuildViewportElement(def, def.Id, options, ownerKey);
         }
 
@@ -204,10 +211,10 @@ namespace PlanetDiscover.Presentation.UI
                 pickingMode = options.Interactive ? PickingMode.Position : PickingMode.Ignore
             };
             stageFill.style.position = Position.Absolute;
-            stageFill.style.left = fullBleed ? 0 : 2;
-            stageFill.style.right = fullBleed ? 0 : 2;
-            stageFill.style.top = fullBleed ? 0 : (options.CircularClip ? 4 : 2);
-            stageFill.style.bottom = fullBleed ? 0 : (options.CircularClip ? 18 : 26);
+            stageFill.style.left = 0;
+            stageFill.style.right = 0;
+            stageFill.style.top = fullBleed ? 0 : (options.CircularClip ? 4 : 0);
+            stageFill.style.bottom = fullBleed ? 0 : (options.CircularClip ? 16 : 14);
             stageFill.style.justifyContent = Justify.Center;
             stageFill.style.alignItems = Align.Stretch;
 

@@ -5,13 +5,15 @@ using PlanetDiscover.Core.Navigation;
 using PlanetDiscover.Presentation;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace PlanetDiscover.Tests.EditMode
 {
     /// <summary>
-    /// Trilho direito do HUD de Khar-Dûn: minimapa (topo-direita, N alterna), feed de loot « / »,
-    /// dock de itens » / « (canto inferior-direito). Antes nenhum minimapa/dock existia nessas cenas.
+    /// Trilho direito do HUD (Khar-Dûn, Vael-Mora, Mundo dos Sonhos e Terra Nova): minimapa ampliado (topo-direita, N alterna),
+    /// botão de Câmera ao lado esquerdo do minimapa, Rastreador Cósmico AAA de Missões logo abaixo do minimapa,
+    /// medalhão de Ataque Automático e dock de itens » / « (canto inferior-direito).
     /// </summary>
     public sealed class HudRightRailTests
     {
@@ -45,27 +47,42 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(12f, HudRightRailStyle.PadM);
             Assert.AreEqual(16f, HudRightRailStyle.PadL);
             Assert.AreEqual(16f, HudRightRailStyle.RightMargin);
-            Assert.AreEqual(8f + 232f + 8f, HudRightRailStyle.MinimapWidth, "Minimapa +10% mais largo na lateral (224 -> 248).");
+            Assert.AreEqual(8f + 320f + 8f, HudRightRailStyle.MinimapWidth, "Minimapa ampliado na largura (248 -> 336).");
             Assert.AreEqual(8f, HudRightRailStyle.MinimapTop, "Minimapa colado no topo da página (sem vão morto de 68 px).");
-            Assert.AreEqual(320f, HudRightRailStyle.MinimapTop + HudRightRailStyle.MinimapHeight, "Base do minimapa mantida em 320 px acima do Loot.");
+            Assert.AreEqual(380f, HudRightRailStyle.MinimapTop + HudRightRailStyle.MinimapHeight, "Base do minimapa ampliado em 380 px com folga acima das Missões.");
+            Assert.AreEqual(388f, HudRightRailStyle.QuestRailTop, "Rastreador de Missões começa 8 px abaixo do minimapa.");
+            Assert.AreEqual(HudRightRailStyle.MinimapWidth, HudRightRailStyle.QuestRailWidth, "Rastreador alinhado 1:1 à largura do minimapa.");
+            Assert.AreEqual(604f, HudRightRailStyle.QuestRailTop + HudRightRailStyle.QuestRailMaxHeight, "Base máxima das Missões em 604 px (folga limpa acima do AutoAttack em 618 px e Dock em 712 px).");
             Assert.AreEqual(8f + 58f + 8f, HudRightRailStyle.DockWidth, "Dock do tamanho de um slot + 8/8.");
             Assert.LessOrEqual(HudRightRailStyle.DockHeight, 360f);
         }
 
         [TestCase(1920f, 1080f, 0f)]
         [TestCase(1366f, 768f, 0f)]
+        [TestCase(2560f, 1440f, 0f)]
         [TestCase(1920f, 1080f, 560f)]
         public void Rail_BlocksNeverOverlap_AndMinimapReachesTopOfPage(float w, float h, float inset)
         {
             LootFeedLayout.LogicalSize(w, h, out float lw, out float lh, out _);
             var mini = HudRightRailStyle.MinimapRect(lw, inset);
-            var loot = HudRightRailStyle.LootRect(lw, inset, LootFeedLayout.RowsThatFit(lh, LootFeedLayout.Top, LootFeedLayout.DefaultBottomReserve));
+            var quest = HudRightRailStyle.QuestTrackerRailRect(lw, lh, inset, expanded: true);
+            var autoAtk = HudRightRailStyle.AutoAttackRect(lw, lh, inset);
             var dock = HudRightRailStyle.DockRect(lw, lh, inset);
+            var beam = HudRightRailStyle.BeamButtonRect(lw, inset);
+            var cam = HudRightRailStyle.CameraToggleRect(lw, inset);
+
             Assert.AreEqual(HudRightRailStyle.PadS, mini.Top, 0.01f, "minimapa encostado no topo da página");
-            Assert.IsFalse(mini.Overlaps(loot), "minimapa × loot");
-            Assert.IsFalse(loot.Overlaps(dock), "loot × dock");
+            Assert.AreEqual(mini.Left, quest.Left, 0.01f, "rastreador alinhado à esquerda com o minimapa");
+            Assert.AreEqual(mini.Right, quest.Right, 0.01f, "rastreador alinhado à direita com o minimapa");
+            Assert.IsFalse(mini.Overlaps(quest), "minimapa × missões");
+            Assert.GreaterOrEqual(quest.Top - mini.Bottom, HudRightRailStyle.PadS - 0.01f, "folga limpa entre minimapa e missões");
+            Assert.IsFalse(quest.Overlaps(autoAtk), "missões × botão ataque automático");
+            Assert.GreaterOrEqual(autoAtk.Top - quest.Bottom, 12f, "folga limpa entre missões e botão de ataque automático");
+            Assert.IsFalse(quest.Overlaps(dock), "missões × dock");
             Assert.IsFalse(mini.Overlaps(dock), "minimapa × dock");
-            Assert.GreaterOrEqual(dock.Top - loot.Bottom, 16f, "folga entre loot e dock");
+            Assert.IsFalse(cam.Overlaps(mini), "câmera × minimapa");
+            Assert.IsFalse(cam.Overlaps(beam), "câmera × teletransporte Star Trek");
+            Assert.IsFalse(cam.Overlaps(quest), "câmera × missões");
             Assert.LessOrEqual(dock.Bottom, lh, "dock dentro da tela");
             Assert.Greater(mini.Left, inset > 0f ? 900f : lw * 0.6f, "minimapa na direita, longe do cartão/party à esquerda");
         }
@@ -272,21 +289,169 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void LootFeed_TabCollapsesAndCountsUnseen()
+        public void LootFeed_RightRailTabIsRemoved_AndPresentRemainsSafeNoOp()
         {
             PlayerPrefs.DeleteKey(LootFeedOverlay.PrefKeyCollapsed);
             var ov = LootFeedOverlay.Ensure();
             _spawned.Add(ov.gameObject);
             LootFeedOverlay.ResetForTests();
-            ov.SetCollapsed(false);
-            Assert.AreEqual("»", ov.TabText);
-            ov.SetCollapsed(true);
-            Assert.AreEqual("«", ov.TabText, "recolhido mostra « na direita");
-            LootFeedOverlay.Present(new List<LootFeedEntry> { LootFeedFactory.Experience(10), LootFeedFactory.Sovereigns(5) });
-            Assert.AreEqual(2, ov.UnseenCount);
-            ov.SetCollapsed(false);
-            Assert.AreEqual(0, ov.UnseenCount);
+
+            Assert.IsTrue(LootFeedOverlay.RightRailDisabled, "Feed de saque no trilho direito deve estar desabilitado.");
+            Assert.IsFalse(ov.HasRightRailTab, "Aba « SAQUE não deve existir no trilho direito.");
+            Assert.IsFalse(ov.IsRightRailVisible, "Nenhuma lista visual de saque deve renderizar abaixo do minimapa.");
+            Assert.AreEqual("", ov.TabText);
+
+            var doc = ov.GetComponent<UnityEngine.UIElements.UIDocument>();
+            Assert.IsNotNull(doc);
+            Assert.IsNull(UnityEngine.UIElements.UQueryExtensions.Q(doc.rootVisualElement, "loot_feed_tab"), "Elemento visual loot_feed_tab deve ter sido removido.");
+            Assert.AreEqual(UnityEngine.UIElements.DisplayStyle.None, doc.rootVisualElement.style.display.value,
+                "Raiz visual do LootFeedOverlay permanece oculta.");
+
+            // Chamadores existentes continuam 100% seguros sem exceção
+            Assert.DoesNotThrow(() =>
+            {
+                LootFeedOverlay.Present(new List<LootFeedEntry> { LootFeedFactory.Experience(10), LootFeedFactory.Sovereigns(5) });
+                LootFeedOverlay.PresentKill(null, 25, 12, 3);
+                LootFeedOverlay.ResetForTests();
+            });
             PlayerPrefs.DeleteKey(LootFeedOverlay.PrefKeyCollapsed);
+        }
+
+        [Test]
+        public void QuestTracker_MountsBelowMinimapRightRail_WithAaaArt_Claim_Collapse_CameraReanchor_AndSidebarYield()
+        {
+            var canvas = NewCanvas();
+            var hero = new GameObject("Hero"); _spawned.Add(hero);
+            var nav = Room(32, 24, 3.2f);
+            hero.transform.position = new Vector3(nav.CellCenterX(8), 0f, nav.CellCenterZ(8));
+            var src = new FakeSource { Nav = nav, Hero = hero.transform };
+            var mm = KharDunHudMinimap.Build(canvas, null, src);
+            Assert.IsNotNull(mm);
+
+            var session = new GameSession(7742);
+            bool journalOpened = false;
+            string lastToast = null;
+
+            var card = HudQuestTrackerCard.MountBelowMinimapRightRail(
+                canvas,
+                session,
+                null,
+                onOpenJournal: () => journalOpened = true,
+                onClaimFeedback: msg => lastToast = msg);
+            Assert.IsNotNull(card);
+
+            // Idempotência: montar de novo na mesma canvas reutiliza o mesmo componente
+            var cardAgain = HudQuestTrackerCard.MountBelowMinimapRightRail(canvas, session, null);
+            Assert.AreSame(card, cardAgain);
+
+            Assert.AreEqual(HudQuestTrackerPlacement.RightRailBelowMinimap, card.Placement);
+            Assert.AreEqual("CRÔNICAS DE ANU", card.DisplayedTitle);
+            Assert.Greater(card.VisibleRowCount, 0);
+
+            // Posicionamento exato logo abaixo do minimapa ampliado (largura 336, topo 388, altura <= 216 -> base <= 604)
+            var rt = card.Rect;
+            Assert.AreEqual(new Vector2(1f, 1f), rt.anchorMin);
+            Assert.AreEqual(-HudRightRailStyle.RightMargin, rt.anchoredPosition.x, 0.01f);
+            Assert.AreEqual(-HudRightRailStyle.QuestRailTop, rt.anchoredPosition.y, 0.01f);
+            Assert.AreEqual(HudRightRailStyle.QuestRailWidth, rt.sizeDelta.x, 0.01f);
+            Assert.LessOrEqual(rt.sizeDelta.y, HudRightRailStyle.QuestRailMaxHeight + 0.01f,
+                "Altura expandida deve caber com folga acima do botão AutoAttack e do Dock.");
+            Assert.GreaterOrEqual(rt.sizeDelta.y, HudRightRailStyle.QuestRailMinHeight - 0.01f);
+
+            // Artes cósmicas AAA disponíveis em Resources
+            Assert.IsNotNull(Resources.Load<Texture2D>(HudUiKit.TexChroniclesTrackerFrame), "Moldura hud_frame_chronicles_tracker.png deve carregar.");
+            Assert.IsNotNull(Resources.Load<Texture2D>(HudUiKit.TexChroniclesHeaderBar), "Cabeçalho hud_header_chronicles_bar.png deve carregar.");
+
+            // Botões [J] e recolher dentro do cabeçalho e funcionais
+            var headerRt = card.transform.Find("Header") as RectTransform;
+            var journalBtnRt = headerRt != null ? headerRt.Find("JournalBtn") as RectTransform : null;
+            var collapseBtnRt = headerRt != null ? headerRt.Find("CollapseBtn") as RectTransform : null;
+            Assert.IsNotNull(journalBtnRt);
+            Assert.IsNotNull(collapseBtnRt);
+            Assert.LessOrEqual(collapseBtnRt.anchoredPosition.x, -8f);
+            Assert.Less(journalBtnRt.anchoredPosition.x, collapseBtnRt.anchoredPosition.x - collapseBtnRt.sizeDelta.x * 0.5f);
+
+            journalBtnRt.GetComponent<Button>().onClick.Invoke();
+            Assert.IsTrue(journalOpened, "Botão [J] no rastreador deve abrir o Diário.");
+
+            // Recolher e expandir
+            card.SetExpanded(false);
+            Assert.IsFalse(card.IsExpanded);
+            Assert.AreEqual(HudRightRailStyle.QuestRailCollapsedHeight, card.Rect.sizeDelta.y, 0.01f);
+            card.SetExpanded(true);
+            Assert.IsTrue(card.IsExpanded);
+            Assert.GreaterOrEqual(card.Rect.sizeDelta.y, HudRightRailStyle.QuestRailMinHeight - 0.01f);
+
+            // Resgate ao vivo de missão diária pronta via evento da sessão
+            var firstDaily = session.DailyMissions.TodayMissions[0];
+            firstDaily.CurrentCount = firstDaily.TargetCount;
+            session.NotifyStateChanged();
+            int dustBefore = session.CrystalDust;
+            Button claimBtn = null;
+            foreach (var b in card.GetComponentsInChildren<Button>(false))
+            {
+                if (b.name == "ClaimBtn") { claimBtn = b; break; }
+            }
+            Assert.IsNotNull(claimBtn, "Missão pronta deve exibir botão ✦ RESGATAR no rastreador.");
+            claimBtn.onClick.Invoke();
+            Assert.IsTrue(firstDaily.Claimed);
+            Assert.Greater(session.CrystalDust, dustBefore);
+            Assert.IsFalse(string.IsNullOrEmpty(lastToast));
+
+            // Botão de Câmera reposicionado ao lado esquerdo do minimapa (fora da área das missões!)
+            var dock = HudSideItemsDock.Build(canvas, null, session);
+            Assert.IsNotNull(dock);
+            var camTr = canvas.Find(HudCameraModeToggleButton.ButtonName) as RectTransform;
+            Assert.IsNotNull(camTr, "Botão de modo de câmera deve existir no canvas.");
+            Assert.AreEqual(-HudRightRailStyle.CameraToggleRightOffset, camTr.anchoredPosition.x, 0.01f,
+                "Botão de câmera deve ancorar ao lado esquerdo do minimapa, nunca em cima das missões.");
+            Assert.AreEqual(-HudRightRailStyle.CameraToggleTop, camTr.anchoredPosition.y, 0.01f);
+
+            // Cede espaço ao abrir a sidebar do inventário e volta ao fechar
+            try
+            {
+                Assert.IsTrue(card.IsShown);
+                HudSafeArea.SetRightInset(560f);
+                Assert.IsFalse(card.IsShown, "Com inventário aberto o rastreador cede o trilho direito.");
+                HudSafeArea.SetRightInset(0f);
+                Assert.IsTrue(card.IsShown, "Ao fechar o inventário o rastreador retorna.");
+            }
+            finally { HudSafeArea.SetRightInset(0f); }
+        }
+
+        [Test]
+        public void QuestTrackerModel_TracksVaelMoraChapter02Progress_AndSceneFallbackObjective()
+        {
+            var session = new GameSession(8821);
+            session.Chapter01Trilogy.Phase1Completed = true;
+            session.Chapter01Trilogy.ActiveObjectiveText = "";
+
+            var vm = new PlanetDiscover.Core.VaelMora.VaelMoraProgress
+            {
+                ScannerOutpostActivated = true,
+                AureliaRecruited = true
+            };
+            vm.ResolveGuardian(
+                PlanetDiscover.Core.VaelMora.VaelMoraGuardian.GiganteArvore,
+                PlanetDiscover.Core.VaelMora.GuardianOutcome.VencidoEmCombate);
+            vm.ResolveGuardian(
+                PlanetDiscover.Core.VaelMora.VaelMoraGuardian.SerpenteTresCabecas,
+                PlanetDiscover.Core.VaelMora.GuardianOutcome.VencidoEmCombate);
+            session.VaelMoraProgressSerialized = vm.ToSaveString();
+
+            var vmEntry = HudQuestTrackerModel.BuildMain(session);
+            Assert.AreEqual("chapter02_vaelmora", vmEntry.SourceId);
+            Assert.AreEqual(2, vmEntry.Current);
+            Assert.AreEqual(3, vmEntry.Required);
+            StringAssert.Contains("CAP. II", vmEntry.CategoryTag);
+            StringAssert.Contains("2/3", vmEntry.Objective);
+
+            // Quando a história está concluída, usa o objetivo ao vivo da cena (ex.: Mundo dos Sonhos)
+            session.VaelMoraProgressSerialized = "";
+            session.MainStory.ChroniclesCompleted = true;
+            var fallbackEntry = HudQuestTrackerModel.BuildMain(session, "Explore as ilhas do Mundo dos Sonhos.");
+            Assert.AreEqual("scene_live_objective", fallbackEntry.SourceId);
+            Assert.AreEqual("Explore as ilhas do Mundo dos Sonhos.", fallbackEntry.Objective);
         }
 
         [Test]
@@ -364,6 +529,89 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsFalse(mm.IsBeamButtonVisible, "Mapa oculto não exibe o botão lateral.");
             mm.SetMode(KharDunMinimapMode.Corner);
             Assert.IsTrue(mm.IsBeamButtonVisible, "Voltar para o canto reexibe o botão de teletransporte.");
+        }
+
+        [Test]
+        public void Minimap_BeamToShipButton_LockedBeforePhase1Completion_UnlocksAfterBoardingMotherShip()
+        {
+            var canvas = NewCanvas();
+            var hero = new GameObject("Hero"); _spawned.Add(hero);
+            var nav = Room(32, 24, 3.2f);
+            hero.transform.position = new Vector3(nav.CellCenterX(8), 0f, nav.CellCenterZ(8));
+            var src = new FakeSource { Nav = nav, Hero = hero.transform };
+            var mm = KharDunHudMinimap.Build(canvas, null, src);
+
+            var session = new GameSession(9090);
+            session.Journey.Chapter01Completed = false;
+            session.Journey.MotherShipUnlocked = false;
+            Assert.IsFalse(session.Journey.IsBeamToMotherShipUnlocked, "Teletransporte deve começar travado na 1ª fase.");
+
+            int teleportClicks = 0;
+            mm.SetTeleportToShipHandler(() => teleportClicks++, () => session.Journey.IsBeamToMotherShipUnlocked);
+            Assert.IsFalse(mm.IsBeamButtonVisible, "Antes de concluir a 1ª fase e ir para a Nave, botão de teletransporte deve ficar oculto.");
+            mm.TriggerBeamToShip();
+            Assert.AreEqual(0, teleportClicks, "Teletransporte não pode disparar antes de concluir a 1ª fase e embarcar na Nave.");
+
+            // Apenas Chapter01Completed sem embarcar na Nave ainda não libera
+            session.Journey.Chapter01Completed = true;
+            mm.RefreshBeamButtonVisibility();
+            Assert.IsFalse(mm.IsBeamButtonVisible, "Precisa também ter chegado/liberado a Nave-Mãe.");
+
+            // Conclui Fase 1 e embarca na Nave-Mãe -> libera imediatamente
+            session.CompleteChapter01AndBoardMotherShip();
+            Assert.IsTrue(session.Journey.IsBeamToMotherShipUnlocked);
+            mm.RefreshBeamButtonVisibility();
+            Assert.IsTrue(mm.IsBeamButtonVisible, "Após concluir a 1ª fase e ir à Nave-Mãe, botão fica disponível.");
+            mm.TriggerBeamToShip();
+            Assert.AreEqual(1, teleportClicks, "Teletransporte deve funcionar após liberação.");
+        }
+
+        [Test]
+        public void Dock_RightClickQuickSelectMenu_SwapsExistingAndPlacesIntoEmptySlot()
+        {
+            PlayerPrefs.DeleteKey(HudSideItemsDock.PrefKeyCollapsed);
+            var canvas = NewCanvas();
+            var session = new GameSession(7777);
+            session.Inventory.AddItem("pot_heal", 5);
+            session.Inventory.AddItem("pot_mana", 4);
+            session.Inventory.AddItem("pot_heal_rare", 2);
+
+            var dock = HudSideItemsDock.Build(canvas, null, session);
+            Assert.IsNotNull(dock);
+            Assert.IsFalse(dock.IsQuickSelectMenuOpen);
+            Assert.AreEqual("pot_heal", dock.ItemAt(0));
+            Assert.AreEqual("pot_mana", dock.ItemAt(1));
+
+            // 1. Clique direito no slot 0 (ocupado) abre menu de seleção rápida listando todas as poções
+            var slot0Go = dock.SlotGameObjectAt(0);
+            Assert.IsNotNull(slot0Go);
+            var rightClick = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Right };
+            ExecuteEvents.Execute<IPointerClickHandler>(slot0Go, rightClick, ExecuteEvents.pointerClickHandler);
+
+            Assert.IsTrue(dock.IsQuickSelectMenuOpen, "Clique direito no slot deve abrir o menu de seleção rápida.");
+            Assert.AreEqual(0, dock.QuickSelectSlotIndex);
+            Assert.GreaterOrEqual(dock.QuickSelectOptionCount, 3, "Menu deve listar as 3 poções disponíveis na mochila.");
+
+            // 2. Selecionar outra poção (pot_mana) troca com segurança entre slot 0 e slot 1 e fecha o menu
+            Assert.IsTrue(dock.SelectQuickPotionForSlot(0, "pot_mana"));
+            Assert.AreEqual("pot_mana", dock.ItemAt(0));
+            Assert.AreEqual("pot_heal", dock.ItemAt(1), "Troca entre slots deve preservar a poção anterior no outro slot.");
+            Assert.IsFalse(dock.IsQuickSelectMenuOpen, "Selecionar poção fecha o menu rápido automaticamente.");
+
+            // 3. Esvaziar slot 3 mantém vazio no Refresh; clique direito no slot vazio abre menu e permite colocar poção
+            Assert.IsTrue(dock.ClearSlot(3));
+            dock.Refresh();
+            Assert.IsNull(dock.ItemAt(3), "Slot limpo manualmente deve permanecer vazio.");
+
+            var slot3Go = dock.SlotGameObjectAt(3);
+            Assert.IsNotNull(slot3Go);
+            ExecuteEvents.Execute<IPointerClickHandler>(slot3Go, rightClick, ExecuteEvents.pointerClickHandler);
+            Assert.IsTrue(dock.IsQuickSelectMenuOpen, "Clique direito em slot vazio também abre o menu rápido.");
+            Assert.AreEqual(3, dock.QuickSelectSlotIndex);
+
+            Assert.IsTrue(dock.SelectQuickPotionForSlot(3, "pot_heal_rare"));
+            Assert.AreEqual("pot_heal_rare", dock.ItemAt(3), "Selecionar poção no slot vazio coloca a poção nele.");
+            Assert.IsFalse(dock.IsQuickSelectMenuOpen);
         }
     }
 }

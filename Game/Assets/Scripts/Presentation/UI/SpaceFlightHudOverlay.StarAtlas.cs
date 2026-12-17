@@ -167,6 +167,7 @@ namespace PlanetDiscover.Presentation.UI
                     {
                         UIInputBlocker.SwallowPointer();
                         _flightCtrl?.TryWarpToBlackHoleFromRadar(bhId);
+                        if (_starMapExpandedOpen) SetStarMapExpanded(false);
                         RefreshNow();
                     };
                     _radarList.Add(rowBtn);
@@ -232,6 +233,8 @@ namespace PlanetDiscover.Presentation.UI
         private static Button AtlasRowButton(Color bg, Color rim)
         {
             var rowBtn = new Button();
+            rowBtn.focusable = false;
+            UIInputBlocker.AllowFreeCursorModifierClicks(rowBtn);
             rowBtn.style.flexDirection = FlexDirection.Row;
             rowBtn.style.alignItems = Align.Center;
             rowBtn.style.minHeight = 34;
@@ -652,7 +655,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private void AddAtlasChip(VisualElement parent, string text, StarMapFilter filter)
         {
-            var b = new Button { text = text };
+            var b = new Button { text = text, focusable = false };
+            UIInputBlocker.AllowFreeCursorModifierClicks(b);
             b.style.height = 22;
             b.style.fontSize = 9;
             b.style.unityFontStyleAndWeight = FontStyle.Bold;

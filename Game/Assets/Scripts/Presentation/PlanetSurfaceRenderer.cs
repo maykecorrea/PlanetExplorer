@@ -70,6 +70,9 @@ namespace PlanetDiscover.Presentation
         private HeroProtagonistGender _liveHeroGender = HeroProtagonistGender.Male;
         private float _liveHeroSmoothedY;
         private bool _hasLiveHeroSmoothedY;
+        private float _liveHeroFootOffsetY;
+        private TileCoord _lastRebuiltCenterTile;
+        private bool _hasRebuiltCenterTile;
         public HeroAnimationController LiveHeroAnimator { get; private set; }
         public GameObject LiveHeroObject => _liveHeroObject;
         private readonly Dictionary<string, HeroAnimationController> _combatUnitAnimators = new Dictionary<string, HeroAnimationController>();
@@ -302,6 +305,30 @@ namespace PlanetDiscover.Presentation
             }
         }
 
+        public float SampleLiveSurfaceY(WorldGrid3D grid, float tileX, float tileZ)
+        {
+            float gridY = TerraNovaLocomotionRules.SampleSmoothSurfaceY(grid, tileX, tileZ);
+            if (!Application.isPlaying)
+                return gridY;
+            Vector3 probePos = TileToWorldPos(tileX, tileZ, gridY);
+            return HeroRuntimeSpawnAndLocomotion.SampleGroundY(
+                probePos,
+                gridY,
+                _liveHeroObject != null ? _liveHeroObject.transform : null,
+                null,
+                maxStepUp: 1.35f);
+        }
+
+        public bool NeedsChunkWindowRebuild(TileCoord currentHeroTile)
+        {
+            if (!_hasRebuiltCenterTile) return true;
+            return TerraNovaLocomotionRules.ShouldRebuildChunkWindow(
+                _lastRebuiltCenterTile.X,
+                _lastRebuiltCenterTile.Z,
+                currentHeroTile.X,
+                currentHeroTile.Z);
+        }
+
         public void UpdateFreeHeroTransform(
             GameSession session,
             float rawInputX = 0f,
@@ -311,7 +338,8 @@ namespace PlanetDiscover.Presentation
             bool isSprintMode = false,
             bool isCrouching = false,
             float jumpOffsetY = 0f,
-            float strideSpeedMultiplier = 1.0f)
+            float strideSpeedMultiplier = 1.0f,
+            Vector3? actualWorldVelocityOverride = null)
         {
             if (session == null || session.CurrentMode != GameModeState.FarmAndExplore) return;
             if (session.PlayerSquad.Count > 0)
@@ -325,33 +353,85 @@ namespace PlanetDiscover.Presentation
             if (_liveHeroObject == null) return;
             float hy = (session.IsInChapter01KharDun && session.Chapter01 != null)
                 ? session.Chapter01.SampleFloorY(session.HeroWorldX * TileScale, session.HeroWorldZ * TileScale)
-                : GetWorldSurfaceY(session.ActiveGrid, session.HeroMapTile.X, session.HeroMapTile.Z);
+                : SampleLiveSurfaceY(session.ActiveGrid, session.HeroWorldX, session.HeroWorldZ);
             float targetY = _liveHeroIs3D ? hy : (hy + 0.575f);
             if (!_hasLiveHeroSmoothedY || dt <= 0f || Mathf.Abs(targetY - _liveHeroSmoothedY) > 2.0f)
                 _liveHeroSmoothedY = targetY;
             else
-                _liveHeroSmoothedY = Mathf.MoveTowards(_liveHeroSmoothedY, targetY, 6.5f * dt);
+                _liveHeroSmoothedY = Mathf.MoveTowards(_liveHeroSmoothedY, targetY, 14.0f * dt);
             _hasLiveHeroSmoothedY = true;
 
-            _liveHeroObject.transform.position = TileToWorldPos(session.HeroWorldX, session.HeroWorldZ, _liveHeroSmoothedY + Mathf.Max(0f, jumpOffsetY));
+            float footOffset = _liveHeroIs3D ? _liveHeroFootOffsetY : 0f;
+            float clampedJumpY = Mathf.Max(0f, jumpOffsetY);
+            _liveHeroObject.transform.position = TileToWorldPos(session.HeroWorldX, session.HeroWorldZ, _liveHeroSmoothedY + footOffset + clampedJumpY);
             _liveHeroObject.transform.rotation = Quaternion.Euler(0f, session.HeroYawDegrees, 0f);
             PotionLiquidAuraController.BindHero(_liveHeroObject.transform, () =>
                 session != null && session.PlayerSquad != null && session.PlayerSquad.Count > 0 ? session.PlayerSquad[0] : null);
-            // Passada casada com a velocidade REAL medida no transform (não com input × multiplicador): qualquer
-            // multiplicador de velocidade (Speed/Fluxo de Movimento, água, buffs) muda o deslocamento e o clip acompanha.
+
+            // Velocidade horizontal REAL (em m/s): nunca anima corrida no lugar contra paredes/prédios
+            // e mantém paridade 1:1 com Khar-Dûn e Vael-Mora (DriveExplorationAnimation + passada casada).
             Vector3 heroPosNow = _liveHeroObject.transform.position;
+            Vector3 measuredVel = Vector3.zero;
             float measuredSpeed = -1f;
             if (_hasLiveHeroPrevPos && dt > 0f)
             {
                 Vector3 d = heroPosNow - _liveHeroPrevPos; d.y = 0f;
                 float v = d.magnitude / dt;
-                if (v < LocomotionTeleportSpeed) measuredSpeed = v; // teleporte/troca de mapa não vira passada
+                if (v < LocomotionTeleportSpeed)
+                {
+                    measuredSpeed = v;
+                    measuredVel = d / dt;
+                }
             }
-            _liveHeroPrevPos = heroPosNow; _hasLiveHeroPrevPos = true;
-            _liveHeroMeasuredSpeed = measuredSpeed < 0f ? 0f : Mathf.Lerp(_liveHeroMeasuredSpeed, measuredSpeed, dt > 0f ? Mathf.Clamp01(dt * 18f) : 1f);
+            _liveHeroPrevPos = heroPosNow;
+            _hasLiveHeroPrevPos = true;
+
+            Vector3 effectiveVel = actualWorldVelocityOverride.HasValue
+                ? new Vector3(actualWorldVelocityOverride.Value.x, 0f, actualWorldVelocityOverride.Value.z)
+                : measuredVel;
+            float targetSpeed = actualWorldVelocityOverride.HasValue
+                ? effectiveVel.magnitude
+                : (measuredSpeed < 0f ? 0f : measuredSpeed);
+            _liveHeroMeasuredSpeed = Mathf.Lerp(_liveHeroMeasuredSpeed, targetSpeed, dt > 0f ? Mathf.Clamp01(dt * 18f) : 1f);
+
             if (LiveHeroAnimator != null && dt > 0f)
-                LiveHeroAnimator.UpdateLocomotion(rawInputX, rawInputZ, hy, dt, isWalkMode, isSprintMode, isCrouching, strideSpeedMultiplier,
-                    groundSpeedMetersPerSec: _liveHeroMeasuredSpeed > 0.05f ? _liveHeroMeasuredSpeed : -1f);
+            {
+                if (isCrouching)
+                {
+                    bool actuallyMoving = _liveHeroMeasuredSpeed > 0.08f;
+                    LiveHeroAnimator.UpdateLocomotion(
+                        actuallyMoving ? rawInputX : 0f,
+                        actuallyMoving ? rawInputZ : 0f,
+                        _liveHeroSmoothedY,
+                        dt,
+                        isWalkMode,
+                        isSprintMode: false,
+                        isCrouching: true,
+                        strideSpeedMultiplier,
+                        groundSpeedMetersPerSec: actuallyMoving ? _liveHeroMeasuredSpeed : -1f);
+                }
+                else
+                {
+                    float maxRunRef = TerraNovaLocomotionRules.RunSpeedMetersPerSec * Mathf.Max(0.5f, session.HeroMovementSpeedMultiplier);
+                    HeroRuntimeSpawnAndLocomotion.DriveExplorationAnimation(
+                        LiveHeroAnimator,
+                        effectiveVel,
+                        _liveHeroSmoothedY,
+                        dt,
+                        isSprintMode && !isWalkMode,
+                        maxRunRef);
+                }
+
+                if (Application.isPlaying && _liveHeroIs3D && clampedJumpY <= 0.02f)
+                {
+                    _liveHeroFootOffsetY = HeroRuntimeSpawnAndLocomotion.RefineFootOffsetForCurrentPose(
+                        _liveHeroObject.transform,
+                        LiveHeroAnimator,
+                        _liveHeroFootOffsetY,
+                        _liveHeroSmoothedY,
+                        dt);
+                }
+            }
         }
 
         private const float LocomotionTeleportSpeed = 25f;
@@ -370,6 +450,8 @@ namespace PlanetDiscover.Presentation
             List<TileCoord> aoeTiles)
         {
             if (_art == null) return;
+            _lastRebuiltCenterTile = centerTile;
+            _hasRebuiltCenterTile = true;
             var grid = session.ActiveCombatOrSurfaceGrid;
 
             bool isWhitebox = session != null && session.IsWhiteboxSandboxArena;
@@ -839,6 +921,9 @@ namespace PlanetDiscover.Presentation
                 _dynamicObjects.Remove(_liveHeroObject); // Persiste durante Rebuild ao andar para nao reiniciar o PlayableGraph!
                 _liveHeroUnitId = hero.UnitId;
                 _liveHeroIs3D = _liveHeroObject.name.StartsWith("Blender_");
+                _liveHeroFootOffsetY = 0f;
+                _hasLiveHeroPrevPos = false;
+                _liveHeroMeasuredSpeed = 0f;
                 _liveHeroSmoothedY = _liveHeroIs3D ? hy : (hy + 0.575f);
                 _hasLiveHeroSmoothedY = true;
                 _liveHeroObject.transform.position = TileToWorldPos(session.HeroWorldX, session.HeroWorldZ, _liveHeroSmoothedY);

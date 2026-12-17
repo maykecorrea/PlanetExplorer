@@ -193,6 +193,7 @@ namespace PlanetDiscover.Presentation.Dream
         private CompactSceneVitalsAndClassBarHud _dreamCompactHud;
         private KharDunHudMinimap _dreamMinimap;
         private DreamMinimapSceneSource _dreamMinimapSource;
+        private HudQuestTrackerCard _dreamQuestTracker;
         private HudSideItemsDock _dreamItemsDock;
         private HudPartyFrame _dreamPartyFrame;
         private PartnerAiControlPanel _dreamAiPanel;
@@ -209,6 +210,7 @@ namespace PlanetDiscover.Presentation.Dream
         private SurrealTeleporter _focusedDreamTeleporter;
 
         public bool IsDreamMenuOpen { get; private set; }
+        public HudQuestTrackerCard QuestTracker => _dreamQuestTracker;
 
         internal string GetActiveDreamZoneTitle()
         {
@@ -220,6 +222,13 @@ namespace PlanetDiscover.Presentation.Dream
         internal void CollectNightmareEchoPositions(List<Vector3> into)
         {
             _nightmare?.CollectAlivePositions(into);
+        }
+
+        private string BuildDreamObjectiveSummary()
+        {
+            return Tier == DreamTier.Pesadelo
+                ? LocalizationCatalog.T("Sobreviva ao Pesadelo e encontre baús oníricos antes de acordar.", "Survive the Nightmare and find dream chests before waking.", GameSettingsManager.CurrentLanguage)
+                : LocalizationCatalog.T("Explore as ilhas do Mundo dos Sonhos e colete recompensas oníricas.", "Explore the Dream World islands and collect dream rewards.", GameSettingsManager.CurrentLanguage);
         }
 
         private void EnsureDreamUnifiedHud()
@@ -264,14 +273,21 @@ namespace PlanetDiscover.Presentation.Dream
                             ?? gameObject.AddComponent<CompactSceneVitalsAndClassBarHud>();
             _dreamCompactHud.Initialize(cGo.transform, _session, font, showSkillSlots: true);
 
-            // 2) Trilho Direito Oficial: Minimapa Holográfico + Feed de Saque + Dock Lateral de Poções/Itens + Sangue HP Baixo
-            LootFeedOverlay.Ensure();
-            LootFeedOverlay.ConfigureRightColumn(LootFeedLayout.Top, LootFeedLayout.DefaultBottomReserve);
+            // 2) Trilho Direito Oficial: Minimapa Holográfico + Rastreador Cósmico AAA de Missões + Dock Lateral de Poções/Itens + Sangue HP Baixo
             LowHpBloodOverlay.Ensure().BindSession(_session);
 
             _dreamMinimapSource = new DreamMinimapSceneSource(this);
             _dreamMinimap = KharDunHudMinimap.Build(cGo.transform, font, _dreamMinimapSource);
-            _dreamMinimap?.SetTeleportToShipHandler(TeleportToMotherShipFromDream);
+            _dreamMinimap?.SetTeleportToShipHandler(
+                TeleportToMotherShipFromDream,
+                () => _session?.Journey != null && _session.Journey.IsBeamToMotherShipUnlocked);
+            _dreamQuestTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
+                cGo.transform,
+                _session,
+                font,
+                onOpenJournal: () => GameplayUiRuntime.Ensure(gameObject, _session)?.ToggleJournal(_session, BuildDreamObjectiveSummary()),
+                onClaimFeedback: msg => _hud?.Toast(msg, 3f),
+                sceneObjectiveFallbackProvider: BuildDreamObjectiveSummary);
             _dreamItemsDock = HudSideItemsDock.Build(cGo.transform, font, _session, BuildDreamShortcutHost, msg => _hud?.Toast(msg, 3f));
 
             // 3) Prompt [F] flutuante oficial no mundo 3D (idêntico a Khar-Dûn e Vael-Mora)
@@ -334,9 +350,7 @@ namespace PlanetDiscover.Presentation.Dream
         private GameplayShortcutHost BuildDreamShortcutHost()
         {
             var ui = GameplayUiRuntime.Ensure(gameObject, _session);
-            string objective = Tier == DreamTier.Pesadelo
-                ? LocalizationCatalog.T("Sobreviva ao Pesadelo e encontre baús oníricos antes de acordar.", "Survive the Nightmare and find dream chests before waking.", GameSettingsManager.CurrentLanguage)
-                : LocalizationCatalog.T("Explore as ilhas do Mundo dos Sonhos e colete recompensas oníricas.", "Explore the Dream World islands and collect dream rewards.", GameSettingsManager.CurrentLanguage);
+            string objective = BuildDreamObjectiveSummary();
 
             var host = ui.BuildHost(
                 _session,

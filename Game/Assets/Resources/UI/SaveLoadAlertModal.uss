@@ -9,6 +9,7 @@
     top: 0;
     right: 0;
     bottom: 0;
+    -unity-font: resource("Fonts/PlanetDiscoverRunic");
 }
 
 .pd-sl-scrim {
@@ -304,23 +305,23 @@
 .pd-sl-telemetry {
     width: 100%;
     max-width: 568px;
-    padding: 12px 18px;
+    padding: 14px 22px;
     margin-bottom: 18px;
     border-radius: 10px;
-    background-color: rgba(10, 20, 38, 0.90);
-    border-width: 1px;
-    border-color: rgba(92, 234, 204, 0.34);
+    background-color: rgba(8, 17, 34, 0.94);
+    border-width: 1.2px;
+    border-color: rgba(92, 234, 204, 0.36);
     flex-direction: column;
     align-items: center;
 }
 
 .pd-sl-window--load-ok .pd-sl-telemetry {
-    border-color: rgba(92, 212, 255, 0.38);
+    border-color: rgba(92, 212, 255, 0.42);
 }
 
 .pd-sl-window--error .pd-sl-telemetry {
-    background-color: rgba(34, 12, 16, 0.92);
-    border-color: rgba(255, 112, 86, 0.42);
+    background-color: rgba(34, 12, 16, 0.94);
+    border-color: rgba(255, 112, 86, 0.44);
 }
 
 .pd-sl-telemetry-top {
@@ -328,41 +329,42 @@
     align-items: center;
     justify-content: center;
     flex-wrap: wrap;
-    margin-bottom: 6px;
+    margin-bottom: 9px;
 }
 
 .pd-sl-slot-pill {
-    padding: 2px 11px;
-    margin-right: 8px;
-    border-radius: 999px;
-    background-color: rgba(18, 44, 54, 0.96);
-    border-width: 1px;
-    border-color: rgba(244, 204, 102, 0.72);
-    font-size: 10.5px;
+    padding: 4px 12px;
+    margin-right: 12px;
+    border-radius: 6px;
+    background-color: rgba(16, 38, 52, 0.96);
+    border-width: 1.2px;
+    border-color: rgba(244, 204, 102, 0.78);
+    font-size: 11px;
     -unity-font-style: bold;
     letter-spacing: 1.4px;
     color: #ffe8a6;
+    -unity-text-align: middle-center;
 }
 
 .pd-sl-window--error .pd-sl-slot-pill {
     background-color: rgba(68, 20, 24, 0.96);
-    border-color: rgba(255, 128, 98, 0.72);
+    border-color: rgba(255, 128, 98, 0.78);
     color: #ffc6b8;
 }
 
 .pd-sl-hero-pill {
-    font-size: 13px;
+    font-size: 15px;
     -unity-font-style: bold;
-    letter-spacing: 0.6px;
-    color: #fff2cc;
+    letter-spacing: 0.5px;
+    color: #fff6d8;
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
 }
 
 .pd-sl-detail-line {
-    font-size: 12px;
+    font-size: 12.5px;
     -unity-font-style: bold;
     letter-spacing: 0.4px;
-    color: #a6dcf5;
+    color: #b2e2f8;
     -unity-text-align: middle-center;
     white-space: normal;
 }

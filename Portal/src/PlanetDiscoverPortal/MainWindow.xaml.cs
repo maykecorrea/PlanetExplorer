@@ -72,10 +72,12 @@ public partial class MainWindow : Window
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
     private readonly PortalCoordinator _coordinator = new();
+    private readonly PortalAccountService _accountService;
 
     public MainWindow()
     {
         InitializeComponent();
+        _accountService = new PortalAccountService(_coordinator.ConfigStore);
         SourceInitialized += OnSourceInitialized;
         StateChanged += OnWindowStateChanged;
         Loaded += OnWindowLoaded;
@@ -203,6 +205,7 @@ public partial class MainWindow : Window
                 case "ready":
                     SendEventToWebView("snapshot", _coordinator.GetFullSnapshotPayload());
                     SendEventToWebView("windowState", new { maximized = WindowState == WindowState.Maximized });
+                    _ = PushAccountStateAsync();
                     break;
                 case "windowDrag":
                     Dispatcher.BeginInvoke(() =>
@@ -231,6 +234,7 @@ public partial class MainWindow : Window
                     break;
                 case "refresh":
                     _ = _coordinator.RefreshAllAsync();
+                    if (_accountService.HasSavedToken) _ = PushAccountStateAsync();
                     break;
                 case "updatePortal":
                     _ = _coordinator.StartPortalSelfUpdateAsync();
@@ -272,24 +276,156 @@ public partial class MainWindow : Window
                     string url = root.TryGetProperty("url", out var u) ? (u.GetString() ?? "") : "";
                     _coordinator.OpenExternalUrl(url);
                     break;
+                case "authLogin":
+                case "authRegister":
+                case "authLogout":
+                case "authForgotPassword":
+                case "authResetPassword":
+                case "authSetEmail":
+                case "authChangePassword":
+                case "dashboardRefresh":
                 case "storeCheckout":
-                    string packName = root.TryGetProperty("packName", out var pn) ? (pn.GetString() ?? "Pacote") : "Pacote";
-                    string sku = root.TryGetProperty("sku", out var sk) ? (sk.GetString() ?? "") : "";
-                    int qty = root.TryGetProperty("quantity", out var q) && q.TryGetInt32(out var qi) ? Math.Max(1, qi) : 1;
-                    int totalCents = root.TryGetProperty("totalUsdCents", out var tc) && tc.TryGetInt32(out var tci) ? Math.Max(0, tci) : 0;
-                    SendEventToWebView("storeCheckoutStatus", new
-                    {
-                        ok = true,
-                        sku,
-                        packName,
-                        quantity = qty,
-                        totalUsdCents = totalCents,
-                        message = $"Checkout oficial pronto para {qty}× {packName} (US$ {totalCents / 100.0:F2})."
-                    });
+                    _ = HandleAccountOrStoreMessageAsync(action, root.Clone());
                     break;
             }
         }
         catch { }
+    }
+
+    private async Task PushAccountStateAsync()
+    {
+        try
+        {
+            var state = await _accountService.BuildAccountStatePayloadAsync();
+            SendEventToWebView("accountState", state);
+        }
+        catch { }
+    }
+
+    private static string GetJsonString(JsonElement el, string prop, string fallback = "")
+    {
+        return el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String
+            ? (v.GetString() ?? fallback)
+            : fallback;
+    }
+
+    private static bool GetJsonBool(JsonElement el, string prop, bool fallback = false)
+    {
+        if (!el.TryGetProperty(prop, out var v)) return fallback;
+        if (v.ValueKind == JsonValueKind.True) return true;
+        if (v.ValueKind == JsonValueKind.False) return false;
+        return fallback;
+    }
+
+    private static int GetJsonInt(JsonElement el, string prop, int fallback = 0)
+    {
+        return el.TryGetProperty(prop, out var v) && v.TryGetInt32(out int val) ? val : fallback;
+    }
+
+    private async Task HandleAccountOrStoreMessageAsync(string action, JsonElement root)
+    {
+        string requestId = GetJsonString(root, "requestId");
+        PortalApiResponse res;
+        bool shouldRefreshState = false;
+
+        switch (action)
+        {
+            case "authLogin":
+                res = await _accountService.LoginAsync(
+                    GetJsonString(root, "login"),
+                    GetJsonString(root, "password"),
+                    GetJsonBool(root, "remember30d", true));
+                shouldRefreshState = res.Ok;
+                break;
+
+            case "authRegister":
+                res = await _accountService.RegisterAsync(
+                    GetJsonString(root, "email"),
+                    GetJsonString(root, "username"),
+                    GetJsonString(root, "displayName"),
+                    GetJsonString(root, "password"),
+                    GetJsonBool(root, "remember30d", true));
+                shouldRefreshState = res.Ok;
+                break;
+
+            case "authLogout":
+                res = await _accountService.LogoutAsync(GetJsonBool(root, "all", false));
+                shouldRefreshState = true;
+                break;
+
+            case "authForgotPassword":
+                res = await _accountService.ForgotPasswordAsync(GetJsonString(root, "login"));
+                break;
+
+            case "authResetPassword":
+                res = await _accountService.ResetPasswordAsync(
+                    GetJsonString(root, "login"),
+                    GetJsonString(root, "code"),
+                    GetJsonString(root, "newPassword"));
+                break;
+
+            case "authSetEmail":
+                res = await _accountService.SetEmailAsync(GetJsonString(root, "email"));
+                shouldRefreshState = res.Ok;
+                break;
+
+            case "authChangePassword":
+                res = await _accountService.ChangePasswordAsync(
+                    GetJsonString(root, "currentPassword"),
+                    GetJsonString(root, "newPassword"),
+                    GetJsonBool(root, "remember30d", true));
+                shouldRefreshState = res.Ok;
+                break;
+
+            case "dashboardRefresh":
+                res = await _accountService.GetDashboardAsync();
+                if (res.Ok)
+                {
+                    SendEventToWebView("accountState", new
+                    {
+                        authenticated = true,
+                        apiBaseUrl = _accountService.ApiBaseUrl,
+                        dashboard = res.Data
+                    });
+                }
+                else if (res.Status == 401)
+                {
+                    SendEventToWebView("accountState", new
+                    {
+                        authenticated = false,
+                        apiBaseUrl = _accountService.ApiBaseUrl,
+                        dashboard = (object?)null
+                    });
+                }
+                break;
+
+            case "storeCheckout":
+                res = await _accountService.CheckoutStoreAsync(
+                    GetJsonString(root, "sku"),
+                    Math.Max(1, GetJsonInt(root, "quantity", 1)),
+                    GetJsonString(root, "paymentMethod", "card"),
+                    GetJsonString(root, "currency", "USD"));
+                shouldRefreshState = res.Ok || res.Status == 401;
+                break;
+
+            default:
+                return;
+        }
+
+        if (!string.IsNullOrEmpty(requestId))
+        {
+            SendEventToWebView("apiResponse", new
+            {
+                requestId,
+                action,
+                status = res.Status,
+                ok = res.Ok,
+                data = res.Data
+            });
+        }
+
+        if (shouldRefreshState)
+            await PushAccountStateAsync();
     }
 
     private void CreateDesktopShortcutForGame(string gameId)

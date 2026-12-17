@@ -364,11 +364,18 @@ namespace PlanetDiscover.Presentation.UI
             _vfxSchedule?.Pause();
         }
 
+        private float _lastBuffTimerRefreshTime;
+
         private void TickKitchenVfx()
         {
             if (!IsOpen) return;
 
             float now = Time.unscaledTime;
+            if (_unitBuffsLbl != null && now - _lastBuffTimerRefreshTime >= 0.5f)
+            {
+                _lastBuffTimerRefreshTime = now;
+                UpdateSelectedUnitBuffsLabel(ResolveSelectedUnit());
+            }
 
             if (_canCookCurrentBatch && _cookCtaAuraLayer != null && _activeTab != KitchenTabMode.Pantry)
                 _cookCtaAuraLayer.MarkDirtyRepaint();
@@ -1356,13 +1363,16 @@ namespace PlanetDiscover.Presentation.UI
             _dishCombatChipLbl.text = "✦ " + LocalizationCatalog.T(combatPt, combatEn);
             _dishCombatChipLbl.style.display = string.IsNullOrEmpty(combatPt) ? DisplayStyle.None : DisplayStyle.Flex;
 
+            string durPt = PotionBuffSystem.FormatDurationLabel(info.ResultDef.BuffDurationSeconds, english: false);
+            string durEn = PotionBuffSystem.FormatDurationLabel(info.ResultDef.BuffDurationSeconds, english: true);
             string vitalPt = info.ResultDef.HealHp > 0
-                ? $"♥ +{info.ResultDef.HealHp} HP · {info.ResultDef.BuffDurationCombats} combates"
-                : $"⏱ {info.ResultDef.BuffDurationCombats} combates";
+                ? (!string.IsNullOrEmpty(durPt) ? $"♥ +{info.ResultDef.HealHp} HP · {durPt}" : $"♥ +{info.ResultDef.HealHp} HP")
+                : (!string.IsNullOrEmpty(durPt) ? $"⏱ {durPt}" : "");
             string vitalEn = info.ResultDef.HealHp > 0
-                ? $"♥ +{info.ResultDef.HealHp} HP · {info.ResultDef.BuffDurationCombats} combats"
-                : $"⏱ {info.ResultDef.BuffDurationCombats} combats";
+                ? (!string.IsNullOrEmpty(durEn) ? $"♥ +{info.ResultDef.HealHp} HP · {durEn}" : $"♥ +{info.ResultDef.HealHp} HP")
+                : (!string.IsNullOrEmpty(durEn) ? $"⏱ {durEn}" : "");
             _dishVitalChipLbl.text = LocalizationCatalog.T(vitalPt, vitalEn);
+            _dishVitalChipLbl.style.display = string.IsNullOrEmpty(vitalPt) ? DisplayStyle.None : DisplayStyle.Flex;
 
             string nutPt = KitchenCookingSystem.FormatNutritionSummary(info.ResultDef, english: false);
             string nutEn = KitchenCookingSystem.FormatNutritionSummary(info.ResultDef, english: true);
@@ -1548,7 +1558,13 @@ namespace PlanetDiscover.Presentation.UI
                 SurvivalNeedsSystem.EnsureInitialized(u);
                 string uid = u.UnitId;
                 bool isSel = selectedUnit != null && u.UnitId == selectedUnit.UnitId;
-                int buffCount = u.ActiveFoodBuffs != null ? u.ActiveFoodBuffs.Count : 0;
+                int buffCount = 0;
+                if (u.ActiveFoodBuffs != null)
+                {
+                    for (int bIdx = 0; bIdx < u.ActiveFoodBuffs.Count; bIdx++)
+                        if (u.ActiveFoodBuffs[bIdx] != null && u.ActiveFoodBuffs[bIdx].RemainingSeconds > 0f)
+                            buffCount++;
+                }
                 int hPct = Mathf.RoundToInt(u.Hunger);
                 int tPct = Mathf.RoundToInt(u.Thirst);
                 string hungerLbl = LocalizationCatalog.T("Fome", "Hunger");
@@ -1567,26 +1583,40 @@ namespace PlanetDiscover.Presentation.UI
                 _squadRowHost.Add(pill);
             }
 
+            UpdateSelectedUnitBuffsLabel(selectedUnit);
+        }
+
+        private void UpdateSelectedUnitBuffsLabel(CombatUnitState selectedUnit)
+        {
+            if (_unitBuffsLbl == null) return;
             if (selectedUnit?.ActiveFoodBuffs != null && selectedUnit.ActiveFoodBuffs.Count > 0)
             {
                 var sb = new StringBuilder();
-                sb.Append(LocalizationCatalog.T($"Buffs culinários ativos em {selectedUnit.Name}: ", $"Active food buffs on {selectedUnit.Name}: "));
+                int activeShown = 0;
                 for (int i = 0; i < selectedUnit.ActiveFoodBuffs.Count; i++)
                 {
                     var b = selectedUnit.ActiveFoodBuffs[i];
-                    if (b == null) continue;
-                    if (i > 0) sb.Append("  |  ");
-                    sb.Append($"★ {LocalizationCatalog.TranslateText(b.Name)} ({b.RemainingCombats}c)");
+                    if (b == null || b.RemainingSeconds <= 0f) continue;
+                    if (activeShown == 0)
+                        sb.Append(LocalizationCatalog.T($"Buffs culinários ativos em {selectedUnit.Name}: ", $"Active food buffs on {selectedUnit.Name}: "));
+                    else
+                        sb.Append("  |  ");
+                    sb.Append($"★ {LocalizationCatalog.TranslateText(b.Name)} ({PotionBuffSystem.FormatLiveCountdown(b.RemainingSeconds)})");
+                    activeShown++;
                 }
-                _unitBuffsLbl.text = sb.ToString();
+                if (activeShown > 0)
+                {
+                    string nextTxt = sb.ToString();
+                    if (_unitBuffsLbl.text != nextTxt) _unitBuffsLbl.text = nextTxt;
+                    return;
+                }
             }
-            else
-            {
-                string nm = selectedUnit != null ? selectedUnit.Name : LocalizationCatalog.T("Herói", "Hero");
-                _unitBuffsLbl.text = LocalizationCatalog.T(
-                    $"{nm}: nenhum buff culinário ativo. Cozinhe e sirva pratos para amplificar atributos em combate e recuperar Fome/Sede!",
-                    $"{nm}: no active culinary buffs. Cook and serve dishes to boost combat stats and restore Hunger/Thirst!");
-            }
+
+            string nm = selectedUnit != null ? selectedUnit.Name : LocalizationCatalog.T("Herói", "Hero");
+            string emptyTxt = LocalizationCatalog.T(
+                $"{nm}: nenhum buff culinário ativo. Cozinhe e sirva pratos para amplificar atributos em combate e recuperar Fome/Sede!",
+                $"{nm}: no active culinary buffs. Cook and serve dishes to boost combat stats and restore Hunger/Thirst!");
+            if (_unitBuffsLbl.text != emptyTxt) _unitBuffsLbl.text = emptyTxt;
         }
 
         private void RebuildPantryList(InventorySystem inv)
@@ -1868,8 +1898,8 @@ namespace PlanetDiscover.Presentation.UI
             if (isGreat)
             {
                 string tierTxt = featuredDef.IsSpecialFood
-                    ? LocalizationCatalog.T("GRAU LENDÁRIO ★ OBRA-PRIMA (+50% ATRIBUTOS · +2 COMBATES)", "LEGENDARY ★ MASTERPIECE (+50% STATS · +2 COMBATS)")
-                    : LocalizationCatalog.T("GRAU RARO ★ NÍVEL SUPERIOR (+50% ATRIBUTOS · +2 COMBATES)", "RARE ★ SUPERIOR TIER (+50% STATS · +2 COMBATS)");
+                    ? LocalizationCatalog.T("GRAU LENDÁRIO ★ OBRA-PRIMA (+50% ATRIBUTOS · +5 MIN)", "LEGENDARY ★ MASTERPIECE (+50% STATS · +5 MIN)")
+                    : LocalizationCatalog.T("GRAU RARO ★ NÍVEL SUPERIOR (+50% ATRIBUTOS · +5 MIN)", "RARE ★ SUPERIOR TIER (+50% STATS · +5 MIN)");
                 rarityLine = tierTxt;
             }
             else if (isFail)

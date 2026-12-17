@@ -51,7 +51,7 @@
             "crit": 0.0,
             "hit": 0.0,
             "aspd": 0.0,
-            "elemRes": 0.07000000029802323,
+            "elemRes": 0.07000000029802322,
             "debuffRes": 0.09000000357627869
         },
         {
@@ -74,7 +74,7 @@
             "hit": 0.0,
             "aspd": 0.0,
             "elemRes": 0.10999999940395355,
-            "debuffRes": 0.14000000059604646
+            "debuffRes": 0.14000000059604645
         },
         {
             "id": "gem_ametista_t4",
@@ -96,7 +96,7 @@
             "hit": 0.0,
             "aspd": 0.0,
             "elemRes": 0.1599999964237213,
-            "debuffRes": 0.20000000298023225
+            "debuffRes": 0.20000000298023224
         },
         {
             "id": "gem_ametista_t5",
@@ -139,7 +139,7 @@
             "crit": 0.0,
             "hit": 0.0,
             "aspd": 0.0,
-            "elemRes": 0.30000001192092898,
+            "elemRes": 0.30000001192092896,
             "debuffRes": 0.3799999952316284
         },
         {
@@ -291,8 +291,8 @@
             "maxHp": 0,
             "maxMp": 0,
             "crit": 0.0,
-            "hit": 0.019999999552965165,
-            "aspd": 0.029999999329447748,
+            "hit": 0.019999999552965164,
+            "aspd": 0.029999999329447746,
             "elemRes": 0.0,
             "debuffRes": 0.0
         },
@@ -380,7 +380,7 @@
             "maxMp": 0,
             "crit": 0.0,
             "hit": 0.10999999940395355,
-            "aspd": 0.17000000178813935,
+            "aspd": 0.17000000178813934,
             "elemRes": 0.0,
             "debuffRes": 0.0
         },
@@ -401,8 +401,8 @@
             "maxHp": 0,
             "maxMp": 0,
             "crit": 0.0,
-            "hit": 0.15000000596046449,
-            "aspd": 0.23999999463558198,
+            "hit": 0.15000000596046448,
+            "aspd": 0.23999999463558197,
             "elemRes": 0.0,
             "debuffRes": 0.0
         },
@@ -422,10 +422,10 @@
             "speed": 0,
             "maxHp": 15,
             "maxMp": 0,
-            "crit": 0.012000000104308129,
+            "crit": 0.012000000104308128,
             "hit": 0.0,
             "aspd": 0.0,
-            "elemRes": 0.019999999552965165,
+            "elemRes": 0.019999999552965164,
             "debuffRes": 0.0
         },
         {
@@ -444,7 +444,7 @@
             "speed": 0,
             "maxHp": 30,
             "maxMp": 0,
-            "crit": 0.017999999225139619,
+            "crit": 0.017999999225139618,
             "hit": 0.0,
             "aspd": 0.0,
             "elemRes": 0.03500000014901161,
@@ -466,10 +466,10 @@
             "speed": 0,
             "maxHp": 55,
             "maxMp": 0,
-            "crit": 0.029999999329447748,
+            "crit": 0.029999999329447746,
             "hit": 0.0,
             "aspd": 0.0,
-            "elemRes": 0.054999999701976779,
+            "elemRes": 0.054999999701976776,
             "debuffRes": 0.0
         },
         {
@@ -488,7 +488,7 @@
             "speed": 0,
             "maxHp": 94,
             "maxMp": 0,
-            "crit": 0.041999999433755878,
+            "crit": 0.041999999433755875,
             "hit": 0.0,
             "aspd": 0.0,
             "elemRes": 0.07999999821186066,
@@ -535,7 +535,7 @@
             "crit": 0.08399999886751175,
             "hit": 0.0,
             "aspd": 0.0,
-            "elemRes": 0.15000000596046449,
+            "elemRes": 0.15000000596046448,
             "debuffRes": 0.0
         },
         {
@@ -554,7 +554,7 @@
             "speed": 0,
             "maxHp": 0,
             "maxMp": 0,
-            "crit": 0.019999999552965165,
+            "crit": 0.019999999552965164,
             "hit": 0.0,
             "aspd": 0.0,
             "elemRes": 0.0,
@@ -576,7 +576,7 @@
             "speed": 0,
             "maxHp": 0,
             "maxMp": 0,
-            "crit": 0.029999999329447748,
+            "crit": 0.029999999329447746,
             "hit": 0.0,
             "aspd": 0.0,
             "elemRes": 0.0,
@@ -620,7 +620,7 @@
             "speed": 0,
             "maxHp": 0,
             "maxMp": 0,
-            "crit": 0.07000000029802323,
+            "crit": 0.07000000029802322,
             "hit": 0.0,
             "aspd": 0.0,
             "elemRes": 0.0,
@@ -664,7 +664,7 @@
             "speed": 0,
             "maxHp": 0,
             "maxMp": 0,
-            "crit": 0.14000000059604646,
+            "crit": 0.14000000059604645,
             "hit": 0.0,
             "aspd": 0.0,
             "elemRes": 0.0,
@@ -862,6 +862,72 @@
             "id": "arm_t6_regalia_primordial",
             "slot": "Armor",
             "gemSlots": 5,
+            "unique": false
+        },
+        {
+            "id": "boss_anel_micelio_soberano",
+            "slot": "Ring",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "boss_anel_singularidade_fenda",
+            "slot": "Ring",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "boss_baluarte_eclipse_eterno",
+            "slot": "Shield",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "boss_colar_espelho_leviata",
+            "slot": "Necklace",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "boss_coroa_oraculo_miragem",
+            "slot": "Headpiece",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "boss_diadema_prisma_nozero",
+            "slot": "Headpiece",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "boss_escudo_fornalha_kargos",
+            "slot": "Shield",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "boss_lamina_carapaca_colosso",
+            "slot": "Weapon",
+            "gemSlots": 2,
+            "unique": false
+        },
+        {
+            "id": "boss_manoplas_soberana_vyr",
+            "slot": "Gloves",
+            "gemSlots": 3,
+            "unique": false
+        },
+        {
+            "id": "boss_medalhao_eter_malakor",
+            "slot": "Necklace",
+            "gemSlots": 4,
+            "unique": false
+        },
+        {
+            "id": "boss_nucleo_relojoeiro_hidra",
+            "slot": "Ring",
+            "gemSlots": 2,
             "unique": false
         },
         {
@@ -1095,12 +1161,6 @@
         {
             "id": "eq_shield_aegis",
             "slot": "Shield",
-            "gemSlots": 2,
-            "unique": false
-        },
-        {
-            "id": "eq_shoulder_pauldron",
-            "slot": "Shoulder",
             "gemSlots": 2,
             "unique": false
         },
@@ -9428,7 +9488,7 @@
             "name": "Cristal do Passado",
             "crit": 0.0,
             "aspd": 0.0,
-            "debuffRes": 0.15000000596046449
+            "debuffRes": 0.15000000596046448
         },
         {
             "id": "crystal_05_futuro",

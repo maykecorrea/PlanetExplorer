@@ -85,14 +85,19 @@ namespace PlanetDiscover.Core.Loading
         /// <summary>Hora de revelar a cena: carregada (≥ 0.9) E tempo mínimo cumprido. Nunca depende do vídeo (vídeo travado não segura o jogo).</summary>
         public static bool ReadyToActivate(float asyncProgress01, float elapsedUnscaled, float minSeconds)
         {
+            if (float.IsNaN(asyncProgress01) || float.IsNaN(elapsedUnscaled) || float.IsNaN(minSeconds))
+                return false;
             return asyncProgress01 >= 0.9f - 1e-4f && elapsedUnscaled >= minSeconds;
         }
 
         /// <summary>Barra visual: mistura progresso real e tempo mínimo (nunca volta para trás, nunca chega a 100% antes da hora).</summary>
         public static float VisualProgress(float asyncProgress01, float elapsedUnscaled, float minSeconds)
         {
-            float real = Math.Max(0f, Math.Min(1f, asyncProgress01 / 0.9f));
-            float time = minSeconds <= 0f ? 1f : Math.Max(0f, Math.Min(1f, elapsedUnscaled / minSeconds));
+            float safeAsync = (float.IsNaN(asyncProgress01) || float.IsNegativeInfinity(asyncProgress01)) ? 0f : asyncProgress01;
+            float safeElapsed = (float.IsNaN(elapsedUnscaled) || float.IsNegativeInfinity(elapsedUnscaled)) ? 0f : elapsedUnscaled;
+            float safeMin = float.IsNaN(minSeconds) ? 0f : minSeconds;
+            float real = Math.Max(0f, Math.Min(1f, safeAsync / 0.9f));
+            float time = safeMin <= 0f ? 1f : Math.Max(0f, Math.Min(1f, safeElapsed / safeMin));
             return Math.Max(0.02f, Math.Min(0.97f, Math.Min(real, time) * 0.97f));
         }
     }

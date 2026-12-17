@@ -625,7 +625,8 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_quickDockWrapper != null && ThemeManager != null)
             {
-                bool hideDock = ThemeManager.ActivePanel == ExclusivePanelId.LanguageSelection ||
+                bool hideDock = !DevModeController.IsDevModeEnabled ||
+                                ThemeManager.ActivePanel == ExclusivePanelId.LanguageSelection ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.Login ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.MainMenu ||
                                 ThemeManager.ActivePanel == ExclusivePanelId.HeroCreation ||
@@ -675,7 +676,13 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnCheckpointSavedHandler(CheckpointDiscNode disc, int saveVersion)
         {
-            CheckpointBanner?.ShowBanner("Check Point Saved");
+            var session = _bootstrap?.Session;
+            var lang = session != null ? session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
+            int slot = session != null ? session.ActiveSaveSlot : 0;
+            string label = slot >= 1
+                ? PlanetDiscover.Core.LocalizationCatalog.T($"JOGO SALVO · Slot {slot}", $"GAME SAVED · Slot {slot}", lang)
+                : PlanetDiscover.Core.LocalizationCatalog.T("JOGO SALVO · Checkpoint", "GAME SAVED · Checkpoint", lang);
+            CheckpointBanner?.ShowBanner(label);
         }
 
         private void OnDestroy()

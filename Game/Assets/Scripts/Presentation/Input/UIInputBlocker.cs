@@ -241,6 +241,49 @@ namespace PlanetDiscover.Presentation.Input
 
         public static void UnregisterPickArea(VisualElement area) => PickAreas.Remove(area);
 
+        /// <summary>
+        /// Permite que um <see cref="UnityEngine.UIElements.Button"/> do UI Toolkit aceite clique esquerdo
+        /// mesmo enquanto [SHIFT] ou [ALT] estiverem pressionados (essencial no Voo Espacial 3D, onde segurar
+        /// SHIFT/ALT libera o cursor para minimizar o chat e clicar nos botões do HUD).
+        /// </summary>
+        public static void AllowFreeCursorModifierClicks(UnityEngine.UIElements.Button btn)
+        {
+            var activators = btn?.clickable?.activators;
+            if (activators == null) return;
+            AddLeftClickActivatorIfMissing(activators, EventModifiers.Shift);
+            AddLeftClickActivatorIfMissing(activators, EventModifiers.Alt);
+            AddLeftClickActivatorIfMissing(activators, EventModifiers.Control);
+            AddLeftClickActivatorIfMissing(activators, EventModifiers.Shift | EventModifiers.Alt);
+            AddLeftClickActivatorIfMissing(activators, EventModifiers.Shift | EventModifiers.Control);
+            AddLeftClickActivatorIfMissing(activators, EventModifiers.Alt | EventModifiers.Control);
+            AddLeftClickActivatorIfMissing(activators, EventModifiers.Shift | EventModifiers.Alt | EventModifiers.Control);
+        }
+
+        /// <summary>Aplica <see cref="AllowFreeCursorModifierClicks"/> em todos os botões dentro de uma subárvore UI Toolkit.</summary>
+        public static void AllowFreeCursorModifierClicksInHierarchy(VisualElement root, bool disableFocusable = false)
+        {
+            if (root == null) return;
+            root.Query<UnityEngine.UIElements.Button>().ForEach(btn =>
+            {
+                AllowFreeCursorModifierClicks(btn);
+                if (disableFocusable) btn.focusable = false;
+            });
+        }
+
+        private static void AddLeftClickActivatorIfMissing(List<ManipulatorActivationFilter> activators, EventModifiers modifiers)
+        {
+            for (int i = 0; i < activators.Count; i++)
+            {
+                if (activators[i].button == UnityEngine.UIElements.MouseButton.LeftMouse && activators[i].modifiers == modifiers)
+                    return;
+            }
+            activators.Add(new ManipulatorActivationFilter
+            {
+                button = UnityEngine.UIElements.MouseButton.LeftMouse,
+                modifiers = modifiers
+            });
+        }
+
         // ===== Ponteiro =====
         public static bool TryGetPointer(out Vector2 position, out bool pressed, out bool held)
         {

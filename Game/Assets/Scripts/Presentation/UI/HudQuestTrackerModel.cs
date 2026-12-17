@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Quests;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Core.VaelMora;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation.UI
@@ -150,10 +151,32 @@ namespace PlanetDiscover.Presentation.UI
     {
         public const string DailyChestSourceId = "daily_completion_chest_5_5";
 
-        public static List<HudQuestEntry> Build(GameSession session)
+        public static List<HudQuestEntry> Build(GameSession session) =>
+            Build(session, sceneFallbackObjective: null, sceneObjectiveTag: null, sceneObjectiveTitle: null);
+
+        public static List<HudQuestEntry> Build(
+            GameSession session,
+            string sceneFallbackObjective,
+            string sceneObjectiveTag = null,
+            string sceneObjectiveTitle = null)
         {
             var list = new List<HudQuestEntry>(10);
-            if (session == null) return list;
+            if (session == null)
+            {
+                if (!string.IsNullOrWhiteSpace(sceneFallbackObjective))
+                {
+                    list.Add(new HudQuestEntry
+                    {
+                        Kind = HudQuestKind.Main,
+                        Category = HudQuestCategory.MainStory,
+                        CategoryTag = string.IsNullOrWhiteSpace(sceneObjectiveTag) ? "OBJETIVO" : sceneObjectiveTag,
+                        Title = string.IsNullOrWhiteSpace(sceneObjectiveTitle) ? "Expedição Ativa" : sceneObjectiveTitle,
+                        Objective = sceneFallbackObjective.Trim(),
+                        SourceId = "scene_live_objective"
+                    });
+                }
+                return list;
+            }
 
             if (session.DailyMissions != null && session.Clock != null && session.Galaxy != null
                 && session.DailyMissions.ActiveDayNumber != session.Clock.Day)
@@ -161,7 +184,20 @@ namespace PlanetDiscover.Presentation.UI
                 DailyMissionSystem.EnsureBoardForDay(session.DailyMissions, session.Clock.Day, session.Galaxy.GalaxySeed);
             }
 
-            var main = BuildMain(session);
+            if (!string.IsNullOrWhiteSpace(sceneObjectiveTitle) && !string.IsNullOrWhiteSpace(sceneFallbackObjective))
+            {
+                list.Add(new HudQuestEntry
+                {
+                    Kind = HudQuestKind.Main,
+                    Category = HudQuestCategory.MainStory,
+                    CategoryTag = string.IsNullOrWhiteSpace(sceneObjectiveTag) ? "MISSÃO DA ZONA" : sceneObjectiveTag,
+                    Title = sceneObjectiveTitle.Trim(),
+                    Objective = sceneFallbackObjective.Trim(),
+                    SourceId = "scene_zone_objective"
+                });
+            }
+
+            var main = BuildMain(session, string.IsNullOrWhiteSpace(sceneObjectiveTitle) ? sceneFallbackObjective : null);
             if (!string.IsNullOrWhiteSpace(main.Title) || !string.IsNullOrWhiteSpace(main.Objective))
                 list.Add(main);
 
@@ -230,7 +266,9 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
-        public static HudQuestEntry BuildMain(GameSession session)
+        public static HudQuestEntry BuildMain(GameSession session) => BuildMain(session, null);
+
+        public static HudQuestEntry BuildMain(GameSession session, string sceneFallbackObjective)
         {
             var entry = new HudQuestEntry
             {
@@ -241,7 +279,9 @@ namespace PlanetDiscover.Presentation.UI
             if (session == null) return entry;
 
             var trilogy = session.Chapter01Trilogy;
-            if (trilogy != null && !trilogy.Phase1Completed && !string.IsNullOrWhiteSpace(trilogy.ActiveObjectiveText))
+            bool phase1Completed = (session.Journey != null && session.Journey.Chapter01Completed)
+                || (trilogy != null && trilogy.Phase1Completed);
+            if (trilogy != null && !phase1Completed && !string.IsNullOrWhiteSpace(trilogy.ActiveObjectiveText))
             {
                 var cap1 = ChapterOneDefinition();
                 entry.Title = cap1 != null
@@ -251,6 +291,22 @@ namespace PlanetDiscover.Presentation.UI
                 entry.SourceId = "chapter01_trilogy";
                 entry.CategoryTag = "HISTÓRIA · CAP. I";
                 return entry;
+            }
+
+            bool chapter02Completed = session.Journey != null && session.Journey.Chapter02Completed;
+            if (!chapter02Completed && !string.IsNullOrWhiteSpace(session.VaelMoraProgressSerialized))
+            {
+                var vm = VaelMoraProgress.FromSaveString(session.VaelMoraProgressSerialized);
+                if (vm != null && !vm.Chapter02Completed && !vm.VaelDefeated)
+                {
+                    entry.SourceId = "chapter02_vaelmora";
+                    entry.CategoryTag = "HISTÓRIA · CAP. II";
+                    entry.Title = "Vael-Mora: O Portão de Luz";
+                    entry.Current = vm.KeysOwned;
+                    entry.Required = 3;
+                    entry.Objective = vm.GetChronologicalObjectiveSummaryPt();
+                    return entry;
+                }
             }
 
             if (session.Journey != null && session.Journey.IsDwarfForgeMissionActive)
@@ -280,7 +336,17 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var ch = session.MainStory != null ? MainStoryChroniclesCatalog.GetCurrentChapter(session.MainStory) : null;
-            if (ch == null) return entry;
+            if (ch == null)
+            {
+                if (!string.IsNullOrWhiteSpace(sceneFallbackObjective))
+                {
+                    entry.CategoryTag = "OBJETIVO ATIVO";
+                    entry.Title = "Expedição em Curso";
+                    entry.Objective = sceneFallbackObjective.Trim();
+                    entry.SourceId = "scene_live_objective";
+                }
+                return entry;
+            }
 
             entry.Title = $"{ch.ActLabel}: {ch.Title}";
             entry.Objective = string.IsNullOrWhiteSpace(ch.ObjectiveSummary) ? ch.WorldName : ch.ObjectiveSummary;
@@ -297,6 +363,12 @@ namespace PlanetDiscover.Presentation.UI
             entry.CanDirectClaim = ready && !needsDilemma;
             entry.RewardHint = FormatRewardHint(ch.RewardCrystalDust, ch.RewardGold, ch.RewardJp);
             return entry;
+        }
+
+        public static string FormatCompactRewardHint(string fullHint)
+        {
+            if (string.IsNullOrWhiteSpace(fullHint)) return string.Empty;
+            return fullHint.Replace("Pó de Estrela", "Pó");
         }
 
         public static ChronicleChapterDefinition ChapterOneDefinition()

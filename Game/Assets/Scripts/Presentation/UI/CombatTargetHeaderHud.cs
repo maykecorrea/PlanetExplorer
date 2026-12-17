@@ -42,15 +42,15 @@ namespace PlanetDiscover.Presentation.UI
         private const float CavityInsetT = 34f;
         private const float CavityInsetB = 34f;
 
-        private const float RootWidth = 584f;
-        private const float RootHeight = 96f;
-        private const float NormalBarLeft = 22f;
-        private const float NormalBarWidth = 480f;
-        private const float NormalBarHeight = 44f;
+        private const float RootWidth = 544f;
+        private const float RootHeight = 92f;
+        private const float NormalBarLeft = 20f;
+        private const float NormalBarWidth = 440f;
+        private const float NormalBarHeight = 42f;
         private const float BossBarLeft = 14f;
-        private const float BossBarWidth = 492f;
-        private const float BossBarHeight = 50f;
-        private const float BarTopOffset = -27f;
+        private const float BossBarWidth = 456f;
+        private const float BossBarHeight = 44f;
+        private const float BarTopOffset = -26f;
 
         private GameObject _rootPanel;
         private RectTransform _shakeContainerRect;
@@ -221,12 +221,24 @@ namespace PlanetDiscover.Presentation.UI
         public string DisplayedStatusSummary => _statusSummaryText != null ? _statusSummaryText.text : "";
         public Color FocusedAllyBarColor => _totHpFillImage != null ? _totHpFillImage.color : Color.clear;
         public string DisplayedTargetName => _nameText != null ? _nameText.text : "";
+        public string DisplayedHpText => _hpNumbersText != null ? _hpNumbersText.text : "";
         public string DisplayedAggroHolderName => _totNameText != null ? _totNameText.text : "";
         public string FocusedAllyUnitId { get; private set; }
 
         // Propriedades diagnósticas para validação automatizada do layout moderno
         public bool HasBackdropShadow => _shakeContainerRect != null && _shakeContainerRect.Find("Backdrop") != null;
+        public float BarFrameWidth => _barFrameRect != null ? _barFrameRect.sizeDelta.x : 0f;
         public float BarFrameHeight => _barFrameRect != null ? _barFrameRect.sizeDelta.y : 0f;
+        public bool HasNameDistanceOverlap
+        {
+            get
+            {
+                if (_nameRect == null || _distRect == null) return false;
+                float nameRight = _nameRect.anchoredPosition.x + _nameRect.sizeDelta.x * (1f - _nameRect.pivot.x);
+                float distLeft = _distRect.anchoredPosition.x - _distRect.sizeDelta.x * _distRect.pivot.x;
+                return nameRight > distLeft - 2f;
+            }
+        }
         public bool HasLevelCrestSprite => _levelBadgeBg != null && _levelBadgeBg.sprite != null;
         public bool HasModernFrameSprite => _ornateFrameOverlay != null && _ornateFrameOverlay.sprite != null;
         public bool HasModernLiquidShader => _hpLiquidMat != null;
@@ -302,17 +314,22 @@ namespace PlanetDiscover.Presentation.UI
             _targetPortrait.color = Color.white;
             portraitGo.SetActive(false);
 
-            // 2. Linha superior limpa e flutuante: Nome da Criatura centralizado sobre a barra + Distância à direita
+            // 2. Linha superior limpa e flutuante: Nome da Criatura à esquerda + Distância à direita (ZERO sobreposição!)
             var nameGo = new GameObject("TargetName", typeof(RectTransform));
             nameGo.transform.SetParent(_shakeContainerRect, false);
             _nameRect = (RectTransform)nameGo.transform;
             _nameRect.anchorMin = new Vector2(0f, 1f);
             _nameRect.anchorMax = new Vector2(0f, 1f);
             _nameRect.pivot = new Vector2(0f, 1f);
-            _nameRect.anchoredPosition = new Vector2(NormalBarLeft + 56f, -1f);
-            _nameRect.sizeDelta = new Vector2(NormalBarWidth - 112f, 25f);
-            _nameText = CreateLabel(nameGo.transform, "NameTxt", "Alvo", font, 18, TextAnchor.MiddleCenter, new Color(1.0f, 0.90f, 0.84f));
+            _nameRect.anchoredPosition = new Vector2(NormalBarLeft + 10f, -1f);
+            _nameRect.sizeDelta = new Vector2(NormalBarWidth - 96f, 24f);
+            _nameText = CreateLabel(nameGo.transform, "NameTxt", "Alvo", font, 16, TextAnchor.MiddleLeft, new Color(1.0f, 0.90f, 0.84f));
             _nameText.fontStyle = FontStyle.Bold;
+            _nameText.resizeTextForBestFit = true;
+            _nameText.resizeTextMinSize = 11;
+            _nameText.resizeTextMaxSize = 16;
+            _nameText.horizontalOverflow = HorizontalWrapMode.Truncate;
+            _nameText.verticalOverflow = VerticalWrapMode.Truncate;
             AddCrispTextContour(_nameText.gameObject, 1.15f);
 
             var distGo = new GameObject("TargetDistance", typeof(RectTransform));
@@ -321,10 +338,12 @@ namespace PlanetDiscover.Presentation.UI
             _distRect.anchorMin = new Vector2(0f, 1f);
             _distRect.anchorMax = new Vector2(0f, 1f);
             _distRect.pivot = new Vector2(1f, 1f);
-            _distRect.anchoredPosition = new Vector2(NormalBarLeft + NormalBarWidth - 8f, -4f);
-            _distRect.sizeDelta = new Vector2(76f, 20f);
+            _distRect.anchoredPosition = new Vector2(NormalBarLeft + NormalBarWidth - 6f, -3f);
+            _distRect.sizeDelta = new Vector2(74f, 20f);
             _distText = CreateLabel(distGo.transform, "DistTxt", "0,0m", font, 12, TextAnchor.MiddleRight, new Color(0.88f, 0.94f, 1.00f, 0.96f));
             _distText.fontStyle = FontStyle.Bold;
+            _distText.horizontalOverflow = HorizontalWrapMode.Truncate;
+            _distText.verticalOverflow = VerticalWrapMode.Truncate;
             AddCrispTextContour(_distText.gameObject, 0.95f);
 
             // 3. Barra Principal de HP — mais grossa, moderna, com cavidade mascarada e shader líquido suave
@@ -427,7 +446,7 @@ namespace PlanetDiscover.Presentation.UI
                 _ornateFrameOverlay.color = new Color(0.18f, 0.20f, 0.24f, 0.92f);
             }
 
-            // Números de HP centralizados dentro da barra grossa (alta legibilidade)
+            // Números de HP centralizados dentro da barra grossa (alta legibilidade, zero overflow)
             var numGo = new GameObject("HpNumHost", typeof(RectTransform));
             numGo.transform.SetParent(barFrame.transform, false);
             var numRt = (RectTransform)numGo.transform;
@@ -435,8 +454,13 @@ namespace PlanetDiscover.Presentation.UI
             numRt.anchorMax = Vector2.one;
             numRt.offsetMin = new Vector2(14f, 2f);
             numRt.offsetMax = new Vector2(-14f, -2f);
-            _hpNumbersText = CreateLabel(numGo.transform, "HpNumTxt", "", font, 14, TextAnchor.MiddleCenter, new Color(1f, 0.99f, 0.97f, 0.98f));
+            _hpNumbersText = CreateLabel(numGo.transform, "HpNumTxt", "", font, 13, TextAnchor.MiddleCenter, new Color(1f, 0.99f, 0.97f, 0.98f));
             _hpNumbersText.fontStyle = FontStyle.Bold;
+            _hpNumbersText.resizeTextForBestFit = true;
+            _hpNumbersText.resizeTextMinSize = 10;
+            _hpNumbersText.resizeTextMaxSize = 13;
+            _hpNumbersText.horizontalOverflow = HorizontalWrapMode.Truncate;
+            _hpNumbersText.verticalOverflow = VerticalWrapMode.Truncate;
             AddCrispTextContour(_hpNumbersText.gameObject, 1.15f);
 
             // 4. Brasão Exclusivo de Nível da Criatura — NO LADO DIREITO da barra!
@@ -863,12 +887,12 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_nameRect != null)
             {
-                _nameRect.anchoredPosition = new Vector2(barLeft + 58f, -1f);
-                _nameRect.sizeDelta = new Vector2(barWidth - 116f, 25f);
+                _nameRect.anchoredPosition = new Vector2(barLeft + 10f, -1f);
+                _nameRect.sizeDelta = new Vector2(barWidth - 96f, 24f);
             }
 
             if (_distRect != null)
-                _distRect.anchoredPosition = new Vector2(barLeft + barWidth - 8f, -4f);
+                _distRect.anchoredPosition = new Vector2(barLeft + barWidth - 6f, -3f);
 
             float belowY = BarTopOffset - barHeight - 6f;
             if (_telegraphBarRect != null)
@@ -1099,7 +1123,7 @@ namespace PlanetDiscover.Presentation.UI
             int allyCur = Mathf.RoundToInt(Mathf.Clamp01(aggroHolderHpPct) * allyMax);
             bool showCast = !string.IsNullOrEmpty(activeCastName) && activeCastRemaining > 0.01f && activeCastDuration > 0.05f;
             ApplyCoreTargetVisuals(targetId, targetName, Mathf.Max(1, level), currentHp, maxHp, distanceMeters, 0f, isBoss,
-                aggroHolderName, aggroHolderName, aggroHolderLevel, allyCur, allyMax, showCast);
+                aggroHolderName, aggroHolderName, aggroHolderLevel, allyCur, allyMax, showCast, english);
 
             if (showCast && _telegraphBarBg != null)
             {
@@ -1186,7 +1210,8 @@ namespace PlanetDiscover.Presentation.UI
             int aggroLv,
             int allyCurHp,
             int allyMaxHp,
-            bool telegraphVisible)
+            bool telegraphVisible,
+            bool english = false)
         {
             _rootPanel.SetActive(true);
             _isBossStyle = isBoss;
@@ -1224,7 +1249,7 @@ namespace PlanetDiscover.Presentation.UI
             if (_levelCaptionText != null)
                 _levelCaptionText.color = isBoss ? new Color(1.00f, 0.82f, 0.36f, 0.96f) : new Color(0.84f, 0.78f, 0.62f, 0.90f);
 
-            _nameText.text = targetName;
+            _nameText.text = EnemyCombatBarRules.FormatBossDisplayName(targetName);
             BindTargetPortrait(targetId, targetName);
             _nameText.color = isBoss ? new Color(1.00f, 0.46f, 0.36f) : new Color(1.00f, 0.88f, 0.82f);
 
@@ -1232,8 +1257,7 @@ namespace PlanetDiscover.Presentation.UI
             _distText.text = $"{distanceMeters:0.0}m{elevTag}";
             if (_bossStarText != null) _bossStarText.transform.parent.gameObject.SetActive(isBoss);
 
-            int pctInt = Mathf.RoundToInt(hpPct * 100f);
-            _hpNumbersText.text = $"{currentHp:N0} / {maxHp:N0}  ·  {pctInt}%";
+            _hpNumbersText.text = EnemyCombatBarRules.FormatBossHpText(currentHp, maxHp, english);
 
             if (switchedTarget)
             {

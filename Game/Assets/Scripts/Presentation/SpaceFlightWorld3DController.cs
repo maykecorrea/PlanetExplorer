@@ -483,8 +483,13 @@ namespace PlanetDiscover.Presentation
             SpaceFlightControlInput input = default;
             if (readLiveInput)
                 input = ReadPilotControls();
+            else
+            {
+                _lastManualPilotInput = default;
+                _lastMouseSteerMagnitude = 0f;
+            }
 
-            ApplyAutopilot(ref input, readLiveInput);
+            ApplyAutopilot(ref input, readLiveInput, unscaledDt);
             if (!IsAutopilotEngaged)
                 ApplyAiAimAssistToSteering(ref input, deltaTime);
 

@@ -148,11 +148,28 @@
           </svg>
         </button>
 
-        <!-- AVATAR + NÍVEL -->
-        <button id="profileBtn" class="player-avatar-wrap" title="Conta Planets Discover · Nível 1">
-          <img src="assets/avatar_player.jpg" alt="Herói" class="player-avatar" />
-          <span class="avatar-level-badge">1</span>
-        </button>
+        <!-- CONTA & PAINEL DO EXPLORADOR (ENTRAR / DASHBOARD) -->
+        <div class="account-topbar-group" id="accountTopbarGroup">
+          <button id="topLoginBtn" class="topbar-login-btn" type="button" title="Entrar ou criar conta Planets Discover">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="8" cy="5.2" r="2.7" stroke="currentColor" stroke-width="1.45"/>
+              <path d="M2.8 13.6c.8-2.3 2.7-3.6 5.2-3.6s4.4 1.3 5.2 3.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+            </svg>
+            <span>ENTRAR</span>
+          </button>
+
+          <button id="profileBtn" class="player-commander-pill hidden" type="button" title="Abrir Painel do Explorador · Compras &amp; Itens do Jogo">
+            <span class="player-avatar-wrap">
+              <img src="assets/avatar_player.jpg" alt="Herói" class="player-avatar" />
+              <span id="profileLevelBadge" class="avatar-level-badge">1</span>
+            </span>
+            <span class="commander-pill-meta">
+              <strong id="profileDisplayName">Explorador</strong>
+              <small id="profileSubLabel">Meu Painel</small>
+            </span>
+            <span id="profilePendingDot" class="commander-pending-dot hidden" title="Compras aguardando entrada no jogo"></span>
+          </button>
+        </div>
 
         <!-- CONTROLES NATIVOS FRAMELESS (MINIMIZAR / MAXIMIZAR / FECHAR) -->
         <div class="win-controls" aria-label="Controles da janela">
@@ -519,6 +536,18 @@
           </div>
         </div>
 
+        <!-- FAIXA DE CONTA CONECTADA / TRAVA DE LOGIN DA LOJA -->
+        <div id="storeAuthStrip" class="store-auth-strip is-guest">
+          <div class="store-auth-strip-left">
+            <span class="store-auth-dot" aria-hidden="true"></span>
+            <span id="storeAuthStripText">Faça login na sua conta Planets Discover para concluir compras e sincronizar seus recursos com o jogo.</span>
+          </div>
+          <div class="store-auth-strip-actions">
+            <button type="button" id="storeAuthLoginBtn" class="store-auth-cta">ENTRAR / CRIAR CONTA</button>
+            <button type="button" id="storeAuthDashboardBtn" class="store-auth-link hidden">Ver Meu Painel &amp; Compras →</button>
+          </div>
+        </div>
+
         <!-- ABAS DE CATEGORIA -->
         <nav id="storeCategoryTabs" class="store-cat-tabs" aria-label="Categorias da Loja"></nav>
 
@@ -672,11 +701,322 @@
       </div>
     </div>
 
+    <!-- CAMADA Z-52: MODAL DE AUTENTICAÇÃO (ENTRAR / CRIAR CONTA / RECUPERAR SENHA) -->
+    <div id="authModalBackdrop" class="modal-backdrop modal-backdrop--elevated hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+      <div class="modal-card auth-modal-card">
+        <div class="auth-modal-glow" aria-hidden="true"></div>
+        <div class="auth-modal-head">
+          <div class="auth-brand-row">
+            <img src="assets/icon_star_brand.png" alt="" class="auth-brand-star" />
+            <div>
+              <span class="bf-eyebrow">CONTA OFICIAL · ÉTER PARTIDO</span>
+              <h2 id="authModalTitle">ENTRAR NO PORTAL</h2>
+            </div>
+          </div>
+          <button type="button" class="modal-close-btn" data-close-modal="authModalBackdrop" aria-label="Fechar">✕</button>
+        </div>
+
+        <div id="authContextBanner" class="auth-context-banner hidden"></div>
+
+        <div class="auth-mode-tabs" role="tablist" aria-label="Modo de autenticação">
+          <button type="button" class="auth-tab-btn active" data-auth-mode="login" role="tab" aria-selected="true">Entrar</button>
+          <button type="button" class="auth-tab-btn" data-auth-mode="register" role="tab" aria-selected="false">Criar Conta</button>
+          <button type="button" class="auth-tab-btn" data-auth-mode="recover" role="tab" aria-selected="false">Recuperar Senha</button>
+        </div>
+
+        <div id="authFeedback" class="auth-feedback hidden" role="alert"></div>
+
+        <!-- FORMULÁRIO ENTRAR -->
+        <form id="authLoginForm" class="auth-form" autocomplete="on">
+          <label class="auth-field">
+            <span>E-mail ou Usuário</span>
+            <input id="loginIdentifierInput" type="text" required placeholder="seu@email.com ou comandante" autocomplete="username" />
+          </label>
+          <label class="auth-field">
+            <span>Senha</span>
+            <div class="auth-password-wrap">
+              <input id="loginPasswordInput" type="password" required minlength="4" placeholder="Sua senha da conta" autocomplete="current-password" />
+              <button type="button" class="auth-eye-btn" data-toggle-pw="loginPasswordInput" aria-label="Mostrar ou ocultar senha">👁</button>
+            </div>
+          </label>
+          <label class="auth-check-row">
+            <input id="loginRememberCheck" type="checkbox" checked />
+            <span>Manter conectado por 30 dias neste computador</span>
+          </label>
+          <button id="loginSubmitBtn" type="submit" class="auth-primary-btn">
+            <span class="auth-btn-label">ENTRAR NA CONTA</span>
+          </button>
+          <p class="auth-foot-note">A mesma conta usada dentro do jogo <strong>Planets Discover</strong> sincroniza seus Soberanos, Cristais, Itens e Compras.</p>
+        </form>
+
+        <!-- FORMULÁRIO CRIAR CONTA -->
+        <form id="authRegisterForm" class="auth-form hidden" autocomplete="on">
+          <label class="auth-field">
+            <span>E-mail oficial</span>
+            <input id="regEmailInput" type="email" required placeholder="comandante@exemplo.com" autocomplete="email" />
+          </label>
+          <div class="auth-field-row">
+            <label class="auth-field">
+              <span>Usuário (login)</span>
+              <input id="regUsernameInput" type="text" required minlength="3" maxlength="24" placeholder="Ex: KaelAnu" autocomplete="username" />
+            </label>
+            <label class="auth-field">
+              <span>Nome de Exibição</span>
+              <input id="regDisplayNameInput" type="text" maxlength="24" placeholder="Opcional" />
+            </label>
+          </div>
+          <div class="auth-field-row">
+            <label class="auth-field">
+              <span>Senha (mín. 6)</span>
+              <div class="auth-password-wrap">
+                <input id="regPasswordInput" type="password" required minlength="6" maxlength="128" placeholder="••••••" autocomplete="new-password" />
+                <button type="button" class="auth-eye-btn" data-toggle-pw="regPasswordInput" aria-label="Mostrar ou ocultar senha">👁</button>
+              </div>
+            </label>
+            <label class="auth-field">
+              <span>Confirmar Senha</span>
+              <input id="regConfirmInput" type="password" required minlength="6" maxlength="128" placeholder="••••••" autocomplete="new-password" />
+            </label>
+          </div>
+          <label class="auth-check-row">
+            <input id="regRememberCheck" type="checkbox" checked />
+            <span>Manter conectado por 30 dias</span>
+          </label>
+          <button id="registerSubmitBtn" type="submit" class="auth-primary-btn">
+            <span class="auth-btn-label">CRIAR CONTA OFICIAL</span>
+          </button>
+        </form>
+
+        <!-- FORMULÁRIO RECUPERAR SENHA -->
+        <div id="authRecoverWrap" class="auth-form hidden">
+          <form id="authForgotForm" class="auth-subform">
+            <p class="auth-recover-copy">Informe seu e-mail ou usuário cadastrado. Enviaremos um código de 6 dígitos para redefinir sua senha.</p>
+            <label class="auth-field">
+              <span>E-mail ou Usuário</span>
+              <input id="recoverIdentifierInput" type="text" required placeholder="seu@email.com ou usuário" />
+            </label>
+            <button id="forgotSubmitBtn" type="submit" class="auth-secondary-btn">ENVIAR CÓDIGO DE 6 DÍGITOS</button>
+          </form>
+          <div class="auth-divider"><span>JÁ RECEBEU O CÓDIGO?</span></div>
+          <form id="authResetForm" class="auth-subform">
+            <div class="auth-field-row">
+              <label class="auth-field">
+                <span>Código (6 dígitos)</span>
+                <input id="recoverCodeInput" type="text" inputmode="numeric" maxlength="6" required placeholder="000000" />
+              </label>
+              <label class="auth-field">
+                <span>Nova Senha</span>
+                <input id="recoverNewPwInput" type="password" minlength="6" maxlength="128" required placeholder="Mínimo 6 caracteres" />
+              </label>
+            </div>
+            <button id="resetSubmitBtn" type="submit" class="auth-primary-btn">
+              <span class="auth-btn-label">REDEFINIR SENHA</span>
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- CAMADA Z-51: PAINEL DO EXPLORADOR (DASHBOARD COMPLETO DE CONTROLE DO USUÁRIO) -->
+    <div id="dashboardModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dashModalTitle">
+      <div class="modal-card dashboard-modal-aaa">
+        <!-- CABEÇALHO DE IDENTIDADE DO COMANDANTE -->
+        <header class="dash-header">
+          <div class="dash-identity">
+            <div class="dash-avatar-ring">
+              <img src="assets/avatar_player.jpg" alt="Avatar" class="dash-avatar-img" />
+              <span id="dashHeroLvBadge" class="dash-lv-pill">Nv. 1</span>
+            </div>
+            <div class="dash-identity-copy">
+              <div class="dash-title-line">
+                <h2 id="dashModalTitle">PAINEL DO EXPLORADOR</h2>
+                <span id="dashAccountBadge" class="dash-status-chip">CONTA OFICIAL</span>
+                <span id="dashPremiumChip" class="dash-premium-chip hidden">👑 PREMIUM</span>
+              </div>
+              <div class="dash-meta-line">
+                <strong id="dashDisplayName">—</strong>
+                <span id="dashUsernameHandle" class="dash-handle">@—</span>
+                <span class="dash-sep">·</span>
+                <span id="dashEmailLabel">—</span>
+                <span class="dash-sep">·</span>
+                <span id="dashHeroSummary">Herói não sincronizado ainda</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="dash-header-actions">
+            <span id="dashSyncStamp" class="dash-sync-stamp">Aguardando sincronização</span>
+            <button type="button" id="dashRefreshBtn" class="dash-ghost-btn" title="Atualizar dados da conta e do jogo">↻ Sincronizar</button>
+            <button type="button" id="dashOpenStoreBtn" class="dash-gold-btn">✦ Ir para Loja</button>
+            <button type="button" id="dashLogoutTopBtn" class="dash-danger-btn">Sair</button>
+            <button type="button" class="modal-close-btn" data-close-modal="dashboardModalBackdrop" aria-label="Fechar">✕</button>
+          </div>
+        </header>
+
+        <!-- BARRA DE ABAS DO DASHBOARD -->
+        <nav class="dash-tabs" role="tablist" aria-label="Seções do Painel do Explorador">
+          <button type="button" class="dash-tab-btn active" data-dash-tab="overview" role="tab" aria-selected="true">
+            <span>Visão Geral &amp; Carteira</span>
+          </button>
+          <button type="button" class="dash-tab-btn" data-dash-tab="inventory" role="tab" aria-selected="false">
+            <span>Inventário &amp; Itens do Jogo</span>
+            <span id="dashTabItemsCount" class="dash-tab-count">0</span>
+          </button>
+          <button type="button" class="dash-tab-btn" data-dash-tab="orders" role="tab" aria-selected="false">
+            <span>Histórico de Compras</span>
+            <span id="dashTabOrdersCount" class="dash-tab-count">0</span>
+          </button>
+          <button type="button" class="dash-tab-btn" data-dash-tab="account" role="tab" aria-selected="false">
+            <span>Saves na Nuvem &amp; Conta</span>
+            <span id="dashTabSavesCount" class="dash-tab-count">0</span>
+          </button>
+        </nav>
+
+        <!-- CORPO ROLÁVEL DAS ABAS -->
+        <div class="dash-body">
+          <!-- ABA 1: VISÃO GERAL & CARTEIRA COMPLETA -->
+          <section id="dashPanelOverview" class="dash-panel" data-dash-panel="overview">
+            <div id="dashPendingBanner" class="dash-pending-banner hidden">
+              <div>
+                <strong>✦ Você possui recursos adquiridos no Portal aguardando entrega!</strong>
+                <p id="dashPendingBannerDesc">Abra o jogo Planets Discover com esta mesma conta para receber automaticamente os pacotes na sua mochila e carteira.</p>
+              </div>
+              <button type="button" id="dashViewPendingOrdersBtn" class="dash-gold-btn">Ver Pedidos Pendentes</button>
+            </div>
+
+            <div class="dash-section-head">
+              <div>
+                <span class="bf-eyebrow">TESOURO &amp; RECURSOS EM TEMPO REAL</span>
+                <h3>MOEDAS, CRISTAIS &amp; MATÉRIAS DO JOGO</h3>
+              </div>
+              <span id="dashTreasuryHint" class="dash-section-note">Soma do saldo dentro do jogo + compras do Portal pendentes de entrega</span>
+            </div>
+
+            <div class="dash-treasury-grid" id="dashTreasuryGrid"></div>
+
+            <div class="dash-kpi-strip" id="dashKpiStrip"></div>
+
+            <div class="dash-two-col">
+              <div class="dash-card">
+                <div class="dash-card-head">
+                  <h4>Esquadrão Ativo &amp; Heróis</h4>
+                  <span id="dashSquadPowerBadge" class="dash-mini-badge">Poder Total: 0</span>
+                </div>
+                <div id="dashSquadList" class="dash-squad-list"></div>
+              </div>
+
+              <div class="dash-card">
+                <div class="dash-card-head">
+                  <h4>Clã, Planetas &amp; Títulos Exclusivos</h4>
+                </div>
+                <div id="dashClanAndTitles" class="dash-meta-stack"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ABA 2: INVENTÁRIO, EQUIPAMENTOS, GEMAS & NAVES DO JOGO -->
+          <section id="dashPanelInventory" class="dash-panel hidden" data-dash-panel="inventory">
+            <div class="dash-inv-toolbar">
+              <div class="dash-search-box">
+                <span class="dash-search-ico" aria-hidden="true">⌕</span>
+                <input id="dashInvSearch" type="search" placeholder="Buscar item, cristal, arma, armadura, pet ou nave..." />
+              </div>
+              <div id="dashInvFilters" class="dash-filter-pills" role="group" aria-label="Filtrar itens do jogo">
+                <button type="button" class="dash-filter-pill active" data-inv-filter="all">Todos</button>
+                <button type="button" class="dash-filter-pill" data-inv-filter="equipped">Equipados</button>
+                <button type="button" class="dash-filter-pill" data-inv-filter="gems">Cristais &amp; Gemas</button>
+                <button type="button" class="dash-filter-pill" data-inv-filter="weapons">Armas &amp; Escudos</button>
+                <button type="button" class="dash-filter-pill" data-inv-filter="armor">Armaduras</button>
+                <button type="button" class="dash-filter-pill" data-inv-filter="consumables">Consumíveis</button>
+                <button type="button" class="dash-filter-pill" data-inv-filter="resources">Recursos &amp; Sementes</button>
+                <button type="button" class="dash-filter-pill" data-inv-filter="pets">Pets</button>
+                <button type="button" class="dash-filter-pill" data-inv-filter="ships">Naves da Frota</button>
+              </div>
+            </div>
+
+            <div id="dashInvSummaryLine" class="dash-inv-summary"></div>
+            <div id="dashInventoryGrid" class="dash-inventory-grid"></div>
+          </section>
+
+          <!-- ABA 3: HISTÓRICO DE COMPRAS & RECIBOS -->
+          <section id="dashPanelOrders" class="dash-panel hidden" data-dash-panel="orders">
+            <div class="dash-orders-top">
+              <div id="dashOrdersStats" class="dash-orders-stats"></div>
+              <div class="dash-filter-pills" role="group" aria-label="Filtrar compras">
+                <button type="button" class="dash-filter-pill active" data-order-filter="all">Todas</button>
+                <button type="button" class="dash-filter-pill" data-order-filter="pending">Aguardando Entrega</button>
+                <button type="button" class="dash-filter-pill" data-order-filter="delivered">Entregues no Jogo</button>
+              </div>
+            </div>
+            <div id="dashOrdersList" class="dash-orders-list"></div>
+          </section>
+
+          <!-- ABA 4: SAVES NA NUVEM & SEGURANÇA DA CONTA -->
+          <section id="dashPanelAccount" class="dash-panel hidden" data-dash-panel="account">
+            <div class="dash-two-col">
+              <div class="dash-card">
+                <div class="dash-card-head">
+                  <h4>Saves na Nuvem (VPS)</h4>
+                  <span id="dashCheckpointsBadge" class="dash-mini-badge">0 checkpoints</span>
+                </div>
+                <div id="dashSavesList" class="dash-saves-list"></div>
+              </div>
+
+              <div class="dash-card">
+                <div class="dash-card-head">
+                  <h4>Segurança &amp; Dados da Conta</h4>
+                </div>
+                <div id="dashAccountDetails" class="dash-account-details"></div>
+
+                <form id="dashBindEmailForm" class="dash-inline-form hidden">
+                  <label class="auth-field">
+                    <span>Vincular e-mail à conta</span>
+                    <input id="dashBindEmailInput" type="email" required placeholder="seu@email.com" />
+                  </label>
+                  <button type="submit" class="dash-gold-btn">Salvar E-mail</button>
+                </form>
+
+                <div class="dash-sec-divider"></div>
+
+                <form id="dashChangePwForm" class="dash-inline-form">
+                  <span class="dash-form-title">Alterar Senha</span>
+                  <label class="auth-field">
+                    <span>Senha Atual</span>
+                    <input id="dashCurPwInput" type="password" required placeholder="••••••••" />
+                  </label>
+                  <div class="auth-field-row">
+                    <label class="auth-field">
+                      <span>Nova Senha</span>
+                      <input id="dashNewPwInput" type="password" required minlength="6" placeholder="Mín. 6 chars" />
+                    </label>
+                    <label class="auth-field">
+                      <span>Confirmar</span>
+                      <input id="dashConfirmPwInput" type="password" required minlength="6" placeholder="Repita a senha" />
+                    </label>
+                  </div>
+                  <div id="dashSecurityMsg" class="auth-feedback hidden"></div>
+                  <button type="submit" class="auth-secondary-btn">ATUALIZAR SENHA</button>
+                </form>
+
+                <div class="dash-sec-divider"></div>
+
+                <div class="dash-session-actions">
+                  <button type="button" id="dashLogoutBtn" class="dash-ghost-btn">Sair deste computador</button>
+                  <button type="button" id="dashLogoutAllBtn" class="dash-danger-btn">Encerrar todas as sessões</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
     <!-- TOAST DISCRETO -->
     <div id="portalToast" class="portal-toast hidden" role="status"></div>
   </div>
 
   <script src="store-catalog.js"></script>
+  <script src="portal-account.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

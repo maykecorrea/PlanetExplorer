@@ -178,6 +178,56 @@ namespace PlanetDiscover.Core.Cosmos
             return shiftHeld || altHeld || expandedMapOpen || uiPointerRequired;
         }
 
+        /// <summary>Janela máxima (s) entre dois cliques esquerdos no Mapa do Universo expandido para contar como duplo clique (viajar).</summary>
+        public const float DoubleClickWindowSeconds = 0.50f;
+
+        /// <summary>Deslocamento máximo (px) do cursor entre o 1º e o 2º clique para reconhecer o mesmo alvo mesmo se o mapa tiver começado a focar.</summary>
+        public const float DoubleClickMaxDriftPx = 28f;
+
+        /// <summary>Pequeno atraso (s) antes de iniciar o tween de foco no 1º clique do mapa expandido para não puxar o planeta debaixo do cursor no duplo clique.</summary>
+        public const float ExpandedFocusDelaySeconds = 0.24f;
+
+        /// <summary>
+        /// Resolve se um clique esquerdo no Mapa do Universo expandido completa um duplo clique de viagem
+        /// sobre um planeta/hub, mesmo quando <c>PointerUpEvent.clickCount</c> volta 1 (New Input System / CapturePointer)
+        /// ou quando o tween de foco deslocou o marcador após o 1º clique.
+        /// Retorna o <c>BodyId</c> a ativar, ou <c>null</c> se for apenas um clique simples.
+        /// </summary>
+        public static string ResolveExpandedLeftClickDoubleClickTarget(
+            string hitBodyId,
+            int eventClickCount,
+            float clickX,
+            float clickY,
+            float nowSeconds,
+            string lastBodyId,
+            float lastClickX,
+            float lastClickY,
+            float lastClickTimeSeconds)
+        {
+            float elapsed = nowSeconds - lastClickTimeSeconds;
+            bool withinWindow = !string.IsNullOrEmpty(lastBodyId)
+                && elapsed >= 0f
+                && elapsed <= DoubleClickWindowSeconds;
+
+            if (!string.IsNullOrEmpty(hitBodyId))
+            {
+                if (eventClickCount >= 2)
+                    return hitBodyId;
+                if (withinWindow && string.Equals(hitBodyId, lastBodyId, StringComparison.OrdinalIgnoreCase))
+                    return hitBodyId;
+            }
+
+            if (withinWindow)
+            {
+                float dx = clickX - lastClickX;
+                float dy = clickY - lastClickY;
+                if (dx * dx + dy * dy <= DoubleClickMaxDriftPx * DoubleClickMaxDriftPx)
+                    return lastBodyId;
+            }
+
+            return null;
+        }
+
         /// <summary>Yaw (graus, 0 = +Z/norte, horário) do nariz da nave projetado no plano XZ — usado pelo ícone de rumo.</summary>
         public static float HeadingDegreesXZ(CosmicVec3 forward)
         {

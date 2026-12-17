@@ -81,7 +81,7 @@ namespace PlanetDiscover.Presentation
             get
             {
                 if (IsBaseBuildModeOpen || IsBaseKitchenModalOpen || IsMothershipEquipmentModalOpen) return true;
-                if (_hud != null && (_hud.IsSystemsModalOpen || (_hud.CharacterModal != null && _hud.CharacterModal.IsOpen) || (_hud.PartnerAiPanel != null && _hud.PartnerAiPanel.IsOpen)))
+                if (_hud != null && (_hud.IsSystemsModalOpen || (_hud.PartnerAiPanel != null && _hud.PartnerAiPanel.IsOpen)))
                     return true;
                 if (ExclusiveUI?.ThemeManager != null && ExclusiveUI.ThemeManager.ActivePanel != ExclusivePanelId.None)
                     return true;
@@ -137,13 +137,47 @@ namespace PlanetDiscover.Presentation
         private float _lastRawInputX;
         private float _lastRawInputZ;
         private Vector3 _heroMoveVelocity;
+        private Vector3 _lastActualWorldVelocity;
         private bool _isHeroCrouching;
         private float _heroJumpOffsetY;
         private float _heroJumpVelocityY;
         private float _heroDodgeTimer;
+        private float _heroDodgeCooldown;
         private Vector3 _heroDodgeDir;
         private float _lastStrideSpeedMult = 1.0f;
         private int _lootCollectedFrame = -1;
+
+        // Clique-para-andar fluido na superfície de Terra Nova (mesma experiência de Khar-Dûn e Vael-Mora)
+        private readonly List<Vector2> _surfaceClickPath = new List<Vector2>(32);
+        private int _surfaceClickPathIdx;
+        private bool _hasSurfaceClickGoal;
+        private Vector2 _surfaceClickGoalTile;
+        private float _surfaceClickStuckTimer;
+        public bool IsSurfaceClickMoving => _hasSurfaceClickGoal;
+
+        public void ClearSurfaceClickMove()
+        {
+            _hasSurfaceClickGoal = false;
+            _surfaceClickPath.Clear();
+            _surfaceClickPathIdx = 0;
+            _surfaceClickStuckTimer = 0f;
+        }
+
+        private void EnsureHeroOnWalkableSurfaceTile()
+        {
+            if (Session == null || Session.IsInChapter01KharDun || Session.ActiveGrid == null) return;
+            if (TerraNovaLocomotionRules.IsFootprintWalkable(Session.ActiveGrid, Session.HeroWorldX, Session.HeroWorldZ))
+                return;
+            if (TerraNovaLocomotionRules.TryFindNearestWalkableTile(Session.ActiveGrid, Session.HeroWorldX, Session.HeroWorldZ, out float safeX, out float safeZ))
+            {
+                Session.HeroWorldX = safeX;
+                Session.HeroWorldZ = safeZ;
+                Session.HeroMapTile = new TileCoord(TerraNovaLocomotionRules.RoundTile(safeX), TerraNovaLocomotionRules.RoundTile(safeZ));
+                _heroMoveVelocity = Vector3.zero;
+                _lastActualWorldVelocity = Vector3.zero;
+                ClearSurfaceClickMove();
+            }
+        }
 
         private static readonly string[] SeedCycle = { "seed_turnip", "seed_moonwheat", "seed_solarpepper", "seed_crystalberry" };
 
@@ -289,7 +323,11 @@ namespace PlanetDiscover.Presentation
             Session.OnSurvivalWarning += HandleSurvivalWarning;
             Session.OnSurvivalGameOver += HandleSurvivalGameOver;
 
-            _cameraRig.SnapToFocus(new Vector3(Session.HeroMapTile.X, 0.6f, Session.HeroMapTile.Z));
+            EnsureHeroOnWalkableSurfaceTile();
+            float startHy = _surfaceRenderer != null && Session.ActiveGrid != null
+                ? _surfaceRenderer.SampleLiveSurfaceY(Session.ActiveGrid, Session.HeroWorldX, Session.HeroWorldZ)
+                : TerraNovaLocomotionRules.HeightStepMeters;
+            _cameraRig.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, startHy));
 
             // Fluxo limpo de apresentação & produto final:
             // Em PlayMode, NUNCA cai direto na Base Terra Nova nem exibe a HUD de gameplay!
@@ -342,6 +380,13 @@ namespace PlanetDiscover.Presentation
                         _surfaceRenderer?.SetWorldVisible(true);
                         _surfaceRenderer?.MothershipController?.ConfigureConquestMode(Session.IsActivePlanetConquered);
                         _conquestHud?.SetVisible(Session.CurrentMode == GameModeState.FarmAndExplore && !Session.IsInChapter01KharDun);
+                        if (Session.ConsumePendingRestoreExactSavedPose())
+                        {
+                            string activePid = Session.ActivePlanet?.PlanetId ?? "planet_terra_verde";
+                            var nearDisc = Session.CheckpointVault?.FindNearestActiveDisc(activePid, new CosmicVec3(Session.HeroWorldX, 0f, Session.HeroWorldZ));
+                            if (nearDisc != null)
+                                _activeTerraNovaAutoCheckpointDiscId = nearDisc.DiscId;
+                        }
                     }
                 }
                 RefreshVisualsNow();
@@ -634,6 +679,8 @@ namespace PlanetDiscover.Presentation
             if (inFrontend)
             {
                 _hud?.SetGameplayHudVisible(false);
+                _conquestHud?.SetVisible(false);
+                ClearSurfaceClickMove();
                 if (_surfaceRenderer != null && _surfaceRenderer.IsWorldVisible)
                     _surfaceRenderer.SetWorldVisible(false);
                 bool loadingOrLeavingFrontend = _isTransitioningOutOfFrontend ||
@@ -664,8 +711,16 @@ namespace PlanetDiscover.Presentation
             if (Application.isPlaying && wantsPlanetarySurface && _hud != null && !_hud.IsGameplayHudVisible)
                 _hud.SetGameplayHudVisible(true);
 
+            bool showConquestHudNow = wantsPlanetarySurface
+                                      && Session.CurrentMode == GameModeState.FarmAndExplore
+                                      && !Session.IsInChapter01KharDun
+                                      && !IsAnyOverlayOrBuildMenuOpen
+                                      && !MenuOpenState.BigMapOpen;
+            _conquestHud?.SetVisible(showConquestHudNow);
+
             HandleKeyboardShortcuts();
             HandleHeroMovement(Time.deltaTime);
+            TickTerraNovaCheckpointProximityAutoSave();
             HandleMouseHoverAndClick();
 
             Session.Tick(Time.deltaTime);
@@ -856,12 +911,13 @@ namespace PlanetDiscover.Presentation
             }
             else if (Session.CurrentMode == GameModeState.FarmAndExplore)
             {
-                bool isHeroWalking = GameInputBindings.IsHeld(GameInputAction.Walk)
-                    || (Keyboard.current != null && (Keyboard.current.leftAltKey.isPressed || Keyboard.current.rightAltKey.isPressed));
-                bool isHeroSprinting = !_isHeroCrouching && !isHeroWalking && DesktopInputRouter.IsSprintHeld();
+                bool keysBlocked = IsAnyOverlayOrBuildMenuOpen || UIInputBlocker.AreGameplayKeysBlocked || GameInputBindings.IsTextInputFocused();
+                bool isHeroWalking = !keysBlocked && (GameInputBindings.IsHeld(GameInputAction.Walk)
+                    || (Keyboard.current != null && (Keyboard.current.leftAltKey.isPressed || Keyboard.current.rightAltKey.isPressed)));
+                bool isHeroSprinting = !keysBlocked && !_isHeroCrouching && !isHeroWalking && DesktopInputRouter.IsSprintHeld();
                 float hy = (Session.IsInChapter01KharDun && Session.Chapter01 != null)
                     ? Session.Chapter01.SampleFloorY(Session.HeroWorldX * PlanetSurfaceRenderer.TileScale, Session.HeroWorldZ * PlanetSurfaceRenderer.TileScale)
-                    : _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, Session.HeroMapTile.X, Session.HeroMapTile.Z);
+                    : _surfaceRenderer.SampleLiveSurfaceY(Session.ActiveGrid, Session.HeroWorldX, Session.HeroWorldZ);
                 _cameraRig.SetFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, hy));
                 _surfaceRenderer.UpdateFreeHeroTransform(
                     Session,
@@ -872,7 +928,8 @@ namespace PlanetDiscover.Presentation
                     isHeroSprinting,
                     _isHeroCrouching,
                     _heroJumpOffsetY,
-                    _lastStrideSpeedMult);
+                    _lastStrideSpeedMult,
+                    actualWorldVelocityOverride: _lastActualWorldVelocity);
                 _surfaceRenderer.UpdateLiveWorldAnimations(Session, Time.deltaTime);
                 UpdateNearbyBuildingDetection();
             }
@@ -931,6 +988,13 @@ namespace PlanetDiscover.Presentation
 
             if (Session.CurrentMode == GameModeState.FarmAndExplore)
             {
+                bool gameplayBlocked = IsAnyOverlayOrBuildMenuOpen
+                    || UIInputBlocker.AreGameplayKeysBlocked
+                    || GameInputBindings.IsTextInputFocused();
+                bool confirmBlocked = IsAnyOverlayOrBuildMenuOpen
+                    || UIInputBlocker.AreConfirmKeysBlocked
+                    || GameInputBindings.IsTextInputFocused();
+
                 if (Session.IsInChapter01KharDun && Session.Chapter01 != null)
                 {
                     if (Session.Chapter01.HasActiveDialogue && (GameInputBindings.WasPressed(GameInputAction.Attack) || GameInputBindings.WasPressed(GameInputAction.Confirm)))
@@ -939,7 +1003,7 @@ namespace PlanetDiscover.Presentation
                         return;
                     }
 
-                    if (!Session.Chapter01.HasActiveDialogue && Session.Chapter01.CurrentMap == Chapter01MapId.Map2_KharDunCavern)
+                    if (!Session.Chapter01.HasActiveDialogue && !confirmBlocked && Session.Chapter01.CurrentMap == Chapter01MapId.Map2_KharDunCavern)
                     {
                         float wx = Session.HeroWorldX * PlanetSurfaceRenderer.TileScale;
                         float wz = Session.HeroWorldZ * PlanetSurfaceRenderer.TileScale;
@@ -965,36 +1029,40 @@ namespace PlanetDiscover.Presentation
                 }
 
                 // Exploração MMORPG limpa (sem ferramentas de blocos/quadrados estilo Minecraft nas teclas 1-6!)
-                if (_lootCollectedFrame != Time.frameCount && GameInputBindings.WasPressed(GameInputAction.Interact))
+                if (!confirmBlocked && _lootCollectedFrame != Time.frameCount && GameInputBindings.WasPressed(GameInputAction.Interact))
                 {
                     TryOpenNearbyTreasureChest();
                     InteractWithNearbyBuilding();
                 }
 
-                // Controles AAA de Movimento Avançado do Personagem (Exploração 360°):
-                // ['/~] Pulo físico + animação | [V] Esquiva/Dash | [X] Agachar | [G] Combo 3-Hits!
-                if (!IsBaseBuildModeOpen && GameInputBindings.WasPressed(GameInputAction.Jump) && _heroJumpOffsetY <= 0.01f && _heroJumpVelocityY <= 0f)
+                // Controles AAA de Movimento Avançado do Personagem (Exploração 360° — paridade Khar-Dûn & Vael-Mora):
+                // ['/~] ou Botão A (Gamepad) Pulo físico | [V] ou [Shift] Esquiva/Dash | [X] Agachar | [G] Combo 3-Hits!
+                if (!gameplayBlocked && DesktopInputRouter.WasJumpPressed() && _heroJumpOffsetY <= 0.02f && _heroJumpVelocityY <= 0f)
                 {
                     _isHeroCrouching = false;
-                    _heroJumpVelocityY = 6.8f;
-                    bool running = _heroMoveVelocity.sqrMagnitude > 1.2f;
+                    _heroJumpVelocityY = TerraNovaLocomotionRules.JumpVelocity;
+                    bool running = _lastActualWorldVelocity.sqrMagnitude > 2.25f;
                     _surfaceRenderer?.LiveHeroAnimator?.TriggerJump(running);
                 }
-                if (!IsBaseBuildModeOpen && GameInputBindings.WasPressed(GameInputAction.SurfaceDodge) && _heroDodgeTimer <= 0f)
+                bool dodgePressed = GameInputBindings.WasPressed(GameInputAction.SurfaceDodge)
+                    || GameInputBindings.WasPressed(GameInputAction.SprintDodge);
+                if (!gameplayBlocked && dodgePressed && _heroDodgeTimer <= 0f && _heroDodgeCooldown <= 0f)
                 {
                     _isHeroCrouching = false;
-                    _heroDodgeTimer = 0.28f;
-                    _heroDodgeDir = _heroMoveVelocity.sqrMagnitude > 0.1f
+                    ClearSurfaceClickMove();
+                    _heroDodgeTimer = TerraNovaLocomotionRules.DodgeDurationSeconds;
+                    _heroDodgeCooldown = TerraNovaLocomotionRules.DodgeCooldownSeconds;
+                    _heroDodgeDir = _heroMoveVelocity.sqrMagnitude > 0.05f
                         ? _heroMoveVelocity.normalized
                         : (Quaternion.Euler(0f, Session.HeroYawDegrees, 0f) * Vector3.forward);
                     _surfaceRenderer?.LiveHeroAnimator?.TriggerDodge();
                 }
-                if (GameInputBindings.WasPressed(GameInputAction.Crouch))
+                if (!gameplayBlocked && GameInputBindings.WasPressed(GameInputAction.Crouch))
                 {
                     _isHeroCrouching = !_isHeroCrouching;
                     _surfaceRenderer?.LiveHeroAnimator?.SetCrouching(_isHeroCrouching);
                 }
-                if (DesktopInputRouter.WasUseManaPotionPressed() && !HudConsumableQuickBar.DidConsumeInputThisFrame)
+                if (!gameplayBlocked && DesktopInputRouter.WasUseManaPotionPressed() && !HudConsumableQuickBar.DidConsumeInputThisFrame)
                 {
                     var hero = Session.PlayerSquad != null && Session.PlayerSquad.Count > 0 ? Session.PlayerSquad[0] : null;
                     if (hero != null)
@@ -1005,14 +1073,14 @@ namespace PlanetDiscover.Presentation
                         if (ok) _hud?.RefreshAll();
                     }
                 }
-                if (!IsBaseBuildModeOpen && GameInputBindings.WasPressed(GameInputAction.WeaponCombo) && _surfaceRenderer?.LiveHeroAnimator != null)
+                if (!gameplayBlocked && GameInputBindings.WasPressed(GameInputAction.WeaponCombo) && _surfaceRenderer?.LiveHeroAnimator != null)
                 {
                     _isHeroCrouching = false;
                     int hitStep = _surfaceRenderer.LiveHeroAnimator.TriggerWeaponComboAttack();
                     if (hitStep > 0)
                         ExclusiveUI?.Feedback?.ShowToast($"✦ COMBO {hitStep}/3 ({_surfaceRenderer.LiveHeroAnimator.ActiveWeaponStyle})", CombatFeedbackStyle.AchievementToast);
                 }
-                if (GameInputBindings.WasPressed(GameInputAction.ShipLanding) && _surfaceRenderer != null && _surfaceRenderer.MothershipController != null)
+                if (!gameplayBlocked && GameInputBindings.WasPressed(GameInputAction.ShipLanding) && _surfaceRenderer != null && _surfaceRenderer.MothershipController != null)
                 {
                     var ms = _surfaceRenderer.MothershipController;
                     float hoverY = _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, HoverTile.X, HoverTile.Z);
@@ -1217,11 +1285,6 @@ namespace PlanetDiscover.Presentation
             }
             if (_hud != null && _hud.TryClosePartnerAiPanel())
                 return true;
-            if (_hud?.CharacterModal != null && _hud.CharacterModal.IsOpen)
-            {
-                _hud.CharacterModal.Close();
-                return true;
-            }
             return false;
         }
 
@@ -1328,29 +1391,31 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Movimentação livre em 360º contínua na Fazenda/Exploração (com rotação suave do modelo 3D),
-        /// enquanto o combate mantém o posicionamento em grade tática estilo Final Fantasy Tactics!
+        /// Movimentação livre em 360º contínua na superfície de Terra Nova / Colônias (paridade 1:1 com Khar-Dûn e Vael-Mora):
+        /// - Velocidade em metros/segundo alinhada ao padrão global (5,4 m/s corrida · 7,45 m/s sprint · 2,4 m/s andar);
+        /// - Direção relativa ao yaw estável da câmera (zero deriva lateral por Lerp);
+        /// - Colisão com raio corporal + deslizamento suave por eixo + recuperação automática de travamento;
+        /// - Clique-para-andar (A* no grid andável / fallback direto) cancelado instantaneamente por WASD/Gamepad;
+        /// - Reconstrução da janela de terreno com histerese (sem reconstruir o mundo nem resetar a câmera a cada tile!).
         /// </summary>
         private void HandleHeroMovement(float dt)
         {
             if (Session.CurrentMode != GameModeState.FarmAndExplore || (Session.IsInChapter01KharDun && Session.Chapter01.HasActiveDialogue))
             {
                 _heroMoveVelocity = Vector3.zero;
+                _lastActualWorldVelocity = Vector3.zero;
+                ClearSurfaceClickMove();
                 return;
             }
-            var kb = Keyboard.current;
-            Vector2 unifiedMove = DesktopInputRouter.GetMoveVector();
-            float inputX = unifiedMove.x;
-            float inputZ = unifiedMove.y;
 
-            _lastRawInputX = inputX;
-            _lastRawInputZ = inputZ;
+            if (_heroDodgeCooldown > 0f)
+                _heroDodgeCooldown = Mathf.Max(0f, _heroDodgeCooldown - dt);
 
-            // Física vertical de pulo parabólico suave
+            // Física vertical de pulo parabólico suave (paridade Khar-Dûn)
             if (_heroJumpOffsetY > 0f || _heroJumpVelocityY > 0f)
             {
                 _heroJumpOffsetY += _heroJumpVelocityY * dt;
-                _heroJumpVelocityY -= 18.0f * dt;
+                _heroJumpVelocityY -= TerraNovaLocomotionRules.JumpGravity * dt;
                 if (_heroJumpOffsetY <= 0f)
                 {
                     _heroJumpOffsetY = 0f;
@@ -1358,71 +1423,104 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            const float walkSpeed = 0.75f;
-            const float crouchSpeed = 0.575f;
-            const float runSpeed = 1.75f;
-            const float sprintSpeed = 2.75f;
-            bool isWalking = GameInputBindings.IsHeld(GameInputAction.Walk)
-                || (kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed));
-            bool isSprinting = !_isHeroCrouching && !isWalking && DesktopInputRouter.IsSprintHeld();
+            // Garante recuperação imediata caso o herói tenha caído num tile bloqueado (ex.: pouso da Nave-Mãe ou prédio novo)
+            if (!Session.IsInChapter01KharDun)
+                EnsureHeroOnWalkableSurfaceTile();
+
+            bool movementBlocked = IsAnyOverlayOrBuildMenuOpen
+                || UIInputBlocker.AreGameplayKeysBlocked
+                || GameInputBindings.IsTextInputFocused();
+
+            var kb = Keyboard.current;
+            Vector2 unifiedMove = movementBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
+            float inputX = unifiedMove.x;
+            float inputZ = unifiedMove.y;
+
+            if (movementBlocked)
+                ClearSurfaceClickMove();
+
+            bool hasManualInput = (inputX * inputX + inputZ * inputZ) >= 0.001f;
+            if (hasManualInput)
+                ClearSurfaceClickMove();
+
+            _lastRawInputX = inputX;
+            _lastRawInputZ = inputZ;
+
+            bool isWalking = !movementBlocked && (GameInputBindings.IsHeld(GameInputAction.Walk)
+                || (kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed)));
+            bool isSprinting = !movementBlocked && !_isHeroCrouching && !isWalking && DesktopInputRouter.IsSprintHeld();
             float waterMult = _surfaceRenderer != null && _surfaceRenderer.WaterController != null
                 ? _surfaceRenderer.WaterController.WaterMovementSpeedMultiplier
                 : 1.0f;
             // Speed · Fluxo de Movimento do herói (+1%/pt, teto +30%): escala a velocidade E a passada do clip
-            // na mesma proporção (este caminho anima por strideSpeedMultiplier), então os pés não patinam.
+            // na mesma proporção, então os pés não patinam.
             float speedStatMult = Session != null ? Session.HeroMovementSpeedMultiplier : 1f;
-            float moveSpeed = (_isHeroCrouching ? crouchSpeed : (isWalking ? walkSpeed : (isSprinting ? sprintSpeed : runSpeed))) * waterMult * speedStatMult;
+            float moveSpeed = TerraNovaLocomotionRules.ComputeTargetSpeedTilesPerSec(
+                _isHeroCrouching,
+                isWalking,
+                isSprinting,
+                waterMult,
+                speedStatMult,
+                PlanetSurfaceRenderer.TileScale);
             _lastStrideSpeedMult = waterMult * speedStatMult * (_isHeroCrouching ? 0.85f : 1.0f);
-            const float accelRate = 28.0f;
-            const float brakeDecelRate = 11.0f; // Desaceleracao fisica (~0.42s) sincronizada com masculinocorreepara!
 
-            Vector2 rawInput = new Vector2(inputX, inputZ);
+            bool usingClickMove = false;
+            Vector3 desiredMoveDir = Vector3.zero;
+
             if (_heroDodgeTimer > 0f)
             {
                 _heroDodgeTimer = Mathf.Max(0f, _heroDodgeTimer - dt);
-                _heroMoveVelocity = _heroDodgeDir * (7.2f * waterMult);
+                float dodgeTilesPerSec = (TerraNovaLocomotionRules.DodgeSpeedMetersPerSec / PlanetSurfaceRenderer.TileScale) * waterMult;
+                _heroMoveVelocity = _heroDodgeDir * dodgeTilesPerSec;
             }
-            else if (rawInput.sqrMagnitude >= 0.001f)
+            else if (hasManualInput)
             {
-                rawInput.Normalize();
-
-                // Calcula vetor de direção em 360º alinhado com a câmera orbital
-                Vector3 fwd = Camera.main != null ? Camera.main.transform.forward : Vector3.forward;
-                Vector3 right = Camera.main != null ? Camera.main.transform.right : Vector3.right;
-                fwd.y = 0f; right.y = 0f;
-                if (fwd.sqrMagnitude < 0.001f) fwd = Vector3.forward;
-                if (right.sqrMagnitude < 0.001f) right = Vector3.right;
-
-                Vector3 moveDir = (fwd.normalized * rawInput.y + right.normalized * rawInput.x).normalized;
-
-                // Rotação suave em 360º do protagonista na direção do movimento
-                float targetYaw = Mathf.Atan2(moveDir.x, moveDir.z) * Mathf.Rad2Deg;
-                Session.HeroYawDegrees = Mathf.MoveTowardsAngle(Session.HeroYawDegrees, targetYaw, 720f * dt);
-
-                _heroMoveVelocity = Vector3.MoveTowards(_heroMoveVelocity, moveDir * moveSpeed, accelRate * dt);
+                float camYaw = _cameraRig != null
+                    ? _cameraRig.YawDegrees
+                    : (Camera.main != null ? Camera.main.transform.eulerAngles.y : 0f);
+                if (TerraNovaLocomotionRules.ComputeCameraRelativeMoveDir(inputX, inputZ, camYaw, out float mdx, out float mdz))
+                {
+                    desiredMoveDir = new Vector3(mdx, 0f, mdz);
+                    float targetYaw = TerraNovaLocomotionRules.ComputeYawDegrees(mdx, mdz, Session.HeroYawDegrees);
+                    Session.HeroYawDegrees = Mathf.MoveTowardsAngle(Session.HeroYawDegrees, targetYaw, TerraNovaLocomotionRules.TurnRateDegreesPerSec * dt);
+                    _heroMoveVelocity = Vector3.MoveTowards(_heroMoveVelocity, desiredMoveDir * moveSpeed, TerraNovaLocomotionRules.AccelRateTilesPerSec2 * dt);
+                }
+            }
+            else if (_hasSurfaceClickGoal && TryComputeSurfaceClickMoveDir(out Vector3 clickDir))
+            {
+                usingClickMove = true;
+                desiredMoveDir = clickDir;
+                float targetYaw = TerraNovaLocomotionRules.ComputeYawDegrees(clickDir.x, clickDir.z, Session.HeroYawDegrees);
+                Session.HeroYawDegrees = Mathf.MoveTowardsAngle(Session.HeroYawDegrees, targetYaw, TerraNovaLocomotionRules.TurnRateDegreesPerSec * dt);
+                _heroMoveVelocity = Vector3.MoveTowards(_heroMoveVelocity, clickDir * moveSpeed, TerraNovaLocomotionRules.AccelRateTilesPerSec2 * dt);
             }
             else
             {
-                // Inércia suave de frenagem para acompanhar os passos finais de masculinocorreepara sem patinar!
-                _heroMoveVelocity = Vector3.MoveTowards(_heroMoveVelocity, Vector3.zero, brakeDecelRate * dt);
+                _heroMoveVelocity = Vector3.MoveTowards(_heroMoveVelocity, Vector3.zero, TerraNovaLocomotionRules.BrakeDecelRateTilesPerSec2 * dt);
                 if (_heroMoveVelocity.sqrMagnitude < 0.0004f)
                 {
                     _heroMoveVelocity = Vector3.zero;
+                    _lastActualWorldVelocity = Vector3.zero;
                     return;
                 }
             }
 
-            float nextX = Session.HeroWorldX + _heroMoveVelocity.x * dt;
-            float nextZ = Session.HeroWorldZ + _heroMoveVelocity.z * dt;
+            float prevX = Session.HeroWorldX;
+            float prevZ = Session.HeroWorldZ;
+            float deltaX = _heroMoveVelocity.x * dt;
+            float deltaZ = _heroMoveVelocity.z * dt;
 
             if (Session.IsInChapter01KharDun && Session.Chapter01 != null)
             {
-                float wx = nextX * PlanetSurfaceRenderer.TileScale;
-                float wz = nextZ * PlanetSurfaceRenderer.TileScale;
+                float wx = (prevX + deltaX) * PlanetSurfaceRenderer.TileScale;
+                float wz = (prevZ + deltaZ) * PlanetSurfaceRenderer.TileScale;
                 Session.Chapter01.ClampPositionForActiveMap(ref wx, ref wz);
                 Session.HeroWorldX = wx / PlanetSurfaceRenderer.TileScale;
                 Session.HeroWorldZ = wz / PlanetSurfaceRenderer.TileScale;
                 Session.HeroMapTile = new TileCoord(Mathf.RoundToInt(Session.HeroWorldX), Mathf.RoundToInt(Session.HeroWorldZ));
+                _lastActualWorldVelocity = dt > 1e-5f
+                    ? new Vector3((Session.HeroWorldX - prevX) * PlanetSurfaceRenderer.TileScale / dt, 0f, (Session.HeroWorldZ - prevZ) * PlanetSurfaceRenderer.TileScale / dt)
+                    : Vector3.zero;
 
                 var fired = Session.CheckChapter01WorldTriggers();
                 if (fired != Chapter01TriggerKind.None)
@@ -1452,30 +1550,127 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Deslizamento suave por eixo respeitando obstáculos e água do grid
-            int candTileX = Mathf.RoundToInt(nextX);
-            int currTileZ = Mathf.RoundToInt(Session.HeroWorldZ);
-            if (Session.ActiveGrid.IsWalkable(candTileX, currTileZ))
-                Session.HeroWorldX = nextX;
-            else
-                _heroMoveVelocity.x = 0f;
+            // Deslizamento suave por eixo com raio corporal e recuperação automática contra obstáculos/água
+            TerraNovaLocomotionRules.StepMoveWithSlide(
+                Session.ActiveGrid,
+                prevX,
+                prevZ,
+                deltaX,
+                deltaZ,
+                out float nextX,
+                out float nextZ,
+                out bool blockedX,
+                out bool blockedZ);
 
-            int currTileX = Mathf.RoundToInt(Session.HeroWorldX);
-            int candTileZ = Mathf.RoundToInt(nextZ);
-            if (Session.ActiveGrid.IsWalkable(currTileX, candTileZ))
-                Session.HeroWorldZ = nextZ;
-            else
-                _heroMoveVelocity.z = 0f;
+            Session.HeroWorldX = nextX;
+            Session.HeroWorldZ = nextZ;
+            if (blockedX) _heroMoveVelocity.x = 0f;
+            if (blockedZ) _heroMoveVelocity.z = 0f;
 
-            var snappedTile = new TileCoord(Mathf.RoundToInt(Session.HeroWorldX), Mathf.RoundToInt(Session.HeroWorldZ));
+            float movedDx = nextX - prevX;
+            float movedDz = nextZ - prevZ;
+            _lastActualWorldVelocity = dt > 1e-5f
+                ? new Vector3(movedDx * PlanetSurfaceRenderer.TileScale / dt, 0f, movedDz * PlanetSurfaceRenderer.TileScale / dt)
+                : Vector3.zero;
+
+            if (usingClickMove)
+            {
+                bool madeProgress = (movedDx * movedDx + movedDz * movedDz) > 0.000004f;
+                _surfaceClickStuckTimer = madeProgress ? 0f : (_surfaceClickStuckTimer + dt);
+                if (_surfaceClickStuckTimer >= TerraNovaLocomotionRules.ClickMoveStuckTimeoutSeconds)
+                    ClearSurfaceClickMove();
+            }
+
+            var snappedTile = new TileCoord(TerraNovaLocomotionRules.RoundTile(Session.HeroWorldX), TerraNovaLocomotionRules.RoundTile(Session.HeroWorldZ));
             if (snappedTile != Session.HeroMapTile)
             {
                 int stepX = snappedTile.X - Session.HeroMapTile.X;
                 int stepZ = snappedTile.Z - Session.HeroMapTile.Z;
                 Session.HeroMapTile = snappedTile;
                 Session.HeroFacing = WorldMath.DirectionFromDelta(stepX, stepZ, Session.HeroFacing);
-                _dirtyVisual = true; // Atualiza janela de chunks/blocos ao mudar de tile
+                // Histerese da janela de terreno: reconstrói apenas a cada N tiles (zero micro-stutter a cada 1,6 m!)
+                if (_surfaceRenderer == null || _surfaceRenderer.NeedsChunkWindowRebuild(snappedTile))
+                    _dirtyVisual = true;
             }
+        }
+
+        private bool TryStartSurfaceClickMove(Vector3 hitWorldPoint, TileCoord clickedTile)
+        {
+            if (Session == null || Session.CurrentMode != GameModeState.FarmAndExplore || Session.ActiveGrid == null)
+                return false;
+
+            float targetTileX = hitWorldPoint.x / PlanetSurfaceRenderer.TileScale;
+            float targetTileZ = hitWorldPoint.z / PlanetSurfaceRenderer.TileScale;
+            if (!TerraNovaLocomotionRules.IsFootprintWalkable(Session.ActiveGrid, targetTileX, targetTileZ))
+            {
+                if (!TerraNovaLocomotionRules.TryFindNearestWalkableTile(Session.ActiveGrid, clickedTile.X, clickedTile.Z, out targetTileX, out targetTileZ, maxSearchRadiusTiles: 6))
+                    return false;
+            }
+
+            _surfaceClickPath.Clear();
+            _surfaceClickPathIdx = 0;
+            _surfaceClickStuckTimer = 0f;
+            _surfaceClickGoalTile = new Vector2(targetTileX, targetTileZ);
+
+            var nav = _hud?.ActiveMinimapNav;
+            if (nav != null)
+            {
+                var path = new List<PlanetDiscover.Core.Navigation.NavPoint>();
+                float startWx = Session.HeroWorldX * PlanetSurfaceRenderer.TileScale;
+                float startWz = Session.HeroWorldZ * PlanetSurfaceRenderer.TileScale;
+                float goalWx = targetTileX * PlanetSurfaceRenderer.TileScale;
+                float goalWz = targetTileZ * PlanetSurfaceRenderer.TileScale;
+                if (nav.FindPathWorld(startWx, startWz, goalWx, goalWz, path) && path.Count > 0)
+                {
+                    for (int i = 0; i < path.Count; i++)
+                    {
+                        _surfaceClickPath.Add(new Vector2(
+                            path[i].X / PlanetSurfaceRenderer.TileScale,
+                            path[i].Z / PlanetSurfaceRenderer.TileScale));
+                    }
+                    _surfaceClickPathIdx = _surfaceClickPath.Count > 1 ? 1 : 0;
+                }
+            }
+
+            _hasSurfaceClickGoal = true;
+            return true;
+        }
+
+        private bool TryComputeSurfaceClickMoveDir(out Vector3 moveDir)
+        {
+            moveDir = Vector3.zero;
+            if (!_hasSurfaceClickGoal || Session == null) return false;
+
+            Vector2 current = new Vector2(Session.HeroWorldX, Session.HeroWorldZ);
+            if (Vector2.Distance(current, _surfaceClickGoalTile) <= TerraNovaLocomotionRules.ClickMoveStopDistanceTiles)
+            {
+                ClearSurfaceClickMove();
+                return false;
+            }
+
+            Vector2 waypoint = _surfaceClickGoalTile;
+            while (_surfaceClickPath.Count > 0 && _surfaceClickPathIdx < _surfaceClickPath.Count)
+            {
+                bool isLast = _surfaceClickPathIdx >= _surfaceClickPath.Count - 1;
+                waypoint = isLast ? _surfaceClickGoalTile : _surfaceClickPath[_surfaceClickPathIdx];
+                if (!isLast && Vector2.Distance(current, waypoint) < 0.35f)
+                {
+                    _surfaceClickPathIdx++;
+                    continue;
+                }
+                break;
+            }
+
+            Vector2 toWp = waypoint - current;
+            if (toWp.sqrMagnitude < 0.0004f)
+            {
+                ClearSurfaceClickMove();
+                return false;
+            }
+
+            toWp.Normalize();
+            moveDir = new Vector3(toWp.x, 0f, toWp.y);
+            return true;
         }
 
         private void HandleMouseHoverAndClick()
@@ -1484,6 +1679,8 @@ namespace PlanetDiscover.Presentation
             var cam = Camera.main;
             if (mouse == null || cam == null) return;
 
+            if (UIInputBlocker.IsWorldPointerBlocked || IsAnyOverlayOrBuildMenuOpen)
+                return;
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
                 return;
             // Modo Construção da base aberto: o BaseBuildModeController é dono do mouse (fantasma/confirmar/cancelar)
@@ -1530,7 +1727,7 @@ namespace PlanetDiscover.Presentation
                 if (lootMgr != null)
                 {
                     float hyClick = _surfaceRenderer != null
-                        ? _surfaceRenderer.GetWorldSurfaceY(Session.ActiveCombatOrSurfaceGrid, Session.HeroMapTile.X, Session.HeroMapTile.Z)
+                        ? _surfaceRenderer.SampleLiveSurfaceY(Session.ActiveCombatOrSurfaceGrid, Session.HeroWorldX, Session.HeroWorldZ)
                         : 0f;
                     Vector3 heroPosClick = PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, hyClick);
                     if (lootMgr.TryHandleMouseClick(cam, mouse.position.ReadValue(), heroPosClick, null, Session, ShowPlanetLootToast))
@@ -1558,10 +1755,11 @@ namespace PlanetDiscover.Presentation
             var charTag = hit.collider.GetComponent<CharacterClickTag>();
             if (charTag != null)
             {
-                bool openInExplore = Session.CurrentMode == GameModeState.FarmAndExplore && mouse.leftButton.wasPressedThisFrame;
+                // Na exploração livre de Terra Nova não sequestra o clique esquerdo no chão perto do herói para abrir a Ficha
+                // (o clique esquerdo anda no terreno, igual a Khar-Dûn e Vael-Mora; no combate tático, botão direito inspeciona).
                 bool openInBattle = (Session.CurrentMode == GameModeState.TacticalCombat || Session.CurrentMode == GameModeState.PvPArena)
                                     && mouse.rightButton.wasPressedThisFrame;
-                if (openInExplore || openInBattle)
+                if (openInBattle)
                 {
                     OpenCharacterModal(charTag.UnitId);
                     return;
@@ -1569,9 +1767,10 @@ namespace PlanetDiscover.Presentation
             }
 
             var tag = hit.collider.GetComponent<TileColliderTag>();
+            Vector3 tileHitPoint = hit.point;
             if (tag == null)
             {
-                // Prioriza o tile clicável se outro collider de Default estiver na frente.
+                // Prioriza o tile clicável se outro collider de Default (como o BoxCollider do herói) estiver na frente.
                 var tileHits = Physics.RaycastAll(ray, 120f, SolidWorldPropColliders.GroundPickLayerMask, QueryTriggerInteraction.Ignore);
                 float best = float.MaxValue;
                 for (int i = 0; i < tileHits.Length; i++)
@@ -1579,6 +1778,7 @@ namespace PlanetDiscover.Presentation
                     var t = tileHits[i].collider.GetComponent<TileColliderTag>();
                     if (t == null || tileHits[i].distance >= best) continue;
                     tag = t;
+                    tileHitPoint = tileHits[i].point;
                     best = tileHits[i].distance;
                 }
             }
@@ -1602,9 +1802,16 @@ namespace PlanetDiscover.Presentation
                 }
             }
 
-            if (mouse.leftButton.wasPressedThisFrame && (isTacticalGrid || isLandingSelection))
+            if (mouse.leftButton.wasPressedThisFrame)
             {
-                OnTileClicked(tile);
+                if (isTacticalGrid || isLandingSelection)
+                {
+                    OnTileClicked(tile);
+                }
+                else if (Session.CurrentMode == GameModeState.FarmAndExplore && !Session.IsInChapter01KharDun)
+                {
+                    TryStartSurfaceClickMove(tileHitPoint, tile);
+                }
             }
         }
 
@@ -1663,7 +1870,8 @@ namespace PlanetDiscover.Presentation
             }
             if (!isStarMap && !isOrbital && !isSpaceFlight && _cameraRig != null)
             {
-                _cameraRig.SetMonsterMapCameraLock(false, 48f, 19.5f);
+                // Preserva o zoom e inclinação escolhidos pelo jogador durante o caminhar (nunca reseta a câmera ao cruzar tiles!).
+                _cameraRig.EnsureSurfaceModeUnlocked(48f, 19.5f);
             }
             _surfaceRenderer.SetVisible(!isStarMap && !isOrbital && !isSpaceFlight);
             _orbitalRenderer.SetVisible(isOrbital);
@@ -1679,7 +1887,8 @@ namespace PlanetDiscover.Presentation
             bool showConquestHud = !isStarMap && !isOrbital && !isSpaceFlight
                                 && Session.CurrentMode == GameModeState.FarmAndExplore
                                 && !Session.IsInChapter01KharDun
-                                && (ExclusiveUI?.ThemeManager == null || ExclusiveUI.ThemeManager.ActivePanel == ExclusivePanelId.None);
+                                && !IsAnyOverlayOrBuildMenuOpen
+                                && !MenuOpenState.BigMapOpen;
             _conquestHud?.SetVisible(showConquestHud);
             if (showConquestHud) _conquestHud?.RefreshNow(force: true);
 
@@ -2152,24 +2361,14 @@ namespace PlanetDiscover.Presentation
             if (!string.IsNullOrEmpty(unitId))
                 SelectedJobsUnitId = unitId;
 
-            // Redireciona sempre para o novo Modal AAA UI Toolkit (10x8 Drag-and-Drop + Herói 3D),
-            // aposentando o modal UGUI legado!
             if (ExclusiveUI?.SplitCharacterModal != null)
-            {
                 ExclusiveUI.SplitCharacterModal.Open(PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory);
-                return;
-            }
-            _hud?.CharacterModal?.OpenForUnit(unitId ?? SelectedJobsUnitId);
         }
 
         public void ToggleCharacterModal()
         {
             if (ExclusiveUI?.SplitCharacterModal != null)
-            {
                 ExclusiveUI.SplitCharacterModal.Toggle(PlanetDiscover.Presentation.UI.CharacterModalTab.Inventory);
-                return;
-            }
-            _hud?.CharacterModal?.Toggle(SelectedJobsUnitId);
         }
 
         public void RefreshHudOnly()
@@ -2406,20 +2605,80 @@ namespace PlanetDiscover.Presentation
             ExclusiveUI?.Feedback?.ShowToast(msg, CombatFeedbackStyle.CriticalDamage, 2.8f);
         }
 
+        private string _activeTerraNovaAutoCheckpointDiscId;
+
+        private void TickTerraNovaCheckpointProximityAutoSave()
+        {
+            if (!Application.isPlaying || Session == null) return;
+            if (Session.CurrentMode != GameModeState.FarmAndExplore
+                || Session.IsInChapter01KharDun
+                || IsAnyOverlayOrBuildMenuOpen
+                || PlanetDiscover.Core.Dream.DreamWorldState.IsDreaming)
+            {
+                return;
+            }
+
+            var vault = Session.CheckpointVault;
+            if (vault == null) return;
+
+            string planetId = Session.ActivePlanet?.PlanetId ?? "planet_terra_verde";
+            var heroPos = new CosmicVec3(Session.HeroWorldX, 0f, Session.HeroWorldZ);
+            var activeDisc = vault.FindNearestActiveDisc(planetId, heroPos);
+            if (activeDisc == null)
+            {
+                if (!string.IsNullOrEmpty(_activeTerraNovaAutoCheckpointDiscId))
+                {
+                    bool stillNearRearm = false;
+                    for (int i = 0; i < vault.Discs.Count; i++)
+                    {
+                        var d = vault.Discs[i];
+                        if (!string.Equals(d.DiscId, _activeTerraNovaAutoCheckpointDiscId, StringComparison.Ordinal))
+                            continue;
+                        if (CosmicVec3.Distance(heroPos, d.Position3D) < d.ActivationRadius + 2.2f)
+                            stillNearRearm = true;
+                        break;
+                    }
+                    if (!stillNearRearm)
+                        _activeTerraNovaAutoCheckpointDiscId = null;
+                }
+                return;
+            }
+
+            if (string.Equals(_activeTerraNovaAutoCheckpointDiscId, activeDisc.DiscId, StringComparison.Ordinal))
+                return;
+
+            _activeTerraNovaAutoCheckpointDiscId = activeDisc.DiscId;
+            Session.CurrentSaveSceneName = "PlanetDiscover";
+            if (Session.TrySaveAtCheckpoint(out string cpMsg, out bool saved) && saved)
+            {
+                string bannerLabel = Session.ActiveSaveSlot >= 1
+                    ? LocalizationCatalog.T($"JOGO SALVO · Slot {Session.ActiveSaveSlot}", $"GAME SAVED · Slot {Session.ActiveSaveSlot}", Session.ActiveLanguage)
+                    : LocalizationCatalog.T("JOGO SALVO · Checkpoint", "GAME SAVED · Checkpoint", Session.ActiveLanguage);
+                ExclusiveUI?.CheckpointBanner?.ShowBanner(bannerLabel);
+                ExclusiveUI?.Feedback?.ShowToast(cpMsg, CombatFeedbackStyle.AchievementToast, 3.4f);
+                _hud?.RefreshAll();
+            }
+        }
+
         public void SaveGame()
         {
             if (Session == null) return;
+            if (!Session.IsInChapter01KharDun)
+                Session.CurrentSaveSceneName = "PlanetDiscover";
             Session.TrySaveAtCheckpoint(out string msg, out bool saved);
             ExclusiveUI?.Feedback?.ShowToast(
                 msg,
                 saved ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.CriticalDamage,
                 2.8f);
             _hud?.RefreshAll();
+            int slotNum = Session.ActiveSaveSlot >= 1
+                ? Session.ActiveSaveSlot
+                : TryParseSlotNumber(Session.ActiveCheckpointSlot);
             SaveLoadAlertModal.ShowSaveResult(
                 saved,
-                TryParseSlotNumber(Session.ActiveCheckpointSlot),
+                slotNum,
                 msg,
-                FindManualSlotSummary(TryParseSlotNumber(Session.ActiveCheckpointSlot)),
+                FindManualSlotSummary(slotNum),
                 Session.CurrentSaveLocationLabel);
         }
 
@@ -2801,6 +3060,10 @@ namespace PlanetDiscover.Presentation
                     loadingMapId = "mothership_hub";
                     return true;
                 }
+                if (string.Equals(explicitScene, "PlanetDiscover", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
                 if (Application.CanStreamedLevelBeLoaded(explicitScene))
                 {
                     targetScene = explicitScene;
@@ -2855,8 +3118,8 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Continua a última jornada salva no BD exclusivo do login atual (ou abre Criação de Herói caso não exista save).
-        /// Roteia exatamente para a etapa salva: Fase 1 (Khar-Dûn A/B/C), Vael-Mora, Nave-Mãe ou Base Planetária.
+        /// Continua a última jornada salva no BD exclusivo do login atual (entre os 4 Slots e saves de Checkpoint cp_*),
+        /// restaurando exatamente a cena e a posição 3D salva: Fase 1 (Khar-Dûn A/B/C), Vael-Mora, Nave-Mãe, Áurea-Nexo ou Terra Nova.
         /// </summary>
         public void ContinueSavedJourney()
         {
@@ -2865,40 +3128,9 @@ namespace PlanetDiscover.Presentation
             _surfaceRenderer?.SetWorldVisible(false);
             BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(true);
 
-            bool loaded = false;
-            int loadedSlotIndex = 1;
-            SaveSlotSummary loadedSummary = null;
-            string loadMessage = null;
-            var slots = Session.ListManualSaveSlots();
-            if (slots != null)
-            {
-                int bestSlot = -1;
-                string bestIso = "";
-                for (int i = 0; i < slots.Length; i++)
-                {
-                    if (slots[i] != null && slots[i].Exists &&
-                        string.CompareOrdinal(slots[i].SavedAtIso ?? "", bestIso) >= 0)
-                    {
-                        bestIso = slots[i].SavedAtIso ?? "";
-                        bestSlot = slots[i].SlotIndex;
-                        loadedSummary = slots[i];
-                    }
-                }
-                if (bestSlot > 0)
-                {
-                    loadedSlotIndex = bestSlot;
-                    var loadRes = Session.LoadFromManualSlot(bestSlot);
-                    loaded = loadRes != null && loadRes.Ok;
-                    loadMessage = loadRes?.Message;
-                }
-            }
-            if (!loaded && SaveRepo != null && SaveRepo.Exists("save_slot_1"))
-            {
-                loadedSlotIndex = 1;
-                var fallbackRes = Session.LoadFromManualSlot(1);
-                loaded = fallbackRes != null && fallbackRes.Ok;
-                loadMessage = fallbackRes?.Message;
-            }
+            var loadRes = Session.LoadMostRecentSave(out int loadedSlotIndex, out SaveSlotSummary loadedSummary);
+            bool loaded = loadRes != null && loadRes.Ok;
+            string loadMessage = loadRes?.Message;
 
             if (!loaded)
             {
@@ -2908,7 +3140,7 @@ namespace PlanetDiscover.Presentation
                     : "Nenhum save encontrado neste login — crie seu Herói para iniciar a Fase 1!";
                 ExclusiveUI?.Feedback?.ShowToast(failMsg, CombatFeedbackStyle.CriticalDamage, 2.8f);
                 ExclusiveUI?.ThemeManager?.OpenExclusive(ExclusivePanelId.HeroCreation);
-                SaveLoadAlertModal.ShowLoadResult(false, loadedSlotIndex, failMsg, null, null);
+                SaveLoadAlertModal.ShowLoadResult(false, loadedSlotIndex > 0 ? loadedSlotIndex : 1, failMsg, null, null);
                 return;
             }
 
@@ -2921,12 +3153,12 @@ namespace PlanetDiscover.Presentation
             {
                 string okMsg = !string.IsNullOrWhiteSpace(loadMessage)
                     ? loadMessage
-                    : $"Slot {loadedSlotIndex} carregado com sucesso.";
+                    : (loadedSlotIndex >= 1 ? $"Slot {loadedSlotIndex} carregado com sucesso." : "Jogo salvo carregado com sucesso.");
                 SaveLoadAlertModal.ShowLoadResult(
                     true,
-                    loadedSlotIndex,
+                    loadedSlotIndex > 0 ? loadedSlotIndex : 1,
                     okMsg,
-                    loadedSummary ?? FindManualSlotSummary(loadedSlotIndex),
+                    loadedSummary ?? (loadedSlotIndex >= 1 ? FindManualSlotSummary(loadedSlotIndex) : null),
                     Session.CurrentSaveLocationLabel,
                     onDismissed: RouteAfterContinueLoaded);
                 return;
@@ -2947,12 +3179,22 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            bool restoredPose = Session.ConsumePendingRestoreExactSavedPose();
             _isTransitioningOutOfFrontend = false;
             BgmMusicPlayerOverlay.Instance?.SetExternalSuppressed(false);
             _surfaceRenderer?.SetWorldVisible(true);
             _hud?.SetGameplayHudVisible(true);
             _dirtyVisual = true;
             RefreshVisualsNow();
+            if (restoredPose && Session.ActiveGrid != null && _surfaceRenderer != null)
+            {
+                float hy = _surfaceRenderer.GetWorldSurfaceY(Session.ActiveGrid, Session.HeroMapTile.X, Session.HeroMapTile.Z);
+                _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, hy));
+                string activePid = Session.ActivePlanet?.PlanetId ?? "planet_terra_verde";
+                var nearDisc = Session.CheckpointVault?.FindNearestActiveDisc(activePid, new CosmicVec3(Session.HeroWorldX, 0f, Session.HeroWorldZ));
+                if (nearDisc != null)
+                    _activeTerraNovaAutoCheckpointDiscId = nearDisc.DiscId;
+            }
             _hud?.RefreshAll();
             ExclusiveUI?.Feedback?.ShowToast($"✦ Jornada retomada: {Session.CurrentSaveLocationLabel}", CombatFeedbackStyle.AchievementToast, 2.6f);
         }
@@ -3510,6 +3752,7 @@ namespace PlanetDiscover.Presentation
                     toast: (msg, ok) => ExclusiveUI?.Feedback?.ShowToast(msg, ok ? CombatFeedbackStyle.AchievementToast : CombatFeedbackStyle.NormalDamage),
                     onPlaced: () =>
                     {
+                        EnsureHeroOnWalkableSurfaceTile();
                         _dirtyVisual = true;
                         _hud?.RefreshAll();
                         _conquestHud?.RefreshNow(force: true);
@@ -3520,6 +3763,7 @@ namespace PlanetDiscover.Presentation
                 ExclusiveUI?.Feedback?.ShowToast("Pouse a Nave-Mãe e funde a colônia antes de construir.", CombatFeedbackStyle.NormalDamage);
                 return;
             }
+            ClearSurfaceClickMove();
             _baseBuildMode.Open();
         }
 
@@ -3569,6 +3813,7 @@ namespace PlanetDiscover.Presentation
                 if (!res.Ok)
                     Session.Log("[Conquista] " + res.Message);
             }
+            EnsureHeroOnWalkableSurfaceTile();
             _dirtyVisual = true;
             _hud?.RefreshAll();
             _conquestHud?.RefreshNow(force: true);
@@ -3704,13 +3949,18 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
+            EnsureHeroOnWalkableSurfaceTile();
+            ClearSurfaceClickMove();
             _hud?.ToggleTab(HudTab.None);
             _hud?.SetGameplayHudVisible(true);
             _surfaceRenderer?.SetWorldVisible(true);
             _surfaceRenderer?.MothershipController?.ConfigureConquestMode(Session.IsActivePlanetConquered);
             _dirtyVisual = true;
             RefreshVisualsNow();
-            _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, 0f));
+            float landHy = _surfaceRenderer != null && Session.ActiveGrid != null
+                ? _surfaceRenderer.SampleLiveSurfaceY(Session.ActiveGrid, Session.HeroWorldX, Session.HeroWorldZ)
+                : TerraNovaLocomotionRules.HeightStepMeters;
+            _cameraRig?.SnapToFocus(PlanetSurfaceRenderer.TileToWorldPos(Session.HeroWorldX, Session.HeroWorldZ, landHy));
             _hud?.RefreshAll();
             ExclusiveUI?.Feedback?.ShowToast(res.Message, CombatFeedbackStyle.AchievementToast);
             if (Application.isPlaying && Session != null)

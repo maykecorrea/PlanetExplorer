@@ -137,10 +137,10 @@ namespace PlanetDiscover.Core.Items
     {
         public const int MaxSocketsPerItem = GemSocketManager.MaxSocketsPerItem;
 
-        /// <summary>Slots que podem hospedar gemas (todos os 15 espaços de equipamento do herói).</summary>
+        /// <summary>Slots que podem hospedar gemas (todos os 14 espaços equipáveis de herói).</summary>
         public static readonly EquipmentSlot[] SocketableSlots =
         {
-            EquipmentSlot.Weapon, EquipmentSlot.Shield, EquipmentSlot.Armor, EquipmentSlot.Shoulder,
+            EquipmentSlot.Weapon, EquipmentSlot.Shield, EquipmentSlot.Armor,
             EquipmentSlot.Forearm, EquipmentSlot.Arm, EquipmentSlot.LegShinKnee, EquipmentSlot.Feet,
             EquipmentSlot.Headpiece, EquipmentSlot.Necklace, EquipmentSlot.Ring, EquipmentSlot.Ring2,
             EquipmentSlot.Gloves, EquipmentSlot.HiddenWeapon, EquipmentSlot.Pet

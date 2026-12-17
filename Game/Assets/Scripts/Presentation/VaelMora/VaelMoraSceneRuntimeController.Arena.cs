@@ -238,6 +238,31 @@ namespace PlanetDiscover.Presentation.VaelMora
                 foreach (var id in ArenaFight.Mods.CombatDropItemIds) OnItemGranted(id);
             }
 
+            // Drops completos e aleatórios do Chefe de Vael-Mora no chão da arena (armas, armaduras, acessórios, gemas e BossUnique)
+            if (Session != null)
+            {
+                var vaelDrops = PlanetDiscover.Core.Monsters.KillDropRules.Roll(
+                    "vaelmora_glass_hydra",
+                    Session.LootRng ?? Session.Rng,
+                    _heroUnit,
+                    _heroUnit,
+                    24,
+                    PlanetDiscover.Core.Monsters.MonsterCombatRank.UniqueBoss);
+                Vector3 bossPos = World.CrystalGuardian != null
+                    ? World.CrystalGuardian.position
+                    : (_hero != null ? _hero.position + _hero.forward * 2.5f : Vector3.zero);
+                var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
+                lootMgr.SpawnMonsterLootDrops(
+                    bossPos,
+                    950,
+                    vaelDrops,
+                    groundYSampler: (pt, defY) =>
+                    {
+                        float gy = ProbeGround(pt + Vector3.up * 3f, out bool hit);
+                        return hit ? gy : defY;
+                    });
+            }
+
             // Conclusão oficial do Capítulo II (Vael-Mora): Fragmento 2/7 (Cristal da Chama Solar) + save + portal de extração
             Progress.MarkVaelDefeated();
             Session?.CompleteChapter02VaelMora(out _);

@@ -2581,7 +2581,7 @@ namespace PlanetDiscover.Presentation
 
                 var prof = CombatEarlyGameBalanceSystem.GetRankCombatProfile(e.Rank);
                 gold = Mathf.RoundToInt(28 * e.Level * prof.GoldMultiplier);
-                drops = KillDropRules.Roll(e.SpeciesId, Session.Rng, killer, Hero, e.Level, e.IsBoss ? MonsterCombatRank.UniqueBoss : e.Rank);
+                drops = KillDropRules.Roll(e.SpeciesId, Session.LootRng ?? Session.Rng, killer, Hero, e.Level, e.IsBoss ? MonsterCombatRank.UniqueBoss : e.Rank);
 
                 // Apenas XP vai direto! SOB (pilha 3D escalável) e itens 3D caem fisicamente no chão.
                 float fallbackFloorY = e.IsBoss ? _bossGroundY : e.GroundY;
@@ -2937,17 +2937,17 @@ namespace PlanetDiscover.Presentation
             txtOutline.effectColor = new Color(0.02f, 0.02f, 0.05f, 0.95f);
             txtOutline.effectDistance = new Vector2(1.4f, -1.4f);
 
-            // Fileira de debuffs do Boss Colosso logo abaixo da barra de Postura
+            // Fileira compacta de debuffs do Boss Colosso logo abaixo da barra de Postura
             _bossDebuffRow = BuildDebuffRow("BossDebuffRow", _bossBarRoot.transform,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -44f), EnemyCombatBarRules.MaxHeaderDebuffSlots, 28f, 6f, 10, _bossDebuffSlots);
+                new Vector2(0f, -32f), EnemyCombatBarRules.MaxHeaderDebuffSlots, 24f, 5f, 9, _bossDebuffSlots);
             _bossDebuffRow.SetActive(false);
 
-            _bossDebuffSummary = MakeText("BossDebuffSummary", _bossBarRoot.transform, 11, new Vector2(560f, 20f));
+            _bossDebuffSummary = MakeText("BossDebuffSummary", _bossBarRoot.transform, 10, new Vector2(440f, 18f));
             var bsrt = (RectTransform)_bossDebuffSummary.transform;
             bsrt.anchorMin = bsrt.anchorMax = new Vector2(0.5f, 0f);
             bsrt.pivot = new Vector2(0.5f, 1f);
-            bsrt.anchoredPosition = new Vector2(0f, -76f);
+            bsrt.anchoredPosition = new Vector2(0f, -60f);
             _bossDebuffSummary.fontStyle = FontStyle.Bold;
             var bsOut = _bossDebuffSummary.gameObject.AddComponent<Outline>();
             bsOut.effectColor = new Color(0.02f, 0.02f, 0.05f, 0.92f);
@@ -3299,11 +3299,14 @@ namespace PlanetDiscover.Presentation
             {
                 // Saída animada da barra épica segura o objeto ativo (antes: desligava e religava todo quadro da saída)
                 if (!CombatBarVisualRules.BossBarHoldsActiveForOutro(bossBar, _epicWasOn, _epicOutroT)) _bossBarRoot.SetActive(bossBar);
-                UpdateEpicBossBar(bossBar, dt); // t806u: entrada/saída, rastro, fases, pulso
+                UpdateEpicBossBar(bossBar, dt); // entrada/saída, rastro, fases, pulso e textos separados sem colisão
                 if (bossBar)
                 {
-                    _bossBarFill.fillAmount = _boss.MaxHp > 0 ? (float)_boss.Hp / _boss.MaxHp : 0f;
-                    _bossBarText.text = $"{_boss.Name} · Nv.{_boss.Level} · {_boss.Hp}/{_boss.MaxHp}";
+                    if (!_epicBossBuilt)
+                    {
+                        _bossBarFill.fillAmount = _boss.MaxHp > 0 ? (float)_boss.Hp / _boss.MaxHp : 0f;
+                        _bossBarText.text = EnemyCombatBarRules.FormatBossDisplayName(_boss.Name);
+                    }
                     List<ActiveStatusEffect> bossSt = _enemyStatus.TryGetValue(_boss, out var bsu) && bsu != null ? bsu.Statuses : null;
                     RefreshDebuffBadgeRow(_bossDebuffRow, _bossDebuffSlots, bossSt, debuffsOnly: false, includeSecondsSuffix: true);
                     if (_bossDebuffSummary != null)

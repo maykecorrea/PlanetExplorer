@@ -39,7 +39,8 @@ namespace PlanetDiscover.Core.Story
                 case EquipmentRarityTier.Epic: return 0.30f;
                 case EquipmentRarityTier.Legendary: return 0.60f;
                 case EquipmentRarityTier.UltraLegendary: return 1.00f;
-                case EquipmentRarityTier.Unique: return 0f;
+                case EquipmentRarityTier.Unique:
+                case EquipmentRarityTier.BossUnique: return 0f;
                 default: return 0.03f;
             }
         }

@@ -300,8 +300,8 @@ namespace PlanetDiscover.Presentation
     /// <summary>
     /// Interface unificada AAA de Terra Nova e planetas colonizáveis (100% paridade com Khar-Dûn, Vael-Mora e Mundo dos Sonhos):
     /// Cartão do Herói (topo-esquerdo) + Party Frame + Barra Líquida HP/MP/EXP + 8 Skills da Classe + Atalhos +
-    /// Minimapa Holográfico com Teletransporte à Nave-Mãe + Feed de Saque + Dock Lateral de Consumíveis +
-    /// Prompt [F] 3D Flutuante + Modais de Colônia/Sistemas.
+    /// Minimapa Holográfico com Teletransporte à Nave-Mãe + Rastreador AAA de Missões (abaixo do minimapa) +
+    /// Dock Lateral de Consumíveis + Prompt [F] 3D Flutuante + Modais de Colônia/Sistemas.
     /// </summary>
     public class GameHUDController : MonoBehaviour
     {
@@ -309,27 +309,12 @@ namespace PlanetDiscover.Presentation
         private Font _font;
 
         private GameObject _hudCanvasObj;
-        private GameObject _combatBar;
         private GameObject _orbitalPanel;
         private GameObject _drawerPanel;
         private Transform _drawerContent;
         private Text _drawerTitle;
-        private Text _combatOrderText;
         private Text _orbitalDetailText;
-        private Text _pauseBtnText;
-        private Text _sigSkillBtnText;
-        private RawImage _sigSkillBtnIcon;
-        private Transform _combatSkillSlotsRow;
-        private string _lastSkillSlotsSignature;
-        private RawImage _arenaWsBtnIcon;
-        private GameObject _forfeitPvpBtn;
-        private GameObject _freeRoamArenaPanel;
-        private GameObject _arenaRow3SandboxDev;
         private GameObject _orbitalSkipDevBtn;
-        private Text _freeRoamArenaStatusText;
-        private Text _freeRoamPauseText;
-        private Text _stormArcBtnText;
-        private Text _stormJudgmentBtnText;
 
         private TerraNovaMinimapSceneSource _minimapSource;
         private Transform _heroMinimapAnchor;
@@ -339,14 +324,15 @@ namespace PlanetDiscover.Presentation
 
         private HudTab _openTab = HudTab.None;
         private int _missionSubTab; // 0 = História Principal, 1 = Secundárias & Classes, 2 = Diárias
-        public CharacterSheetModal CharacterModal { get; private set; }
         public CompactSceneVitalsAndClassBarHud CompactHud { get; private set; }
         public KharDunHudMinimap UnifiedMinimap { get; private set; }
+        public HudQuestTrackerCard QuestTrackerCard { get; private set; }
         public HudSideItemsDock SideItemsDock { get; private set; }
         public HudPartyFrame PartyFrame { get; private set; }
         public PartnerAiControlPanel PartnerAiPanel { get; private set; }
         public CombatTargetHeaderHud TargetHeaderHud { get; private set; }
         public Transform HudCanvasRoot => _hudCanvasObj != null ? _hudCanvasObj.transform : null;
+        public WalkGridNavGraph ActiveMinimapNav => _minimapSource?.Nav;
 
         public void Initialize(GameBootstrapController controller)
         {
@@ -374,6 +360,8 @@ namespace PlanetDiscover.Presentation
             if (!visible)
             {
                 _worldPrompt.Tick(null, Vector3.zero, null, false, 1f);
+                if (UnifiedMinimap != null && UnifiedMinimap.Mode == KharDunMinimapMode.Expanded)
+                    UnifiedMinimap.SetMode(KharDunMinimapMode.Corner);
                 if (PartnerAiPanel != null && PartnerAiPanel.IsOpen)
                     PartnerAiPanel.Close();
             }
@@ -427,9 +415,8 @@ namespace PlanetDiscover.Presentation
             TargetHeaderHud.Initialize(canvasGo.transform, _font);
             TargetHeaderHud.Hide();
 
-            // 3) Trilho Direito Padrão: Minimapa Holográfico + Botão Teletransporte Nave-Mãe + Feed de Saque + Dock Consumíveis
-            LootFeedOverlay.Ensure();
-            LootFeedOverlay.ConfigureRightColumn(LootFeedLayout.Top, LootFeedLayout.DefaultBottomReserve);
+            // 3) Trilho Direito Padrão AAA: Minimapa Holográfico + Teletransporte Nave-Mãe +
+            //    Rastreador Cósmico de Missões abaixo do Minimapa + Dock de Consumíveis & Câmera
             LowHpBloodOverlay.Ensure().BindSession(session);
 
             var anchorGo = new GameObject("TerraNovaHeroMinimapAnchor");
@@ -437,7 +424,17 @@ namespace PlanetDiscover.Presentation
             _heroMinimapAnchor = anchorGo.transform;
             _minimapSource = new TerraNovaMinimapSceneSource(_ctrl, _heroMinimapAnchor);
             UnifiedMinimap = KharDunHudMinimap.Build(canvasGo.transform, _font, _minimapSource);
-            UnifiedMinimap?.SetTeleportToShipHandler(() => _ctrl?.ReturnToMotherShipScene());
+            UnifiedMinimap?.SetTeleportToShipHandler(
+                () => _ctrl?.ReturnToMotherShipScene(),
+                () => _ctrl?.Session?.Journey != null && _ctrl.Session.Journey.IsBeamToMotherShipUnlocked);
+
+            QuestTrackerCard = HudQuestTrackerCard.MountBelowMinimapRightRail(
+                canvasGo.transform,
+                session,
+                _font,
+                onOpenJournal: () => _ctrl?.BuildShortcutHost()?.ToggleJournal?.Invoke(),
+                onClaimFeedback: ShowSurfaceToast,
+                sceneObjectiveFallbackProvider: BuildTerraNovaSceneObjectiveFallback);
 
             SideItemsDock = HudSideItemsDock.Build(
                 canvasGo.transform,
@@ -474,21 +471,29 @@ namespace PlanetDiscover.Presentation
                 _ctrl.InteractWithNearbyBuilding();
             });
 
-            // 6) Modais de Sistemas / Combate Orbital / Ficha + Atalhos Universais
-            BuildBottomCombatBar(canvasGo.transform);
-            BuildFreeRoamArenaPanel(canvasGo.transform);
+            // 6) Modais de Sistemas de Colônia / Combate Orbital + Atalhos Universais
+            //    (Toda a interface legada UGUI — barra superior, minimapa antigo, CombatBar, FreeRoamArenaBar e CharacterSheetModal — foi removida!)
             BuildOrbitalMarshalPanel(canvasGo.transform);
             BuildSideDrawer(canvasGo.transform);
 
-            if (session != null)
-                GameplayUiRuntime.Ensure(gameObject, session);
             var shortcutsMenu = canvasGo.GetComponentInChildren<HudShortcutsMenu>(true) ?? FindFirstObjectByType<HudShortcutsMenu>();
             shortcutsMenu?.SetHostFactory(() => _ctrl != null ? _ctrl.BuildShortcutHost() : null);
 
-            CharacterModal = gameObject.AddComponent<CharacterSheetModal>();
-            CharacterModal.Initialize(_ctrl, canvasGo.transform, _font);
-
             RefreshPartyHud(force: true);
+        }
+
+        private string BuildTerraNovaSceneObjectiveFallback()
+        {
+            var s = _ctrl?.Session;
+            if (s == null || s.ActivePlanet == null) return "";
+            var rec = s.ActivePlanetConquestRecord;
+            if (rec == null) return "";
+            if (!rec.IsConquered)
+                return PlanetConquestManager.GetNextObjectiveText(s.ActivePlanet, rec);
+            return LocalizationCatalog.T(
+                $"Colônia {s.ActivePlanet.Name} ativa (Nv.{rec.ColonyLevel}). Aperte [B] para construir ou evoluir a base.",
+                $"{s.ActivePlanet.Name} colony active (Lv.{rec.ColonyLevel}). Press [B] to build or upgrade your base.",
+                GameSettingsManager.CurrentLanguage);
         }
 
         private void RevealBaseOnMinimapFromLowHp()
@@ -615,125 +620,6 @@ namespace PlanetDiscover.Presentation
             string promptText = hasTarget ? WorldInteractPromptView.CurrentInteractText(label, socketIsName: false) : "";
             _worldPrompt.SetAccentOverride(null);
             _worldPrompt.Tick(Camera.main, hasTarget ? worldPos : Vector3.zero, promptText, hasTarget, dt);
-        }
-
-        private void BuildBottomCombatBar(Transform root)
-        {
-            _combatBar = CreatePanel(root, "CombatBar", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(1240f, 162f), new Color(0.032f, 0.050f, 0.102f, 0.95f));
-
-            _combatOrderText = CreateText(_combatBar.transform, "CTOrder", "Barra CT...", 16, TextAnchor.MiddleLeft,
-                new Vector2(0f, 0.76f), new Vector2(1f, 1f), new Vector2(14f, 0f), new Vector2(-14f, -4f));
-
-            // Linha Dinâmica de Skills da Unidade Ativa (Ícones 256×256 únicos clicáveis diretamente na barra de combate!)
-            var skillRow = new GameObject("CombatSkillSlotsRow", typeof(RectTransform), typeof(HorizontalLayoutGroup));
-            skillRow.transform.SetParent(_combatBar.transform, false);
-            var srt = (RectTransform)skillRow.transform;
-            srt.anchorMin = new Vector2(0f, 0.36f);
-            srt.anchorMax = new Vector2(1f, 0.76f);
-            srt.offsetMin = new Vector2(12f, 3f);
-            srt.offsetMax = new Vector2(-12f, -3f);
-            var shl = skillRow.GetComponent<HorizontalLayoutGroup>();
-            shl.spacing = 6f;
-            shl.childForceExpandWidth = true;
-            shl.childForceExpandHeight = true;
-            _combatSkillSlotsRow = skillRow.transform;
-
-            var actions = new GameObject("CombatActions", typeof(RectTransform), typeof(HorizontalLayoutGroup));
-            actions.transform.SetParent(_combatBar.transform, false);
-            var rt = (RectTransform)actions.transform;
-            rt.anchorMin = new Vector2(0f, 0f);
-            rt.anchorMax = new Vector2(1f, 0.36f);
-            rt.offsetMin = new Vector2(12f, 6f);
-            rt.offsetMax = new Vector2(-12f, -2f);
-            var hl = actions.GetComponent<HorizontalLayoutGroup>();
-            hl.spacing = 8f;
-            hl.childForceExpandWidth = true;
-            hl.childForceExpandHeight = true;
-
-            CreateSkillIconButton(actions.transform, "Modo: Mover", "action_move", new Color(0.18f, 0.38f, 0.62f), () => _ctrl.SetCombatActionMode("move", null));
-            CreateSkillIconButton(actions.transform, "Golpe Tático", "skill_basic_strike", new Color(0.58f, 0.22f, 0.18f), () => _ctrl.SetCombatActionMode("skill", "skill_basic_strike"));
-            var sigBtn = CreateSkillIconButton(actions.transform, "Skill Classe/Sub", "skill_basic_strike", new Color(0.45f, 0.20f, 0.58f), () => _ctrl.SelectUnitSignatureSkill(), out _sigSkillBtnIcon);
-            _sigSkillBtnText = sigBtn.GetComponentInChildren<Text>();
-            CreateSkillIconButton(actions.transform, "Mochila / Poção", "action_potion_bag", new Color(0.18f, 0.48f, 0.34f), () => _ctrl.OpenCharacterModal(_ctrl.ActiveCombatUnitId));
-            CreateSkillIconButton(actions.transform, "Trocar Unidade (Tab)", "action_switch_unit", new Color(0.24f, 0.28f, 0.36f), () => _ctrl.CycleActiveCombatUnit());
-            CreateSkillIconButton(actions.transform, "Esperar (CT=40)", "action_wait", new Color(0.24f, 0.24f, 0.28f), () => _ctrl.WaitActiveUnit());
-            _forfeitPvpBtn = CreateButton(actions.transform, "Sair PvP", new Color(0.44f, 0.12f, 0.18f), () => _ctrl.ForfeitPvP()).gameObject;
-
-            _combatBar.SetActive(false);
-        }
-
-        private void BuildFreeRoamArenaPanel(Transform root)
-        {
-            _freeRoamArenaPanel = CreatePanel(root, "FreeRoamArenaFFXIBar", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-                new Vector2(0.5f, 0f), new Vector2(0f, 10f), new Vector2(1280f, 246f), new Color(0.05f, 0.08f, 0.14f, 0.94f));
-
-            _freeRoamArenaStatusText = CreateText(_freeRoamArenaPanel.transform, "ArenaStatusTxt", "Arena Livre 360° (FFXI + FFT)", 14, TextAnchor.UpperLeft,
-                new Vector2(0f, 0.64f), new Vector2(1f, 1f), new Vector2(14f, 4f), new Vector2(-14f, -6f));
-            _freeRoamArenaStatusText.color = new Color(0.92f, 0.96f, 1.0f);
-
-            var row1 = new GameObject("ArenaRow1", typeof(RectTransform), typeof(HorizontalLayoutGroup));
-            row1.transform.SetParent(_freeRoamArenaPanel.transform, false);
-            var r1 = (RectTransform)row1.transform;
-            r1.anchorMin = new Vector2(0f, 0.42f);
-            r1.anchorMax = new Vector2(1f, 0.64f);
-            r1.offsetMin = new Vector2(10f, 2f);
-            r1.offsetMax = new Vector2(-10f, -2f);
-            var hl1 = row1.GetComponent<HorizontalLayoutGroup>();
-            hl1.spacing = 6f; hl1.childForceExpandWidth = true; hl1.childForceExpandHeight = true;
-
-            var pBtn = CreateSkillIconButton(row1.transform, "Pausa (Espaço)", "action_pause", new Color(0.46f, 0.32f, 0.12f), () => _ctrl.ToggleFreeRoamArenaPause());
-            _freeRoamPauseText = pBtn.GetComponentInChildren<Text>();
-            CreateSkillIconButton(row1.transform, "[1] Weapon Skill", "ws_savage_blade", new Color(0.62f, 0.22f, 0.16f), () => _ctrl.TriggerArenaWeaponSkill("ws_savage_blade"), out _arenaWsBtnIcon);
-            CreateSkillIconButton(row1.transform, "[2] Magia Fogo", "arc_fire", new Color(0.54f, 0.20f, 0.42f), () => _ctrl.TriggerArenaMagic(ElementType.Fire));
-            CreateSkillIconButton(row1.transform, "[4] Sneak+Trick", "action_sneak_trick", new Color(0.24f, 0.40f, 0.56f), () => _ctrl.TriggerArenaSneakTrick());
-            CreateSkillIconButton(row1.transform, "[5] Utsusemi (4x)", "action_utsusemi", new Color(0.22f, 0.34f, 0.54f), () => _ctrl.TriggerArenaUtsusemi());
-            CreateSkillIconButton(row1.transform, "High Jump", "action_high_jump", new Color(0.32f, 0.36f, 0.22f), () => _ctrl.TriggerArenaJump(false));
-            CreateSkillIconButton(row1.transform, "[6] Rollback", "action_rollback", new Color(0.18f, 0.48f, 0.46f), () => _ctrl.TriggerArenaRollback());
-            CreateSkillIconButton(row1.transform, "Slow→Stop", "action_slow_stop", new Color(0.36f, 0.24f, 0.56f), () => _ctrl.TriggerArenaSlowStop());
-
-            var row2 = new GameObject("ArenaRow2", typeof(RectTransform), typeof(HorizontalLayoutGroup));
-            row2.transform.SetParent(_freeRoamArenaPanel.transform, false);
-            var r2 = (RectTransform)row2.transform;
-            r2.anchorMin = new Vector2(0f, 0.20f);
-            r2.anchorMax = new Vector2(1f, 0.42f);
-            r2.offsetMin = new Vector2(10f, 2f);
-            r2.offsetMax = new Vector2(-10f, -2f);
-            var hl2 = row2.GetComponent<HorizontalLayoutGroup>();
-            hl2.spacing = 6f; hl2.childForceExpandWidth = true; hl2.childForceExpandHeight = true;
-
-            CreateSkillIconButton(row2.transform, "GearSwap: TP Set", "action_gearswap_tp", new Color(0.24f, 0.38f, 0.24f), () => _ctrl.SwapArenaGearSet(EquipsetContext.TpEngaged));
-            CreateSkillIconButton(row2.transform, "[3] DT (-50% Dano)", "action_gearswap_dt", new Color(0.58f, 0.36f, 0.10f), () => _ctrl.SwapArenaGearSet(EquipsetContext.DamageTaken));
-            CreateSkillIconButton(row2.transform, "[7] Empurrão/Queda", "action_knockback", new Color(0.54f, 0.30f, 0.14f), () => _ctrl.TriggerArenaKnockback());
-            var arcBtn = CreateSkillIconButton(row2.transform, "⚡ Arco Fractal", "arc_thun", new Color(0.16f, 0.34f, 0.62f), () => _ctrl.TriggerArenaStormSkill("storm_fractal_arc"));
-            _stormArcBtnText = arcBtn.GetComponentInChildren<Text>();
-            CreateSkillIconButton(row2.transform, "🌀 Orbe Vórtice", "arc_bliz", new Color(0.20f, 0.38f, 0.68f), () => _ctrl.TriggerArenaStormSkill("storm_vortex_orb"));
-            var judgBtn = CreateSkillIconButton(row2.transform, "⛈ Juízo Celestial", "arc_thun", new Color(0.26f, 0.24f, 0.68f), () => _ctrl.TriggerArenaStormSkill("storm_sky_judgment"));
-            _stormJudgmentBtnText = judgBtn.GetComponentInChildren<Text>();
-            CreateSkillIconButton(row2.transform, "⚡ Campo Tempestade", "arc_thun", new Color(0.34f, 0.18f, 0.62f), () => _ctrl.TriggerArenaStormSkill("storm_sovereign_field"));
-            CreateButton(row2.transform, "Recuar da Arena", new Color(0.46f, 0.14f, 0.18f), () => _ctrl.RetreatFromFreeRoamArena());
-
-            // 3ª Barra: Gerenciador de Party (1–5 Membros) + Atalhos do Cenário Branco de Testes (DEV-only)!
-            var row3 = new GameObject("ArenaRow3_PartyAndSandbox", typeof(RectTransform), typeof(HorizontalLayoutGroup));
-            _arenaRow3SandboxDev = row3;
-            row3.transform.SetParent(_freeRoamArenaPanel.transform, false);
-            var r3 = (RectTransform)row3.transform;
-            r3.anchorMin = new Vector2(0f, 0f);
-            r3.anchorMax = new Vector2(1f, 0.20f);
-            r3.offsetMin = new Vector2(10f, 4f);
-            r3.offsetMax = new Vector2(-10f, -2f);
-            var hl3 = row3.GetComponent<HorizontalLayoutGroup>();
-            hl3.spacing = 6f; hl3.childForceExpandWidth = true; hl3.childForceExpandHeight = true;
-
-            CreateButton(row3.transform, "Party -1 Membro", new Color(0.28f, 0.22f, 0.36f), () => _ctrl.AdjustPartySize(-1));
-            CreateButton(row3.transform, "Party +1 Membro (Máx 5)", new Color(0.18f, 0.42f, 0.56f), () => _ctrl.AdjustPartySize(+1));
-            CreateButton(row3.transform, "Montar Party (1–5)", new Color(0.22f, 0.36f, 0.52f), () => _ctrl.OpenPartyManagementPanel());
-            CreateButton(row3.transform, "Subir Cubo +3.0m (Queda)", new Color(0.42f, 0.34f, 0.14f), () => _ctrl.TeleportLeaderToWhiteboxCubeHill(6.8f, 2.5f, "Colina Cubo Leste (+3.0m)"));
-            CreateButton(row3.transform, "Subir Torre +4.5m", new Color(0.52f, 0.26f, 0.14f), () => _ctrl.TeleportLeaderToWhiteboxCubeHill(-7.5f, 6.5f, "Torre Cubo Alta (+4.5m)"));
-            CreateSkillIconButton(row3.transform, "Monk (3.5m+) / Espada", "action_monk_toggle", new Color(0.44f, 0.24f, 0.46f), () => _ctrl.ToggleArenaLeaderMonkMode());
-            CreateButton(row3.transform, "Resetar 3 Monstros", new Color(0.16f, 0.44f, 0.34f), () => _ctrl.EnterWhiteboxCombatTestArena());
-
-            _freeRoamArenaPanel.SetActive(false);
         }
 
         private void BuildOrbitalMarshalPanel(Transform root)
@@ -972,65 +858,21 @@ namespace PlanetDiscover.Presentation
                 CompactHud.Refresh(s);
             if (UnifiedMinimap != null)
                 UnifiedMinimap.Rebake(force: false);
+            if (QuestTrackerCard != null)
+                QuestTrackerCard.Refresh(s);
             if (SideItemsDock != null)
                 SideItemsDock.Bind(s, () => _ctrl != null ? _ctrl.BuildShortcutHost() : null, ShowSurfaceToast);
             RefreshPartyHud(force: true);
 
             bool isBattleMode = s.CurrentMode == GameModeState.TacticalCombat || s.CurrentMode == GameModeState.PvPArena;
             bool isFreeArena = s.CurrentMode == GameModeState.FreeRoamArenaCombat && s.ArenaCombat != null;
-            // O HUD Unificado AAA (CompactSceneVitalsAndClassBarHud) substitui visualmente as antigas caixas retangulares _combatBar e _freeRoamArenaPanel!
-            _combatBar.SetActive(false);
-            if (_freeRoamArenaPanel != null) _freeRoamArenaPanel.SetActive(false);
-            if (_arenaRow3SandboxDev != null) _arenaRow3SandboxDev.SetActive(s.IsWhiteboxSandboxArena && DevModeController.IsDevModeEnabled);
             if (_orbitalSkipDevBtn != null) _orbitalSkipDevBtn.SetActive(DevModeController.IsDevModeEnabled);
-            if (_forfeitPvpBtn != null) _forfeitPvpBtn.SetActive(s.CurrentMode == GameModeState.PvPArena);
             if (_orbitalPanel != null) _orbitalPanel.SetActive(s.CurrentMode == GameModeState.OrbitalCombat);
             RefreshInteractPrompt();
 
-            if (isFreeArena)
+            if (isFreeArena && TargetHeaderHud != null)
             {
-                var arena = s.ArenaCombat;
-                var hero = arena.Get(s.ArenaLeaderUnitId);
-                var target = arena.Get(s.ArenaSelectedTargetId) ?? arena.Combatants.Find(c => !c.IsPlayerTeam && ArenaHpDisplay.IsDisplayedAlive(c));
-                if (_freeRoamPauseText != null)
-                    _freeRoamPauseText.text = arena.IsTacticalPaused ? "PAUSADO (Espaço)" : "Tempo Real (Espaço)";
-                if (_arenaWsBtnIcon != null && hero != null)
-                {
-                    string wsKey = hero.EffectiveIsMonk ? "ws_victory_smite" : (!string.IsNullOrEmpty(hero.PreferredWeaponSkillId) ? hero.PreferredWeaponSkillId : "ws_savage_blade");
-                    _arenaWsBtnIcon.texture = CombatSkillIconResolver.Resolve(wsKey, hero.ArcanaClassId);
-                }
-
-                string heroLine = hero != null
-                    ? $"{hero.Name} · HP {hero.CurrentHp}/{hero.MaxHp} · MP {hero.CurrentMp}/{hero.MaxMp} · TP {hero.Tp}/3000 · MovePts {hero.MovePoints:0.0}/{hero.MaxMovePoints:0.0} · Set: {hero.GearSwap.ActiveContext}" +
-                      (hero.UtsusemiShadows > 0 ? $" · Sombras:{hero.UtsusemiShadows}" : "") +
-                      (hero.QuantumRollback.IsActive ? $" · Rollback:{hero.QuantumRollback.RemainingSeconds:0}s" : "")
-                    : "Herói indisponível";
-
-                string posLine = (hero != null && target != null)
-                    ? BuildArenaPositioningLine(arena, hero, target)
-                    : "Posicionamento Tático: aguarde alvo";
-
-                string enemyLine = target != null
-                    ? $"Alvo: {target.Name} · HP {ArenaHpDisplay.Displayed(target)}/{target.MaxHp} · TP {target.Tp}/3000{(target.CurrentHp <= target.MaxHp * 0.25f ? " [!<25% TP MOVE!]" : "")}" +
-                      $" · Ódio Top: {target.Enmity.GetTopHateUnitId() ?? "Nenhum"}" +
-                      (target.SkillchainState.IsMagicBurstOpen ? $" · ★ MAGIC BURST [{target.SkillchainState.LastFormedSkillchain}] ({target.SkillchainState.MagicBurstWindowRemaining:0.0}s)!" : "")
-                    : "Sem alvo vivo";
-
-                string partyTag = s.Party != null ? $" · {s.Party.BuildSummaryLine()}" : "";
-                string modeTag = s.IsWhiteboxSandboxArena ? "🧪 CENÁRIO BRANCO (COLINAS CUBO)" : "ARENA LIVRE 360°";
-                if (_freeRoamArenaStatusText != null)
-                    _freeRoamArenaStatusText.text = $"{modeTag} (WASD = Mover) · {posLine}{partyTag}\n{heroLine}\n{enemyLine}";
-
-                if (TargetHeaderHud != null)
-                    TargetHeaderHud.RefreshForArena(arena, s.ArenaLeaderUnitId, s.ArenaSelectedTargetId);
-
-                // Destaque visual de COMBO! nos botões quando Campo Amplificador ou Orbe Detonável está ativo!
-                bool hasFieldBuff = hero != null && arena.FieldEntities.IsUnitEmpoweredByField(hero, out _);
-                bool hasDetonatableOrb = arena.FieldEntities.HasDetonatableOrbForTeam(true, out _);
-                if (_stormArcBtnText != null)
-                    _stormArcBtnText.text = hasFieldBuff ? "⚡ Arco [COMBO +35%!]" : "⚡ Arco Fractal";
-                if (_stormJudgmentBtnText != null)
-                    _stormJudgmentBtnText.text = hasDetonatableOrb ? "⛈ Juízo [DETONAR ORBE!]" : "⛈ Juízo Celestial";
+                TargetHeaderHud.RefreshForArena(s.ArenaCombat, s.ArenaLeaderUnitId, s.ArenaSelectedTargetId);
             }
             else if (isBattleMode && TargetHeaderHud != null)
             {
@@ -1039,36 +881,6 @@ namespace PlanetDiscover.Presentation
             else if (TargetHeaderHud != null)
             {
                 TargetHeaderHud.Hide();
-            }
-
-            if (isBattleMode)
-            {
-                if (_pauseBtnText != null)
-                    _pauseBtnText.text = s.Combat.IsTacticalPaused ? "PAUSADO (Espaço)" : "Tempo Real (Espaço)";
-                if (_sigSkillBtnText != null)
-                {
-                    var selSk = JobCatalog.GetSkill(_ctrl.SelectedCombatSkillId);
-                    _sigSkillBtnText.text = _ctrl.CombatActionMode == "skill" && selSk != null
-                        ? $"{selSk.Name} (MP {selSk.MpCost})"
-                        : "Ciclar Skill";
-                    if (_sigSkillBtnIcon != null)
-                    {
-                        var activeU = s.Combat.Units.Find(u => u.UnitId == _ctrl.ActiveCombatUnitId && u.IsAlive);
-                        _sigSkillBtnIcon.texture = CombatSkillIconResolver.Resolve(
-                            selSk != null ? selSk.Id : "skill_basic_strike",
-                            activeU?.ArcanaClassId);
-                    }
-                }
-                RefreshTacticalSkillSlotsRow(s);
-
-                var parts = new List<string>();
-                foreach (var u in s.Combat.Units)
-                {
-                    if (!u.IsAlive) continue;
-                    string marker = u.UnitId == _ctrl.ActiveCombatUnitId ? "*" : "";
-                    parts.Add($"{marker}{u.Name}: HP {u.CurrentHp}/{u.MaxHp} CT {(int)u.ChargeTime}%");
-                }
-                _combatOrderText.text = string.Join("  |  ", parts);
             }
 
             if (s.CurrentMode == GameModeState.OrbitalCombat && s.ActiveOrbitalBattle != null && _orbitalDetailText != null)
@@ -1085,8 +897,7 @@ namespace PlanetDiscover.Presentation
                                           $"Triângulo: Caça (Infantaria) > Bombardeiro (Tanque) > Artilharia (Longo Alcance) > Caça\n{phaseTxt}";
             }
 
-            if (_drawerPanel.activeSelf) RefreshDrawerContent();
-            if (CharacterModal != null && CharacterModal.IsOpen) CharacterModal.Refresh();
+            if (_drawerPanel != null && _drawerPanel.activeSelf) RefreshDrawerContent();
         }
 
         private void RefreshDrawerContent()
@@ -1198,18 +1009,14 @@ namespace PlanetDiscover.Presentation
                     {
                         AddDrawerLabel("─── Buffs de Poções Ativos ───");
                         foreach (var pb in unit.ActivePotionBuffs)
-                        {
-                            int mins = Mathf.FloorToInt(pb.RemainingSeconds / 60f);
-                            int secs = Mathf.FloorToInt(pb.RemainingSeconds % 60f);
-                            AddDrawerLabel($"  ◆ {pb.Name} [{mins:00}:{secs:00} · {pb.RemainingCombats} comb.] → {pb.BuildCompactSummary()}");
-                        }
+                            AddDrawerLabel($"  ◆ {pb.Name} [{PotionBuffSystem.FormatLiveCountdown(pb.RemainingSeconds)}] → {pb.BuildCompactSummary()}");
                     }
 
                     if (unit.ActiveFoodBuffs != null && unit.ActiveFoodBuffs.Count > 0)
                     {
                         AddDrawerLabel("─── Buffs de Comida Ativos ───");
                         foreach (var fb in unit.ActiveFoodBuffs)
-                            AddDrawerLabel($"  ★ {fb.Name} ({fb.RemainingCombats} combates / {fb.RemainingDays} dias)");
+                            AddDrawerLabel($"  ★ {fb.Name} [{PotionBuffSystem.FormatLiveCountdown(fb.RemainingSeconds)}]");
                     }
 
                     AddDrawerLabel($"─── Classes Arcanas Desbloqueadas ({s.SideQuests.UnlockedArcanaClassIds.Count}/22) ───");
@@ -1834,133 +1641,6 @@ namespace PlanetDiscover.Presentation
             lbl.resizeTextMinSize = 11;
             lbl.resizeTextMaxSize = 15;
             return btn;
-        }
-
-        private Button CreateSkillIconButton(Transform parent, string label, string skillIdOrActionKey, Color bgColor, Action onClick)
-        {
-            return CreateSkillIconButton(parent, label, skillIdOrActionKey, bgColor, onClick, out _);
-        }
-
-        private Button CreateSkillIconButton(Transform parent, string label, string skillIdOrActionKey, Color bgColor, Action onClick, out RawImage iconImage, string arcanaFallback = null)
-        {
-            var go = new GameObject("SkillBtn_" + skillIdOrActionKey, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
-            go.transform.SetParent(parent, false);
-            go.GetComponent<LayoutElement>().preferredHeight = 42f;
-            go.GetComponent<Image>().color = bgColor;
-
-            var btn = go.GetComponent<Button>();
-            btn.onClick.AddListener(() => onClick?.Invoke());
-
-            // Moldura esquerda com o ícone único 256×256 da habilidade
-            var iconFrame = new GameObject("IconFrame", typeof(RectTransform), typeof(Image));
-            iconFrame.transform.SetParent(go.transform, false);
-            var frt = (RectTransform)iconFrame.transform;
-            frt.anchorMin = new Vector2(0f, 0.5f);
-            frt.anchorMax = new Vector2(0f, 0.5f);
-            frt.pivot = new Vector2(0f, 0.5f);
-            frt.anchoredPosition = new Vector2(5f, 0f);
-            frt.sizeDelta = new Vector2(34f, 34f);
-            iconFrame.GetComponent<Image>().color = new Color(0.05f, 0.08f, 0.15f, 0.92f);
-
-            var iconGo = new GameObject("SkillIcon", typeof(RectTransform), typeof(RawImage));
-            iconGo.transform.SetParent(iconFrame.transform, false);
-            var irt = (RectTransform)iconGo.transform;
-            irt.anchorMin = Vector2.zero;
-            irt.anchorMax = Vector2.one;
-            irt.offsetMin = new Vector2(2f, 2f);
-            irt.offsetMax = new Vector2(-2f, -2f);
-            iconImage = iconGo.GetComponent<RawImage>();
-            iconImage.texture = CombatSkillIconResolver.Resolve(skillIdOrActionKey, arcanaFallback);
-            iconImage.color = Color.white;
-
-            var txt = CreateText(go.transform, "Label", label, 13, TextAnchor.MiddleLeft,
-                Vector2.zero, Vector2.one, new Vector2(44f, 2f), new Vector2(-6f, -2f));
-            txt.resizeTextForBestFit = true;
-            txt.resizeTextMinSize = 10;
-            txt.resizeTextMaxSize = 14;
-            return btn;
-        }
-
-        private void RefreshTacticalSkillSlotsRow(GameSession s)
-        {
-            if (_combatSkillSlotsRow == null || s == null || s.Combat == null) return;
-            var activeUnit = s.Combat.Units.Find(u => u.UnitId == _ctrl.ActiveCombatUnitId && u.IsAlive)
-                          ?? s.Combat.Units.Find(u => u.IsPlayerTeam && u.IsAlive);
-            if (activeUnit == null) return;
-
-            var usable = new List<SkillDefinition>();
-            if (activeUnit.UnlockedSkillIds != null)
-            {
-                foreach (var sid in activeUnit.UnlockedSkillIds)
-                {
-                    var sk = JobCatalog.GetSkill(sid);
-                    if (sk == null || sk.Kind != SkillKind.Active) continue;
-                    bool allowed = sk.Id == "skill_basic_strike" || sk.Id == "skill_revive_spark"
-                        || sk.OwnerJob == activeUnit.ActiveJob || sk.OwnerJob == activeUnit.SecondaryJob
-                        || (activeUnit.GraduatedSpecialSkillIds != null && activeUnit.GraduatedSpecialSkillIds.Contains(sk.Id));
-                    if (allowed && !usable.Exists(x => x.Id == sk.Id))
-                        usable.Add(sk);
-                }
-            }
-
-            // Inclui também skills exclusivas da Classe Arcana / Lendária do personagem
-            if (!string.IsNullOrEmpty(activeUnit.ArcanaClassId))
-            {
-                var arc = AetherChroniclesCatalog.GetClass(activeUnit.ArcanaClassId);
-                if (arc != null && arc.ActiveSkills != null)
-                {
-                    foreach (var ask in arc.ActiveSkills)
-                    {
-                        var sk = JobCatalog.GetSkill(ask.Id);
-                        if (sk != null && !usable.Exists(x => x.Id == sk.Id))
-                            usable.Add(sk);
-                    }
-                }
-            }
-
-            if (usable.Count > 8) usable.RemoveRange(8, usable.Count - 8);
-
-            string sig = $"{activeUnit.UnitId}|{_ctrl.CombatActionMode}|{_ctrl.SelectedCombatSkillId}|{activeUnit.CurrentMp}|{usable.Count}";
-            if (string.Equals(_lastSkillSlotsSignature, sig, StringComparison.Ordinal))
-                return;
-            _lastSkillSlotsSignature = sig;
-
-            for (int i = _combatSkillSlotsRow.childCount - 1; i >= 0; i--)
-            {
-                var child = _combatSkillSlotsRow.GetChild(i).gameObject;
-                if (Application.isPlaying) Destroy(child);
-                else DestroyImmediate(child);
-            }
-
-            foreach (var sk in usable)
-            {
-                string capturedId = sk.Id;
-                bool isSel = _ctrl.CombatActionMode == "skill" && string.Equals(_ctrl.SelectedCombatSkillId, capturedId, StringComparison.OrdinalIgnoreCase);
-                bool canAfford = activeUnit.CurrentMp >= sk.MpCost && !activeUnit.IsSkillOnCooldown(capturedId);
-                Color btnColor = isSel
-                    ? new Color(0.64f, 0.42f, 0.12f, 0.98f)
-                    : (canAfford ? new Color(0.14f, 0.22f, 0.36f, 0.94f) : new Color(0.16f, 0.14f, 0.18f, 0.78f));
-
-                string label = sk.MpCost > 0 ? $"{sk.Name}\nMP {sk.MpCost}" : sk.Name;
-                CreateSkillIconButton(
-                    _combatSkillSlotsRow,
-                    label,
-                    capturedId,
-                    btnColor,
-                    () => _ctrl.SetCombatActionMode("skill", capturedId),
-                    out _,
-                    activeUnit.ArcanaClassId);
-            }
-        }
-
-        private static string BuildArenaPositioningLine(RealTimeTacticalCombatEngine arena, FFXICombatant hero, FFXICombatant target)
-        {
-            var adv = arena.EvaluateTacticalAdvantage(hero, target);
-            float effRange = arena.GetEffectiveAttackRange(hero, target);
-            string vertLock = (!hero.IsRangedArchetype && !adv.CanMeleeReachVertically) ? " [BLOQUEIO VERTICAL!]" : "";
-            int critPct = (int)Math.Round(adv.EstimatedCritChance * 100f);
-            int headPct = (int)Math.Round(adv.EstimatedHeadshotChance * 100f);
-            return $"Alt {hero.ElevationY:+0.0;-0.0;0.0}m (Pulo {hero.JumpHeight:0.1}m) vs Alvo {target.ElevationY:+0.0;-0.0;0.0}m · Alc {effRange:0.1}m · [{adv.SummaryTag} · Crit {critPct}% · 🎯 Cabeça {headPct}%]{vertLock}";
         }
     }
 }

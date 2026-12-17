@@ -170,7 +170,7 @@ namespace PlanetDiscover.Presentation.UI
                         var offDef = ItemCatalog.Get(unit.EquippedShieldOrOffhandId);
                         bool incompatibleOff = EquipmentManager.IsOneHandWeapon(offDef)
                             && (!EquipmentManager.IsOneHandWeapon(candidateDef)
-                                || EquipmentManager.GetDualWieldWeaponFamily(candidateDef) != EquipmentManager.GetDualWieldWeaponFamily(offDef));
+                                || !EquipmentManager.AreDualWieldCompatible(candidateDef, offDef));
                         if (EquipmentManager.OccupiesBothHands(candidateDef) || EquipmentManager.OccupiesBothHands(offDef) || incompatibleOff)
                             extraRemovedDef = offDef;
                     }
@@ -658,6 +658,26 @@ namespace PlanetDiscover.Presentation.UI
             rightZone.style.flexShrink = 0;
             rightZone.style.minWidth = isEquipped ? 0 : 94;
 
+            if (isEquipped && def != null && BossUniqueItemRules.IsBossExclusive(def))
+            {
+                var bossBadge = new VisualElement { name = $"equip_slot_boss_badge_{slot}", pickingMode = PickingMode.Ignore };
+                bossBadge.style.flexDirection = FlexDirection.Row;
+                bossBadge.style.alignItems = Align.Center;
+                bossBadge.style.paddingLeft = 7; bossBadge.style.paddingRight = 7;
+                bossBadge.style.paddingTop = 2; bossBadge.style.paddingBottom = 2;
+                bossBadge.style.marginRight = matchingSet != null ? 5 : 0;
+                bossBadge.style.backgroundColor = new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.95f);
+                SetBorderWidth(bossBadge.style, 1.2f);
+                SetBorderColor(bossBadge.style, new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 0.96f));
+                SetBorderRadius(bossBadge.style, 4f);
+                var bossLbl = new Label(BossUniqueItemRules.TierBadgePt) { pickingMode = PickingMode.Ignore };
+                bossLbl.style.fontSize = 9f;
+                bossLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
+                bossLbl.style.color = new Color(BossUniqueItemRules.GoldAccentR, BossUniqueItemRules.GoldAccentG, BossUniqueItemRules.GoldAccentB, 1f);
+                bossBadge.Add(bossLbl);
+                rightZone.Add(bossBadge);
+            }
+
             if (isEquipped && matchingSet != null)
             {
                 bool active = matchingSet.TwoPieceActive;
@@ -1129,9 +1149,8 @@ namespace PlanetDiscover.Presentation.UI
                 string ruleText;
                 if (EquipmentManager.IsOneHandWeapon(mainWeaponDef))
                 {
-                    offhandRequiredFamilyName = EquipmentManager.GetDualWieldFamilyDisplayName(
-                        EquipmentManager.GetDualWieldWeaponFamily(mainWeaponDef));
-                    ruleText = $"Mão Esquerda: aceita Escudo ou 2ª arma do mesmo tipo ({offhandRequiredFamilyName}).";
+                    offhandRequiredFamilyName = EquipmentManager.GetDualWieldGroupDisplayName(mainWeaponDef);
+                    ruleText = $"Mão Esquerda: aceita Escudo ou qualquer {offhandRequiredFamilyName} (duplo-clique 2× na mochila também equipa aqui).";
                 }
                 else if (EquipmentManager.OccupiesBothHands(mainWeaponDef))
                 {
@@ -1187,7 +1206,10 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var (itemId, def, qty) = candidates[i];
                 string capId = itemId;
-                Color tierColor = GetTierHighlightColor(def.RarityTier);
+                bool isBossUnique = BossUniqueItemRules.IsBossExclusive(def);
+                Color bossCrimson = new Color(BossUniqueItemRules.PrimaryR, BossUniqueItemRules.PrimaryG, BossUniqueItemRules.PrimaryB, 1f);
+                Color bossGold = new Color(BossUniqueItemRules.GoldAccentR, BossUniqueItemRules.GoldAccentG, BossUniqueItemRules.GoldAccentB, 1f);
+                Color tierColor = isBossUnique ? bossCrimson : GetTierHighlightColor(def.RarityTier);
 
                 var card = new VisualElement { name = $"equip_bag_card_{itemId}" };
                 card.style.flexDirection = FlexDirection.Row;
@@ -1195,8 +1217,10 @@ namespace PlanetDiscover.Presentation.UI
                 card.style.marginBottom = 6;
                 card.style.paddingTop = 6; card.style.paddingBottom = 6;
                 card.style.paddingLeft = 8; card.style.paddingRight = 10;
-                card.style.backgroundColor = EquipCardDarkBg;
-                SetBorderWidth(card.style, 1.2f);
+                card.style.backgroundColor = isBossUnique
+                    ? new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.92f)
+                    : EquipCardDarkBg;
+                SetBorderWidth(card.style, isBossUnique ? 1.5f : 1.2f);
                 SetBorderColor(card.style, def.RarityTier >= EquipmentRarityTier.Legendary ? tierColor : EquipSubtleBorder);
                 SetBorderRadius(card.style, 7f);
 
@@ -1210,12 +1234,29 @@ namespace PlanetDiscover.Presentation.UI
                 string candTitle = candLv > 0 ? $"{def.Name} +{candLv}" : def.Name;
                 var nLbl = new Label(qty > 1 ? $"{candTitle} x{qty}" : candTitle);
                 nLbl.style.fontSize = 12; nLbl.style.unityFontStyleAndWeight = FontStyle.Bold;
-                nLbl.style.color = def.RarityTier >= EquipmentRarityTier.Legendary ? tierColor : CosmicTheme.TextTitle;
+                nLbl.style.color = isBossUnique ? bossGold : (def.RarityTier >= EquipmentRarityTier.Legendary ? tierColor : CosmicTheme.TextTitle);
                 nLbl.style.whiteSpace = WhiteSpace.Normal;   // nome completo (quebra em 2 linhas) em vez de reticências; o card tem altura automática
+                info.Add(nLbl);
+                if (isBossUnique)
+                {
+                    var bossPill = new Label(BossUniqueItemRules.TierBadgePt) { name = $"equip_bag_boss_badge_{itemId}", pickingMode = PickingMode.Ignore };
+                    bossPill.style.alignSelf = Align.FlexStart;
+                    bossPill.style.fontSize = 9;
+                    bossPill.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    bossPill.style.color = bossGold;
+                    bossPill.style.backgroundColor = new Color(0.42f, 0.06f, 0.14f, 0.95f);
+                    bossPill.style.paddingLeft = 6; bossPill.style.paddingRight = 6;
+                    bossPill.style.paddingTop = 1; bossPill.style.paddingBottom = 1;
+                    bossPill.style.marginTop = 2; bossPill.style.marginBottom = 2;
+                    SetBorderWidth(bossPill.style, 1f);
+                    SetBorderColor(bossPill.style, bossCrimson);
+                    SetBorderRadius(bossPill.style, 4f);
+                    info.Add(bossPill);
+                }
                 var sLbl = new Label(BuildItemShortBonusText(def));
                 sLbl.style.fontSize = 10; sLbl.style.color = new Color(0.72f, 0.88f, 0.98f);
                 sLbl.style.whiteSpace = WhiteSpace.Normal;
-                info.Add(nLbl); info.Add(sLbl);
+                info.Add(sLbl);
                 var candMastery = WeaponMasteryXpBarView.Build(ResolveSession()?.WeaponEnchants, def, WeaponMasteryBarSize.Compact);
                 if (candMastery != null) info.Add(candMastery);
                 card.Add(info);
@@ -1247,7 +1288,9 @@ namespace PlanetDiscover.Presentation.UI
                     if (string.Equals(_hoveredEquipCandidateId, capId, StringComparison.OrdinalIgnoreCase))
                         _hoveredEquipCandidateId = "";
                     SetBorderColor(card.style, def.RarityTier >= EquipmentRarityTier.Legendary ? tierColor : EquipSubtleBorder);
-                    card.style.backgroundColor = EquipCardDarkBg;
+                    card.style.backgroundColor = isBossUnique
+                        ? new Color(BossUniqueItemRules.BgR, BossUniqueItemRules.BgG, BossUniqueItemRules.BgB, 0.92f)
+                        : EquipCardDarkBg;
                     RefreshEquipmentLivePreview();
                     HideHoverComparisonTooltip();
                 });

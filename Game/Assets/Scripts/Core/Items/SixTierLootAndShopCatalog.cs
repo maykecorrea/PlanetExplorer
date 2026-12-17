@@ -87,6 +87,8 @@ namespace PlanetDiscover.Core.Items
                 if (def == null || def.Category != ItemCategory.Equipment) continue;
                 if (def.EquipSlot == EquipmentSlot.None || def.EquipSlot == EquipmentSlot.Backpack || def.EquipSlot == EquipmentSlot.Pet)
                     continue;
+                if (BossUniqueItemRules.IsBossExclusive(def))
+                    continue;
                 if ((int)def.RarityTier != clamped) continue;
                 if (!includeHeroBoundUniques && !string.IsNullOrEmpty(def.OwnerHeroOrClassId))
                     continue;

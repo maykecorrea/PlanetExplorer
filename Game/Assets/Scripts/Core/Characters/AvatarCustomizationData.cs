@@ -486,9 +486,6 @@ namespace PlanetDiscover.Core.Characters
                         armor |= BodyCoverageMask.Shoulders;
                     return armor;
 
-                case EquipmentSlot.Shoulder:
-                    return BodyCoverageMask.Arms | BodyCoverageMask.Shoulders;
-
                 case EquipmentSlot.Arm:
                 case EquipmentSlot.Forearm:
                     return BodyCoverageMask.Arms;
@@ -521,7 +518,7 @@ namespace PlanetDiscover.Core.Characters
             }
         }
 
-        // Peitorais cuja ombreira cobre de fato o deltoide (Blender: >=60% do deltoide atingido por raio normal em 8cm,
+        // Peitorais cuja geometria cobre de fato o deltoide (Blender: >=60% do deltoide atingido por raio normal em 8cm,
         // BlenderSource/Scripts/refit_equipment_to_body.py 'SHOULDER'). As versões femininas medidas não cobrem (<30%).
         private static readonly HashSet<string> MaleShoulderArmorModels = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -558,7 +555,6 @@ namespace PlanetDiscover.Core.Characters
             BodyCoverageMask mask = BodyCoverageMask.None;
             mask |= ResolveSlotMask(EquipmentSlot.Headpiece, unit.EquippedHeadpieceId);
             mask |= ResolveSlotMask(EquipmentSlot.Armor, unit.EquippedArmorId);
-            mask |= ResolveSlotMask(EquipmentSlot.Shoulder, unit.EquippedShoulderId);
             mask |= ResolveSlotMask(EquipmentSlot.Arm, unit.EquippedArmId);
             mask |= ResolveSlotMask(EquipmentSlot.Forearm, unit.EquippedForearmId);
             mask |= ResolveSlotMask(EquipmentSlot.Gloves, unit.EquippedGlovesId);
@@ -668,11 +664,6 @@ namespace PlanetDiscover.Core.Characters
                     bool rigidHead = cleanId.Contains("cocar") || cleanId.Contains("coroa") || cleanId.Contains("diadema") || cleanId.Contains("visor");
                     kind = rigidHead ? ModularArmorAttachmentKind.RigidSocket : ModularArmorAttachmentKind.SkinnedModular;
                     socketBone = "Head";
-                    break;
-                case EquipmentSlot.Shoulder:
-                    kind = ModularArmorAttachmentKind.RigidSocket;
-                    socketBone = "LeftShoulder";
-                    mirrorSocketBone = "RightShoulder";
                     break;
                 case EquipmentSlot.Armor:
                     kind = (coverage & BodyCoverageMask.Legs) != 0

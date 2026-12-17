@@ -514,6 +514,30 @@ namespace PlanetDiscover.Backend
 
         public LocalAccountRecord FindAccountById(string accountId) => _local.FindAccountById(accountId);
 
+        /// <summary>
+        /// Envia o estado atual de Soberanos, Cristais, Minerais, Matéria Orgânica, Itens e Naves da GameSession
+        /// para o Dashboard do Portal Launcher e resgata automaticamente quaisquer compras pendentes da Loja do Portal.
+        /// </summary>
+        public void SyncGameProfileAndClaimPortalPurchases(GameSession session, Action<string> onEntitlementsDelivered = null)
+        {
+            if (session == null || !IsOnline) return;
+            string token = _playToken;
+            if (string.IsNullOrEmpty(token)) return;
+
+            _api.ClaimPortalEntitlementsAsync(token, claimRes =>
+            {
+                if (claimRes != null && claimRes.Ok && claimRes.Body != null && claimRes.Body.ok && claimRes.Body.claimedCount > 0)
+                {
+                    if (PortalEntitlementsApplier.ApplyClaimedGrants(session, claimRes.Body, out string msg))
+                        onEntitlementsDelivered?.Invoke(msg);
+                }
+
+                var snapshot = GameProfileSummaryBuilder.BuildFromSession(session, session.ActiveSaveSlot > 0 ? $"save_slot_{session.ActiveSaveSlot}" : "live");
+                if (snapshot != null)
+                    _api.PostGameProfileAsync(token, snapshot);
+            });
+        }
+
         private void HookQuit()
         {
             if (_quitHooked || !Application.isPlaying) return;

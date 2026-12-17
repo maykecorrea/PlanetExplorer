@@ -23,11 +23,12 @@ namespace PlanetDiscover.Core.Items
     {
         public string WeaponItemId;
         public int EnhanceLevel;          // 0..17
-        public int CurrentXp;             // XP acumulado rumo ao próximo nível (+0 -> +17)
+        public int CurrentXp;             // XP acumulado por combate (Maestria passiva)
         public int PendingMobXpRemainder; // Resto 0..9 para taxa exata de 10 XP de mob = 1 XP de arma
         public int TotalAttempts;
         public int TotalSuccesses;
         public int TotalRegressions;
+        public int ConsecutiveFails;      // Fervor da Bigorna: cada falha soma +10% de chance na próxima tentativa (até 100%)
     }
 
     /// <summary>
@@ -196,6 +197,18 @@ namespace PlanetDiscover.Core.Items
         public int CurrentXp;
         public int XpRequiredForNext;
         public int UnlockedRuneSlots;
+        public int UnlockedRuneSlotIndex;
+        public string UnlockedAuraLabel;
+        public float PreviousDamageBonusPct;
+        public float NewDamageBonusPct;
+        public int PreviousEffectiveAtk;
+        public int NewEffectiveAtk;
+        public int PreviousEffectiveMag;
+        public int NewEffectiveMag;
+        public int PreviousTypeMasteryLevel;
+        public int NewTypeMasteryLevel;
+        public float AppliedSuccessChance;
+        public float NextFervorBonusPct;
         public int SovereignsSpent;
         public int MetalsSpent;
         public int MineralsSpent;
@@ -713,6 +726,50 @@ namespace PlanetDiscover.Core.Items
             return Math.Max(1, dustForRemainingXp);
         }
 
+        public const float FervorBonusPerFail = 0.10f; // +10% de chance acumulada a cada falha consecutiva (até 100% garantido)
+
+        /// <summary>Bônus acumulado de Fervor da Bigorna (+10% por falha consecutiva, teto 100%).</summary>
+        public static float GetFervorBonusChance(int consecutiveFails)
+            => Math.Min(1.0f, Math.Max(0, consecutiveFails) * FervorBonusPerFail);
+
+        /// <summary>Probabilidade real de sucesso somando a taxa base da forja + bônus de Fervor acumulado (teto 100%).</summary>
+        public static float GetEffectiveSuccessChance(float baseSuccessChance, int consecutiveFails)
+            => Math.Min(1.0f, Math.Max(0f, baseSuccessChance) + GetFervorBonusChance(consecutiveFails));
+
+        /// <summary>Calcula o valor efetivo de ATQ ou MAG de uma arma em um nível de encantamento (+0..+17).</summary>
+        public static int ComputeEffectiveWeaponStat(int baseStat, int enhanceLevel)
+        {
+            if (baseStat <= 0) return 0;
+            return (int)Math.Round(baseStat * GetDamageBonusMultiplier(enhanceLevel));
+        }
+
+        /// <summary>Desbloqueio visual/épico de Aura 3D liberado exatamente no marco informado (+2, +5, +8, +11).</summary>
+        public static string GetAuraMilestoneUnlockedAtLevel(int enhanceLevel)
+        {
+            switch (enhanceLevel)
+            {
+                case 2: return "Aura Desperta 3D (Brilho Ciano na Lâmina)";
+                case 5: return "Aura Vibrante 3D (Brilho Violeta + Faíscas)";
+                case 8: return "Aura Transcendental 3D (Ouro + Anel Rúnico + Partículas)";
+                case 11: return "Ascensão Mítica (+11 · Potência Máxima das 6 Runas)";
+                default: return "";
+            }
+        }
+
+        /// <summary>Rótulo curto e transparente de risco para exibir no Altar de Encantamento.</summary>
+        public static string GetRiskSummaryLabel(BlacksmithUpgradeCost cost, int consecutiveFails, bool portuguese = true)
+        {
+            if (cost == null) return portuguese ? "NÍVEL MÁXIMO" : "MAX LEVEL";
+            float effective = GetEffectiveSuccessChance(cost.SuccessChance, consecutiveFails);
+            if (effective >= 0.9999f)
+                return portuguese ? "100% GARANTIDO · SEM RISCO" : "100% GUARANTEED · NO RISK";
+            if (cost.RegressionChance <= 0.0001f)
+                return portuguese ? "NÍVEL PROTEGIDO · NÃO REGRIDE" : "LEVEL PROTECTED · NO DROP";
+            return portuguese
+                ? $"RISCO DE QUEDA: {cost.RegressionChance * 100f:0.#}% (→ +{cost.RegressionTargetLevel})"
+                : $"DROP RISK: {cost.RegressionChance * 100f:0.#}% (→ +{cost.RegressionTargetLevel})";
+        }
+
         /// <summary>
         /// Usa Pó de Estrela diretamente para subir 1 nível (+0 → +17) de qualquer arma/escudo,
         /// liberando Runas nos marcos (+2/+4/+6/+8/+10/+11) e elevando a Maestria compartilhada do tipo (`WeaponKind`).
@@ -741,18 +798,23 @@ namespace PlanetDiscover.Core.Items
             if (playerCrystalDust < dustCost)
                 return Fail($"Pó de Estrela insuficiente ({playerCrystalDust:N0}/{dustCost:N0} Pó de Estrela) para evoluir {targetDef.Name} para +{cost.TargetLevel}.");
 
+            WeaponKind kind = ResolveWeaponKind(targetDef);
+            int prevMasteryLv = state.GetTypeMasteryLevel(kind);
             int xpAwarded = Math.Max(0, cost.XpRequired - rec.CurrentXp);
             int prevLv = rec.EnhanceLevel;
 
             playerCrystalDust -= dustCost;
             rec.EnhanceLevel = cost.TargetLevel;
             rec.CurrentXp = 0;
+            rec.ConsecutiveFails = 0;
             rec.TotalAttempts++;
             rec.TotalSuccesses++;
 
-            AddSymbolicTypeMasteryXp(state, ResolveWeaponKind(targetDef), Math.Max(1, xpAwarded), rec.EnhanceLevel);
+            AddSymbolicTypeMasteryXp(state, kind, Math.Max(1, xpAwarded), rec.EnhanceLevel);
+            int newMasteryLv = state.GetTypeMasteryLevel(kind);
 
             int runes = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel);
+            string auraLabel = GetAuraMilestoneUnlockedAtLevel(rec.EnhanceLevel);
             string runeTag = cost.UnlocksRuneSlotIndex > 0 ? $" ★ {cost.UnlocksRuneSlotIndex}ª RUNA LIBERADA!" : "";
             return new BlacksmithUpgradeResult
             {
@@ -763,6 +825,18 @@ namespace PlanetDiscover.Core.Items
                 CurrentXp = 0,
                 XpRequiredForNext = GetUpgradeCost(targetWeaponId, rec.EnhanceLevel)?.XpRequired ?? 0,
                 UnlockedRuneSlots = runes,
+                UnlockedRuneSlotIndex = cost.UnlocksRuneSlotIndex,
+                UnlockedAuraLabel = auraLabel,
+                PreviousDamageBonusPct = GetDamageBonusMultiplier(prevLv) - 1.0f,
+                NewDamageBonusPct = GetDamageBonusMultiplier(rec.EnhanceLevel) - 1.0f,
+                PreviousEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, prevLv),
+                NewEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, rec.EnhanceLevel),
+                PreviousEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, prevLv),
+                NewEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, rec.EnhanceLevel),
+                PreviousTypeMasteryLevel = prevMasteryLv,
+                NewTypeMasteryLevel = newMasteryLv,
+                AppliedSuccessChance = 1.0f,
+                NextFervorBonusPct = 0f,
                 CrystalDustSpent = dustCost,
                 Message = $"✦ EVOLUÇÃO COM PÓ DE ESTRELA! {targetDef.Name} subiu para +{rec.EnhanceLevel} (-{dustCost:N0} Pó de Estrela)!{runeTag}"
             };
@@ -836,7 +910,7 @@ namespace PlanetDiscover.Core.Items
 
         /// <summary>
         /// Alimenta XP simbólico (bem reduzido) na arma sacrificando arma(s) secundária(s) da MESMA TIER (da bolsa).
-        /// O grosso do XP e Maestria vem de Pó de Estrela e do combate contra monstros (10 XP mob = 1 XP arma).
+        /// Mantido para compatibilidade de testes/API; a forja principal agora exige apenas os itens necessários e probabilidade.
         /// </summary>
         public static BlacksmithUpgradeResult FeedSacrificeWeaponXp(
             WeaponEnchantProgressState state,
@@ -888,7 +962,7 @@ namespace PlanetDiscover.Core.Items
                 UnlockedRuneSlots = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel),
                 Message = ready
                     ? $"+{xpGained:N0} XP (Sacrifício leve)! Barra cheia ({rec.CurrentXp:N0}/{cost.XpRequired:N0}) — pronta para forjar +{cost.TargetLevel}!"
-                    : $"+{xpGained:N0} XP (Sacrifício leve) absorvido ({rec.CurrentXp:N0}/{cost.XpRequired:N0}). Use Pó de Estrela ou abata monstros para evoluir muito mais rápido!"
+                    : $"+{xpGained:N0} XP (Sacrifício leve) absorvido ({rec.CurrentXp:N0}/{cost.XpRequired:N0})."
             };
         }
 
@@ -913,8 +987,10 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Tenta forjar o próximo nível (+1 .. +17) da arma quando a barra de XP estiver cheia,
-        /// consumindo Pó de Estrela + Soberanos + Metais + Minerais, sincronizando a Maestria do tipo e aplicando chances de sucesso/regressão.
+        /// Encantamento AAA simplificado (+0 → +17):
+        /// - Exige APENAS os 4 itens necessários (Pó de Estrela, SOB, Metais e Minerais) — ZERO bloqueio de XP!
+        /// - Aplica a Probabilidade de Sucesso + Bônus de Fervor da Bigorna (+10% por falha consecutiva até 100% garantido).
+        /// - Ao ter sucesso, devolve todos os ganhos exatos (ATQ, MAG, % de Dano, Runa liberada, Aura 3D e Maestria).
         /// </summary>
         public static BlacksmithUpgradeResult AttemptEnhanceLevelUp(
             WeaponEnchantProgressState state,
@@ -932,62 +1008,87 @@ namespace PlanetDiscover.Core.Items
 
             var targetDef = ItemCatalog.Get(targetWeaponId);
             if (targetDef == null || targetDef.Category != ItemCategory.Equipment)
-                return Fail("Equipamento inválido para aprimoramento.");
+                return Fail("Equipamento inválido para encantamento.");
 
             var rec = state.GetOrCreate(targetWeaponId);
             if (rec.EnhanceLevel >= MaxEnhanceLevel)
                 return Fail($"{targetDef.Name} já está no nível máximo (+{MaxEnhanceLevel})!");
 
             var cost = GetUpgradeCost(targetWeaponId, rec.EnhanceLevel);
-            if (rec.CurrentXp < cost.XpRequired)
-                return Fail($"XP insuficiente na arma ({rec.CurrentXp:N0}/{cost.XpRequired:N0}). Use Pó de Estrela, abata monstros (10 XP mob = 1 XP) ou sacrifique armas T{cost.Tier}!");
+            if (cost == null)
+                return Fail($"{targetDef.Name} já está no nível máximo (+{MaxEnhanceLevel})!");
 
             if (playerCrystalDust < cost.CrystalDustCost)
-                return Fail($"Pó de Estrela insuficiente ({playerCrystalDust:N0}/{cost.CrystalDustCost:N0} Pó de Estrela).");
+                return Fail($"Pó de Estrela insuficiente ({playerCrystalDust:N0}/{cost.CrystalDustCost:N0} necessários para +{cost.TargetLevel}).");
             if (inventory.Gold < cost.SovereignCost)
-                return Fail($"SOB insuficientes ({inventory.Gold:N0}/{cost.SovereignCost:N0} SOB).");
+                return Fail($"SOB insuficientes ({inventory.Gold:N0}/{cost.SovereignCost:N0} necessários para +{cost.TargetLevel}).");
             if (playerMetals < cost.MetalCost)
-                return Fail($"Metais insuficientes ({playerMetals:N0}/{cost.MetalCost:N0} Metais). Desmonte equipamentos!");
+                return Fail($"Metais insuficientes ({playerMetals:N0}/{cost.MetalCost:N0} necessários). Desmonte equipamentos ou minere!");
             if (playerMinerals < cost.MineralCost)
-                return Fail($"Minerais insuficientes ({playerMinerals:N0}/{cost.MineralCost:N0} Minerais). Desmonte equipamentos!");
+                return Fail($"Minerais insuficientes ({playerMinerals:N0}/{cost.MineralCost:N0} necessários). Desmonte equipamentos ou minere!");
 
-            // Consome custos (incluindo Pó de Estrela!) + barra de XP da tentativa
+            // Consome apenas os 4 itens necessários (preserva qualquer XP de Maestria em combate!)
             playerCrystalDust -= cost.CrystalDustCost;
             inventory.Gold -= cost.SovereignCost;
             playerMetals -= cost.MetalCost;
             playerMinerals -= cost.MineralCost;
-            rec.CurrentXp = 0;
             rec.TotalAttempts++;
+
+            WeaponKind kind = ResolveWeaponKind(targetDef);
+            int prevMasteryLv = state.GetTypeMasteryLevel(kind);
+            int prevLv = rec.EnhanceLevel;
+            float effectiveChance = GetEffectiveSuccessChance(cost.SuccessChance, rec.ConsecutiveFails);
 
             var safeRng = rng ?? new Random();
             double rollSuccess = forcedSuccessRoll ?? safeRng.NextDouble();
-            int prevLv = rec.EnhanceLevel;
 
-            if (rollSuccess < cost.SuccessChance)
+            if (rollSuccess < effectiveChance)
             {
                 rec.EnhanceLevel = cost.TargetLevel;
+                rec.ConsecutiveFails = 0;
                 rec.TotalSuccesses++;
-                AddSymbolicTypeMasteryXp(state, ResolveWeaponKind(targetDef), 0, rec.EnhanceLevel);
+                AddSymbolicTypeMasteryXp(state, kind, 0, rec.EnhanceLevel);
+                int newMasteryLv = state.GetTypeMasteryLevel(kind);
+
                 int runes = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel);
+                string auraLabel = GetAuraMilestoneUnlockedAtLevel(rec.EnhanceLevel);
                 string runeTag = cost.UnlocksRuneSlotIndex > 0 ? $" ★ {cost.UnlocksRuneSlotIndex}ª RUNA LIBERADA!" : "";
+
                 return new BlacksmithUpgradeResult
                 {
                     Ok = true,
                     Outcome = BlacksmithUpgradeOutcomeKind.SuccessLevelUp,
                     PreviousLevel = prevLv,
                     NewLevel = rec.EnhanceLevel,
-                    CurrentXp = 0,
+                    CurrentXp = rec.CurrentXp,
                     XpRequiredForNext = GetUpgradeCost(targetWeaponId, rec.EnhanceLevel)?.XpRequired ?? 0,
                     UnlockedRuneSlots = runes,
+                    UnlockedRuneSlotIndex = cost.UnlocksRuneSlotIndex,
+                    UnlockedAuraLabel = auraLabel,
+                    PreviousDamageBonusPct = GetDamageBonusMultiplier(prevLv) - 1.0f,
+                    NewDamageBonusPct = GetDamageBonusMultiplier(rec.EnhanceLevel) - 1.0f,
+                    PreviousEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, prevLv),
+                    NewEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, rec.EnhanceLevel),
+                    PreviousEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, prevLv),
+                    NewEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, rec.EnhanceLevel),
+                    PreviousTypeMasteryLevel = prevMasteryLv,
+                    NewTypeMasteryLevel = newMasteryLv,
+                    AppliedSuccessChance = effectiveChance,
+                    NextFervorBonusPct = 0f,
                     SovereignsSpent = cost.SovereignCost,
                     MetalsSpent = cost.MetalCost,
                     MineralsSpent = cost.MineralCost,
                     CrystalDustSpent = cost.CrystalDustCost,
-                    Message = $"✦ SUCESSO NA FORJA! {targetDef.Name} evoluiu para +{rec.EnhanceLevel} (-{cost.CrystalDustCost:N0} Pó de Estrela)!{runeTag}"
+                    Message = $"✦ SUCESSO! {targetDef.Name} encantada para +{rec.EnhanceLevel}!{runeTag}"
                 };
             }
 
-            // Falhou! Verifica se disparou a chance crítica de regressão (ex: +11 -> volta pro +9!)
+            // Falhou na rolagem -> acumula +10% de Fervor da Bigorna para a próxima tentativa!
+            rec.ConsecutiveFails++;
+            float nextFervor = GetFervorBonusChance(rec.ConsecutiveFails);
+            float nextChancePct = GetEffectiveSuccessChance(cost.SuccessChance, rec.ConsecutiveFails) * 100f;
+
+            // Verifica chance de regressão somente nos níveis avançados (+7..+17)
             double rollReg = forcedRegressionRoll ?? safeRng.NextDouble();
             if (cost.RegressionChance > 0f && rollReg < cost.RegressionChance)
             {
@@ -999,14 +1100,24 @@ namespace PlanetDiscover.Core.Items
                     Outcome = BlacksmithUpgradeOutcomeKind.FailedRegressed,
                     PreviousLevel = prevLv,
                     NewLevel = rec.EnhanceLevel,
-                    CurrentXp = 0,
+                    CurrentXp = rec.CurrentXp,
                     XpRequiredForNext = GetUpgradeCost(targetWeaponId, rec.EnhanceLevel)?.XpRequired ?? 0,
                     UnlockedRuneSlots = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel),
+                    PreviousDamageBonusPct = GetDamageBonusMultiplier(prevLv) - 1.0f,
+                    NewDamageBonusPct = GetDamageBonusMultiplier(rec.EnhanceLevel) - 1.0f,
+                    PreviousEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, prevLv),
+                    NewEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, rec.EnhanceLevel),
+                    PreviousEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, prevLv),
+                    NewEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, rec.EnhanceLevel),
+                    PreviousTypeMasteryLevel = prevMasteryLv,
+                    NewTypeMasteryLevel = prevMasteryLv,
+                    AppliedSuccessChance = effectiveChance,
+                    NextFervorBonusPct = nextFervor,
                     SovereignsSpent = cost.SovereignCost,
                     MetalsSpent = cost.MetalCost,
                     MineralsSpent = cost.MineralCost,
                     CrystalDustSpent = cost.CrystalDustCost,
-                    Message = $"💥 FALHA CRÍTICA NA FORJA! {targetDef.Name} regrediu de +{prevLv} para +{rec.EnhanceLevel}!"
+                    Message = $"Falha crítica! {targetDef.Name} recuou de +{prevLv} para +{rec.EnhanceLevel}. Fervor acumulado: +{nextFervor * 100f:0}% de chance na próxima tentativa!"
                 };
             }
 
@@ -1016,14 +1127,24 @@ namespace PlanetDiscover.Core.Items
                 Outcome = BlacksmithUpgradeOutcomeKind.FailedNoDrop,
                 PreviousLevel = prevLv,
                 NewLevel = rec.EnhanceLevel,
-                CurrentXp = 0,
+                CurrentXp = rec.CurrentXp,
                 XpRequiredForNext = cost.XpRequired,
                 UnlockedRuneSlots = GetUnlockedRuneSlotsForEnhanceLevel(rec.EnhanceLevel),
+                PreviousDamageBonusPct = GetDamageBonusMultiplier(prevLv) - 1.0f,
+                NewDamageBonusPct = GetDamageBonusMultiplier(rec.EnhanceLevel) - 1.0f,
+                PreviousEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, prevLv),
+                NewEffectiveAtk = ComputeEffectiveWeaponStat(targetDef.BonusAtk, rec.EnhanceLevel),
+                PreviousEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, prevLv),
+                NewEffectiveMag = ComputeEffectiveWeaponStat(targetDef.BonusMag, rec.EnhanceLevel),
+                PreviousTypeMasteryLevel = prevMasteryLv,
+                NewTypeMasteryLevel = prevMasteryLv,
+                AppliedSuccessChance = effectiveChance,
+                NextFervorBonusPct = nextFervor,
                 SovereignsSpent = cost.SovereignCost,
                 MetalsSpent = cost.MetalCost,
                 MineralsSpent = cost.MineralCost,
                 CrystalDustSpent = cost.CrystalDustCost,
-                Message = $"⚠ A forja de +{cost.TargetLevel} falhou ({cost.SuccessChance * 100f:0.#}% chance). Pó de Estrela, materiais e XP consumidos, mas {targetDef.Name} permaneceu em +{rec.EnhanceLevel}."
+                Message = $"A forja de +{cost.TargetLevel} falhou ({effectiveChance * 100f:0.#}%), mas {targetDef.Name} manteve +{rec.EnhanceLevel}. Bônus de Fervor ativado: próxima tentativa com {nextChancePct:0.#}% de chance!"
             };
         }
 

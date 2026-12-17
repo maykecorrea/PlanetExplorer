@@ -262,9 +262,15 @@ namespace PlanetDiscover.Core.Cosmos
                 reason = "Item ou planeta inválido.";
                 return false;
             }
-            if (!HistoricalItemRules.CanListInShop(ItemCatalog.Get(itemId)))
+            var itemDef = ItemCatalog.Get(itemId);
+            if (!HistoricalItemRules.CanListInShop(itemDef))
             {
                 reason = "Itens históricos e Pets não estão à venda.";
+                return false;
+            }
+            if (!BossUniqueItemRules.CanAppearInShopForSale(itemDef))
+            {
+                reason = BossUniqueItemRules.ShopBuyRefusal(itemDef, true);
                 return false;
             }
             if (GetDiplomaticTier(planet.ControllingFaction) == DiplomaticTier.Hostile)

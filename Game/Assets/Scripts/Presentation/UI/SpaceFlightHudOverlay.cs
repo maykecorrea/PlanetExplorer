@@ -1730,7 +1730,7 @@ namespace PlanetDiscover.Presentation.UI
             _shipMenuBtn.clicked += () => _onOpenShipMenu?.Invoke();
             _shortcutsBar.Add(_shipMenuBtn);
 
-            _cosmicStoryShortcutBtn = CreateHudButton(LocalizationCatalog.T("⚔ [K] HISTÓRIA", "⚔ [K] STORY"), new Color(0.46f, 0.14f, 0.34f, 0.96f));
+            _cosmicStoryShortcutBtn = CreateHudButton(LocalizationCatalog.T("✦ [K] HISTÓRIA", "✦ [K] STORY"), new Color(0.46f, 0.14f, 0.34f, 0.96f));
             _cosmicStoryShortcutBtn.name = "SpaceBtnCosmicStory";
             _cosmicStoryShortcutBtn.style.height = 34;
             _cosmicStoryShortcutBtn.style.marginRight = 6;
@@ -2192,8 +2192,10 @@ namespace PlanetDiscover.Presentation.UI
             })
             {
                 name = "SpaceBtnDetonateMinesRemote",
-                text = LocalizationCatalog.T("[H] DETONAR (0)", "[H] DETONATE (0)")
+                text = LocalizationCatalog.T("[H] DETONAR (0)", "[H] DETONATE (0)"),
+                focusable = false
             };
+            UIInputBlocker.AllowFreeCursorModifierClicks(_mineRemoteDetonateBtn);
             _mineRemoteDetonateBtn.AddToClassList("mine-remote-btn");
             _mineRemoteDock.Add(_mineRemoteDetonateBtn);
             _wasMineRemoteDockVisible = false;
@@ -2333,7 +2335,8 @@ namespace PlanetDiscover.Presentation.UI
                     UIInputBlocker.SwallowPointer();
                     _flightCtrl?.TriggerShipSkill(capturedId);
                     RefreshNow();
-                }) { name = "SpaceSkillBtn_" + sk.Id };
+                }) { name = "SpaceSkillBtn_" + sk.Id, focusable = false };
+                UIInputBlocker.AllowFreeCursorModifierClicks(btn);
                 btn.style.flexGrow = 1;
                 btn.style.flexBasis = 0;
                 btn.style.height = 78;
@@ -2581,15 +2584,18 @@ namespace PlanetDiscover.Presentation.UI
             {
                 _flightCtrl?.CancelAutopilot(silent: true);
                 _flightCtrl?.TryWarpToBlackHoleFromRadar(id);
+                if (_starMapExpandedOpen) SetStarMapExpanded(false);
                 RefreshNow();
             };
         }
 
-        /// <summary>Clique num planeta (mapa ou lista): piloto automático até ele + entrada automática na chegada.</summary>
+        /// <summary>Clique num planeta (mapa compacto/lista) ou duplo clique no mapa expandido: piloto automático até ele + entrada automática na chegada.</summary>
         private void ActivateStarMapBody(string bodyId)
         {
             if (_flightCtrl == null || string.IsNullOrEmpty(bodyId)) return;
-            _flightCtrl.EngageAutopilotToBody(bodyId);
+            bool engaged = _flightCtrl.EngageAutopilotToBody(bodyId);
+            if (engaged && _starMapExpandedOpen)
+                SetStarMapExpanded(false);
             UpdateRadarDistances();
             RefreshNow();
         }
@@ -2725,7 +2731,8 @@ namespace PlanetDiscover.Presentation.UI
                 UIInputBlocker.SwallowPointer();
                 if (_flightCtrl == null || _flightCtrl.PhysicsWorld == null) return;
                 if (_flightCtrl.IsAutopilotEngaged) _flightCtrl.CancelAutopilot();
-                else _flightCtrl.EngageAutopilotToBody(_flightCtrl.PhysicsWorld.SelectedTargetBodyId);
+                else if (_flightCtrl.EngageAutopilotToBody(_flightCtrl.PhysicsWorld.SelectedTargetBodyId) && _starMapExpandedOpen)
+                    SetStarMapExpanded(false);
                 RefreshNow();
             };
             side.Add(_expandedAutopilotBtn);
@@ -2846,7 +2853,8 @@ namespace PlanetDiscover.Presentation.UI
 
         private static Button CreateHudButton(string text, Color bg)
         {
-            var btn = new Button { text = text };
+            var btn = new Button { text = text, focusable = false };
+            UIInputBlocker.AllowFreeCursorModifierClicks(btn);
             btn.style.height = 30;
             btn.style.marginTop = 0;
             btn.style.marginBottom = 0;

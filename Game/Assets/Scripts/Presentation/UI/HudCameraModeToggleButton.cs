@@ -7,8 +7,9 @@ using UnityEngine.UI;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Botão clicável de alternância de Câmera no trilho direito do HUD — posicionado logo abaixo da aba "« SAQUE"
-    /// (exatamente sob o indicador lateral de saque, fora da área do minimapa e do dock de itens):
+    /// Botão clicável de alternância de Câmera no trilho direito do HUD — posicionado ao lado esquerdo do minimapa
+    /// (logo abaixo do botão Star Trek de retorno à Nave-Mãe, ou ao lado do cabeçalho de Crônicas na Nave-Mãe),
+    /// deixando o espaço abaixo do minimapa 100% livre para o Rastreador Cósmico AAA de Missões:
     /// - Modo 1 (<see cref="CameraFollowMode.FluidAutoFollow"/>): Câmera Fluida Automática (enquadramento cinematográfico
     ///   e rotação suave acompanhando o personagem);
     /// - Modo 2 (<see cref="CameraFollowMode.FreeManual"/>): Câmera Livre 360° (o jogador gira manualmente).
@@ -19,7 +20,8 @@ namespace PlanetDiscover.Presentation.UI
         public const string ButtonName = "HudCameraModeToggleButton";
         public const string IconResource = "Textures/UI/Hud/icon_camera_mode_cosmic";
         public const float Size = 54f;
-        public const float TopOffset = LootFeedLayout.Top + LootFeedLayout.TabHeight + 10f; // 380 px (logo abaixo de « SAQUE)
+        public const float TopOffset = HudRightRailStyle.CameraToggleTop; // 72 px (ao lado esquerdo do minimapa, abaixo do BeamToShip)
+        public const float RightOffsetBesideMinimap = HudRightRailStyle.CameraToggleRightOffset; // 366 px
 
         private CanvasGroup _group;
         private Image _ringOuter, _glow, _pillBg;
@@ -29,11 +31,19 @@ namespace PlanetDiscover.Presentation.UI
         private Font _font;
         private bool _hover;
 
+        public static HudCameraModeToggleButton EnsureBesideMinimap(Transform canvasRoot, Font font) =>
+            EnsureBelowLootTab(canvasRoot, font);
+
         public static HudCameraModeToggleButton EnsureBelowLootTab(Transform canvasRoot, Font font)
         {
             if (canvasRoot == null) return null;
             var existing = canvasRoot.Find(ButtonName);
-            if (existing != null) return existing.GetComponent<HudCameraModeToggleButton>();
+            if (existing != null)
+            {
+                var found = existing.GetComponent<HudCameraModeToggleButton>();
+                found?.ApplyPlacement();
+                return found;
+            }
             var go = new GameObject(ButtonName, typeof(RectTransform), typeof(CanvasGroup));
             go.transform.SetParent(canvasRoot, false);
             var b = go.AddComponent<HudCameraModeToggleButton>();
@@ -44,12 +54,29 @@ namespace PlanetDiscover.Presentation.UI
             return b;
         }
 
+        public void RefreshPlacement() => ApplyPlacement();
+
+        private void Start()
+        {
+            ApplyPlacement();
+        }
+
         private void ApplyPlacement()
         {
             var rt = (RectTransform)transform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
             float inset = HudSafeArea.RightInset;
-            rt.anchoredPosition = new Vector2(-(HudRightRailStyle.RightMargin + inset + 6f), -TopOffset);
+            bool hasMinimap = transform.parent != null && transform.parent.Find(KharDunHudMinimap.RootName) != null;
+            if (hasMinimap)
+            {
+                rt.anchoredPosition = new Vector2(-(RightOffsetBesideMinimap + inset), -TopOffset);
+            }
+            else
+            {
+                // Cenas sem minimapa (ex.: Nave-Mãe): ancora ao lado esquerdo do cabeçalho largo das Crônicas de ANU
+                float wideRightOffset = 12f + HudQuestTrackerCard.DefaultWidth + 14f;
+                rt.anchoredPosition = new Vector2(-(wideRightOffset + inset), -(HudQuestTrackerCard.TopOffset + 8f));
+            }
             if (_group != null)
             {
                 bool yield = HudRightRailStyle.YieldsToSidebar(inset);

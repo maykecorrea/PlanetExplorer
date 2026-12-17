@@ -76,9 +76,10 @@ namespace PlanetDiscover.Core.Cosmos
             out bool wantJetFlightLock,
             out bool allowMouseWeaponFire)
         {
-            bool effectiveShift = shiftHeld && !textInputFocused;
+            // Qualquer campo de texto focado (chat global, busca do Atlas) SEMPRE libera o cursor para o jogador clicar em minimizar/enviar/abas.
             bool baseFreeCursor = !readLiveInput
-                || UniverseStarMapRules.ShouldFreeFlightCursor(effectiveShift, altHeld, expandedMapOpen, uiPointerRequired);
+                || textInputFocused
+                || UniverseStarMapRules.ShouldFreeFlightCursor(shiftHeld, altHeld, expandedMapOpen, uiPointerRequired);
 
             if (!leftMouseHeld)
             {

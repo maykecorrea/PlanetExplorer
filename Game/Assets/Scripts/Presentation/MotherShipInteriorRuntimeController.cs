@@ -211,6 +211,9 @@ namespace PlanetDiscover.Presentation
         public bool LastCabinRestCompletedDirect { get; private set; }
         public string LastToastMessage { get; private set; }
         private bool _dreamPreloadRegistered;
+        private bool _shipCheckpointAutoSavedInRange;
+        private const float ShipCheckpointAutoTriggerRadiusMeters = 3.8f;
+        private const float ShipCheckpointRearmRadiusMeters = 6.2f;
 
         private bool IsAnyModalOpen =>
             (_dwarfModal != null && _dwarfModal.IsVisibleOrClosing) || // fechando ainda segura o input
@@ -233,6 +236,8 @@ namespace PlanetDiscover.Presentation
 
         private void OnDisable()
         {
+            if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
+                _session.LiveWorldPoseSync = null;
             SplitCharacterModalPanel.OnUnitEquipmentChanged -= OnModalUnitEquipmentChanged;
             LevelUpCelestialVfxController.UnregisterTargetResolver(ResolveLevelUpTarget);
             UnregisterDreamPreloadSource();
@@ -273,6 +278,8 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
+            if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
+                _session.LiveWorldPoseSync = null;
             UIInputBlocker.SetModalOpen(ModalGateOwner, false);
             if (_cabinRestFadeVeil != null)
             {
@@ -328,6 +335,8 @@ namespace PlanetDiscover.Presentation
             // Garante consistência do estado do Anão na Nave-Mãe (salvou Korr -> IsRescuedToShipEngineRoom = true)
             _session.ReconcileDwarfRescueStateForMotherShip();
             _session.Journey?.EnsureDwarfForgeMissionStartedAfterChapter02();
+            _session.SynchronizeChronologicalStoryProgress();
+            _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
 
             if (_session.ActiveMotherShipDeck == MotherShipDeckLevel.Level1_Cockpit ||
                 _session.ActiveMotherShipDeck == MotherShipDeckLevel.Level2_EngineRoom ||
@@ -378,6 +387,10 @@ namespace PlanetDiscover.Presentation
                 ApplyDreamReturnPose(dreamReturnPos, dreamReturnYaw);
                 ShowToast("Despertar no Quarto do Capitão — você voltou do Mundo dos Sonhos com HP/MP 100% restaurados.");
             }
+            else if (_session.ConsumePendingRestoreExactSavedPose())
+            {
+                TryRestoreSavedMotherShipPose();
+            }
             else if (_session?.Journey != null && _session.Journey.IsDwarfForgeMissionActive)
             {
                 bool onForgeStep = _session.Journey.DwarfForgeMission == DwarfForgeMissionStage.GoToForgeAndLearn;
@@ -404,6 +417,80 @@ namespace PlanetDiscover.Presentation
                     var radio = BgmMusicPlayerOverlay.Ensure(bgm);
                     radio?.SetDiscreetModalMode(false);
                     radio?.SetExternalSuppressed(false);
+                }
+            }
+        }
+
+        private void SyncLiveHeroPoseToSession(GameSession targetSession)
+        {
+            if (targetSession == null || _heroActor == null) return;
+            targetSession.RestoreActiveMotherShipDeck(ActiveDeck);
+            string sceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (string.IsNullOrWhiteSpace(sceneName)) sceneName = "Scene_MotherShip_Base";
+            targetSession.UpdateLiveHeroPose(
+                _heroActor.position.x,
+                _heroActor.position.z,
+                _heroActor.eulerAngles.y,
+                sceneName);
+        }
+
+        private void TryRestoreSavedMotherShipPose()
+        {
+            if (_session == null || _heroActor == null) return;
+            bool sceneMatches = string.IsNullOrEmpty(_session.CurrentSaveSceneName)
+                || string.Equals(_session.CurrentSaveSceneName, "Scene_MotherShip_Base", StringComparison.OrdinalIgnoreCase);
+            if (!sceneMatches) return;
+
+            Vector3 targetPos = _heroActor.position;
+            bool hasSavedCoords = Mathf.Abs(_session.HeroWorldX) > 0.01f || Mathf.Abs(_session.HeroWorldZ) > 0.01f;
+            bool applied = false;
+            if (hasSavedCoords)
+            {
+                Vector3 candidate = new Vector3(_session.HeroWorldX, _currentFloorY, _session.HeroWorldZ);
+                if (IsPointWalkableOnActiveDeck(candidate, out float savedFloorY))
+                {
+                    targetPos = new Vector3(candidate.x, savedFloorY, candidate.z);
+                    applied = true;
+                }
+            }
+
+            if (!applied && ActiveDeck == MotherShipDeckLevel.Level2_EngineRoom
+                && string.Equals(_session.LastCheckpointSocketName, "Socket_L2_ShipCheckpoint", StringComparison.OrdinalIgnoreCase))
+            {
+                for (int i = 0; i < _interactables.Count; i++)
+                {
+                    if (_interactables[i].Id == "Socket_L2_ShipCheckpoint")
+                    {
+                        Vector3 nearCp = _interactables[i].WorldPos + new Vector3(0f, 0f, -1.6f);
+                        if (IsPointWalkableOnActiveDeck(nearCp, out float cpFloorY))
+                        {
+                            targetPos = new Vector3(nearCp.x, cpFloorY, nearCp.z);
+                            applied = true;
+                        }
+                        break;
+                    }
+                }
+            }
+
+            if (applied)
+            {
+                float footOff = _heroRig != null ? _heroRig.FootOffsetY : 0f;
+                _currentFloorY = targetPos.y;
+                _heroActor.position = new Vector3(targetPos.x, targetPos.y + footOff, targetPos.z);
+                _heroActor.rotation = Quaternion.Euler(0f, _session.HeroYawDegrees, 0f);
+                if (ActiveDeck == MotherShipDeckLevel.Level2_EngineRoom)
+                {
+                    for (int i = 0; i < _interactables.Count; i++)
+                    {
+                        if (_interactables[i].Id != "Socket_L2_ShipCheckpoint") continue;
+                        if (Vector2.Distance(
+                            new Vector2(targetPos.x, targetPos.z),
+                            new Vector2(_interactables[i].WorldPos.x, _interactables[i].WorldPos.z)) < ShipCheckpointRearmRadiusMeters)
+                        {
+                            _shipCheckpointAutoSavedInRange = true;
+                        }
+                        break;
+                    }
                 }
             }
         }
@@ -526,6 +613,7 @@ namespace PlanetDiscover.Presentation
         {
             var previousDeck = ActiveDeck;
             ActiveDeck = deck;
+            _shipCheckpointAutoSavedInRange = false;
             _activeNavBounds = MotherShipInteriorGridData.GetNavBounds(deck);
             if (_session != null) _session.EnterMotherShipDeck(deck);
             ClearClickMoveTarget();
@@ -776,10 +864,23 @@ namespace PlanetDiscover.Presentation
             if (IsShipInfoModalOpen)
             {
                 _worldPrompt.Hide(Time.unscaledDeltaTime);
-                if (DesktopInputRouter.WasCloseModalPressed() || DesktopInputRouter.WasInteractOrConfirmPressed())
+                _shipInfoModal?.Tick(Time.unscaledDeltaTime);
+                if (DesktopInputRouter.WasCloseModalPressed())
                 {
                     CloseShipInfoModal();
                     UIInputBlocker.SetModalOpen(ModalGateOwner, IsAnyModalOpen);
+                }
+                else if (DesktopInputRouter.WasDigitPressed(1))
+                {
+                    _shipInfoModal?.SelectTab(ReactorConsoleTab.Fuel);
+                }
+                else if (DesktopInputRouter.WasDigitPressed(2))
+                {
+                    _shipInfoModal?.SelectTab(ReactorConsoleTab.EngineConfig);
+                }
+                else if (DesktopInputRouter.WasDigitPressed(3))
+                {
+                    _shipInfoModal?.SelectTab(ReactorConsoleTab.Upgrades);
                 }
                 return;
             }
@@ -1325,6 +1426,7 @@ namespace PlanetDiscover.Presentation
             bool dwarfPresent = DwarfWorkshopConditionalGroup == null || DwarfWorkshopConditionalGroup.activeSelf;
             InteractableSpot nearest = null;
             float bestNormalizedDist = float.MaxValue;
+            float shipCheckpointDist = float.MaxValue;
 
             Vector2 heroXZ = new Vector2(_heroActor.position.x, _heroActor.position.z);
             for (int i = 0; i < _interactables.Count; i++)
@@ -1345,6 +1447,9 @@ namespace PlanetDiscover.Presentation
                     }
                 }
 
+                if (spot.Id == "Socket_L2_ShipCheckpoint")
+                    shipCheckpointDist = d;
+
                 if (d <= radius)
                 {
                     float norm = d / Mathf.Max(0.1f, radius);
@@ -1353,6 +1458,22 @@ namespace PlanetDiscover.Presentation
                         bestNormalizedDist = norm;
                         nearest = spot;
                     }
+                }
+            }
+
+            if (Application.isPlaying && ActiveDeck == MotherShipDeckLevel.Level2_EngineRoom && !IsAnyModalOpen)
+            {
+                if (shipCheckpointDist <= ShipCheckpointAutoTriggerRadiusMeters)
+                {
+                    if (!_shipCheckpointAutoSavedInRange)
+                    {
+                        _shipCheckpointAutoSavedInRange = true;
+                        ActivateAndAutoSaveShipCheckpoint(openSaveSlotsModal: false);
+                    }
+                }
+                else if (shipCheckpointDist >= ShipCheckpointRearmRadiusMeters)
+                {
+                    _shipCheckpointAutoSavedInRange = false;
                 }
             }
 
@@ -1503,7 +1624,7 @@ namespace PlanetDiscover.Presentation
                             PromptWorldPos = pos + Vector3.up * 0.40f,
                             CustomInteractionRadius = 3.85f,
                             ClickPickRadius = 1.85f,
-                            Label = "Inspecionar Núcleo / Reator Quântico da Nave",
+                            Label = "Núcleo Quântico & Motor (Combustível · Motor · Reator · Escudo)",
                             OnInteract = ShowReactorCoreStatus
                         });
                         break;
@@ -1723,14 +1844,47 @@ namespace PlanetDiscover.Presentation
 
         private void OpenShipCheckpointModal()
         {
+            ActivateAndAutoSaveShipCheckpoint(openSaveSlotsModal: true);
+        }
+
+        private void ActivateAndAutoSaveShipCheckpoint(bool openSaveSlotsModal)
+        {
             if (_session == null) return;
-            // Checkpoint não cura (HP/MP só descansando nas cabines/quarto, com cura ou poção). Caído levanta com 1 HP (disco de checkpoint),
-            // o descanso de verdade é no Quarto do Capitão / Cabines.
+            // Checkpoint não cura (HP/MP só descansando nas cabines/quarto, com cura ou poção). Caído levanta com 1 HP (disco de checkpoint).
             PlanetDiscover.Core.Items.ConsumableAndFoodRules.ReviveDownedAtRestPoint(_session.PlayerSquad, isCampOrShip: false);
-            _session.CurrentSaveSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
-            _session.RememberCheckpointSnapshot("Socket_L2_ShipCheckpoint"); // disco de checkpoint da nave grava o ponto de rewind
+            string activeSceneName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (string.IsNullOrWhiteSpace(activeSceneName)) activeSceneName = "Scene_MotherShip_Base";
+            const string cpLabel = "Nave-Mãe · Sala de Máquinas — Checkpoint";
+            _session.RestoreActiveMotherShipDeck(ActiveDeck);
+            Vector3 heroPos = _heroActor != null ? _heroActor.position : Vector3.zero;
+            float heroYaw = _heroActor != null ? _heroActor.eulerAngles.y : _session.HeroYawDegrees;
+
+            var saveRes = _session.ActivateAndPersistCheckpoint(
+                "Socket_L2_ShipCheckpoint",
+                cpLabel,
+                activeSceneName,
+                out int savedSlot,
+                worldX: _heroActor != null ? heroPos.x : (float?)null,
+                worldZ: _heroActor != null ? heroPos.z : (float?)null,
+                yawDegrees: heroYaw);
+
             EnsureUiHostAndModals();
-            _checkpointBanner?.ShowBanner("Check Point — Nave-Mãe");
+            string bannerText = savedSlot >= 1
+                ? PlanetDiscover.Core.LocalizationCatalog.T($"JOGO SALVO · Slot {savedSlot}", $"GAME SAVED · Slot {savedSlot}", _session.ActiveLanguage)
+                : PlanetDiscover.Core.LocalizationCatalog.T("JOGO SALVO · Nave-Mãe", "GAME SAVED · Mothership", _session.ActiveLanguage);
+            _checkpointBanner?.ShowBanner(bannerText);
+
+            if (!openSaveSlotsModal)
+            {
+                if (saveRes.Ok)
+                {
+                    ShowToast(savedSlot >= 1
+                        ? $"✦ Jogo salvo automaticamente no Slot {savedSlot}! ([F] p/ 4 Slots)"
+                        : "✦ Jogo salvo automaticamente na Campanha! ([F] p/ 4 Slots)");
+                }
+                return;
+            }
+
             _saveSlotsPanel.Open(_session, _session.CurrentSaveLocationLabel, onClosed: () =>
             {
                 ShowToast("Checkpoint da Nave-Mãe pronto.");
@@ -1744,7 +1898,9 @@ namespace PlanetDiscover.Presentation
                 ShowToast("Núcleo Quântico estável em 100% de eficiência.");
                 return;
             }
+            ClearClickMoveTarget();
             var ship = _session.Galaxy.Ship;
+            MotherShipEngineControlSystem.EnsureConfig(ship);
             int warpTier = ship.WarpTier(_session.Upgrades != null ? _session.Upgrades.WarpDockLevel : 1);
             int shieldTier = ship.ShieldTier(_session.Upgrades != null ? _session.Upgrades.PlanetaryShieldLevel : 0);
             string planetName = _session.ActivePlanet != null ? _session.ActivePlanet.Name : "Órbita Segura";
@@ -1756,19 +1912,15 @@ namespace PlanetDiscover.Presentation
             if (_shipInfoModal != null && _uiTheme != null && _uiTheme.Root != null)
             {
                 Texture2D portrait = CharacterPortraitView.LoadForDialogueSpeaker(null, commanderName, fallbackToHero: true);
-                _shipInfoModal.OpenReactorCore(
-                    title: "NÚCLEO QUÂNTICO DA NAVE-MÃE",
-                    reactorStatus: "Status do Reator: ESTÁVEL (Cristais Ciano em Ressonância)",
-                    fuel: ship.Fuel,
-                    maxFuel: ship.MaxFuel,
-                    warpTier: warpTier,
-                    shieldTier: shieldTier,
-                    orbitPlanetName: planetName,
-                    sovereigns: _session.Inventory != null ? _session.Inventory.Gold : 0,
+                _shipInfoModal.OpenReactorConsole(
+                    session: _session,
                     portraitTex: portrait,
-                    commanderName: commanderName);
+                    commanderName: commanderName,
+                    onToast: ShowToast,
+                    onStateMutated: () => _questTrackerCard?.Refresh(_session));
                 _worldPrompt.Hide(1f);
                 UIInputBlocker.SetModalOpen(ModalGateOwner, true);
+                GameCursorTheme.SetUiPointerRequired(ShipCursorOwner, true);
                 return;
             }
 

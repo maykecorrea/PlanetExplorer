@@ -25,7 +25,6 @@ namespace PlanetDiscover.Presentation.UI
         public StatusEffectType StatusType;
         public float RemainingSeconds;
         public float TotalSeconds;
-        public int RemainingCombats;
         public Color Accent;
 
         public string FormatBadgeTimer()
@@ -34,11 +33,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 int sec = Mathf.CeilToInt(RemainingSeconds);
                 if (sec >= 3600) return $"{sec / 3600}h";
-                if (sec >= 60) return $"{Mathf.CeilToInt(sec / 60f)}m";
+                if (sec >= 60) return $"{sec / 60:00}:{sec % 60:00}";
                 return $"{sec}s";
             }
-            if (RemainingCombats > 0)
-                return $"{RemainingCombats}x";
             return "";
         }
 
@@ -47,16 +44,20 @@ namespace PlanetDiscover.Presentation.UI
             if (RemainingSeconds > 0f)
             {
                 int sec = Mathf.CeilToInt(RemainingSeconds);
+                if (sec >= 3600)
+                {
+                    int h = sec / 3600;
+                    int m = (sec % 3600) / 60;
+                    return m > 0 ? $"Restante: {h}h {m:00}m" : $"Restante: {h}h";
+                }
                 if (sec >= 60)
                 {
                     int m = sec / 60;
                     int s = sec % 60;
-                    return s > 0 ? $"Restante: {m}m {s:00}s" : $"Restante: {m}m";
+                    return $"Restante: {m:00}:{s:00}";
                 }
                 return $"Restante: {sec}s";
             }
-            if (RemainingCombats > 0)
-                return $"Duração: {RemainingCombats} combate(s)";
             return "Ativo";
         }
     }
@@ -93,6 +94,7 @@ namespace PlanetDiscover.Presentation.UI
             public GameObject Root;
             public RectTransform Rt;
             public CosmicNeonGraphic Aura;
+            public RawImage AnuSocketArt;
             public Image FrameBg;
             public Outline FrameOutline;
             public RawImage Icon;
@@ -106,6 +108,10 @@ namespace PlanetDiscover.Presentation.UI
         private RectTransform _rootRt;
         private Canvas _canvas;
         private Font _font;
+        private RectTransform _conduitTop;
+        private RectTransform _conduitMid;
+        private readonly List<RectTransform> _posLinksH = new List<RectTransform>(MaxPerRow);
+        private readonly List<RectTransform> _negLinksH = new List<RectTransform>(MaxPerRow);
         private readonly List<EffectSlotUi> _positiveSlots = new List<EffectSlotUi>(MaxPerRow);
         private readonly List<EffectSlotUi> _negativeSlots = new List<EffectSlotUi>(MaxPerRow);
         private readonly List<HeroActiveEffectViewData> _positiveItems = new List<HeroActiveEffectViewData>(MaxPerRow);
@@ -150,6 +156,18 @@ namespace PlanetDiscover.Presentation.UI
             _rootRt.pivot = new Vector2(0f, 1f);
             _rootRt.sizeDelta = new Vector2(MaxPerRow * (SlotSize + SlotGap), SlotSize * 2f + SlotGap);
 
+            // Condutos verticais ANU (unem o Cartão do Herói -> Slot 0 -> Linha 2 pelo eixo ConduitSpineX = 22px)
+            _conduitTop = HudTopLeftLayout.CreateAnuConduitVertical(_rootRt, "AnuConduitTop", HudTopLeftLayout.ConduitSpineX, 9f, 16f, 20f);
+            _conduitTop.gameObject.SetActive(false);
+            _conduitMid = HudTopLeftLayout.CreateAnuConduitVertical(_rootRt, "AnuConduitMid", HudTopLeftLayout.ConduitSpineX, -(SlotSize - 5f), 16f, SlotGap + 10f);
+            _conduitMid.gameObject.SetActive(false);
+
+            for (int i = 0; i < MaxPerRow - 1; i++)
+            {
+                _posLinksH.Add(CreateHorizontalLink($"AnuPosLink_{i}"));
+                _negLinksH.Add(CreateHorizontalLink($"AnuNegLink_{i}"));
+            }
+
             for (int i = 0; i < MaxPerRow; i++)
                 _positiveSlots.Add(CreateSlot($"HeroPosEffect_{i}"));
             for (int i = 0; i < MaxPerRow; i++)
@@ -162,6 +180,22 @@ namespace PlanetDiscover.Presentation.UI
 
             // Buffs logo ABAIXO do cartão do herói, alinhados à esquerda com ele.
             SetAnchorPosition(HudTopLeftLayout.Margin, -HudTopLeftLayout.BuffTrayTop);
+        }
+
+        private RectTransform CreateHorizontalLink(string name)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(RawImage));
+            go.transform.SetParent(_rootRt, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 0.5f);
+            rt.sizeDelta = new Vector2(SlotGap + 8f, 9f);
+            var raw = go.GetComponent<RawImage>();
+            raw.texture = HudTopLeftLayout.AnuConduitHorizontalTexture;
+            raw.color = raw.texture != null ? Color.white : new Color(HudTopLeftLayout.AnuGold.r, HudTopLeftLayout.AnuGold.g, HudTopLeftLayout.AnuGold.b, 0.75f);
+            raw.raycastTarget = false;
+            go.SetActive(false);
+            return rt;
         }
 
         private void OnDestroy()
@@ -227,6 +261,8 @@ namespace PlanetDiscover.Presentation.UI
             ApplyVisuals();
         }
 
+        private float _liveCountdownRefreshAccum;
+
         private void Update()
         {
             float dt = Time.unscaledDeltaTime;
@@ -241,7 +277,19 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
             if (instantChanged && _lastHero != null)
+            {
+                _liveCountdownRefreshAccum = 0f;
                 Refresh(_lastHero, _lastExtraStatuses);
+            }
+            else if (_lastHero != null && (_positiveItems.Count > 0 || _negativeItems.Count > 0))
+            {
+                _liveCountdownRefreshAccum += dt;
+                if (_liveCountdownRefreshAccum >= 0.25f)
+                {
+                    _liveCountdownRefreshAccum = 0f;
+                    Refresh(_lastHero, _lastExtraStatuses);
+                }
+            }
 
             AnimateUrgentDebuffs();
             UpdateHoverTooltip();
@@ -308,7 +356,6 @@ namespace PlanetDiscover.Presentation.UI
                         IconResourcePath = def != null ? def.GetThumbnailResourcePath() : $"Textures/UI/Items/{pid}",
                         RemainingSeconds = pb.RemainingSeconds,
                         TotalSeconds = pb.TotalSeconds > 0f ? pb.TotalSeconds : pb.RemainingSeconds,
-                        RemainingCombats = pb.RemainingCombats,
                         Accent = accent
                     });
                 }
@@ -345,23 +392,27 @@ namespace PlanetDiscover.Presentation.UI
             AppendStatuses(hero.Statuses, seenStatuses, outPositive, outNegative);
             AppendStatuses(extraStatuses, seenStatuses, outPositive, outNegative);
 
-            // 3. Buffs de Comida e Bebidas ativos
+            // 3. Buffs de Comida e Bebidas ativos (100% controlados por tempo real)
             if (hero.ActiveFoodBuffs != null)
             {
                 for (int i = 0; i < hero.ActiveFoodBuffs.Count; i++)
                 {
                     var fb = hero.ActiveFoodBuffs[i];
-                    if (fb == null || (fb.RemainingCombats <= 0 && fb.RemainingDays <= 0)) continue;
+                    if (fb == null || fb.RemainingSeconds <= 0f) continue;
                     var def = ItemCatalog.Get(fb.FoodId);
                     bool isDrink = fb.IsDrink || (def != null && def.IsDrink);
+                    string summary = fb.BuildCompactSummary();
+                    if (string.IsNullOrEmpty(summary) && def != null) summary = def.Description;
+                    if (string.IsNullOrEmpty(summary)) summary = isDrink ? "Buff de bebida ativo" : "Buff de culinária ativo";
                     outPositive.Add(new HeroActiveEffectViewData
                     {
                         Key = (isDrink ? "drink:" : "food:") + fb.FoodId,
                         Kind = HeroEffectKind.Food,
                         Title = !string.IsNullOrEmpty(fb.Name) ? fb.Name : (def != null ? def.Name : (isDrink ? "Bebida" : "Refeição")),
-                        Summary = def != null ? def.Description : (isDrink ? "Buff de bebida ativo" : "Buff de culinária ativo"),
+                        Summary = summary,
                         IconResourcePath = def != null ? def.GetThumbnailResourcePath() : $"Textures/UI/Items/{fb.FoodId}",
-                        RemainingCombats = Math.Max(fb.RemainingCombats, fb.RemainingDays),
+                        RemainingSeconds = fb.RemainingSeconds,
+                        TotalSeconds = fb.TotalSeconds > 0f ? fb.TotalSeconds : fb.RemainingSeconds,
                         Accent = isDrink ? new Color(0.22f, 0.90f, 1.00f, 1f) : CosmicTheme.Gold
                     });
                 }
@@ -372,6 +423,7 @@ namespace PlanetDiscover.Presentation.UI
             if (hydState == HydrationStateTier.ShieldedHydrated)
             {
                 int redPct = Mathf.RoundToInt(hero.HydrationDrainReduction * 100f);
+                float shieldSec = Mathf.Max(60f, hero.HydrationShieldHours * 3600f);
                 outPositive.Add(new HeroActiveEffectViewData
                 {
                     Key = "hydration:shield",
@@ -379,7 +431,8 @@ namespace PlanetDiscover.Presentation.UI
                     Title = "Escudo de Hidratação",
                     Summary = $"-{redPct}% drenagem de Sede ({hero.HydrationShieldHours:0.#}h) · +1 VEL e +4% Acerto.",
                     IconResourcePath = "Textures/UI/Items/drink_purified_water",
-                    RemainingCombats = Mathf.Max(1, Mathf.CeilToInt(hero.HydrationShieldHours)),
+                    RemainingSeconds = shieldSec,
+                    TotalSeconds = DrinkAndHydrationSystem.MaxHydrationShieldHours * 3600f,
                     Accent = new Color(0.20f, 0.92f, 1.00f, 1f)
                 });
             }
@@ -393,7 +446,6 @@ namespace PlanetDiscover.Presentation.UI
                     Title = severe ? "Desidratação Crítica" : "Com Sede",
                     Summary = DrinkAndHydrationSystem.GetHydrationStateLabel(hydState, english: false),
                     IconResourcePath = "Textures/UI/Items/drink_purified_water",
-                    RemainingCombats = 0,
                     Accent = severe ? new Color(1.00f, 0.24f, 0.28f, 1f) : new Color(1.00f, 0.62f, 0.24f, 1f)
                 });
             }
@@ -428,7 +480,6 @@ namespace PlanetDiscover.Presentation.UI
                         IconResourcePath = armorIconPath,
                         RemainingSeconds = 0f,
                         TotalSeconds = 0f,
-                        RemainingCombats = 0,
                         Accent = CosmicTheme.Hex(fullGlow ? setRes.Palette.GlowHex : setRes.Palette.PrimaryHex)
                     });
                 }
@@ -475,8 +526,16 @@ namespace PlanetDiscover.Presentation.UI
             float posRowY = 0f;
             float negRowY = hasPos ? -(SlotSize + SlotGap) : 0f;
 
-            BindRow(_positiveSlots, _positiveItems, posRowY);
-            BindRow(_negativeSlots, _negativeItems, negRowY);
+            BindRow(_positiveSlots, _positiveItems, _posLinksH, posRowY);
+            BindRow(_negativeSlots, _negativeItems, _negLinksH, negRowY);
+
+            // Conecta o eixo vertical ANU (ConduitSpineX = 22px) do Cartão do Herói ao Slot 0 e entre Linha 1 -> Linha 2
+            bool anyActive = hasPos || hasNeg;
+            if (_conduitTop != null && _conduitTop.gameObject.activeSelf != anyActive)
+                _conduitTop.gameObject.SetActive(anyActive);
+            bool bothRows = hasPos && hasNeg;
+            if (_conduitMid != null && _conduitMid.gameObject.activeSelf != bothRows)
+                _conduitMid.gameObject.SetActive(bothRows);
 
             // Reserva a altura ocupada para a lista de aliados descer junto (sem sobreposição).
             int rows = (hasPos ? 1 : 0) + (hasNeg ? 1 : 0);
@@ -487,8 +546,18 @@ namespace PlanetDiscover.Presentation.UI
                 _tooltipRt.gameObject.SetActive(false);
         }
 
-        private void BindRow(List<EffectSlotUi> slots, List<HeroActiveEffectViewData> items, float rowY)
+        private void BindRow(List<EffectSlotUi> slots, List<HeroActiveEffectViewData> items, List<RectTransform> linksH, float rowY)
         {
+            int count = Mathf.Min(slots.Count, items.Count);
+            for (int l = 0; l < linksH.Count; l++)
+            {
+                bool showLink = (l + 1) < count;
+                var linkRt = linksH[l];
+                if (linkRt.gameObject.activeSelf != showLink) linkRt.gameObject.SetActive(showLink);
+                if (showLink)
+                    linkRt.anchoredPosition = new Vector2((l + 1) * (SlotSize + SlotGap) - SlotGap - 4f, rowY - SlotSize * 0.5f);
+            }
+
             for (int i = 0; i < slots.Count; i++)
             {
                 var ui = slots[i];
@@ -509,13 +578,30 @@ namespace PlanetDiscover.Presentation.UI
                 ui.Icon.color = tex != null ? Color.white : new Color(d.Accent.r, d.Accent.g, d.Accent.b, 0.85f);
 
                 bool isDebuff = d.Kind == HeroEffectKind.Debuff;
-                ui.FrameBg.color = isDebuff
-                    ? new Color(0.16f, 0.03f, 0.06f, 0.90f)
-                    : (d.Kind == HeroEffectKind.Potion
-                        ? new Color(0.05f, 0.12f, 0.10f, 0.90f)
-                        : new Color(0.04f, 0.08f, 0.16f, 0.90f));
-                ui.FrameOutline.effectColor = CosmicTheme.WithAlpha(d.Accent, 0.90f);
-                if (ui.KindPip != null) ui.KindPip.color = d.Accent;
+                bool hasAnuSocket = ui.AnuSocketArt != null && ui.AnuSocketArt.texture != null;
+                if (hasAnuSocket)
+                {
+                    ui.AnuSocketArt.color = isDebuff
+                        ? new Color(1.00f, 0.62f, 0.64f, 1f)
+                        : Color.white;
+                    ui.FrameBg.color = new Color(0f, 0f, 0f, 0f);
+                    ui.FrameOutline.enabled = false;
+                }
+                else
+                {
+                    ui.FrameBg.color = isDebuff
+                        ? new Color(0.16f, 0.03f, 0.06f, 0.90f)
+                        : (d.Kind == HeroEffectKind.Potion
+                            ? new Color(0.05f, 0.12f, 0.10f, 0.90f)
+                            : new Color(0.04f, 0.08f, 0.16f, 0.90f));
+                    ui.FrameOutline.enabled = true;
+                    ui.FrameOutline.effectColor = CosmicTheme.WithAlpha(d.Accent, 0.90f);
+                }
+                if (ui.KindPip != null)
+                {
+                    ui.KindPip.gameObject.SetActive(!hasAnuSocket || isDebuff);
+                    ui.KindPip.color = d.Accent;
+                }
 
                 if (ui.SweepOverlay != null)
                 {
@@ -535,7 +621,9 @@ namespace PlanetDiscover.Presentation.UI
                 if (ui.TimerBgGo != null && ui.TimerBgGo.activeSelf != hasTimer)
                     ui.TimerBgGo.SetActive(hasTimer);
                 if (ui.TimerText.text != timerTxt) ui.TimerText.text = timerTxt;
-                ui.TimerText.color = isDebuff ? new Color(1f, 0.82f, 0.85f) : Color.white;
+                ui.TimerText.color = isDebuff
+                    ? new Color(1f, 0.76f, 0.78f)
+                    : (d.Kind == HeroEffectKind.Food ? HudTopLeftLayout.AnuGoldBright : new Color(0.76f, 0.96f, 1f));
             }
         }
 
@@ -548,7 +636,12 @@ namespace PlanetDiscover.Presentation.UI
                 var ui = _negativeSlots[i];
                 if (ui == null || !ui.Root.activeSelf || ui.Data == null) continue;
                 bool urgent = ui.Data.RemainingSeconds > 0f && ui.Data.RemainingSeconds <= 3.5f;
-                ui.FrameOutline.effectColor = CosmicTheme.WithAlpha(CosmicTheme.Life, urgent ? pulse : 0.90f);
+                if (ui.AnuSocketArt != null && ui.AnuSocketArt.texture != null)
+                    ui.AnuSocketArt.color = urgent
+                        ? Color.Lerp(new Color(1f, 0.46f, 0.48f, 1f), Color.white, pulse * 0.55f)
+                        : new Color(1f, 0.62f, 0.64f, 1f);
+                else
+                    ui.FrameOutline.effectColor = CosmicTheme.WithAlpha(CosmicTheme.Life, urgent ? pulse : 0.90f);
             }
         }
 
@@ -603,24 +696,48 @@ namespace PlanetDiscover.Presentation.UI
             rt.pivot = new Vector2(0f, 1f);
             rt.sizeDelta = new Vector2(SlotSize, SlotSize);
 
+            var socketTex = HudTopLeftLayout.AnuBuffSocketTexture;
+            bool hasSocket = socketTex != null;
+
             var bg = go.GetComponent<Image>();
-            bg.color = new Color(0.04f, 0.07f, 0.14f, 0.90f);
+            bg.color = hasSocket ? new Color(0f, 0f, 0f, 0f) : new Color(0.04f, 0.07f, 0.14f, 0.90f);
             bg.raycastTarget = false;
 
             var outline = go.AddComponent<Outline>();
-            outline.effectColor = CosmicTheme.WithAlpha(CosmicTheme.Cyan, 0.85f);
-            outline.effectDistance = new Vector2(1.4f, -1.4f);
+            outline.effectColor = CosmicTheme.WithAlpha(HudTopLeftLayout.AnuGold, 0.85f);
+            outline.effectDistance = new Vector2(1.2f, -1.2f);
+            outline.enabled = !hasSocket;
 
-            var aura = CosmicTheme.AddNeonBehind(go.transform, CosmicNeonStyle.Tile, "Aura");
-            if (aura != null) { aura.Radius = 7f; aura.GlowPad = 7f; }
+            CosmicNeonGraphic aura = null;
+            if (!hasSocket)
+            {
+                aura = CosmicTheme.AddNeonBehind(go.transform, CosmicNeonStyle.Tile, "Aura");
+                if (aura != null) { aura.Radius = 7f; aura.GlowPad = 7f; }
+            }
+
+            RawImage socketArt = null;
+            if (hasSocket)
+            {
+                var sockGo = new GameObject("AnuSocketArt", typeof(RectTransform), typeof(RawImage));
+                sockGo.transform.SetParent(go.transform, false);
+                var sockRt = (RectTransform)sockGo.transform;
+                sockRt.anchorMin = Vector2.zero;
+                sockRt.anchorMax = Vector2.one;
+                sockRt.offsetMin = Vector2.zero;
+                sockRt.offsetMax = Vector2.zero;
+                socketArt = sockGo.GetComponent<RawImage>();
+                socketArt.texture = socketTex;
+                socketArt.color = Color.white;
+                socketArt.raycastTarget = false;
+            }
 
             var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
             iconGo.transform.SetParent(go.transform, false);
             var irt = (RectTransform)iconGo.transform;
             irt.anchorMin = Vector2.zero;
             irt.anchorMax = Vector2.one;
-            irt.offsetMin = new Vector2(3f, 3f);
-            irt.offsetMax = new Vector2(-3f, -3f);
+            irt.offsetMin = new Vector2(7f, 9f);
+            irt.offsetMax = new Vector2(-7f, -7f);
             var icon = iconGo.GetComponent<RawImage>();
             icon.raycastTarget = false;
 
@@ -629,8 +746,8 @@ namespace PlanetDiscover.Presentation.UI
             var srt = (RectTransform)sweepGo.transform;
             srt.anchorMin = Vector2.zero;
             srt.anchorMax = Vector2.one;
-            srt.offsetMin = new Vector2(3f, 3f);
-            srt.offsetMax = new Vector2(-3f, -3f);
+            srt.offsetMin = new Vector2(6f, 6f);
+            srt.offsetMax = new Vector2(-6f, -6f);
             var sweep = sweepGo.GetComponent<Image>();
             sweep.sprite = HudUiKit.WhiteSprite;
             sweep.type = Image.Type.Filled;
@@ -641,29 +758,29 @@ namespace PlanetDiscover.Presentation.UI
             sweep.color = new Color(0.01f, 0.02f, 0.05f, 0.56f);
             sweep.raycastTarget = false;
 
-            // Pequeno indicador de cor no canto superior esquerdo (Buff/Poção/Debuff)
+            // Indicador discreto de categoria (usado principalmente em debuffs ou fallback sem soquete ANU)
             var pipGo = new GameObject("KindPip", typeof(RectTransform), typeof(Image));
             pipGo.transform.SetParent(go.transform, false);
             var prt = (RectTransform)pipGo.transform;
             prt.anchorMin = prt.anchorMax = new Vector2(0f, 1f);
             prt.pivot = new Vector2(0f, 1f);
-            prt.anchoredPosition = new Vector2(3f, -3f);
-            prt.sizeDelta = new Vector2(6f, 6f);
+            prt.anchoredPosition = new Vector2(6f, -6f);
+            prt.sizeDelta = new Vector2(5f, 5f);
             var pip = pipGo.GetComponent<Image>();
             pip.color = CosmicTheme.Cyan;
             pip.raycastTarget = false;
 
-            // Pílula de tempo no rodapé do ícone (ocultada automaticamente em efeitos sem contador)
+            // Pílula limpa de tempo encaixada na base interna do soquete ANU (suporta contagem MM:SS ao vivo)
             var timerBgGo = new GameObject("TimerBg", typeof(RectTransform), typeof(Image));
             timerBgGo.transform.SetParent(go.transform, false);
             var tbrt = (RectTransform)timerBgGo.transform;
             tbrt.anchorMin = new Vector2(0f, 0f);
             tbrt.anchorMax = new Vector2(1f, 0f);
             tbrt.pivot = new Vector2(0.5f, 0f);
-            tbrt.anchoredPosition = new Vector2(0f, 1f);
-            tbrt.sizeDelta = new Vector2(-4f, 14f);
+            tbrt.anchoredPosition = new Vector2(0f, 3f);
+            tbrt.sizeDelta = new Vector2(-4f, 13f);
             var tbImg = timerBgGo.GetComponent<Image>();
-            tbImg.color = new Color(0.02f, 0.03f, 0.07f, 0.84f);
+            tbImg.color = new Color(0.02f, 0.04f, 0.08f, 0.90f);
             tbImg.raycastTarget = false;
 
             var tGo = new GameObject("TimerTxt", typeof(RectTransform));
@@ -675,13 +792,16 @@ namespace PlanetDiscover.Presentation.UI
             trt.offsetMax = Vector2.zero;
             var timerText = tGo.AddComponent<Text>();
             timerText.font = _font;
-            timerText.fontSize = 10;
+            timerText.fontSize = 9;
+            timerText.resizeTextForBestFit = true;
+            timerText.resizeTextMinSize = 7;
+            timerText.resizeTextMaxSize = 9;
             timerText.fontStyle = FontStyle.Bold;
             timerText.alignment = TextAnchor.MiddleCenter;
             timerText.color = Color.white;
             timerText.raycastTarget = false;
             var sh = tGo.AddComponent<Shadow>();
-            sh.effectColor = new Color(0f, 0f, 0f, 0.92f);
+            sh.effectColor = new Color(0f, 0f, 0f, 0.94f);
             sh.effectDistance = new Vector2(1f, -1f);
 
             go.SetActive(false);
@@ -690,6 +810,7 @@ namespace PlanetDiscover.Presentation.UI
                 Root = go,
                 Rt = rt,
                 Aura = aura,
+                AnuSocketArt = socketArt,
                 FrameBg = bg,
                 FrameOutline = outline,
                 Icon = icon,

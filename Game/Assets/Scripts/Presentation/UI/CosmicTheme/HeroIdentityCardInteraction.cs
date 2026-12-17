@@ -15,6 +15,7 @@ namespace PlanetDiscover.Presentation.UI
         public static Func<bool> OpenMenuOverride;
 
         public CosmicNeonGraphic Aura;
+        public UnityEngine.UI.Image AnuChassisImage;
         public bool IsHovered { get; private set; }
         public float HoverAmount => _hover;
         public int MenuRequests { get; private set; }
@@ -60,6 +61,10 @@ namespace PlanetDiscover.Presentation.UI
             {
                 Aura.State = _hover > 0.5f ? CosmicNeonState.Hover : CosmicNeonState.Normal;
                 Aura.Intensity = 1f + 0.35f * _hover;
+            }
+            if (AnuChassisImage != null)
+            {
+                AnuChassisImage.color = Color.Lerp(Color.white, new Color(1.06f, 1.03f, 0.94f, 1f), _hover);
             }
             float s = 1f + 0.015f * _hover;
             transform.localScale = new Vector3(s, s, 1f);

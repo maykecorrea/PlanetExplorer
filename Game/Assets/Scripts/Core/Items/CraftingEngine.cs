@@ -396,7 +396,7 @@ namespace PlanetDiscover.Core.Items
                 }
             },
 
-            // --- ARMADURAS (CORPO, OMBRO, ANTEBRAÇO, BRAÇO, PERNA/CANELEIRA/JOELHO, PÉS) ---
+            // --- ARMADURAS (CORPO, ANTEBRAÇO, BRAÇO, PERNA/CANELEIRA/JOELHO, PÉS) ---
             new CraftingRecipe
             {
                 RecipeId = "craft_exoarmor_resources",
@@ -407,18 +407,6 @@ namespace PlanetDiscover.Core.Items
                 {
                     new CraftingIngredient { ItemId = "res_metals", Quantity = 3 },
                     new CraftingIngredient { ItemId = "res_minerals", Quantity = 2 },
-                    new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
-                }
-            },
-            new CraftingRecipe
-            {
-                RecipeId = "craft_shoulder_pauldron",
-                ResultItemId = "eq_shoulder_pauldron",
-                ResultQuantity = 1,
-                RequiredArmoryLevel = 1,
-                Ingredients = new List<CraftingIngredient>
-                {
-                    new CraftingIngredient { ItemId = "res_metals", Quantity = 2 },
                     new CraftingIngredient { ItemId = "res_organic", Quantity = 1 }
                 }
             },

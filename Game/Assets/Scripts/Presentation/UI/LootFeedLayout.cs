@@ -3,10 +3,10 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Posição do loot feed no espaço lógico do HUD (mesmo scaler 1920×1080, match 0,5).
-    /// Trilho DIREITO (pedido do Mayke: o "«" da direita é o loot): logo abaixo do minimapa,
-    /// com a aba « / » no topo; acima do dock de itens do canto inferior-direito.
-    /// Fora da party (esquerda), da barra de skills (centro) e do modal do baú (centro, 640 px).
+    /// Utilitários de escala lógica (1920×1080, match 0,5) e medidas de referência do trilho direito.
+    /// O antigo bloco de saque no trilho direito abaixo do minimapa foi removido e substituído pelo
+    /// Rastreador Cósmico AAA de Missões (<see cref="HudQuestTrackerCard.MountBelowMinimapRightRail"/>);
+    /// as funções puras de escala e retângulos permanecem para compatibilidade com a suíte de layout.
     /// </summary>
     public static class LootFeedLayout
     {

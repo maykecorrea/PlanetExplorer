@@ -190,7 +190,6 @@ namespace PlanetDiscover.Core.Items
             EquipmentSlot.Weapon,
             EquipmentSlot.Shield,
             EquipmentSlot.Armor,
-            EquipmentSlot.Shoulder,
             EquipmentSlot.Forearm,
             EquipmentSlot.Arm,
             EquipmentSlot.Gloves,
@@ -319,11 +318,98 @@ namespace PlanetDiscover.Core.Items
             }
         }
 
+        private static bool IsMeleeDualWieldFamily(DualWieldWeaponFamily family)
+        {
+            return family == DualWieldWeaponFamily.OneHandSword
+                || family == DualWieldWeaponFamily.Dagger
+                || family == DualWieldWeaponFamily.OneHandAxe
+                || family == DualWieldWeaponFamily.OneHandMace
+                || family == DualWieldWeaponFamily.Rapier;
+        }
+
+        private static bool IsArcaneDualWieldFamily(DualWieldWeaponFamily family)
+        {
+            return family == DualWieldWeaponFamily.Spellbook
+                || family == DualWieldWeaponFamily.OrbWand;
+        }
+
+        /// <summary>
+        /// Verifica se duas armas de 1 mão podem ser empunhadas juntas (Mão Direita + Mão Esquerda):
+        /// - Toda arma de 1 mão pode ser equipada em ambas as mãos (2 cópias iguais ou armas do mesmo estilo de combate):
+        ///   • Qualquer Arma 1M Corpo a Corpo + Qualquer Arma 1M Corpo a Corpo (Espadas 1M, Adagas, Machadinhas, Maças 1M, Rapieiras).
+        ///   • Pistola + Pistola.
+        ///   • Grimório / Orbe / Cetro + Grimório / Orbe / Cetro.
+        ///   • Meia-Lua + Meia-Lua · Chicote + Chicote · Leques + Leques.
+        /// - Continua bloqueando misturas incoerentes de alcance (ex.: Adaga/Espada + Pistola ou Arma Corpo a Corpo + Grimório).
+        /// </summary>
+        public static bool AreDualWieldCompatible(ItemDefinition mainDef, ItemDefinition offDef)
+        {
+            if (!IsOneHandWeapon(mainDef) || !IsOneHandWeapon(offDef))
+                return false;
+
+            var mainFam = GetDualWieldWeaponFamily(mainDef);
+            var offFam = GetDualWieldWeaponFamily(offDef);
+            if (mainFam == DualWieldWeaponFamily.None || offFam == DualWieldWeaponFamily.None)
+                return false;
+            if (mainFam == offFam)
+                return true;
+            if (IsMeleeDualWieldFamily(mainFam) && IsMeleeDualWieldFamily(offFam))
+                return true;
+            if (IsArcaneDualWieldFamily(mainFam) && IsArcaneDualWieldFamily(offFam))
+                return true;
+            return false;
+        }
+
+        public static string GetDualWieldGroupDisplayName(ItemDefinition mainDef)
+        {
+            var fam = GetDualWieldWeaponFamily(mainDef);
+            if (IsMeleeDualWieldFamily(fam)) return "Arma Corpo a Corpo de 1 Mão";
+            if (IsArcaneDualWieldFamily(fam)) return "Grimório / Orbe / Cetro de 1 Mão";
+            return GetDualWieldFamilyDisplayName(fam);
+        }
+
+        /// <summary>
+        /// Resolve o espaço-alvo ideal ao dar duplo-clique (2×) em um equipamento na mochila:
+        /// - Armas de 1 mão: se a Mão Direita JÁ estiver equipada com uma arma de 1 mão compatível,
+        ///   envia automaticamente para a Mão Esquerda (<see cref="EquipmentSlot.Shield"/>) para empunhadura dupla instantânea!
+        /// - Anéis: se o Anel 1 estiver ocupado e o Anel 2 vazio, envia para o Anel 2.
+        /// - Demais itens (ou se a Mão Direita estiver vazia / com arma 2M / incompatível): usa o espaço padrão do item.
+        /// </summary>
+        public static EquipmentSlot ResolveQuickEquipTargetSlot(CombatUnitState unit, ItemDefinition def)
+        {
+            if (def == null || def.Category != ItemCategory.Equipment || def.EquipSlot == EquipmentSlot.None)
+                return EquipmentSlot.None;
+
+            EquipmentSlot baseSlot = def.EquipSlot == EquipmentSlot.Accessory ? EquipmentSlot.Ring : def.EquipSlot;
+            if (unit == null)
+                return baseSlot;
+
+            if (baseSlot == EquipmentSlot.Ring
+                && !string.IsNullOrEmpty(unit.EquippedRingId)
+                && string.IsNullOrEmpty(unit.EquippedRing2Id))
+            {
+                return EquipmentSlot.Ring2;
+            }
+
+            if (baseSlot == EquipmentSlot.Weapon
+                && IsOneHandWeapon(def)
+                && !string.IsNullOrEmpty(unit.EquippedWeaponId))
+            {
+                var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
+                if (IsOneHandWeapon(mainDef) && AreDualWieldCompatible(mainDef, def))
+                {
+                    return EquipmentSlot.Shield;
+                }
+            }
+
+            return baseSlot;
+        }
+
         /// <summary>
         /// Valida se <paramref name="candidate"/> pode ser equipado no <paramref name="targetSlot"/> da unidade:
-        /// - Em <see cref="EquipmentSlot.Shield"/> (Mão Esquerda): aceita qualquer Escudo OU uma Arma de 1 Mão
-        ///   da mesma família da arma equipada na Mão Direita (ou qualquer Arma 1M se a Mão Direita estiver vazia/2M).
-        /// - Bloqueia combinações de tipos diferentes (ex.: Adaga + Pistola) e armas de 2 mãos na Mão Esquerda.
+        /// - Em <see cref="EquipmentSlot.Shield"/> (Mão Esquerda): aceita qualquer Escudo OU qualquer Arma de 1 Mão
+        ///   compatível com a arma equipada na Mão Direita (ou qualquer Arma 1M se a Mão Direita estiver vazia/2M).
+        /// - Bloqueia combinações de estilos incompatíveis (ex.: Adaga + Pistola) e armas de 2 mãos na Mão Esquerda.
         /// </summary>
         public static bool CanEquipInSlot(CombatUnitState unit, ItemDefinition candidate, EquipmentSlot targetSlot, out string reason)
         {
@@ -355,15 +441,10 @@ namespace PlanetDiscover.Core.Items
                     if (unit != null && !string.IsNullOrEmpty(unit.EquippedWeaponId))
                     {
                         var mainDef = ItemCatalog.Get(unit.EquippedWeaponId);
-                        if (IsOneHandWeapon(mainDef))
+                        if (IsOneHandWeapon(mainDef) && !AreDualWieldCompatible(mainDef, candidate))
                         {
-                            var mainFam = GetDualWieldWeaponFamily(mainDef);
-                            var offFam = GetDualWieldWeaponFamily(candidate);
-                            if (mainFam != DualWieldWeaponFamily.None && offFam != mainFam)
-                            {
-                                reason = $"Na Mão Esquerda, só é possível combinar Escudo ou outra arma do mesmo tipo ({GetDualWieldFamilyDisplayName(mainFam)}).";
-                                return false;
-                            }
+                            reason = $"Na Mão Esquerda, só é possível combinar Escudo ou outra {GetDualWieldGroupDisplayName(mainDef)} (não combina Corpo a Corpo com Pistola/Arcano).";
+                            return false;
                         }
                     }
                     return true;
@@ -401,7 +482,6 @@ namespace PlanetDiscover.Core.Items
                 case EquipmentSlot.Weapon: return "Arma Principal";
                 case EquipmentSlot.Shield: return "Escudo / Mão Sec.";
                 case EquipmentSlot.Armor: return "Armadura (Corpo)";
-                case EquipmentSlot.Shoulder: return "Armadura (Ombro)";
                 case EquipmentSlot.Forearm: return "Armadura (Antebraço)";
                 case EquipmentSlot.Arm: return "Armadura (Braço)";
                 case EquipmentSlot.LegShinKnee: return "Armadura (Perna/Caneleira/Joelho)";
@@ -426,7 +506,6 @@ namespace PlanetDiscover.Core.Items
                 case EquipmentSlot.Weapon: return unit.EquippedWeaponId;
                 case EquipmentSlot.Shield: return unit.EquippedShieldOrOffhandId;
                 case EquipmentSlot.Armor: return unit.EquippedArmorId;
-                case EquipmentSlot.Shoulder: return unit.EquippedShoulderId;
                 case EquipmentSlot.Forearm: return unit.EquippedForearmId;
                 case EquipmentSlot.Arm: return unit.EquippedArmId;
                 case EquipmentSlot.LegShinKnee: return unit.EquippedLegShinKneeId;
@@ -452,7 +531,6 @@ namespace PlanetDiscover.Core.Items
                 case EquipmentSlot.Weapon: unit.EquippedWeaponId = itemId; break;
                 case EquipmentSlot.Shield: unit.EquippedShieldOrOffhandId = itemId; break;
                 case EquipmentSlot.Armor: unit.EquippedArmorId = itemId; break;
-                case EquipmentSlot.Shoulder: unit.EquippedShoulderId = itemId; break;
                 case EquipmentSlot.Forearm: unit.EquippedForearmId = itemId; break;
                 case EquipmentSlot.Arm: unit.EquippedArmId = itemId; break;
                 case EquipmentSlot.LegShinKnee: unit.EquippedLegShinKneeId = itemId; break;
@@ -552,7 +630,7 @@ namespace PlanetDiscover.Core.Items
                 bool newOccupiesBoth = OccupiesBothHands(def);
                 bool offIsTwoHanded = OccupiesBothHands(offDef);
                 bool incompatibleOffhandWeapon = IsOneHandWeapon(offDef)
-                    && (!IsOneHandWeapon(def) || GetDualWieldWeaponFamily(def) != GetDualWieldWeaponFamily(offDef));
+                    && (!IsOneHandWeapon(def) || !AreDualWieldCompatible(def, offDef));
 
                 if (newOccupiesBoth || offIsTwoHanded || incompatibleOffhandWeapon)
                 {
@@ -851,7 +929,6 @@ namespace PlanetDiscover.Core.Items
                         Tier = tieredHealSpec.Tier,
                         RemainingSeconds = maxRem,
                         TotalSeconds = totalDur,
-                        RemainingCombats = 1,
                         RegenHpPercentPerSecond = tieredHealSpec.HealPercentPerSecond,
                         RegenMpPercentPerSecond = tieredHealSpec.ManaPercentPerSecond,
                         RegenMpCarryBuffer = mpCarry,
@@ -886,7 +963,6 @@ namespace PlanetDiscover.Core.Items
                     Tier = tieredManaSpec.Tier,
                     RemainingSeconds = mpRem,
                     TotalSeconds = tieredManaSpec.DurationSeconds,
-                    RemainingCombats = 1,
                     RegenHpPercentPerSecond = 0f,
                     RegenMpPercentPerSecond = tieredManaSpec.ManaPercentPerSecond,
                     RegenMpCarryBuffer = mpCarry,
@@ -976,8 +1052,9 @@ namespace PlanetDiscover.Core.Items
             if (grantsCombatBuff && !needsSurvivalRefill && !canCleanse && !needsCt && unit.ActiveFoodBuffs != null)
             {
                 var existingFood = unit.ActiveFoodBuffs.Find(b =>
-                    b != null && (string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), familyId, StringComparison.OrdinalIgnoreCase)
-                                  || (def.IsSpecialFood && b.IsSpecialFood && b.IsDrink == def.IsDrink)));
+                    b != null && b.RemainingSeconds > 0f &&
+                    (string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), familyId, StringComparison.OrdinalIgnoreCase)
+                     || (def.IsSpecialFood && b.IsSpecialFood && b.IsDrink == def.IsDrink)));
                 bool isUpgradingToSuperior = existingFood != null
                     && def.IsSuperiorQuality
                     && !ItemCatalog.IsSuperiorFoodId(existingFood.FoodId);
@@ -1010,14 +1087,18 @@ namespace PlanetDiscover.Core.Items
                     b != null && (string.Equals(ItemCatalog.GetBaseFoodFamilyId(b.FoodId), familyId, StringComparison.OrdinalIgnoreCase)
                                   || (def.IsSpecialFood && b.IsSpecialFood && b.IsDrink == def.IsDrink)));
 
+                float durationSeconds = def.BuffDurationSeconds > 0f
+                    ? def.BuffDurationSeconds
+                    : (def.IsSpecialFood ? 1200f : 600f);
+
                 unit.ActiveFoodBuffs.Add(new ActiveFoodBuff
                 {
                     FoodId = def.Id,
                     Name = def.Name,
                     IsSpecialFood = def.IsSpecialFood,
                     IsDrink = def.IsDrink,
-                    RemainingCombats = Math.Max(1, def.BuffDurationCombats),
-                    RemainingDays = Math.Max(1, def.BuffDurationDays),
+                    RemainingSeconds = durationSeconds,
+                    TotalSeconds = durationSeconds,
                     BuffAtk = def.BuffAtk,
                     BuffMag = def.BuffMag,
                     BuffDef = def.BuffDef,
@@ -1086,39 +1167,54 @@ namespace PlanetDiscover.Core.Items
         /// <summary>Disparado especificamente quando uma bebida é consumida (para SFX/VFX de hidratação).</summary>
         public static event Action<CombatUnitState, string, string> BeverageDrunk;
 
-        public static void AdvanceCombatBuffs(IEnumerable<CombatUnitState> units)
+        /// <summary>
+        /// Atualiza em tempo real (deltaSeconds) a duração de todos os buffs de comida e bebida,
+        /// removendo automaticamente qualquer efeito cujo tempo restante chegue a zero.
+        /// </summary>
+        public static void TickFoodBuffs(IEnumerable<CombatUnitState> units, float deltaSeconds, List<string> expiredLogs = null)
         {
-            if (units == null) return;
-            PotionBuffSystem.AdvanceCombatPotionBuffs(units);
+            if (units == null || deltaSeconds <= 0f) return;
             foreach (var u in units)
             {
-                if (u?.ActiveFoodBuffs == null) continue;
+                if (u?.ActiveFoodBuffs == null || u.ActiveFoodBuffs.Count == 0) continue;
                 for (int i = u.ActiveFoodBuffs.Count - 1; i >= 0; i--)
                 {
-                    u.ActiveFoodBuffs[i].RemainingCombats--;
-                    if (u.ActiveFoodBuffs[i].RemainingCombats <= 0)
+                    var b = u.ActiveFoodBuffs[i];
+                    if (b == null)
+                    {
                         u.ActiveFoodBuffs.RemoveAt(i);
+                        continue;
+                    }
+                    b.RemainingSeconds -= deltaSeconds;
+                    if (b.RemainingSeconds <= 0f)
+                    {
+                        string kindLabel = b.IsDrink ? "da bebida" : "da refeição";
+                        expiredLogs?.Add($"Efeito {kindLabel} {b.Name} expirou em {u.DisplayNameWithStars}.");
+                        u.ActiveFoodBuffs.RemoveAt(i);
+                    }
                 }
                 u.CurrentHp = Math.Min(u.CurrentHp, u.MaxHp);
                 u.CurrentMp = Math.Min(u.CurrentMp, u.MaxMp);
             }
         }
 
+        /// <summary>
+        /// Compatibilidade sem efeito: a duração de comidas, bebidas e poções é 100% controlada por tempo real
+        /// (segundos/minutos via <see cref="TickFoodBuffs"/> e <see cref="PotionBuffSystem.TickPotionBuffs"/>),
+        /// sem decaimento por número de combates.
+        /// </summary>
+        public static void AdvanceCombatBuffs(IEnumerable<CombatUnitState> units)
+        {
+            // Intencionalmente sem efeito: nenhum buff decai ao encerrar combates.
+        }
+
+        /// <summary>
+        /// Compatibilidade sem efeito: a duração de buffs culinários é 100% controlada por tempo real,
+        /// sem decaimento por contagem de dias.
+        /// </summary>
         public static void AdvanceDayBuffs(IEnumerable<CombatUnitState> units)
         {
-            if (units == null) return;
-            foreach (var u in units)
-            {
-                if (u?.ActiveFoodBuffs == null) continue;
-                for (int i = u.ActiveFoodBuffs.Count - 1; i >= 0; i--)
-                {
-                    u.ActiveFoodBuffs[i].RemainingDays--;
-                    if (u.ActiveFoodBuffs[i].RemainingDays <= 0)
-                        u.ActiveFoodBuffs.RemoveAt(i);
-                }
-                u.CurrentHp = Math.Min(u.CurrentHp, u.MaxHp);
-                u.CurrentMp = Math.Min(u.CurrentMp, u.MaxMp);
-            }
+            // Intencionalmente sem efeito: nenhum buff culinário decai por virada de dia.
         }
 
         /// <summary>
@@ -1283,8 +1379,6 @@ namespace PlanetDiscover.Core.Items
         SpineBackpack = 3,
         Neck = 4,
         Head = 5,
-        LeftShoulder = 6,
-        RightShoulder = 7,
         LeftUpperArm = 8,
         RightUpperArm = 9,
         LeftForearm = 10,
@@ -1419,29 +1513,6 @@ namespace PlanetDiscover.Core.Items
                         ItemId = def.Id,
                         VisualAssetId = visId
                     });
-                    break;
-                case EquipmentSlot.Shoulder:
-                    // Estética assimétrica Survivor: ombreira esquerda (Nave-Mãe) + opcional direita se paired
-                    list.Add(new EquipmentVisualBinding
-                    {
-                        BindingKey = $"Shoulder_L_{def.Id}",
-                        Slot = slot,
-                        Anchor = CharacterBoneAnchor.LeftShoulder,
-                        ItemId = def.Id,
-                        VisualAssetId = visId,
-                        IsMirroredLeftSide = true
-                    });
-                    if (def.AttachToBothSides)
-                    {
-                        list.Add(new EquipmentVisualBinding
-                        {
-                            BindingKey = $"Shoulder_R_{def.Id}",
-                            Slot = slot,
-                            Anchor = CharacterBoneAnchor.RightShoulder,
-                            ItemId = def.Id,
-                            VisualAssetId = visId
-                        });
-                    }
                     break;
                 case EquipmentSlot.Arm:
                     list.Add(new EquipmentVisualBinding

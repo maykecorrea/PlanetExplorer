@@ -402,6 +402,12 @@ namespace PlanetDiscover.Presentation.UI
             {
                 MapTransitionLoadingController.TransitionToScene(targetScene, loadingMapId, loadedSession);
             }
+            else if (!string.Equals(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name, "PlanetDiscover", StringComparison.OrdinalIgnoreCase)
+                && Application.CanStreamedLevelBeLoaded("PlanetDiscover"))
+            {
+                GameBootstrapController.PendingCrossScenePlanetResume = true;
+                MapTransitionLoadingController.TransitionToScene("PlanetDiscover", "terra_nova", loadedSession);
+            }
         }
 
         private void ConfirmPendingDialog()
@@ -788,7 +794,7 @@ namespace PlanetDiscover.Presentation.UI
             bg.AddToClassList("pd-save-confirm-bg");
             _confirmBox.Add(bg);
 
-            _confirmKickerLabel = new Label("⚠  CONFIRMAÇÃO CRONOMÉTRICA  ⚠") { pickingMode = PickingMode.Ignore };
+            _confirmKickerLabel = new Label("✦  CONFIRMAÇÃO CRONOMÉTRICA  ✦") { pickingMode = PickingMode.Ignore };
             _confirmKickerLabel.AddToClassList("pd-save-confirm-kicker");
             _confirmBox.Add(_confirmKickerLabel);
 
@@ -842,7 +848,7 @@ namespace PlanetDiscover.Presentation.UI
             bool isDelete = mode == ConfirmMode.Delete;
 
             if (_confirmKickerLabel != null)
-                _confirmKickerLabel.text = isDelete ? "⚠  EXCLUSÃO PERMANENTE DE SLOT  ⚠" : "⚠  CONFIRMAÇÃO CRONOMÉTRICA  ⚠";
+                _confirmKickerLabel.text = isDelete ? "✦  EXCLUSÃO PERMANENTE DE SLOT  ✦" : "✦  CONFIRMAÇÃO CRONOMÉTRICA  ✦";
             if (_confirmTitleLabel != null)
                 _confirmTitleLabel.text = isDelete ? $"APAGAR SLOT {slotIdx}?" : $"SOBRESCREVER SLOT {slotIdx}?";
             if (_confirmHintLabel != null)
@@ -1144,7 +1150,7 @@ namespace PlanetDiscover.Presentation.UI
                 if (s.KorrLoyaltyEarned)
                     nameRow.Add(BuildCrestPill("★ LEALDADE KORR", "pd-save-crest-pill--loyalty", "pd-save-crest-text--loyalty"));
                 else if (s.KorrCityAbandoned)
-                    nameRow.Add(BuildCrestPill("⚠ CIDADE ABANDONADA", "pd-save-crest-pill--abandoned", "pd-save-crest-text--abandoned"));
+                    nameRow.Add(BuildCrestPill("◆ CIDADE ABANDONADA", "pd-save-crest-pill--abandoned", "pd-save-crest-text--abandoned"));
 
                 col.Add(nameRow);
 
@@ -1161,13 +1167,13 @@ namespace PlanetDiscover.Presentation.UI
                 var metaRow = new VisualElement { pickingMode = PickingMode.Ignore };
                 metaRow.AddToClassList("pd-save-meta-row");
 
-                metaRow.Add(BuildMetaChip($"◷  {SaveSlotTextFormatter.FormatTimestamp(s.SavedAtIso)}", isGold: false));
+                metaRow.Add(BuildMetaChip($"◆  {SaveSlotTextFormatter.FormatTimestamp(s.SavedAtIso)}", isGold: false));
 
                 if (s.SquadCount > 0)
                     metaRow.Add(BuildMetaChip(s.SquadCount == 1 ? "✦  1 HERÓI" : $"✦  {s.SquadCount} HERÓIS", isGold: false));
 
                 if (s.CosmicDay > 0)
-                    metaRow.Add(BuildMetaChip($"☀  DIA {s.CosmicDay}", isGold: false));
+                    metaRow.Add(BuildMetaChip($"✦  DIA {s.CosmicDay}", isGold: false));
 
                 if (s.Gold > 0)
                     metaRow.Add(BuildMetaChip($"✦  {s.Gold.ToString("N0", CultureInfo.InvariantCulture)}", isGold: true));

@@ -385,6 +385,20 @@ namespace PlanetDiscover.Presentation.AureaNexo
             return mat;
         }
 
+        /// <summary>
+        /// Aplica os materiais PBR URP oficiais de <c>aurea_nexo_assets_materials.json</c> (albedo, normal,
+        /// emissive, metallic/smoothness) em qualquer modelo de Áurea-Nexo instanciado em outra cena.
+        /// </summary>
+        public bool ApplyAssetMaterials(GameObject inst, string assetFileName)
+        {
+            if (inst == null || string.IsNullOrEmpty(assetFileName)) return false;
+            EnsureAssetsManifestLoaded();
+            if (!_assetEntries.TryGetValue(assetFileName, out var entries) || entries.Count == 0)
+                return false;
+            BindAssetMaterials(inst, assetFileName);
+            return true;
+        }
+
         private void BindAssetMaterials(GameObject inst, string assetFileName)
         {
             if (inst == null || string.IsNullOrEmpty(assetFileName)) return;

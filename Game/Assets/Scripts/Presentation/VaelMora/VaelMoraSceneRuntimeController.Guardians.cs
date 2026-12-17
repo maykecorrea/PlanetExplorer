@@ -1044,7 +1044,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             string speciesId = "vaelmora_" + m.Kind.ToString().ToLowerInvariant();
             // Todo personagem que mata gera drop: a Sorte é a de quem matou (Valerius, Aurelia...), senão a do herói.
-            var drops = PlanetDiscover.Core.Monsters.KillDropRules.Roll(speciesId, Session.Rng, killer, _heroUnit, mobLv, rank);
+            var drops = PlanetDiscover.Core.Monsters.KillDropRules.Roll(speciesId, Session.LootRng ?? Session.Rng, killer, _heroUnit, mobLv, rank);
             if ((drops == null || drops.Count == 0) && Random.value < (m.Def.IsElite ? 0.65f : 0.24f))
             {
                 if (drops == null) drops = new List<PlanetDiscover.Core.Monsters.RolledDropResult>(1);

@@ -46,6 +46,7 @@ namespace PlanetDiscover.Core.Cosmos
         public string CurrentPlanetId = "planet_terra_verde";
         public int Fuel = 12;
         public int MaxFuel = 20;
+        public MotherShipEngineConfigState EngineConfig = new MotherShipEngineConfigState();
 
         public int WarpTier(int warpDockLevel) => warpDockLevel >= 4 ? 3 : warpDockLevel >= 2 ? 2 : 1;
         public float MaxWarpDistance(int warpDockLevel) => 22f + (warpDockLevel - 1) * 14f;

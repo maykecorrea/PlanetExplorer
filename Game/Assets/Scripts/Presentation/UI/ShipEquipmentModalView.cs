@@ -25,7 +25,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string PowerFrameResourcePath = "Textures/UI/SpaceCombat/hud_frame_space_power";
         public const string PowerIconResourcePath = "Textures/UI/SpaceCombat/icon_space_power_core";
         public const string SovereignsFrameResourcePath = "Textures/UI/SpaceCombat/hud_frame_space_sovereigns";
-        public const string SovereignsIconResourcePath = "Textures/UI/SpaceCombat/icon_space_sovereign_coin";
+        public const string SovereignsIconResourcePath = CosmicTheme.IconSovereignCoin3D;
 
         private static readonly Dictionary<string, Texture2D> IconCache =
             new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
@@ -111,13 +111,14 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (_session != null)
                     _shipStage.SetDisplayedShip(_session.GetActivePilotShip());
+                _shipStage.ResetOrbit();
                 _shipStage.SetStageVisible(true);
                 if (_stageImg != null) _stageImg.image = _shipStage.StageTexture;
             }
 
             _feedbackMsg = LocalizationCatalog.T(
-                "Administração da Nave — equipe ou remova módulos do estoque e inspecione as Skills da Nave (compra/fabricação exclusiva na Forja Espacial).",
-                "Ship Administration — equip or swap owned modules and inspect Ship Skills (purchasing & crafting are exclusive to the Ship Forge).");
+                "Administração da Nave — equipe ou remova módulos já forjados e inspecione as Skills da Nave (crie novos módulos na Forja Espacial).",
+                "Ship Administration — equip or swap forged modules and inspect Ship Skills (craft new modules in the Ship Forge).");
             _feedbackIsError = false;
 
             RefreshAll();
@@ -592,8 +593,8 @@ namespace PlanetDiscover.Presentation.UI
                 : $"3D INSPECTION · {activeShip.Callsign} {activeShip.NameEn}";
             _stageHintLbl.text = LocalizationCatalog.T("Arraste para girar · Scroll Zoom · 2× Resetar", "Drag to rotate · Scroll Zoom · 2× Reset");
             _footerLeftLbl.text = LocalizationCatalog.T(
-                "[C / ESC] Fechar  ·  Equipe/remova módulos da Nave e gerencie Skills (compra e fabricação exclusivas na Forja Espacial)",
-                "[C / ESC] Close  ·  Equip/remove Ship modules and manage Skills (purchasing & crafting are exclusive to the Ship Forge)");
+                "[C / ESC] Fechar  ·  Equipe ou remova módulos já forjados e gerencie Skills (criação exclusiva na Forja Espacial)",
+                "[C / ESC] Close  ·  Equip or remove forged modules and manage Skills (crafted exclusively in the Ship Forge)");
             _footerRightLbl.text = LocalizationCatalog.T("ARMAS · CAMPO DE FORÇA · MOTOR DE DOBRA · IA REGENERATIVA", "WEAPONS · FORCE FIELD · WARP DRIVE · REGEN AI");
 
             RefreshFeedback();
@@ -757,8 +758,8 @@ namespace PlanetDiscover.Presentation.UI
             if (ownedList.Count == 0)
             {
                 var empty = new Label(LocalizationCatalog.T(
-                    "Nenhum módulo de nave no estoque para este filtro. Para comprar ou fabricar novos módulos e decodificar Blueprints, acesse a Forja Espacial do Hangar.",
-                    "No ship modules in storage for this filter. To buy or craft new modules and decode Blueprints, visit the Hangar Ship Forge."));
+                    "Nenhum módulo de nave no estoque para este filtro. Forje novos módulos e decodifique Blueprints na Forja Espacial do Hangar — depois eles aparecerão aqui para equipar.",
+                    "No ship modules in storage for this filter. Craft new modules and decode Blueprints in the Hangar Ship Forge — they will then appear here to equip."));
                 empty.style.color = new Color(0.66f, 0.80f, 0.94f);
                 empty.style.fontSize = 13.5f;
                 empty.style.whiteSpace = WhiteSpace.Normal;

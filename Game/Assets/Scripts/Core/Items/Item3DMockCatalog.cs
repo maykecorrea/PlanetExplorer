@@ -79,7 +79,6 @@ namespace PlanetDiscover.Core.Items
                     case EquipmentSlot.Gloves:
                     case EquipmentSlot.Forearm:
                     case EquipmentSlot.Arm:
-                    case EquipmentSlot.Shoulder:
                         return Item3DMockShape.ArmorGloves;
                     case EquipmentSlot.LegShinKnee:
                         return Item3DMockShape.ArmorLegs;
@@ -250,13 +249,18 @@ namespace PlanetDiscover.Core.Items
                 return new Item3DMockPalette(0x7B5A38, 0x48B862, 0x5CE07A, 0.08f, 0.35f);
             if (shape == Item3DMockShape.OreIngot)
                 return new Item3DMockPalette(0x6E7F94, 0x4CE0FF, 0x38C6FF, 0.78f, 0.74f);
+            if (def != null && BossUniqueItemRules.IsBossExclusive(def))
+                return new Item3DMockPalette(BossUniqueItemRules.HexPrimary, BossUniqueItemRules.HexGold, BossUniqueItemRules.HexGlow, 0.86f, 0.90f);
+
             if (shape == Item3DMockShape.MonsterTrophy)
                 return new Item3DMockPalette(0x5A3F72, 0xC88A52, 0xAA64F5, 0.35f, 0.62f);
 
-            // Equipamentos & demais itens: paleta guiada pela Raridade (Tier 1..6)
+            // Equipamentos & demais itens: paleta guiada pela Raridade (Tier 1..6 + BossUnique)
             EquipmentRarityTier tier = def != null ? def.RarityTier : EquipmentRarityTier.Normal;
             switch (tier)
             {
+                case EquipmentRarityTier.BossUnique:
+                    return new Item3DMockPalette(BossUniqueItemRules.HexPrimary, BossUniqueItemRules.HexGold, BossUniqueItemRules.HexGlow, 0.86f, 0.90f);
                 case EquipmentRarityTier.Unique:
                     return new Item3DMockPalette(0xD8A028, 0xFFF2C2, 0xFFD852, 0.85f, 0.86f);
                 case EquipmentRarityTier.UltraLegendary:

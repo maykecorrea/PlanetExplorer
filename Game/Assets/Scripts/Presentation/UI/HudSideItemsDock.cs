@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Presentation.Input;
@@ -13,12 +15,15 @@ namespace PlanetDiscover.Presentation.UI
     /// <summary>
     /// Dock lateral de itens/consumíveis (canto inferior-direito) das cenas de Khar-Dûn.
     /// Vidro escuro + aro neon, 4 slots com ícone, quantidade e keycap (R · T · G · V) e o atalho da bolsa (I).
+    /// Clique esquerdo usa o consumível; clique direito em qualquer slot (ocupado ou vazio) abre o menu
+    /// rápido de seleção de poções/consumíveis para trocar ou colocar um item diretamente no slot.
     /// A aba neon à esquerda recolhe/expande o dock: » recolhe (desliza para a borda), « traz de volta.
     /// Os atalhos de teclado continuam funcionando com o dock recolhido. Estado lembrado em PlayerPrefs.
     /// </summary>
     public sealed class HudSideItemsDock : MonoBehaviour
     {
         public const string RootName = "PD_SideItemsDock";
+        public const string QuickSelectMenuName = "QuickPotionSelectMenu";
         public const string PrefKeyCollapsed = "pd.hud.itemsDock.collapsed";
         public const string BagIconPath = "Textures/UI/Items/eq_backpack_t1";
         public const float SlideSeconds = 0.22f;
@@ -35,6 +40,7 @@ namespace PlanetDiscover.Presentation.UI
         private float _refreshTimer;
         private readonly string[] _assigned = new string[HudRightRailStyle.DockSlotCount];
         private readonly bool[] _pinned = new bool[HudRightRailStyle.DockSlotCount];
+        private readonly bool[] _manuallyCleared = new bool[HudRightRailStyle.DockSlotCount];
         private int _nextPinReplaceSlot;
         private readonly float[] _cooldown = new float[HudRightRailStyle.DockSlotCount];
         private readonly float[] _flash = new float[HudRightRailStyle.DockSlotCount];
@@ -42,8 +48,20 @@ namespace PlanetDiscover.Presentation.UI
         private readonly Slot[] _slots = new Slot[HudRightRailStyle.DockSlotCount];
         private Action<string> _toastCallback;
 
+        // Menu flutuante de seleção rápida (clique direito em qualquer slot R/T/G/V)
+        private RectTransform _quickSelectRoot;
+        private RectTransform _quickSelectListContent;
+        private Text _quickSelectTitle;
+        private Text _quickSelectSubtitle;
+        private Button _quickSelectClearBtn;
+        private Text _quickSelectClearLbl;
+        private int _quickSelectSlotIndex = -1;
+        private int _quickSelectOpenedFrame = -1;
+        private readonly List<string> _quickSelectOptionItemIds = new List<string>(16);
+
         private sealed class Slot
         {
+            public GameObject Root;
             public RawImage Icon;
             public Image Cd;
             public Image Flash;
@@ -51,6 +69,17 @@ namespace PlanetDiscover.Presentation.UI
             public GameObject CountChip;
             public Text Key;
             public GameObject Empty;
+        }
+
+        private sealed class SlotRightClickHandler : MonoBehaviour, IPointerClickHandler
+        {
+            public Action OnRightClick;
+
+            public void OnPointerClick(PointerEventData eventData)
+            {
+                if (eventData != null && eventData.button == PointerEventData.InputButton.Right)
+                    OnRightClick?.Invoke();
+            }
         }
 
         public bool IsCollapsed => _collapsed;
@@ -61,6 +90,12 @@ namespace PlanetDiscover.Presentation.UI
         public string ItemAt(int i) => i >= 0 && i < _assigned.Length ? _assigned[i] : null;
         public string KeycapAt(int i) => i >= 0 && i < _slots.Length && _slots[i] != null ? _slots[i].Key.text : "";
         public string CountTextAt(int i) => i >= 0 && i < _slots.Length && _slots[i] != null ? _slots[i].Count.text : "";
+        public GameObject SlotGameObjectAt(int i) => i >= 0 && i < _slots.Length && _slots[i] != null ? _slots[i].Root : null;
+        public bool IsQuickSelectMenuOpen => _quickSelectRoot != null && _quickSelectRoot.gameObject.activeSelf;
+        public int QuickSelectSlotIndex => IsQuickSelectMenuOpen ? _quickSelectSlotIndex : -1;
+        public int QuickSelectOptionCount => _quickSelectOptionItemIds.Count;
+        public IReadOnlyList<string> QuickSelectOptionItemIds => _quickSelectOptionItemIds;
+        public RectTransform QuickSelectMenuRect => _quickSelectRoot;
 
         private CanvasGroup _panelGroup;
 
@@ -96,6 +131,7 @@ namespace PlanetDiscover.Presentation.UI
         public void SetCollapsed(bool collapsed, bool instant = false)
         {
             _collapsed = collapsed;
+            if (collapsed) CloseQuickSelectMenu();
             PlayerPrefs.SetInt(PrefKeyCollapsed, collapsed ? 1 : 0);
             if (instant) _slide01 = collapsed ? 1f : 0f;
             ApplyLayout();
@@ -109,11 +145,17 @@ namespace PlanetDiscover.Presentation.UI
             HudSafeArea.Changed += OnInsetChanged;
         }
 
-        private void OnDisable() => HudSafeArea.Changed -= OnInsetChanged;
+        private void OnDisable()
+        {
+            CloseQuickSelectMenu();
+            HudSafeArea.Changed -= OnInsetChanged;
+        }
 
         private void OnInsetChanged()
         {
             if (this == null) { HudSafeArea.Changed -= OnInsetChanged; return; }
+            if (HudRightRailStyle.YieldsToSidebar(HudSafeArea.RightInset))
+                CloseQuickSelectMenu();
             ApplyLayout();
         }
 
@@ -172,6 +214,8 @@ namespace PlanetDiscover.Presentation.UI
             tabBtn.onClick.AddListener(ToggleCollapsed);
             _tabGlyph = HudRightRailStyle.AddText(_tabImg.transform, "Glyph", _font, "»", 18, HudRightRailStyle.NeonCyan, TextAnchor.MiddleCenter);
             HudRightRailStyle.Stretch(_tabGlyph);
+
+            BuildQuickSelectMenu();
         }
 
         private Slot BuildSlot(int index, float top)
@@ -184,6 +228,9 @@ namespace PlanetDiscover.Presentation.UI
             var cb = btn.colors; cb.highlightedColor = new Color(0.80f, 0.96f, 1f, 1f); cb.pressedColor = new Color(0.55f, 0.82f, 1f, 1f); btn.colors = cb;
             int idx = index;
             btn.onClick.AddListener(() => TryUse(idx));
+
+            var rightClick = well.gameObject.AddComponent<SlotRightClickHandler>();
+            rightClick.OnRightClick = () => ToggleQuickSelectMenu(idx);
 
             var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
             iconGo.transform.SetParent(well.transform, false);
@@ -212,7 +259,7 @@ namespace PlanetDiscover.Presentation.UI
             var count = HudRightRailStyle.AddText(countChip.transform, "Count", _font, "", 10, Color.white, TextAnchor.MiddleCenter);
             HudRightRailStyle.Stretch(count);
 
-            return new Slot { Icon = icon, Cd = cd, Flash = flash, Count = count, CountChip = countChip.gameObject, Key = key, Empty = empty.gameObject };
+            return new Slot { Root = well.gameObject, Icon = icon, Cd = cd, Flash = flash, Count = count, CountChip = countChip.gameObject, Key = key, Empty = empty.gameObject };
         }
 
         public static string KeycapFor(int index)
@@ -322,6 +369,7 @@ namespace PlanetDiscover.Presentation.UI
 
             _assigned[target] = itemId;
             _pinned[target] = true;
+            _manuallyCleared[target] = false;
             assignedSlot = target;
             keycap = KeycapFor(target);
             _flash[target] = 1f;
@@ -330,7 +378,7 @@ namespace PlanetDiscover.Presentation.UI
             return true;
         }
 
-        /// <summary>Anexa (fixa) um item consumível em um slot específico (0..3: R/T/G/V), substituindo o que estava lá.</summary>
+        /// <summary>Anexa (fixa) um item consumível em um slot específico (0..3: R/T/G/V), substituindo ou trocando com o que estava lá.</summary>
         public bool AssignSlot(int index, string itemId, out string replacedItemId, out string keycap)
         {
             replacedItemId = "";
@@ -338,7 +386,8 @@ namespace PlanetDiscover.Presentation.UI
             if (index < 0 || index >= _assigned.Length || string.IsNullOrEmpty(itemId) || !HudConsumableQuickBar.IsUsableConsumable(itemId)) return false;
 
             string previous = _assigned[index];
-            if (!string.IsNullOrEmpty(previous) && !string.Equals(previous, itemId, StringComparison.OrdinalIgnoreCase))
+            bool hadPrevious = !string.IsNullOrEmpty(previous) && !string.Equals(previous, itemId, StringComparison.OrdinalIgnoreCase);
+            if (hadPrevious)
                 replacedItemId = previous;
 
             for (int i = 0; i < _assigned.Length; i++)
@@ -346,18 +395,379 @@ namespace PlanetDiscover.Presentation.UI
                 if (i == index) continue;
                 if (string.Equals(_assigned[i], itemId, StringComparison.OrdinalIgnoreCase))
                 {
-                    _assigned[i] = null;
-                    _pinned[i] = false;
+                    if (hadPrevious)
+                    {
+                        // Troca limpa entre os dois slots (o jogador não perde a poção anterior da barra)
+                        _assigned[i] = previous;
+                        _pinned[i] = true;
+                        _manuallyCleared[i] = false;
+                        _flash[i] = 0.75f;
+                    }
+                    else
+                    {
+                        _assigned[i] = null;
+                        _pinned[i] = false;
+                        _manuallyCleared[i] = true;
+                    }
                 }
             }
 
             _assigned[index] = itemId;
             _pinned[index] = true;
+            _manuallyCleared[index] = false;
             keycap = KeycapFor(index);
             _flash[index] = 1f;
+            _flashColor[index] = PotionLiquidPalette.Resolve(itemId).Primary;
             if (_collapsed) SetCollapsed(false);
             Refresh();
             return true;
+        }
+
+        /// <summary>Remove a poção/consumível de um slot específico, mantendo-o vazio até o jogador colocar outra.</summary>
+        public bool ClearSlot(int index)
+        {
+            if (index < 0 || index >= _assigned.Length) return false;
+            _assigned[index] = null;
+            _pinned[index] = false;
+            _manuallyCleared[index] = true;
+            _flash[index] = 0.65f;
+            _flashColor[index] = new Color(0.55f, 0.75f, 0.92f, 1f);
+            Refresh();
+            return true;
+        }
+
+        // ================== Menu de Seleção Rápida (Clique Direito) ==================
+        private void BuildQuickSelectMenu()
+        {
+            const float menuWidth = 286f;
+            const float defaultHeight = 290f;
+
+            var go = new GameObject(QuickSelectMenuName, typeof(RectTransform));
+            go.transform.SetParent(_root, false);
+            _quickSelectRoot = (RectTransform)go.transform;
+            _quickSelectRoot.anchorMin = _quickSelectRoot.anchorMax = new Vector2(1f, 0f);
+            _quickSelectRoot.pivot = new Vector2(1f, 0f);
+            _quickSelectRoot.anchoredPosition = new Vector2(-(HudRightRailStyle.DockWidth + HudRightRailStyle.DockTabWidth + 10f), 0f);
+            _quickSelectRoot.sizeDelta = new Vector2(menuWidth, defaultHeight);
+
+            var bg = HudRightRailStyle.AddImage(_quickSelectRoot, "Glass", HudRightRailStyle.GlassPanel, Color.white);
+            bg.raycastTarget = true;
+            HudRightRailStyle.Stretch(bg, -6f);
+
+            var rim = HudRightRailStyle.AddImage(_quickSelectRoot, "Rim", HudRightRailStyle.RimOnly, new Color(0.32f, 0.90f, 1f, 0.85f));
+            HudRightRailStyle.Stretch(rim, 0f);
+
+            // Cabeçalho: Título + subtítulo + botão fechar
+            _quickSelectTitle = HudRightRailStyle.AddText(_quickSelectRoot, "Title", _font, "SELEÇÃO RÁPIDA", 12, HudRightRailStyle.NeonCyan, TextAnchor.MiddleLeft);
+            HudRightRailStyle.Place(_quickSelectTitle, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -8f), new Vector2(-42f, 18f));
+            var titleRt = (RectTransform)_quickSelectTitle.transform;
+            titleRt.offsetMin = new Vector2(12f, -26f);
+            titleRt.offsetMax = new Vector2(-34f, -8f);
+
+            _quickSelectSubtitle = HudRightRailStyle.AddText(_quickSelectRoot, "Subtitle", _font, "", 10, HudRightRailStyle.TextMuted, TextAnchor.MiddleLeft, FontStyle.Normal);
+            var subRt = (RectTransform)_quickSelectSubtitle.transform;
+            subRt.anchorMin = new Vector2(0f, 1f);
+            subRt.anchorMax = new Vector2(1f, 1f);
+            subRt.pivot = new Vector2(0.5f, 1f);
+            subRt.offsetMin = new Vector2(12f, -42f);
+            subRt.offsetMax = new Vector2(-12f, -26f);
+
+            var closeImg = HudRightRailStyle.AddImage(_quickSelectRoot, "CloseBtn", HudRightRailStyle.Chip, Color.white);
+            closeImg.raycastTarget = true;
+            HudRightRailStyle.Place(closeImg, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-8f, -8f), new Vector2(22f, 20f));
+            var closeBtn = closeImg.gameObject.AddComponent<Button>();
+            closeBtn.targetGraphic = closeImg;
+            closeBtn.onClick.AddListener(CloseQuickSelectMenu);
+            var closeTxt = HudRightRailStyle.AddText(closeImg.transform, "X", _font, "✕", 11, HudRightRailStyle.TextBright, TextAnchor.MiddleCenter);
+            HudRightRailStyle.Stretch(closeTxt);
+
+            // Área rolável das poções/consumíveis disponíveis
+            var scrollGo = new GameObject("Scroll", typeof(RectTransform), typeof(ScrollRect));
+            scrollGo.transform.SetParent(_quickSelectRoot, false);
+            var scrollRt = (RectTransform)scrollGo.transform;
+            scrollRt.anchorMin = Vector2.zero;
+            scrollRt.anchorMax = Vector2.one;
+            scrollRt.offsetMin = new Vector2(8f, 40f);
+            scrollRt.offsetMax = new Vector2(-8f, -46f);
+
+            var vpGo = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D), typeof(Image));
+            vpGo.transform.SetParent(scrollRt, false);
+            var vpRt = (RectTransform)vpGo.transform;
+            HudRightRailStyle.Stretch(vpRt);
+            var vpImg = vpGo.GetComponent<Image>();
+            vpImg.color = new Color(0f, 0f, 0f, 0f);
+            vpImg.raycastTarget = true;
+
+            var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
+            contentGo.transform.SetParent(vpRt, false);
+            _quickSelectListContent = (RectTransform)contentGo.transform;
+            _quickSelectListContent.anchorMin = new Vector2(0f, 1f);
+            _quickSelectListContent.anchorMax = new Vector2(1f, 1f);
+            _quickSelectListContent.pivot = new Vector2(0.5f, 1f);
+            _quickSelectListContent.anchoredPosition = Vector2.zero;
+            _quickSelectListContent.sizeDelta = Vector2.zero;
+
+            var vlg = contentGo.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 5f;
+            vlg.padding = new RectOffset(2, 2, 2, 2);
+            vlg.childAlignment = TextAnchor.UpperCenter;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = false;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+
+            var csf = contentGo.GetComponent<ContentSizeFitter>();
+            csf.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            var sr = scrollGo.GetComponent<ScrollRect>();
+            sr.viewport = vpRt;
+            sr.content = _quickSelectListContent;
+            sr.horizontal = false;
+            sr.vertical = true;
+            sr.movementType = ScrollRect.MovementType.Clamped;
+            sr.scrollSensitivity = 28f;
+
+            // Rodapé: botão "Remover do slot" (ou "Abrir Bolsa [I]")
+            var clearImg = HudRightRailStyle.AddImage(_quickSelectRoot, "ClearSlotBtn", HudRightRailStyle.Chip, new Color(0.95f, 0.85f, 0.90f, 1f));
+            clearImg.raycastTarget = true;
+            var clearRt = (RectTransform)clearImg.transform;
+            clearRt.anchorMin = new Vector2(0f, 0f);
+            clearRt.anchorMax = new Vector2(1f, 0f);
+            clearRt.pivot = new Vector2(0.5f, 0f);
+            clearRt.offsetMin = new Vector2(10f, 8f);
+            clearRt.offsetMax = new Vector2(-10f, 34f);
+            _quickSelectClearBtn = clearImg.gameObject.AddComponent<Button>();
+            _quickSelectClearBtn.targetGraphic = clearImg;
+            var ccb = _quickSelectClearBtn.colors;
+            ccb.highlightedColor = new Color(1f, 0.72f, 0.72f, 1f);
+            ccb.pressedColor = new Color(0.85f, 0.45f, 0.48f, 1f);
+            _quickSelectClearBtn.colors = ccb;
+            _quickSelectClearLbl = HudRightRailStyle.AddText(clearImg.transform, "Label", _font, "", 11, new Color(1f, 0.82f, 0.62f, 1f), TextAnchor.MiddleCenter);
+            HudRightRailStyle.Stretch(_quickSelectClearLbl);
+
+            _quickSelectRoot.gameObject.SetActive(false);
+        }
+
+        public void ToggleQuickSelectMenu(int slotIndex)
+        {
+            if (IsQuickSelectMenuOpen && _quickSelectSlotIndex == slotIndex)
+                CloseQuickSelectMenu();
+            else
+                OpenQuickSelectMenu(slotIndex);
+        }
+
+        public void OpenQuickSelectMenu(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _assigned.Length || _quickSelectRoot == null) return;
+            if (_collapsed) SetCollapsed(false, instant: true);
+
+            _quickSelectSlotIndex = slotIndex;
+            _quickSelectOpenedFrame = Time.frameCount;
+            RebuildQuickSelectEntries();
+            _quickSelectRoot.gameObject.SetActive(true);
+            _quickSelectRoot.SetAsLastSibling();
+        }
+
+        public void CloseQuickSelectMenu()
+        {
+            _quickSelectSlotIndex = -1;
+            if (_quickSelectRoot != null && _quickSelectRoot.gameObject.activeSelf)
+                _quickSelectRoot.gameObject.SetActive(false);
+        }
+
+        public bool SelectQuickPotionForSlot(int slotIndex, string itemId)
+        {
+            if (slotIndex < 0 || slotIndex >= _assigned.Length || string.IsNullOrEmpty(itemId)) return false;
+            bool wasEmpty = string.IsNullOrEmpty(_assigned[slotIndex]);
+            if (!AssignSlot(slotIndex, itemId, out _, out string keycap)) return false;
+
+            var def = ItemCatalog.Get(itemId);
+            string displayName = def != null ? LocalizationCatalog.TranslateText(def.Name) : itemId;
+            string toast = wasEmpty
+                ? LocalizationCatalog.T($"[{keycap}] {displayName} equipada no atalho rápido!", $"[{keycap}] {displayName} placed in quick slot!", GameSettingsManager.CurrentLanguage)
+                : LocalizationCatalog.T($"[{keycap}] Trocado para {displayName}!", $"[{keycap}] Swapped to {displayName}!", GameSettingsManager.CurrentLanguage);
+            _toastCallback?.Invoke(toast);
+            CloseQuickSelectMenu();
+            return true;
+        }
+
+        private void RebuildQuickSelectEntries()
+        {
+            if (_quickSelectListContent == null || _quickSelectSlotIndex < 0 || _quickSelectSlotIndex >= _assigned.Length)
+                return;
+
+            for (int i = _quickSelectListContent.childCount - 1; i >= 0; i--)
+            {
+                var child = _quickSelectListContent.GetChild(i).gameObject;
+                if (Application.isPlaying) Destroy(child);
+                else DestroyImmediate(child);
+            }
+            _quickSelectOptionItemIds.Clear();
+
+            int slotIdx = _quickSelectSlotIndex;
+            string keycap = KeycapFor(slotIdx);
+            string currentId = _assigned[slotIdx];
+            bool slotEmpty = string.IsNullOrEmpty(currentId);
+
+            if (_quickSelectTitle != null)
+                _quickSelectTitle.text = LocalizationCatalog.T($"SELEÇÃO RÁPIDA · SLOT [{keycap}]", $"QUICK SELECT · SLOT [{keycap}]", GameSettingsManager.CurrentLanguage);
+            if (_quickSelectSubtitle != null)
+            {
+                _quickSelectSubtitle.text = slotEmpty
+                    ? LocalizationCatalog.T("Slot vazio — clique numa poção para colocar", "Empty slot — click a potion to place it", GameSettingsManager.CurrentLanguage)
+                    : LocalizationCatalog.T("Clique para trocar a poção deste atalho", "Click to swap the potion in this slot", GameSettingsManager.CurrentLanguage);
+            }
+
+            var available = HudConsumableQuickBar.ListUsableConsumables(_session);
+            for (int i = 0; i < available.Count; i++)
+            {
+                string itemId = available[i];
+                int count = HudConsumableQuickBar.CountOf(_session, itemId);
+                if (count <= 0) continue;
+                _quickSelectOptionItemIds.Add(itemId);
+                BuildQuickSelectOptionRow(slotIdx, itemId, count, currentId);
+            }
+
+            if (_quickSelectOptionItemIds.Count == 0)
+            {
+                var emptyRow = new GameObject("EmptyNotice", typeof(RectTransform), typeof(LayoutElement));
+                emptyRow.transform.SetParent(_quickSelectListContent, false);
+                var le = emptyRow.GetComponent<LayoutElement>();
+                le.preferredHeight = 56f;
+                var msg = HudRightRailStyle.AddText(emptyRow.transform, "Msg", _font,
+                    LocalizationCatalog.T("Nenhuma poção ou consumível na mochila.\nCompre ou encontre poções para equipar aqui.", "No potions or consumables in backpack.\nBuy or loot potions to equip here.", GameSettingsManager.CurrentLanguage),
+                    11, HudRightRailStyle.TextMuted, TextAnchor.MiddleCenter, FontStyle.Normal);
+                msg.horizontalOverflow = HorizontalWrapMode.Wrap;
+                HudRightRailStyle.Stretch(msg, 6f);
+            }
+
+            if (_quickSelectClearBtn != null && _quickSelectClearLbl != null)
+            {
+                _quickSelectClearBtn.onClick.RemoveAllListeners();
+                if (!slotEmpty)
+                {
+                    _quickSelectClearBtn.gameObject.SetActive(true);
+                    _quickSelectClearLbl.text = LocalizationCatalog.T($"Remover poção do slot [{keycap}]", $"Clear slot [{keycap}]", GameSettingsManager.CurrentLanguage);
+                    _quickSelectClearBtn.onClick.AddListener(() =>
+                    {
+                        ClearSlot(slotIdx);
+                        _toastCallback?.Invoke(LocalizationCatalog.T($"Slot [{keycap}] esvaziado. Clique direito para equipar novamente.", $"Slot [{keycap}] cleared. Right-click to equip again.", GameSettingsManager.CurrentLanguage));
+                        CloseQuickSelectMenu();
+                    });
+                }
+                else
+                {
+                    _quickSelectClearBtn.gameObject.SetActive(true);
+                    _quickSelectClearLbl.text = LocalizationCatalog.T($"Abrir Bolsa [{ShortKey(GameInputAction.Inventory, "I")}]", $"Open Bag [{ShortKey(GameInputAction.Inventory, "I")}]", GameSettingsManager.CurrentLanguage);
+                    _quickSelectClearBtn.onClick.AddListener(() =>
+                    {
+                        CloseQuickSelectMenu();
+                        OpenBag();
+                    });
+                }
+            }
+
+            // Altura adaptativa (até 6 opções visíveis sem cortar na tela)
+            int visibleRows = Mathf.Clamp(Mathf.Max(1, _quickSelectOptionItemIds.Count), 1, 6);
+            float listH = _quickSelectOptionItemIds.Count == 0 ? 64f : visibleRows * 48f + Mathf.Max(0, visibleRows - 1) * 5f + 8f;
+            float menuH = Mathf.Clamp(46f + listH + 44f, 152f, 386f);
+            _quickSelectRoot.sizeDelta = new Vector2(286f, menuH);
+        }
+
+        private void BuildQuickSelectOptionRow(int targetSlotIdx, string itemId, int count, string currentSlotItemId)
+        {
+            var def = ItemCatalog.Get(itemId);
+            bool isCurrentInThisSlot = string.Equals(itemId, currentSlotItemId, StringComparison.OrdinalIgnoreCase);
+            int otherSlotIndex = -1;
+            for (int s = 0; s < _assigned.Length; s++)
+            {
+                if (s != targetSlotIdx && string.Equals(_assigned[s], itemId, StringComparison.OrdinalIgnoreCase))
+                {
+                    otherSlotIndex = s;
+                    break;
+                }
+            }
+
+            var rowBg = HudRightRailStyle.AddImage(_quickSelectListContent, "Option_" + itemId, HudRightRailStyle.SlotWell,
+                isCurrentInThisSlot ? new Color(0.88f, 1f, 0.96f, 1f) : Color.white);
+            rowBg.raycastTarget = true;
+            var le = rowBg.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = 46f;
+            le.minHeight = 46f;
+
+            var btn = rowBg.gameObject.AddComponent<Button>();
+            btn.targetGraphic = rowBg;
+            var cb = btn.colors;
+            cb.highlightedColor = new Color(0.76f, 0.96f, 1f, 1f);
+            cb.pressedColor = new Color(0.52f, 0.84f, 1f, 1f);
+            btn.colors = cb;
+            string capturedId = itemId;
+            btn.onClick.AddListener(() => SelectQuickPotionForSlot(targetSlotIdx, capturedId));
+
+            if (isCurrentInThisSlot)
+            {
+                var hi = HudRightRailStyle.AddImage(rowBg.transform, "ActiveRim", HudRightRailStyle.RimOnly, CosmicTheme.Gold);
+                HudRightRailStyle.Stretch(hi, 0f);
+            }
+
+            // Ícone da poção (34x34)
+            var icoGo = new GameObject("Icon", typeof(RectTransform), typeof(RawImage));
+            icoGo.transform.SetParent(rowBg.transform, false);
+            HudRightRailStyle.Place((RectTransform)icoGo.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(6f, 0f), new Vector2(34f, 34f));
+            var ico = icoGo.GetComponent<RawImage>();
+            ico.raycastTarget = false;
+            string texPath = def != null ? def.GetThumbnailResourcePath() : null;
+            ico.texture = string.IsNullOrEmpty(texPath) ? null : HudUiKit.LoadTexture(texPath);
+            ico.enabled = ico.texture != null;
+
+            // Nome + resumo curto do efeito
+            string displayName = def != null ? LocalizationCatalog.TranslateText(def.Name) : itemId;
+            var nameTxt = HudRightRailStyle.AddText(rowBg.transform, "Name", _font, displayName, 12,
+                isCurrentInThisSlot ? CosmicTheme.Gold : HudRightRailStyle.TextBright, TextAnchor.MiddleLeft);
+            var nrt = (RectTransform)nameTxt.transform;
+            nrt.anchorMin = new Vector2(0f, 0.5f);
+            nrt.anchorMax = new Vector2(1f, 1f);
+            nrt.offsetMin = new Vector2(46f, 0f);
+            nrt.offsetMax = new Vector2(-46f, -3f);
+
+            string effectSummary = BuildShortConsumableEffectSummary(def, isCurrentInThisSlot, otherSlotIndex);
+            var subTxt = HudRightRailStyle.AddText(rowBg.transform, "Sub", _font, effectSummary, 10,
+                isCurrentInThisSlot ? new Color(0.55f, 0.96f, 0.78f, 1f) : HudRightRailStyle.TextMuted, TextAnchor.MiddleLeft, FontStyle.Normal);
+            var srt = (RectTransform)subTxt.transform;
+            srt.anchorMin = new Vector2(0f, 0f);
+            srt.anchorMax = new Vector2(1f, 0.5f);
+            srt.offsetMin = new Vector2(46f, 3f);
+            srt.offsetMax = new Vector2(-46f, 0f);
+
+            // Quantidade (×N)
+            var qtyChip = HudRightRailStyle.AddImage(rowBg.transform, "QtyChip", HudRightRailStyle.Chip, Color.white);
+            HudRightRailStyle.Place(qtyChip, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-6f, 0f), new Vector2(36f, 20f));
+            var qtyTxt = HudRightRailStyle.AddText(qtyChip.transform, "Qty", _font, count > 99 ? "×99+" : $"×{count}", 10, Color.white, TextAnchor.MiddleCenter);
+            HudRightRailStyle.Stretch(qtyTxt);
+        }
+
+        private static string BuildShortConsumableEffectSummary(ItemDefinition def, bool isCurrentInThisSlot, int otherSlotIndex)
+        {
+            string tag = "";
+            if (isCurrentInThisSlot)
+                tag = LocalizationCatalog.T("ATUAL", "EQUIPPED", GameSettingsManager.CurrentLanguage);
+            else if (otherSlotIndex >= 0)
+                tag = LocalizationCatalog.T($"Trocar com [{KeycapFor(otherSlotIndex)}]", $"Swap with [{KeycapFor(otherSlotIndex)}]", GameSettingsManager.CurrentLanguage);
+
+            string stat = "";
+            if (def != null)
+            {
+                if (def.HealHp > 0 && def.RestoreMp > 0) stat = $"+{def.HealHp} HP · +{def.RestoreMp} MP";
+                else if (def.HealHp > 0) stat = $"+{def.HealHp} HP";
+                else if (def.RestoreMp > 0) stat = $"+{def.RestoreMp} MP";
+                else if (PotionBuffSystem.IsBuffPotion(def.Id)) stat = LocalizationCatalog.T("Buff de Combate", "Combat Buff", GameSettingsManager.CurrentLanguage);
+                else if (def.Category == ItemCategory.Food) stat = LocalizationCatalog.T("Alimento · Buff", "Food · Buff", GameSettingsManager.CurrentLanguage);
+                else stat = LocalizationCatalog.T("Consumível", "Consumable", GameSettingsManager.CurrentLanguage);
+            }
+
+            if (string.IsNullOrEmpty(tag)) return stat;
+            return string.IsNullOrEmpty(stat) ? tag : $"{stat} · {tag}";
         }
 
         private void AutoFill()
@@ -375,7 +785,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             for (int i = 0; i < _assigned.Length; i++)
             {
-                if (!string.IsNullOrEmpty(_assigned[i])) continue;
+                if (!string.IsNullOrEmpty(_assigned[i]) || _manuallyCleared[i]) continue;
                 for (int a = 0; a < available.Count; a++)
                 {
                     if (Array.IndexOf(_assigned, available[a]) >= 0) continue;
@@ -414,7 +824,10 @@ namespace PlanetDiscover.Presentation.UI
             string id = _assigned[index];
             if (string.IsNullOrEmpty(id))
             {
-                _toastCallback?.Invoke($"Slot [{KeycapFor(index)}] vazio.");
+                _toastCallback?.Invoke(LocalizationCatalog.T(
+                    $"Slot [{KeycapFor(index)}] vazio — clique com o botão direito para colocar uma poção.",
+                    $"Slot [{KeycapFor(index)}] empty — right-click to place a potion.",
+                    GameSettingsManager.CurrentLanguage));
                 return false;
             }
             var squad = _session.PlayerSquad;
@@ -461,6 +874,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OpenBag()
         {
+            CloseQuickSelectMenu();
             var host = _hostFactory?.Invoke();
             if (host != null) GameplayShortcutRouter.TryInvokeSafe(host, GameInputAction.Inventory);
         }
@@ -490,6 +904,26 @@ namespace PlanetDiscover.Presentation.UI
             }
             _refreshTimer -= dt;
             if (_refreshTimer <= 0f) { _refreshTimer = 0.5f; Refresh(); }
+
+            if (IsQuickSelectMenuOpen)
+            {
+                var kbQuick = Keyboard.current;
+                if (kbQuick != null && kbQuick.escapeKey.wasPressedThisFrame)
+                {
+                    CloseQuickSelectMenu();
+                }
+                else if (Time.frameCount > _quickSelectOpenedFrame && Mouse.current != null &&
+                    (Mouse.current.leftButton.wasPressedThisFrame || Mouse.current.rightButton.wasPressedThisFrame))
+                {
+                    Vector2 mp = Mouse.current.position.ReadValue();
+                    var canvas = _root != null ? _root.GetComponentInParent<Canvas>() : null;
+                    Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+                    bool inMenu = _quickSelectRoot != null && RectTransformUtility.RectangleContainsScreenPoint(_quickSelectRoot, mp, cam);
+                    bool inDock = _panel != null && RectTransformUtility.RectangleContainsScreenPoint(_panel, mp, cam);
+                    if (!inMenu && !inDock)
+                        CloseQuickSelectMenu();
+                }
+            }
 
             if (_session == null || Time.timeScale <= 0f || HudShortcutsMenu.IsAnyBlockingInput) return;
             if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null

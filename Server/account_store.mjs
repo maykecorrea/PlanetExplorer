@@ -242,7 +242,7 @@ export function migrateAccountsSchema(db) {
   tx();
 }
 
-export function createAccountStore(db, { now = () => new Date(), sendEmail = sendPasswordRecoveryEmail, gemRules, gemMode } = {}) {
+export function createAccountStore(db, { now = () => new Date(), sendEmail = sendPasswordRecoveryEmail, gemRules, gemMode, onSaveStored = null } = {}) {
   // Engaste de Gemas: valida o manifesto data.gems enviado junto do save (o save em si vem cifrado).
   const gems = gemRules === undefined ? getDefaultGemRules() : gemRules;
   const gemsMode = gemMode || gemValidationMode();
@@ -542,7 +542,7 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
       };
     },
 
-    putSave(auth, slot, { data, baseVersion, meta, autoCheckpoint } = {}) {
+    putSave(auth, slot, { data, baseVersion, meta, autoCheckpoint, gameProfile } = {}) {
       if (!SLOT_RE.test(slot)) return { status: 400, body: { ok: false, error: 'Slot inválido.', code: 'invalid_slot' } };
       if (data === undefined || data === null) return { status: 400, body: { ok: false, error: 'Campo data obrigatório.', code: 'invalid_data' } };
       const base = Number(baseVersion);
@@ -683,6 +683,9 @@ export function createAccountStore(db, { now = () => new Date(), sendEmail = sen
       if (gemVenueWarning) okBody.gemVenueWarning = gemVenueWarning;
       if (gemReport && (gemReport.warnings.length || gemReport.errors.length)) {
         okBody.gemWarnings = [...gemReport.errors, ...gemReport.warnings].slice(0, 20);
+      }
+      if (onSaveStored && gameProfile && typeof gameProfile === 'object') {
+        try { onSaveStored(auth.account.id, slot, gameProfile); } catch { /* não bloqueia o save */ }
       }
       return { status: 200, body: okBody };
     },

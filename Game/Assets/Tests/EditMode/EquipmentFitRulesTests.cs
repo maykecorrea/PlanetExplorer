@@ -52,8 +52,8 @@ namespace PlanetDiscover.Tests.EditMode
         {
             CollectionAssert.AreEqual(new[] { "Spine2", "Spine1", "Spine", "Hips" },
                 EquipmentFitRules.GetSocketFallbackChain(EquipmentSlot.Armor, false));
-            Assert.AreEqual("LeftShoulder", EquipmentFitRules.GetSocketFallbackChain(EquipmentSlot.Shoulder, false)[0]);
-            Assert.AreEqual("RightShoulder", EquipmentFitRules.GetSocketFallbackChain(EquipmentSlot.Shoulder, true)[0]);
+            Assert.AreEqual("LeftArm", EquipmentFitRules.GetSocketFallbackChain(EquipmentSlot.Arm, false)[0]);
+            Assert.AreEqual("RightArm", EquipmentFitRules.GetSocketFallbackChain(EquipmentSlot.Arm, true)[0]);
             Assert.AreEqual("RightFoot", EquipmentFitRules.GetSocketFallbackChain(EquipmentSlot.Feet, true)[0]);
             Assert.AreEqual("LeftArm", EquipmentFitRules.GetChildBoneName("LeftShoulder"));
             Assert.AreEqual("Neck", EquipmentFitRules.GetChildBoneName("Spine2"));
@@ -62,25 +62,23 @@ namespace PlanetDiscover.Tests.EditMode
         [Test]
         public void RigidPlacement_IsDerivedFromBoneLengthAndMeshBounds_NotMagicNumbers()
         {
-            // Ombreira na junta do ombro (fim da clavícula), largura proporcional à clavícula.
-            var a = EquipmentFitRules.ComputeRigidPlacement(EquipmentSlot.Shoulder, 0.14f, 0.147f, 0.10f, 0.12f);
-            Assert.AreEqual(1f, a.AlongBone, 1e-5f);
-            Assert.AreEqual(1f, a.UniformScale, 0.02f, "Malha já do tamanho do deltoide não deve ser reescalada.");
-            Assert.Greater(a.UpOffset, 0f, "Ombreira deve assentar acima do deltoide.");
+            // Braçadeira no meio do braço, largura proporcional ao comprimento do osso.
+            var a = EquipmentFitRules.ComputeRigidPlacement(EquipmentSlot.Arm, 0.28f, 0.112f, 0.10f, 0.11f);
+            Assert.AreEqual(0.45f, a.AlongBone, 1e-5f);
+            Assert.AreEqual(1f, a.UniformScale, 0.02f, "Malha já do tamanho do braço não deve ser reescalada.");
             Assert.Greater(a.OutwardOffset, 0f);
 
-            // Mesma malha num corpo menor (clavícula 0.12) encolhe proporcionalmente.
-            var b = EquipmentFitRules.ComputeRigidPlacement(EquipmentSlot.Shoulder, 0.12f, 0.147f, 0.10f, 0.12f);
-            Assert.AreEqual(0.12f / 0.14f, b.UniformScale / a.UniformScale, 0.02f);
+            // Mesma malha num corpo menor (braço 0.24) encolhe proporcionalmente.
+            var b = EquipmentFitRules.ComputeRigidPlacement(EquipmentSlot.Arm, 0.24f, 0.112f, 0.10f, 0.11f);
+            Assert.AreEqual(0.24f / 0.28f, b.UniformScale / a.UniformScale, 0.02f);
 
             // Malha exportada 100x menor/maior (erro de UnitScale) é limitada, nunca some nem vira gigante.
-            var tiny = EquipmentFitRules.ComputeRigidPlacement(EquipmentSlot.Shoulder, 0.14f, 0.0015f, 0.001f, 0.001f);
-            var huge = EquipmentFitRules.ComputeRigidPlacement(EquipmentSlot.Shoulder, 0.14f, 14.7f, 10f, 12f);
+            var tiny = EquipmentFitRules.ComputeRigidPlacement(EquipmentSlot.Arm, 0.28f, 0.0015f, 0.001f, 0.001f);
+            var huge = EquipmentFitRules.ComputeRigidPlacement(EquipmentSlot.Arm, 0.28f, 14.7f, 10f, 12f);
             Assert.AreEqual(EquipmentFitRules.MaxRigidScale, tiny.UniformScale, 1e-5f);
             Assert.AreEqual(EquipmentFitRules.MinRigidScale, huge.UniformScale, 1e-5f);
 
-            // Braçadeira no meio do braço; coroa sobre o crânio.
-            Assert.AreEqual(0.45f, EquipmentFitRules.ComputeRigidPlacement(EquipmentSlot.Arm, 0.28f, 0.11f, 0.1f, 0.11f).AlongBone, 1e-5f);
+            // Coroa sobre o crânio.
             Assert.Greater(EquipmentFitRules.ComputeRigidPlacement(EquipmentSlot.Headpiece, 0.2f, 0.19f, 0.08f, 0.2f).AlongBone, 0.3f);
         }
 

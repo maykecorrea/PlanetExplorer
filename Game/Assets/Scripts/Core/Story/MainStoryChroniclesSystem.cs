@@ -952,7 +952,278 @@ namespace PlanetDiscover.Core.Story
         {
             if (state == null || state.ChroniclesCompleted || state.CurrentChapterIndex < 0 || state.CurrentChapterIndex >= Chapters.Count)
                 return null;
-            return Chapters[state.CurrentChapterIndex];
+
+            int idx = state.CurrentChapterIndex;
+            if (state.CompletedChapterIds != null)
+            {
+                while (idx < Chapters.Count && state.CompletedChapterIds.Contains(Chapters[idx].ChapterId))
+                    idx++;
+            }
+            if (idx >= Chapters.Count)
+                return null;
+            return Chapters[idx];
+        }
+
+        public static ChronicleChapterDefinition GetChapterById(string chapterId)
+        {
+            if (string.IsNullOrWhiteSpace(chapterId)) return null;
+            for (int i = 0; i < Chapters.Count; i++)
+            {
+                if (string.Equals(Chapters[i].ChapterId, chapterId, StringComparison.OrdinalIgnoreCase))
+                    return Chapters[i];
+            }
+            return null;
+        }
+
+        public static void EnsureStateLists(MainStoryChroniclesState state)
+        {
+            if (state == null) return;
+            if (state.CollectedSwordFragmentNames == null) state.CollectedSwordFragmentNames = new List<string>();
+            if (state.CompletedChapterIds == null) state.CompletedChapterIds = new List<string>();
+            if (state.RecruitedLegendaryIds == null) state.RecruitedLegendaryIds = new List<string>();
+            if (state.SavedAnchorNpcs == null) state.SavedAnchorNpcs = new List<AnchorFateRecord>();
+            if (state.FallenAnchorMemorial == null) state.FallenAnchorMemorial = new List<AnchorFateRecord>();
+            if (state.UnlockedLifeLessons == null) state.UnlockedLifeLessons = new List<LifeLessonRecord>();
+            if (state.UnlockedCosmeticSignatures == null) state.UnlockedCosmeticSignatures = new List<string>();
+            if (state.WatchedCrewSceneIds == null) state.WatchedCrewSceneIds = new List<string>();
+            if (state.CurrentChapterIndex < 0) state.CurrentChapterIndex = 0;
+        }
+
+        /// <summary>
+        /// Garante que <see cref="MainStoryChroniclesState.CurrentChapterIndex"/> avance sempre além de
+        /// capítulos já presentes em <see cref="MainStoryChroniclesState.CompletedChapterIds"/> e zere os
+        /// contadores transitórios ao transicionar de ato.
+        /// </summary>
+        public static bool AdvancePastCompletedChapters(MainStoryChroniclesState state)
+        {
+            if (state == null) return false;
+            EnsureStateLists(state);
+            bool advanced = false;
+
+            while (state.CurrentChapterIndex < Chapters.Count &&
+                   state.CompletedChapterIds.Contains(Chapters[state.CurrentChapterIndex].ChapterId))
+            {
+                state.CurrentChapterIndex++;
+                state.CurrentChapterProgress = 0;
+                state.ChapterPuzzleSolved = false;
+                state.ChapterBossDefeated = false;
+                state.ChapterHordeCleared = false;
+                state.SelectedChapterStance = ChapterConsequenceStance.None;
+                advanced = true;
+            }
+
+            if (state.CurrentChapterIndex >= Chapters.Count)
+            {
+                state.CurrentChapterIndex = Chapters.Count;
+                if (!state.ChroniclesCompleted)
+                {
+                    state.ChroniclesCompleted = true;
+                    advanced = true;
+                }
+            }
+            return advanced;
+        }
+
+        private static bool RecordChapterCompletedSilently(
+            MainStoryChroniclesState state,
+            int chapterIndex,
+            PlanetDiscover.Core.Quests.SideQuestProgressState sideQuests)
+        {
+            if (state == null || chapterIndex < 0 || chapterIndex >= Chapters.Count) return false;
+            EnsureStateLists(state);
+            var ch = Chapters[chapterIndex];
+            bool changed = false;
+
+            if (!state.CompletedChapterIds.Contains(ch.ChapterId))
+            {
+                state.CompletedChapterIds.Add(ch.ChapterId);
+                changed = true;
+            }
+
+            if (ch.GrantsSwordFragmentNumber > 0)
+            {
+                if (state.SwordFragmentsCollected < ch.GrantsSwordFragmentNumber)
+                {
+                    state.SwordFragmentsCollected = ch.GrantsSwordFragmentNumber;
+                    changed = true;
+                }
+                if (!string.IsNullOrEmpty(ch.SwordFragmentName) &&
+                    !state.CollectedSwordFragmentNames.Contains(ch.SwordFragmentName))
+                {
+                    state.CollectedSwordFragmentNames.Add(ch.SwordFragmentName);
+                    changed = true;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(ch.FeaturedLegendaryId) &&
+                ch.FeaturedLegendaryId != "hero_prince_anu" &&
+                !state.RecruitedLegendaryIds.Contains(ch.FeaturedLegendaryId))
+            {
+                state.RecruitedLegendaryIds.Add(ch.FeaturedLegendaryId);
+                changed = true;
+            }
+
+            if (!string.IsNullOrEmpty(ch.LifeLessonTitle) &&
+                !state.UnlockedLifeLessons.Exists(l => l != null && l.ChapterId == ch.ChapterId))
+            {
+                state.UnlockedLifeLessons.Add(new LifeLessonRecord
+                {
+                    ChapterId = ch.ChapterId,
+                    LessonTitle = ch.LifeLessonTitle,
+                    LessonTeaching = ch.LifeLessonTeaching,
+                    AwakenedViaThirdWay = false
+                });
+                changed = true;
+            }
+
+            if (sideQuests != null && !string.IsNullOrEmpty(ch.UnlocksArcanaClassId))
+                sideQuests.UnlockClass(ch.UnlocksArcanaClassId);
+
+            if (AdvancePastCompletedChapters(state))
+                changed = true;
+
+            return changed;
+        }
+
+        /// <summary>
+        /// Motor único de sincronização cronológica da campanha no backend:
+        /// conecta Prólogo → Capítulo I (Khar-Dûn A/B/C) → Nave-Mãe → Capítulo II (Vael-Mora) →
+        /// Oficina do Anão → Capítulos III–X → Epílogo em sequência estrita e auto-repara saves
+        /// legados cujo <see cref="MainStoryChroniclesState.CurrentChapterIndex"/> havia travado em 0.
+        /// </summary>
+        public static bool SynchronizeChronologicalProgress(
+            MainStoryChroniclesState mainStory,
+            PlayerJourneyProgressState journey,
+            Chapter01TrilogyProgressState trilogy,
+            KharDunCenarioCBossDilemmaState cenarioCDilemma = null,
+            PlanetDiscover.Core.VaelMora.VaelMoraProgress vaelMora = null,
+            PlanetDiscover.Core.Quests.SideQuestProgressState sideQuests = null)
+        {
+            if (mainStory == null) return false;
+            EnsureStateLists(mainStory);
+            bool changed = false;
+
+            // 1. Reconcilia o estado interno da Trilogia de Khar-Dûn (Fase 1)
+            if (trilogy != null)
+            {
+                trilogy.ReconcileChronologicalState(
+                    cenarioCDilemma,
+                    journeyChapter01Completed: journey != null && journey.Chapter01Completed);
+            }
+
+            bool vaelMoraDone = (journey != null && journey.Chapter02Completed)
+                || (vaelMora != null && (vaelMora.Chapter02Completed || vaelMora.VaelDefeated))
+                || mainStory.CompletedChapterIds.Contains("anu_02_vael_mora");
+
+            bool chapter01Done = vaelMoraDone
+                || (journey != null && (journey.Chapter01Completed || journey.CurrentStage >= PlayerJourneyStage.MotherShipHub))
+                || (trilogy != null && trilogy.Phase1Completed)
+                || mainStory.CompletedChapterIds.Contains("anu_01_khar_dun");
+
+            bool prologueDone = chapter01Done
+                || (journey != null && (journey.PrologueCompleted || journey.CurrentStage >= PlayerJourneyStage.Chapter01_KharDun))
+                || (trilogy != null && (trilogy.ValeriusKorrRecruited
+                    || trilogy.CenarioBCaveUnlocked
+                    || trilogy.ActiveMap != Chapter01MapId.Map1_KharDunSurface
+                    || (trilogy.ClearedEncounterIds != null && trilogy.ClearedEncounterIds.Count > 0)))
+                || mainStory.CompletedChapterIds.Contains("anu_00_prologo");
+
+            // 2. Avança Prólogo (0) → Capítulo I (1)
+            if (prologueDone)
+            {
+                if (journey != null)
+                {
+                    journey.PrologueCompleted = true;
+                    if (journey.CurrentStage < PlayerJourneyStage.Chapter01_KharDun)
+                        journey.CurrentStage = PlayerJourneyStage.Chapter01_KharDun;
+                }
+                changed |= RecordChapterCompletedSilently(mainStory, 0, sideQuests);
+            }
+
+            // 3. Espelha progresso vivo do Capítulo I (Khar-Dûn) em MainStory
+            if (trilogy != null)
+            {
+                if (trilogy.ValeriusKorrRecruited && !mainStory.RecruitedLegendaryIds.Contains("grao_arquiteto_lamina"))
+                {
+                    mainStory.RecruitedLegendaryIds.Add("grao_arquiteto_lamina");
+                    changed = true;
+                }
+                if ((trilogy.CenarioBCrystalBridgeMaterialized || trilogy.CenarioBPillarPuzzleSolved) &&
+                    mainStory.CurrentChapterIndex == 1 && !mainStory.ChapterPuzzleSolved)
+                {
+                    mainStory.ChapterPuzzleSolved = true;
+                    changed = true;
+                }
+                if (trilogy.CenarioBFloatingCrystalCollected)
+                {
+                    var ch1 = Chapters[1];
+                    if (mainStory.SwordFragmentsCollected < 1)
+                    {
+                        mainStory.SwordFragmentsCollected = 1;
+                        changed = true;
+                    }
+                    if (!mainStory.CollectedSwordFragmentNames.Contains(ch1.SwordFragmentName))
+                    {
+                        mainStory.CollectedSwordFragmentNames.Add(ch1.SwordFragmentName);
+                        changed = true;
+                    }
+                }
+            }
+
+            // 4. Avança Capítulo I (1) → Nave-Mãe & Capítulo II (2: Vael-Mora)
+            if (chapter01Done)
+            {
+                if (journey != null)
+                {
+                    journey.PrologueCompleted = true;
+                    journey.Chapter01Completed = true;
+                    journey.MotherShipUnlocked = true;
+                    if (journey.CurrentStage < PlayerJourneyStage.MotherShipHub)
+                        journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
+                }
+                if (trilogy != null && !trilogy.Phase1Completed)
+                {
+                    trilogy.Phase1Completed = true;
+                    trilogy.ReconcileChronologicalState(cenarioCDilemma, journeyChapter01Completed: true);
+                    changed = true;
+                }
+                changed |= RecordChapterCompletedSilently(mainStory, 1, sideQuests);
+            }
+
+            // 5. Espelha progresso vivo do Capítulo II (Vael-Mora) em MainStory
+            if (vaelMora != null)
+            {
+                if (vaelMora.AureliaRecruited && !mainStory.RecruitedLegendaryIds.Contains("paladina_solar"))
+                {
+                    mainStory.RecruitedLegendaryIds.Add("paladina_solar");
+                    changed = true;
+                }
+                if (vaelMora.TempleSolved && mainStory.CurrentChapterIndex == 2 && !mainStory.ChapterPuzzleSolved)
+                {
+                    mainStory.ChapterPuzzleSolved = true;
+                    changed = true;
+                }
+            }
+
+            // 6. Avança Capítulo II (2: Vael-Mora) → Oficina do Anão & Capítulo III (3: Ferrum-IX)
+            if (vaelMoraDone)
+            {
+                if (journey != null)
+                {
+                    journey.PrologueCompleted = true;
+                    journey.Chapter01Completed = true;
+                    journey.Chapter02Completed = true;
+                    journey.MotherShipUnlocked = true;
+                    journey.EnsureDwarfForgeMissionStartedAfterChapter02();
+                    if (journey.CurrentStage < PlayerJourneyStage.MotherShipHub)
+                        journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
+                }
+                changed |= RecordChapterCompletedSilently(mainStory, 2, sideQuests);
+            }
+
+            // 7. Garante que CurrentChapterIndex nunca aponte para capítulo já concluído (Cap. III..Epílogo)
+            changed |= AdvancePastCompletedChapters(mainStory);
+            return changed;
         }
 
         public static bool RequiresBrutalHordeOrTacticalClear(MainStoryChroniclesState state, ChronicleChapterDefinition ch)

@@ -74,7 +74,6 @@ namespace PlanetDiscover.Core.Characters
             {
                 case EquipmentSlot.Armor: return new[] { "Spine2", "Spine1", "Spine", "Hips" };
                 case EquipmentSlot.Headpiece: return new[] { "Head", "Neck", "Spine2" };
-                case EquipmentSlot.Shoulder: return new[] { s + "Shoulder", s + "Arm", "Spine2" };
                 case EquipmentSlot.Arm: return new[] { s + "Arm", s + "Shoulder", "Spine2" };
                 case EquipmentSlot.Forearm: return new[] { s + "ForeArm", s + "Arm" };
                 case EquipmentSlot.Gloves: return new[] { s + "Hand", s + "ForeArm" };
@@ -98,13 +97,6 @@ namespace PlanetDiscover.Core.Characters
             float along, up = 0f, outward = 0f, targetWidth;
             switch (slot)
             {
-                case EquipmentSlot.Shoulder:
-                    // Ombreira assenta na junta do ombro (fim da clavícula), cobrindo o deltoide e levemente acima dele.
-                    along = 1.0f;
-                    targetWidth = bone * 1.05f;
-                    up = meshHeight * 0.18f;
-                    outward = bone * 0.10f;
-                    break;
                 case EquipmentSlot.Headpiece:
                     // Coroas/diademas/visores: sobre o crânio (comprimento do osso Head ~ altura do crânio).
                     along = 0.55f;

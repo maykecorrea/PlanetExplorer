@@ -356,7 +356,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 UIInputBlocker.SwallowPointer();
                 _onOpenCosmicStory?.Invoke();
-            }) { text = LocalizationCatalog.T("⚔ [K] HISTÓRIA CÓSMICA", "⚔ [K] COSMIC STORY") };
+            }) { text = LocalizationCatalog.T("✦ [K] HISTÓRIA CÓSMICA", "✦ [K] COSMIC STORY") };
             storyMini.AddToClassList("armada-mini-btn");
 
             strip.Add(_shipCallsignLbl);
@@ -461,7 +461,7 @@ namespace PlanetDiscover.Presentation.UI
                 _resultDismissed = true;
                 _resultBackdrop.style.display = DisplayStyle.None;
                 _onOpenCosmicStory?.Invoke();
-            }) { text = LocalizationCatalog.T("⚔ SELECIONAR PRÓXIMO ATO", "⚔ SELECT NEXT ACT") };
+            }) { text = LocalizationCatalog.T("✦ SELECIONAR PRÓXIMO ATO", "✦ SELECT NEXT ACT") };
             _resultNextBtn.AddToClassList("story-result-btn");
 
             var patrolBtn = new Button(() =>

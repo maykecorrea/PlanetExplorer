@@ -738,10 +738,10 @@ namespace PlanetDiscover.Tests
             Assert.GreaterOrEqual(hero.EquippedWeaponBonusRange, 3);
             Assert.AreEqual(WeaponKind.AntimatterOrb, hero.EquippedWeaponKind);
 
-            // Escudo na mão secundária + 6 slots de Armadura (Corpo, Ombro, Antebraço, Braço, Perna/Caneleira/Joelho, Pés) + 4 Acessórios (Cabeça, Colar, Anel, Arma Oculta)
+            // Escudo na mão secundária + 5 slots de Armadura (Corpo, Antebraço, Braço, Perna/Caneleira/Joelho, Pés) + 4 Acessórios (Cabeça, Colar, Anel, Arma Oculta)
             string[] fullGear =
             {
-                "eq_shield_aegis", "eq_exoarmor", "eq_shoulder_pauldron", "eq_forearm_bracer",
+                "eq_shield_aegis", "eq_exoarmor", "eq_forearm_bracer",
                 "eq_arm_vambrace", "eq_leg_greaves", "eq_feet_boots",
                 "eq_head_cocar_tech", "eq_necklace_crystal", "eq_ring_aether", "eq_hidden_blade"
             };
@@ -890,15 +890,13 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual("eq_rifle_pulse", hero.EquippedWeaponId);
             Assert.IsNull(hero.EquippedShieldOrOffhandId); // Escudo guardado ao equipar arma 2M
 
-            // Troca para Espada + Escudo + Cocar + Ombreira + Arma Oculta + Mochila T2
+            // Troca para Espada + Escudo + Cocar + Arma Oculta + Mochila T2
             Assert.IsTrue(session.EquipUnitItem(hero.UnitId, "eq_sword_iron").Ok);
             Assert.IsTrue(session.EquipUnitItem(hero.UnitId, "eq_shield_aegis").Ok);
             session.Inventory.AddItem("eq_head_cocar_tech", 1);
-            session.Inventory.AddItem("eq_shoulder_pauldron", 1);
             session.Inventory.AddItem("eq_hidden_blade", 1);
             session.Inventory.AddItem("eq_backpack_t2", 1);
             Assert.IsTrue(session.EquipUnitItem(hero.UnitId, "eq_head_cocar_tech").Ok);
-            Assert.IsTrue(session.EquipUnitItem(hero.UnitId, "eq_shoulder_pauldron").Ok);
             Assert.IsTrue(session.EquipUnitItem(hero.UnitId, "eq_hidden_blade").Ok);
             Assert.IsTrue(session.EquipMedicalBackpack("eq_backpack_t2").Ok);
 
@@ -919,8 +917,8 @@ namespace PlanetDiscover.Tests
             ctrl.AllowProceduralFallbackProps = true;
             ctrl.ApplyVisualLoadout(hero, session.MedicalBackpack);
 
-            // Deve ter 6 acessórios acoplados diretamente nos ossos exatos do personagem!
-            Assert.AreEqual(6, ctrl.ActiveAttachmentCount);
+            // Deve ter 5 acessórios acoplados diretamente nos ossos exatos do personagem (sem ombreiras)!
+            Assert.AreEqual(5, ctrl.ActiveAttachmentCount);
             var swordObj = ctrl.GetAttachmentObject("Weapon_Primary_eq_sword_iron");
             var shieldObj = ctrl.GetAttachmentObject("Shield_eq_shield_aegis");
             var cocarObj = ctrl.GetAttachmentObject("Head_eq_head_cocar_tech");

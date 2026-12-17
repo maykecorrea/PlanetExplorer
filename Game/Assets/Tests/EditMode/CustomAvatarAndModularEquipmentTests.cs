@@ -1573,13 +1573,21 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreNotEqual(WeaponMotionStyle.SwordAndShield,
                 CharacterWeaponAttachmentController.PredictMotionStyle(unit, "hero_kael_base"));
 
-            // 2. Combinações mistas bloqueadas (Adaga + Pistola, Adaga + Espada 1M)
-            Assert.IsFalse(EquipmentManager.EquipItemInSlot(unit, "w1r_t1_pistola_pulso", EquipmentSlot.Shield, inv, out _));
-            Assert.IsFalse(EquipmentManager.EquipItemInSlot(unit, "w1m_t1_lamina_titanio", EquipmentSlot.Shield, inv, out _));
+            // 2. Combinações 1M Corpo a Corpo são permitidas (ex.: Adaga + Lâmina 1M / Machadinha / Maça),
+            //    enquanto combinações de estilos incompatíveis (Adaga + Pistola, Adaga + Grimório) permanecem bloqueadas!
+            Assert.IsFalse(EquipmentManager.EquipItemInSlot(unit, "w1r_t1_pistola_pulso", EquipmentSlot.Shield, inv, out _),
+                "Adaga + Pistola deve continuar bloqueado.");
+            inv.AddItem("w1r_t1_grimorio_mumia", 1);
+            Assert.IsFalse(EquipmentManager.EquipItemInSlot(unit, "w1r_t1_grimorio_mumia", EquipmentSlot.Shield, inv, out _),
+                "Adaga + Grimório deve continuar bloqueado.");
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, "w1m_t1_lamina_titanio", EquipmentSlot.Shield, inv, out string meleeMixMsg),
+                meleeMixMsg);
+            Assert.AreEqual("w1m_t1_adaga_obsidiana", unit.EquippedWeaponId);
+            Assert.AreEqual("w1m_t1_lamina_titanio", unit.EquippedShieldOrOffhandId);
 
             // 3. Pistola + Escudo permitido + offIsShield = true
             Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, "w1r_t1_pistola_pulso", EquipmentSlot.Weapon, inv, out _));
-            Assert.IsTrue(string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId), "Trocar Mão Direita para Pistola deve guardar Adaga da Mão Esquerda.");
+            Assert.IsTrue(string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId), "Trocar Mão Direita para Pistola deve guardar arma corpo a corpo da Mão Esquerda.");
             Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, "esc_t1_broquel_titanio", EquipmentSlot.Shield, inv, out _));
             CharacterWeaponAttachmentController.ResolveLoadoutForUnit(
                 unit, "hero_kael_base", null,
@@ -1604,6 +1612,62 @@ namespace PlanetDiscover.Tests.EditMode
                 out _, out mainPath, out offPath, out _, out _,
                 out offIsShield, out _);
             Assert.IsFalse(offIsShield, "2 Espadas 1M devem resolver offIsShield = false.");
+        }
+
+        [Test]
+        public void EveryOneHandWeapon_EquipsInBothHands_AndDoubleClickRoutesToLeftHandWhenRightHandOccupied()
+        {
+            int testedOneHandCount = 0;
+            foreach (var def in ItemCatalog.All)
+            {
+                if (!EquipmentManager.IsOneHandWeapon(def)) continue;
+                testedOneHandCount++;
+
+                var unit = new CombatUnitState
+                {
+                    UnitId = "dw_hero_" + def.Id,
+                    Name = "Kael",
+                    Level = 60,
+                    BaseAtk = 20,
+                    BaseMaxHp = 300,
+                    CurrentHp = 300
+                };
+                var inv = new InventorySystem { MaxWeight = 500f };
+                inv.AddItem(def.Id, 2);
+
+                // 1º duplo-clique (Mão Direita vazia) -> vai para Mão Direita (Weapon)
+                Assert.AreEqual(EquipmentSlot.Weapon, EquipmentManager.ResolveQuickEquipTargetSlot(unit, def),
+                    $"1º duplo-clique de {def.Id} deve ir para Mão Direita.");
+                Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, def.Id, EquipmentManager.ResolveQuickEquipTargetSlot(unit, def), inv, out string r1), r1);
+                Assert.AreEqual(def.Id, unit.EquippedWeaponId);
+                Assert.IsTrue(string.IsNullOrEmpty(unit.EquippedShieldOrOffhandId));
+
+                // 2º duplo-clique (Mão Direita já com arma 1M) -> vai automaticamente para Mão Esquerda (Shield)!
+                Assert.AreEqual(EquipmentSlot.Shield, EquipmentManager.ResolveQuickEquipTargetSlot(unit, def),
+                    $"2º duplo-clique de {def.Id} com Mão Direita ocupada deve ir automaticamente para Mão Esquerda.");
+                Assert.IsTrue(EquipmentManager.EquipItemInSlot(unit, def.Id, EquipmentManager.ResolveQuickEquipTargetSlot(unit, def), inv, out string r2), r2);
+                Assert.AreEqual(def.Id, unit.EquippedWeaponId, $"Mão Direita deve continuar com {def.Id}.");
+                Assert.AreEqual(def.Id, unit.EquippedShieldOrOffhandId, $"Mão Esquerda deve receber {def.Id}.");
+            }
+            Assert.GreaterOrEqual(testedOneHandCount, 20, "Catálogo deve possuir >= 20 armas de 1 mão elegíveis.");
+
+            // Mesmo se a Mão Esquerda tiver um Escudo, dar duplo-clique em arma 1M compatível com Mão Direita ocupada
+            // envia para a Mão Esquerda (guardando o escudo na bolsa)!
+            var shieldUnit = new CombatUnitState { UnitId = "dw_shield_swap", Name = "Kael", Level = 20, BaseMaxHp = 300, CurrentHp = 300 };
+            var shieldInv = new InventorySystem { MaxWeight = 500f };
+            shieldInv.AddItem("wpn_espada_do_destino", 1);
+            shieldInv.AddItem("eq_escudo_do_destino", 1);
+            shieldInv.AddItem("w1m_t1_lamina_titanio", 1);
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(shieldUnit, "wpn_espada_do_destino", EquipmentSlot.Weapon, shieldInv, out _));
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(shieldUnit, "eq_escudo_do_destino", EquipmentSlot.Shield, shieldInv, out _));
+
+            var laminaDef = ItemCatalog.Get("w1m_t1_lamina_titanio");
+            EquipmentSlot quickTarget = EquipmentManager.ResolveQuickEquipTargetSlot(shieldUnit, laminaDef);
+            Assert.AreEqual(EquipmentSlot.Shield, quickTarget);
+            Assert.IsTrue(EquipmentManager.EquipItemInSlot(shieldUnit, laminaDef.Id, quickTarget, shieldInv, out string swapMsg), swapMsg);
+            Assert.AreEqual("wpn_espada_do_destino", shieldUnit.EquippedWeaponId);
+            Assert.AreEqual("w1m_t1_lamina_titanio", shieldUnit.EquippedShieldOrOffhandId);
+            Assert.AreEqual(1, shieldInv.GetCount("eq_escudo_do_destino"), "Escudo anterior deve voltar à bolsa.");
         }
     }
 }

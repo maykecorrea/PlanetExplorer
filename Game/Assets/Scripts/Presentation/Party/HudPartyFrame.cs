@@ -27,21 +27,22 @@ namespace PlanetDiscover.Presentation.Party
         public const string ArtFolder = "Textures/UI/party/sidebar/";
         public const string CutoutFolder = "Textures/UI/Portraits/Cutout/";
 
-        private const float FaceSize = 64f;
-        private const float BarLeft = 76f;
+        private const float FaceSize = 58f;
+        private const float BarLeft = 86f;
+        private const float BarRightMargin = 26f;
         private const float BarWidth = 220f;
-        private const float HpBarHeight = 14f;
+        private const float HpBarHeight = 13f;
         private const float MpBarHeight = 5f;
-        private const float NeedsBarHeight = 6f;
+        private const float NeedsBarHeight = 5f;
 
-        private static readonly Color HpColor = new Color(0.86f, 0.20f, 0.17f);
-        private static readonly Color HpLowColor = new Color(1f, 0.42f, 0.16f);
-        private static readonly Color MpColor = new Color(0.22f, 0.56f, 1f);
-        private static readonly Color HungerColor = new Color(0.96f, 0.62f, 0.14f);
-        private static readonly Color ThirstColor = new Color(0.18f, 0.82f, 0.98f);
+        private static readonly Color HpColor = new Color(0.76f, 0.16f, 0.20f);
+        private static readonly Color HpLowColor = new Color(0.95f, 0.38f, 0.16f);
+        private static readonly Color MpColor = new Color(0.18f, 0.48f, 0.90f);
+        private static readonly Color HungerColor = new Color(0.88f, 0.56f, 0.14f);
+        private static readonly Color ThirstColor = new Color(0.14f, 0.72f, 0.90f);
         private static readonly Color NeedCritColor = new Color(0.98f, 0.22f, 0.20f);
-        private static readonly Color TrackColor = new Color(0.03f, 0.03f, 0.05f, 0.82f);
-        private static readonly Color NumberColor = new Color(1f, 0.96f, 0.86f);
+        private static readonly Color TrackColor = new Color(0.025f, 0.04f, 0.075f, 0.92f);
+        private static readonly Color NumberColor = new Color(0.99f, 0.96f, 0.88f);
 
         public RectTransform Root { get; private set; }
         public event Action Clicked;
@@ -52,12 +53,15 @@ namespace PlanetDiscover.Presentation.Party
         private sealed class Row
         {
             public RectTransform Root;
+            public RectTransform ConduitUp;
+            public RectTransform PlateRt;
             public RawImage Face;
             public Text Initial, Name, HpText;
             public RectTransform HpFill, MpFill, MpTrack;
             public RectTransform NeedsRow;
             public Image HungerFillImg, ThirstFillImg;
             public Image HpFillImg, Role, Mode;
+            public GameObject ModeSocketGo;
             public string LastPortraitKey;
             public RectTransform Body;
             public Text LevelText;
@@ -72,6 +76,7 @@ namespace PlanetDiscover.Presentation.Party
         {
             public RectTransform Root;
             public RawImage Icon;
+            public RawImage SocketArt;
             public Image Frame;
             public Text Timer;
             public string Key;
@@ -103,113 +108,179 @@ namespace PlanetDiscover.Presentation.Party
             r.Root = PartyUiKit.Place(PartyUiKit.Rect(Root, "PartyRow" + index), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(0f, -index * (RowHeight + RowGap)), new Vector2(Width, RowHeight));
 
-            // Fundo escuro translúcido que some para a direita (sem caixa).
-            var bg = r.Root.gameObject.AddComponent<RawImage>();
-            bg.texture = Resources.Load<Texture2D>(ArtFolder + "party_row_bg");
-            bg.color = bg.texture != null ? Color.white : new Color(0.04f, 0.05f, 0.08f, 0.55f);
-            bg.raycastTarget = true;
+            // Área clicável invisível em toda a linha (abre Controle da IA).
+            var hit = r.Root.gameObject.AddComponent<Image>();
+            hit.color = new Color(0f, 0f, 0f, 0f);
+            hit.raycastTarget = true;
             var btn = r.Root.gameObject.AddComponent<Button>();
-            btn.targetGraphic = bg;
+            btn.targetGraphic = hit;
             btn.transition = Selectable.Transition.None;
             btn.onClick.AddListener(() => Clicked?.Invoke());
 
-            // Corpo (62 px, topo): retrato + barras. Abaixo dele vive a faixa de buffs (só aparece com buffs).
+            // Conduto vertical ANU (eixo X = 22px): une PartyRow0 ao Cartão/Buffs acima e cada aliado ao aliado anterior!
+            float topBridgeH = index == 0 ? (HudTopLeftLayout.StackGap + 14f) : (RowGap + 12f);
+            float topBridgeY = index == 0 ? (HudTopLeftLayout.StackGap + 5f) : (RowGap + 5f);
+            r.ConduitUp = HudTopLeftLayout.CreateAnuConduitVertical(r.Root, "AnuConduitUp", HudTopLeftLayout.ConduitSpineX, topBridgeY, index == 0 ? 16f : 14f, topBridgeH);
+
+            // Corpo (62 px, topo): placa esculpida Cósmica ANU + retrato + barras. Abaixo vive a faixa de buffs.
             var body = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Body"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 Vector2.zero, new Vector2(Width, RowHeight));
             r.Body = body;
 
-            // Busto recortado (sem fundo, sem moldura): um pouco mais alto que a linha para "sair" por cima.
+            // Placa esculpida Cósmica ANU (alinhada em X = 12px para que sua coluna ciano-dourada coincida com SpineX = 22px!)
+            float plateX = HudTopLeftLayout.PartyPlateLeftOffset;
+            r.PlateRt = PartyUiKit.Place(PartyUiKit.Rect(body, "AnuPlateArt"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(plateX, 0f), new Vector2(Mathf.Max(140f, Width - plateX), RowHeight));
+            var plateImg = r.PlateRt.gameObject.AddComponent<Image>();
+            var plateSp = HudTopLeftLayout.AnuPartyPlateSprite;
+            if (plateSp != null)
+            {
+                plateImg.sprite = plateSp;
+                plateImg.type = Image.Type.Sliced;
+                plateImg.pixelsPerUnitMultiplier = 96f / RowHeight;
+                plateImg.fillCenter = true;
+                plateImg.color = Color.white;
+            }
+            else
+            {
+                plateImg.color = HudTopLeftLayout.AnuObsidianBg;
+            }
+            plateImg.raycastTarget = false;
+
+            // Halo celeste astrolábio aberto atrás do busto recortado (mesma linguagem visual do Cartão do Herói)
+            if (HudTopLeftLayout.AnuPortraitHaloTexture != null)
+            {
+                var haloRt = PartyUiKit.Place(PartyUiKit.Rect(body, "PortraitHalo"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                    new Vector2(24f, 3f), new Vector2(56f, 56f));
+                var haloRaw = haloRt.gameObject.AddComponent<RawImage>();
+                haloRaw.texture = HudTopLeftLayout.AnuPortraitHaloTexture;
+                haloRaw.color = new Color(1f, 1f, 1f, 0.56f);
+                haloRaw.raycastTarget = false;
+            }
+
+            // Busto recortado (alpha, sem caixa pesada): posicionado à direita da espinha ciano para deixá-la 100% visível.
             var face = PartyUiKit.Place(PartyUiKit.Rect(body, "Face"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(4f, 2f), new Vector2(FaceSize, FaceSize));
+                new Vector2(23f, 5f), new Vector2(FaceSize, FaceSize));
             r.Face = face.gameObject.AddComponent<RawImage>();
             r.Face.raycastTarget = false;
-            r.Initial = PartyUiKit.Label(face, "I", "", PartyUiKit.TitleFont, 26, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
+            r.Initial = PartyUiKit.Label(face, "I", "", PartyUiKit.TitleFont, 24, PartyUiKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold);
             PartyUiKit.Stretch((RectTransform)r.Initial.transform);
 
-            // Ícone de papel no canto inferior esquerdo do rosto.
+            // Ícone de papel em micro-soquete escuro no canto inferior esquerdo do busto.
             var role = PartyUiKit.Place(PartyUiKit.Rect(body, "Role"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(0f, 1f), new Vector2(22f, 22f));
+                new Vector2(18f, 3f), new Vector2(19f, 19f));
             r.Role = role.gameObject.AddComponent<Image>();
             r.Role.raycastTarget = false;
             r.Role.preserveAspect = true;
 
-            // Nome (branco, sombra leve) e o ícone pequeno do modo da IA à direita.
-            r.Name = PartyUiKit.Label(body, "Name", "", PartyUiKit.TitleFont, 14, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold, shadow: true);
+            // Nome em fonte cósmica oficial + soquete discreto do modo da IA à direita.
+            r.Name = PartyUiKit.Label(body, "Name", "", PartyUiKit.TitleFont, 13, HudTopLeftLayout.AnuTitleIvory, TextAnchor.MiddleLeft, FontStyle.Bold, shadow: true);
             r.Name.horizontalOverflow = HorizontalWrapMode.Overflow;
             PartyUiKit.Place((RectTransform)r.Name.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(BarLeft, -4f), new Vector2(BarWidth - 26f, 18f));
-            var mode = PartyUiKit.Place(PartyUiKit.Rect(body, "Mode"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(BarLeft + BarWidth - 22f, -4f), new Vector2(18f, 18f));
+                new Vector2(BarLeft, -6f), new Vector2(BarWidth - 26f, 18f));
+
+            var modeSocket = PartyUiKit.Place(PartyUiKit.Rect(body, "ModeSocket"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(BarLeft + BarWidth - 20f, -6f), new Vector2(18f, 18f));
+            var msBg = modeSocket.gameObject.AddComponent<Image>();
+            msBg.color = new Color(0.03f, 0.05f, 0.09f, 0.88f);
+            msBg.raycastTarget = false;
+            var msOl = modeSocket.gameObject.AddComponent<Outline>();
+            msOl.effectColor = HudTopLeftLayout.AnuGoldRim;
+            msOl.effectDistance = new Vector2(1f, -1f);
+            r.ModeSocketGo = modeSocket.gameObject;
+
+            var mode = PartyUiKit.Place(PartyUiKit.Rect(modeSocket, "Mode"), Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
+                Vector2.zero, Vector2.zero);
+            PartyUiKit.Stretch(mode, 2f, 2f, 2f, 2f);
             r.Mode = mode.gameObject.AddComponent<Image>();
             r.Mode.raycastTarget = false;
             r.Mode.preserveAspect = true;
 
-            // HP: paralelogramo vermelho com o número alinhado à direita por cima.
+            // HP: barra cristalina ANU rubi com brilho vítreo superior e número alinhado à direita.
             float hpY = 23f;
-            BuildSlantBar(body, "Hp", new Vector2(BarLeft, hpY), new Vector2(BarWidth, HpBarHeight), HpColor, out r.HpFill, out r.HpFillImg);
-            r.HpText = PartyUiKit.Label(body, "HpTxt", "", PartyUiKit.BodyFont, 11, NumberColor, TextAnchor.MiddleRight, FontStyle.Bold, shadow: false);
+            BuildAnuCrystalBar(body, "Hp", new Vector2(BarLeft, hpY), new Vector2(BarWidth, HpBarHeight), HpColor, HudTopLeftLayout.AnuGoldRim, out r.HpFill, out r.HpFillImg);
+            r.HpText = PartyUiKit.Label(body, "HpTxt", "", PartyUiKit.BodyFont, 10, NumberColor, TextAnchor.MiddleRight, FontStyle.Bold, shadow: false);
             var ol = r.HpText.gameObject.AddComponent<Outline>();
-            ol.effectColor = new Color(0f, 0f, 0f, 0.9f);
+            ol.effectColor = new Color(0f, 0f, 0f, 0.94f);
             ol.effectDistance = new Vector2(1f, -1f);
             PartyUiKit.Place((RectTransform)r.HpText.transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(BarLeft, hpY - 1f), new Vector2(BarWidth - 18f, HpBarHeight + 2f));
+                new Vector2(BarLeft, hpY - 1f), new Vector2(BarWidth - 6f, HpBarHeight + 2f));
 
-            // MP: fio azul fino abaixo do HP.
-            r.MpTrack = BuildSlantBar(body, "Mp", new Vector2(BarLeft, hpY - MpBarHeight - 3f), new Vector2(BarWidth - 8f, MpBarHeight), MpColor, out r.MpFill, out _);
+            // MP: canal cristalino azul-éter fino abaixo do HP.
+            r.MpTrack = BuildAnuCrystalBar(body, "Mp", new Vector2(BarLeft, hpY - MpBarHeight - 3f), new Vector2(BarWidth - 6f, MpBarHeight), MpColor, new Color(0.32f, 0.62f, 0.88f, 0.65f), out r.MpFill, out _);
 
-            // Fome (âmbar) e Sede (ciano) do personagem secundário logo abaixo do MP.
+            // Fome (âmbar) e Sede (ciano) do aliado logo abaixo do MP.
             r.NeedsRow = PartyUiKit.Place(PartyUiKit.Rect(body, "NeedsRow"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(BarLeft, 5f), new Vector2(BarWidth - 10f, NeedsBarHeight));
-            r.HungerFillImg = BuildMiniNeedBar(r.NeedsRow, "Hunger", 0f, 0.48f, HungerColor);
-            r.ThirstFillImg = BuildMiniNeedBar(r.NeedsRow, "Thirst", 0.52f, 1f, ThirstColor);
+                new Vector2(BarLeft, 7f), new Vector2(BarWidth - 10f, NeedsBarHeight));
+            r.HungerFillImg = BuildMiniNeedBar(r.NeedsRow, "Hunger", 0f, 0.485f, HungerColor);
+            r.ThirstFillImg = BuildMiniNeedBar(r.NeedsRow, "Thirst", 0.515f, 1f, ThirstColor);
 
             BuildLevelBadge(r, body);
             BuildBuffStrip(r);
-
-            // Fio dourado separando as linhas.
-            var sep = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "Separator"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(2f, 0f), new Vector2(Width - 20f, 2f));
-            var sepImg = sep.gameObject.AddComponent<RawImage>();
-            sepImg.texture = Resources.Load<Texture2D>(ArtFolder + "party_row_separator");
-            sepImg.color = sepImg.texture != null ? Color.white : new Color(0.84f, 0.69f, 0.38f, 0.6f);
-            sepImg.raycastTarget = false;
             return r;
         }
 
-        /// <summary>Selo "Nv. X" no canto inferior direito do retrato (sempre visível quando há nível).</summary>
+        /// <summary>Selo "Nv. X" em cápsula obsidiana-ouro Cósmica ANU (sempre visível quando há nível).</summary>
         private static void BuildLevelBadge(Row r, RectTransform body)
         {
             var badge = PartyUiKit.Place(PartyUiKit.Rect(body, "LevelBadge"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                new Vector2(30f, 0f), new Vector2(40f, 16f));
+                new Vector2(36f, 1f), new Vector2(44f, 16f));
             var bg = badge.gameObject.AddComponent<Image>();
-            bg.color = new Color(0.03f, 0.04f, 0.08f, 0.94f);
+            var pill = HudTopLeftLayout.AnuPillBadgeSprite;
+            if (pill != null)
+            {
+                bg.sprite = pill;
+                bg.type = Image.Type.Sliced;
+                bg.pixelsPerUnitMultiplier = 64f / 16f;
+                bg.fillCenter = true;
+                bg.color = Color.white;
+            }
+            else
+            {
+                bg.color = HudTopLeftLayout.AnuObsidianBg;
+                var ol = badge.gameObject.AddComponent<Outline>();
+                ol.effectColor = HudTopLeftLayout.AnuGold;
+                ol.effectDistance = new Vector2(1f, -1f);
+            }
             bg.raycastTarget = false;
-            var ol = badge.gameObject.AddComponent<Outline>();
-            ol.effectColor = new Color(0.96f, 0.80f, 0.38f, 0.95f);
-            ol.effectDistance = new Vector2(1f, -1f);
-            r.LevelText = PartyUiKit.Label(badge, "LevelTxt", "", PartyUiKit.BodyFont, 11, new Color(1f, 0.92f, 0.62f), TextAnchor.MiddleCenter, FontStyle.Bold, shadow: false);
+            r.LevelText = PartyUiKit.Label(badge, "LevelTxt", "", PartyUiKit.BodyFont, 10, HudTopLeftLayout.AnuGoldBright, TextAnchor.MiddleCenter, FontStyle.Bold, shadow: true);
             PartyUiKit.Stretch((RectTransform)r.LevelText.transform);
             r.LevelBadge = badge;
             badge.gameObject.SetActive(false);
         }
 
-        /// <summary>Faixa de ícones pequenos (com duração) logo abaixo do retrato.</summary>
+        /// <summary>Faixa de ícones pequenos (com duração) logo abaixo do retrato, em soquetes Cósmicos ANU.</summary>
         private static void BuildBuffStrip(Row r)
         {
             r.BuffStrip = PartyUiKit.Place(PartyUiKit.Rect(r.Root, "BuffStrip"), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(4f, -(RowHeight + 1f)), new Vector2(MaxBuffIcons * (BuffIconSize + BuffIconGap), BuffIconSize));
+                new Vector2(32f, -(RowHeight + 2f)), new Vector2(MaxBuffIcons * (BuffIconSize + BuffIconGap), BuffIconSize));
+            var socketTex = HudTopLeftLayout.AnuBuffSocketTexture;
             for (int i = 0; i < MaxBuffIcons; i++)
             {
                 var root = PartyUiKit.Place(PartyUiKit.Rect(r.BuffStrip, "Buff" + i), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                     new Vector2(i * (BuffIconSize + BuffIconGap), 0f), new Vector2(BuffIconSize, BuffIconSize));
                 var frame = root.gameObject.AddComponent<Image>();
-                frame.color = new Color(0.04f, 0.07f, 0.14f, 0.92f);
+                frame.color = socketTex != null ? new Color(0f, 0f, 0f, 0f) : new Color(0.04f, 0.07f, 0.14f, 0.92f);
                 frame.raycastTarget = false;
-                var outline = root.gameObject.AddComponent<Outline>();
-                outline.effectColor = new Color(0.45f, 0.96f, 1f, 0.85f);
-                outline.effectDistance = new Vector2(1f, -1f);
+                if (socketTex == null)
+                {
+                    var outline = root.gameObject.AddComponent<Outline>();
+                    outline.effectColor = HudTopLeftLayout.AnuGold;
+                    outline.effectDistance = new Vector2(1f, -1f);
+                }
+
+                RawImage socketArt = null;
+                if (socketTex != null)
+                {
+                    var sockRt = PartyUiKit.Stretch(PartyUiKit.Rect(root, "SocketArt"));
+                    socketArt = sockRt.gameObject.AddComponent<RawImage>();
+                    socketArt.texture = socketTex;
+                    socketArt.color = Color.white;
+                    socketArt.raycastTarget = false;
+                }
+
                 var iconRt = PartyUiKit.Place(PartyUiKit.Rect(root, "Icon"), new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
-                PartyUiKit.Stretch(iconRt, 1.5f, 1.5f, 1.5f, 1.5f);
+                PartyUiKit.Stretch(iconRt, 2.5f, 2.5f, 2.5f, 2.5f);
                 var icon = iconRt.gameObject.AddComponent<RawImage>();
                 icon.raycastTarget = false;
                 var timer = PartyUiKit.Label(root, "Timer", "", PartyUiKit.BodyFont, 9, Color.white, TextAnchor.LowerCenter, FontStyle.Bold, shadow: false);
@@ -218,7 +289,7 @@ namespace PlanetDiscover.Presentation.Party
                 tol.effectColor = new Color(0f, 0f, 0f, 0.95f);
                 tol.effectDistance = new Vector2(1f, -1f);
                 root.gameObject.SetActive(false);
-                r.BuffIcons.Add(new BuffIcon { Root = root, Icon = icon, Frame = frame, Timer = timer });
+                r.BuffIcons.Add(new BuffIcon { Root = root, Icon = icon, SocketArt = socketArt, Frame = frame, Timer = timer });
             }
             r.BuffStrip.gameObject.SetActive(false);
         }
@@ -243,6 +314,8 @@ namespace PlanetDiscover.Presentation.Party
                     ic.Icon.color = tex != null ? Color.white : new Color(d.Accent.r, d.Accent.g, d.Accent.b, 0.85f);
                     var ol = ic.Root.GetComponent<Outline>();
                     if (ol != null) ol.effectColor = new Color(d.Accent.r, d.Accent.g, d.Accent.b, 0.9f);
+                    if (ic.SocketArt != null)
+                        ic.SocketArt.color = d.Kind == HeroEffectKind.Debuff ? new Color(1f, 0.68f, 0.68f, 1f) : Color.white;
                 }
                 string t = d.FormatBadgeTimer();
                 if (ic.Timer.text != t) ic.Timer.text = t;
@@ -250,18 +323,31 @@ namespace PlanetDiscover.Presentation.Party
             r.Height = RowHeight + (n > 0 ? BuffStripHeight : 0f);
         }
 
-        /// <summary>Empilha as linhas visíveis (altura variável quando há buffs) e ajusta a altura da raiz.</summary>
+        /// <summary>Empilha as linhas visíveis (altura variável quando há buffs), estende os condutos ANU e ajusta a altura da raiz.</summary>
         private void LayoutRows()
         {
             if (Root == null) return;
             float y = 0f;
+            float prevExtraBuffH = 0f;
+            int visibleIdx = 0;
             for (int i = 0; i < _rows.Count; i++)
             {
                 var r = _rows[i];
                 if (!r.Root.gameObject.activeSelf) continue;
                 r.Root.anchoredPosition = new Vector2(0f, -y);
                 r.Root.sizeDelta = new Vector2(r.Root.sizeDelta.x, r.Height);
+
+                if (r.ConduitUp != null)
+                {
+                    float gapAbove = visibleIdx == 0 ? HudTopLeftLayout.StackGap : (RowGap + prevExtraBuffH);
+                    float bridgeH = gapAbove + 10f;
+                    r.ConduitUp.anchoredPosition = new Vector2(HudTopLeftLayout.ConduitSpineX, gapAbove + 3f);
+                    r.ConduitUp.sizeDelta = new Vector2(visibleIdx == 0 ? 16f : 14f, bridgeH);
+                }
+
+                prevExtraBuffH = r.BuffCount > 0 ? BuffStripHeight : 0f;
                 y += r.Height + RowGap;
+                visibleIdx++;
             }
             float total = Mathf.Max(RowHeight, y - RowGap);
             Root.sizeDelta = new Vector2(Root.sizeDelta.x, total);
@@ -302,6 +388,9 @@ namespace PlanetDiscover.Presentation.Party
             var bg = track.gameObject.AddComponent<Image>();
             bg.color = TrackColor;
             bg.raycastTarget = false;
+            var rim = track.gameObject.AddComponent<Outline>();
+            rim.effectColor = new Color(fillColor.r, fillColor.g, fillColor.b, 0.36f);
+            rim.effectDistance = new Vector2(1f, -1f);
 
             var fillRt = PartyUiKit.Rect(track, name + "Fill");
             fillRt.anchorMin = Vector2.zero;
@@ -319,37 +408,34 @@ namespace PlanetDiscover.Presentation.Party
             return fill;
         }
 
-        private static RectTransform BuildSlantBar(RectTransform parent, string name, Vector2 pos, Vector2 size, Color color,
+        private static RectTransform BuildAnuCrystalBar(RectTransform parent, string name, Vector2 pos, Vector2 size, Color color, Color rimColor,
             out RectTransform fillRt, out Image fillImg)
         {
-            var trackSprite = PartyUiKit.SlicedSprite(ArtFolder + "party_bar_track", new Vector4(4, 0, 18, 0));
-            var fillSprite = PartyUiKit.SlicedSprite(ArtFolder + "party_bar_fill", new Vector4(4, 0, 18, 0));
-            float ppu = 32f / Mathf.Max(4f, size.y); // fim inclinado na mesma proporção em qualquer altura
-
             var track = PartyUiKit.Place(PartyUiKit.Rect(parent, name + "Track"), new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f), pos, size);
             var trackImg = track.gameObject.AddComponent<Image>();
-            trackImg.sprite = trackSprite;
-            trackImg.type = trackSprite != null ? Image.Type.Sliced : Image.Type.Simple;
-            trackImg.pixelsPerUnitMultiplier = ppu;
             trackImg.color = TrackColor;
             trackImg.raycastTarget = false;
+            var rim = track.gameObject.AddComponent<Outline>();
+            rim.effectColor = rimColor;
+            rim.effectDistance = new Vector2(1f, -1f);
 
             fillRt = PartyUiKit.Place(PartyUiKit.Rect(track, name + "Fill"), new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
-                Vector2.zero, new Vector2(size.x, 0f));
+                new Vector2(1f, 0f), new Vector2(Mathf.Max(2f, size.x - 2f), -2f));
             fillImg = fillRt.gameObject.AddComponent<Image>();
-            fillImg.sprite = fillSprite;
-            fillImg.type = fillSprite != null ? Image.Type.Sliced : Image.Type.Simple;
-            fillImg.pixelsPerUnitMultiplier = ppu;
+            fillImg.sprite = HudUiKit.WhiteSprite;
             fillImg.color = color;
             fillImg.raycastTarget = false;
 
-            // Acento dourado fino no fim inclinado do trilho.
-            var acc = PartyUiKit.Place(PartyUiKit.Rect(track, name + "Accent"), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                new Vector2(2f, 0f), new Vector2(size.y * 0.75f + 4f, size.y + 4f));
-            var accImg = acc.gameObject.AddComponent<RawImage>();
-            accImg.texture = Resources.Load<Texture2D>(ArtFolder + "party_bar_accent");
-            accImg.color = accImg.texture != null ? Color.white : new Color(0, 0, 0, 0);
-            accImg.raycastTarget = false;
+            // Brilho vítreo superior (faixa especular AAA sobre a metade de cima da barra)
+            var sheenRt = PartyUiKit.Rect(fillRt, "Sheen");
+            sheenRt.anchorMin = new Vector2(0f, 0.52f);
+            sheenRt.anchorMax = new Vector2(1f, 1f);
+            sheenRt.offsetMin = Vector2.zero;
+            sheenRt.offsetMax = Vector2.zero;
+            var sheenImg = sheenRt.gameObject.AddComponent<Image>();
+            sheenImg.color = new Color(1f, 0.98f, 0.94f, 0.24f);
+            sheenImg.raycastTarget = false;
+
             return track;
         }
 
@@ -389,27 +475,32 @@ namespace PlanetDiscover.Presentation.Party
             float h = Mathf.Max(1, VisibleRows) * RowHeight + Mathf.Max(0, VisibleRows - 1) * RowGap;
             Root.anchoredPosition = new Vector2(Left, -Top);
             Root.sizeDelta = new Vector2(width, h);
-            float barW = Mathf.Max(80f, width - BarLeft - HudTopLeftLayout.Space8);
+            float plateX = HudTopLeftLayout.PartyPlateLeftOffset;
+            float plateW = Mathf.Max(140f, width - plateX);
+            float barW = Mathf.Max(80f, width - BarLeft - BarRightMargin);
             for (int i = 0; i < _rows.Count; i++)
             {
                 var r = _rows[i];
                 r.Root.sizeDelta = new Vector2(width, r.Height);
                 if (r.Body != null) r.Body.sizeDelta = new Vector2(width, RowHeight);
+                if (r.PlateRt != null)
+                {
+                    r.PlateRt.anchoredPosition = new Vector2(plateX, 0f);
+                    r.PlateRt.sizeDelta = new Vector2(plateW, RowHeight);
+                }
                 if (r.Name != null)
                     PartyUiKit.Place((RectTransform)r.Name.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                        new Vector2(BarLeft, -4f), new Vector2(barW - 26f, 18f));
-                if (r.Mode != null)
-                    PartyUiKit.Place((RectTransform)r.Mode.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                        new Vector2(BarLeft + barW - 22f, -4f), new Vector2(18f, 18f));
+                        new Vector2(BarLeft, -6f), new Vector2(barW - 24f, 18f));
+                if (r.ModeSocketGo != null)
+                    PartyUiKit.Place((RectTransform)r.ModeSocketGo.transform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                        new Vector2(BarLeft + barW - 18f, -6f), new Vector2(18f, 18f));
                 var hpTrack = r.HpFill != null ? (RectTransform)r.HpFill.parent : null;
                 if (hpTrack != null) hpTrack.sizeDelta = new Vector2(barW, HpBarHeight);
                 if (r.HpText != null)
                     PartyUiKit.Place((RectTransform)r.HpText.transform, new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
-                        new Vector2(BarLeft, 22f), new Vector2(barW - 18f, HpBarHeight + 2f));
-                if (r.MpTrack != null) r.MpTrack.sizeDelta = new Vector2(Mathf.Max(40f, barW - 8f), MpBarHeight);
+                        new Vector2(BarLeft, 22f), new Vector2(barW - 6f, HpBarHeight + 2f));
+                if (r.MpTrack != null) r.MpTrack.sizeDelta = new Vector2(Mathf.Max(40f, barW - 6f), MpBarHeight);
                 if (r.NeedsRow != null) r.NeedsRow.sizeDelta = new Vector2(Mathf.Max(40f, barW - 10f), NeedsBarHeight);
-                var sep = r.Root.Find("Separator") as RectTransform;
-                if (sep != null) sep.sizeDelta = new Vector2(Mathf.Max(40f, width - 20f), 2f);
             }
         }
 
@@ -438,7 +529,9 @@ namespace PlanetDiscover.Presentation.Party
             }
             PaintBuffs(r, m);
             r.Mode.sprite = m.IsLeader ? null : modeSprite;
-            r.Mode.enabled = r.Mode.sprite != null;
+            bool showMode = r.Mode.sprite != null;
+            r.Mode.enabled = showMode;
+            if (r.ModeSocketGo != null && r.ModeSocketGo.activeSelf != showMode) r.ModeSocketGo.SetActive(showMode);
             r.Mode.color = PartyUiKit.ModeColor(mode);
 
             float hp = m.MaxHp > 0 ? Mathf.Clamp01(m.Hp / (float)m.MaxHp) : 0f;
@@ -468,10 +561,9 @@ namespace PlanetDiscover.Presentation.Party
         private static void SetFill(RectTransform fill, float f)
         {
             var track = (RectTransform)fill.parent;
-            float w = track.sizeDelta.x;
-            // Abaixo da largura do fim inclinado a forma vira só um fio; esconde no zero.
+            float w = Mathf.Max(2f, track.sizeDelta.x - 2f);
             fill.gameObject.SetActive(f > 0.001f);
-            fill.sizeDelta = new Vector2(Mathf.Max(8f, w * f), 0f);
+            fill.sizeDelta = new Vector2(Mathf.Max(2f, w * f), -2f);
         }
 
         public static string RoleKey(PartyMemberView m)

@@ -34,6 +34,7 @@ namespace PlanetDiscover.Presentation
 
         private SpaceFlightControlInput _lastManualPilotInput;
         private float _lastMouseSteerMagnitude;
+        private float _autopilotManualCancelGraceTimer;
         private readonly List<AutopilotObstacle> _autopilotObstacles = new List<AutopilotObstacle>(48);
 
         /// <summary>Seleciona o planeta e liga o piloto automático rumo a ele (substitui qualquer rota anterior).</summary>
@@ -66,6 +67,12 @@ namespace PlanetDiscover.Presentation
             AutopilotTargetBodyId = bodyId;
             AutopilotPhase = PhysicsWorld.Ship.WarpActive ? SpaceAutopilotPhase.WarpTransit : SpaceAutopilotPhase.Cruising;
             PhysicsWorld.Ship.OrbitMatchActive = false;
+            // Limpa qualquer delta residual do mouse ao fechar o Mapa do Universo / soltar SHIFT para o piloto automático não se cancelar no 1º frame.
+            _lastManualPilotInput = default;
+            _lastMouseSteerMagnitude = 0f;
+            _jetMouseSteer = Vector2.zero;
+            _ignoreNextMouseDeltaFrames = Mathf.Max(_ignoreNextMouseDeltaFrames, 6);
+            _autopilotManualCancelGraceTimer = SpaceAutopilotRules.EngageManualCancelGraceSeconds;
             UpdateAutopilotTelemetry(body);
             OnToastMessage?.Invoke(TLocal(
                 $"PILOTO AUTOMÁTICO -> {body.Name} · {UniverseStarMapRules.FormatDistance(dist, false)} · ETA {UniverseStarMapRules.FormatEta(AutopilotEtaSeconds)}  (mexa nos comandos para assumir)",
@@ -85,6 +92,7 @@ namespace PlanetDiscover.Presentation
         {
             bool was = IsAutopilotEngaged;
             _pendingAutopilotWarpArrivalId = null;
+            _autopilotManualCancelGraceTimer = 0f;
             AutopilotPhase = SpaceAutopilotPhase.Idle;
             AutopilotTargetBodyId = null;
             AutopilotEtaSeconds = 0f;
@@ -94,9 +102,11 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>Chamado no StepAndSync depois de ler os comandos: troca o input pelo do piloto automático ou cancela.</summary>
-        private void ApplyAutopilot(ref SpaceFlightControlInput input, bool readLiveInput)
+        private void ApplyAutopilot(ref SpaceFlightControlInput input, bool readLiveInput, float deltaTime)
         {
             if (!IsAutopilotEngaged || PhysicsWorld == null) return;
+            if (_autopilotManualCancelGraceTimer > 0f)
+                _autopilotManualCancelGraceTimer = Mathf.Max(0f, _autopilotManualCancelGraceTimer - Mathf.Max(0f, deltaTime));
             if (!string.IsNullOrEmpty(_pendingAutopilotWarpArrivalId))
             {
                 var arrived = PhysicsWorld.GetBody(_pendingAutopilotWarpArrivalId);
@@ -115,7 +125,8 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            if (readLiveInput && SpaceAutopilotRules.ShouldCancelForManualInput(_lastManualPilotInput, _lastMouseSteerMagnitude))
+            bool ignoreMouseDuringGrace = _autopilotManualCancelGraceTimer > 0f;
+            if (readLiveInput && SpaceAutopilotRules.ShouldCancelForManualInput(_lastManualPilotInput, _lastMouseSteerMagnitude, ignoreMouseDuringGrace))
             {
                 CancelAutopilot();
                 return;

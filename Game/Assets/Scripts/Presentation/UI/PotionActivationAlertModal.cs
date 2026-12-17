@@ -186,13 +186,11 @@ namespace PlanetDiscover.Presentation.UI
             if (activeBuff != null && activeBuff.RemainingSeconds > 0f)
             {
                 string timeStr = FormatDurationCompact(Mathf.Max(activeBuff.TotalSeconds, activeBuff.RemainingSeconds));
-                durationText = activeBuff.RemainingCombats > 1
-                    ? (pt ? $"◷  Duração: {timeStr}  ·  {activeBuff.RemainingCombats} combates" : $"◷  Duration: {timeStr}  ·  {activeBuff.RemainingCombats} combats")
-                    : (pt ? $"◷  Duração: {timeStr}" : $"◷  Duration: {timeStr}");
+                durationText = pt ? $"◆  Duração: {timeStr}" : $"◆  Duration: {timeStr}";
             }
             else
             {
-                durationText = pt ? "⚡  Efeito Instantâneo Aplicado" : "⚡  Instant Effect Applied";
+                durationText = pt ? "✦  Efeito Instantâneo Aplicado" : "✦  Instant Effect Applied";
             }
 
             string compactSummary = activeBuff != null ? activeBuff.BuildCompactSummary() : string.Empty;
@@ -276,12 +274,12 @@ namespace PlanetDiscover.Presentation.UI
                 HeroName = heroName,
                 Category = cat,
                 AccentColor = ResolveCategoryAccentColor(cat, PotionAlertStatus.AlreadyActive),
-                Kicker = pt ? "⚠  ALERTA DE POÇÃO  ⚠" : "⚠  POTION ALERT  ⚠",
-                StatusSealText = pt ? "⚠ JÁ ATIVA" : "⚠ ALREADY ACTIVE",
+                Kicker = pt ? "✦  ALERTA DE POÇÃO  ✦" : "✦  POTION ALERT  ✦",
+                StatusSealText = pt ? "◆ JÁ ATIVA" : "◆ ALREADY ACTIVE",
                 Title = pt ? "POÇÃO JÁ ESTÁ ATIVA!" : "POTION ALREADY ACTIVE!",
                 Message = msg,
                 CategoryBadge = FormatCategoryLabel(cat, pt),
-                TimerOrDurationLine = pt ? $"◷  {FormatDurationCompact(secs)} restantes" : $"◷  {FormatDurationCompact(secs)} remaining",
+                TimerOrDurationLine = pt ? $"◆  {FormatDurationCompact(secs)} restantes" : $"◆  {FormatDurationCompact(secs)} remaining",
                 EffectSummaryLine = effectLine,
                 StockOrProtectionLine = stockLine,
                 ActionButtonLabel = pt ? "✕  ENTENDIDO" : "✕  UNDERSTOOD",
@@ -320,7 +318,7 @@ namespace PlanetDiscover.Presentation.UI
                 HeroName = heroName,
                 Category = cat,
                 AccentColor = ResolveCategoryAccentColor(cat, PotionAlertStatus.Unavailable),
-                Kicker = pt ? "⚠  AVISO DE CONSUMÍVEL  ⚠" : "⚠  CONSUMABLE NOTICE  ⚠",
+                Kicker = pt ? "✦  AVISO DE CONSUMÍVEL  ✦" : "✦  CONSUMABLE NOTICE  ✦",
                 StatusSealText = pt ? "! INDISPONÍVEL" : "! UNAVAILABLE",
                 Title = pt ? "POÇÃO NÃO UTILIZADA" : "POTION NOT USED",
                 Message = cleanReason,
@@ -1054,7 +1052,7 @@ namespace PlanetDiscover.Presentation.UI
                 bool pt = LocalizationCatalog.IsPortuguese(GameSettingsManager.CurrentLanguage);
                 int secs = Math.Max(0, (int)Math.Ceiling(_trackedLiveBuff.RemainingSeconds));
                 _timerPillLabel.text = secs > 0
-                    ? (pt ? $"◷  {FormatDurationCompact(secs)} restantes" : $"◷  {FormatDurationCompact(secs)} remaining")
+                    ? (pt ? $"◆  {FormatDurationCompact(secs)} restantes" : $"◆  {FormatDurationCompact(secs)} remaining")
                     : (pt ? "✓  Pronta para reutilizar!" : "✓  Ready to reuse!");
             }
         }

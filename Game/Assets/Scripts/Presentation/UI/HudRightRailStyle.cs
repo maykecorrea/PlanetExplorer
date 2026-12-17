@@ -6,11 +6,10 @@ namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Trilho direito do HUD (espaço lógico 1920×1080, mesmo scaler/match 0,5 do HUD):
-    /// - 16..60 px do topo: toggle compacto do menu Atalhos (outro dono; só deixamos o espaço);
-    /// - minimapa logo abaixo (topo-direita);
-    /// - feed de loot com aba « / » abaixo do minimapa;
-    /// - dock de itens/consumíveis com aba » / « no canto inferior-direito.
-    /// Escala de espaçamento 8/12/16. Tudo do tamanho do conteúdo.
+    /// - minimapa holográfico ampliado no topo-direita (com botão Star Trek e Câmera ao lado esquerdo);
+    /// - rastreador cósmico AAA de Missões / Crônicas de ANU logo abaixo do minimapa;
+    /// - medalhão de Ataque Automático e dock de itens/consumíveis com aba » / « no canto inferior-direito.
+    /// Escala de espaçamento 8/12/16. Tudo dimensionado com folga limpa e zero sobreposição.
     /// Também gera os sprites procedurais do visual cósmico (vidro escuro + aro neon fino),
     /// sem depender de arte nova nem do kit de molduras de outro branch.
     /// </summary>
@@ -19,7 +18,7 @@ namespace PlanetDiscover.Presentation.UI
         // ===== Escala de espaçamento =====
         /// <summary>
         /// Com a sidebar do inventário aberta (recuo à direita) o trilho iria parar em cima do modal do baú
-        /// e da skill bar: minimapa e dock somem (atalhos seguem ativos) e o feed de loot pausa até fechar,
+        /// e da skill bar: minimapa, rastreador de missões e dock somem (atalhos seguem ativos),
         /// como no Diablo IV.
         /// </summary>
         public static bool YieldsToSidebar(float rightInset) => rightInset > 0.5f;
@@ -33,20 +32,33 @@ namespace PlanetDiscover.Presentation.UI
         public const float TopToggleHeight = 44f;
         public const float RightMargin = PadL;
 
-        // ===== Minimapa (colado no topo da página e +10% mais largo na lateral) =====
-        public const float MinimapWellSize = 232f;                                                       // 208 -> 232 (+10,7% largura total)
-        public const float MinimapWellHeight = 268f;                                                     // ocupa o topo liberado mantendo base em 320
-        public const float MinimapHeaderHeight = 20f;
-        public const float MinimapWidth = PadS + MinimapWellSize + PadS;                                 // 248 (antes 224)
-        public const float MinimapHeight = PadS + MinimapHeaderHeight + PadS + MinimapWellHeight + PadS; // 312 (antes 252)
+        // ===== Minimapa ampliado (colado no topo da página, +60% área útil de mapa) =====
+        public const float MinimapWellSize = 320f;                                                       // 232 -> 320 (+38% largura útil)
+        public const float MinimapWellHeight = 326f;                                                     // 268 -> 326 (base em 380, folga limpa acima das Missões)
+        public const float MinimapHeaderHeight = 22f;
+        public const float MinimapWidth = PadS + MinimapWellSize + PadS;                                 // 336 (antes 248)
+        public const float MinimapHeight = PadS + MinimapHeaderHeight + PadS + MinimapWellHeight + PadS; // 372 (antes 312)
         public const float MinimapTop = PadS;                                                            // 8 (topo da página, sem vão morto)
-        public const float BeamButtonSize = 44f;                                                         // botão compacto ao lado esquerdo do minimapa
+        public const float BeamButtonSize = 48f;                                                         // botão compacto ao lado esquerdo do minimapa
         public const float BeamButtonGap = 8f;                                                           // folga entre o botão e a borda do minimapa
         public const string BeamToShipIconResource = "Textures/UI/Hud/icon_beam_to_ship";
 
-        // ===== Feed de loot =====
-        public const float LootTop = MinimapTop + MinimapHeight + PadL;                                  // 336
-        public const float LootWidth = 480f;   // largura MÁXIMA das linhas do feed (cada linha é sob medida)
+        // ===== Botão AAA de Modo de Câmera (ao lado esquerdo do minimapa, logo abaixo do BeamToShip) =====
+        public const float CameraToggleGapFromMinimap = BeamButtonGap + 6f;                              // 14 (pílula CAM AUTO/LIVRE fica 8 px livre do minimapa)
+        public const float CameraToggleRightOffset = RightMargin + MinimapWidth + CameraToggleGapFromMinimap; // 366
+        public const float CameraToggleTop = MinimapTop + 2f + BeamButtonSize + 14f;                     // 72 (14 px abaixo do BeamToShip 10..58)
+
+        // ===== Rastreador Cósmico AAA de Missões / Crônicas de ANU (logo abaixo do minimapa) =====
+        public const float QuestRailGapFromMinimap = PadS;                                               // 8 px abaixo do minimapa (base 380 -> topo 388)
+        public const float QuestRailTop = MinimapTop + MinimapHeight + QuestRailGapFromMinimap;          // 388
+        public const float QuestRailWidth = MinimapWidth;                                                // 336 (alinhado 1:1 com o minimapa ampliado)
+        public const float QuestRailCollapsedHeight = 52f;                                               // faixa AAA recolhida (título + status + [J] + ▸)
+        public const float QuestRailMinHeight = 148f;                                                    // altura mínima expandida
+        public const float QuestRailMaxHeight = 216f;                                                    // 388 + 216 = 604 -> 14 px livre acima do AutoAttack (618) e 108 px acima do Dock (712)
+
+        // ===== Constantes legadas de layout do feed de loot (mantidas apenas para compatibilidade de testes/modelos) =====
+        public const float LootTop = MinimapTop + MinimapHeight + PadL;                                  // 396
+        public const float LootWidth = 480f;
         public const float LootTabHeight = 34f;
 
         // ===== Dock de itens =====
@@ -84,6 +96,56 @@ namespace PlanetDiscover.Presentation.UI
 
         public static RailRect MinimapRect(float logicalW, float rightInset) =>
             new RailRect { Left = logicalW - RightMargin - rightInset - MinimapWidth, Top = MinimapTop, Width = MinimapWidth, Height = MinimapHeight };
+
+        public static RailRect BeamButtonRect(float logicalW, float rightInset) =>
+            new RailRect
+            {
+                Left = logicalW - RightMargin - rightInset - MinimapWidth - BeamButtonGap - BeamButtonSize,
+                Top = MinimapTop + 2f,
+                Width = BeamButtonSize,
+                Height = BeamButtonSize
+            };
+
+        public static RailRect CameraToggleRect(float logicalW, float rightInset)
+        {
+            float sz = HudCameraModeToggleButton.Size;
+            return new RailRect
+            {
+                Left = logicalW - CameraToggleRightOffset - rightInset - sz,
+                Top = CameraToggleTop,
+                Width = sz,
+                Height = sz
+            };
+        }
+
+        /// <summary>Retângulo do Rastreador Cósmico AAA de Missões abaixo do minimapa (limitado acima do botão AutoAttack/Dock).</summary>
+        public static RailRect QuestTrackerRailRect(float logicalW, float logicalH, float rightInset, bool expanded = true)
+        {
+            float reservedBottom = DockBottom + DockHeight + PlanetDiscover.Presentation.AutoAttackToggleButton.ReservedHeight;
+            float maxAvailable = Mathf.Max(QuestRailCollapsedHeight, logicalH - reservedBottom - QuestRailTop);
+            float h = expanded ? Mathf.Min(QuestRailMaxHeight, maxAvailable) : QuestRailCollapsedHeight;
+            return new RailRect
+            {
+                Left = logicalW - RightMargin - rightInset - QuestRailWidth,
+                Top = QuestRailTop,
+                Width = QuestRailWidth,
+                Height = h
+            };
+        }
+
+        public static RailRect AutoAttackRect(float logicalW, float logicalH, float rightInset)
+        {
+            float sz = PlanetDiscover.Presentation.AutoAttackToggleButton.Size;
+            float cx = RightMargin + rightInset + Mathf.Max(DockWidth, sz) * 0.5f;
+            float bottomFromScreenBottom = DockBottom + DockHeight + PlanetDiscover.Presentation.AutoAttackToggleButton.GapAboveDock + 6f;
+            return new RailRect
+            {
+                Left = logicalW - cx - sz * 0.5f,
+                Top = logicalH - bottomFromScreenBottom - sz,
+                Width = sz,
+                Height = sz
+            };
+        }
 
         public static RailRect LootRect(float logicalW, float rightInset, int maxRows) =>
             new RailRect

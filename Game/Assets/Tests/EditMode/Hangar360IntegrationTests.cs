@@ -222,8 +222,10 @@ namespace PlanetDiscover.Tests.EditMode
             Vector3 initCamPos = ctrl.HangarCamera.transform.position;
             Assert.IsFalse(HangarInteriorGridData.IsPointInsideCameraBlocker(initCamPos.x, initCamPos.y, initCamPos.z),
                 $"Câmera inicial do Hangar nasceu dentro de um bloqueador estrutural: {initCamPos}");
-            Assert.Less(initCamPos.z, HangarInteriorGridData.SouthMezzanineFrontZ,
-                $"Câmera inicial do Hangar deve nascer à frente da borda do Mezanino Sul (Z < {HangarInteriorGridData.SouthMezzanineFrontZ}).");
+            Assert.LessOrEqual(initCamPos.z, HangarInteriorGridData.SouthMezzanineFrontZ - 0.90f,
+                $"Câmera inicial do Hangar deve nascer com folga >= 0,90 m à frente da borda do Mezanino Sul (Z <= {HangarInteriorGridData.SouthMezzanineFrontZ - 0.90f:F2}, atual={initCamPos.z:F2}).");
+            Assert.AreNotEqual("Socket_Hangar_ExitAirlock", ctrl.ActiveNearestInteractableId,
+                "Ao entrar no Hangar, o herói deve nascer na pista central e não colado na Comporta Sul.");
 
             var stations = UnityEngine.Object.FindObjectsByType<HangarInteractableStation>(FindObjectsSortMode.None);
             Assert.GreaterOrEqual(stations.Length, 5, "Todas as 5 estações interativas [F] do Hangar devem estar montadas.");

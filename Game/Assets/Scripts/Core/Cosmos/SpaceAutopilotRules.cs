@@ -30,6 +30,7 @@ namespace PlanetDiscover.Core.Cosmos
         public const float ManualLinearCancelThreshold = 0.2f;
         public const float ManualRotationCancelThreshold = 0.25f;
         public const float MouseSteerCancelThreshold = 0.45f;
+        public const float EngageManualCancelGraceSeconds = 0.75f;
         public const float ArrivalRadiusFactor = 0.96f;
         public const float SteerGain = 2.4f;
         public const float SteerDamping = 0.42f;
@@ -49,6 +50,16 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>Qualquer comando manual intencional assume o controle (W/A/S/D, Espaço/Ctrl, Q/E, setas, X, analógico ou mouse forte).</summary>
         public static bool ShouldCancelForManualInput(SpaceFlightControlInput manual, float mouseSteerMagnitude)
         {
+            return ShouldCancelForManualInput(manual, mouseSteerMagnitude, ignoreMouseDuringGrace: false);
+        }
+
+        /// <summary>
+        /// Variante com janela de proteção pós-engajamento: logo após clicar 2x no Mapa do Universo e fechar o mapa,
+        /// o re-travamento do cursor pode gerar 1 pico de delta do mouse — durante essa fração de segundo apenas
+        /// comandos explícitos de teclado/gamepad cancelam o piloto automático.
+        /// </summary>
+        public static bool ShouldCancelForManualInput(SpaceFlightControlInput manual, float mouseSteerMagnitude, bool ignoreMouseDuringGrace)
+        {
             if (manual.Brake) return true;
             if (Math.Abs(manual.ThrottleForward) > ManualLinearCancelThreshold) return true;
             if (Math.Abs(manual.StrafeRight) > ManualLinearCancelThreshold) return true;
@@ -56,6 +67,7 @@ namespace PlanetDiscover.Core.Cosmos
             if (Math.Abs(manual.Pitch) > ManualRotationCancelThreshold) return true;
             if (Math.Abs(manual.Yaw) > ManualRotationCancelThreshold) return true;
             if (Math.Abs(manual.Roll) > ManualRotationCancelThreshold) return true;
+            if (ignoreMouseDuringGrace) return false;
             return mouseSteerMagnitude > MouseSteerCancelThreshold;
         }
 

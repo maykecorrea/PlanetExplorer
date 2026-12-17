@@ -4,19 +4,20 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
-    /// Trilho direito do HUD das cenas de Khar-Dûn: minimapa (topo-direita, N alterna),
-    /// feed de loot com aba « / » abaixo dele e dock de itens/consumíveis com aba » / « embaixo.
-    /// Antes nenhum dos dois primeiros existia aqui: o minimapa e a coluna de consumíveis só eram montados
-    /// pelo GameHUDController do GameBootstrap (cena PlanetDiscover), que morre no LoadScene.
+    /// Trilho direito do HUD das cenas de Khar-Dûn: minimapa ampliado (topo-direita, N alterna),
+    /// rastreador cósmico AAA de Missões / Crônicas de ANU logo abaixo do minimapa e
+    /// dock de itens/consumíveis com aba » / « no canto inferior-direito.
     /// </summary>
     public sealed partial class KharDunSceneRuntimeController
     {
         private KharDunHudMinimap _railMinimap;
         private KharDunMinimapSceneSource _railMinimapSource;
+        private HudQuestTrackerCard _railQuestTracker;
         private HudSideItemsDock _railItemsDock;
         private VitalCrystalHintOverlay _lowHpHints;
 
         public KharDunHudMinimap RailMinimap => _railMinimap;
+        public HudQuestTrackerCard RailQuestTracker => _railQuestTracker;
         public HudSideItemsDock RailItemsDock => _railItemsDock;
 
         private void EnsureRightRailHud(Transform hudCanvas, Font font)
@@ -25,19 +26,27 @@ namespace PlanetDiscover.Presentation
             while (e.MoveNext()) { }
         }
 
-        /// <summary>Mesmo trilho; fatiado (t563u) cede um frame entre minimapa, dock e avisos.</summary>
+        /// <summary>Mesmo trilho; fatiado (t563u) cede um frame entre minimapa, missões, dock e avisos.</summary>
         private System.Collections.IEnumerator EnsureRightRailHudCore(Transform hudCanvas, Font font, bool sliced)
         {
             if (hudCanvas == null) yield break;
-            LootFeedOverlay.ConfigureRightColumn(LootFeedLayout.Top, LootFeedLayout.DefaultBottomReserve);
             if (_railMinimap == null)
             {
                 _railMinimapSource = new KharDunMinimapSceneSource(this);
                 if (sliced) { var mb = KharDunHudMinimap.BuildSliced(hudCanvas, font, _railMinimapSource, m => _railMinimap = m); while (mb.MoveNext()) { yield return mb.Current; _initSw.Restart(); } }
                 else _railMinimap = KharDunHudMinimap.Build(hudCanvas, font, _railMinimapSource);
             }
-            _railMinimap?.SetTeleportToShipHandler(TeleportToMotherShipFromField);
+            _railMinimap?.SetTeleportToShipHandler(TeleportToMotherShipFromField, CanBeamToMotherShipFromField);
             { InitStep("hud.rail.minimap"); if (sliced) { yield return null; _initSw.Restart(); } }
+
+            _railQuestTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
+                hudCanvas,
+                Session,
+                font,
+                onOpenJournal: () => BuildShortcutHost()?.ToggleJournal?.Invoke(),
+                onClaimFeedback: ShowToast);
+            { InitStep("hud.rail.quests"); if (sliced) { yield return null; _initSw.Restart(); } }
+
             if (_railItemsDock == null)
                 _railItemsDock = HudSideItemsDock.Build(hudCanvas, font, Session, BuildShortcutHost, ShowToast);
             else

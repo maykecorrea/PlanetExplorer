@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using PlanetDiscover.Core.Base;
 using PlanetDiscover.Core.SquadBattle;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.InputSystem.UI;
 
 namespace PlanetDiscover.Presentation.SquadBattle
 {
@@ -73,9 +71,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private static void EnsureEventSystem()
         {
-            if (EventSystem.current != null && EventSystem.current.isActiveAndEnabled) return;
-            var go = new GameObject("SquadEventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
-            go.transform.SetParent(Active != null ? Active.transform : null, false);
+            PlanetDiscover.Presentation.UI.UguiEventSystemBootstrap.Ensure();
         }
 
         public static void SetLayerRecursive(GameObject go, int layer, bool includeUi = true)

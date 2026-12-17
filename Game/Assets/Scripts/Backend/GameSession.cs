@@ -143,6 +143,17 @@ namespace PlanetDiscover.Backend
         public string CurrentSaveLocationLabel { get; set; } = "Khar-Dûn";
         public string LastCheckpointSocketName { get; set; }
         public int LastCheckpointSaveSlot { get; private set; }
+        /// <summary>
+        /// Callback opcional registrado pelo controlador de cena 3D ativo (Khar-Dûn, Vael-Mora, Nave-Mãe, Áurea-Nexo)
+        /// para sincronizar coordenadas reais (<see cref="HeroWorldX"/>, <see cref="HeroWorldZ"/>, <see cref="HeroYawDegrees"/>)
+        /// e cena atual imediatamente antes de qualquer Save Game (manual ou Checkpoint por proximidade).
+        /// </summary>
+        public Action<GameSession> LiveWorldPoseSync { get; set; }
+        /// <summary>
+        /// True imediatamente após carregar um Save Game (Continuar ou 4 Slots): instrui a próxima cena 3D
+        /// a restaurar o herói na posição exata salva / Checkpoint em vez de reiniciar no spawn inicial do mapa.
+        /// </summary>
+        public bool PendingRestoreExactSavedPose { get; private set; }
         /// <summary>Chaves normalizadas dos planetas em que a 1ª entrada já disparou auto-save na campanha atual.</summary>
         public List<string> AutoSavedFirstEntryPlanets { get; private set; } = new List<string>();
         /// <summary>Vitals explícitos do último JSON carregado (Version 4+). Pode ser nulo em saves antigos.</summary>
@@ -159,6 +170,30 @@ namespace PlanetDiscover.Backend
         public string ActiveAccountId { get; set; } = "DEFAULT_ACC";
         public string ActiveCheckpointSlot { get; set; } = "checkpoint_slot_1";
         private LocalJsonSaveRepository _saveRepository;
+
+        public void MarkPendingRestoreExactSavedPose() => PendingRestoreExactSavedPose = true;
+
+        public bool ConsumePendingRestoreExactSavedPose()
+        {
+            bool pending = PendingRestoreExactSavedPose;
+            PendingRestoreExactSavedPose = false;
+            return pending;
+        }
+
+        public void UpdateLiveHeroPose(float worldX, float worldZ, float yawDegrees, string sceneName = null)
+        {
+            HeroWorldX = worldX;
+            HeroWorldZ = worldZ;
+            HeroYawDegrees = yawDegrees;
+            HeroMapTile = new TileCoord((int)Math.Round(worldX), (int)Math.Round(worldZ));
+            if (!string.IsNullOrWhiteSpace(sceneName))
+                CurrentSaveSceneName = sceneName.Trim();
+        }
+
+        public void RestoreActiveMotherShipDeck(MotherShipDeckLevel deck)
+        {
+            ActiveMotherShipDeck = deck;
+        }
 
         public string EnsureCampaignId()
         {
@@ -193,6 +228,7 @@ namespace PlanetDiscover.Backend
             LastCheckpointSaveSlot = 0;
             LastCheckpointSocketName = "";
             CurrentSaveSceneName = "";
+            PendingRestoreExactSavedPose = false;
             if (AutoSavedFirstEntryPlanets == null) AutoSavedFirstEntryPlanets = new List<string>();
             else AutoSavedFirstEntryPlanets.Clear();
             _lastCheckpointPlainJson = null;
@@ -242,6 +278,22 @@ namespace PlanetDiscover.Backend
         public readonly Dictionary<string, WorldGrid3D> PlanetGrids = new Dictionary<string, WorldGrid3D>();
         public readonly List<string> RecentLogs = new List<string>();
         public readonly Random Rng;
+        /// <summary>
+        /// Gerador aleatório de alta entropia exclusivo para drops de Chefes, monstros e baús:
+        /// não fica travado na semente fixa <c>7742</c> do mapa nem repete a mesma sequência após recarregar checkpoint.
+        /// </summary>
+        public Random LootRng { get; private set; }
+
+        private static Random CreateEntropicLootRng()
+        {
+            int seed = unchecked(
+                Environment.TickCount * 397
+                ^ Guid.NewGuid().GetHashCode()
+                ^ (int)(DateTime.UtcNow.Ticks & 0x7FFFFFFF));
+            return new Random(seed);
+        }
+
+        public void ReseedLootRng() => LootRng = CreateEntropicLootRng();
 
         private bool _isStoryBossEncounter;
         private ChapterConsequenceStance _activeStoryEncounterStance = ChapterConsequenceStance.None;
@@ -273,6 +325,7 @@ namespace PlanetDiscover.Backend
         public GameSession(int galaxySeed = 7742)
         {
             Rng = new Random(galaxySeed);
+            LootRng = CreateEntropicLootRng();
             Clock = new GalacticClock();
             Events = new SpecialEventsEngine();
             Inventory = new InventorySystem();
@@ -1056,6 +1109,8 @@ namespace PlanetDiscover.Backend
                 return false;
             }
 
+            LiveWorldPoseSync?.Invoke(this);
+
             var serializer = _saveRepository ?? new LocalJsonSaveRepository("__memory__");
             string plainJson = serializer.SerializeToJson(this);
             string planetId = ActivePlanet?.PlanetId ?? "planet_terra_verde";
@@ -1076,15 +1131,41 @@ namespace PlanetDiscover.Backend
                 return false;
             }
 
-            CheckpointVault.BindLastActivatedCampaignId(EnsureCampaignId());
-            if (_saveRepository != null)
-                _saveRepository.WriteCheckpointEnvelope(ActiveCheckpointSlot, encryptedEnvelope);
+            string cid = EnsureCampaignId();
+            CheckpointVault.BindLastActivatedCampaignId(cid);
+            string planetName = ActivePlanet != null && !string.IsNullOrWhiteSpace(ActivePlanet.Name)
+                ? ActivePlanet.Name
+                : "Terra Nova";
+            string fullLabel = $"{planetName} · {activatedDisc.DiscName}";
+            CurrentSaveLocationLabel = fullLabel;
+            LastCheckpointSocketName = activatedDisc.DiscId;
 
-            RememberCheckpointSnapshot();
+            int savedManualSlot = 0;
+            if (_saveRepository != null)
+            {
+                _saveRepository.WriteCheckpointEnvelope(ActiveCheckpointSlot, encryptedEnvelope);
+                int targetSlot = ResolvePreferredManualSaveSlotForCampaign(_saveRepository, cid);
+                if (targetSlot >= 1)
+                {
+                    ActiveSaveSlot = targetSlot;
+                    LastCheckpointSaveSlot = targetSlot;
+                    if (_saveRepository.SaveToSlot(this, targetSlot, fullLabel))
+                        savedManualSlot = targetSlot;
+                }
+                _saveRepository.SaveCampaignAutoCheckpoint(this, fullLabel);
+            }
+
+            RememberCheckpointSnapshot(activatedDisc.DiscId);
             saved = true;
-            bannerOrError = LocalizationCatalog.Format("checkpoint.saved.detail", ActiveLanguage, activatedDisc.DiscName, CheckpointVault.MonotonicSaveVersion);
+            bannerOrError = savedManualSlot >= 1
+                ? LocalizationCatalog.T(
+                    $"Jogo Salvo no Slot {savedManualSlot} ({activatedDisc.DiscName} · v{CheckpointVault.MonotonicSaveVersion})",
+                    $"Game Saved to Slot {savedManualSlot} ({activatedDisc.DiscName} · v{CheckpointVault.MonotonicSaveVersion})",
+                    ActiveLanguage)
+                : LocalizationCatalog.Format("checkpoint.saved.detail", ActiveLanguage, activatedDisc.DiscName, CheckpointVault.MonotonicSaveVersion);
             Log(bannerOrError);
             OnCheckpointSaveAttempted?.Invoke(bannerOrError, true);
+            OnStateChanged?.Invoke();
             return true;
         }
 
@@ -1126,6 +1207,7 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public bool TryRewindToLastCheckpoint(out string status)
         {
+            ReseedLootRng();
             Combat?.EndEncounter();
             ArenaCombat = null;
             ActivePvPMatch = null;
@@ -1556,6 +1638,7 @@ namespace PlanetDiscover.Backend
         public void RestoreChapter01TrilogyState(Chapter01TrilogyProgressState loaded)
         {
             Chapter01Trilogy = loaded ?? new Chapter01TrilogyProgressState();
+            Chapter01Trilogy.EnsurePartyData();
         }
 
         public void RestoreVaelMoraProgress(string serialized)
@@ -1566,6 +1649,69 @@ namespace PlanetDiscover.Backend
         public void SaveVaelMoraProgress(string serialized)
         {
             VaelMoraProgressSerialized = serialized ?? "";
+            if (!string.IsNullOrWhiteSpace(VaelMoraProgressSerialized) && MainStory != null)
+            {
+                var vm = PlanetDiscover.Core.VaelMora.VaelMoraProgress.FromSaveString(VaelMoraProgressSerialized);
+                if (vm != null)
+                {
+                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                    if (vm.AureliaRecruited && !MainStory.RecruitedLegendaryIds.Contains("paladina_solar"))
+                        MainStory.RecruitedLegendaryIds.Add("paladina_solar");
+                    if (vm.TempleSolved && MainStory.CurrentChapterIndex == 2)
+                        MainStory.ChapterPuzzleSolved = true;
+                }
+            }
+            OnStateChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Sincroniza em ordem cronológica estrita todas as máquinas de estado de missão do backend
+        /// (<see cref="MainStory"/>, <see cref="Journey"/>, <see cref="Chapter01Trilogy"/>,
+        /// <see cref="CenarioCBossDilemma"/>, <see cref="VaelMoraProgressSerialized"/> e <see cref="SideQuests"/>)
+        /// e auto-repara saves legados que ficaram presos em capítulos anteriores.
+        /// </summary>
+        public bool SynchronizeChronologicalStoryProgress(bool syncDestinyCrystalGems = false)
+        {
+            if (MainStory == null) MainStory = new MainStoryChroniclesState();
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            if (Chapter01Trilogy == null) Chapter01Trilogy = new Chapter01TrilogyProgressState();
+
+            PlanetDiscover.Core.VaelMora.VaelMoraProgress vm = null;
+            if (!string.IsNullOrWhiteSpace(VaelMoraProgressSerialized))
+                vm = PlanetDiscover.Core.VaelMora.VaelMoraProgress.FromSaveString(VaelMoraProgressSerialized);
+
+            bool changed = MainStoryChroniclesCatalog.SynchronizeChronologicalProgress(
+                MainStory,
+                Journey,
+                Chapter01Trilogy,
+                CenarioCBossDilemma,
+                vm,
+                SideQuests);
+
+            if (Journey.Chapter02Completed && vm != null && !vm.Chapter02Completed)
+            {
+                vm.MarkVaelDefeated();
+                VaelMoraProgressSerialized = vm.ToSaveString();
+                changed = true;
+            }
+
+            if (syncDestinyCrystalGems)
+                SyncDestinyCrystalGems();
+
+            return changed;
+        }
+
+        /// <summary>
+        /// Registra a coleta do Cristal Flutuante (Fragmento 1/7 — Cristal da Matéria) no Cenário B de Khar-Dûn,
+        /// sincronizando MainStory, gemas da Espada do Destino e HUD de missões imediatamente.
+        /// </summary>
+        public void RecordCenarioBFloatingCrystalCollected()
+        {
+            if (Chapter01Trilogy == null) Chapter01Trilogy = new Chapter01TrilogyProgressState();
+            Chapter01Trilogy.CenarioBCrystalBridgeMaterialized = true;
+            Chapter01Trilogy.CollectCenarioBFloatingCrystal();
+            SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: true);
+            OnStateChanged?.Invoke();
         }
 
         public void RestoreJourneyState(PlayerJourneyProgressState loaded)
@@ -1610,16 +1756,7 @@ namespace PlanetDiscover.Backend
         public bool HasAnySavedGame(string customDirectory = null)
         {
             var repo = EnsureSaveRepository(customDirectory);
-            var slots = repo.GetAllSlotSummaries();
-            if (slots != null)
-            {
-                for (int i = 0; i < slots.Length; i++)
-                {
-                    if (slots[i] != null && slots[i].Exists)
-                        return true;
-                }
-            }
-            return repo.Exists("save_slot_1");
+            return repo.HasAnySaveAcrossAll(ActiveAccountId);
         }
 
         /// <summary>
@@ -1673,13 +1810,16 @@ namespace PlanetDiscover.Backend
                 isFemale,
                 PlayerSquad != null && PlayerSquad.Count > 0 ? PlayerSquad[0].ArcanaClassId : AvatarCustomizationData.StarterClassSucateiro);
 
-            if (MainStory != null)
+            // Reseta integralmente todos os estados de missão/história para a nova campanha não herdar progresso antigo!
+            MainStory = new MainStoryChroniclesState
             {
-                MainStory.ProtagonistCustomName = cleanName;
-                MainStory.ProtagonistIsFemale = isFemale;
-                MainStory.ActiveBearerName = $"{cleanName} ({ClassSkillBarAndCooldownSystem.BearerHonorific(isFemale)})";
-                MainStory.RecruitedLegendaryIds?.Clear();
-            }
+                ProtagonistCustomName = cleanName,
+                ProtagonistIsFemale = isFemale,
+                ActiveBearerName = $"{cleanName} ({ClassSkillBarAndCooldownSystem.BearerHonorific(isFemale)})"
+            };
+            Story = new StoryProgressState();
+            SideQuests = new SideQuestProgressState();
+            CenarioCBossDilemma = new KharDunCenarioCBossDilemmaState();
             Chapter01Trilogy = new Chapter01TrilogyProgressState();
 
             CurrentSaveLocationLabel = "Prólogo — Cidadela de ANU";
@@ -1737,15 +1877,17 @@ namespace PlanetDiscover.Backend
             Journey.CurrentStage = PlayerJourneyStage.Prologue;
             IsInsideMotherShip = false;
 
-            // Reseta estado de história/recrutamento: campanha nova SEMPRE começa apenas com o Avatar escolhido (1/5)
+            // Reseta integralmente estado de história, missões e recrutamento para a nova campanha
             Chapter01Trilogy = new Chapter01TrilogyProgressState();
-            if (MainStory != null)
+            CenarioCBossDilemma = new KharDunCenarioCBossDilemmaState();
+            Story = new StoryProgressState();
+            SideQuests = new SideQuestProgressState();
+            MainStory = new MainStoryChroniclesState
             {
-                MainStory.RecruitedLegendaryIds?.Clear();
-                MainStory.ProtagonistCustomName = avatar.CanonicalAllyId;
-                MainStory.ProtagonistIsFemale = avatar.CanonicalAllyIsFemale;
-                MainStory.ActiveBearerName = $"{avatar.CanonicalAllyId} ({ClassSkillBarAndCooldownSystem.BearerHonorific(avatar.CanonicalAllyIsFemale)})";
-            }
+                ProtagonistCustomName = avatar.CanonicalAllyId,
+                ProtagonistIsFemale = avatar.CanonicalAllyIsFemale,
+                ActiveBearerName = $"{avatar.CanonicalAllyId} ({ClassSkillBarAndCooldownSystem.BearerHonorific(avatar.CanonicalAllyIsFemale)})"
+            };
             ResetPartyGroupToSoloLeader();
 
             // PT inicial 100% solo: APENAS o Avatar Customizado do Jogador (nenhum Kael, Aelira, Valerius ou Aria!)
@@ -2323,7 +2465,6 @@ namespace PlanetDiscover.Backend
             {
                 departing.EquippedHeadpieceId,
                 departing.EquippedArmorId,
-                departing.EquippedShoulderId,
                 departing.EquippedArmId,
                 departing.EquippedForearmId,
                 departing.EquippedGlovesId,
@@ -2527,6 +2668,7 @@ namespace PlanetDiscover.Backend
             CurrentSaveLocationLabel = "Khar-Dûn (Cratera da Nave)";
 
             var ch01 = StartChapter01KharDunCampaign();
+            SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
             OnStateChanged?.Invoke();
             return ch01.Ok
                 ? ActionResult.Success("Prólogo concluído! Cápsula de emergência pousou em Khar-Dûn (Fase 1).")
@@ -2540,23 +2682,26 @@ namespace PlanetDiscover.Backend
         public ActionResult CompleteChapter01AndBoardMotherShip(MotherShipDeckLevel initialDeck = MotherShipDeckLevel.Level1_Cockpit)
         {
             if (Journey == null) Journey = new PlayerJourneyProgressState();
+            Journey.PrologueCompleted = true;
             Journey.Chapter01Completed = true;
             Journey.MotherShipUnlocked = true;
             Journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
             if (Chapter01 != null) Chapter01.IsActive = false;
+            if (Chapter01Trilogy != null) Chapter01Trilogy.Phase1Completed = true;
 
+            SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: true);
             ReconcileDwarfRescueStateForMotherShip();
             PlanetConquest.EnsureInitializedForGalaxy(Galaxy);
             var boardRes = EnterMotherShipDeck(initialDeck);
-            Log("Fase 1 (Khar-Dûn) concluída! Embarque na Nave-Mãe liberado — acesse o Mapa Estelar (Deck 1) para conquistar sua 1ª Base em Terra Nova!");
+            Log("Fase 1 (Khar-Dûn) concluída! Embarque na Nave-Mãe liberado — acesse o Mapa Estelar (Deck 1) para conquistar sua 1ª Base em Terra Nova ou avançar ao Capítulo II (Vael-Mora)!");
             OnStateChanged?.Invoke();
             return boardRes;
         }
 
         /// <summary>
         /// Conclui o Capítulo II (Vael-Mora) após derrotar Vael / Guardião do Cristal:
-        /// marca Chapter02Completed, registra conquista de Vael-Mora, concede idempotentemente o
-        /// Fragmento 2/7 — Cristal da Chama Solar (crystal_02_chama_solar) na bolsa e entrega recompensas de chefe.
+        /// marca Chapter02Completed, registra conquista de Vael-Mora, avança MainStory para o Capítulo III,
+        /// concede idempotentemente o Fragmento 2/7 — Cristal da Chama Solar (crystal_02_chama_solar) na bolsa e entrega recompensas de chefe.
         /// </summary>
         public ActionResult CompleteChapter02VaelMora() => CompleteChapter02VaelMora(out _);
 
@@ -2565,23 +2710,30 @@ namespace PlanetDiscover.Backend
             crystalNewlyGranted = false;
             if (Journey == null) Journey = new PlayerJourneyProgressState();
             bool firstCompletion = !Journey.Chapter02Completed;
+            Journey.PrologueCompleted = true;
+            Journey.Chapter01Completed = true;
             Journey.Chapter02Completed = true;
             Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
             Journey.MotherShipUnlocked = true;
             Journey.RegisterConqueredPlanet(PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId);
             PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId, Galaxy);
+            if (Chapter01Trilogy != null) Chapter01Trilogy.Phase1Completed = true;
             if (Journey.DwarfForgeMission == DwarfForgeMissionStage.TalkToDwarfOnShip)
                 Log("NOVA MISSÃO: Fale com o Anão na Sala de Máquinas da Nave-Mãe (Deck 2), abra o Shopping de Itens e aprenda a usar a Forja!");
 
             if (MainStory != null)
             {
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
                 string canonical = PlanetDiscover.Core.VaelMora.VaelMoraIds.DestinyCrystalCanonicalName;
-                if (MainStory.CollectedSwordFragmentNames != null && !MainStory.CollectedSwordFragmentNames.Contains(canonical))
+                if (!MainStory.CollectedSwordFragmentNames.Contains(canonical))
                     MainStory.CollectedSwordFragmentNames.Add(canonical);
                 MainStory.SwordFragmentsCollected = Math.Max(MainStory.SwordFragmentsCollected, 2);
-                if (MainStory.CompletedChapterIds != null && !MainStory.CompletedChapterIds.Contains(PlanetDiscover.Core.VaelMora.VaelMoraIds.ChapterId))
+                if (!MainStory.CompletedChapterIds.Contains(PlanetDiscover.Core.VaelMora.VaelMoraIds.ChapterId))
                     MainStory.CompletedChapterIds.Add(PlanetDiscover.Core.VaelMora.VaelMoraIds.ChapterId);
             }
+
+            // Avança cronologicamente para o Capítulo III (Ferrum-IX) e garante Lições/Lendários/Classes desbloqueadas
+            SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: false);
 
             var sync = SyncDestinyCrystalGems();
             crystalNewlyGranted = sync != null && sync.Granted.Contains(PlanetDiscover.Core.VaelMora.VaelMoraIds.DestinyCrystalItemId);
@@ -3022,15 +3174,29 @@ namespace PlanetDiscover.Backend
             return _saveRepository;
         }
 
+        private int ResolvePreferredManualSaveSlotForCampaign(LocalJsonSaveRepository repo, string campaignId)
+        {
+            if (repo == null) return 0;
+            if (ActiveSaveSlot >= 1 && repo.IsManualSlotOwnedByOrEmpty(ActiveSaveSlot, campaignId))
+                return ActiveSaveSlot;
+            if (LastCheckpointSaveSlot >= 1 && repo.IsManualSlotOwnedByOrEmpty(LastCheckpointSaveSlot, campaignId))
+                return LastCheckpointSaveSlot;
+            int ownedSlot = repo.FindMostRecentManualSlotForCampaign(campaignId);
+            if (ownedSlot >= 1)
+                return ownedSlot;
+            return repo.FindFirstEmptyManualSlot();
+        }
+
         /// <summary>
         /// Salva o progresso em um dos 4 slots independentes (1..4) sem sobrescrever os demais.
-        /// Vincula <see cref="ActiveSaveSlot"/> à campanha atual sem gravar snapshot de rewind de morte.
+        /// Sincroniza a pose real do herói na cena 3D antes de gravar e vincula <see cref="ActiveSaveSlot"/> à campanha atual.
         /// </summary>
         public ActionResult SaveToManualSlot(int slotIndex, string locationLabel = null, string customDirectory = null)
         {
             if (slotIndex < 1 || slotIndex > LocalJsonSaveRepository.TotalManualSaveSlots)
                 return ActionResult.Fail($"Slot inválido ({slotIndex}). Escolha entre 1 e {LocalJsonSaveRepository.TotalManualSaveSlots}.");
 
+            LiveWorldPoseSync?.Invoke(this);
             EnsureCampaignId();
             ActiveSaveSlot = slotIndex;
             var repo = EnsureSaveRepository(customDirectory);
@@ -3048,12 +3214,53 @@ namespace PlanetDiscover.Backend
             var repo = EnsureSaveRepository(customDirectory);
             if (!repo.LoadFromSlot(this, slotIndex))
                 return ActionResult.Fail($"Slot {slotIndex} está vazio.");
-            // Carregou outro estado: descarta snapshot/vault de outra partida e vincula o slot ativo a esta campanha
+            // Carregou outro estado: descarta snapshot/vault de outra partida, vincula o slot ativo e instrui a cena a restaurar a posição exata salva!
             ClearCheckpointSnapshot();
             CheckpointVault?.ResetTransientCheckpointState();
             ActiveSaveSlot = slotIndex;
+            PendingRestoreExactSavedPose = true;
             OnStateChanged?.Invoke();
             return ActionResult.Success($"Slot {slotIndex} carregado ({CurrentSaveLocationLabel}).");
+        }
+
+        /// <summary>
+        /// Carrega o Save Game mais recente da conta entre os 4 slots manuais e os saves de Checkpoint de campanha (<c>cp_*</c>),
+        /// habilitando a restauração da posição exata salva na cena 3D de destino.
+        /// </summary>
+        public ActionResult LoadMostRecentSave(
+            out int loadedManualSlot,
+            out SaveSlotSummary loadedSummary,
+            string customDirectory = null)
+        {
+            loadedManualSlot = 0;
+            loadedSummary = null;
+            var repo = EnsureSaveRepository(customDirectory);
+            if (!repo.FindMostRecentSaveAcrossAll(out string bestSlotName, out int manualSlot, out var summary, ActiveAccountId))
+            {
+                if (repo.Exists("save_slot_1"))
+                {
+                    loadedManualSlot = 1;
+                    repo.TryReadSlotMetadata("save_slot_1", out loadedSummary, ActiveAccountId);
+                    return LoadFromManualSlot(1, customDirectory);
+                }
+                return ActionResult.Fail("Nenhum save encontrado neste login — crie seu Herói para iniciar a Fase 1!");
+            }
+
+            loadedSummary = summary;
+            if (manualSlot >= 1)
+            {
+                loadedManualSlot = manualSlot;
+                return LoadFromManualSlot(manualSlot, customDirectory);
+            }
+
+            if (!repo.Load(this, bestSlotName))
+                return ActionResult.Fail($"Não foi possível carregar o save de Checkpoint ({bestSlotName}).");
+
+            ClearCheckpointSnapshot();
+            CheckpointVault?.ResetTransientCheckpointState();
+            PendingRestoreExactSavedPose = true;
+            OnStateChanged?.Invoke();
+            return ActionResult.Success($"Jogo salvo carregado ({CurrentSaveLocationLabel}).");
         }
 
         /// <summary>Apaga um slot manual (1..4) e limpa vínculos ativos se apontavam para esse slot.</summary>
@@ -3073,10 +3280,11 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
-        /// Ativa um Disco de Checkpoint 3D e persiste o progresso de forma 100% isolada por campanha:
-        /// 1. Grava snapshot de rewind em memória (<see cref="RememberCheckpointSnapshot"/>).
-        /// 2. Escolhe um slot manual SOMENTE se pertencer a esta campanha ou estiver vazio — NUNCA sobrescreve o save de outro jogo!
-        /// 3. Sempre persiste também o auto-checkpoint dedicado da campanha (<c>cp_&lt;campaignId&gt;</c>) para backup local + VPS.
+        /// Ativa um Checkpoint 3D ao passar perto e executa um SAVE GAME COMPLETO (disco + nuvem VPS + posição exata + rewind):
+        /// 1. Sincroniza coordenadas reais do herói na cena (<see cref="LiveWorldPoseSync"/> ou pose explícita).
+        /// 2. Grava Save Game completo no slot manual da campanha (ou 1º slot livre — nunca sobrescreve outra campanha!).
+        /// 3. Persiste também o save dedicado da campanha (<c>cp_&lt;campaignId&gt;</c>) para backup local + VPS + botão Continuar.
+        /// 4. Atualiza snapshot de rewind em memória (<see cref="RememberCheckpointSnapshot"/>).
         /// </summary>
         public ActionResult ActivateAndPersistCheckpoint(
             string socketName,
@@ -3085,7 +3293,41 @@ namespace PlanetDiscover.Backend
             out int persistedManualSlot,
             string customDirectory = null)
         {
+            return ActivateAndPersistCheckpoint(
+                socketName,
+                locationLabel,
+                sceneName,
+                out persistedManualSlot,
+                worldX: null,
+                worldZ: null,
+                yawDegrees: null,
+                customDirectory: customDirectory);
+        }
+
+        public ActionResult ActivateAndPersistCheckpoint(
+            string socketName,
+            string locationLabel,
+            string sceneName,
+            out int persistedManualSlot,
+            float? worldX,
+            float? worldZ,
+            float? yawDegrees,
+            string customDirectory = null)
+        {
             persistedManualSlot = 0;
+            if (PlanetDiscover.Core.Dream.DreamWorldState.IsDreaming)
+                return ActionResult.Fail("Mundo dos Sonhos não sobrescreve o Save Game real.");
+
+            LiveWorldPoseSync?.Invoke(this);
+            if (worldX.HasValue && worldZ.HasValue)
+            {
+                UpdateLiveHeroPose(
+                    worldX.Value,
+                    worldZ.Value,
+                    yawDegrees ?? HeroYawDegrees,
+                    sceneName);
+            }
+
             string campaignId = EnsureCampaignId();
             if (!string.IsNullOrWhiteSpace(locationLabel))
                 CurrentSaveLocationLabel = locationLabel.Trim();
@@ -3095,34 +3337,32 @@ namespace PlanetDiscover.Backend
                 LastCheckpointSocketName = socketName.Trim();
 
             var repo = EnsureSaveRepository(customDirectory);
-
-            int targetSlot = 0;
-            if (ActiveSaveSlot >= 1 && repo.IsManualSlotOwnedByOrEmpty(ActiveSaveSlot, campaignId))
-                targetSlot = ActiveSaveSlot;
-            else
-            {
-                int ownedSlot = repo.FindManualSlotForCampaign(campaignId);
-                if (ownedSlot >= 1)
-                    targetSlot = ownedSlot;
-                else
-                    targetSlot = repo.FindFirstEmptyManualSlot();
-            }
+            int targetSlot = ResolvePreferredManualSaveSlotForCampaign(repo, campaignId);
 
             if (targetSlot >= 1)
             {
                 ActiveSaveSlot = targetSlot;
                 LastCheckpointSaveSlot = targetSlot;
-                repo.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel);
-                persistedManualSlot = targetSlot;
+                if (repo.SaveToSlot(this, targetSlot, CurrentSaveLocationLabel))
+                    persistedManualSlot = targetSlot;
             }
 
             repo.SaveCampaignAutoCheckpoint(this, CurrentSaveLocationLabel);
             RememberCheckpointSnapshot(socketName);
-            OnStateChanged?.Invoke();
 
             string msg = persistedManualSlot >= 1
-                ? $"Checkpoint gravado no Slot {persistedManualSlot} ({CurrentSaveLocationLabel})."
-                : $"Checkpoint isolado da campanha gravado ({CurrentSaveLocationLabel}).";
+                ? LocalizationCatalog.T(
+                    $"Jogo Salvo no Slot {persistedManualSlot} ({CurrentSaveLocationLabel}).",
+                    $"Game Saved to Slot {persistedManualSlot} ({CurrentSaveLocationLabel}).",
+                    ActiveLanguage)
+                : LocalizationCatalog.T(
+                    $"Jogo Salvo na Campanha ({CurrentSaveLocationLabel}).",
+                    $"Campaign Game Saved ({CurrentSaveLocationLabel}).",
+                    ActiveLanguage);
+
+            Log(msg);
+            OnCheckpointSaveAttempted?.Invoke(msg, true);
+            OnStateChanged?.Invoke();
             return ActionResult.Success(msg);
         }
 
@@ -3176,6 +3416,8 @@ namespace PlanetDiscover.Backend
             if (AutoSavedFirstEntryPlanets == null) AutoSavedFirstEntryPlanets = new List<string>();
             AutoSavedFirstEntryPlanets.Add(normalizedKey);
 
+            LiveWorldPoseSync?.Invoke(this);
+
             string campaignId = EnsureCampaignId();
             if (!string.IsNullOrWhiteSpace(locationLabel))
                 CurrentSaveLocationLabel = locationLabel.Trim();
@@ -3183,20 +3425,7 @@ namespace PlanetDiscover.Backend
                 CurrentSaveSceneName = sceneName.Trim();
 
             var repo = EnsureSaveRepository(customDirectory);
-
-            int targetSlot = 0;
-            if (ActiveSaveSlot >= 1 && repo.IsManualSlotOwnedByOrEmpty(ActiveSaveSlot, campaignId))
-                targetSlot = ActiveSaveSlot;
-            else if (LastCheckpointSaveSlot >= 1 && repo.IsManualSlotOwnedByOrEmpty(LastCheckpointSaveSlot, campaignId))
-                targetSlot = LastCheckpointSaveSlot;
-            else
-            {
-                int ownedSlot = repo.FindMostRecentManualSlotForCampaign(campaignId);
-                if (ownedSlot >= 1)
-                    targetSlot = ownedSlot;
-                else
-                    targetSlot = repo.FindFirstEmptyManualSlot();
-            }
+            int targetSlot = ResolvePreferredManualSaveSlotForCampaign(repo, campaignId);
 
             if (targetSlot >= 1)
             {
@@ -3233,6 +3462,7 @@ namespace PlanetDiscover.Backend
         /// </summary>
         public ActionResult EnterCenarioCBossArenaWithAutoCheckpoint(string customDirectory = null)
         {
+            LiveWorldPoseSync?.Invoke(this);
             EnsureCampaignId();
             if (CenarioCBossDilemma == null) CenarioCBossDilemma = new KharDunCenarioCBossDilemmaState();
             CenarioCBossDilemma.OnEnterBossArena();
@@ -3385,10 +3615,14 @@ namespace PlanetDiscover.Backend
 
             CenarioCBossDilemma.OnCompletedBacktrackToEntry();
             if (Journey == null) Journey = new PlayerJourneyProgressState();
+            Journey.PrologueCompleted = true;
             Journey.Chapter01Completed = true;
             Journey.MotherShipUnlocked = true;
             Journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
             if (Chapter01 != null) Chapter01.IsActive = false;
+            if (Chapter01Trilogy != null) Chapter01Trilogy.Phase1Completed = true;
+
+            SynchronizeChronologicalStoryProgress(syncDestinyCrystalGems: true);
             PlanetConquest?.EnsureInitializedForGalaxy(Galaxy);
 
             if (CenarioCBossDilemma.ChosenOption == CenarioCDilemmaChoice.SaveCidadeDoKoor && CenarioCBossDilemma.KorrLoyaltyEarned)
@@ -3396,10 +3630,12 @@ namespace PlanetDiscover.Backend
                 if (KoorDwarfMerchant == null) KoorDwarfMerchant = new KoorDwarfMerchantSystem();
                 KoorDwarfMerchant.RelocateToShipEngineRoomAfterRescue();
                 EnterMotherShipDeck(MotherShipDeckLevel.Level2_EngineRoom);
+                OnStateChanged?.Invoke();
                 return ActionResult.Success("Cidade do Koor evacuada com sucesso! O Anão instalou sua oficina na Sala de Máquinas da Nave (sem juros e poções ilimitadas!).");
             }
 
             EnterMotherShipDeck(MotherShipDeckLevel.Level1_Cockpit);
+            OnStateChanged?.Invoke();
             return ActionResult.Success("Retorno à nave concluído.");
         }
 
@@ -3758,7 +3994,7 @@ namespace PlanetDiscover.Backend
             string displayName = node?.DisplayName;
             string effectivePlanetId = !string.IsNullOrWhiteSpace(node?.PlanetId) ? node.PlanetId : planetId;
 
-            result = TreasureChestCatalog.RollChestContents(chestId, effectivePlanetId, Rng, danger, kind, displayName);
+            result = TreasureChestCatalog.RollChestContents(chestId, effectivePlanetId, LootRng ?? Rng, danger, kind, displayName);
             CombatUnitState leader = PlayerSquad.Count > 0 ? PlayerSquad[0] : null;
             float goldMult = leader != null ? leader.PotionGoldMultiplier : 1.0f;
             float dustMult = leader != null ? leader.PotionCrystalDustMultiplier : 1.0f;
@@ -3820,7 +4056,7 @@ namespace PlanetDiscover.Backend
 
                     rewardingEnemies++;
                     totalGold += 35 + u.Level * 12;
-                    var drops = MonsterCatalog.RollLoot(u.MonsterSpeciesId, Rng, luckMult, u.Level, enemyRank);
+                    var drops = MonsterCatalog.RollLoot(u.MonsterSpeciesId, LootRng ?? Rng, luckMult, u.Level, enemyRank);
                     foreach (var d in drops)
                     {
                         var def = ItemCatalog.Get(d.itemId);
@@ -3874,7 +4110,7 @@ namespace PlanetDiscover.Backend
                         ActivePlanet?.DangerLevel ?? 1,
                         rewardingEnemies,
                         _isStoryBossEncounter,
-                        Rng,
+                        LootRng ?? Rng,
                         luckMult)
                     : new System.Collections.Generic.List<string>();
                 foreach (var eqId in sixTierBonusDrops)
@@ -5974,14 +6210,44 @@ namespace PlanetDiscover.Backend
                 unlockExtra += $" [SACRIFÍCIO SOBERANO · PORTADOR: {MainStory.ActiveBearerName}]";
             }
 
-            // 9. Avança Linearmente para o Próximo Elo da Corrente Causal
-            MainStory.CompletedChapterIds.Add(ch.ChapterId);
-            MainStory.CurrentChapterIndex++;
+            // 9. Avança Linearmente para o Próximo Elo da Corrente Causal (e sincroniza Journey/Trilogy)
+            if (!MainStory.CompletedChapterIds.Contains(ch.ChapterId))
+                MainStory.CompletedChapterIds.Add(ch.ChapterId);
+            if (Journey != null)
+            {
+                if (ch.ChapterIndex == 0)
+                {
+                    Journey.PrologueCompleted = true;
+                    if (Journey.CurrentStage < PlayerJourneyStage.Chapter01_KharDun)
+                        Journey.CurrentStage = PlayerJourneyStage.Chapter01_KharDun;
+                }
+                else if (ch.ChapterIndex == 1)
+                {
+                    Journey.PrologueCompleted = true;
+                    Journey.Chapter01Completed = true;
+                    Journey.MotherShipUnlocked = true;
+                    if (Journey.CurrentStage < PlayerJourneyStage.MotherShipHub)
+                        Journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
+                    if (Chapter01Trilogy != null) Chapter01Trilogy.Phase1Completed = true;
+                }
+                else if (ch.ChapterIndex == 2)
+                {
+                    Journey.PrologueCompleted = true;
+                    Journey.Chapter01Completed = true;
+                    Journey.Chapter02Completed = true;
+                    Journey.MotherShipUnlocked = true;
+                    Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
+                    if (Chapter01Trilogy != null) Chapter01Trilogy.Phase1Completed = true;
+                }
+            }
+
+            MainStory.CurrentChapterIndex = Math.Max(MainStory.CurrentChapterIndex + 1, ch.ChapterIndex + 1);
             MainStory.CurrentChapterProgress = 0;
             MainStory.ChapterPuzzleSolved = false;
             MainStory.ChapterBossDefeated = false;
             MainStory.ChapterHordeCleared = false;
             MainStory.SelectedChapterStance = ChapterConsequenceStance.None;
+            MainStoryChroniclesCatalog.AdvancePastCompletedChapters(MainStory);
 
             if (MainStory.CurrentChapterIndex >= MainStoryChroniclesCatalog.Chapters.Count)
                 MainStory.ChroniclesCompleted = true;

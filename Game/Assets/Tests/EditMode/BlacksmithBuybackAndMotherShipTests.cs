@@ -396,13 +396,30 @@ namespace PlanetDiscover.Tests.EditMode
                 modal.Initialize(ui, session, fb);
                 modal.Open(PlanetDiscover.Presentation.UI.DwarfModalView.BlacksmithForge);
 
-                // Sem XP ainda: clicar em Forjar Upgrade abre o Modal Negativo e informa o motivo
+                // Cabeçalho limpo de Probabilidade + 4 itens necessários (SEM botões duplicados ou XP bloqueando)
+                Assert.IsNotNull(ui.Root.Q<VisualElement>("BlacksmithEnchantChanceHeader"), "Altar da Forja deve exibir cabeçalho limpo de Probabilidade de Sucesso.");
+                Assert.IsNull(ui.Root.Q<Button>("btn_forge_sacrifice"), "Botão confuso de Sacrifício deve ter sido removido da Forja.");
+                Assert.IsNull(ui.Root.Q<Button>("btn_forge_crystal_levelup"), "Botão concorrente de Pó de Estrela deve ter sido unificado no fluxo principal.");
+
+                // Sem Pó de Estrela: clicar em Encantar Arma abre o Modal Negativo e informa exatamente o item faltante
+                session.CrystalDust = 0;
                 var failRes = modal.ExecuteForgeEnhance();
                 Assert.IsNotNull(failRes);
                 Assert.IsFalse(failRes.Ok);
-                StringAssert.Contains("XP insuficiente", modal.LastForgeStatusMessage);
+                StringAssert.Contains("Pó de Estrela insuficiente", modal.LastForgeStatusMessage);
                 Assert.IsTrue(modal.IsEnchantResultModalOpen, "Resultado negativo deve abrir o modal personalizado de falha.");
                 Assert.IsFalse(modal.LastEnchantResultWasSuccess);
+                Assert.IsTrue(modal.HasEnchantResultParticleBackdropBuilt, "Modal de falha deve montar o novo campo cósmico AAA de partículas atrás do card.");
+                Assert.GreaterOrEqual(modal.EnchantResultParticleCount, 48, "Campo de partículas AAA da Forja deve possuir partículas GPU texturizadas ativas.");
+                var failVfx = ui.Root.Q<VisualElement>("enchant_result_backdrop_vfx");
+                Assert.IsNotNull(failVfx);
+                Assert.IsNotNull(failVfx.Q<VisualElement>("enchant_result_nebula_outer"));
+                Assert.IsNotNull(failVfx.Q<VisualElement>("enchant_result_nebula_mid"));
+                Assert.IsNotNull(failVfx.Q<VisualElement>("enchant_result_nebula_core"));
+                Assert.IsNotNull(failVfx.Q<VisualElement>("enchant_result_constellation_vfx"));
+                var failParticleField = failVfx.Q<VisualElement>("enchant_result_particle_field");
+                Assert.IsNotNull(failParticleField);
+                Assert.GreaterOrEqual(failParticleField.childCount, 48);
                 var failCard = ui.Root.Q<UnityEngine.UIElements.VisualElement>("enchant_result_modal_card_fail");
                 Assert.IsNotNull(failCard);
                 Assert.GreaterOrEqual(failCard.style.paddingLeft.value.value, 104f, "Safe-area esquerda deve manter todo conteúdo dentro dos pilares da moldura.");
@@ -415,36 +432,60 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.Button>("btn_enchant_result_close"));
                 modal.CloseEnchantResultModal();
                 Assert.IsFalse(modal.IsEnchantResultModalOpen);
+                Assert.IsFalse(modal.HasEnchantResultParticleBackdropBuilt, "Fechar modal de resultado deve limpar as camadas de partículas.");
+                Assert.AreEqual(0, modal.EnchantResultParticleCount);
 
-                // Alimenta XP cheio e executa o upgrade mesmo com Anão sobrevivente solo (IsPresentInShipEngineRoom == true)
+                // Com os 4 itens necessários e ZERO XP na arma: encantamento executa direto (sem barreira de XP!)
                 var cost = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost("w2m_t1_machado_orbital", 0);
                 Assert.Greater(cost.CrystalDustCost, 0, "Custo da Forja deve exigir Pó de Estrela.");
+                session.CrystalDust = 500;
                 int dustBefore = session.CrystalDust;
-                session.WeaponEnchants.GetOrCreate("w2m_t1_machado_orbital").CurrentXp = cost.XpRequired;
+                session.WeaponEnchants.GetOrCreate("w2m_t1_machado_orbital").CurrentXp = 0;
 
                 var okRes = modal.ExecuteForgeEnhance();
                 Assert.IsNotNull(okRes);
                 Assert.IsTrue(okRes.Ok, okRes.Message);
                 Assert.AreEqual(1, session.WeaponEnchants.GetEnhanceLevel("w2m_t1_machado_orbital"));
                 Assert.AreEqual(cost.CrystalDustCost, okRes.CrystalDustSpent, "Forja deve consumir exatamente o Pó de Estrela exigido.");
-                Assert.AreEqual(dustBefore - cost.CrystalDustCost, session.CrystalDust, "Saldo de Pó de Estrela na sessão deve diminuir após forjar.");
+                Assert.AreEqual(dustBefore - cost.CrystalDustCost, session.CrystalDust, "Saldo de Pó de Estrela na sessão deve diminuir após encantar.");
+                Assert.Greater(okRes.NewEffectiveAtk, okRes.PreviousEffectiveAtk, "Resultado deve informar o ganho real de ATQ da arma.");
                 Assert.IsTrue(modal.IsEnchantResultModalOpen, "Resultado positivo deve abrir o modal personalizado de sucesso.");
                 Assert.IsTrue(modal.LastEnchantResultWasSuccess);
+                Assert.IsTrue(modal.HasEnchantResultParticleBackdropBuilt, "Modal de sucesso deve montar o novo campo cósmico AAA de partículas (sem raios triangulares).");
+                Assert.GreaterOrEqual(modal.EnchantResultParticleCount, 48);
+                var okVfx = ui.Root.Q<VisualElement>("enchant_result_backdrop_vfx");
+                Assert.IsNotNull(okVfx);
+                Assert.IsNotNull(okVfx.Q<VisualElement>("enchant_result_nebula_outer"));
+                Assert.IsNotNull(okVfx.Q<VisualElement>("enchant_result_nebula_mid"));
+                Assert.IsNotNull(okVfx.Q<VisualElement>("enchant_result_nebula_core"));
+                Assert.IsNotNull(okVfx.Q<VisualElement>("enchant_result_constellation_vfx"));
+                var okParticleField = okVfx.Q<VisualElement>("enchant_result_particle_field");
+                Assert.IsNotNull(okParticleField);
+                Assert.GreaterOrEqual(okParticleField.childCount, 48);
                 var okCard = ui.Root.Q<UnityEngine.UIElements.VisualElement>("enchant_result_modal_card_success");
                 Assert.IsNotNull(okCard);
                 Assert.GreaterOrEqual(okCard.style.paddingLeft.value.value, 104f);
                 Assert.GreaterOrEqual(okCard.style.paddingTop.value.value, 108f);
+                Assert.GreaterOrEqual(okCard.style.paddingBottom.value.value, 90f);
                 Assert.IsNotNull(okCard.Q<Label>("enchant_result_kicker_label"));
+                Assert.IsNotNull(okCard.Q<VisualElement>("enchant_result_unlocks_box"), "Modal de sucesso deve apresentar a caixa estruturada com melhorias e desbloqueios.");
                 Assert.IsNotNull(ui.Root.Q<UnityEngine.UIElements.Button>("btn_enchant_result_close"));
                 Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultModalSuccessArtPath));
                 Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultModalFailArtPath));
                 Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultCloseBtnSuccessArtPath));
                 Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultCloseBtnFailArtPath));
+                Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultAuraSuccessArtPath));
+                Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultAuraFailArtPath));
+                Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultParticleOrbArtPath));
+                Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultParticleStarArtPath));
+                Assert.IsNotNull(Resources.Load<Texture2D>(PlanetDiscover.Presentation.UI.DwarfMerchantAndBlacksmithModal.ForgeResultParticleStreakArtPath));
                 modal.CloseEnchantResultModal();
+                Assert.IsFalse(modal.HasEnchantResultParticleBackdropBuilt);
+                Assert.AreEqual(0, modal.EnchantResultParticleCount);
 
                 // Verifica botão real com classe Tailwind e zero glifos ⚒/⚡ nos botões
                 var upgradeBtn = ui.Root.Q<UnityEngine.UIElements.Button>("btn_forge_upgrade");
-                Assert.IsNotNull(upgradeBtn, "Botão FORJAR UPGRADE deve ser um Button real.");
+                Assert.IsNotNull(upgradeBtn, "Botão ENCANTAR ARMA deve ser um Button real.");
                 Assert.IsTrue(upgradeBtn.ClassListContains("pd-tw-btn"));
                 foreach (var lbl in upgradeBtn.Query<UnityEngine.UIElements.Label>().ToList())
                 {
@@ -468,9 +509,9 @@ namespace PlanetDiscover.Tests.EditMode
                     Assert.AreEqual(ScaleMode.ScaleAndCrop, focalImg.scaleMode, "RenderTexture 3D na Forja deve usar ScaleAndCrop para maximizar o tamanho da arma.");
                 }
 
-                // Cartões de recursos do próximo nível (Pó de Estrela, Metais, Minerais) com ícones bem ampliados (>= 64px)
+                // Cartões dos 4 itens necessários (Pó de Estrela, Soberanos, Metais, Minerais) com ícones ampliados (>= 64px)
                 var resBoxes = ui.Root.Query<VisualElement>("forge_resource_req_icon_box").ToList();
-                Assert.GreaterOrEqual(resBoxes.Count, 3, "Coluna de recursos da Forja deve exibir os 3 cartões de recurso.");
+                Assert.AreEqual(4, resBoxes.Count, "Coluna ITENS NECESSÁRIOS deve exibir exatamente os 4 materiais necessários.");
                 foreach (var rb in resBoxes)
                 {
                     Assert.GreaterOrEqual(rb.style.width.value.value, 64f, "Ícone de recurso da Forja deve estar ampliado (>= 64px).");
@@ -917,7 +958,7 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsTrue(info.SuperiorResultDef.IsSuperiorQuality);
                 Assert.Greater((int)info.SuperiorResultDef.RarityTier, (int)info.ResultDef.RarityTier,
                     $"Alimento Superior de {info.ResultDef.Id} deve subir pelo menos 1 grau de raridade.");
-                Assert.Greater(info.SuperiorResultDef.BuffDurationCombats, info.ResultDef.BuffDurationCombats);
+                Assert.Greater(info.SuperiorResultDef.BuffDurationSeconds, info.ResultDef.BuffDurationSeconds);
                 Assert.GreaterOrEqual(info.SuperiorResultDef.HealHp, info.ResultDef.HealHp);
             }
 
@@ -1162,7 +1203,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(forgeCostLv3.CrystalDustCost, forgeWithDust.CrystalDustSpent);
             Assert.AreEqual(500 - forgeCostLv3.CrystalDustCost, session.CrystalDust);
 
-            // 6. Modal da Forja exibe botão dedicado de Evoluir com Pó de Estrela e executa +3 -> +4
+            // 6. Modal da Forja exibe fluxo unificado AAA (Probabilidade + 4 materiais incluindo Pó de Estrela) e API de Pó continua funcional
             var go = new GameObject("TestCrystalDustForgeModal");
             try
             {
@@ -1174,14 +1215,15 @@ namespace PlanetDiscover.Tests.EditMode
                 modal.Initialize(ui, session, fb);
                 modal.Open(DwarfModalView.BlacksmithForge);
 
-                var dustBtn = ui.Root.Q<Button>("btn_forge_crystal_levelup");
-                Assert.IsNotNull(dustBtn, "Forja deve exibir botão dedicado para evoluir arma com Pó de Estrela.");
-                StringAssert.Contains("PÓ DE ESTRELA", dustBtn.text);
+                Assert.IsNotNull(ui.Root.Q<VisualElement>("BlacksmithEnchantChanceHeader"), "Forja deve exibir cabeçalho de Probabilidade de Sucesso.");
+                Assert.IsNotNull(ui.Root.Q<Button>("btn_forge_upgrade"), "Forja deve exibir botão unificado ENCANTAR ARMA.");
+                Assert.AreEqual(4, ui.Root.Query<VisualElement>("forge_resource_req_icon_box").ToList().Count, "Forja deve exibir os 4 itens necessários.");
 
                 var directModalRes = modal.ExecuteForgeCrystalDustLevelUp();
                 Assert.IsNotNull(directModalRes);
                 Assert.IsTrue(directModalRes.Ok, directModalRes.Message);
                 Assert.AreEqual(4, session.WeaponEnchants.GetEnhanceLevel(weaponId));
+                Assert.AreEqual(2, directModalRes.UnlockedRuneSlotIndex, "+4 deve liberar o 2º Slot de Runa.");
                 Assert.Less(session.CrystalDust, 1000);
             }
             finally
@@ -1191,7 +1233,80 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void DwarfWorkshopHub_AaaModal_LoadsCustomFramesStylesheet_ShowsResourcePills_AndHasNoTofuGlyphs()
+        public void BlacksmithSimplifiedAaaEnchant_ZeroXpGate_FervorPity_AndRichUnlockDeltas()
+        {
+            var state = new WeaponEnchantProgressState();
+            var inv = new InventorySystem(200f) { Gold = 500000 };
+            int metals = 5000;
+            int minerals = 5000;
+            int dust = 5000;
+            const string weaponId = "w2m_t1_machado_orbital";
+
+            // 1. ZERO bloqueio de XP: arma com 0 XP encanta direto para +1 e +2 (desbloqueando 1ª Runa + Aura 3D Ciano)
+            var rec = state.GetOrCreate(weaponId);
+            rec.CurrentXp = 0;
+
+            var up1 = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
+                state, inv, ref metals, ref minerals, ref dust, weaponId, new System.Random(1), forcedSuccessRoll: 0.25);
+            Assert.IsTrue(up1.Ok, up1.Message);
+            Assert.AreEqual(1, up1.NewLevel);
+            Assert.Greater(up1.NewEffectiveAtk, up1.PreviousEffectiveAtk);
+            Assert.Greater(up1.NewDamageBonusPct, up1.PreviousDamageBonusPct);
+            Assert.AreEqual(0, up1.UnlockedRuneSlotIndex);
+            Assert.IsTrue(string.IsNullOrEmpty(up1.UnlockedAuraLabel));
+
+            var up2 = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
+                state, inv, ref metals, ref minerals, ref dust, weaponId, new System.Random(1), forcedSuccessRoll: 0.25);
+            Assert.IsTrue(up2.Ok, up2.Message);
+            Assert.AreEqual(2, up2.NewLevel);
+            Assert.AreEqual(1, up2.UnlockedRuneSlotIndex, "+2 deve indicar 1º Slot de Runa liberado.");
+            StringAssert.Contains("Aura Desperta 3D", up2.UnlockedAuraLabel, "+2 deve indicar desbloqueio da Aura Desperta 3D.");
+            Assert.AreEqual(2, up2.NewTypeMasteryLevel);
+
+            // 2. Fervor da Bigorna (+10% por falha consecutiva até 100% garantido): em +5 -> +6 (base 85%, protegido)
+            rec.EnhanceLevel = 5;
+            rec.ConsecutiveFails = 0;
+            var costLv6 = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost(weaponId, 5);
+            StringAssert.Contains("NÍVEL PROTEGIDO", BlacksmithEnchantAndDismantleSystem.GetRiskSummaryLabel(costLv6, 0));
+
+            // 1ª falha: 85% base, rola 0.90 -> falha sem regressão, Fervor vai para +10% (próxima chance = 95%)
+            var fail1 = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
+                state, inv, ref metals, ref minerals, ref dust, weaponId, new System.Random(1), forcedSuccessRoll: 0.90);
+            Assert.IsFalse(fail1.Ok);
+            Assert.AreEqual(BlacksmithUpgradeOutcomeKind.FailedNoDrop, fail1.Outcome);
+            Assert.AreEqual(5, fail1.NewLevel, "+5 -> +6 é protegido e não pode regredir.");
+            Assert.AreEqual(1, rec.ConsecutiveFails);
+            Assert.AreEqual(0.10f, fail1.NextFervorBonusPct, 0.0001f);
+            Assert.AreEqual(0.95f, BlacksmithEnchantAndDismantleSystem.GetEffectiveSuccessChance(costLv6.SuccessChance, rec.ConsecutiveFails), 0.0001f);
+
+            // 2ª falha: 95% efetiva, rola 0.97 -> falha sem regressão, Fervor vai para +20% -> próxima chance = 100% GARANTIDO!
+            var fail2 = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
+                state, inv, ref metals, ref minerals, ref dust, weaponId, new System.Random(1), forcedSuccessRoll: 0.97);
+            Assert.IsFalse(fail2.Ok);
+            Assert.AreEqual(2, rec.ConsecutiveFails);
+            Assert.AreEqual(0.20f, fail2.NextFervorBonusPct, 0.0001f);
+            Assert.AreEqual(1.00f, BlacksmithEnchantAndDismantleSystem.GetEffectiveSuccessChance(costLv6.SuccessChance, rec.ConsecutiveFails), 0.0001f);
+            StringAssert.Contains("100% GARANTIDO", BlacksmithEnchantAndDismantleSystem.GetRiskSummaryLabel(costLv6, rec.ConsecutiveFails));
+
+            // 3ª tentativa: 100% garantida pelo Fervor mesmo com roll alto (0.99) -> sucesso, 3ª Runa liberada e Fervor zera!
+            var okPity = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
+                state, inv, ref metals, ref minerals, ref dust, weaponId, new System.Random(1), forcedSuccessRoll: 0.99);
+            Assert.IsTrue(okPity.Ok, okPity.Message);
+            Assert.AreEqual(6, okPity.NewLevel);
+            Assert.AreEqual(3, okPity.UnlockedRuneSlotIndex, "+6 deve liberar a 3ª Runa.");
+            Assert.AreEqual(0, rec.ConsecutiveFails, "Fervor deve zerar após sucesso.");
+
+            // 3. Marcos de Aura 3D e rótulos de risco para níveis avançados (+7..+11)
+            StringAssert.Contains("Aura Vibrante 3D", BlacksmithEnchantAndDismantleSystem.GetAuraMilestoneUnlockedAtLevel(5));
+            StringAssert.Contains("Aura Transcendental 3D", BlacksmithEnchantAndDismantleSystem.GetAuraMilestoneUnlockedAtLevel(8));
+            StringAssert.Contains("Ascensão Mítica", BlacksmithEnchantAndDismantleSystem.GetAuraMilestoneUnlockedAtLevel(11));
+
+            var costLv11 = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost(weaponId, 10);
+            StringAssert.Contains("RISCO DE QUEDA", BlacksmithEnchantAndDismantleSystem.GetRiskSummaryLabel(costLv11, 0));
+        }
+
+        [Test]
+        public void DwarfWorkshopHub_AaaModal_LoadsCustomFramesStylesheet_RemovesClippedHeaderAndFooter_AndKeepsUnclippedCloseButton()
         {
             Assert.IsNotNull(Resources.Load<StyleSheet>(DwarfMerchantAndBlacksmithModal.HubStyleSheetResourcePath),
                 "DwarfWorkshopHubModal.uss deve carregar via Resources.");
@@ -1226,25 +1341,42 @@ namespace PlanetDiscover.Tests.EditMode
                 Assert.IsNotNull(hubRoot, "ChoiceHub AAA deve montar a safe-area dwarf_hub_root.");
                 Assert.IsNotNull(ui.Root.Q<VisualElement>("dwarf_hub_outer_frame"), "Moldura externa esculpida deve estar presente.");
                 Assert.IsNotNull(ui.Root.Q<VisualElement>("dwarf_hub_backdrop_art"), "Fundo arquitetônico do santuário deve estar presente.");
-                Assert.IsNotNull(ui.Root.Q<VisualElement>("dwarf_hub_npc_banner"), "Santuário de retrato e diálogo do Anão deve estar presente.");
+                var npcBanner = ui.Root.Q<VisualElement>("dwarf_hub_npc_banner");
+                Assert.IsNotNull(npcBanner, "Santuário de retrato e diálogo do Anão deve estar presente.");
                 Assert.IsNotNull(ui.Root.Q<VisualElement>("portal_card_merchant_shop"), "Portal do Empório Universal deve estar presente.");
                 Assert.IsNotNull(ui.Root.Q<VisualElement>("portal_card_blacksmith_forge"), "Portal da Oficina do Ferreiro deve estar presente.");
                 Assert.IsNotNull(ui.Root.Q<Button>("btn_enter_merchant_shop"), "Botão CTA do Empório deve estar presente.");
                 Assert.IsNotNull(ui.Root.Q<Button>("btn_enter_blacksmith_forge"), "Botão CTA da Oficina da Forja deve estar presente.");
-                Assert.IsNotNull(ui.Root.Q<Button>("btn_dwarf_hub_close"), "Botão FECHAR [ESC] deve estar presente.");
 
-                var talkBtn = ui.Root.Q<Button>("btn_dwarf_talk");
+                // Print 6: Cabeçalho superior cortado (títulos + faixa de recursos atrás do brasão) completamente removido
+                Assert.IsNull(ui.Root.Q<VisualElement>("dwarf_hub_resource_strip"),
+                    "Faixa cortada de recursos atrás do brasão superior deve ter sido completamente removida.");
+                Assert.IsNull(hubRoot.Q<VisualElement>(className: "pd-dh-header"),
+                    "Cabeçalho superior cortado atrás da moldura dourada deve ter sido completamente removido.");
+                Assert.IsNull(hubRoot.Q<VisualElement>(className: "pd-dh-divider"),
+                    "Divisor do cabeçalho superior removido não deve existir.");
+
+                // Print 2: Rodapé cortado atrás da barra metálica inferior completamente removido
+                Assert.IsNull(hubRoot.Q<Label>(className: "pd-dh-bottom-hint"),
+                    "Texto de atalhos cortado atrás da barra metálica inferior deve ter sido completamente removido.");
+
+                // Botão FECHAR limpo e sem corte dentro do banner do NPC (além do fechamento por ESC)
+                var closeBtn = npcBanner.Q<Button>("btn_dwarf_hub_close");
+                Assert.IsNotNull(closeBtn, "Botão FECHAR [ESC] limpo e sem corte deve residir dentro do banner do NPC.");
+                Assert.IsNotNull(npcBanner.Q<VisualElement>("dwarf_hub_npc_actions"), "Ações do NPC (CONVERSAR + FECHAR) devem estar agrupadas no banner.");
+
+                var talkBtn = npcBanner.Q<Button>("btn_dwarf_talk");
                 Assert.IsNotNull(talkBtn, "Botão CONVERSAR deve estar presente quando o Anão está na Nave-Mãe.");
                 StringAssert.Contains("CONVERSAR", talkBtn.text);
                 StringAssert.DoesNotContain("💬", talkBtn.text, "Botão CONVERSAR não pode usar emoji 💬 que vira quadrado (tofu).");
 
-                var resStrip = ui.Root.Q<VisualElement>("dwarf_hub_resource_strip");
-                Assert.IsNotNull(resStrip, "Cabeçalho do ChoiceHub deve exibir telemetria de recursos ao vivo.");
-                Assert.AreEqual(4, resStrip.childCount, "Telemetria deve mostrar SOB, Pó de Estrela, Metais e Minerais.");
-
-                // Nenhum label ou botão do ChoiceHub pode conter emojis que viram tofu na fonte do jogo
+                // Nenhum label do ChoiceHub pode conter os textos deletados (Prints 2 & 6) nem emojis tofu
                 foreach (var lbl in hubRoot.Query<Label>().ToList())
                 {
+                    StringAssert.DoesNotContain("SALA DE MÁQUINAS  ·  NAVE-MÃE", lbl.text, "Kicker cortado do topo deve estar removido.");
+                    StringAssert.DoesNotContain("O ANÃO — MERCADOR & FERREIRO", lbl.text, "Título cortado do topo deve estar removido.");
+                    StringAssert.DoesNotContain("Atalho Rápido", lbl.text, "Texto de rodapé cortado deve estar removido.");
+                    StringAssert.DoesNotContain("[1] Empório Universal", lbl.text, "Texto de rodapé cortado deve estar removido.");
                     StringAssert.DoesNotContain("💬", lbl.text);
                     StringAssert.DoesNotContain("⚒", lbl.text);
                     StringAssert.DoesNotContain("⚡", lbl.text);
@@ -1256,8 +1388,17 @@ namespace PlanetDiscover.Tests.EditMode
                     StringAssert.DoesNotContain("⚡", btn.text);
                 }
 
+                // Mesmo quando o Anão ainda não foi resgatado (!present), o botão FECHAR [ESC] continua presente e sem corte
+                var emptySession = new GameSession();
+                modal.BindSession(emptySession);
+                var emptyBanner = ui.Root.Q<VisualElement>("dwarf_hub_npc_banner");
+                Assert.IsNotNull(emptyBanner);
+                Assert.IsNotNull(emptyBanner.Q<Button>("btn_dwarf_hub_close"),
+                    "Botão FECHAR [ESC] deve continuar disponível no banner mesmo quando o Anão ainda não foi resgatado.");
+                modal.BindSession(session);
+
                 // Transição limpa ChoiceHub -> MerchantShop -> BlacksmithForge -> ChoiceHub
-                var shell = hubRoot.parent;
+                var shell = ui.Root.Q<VisualElement>("dwarf_hub_root").parent;
                 Assert.IsTrue(shell.ClassListContains("pd-dh-shell"), "ChoiceHub deve aplicar a classe pd-dh-shell.");
 
                 modal.Open(DwarfModalView.MerchantShop);

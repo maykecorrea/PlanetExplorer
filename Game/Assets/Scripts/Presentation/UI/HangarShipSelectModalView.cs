@@ -596,7 +596,7 @@ namespace PlanetDiscover.Presentation.UI
                 })
                 {
                     name = "AceBtnOpenCosmicStory",
-                    text = LocalizationCatalog.T("⚔ MODO HISTÓRIA", "⚔ COSMIC STORY")
+                    text = LocalizationCatalog.T("✦ MODO HISTÓRIA", "✦ COSMIC STORY")
                 };
                 stBtn.AddToClassList("ace-nav-btn");
                 stBtn.AddToClassList("ace-nav-btn--forge");

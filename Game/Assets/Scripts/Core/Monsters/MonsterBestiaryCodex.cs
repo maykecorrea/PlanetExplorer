@@ -265,6 +265,8 @@ namespace PlanetDiscover.Core.Monsters
         {
             if (drop == null) return EquipmentRarityTier.Normal;
             var def = ItemCatalog.Get(drop.ItemId);
+            if (def != null && BossUniqueItemRules.IsBossExclusive(def))
+                return EquipmentRarityTier.BossUnique;
             if (def != null && def.Category == ItemCategory.Equipment && (int)def.RarityTier >= 1)
                 return def.RarityTier;
             return drop.DisplayTier;
@@ -294,6 +296,7 @@ namespace PlanetDiscover.Core.Monsters
                 case EquipmentRarityTier.Legendary: return "TIER 4 · LENDÁRIO";
                 case EquipmentRarityTier.UltraLegendary: return "TIER 5 · ULTRA LENDÁRIO";
                 case EquipmentRarityTier.Unique: return "TIER 6★ · ÚNICO";
+                case EquipmentRarityTier.BossUnique: return "★ ÚNICO DE CHEFE";
                 default: return "TIER 1 · NORMAL";
             }
         }
@@ -343,6 +346,7 @@ namespace PlanetDiscover.Core.Monsters
 
             Random safeRng = rng ?? new Random();
             MonsterCombatRank rank = rankOverride ?? (entry != null ? entry.Rank : MonsterCombatRank.Soldier);
+            bool allowBossUnique = BossUniqueItemRules.CanDropFromMonster(entry, rankOverride);
             float mult = KillDropRules.ComputeChanceMultiplier(luckMultiplier, rank); // taxa base × (Sorte de quem matou × patente)
 
             if (entry != null && entry.Drops != null)
@@ -351,6 +355,7 @@ namespace PlanetDiscover.Core.Monsters
                 {
                     var d = entry.Drops[i];
                     if (d == null || string.IsNullOrWhiteSpace(d.ItemId)) continue;
+                    if (!allowBossUnique && BossUniqueItemRules.IsBossExclusive(d.ItemId)) continue; // BossUnique NUNCA dropa de mobs comuns/elites!
                     if (levelAware && MonsterEquipmentDropRules.IsEquipmentItem(d.ItemId)) continue; // equipamento: regra única abaixo
                     double effectiveChance = Math.Min(1.0, d.DropChance * mult);
                     if (safeRng.NextDouble() <= effectiveChance)
@@ -370,9 +375,29 @@ namespace PlanetDiscover.Core.Monsters
 
             if (levelAware)
             {
-                results.AddRange(MonsterEquipmentDropRules.RollEquipment(entry, monsterLevel, rank, safeRng, luckMultiplier));
+                var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < results.Count; i++)
+                    seenIds.Add(results[i].ItemId);
+
+                var eqDrops = MonsterEquipmentDropRules.RollEquipment(entry, monsterLevel, rank, safeRng, luckMultiplier);
+                for (int i = 0; i < eqDrops.Count; i++)
+                {
+                    if (seenIds.Add(eqDrops[i].ItemId))
+                        results.Add(eqDrops[i]);
+                }
+
+                if (rank == MonsterCombatRank.UniqueBoss)
+                {
+                    var gemDrops = MonsterEquipmentDropRules.RollBossBonusGems(entry, monsterLevel, safeRng, seenIds, luckMultiplier);
+                    for (int i = 0; i < gemDrops.Count; i++)
+                    {
+                        if (seenIds.Add(gemDrops[i].ItemId))
+                            results.Add(gemDrops[i]);
+                    }
+                }
+
                 var bpDrop = PlanetDiscover.Core.Cosmos.ShipBlueprintDropRules.RollMonsterBlueprintDrop(monsterLevel, rank, safeRng, luckMultiplier);
-                if (bpDrop != null)
+                if (bpDrop != null && seenIds.Add(bpDrop.ItemId))
                     results.Add(bpDrop);
                 return results;
             }
@@ -380,13 +405,24 @@ namespace PlanetDiscover.Core.Monsters
             // General e Único (BOSS) garantem pelo menos 1 drop de qualidade elevada se a rolagem padrão vier vazia
             if ((rank == MonsterCombatRank.General || rank == MonsterCombatRank.UniqueBoss) && results.Count == 0)
             {
-                var best = entry.Drops[entry.Drops.Count - 1];
-                results.Add(new RolledDropResult
+                MonsterDropEntry best = null;
+                for (int i = entry.Drops.Count - 1; i >= 0; i--)
                 {
-                    ItemId = best.ItemId,
-                    Quantity = Math.Max(1, best.MinQty),
-                    RarityTier = ResolveDropTier(best)
-                });
+                    var cand = entry.Drops[i];
+                    if (cand == null || string.IsNullOrWhiteSpace(cand.ItemId)) continue;
+                    if (!allowBossUnique && BossUniqueItemRules.IsBossExclusive(cand.ItemId)) continue;
+                    best = cand;
+                    break;
+                }
+                if (best != null)
+                {
+                    results.Add(new RolledDropResult
+                    {
+                        ItemId = best.ItemId,
+                        Quantity = Math.Max(1, best.MinQty),
+                        RarityTier = ResolveDropTier(best)
+                    });
+                }
             }
 
             return results;
@@ -411,7 +447,8 @@ namespace PlanetDiscover.Core.Monsters
                 D("ore_iron", 0.75f, 1, 2, 1), D("pot_haste_t1", 0.28f, 1, 1, 2), D("ring_dex_t2", 0.10f, 1, 1, 2), D("neck_ati_focused_shot_t2", 0.07f, 1, 1, 2));
             Add("shroom_warden_alpha", "Guardião Micélio Alfa", "planet_terra_verde", "Terra Nova", PlanetBiome.Temperate, 8, 10, MonsterTier.Tier2_Rare, true,
                 MonsterBehaviorType.Support, ElementType.Earth, ElementType.Fire, "Chefe territorial dos bosques bioluminescentes.",
-                D("item_fertilizer", 0.90f, 1, 2, 1), D("pot_vital_regen", 0.45f, 1, 1, 2), D("eq_t2_md_vanguarda", 0.22f, 1, 1, 2), D("ring_prot_t2", 0.18f, 1, 1, 2), D("neck_ter_spore_mist_t2", 0.15f, 1, 1, 2));
+                D("item_fertilizer", 0.90f, 1, 2, 1), D("pot_vital_regen", 0.45f, 1, 1, 2), D("eq_t2_md_vanguarda", 0.22f, 1, 1, 2), D("ring_prot_t2", 0.18f, 1, 1, 2), D("neck_ter_spore_mist_t2", 0.15f, 1, 1, 2),
+                DBoss(BossUniqueItemRules.AnelMicelioSoberanoId, 0.35f));
 
             // 02. KHAR-DÛN — CAPÍTULO I (Lv. 1–15 · Patentes: Soldado, General e Único!)
             Add("khardun_scout_weak", "Batedor Fraco da Horda", "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 1, 3, MonsterTier.Tier1_Normal, false,
@@ -435,7 +472,11 @@ namespace PlanetDiscover.Core.Monsters
                 D("ore_iron", 0.80f, 1, 2, 1), D("pot_heal", 0.40f, 1, 1, 1), D("ore_crystal", 0.25f, 1, 1, 1), D("eq_t1_md_explorador", 0.08f, 1, 1, 1));
             AddWithRank("khardun_crust_devourer", "Colosso Caranguejo Cósmico das Espadas", "planet_khardun", "Khar-Dûn", PlanetBiome.Arid, 6, 10, MonsterTier.Tier3_Epic, MonsterCombatRank.UniqueBoss, "boss_colosso_caranguejo_cosmico",
                 MonsterBehaviorType.Aggressive, ElementType.Earth, ElementType.Lightning, "BOSS ÚNICO da 1ª Fase: caranguejo cósmico gigante meio biológico, meio cristal, com espadas de guerreiros caídos cravadas nas costas.",
-                D("ore_crystal", 1.00f, 2, 4, 2), D("eq_t3_hv_basalto", 0.38f, 1, 1, 3), D("ring_prot_t3", 0.28f, 1, 1, 3), D("neck_leg_orl_armor_shatter_t3", 0.20f, 1, 1, 3));
+                D("ore_crystal", 1.00f, 2, 4, 2), D("pot_heal_high", 0.70f, 1, 2, 2), D("pot_mana", 0.55f, 1, 2, 2), D("pot_iron_t1", 0.40f, 1, 1, 2),
+                D("w1m_t3_katana_prisma", 0.24f, 1, 1, 3), D("w1m_t2_sabre_foton", 0.28f, 1, 1, 2), D("esc_t3_egide_obsidiana", 0.24f, 1, 1, 3),
+                D("eq_t3_hv_basalto", 0.24f, 1, 1, 3), D("eq_t3_md_horizonte", 0.24f, 1, 1, 3), D("eq_t3_lt_nebulosa", 0.24f, 1, 1, 3),
+                D("ring_prot_t3", 0.24f, 1, 1, 3), D("neck_leg_orl_armor_shatter_t3", 0.20f, 1, 1, 3),
+                DBoss(BossUniqueItemRules.CoracaoMagmaColossoId, 0.55f), DBoss(BossUniqueItemRules.LaminaCarapacaColossoId, 0.45f));
 
             // 03. VAEL-MORA / OCEANIA PRIME — CAPÍTULO II (Lv. 12–24 · T1–T3)
             Add("tide_weaver", "Tecelão das Marés", "planet_oceania", "Vael-Mora / Oceania Prime", PlanetBiome.Oceanic, 12, 17, MonsterTier.Tier1_Normal, false,
@@ -449,7 +490,8 @@ namespace PlanetDiscover.Core.Monsters
                 D("ore_crystal", 0.70f, 1, 2, 2), D("pot_crit_t1", 0.30f, 1, 1, 2), D("ring_dex_t2", 0.14f, 1, 1, 2), D("neck_lum_restore_t2", 0.09f, 1, 1, 2));
             Add("vaelmora_glass_hydra", "Leviatã de Vidro de Vael-Mora", "planet_oceania", "Vael-Mora / Oceania Prime", PlanetBiome.Oceanic, 20, 24, MonsterTier.Tier3_Epic, true,
                 MonsterBehaviorType.Artillery, ElementType.Water, ElementType.Lightning, "Chefe prismático das águas vítreas de Vael-Mora.",
-                D("ore_crystal", 0.95f, 2, 3, 2), D("eq_t3_lt_lamina_luz", 0.26f, 1, 1, 3), D("ring_int_t3", 0.20f, 1, 1, 3), D("neck_leg_pal_nova_t3", 0.15f, 1, 1, 3));
+                D("ore_crystal", 0.95f, 2, 3, 2), D("eq_t3_lt_lamina_luz", 0.26f, 1, 1, 3), D("ring_int_t3", 0.20f, 1, 1, 3), D("neck_leg_pal_nova_t3", 0.15f, 1, 1, 3),
+                DBoss(BossUniqueItemRules.ColarEspelhoLeviataId, 0.40f));
             AddWithRank("vaelmora_aracnideoosseo", "Aracnídeo Ósseo", "planet_oceania", "Vael-Mora / Oceania Prime", PlanetBiome.Oceanic, 15, 18, MonsterTier.Tier2_Rare, MonsterCombatRank.Soldier, "mob_aracnideo_osseo",
                 MonsterBehaviorType.Flanker, ElementType.Earth, ElementType.Fire, "Predador aracnídeo de exoesqueleto fóssil que ronda a Grande Caverna da Serpente; dispara Teia Venenosa e salta com presas ósseas.",
                 D("ore_crystal", 0.72f, 1, 2, 2), D("drop_slime", 0.65f, 1, 2, 1), D("pot_heal", 0.38f, 1, 1, 2), D("ring_dex_t2", 0.12f, 1, 1, 2));
@@ -469,7 +511,8 @@ namespace PlanetDiscover.Core.Monsters
                 D("ore_meteor", 0.65f, 1, 2, 3), D("pot_fury_t2", 0.30f, 1, 1, 3), D("eq_t3_hv_fortaleza", 0.14f, 1, 1, 3), D("neck_ati_armor_pierce_t3", 0.09f, 1, 1, 3));
             Add("ferrum_iron_general", "General Blindado Kargos", "planet_ferrum", "Ferrum-IX", PlanetBiome.Volcanic, 30, 34, MonsterTier.Tier3_Epic, true,
                 MonsterBehaviorType.Aggressive, ElementType.Fire, ElementType.Ice, "Chefe comandante das fábricas de guerra de Ferrum-IX.",
-                D("ore_meteor", 1.00f, 2, 3, 3), D("eq_t3_hv_fortaleza", 0.30f, 1, 1, 3), D("ring_str_t3", 0.22f, 1, 1, 3), D("neck_leg_mus_seal_t3", 0.16f, 1, 1, 3));
+                D("ore_meteor", 1.00f, 2, 3, 3), D("eq_t3_hv_fortaleza", 0.30f, 1, 1, 3), D("ring_str_t3", 0.22f, 1, 1, 3), D("neck_leg_mus_seal_t3", 0.16f, 1, 1, 3),
+                DBoss(BossUniqueItemRules.EscudoFornalhaKargosId, 0.40f));
 
             // 05. AETHERION / NÓ-ZERO — CAPÍTULO IV (Lv. 30–44 · T2–T4)
             Add("crystal_crab", "Caranguejo-Cristal", "planet_cristal", "Aetherion / Nó-Zero", PlanetBiome.Crystalline, 30, 36, MonsterTier.Tier2_Rare, false,
@@ -483,7 +526,8 @@ namespace PlanetDiscover.Core.Monsters
                 D("ore_crystal", 0.85f, 1, 2, 2), D("drop_void", 0.65f, 1, 2, 3), D("eq_t3_md_horizonte", 0.18f, 1, 1, 3), D("ring_prot_t3", 0.14f, 1, 1, 3), D("neck_cav_abis_t3", 0.10f, 1, 1, 3));
             Add("nozero_prism_architect", "Sentinela Prismática de Nó-Zero", "planet_cristal", "Aetherion / Nó-Zero", PlanetBiome.Crystalline, 40, 44, MonsterTier.Tier4_Legendary, true,
                 MonsterBehaviorType.Artillery, ElementType.Cosmic, ElementType.Dark, "Chefe guardião geométrico da megaestrutura Nó-Zero.",
-                D("ore_crystal", 1.00f, 2, 4, 2), D("w2r_t4_cajado_arcano_lendario", 0.18f, 1, 1, 4), D("eq_t4_md_constelacao", 0.24f, 1, 1, 4), D("neck_leg_mel_system_crash_t4", 0.15f, 1, 1, 4));
+                D("ore_crystal", 1.00f, 2, 4, 2), D("w2r_t4_cajado_arcano_lendario", 0.18f, 1, 1, 4), D("eq_t4_md_constelacao", 0.24f, 1, 1, 4), D("neck_leg_mel_system_crash_t4", 0.15f, 1, 1, 4),
+                DBoss(BossUniqueItemRules.DiademaPrismaNoZeroId, 0.40f));
 
             // 06. PYROS IV (Lv. 42–56 · T3–T4)
             Add("magma_stalker", "Predador Magma", "planet_vulcan", "Pyros IV", PlanetBiome.Volcanic, 42, 48, MonsterTier.Tier3_Epic, false,
@@ -497,7 +541,8 @@ namespace PlanetDiscover.Core.Monsters
                 D("ore_meteor", 0.75f, 1, 2, 3), D("pot_phoenix_serum", 0.28f, 1, 1, 4), D("eq_t4_lt_supernova", 0.14f, 1, 1, 4), D("w1m_t4_lamina_supernova", 0.09f, 1, 1, 4));
             Add("monster_mechanical_dragon", "Hidra Mecânica de ANU", "planet_vulcan", "Pyros IV", PlanetBiome.Volcanic, 52, 56, MonsterTier.Tier4_Legendary, true,
                 MonsterBehaviorType.Aggressive, ElementType.Fire, ElementType.Ice, "Chefe relojoaria ancestral de 4 cabeças térmicas.",
-                D("ore_meteor", 1.00f, 2, 4, 3), D("drop_magma", 0.95f, 2, 3, 3), D("w2m_t4_espada_solar_2m", 0.22f, 1, 1, 4), D("eq_t4_hv_tita_solar", 0.25f, 1, 1, 4), D("ring_prot_t4", 0.18f, 1, 1, 4), D("neck_arc_flare_t4", 0.16f, 1, 1, 4));
+                D("ore_meteor", 1.00f, 2, 4, 3), D("drop_magma", 0.95f, 2, 3, 3), D("w2m_t4_espada_solar_2m", 0.22f, 1, 1, 4), D("eq_t4_hv_tita_solar", 0.25f, 1, 1, 4), D("ring_prot_t4", 0.18f, 1, 1, 4), D("neck_arc_flare_t4", 0.16f, 1, 1, 4),
+                DBoss(BossUniqueItemRules.NucleoRelojoeiroHidraId, 0.40f));
 
             // 07. KHARAK DUNA / MIRAGEM DE VIDRO — CAPÍTULO V (Lv. 54–68 · T3–T5)
             Add("void_beetle", "Besouro do Vazio", "planet_duna", "Kharak Duna / Miragem", PlanetBiome.Arid, 54, 60, MonsterTier.Tier3_Epic, false,
@@ -511,7 +556,8 @@ namespace PlanetDiscover.Core.Monsters
                 D("drop_void", 0.90f, 1, 2, 3), D("pot_ct", 0.55f, 1, 2, 3), D("eq_t4_lt_eclipse", 0.16f, 1, 1, 4), D("ring_int_t4", 0.15f, 1, 1, 4), D("neck_psi_petrify_t4", 0.11f, 1, 1, 4));
             Add("mirage_oracle_sphinx", "Esfinge de Vidro da Miragem", "planet_duna", "Kharak Duna / Miragem", PlanetBiome.Arid, 64, 68, MonsterTier.Tier5_UltraLegendary, true,
                 MonsterBehaviorType.Artillery, ElementType.Light, ElementType.Dark, "Chefe guardiã dos espelhos psíquicos da Miragem de Vidro.",
-                D("drop_void", 1.00f, 2, 3, 3), D("eq_t5_md_espiral", 0.22f, 1, 1, 5), D("ring_int_t5", 0.16f, 1, 1, 5), D("neck_leg_beo_shock_t5", 0.14f, 1, 1, 5));
+                D("drop_void", 1.00f, 2, 3, 3), D("eq_t5_md_espiral", 0.22f, 1, 1, 5), D("ring_int_t5", 0.16f, 1, 1, 5), D("neck_leg_beo_shock_t5", 0.14f, 1, 1, 5),
+                DBoss(BossUniqueItemRules.CoroaOraculoMiragemId, 0.40f));
 
             // 08. SELVA VENENOSA DE VYR — CAPÍTULO VI (Lv. 65–78 · T4–T5)
             Add("vyr_carnivore_bloom", "Planta Carnívora de Vyr", "planet_vyr", "Selva de Vyr", PlanetBiome.Temperate, 65, 71, MonsterTier.Tier4_Legendary, false,
@@ -525,7 +571,8 @@ namespace PlanetDiscover.Core.Monsters
                 D("ore_crystal", 0.90f, 2, 3, 3), D("eq_t5_lt_taquion", 0.16f, 1, 1, 5), D("wpn_ultra_meialua_runica", 0.08f, 1, 1, 5), D("neck_leg_rei_solar_breath_t5", 0.11f, 1, 1, 5));
             Add("vyr_bio_sovereign", "Soberana Bioluminescente de Vyr", "planet_vyr", "Selva de Vyr", PlanetBiome.Temperate, 74, 78, MonsterTier.Tier5_UltraLegendary, true,
                 MonsterBehaviorType.Support, ElementType.Earth, ElementType.Fire, "Chefe matriz orgânica que rege toda a selva de Vyr.",
-                D("pot_supreme_anu", 0.35f, 1, 1, 5), D("wpn_ultra_leques_eclipse", 0.18f, 1, 1, 5), D("eq_t5_hv_leviata", 0.22f, 1, 1, 5), D("ring_sta_t5", 0.18f, 1, 1, 5));
+                D("pot_supreme_anu", 0.35f, 1, 1, 5), D("wpn_ultra_leques_eclipse", 0.18f, 1, 1, 5), D("eq_t5_hv_leviata", 0.22f, 1, 1, 5), D("ring_sta_t5", 0.18f, 1, 1, 5),
+                DBoss(BossUniqueItemRules.ManoplasSoberanaVyrId, 0.40f));
 
             // 09. FENDA DOS DESTROÇOS — CAPÍTULO VII (Lv. 75–88 · T4–T6)
             Add("rift_corsair_raider", "Corsário da Fenda Dimensional", "planet_fenda", "Fenda dos Destroços", PlanetBiome.Crystalline, 75, 81, MonsterTier.Tier4_Legendary, false,
@@ -539,7 +586,8 @@ namespace PlanetDiscover.Core.Monsters
                 D("drop_void", 0.95f, 2, 3, 4), D("wpn_ultra_foice_ampulheta", 0.10f, 1, 1, 5), D("eq_t5_lt_vazio_puro", 0.16f, 1, 1, 5), D("neck_ora_temporal_collapse_t5", 0.11f, 1, 1, 5));
             Add("rift_void_dreadnought", "Leviatã-Casco da Fenda", "planet_fenda", "Fenda dos Destroços", PlanetBiome.Crystalline, 84, 88, MonsterTier.Tier6_UniqueCosmic, true,
                 MonsterBehaviorType.Aggressive, ElementType.Cosmic, ElementType.Lightning, "Chefe colosso biomecânico do cemitério de naves.",
-                D("pot_supreme_anu", 0.45f, 1, 1, 5), D("wpn_ultra_espada_lira", 0.16f, 1, 1, 5), D("eq_t6_md_soberano", 0.14f, 1, 1, 6), D("ring_dex_t6", 0.12f, 1, 1, 6), D("neck_leg_bal_barrage_t6", 0.10f, 1, 1, 6));
+                D("pot_supreme_anu", 0.45f, 1, 1, 5), D("wpn_ultra_espada_lira", 0.16f, 1, 1, 5), D("eq_t6_md_soberano", 0.14f, 1, 1, 6), D("ring_dex_t6", 0.12f, 1, 1, 6), D("neck_leg_bal_barrage_t6", 0.10f, 1, 1, 6),
+                DBoss(BossUniqueItemRules.AnelSingularidadeFendaId, 0.40f));
 
             // 10. SANTUÁRIO DO ECLIPSE PERPÉTUO — CAPÍTULO VIII (Lv. 85–96 · T5–T6)
             Add("eclipse_hollow_knight", "Cavaleiro Oco do Eclipse", "planet_eclipse", "Santuário do Eclipse", PlanetBiome.Arid, 85, 90, MonsterTier.Tier5_UltraLegendary, false,
@@ -553,7 +601,8 @@ namespace PlanetDiscover.Core.Monsters
                 D("eq_ultra_escudo_nacar", 0.12f, 1, 1, 5), D("eq_t6_lt_luz_zero", 0.12f, 1, 1, 6), D("ring_prot_t6", 0.10f, 1, 1, 6), D("neck_leg_gem_eclipse_t6", 0.09f, 1, 1, 6));
             Add("eclipse_umbral_warden", "Guardião Umbral do Santuário", "planet_eclipse", "Santuário do Eclipse", PlanetBiome.Arid, 93, 96, MonsterTier.Tier6_UniqueCosmic, true,
                 MonsterBehaviorType.Aggressive, ElementType.Dark, ElementType.Light, "Chefe paladino sombrio que protege o altar do Eclipse.",
-                D("pot_supreme_anu", 0.60f, 1, 2, 5), D("eq_t6_hv_deus_muralha", 0.18f, 1, 1, 6), D("ring_str_t6", 0.15f, 1, 1, 6), D("neck_leg_cld_omnislash_t6", 0.14f, 1, 1, 6));
+                D("pot_supreme_anu", 0.60f, 1, 2, 5), D("eq_t6_hv_deus_muralha", 0.18f, 1, 1, 6), D("ring_str_t6", 0.15f, 1, 1, 6), D("neck_leg_cld_omnislash_t6", 0.14f, 1, 1, 6),
+                DBoss(BossUniqueItemRules.BaluarteEclipseEternoId, 0.40f));
 
             // 11. O CORAÇÃO ESTILHAÇADO DE ANU — CAPÍTULOS IX & X (Lv. 92–105 · T5–T6)
             Add("anu_omega_sentinel", "Sentinela Ômega de Névoa", "planet_anu_core", "Coração de ANU", PlanetBiome.Crystalline, 92, 98, MonsterTier.Tier5_UltraLegendary, false,
@@ -567,7 +616,8 @@ namespace PlanetDiscover.Core.Monsters
                 D("drop_void", 1.00f, 2, 4, 4), D("eq_t6_lt_oraculo_sup", 0.15f, 1, 1, 6), D("ring_int_t6", 0.15f, 1, 1, 6), D("neck_leg_orl_trinity_blade_t6", 0.12f, 1, 1, 6));
             Add("malakor_sovereign_eclipse", "Malakor — Soberano do Éter Partido", "planet_anu_core", "Coração de ANU", PlanetBiome.Crystalline, 100, 105, MonsterTier.Tier6_UniqueCosmic, true,
                 MonsterBehaviorType.Artillery, ElementType.Cosmic, ElementType.Light, "Chefe Final Supremo empunhando os fragmentos corrompidos de ANU.",
-                D("pot_supreme_anu", 1.00f, 1, 2, 6), D("eq_t6_md_borboleta", 0.25f, 1, 1, 6), D("ring_prot_t6", 0.22f, 1, 1, 6), D("neck_skill_grad_tier3_t6", 0.20f, 1, 1, 6));
+                D("pot_supreme_anu", 1.00f, 1, 2, 6), D("eq_t6_md_borboleta", 0.25f, 1, 1, 6), D("ring_prot_t6", 0.22f, 1, 1, 6), D("neck_skill_grad_tier3_t6", 0.20f, 1, 1, 6),
+                DBoss(BossUniqueItemRules.MedalhaoEterMalakorId, 0.50f));
         }
 
         private static MonsterDropEntry D(string itemId, float chance, int minQ, int maxQ, int displayTier)
@@ -578,7 +628,19 @@ namespace PlanetDiscover.Core.Monsters
                 DropChance = chance,
                 MinQty = minQ,
                 MaxQty = maxQ,
-                DisplayTier = (EquipmentRarityTier)Math.Max(1, Math.Min(6, displayTier))
+                DisplayTier = (EquipmentRarityTier)Math.Max(1, Math.Min(7, displayTier))
+            };
+        }
+
+        private static MonsterDropEntry DBoss(string itemId, float chance, int minQ = 1, int maxQ = 1)
+        {
+            return new MonsterDropEntry
+            {
+                ItemId = itemId,
+                DropChance = chance,
+                MinQty = minQ,
+                MaxQty = maxQ,
+                DisplayTier = EquipmentRarityTier.BossUnique
             };
         }
 
@@ -628,6 +690,21 @@ namespace PlanetDiscover.Core.Monsters
                 resolvedModelId = slash >= 0 ? battleProf.ModelResourcePath.Substring(slash + 1) : battleProf.ModelResourcePath;
             }
 
+            bool isBoss = rank == MonsterCombatRank.UniqueBoss;
+            var sanitizedDrops = new List<MonsterDropEntry>(drops != null ? drops.Length : 0);
+            if (drops != null)
+            {
+                for (int i = 0; i < drops.Length; i++)
+                {
+                    var drop = drops[i];
+                    if (drop == null || string.IsNullOrWhiteSpace(drop.ItemId)) continue;
+                    // Blindagem estrutural: itens ÚNICO DE CHEFE NUNCA entram em tabelas de monstros comuns/elites.
+                    if (!isBoss && BossUniqueItemRules.IsBossExclusive(drop.ItemId))
+                        continue;
+                    sanitizedDrops.Add(drop);
+                }
+            }
+
             var entry = new BestiaryMonsterEntry
             {
                 SpeciesId = speciesId,
@@ -639,7 +716,7 @@ namespace PlanetDiscover.Core.Monsters
                 MaxLevel = maxLv,
                 Tier = tier,
                 Rank = rank,
-                IsBoss = rank == MonsterCombatRank.UniqueBoss,
+                IsBoss = isBoss,
                 ModelAssetId = resolvedModelId,
                 Behavior = behavior,
                 StrongElement = strongEl,
@@ -647,7 +724,7 @@ namespace PlanetDiscover.Core.Monsters
                 HabitatNote = habitatNote,
                 PortraitResourcePath = $"Textures/UI/Bestiary/{speciesId}",
                 Concept3DResourcePath = $"Textures/UI/Bestiary/Concepts/{speciesId}_3d_ref",
-                Drops = new List<MonsterDropEntry>(drops)
+                Drops = sanitizedDrops
             };
             _entries.Add(entry);
             _byId[speciesId] = entry;

@@ -68,7 +68,9 @@ namespace PlanetDiscover.Presentation.UI
         private UnityEngine.UI.Text _globalStageText;
         private UnityEngine.UI.Text _globalPctText;
 
+        private readonly LoadingProgressTracker _progress = new LoadingProgressTracker();
         private float _currentProgress01;
+        private string _currentStageMessage = "";
         private bool _isTransitioning;
 
         // Moldura oficial da barra de loading (aço escuro + ouro antigo + cristais laterais/central com cavidade transparente)
@@ -110,6 +112,9 @@ namespace PlanetDiscover.Presentation.UI
         private DreamSleepPreludeOverlay _sleepPrelude;
 
         public bool IsTransitioning => _isTransitioning;
+        public float CurrentProgress01 => _currentProgress01;
+        public string CurrentStageMessage => _currentStageMessage;
+        public LoadingProgressTracker ProgressTracker => _progress;
         public string LastLoadedMapId { get; private set; }
         public static MapTransitionLoadingController GlobalInstance => _globalInstance;
         /// <summary>Troca de cena aditiva sob o loading (sem GC.Collect/UnloadUnusedAssets no frame de ativação).</summary>
@@ -524,72 +529,197 @@ namespace PlanetDiscover.Presentation.UI
         private IEnumerator RunTransitionRoutine(GameSession session, string targetMapId, Action onReadyToSwitchScene)
         {
             _isTransitioning = true;
-            var meta = GetMetadataForMap(targetMapId);
-
-            if (_overlay != null)
+            try
             {
-                _overlay.BringToFront();
-                _overlay.style.display = DisplayStyle.Flex;
-                _overlay.style.opacity = 1f;
+                var meta = GetMetadataForMap(targetMapId);
 
-                _chapterLabel.text = LocalizationCatalog.TranslateText(meta.ChapterTag, GameSettingsManager.CurrentLanguage);
-                _chapterLabel.style.color = meta.AccentColor;
-                _titleLabel.text = LocalizationCatalog.TranslateText(meta.Title, GameSettingsManager.CurrentLanguage);
-                _loreLabel.text = LocalizationCatalog.TranslateText(meta.LoreOrTip, GameSettingsManager.CurrentLanguage);
+                // Zera a barra ANTES de revelar o overlay para nunca piscar 100% de uma transição anterior
+                ResetProgressForNewTransition();
 
-                // Somente vídeos nas transições (sem imagens estáticas)
-                _artBackground.style.backgroundImage = StyleKeyword.None;
-                _artBackground.style.backgroundColor = new Color(0.015f, 0.020f, 0.038f, 1f);
-                _artBackground.style.opacity = 1f;
-            }
-
-            StartBackdrop(meta, null, hasStaticArt: false);
-
-            UpdateProgress(0.05f, $"Entrando em {meta.Title}...");
-            yield return null;
-
-            // Pré-carrega APENAS a Party ativa (1–5 heróis) + mapa destino e descarrega o resto!
-            if (_preloader != null)
-            {
-                yield return _preloader.PreloadPartyAndMapAsync(session, targetMapId, UpdateProgress);
-            }
-            else
-            {
-                UpdateProgress(0.75f, "Carregando setor...");
-                yield return null;
-            }
-
-            // Troca de fato o cenário/mapa com a tela de loading cobrindo o rebuild (zero flicker!)
-            UpdateProgress(0.96f, "Construindo cenário e posicionando Party...");
-            onReadyToSwitchScene?.Invoke();
-            yield return null;
-
-            UpdateProgress(1.0f, "Pronto!");
-            // Mantém brevemente (1.05s) para o jogador ler a dica/lore — e garante o tempo mínimo elegante (3 s) do vídeo
-            yield return new WaitForSecondsRealtime(1.05f);
-            while (Time.realtimeSinceStartup - _backdropStartedAt < LoadingVideoRules.MinDisplaySeconds)
-                yield return null;
-
-            if (_overlay != null)
-            {
-                float t = 0f;
-                while (t < 0.35f)
+                if (_overlay != null)
                 {
-                    t += Time.unscaledDeltaTime;
-                    _overlay.style.opacity = Mathf.Clamp01(1f - (t / 0.35f));
+                    _overlay.BringToFront();
+                    _overlay.style.display = DisplayStyle.Flex;
+                    _overlay.style.opacity = 1f;
+
+                    _chapterLabel.text = LocalizationCatalog.TranslateText(meta.ChapterTag, GameSettingsManager.CurrentLanguage);
+                    _chapterLabel.style.color = meta.AccentColor;
+                    _titleLabel.text = LocalizationCatalog.TranslateText(meta.Title, GameSettingsManager.CurrentLanguage);
+                    _loreLabel.text = LocalizationCatalog.TranslateText(meta.LoreOrTip, GameSettingsManager.CurrentLanguage);
+
+                    // Somente vídeos nas transições (sem imagens estáticas)
+                    _artBackground.style.backgroundImage = StyleKeyword.None;
+                    _artBackground.style.backgroundColor = new Color(0.015f, 0.020f, 0.038f, 1f);
+                    _artBackground.style.opacity = 1f;
+                }
+
+                StartBackdrop(meta, null, hasStaticArt: false);
+
+                AdvanceInSceneStage(InSceneMapLoadingStage.Prepare, 0.65f, $"Entrando em {meta.Title}...", snap: true);
+                yield return null;
+
+                // Pré-carrega APENAS a Party ativa (1–5 heróis) + mapa destino dentro da faixa ponderada [0.08..0.84],
+                // evitando que o "1.0f / Pronto!" interno do preloader faça a barra regredir depois para 96%.
+                if (_preloader != null)
+                {
+                    yield return _preloader.PreloadPartyAndMapAsync(session, targetMapId, (rawPct, rawMsg) =>
+                    {
+                        string safeMsg = LoadingProgressTracker.SanitizePreloaderStageMessage(rawPct, rawMsg, "Finalizando setor...");
+                        _progress.ReportInSceneStage(InSceneMapLoadingStage.AssetPreload, rawPct);
+                        float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0.016f, 0.08f);
+                        float displayed = _progress.AdvanceDisplay(dt, 2.2f);
+                        PushVisualProgress(displayed, safeMsg);
+                    });
+                    AdvanceInSceneStage(InSceneMapLoadingStage.AssetPreload, 1.0f, "Finalizando setor...", speed: 2.2f);
+                }
+                else
+                {
+                    AdvanceInSceneStage(InSceneMapLoadingStage.AssetPreload, 0.85f, "Carregando setor...", speed: 2.2f);
+                    yield return null;
+                    AdvanceInSceneStage(InSceneMapLoadingStage.AssetPreload, 1.0f, "Carregando setor...", speed: 2.2f);
+                }
+
+                // Troca de fato o cenário/mapa com a tela de loading cobrindo o rebuild (zero flicker!)
+                AdvanceInSceneStage(InSceneMapLoadingStage.SceneRebuild, 0.35f, "Construindo cenário e posicionando Party...", speed: 2.2f);
+                onReadyToSwitchScene?.Invoke();
+                yield return null;
+                AdvanceInSceneStage(InSceneMapLoadingStage.SceneRebuild, 1.0f, "Construindo cenário e posicionando Party...", speed: 2.2f);
+
+                // Aguarda janela elegante antes do "Pronto!" avançando suavemente em [0.95..0.99]
+                const float readyHoldSeconds = 1.05f;
+                float preReadyMinSeconds = Mathf.Max(0f, LoadingVideoRules.MinDisplaySeconds - readyHoldSeconds);
+                while (Time.realtimeSinceStartup - _backdropStartedAt < preReadyMinSeconds)
+                {
+                    float elapsed = Time.realtimeSinceStartup - _backdropStartedAt;
+                    float frac = preReadyMinSeconds > 0.01f
+                        ? Mathf.Clamp01(elapsed / preReadyMinSeconds) * 0.85f
+                        : 0.85f;
+                    AdvanceInSceneStage(InSceneMapLoadingStage.Finalize, frac, "Finalizando setor...", speed: 1.4f);
                     yield return null;
                 }
-                _overlay.style.display = DisplayStyle.None;
-                _overlay.style.opacity = 1f;
-            }
 
-            StopBackdrop();
-            _isTransitioning = false;
+                // Desliza suavemente até 100% e só então exibe "Pronto!"
+                yield return GlideToCompleteAndShowReadyRoutine();
+
+                // Mantém brevemente (1.05s) para o jogador ler a dica/lore — e garante o tempo mínimo elegante (3 s) do vídeo
+                yield return new WaitForSecondsRealtime(readyHoldSeconds);
+                while (Time.realtimeSinceStartup - _backdropStartedAt < LoadingVideoRules.MinDisplaySeconds)
+                    yield return null;
+
+                if (_overlay != null)
+                {
+                    float t = 0f;
+                    while (t < 0.35f)
+                    {
+                        t += Time.unscaledDeltaTime;
+                        _overlay.style.opacity = Mathf.Clamp01(1f - (t / 0.35f));
+                        yield return null;
+                    }
+                    _overlay.style.display = DisplayStyle.None;
+                    _overlay.style.opacity = 1f;
+                }
+            }
+            finally
+            {
+                if (_overlay != null)
+                {
+                    _overlay.style.display = DisplayStyle.None;
+                    _overlay.style.opacity = 1f;
+                }
+                StopBackdrop();
+                _isTransitioning = false;
+            }
         }
 
-        private void UpdateProgress(float normalized01, string message)
+        /// <summary>
+        /// Reinicia a barra de carregamento para 0% exclusivamente no início de uma nova transição
+        /// (antes do overlay ser exibido).
+        /// </summary>
+        public void ResetProgressForNewTransition()
         {
-            float clamped = Mathf.Clamp01(normalized01);
+            _progress.Reset();
+            _currentProgress01 = 0f;
+            _currentStageMessage = "";
+
+            if (_barFill != null) _barFill.style.width = Length.Percent(0f);
+            if (_uitkLiquidCanvas != null) _uitkLiquidCanvas.MarkDirtyRepaint();
+
+            if (_globalLiquidMaterial != null)
+            {
+                _globalLiquidMaterial.SetFloat(IdFill, 0f);
+            }
+            else if (_globalBarFillRt != null)
+            {
+                _globalBarFillRt.anchorMax = new Vector2(0f, 1f);
+            }
+        }
+
+        /// <summary>
+        /// Aplica um valor de progresso de forma estritamente monotônica (nunca diminui entre transições),
+        /// sincronizando tanto o overlay UI Toolkit quanto o shader/preenchimento uGUI global.
+        /// </summary>
+        public float ApplyMonotonicProgress(float normalized01, string message = null)
+        {
+            float displayed = _progress.ReportAndSnap(normalized01);
+            PushVisualProgress(displayed, message);
+            return _currentProgress01;
+        }
+
+        private void AdvanceAsyncStage(
+            AsyncSceneLoadingStage stage,
+            float stageFraction01,
+            string message,
+            float speed = LoadingProgressTracker.DefaultDisplaySpeed,
+            bool snap = false)
+        {
+            float target = _progress.ReportAsyncStage(stage, stageFraction01);
+            float displayed = snap
+                ? _progress.ReportAndSnap(target)
+                : _progress.AdvanceDisplay(Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.08f), speed);
+            PushVisualProgress(displayed, message);
+        }
+
+        private void AdvanceInSceneStage(
+            InSceneMapLoadingStage stage,
+            float stageFraction01,
+            string message,
+            float speed = LoadingProgressTracker.DefaultDisplaySpeed,
+            bool snap = false)
+        {
+            float target = _progress.ReportInSceneStage(stage, stageFraction01);
+            float displayed = snap
+                ? _progress.ReportAndSnap(target)
+                : _progress.AdvanceDisplay(Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.08f), speed);
+            PushVisualProgress(displayed, message);
+        }
+
+        private IEnumerator GlideToCompleteAndShowReadyRoutine()
+        {
+            float remaining = Mathf.Max(0f, 1f - _progress.DisplayedProgress);
+            float finishSpeed = LoadingProgressTracker.ComputeFinishGlideSpeed(remaining, 0.22f, 1.35f);
+            _progress.ReportTarget(1f);
+            int guard = 0;
+            while (_progress.DisplayedProgress < 0.999f && guard++ < 60)
+            {
+                float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0.004f, 0.05f);
+                float displayed = _progress.AdvanceDisplay(dt, finishSpeed);
+                PushVisualProgress(displayed, displayed >= 0.999f ? "Pronto!" : "Finalizando setor...");
+                yield return null;
+            }
+            _progress.Complete();
+            PushVisualProgress(_progress.DisplayedProgress, "Pronto!");
+        }
+
+        private void PushVisualProgress(float displayed01, string message)
+        {
+            float clamped = (float.IsNaN(displayed01) || float.IsNegativeInfinity(displayed01))
+                ? _currentProgress01
+                : Mathf.Clamp01(displayed01);
+
+            // Trava defensiva de monotonicidade: durante uma transição a barra NUNCA pode diminuir.
+            if (clamped < _currentProgress01)
+                clamped = _currentProgress01;
+
             _currentProgress01 = clamped;
 
             if (_barFill != null) _barFill.style.width = Length.Percent(clamped * 100f);
@@ -598,6 +728,9 @@ namespace PlanetDiscover.Presentation.UI
             string translated = !string.IsNullOrEmpty(message)
                 ? LocalizationCatalog.TranslateText(message, GameSettingsManager.CurrentLanguage)
                 : null;
+            if (translated != null)
+                _currentStageMessage = translated;
+
             if (_stageLabel != null && translated != null)
                 _stageLabel.text = translated;
 
@@ -1098,6 +1231,9 @@ namespace PlanetDiscover.Presentation.UI
                     while (wf.MoveNext()) yield return wf.Current;
                 }
 
+                // Zera a barra ANTES de ativar o Canvas global para nunca exibir 100% residual de uma transição anterior
+                ResetProgressForNewTransition();
+
                 if (_globalCanvas != null)
                 {
                     _globalCanvas.gameObject.SetActive(true);
@@ -1132,9 +1268,9 @@ namespace PlanetDiscover.Presentation.UI
                 // Pinta 2 frames na GPU ANTES de iniciar o carregamento para o jogador ver a tela imediatamente (zero sensação de travamento!)
                 Loading.FrameTag.Stage = "show";
                 string localizedTitle = LocalizationCatalog.TranslateText(meta.Title, lang);
-                UpdateProgress(0.06f, $"Entrando em {localizedTitle}...");
+                AdvanceAsyncStage(AsyncSceneLoadingStage.Prepare, 0.45f, $"Entrando em {localizedTitle}...", snap: true);
                 yield return null;
-                UpdateProgress(0.12f, "Carregando mapa...");
+                AdvanceAsyncStage(AsyncSceneLoadingStage.Prepare, 0.72f, "Carregando mapa...", snap: true);
                 yield return null;
 
                 // Se veio do prelúdio "Dormindo", dissolve suavemente o véu preto revelando o vídeo de loading já ativo
@@ -1152,7 +1288,18 @@ namespace PlanetDiscover.Presentation.UI
                 var director = LoadingPreloadDirector.Ensure();
                 var resolution = director.Claim(targetSceneName, out AsyncOperation op); // sobe para High só aqui
                 if (resolution == PreloadRequestResolution.DiscardParkedThenLoad)
-                    yield return director.DiscardParkedRoutine();
+                {
+                    float discardStart = Time.realtimeSinceStartup;
+                    var discard = director.DiscardParkedRoutine();
+                    while (discard != null && discard.MoveNext())
+                    {
+                        float discardFrac = 0.72f + 0.26f * LoadingProgressTracker.EvaluateAsymptoticStageFraction(
+                            Time.realtimeSinceStartup - discardStart, 0.6f, 0.95f);
+                        AdvanceAsyncStage(AsyncSceneLoadingStage.Prepare, discardFrac, "Carregando mapa...", speed: 1.6f);
+                        yield return discard.Current;
+                    }
+                }
+                AdvanceAsyncStage(AsyncSceneLoadingStage.Prepare, 1.0f, "Carregando mapa...", speed: 1.8f);
 
                 beforeLoad?.Invoke();
                 // t563u: o overlay opaco cobre a tela — as câmeras da cena que sai param de renderizar (no GPU de software cada
@@ -1187,82 +1334,129 @@ namespace PlanetDiscover.Presentation.UI
                 if (op != null)
                 {
                     // Vídeo em loop enquanto carrega; ativa só quando pronto (≥ 90%) E após o tempo mínimo elegante.
-                    // Nunca trava: se o PC demorar 8–12 s o vídeo continua rodando (unscaled) e a barra segue o progresso real.
+                    // Nunca trava: se o PC demorar 8–12 s o vídeo continua rodando (unscaled) e a barra segue a faixa SceneLoad [0.14..0.72].
                     Loading.FrameTag.Stage = "load";
-                    float shown = 0.14f;
+                    float warmupWaitStart = -1f;
                     while (!LoadingVideoRules.ReadyToActivate(op.progress, Time.realtimeSinceStartup - _backdropStartedAt, LoadingVideoRules.MinDisplaySeconds)
                            || (!warm.Done && Time.realtimeSinceStartup - _backdropStartedAt < LoadingVideoRules.MinDisplaySeconds + 3f))
                     {
-                        float realPct = Mathf.Clamp01(op.progress / 0.9f);
-                        float target = Mathf.Max(0.14f, LoadingVideoRules.VisualProgress(op.progress, Time.realtimeSinceStartup - _backdropStartedAt, LoadingVideoRules.MinDisplaySeconds));
-                        shown = Mathf.MoveTowards(shown, target, Time.unscaledDeltaTime * 1.6f);
-                        string stage = realPct < 0.35f
+                        float elapsed = Time.realtimeSinceStartup - _backdropStartedAt;
+                        bool loadReady = LoadingVideoRules.ReadyToActivate(op.progress, elapsed, LoadingVideoRules.MinDisplaySeconds);
+                        if (loadReady && !warm.Done && warmupWaitStart < 0f)
+                            warmupWaitStart = Time.realtimeSinceStartup;
+                        float warmWait = warmupWaitStart >= 0f ? (Time.realtimeSinceStartup - warmupWaitStart) : 0f;
+
+                        float stageFraction = LoadingProgressTracker.EvaluateAsyncLoadFraction(
+                            op.progress, elapsed, LoadingVideoRules.MinDisplaySeconds, warm.Done, warmWait, 3f);
+                        string stage = stageFraction < 0.35f
                             ? "Carregando cenário e geometria..."
-                            : (realPct < 0.75f ? "Preparando iluminação e entidades..." : "Finalizando setor...");
-                        UpdateProgress(shown, stage);
+                            : (stageFraction < 0.78f ? "Preparando iluminação e entidades..." : "Finalizando setor...");
+                        AdvanceAsyncStage(AsyncSceneLoadingStage.SceneLoad, stageFraction, stage, speed: 1.6f);
                         _underlay?.Capture();
                         yield return null;
                     }
+                    AdvanceAsyncStage(AsyncSceneLoadingStage.SceneLoad, 1.0f, "Finalizando setor...", speed: 1.6f);
+
                     var swap = additive ? new Loading.AdditiveSceneSwap(targetSceneName, oldScenes) : null;
                     var swapPrevPriority = Application.backgroundLoadingPriority;
                     if (swap != null)
                     {
-                        // desliga a cena antiga raiz por raiz (≤ 4 ms/frame) com o vídeo rodando
+                        // desliga a cena antiga raiz por raiz (≤ 4 ms/frame) com o vídeo rodando — faixa DeactivateOld [0.72..0.78]
                         Loading.FrameTag.Stage = "swap.off";
+                        float offStart = Time.realtimeSinceStartup;
                         var off = swap.DeactivateOldRoots(4.0);
-                        while (off.MoveNext()) { UpdateProgress(shown, "Finalizando setor..."); _underlay?.Capture(); yield return off.Current; }
+                        while (off.MoveNext())
+                        {
+                            float offFrac = LoadingProgressTracker.EvaluateAsymptoticStageFraction(Time.realtimeSinceStartup - offStart, 0.35f);
+                            AdvanceAsyncStage(AsyncSceneLoadingStage.DeactivateOld, offFrac, "Finalizando setor...", speed: 1.6f);
+                            _underlay?.Capture();
+                            yield return off.Current;
+                        }
+                        AdvanceAsyncStage(AsyncSceneLoadingStage.DeactivateOld, 1.0f, "Finalizando setor...", speed: 1.6f);
                         swap.Arm(); // sceneLoaded da nova: move objetos criados no Awake para ela e a torna ativa (antes dos Start)
                         // integração da ativação/descarga com fatia de ~4 ms/frame (High = até 50 ms/frame) — o vídeo segue
                         swapPrevPriority = Application.backgroundLoadingPriority;
                         Application.backgroundLoadingPriority = SwapIntegrationPriority;
                     }
+                    else
+                    {
+                        _progress.ReportAsyncStage(AsyncSceneLoadingStage.DeactivateOld, 1.0f);
+                    }
+
+                    // Ativação da cena — faixa ActivateScene [0.78..0.85] (estado persistido no tracker, imune a dt de hitch)
                     Loading.FrameTag.Stage = "activate";
+                    float activateStart = Time.realtimeSinceStartup;
                     op.allowSceneActivation = true;
                     while (!op.isDone)
                     {
-                        UpdateProgress(Mathf.MoveTowards(shown, 0.98f, Time.unscaledDeltaTime), "Finalizando setor...");
+                        float actFrac = LoadingProgressTracker.EvaluateAsymptoticStageFraction(Time.realtimeSinceStartup - activateStart, 0.45f);
+                        AdvanceAsyncStage(AsyncSceneLoadingStage.ActivateScene, actFrac, "Finalizando setor...", speed: 1.6f);
                         _underlay?.Capture();
                         yield return null;
                     }
+                    AdvanceAsyncStage(AsyncSceneLoadingStage.ActivateScene, 1.0f, "Finalizando setor...", speed: 1.6f);
+
                     if (swap != null)
                     {
                         swap.EnsureActive();
+                        // Descarga da cena antiga — faixa UnloadOld [0.85..0.90]
                         Loading.FrameTag.Stage = "unload";
+                        float unloadStart = Time.realtimeSinceStartup;
                         var un = swap.UnloadOld();
                         _underlay?.ForgetOldScene(); // a cena antiga saiu: os Canvas dela não voltam
-                        while (un.MoveNext()) { UpdateProgress(0.99f, "Finalizando setor..."); _underlay?.Capture(); yield return un.Current; }
+                        while (un.MoveNext())
+                        {
+                            float unFrac = LoadingProgressTracker.EvaluateAsymptoticStageFraction(Time.realtimeSinceStartup - unloadStart, 0.35f);
+                            AdvanceAsyncStage(AsyncSceneLoadingStage.UnloadOld, unFrac, "Finalizando setor...", speed: 1.6f);
+                            _underlay?.Capture();
+                            yield return un.Current;
+                        }
+                        AdvanceAsyncStage(AsyncSceneLoadingStage.UnloadOld, 1.0f, "Finalizando setor...", speed: 1.6f);
                         LastSwapReport = (LastSwapReport.Length > 0 ? LastSwapReport + " || " : "") + targetSceneName + ": " + swap.Report;
                         Application.backgroundLoadingPriority = swapPrevPriority;
                     }
+                    else
+                    {
+                        _progress.ReportAsyncStage(AsyncSceneLoadingStage.UnloadOld, 1.0f);
+                    }
                 }
 
-                // Cena nova pode montar conteúdo em vários frames (ex.: Mundo dos Sonhos, ~4 ms/frame): o vídeo segue
-                // rodando e o fade-out só começa quando ela solta o portão (teto de segurança: MaxHoldSeconds).
+                // Cena nova pode montar conteúdo em vários frames (ex.: Khar-Dûn / Mundo dos Sonhos): faixa WorldReadyGate [0.90..0.97],
+                // contígua ao fim de UnloadOld (0.90) — nunca volta para trás mesmo quando LoadingSceneReadyGate.Progress == 0.
                 yield return null;
                 Loading.FrameTag.Stage = "gate";
                 float holdStart = Time.realtimeSinceStartup;
                 while (Loading.LoadingSceneReadyGate.IsHeld && Time.realtimeSinceStartup - holdStart < Loading.LoadingSceneReadyGate.MaxHoldSeconds)
                 {
-                    UpdateProgress(Mathf.Lerp(0.9f, 0.99f, Loading.LoadingSceneReadyGate.Progress), "Montando o mundo...");
+                    float gateFrac = LoadingProgressTracker.EvaluateGateStageFraction(
+                        Loading.LoadingSceneReadyGate.Progress, Time.realtimeSinceStartup - holdStart, 1.8f);
+                    AdvanceAsyncStage(AsyncSceneLoadingStage.WorldReadyGate, gateFrac, "Montando o mundo...", speed: 1.4f);
                     _underlay?.Capture();
                     yield return null;
                 }
+                AdvanceAsyncStage(AsyncSceneLoadingStage.WorldReadyGate, 1.0f, "Finalizando setor...", speed: 1.6f);
 
-                // Novo mapa já carregou e rodou Awake/Start — garante 1 frame + breve respiro para eliminar pop-in
+                // Novo mapa já carregou e rodou Awake/Start — restaura underlay sob o overlay opaco em Finalize [0.97..1.00]
                 Loading.FrameTag.Stage = "ready";
-                UpdateProgress(1.0f, "Pronto!");
-                yield return null;
-                float readyAt = Time.realtimeSinceStartup;
                 if (_underlay != null)
                 {
                     _underlay.Capture(); // o que o init criou no último frame
                     LastUnderlayReport = (LastUnderlayReport.Length > 0 ? LastUnderlayReport + " | " : "") + $"{targetSceneName}: câmeras={_underlay.PausedCameras} canvas={_underlay.PausedCanvases}";
+                    float restoreStart = Time.realtimeSinceStartup;
                     var back = _underlay.RestoreGradually();
-                    while (back.MoveNext()) yield return back.Current;
+                    while (back.MoveNext())
+                    {
+                        float restoreFrac = 0.55f * LoadingProgressTracker.EvaluateAsymptoticStageFraction(Time.realtimeSinceStartup - restoreStart, 0.20f);
+                        AdvanceAsyncStage(AsyncSceneLoadingStage.Finalize, restoreFrac, "Finalizando setor...", speed: 1.8f);
+                        yield return back.Current;
+                    }
                     _underlay = null;
                 }
-                float rest = 0.32f - (Time.realtimeSinceStartup - readyAt);
-                if (rest > 0f) yield return new WaitForSecondsRealtime(rest);
+
+                // Desliza suavemente até 100% e só então exibe "Pronto!" antes do fade-out
+                yield return GlideToCompleteAndShowReadyRoutine();
+                yield return null;
+                yield return new WaitForSecondsRealtime(0.28f);
 
                 if (_globalGroup != null && _globalCanvas != null)
                 {

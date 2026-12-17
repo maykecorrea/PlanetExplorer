@@ -70,7 +70,6 @@ namespace PlanetDiscover.Presentation.UI
             EquipmentSlot.Weapon,
             EquipmentSlot.Shield,
             EquipmentSlot.Armor,
-            EquipmentSlot.Shoulder,
             EquipmentSlot.Forearm,
             EquipmentSlot.Arm,
             EquipmentSlot.Gloves,

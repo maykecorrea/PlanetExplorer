@@ -542,5 +542,48 @@ namespace PlanetDiscover.Tests
                 UnityEngine.Object.DestroyImmediate(holder);
             }
         }
+
+        [Test]
+        public void GlobalOnlineChatOverlay_CollapseButton_SupportsShiftAndAltModifierClicks_AndIsNonFocusable()
+        {
+            var http = new FakeTransport();
+            var api = new OnlineSocialApiClient("https://offline.test", http);
+            var svc = new OnlineSocialService(api, () => null, () => "space_chat_tester", blockingForTests: true);
+            var overlay = GlobalOnlineChatOverlay.EnsureActive(null, svc);
+            try
+            {
+                var btn = overlay.CollapseButton;
+                Assert.IsNotNull(btn, "Botão de minimizar do chat precisa existir.");
+                Assert.IsFalse(btn.focusable, "Botão de minimizar não pode manter foco para [ESPAÇO] no Voo Espacial não reabrir o chat.");
+
+                bool hasShift = false;
+                bool hasAlt = false;
+                bool hasShiftAlt = false;
+                foreach (var act in btn.clickable.activators)
+                {
+                    if (act.button != UnityEngine.UIElements.MouseButton.LeftMouse) continue;
+                    if (act.modifiers == EventModifiers.Shift) hasShift = true;
+                    if (act.modifiers == EventModifiers.Alt) hasAlt = true;
+                    if (act.modifiers == (EventModifiers.Shift | EventModifiers.Alt)) hasShiftAlt = true;
+                }
+
+                Assert.IsTrue(hasShift, "Botão minimizar precisa aceitar SHIFT+Clique (modo cursor livre da nave).");
+                Assert.IsTrue(hasAlt, "Botão minimizar precisa aceitar ALT+Clique (modo cursor livre da nave).");
+                Assert.IsTrue(hasShiftAlt, "Botão minimizar precisa aceitar SHIFT+ALT+Clique.");
+
+                overlay.SetCollapsed(true);
+                Assert.IsTrue(overlay.IsCollapsed);
+                Assert.AreEqual("▲", btn.text);
+
+                overlay.SetCollapsed(false);
+                Assert.IsFalse(overlay.IsCollapsed);
+                Assert.AreEqual("▼", btn.text);
+            }
+            finally
+            {
+                if (overlay != null)
+                    UnityEngine.Object.DestroyImmediate(overlay.gameObject);
+            }
+        }
     }
 }

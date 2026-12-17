@@ -198,7 +198,7 @@ namespace PlanetDiscover.Presentation.UI
                     UIInputBlocker.SwallowPointer();
                     Hide();
                     _onOpenCosmicStory?.Invoke();
-                }) { text = LocalizationCatalog.T("⚔ MODO HISTÓRIA CÓSMICO", "⚔ COSMIC STORY MODE") };
+                }) { text = LocalizationCatalog.T("✦ MODO HISTÓRIA CÓSMICO", "✦ COSMIC STORY MODE") };
                 btnStory.AddToClassList("fleet-nav-btn");
                 btnStory.AddToClassList("fleet-nav-btn--story");
                 nav.Add(btnStory);
@@ -314,7 +314,7 @@ namespace PlanetDiscover.Presentation.UI
                     UIInputBlocker.SwallowPointer();
                     Hide();
                     _onOpenCosmicStory?.Invoke();
-                }) { text = LocalizationCatalog.T("⚔ MODO HISTÓRIA CÓSMICO", "⚔ COSMIC STORY MODE") };
+                }) { text = LocalizationCatalog.T("✦ MODO HISTÓRIA CÓSMICO", "✦ COSMIC STORY MODE") };
                 storyBtn.AddToClassList("fleet-launch-btn");
                 storyBtn.AddToClassList("fleet-launch-btn--story");
                 footer.Add(storyBtn);

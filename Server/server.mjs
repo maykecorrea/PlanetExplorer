@@ -15,8 +15,10 @@ import {
 import { CORS_HEADERS, createAccountHttpHandler, createAccountStore, openAccountDatabase } from './account_store.mjs';
 import { createSocialHttpHandler, createSocialStore } from './social_chat_clans.mjs';
 import { createFactionConflictHttpHandler, createFactionConflictStore } from './faction_conflict.mjs';
+import { createPortalStore, createPortalStoreHttpHandler } from './portal_store.mjs';
 import { evaluateGemWorkbenchAccess, getDefaultGemRules, isPremiumActive } from './gem_sockets.mjs';
 import { evaluateBaseAction, getPublicBaseCatalogSummary, simulateBaseAction } from './terra_nova_base.mjs';
+import { createGroundDropsHttpHandler, createGroundDropsStore } from './world_ground_drops.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PORT = Number(process.env.PORT || 4180);
@@ -61,8 +63,10 @@ function ensureProfile(state, playerId, displayName) {
 
 export function createMatchApp(state, persistFn = async () => {}, options = {}) {
   const accountHandler = options.accountHandler || null;
+  const portalStoreHandler = options.portalStoreHandler || null;
   const socialHandler = options.socialHandler || null;
   const factionConflictHandler = options.factionConflictHandler || null;
+  const groundDropsHandler = options.groundDropsHandler || null;
   function sendJson(res, statusCode, payload) {
     res.writeHead(statusCode, {
       'Content-Type': 'application/json; charset=utf-8',
@@ -91,6 +95,11 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
     const url = new URL(req.url || '/', 'http://localhost');
     const pathname = url.pathname;
 
+    if (portalStoreHandler && (pathname.startsWith('/api/store') || pathname.startsWith('/api/account'))) {
+      const handled = await portalStoreHandler(req, res, pathname, url);
+      if (handled) return;
+    }
+
     if (accountHandler && pathname.startsWith('/api/account')) {
       await accountHandler(req, res, pathname);
       return;
@@ -103,6 +112,11 @@ export function createMatchApp(state, persistFn = async () => {}, options = {}) 
 
     if (socialHandler && (pathname.startsWith('/api/chat') || pathname.startsWith('/api/clans'))) {
       const handled = await socialHandler(req, res, pathname, url);
+      if (handled) return;
+    }
+
+    if (groundDropsHandler && pathname.startsWith('/api/world/zones')) {
+      const handled = await groundDropsHandler(req, res, pathname, url);
       if (handled) return;
     }
 
@@ -506,21 +520,35 @@ async function startStandalone() {
   };
 
   const accountsDb = openAccountDatabase(ACCOUNTS_DB_PATH);
-  const accountStore = createAccountStore(accountsDb);
+  const portalStore = createPortalStore(accountsDb);
+  const accountStore = createAccountStore(accountsDb, {
+    onSaveStored: (accountId, slot, gameProfile) => portalStore.upsertGameProfileForAccount(accountId, gameProfile, slot),
+  });
   accountStore.purgeExpiredSessions();
   setInterval(() => { try { accountStore.purgeExpiredSessions(); } catch { /* ignore */ } }, 60 * 60 * 1000).unref();
   const trustProxy = process.env.PD_TRUST_PROXY === '1';
   const accountHandler = createAccountHttpHandler(accountStore, { trustProxy });
+  const portalStoreHandler = createPortalStoreHttpHandler(accountStore, portalStore, { trustProxy });
   const socialStore = createSocialStore(accountsDb, { seedStarterClans: true });
   const socialHandler = createSocialHttpHandler(accountStore, socialStore, { trustProxy });
   const factionConflictStore = createFactionConflictStore(accountsDb);
   setInterval(() => { try { factionConflictStore.resolveExpiredWars(); } catch { /* ignore */ } }, 5 * 60 * 1000).unref();
   const factionConflictHandler = createFactionConflictHttpHandler(accountStore, factionConflictStore, { trustProxy });
+  const groundDropsStore = createGroundDropsStore(accountsDb);
+  setInterval(() => { try { groundDropsStore.purgeExpiredDrops(); } catch { /* ignore */ } }, 60 * 1000).unref();
+  const groundDropsHandler = createGroundDropsHttpHandler(accountStore, groundDropsStore, { trustProxy });
 
-  const server = createMatchApp(state, persist, { accountHandler, socialHandler, factionConflictHandler, accountStore });
+  const server = createMatchApp(state, persist, {
+    accountHandler,
+    portalStoreHandler,
+    socialHandler,
+    factionConflictHandler,
+    groundDropsHandler,
+    accountStore,
+  });
   const host = process.env.HOST || '0.0.0.0';
   server.listen(DEFAULT_PORT, host, () => {
-    console.log(`Planet Discover PvP, Chat Global, Clãs, Conflito de Facções, Codex, Voice & Cloud Server ativo em http://${host}:${DEFAULT_PORT}`);
+    console.log(`Planet Discover PvP, Loja & Dashboard Portal, Chat Global, Clãs, Conflito de Facções, Codex, Voice & Cloud Server ativo em http://${host}:${DEFAULT_PORT}`);
   });
 }
 

@@ -112,7 +112,8 @@ namespace PlanetDiscover.Presentation
             "super_treasure_chest",
             "DirectionalLight",
             "PostProcess",
-            "TacticalCamera"
+            "TacticalCamera",
+            "CavernVisualOnly"
         };
 
         // ================================================================ CATEGORIAS (regra do Mayke)

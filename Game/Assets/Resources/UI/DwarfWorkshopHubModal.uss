@@ -57,117 +57,34 @@
     background-repeat: no-repeat;
 }
 
-/* Safe-Area interna calibrada: libera 100% a barra superior, o brasão central e os 4 cantos */
+/* Safe-Area interna calibrada: 100% abaixo do brasão astrolábio (188px), dentro das laterais e acima da barra metálica inferior */
 .pd-dh-safe-content {
     position: relative;
     flex-grow: 1;
     flex-direction: column;
-    padding: 104px 52px 38px 52px;
+    padding: 194px 72px 76px 72px;
 }
 
-/* ============================================================================
-   CABEÇALHO MONUMENTAL + TELEMETRIA DE RECURSOS AO VIVO
-   ============================================================================ */
-
-.pd-dh-header {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    flex-shrink: 0;
-    margin-bottom: 8px;
-}
-
-.pd-dh-title-col {
-    flex-direction: column;
-    flex-shrink: 1;
-    max-width: 39%;
-    margin-right: 12px;
-}
-
-.pd-dh-kicker {
-    font-size: 9.5px;
-    -unity-font-style: bold;
-    letter-spacing: 2.2px;
-    color: #72e6ff;
-    text-shadow: 0 0 10px rgba(72, 224, 255, 0.55);
-    margin-bottom: 2px;
-}
-
-.pd-dh-title {
-    -unity-font: resource("Fonts/PlanetDiscoverCosmicTitle");
-    font-size: 19px;
-    letter-spacing: 1.4px;
-    color: #ffecae;
-    -unity-text-outline-width: 1px;
-    -unity-text-outline-color: #050912;
-    text-shadow: 0 0 16px rgba(245, 198, 78, 0.52);
-}
-
-.pd-dh-header-right {
+.pd-dh-npc-actions {
     flex-direction: row;
     align-items: center;
     flex-shrink: 0;
-}
-
-.pd-dh-res-strip {
-    flex-direction: row;
-    align-items: center;
-    margin-right: 10px;
-}
-
-.pd-dh-res-pill {
-    flex-direction: row;
-    align-items: center;
-    height: 29px;
-    padding-left: 8px;
-    padding-right: 10px;
-    margin-right: 6px;
-    border-radius: 6px;
-    background-color: rgba(7, 15, 30, 0.94);
-    border-width: 1px;
-    border-color: rgba(238, 196, 94, 0.48);
-}
-
-.pd-dh-res-pill--dust {
-    border-color: rgba(186, 128, 255, 0.56);
-}
-
-.pd-dh-res-pill--metal {
-    border-color: rgba(146, 192, 232, 0.46);
-}
-
-.pd-dh-res-pill--mineral {
-    border-color: rgba(82, 226, 255, 0.52);
-}
-
-.pd-dh-res-icon {
-    width: 16px;
-    height: 16px;
-    margin-right: 5px;
-    border-radius: 4px;
-    overflow: hidden;
-    flex-shrink: 0;
-}
-
-.pd-dh-res-text {
-    font-size: 11px;
-    -unity-font-style: bold;
-    letter-spacing: 0.3px;
-    color: #f8e6aa;
 }
 
 .pd-dh-close-btn {
-    height: 32px;
-    padding-left: 14px;
-    padding-right: 14px;
-    border-radius: 7px;
-    background-color: rgba(36, 16, 24, 0.94);
+    height: 36px;
+    flex-shrink: 0;
+    padding-left: 16px;
+    padding-right: 16px;
+    border-radius: 8px;
+    background-color: rgba(36, 16, 24, 0.96);
     border-width: 1.5px;
     border-color: rgba(244, 194, 96, 0.68);
-    font-size: 11px;
+    font-size: 11.5px;
     -unity-font-style: bold;
     letter-spacing: 1.3px;
     color: #ffe8c8;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.92);
     transition-property: background-color, border-color, scale;
     transition-duration: 0.14s, 0.14s, 0.14s;
 }
@@ -177,39 +94,6 @@
     border-color: #ff9c78;
     color: #ffffff;
     scale: 1.04 1.04;
-}
-
-/* Divisor ornamental ouro-ciano */
-.pd-dh-divider {
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    height: 10px;
-    margin-bottom: 10px;
-    flex-shrink: 0;
-}
-
-.pd-dh-divider-line {
-    flex-grow: 1;
-    height: 1px;
-    background-color: rgba(236, 194, 92, 0.38);
-}
-
-.pd-dh-divider-beam {
-    width: 88px;
-    height: 2px;
-    background-color: rgba(84, 222, 255, 0.76);
-}
-
-.pd-dh-divider-gem {
-    width: 7px;
-    height: 7px;
-    margin-left: 10px;
-    margin-right: 10px;
-    rotate: 45deg;
-    background-color: #ffe28c;
-    border-width: 1px;
-    border-color: #ffffff;
 }
 
 /* ============================================================================
@@ -324,6 +208,7 @@
     min-width: 142px;
     padding-left: 16px;
     padding-right: 16px;
+    margin-right: 10px;
     flex-shrink: 0;
     border-radius: 8px;
     background-color: rgba(14, 34, 62, 0.96);
@@ -640,17 +525,6 @@
     border-color: #ffe698;
     color: #ffffff;
     scale: 1.02 1.02;
-}
-
-/* Rodapé de atalhos do Hub */
-.pd-dh-bottom-hint {
-    margin-top: 8px;
-    font-size: 10px;
-    -unity-font-style: bold;
-    letter-spacing: 1.3px;
-    color: rgba(164, 200, 230, 0.80);
-    -unity-text-align: middle-center;
-    flex-shrink: 0;
 }
 
 /* ============================================================================

@@ -271,6 +271,9 @@ namespace PlanetDiscover.Backend
                 {
                     SetState(slot, r.Body.version, r.Body.updatedAt, hash);
                     LastStatus = $"{slot} salvo na nuvem (v{r.Body.version})";
+                    var dashboardProfile = GameProfileSummaryBuilder.TryBuildFromRaw(raw, slot, meta);
+                    if (dashboardProfile != null)
+                        _api.PostGameProfileAsync(token, dashboardProfile);
                 }
                 else if (IsCampaignMismatchConflict(r))
                 {

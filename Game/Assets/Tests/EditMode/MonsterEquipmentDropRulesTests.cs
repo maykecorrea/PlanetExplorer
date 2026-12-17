@@ -70,7 +70,7 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
-        public void General_AlwaysDropsEquipment_Boss_AlwaysDropsAtLeastOne_AndAverageMoreThanSoldier()
+        public void General_AlwaysDropsEquipment_Boss_AlwaysDropsAtLeastTwo_AndAverageMoreThanGeneral()
         {
             int gHits = CountWithEquipment("monster_colosso_pedra_general", 4, null, 41, out int gPieces);
             int bHits = CountWithEquipment("khardun_crust_devourer", 8, null, 42, out int bPieces);
@@ -78,7 +78,59 @@ namespace PlanetDiscover.Tests
             Assert.AreEqual(Trials, bHits, "Boss sempre dropa");
             Assert.Less(gPieces / (float)Trials, 1.45f, "General: ~1.3 peças, sem inundar");
             Assert.Greater(bPieces, gPieces, "Boss dropa mais que General");
-            Assert.Less(bPieces / (float)Trials, 1.9f);
+            Assert.GreaterOrEqual(bPieces / (float)Trials, 2.5f, "Boss dropa múltiplos equipamentos variados por abate");
+            Assert.Less(bPieces / (float)Trials, 5.5f, "Boss não inunda com dezenas de peças");
+        }
+
+        [Test]
+        public void BossDrops_AreTrulyRandomizedCompleteAndNeverStuckOnSingleArmor()
+        {
+            MonsterBestiaryCodex.EnsureInitialized();
+            var rng = new Random(20261217);
+            const int kills = 120;
+
+            var distinctEquipment = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var distinctSlots = new HashSet<EquipmentSlot>();
+            var itemCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            int totalEqDrops = 0;
+            int gemDrops = 0;
+            int bossUniqueDrops = 0;
+
+            for (int i = 0; i < kills; i++)
+            {
+                var drops = MonsterBestiaryCodex.RollMonsterDrops("khardun_crust_devourer", rng, 1.0f, 8, MonsterCombatRank.UniqueBoss);
+                Assert.GreaterOrEqual(drops.Count, 3, "Boss deve dropar múltiplos itens (materiais/gemas/equipamentos).");
+                var perKill = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                int eqThisKill = 0;
+
+                foreach (var d in drops)
+                {
+                    Assert.IsTrue(perKill.Add(d.ItemId), "Drop duplicado na mesma morte do Boss: " + d.ItemId);
+                    var def = ItemCatalog.Get(d.ItemId);
+                    Assert.IsNotNull(def, "Item inválido: " + d.ItemId);
+                    if (GemSocketManager.IsGem(def)) gemDrops++;
+                    if (BossUniqueItemRules.IsBossExclusive(def)) bossUniqueDrops++;
+                    if (def.Category == ItemCategory.Equipment)
+                    {
+                        eqThisKill++;
+                        totalEqDrops++;
+                        distinctEquipment.Add(def.Id);
+                        distinctSlots.Add(def.EquipSlot);
+                        itemCounts[def.Id] = itemCounts.TryGetValue(def.Id, out int c) ? c + 1 : 1;
+                    }
+                }
+                Assert.GreaterOrEqual(eqThisKill, 2, "Chefe deve sempre dropar pelo menos 2 equipamentos distintos.");
+            }
+
+            Assert.GreaterOrEqual(distinctEquipment.Count, 30, "Khar-Dûn Boss deve sortear amplamente entre dezenas de equipamentos diferentes.");
+            Assert.GreaterOrEqual(distinctSlots.Count, 6, "Drops do Boss devem cobrir Armas, Escudos, Armaduras, Elmos, Luvas, Calças, Botas, Anéis e Colares.");
+            Assert.GreaterOrEqual(gemDrops, kills, "Boss deve dropar ao menos 1 Gema por abate.");
+            Assert.Greater(bossUniqueDrops, 0, "Boss deve conseguir dropar itens ÚNICO DE CHEFE.");
+
+            // Nenhuma armadura isolada (ex.: eq_t3_hv_basalto) pode dominar os drops do Boss!
+            int basaltoCount = itemCounts.TryGetValue("eq_t3_hv_basalto", out int bc) ? bc : 0;
+            Assert.Less(basaltoCount / (float)totalEqDrops, 0.12f,
+                $"Armadura eq_t3_hv_basalto não pode monopolizar os drops do Boss ({basaltoCount}/{totalEqDrops}).");
         }
 
         [Test]

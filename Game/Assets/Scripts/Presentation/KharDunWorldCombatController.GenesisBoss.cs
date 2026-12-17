@@ -566,15 +566,15 @@ namespace PlanetDiscover.Presentation
         private void EnsureGenesisHud()
         {
             if (_canvas == null || _postureRoot != null) return;
-            _postureRoot = MakeRect("BossPosture", _bossBarRoot.transform, new Vector2(556f, 11f), new Color(0.03f, 0.03f, 0.05f, 0.86f));
+            _postureRoot = MakeRect("BossPosture", _bossBarRoot.transform, new Vector2(EnemyCombatBarRules.EpicBossPostureWidth, EnemyCombatBarRules.EpicBossPostureHeight), new Color(0.03f, 0.03f, 0.05f, 0.86f));
             var prt = (RectTransform)_postureRoot.transform;
             prt.anchorMin = prt.anchorMax = new Vector2(0.5f, 0f); prt.pivot = new Vector2(0.5f, 1f);
-            prt.anchoredPosition = new Vector2(0f, -6f);
-            _postureFill = MakeRect("Fill", _postureRoot.transform, new Vector2(550f, 7f), new Color(1f, 0.78f, 0.3f, 0.96f)).GetComponent<Image>();
+            prt.anchoredPosition = new Vector2(0f, EnemyCombatBarRules.ComputeEpicBossPostureTopOffsetY());
+            _postureFill = MakeRect("Fill", _postureRoot.transform, new Vector2(EnemyCombatBarRules.EpicBossPostureWidth - 4f, EnemyCombatBarRules.EpicBossPostureHeight - 4f), new Color(1f, 0.78f, 0.3f, 0.96f)).GetComponent<Image>();
             SetupFill(_postureFill);
-            _postureText = MakeText("PostureLabel", _postureRoot.transform, 14, new Vector2(580f, 22f));
+            _postureText = MakeText("PostureLabel", _postureRoot.transform, 11, new Vector2(420f, 18f));
             _postureText.fontStyle = FontStyle.Bold;
-            ((RectTransform)_postureText.transform).anchoredPosition = new Vector2(0f, -18f);
+            ((RectTransform)_postureText.transform).anchoredPosition = new Vector2(0f, -14f);
 
             _genesisBanner = MakeText("GenesisBanner", _canvas.transform, 18, new Vector2(900f, 60f));
             var brt = (RectTransform)_genesisBanner.transform;
