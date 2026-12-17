@@ -579,6 +579,16 @@ namespace PlanetDiscover.Presentation.Vfx
             }
         }
 
+        /// <summary>
+        /// Alias compatível para <see cref="EnvironmentColorTintEnabled"/> (desligado por padrão):
+        /// evita tingimento global forçado da cena inteira (fog/sol/colorFilter/bloom) ao lançar habilidades.
+        /// </summary>
+        public static bool EnableGlobalEnvironmentColorShift
+        {
+            get => EnvironmentColorTintEnabled;
+            set => EnvironmentColorTintEnabled = value;
+        }
+
         private void ApplyEnvironmentAndWeatherFor(ActiveSequence seq, float u)
         {
             float w = u < 0.14f ? (u / 0.14f) : (u > 0.76f ? 1f - (u - 0.76f) / 0.24f : 1f);

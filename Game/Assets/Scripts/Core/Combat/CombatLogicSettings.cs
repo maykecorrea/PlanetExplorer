@@ -43,7 +43,7 @@ namespace PlanetDiscover.Core.Combat
         public float MeleeAttackRangeLogical = 1.55f;
 
         /// <summary>Velocidade de corrida do herói na Arena 360° (m/s lógicos — −50% do original 5,4 m/s).</summary>
-        public float HeroCombatMoveSpeed = 2.7f;
+        public float HeroCombatMoveSpeed = 5.2f;
 
         /// <summary>Reserva máxima de MovePoints em combate livre (alta para nunca travar o personagem no meio da arena).</summary>
         public float CombatMaxMovePoints = 60.0f;

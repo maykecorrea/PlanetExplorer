@@ -235,7 +235,7 @@ namespace PlanetDiscover.Tests.EditMode
             // 1) Multiplicadores canônicos globais
             Assert.AreEqual(2.50f, CombatEarlyGameBalanceSystem.GlobalMonsterHpMultiplier, 0.0001f);
             Assert.AreEqual(1.50f, CombatEarlyGameBalanceSystem.GlobalMonsterDefMultiplier, 0.0001f);
-            Assert.AreEqual(0.50f, CombatEarlyGameBalanceSystem.GlobalHeroMoveSpeedMultiplier, 0.0001f);
+            Assert.AreEqual(1.00f, CombatEarlyGameBalanceSystem.GlobalHeroMoveSpeedMultiplier, 0.0001f);
             Assert.AreEqual(0.25f, CombatEarlyGameBalanceSystem.GlobalHeroAttackSpeedMultiplier, 0.0001f);
 
             // 2) Monstros Lv.1-10 e Boss Colosso Caranguejo: +150% HP (2,5x) e +50% DEF (1,5x) sem dupla multiplicação
@@ -258,12 +258,12 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(175f, PlanetDiscover.Presentation.Dream.DreamNightmare.EchoHp, 0.01f);
 
             // 4) Velocidade de movimento do herói (-50%) em Vael-Mora, Mundo dos Sonhos, Nado e Arena 360°
-            Assert.AreEqual(3.1f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.WalkSpeed, 0.01f);
-            Assert.AreEqual(4.5f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.SprintSpeed, 0.01f);
+            Assert.AreEqual(5.4f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.WalkSpeed, 0.01f);
+            Assert.AreEqual(7.6f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.SprintSpeed, 0.01f);
             Assert.AreEqual(3.75f, PlanetDiscover.Core.VaelMora.Aquatic2DParams.MaxSpeed, 0.01f);
-            Assert.AreEqual(3.25f, PlanetDiscover.Presentation.Dream.DreamWorldSceneRuntimeController.WalkSpeed, 0.01f);
-            Assert.AreEqual(6.65f, PlanetDiscover.Presentation.Dream.DreamWorldSceneRuntimeController.SprintSpeed, 0.01f);
-            Assert.AreEqual(2.7f, CombatLogicSettings.CreateDefaults().HeroCombatMoveSpeed, 0.01f);
+            Assert.AreEqual(5.4f, PlanetDiscover.Presentation.Dream.DreamWorldSceneRuntimeController.WalkSpeed, 0.01f);
+            Assert.AreEqual(7.6f, PlanetDiscover.Presentation.Dream.DreamWorldSceneRuntimeController.SprintSpeed, 0.01f);
+            Assert.AreEqual(5.2f, CombatLogicSettings.CreateDefaults().HeroCombatMoveSpeed, 0.01f);
 
             // 5) Attack speed do herói (-75% -> intervalo 4x) em Khar-Dûn, Vael-Mora e Mundo dos Sonhos
             //    + t679u: attack speed base +50% (CombatTuning.BaseAttackSpeedMultiplier = 1,5 → intervalo ÷ 1,5)

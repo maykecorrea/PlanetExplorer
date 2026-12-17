@@ -60,7 +60,7 @@ namespace PlanetDiscover.Presentation
         /// <summary>Liga/desliga o blend 2D (capturas antes/depois; diagnóstico).</summary>
         public static bool DirectionalBlendEnabled = true;
         /// <summary>Liga/desliga a marcha de trote na faixa morta andar↔corrida (capturas antes/depois).</summary>
-        public static bool JogGaitEnabled = true;
+        public static bool JogGaitEnabled = false;
 
         private HumanoidFootPlanting _footPlanting;
         public HumanoidFootPlanting FootPlanting => _footPlanting;
