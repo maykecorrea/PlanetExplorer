@@ -12,4 +12,5 @@ Instalador único e launcher multi-jogos estilo Level Up! / Riot Client / HoYoPl
 3. **Para adicionar novos jogos ao Portal**:
    - Basta adicionar uma nova entrada em `Portal/catalog.json` com `status: "available"` e a `manifestUrl` do novo jogo — todos os Portais instalados exibem o novo jogo automaticamente sem precisar reinstalar o launcher!
 4. **Instalador Windows (`PlanetDiscoverPortalSetup.exe`)**:
-   - Gerado automaticamente por `.github/workflows/build-portal.yml` e publicado em `https://github.com/maykecorrea/PlanetExplorer/releases/tag/portal-latest`.
+   - Gerado automaticamente por `.github/workflows/build-portal.yml` e publicado no repositório público de distribuição `https://github.com/maykecorrea/PlanetDiscover-Releases/releases/tag/portal-latest` (mantendo o código-fonte 100% privado em `maykecorrea/PlanetExplorer`).
+   - Os workflows `build-windows.yml` e `build-portal.yml` usam o secret `RELEASES_REPO_TOKEN` (Fine-Grained PAT com permissão `Contents: Read and write` restrita apenas a `maykecorrea/PlanetDiscover-Releases`).

@@ -24,6 +24,6 @@ The Software is provided "AS IS" without warranties of any kind, express or impl
 
 7. SUPPORT & CONTACT
 For technical support or inquiries regarding these Terms:
-https://github.com/maykecorrea/PlanetExplorer
+https://github.com/maykecorrea/PlanetDiscover-Releases
 
 © 2026 Planet Discover Studio. All rights reserved.

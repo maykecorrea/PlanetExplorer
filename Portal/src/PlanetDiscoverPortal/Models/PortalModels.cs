@@ -6,7 +6,7 @@ public sealed class PortalCatalog
 {
     [JsonPropertyName("portalName")] public string PortalName { get; set; } = "Portal Planet Discover";
     [JsonPropertyName("portalVersion")] public string PortalVersion { get; set; } = "1.0.0";
-    [JsonPropertyName("portalRepo")] public string PortalRepo { get; set; } = "maykecorrea/PlanetExplorer";
+    [JsonPropertyName("portalRepo")] public string PortalRepo { get; set; } = "maykecorrea/PlanetDiscover-Releases";
     [JsonPropertyName("portalReleaseTag")] public string PortalReleaseTag { get; set; } = "portal-latest";
     [JsonPropertyName("supportUrl")] public string SupportUrl { get; set; } = "";
     [JsonPropertyName("games")] public List<GameCatalogEntry> Games { get; set; } = new();

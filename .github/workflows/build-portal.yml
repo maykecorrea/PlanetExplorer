@@ -10,7 +10,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  RELEASES_REPO: maykecorrea/PlanetDiscover-Releases
 
 concurrency:
   group: build-portal-release
@@ -21,8 +24,12 @@ jobs:
     name: Build PlanetDiscoverPortalSetup.exe
     runs-on: windows-latest
     steps:
-      - name: Checkout
+      - name: Checkout (Portal only)
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            Portal
+          sparse-checkout-cone-mode: true
 
       - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4
@@ -81,7 +88,7 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
           description: Portal Planet Discover
-          description-url: https://github.com/maykecorrea/PlanetExplorer
+          description-url: https://github.com/maykecorrea/PlanetDiscover-Releases
 
       - name: Sign Portal Executable (PFX Fallback)
         if: steps.signing_mode.outputs.mode == 'pfx'
@@ -94,7 +101,7 @@ jobs:
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
           try {
             $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
-            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:CERT_PASS /tr "http://timestamp.digicert.com" /td SHA256 /d "Portal Planet Discover" /du "https://github.com/maykecorrea/PlanetExplorer" "Portal\publish\PlanetDiscoverPortal.exe"
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:CERT_PASS /tr "http://timestamp.digicert.com" /td SHA256 /d "Portal Planet Discover" /du "https://github.com/maykecorrea/PlanetDiscover-Releases" "Portal\publish\PlanetDiscoverPortal.exe"
           } finally {
             Remove-Item $pfx -Force -ErrorAction SilentlyContinue
           }
@@ -125,7 +132,7 @@ jobs:
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
           description: Portal Planet Discover Setup
-          description-url: https://github.com/maykecorrea/PlanetExplorer
+          description-url: https://github.com/maykecorrea/PlanetDiscover-Releases
 
       - name: Sign Portal Installer (PFX Fallback)
         if: steps.signing_mode.outputs.mode == 'pfx'
@@ -138,7 +145,7 @@ jobs:
           [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_B64))
           try {
             $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
-            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:CERT_PASS /tr "http://timestamp.digicert.com" /td SHA256 /d "Portal Planet Discover Setup" /du "https://github.com/maykecorrea/PlanetExplorer" "Portal\out\PlanetDiscoverPortalSetup.exe"
+            & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:CERT_PASS /tr "http://timestamp.digicert.com" /td SHA256 /d "Portal Planet Discover Setup" /du "https://github.com/maykecorrea/PlanetDiscover-Releases" "Portal\out\PlanetDiscoverPortalSetup.exe"
           } finally {
             Remove-Item $pfx -Force -ErrorAction SilentlyContinue
           }
@@ -175,7 +182,7 @@ jobs:
           $ver = "1.0.${{ github.run_number }}"
           $versionTag = "portal-v$ver"
           $latestTag = "portal-latest"
-          $repo = "${{ github.repository }}"
+          $repo = $env:RELEASES_REPO
           $setupPath = "Portal/out/PlanetDiscoverPortalSetup.exe"
           $portablePath = "Portal/out/PlanetDiscoverPortal-win64-portable.zip"
           if (-not (Test-Path $setupPath) -or -not (Test-Path $portablePath)) {
@@ -204,7 +211,7 @@ jobs:
             portableSize = $portableSize
           }
           $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path "Portal/out/portal-version.json" -Encoding UTF8
-          Write-Host "[Manifest] Gerado portal-version.json para $versionTag (Setup=$setupSize B, Portable=$portableSize B)."
+          Write-Host "[Manifest] Gerado portal-version.json para $repo@$versionTag (Setup=$setupSize B, Portable=$portableSize B)."
 
       - name: Upload Portal Artifacts
         uses: actions/upload-artifact@v4
@@ -212,17 +219,22 @@ jobs:
           name: portal-installer-win64
           path: Portal/out
 
-      - name: Publish Portal Release (Atomic 2-Phase Immutable + portal-latest + Live Smoke Gate)
+      - name: Publish Portal Release to Public Releases Repo (Atomic 2-Phase + catalog.json + Live Smoke Gate)
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
         run: |
           $ErrorActionPreference = 'Stop'
+          $repo = $env:RELEASES_REPO
+          if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) {
+            Write-Host "::error::Secret RELEASES_REPO_TOKEN nao configurado em ${{ github.repository }}. Crie um Fine-Grained PAT com 'Contents: Read and write' apenas em $repo e cadastre-o em Settings -> Secrets and variables -> Actions -> RELEASES_REPO_TOKEN."
+            exit 1
+          }
+
           $ver = "1.0.${{ github.run_number }}"
           $versionTag = "portal-v$ver"
           $latestTag = "portal-latest"
-          $repo = "${{ github.repository }}"
 
           $setupPath = "Portal/out/PlanetDiscoverPortalSetup.exe"
           $portablePath = "Portal/out/PlanetDiscoverPortal-win64-portable.zip"
@@ -252,10 +264,10 @@ jobs:
             $backoffs = @(10, 20, 30, 45, 60)
 
             for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
-              Write-Host "[Upload] ($attempt/$MaxAttempts) $Tag -> $fileName ($expectedSize bytes)..."
+              Write-Host "[Upload] ($attempt/$MaxAttempts) $repo@$Tag -> $fileName ($expectedSize bytes)..."
               $uploadOk = $false
               try {
-                gh release upload $Tag $FilePath --clobber
+                gh release upload $Tag $FilePath -R $repo --clobber
                 if ($LASTEXITCODE -eq 0) {
                   $uploadOk = $true
                 }
@@ -264,12 +276,12 @@ jobs:
               }
 
               if ($uploadOk) {
-                $assetsJson = gh release view $Tag --json assets
+                $assetsJson = gh release view $Tag -R $repo --json assets
                 if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($assetsJson)) {
                   $parsed = $assetsJson | ConvertFrom-Json
                   $match = $parsed.assets | Where-Object { $_.name -eq $fileName } | Select-Object -First 1
                   if ($null -ne $match -and [int64]$match.size -eq $expectedSize) {
-                    Write-Host "[Upload] OK verificado na API: $Tag/$fileName ($($match.size) bytes)."
+                    Write-Host "[Upload] OK verificado na API: $repo@$Tag/$fileName ($($match.size) bytes)."
                     return
                   }
                   $gotSize = if ($null -ne $match) { $match.size } else { "AUSENTE" }
@@ -284,7 +296,7 @@ jobs:
               }
             }
 
-            throw "Falha definitiva ao enviar $fileName para a release $Tag após $MaxAttempts tentativas."
+            throw "Falha definitiva ao enviar $fileName para a release $repo@$Tag após $MaxAttempts tentativas."
           }
 
           function Assert-RemoteAssetHealthy {
@@ -338,18 +350,52 @@ jobs:
 
           try {
             # =========================================================================
+            # FASE 0: SINCRONIZAR catalog.json NO REPOSITÓRIO PÚBLICO (se alterado)
+            # =========================================================================
+            Write-Host "=== FASE 0: Sincronizando catalog.json em $repo ==="
+            $localCatalogBytes = [IO.File]::ReadAllBytes("Portal/catalog.json")
+            $localCatalogB64 = [Convert]::ToBase64String($localCatalogBytes)
+            $existingSha = ""
+            $existingB64 = ""
+            $existingJson = gh api "repos/$repo/contents/catalog.json" 2>$null
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingJson)) {
+              $parsedCat = $existingJson | ConvertFrom-Json
+              $existingSha = $parsedCat.sha
+              $existingB64 = ($parsedCat.content -replace "\s", "")
+            }
+            if ($existingB64 -ne $localCatalogB64) {
+              if (-not [string]::IsNullOrWhiteSpace($existingSha)) {
+                gh api -X PUT "repos/$repo/contents/catalog.json" `
+                  -f message="chore(catalog): sync catalog.json for Portal v$ver" `
+                  -f content="$localCatalogB64" `
+                  -f sha="$existingSha" `
+                  -f branch="main" | Out-Null
+              } else {
+                gh api -X PUT "repos/$repo/contents/catalog.json" `
+                  -f message="chore(catalog): publish initial catalog.json for Portal v$ver" `
+                  -f content="$localCatalogB64" `
+                  -f branch="main" | Out-Null
+              }
+              if ($LASTEXITCODE -ne 0) { throw "Falha ao sincronizar catalog.json em $repo." }
+              Write-Host "[Catalog] catalog.json atualizado em $repo/main."
+            } else {
+              Write-Host "[Catalog] catalog.json já está idêntico em $repo/main."
+            }
+
+            # =========================================================================
             # FASE 1: RELEASE IMUTÁVEL EM RASCUNHO (portal-v1.0.<N>)
             # Nenhum cliente enxerga esta release até que TODOS os binários estejam 100% íntegros.
             # =========================================================================
-            Write-Host "=== FASE 1: Publicação imutável $versionTag (draft -> verify -> public) ==="
-            gh release view $versionTag *> $null
+            Write-Host "=== FASE 1: Publicação imutável $repo@$versionTag (draft -> verify -> public) ==="
+            gh release view $versionTag -R $repo *> $null
             if ($LASTEXITCODE -ne 0) {
               gh release create $versionTag `
+                -R $repo `
                 --draft `
-                --target "${{ github.sha }}" `
+                --target "main" `
                 --title "Portal Planet Discover v$ver" `
                 --notes "Build imutável v$ver do Portal Planet Discover (auto-update + delta SHA-256)."
-              if ($LASTEXITCODE -ne 0) { throw "Falha ao criar release draft $versionTag." }
+              if ($LASTEXITCODE -ne 0) { throw "Falha ao criar release draft $repo@$versionTag." }
             }
 
             Upload-ReleaseAssetWithRetry -Tag $versionTag -FilePath $setupPath
@@ -358,10 +404,11 @@ jobs:
             Upload-ReleaseAssetWithRetry -Tag $versionTag -FilePath $manifestPath
 
             gh release edit $versionTag `
+              -R $repo `
               --draft=false `
               --title "Portal Planet Discover v$ver" `
               --notes "Build imutável v$ver do Portal Planet Discover (auto-update atômico + delta SHA-256)."
-            if ($LASTEXITCODE -ne 0) { throw "Falha ao publicar release imutável $versionTag." }
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao publicar release imutável $repo@$versionTag." }
 
             Assert-RemoteAssetHealthy -Url "https://github.com/$repo/releases/download/$versionTag/PlanetDiscoverPortalSetup.exe" -ExpectedSize $setupSize
             Assert-RemoteAssetHealthy -Url "https://github.com/$repo/releases/download/$versionTag/PlanetDiscoverPortal-win64-portable.zip" -ExpectedSize $portableSize
@@ -372,14 +419,15 @@ jobs:
             # Se qualquer binário falhar, portal-version.json NÃO é sobrescrito e usuários antigos
             # continuam apontando para a release imutável anterior sem nunca ver 404.
             # =========================================================================
-            Write-Host "=== FASE 2: Espelhamento atômico em $latestTag (manifesto por último) ==="
-            gh release view $latestTag *> $null
+            Write-Host "=== FASE 2: Espelhamento atômico em $repo@$latestTag (manifesto por último) ==="
+            gh release view $latestTag -R $repo *> $null
             if ($LASTEXITCODE -ne 0) {
               gh release create $latestTag `
-                --target "${{ github.sha }}" `
+                -R $repo `
+                --target "main" `
                 --title "Portal Planet Discover v$ver" `
                 --notes "Canal estável mais recente do Portal Planet Discover."
-              if ($LASTEXITCODE -ne 0) { throw "Falha ao criar canal $latestTag." }
+              if ($LASTEXITCODE -ne 0) { throw "Falha ao criar canal $repo@$latestTag." }
             }
 
             Upload-ReleaseAssetWithRetry -Tag $latestTag -FilePath $setupPath
@@ -389,9 +437,10 @@ jobs:
             Upload-ReleaseAssetWithRetry -Tag $latestTag -FilePath $manifestPath
 
             gh release edit $latestTag `
+              -R $repo `
               --title "Portal Planet Discover v$ver" `
               --notes "Instalador oficial multi-jogos do Portal Planet Discover v$ver (release imutável: $versionTag · auto-update atômico + delta SHA-256)."
-            if ($LASTEXITCODE -ne 0) { throw "Falha ao atualizar título/notas de $latestTag." }
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao atualizar título/notas de $repo@$latestTag." }
 
             # =========================================================================
             # FASE 3: SMOKE GATE END-TO-END SOBRE HTTPS REAL (SIMULANDO UM CLIENTE DO PORTAL)
@@ -421,7 +470,14 @@ jobs:
             Assert-RemoteAssetHealthy -Url $liveManifest.fallbackSetupUrl -ExpectedSize $setupSize
             Assert-RemoteAssetHealthy -Url $liveManifest.fallbackPortableUrl -ExpectedSize $portableSize
 
-            Write-Host "[SUCCESS] Portal v$ver publicado atomicamente em $versionTag + $latestTag com 100% dos links verificados!"
+            $rawCatUrl = "https://raw.githubusercontent.com/$repo/main/catalog.json?smoke=$([DateTimeOffset]::UtcNow.ToUnixTimeSeconds())"
+            $rawCat = $httpClient.GetStringAsync($rawCatUrl).GetAwaiter().GetResult() | ConvertFrom-Json
+            if ($rawCat.portalRepo -ne $repo) {
+              throw "Smoke Gate falhou: catalog.json público em $rawCatUrl aponta portalRepo='$($rawCat.portalRepo)' em vez de '$repo'."
+            }
+            Write-Host "[SmokeGate] catalog.json público OK (portalRepo=$($rawCat.portalRepo))."
+
+            Write-Host "[SUCCESS] Portal v$ver publicado atomicamente em $repo ($versionTag + $latestTag) com 100% dos links públicos verificados!"
           } finally {
             $httpClient.Dispose()
             $httpHandler.Dispose()

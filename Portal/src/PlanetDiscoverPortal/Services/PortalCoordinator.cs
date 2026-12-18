@@ -9,7 +9,7 @@ namespace PlanetDiscoverPortal.Services;
 
 public sealed class PortalCoordinator
 {
-    private const string RemoteCatalogUrl = "https://raw.githubusercontent.com/maykecorrea/PlanetExplorer/main/Portal/catalog.json";
+    private const string RemoteCatalogUrl = "https://raw.githubusercontent.com/maykecorrea/PlanetDiscover-Releases/main/catalog.json";
 
     private readonly HttpClient _http;
     private readonly PortalConfigStore _config;

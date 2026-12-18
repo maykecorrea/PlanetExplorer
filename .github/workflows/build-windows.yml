@@ -5,10 +5,17 @@ on:
     branches:
       - main
       - fix/qa-build-2711
+    paths:
+      - 'Game/**'
+      - 'Portal/scripts/**'
+      - '.github/workflows/build-windows.yml'
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  RELEASES_REPO: maykecorrea/PlanetDiscover-Releases
 
 jobs:
   build-windows:
@@ -76,24 +83,30 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Generate Delta Packs (content-defined chunks) & Publish to GitHub Releases
+      - name: Generate Delta Packs (content-defined chunks) & Publish to Public Releases Repo
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
         run: |
           set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::Secret RELEASES_REPO_TOKEN nao configurado em ${{ github.repository }}. Crie um Fine-Grained PAT com 'Contents: Read and write' apenas em ${RELEASES_REPO} e cadastre-o em Settings -> Secrets and variables -> Actions -> RELEASES_REPO_TOKEN."
+            exit 1
+          fi
+
           VERSION="0.1.${{ github.run_number }}"
           TAG="game-win64-v${{ github.run_number }}"
           LATEST_TAG="game-win64-latest"
-          REPO="${{ github.repository }}"
+          REPO="${RELEASES_REPO}"
           RELEASE_BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
           CHANGELOG=$(git log -1 --pretty=%B | head -n 8)
 
           mkdir -p delta_prev delta_out
 
-          # Manifesto v2 da versão anterior: blocos (por SHA-256) que já existem num pack antigo NÃO são re-enviados.
+          # Manifesto v2 da versão anterior no repositório PÚBLICO de releases:
+          # blocos (por SHA-256) que já existem num pack público antigo NÃO são re-enviados.
           # NUNCA apague releases game-win64-v* antigas: o manifesto novo aponta para packs delas.
-          gh release download "${LATEST_TAG}" -p "manifest.v2.json" -D delta_prev || true
+          gh release download "${LATEST_TAG}" -R "${REPO}" -p "manifest.v2.json" -D delta_prev || true
 
           BUILD_SUBDIR="build/StandaloneWindows64"
           if [ ! -d "${BUILD_SUBDIR}" ]; then
@@ -109,18 +122,22 @@ jobs:
             --prev-manifest "delta_prev/manifest.v2.json" \
             --changelog "${CHANGELOG}"
 
-          # Cria o release versionado (packs novos + manifest.v2.json desta versão)
-          gh release create "${TAG}" \
-            --title "Planet Discover Win64 v${VERSION}" \
-            --notes "${CHANGELOG}" \
-            --prerelease=false || true
+          # Cria o release versionado no repositório público (packs novos + manifest.v2.json desta versão)
+          if ! gh release view "${TAG}" -R "${REPO}" >/dev/null 2>&1; then
+            gh release create "${TAG}" \
+              -R "${REPO}" \
+              --target main \
+              --title "Planet Discover Win64 v${VERSION}" \
+              --notes "${CHANGELOG}" \
+              --prerelease=false
+          fi
 
           # Sobe os packs novos (poucos arquivos de ~1 GB) com retry; o manifesto só vai DEPOIS dos packs.
           mapfile -t PACKS < <(find delta_out -maxdepth 1 -type f -name "pack_*.bin" | sort)
-          echo "[Delta] Enviando ${#PACKS[@]} pack(s) para ${TAG}..."
+          echo "[Delta] Enviando ${#PACKS[@]} pack(s) para ${REPO}@${TAG}..."
           for PACK in "${PACKS[@]}"; do
             ATTEMPT=1
-            until gh release upload "${TAG}" "${PACK}" --clobber; do
+            until gh release upload "${TAG}" "${PACK}" -R "${REPO}" --clobber; do
               if [ $ATTEMPT -ge 4 ]; then
                 echo "[Delta] Falha persistente ao enviar ${PACK} após ${ATTEMPT} tentativas."
                 exit 1
@@ -131,15 +148,23 @@ jobs:
               ATTEMPT=$((ATTEMPT + 1))
             done
           done
-          gh release upload "${TAG}" "delta_out/manifest.v2.json" --clobber
+          gh release upload "${TAG}" "delta_out/manifest.v2.json" -R "${REPO}" --clobber
 
           # Ponteiro estável game-win64-latest -> novo manifest.v2.json (o Portal lê este arquivo)
-          if ! gh release view "${LATEST_TAG}" >/dev/null 2>&1; then
+          if ! gh release view "${LATEST_TAG}" -R "${REPO}" >/dev/null 2>&1; then
             gh release create "${LATEST_TAG}" \
+              -R "${REPO}" \
+              --target main \
               --title "Planet Discover Win64 — Latest Manifest" \
               --notes "Ponteiro automático da versão mais recente para o Portal Planet Discover (v${VERSION})."
           else
             gh release edit "${LATEST_TAG}" \
+              -R "${REPO}" \
               --notes "Última versão publicada: v${VERSION} (${TAG})."
           fi
-          gh release upload "${LATEST_TAG}" "delta_out/manifest.v2.json" --clobber
+          gh release upload "${LATEST_TAG}" "delta_out/manifest.v2.json" -R "${REPO}" --clobber
+
+          # Smoke check HTTPS sem autenticação garantindo acesso público para o Portal dos jogadores
+          PUBLIC_MANIFEST_URL="https://github.com/${REPO}/releases/download/${LATEST_TAG}/manifest.v2.json"
+          echo "[Delta] Validando download público sem token: ${PUBLIC_MANIFEST_URL}"
+          curl -fsSLI --retry 3 --retry-delay 5 "${PUBLIC_MANIFEST_URL}" | head -n 5

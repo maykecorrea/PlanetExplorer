@@ -5,7 +5,7 @@
 
 #define MyAppName "Portal Planets Discover"
 #define MyAppPublisher "Planets Discover Studio"
-#define MyAppURL "https://github.com/maykecorrea/PlanetExplorer"
+#define MyAppURL "https://github.com/maykecorrea/PlanetDiscover-Releases"
 #define MyAppExeName "PlanetDiscoverPortal.exe"
 
 [Setup]

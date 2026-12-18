@@ -107,7 +107,7 @@ public sealed class PortalSelfUpdater
         string localVersion,
         CancellationToken ct)
     {
-        string repo = string.IsNullOrWhiteSpace(catalog.PortalRepo) ? "maykecorrea/PlanetExplorer" : catalog.PortalRepo.Trim();
+        string repo = string.IsNullOrWhiteSpace(catalog.PortalRepo) ? "maykecorrea/PlanetDiscover-Releases" : catalog.PortalRepo.Trim();
         string tag = string.IsNullOrWhiteSpace(catalog.PortalReleaseTag) ? "portal-latest" : catalog.PortalReleaseTag.Trim();
         long ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 

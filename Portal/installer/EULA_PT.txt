@@ -24,6 +24,6 @@ O Software é fornecido "NO ESTADO EM QUE SE ENCONTRA" ("AS IS"), sem garantias 
 
 7. CONTATO E SUPORTE
 Para suporte técnico, dúvidas ou solicitações referentes a estes Termos:
-https://github.com/maykecorrea/PlanetExplorer
+https://github.com/maykecorrea/PlanetDiscover-Releases
 
 © 2026 Planet Discover Studio. Todos os direitos reservados.
