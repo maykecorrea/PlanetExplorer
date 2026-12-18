@@ -218,4 +218,4 @@ jobs:
           # Smoke check HTTPS sem autenticação garantindo acesso público para o Portal dos jogadores
           PUBLIC_MANIFEST_URL="https://github.com/${REPO}/releases/download/${LATEST_TAG}/manifest.v2.json"
           echo "[Delta] Validando download público sem token: ${PUBLIC_MANIFEST_URL}"
-          curl -fsSLI --retry 3 --retry-delay 5 "${PUBLIC_MANIFEST_URL}" | head -n 5
+          curl -fsSLI --retry 3 --retry-delay 5 -o /dev/null -w "[Delta] Public manifest OK: HTTP %{http_code}\n" "${PUBLIC_MANIFEST_URL}"
