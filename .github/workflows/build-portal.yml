@@ -24,11 +24,12 @@ jobs:
     name: Build PlanetDiscoverPortalSetup.exe
     runs-on: windows-latest
     steps:
-      - name: Checkout (Portal only)
+      - name: Checkout (Portal + .github)
         uses: actions/checkout@v4
         with:
           sparse-checkout: |
             Portal
+            .github
           sparse-checkout-cone-mode: true
 
       - name: Setup .NET 8 SDK
