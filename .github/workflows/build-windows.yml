@@ -15,8 +15,30 @@ jobs:
     name: Build StandaloneWindows64
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Free Disk Space (ubuntu-latest)
+        run: |
+          df -h /
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/.ghcup \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/share/miniconda \
+            /opt/az
+          sudo docker system prune -af || true
+          df -h /
+
+      - name: Checkout (Game + Portal/scripts only)
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            Game
+            Portal/scripts
+          sparse-checkout-cone-mode: true
 
       - name: Cache Library
         uses: actions/cache@v4
@@ -27,6 +49,9 @@ jobs:
             Library-Game-StandaloneWindows64-
             Library-Game-
             Library-
+
+      - name: Disk Space Before Unity Build
+        run: df -h /
 
       - name: Build
         uses: game-ci/unity-builder@v4
