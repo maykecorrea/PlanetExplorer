@@ -30,6 +30,10 @@ jobs:
             /usr/local/lib/android \
             /opt/ghc \
             /opt/hostedtoolcache/CodeQL \
+            /opt/hostedtoolcache/Python \
+            /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/Ruby \
+            /opt/hostedtoolcache/go \
             /usr/share/swift \
             /usr/local/.ghcup \
             /usr/local/share/boost \
@@ -43,7 +47,12 @@ jobs:
             /usr/local/aws-cli \
             /usr/share/gradle* \
             /usr/share/maven* \
-            /usr/share/sbt
+            /usr/share/sbt \
+            /usr/local/share/vcpkg \
+            /home/linuxbrew \
+            /usr/share/rust \
+            /root/.rustup \
+            /root/.cargo
           sudo docker system prune -af || true
           df -h / /mnt || df -h /
 
@@ -65,17 +74,33 @@ jobs:
             Library-Game-
             Library-
 
-      - name: Add 10 GB Swap & Check Resources Before Unity Build
+      - name: Configure Swap on /mnt (off root disk) & Check Resources
         run: |
           free -h
           swapon --show || true
-          sudo fallocate -l 10G /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1M count=10240 status=none
-          sudo chmod 600 /swapfile_unity
-          sudo mkswap /swapfile_unity
-          sudo swapon /swapfile_unity
+          df -h / /mnt || df -h /
+          if mountpoint -q /mnt; then
+            sudo swapoff -a || true
+            sudo rm -f /mnt/swapfile
+            AVAIL_MB=$(df -m --output=avail /mnt | tail -n1 | tr -d ' ')
+            SWAP_MB=$((AVAIL_MB - 1024))
+            if [ "$SWAP_MB" -gt 12288 ]; then SWAP_MB=12288; fi
+            if [ "$SWAP_MB" -lt 4096 ]; then SWAP_MB=4096; fi
+            echo "[Swap] Creating ${SWAP_MB} MB swapfile on /mnt (avail=${AVAIL_MB} MB)"
+            sudo fallocate -l "${SWAP_MB}M" /mnt/swapfile || sudo dd if=/dev/zero of=/mnt/swapfile bs=1M count="${SWAP_MB}" status=none
+            sudo chmod 600 /mnt/swapfile
+            sudo mkswap /mnt/swapfile
+            sudo swapon /mnt/swapfile
+          else
+            echo "[Swap] /mnt is not a separate mount; creating 6 GB fallback swap on /"
+            sudo fallocate -l 6G /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1M count=6144 status=none
+            sudo chmod 600 /swapfile_unity
+            sudo mkswap /swapfile_unity
+            sudo swapon /swapfile_unity
+          fi
           sudo sysctl -w vm.swappiness=20 || true
           free -h
-          df -h /
+          df -h / /mnt || df -h /
 
       - name: Build
         uses: game-ci/unity-builder@v4
@@ -88,14 +113,14 @@ jobs:
           projectPath: Game
           unityVersion: 6000.3.28f1
 
-      - name: Reclaim Swap Space After Unity Build
+      - name: Reclaim Fallback Swap & Check Disk After Unity Build
         if: always()
         run: |
           if [ -f /swapfile_unity ]; then
             sudo swapoff /swapfile_unity || true
             sudo rm -f /swapfile_unity
           fi
-          df -h /
+          df -h / /mnt || df -h /
 
       - name: Upload build
         uses: actions/upload-artifact@v4
