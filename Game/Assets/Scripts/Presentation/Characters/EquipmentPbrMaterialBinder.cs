@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Characters;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -17,6 +18,9 @@ namespace PlanetDiscover.Presentation.Characters
     /// Garantias:
     /// - Remove automaticamente sufixos de gênero (<c>_M</c> / <c>_F</c>) ao resolver texturas em
     ///   <c>Textures/Equipment/&lt;key&gt;_{albedo,normal,emissive}</c>, <c>Textures/Items/</c> e <c>Textures/Weapons/</c>.
+    /// - Aplica calibração PBR AAA de armadura de guerra forjada via <see cref="ArmorPbrProfileCatalog"/>,
+    ///   diferenciando placas metálicas (<c>*_ArmorPlate</c>), segunda pele tática fosca (<c>*_UnderSuit</c>)
+    ///   e bordas chanfradas de aço/titânio (<c>*_ArmorTrim</c>) para acabar com o aspecto de "papelão opaco".
     /// - Preserva materiais multi-slot nativos (ex.: <c>elm_t3_diadema_astral</c> com 9 materiais PBR embutidos)
     ///   quando não existe textura externa para aquele asset — nunca sobrescreve arte válida por cinza/branco!
     /// - Cache estático compartilhado para ZERO vazamento de Material em trocas repetidas de equipamento ou drops.
@@ -128,10 +132,14 @@ namespace PlanetDiscover.Presentation.Characters
 
         /// <summary>
         /// Obtém (ou cria e cacheia) o material URP Lit PBR completo para um asset em
-        /// <c>Textures/{Pets,Currency,Equipment,Items,Weapons}/&lt;key&gt;_{atlas,albedo,normal,metallic,emissive}</c>.
+        /// <c>Textures/{Pets,Currency,Equipment,Items,Weapons}/&lt;key&gt;_{atlas,albedo,normal,metallic,emissive}</c>,
+        /// aplicando o perfil de superfície forjado (<paramref name="subRole"/>) para armaduras.
         /// Retorna <c>null</c> se não existir textura externa para o asset.
         /// </summary>
-        public static Material TryGetSharedPbrMaterial(string resourcePathOrKey, float emissionIntensity = 1.35f)
+        public static Material TryGetSharedPbrMaterial(
+            string resourcePathOrKey,
+            float emissionIntensity = 1.45f,
+            ArmorSurfaceSubRole subRole = ArmorSurfaceSubRole.ArmorPlate)
         {
             string key = ExtractBaseAssetKey(resourcePathOrKey);
             if (string.IsNullOrEmpty(key)) return null;
@@ -146,7 +154,25 @@ namespace PlanetDiscover.Presentation.Characters
                     emissive: null,
                     emissionIntensity: 0f,
                     defaultMetallic: petMetallic,
-                    defaultSmoothness: petSmoothness);
+                    defaultSmoothness: petSmoothness,
+                    bumpScale: 1.0f,
+                    baseTint: Color.white);
+            }
+
+            if (subRole == ArmorSurfaceSubRole.ArmorTrim && ArmorPbrProfileCatalog.IsWearableEquipmentKey(key))
+            {
+                var trimProf = ArmorPbrProfileCatalog.ResolveProfile(key, ArmorSurfaceSubRole.ArmorTrim, 0f);
+                return GetOrCreateCachedMaterial(
+                    key + "_trim",
+                    albedo: null,
+                    normal: null,
+                    metallic: null,
+                    emissive: null,
+                    emissionIntensity: 0f,
+                    defaultMetallic: trimProf.Metallic,
+                    defaultSmoothness: trimProf.Smoothness,
+                    bumpScale: trimProf.BumpScale,
+                    baseTint: new Color(trimProf.TintR, trimProf.TintG, trimProf.TintB, 1f));
             }
 
             Texture2D albedo = LoadFirstTexture(
@@ -178,12 +204,41 @@ namespace PlanetDiscover.Presentation.Characters
                 $"Textures/Items/{key}_emissive",
                 $"Textures/Weapons/{key}_emissive");
 
-            return GetOrCreateCachedMaterial(key, albedo, normal, metallic, emissive, emissionIntensity);
+            bool isWearable = ArmorPbrProfileCatalog.IsWearableEquipmentKey(key);
+            if (isWearable)
+            {
+                var prof = ArmorPbrProfileCatalog.ResolveProfile(key, subRole, emissionIntensity);
+                string roleTag = subRole == ArmorSurfaceSubRole.UnderSuit ? "_suit" : "_plate";
+                return GetOrCreateCachedMaterial(
+                    key + roleTag,
+                    albedo,
+                    normal,
+                    metallic,
+                    emissive,
+                    prof.EmissionIntensity,
+                    defaultMetallic: prof.Metallic,
+                    defaultSmoothness: prof.Smoothness,
+                    bumpScale: prof.BumpScale,
+                    baseTint: new Color(prof.TintR, prof.TintG, prof.TintB, 1f));
+            }
+
+            return GetOrCreateCachedMaterial(
+                key,
+                albedo,
+                normal,
+                metallic,
+                emissive,
+                emissionIntensity,
+                defaultMetallic: 0.48f,
+                defaultSmoothness: 0.58f,
+                bumpScale: 1.08f,
+                baseTint: Color.white);
         }
 
         /// <summary>
         /// Tenta localizar e aplicar texturas PBR externas (<c>albedo</c>/<c>normal</c>/<c>metallic</c>/<c>emissive</c>) em todos os
-        /// <see cref="Renderer"/> de <paramref name="root"/>.
+        /// <see cref="Renderer"/> de <paramref name="root"/>, preservando a separação multi-slot
+        /// (<c>*_ArmorPlate</c>, <c>*_UnderSuit</c>, <c>*_ArmorTrim</c>) para aspecto metálico forjado AAA.
         /// Retorna <c>true</c> quando aplicou PBR externo OU quando o modelo já possui materiais URP válidos preservados;
         /// retorna <c>false</c> apenas quando o modelo está com material ausente/quebrado e precisa de fallback genérico.
         /// </summary>
@@ -191,16 +246,19 @@ namespace PlanetDiscover.Presentation.Characters
             GameObject root,
             string resourcePathOrKey,
             bool disableShadows = false,
-            float emissionIntensity = 1.35f)
+            float emissionIntensity = 1.45f)
         {
             if (root == null) return false;
 
             var renderers = root.GetComponentsInChildren<Renderer>(true);
             if (renderers == null || renderers.Length == 0) return false;
 
-            Material pbrMat = TryGetSharedPbrMaterial(resourcePathOrKey, emissionIntensity);
-            if (pbrMat != null)
+            Material plateMat = TryGetSharedPbrMaterial(resourcePathOrKey, emissionIntensity, ArmorSurfaceSubRole.ArmorPlate);
+            if (plateMat != null)
             {
+                Material suitMat = null;
+                Material trimMat = null;
+
                 for (int i = 0; i < renderers.Length; i++)
                 {
                     var r = renderers[i];
@@ -214,13 +272,21 @@ namespace PlanetDiscover.Presentation.Characters
                     var existing = r.sharedMaterials;
                     if (existing == null || existing.Length <= 1)
                     {
-                        r.sharedMaterial = pbrMat;
+                        var singleRole = existing != null && existing.Length == 1 && existing[0] != null
+                            ? ArmorPbrProfileCatalog.ResolveSurfaceRole(existing[0].name)
+                            : ArmorSurfaceSubRole.ArmorPlate;
+                        r.sharedMaterial = ResolveRoleMaterial(resourcePathOrKey, emissionIntensity, singleRole, plateMat, ref suitMat, ref trimMat);
                     }
                     else
                     {
                         var mats = new Material[existing.Length];
                         for (int m = 0; m < mats.Length; m++)
-                            mats[m] = pbrMat;
+                        {
+                            var role = existing[m] != null
+                                ? ArmorPbrProfileCatalog.ResolveSurfaceRole(existing[m].name)
+                                : ArmorSurfaceSubRole.ArmorPlate;
+                            mats[m] = ResolveRoleMaterial(resourcePathOrKey, emissionIntensity, role, plateMat, ref suitMat, ref trimMat);
+                        }
                         r.sharedMaterials = mats;
                     }
                 }
@@ -266,6 +332,27 @@ namespace PlanetDiscover.Presentation.Characters
             return !anyBroken && validNamedCount > 0;
         }
 
+        private static Material ResolveRoleMaterial(
+            string resourcePathOrKey,
+            float emissionIntensity,
+            ArmorSurfaceSubRole role,
+            Material plateMat,
+            ref Material suitMat,
+            ref Material trimMat)
+        {
+            if (role == ArmorSurfaceSubRole.UnderSuit)
+            {
+                suitMat ??= TryGetSharedPbrMaterial(resourcePathOrKey, emissionIntensity, ArmorSurfaceSubRole.UnderSuit) ?? plateMat;
+                return suitMat;
+            }
+            if (role == ArmorSurfaceSubRole.ArmorTrim)
+            {
+                trimMat ??= TryGetSharedPbrMaterial(resourcePathOrKey, 0f, ArmorSurfaceSubRole.ArmorTrim) ?? plateMat;
+                return trimMat;
+            }
+            return plateMat;
+        }
+
         private static Material GetOrCreateCachedMaterial(
             string key,
             Texture2D albedo,
@@ -273,10 +360,12 @@ namespace PlanetDiscover.Presentation.Characters
             Texture2D metallic,
             Texture2D emissive,
             float emissionIntensity,
-            float defaultMetallic = 0.44f,
-            float defaultSmoothness = 0.56f)
+            float defaultMetallic,
+            float defaultSmoothness,
+            float bumpScale,
+            Color baseTint)
         {
-            string cacheKey = $"{key}|{emissionIntensity:F2}|{defaultMetallic:F2}|{defaultSmoothness:F2}";
+            string cacheKey = $"{key}|{emissionIntensity:F2}|{defaultMetallic:F2}|{defaultSmoothness:F2}|{bumpScale:F2}|{baseTint.r:F2}{baseTint.g:F2}{baseTint.b:F2}";
             if (MaterialCache.TryGetValue(cacheKey, out var cached) && cached != null)
                 return cached;
 
@@ -286,10 +375,13 @@ namespace PlanetDiscover.Presentation.Characters
             if (shader == null) return null;
             var mat = new Material(shader) { name = "Mat_EquipPBR_" + key, enableInstancing = true };
 
-            if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
-            if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", albedo);
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-            if (mat.HasProperty("_Color")) mat.SetColor("_Color", Color.white);
+            if (albedo != null)
+            {
+                if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", albedo);
+                if (mat.HasProperty("_MainTex")) mat.SetTexture("_MainTex", albedo);
+            }
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseTint);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseTint);
             if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 0f);
             if (mat.HasProperty("_Cull")) mat.SetFloat("_Cull", 2f);
             if (mat.HasProperty("_EnvironmentReflections")) mat.SetFloat("_EnvironmentReflections", 1.0f);
@@ -311,11 +403,11 @@ namespace PlanetDiscover.Presentation.Characters
             if (normal != null && mat.HasProperty("_BumpMap"))
             {
                 mat.SetTexture("_BumpMap", normal);
-                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", 1.08f);
+                if (mat.HasProperty("_BumpScale")) mat.SetFloat("_BumpScale", bumpScale);
                 mat.EnableKeyword("_NORMALMAP");
             }
 
-            if (emissive != null && mat.HasProperty("_EmissionMap"))
+            if (emissive != null && emissionIntensity > 0.01f && mat.HasProperty("_EmissionMap"))
             {
                 mat.SetTexture("_EmissionMap", emissive);
                 if (mat.HasProperty("_EmissionColor"))

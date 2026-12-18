@@ -18,7 +18,10 @@ namespace PlanetDiscover.Backend
     /// </summary>
     public sealed class OnlineSocialService
     {
-        private const string LocalStatePrefsKey = "PD_OnlineSocial_LocalFallback_v1";
+        /// <summary>Chave legada global descontinuada — NUNCA lida nem herdada por contas novas ou existentes.</summary>
+        private const string LegacyGlobalStatePrefsKey = "PD_OnlineSocial_LocalFallback_v1";
+        /// <summary>Prefixo oficial particionado por identidade única de conta no PlayerPrefs.</summary>
+        public const string ScopedLocalStatePrefsPrefix = "PD_OnlineSocial_AccountState_v2_";
         private const int MaxCachedMessagesPerChannel = 120;
 
         private static OnlineSocialService _instance;
@@ -34,7 +37,7 @@ namespace PlanetDiscover.Backend
                     _instance = new OnlineSocialService(
                         new OnlineSocialApiClient(baseUrl, new UnityWebRequestVpsTransport()),
                         () => VpsAccountBackend.ActiveBackend != null ? VpsAccountBackend.ActiveBackend.ActivePlayToken : null,
-                        () => VpsAccountBackend.ActiveBackend != null ? VpsAccountBackend.ActiveBackend.ActiveRemoteAccountId : "local_player");
+                        ResolveGlobalActiveAccountIdentity);
                 }
                 return _instance;
             }
@@ -78,9 +81,16 @@ namespace PlanetDiscover.Backend
         private long _localNextWarId = 1;
         private long _localNextActivityId = 1;
 
+        // Isolamento estrito de estado em memória + PlayerPrefs por identidade única de conta
+        private string _activeAccountContextKey = "";
+        private string _lastObservedAmbientAccountKey = "";
+        private bool _accountContextInitialized;
+        private bool _explicitAccountOverride;
+
         [Serializable]
         private sealed class LocalSocialSnapshot
         {
+            public string AccountKey = "";
             public ClanDetailState ClanState;
             public List<ClanSummary> Directory = new List<ClanSummary>();
             public List<OnlineChatMessage> ChatMessages = new List<OnlineChatMessage>();
@@ -102,20 +112,38 @@ namespace PlanetDiscover.Backend
         {
             _api = api ?? throw new ArgumentNullException(nameof(api));
             _tokenProvider = tokenProvider ?? (() => null);
-            _accountIdProvider = accountIdProvider ?? (() => "local_player");
+            _accountIdProvider = accountIdProvider ?? ResolveGlobalActiveAccountIdentity;
             _blockingForTests = blockingForTests;
+            _lastObservedAmbientAccountKey = ResolveAmbientAccountKey();
+            _activeAccountContextKey = _lastObservedAmbientAccountKey;
+            _accountContextInitialized = true;
         }
 
         public bool IsOnlineConnected { get; private set; }
         public int OnlinePlayerCount { get; private set; } = 1;
         public OnlineChatChannel ActiveChannel => _activeChannel;
         public ClanDetailState CurrentClanState => _clanState;
+        /// <summary>Clã ativo da conta autenticada atual, ou <c>null</c> se não pertencer a nenhum Clã.</summary>
+        public ClanSummary CurrentClan => (_clanState != null && _clanState.InClan) ? _clanState.Clan : null;
         public IReadOnlyList<ClanSummary> BrowsedClans => _browsedClans;
         public IReadOnlyList<ClanSummary> ClanLeaderboard => _clanLeaderboard;
         public IReadOnlyList<ClanWarInfo> ClanWars => _clanWars;
         public IReadOnlyList<ClanActivityEntry> ClanActivityLog => _clanActivity;
         public FactionConflictOverview CurrentFactionOverview => _factionOverview;
-        public string CurrentAccountId => string.IsNullOrEmpty(_accountIdProvider()) ? "local_player" : _accountIdProvider();
+        public string ActiveAccountContextKey => ResolveEffectiveAccountKey();
+        public string ActiveScopedPrefsKey => BuildScopedLocalStatePrefsKey(ResolveEffectiveAccountKey());
+        public string CurrentAccountId
+        {
+            get
+            {
+                string key = ResolveEffectiveAccountKey();
+                return string.IsNullOrEmpty(key) ? "guest_unauthenticated" : key;
+            }
+        }
+
+        /// <summary>Habilita persistência real em <c>PlayerPrefs</c> também em testes EditMode (em runtime é sempre ativa).</summary>
+        public bool PersistLocalStateInEditModeForTests { get; set; }
+        private bool ShouldUsePlayerPrefs => Application.isPlaying || PersistLocalStateInEditModeForTests;
 
         public event Action<OnlineChatChannel> OnChatMessagesUpdated;
         public event Action<ClanDetailState> OnClanStateUpdated;
@@ -126,9 +154,207 @@ namespace PlanetDiscover.Backend
         public event Action<IReadOnlyList<ClanActivityEntry>> OnClanActivityUpdated;
         public event Action<string, bool> OnStatusToast;
 
+        /// <summary>Normaliza o identificador da conta para uso determinístico como escopo de isolamento.</summary>
+        public static string NormalizeAccountContextKey(string rawAccountKey)
+        {
+            if (string.IsNullOrWhiteSpace(rawAccountKey)) return "";
+            string trimmed = rawAccountKey.Trim().ToLowerInvariant();
+            if (trimmed == "local_player" || trimmed == "default" || trimmed == "default_acc" || trimmed == "guest")
+                return "";
+            return trimmed;
+        }
+
+        /// <summary>Constrói a chave de <c>PlayerPrefs</c> 100% escopada à conta (com hash FNV-1a anticolisão).</summary>
+        public static string BuildScopedLocalStatePrefsKey(string rawAccountKey)
+        {
+            string norm = NormalizeAccountContextKey(rawAccountKey);
+            if (string.IsNullOrEmpty(norm)) return "";
+
+            var slug = new System.Text.StringBuilder(Math.Min(32, norm.Length));
+            for (int i = 0; i < norm.Length && slug.Length < 32; i++)
+            {
+                char c = norm[i];
+                if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-')
+                    slug.Append(c);
+                else
+                    slug.Append('_');
+            }
+            string cleanSlug = slug.ToString().Trim('_');
+            if (string.IsNullOrEmpty(cleanSlug)) cleanSlug = "acc";
+
+            uint hash = 2166136261u;
+            for (int i = 0; i < norm.Length; i++)
+            {
+                hash ^= norm[i];
+                hash *= 16777619u;
+            }
+            return $"{ScopedLocalStatePrefsPrefix}{cleanSlug}_{hash:x8}";
+        }
+
+        /// <summary>Remove do <c>PlayerPrefs</c> o estado local persistido apenas da conta especificada.</summary>
+        public static void ClearLocalStateForAccount(string accountKey)
+        {
+            string key = BuildScopedLocalStatePrefsKey(accountKey);
+            if (!string.IsNullOrEmpty(key))
+                PlayerPrefs.DeleteKey(key);
+        }
+
+        /// <summary>Resolve a identidade da conta logada a partir do backend VPS ou do banco local autenticado.</summary>
+        public static string ResolveGlobalActiveAccountIdentity()
+        {
+            if (VpsAccountBackend.ActiveBackend != null && !string.IsNullOrWhiteSpace(VpsAccountBackend.ActiveBackend.ActiveRemoteAccountId))
+                return VpsAccountBackend.ActiveBackend.ActiveRemoteAccountId.Trim();
+
+            var localAcc = LocalAccountDatabaseService.ActiveLoggedInAccount;
+            if (localAcc != null)
+            {
+                if (!string.IsNullOrWhiteSpace(localAcc.RemoteAccountId)) return localAcc.RemoteAccountId.Trim();
+                if (!string.IsNullOrWhiteSpace(localAcc.AccountId)) return localAcc.AccountId.Trim();
+                if (!string.IsNullOrWhiteSpace(localAcc.Email)) return localAcc.Email.Trim().ToLowerInvariant();
+                if (!string.IsNullOrWhiteSpace(localAcc.NormalizedUsername)) return localAcc.NormalizedUsername.Trim();
+                if (!string.IsNullOrWhiteSpace(localAcc.Username)) return localAcc.Username.Trim().ToLowerInvariant();
+            }
+            return "";
+        }
+
+        private string ResolveAmbientAccountKey()
+        {
+            string fromProvider = _accountIdProvider != null ? _accountIdProvider() : "";
+            string norm = NormalizeAccountContextKey(fromProvider);
+            if (!string.IsNullOrEmpty(norm)) return norm;
+
+            string fromGlobal = NormalizeAccountContextKey(ResolveGlobalActiveAccountIdentity());
+            if (!string.IsNullOrEmpty(fromGlobal)) return fromGlobal;
+
+            if (_session != null && !string.IsNullOrWhiteSpace(_session.ActiveAccountId))
+            {
+                string fromSession = NormalizeAccountContextKey(_session.ActiveAccountId);
+                if (!string.IsNullOrEmpty(fromSession)) return fromSession;
+            }
+
+            return "";
+        }
+
+        private string ResolveEffectiveAccountKey()
+        {
+            if (_explicitAccountOverride)
+                return _activeAccountContextKey ?? "";
+            string ambient = ResolveAmbientAccountKey();
+            return !string.IsNullOrEmpty(ambient) ? ambient : (_activeAccountContextKey ?? "");
+        }
+
+        /// <summary>
+        /// Verifica automaticamente se a conta autenticada mudou (login, cadastro, troca de conta ou logout).
+        /// Quando detecta mudança, reseta memória/caches e carrega exclusivamente o escopo da nova conta.
+        /// Retorna <c>true</c> se houve troca de contexto de conta.
+        /// </summary>
+        public bool EnsureAccountContextCurrent()
+        {
+            string ambient = ResolveAmbientAccountKey();
+            if (!_accountContextInitialized)
+            {
+                _accountContextInitialized = true;
+                _lastObservedAmbientAccountKey = ambient;
+                _activeAccountContextKey = ambient;
+                return false;
+            }
+
+            if (_explicitAccountOverride)
+            {
+                // Se a sessão ambiente realmente mudou para outra conta após um override explícito, acompanha a nova conta.
+                if (!string.Equals(ambient, _lastObservedAmbientAccountKey, StringComparison.Ordinal))
+                {
+                    _explicitAccountOverride = false;
+                    _lastObservedAmbientAccountKey = ambient;
+                    if (!string.Equals(ambient, _activeAccountContextKey, StringComparison.Ordinal))
+                    {
+                        ResetOrSwitchAccountContextInternal(ambient, explicitOverride: false);
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            _lastObservedAmbientAccountKey = ambient;
+            if (!string.Equals(ambient, _activeAccountContextKey, StringComparison.Ordinal))
+            {
+                ResetOrSwitchAccountContextInternal(ambient, explicitOverride: false);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Limpa completamente o estado em memória, caches de chat, diretório e clã ativo e troca o escopo
+        /// para <paramref name="accountKey"/> (passe <c>null</c> ou vazio em logout), disparando eventos imediatos para a UI.
+        /// Nunca herda nem migra a chave global legada para novas contas.
+        /// </summary>
+        public void ResetOrSwitchAccountContext(string accountKey)
+        {
+            string norm = NormalizeAccountContextKey(accountKey);
+            _lastObservedAmbientAccountKey = ResolveAmbientAccountKey();
+            ResetOrSwitchAccountContextInternal(norm, explicitOverride: true);
+        }
+
+        private void ResetOrSwitchAccountContextInternal(string normalizedAccountKey, bool explicitOverride)
+        {
+            if (_inContextSwitch) return;
+            _inContextSwitch = true;
+            try
+            {
+                _explicitAccountOverride = explicitOverride;
+                _accountContextInitialized = true;
+                _activeAccountContextKey = normalizedAccountKey ?? "";
+
+                // Zera 100% do estado em memória para impedir qualquer vazamento entre contas
+                _pollInFlight = false;
+                _localSeeded = false;
+                IsOnlineConnected = false;
+                OnlinePlayerCount = 1;
+                _clanState = new ClanDetailState { InClan = false, GlobalOnlineCount = 1 };
+                _messages[OnlineChatChannel.Chat].Clear();
+                _messages[OnlineChatChannel.Trade].Clear();
+                _messages[OnlineChatChannel.Clan].Clear();
+                _lastIds[OnlineChatChannel.Chat] = 0L;
+                _lastIds[OnlineChatChannel.Trade] = 0L;
+                _lastIds[OnlineChatChannel.Clan] = 0L;
+                _unread[OnlineChatChannel.Chat] = 0;
+                _unread[OnlineChatChannel.Trade] = 0;
+                _unread[OnlineChatChannel.Clan] = 0;
+                _browsedClans.Clear();
+                _clanLeaderboard.Clear();
+                _clanWars.Clear();
+                _clanActivity.Clear();
+                _factionOverview = FactionConflictRules.CreateDefaultLocalOverview();
+                _localNextMsgId = 100;
+                _localNextWarId = 1;
+                _localNextActivityId = 1;
+
+                // Se há conta válida em modo local/offline, carrega SOMENTE o snapshot escopado dela (ou inicia limpo se for conta nova)
+                if (!string.IsNullOrEmpty(_activeAccountContextKey) && !HasLiveOnlineToken)
+                    EnsureLocalFallbackInitialized();
+            }
+            finally
+            {
+                _inContextSwitch = false;
+            }
+
+            // Notifica toda a UI imediatamente (Chat Global, Aba CLÃ, Modal de Clã)
+            OnClanStateUpdated?.Invoke(_clanState);
+            OnChatMessagesUpdated?.Invoke(OnlineChatChannel.Chat);
+            OnChatMessagesUpdated?.Invoke(OnlineChatChannel.Trade);
+            OnChatMessagesUpdated?.Invoke(OnlineChatChannel.Clan);
+            OnClanDirectoryUpdated?.Invoke(_browsedClans);
+            OnFactionConflictUpdated?.Invoke(_factionOverview);
+            OnClanWarsUpdated?.Invoke(_clanWars);
+            OnClanLeaderboardUpdated?.Invoke(_clanLeaderboard);
+            OnClanActivityUpdated?.Invoke(_clanActivity);
+        }
+
         public void BindSession(GameSession session)
         {
             _session = session;
+            EnsureAccountContextCurrent();
         }
 
         public void SetActiveChannel(OnlineChatChannel channel)
@@ -175,9 +401,16 @@ namespace PlanetDiscover.Backend
             return "Khar-Dûn";
         }
 
-        private string ResolveToken() => _tokenProvider != null ? _tokenProvider() : null;
+        private bool _inContextSwitch;
 
-        private bool HasLiveOnlineToken => !string.IsNullOrEmpty(ResolveToken());
+        private string ResolveToken()
+        {
+            if (!_inContextSwitch)
+                EnsureAccountContextCurrent();
+            return _tokenProvider != null ? _tokenProvider() : null;
+        }
+
+        private bool HasLiveOnlineToken => !string.IsNullOrEmpty(_tokenProvider != null ? _tokenProvider() : null);
 
         /// <summary>
         /// Determina se a resposta HTTP deve acionar fallback local seguro:
@@ -1241,22 +1474,33 @@ namespace PlanetDiscover.Backend
         }
 
         // =========================================================================
-        // FALLBACK LOCAL / OFFLINE (100% FUNCIONAL PARA TESTE E JOGO LOCAL)
+        // FALLBACK LOCAL / OFFLINE (100% ISOLADO POR CONTA — ZERO VAZAMENTO GLOBAL)
         // =========================================================================
         private void EnsureLocalFallbackInitialized()
         {
+            if (!_inContextSwitch)
+                EnsureAccountContextCurrent();
             if (_localSeeded) return;
             _localSeeded = true;
 
-            string raw = Application.isPlaying ? PlayerPrefs.GetString(LocalStatePrefsKey, "") : "";
+            // Lê EXCLUSIVAMENTE a chave particionada pela conta autenticada atual.
+            // A chave legada global (PD_OnlineSocial_LocalFallback_v1) NUNCA é lida nem migrada!
+            string effectiveAccount = ResolveEffectiveAccountKey();
+            string scopedKey = BuildScopedLocalStatePrefsKey(effectiveAccount);
+            string raw = (ShouldUsePlayerPrefs && !string.IsNullOrEmpty(scopedKey))
+                ? PlayerPrefs.GetString(scopedKey, "")
+                : "";
             if (!string.IsNullOrEmpty(raw))
             {
                 try
                 {
                     var snap = JsonUtility.FromJson<LocalSocialSnapshot>(raw);
-                    if (snap != null)
+                    bool accountMatches = snap != null && (
+                        string.IsNullOrEmpty(snap.AccountKey)
+                        || string.Equals(NormalizeAccountContextKey(snap.AccountKey), effectiveAccount, StringComparison.Ordinal));
+                    if (accountMatches)
                     {
-                        _clanState = snap.ClanState ?? new ClanDetailState();
+                        _clanState = snap.ClanState ?? new ClanDetailState { InClan = false, GlobalOnlineCount = 1 };
                         _browsedClans.Clear();
                         if (snap.Directory != null) _browsedClans.AddRange(snap.Directory);
                         if (snap.ChatMessages != null) _messages[OnlineChatChannel.Chat] = snap.ChatMessages;
@@ -1436,11 +1680,16 @@ namespace PlanetDiscover.Backend
 
         private void SaveLocalFallback()
         {
-            if (!Application.isPlaying) return;
+            if (!ShouldUsePlayerPrefs) return;
+            string effectiveAccount = ResolveEffectiveAccountKey();
+            string scopedKey = BuildScopedLocalStatePrefsKey(effectiveAccount);
+            if (string.IsNullOrEmpty(scopedKey)) return;
+
             try
             {
                 var snap = new LocalSocialSnapshot
                 {
+                    AccountKey = effectiveAccount,
                     ClanState = _clanState,
                     Directory = new List<ClanSummary>(_browsedClans),
                     ChatMessages = new List<OnlineChatMessage>(_messages[OnlineChatChannel.Chat]),
@@ -1453,7 +1702,8 @@ namespace PlanetDiscover.Backend
                     NextWarId = _localNextWarId,
                     NextActivityId = _localNextActivityId
                 };
-                PlayerPrefs.SetString(LocalStatePrefsKey, JsonUtility.ToJson(snap));
+                PlayerPrefs.SetString(scopedKey, JsonUtility.ToJson(snap));
+                PlayerPrefs.Save();
             }
             catch { /* ignore */ }
         }

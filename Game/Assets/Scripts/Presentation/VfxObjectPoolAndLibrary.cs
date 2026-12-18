@@ -20,16 +20,31 @@ namespace PlanetDiscover.Presentation
 
     public enum VfxMeshKind
     {
+        // Legacy 10 (ordinals 0..9 FROZEN — never reorder or remove!)
         SlashArc = 0,
         SlashDoubleCross = 1,
         RibbonSpiral = 2,
         BeamTube = 3,
-        VortexFunnel = 4,
+        VortexFunnel = 4, // BANNED in AcquireMeshNode/spawners; kept loadable in GetMesh for sanitizer/test identity
         DomeHemi = 5,
         ShockwaveTorus = 6,
         ShardSpike = 7,
         ChronoRings = 8,
-        GroundDisc = 9
+        GroundDisc = 9,
+
+        // New 12 sculpted AAA VFX meshes (M3c1 / F12 Part 1 — native Unity Y-up, ordinals 10..21)
+        RuneCastCircle3D = 10,
+        AlchemicalVial = 11,
+        MeteorRockFaceted = 12,
+        CrescentWave3D = 13,
+        HexBarrierPanel = 14,
+        CrystalPillarCluster = 15,
+        VoidSingularityOrb = 16,
+        SpectralWingPair = 17,
+        ChainLightningRibbon = 18,
+        PetalLotusBloom = 19,
+        WormholePortalRing = 20,
+        RefractivePrismMonolith = 21
     }
 
     public enum VfxTextureKind
@@ -64,7 +79,7 @@ namespace PlanetDiscover.Presentation
 
     /// <summary>
     /// Biblioteca AAA + Object Pool (Zero-GC em Combates Longos &amp; Hordas Brutais 3.0x):
-    /// - Cache único das 15 Texturas Flow 512x512, 10 Meshes Blender 3.3.21 e 4 Material Templates URP WebGL2-safe.
+    /// - Cache único das 15 Texturas Flow 512x512, 22 Meshes Blender AAA (10 legados + 12 novos esculpidos Y-up) e 9 Material Templates URP WebGL2-safe.
     /// - Pool de instâncias MeshFilter/MeshRenderer + MaterialPropertyBlock (0 alocações por golpe).
     /// - Paleta oficial HDR dos 8 Elementos + Cósmico + Físico.
     /// </summary>
@@ -100,7 +115,19 @@ namespace PlanetDiscover.Presentation
             "Models/VFX/vfx_shockwave_torus",
             "Models/VFX/vfx_shard_spike",
             "Models/VFX/vfx_chrono_rings",
-            "Models/VFX/vfx_ground_disc"
+            "Models/VFX/vfx_ground_disc",
+            "Models/VFX/vfx_rune_cast_circle_3d",
+            "Models/VFX/vfx_alchemical_vial",
+            "Models/VFX/vfx_meteor_rock_faceted",
+            "Models/VFX/vfx_crescent_wave_3d",
+            "Models/VFX/vfx_hex_barrier_panel",
+            "Models/VFX/vfx_crystal_pillar_cluster",
+            "Models/VFX/vfx_void_singularity_orb",
+            "Models/VFX/vfx_spectral_wing_pair",
+            "Models/VFX/vfx_chain_lightning_ribbon",
+            "Models/VFX/vfx_petal_lotus_bloom",
+            "Models/VFX/vfx_wormhole_portal_ring",
+            "Models/VFX/vfx_refractive_prism_monolith"
         };
 
         public static readonly string[] MaterialTemplatePaths =
@@ -130,8 +157,8 @@ namespace PlanetDiscover.Presentation
         };
 
         private static readonly Texture2D[] _textures = new Texture2D[TextureResourcePaths.Length];
-        private static readonly Mesh[] _meshes = new Mesh[10];
-        private static readonly Material[] _templates = new Material[9];
+        private static readonly Mesh[] _meshes = new Mesh[MeshResourcePaths.Length];
+        private static readonly Material[] _templates = new Material[MaterialTemplatePaths.Length];
         private static readonly Stack<PooledVfxNode> _pool = new Stack<PooledVfxNode>(64);
         private static Transform _poolRoot;
 
@@ -157,6 +184,17 @@ namespace PlanetDiscover.Presentation
             return _textures[idx];
         }
 
+        public static bool IsBannedMeshKind(VfxMeshKind kind)
+        {
+            return kind == VfxMeshKind.VortexFunnel;
+        }
+
+        public static bool IsFallbackMesh(Mesh mesh)
+        {
+            return mesh != null && !string.IsNullOrEmpty(mesh.name) &&
+                mesh.name.StartsWith("Fallback_", StringComparison.Ordinal);
+        }
+
         public static Mesh GetMesh(VfxMeshKind kind)
         {
             int idx = (int)kind;
@@ -171,8 +209,250 @@ namespace PlanetDiscover.Presentation
                 }
                 if (_meshes[idx] == null)
                     _meshes[idx] = Resources.Load<Mesh>(MeshResourcePaths[idx]);
+                if (_meshes[idx] == null && idx >= 10)
+                    _meshes[idx] = BuildProceduralFallbackMesh(kind);
             }
             return _meshes[idx];
+        }
+
+        private static Mesh BuildProceduralFallbackMesh(VfxMeshKind kind)
+        {
+            // Pure-Mesh native Unity Y-up (+Y Up, +Z Forward) fallback when Resources are unavailable.
+            // Zero PrimitiveType references, zero cone/funnel silhouettes, >= 12 verts, valid UVs & normals.
+            switch (kind)
+            {
+                case VfxMeshKind.RuneCastCircle3D:
+                case VfxMeshKind.PetalLotusBloom:
+                    return BuildFallbackRingMesh("Fallback_" + kind, 1.0f, 0.52f, 0.14f, uprightXY: false);
+                case VfxMeshKind.WormholePortalRing:
+                case VfxMeshKind.HexBarrierPanel:
+                    return BuildFallbackRingMesh("Fallback_" + kind, 0.85f, 0.42f, 0.16f, uprightXY: true);
+                case VfxMeshKind.ChainLightningRibbon:
+                    return BuildFallbackForwardRibbonMesh("Fallback_" + kind, 1.0f, 0.14f);
+                case VfxMeshKind.CrescentWave3D:
+                    return BuildFallbackCrescentMesh("Fallback_" + kind, 1.2f, 0.65f, 0.14f);
+                case VfxMeshKind.CrystalPillarCluster:
+                    return BuildFallbackPrismMesh("Fallback_" + kind, 0.36f, 0.0f, 1.60f, 6);
+                case VfxMeshKind.SpectralWingPair:
+                    return BuildFallbackWingPairMesh("Fallback_" + kind);
+                default:
+                    // Centered faceted double-prism (AlchemicalVial, MeteorRockFaceted, VoidSingularityOrb, RefractivePrismMonolith)
+                    float halfH = kind == VfxMeshKind.RefractivePrismMonolith ? 0.78f : (kind == VfxMeshKind.AlchemicalVial ? 0.43f : 0.55f);
+                    float rad = kind == VfxMeshKind.AlchemicalVial ? 0.25f : 0.52f;
+                    return BuildFallbackPrismMesh("Fallback_" + kind, rad, -halfH, halfH, 8);
+            }
+        }
+
+        private static Mesh BuildFallbackRingMesh(string meshName, float rOut, float rIn, float depth, bool uprightXY)
+        {
+            const int segs = 12;
+            var verts = new Vector3[segs * 2];
+            var uvs = new Vector2[segs * 2];
+            var tris = new int[segs * 6];
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                float ca = Mathf.Cos(a);
+                float sa = Mathf.Sin(a);
+                if (uprightXY)
+                {
+                    verts[i * 2] = new Vector3(ca * rIn, sa * rIn, -depth * 0.5f);
+                    verts[i * 2 + 1] = new Vector3(ca * rOut, sa * rOut, depth * 0.5f);
+                }
+                else
+                {
+                    verts[i * 2] = new Vector3(ca * rIn, depth, sa * rIn);
+                    verts[i * 2 + 1] = new Vector3(ca * rOut, 0.02f, sa * rOut);
+                }
+                uvs[i * 2] = new Vector2(0.5f + ca * 0.28f, 0.5f + sa * 0.28f);
+                uvs[i * 2 + 1] = new Vector2(0.5f + ca * 0.48f, 0.5f + sa * 0.48f);
+
+                int n = (i + 1) % segs;
+                int b = i * 6;
+                tris[b] = i * 2;
+                tris[b + 1] = n * 2;
+                tris[b + 2] = n * 2 + 1;
+                tris[b + 3] = i * 2;
+                tris[b + 4] = n * 2 + 1;
+                tris[b + 5] = i * 2 + 1;
+            }
+            var mesh = new Mesh { name = meshName };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildFallbackForwardRibbonMesh(string meshName, float length, float halfW)
+        {
+            const int segs = 6;
+            int perPlane = (segs + 1) * 2;
+            var verts = new Vector3[perPlane * 2];
+            var uvs = new Vector2[perPlane * 2];
+            var tris = new int[segs * 6 * 2];
+            for (int p = 0; p < 2; p++)
+            {
+                int vBase = p * perPlane;
+                int tBase = p * segs * 6;
+                for (int i = 0; i <= segs; i++)
+                {
+                    float t = i / (float)segs;
+                    float z = t * length;
+                    float jag = (i == 0 || i == segs) ? 0f : ((i % 2 == 0 ? 1f : -1f) * 0.08f);
+                    Vector3 center = new Vector3(jag, jag * 0.5f, z);
+                    Vector3 side = p == 0 ? new Vector3(halfW, 0f, 0f) : new Vector3(0f, halfW, 0f);
+                    verts[vBase + i * 2] = center - side;
+                    verts[vBase + i * 2 + 1] = center + side;
+                    uvs[vBase + i * 2] = new Vector2(t, 0f);
+                    uvs[vBase + i * 2 + 1] = new Vector2(t, 1f);
+                    if (i < segs)
+                    {
+                        int b = tBase + i * 6;
+                        int c0 = vBase + i * 2;
+                        tris[b] = c0;
+                        tris[b + 1] = c0 + 2;
+                        tris[b + 2] = c0 + 3;
+                        tris[b + 3] = c0;
+                        tris[b + 4] = c0 + 3;
+                        tris[b + 5] = c0 + 1;
+                    }
+                }
+            }
+            var mesh = new Mesh { name = meshName };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildFallbackCrescentMesh(string meshName, float rOut, float rIn, float crestY)
+        {
+            const int segs = 10;
+            var verts = new Vector3[(segs + 1) * 2];
+            var uvs = new Vector2[(segs + 1) * 2];
+            var tris = new int[segs * 6];
+            for (int i = 0; i <= segs; i++)
+            {
+                float t = i / (float)segs;
+                float a = (-90f + 180f * t) * Mathf.Deg2Rad;
+                float sa = Mathf.Sin(a);
+                float ca = Mathf.Cos(a);
+                float tap = Mathf.Sin(t * Mathf.PI);
+                float ri = Mathf.Lerp(rOut - 0.05f, rIn, Mathf.Max(0.1f, tap));
+                verts[i * 2] = new Vector3(sa * ri, 0f, ca * ri);
+                verts[i * 2 + 1] = new Vector3(sa * rOut, crestY * tap, ca * rOut);
+                uvs[i * 2] = new Vector2(t, 0f);
+                uvs[i * 2 + 1] = new Vector2(t, 1f);
+                if (i < segs)
+                {
+                    int b = i * 6;
+                    int c = i * 2;
+                    tris[b] = c;
+                    tris[b + 1] = c + 2;
+                    tris[b + 2] = c + 3;
+                    tris[b + 3] = c;
+                    tris[b + 4] = c + 3;
+                    tris[b + 5] = c + 1;
+                }
+            }
+            var mesh = new Mesh { name = meshName };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildFallbackPrismMesh(string meshName, float radius, float yMin, float yMax, int sides)
+        {
+            int s = Mathf.Max(6, sides);
+            float yMidLo = Mathf.Lerp(yMin, yMax, 0.30f);
+            float yMidHi = Mathf.Lerp(yMin, yMax, 0.70f);
+            var verts = new Vector3[s * 2 + 2];
+            var uvs = new Vector2[verts.Length];
+            int botIdx = s * 2;
+            int topIdx = s * 2 + 1;
+            verts[botIdx] = new Vector3(0f, yMin, 0f);
+            verts[topIdx] = new Vector3(0f, yMax, 0f);
+            uvs[botIdx] = new Vector2(0.5f, 0f);
+            uvs[topIdx] = new Vector2(0.5f, 1f);
+            for (int i = 0; i < s; i++)
+            {
+                float a = (i / (float)s) * Mathf.PI * 2f;
+                float u = i / (float)s;
+                verts[i] = new Vector3(Mathf.Cos(a) * radius, yMidLo, Mathf.Sin(a) * radius);
+                verts[i + s] = new Vector3(Mathf.Cos(a) * (radius * 0.92f), yMidHi, Mathf.Sin(a) * (radius * 0.92f));
+                uvs[i] = new Vector2(u, 0.30f);
+                uvs[i + s] = new Vector2(u, 0.70f);
+            }
+            var tris = new int[s * 12];
+            int ti = 0;
+            for (int i = 0; i < s; i++)
+            {
+                int n = (i + 1) % s;
+                tris[ti++] = botIdx; tris[ti++] = i; tris[ti++] = n;
+                tris[ti++] = i; tris[ti++] = i + s; tris[ti++] = n + s;
+                tris[ti++] = i; tris[ti++] = n + s; tris[ti++] = n;
+                tris[ti++] = i + s; tris[ti++] = topIdx; tris[ti++] = n + s;
+            }
+            var mesh = new Mesh { name = meshName };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildFallbackWingPairMesh(string meshName)
+        {
+            var verts = new Vector3[16];
+            var uvs = new Vector2[16];
+            var tris = new int[36];
+            int k = 0;
+            for (int w = 0; w < 2; w++)
+            {
+                float side = w == 0 ? -1f : 1f;
+                int v0 = w * 8;
+                for (int i = 0; i < 4; i++)
+                {
+                    float frac = i / 3f;
+                    float x = (0.14f + 1.25f * frac) * side;
+                    float yTop = 0.15f + 0.85f * Mathf.Sin(frac * Mathf.PI * 0.82f);
+                    float yBot = yTop - (0.35f + 0.45f * frac);
+                    float z = -0.05f - 0.38f * frac;
+                    verts[v0 + i * 2] = new Vector3(x, yTop, z);
+                    verts[v0 + i * 2 + 1] = new Vector3(x, yBot, z - 0.08f);
+                    uvs[v0 + i * 2] = new Vector2(frac, 1f);
+                    uvs[v0 + i * 2 + 1] = new Vector2(frac, 0f);
+                }
+                for (int i = 0; i < 3; i++)
+                {
+                    int c = v0 + i * 2;
+                    if (side < 0f)
+                    {
+                        tris[k++] = c; tris[k++] = c + 3; tris[k++] = c + 2;
+                        tris[k++] = c; tris[k++] = c + 1; tris[k++] = c + 3;
+                    }
+                    else
+                    {
+                        tris[k++] = c; tris[k++] = c + 2; tris[k++] = c + 3;
+                        tris[k++] = c; tris[k++] = c + 3; tris[k++] = c + 1;
+                    }
+                }
+            }
+            var mesh = new Mesh { name = meshName };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         public static Material GetTemplateMaterial(VfxShaderKind kind)
@@ -199,6 +479,9 @@ namespace PlanetDiscover.Presentation
 
         public static PooledVfxNode AcquireMeshNode(VfxMeshKind meshKind, VfxShaderKind shaderKind, Transform parent = null)
         {
+            if (IsBannedMeshKind(meshKind))
+                meshKind = VfxMeshKind.RibbonSpiral;
+
             TotalPoolAcquires++;
             PooledVfxNode node = null;
             while (_pool.Count > 0)

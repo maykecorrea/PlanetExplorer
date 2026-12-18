@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
+using PlanetDiscover.Core.Monsters;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -556,8 +558,29 @@ namespace PlanetDiscover.Presentation
                     if (index < _fleetShipObjects.Count && _fleetShipObjects[index] != null)
                         _fleetShipObjects[index].SetActive(false);
                     SpawnSpaceExplosion(wp, scale: isBoss ? 3.2f : 1.35f, isBossExplosion: isBoss);
-                    if (_session?.Inventory != null)
-                        _session.Inventory.Gold += isBoss ? 250 : 35;
+                    if (_session != null)
+                    {
+                        int enemyLv = TerraNovaOrbitalEntryRules.ResolveSpaceEnemyLevel(
+                            PhysicsWorld?.Telemetry.DominantBodyId,
+                            _session.Galaxy,
+                            ResolveMainHeroLevel(),
+                            isBoss,
+                            isRoamer: true);
+                        var fleetRank = isBoss ? MonsterCombatRank.UniqueBoss : MonsterCombatRank.Soldier;
+                        var snap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(enemyLv, fleetRank);
+                        if (_session.Inventory != null)
+                            _session.Inventory.Gold += snap.SovereignsReward;
+                        _session.CrystalDust += snap.CrystalDustReward;
+                        if (_session.PlayerSquad != null)
+                        {
+                            for (int si = 0; si < _session.PlayerSquad.Count; si++)
+                            {
+                                var member = _session.PlayerSquad[si];
+                                if (member != null && member.IsAlive)
+                                    ExperienceSystem.AwardExperience(member, snap.XpReward, snap.JobPointsReward, null);
+                            }
+                        }
+                    }
                 }
                 else
                 {

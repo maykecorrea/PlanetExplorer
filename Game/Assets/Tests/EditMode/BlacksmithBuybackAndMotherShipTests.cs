@@ -97,12 +97,15 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(6, BlacksmithEnchantAndDismantleSystem.GetUnlockedRuneSlotsForEnhanceLevel(11));
             Assert.AreEqual(6, BlacksmithEnchantAndDismantleSystem.GetUnlockedRuneSlotsForEnhanceLevel(17));
 
-            // Confere escala >= 3x por Tier nos custos (Soberanos, Metais, Minerais)
+            // M3a: nova curva sustentável por Tier — Soberanos 2,05^(T-1) (era 3,2^(T-1)), Metais/Minerais 3^(T-1), Pó de Estrela [1.0..3.5]
             var cT1 = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost("w2m_t1_machado_orbital", 0);
             var cT2 = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost("w2r_t2_cajado_eter", 0);
-            Assert.GreaterOrEqual(cT2.SovereignCost, cT1.SovereignCost * 3);
+            Assert.AreEqual(150, cT1.SovereignCost);
+            Assert.AreEqual(308, cT2.SovereignCost, "Soberanos da Forja devem escalar em 2,05^(Tier-1) (150 -> 308 na T2).");
             Assert.GreaterOrEqual(cT2.MetalCost, cT1.MetalCost * 3);
             Assert.GreaterOrEqual(cT2.MineralCost, cT1.MineralCost * 3);
+            Assert.AreEqual(25, cT1.CrystalDustCost);
+            Assert.AreEqual(32, cT2.CrystalDustCost, "Pó de Estrela T2 usa multiplicador 1,3x (25 * 1.3 = 32,5 -> 32).");
 
             // Testa falha crítica no +10 -> +11 (5% sucesso, 1,0% regressão VOLTA PRO +9!)
             axeRec.EnhanceLevel = 10;
@@ -122,6 +125,261 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(WeaponMasteryXpBarView.Build(state, swordDef, WeaponMasteryBarSize.FullCard));
             Assert.IsNotNull(WeaponMasteryXpBarView.Build(state, swordDef, WeaponMasteryBarSize.Compact));
             Assert.IsNotNull(WeaponMasteryXpBarView.Build(state, swordDef, WeaponMasteryBarSize.MicroStrip));
+        }
+
+        [Test]
+        public void Blacksmith_CombatAutoEnhance_CapsAtPlus3_WhileSharedMasteryContinuesTo17_AndForgeAdvancesPlus4Plus()
+        {
+            Assert.AreEqual(3, BlacksmithEnchantAndDismantleSystem.MaxCombatAutoEnhanceLevel);
+
+            var state = new WeaponEnchantProgressState();
+            const string swordId = "w1m_t1_lamina_titanio";
+
+            // 1) +0 -> +3 exige exatamente 350 + 875 + 1400 = 2625 Wpn XP (= 26.250 Mob XP)
+            var rCap = BlacksmithEnchantAndDismantleSystem.AwardMonsterKillWeaponXp(state, swordId, 26250);
+            Assert.IsNotNull(rCap);
+            Assert.IsTrue(rCap.WeaponLeveledUp);
+            Assert.IsTrue(rCap.MasteryLeveledUp);
+            Assert.IsTrue(rCap.ReachedCombatAutoEnhanceCap);
+            Assert.IsFalse(rCap.ReadyForBlacksmithForge);
+            Assert.AreEqual(3, rCap.NewWeaponLevel);
+            Assert.AreEqual(0, rCap.WeaponCurrentXp);
+            Assert.AreEqual(1925, rCap.WeaponNextXp);
+            Assert.AreEqual(3, rCap.NewMasteryLevel);
+
+            // 2) Combate adicional no +3 enche CurrentXp sem subir para +4
+            var rPartial = BlacksmithEnchantAndDismantleSystem.AwardMonsterKillWeaponXp(state, swordId, 5000);
+            Assert.IsFalse(rPartial.WeaponLeveledUp);
+            Assert.IsFalse(rPartial.MasteryLeveledUp);
+            Assert.IsFalse(rPartial.ReadyForBlacksmithForge);
+            Assert.AreEqual(3, rPartial.NewWeaponLevel);
+            Assert.AreEqual(500, rPartial.WeaponCurrentXp);
+            Assert.AreEqual(3, rPartial.NewMasteryLevel);
+
+            // 3) Estouro de XP no +3 trava CurrentXp em 100% de req(4)=1925, mas continua upando Maestria compartilhada (3 -> 4)
+            var rOverflow = BlacksmithEnchantAndDismantleSystem.AwardMonsterKillWeaponXp(state, swordId, 20000);
+            Assert.IsFalse(rOverflow.WeaponLeveledUp);
+            Assert.IsTrue(rOverflow.MasteryLeveledUp);
+            Assert.IsTrue(rOverflow.ReachedCombatAutoEnhanceCap);
+            Assert.IsTrue(rOverflow.ReadyForBlacksmithForge);
+            Assert.AreEqual(3, rOverflow.NewWeaponLevel);
+            Assert.AreEqual(BlacksmithEnchantAndDismantleSystem.GetRequiredXpForTargetLevel(4), rOverflow.WeaponCurrentXp);
+            Assert.AreEqual(4, rOverflow.NewMasteryLevel);
+            Assert.AreEqual(575, rOverflow.MasteryCurrentXp);
+
+            // 4) Um único abate massivo em arma +0 trava estritamente em +3 (1925/1925 XP) enquanto Maestria sobe até 17!
+            const string axeId = "w2m_t1_machado_orbital";
+            var rHuge = BlacksmithEnchantAndDismantleSystem.AwardMonsterKillWeaponXp(state, axeId, 100000);
+            Assert.IsTrue(rHuge.WeaponLeveledUp);
+            Assert.IsTrue(rHuge.ReadyForBlacksmithForge);
+            Assert.AreEqual(3, rHuge.NewWeaponLevel);
+            Assert.AreEqual(1925, rHuge.WeaponCurrentXp);
+            Assert.AreEqual(6, rHuge.NewMasteryLevel);
+            Assert.AreEqual(25, rHuge.MasteryCurrentXp);
+
+            var rEndgame = BlacksmithEnchantAndDismantleSystem.AwardMonsterKillWeaponXp(state, axeId, 1000000);
+            Assert.IsFalse(rEndgame.WeaponLeveledUp);
+            Assert.AreEqual(3, rEndgame.NewWeaponLevel, "Combate gratuito jamais deve passar de +3.");
+            Assert.AreEqual(1925, rEndgame.WeaponCurrentXp);
+            Assert.AreEqual(17, rEndgame.NewMasteryLevel, "Maestria compartilhada do tipo deve continuar subindo até Nv. 17.");
+            Assert.AreEqual(0, rEndgame.MasteryCurrentXp);
+
+            // 5) Forja do Anão promove +3 -> +4 (zera CurrentXp da arma e libera 2ª Runa); novos abates no +4 travam CurrentXp em req(5)=2450
+            var inv = new InventorySystem(200f) { Gold = 100000 };
+            int metals = 5000, minerals = 5000, dust = 5000;
+            var forge4 = BlacksmithEnchantAndDismantleSystem.AttemptEnhanceLevelUp(
+                state, inv, ref metals, ref minerals, ref dust, axeId, new System.Random(7), forcedSuccessRoll: 0.1);
+            Assert.IsTrue(forge4.Ok, forge4.Message);
+            Assert.AreEqual(4, forge4.NewLevel);
+            Assert.AreEqual(0, forge4.CurrentXp, "Forja bem-sucedida deve zerar CurrentXp da arma para o próximo degrau.");
+            Assert.AreEqual(2, forge4.UnlockedRuneSlots, "+4 deve liberar o 2º slot de Runa.");
+
+            var rAtPlus4 = BlacksmithEnchantAndDismantleSystem.AwardMonsterKillWeaponXp(state, axeId, 50000);
+            Assert.IsFalse(rAtPlus4.WeaponLeveledUp);
+            Assert.AreEqual(4, rAtPlus4.NewWeaponLevel, "Combate gratuito não deve auto-encantar +4 -> +5.");
+            Assert.AreEqual(BlacksmithEnchantAndDismantleSystem.GetRequiredXpForTargetLevel(5), rAtPlus4.WeaponCurrentXp);
+            Assert.IsTrue(rAtPlus4.ReadyForBlacksmithForge);
+        }
+
+        [Test]
+        public void Blacksmith_ForgeEconomyRecurve_Sovereign205AndCrystalDustMultipliers_AcrossAllSixTiers()
+        {
+            Assert.AreEqual(2.05, BlacksmithEnchantAndDismantleSystem.ForgeSovereignTierScaleBase, 1e-9);
+
+            double[] expectedDustMults = { 1.0, 1.3, 1.7, 2.2, 2.8, 3.5 };
+            for (int t = 1; t <= 6; t++)
+                Assert.AreEqual(expectedDustMults[t - 1], BlacksmithEnchantAndDismantleSystem.GetCrystalDustTierMultiplier(t), 1e-9, $"Multiplicador Pó T{t}");
+            Assert.AreEqual(1.0, BlacksmithEnchantAndDismantleSystem.GetCrystalDustTierMultiplier(0), 1e-9);
+            Assert.AreEqual(3.5, BlacksmithEnchantAndDismantleSystem.GetCrystalDustTierMultiplier(7), 1e-9);
+
+            string[] tierWeapons =
+            {
+                "w2m_t1_machado_orbital",  // T1
+                "w2r_t2_cajado_eter",      // T2
+                "w1m_t3_katana_prisma",    // T3
+                "w1m_t4_lamina_supernova", // T4
+                "wpn_ultra_espada_lira",   // T5
+                "esc_t6_baluarte_eterno"   // T6
+            };
+
+            // Custos exatos verificados em C# float32->double Math.Round para +1, +4, +11 e +17 nas 6 Tiers
+            int[,] expectedSov =
+            {
+                { 150,   352,   900,   1425 },
+                { 308,   723,  1845,   2921 },
+                { 630,  1481,  3782,   5989 },
+                { 1292, 3037,  7754,  12277 },
+                { 2649, 6226, 15895,  25167 },
+                { 5431, 12762, 32585, 51592 }
+            };
+            int[,] expectedDust =
+            {
+                { 25,  59, 150, 238 },
+                { 32,  76, 195, 309 },
+                { 42, 100, 255, 404 },
+                { 55, 129, 330, 523 },
+                { 70, 164, 420, 665 },
+                { 88, 206, 525, 831 }
+            };
+            int[] sampleCurrentLevels = { 0, 3, 10, 16 }; // target +1, +4, +11, +17
+
+            int[] prevTierSov = new int[sampleCurrentLevels.Length];
+            int[] prevTierDust = new int[sampleCurrentLevels.Length];
+            for (int t = 0; t < tierWeapons.Length; t++)
+            {
+                int prevLvSov = 0;
+                int prevLvDust = 0;
+                for (int lv = 0; lv < BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel; lv++)
+                {
+                    var cost = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost(tierWeapons[t], lv);
+                    Assert.IsNotNull(cost);
+                    Assert.AreEqual(t + 1, cost.Tier, $"Arma {tierWeapons[t]} deve pertencer à T{t + 1}.");
+                    Assert.Greater(cost.SovereignCost, prevLvSov, $"SOB deve crescer de +{lv} para +{lv + 1} na T{t + 1}.");
+                    Assert.Greater(cost.CrystalDustCost, prevLvDust, $"Pó deve crescer de +{lv} para +{lv + 1} na T{t + 1}.");
+                    prevLvSov = cost.SovereignCost;
+                    prevLvDust = cost.CrystalDustCost;
+                }
+
+                for (int s = 0; s < sampleCurrentLevels.Length; s++)
+                {
+                    int curLv = sampleCurrentLevels[s];
+                    var cost = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost(tierWeapons[t], curLv);
+                    Assert.AreEqual(expectedSov[t, s], cost.SovereignCost, $"T{t + 1} +{curLv + 1} SOB");
+                    Assert.AreEqual(expectedDust[t, s], cost.CrystalDustCost, $"T{t + 1} +{curLv + 1} Dust");
+                    Assert.Greater(cost.SovereignCost, prevTierSov[s], $"SOB T{t + 1} deve superar T{t} em +{curLv + 1}.");
+                    Assert.Greater(cost.CrystalDustCost, prevTierDust[s], $"Dust T{t + 1} deve superar T{t} em +{curLv + 1}.");
+                    prevTierSov[s] = cost.SovereignCost;
+                    prevTierDust[s] = cost.CrystalDustCost;
+                }
+            }
+        }
+
+        [Test]
+        public void Blacksmith_CrystalDustCostFloorMonotonic_InfuseBlocksPlus4Bypass_AndAwardMobXpNoInt32Overflow()
+        {
+            string[] tierWeapons =
+            {
+                "w2m_t1_machado_orbital",  // T1
+                "w2r_t2_cajado_eter",      // T2
+                "w1m_t3_katana_prisma",    // T3
+                "w1m_t4_lamina_supernova", // T4
+                "wpn_ultra_espada_lira",   // T5
+                "esc_t6_baluarte_eterno"   // T6
+            };
+            int[] sampleLevels = { 0, 3, 10, 16 };
+
+            // 1) FIX-2: GetCrystalDustCostToLevelUpWeapon é estritamente não-crescente de CurrentXp=0 até XpRequired
+            //    em todas as 6 Tiers (zero exploit de 1 Pó em req-1 e zero degrau 59x-831x ao atingir 100% de XP).
+            for (int t = 0; t < tierWeapons.Length; t++)
+            {
+                string wpnId = tierWeapons[t];
+                for (int s = 0; s < sampleLevels.Length; s++)
+                {
+                    int curLv = sampleLevels[s];
+                    var cost = BlacksmithEnchantAndDismantleSystem.GetUpgradeCost(wpnId, curLv);
+                    Assert.IsNotNull(cost);
+                    int req = cost.XpRequired;
+                    int[] sampleXps = { 0, req / 4, req / 2, Math.Max(0, req - 10), Math.Max(0, req - 1), req };
+
+                    var st = new WeaponEnchantProgressState();
+                    var rec = st.GetOrCreate(wpnId);
+                    rec.EnhanceLevel = curLv;
+
+                    int prevDustCost = int.MaxValue;
+                    for (int k = 0; k < sampleXps.Length; k++)
+                    {
+                        rec.CurrentXp = sampleXps[k];
+                        int dustCost = BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(st, wpnId);
+                        Assert.LessOrEqual(dustCost, prevDustCost, $"Custo de Pó não pode saltar para cima na T{t + 1} +{curLv}->{curLv + 1} (xp={sampleXps[k]}).");
+                        Assert.GreaterOrEqual(dustCost, cost.CrystalDustCost, $"Custo de Pó deve respeitar piso CrystalDustCost ({cost.CrystalDustCost}) na T{t + 1} +{curLv}->{curLv + 1}.");
+                        prevDustCost = dustCost;
+                    }
+
+                    rec.CurrentXp = Math.Max(0, req - 1);
+                    int costAtMinusOne = BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(st, wpnId);
+                    rec.CurrentXp = req;
+                    int costAtCap = BlacksmithEnchantAndDismantleSystem.GetCrystalDustCostToLevelUpWeapon(st, wpnId);
+                    Assert.AreEqual(cost.CrystalDustCost, costAtMinusOne, $"req-1 deve estar no piso CrystalDustCost (sem exploit de 1 Pó) na T{t + 1} +{curLv}->{curLv + 1}.");
+                    Assert.AreEqual(cost.CrystalDustCost, costAtCap, $"req deve igualar CrystalDustCost sem degrau na T{t + 1} +{curLv}->{curLv + 1}.");
+                }
+            }
+
+            // 2) FIX-3: InfuseCrystalDustWeaponXp(..., 1) JAMAIS promove +3->+4, +10->+11 ou +16->+17 (nem com 100% XP nem com req-1 nem em massa do +0)
+            var infuseState = new WeaponEnchantProgressState();
+            const string t6Shield = "esc_t6_baluarte_eterno";
+            var t6Rec = infuseState.GetOrCreate(t6Shield);
+            int dustWallet = 50000;
+
+            foreach (int cappedLv in new[] { 3, 10, 16 })
+            {
+                int req = BlacksmithEnchantAndDismantleSystem.GetRequiredXpForTargetLevel(cappedLv + 1);
+                t6Rec.EnhanceLevel = cappedLv;
+                t6Rec.CurrentXp = req;
+
+                int dustBefore = dustWallet;
+                var blocked = BlacksmithEnchantAndDismantleSystem.InfuseCrystalDustWeaponXp(infuseState, ref dustWallet, t6Shield, 1);
+                Assert.IsFalse(blocked.Ok, $"Infuse(1) deve falhar sem consumir Pó quando +{cappedLv} já está em 100% XP.");
+                Assert.AreEqual(0, blocked.CrystalDustSpent);
+                Assert.AreEqual(dustBefore, dustWallet);
+                Assert.AreEqual(cappedLv, t6Rec.EnhanceLevel, $"Infuse(1) não pode furar a Forja de +{cappedLv} para +{cappedLv + 1}.");
+                Assert.AreEqual(req, t6Rec.CurrentXp);
+
+                // Em req-1, pode completar a barra até req mas NUNCA promover acima do +3!
+                t6Rec.CurrentXp = req - 1;
+                var fillOnly = BlacksmithEnchantAndDismantleSystem.InfuseCrystalDustWeaponXp(infuseState, ref dustWallet, t6Shield, 1);
+                Assert.IsTrue(fillOnly.Ok, fillOnly.Message);
+                Assert.AreEqual(BlacksmithUpgradeOutcomeKind.FedXpOnly, fillOnly.Outcome);
+                Assert.AreEqual(cappedLv, t6Rec.EnhanceLevel, $"Completar barra via Infuse em +{cappedLv} não pode promover para +{cappedLv + 1}.");
+                Assert.AreEqual(req, t6Rec.CurrentXp);
+            }
+
+            // Infusão massiva do +0 trava estritamente em +3 (1925/1925)
+            const string t1Sword = "w1m_t1_lamina_titanio";
+            int massDust = 100000;
+            var massInfuse = BlacksmithEnchantAndDismantleSystem.InfuseCrystalDustWeaponXp(infuseState, ref massDust, t1Sword, 10000);
+            Assert.IsTrue(massInfuse.Ok, massInfuse.Message);
+            Assert.AreEqual(3, massInfuse.NewLevel, "InfuseCrystalDustWeaponXp massivo não deve auto-promover acima de +3.");
+            Assert.AreEqual(BlacksmithEnchantAndDismantleSystem.GetRequiredXpForTargetLevel(4), massInfuse.CurrentXp);
+
+            // 3) FIX-4: AwardMonsterKillWeaponXp com PendingMobXpRemainder=7 + mobXp=int.MaxValue nunca sofre overflow de Int32
+            var ovState = new WeaponEnchantProgressState();
+            const string ovWeapon = "w1m_t1_lamina_titanio";
+            BlacksmithEnchantAndDismantleSystem.AwardMonsterKillWeaponXp(ovState, ovWeapon, 7);
+            var ovWpnRec = ovState.GetOrCreate(ovWeapon);
+            var ovTypeRec = ovState.GetOrCreateTypeMastery(BlacksmithEnchantAndDismantleSystem.ResolveWeaponKind(ovWeapon));
+            Assert.AreEqual(7, ovWpnRec.PendingMobXpRemainder);
+            Assert.AreEqual(7, ovTypeRec.PendingMobXpRemainder);
+
+            var ovRes = BlacksmithEnchantAndDismantleSystem.AwardMonsterKillWeaponXp(ovState, ovWeapon, int.MaxValue);
+            Assert.IsNotNull(ovRes);
+            Assert.AreEqual(214748365, ovRes.WeaponXpGained, "(7 + int.MaxValue) / 10 deve resultar em 214748365 sem overflow.");
+            Assert.AreEqual(4, ovWpnRec.PendingMobXpRemainder, "(7 + int.MaxValue) % 10 deve resultar em resto positivo 4.");
+            Assert.AreEqual(4, ovTypeRec.PendingMobXpRemainder, "Resto da Maestria também deve ser positivo 4.");
+            Assert.AreEqual(3, ovRes.NewWeaponLevel, "Arma deve travar de forma limpa no teto de combate +3.");
+            Assert.AreEqual(1925, ovRes.WeaponCurrentXp, "CurrentXp da arma deve travar em 1925/1925.");
+            Assert.AreEqual(17, ovRes.NewMasteryLevel, "Maestria compartilhada deve atingir o máximo 17.");
+            Assert.AreEqual(0, ovRes.MasteryCurrentXp, "Maestria no máximo 17 deve zerar CurrentXp.");
+            Assert.AreEqual(214748365L, ovTypeRec.TotalMasteryXp, "TotalMasteryXp deve permanecer positivo sem overflow.");
         }
 
         [Test]

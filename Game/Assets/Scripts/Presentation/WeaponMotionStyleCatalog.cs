@@ -53,7 +53,7 @@ namespace PlanetDiscover.Presentation
         // Combate: Combo 3-Hits + Esquiva + Bloqueio + Impactos Direcionais + Morte/Vitória
         public string ComboHit1Clip = "Sword_and_Shield_Pack_sword and shield slash";
         public string ComboHit2Clip = "Sword_and_Shield_Pack_sword and shield slash (3)";
-        public string ComboHit3Clip = "ataquecriticalandaumacasapratras";
+        public string ComboHit3Clip = "Sword_and_Shield_Pack_sword and shield slash (5)";
         public string KickOrFinisherClip = "Sword_and_Shield_Pack_sword and shield kick";
         public string DodgeClip = "Capoeira_Pack_esquiva 1";
         public string BlockIdleClip = "Sword_and_Shield_Pack_sword and shield block idle";
@@ -241,7 +241,7 @@ namespace PlanetDiscover.Presentation
                 SheathClip = "Sword_and_Shield_Pack_sheath sword 1",
                 ComboHit1Clip = "Sword_and_Shield_Pack_sword and shield slash (2)",
                 ComboHit2Clip = "Sword_and_Shield_Pack_sword and shield slash (3)",
-                ComboHit3Clip = "ataquecriticalandaumacasapratras",
+                ComboHit3Clip = "Sword_and_Shield_Pack_sword and shield attack (3)",
                 KickOrFinisherClip = "Sword_and_Shield_Pack_sword and shield slash (4)",
                 DodgeClip = "Capoeira_Pack_esquiva 1",
                 BlockIdleClip = "Sword_and_Shield_Pack_sword and shield block idle",
@@ -319,11 +319,11 @@ namespace PlanetDiscover.Presentation
                 CrouchBlockClip = "Pro_Melee_Axe_Pack_crouch to standing idle",
                 EquipClip = "Grab And Put Back Rifle",
                 SheathClip = "Grab And Put Back Rifle",
-                // Arco: todo disparo é o tiro do Mayke (Bow_Shoot). Antes os golpes 2/3 eram "Grab And Put Back Rifle"
-                // (guardar rifle nas costas) e a esquiva do arqueiro.
+                // Arco: 3 disparos distintos — tiro do Mayke (Bow_Shoot), rajada rápida e tiro carregado (WeaponAnim_Bow_*,
+                // autorados no Blender). Antes os 3 golpes repetiam Bow_Shoot.
                 ComboHit1Clip = "Bow_Shoot",
-                ComboHit2Clip = "Bow_Shoot",
-                ComboHit3Clip = "Bow_Shoot",
+                ComboHit2Clip = "WeaponAnim_Bow_RapidShot_M",
+                ComboHit3Clip = "WeaponAnim_Bow_PowerShot_M",
                 KickOrFinisherClip = "Pro_Melee_Axe_Pack_standing melee attack kick ver. 2",
                 DodgeClip = "ESQUIVA ESPECIAL - HABILIDADE UNICA DE ARQUEIRO QUE PRECISA SER APRENDIDA",
                 BlockIdleClip = "IdleSOLDADOPARADO",
@@ -398,15 +398,15 @@ namespace PlanetDiscover.Presentation
                 RunningJumpClip = "Pro_Melee_Axe_Pack_unarmed jump running",
                 CrouchIdleClip = "Pro_Melee_Axe_Pack_crouch idle",
                 CrouchWalkClip = "ANDARDOHEROI1",
-                CrouchBlockClip = "blessing",
-                EquipClip = "blessing",
+                CrouchBlockClip = "Pro_Melee_Axe_Pack_crouch idle",
+                EquipClip = "Pro_Melee_Axe_Pack_unarmed equip underarm",
                 SheathClip = "Sword_and_Shield_Pack_sheath sword 1",
                 ComboHit1Clip = "magic cast 1",
                 ComboHit2Clip = "MAGIADEDEBUFF",
                 ComboHit3Clip = "MAGONEGRO",
                 KickOrFinisherClip = "magiasummoner",
                 DodgeClip = "Capoeira_Pack_esquiva 2",
-                BlockIdleClip = "blessing",
+                BlockIdleClip = "IdleSOLDADOPARADO",
                 BlockReactClip = "Reaction",
                 HitLeftClip = "Pro_Melee_Axe_Pack_standing react large from left",
                 HitRightClip = "Pro_Melee_Axe_Pack_standing react large from right",
@@ -459,5 +459,140 @@ namespace PlanetDiscover.Presentation
             foreach (var preset in _presets.Values)
                 preset.RelaxedIdleClip = CharacterIdlePersonalityCatalog.IdleParadoMasculino;
         }
+
+        // =====================================================================================
+        // Golpe básico por TIPO de arma: ≥3 animações distintas (M e F) — o herói alterna
+        // golpe 1 → 2 → 3 → 1 (AttackTimingRules.NextVisualComboStep) mesmo com combo de dano 1.
+        // Todos os clips existem em Resources/Animations/Hero e têm antecipação medida ≥0,12 s
+        // (ClipMotionTable) ou são autorados (ClassAnim_/WeaponAnim_). Variante feminina = outra
+        // escolha de golpes da mesma arma (mais giro/leveza), nunca o mesmo clip na mesma posição.
+        // =====================================================================================
+
+        private static readonly string[] UnarmedComboClips = new string[] { "golpedaclassemonk", "Capoeira_Pack_martelo 2", "Capoeira_Pack_chapa-giratoria" };
+        private static readonly string[] UnarmedFemaleComboClips = new string[] { "Capoeira_Pack_pontera", "Capoeira_Pack_meia lua de frente", "Capoeira_Pack_queshada 1" };
+
+        private static readonly string[] OneHandSwordComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield slash (2)", "Sword_and_Shield_Pack_sword and shield slash (3)", "Sword_and_Shield_Pack_sword and shield slash (4)" };
+        private static readonly string[] OneHandSwordFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield slash", "Sword_and_Shield_Pack_sword and shield attack (3)", "Sword_and_Shield_Pack_sword and shield slash (5)" };
+
+        private static readonly string[] GreatswordComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Pro_Melee_Axe_Pack_standing melee attack downward", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 1" };
+        private static readonly string[] GreatswordFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack backhand", "Pro_Melee_Axe_Pack_standing melee attack 360 high", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 2" };
+
+        private static readonly string[] AxeComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack downward", "Pro_Melee_Axe_Pack_standing melee attack 360 low", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3" };
+        private static readonly string[] AxeFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Standing Melee Attack Downward", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 1" };
+
+        private static readonly string[] Shield1HComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield attack", "Sword_and_Shield_Pack_sword and shield attack (2)", "Sword_and_Shield_Pack_sword and shield slash (5)" };
+        private static readonly string[] Shield1HFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield attack (3)", "Sword_and_Shield_Pack_sword and shield attack (4)", "Sword_and_Shield_Pack_sword and shield slash (2)" };
+
+        // Escudo de torre (2 mãos): pancada de escudo, esmagamento e investida — peso de muralha, distinto do escudo 1M.
+        private static readonly string[] TwoHandShieldComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield kick", "Pro_Melee_Axe_Pack_standing melee attack downward", "Sword_and_Shield_Pack_sword and shield attack (4)" };
+        private static readonly string[] TwoHandShieldFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack kick ver. 1", "Pro_Melee_Axe_Pack_standing melee attack horizontal", "Sword_and_Shield_Pack_sword and shield attack (3)" };
+
+        private static readonly string[] StaffComboClips = new string[] { "ClassAnim_Combo_StaffArcane_1", "ClassAnim_Combo_StaffArcane_2", "ClassAnim_Combo_StaffArcane_3" };
+        private static readonly string[] StaffFemaleComboClips = new string[] { "magic cast 1", "ClassAnim_Combo_StaffArcane_2", "MAGIADEDEBUFF" };
+
+        private static readonly string[] SpellbookComboClips = new string[] { "magic cast 1", "MAGIADEDEBUFF", "Sword_and_Shield_Pack_sword and shield casting" };
+        private static readonly string[] SpellbookFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield casting (2)", "MAGONEGRO", "magiasummoner" };
+
+        private static readonly string[] AntimatterOrbComboClips = new string[] { "ClassAnim_Combo_PsionicWave_3", "MAGONEGRO", "magiasummoner" };
+        private static readonly string[] AntimatterOrbFemaleComboClips = new string[] { "MAGIADEDEBUFF", "ClassAnim_Combo_PsionicWave_3", "magic cast 1" };
+
+        private static readonly string[] HiddenBladeComboClips = new string[] { "ClassAnim_Combo_DaggerFlurry_3", "Capoeira_Pack_martelo 3", "Sword_and_Shield_Pack_sword and shield slash (4)" };
+        private static readonly string[] HiddenBladeFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield slash (2)", "ClassAnim_Combo_DaggerFlurry_3", "Capoeira_Pack_queshada 2" };
+
+        private static readonly string[] ScytheComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack 360 low", "Pro_Melee_Axe_Pack_standing melee attack backhand", "Pro_Melee_Axe_Pack_standing melee attack 360 high" };
+        private static readonly string[] ScytheFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack 360 high", "Pro_Melee_Axe_Pack_standing melee combo attack ver. 2", "Pro_Melee_Axe_Pack_standing melee attack horizontal" };
+
+        private static readonly string[] WhipComboClips = new string[] { "Capoeira_Pack_armada", "Capoeira_Pack_meia lua de compasso", "Capoeira_Pack_chapa 2" };
+        private static readonly string[] WhipFemaleComboClips = new string[] { "Capoeira_Pack_meia lua de frente", "Capoeira_Pack_armada", "Capoeira_Pack_martelo do chau sem mao" };
+
+        private static readonly string[] TridentComboClips = new string[] { "ClassAnim_Combo_OrbitalLance_3", "Pro_Melee_Axe_Pack_standing melee attack backhand", "Pro_Melee_Axe_Pack_standing melee attack 360 low" };
+        private static readonly string[] TridentFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee attack horizontal", "ClassAnim_Combo_OrbitalLance_3", "Pro_Melee_Axe_Pack_standing melee run jump attack" };
+
+        private static readonly string[] WarFansComboClips = new string[] { "Capoeira_Pack_meia lua de compasso", "Capoeira_Pack_chapa giratoria 2", "Capoeira_Pack_armada" };
+        private static readonly string[] WarFansFemaleComboClips = new string[] { "Capoeira_Pack_queshada 1", "Capoeira_Pack_meia lua de frente", "Capoeira_Pack_chapa giratoria 2" };
+
+        private static readonly string[] ChakramComboClips = new string[] { "Capoeira_Pack_armada", "Capoeira_Pack_meia lua de compasso back", "Capoeira_Pack_chapa-giratoria" };
+        private static readonly string[] ChakramFemaleComboClips = new string[] { "Capoeira_Pack_queshada 2", "Capoeira_Pack_meia lua de compasso", "Capoeira_Pack_chapa 2" };
+
+        private static readonly string[] RapierComboClips = new string[] { "ClassAnim_Combo_KatanaIaido_3", "Sword_and_Shield_Pack_sword and shield slash (2)", "Sword_and_Shield_Pack_sword and shield attack (3)" };
+        private static readonly string[] RapierFemaleComboClips = new string[] { "Sword_and_Shield_Pack_sword and shield slash (3)", "ClassAnim_Combo_KatanaIaido_3", "Sword_and_Shield_Pack_sword and shield attack (4)" };
+
+        private static readonly string[] AnchorBladeComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee combo attack ver. 3", "Pro_Melee_Axe_Pack_standing melee attack downward", "Pro_Melee_Axe_Pack_standing melee attack 360 high" };
+        private static readonly string[] AnchorBladeFemaleComboClips = new string[] { "Pro_Melee_Axe_Pack_standing melee combo attack ver. 1", "Standing Melee Attack Downward", "Pro_Melee_Axe_Pack_standing melee attack horizontal" };
+
+        /// <summary>Categoria de golpe básico (desambigua 1M×2M e escudo 1M×torre; armas de fogo/arco delegam a GunAnimationRules).</summary>
+        public enum WeaponComboCategory
+        {
+            Unarmed = 0, OneHandSword, Greatsword, Axe, Shield1H, TowerShield, Staff, Bow, Rifle, Pistol1H, DualPistols,
+            Spellbook, AntimatterOrb, HiddenBlade, Scythe, Whip, Trident, WarFans, Chakram, Rapier, AnchorBlade
+        }
+
+        /// <summary>Categoria pelo WeaponKind (Core), 2 mãos e família de arma de fogo equipada.</summary>
+        public static WeaponComboCategory CategoryFor(PlanetDiscover.Core.Items.WeaponKind kind, bool twoHanded, GunFamily gun = GunFamily.None)
+        {
+            switch (kind)
+            {
+                case PlanetDiscover.Core.Items.WeaponKind.Sword: return twoHanded ? WeaponComboCategory.Greatsword : WeaponComboCategory.OneHandSword;
+                case PlanetDiscover.Core.Items.WeaponKind.Axe: return WeaponComboCategory.Axe;
+                case PlanetDiscover.Core.Items.WeaponKind.Shield: return twoHanded ? WeaponComboCategory.TowerShield : WeaponComboCategory.Shield1H;
+                case PlanetDiscover.Core.Items.WeaponKind.Staff: return WeaponComboCategory.Staff;
+                case PlanetDiscover.Core.Items.WeaponKind.Bow: return WeaponComboCategory.Bow;
+                case PlanetDiscover.Core.Items.WeaponKind.Rifle: return WeaponComboCategory.Rifle;
+                case PlanetDiscover.Core.Items.WeaponKind.DualPistols: return gun == GunFamily.Pistol ? WeaponComboCategory.Pistol1H : WeaponComboCategory.DualPistols;
+                case PlanetDiscover.Core.Items.WeaponKind.Spellbook: return WeaponComboCategory.Spellbook;
+                case PlanetDiscover.Core.Items.WeaponKind.AntimatterOrb: return WeaponComboCategory.AntimatterOrb;
+                case PlanetDiscover.Core.Items.WeaponKind.HiddenBlade: return WeaponComboCategory.HiddenBlade;
+                case PlanetDiscover.Core.Items.WeaponKind.Scythe: return WeaponComboCategory.Scythe;
+                case PlanetDiscover.Core.Items.WeaponKind.Whip: return WeaponComboCategory.Whip;
+                case PlanetDiscover.Core.Items.WeaponKind.Trident: return WeaponComboCategory.Trident;
+                case PlanetDiscover.Core.Items.WeaponKind.WarFans: return WeaponComboCategory.WarFans;
+                case PlanetDiscover.Core.Items.WeaponKind.Chakram: return WeaponComboCategory.Chakram;
+                case PlanetDiscover.Core.Items.WeaponKind.Rapier: return WeaponComboCategory.Rapier;
+                case PlanetDiscover.Core.Items.WeaponKind.AnchorBlade: return WeaponComboCategory.AnchorBlade;
+                default: return WeaponComboCategory.Unarmed;
+            }
+        }
+
+        /// <summary>Os ≥3 golpes básicos distintos da categoria para o sexo do personagem (isFemale).</summary>
+        public static IReadOnlyList<string> GetWeaponComboClips(WeaponComboCategory category, bool isFemale)
+        {
+            switch (category)
+            {
+                case WeaponComboCategory.OneHandSword: return isFemale ? OneHandSwordFemaleComboClips : OneHandSwordComboClips;
+                case WeaponComboCategory.Greatsword: return isFemale ? GreatswordFemaleComboClips : GreatswordComboClips;
+                case WeaponComboCategory.Axe: return isFemale ? AxeFemaleComboClips : AxeComboClips;
+                case WeaponComboCategory.Shield1H: return isFemale ? Shield1HFemaleComboClips : Shield1HComboClips;
+                case WeaponComboCategory.TowerShield: return isFemale ? TwoHandShieldFemaleComboClips : TwoHandShieldComboClips;
+                case WeaponComboCategory.Staff: return isFemale ? StaffFemaleComboClips : StaffComboClips;
+                case WeaponComboCategory.Bow: return GunAnimationRules.GetFireComboClips(GunFamily.Bow, isFemale);
+                case WeaponComboCategory.Rifle: return GunAnimationRules.GetFireComboClips(GunFamily.Rifle, isFemale);
+                case WeaponComboCategory.Pistol1H: return GunAnimationRules.GetFireComboClips(GunFamily.Pistol, isFemale);
+                case WeaponComboCategory.DualPistols: return GunAnimationRules.GetFireComboClips(GunFamily.DualPistol, isFemale);
+                case WeaponComboCategory.Spellbook: return isFemale ? SpellbookFemaleComboClips : SpellbookComboClips;
+                case WeaponComboCategory.AntimatterOrb: return isFemale ? AntimatterOrbFemaleComboClips : AntimatterOrbComboClips;
+                case WeaponComboCategory.HiddenBlade: return isFemale ? HiddenBladeFemaleComboClips : HiddenBladeComboClips;
+                case WeaponComboCategory.Scythe: return isFemale ? ScytheFemaleComboClips : ScytheComboClips;
+                case WeaponComboCategory.Whip: return isFemale ? WhipFemaleComboClips : WhipComboClips;
+                case WeaponComboCategory.Trident: return isFemale ? TridentFemaleComboClips : TridentComboClips;
+                case WeaponComboCategory.WarFans: return isFemale ? WarFansFemaleComboClips : WarFansComboClips;
+                case WeaponComboCategory.Chakram: return isFemale ? ChakramFemaleComboClips : ChakramComboClips;
+                case WeaponComboCategory.Rapier: return isFemale ? RapierFemaleComboClips : RapierComboClips;
+                case WeaponComboCategory.AnchorBlade: return isFemale ? AnchorBladeFemaleComboClips : AnchorBladeComboClips;
+                default: return isFemale ? UnarmedFemaleComboClips : UnarmedComboClips;
+            }
+        }
+
+        /// <summary>Clip do golpe visual N (cíclico) da categoria × sexo.</summary>
+        public static string ResolveWeaponComboClip(WeaponComboCategory category, int visualStep, bool isFemale)
+        {
+            var clips = GetWeaponComboClips(category, isFemale);
+            if (clips == null || clips.Count == 0) return null;
+            int i = ((visualStep % clips.Count) + clips.Count) % clips.Count;
+            return clips[i];
+        }
+
+        /// <summary>Todas as categorias (para testes/auditoria).</summary>
+        public static IReadOnlyList<WeaponComboCategory> AllComboCategories =>
+            (WeaponComboCategory[])Enum.GetValues(typeof(WeaponComboCategory));
     }
 }

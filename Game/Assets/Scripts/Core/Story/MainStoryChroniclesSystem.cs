@@ -424,7 +424,7 @@ namespace PlanetDiscover.Core.Story
                 ActLabel = "CAPÍTULO III",
                 Title = "Karma é Só Recuo de Cano",
                 WorldName = "Ferrum-IX (Mundo Tóxico Industrial)",
-                TargetPlanetId = "planet_terra_verde",
+                TargetPlanetId = "planet_ferrum",
                 BoardSequenceSummary = "03a Plataforma Oxidada → 03b Cúpulas Civis → 03c Malha de Pressão → 03d Núcleo da Refinaria",
                 CausalHookToNextWorld = "Dante reforma a nave e extrai do Andarilho de Cerco o sinal de telemetria apontando para Nó-Zero.",
                 FeaturedLegendaryId = "engenheiro_balistico",
@@ -486,7 +486,7 @@ namespace PlanetDiscover.Core.Story
                 ActLabel = "CAPÍTULO IV",
                 Title = "Jailbreak na Nostalgia",
                 WorldName = "Nó-Zero (Megaestrutura dos Loops)",
-                TargetPlanetId = "planet_terra_verde",
+                TargetPlanetId = "planet_cristal",
                 BoardSequenceSummary = "04a Praça dos 11 Minutos → 04b Avenida dos Reflexos → 04c Torre do Metrônomo Central",
                 CausalHookToNextWorld = "Rhea extrai dos servidores de Nó-Zero as coordenadas do mosteiro oposto em Miragem de Vidro.",
                 FeaturedLegendaryId = "quebradora_sistemas",
@@ -548,7 +548,7 @@ namespace PlanetDiscover.Core.Story
                 ActLabel = "CAPÍTULO V",
                 Title = "O Cirurgião das Certezas",
                 WorldName = "Miragem de Vidro (Oráculo Silencioso)",
-                TargetPlanetId = "planet_terra_verde",
+                TargetPlanetId = "planet_duna",
                 BoardSequenceSummary = "05a Ponte de Correntes → 05b Pátio do Tabuleiro → 05c Cripta Branca → 05d Labirinto Psíquico",
                 CausalHookToNextWorld = "Lucien escuta o último vestígio do parasita psíquico e rastreia sua raiz biológica até a Selva Venenosa de Vyr.",
                 FeaturedLegendaryId = "inquisidor_psionico",
@@ -610,7 +610,7 @@ namespace PlanetDiscover.Core.Story
                 ActLabel = "CAPÍTULO VI",
                 Title = "A Flor Dentro do Veneno",
                 WorldName = "Selva Venenosa de Vyr",
-                TargetPlanetId = "planet_terra_verde",
+                TargetPlanetId = "planet_vyr",
                 BoardSequenceSummary = "06a Pântano de Esporos → 06b Raízes da Copa-Mãe → 06c Berçário Dracônico",
                 CausalHookToNextWorld = "A Copa-Mãe entrega o Fragmento 6 (Vida) e Nyra sente o pulso duplo do último fragmento na Fenda dos Destroços.",
                 FeaturedLegendaryId = "hibrida_draconica",
@@ -1111,7 +1111,23 @@ namespace PlanetDiscover.Core.Story
                     journeyChapter01Completed: journey != null && journey.Chapter01Completed);
             }
 
-            bool vaelMoraDone = (journey != null && journey.Chapter02Completed)
+            bool chapter06Done = (journey != null && journey.Chapter06Completed)
+                || mainStory.CompletedChapterIds.Contains("anu_06_selva_vyr");
+
+            bool chapter05Done = chapter06Done
+                || (journey != null && journey.Chapter05Completed)
+                || mainStory.CompletedChapterIds.Contains("anu_05_miragem_vidro");
+
+            bool chapter04Done = chapter05Done
+                || (journey != null && journey.Chapter04Completed)
+                || mainStory.CompletedChapterIds.Contains("anu_04_no_zero");
+
+            bool chapter03Done = chapter04Done
+                || (journey != null && journey.Chapter03Completed)
+                || mainStory.CompletedChapterIds.Contains("anu_03_ferrum_ix");
+
+            bool vaelMoraDone = chapter03Done
+                || (journey != null && journey.Chapter02Completed)
                 || (vaelMora != null && (vaelMora.Chapter02Completed || vaelMora.VaelDefeated))
                 || mainStory.CompletedChapterIds.Contains("anu_02_vael_mora");
 
@@ -1219,6 +1235,47 @@ namespace PlanetDiscover.Core.Story
                         journey.CurrentStage = PlayerJourneyStage.MotherShipHub;
                 }
                 changed |= RecordChapterCompletedSilently(mainStory, 2, sideQuests);
+            }
+
+            // 6b. Avança Capítulos III–VI (Ferrum-IX → Nó-Zero → Miragem de Vidro → Selva de Vyr)
+            if (chapter03Done)
+            {
+                if (journey != null)
+                {
+                    journey.Chapter03Completed = true;
+                    journey.MotherShipUnlocked = true;
+                }
+                changed |= RecordChapterCompletedSilently(mainStory, 3, sideQuests);
+            }
+
+            if (chapter04Done)
+            {
+                if (journey != null)
+                {
+                    journey.Chapter04Completed = true;
+                    journey.MotherShipUnlocked = true;
+                }
+                changed |= RecordChapterCompletedSilently(mainStory, 4, sideQuests);
+            }
+
+            if (chapter05Done)
+            {
+                if (journey != null)
+                {
+                    journey.Chapter05Completed = true;
+                    journey.MotherShipUnlocked = true;
+                }
+                changed |= RecordChapterCompletedSilently(mainStory, 5, sideQuests);
+            }
+
+            if (chapter06Done)
+            {
+                if (journey != null)
+                {
+                    journey.Chapter06Completed = true;
+                    journey.MotherShipUnlocked = true;
+                }
+                changed |= RecordChapterCompletedSilently(mainStory, 6, sideQuests);
             }
 
             // 7. Garante que CurrentChapterIndex nunca aponte para capítulo já concluído (Cap. III..Epílogo)

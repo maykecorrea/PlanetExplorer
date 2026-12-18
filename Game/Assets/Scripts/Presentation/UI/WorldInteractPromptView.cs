@@ -27,7 +27,7 @@ namespace PlanetDiscover.Presentation.UI
         public const int ModalSortingOrder = 190;
 
         public const string StyleSheetResource = "UI/WorldInteractPromptModal";
-        public const string FrameArtResource = "Textures/UI/HUD/hud_frame_interact_prompt";
+        public const string FrameArtResource = "Textures/UI/Hud/hud_frame_interact_prompt";
         public const string AuraGlowArtResource = "Textures/UI/SaveSlots/vfx_saveload_particle_orb";
 
         private static readonly string[] ThemeModifierClasses =

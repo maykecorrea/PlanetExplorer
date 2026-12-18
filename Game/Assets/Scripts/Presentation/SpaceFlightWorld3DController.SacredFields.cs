@@ -413,17 +413,10 @@ namespace PlanetDiscover.Presentation
             Vector3 localEuler,
             float size)
         {
-            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            quad.name = name;
-            SafeDestroy(quad.GetComponent<Collider>());
-            quad.transform.SetParent(parent, false);
+            var quad = CreateMeshVisualObject(name, parent, GetOrCreateUnitQuadMesh(), mat);
             quad.transform.localPosition = localPos;
             quad.transform.localRotation = Quaternion.Euler(localEuler);
             quad.transform.localScale = new Vector3(size, size, 1f);
-            var mr = quad.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
             return quad.transform;
         }
 

@@ -1,5 +1,6 @@
 /* ============================================================================
  * Planet Discover — CONSTELAÇÃO CÓSMICA DOS 22 ARCANOS (SELEÇÃO DE CLASSE AAA)
+ * Layout Full-Screen Monumental com ScrollView Suave + Legenda Dedicada + Zero Sobreposição
  * Artes exclusivas em Resources/Textures/UI/Professions/Constellation/:
  *   - bg_arcana_constellation_sanctum.png (Nebulosa cósmica 3 pilares + astrolábio)
  *   - ring_node_ordem.png                 (Medalhão solar ouro astrolábio)
@@ -8,18 +9,317 @@
  *   - halo_apex_ordem.png                 (Mandala solar Metatron rotativa)
  *   - halo_apex_equilibrio.png            (Anéis orbitais quânticos ciano)
  *   - halo_apex_caos.png                  (Singularidade carmesim com raios)
- * 100% blindado contra .pd-root Label / .pd-root Button via ID #professions_constellation_stage!
+ * 100% blindado contra .pd-root Label / .pd-root Button via IDs #professions_mural_root e #professions_constellation_stage!
  * ============================================================================ */
 
+#professions_mural_root {
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+#professions_mural_root.pd-prof-mural--fullscreen {
+    position: absolute;
+    left: 4px;
+    top: 4px;
+    right: 4px;
+    bottom: 4px;
+    width: auto;
+    height: auto;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+    background-color: rgba(4, 7, 18, 0.98);
+    border-radius: 10px;
+}
+
+#professions_mural_root Button.pd-const-fullscreen-btn {
+    height: 28px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-left: 10px;
+    border-radius: 999px;
+    border-width: 1.2px;
+    border-color: rgba(242, 204, 108, 0.62);
+    background-color: rgba(16, 26, 52, 0.90);
+    color: #ffe8a8;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    white-space: nowrap;
+    transition-property: background-color, border-color, color, scale;
+    transition-duration: 0.14s, 0.14s, 0.14s, 0.12s;
+}
+
+#professions_mural_root Button.pd-const-fullscreen-btn:hover {
+    background-color: rgba(44, 34, 12, 0.94);
+    border-color: #ffe28c;
+    color: #ffffff;
+    scale: 1.03 1.03;
+}
+
+#professions_mural_root Button.pd-const-fullscreen-btn.pd-const-fullscreen-btn--active {
+    background-color: rgba(58, 42, 12, 0.96);
+    border-color: #ffd976;
+    color: #fff5d2;
+}
+
+/* ============================================================================
+ * SCROLLVIEW VERTICAL FULL-SCREEN + SCROLLBAR ESTILIZADA ANUNNAKI AAA
+ * ============================================================================ */
+#professions_mural_root #professions_mural_scroll {
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+    width: 100%;
+    margin-bottom: 0;
+}
+
+#professions_mural_root #professions_mural_scroll > .unity-scroll-view__content-and-vertical-scroll-container > .unity-scroll-view__content-viewport > .unity-scroll-view__content-container {
+    flex-direction: column;
+    align-items: stretch;
+    flex-grow: 0;
+    padding-right: 6px;
+    padding-bottom: 18px;
+}
+
+#professions_mural_root #professions_mural_scroll Scroller.unity-scroller--vertical {
+    width: 14px;
+    min-width: 14px;
+    max-width: 14px;
+    margin-left: 6px;
+    margin-right: 0;
+    margin-top: 2px;
+    margin-bottom: 2px;
+    padding: 0;
+    background-color: transparent;
+    background-image: none;
+    border-width: 0;
+}
+
+#professions_mural_root #professions_mural_scroll Scroller.unity-scroller--vertical > .unity-scroller__slider,
+#professions_mural_root #professions_mural_scroll Scroller.unity-scroller--vertical .unity-base-slider__input,
+#professions_mural_root #professions_mural_scroll Scroller.unity-scroller--vertical .unity-base-slider__drag-container {
+    width: 14px;
+    min-width: 14px;
+    max-width: 14px;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+    background-image: none;
+    border-width: 0;
+}
+
+#professions_mural_root #professions_mural_scroll Scroller.unity-scroller--vertical .unity-base-slider__tracker {
+    width: 8px;
+    min-width: 8px;
+    max-width: 8px;
+    left: 3px;
+    right: auto;
+    top: 0;
+    bottom: 0;
+    margin: 0;
+    background-color: rgba(6, 12, 28, 0.94);
+    background-image: none;
+    border-width: 1px;
+    border-color: rgba(232, 196, 112, 0.42);
+    border-radius: 999px;
+}
+
+#professions_mural_root #professions_mural_scroll Scroller.unity-scroller--vertical .unity-base-slider__dragger {
+    width: 10px;
+    min-width: 10px;
+    max-width: 10px;
+    min-height: 44px;
+    left: 2px;
+    right: auto;
+    margin: 0;
+    background-color: rgba(46, 166, 218, 0.88);
+    background-image: none;
+    border-width: 1.5px;
+    border-color: rgba(246, 208, 110, 0.94);
+    border-radius: 999px;
+    transition-property: background-color, border-color, width, left;
+    transition-duration: 0.16s, 0.16s, 0.14s, 0.14s;
+}
+
+#professions_mural_root #professions_mural_scroll Scroller.unity-scroller--vertical .unity-base-slider__dragger:hover {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    left: 1px;
+    background-color: rgba(246, 206, 102, 0.98);
+    border-color: #9bf4ff;
+}
+
+#professions_mural_root #professions_mural_scroll Scroller.unity-scroller--vertical .unity-base-slider__dragger:active {
+    width: 12px;
+    min-width: 12px;
+    max-width: 12px;
+    left: 1px;
+    background-color: #ffe89a;
+    border-color: #e0fcff;
+}
+
+#professions_mural_root #professions_mural_scroll Scroller .unity-scroller__low-button,
+#professions_mural_root #professions_mural_scroll Scroller .unity-scroller__high-button,
+#professions_mural_root #professions_mural_scroll Scroller .unity-base-slider__dragger-border {
+    display: none;
+}
+
+/* ============================================================================
+ * BARRA DEDICADA DE FILTROS & LEGENDA (SEMPRE FORA DO PALCO — ZERO SOBREPOSIÇÃO!)
+ * ============================================================================ */
+#professions_mural_root #professions_constellation_legend {
+    position: relative;
+    flex-shrink: 0;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 40px;
+    margin-bottom: 10px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-radius: 9px;
+    border-width: 1.2px;
+    border-color: rgba(232, 198, 118, 0.34);
+    background-color: rgba(6, 11, 26, 0.92);
+}
+
+.pd-const-filter-group {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.pd-const-legend-group {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+#professions_mural_root Button.pd-const-filter-btn {
+    height: 26px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 11px;
+    padding-right: 11px;
+    margin-right: 7px;
+    border-radius: 999px;
+    border-width: 1px;
+    border-color: rgba(164, 190, 224, 0.28);
+    background-color: rgba(10, 18, 38, 0.88);
+    color: #c2d4ec;
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    white-space: nowrap;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.14s, 0.14s, 0.14s;
+}
+
+#professions_mural_root Button.pd-const-filter-btn:hover {
+    border-color: rgba(242, 206, 118, 0.72);
+    background-color: rgba(22, 34, 62, 0.94);
+    color: #ffffff;
+}
+
+#professions_mural_root Button.pd-const-filter-btn--active {
+    background-color: rgba(34, 48, 82, 0.96);
+    border-color: #f4d074;
+    color: #fff6dc;
+}
+
+#professions_mural_root Button.pd-const-filter-btn--ordem.pd-const-filter-btn--active {
+    background-color: rgba(66, 48, 14, 0.95);
+    border-color: #f6c95e;
+    color: #ffefc0;
+}
+
+#professions_mural_root Button.pd-const-filter-btn--equilibrio.pd-const-filter-btn--active {
+    background-color: rgba(12, 54, 66, 0.95);
+    border-color: #49eedb;
+    color: #d6fff9;
+}
+
+#professions_mural_root Button.pd-const-filter-btn--caos.pd-const-filter-btn--active {
+    background-color: rgba(66, 14, 34, 0.95);
+    border-color: #ff4b84;
+    color: #ffd4e3;
+}
+
+.pd-const-legend-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 5px;
+    margin-right: 6px;
+}
+
+#professions_mural_root Label.pd-const-legend-text {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.85px;
+    color: rgba(218, 230, 248, 0.92);
+    margin-right: 14px;
+    white-space: nowrap;
+}
+
+#professions_mural_root Label.pd-const-legend-counter {
+    font-size: 10.5px;
+    -unity-font-style: bold;
+    letter-spacing: 1.0px;
+    color: #ffe59c;
+    margin-right: 12px;
+    white-space: nowrap;
+}
+
+#professions_mural_root Label.pd-const-scroll-hint {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.9px;
+    color: #82e8ff;
+    background-color: rgba(12, 34, 58, 0.84);
+    border-width: 1px;
+    border-color: rgba(84, 214, 255, 0.36);
+    border-radius: 999px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 9px;
+    padding-right: 9px;
+    white-space: nowrap;
+}
+
+/* ============================================================================
+ * PALCO MONUMENTAL DA CONSTELAÇÃO DOS 22 ARCANOS (1260px–1340px DEDICADOS)
+ * ============================================================================ */
 #professions_constellation_stage {
     position: relative;
-    flex-grow: 1;
+    flex-grow: 0;
     flex-shrink: 0;
-    min-height: 585px;
-    margin-bottom: 10px;
-    border-radius: 10px;
-    border-width: 1.4px;
-    border-color: rgba(232, 198, 118, 0.36);
+    width: 100%;
+    min-height: 1260px;
+    height: 1300px;
+    margin-bottom: 0;
+    border-radius: 12px;
+    border-width: 1.6px;
+    border-color: rgba(232, 198, 118, 0.44);
     background-color: #040712;
     overflow: hidden;
 }
@@ -40,10 +340,10 @@
     left: 0;
     top: 0;
     right: 0;
-    height: 62px;
-    background-color: rgba(3, 6, 16, 0.56);
+    height: 68px;
+    background-color: rgba(3, 6, 16, 0.68);
     border-bottom-width: 1px;
-    border-bottom-color: rgba(232, 198, 118, 0.10);
+    border-bottom-color: rgba(232, 198, 118, 0.16);
 }
 
 .pd-const-vignette-bottom {
@@ -51,8 +351,8 @@
     left: 0;
     bottom: 0;
     right: 0;
-    height: 46px;
-    background-color: rgba(3, 6, 16, 0.42);
+    height: 36px;
+    background-color: rgba(3, 6, 16, 0.36);
 }
 
 .pd-const-canvas-layer {
@@ -68,12 +368,12 @@
     left: 0;
     top: 8px;
     right: 0;
-    height: 44px;
+    height: 54px;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: 20px;
+    padding-right: 20px;
 }
 
 .pd-const-pillar-hdr-slot {
@@ -84,61 +384,31 @@
 }
 
 #professions_constellation_stage Label.pd-const-pillar-title {
-    font-size: 16px;
+    font-size: 20px;
     -unity-font-style: bold;
-    letter-spacing: 3.2px;
+    letter-spacing: 3.8px;
     -unity-text-align: middle-center;
     white-space: nowrap;
-    margin-bottom: 1px;
+    margin-bottom: 2px;
 }
 
 #professions_constellation_stage Label.pd-const-pillar-sub {
-    font-size: 9.5px;
+    font-size: 11px;
     -unity-font-style: bold;
-    letter-spacing: 1.4px;
-    color: rgba(196, 212, 236, 0.78);
+    letter-spacing: 1.5px;
+    color: rgba(208, 224, 246, 0.86);
     -unity-text-align: middle-center;
     white-space: nowrap;
 }
 
-/* Legenda discreta de conexões vivas no canto inferior esquerdo do palco */
-.pd-const-legend-bar {
+/* Rótulos sutis de camada G1..G5 na lateral esquerda da constelação */
+#professions_constellation_stage Label.pd-const-tier-watermark {
     position: absolute;
-    left: 12px;
-    bottom: 8px;
-    flex-direction: row;
-    align-items: center;
-    background-color: rgba(5, 9, 22, 0.80);
-    border-width: 1px;
-    border-color: rgba(170, 200, 240, 0.22);
-    border-radius: 999px;
-    padding-top: 3px;
-    padding-bottom: 3px;
-    padding-left: 10px;
-    padding-right: 10px;
-}
-
-.pd-const-legend-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 4px;
-    margin-right: 5px;
-}
-
-#professions_constellation_stage Label.pd-const-legend-text {
+    left: 10px;
     font-size: 9.5px;
     -unity-font-style: bold;
-    letter-spacing: 0.9px;
-    color: rgba(212, 224, 242, 0.88);
-    margin-right: 12px;
-    white-space: nowrap;
-}
-
-#professions_constellation_stage Label.pd-const-legend-counter {
-    font-size: 9.5px;
-    -unity-font-style: bold;
-    letter-spacing: 1.0px;
-    color: #ffe59c;
+    letter-spacing: 1.6px;
+    color: rgba(214, 226, 246, 0.30);
     white-space: nowrap;
 }
 
@@ -150,7 +420,7 @@
     background-repeat: no-repeat;
 }
 
-/* Nó circular interativo (medalhão + moldura + placa de nome) */
+/* Nó circular interativo monumental (medalhão + moldura + placa de nome) */
 .pd-const-node {
     position: absolute;
     flex-direction: column;
@@ -165,14 +435,16 @@
     align-items: center;
     justify-content: center;
     overflow: visible;
+    transition-property: scale;
+    transition-duration: 0.14s;
 }
 
 .pd-const-portrait-clip {
     position: absolute;
     overflow: hidden;
     background-color: #060a16;
-    border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.14);
+    border-width: 1.4px;
+    border-color: rgba(255, 255, 255, 0.20);
 }
 
 .pd-const-portrait-img {
@@ -189,7 +461,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(6, 10, 22, 0.30);
+    background-color: rgba(6, 10, 22, 0.28);
 }
 
 .pd-const-ring-overlay {
@@ -205,18 +477,18 @@
 
 .pd-const-crest-badge {
     position: absolute;
-    top: -4px;
+    top: -2px;
     align-items: center;
     justify-content: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 10px;
-    border-width: 1.2px;
-    background-color: rgba(8, 12, 26, 0.94);
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    border-width: 1.5px;
+    background-color: rgba(7, 11, 26, 0.96);
 }
 
 #professions_constellation_stage Label.pd-const-crest-glyph {
-    font-size: 11px;
+    font-size: 13.5px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     padding-top: 0;
@@ -225,7 +497,7 @@
     padding-right: 0;
 }
 
-/* Placa de texto abaixo do medalhão (nunca quebra palavra no meio!) */
+/* Placa de texto nítida AAA abaixo do medalhão (nunca quebra palavra no meio!) */
 .pd-const-label-stack {
     position: absolute;
     flex-direction: column;
@@ -237,57 +509,57 @@
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    background-color: rgba(5, 9, 22, 0.84);
-    border-width: 1px;
-    border-color: rgba(200, 215, 240, 0.18);
-    border-radius: 4px;
-    padding-top: 1.5px;
-    padding-bottom: 1.5px;
-    padding-left: 6px;
-    padding-right: 6px;
+    background-color: rgba(5, 10, 24, 0.92);
+    border-width: 1.2px;
+    border-color: rgba(206, 222, 246, 0.24);
+    border-radius: 6px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 9px;
+    padding-right: 9px;
 }
 
 #professions_constellation_stage Label.pd-const-tier-tag {
-    font-size: 9px;
+    font-size: 11px;
     -unity-font-style: bold;
-    letter-spacing: 0.5px;
-    margin-right: 3px;
+    letter-spacing: 0.6px;
+    margin-right: 4px;
     white-space: nowrap;
 }
 
 #professions_constellation_stage Label.pd-const-name-lbl {
-    font-size: 9.5px;
+    font-size: 12px;
     -unity-font-style: bold;
-    letter-spacing: 0.6px;
-    color: #eef4ff;
+    letter-spacing: 0.75px;
+    color: #f4f8ff;
     white-space: nowrap;
 }
 
 #professions_constellation_stage Label.pd-const-state-chip {
-    font-size: 8.5px;
+    font-size: 9.5px;
     -unity-font-style: bold;
-    letter-spacing: 1.0px;
+    letter-spacing: 1.1px;
     border-radius: 999px;
-    padding-top: 1px;
-    padding-bottom: 1px;
-    padding-left: 6px;
-    padding-right: 6px;
-    margin-top: 2px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 8px;
+    padding-right: 8px;
+    margin-top: 3px;
     white-space: nowrap;
 }
 
 #professions_constellation_stage Label.pd-const-req-pill {
     position: absolute;
-    top: -18px;
-    font-size: 9px;
+    top: -22px;
+    font-size: 10.5px;
     -unity-font-style: bold;
-    letter-spacing: 0.6px;
+    letter-spacing: 0.7px;
     border-radius: 999px;
-    border-width: 1px;
-    padding-top: 1.5px;
-    padding-bottom: 1.5px;
-    padding-left: 7px;
-    padding-right: 7px;
+    border-width: 1.2px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    padding-left: 9px;
+    padding-right: 9px;
     white-space: nowrap;
     display: none;
 }
@@ -295,15 +567,15 @@
 /* Tooltip flutuante inteligente de Sinergia & Pré-Requisitos */
 #professions_constellation_tooltip {
     position: absolute;
-    width: 286px;
-    background-color: rgba(6, 11, 26, 0.95);
-    border-width: 1.4px;
-    border-color: rgba(235, 198, 112, 0.62);
-    border-radius: 8px;
-    padding-top: 10px;
-    padding-bottom: 10px;
-    padding-left: 12px;
-    padding-right: 12px;
+    width: 316px;
+    background-color: rgba(6, 11, 26, 0.96);
+    border-width: 1.5px;
+    border-color: rgba(235, 198, 112, 0.68);
+    border-radius: 9px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 14px;
+    padding-right: 14px;
     flex-direction: column;
     display: none;
 }
@@ -311,69 +583,111 @@
 .pd-const-tip-accent {
     position: absolute;
     left: 0;
-    top: 8px;
-    bottom: 8px;
-    width: 3px;
+    top: 10px;
+    bottom: 10px;
+    width: 3.5px;
     border-radius: 2px;
 }
 
 #professions_constellation_stage Label.pd-const-tip-kicker {
-    font-size: 9.5px;
+    font-size: 10px;
     -unity-font-style: bold;
-    letter-spacing: 1.2px;
-    margin-bottom: 2px;
+    letter-spacing: 1.3px;
+    margin-bottom: 3px;
     white-space: nowrap;
 }
 
 #professions_constellation_stage Label.pd-const-tip-title {
-    font-size: 15px;
+    font-size: 16.5px;
     -unity-font-style: bold;
-    letter-spacing: 1.0px;
+    letter-spacing: 1.1px;
     color: #fff6dc;
-    margin-bottom: 2px;
+    margin-bottom: 3px;
     white-space: nowrap;
 }
 
 #professions_constellation_stage Label.pd-const-tip-role {
-    font-size: 10.5px;
-    color: #b8cde8;
-    margin-bottom: 7px;
+    font-size: 11px;
+    color: #c2d6f0;
+    margin-bottom: 8px;
     white-space: normal;
 }
 
 .pd-const-tip-divider {
     height: 1px;
-    background-color: rgba(220, 200, 150, 0.20);
-    margin-bottom: 6px;
+    background-color: rgba(220, 200, 150, 0.24);
+    margin-bottom: 7px;
 }
 
 #professions_constellation_stage Label.pd-const-tip-sec-hdr {
-    font-size: 9px;
+    font-size: 9.5px;
     -unity-font-style: bold;
-    letter-spacing: 1.2px;
-    color: #e6c678;
-    margin-bottom: 4px;
+    letter-spacing: 1.3px;
+    color: #eccb7c;
+    margin-bottom: 5px;
     white-space: nowrap;
 }
 
 #professions_constellation_stage Label.pd-const-tip-req-line {
-    font-size: 10.5px;
-    margin-bottom: 2.5px;
+    font-size: 11.5px;
+    margin-bottom: 3px;
     white-space: normal;
 }
 
 #professions_constellation_stage Label.pd-const-tip-evolves {
-    font-size: 10px;
+    font-size: 10.5px;
     color: #8ee6f5;
-    margin-top: 4px;
-    margin-bottom: 4px;
+    margin-top: 5px;
+    margin-bottom: 5px;
     white-space: normal;
 }
 
 #professions_constellation_stage Label.pd-const-tip-hint {
-    font-size: 9.5px;
+    font-size: 10px;
     -unity-font-style: italic;
-    color: rgba(196, 214, 240, 0.72);
-    margin-top: 3px;
+    color: rgba(202, 220, 244, 0.78);
+    margin-top: 4px;
     white-space: nowrap;
+}
+
+/* ============================================================================
+ * BLOCOS COMPLEMENTARES ABAIXO DA CONSTELAÇÃO (NO FINAL DO SCROLL)
+ * ============================================================================ */
+.pd-const-section-divider {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 24px;
+    margin-bottom: 14px;
+    padding-left: 16px;
+    padding-right: 16px;
+}
+
+.pd-const-section-divider-line {
+    flex-grow: 1;
+    height: 1.2px;
+    background-color: rgba(232, 198, 118, 0.28);
+}
+
+#professions_mural_root Label.pd-const-section-divider-lbl {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 2.0px;
+    color: rgba(232, 204, 134, 0.78);
+    margin-left: 14px;
+    margin-right: 14px;
+    white-space: nowrap;
+}
+
+#professions_mural_root #professions_mural_footer {
+    flex-shrink: 0;
+    margin-bottom: 18px;
+}
+
+#professions_mural_root #professions_unique_heroes_section {
+    flex-shrink: 0;
+    margin-top: 8px;
+    padding-top: 8px;
+    padding-bottom: 24px;
 }

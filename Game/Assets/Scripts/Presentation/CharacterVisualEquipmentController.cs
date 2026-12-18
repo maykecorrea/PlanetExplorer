@@ -125,12 +125,26 @@ namespace PlanetDiscover.Presentation
                 instance = Instantiate(prefab, transform);
                 instance.name = $"Eq3D_{binding.BindingKey}";
 
+                foreach (var dupAnim in instance.GetComponentsInChildren<Animator>(true))
+                {
+                    if (dupAnim == null) continue;
+                    dupAnim.enabled = false;
+                    if (Application.isPlaying) Destroy(dupAnim);
+                    else DestroyImmediate(dupAnim);
+                }
+
                 bool reboundSkinned = TryRebindSkinnedMeshesToCharacter(instance);
                 if (!reboundSkinned)
                 {
                     instance.transform.SetParent(anchor, false);
                     ApplyAnchorLocalPose(instance.transform, binding);
                 }
+
+                PlanetDiscover.Presentation.Characters.EquipmentPbrMaterialBinder.ApplyExternalPbrOrPreserveNative(
+                    instance,
+                    binding.VisualAssetId ?? binding.ItemId,
+                    disableShadows: false,
+                    emissionIntensity: 1.45f);
             }
             else
             {
@@ -179,6 +193,16 @@ namespace PlanetDiscover.Presentation
                         smr.rootBone = rootTarget;
                     else if (_anchorTransforms.TryGetValue(CharacterBoneAnchor.Hips, out var hips))
                         smr.rootBone = hips;
+
+                    float maxAxis = 1f;
+                    if (smr.rootBone != null)
+                    {
+                        Vector3 ls = smr.rootBone.lossyScale;
+                        maxAxis = Mathf.Max(0.001f, Mathf.Max(Mathf.Abs(ls.x), Mathf.Max(Mathf.Abs(ls.y), Mathf.Abs(ls.z))));
+                    }
+                    float localExtent = 3.0f / maxAxis;
+                    smr.localBounds = new Bounds(Vector3.zero, new Vector3(localExtent, localExtent, localExtent));
+                    smr.updateWhenOffscreen = false;
 
                     totalRebound++;
                 }

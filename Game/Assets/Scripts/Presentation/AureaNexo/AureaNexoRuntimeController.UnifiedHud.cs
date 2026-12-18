@@ -141,7 +141,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 if (bgm != null)
                 {
                     bgm.SetBgmSuspended(false);
-                    bgm.PlayBgm(GameBgmTrack.CosmicStarMap);
+                    bgm.PlayBgm(GameBgmTrack.AureaNexo);
                     var radio = BgmMusicPlayerOverlay.Ensure(bgm);
                     radio?.SetDiscreetModalMode(false);
                     radio?.SetExternalSuppressed(false);
@@ -204,6 +204,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private bool TryCloseCityServiceModals()
         {
+            if (IsNpcDialogueOpen)
+            {
+                CloseNpcDialogue(triggerFollowup: false);
+                return true;
+            }
             if (_serviceModalOpen)
             {
                 CloseServiceModal();
@@ -229,6 +234,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void PollGlobalShortcutsInCity()
         {
+            if (IsNpcDialogueOpen || PartyUiInputGate.Has("dialogue") || _npcDialogueClosedFrame == Time.frameCount)
+                return;
             var host = BuildAureaNexoShortcutHost();
             if (host != null)
                 GameplayShortcutRouter.Poll(host);
@@ -236,6 +243,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void HandleSessionStateChangedInCity()
         {
+            SyncContractsFromSession();
             if (_session == null || _heroActor == null) return;
             var leader = _session.PlayerSquad != null && _session.PlayerSquad.Count > 0 ? _session.PlayerSquad[0] : null;
             if (leader == null) return;

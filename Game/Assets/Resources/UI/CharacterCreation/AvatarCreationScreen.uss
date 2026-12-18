@@ -241,6 +241,12 @@
     transition-duration: 0.18s;
 }
 
+#AvatarCreationScreenRoot .cc-side-modal--right {
+    width: 424px;
+    min-width: 392px;
+    padding: 0 20px 18px 20px;
+}
+
 #AvatarCreationScreenRoot .cc-side-modal--focused {
     border-color: #42F5FF;
 }
@@ -262,6 +268,12 @@
     justify-content: space-between;
     padding-top: 8px;
     overflow: hidden;
+}
+
+#AvatarCreationScreenRoot .cc-modal-body--right {
+    justify-content: flex-start;
+    padding-top: 6px;
+    padding-bottom: 6px;
 }
 
 #AvatarCreationScreenRoot Label.cc-section-header {
@@ -486,7 +498,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: space-between;
-    padding: 4px 16px 0 16px;
+    padding: 4px 12px 0 58px;
 }
 
 #AvatarCreationScreenRoot .cc-stage-viewport {
@@ -697,22 +709,26 @@
 }
 
 /* ============================================================================
-   MODAL DIREITO AAA — CARTÕES TARÔ FULL-BLEED E CONSOLE DE ATRIBUTOS
+   MODAL DIREITO AAA — CARTÕES TARÔ FULL-BLEED (2:3 SEM CORTE!) E CONSOLE DE ATRIBUTOS
+   Calibrado pixel-a-pixel com frame_cc_class_card_selected.png (512x768):
+   - Topo (gema/cantos): 15.2%..16.7% -> badge G1 selecionado desce para top: 16.0%, left: 15.2%
+   - Base (bisel ouro-ciano): 13.3% -> legenda sobe para bottom: 14.6% com left/right: 14.5%
    ============================================================================ */
 #AvatarCreationScreenRoot .cc-class-cards-row {
     flex-direction: row;
     justify-content: space-between;
     align-items: stretch;
-    min-height: 168px;
-    height: 260px;
-    max-height: 316px;
-    flex-grow: 2;
-    flex-shrink: 1;
+    min-height: 254px;
+    height: 274px;
+    max-height: 328px;
+    flex-grow: 0;
+    flex-shrink: 0;
+    margin-top: 2px;
     margin-bottom: 10px;
 }
 
 #AvatarCreationScreenRoot Button.cc-class-card {
-    width: 48.5%;
+    width: 48.6%;
     height: 100%;
     position: relative;
     padding: 0;
@@ -721,28 +737,28 @@
     border-width: 0;
     border-radius: 9px;
     overflow: hidden;
-    opacity: 0.80;
+    opacity: 0.84;
     align-items: stretch;
     justify-content: flex-start;
 }
 
 #AvatarCreationScreenRoot Button.cc-class-card:hover {
     background-color: rgba(6, 12, 22, 0.98);
-    scale: 1.02 1.02;
-    opacity: 0.97;
+    scale: 1.018 1.018;
+    opacity: 0.98;
 }
 
 #AvatarCreationScreenRoot Button.cc-class-card--selected {
-    scale: 1.02 1.02;
+    scale: 1.018 1.018;
     opacity: 1.0;
 }
 
 #AvatarCreationScreenRoot .cc-class-card-art-clip {
     position: absolute;
-    left: 6px;
-    right: 6px;
-    top: 7px;
-    bottom: 6px;
+    left: 5.5%;
+    right: 5.5%;
+    top: 4.5%;
+    bottom: 4.5%;
     border-radius: 6px;
     overflow: hidden;
     background-color: #050B16;
@@ -764,7 +780,7 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(4, 9, 18, 0.30);
+    background-color: rgba(4, 9, 18, 0.28);
     transition-property: opacity;
     transition-duration: 0.16s;
 }
@@ -778,50 +794,56 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 58%;
+    height: 62%;
 }
 
+/* Safe-area calibrada ao pixel para moldura idle (top 6.5%) e moldura selected (top 15.2%..16.7%) */
 #AvatarCreationScreenRoot Label.cc-class-card-grade-pill {
     position: absolute;
-    top: 12px;
-    left: 11px;
-    padding: 2px 6px;
-    background-color: rgba(5, 12, 24, 0.90);
+    top: 8.6%;
+    left: 11.5%;
+    padding: 2px 7px;
+    background-color: rgba(5, 12, 24, 0.92);
     border-width: 1px;
-    border-color: rgba(235, 198, 108, 0.78);
+    border-color: rgba(235, 198, 108, 0.80);
     border-radius: 4px;
-    font-size: 8px;
+    font-size: 8.2px;
     -unity-font-style: bold;
-    letter-spacing: 0.7px;
+    letter-spacing: 0.65px;
     color: #F7DF9A;
     -unity-text-align: middle-center;
+    white-space: nowrap;
 }
 
 #AvatarCreationScreenRoot Button.cc-class-card--selected Label.cc-class-card-grade-pill {
+    top: 16.0%;
+    left: 15.2%;
     border-color: #42F5FF;
     color: #96FAFF;
-    background-color: rgba(7, 26, 44, 0.94);
+    background-color: rgba(6, 24, 42, 0.95);
 }
 
+/* Safe-area inferior calibrada para limpar 100% da moldura selecionada (bottom 13.3%, laterais 13.7%) */
 #AvatarCreationScreenRoot .cc-class-card-caption {
     position: absolute;
-    left: 10px;
-    right: 10px;
-    bottom: 12px;
+    left: 14.5%;
+    right: 14.5%;
+    bottom: 14.6%;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
+    padding: 2px 2px 2px 2px;
 }
 
 #AvatarCreationScreenRoot Label.cc-class-card-title {
-    font-size: 12px;
+    font-size: 12.2px;
     -unity-font-style: bold;
     color: #FCE6A6;
     letter-spacing: 0.65px;
     -unity-text-align: middle-center;
     white-space: nowrap;
     margin-bottom: 3px;
-    text-shadow: 0 2px 5px rgba(0, 0, 0, 1);
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 1);
 }
 
 #AvatarCreationScreenRoot Button.cc-class-card--selected Label.cc-class-card-title {
@@ -829,8 +851,8 @@
 }
 
 #AvatarCreationScreenRoot Label.cc-class-card-role {
-    font-size: 9.2px;
-    color: #9EEBFF;
+    font-size: 9.4px;
+    color: #A6EEFF;
     white-space: normal;
     -unity-text-align: middle-center;
     padding-left: 2px;
@@ -889,36 +911,37 @@
 }
 
 #AvatarCreationScreenRoot .cc-stats-box {
-    padding: 15px 16px 15px 16px;
-    margin-bottom: 0;
-    flex-grow: 2;
-    flex-shrink: 1;
-    max-height: 440px;
+    padding: 18px 20px 16px 20px;
+    margin-bottom: 4px;
+    min-height: 292px;
+    flex-grow: 1;
+    flex-shrink: 0;
+    max-height: 500px;
     justify-content: space-between;
 }
 
 #AvatarCreationScreenRoot .cc-stat-row {
     flex-direction: column;
-    margin-bottom: 5px;
+    margin-bottom: 8px;
 }
 
 #AvatarCreationScreenRoot .cc-stat-header {
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 3px;
+    margin-bottom: 4px;
 }
 
 #AvatarCreationScreenRoot Label.cc-stat-lbl {
-    font-size: 10px;
+    font-size: 10.4px;
     -unity-font-style: bold;
-    color: #D2E8F8;
-    letter-spacing: 0.85px;
+    color: #D6EBFA;
+    letter-spacing: 0.9px;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
 }
 
 #AvatarCreationScreenRoot Label.cc-stat-val {
-    font-size: 10.5px;
+    font-size: 11px;
     -unity-font-style: bold;
     color: #6AF6FF;
     letter-spacing: 0.5px;
@@ -928,7 +951,7 @@
 
 #AvatarCreationScreenRoot .cc-stat-bar-host {
     position: relative;
-    height: 11px;
+    height: 12.5px;
     width: 100%;
 }
 
@@ -964,28 +987,27 @@
 #AvatarCreationScreenRoot .cc-hairline {
     height: 1px;
     width: 100%;
-    background-color: rgba(84, 214, 248, 0.24);
-    margin-top: 3px;
-    margin-bottom: 6px;
+    background-color: rgba(84, 214, 248, 0.28);
+    margin-top: 4px;
+    margin-bottom: 8px;
 }
 
 #AvatarCreationScreenRoot .cc-kit-row {
     flex-direction: row;
-    align-items: flex-start;
-    margin-bottom: 4px;
+    align-items: center;
+    margin-bottom: 6px;
 }
 
 #AvatarCreationScreenRoot Label.cc-kit-badge {
-    width: 22px;
-    height: 22px;
-    margin-right: 8px;
-    margin-top: 1px;
+    width: 24px;
+    height: 24px;
+    margin-right: 10px;
     border-radius: 5px;
-    background-color: rgba(14, 34, 54, 0.92);
+    background-color: rgba(14, 34, 54, 0.94);
     border-width: 1px;
-    border-color: rgba(235, 194, 96, 0.65);
+    border-color: rgba(235, 194, 96, 0.72);
     color: #F8DF98;
-    font-size: 11px;
+    font-size: 11.5px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     flex-shrink: 0;
@@ -1003,10 +1025,11 @@
 }
 
 #AvatarCreationScreenRoot Label.cc-kit-tag {
-    font-size: 8.8px;
+    font-size: 9px;
     -unity-font-style: bold;
-    color: #E5C576;
-    letter-spacing: 0.9px;
+    color: #E8C97A;
+    letter-spacing: 0.95px;
+    margin-bottom: 1px;
 }
 
 #AvatarCreationScreenRoot Label.cc-kit-tag--skill {
@@ -1014,8 +1037,8 @@
 }
 
 #AvatarCreationScreenRoot Label.cc-kit-value {
-    font-size: 10.5px;
-    color: #DCEEFB;
+    font-size: 11px;
+    color: #E4F3FD;
     white-space: normal;
 }
 
@@ -1024,16 +1047,31 @@
 }
 
 #AvatarCreationScreenRoot Label.cc-evo-strip {
-    margin-top: 4px;
-    padding: 6px 8px;
-    background-color: rgba(6, 20, 36, 0.85);
+    margin-top: 6px;
+    padding: 7px 10px;
+    background-color: rgba(6, 20, 36, 0.88);
     border-width: 1px;
-    border-color: rgba(66, 232, 255, 0.28);
-    border-radius: 5px;
-    font-size: 9.2px;
+    border-color: rgba(66, 232, 255, 0.34);
+    border-radius: 6px;
+    font-size: 9.4px;
     -unity-font-style: bold;
-    color: #8FE9FF;
-    letter-spacing: 0.4px;
+    color: #92EBFF;
+    letter-spacing: 0.35px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+#AvatarCreationScreenRoot Label.cc-stats-skills-pointer {
+    margin-top: 6px;
+    padding: 5px 8px;
+    background-color: rgba(16, 30, 48, 0.72);
+    border-width: 1px;
+    border-color: rgba(232, 192, 96, 0.36);
+    border-radius: 5px;
+    font-size: 8.8px;
+    -unity-font-style: bold;
+    color: #F6DE98;
+    letter-spacing: 0.3px;
     -unity-text-align: middle-center;
     white-space: normal;
 }
@@ -1264,6 +1302,13 @@
     background-color: #040914;
     overflow: hidden;
     flex-shrink: 0;
+    transition-property: scale, border-color;
+    transition-duration: 0.14s;
+}
+
+#AvatarCreationScreenRoot .cc-path-skill-mini:hover {
+    scale: 1.12 1.12;
+    border-color: #5CF8FF;
 }
 
 #AvatarCreationScreenRoot .cc-path-skill-mini--ult {
@@ -1271,6 +1316,10 @@
     height: 40px;
     border-width: 2px;
     border-color: #FFD054;
+}
+
+#AvatarCreationScreenRoot .cc-path-skill-mini--ult:hover {
+    border-color: #FFF0A8;
 }
 
 #AvatarCreationScreenRoot Label.cc-path-ult-strip {
@@ -1286,4 +1335,561 @@
     border-width: 1px;
     border-color: rgba(242, 198, 86, 0.44);
 }
+
+/* ============================================================================
+   DOCK EXTERNA VERTICAL DE HABILIDADES (FORA DO MODAL DIREITO — FLANCO ESQUERDO)
+   9-slice calibrado com frame_cc_skills_dock.png (512x880) — ZERO invasão no 3D!
+   ============================================================================ */
+#AvatarCreationScreenRoot .cc-ext-skills-dock {
+    position: absolute;
+    width: 264px;
+    top: 146px;
+    right: 474px;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 18px 16px 20px 16px;
+    background-color: rgba(6, 14, 26, 0.94);
+    border-width: 1.6px;
+    border-color: rgba(212, 176, 88, 0.72);
+    border-radius: 9px;
+    -unity-slice-left: 112;
+    -unity-slice-right: 112;
+    -unity-slice-top: 120;
+    -unity-slice-bottom: 120;
+    -unity-slice-scale: 0.40;
+    overflow: visible;
+    transition-property: border-color, scale;
+    transition-duration: 0.16s;
+}
+
+#AvatarCreationScreenRoot .cc-ext-skills-dock--focused {
+    border-color: #42F5FF;
+}
+
+#AvatarCreationScreenRoot .cc-ext-skills-connector {
+    position: absolute;
+    right: -13px;
+    top: 18%;
+    bottom: 18%;
+    width: 14px;
+}
+
+#AvatarCreationScreenRoot .cc-ext-skills-header {
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 6px;
+    flex-shrink: 0;
+}
+
+#AvatarCreationScreenRoot .cc-ext-skills-title-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 2px;
+}
+
+#AvatarCreationScreenRoot .cc-ext-skills-ouros {
+    margin-right: 5px;
+    flex-shrink: 0;
+}
+
+#AvatarCreationScreenRoot Label.cc-ext-skills-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 11.5px;
+    color: #FCE6A6;
+    letter-spacing: 0.85px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+#AvatarCreationScreenRoot Label.cc-ext-skills-sub {
+    font-size: 8.6px;
+    -unity-font-style: bold;
+    color: #88E8FF;
+    letter-spacing: 0.95px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    margin-bottom: 4px;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.96);
+}
+
+#AvatarCreationScreenRoot .cc-ext-skills-divider {
+    height: 10px;
+    width: 100%;
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0.88;
+}
+
+#AvatarCreationScreenRoot .cc-ext-skills-list {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+#AvatarCreationScreenRoot Button.cc-ext-skill-item {
+    height: 52px;
+    width: 100%;
+    margin-bottom: 5px;
+    padding: 5px 8px 5px 7px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    background-color: rgba(8, 19, 34, 0.88);
+    border-width: 1.2px;
+    border-color: rgba(112, 192, 224, 0.30);
+    border-radius: 7px;
+    overflow: hidden;
+    transition-property: background-color, border-color, scale, translate;
+    transition-duration: 0.14s;
+}
+
+#AvatarCreationScreenRoot Button.cc-ext-skill-item:hover,
+#AvatarCreationScreenRoot Button.cc-ext-skill-item--active {
+    background-color: rgba(14, 38, 62, 0.97);
+    border-color: #4BF5FF;
+    translate: -3px 0;
+    scale: 1.02 1.02;
+}
+
+#AvatarCreationScreenRoot Button.cc-ext-skill-item--ult {
+    background-color: rgba(24, 18, 9, 0.92);
+    border-color: rgba(245, 200, 84, 0.62);
+}
+
+#AvatarCreationScreenRoot Button.cc-ext-skill-item--ult:hover,
+#AvatarCreationScreenRoot Button.cc-ext-skill-item--ult.cc-ext-skill-item--active {
+    background-color: rgba(38, 28, 12, 0.98);
+    border-color: #FFE48A;
+}
+
+#AvatarCreationScreenRoot .cc-ext-skill-accent {
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    border-radius: 2px;
+}
+
+#AvatarCreationScreenRoot .cc-ext-skill-icon-wrap {
+    width: 38px;
+    height: 38px;
+    margin-left: 4px;
+    margin-right: 8px;
+    border-radius: 6px;
+    border-width: 1.4px;
+    border-color: rgba(212, 178, 92, 0.72);
+    background-color: #040A16;
+    overflow: hidden;
+    position: relative;
+    flex-shrink: 0;
+}
+
+#AvatarCreationScreenRoot .cc-ext-skill-icon {
+    width: 100%;
+    height: 100%;
+}
+
+#AvatarCreationScreenRoot Label.cc-ext-skill-slot-badge {
+    position: absolute;
+    right: 1px;
+    bottom: 1px;
+    min-width: 13px;
+    height: 13px;
+    padding: 0 3px;
+    background-color: rgba(4, 10, 20, 0.94);
+    border-width: 1px;
+    border-color: rgba(112, 224, 255, 0.62);
+    border-radius: 3px;
+    font-size: 7.5px;
+    -unity-font-style: bold;
+    color: #E6FAFF;
+    -unity-text-align: middle-center;
+}
+
+#AvatarCreationScreenRoot Label.cc-ext-skill-slot-badge--ult {
+    border-color: #FFD55A;
+    color: #FFE996;
+    background-color: rgba(36, 22, 4, 0.96);
+}
+
+#AvatarCreationScreenRoot .cc-ext-skill-text-col {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    overflow: hidden;
+    margin-right: 4px;
+}
+
+#AvatarCreationScreenRoot Label.cc-ext-skill-name {
+    font-size: 10.6px;
+    -unity-font-style: bold;
+    color: #F4F9FF;
+    -unity-text-align: middle-left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    width: 100%;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.98);
+}
+
+#AvatarCreationScreenRoot Button.cc-ext-skill-item:hover Label.cc-ext-skill-name,
+#AvatarCreationScreenRoot Button.cc-ext-skill-item--active Label.cc-ext-skill-name {
+    color: #FFF4C8;
+}
+
+#AvatarCreationScreenRoot Label.cc-ext-skill-meta {
+    font-size: 8.6px;
+    color: #8CD6F0;
+    -unity-text-align: middle-left;
+    white-space: nowrap;
+    margin-top: 2px;
+}
+
+#AvatarCreationScreenRoot .cc-ext-skill-right-col {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+#AvatarCreationScreenRoot Label.cc-ext-skill-elem-badge {
+    padding: 2px 5px;
+    border-radius: 4px;
+    border-width: 1px;
+    background-color: rgba(6, 16, 30, 0.92);
+    font-size: 7.5px;
+    -unity-font-style: bold;
+    letter-spacing: 0.45px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    margin-right: 3px;
+}
+
+#AvatarCreationScreenRoot Label.cc-ext-skill-chevron {
+    font-size: 10px;
+    color: rgba(132, 212, 240, 0.65);
+    -unity-text-align: middle-center;
+}
+
+#AvatarCreationScreenRoot Button.cc-ext-skill-item:hover Label.cc-ext-skill-chevron,
+#AvatarCreationScreenRoot Button.cc-ext-skill-item--active Label.cc-ext-skill-chevron {
+    color: #5CF8FF;
+}
+
+#AvatarCreationScreenRoot Label.cc-ext-skills-hint {
+    margin-top: 4px;
+    font-size: 8.6px;
+    -unity-font-style: bold;
+    color: #E8CA7A;
+    letter-spacing: 0.45px;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.96);
+}
+
+/* ============================================================================
+   MODAL ALERT CÓSMICO 100% PERSONALIZADO AAA DE DETALHES DA HABILIDADE (NO HOVER)
+   Usa moldura exclusiva frame_cc_skill_alert_modal.png + medallion_cc_skill_alert.png
+   e tipografia PlanetDiscoverCosmicTitle (100% escopado em #AvatarCreationScreenRoot)
+   ============================================================================ */
+#AvatarCreationScreenRoot .cc-skill-alert-modal {
+    position: absolute;
+    width: 486px;
+    min-height: 426px;
+    overflow: visible;
+    opacity: 1;
+    scale: 1 1;
+    transition-property: opacity, scale;
+    transition-duration: 0.14s, 0.16s;
+    transition-timing-function: ease-out, ease-out-back;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-modal--hidden {
+    opacity: 0;
+    scale: 0.95 0.95;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-frame-art {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(6, 13, 26, 0.97);
+    border-width: 2px;
+    border-color: rgba(226, 188, 96, 0.86);
+    border-radius: 12px;
+    -unity-background-scale-mode: stretch-to-fill;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-vfx-canvas {
+    position: absolute;
+    left: 16px;
+    top: 14px;
+    right: 16px;
+    bottom: 14px;
+}
+
+/* Safe-area interna calibrada para limpar 100% dos diamantes topo/base e trilhos laterais da moldura */
+#AvatarCreationScreenRoot .cc-skill-alert-content {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 64px 36px 50px 36px;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-header {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-medallion-wrap {
+    width: 72px;
+    height: 72px;
+    margin-right: 13px;
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-medallion-halo {
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    right: 2px;
+    bottom: 2px;
+    border-radius: 36px;
+    border-width: 2px;
+    border-color: rgba(74, 240, 255, 0.65);
+    background-color: rgba(5, 16, 30, 0.94);
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-icon-mask {
+    width: 50px;
+    height: 50px;
+    border-radius: 25px;
+    overflow: hidden;
+    background-color: #040914;
+    align-items: center;
+    justify-content: center;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-icon {
+    width: 100%;
+    height: 100%;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-medallion-ring {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-alert-slot-badge {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background-color: rgba(5, 16, 30, 0.97);
+    border-width: 1.4px;
+    border-color: #4BF5FF;
+    font-size: 9.5px;
+    -unity-font-style: bold;
+    color: #E8FAFF;
+    -unity-text-align: middle-center;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-alert-slot-badge--ult {
+    background-color: rgba(42, 26, 4, 0.98);
+    border-color: #FFD65C;
+    color: #FFF0A8;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-title-col {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-alert-kicker {
+    font-size: 8.8px;
+    -unity-font-style: bold;
+    letter-spacing: 1.1px;
+    color: #6AF6FF;
+    margin-bottom: 2px;
+    white-space: nowrap;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.98);
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-alert-title {
+    -unity-font-definition: resource("Fonts/PlanetDiscoverCosmicTitle");
+    font-size: 17.5px;
+    color: #FFE8A0;
+    letter-spacing: 0.7px;
+    -unity-text-align: middle-left;
+    white-space: normal;
+    margin-bottom: 2px;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-alert-subtitle {
+    font-size: 9.6px;
+    color: #B4DDF2;
+    letter-spacing: 0.45px;
+    -unity-text-align: middle-left;
+    white-space: nowrap;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-pills-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 7px;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-alert-pill {
+    padding: 3px 8px;
+    margin-right: 5px;
+    margin-bottom: 4px;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: rgba(112, 212, 245, 0.45);
+    background-color: rgba(8, 22, 38, 0.92);
+    font-size: 9.2px;
+    -unity-font-style: bold;
+    letter-spacing: 0.35px;
+    color: #DFF6FF;
+    -unity-text-align: middle-center;
+    white-space: nowrap;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-pill--mp {
+    border-color: rgba(66, 224, 255, 0.62);
+    background-color: rgba(8, 30, 48, 0.94);
+    color: #7CF4FF;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-pill--ct {
+    border-color: rgba(168, 134, 255, 0.58);
+    background-color: rgba(24, 16, 48, 0.92);
+    color: #D6C4FF;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-pill--cd {
+    border-color: rgba(242, 194, 86, 0.60);
+    background-color: rgba(34, 24, 10, 0.92);
+    color: #FFE094;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-pill--range {
+    border-color: rgba(82, 232, 186, 0.52);
+    background-color: rgba(8, 30, 28, 0.92);
+    color: #9CF7DB;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-divider {
+    height: 10px;
+    width: 100%;
+    margin-bottom: 7px;
+    -unity-background-scale-mode: scale-to-fit;
+    opacity: 0.90;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-section-box {
+    flex-direction: column;
+    padding: 8px 11px;
+    margin-bottom: 7px;
+    background-color: rgba(6, 15, 28, 0.88);
+    border-width: 1px;
+    border-color: rgba(96, 196, 234, 0.28);
+    border-radius: 6px;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-alert-sec-hdr {
+    font-size: 8.4px;
+    -unity-font-style: bold;
+    letter-spacing: 1.05px;
+    color: #E8C97A;
+    margin-bottom: 3px;
+    -unity-text-align: middle-left;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-alert-desc-text {
+    font-size: 11.4px;
+    -unity-font-style: normal;
+    color: #ECF6FF;
+    white-space: normal;
+    -unity-text-align: middle-left;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-alert-vfx-text {
+    margin-top: 4px;
+    font-size: 9.6px;
+    -unity-font-style: italic;
+    color: #8CD6F0;
+    white-space: normal;
+    -unity-text-align: middle-left;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-metrics-row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: stretch;
+    margin-bottom: 7px;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-metric-card {
+    width: 48.8%;
+    padding: 7px 9px;
+    background-color: rgba(7, 17, 32, 0.90);
+    border-width: 1px;
+    border-color: rgba(126, 204, 236, 0.28);
+    border-radius: 6px;
+    flex-direction: column;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-alert-metric-val {
+    font-size: 9.6px;
+    -unity-font-style: normal;
+    color: #D8F0FF;
+    white-space: normal;
+    -unity-text-align: middle-left;
+}
+
+#AvatarCreationScreenRoot .cc-skill-alert-synergy-box {
+    padding: 7px 11px;
+    background-color: rgba(24, 19, 8, 0.88);
+    border-width: 1.2px;
+    border-color: rgba(235, 194, 92, 0.56);
+    border-radius: 6px;
+    flex-direction: column;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-alert-synergy-hdr {
+    font-size: 8.6px;
+    -unity-font-style: bold;
+    letter-spacing: 1.0px;
+    color: #FFE28C;
+    margin-bottom: 2px;
+    -unity-text-align: middle-left;
+}
+
+#AvatarCreationScreenRoot Label.cc-skill-alert-synergy-val {
+    font-size: 9.8px;
+    -unity-font-style: normal;
+    color: #F4E8C4;
+    white-space: normal;
+    -unity-text-align: middle-left;
+}
+
 

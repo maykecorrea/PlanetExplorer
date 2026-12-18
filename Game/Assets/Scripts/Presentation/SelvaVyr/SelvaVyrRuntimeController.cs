@@ -1,0 +1,1151 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.SelvaVyr;
+using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.SelvaVyr
+{
+    /// <summary>
+    /// Controlador Runtime AAA da <b>6ª Fase — Capítulo VI: Selva Venenosa de Vyr ("A Flor Dentro do Veneno")</b>
+    /// (<c>Scene_SelvaVyr.unity</c>):
+    /// - Constrói o mundo selvagem bioluminescente 400m × 400m via <see cref="SelvaVyrWorldBuilder"/> (4 Zonas:
+    ///   06a Pântano de Esporos → 06b Raízes da Copa-Mãe → 06c Berçário Dracônico → 06d Santuário da Draga Alquímica);
+    /// - Recrutamento e combate acompanhado de <b>Nyra Astria (Híbrida Dracônica)</b> com sua arma única <c>wpn_leg_hibrida</c>;
+    /// - Puzzle integrado <b>A Respiração da Copa-Mãe</b> (3 Flores-Mãe Alfa/Beta/Gama) + <b>Dilema Moral da Cria Albina</b> (3 vias);
+    /// - Combate em tempo real com monstros progressivos (Lv. 65 → 78), Mini-Boss <b>Soberana Bioluminescente de Vyr (Lv. 75)</b>
+    ///   e Boss Final <b>Alquimista Corrompido da Ordem (Lv. 78 · 3 fases + BossUnique <c>boss_manoplas_soberana_vyr</c>)</b>;
+    /// - Conquista do <b>Fragmento 6/7 — Cristal da Vida</b> + HUD Unificado AAA, Minimapa Holográfico,
+    ///   Crônicas de ANU, Chat Global, Rádio Cósmica (<c>Audio/BGM/bgm_selva_vyr</c> com fallback automático para
+    ///   <c>Audio/BGM/bgm_vaelmora</c>) e 100% conformidade com <see cref="InteractableVisualGuard"/>.
+    /// </summary>
+    public sealed partial class SelvaVyrRuntimeController : MonoBehaviour
+    {
+        public static string ReturnSceneName = "PlanetDiscover";
+
+        public Camera MainCamera;
+        public float HeroMoveSpeed = 6.8f;
+        public float OrbitYawDegrees = 0f;
+        public float OrbitPitchDegrees = 20f;
+        public float OrbitDistanceMeters = 10.4f;
+
+        public SelvaVyrZoneId CurrentZone { get; private set; } = SelvaVyrZoneId.Zone06a_PantanoDeEsporos;
+        public Transform HeroTransform => _heroActor;
+        public Transform NyraTransform => _nyraFollowActor;
+        public SelvaVyrProgress Progress => _progress;
+        public SelvaVyrBuiltWorld BuiltWorld => _world;
+
+        private GameSession _session;
+        private CombatUnitState _heroUnit;
+        private SelvaVyrProgress _progress;
+        private SelvaVyrBuiltWorld _world;
+
+        private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
+        private Transform _heroActor;
+        private float _floorY;
+        private float _jumpVelY;
+        private bool _grounded = true;
+        private bool _orbitDragging;
+        private Vector2 _lastPointer;
+
+        // Auto-movimento por clique no solo
+        private bool _hasMoveTarget;
+        private Vector3 _moveTargetPos;
+
+        // Nyra Astria acompanhando em campo após recrutamento
+        private Transform _nyraFollowActor;
+        private float _nyraSkillCooldown;
+
+        // Proximidade [F] & Modais Cósmicos Ornamentados AAA
+        private SelvaVyrInteractableStation _nearestStation;
+        private WorldLootDrop3D _nearestLootDrop;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private bool _narrativeModalOpen;
+        private GameObject _narrativeModalPanel;
+        private Text _narrativeModalTitle;
+        private Text _narrativeModalBody;
+        private Transform _narrativeModalButtonsRoot;
+        private Text _zoneBannerText;
+        private GameObject _toastRootGo;
+        private Text _toastText;
+        private float _toastTimer;
+        private float _venomHazardTick;
+        private bool _isRewindingDeath;
+        private bool _usedDropInSelvaBgm;
+
+        private Canvas _hudCanvas;
+        private Font _hudFont;
+        private SaveSlotsModalPanel _saveSlotsModal;
+
+        private bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+
+        private bool IsUiBlockingMovement =>
+            _narrativeModalOpen
+            || _isRewindingDeath
+            || IsGameplayUiBlockingWorld()
+            || (_saveSlotsModal != null && _saveSlotsModal.IsOpen)
+            || UIInputBlocker.IsModalOpen;
+
+        private void Awake()
+        {
+            if (MainCamera == null) MainCamera = Camera.main;
+            if (MainCamera == null)
+            {
+                var camGo = new GameObject("Main Camera");
+                camGo.tag = "MainCamera";
+                MainCamera = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+            MainCamera.farClipPlane = 1800f;
+            MainCamera.clearFlags = CameraClearFlags.SolidColor;
+            MainCamera.backgroundColor = new Color(0.04f, 0.12f, 0.14f, 1f);
+        }
+
+        private void Start()
+        {
+            InitializeRuntime();
+        }
+
+        public void InitializeRuntime(GameSession injectedSession = null)
+        {
+            if (_world != null) return;
+
+            _session = injectedSession ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession(7760);
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+
+            _progress = SelvaVyrProgress.FromSaveString(_session.SelvaVyrProgressSerialized);
+            _session.CurrentSaveSceneName = SelvaVyrIds.SceneName;
+            _session.CurrentSaveLocationLabel = "Selva de Vyr — 06a Pântano de Esporos";
+            _session.NotifyWorldPlanetVisited(SelvaVyrIds.SpacePlanetId);
+
+            if (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+            {
+                _heroUnit = _session.PlayerSquad[0];
+                KharDunWorldCombatController.ApplyCurveTo(_heroUnit);
+                if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
+            }
+
+            // 1. Constrói o mundo 3D bioluminescente 400m×400m de Selva Venenosa de Vyr
+            var builder = new SelvaVyrWorldBuilder();
+            _world = builder.Build(transform);
+
+            // 2. Spawna o Herói no Cais de Raízes Vivas (ou pose restaurada do save!)
+            SpawnHeroAtStartOrSavedPose();
+
+            // 3. Spawna os monstros progressivos (Lv. 65 -> 78), Mini-Boss Soberana e Boss Final Alquimista Corrompido
+            SpawnAllSelvaVyrEnemies();
+
+            // 4. Sincroniza estado visual salvo (3 Flores-Mãe, Barreira de Esporos, Baús, Checkpoints, Cristal 6 e Nyra)
+            ApplySavedWorldVisualState();
+
+            // 5. Monta HUD Unificado AAA, Minimapa, Crônicas, Dock, Chat, Rádio e Modais Cósmicos
+            BuildOverlayHudAndModal();
+            EnsureUnifiedSelvaVyrHudAndSystems();
+
+            // 6. Auto-save obrigatório na 1ª entrada no planeta + LiveWorldPoseSync para F5/Checkpoints
+            _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
+            if (Application.isPlaying)
+            {
+                _session.TryAutoSaveOnFirstPlanetEntry(
+                    SelvaVyrIds.SpacePlanetId,
+                    "Selva de Vyr · 06a Pântano de Esporos",
+                    SelvaVyrIds.SceneName,
+                    out _);
+            }
+
+            // 7. Trava obrigatória de visual 3D em runtime (docs/INTERACTABLE_VISUAL_GUARD.md)
+            InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "SelvaVyr");
+
+            if (!_progress.IntroSeen && Application.isPlaying)
+            {
+                _progress.IntroSeen = true;
+                PersistProgress();
+                ShowToast(IsEnglish
+                    ? "✦ Welcome to Poisonous Jungle of Vyr (Ch. VI)! Speak with Nyra Astria [F] in the Spore Swamp."
+                    : "✦ Bem-vindo à Selva Venenosa de Vyr (Cap. VI)! Fale com Nyra Astria [F] no Pântano de Esporos.", 4.8f);
+            }
+        }
+
+        private void SyncLiveHeroPoseToSession(GameSession targetSession)
+        {
+            if (targetSession == null || _heroActor == null) return;
+            targetSession.UpdateLiveHeroPose(
+                _heroActor.position.x,
+                _heroActor.position.z,
+                _heroActor.eulerAngles.y,
+                SelvaVyrIds.SceneName);
+            targetSession.CurrentSaveLocationLabel = $"Selva de Vyr · {SelvaVyrWorldData.GetZoneDisplayName(CurrentZone)}";
+            if (_progress != null)
+                targetSession.SaveSelvaVyrProgress(_progress.ToSaveString());
+        }
+
+        private void OnDestroy()
+        {
+            _combatService?.Dispose();
+            CleanupUnifiedSelvaVyrHudSubscriptions();
+            if (_usedDropInSelvaBgm && GameAudioManager.Instance != null)
+                GameAudioManager.Instance.SetAutoEnvironmentMode();
+            if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
+                _session.LiveWorldPoseSync = null;
+        }
+
+        private void Update()
+        {
+            if (_world == null || _heroActor == null) return;
+            float dt = Mathf.Min(0.05f, Time.deltaTime);
+
+            TickAmbientWorldVfx(dt);
+            TickToast(dt);
+            PollGlobalShortcutsInSelvaVyr();
+
+            if (!IsUiBlockingMovement)
+            {
+                TickCameraOrbitInput(dt);
+                TickHeroLocomotionAndGroundClick(dt);
+                TickNyraCompanionFollowAndBreath(dt);
+                TickCombatAndEnemies(dt);
+                TickInteractionProximityAndPrompt(dt);
+            }
+            else
+            {
+                _worldPrompt.Hide(dt);
+                var kb = Keyboard.current;
+                if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
+                    CloseNarrativeModal();
+            }
+
+            UpdateCameraTransform();
+            UpdateZoneBannerAndHud();
+        }
+
+        private void SpawnHeroAtStartOrSavedPose()
+        {
+            float sx = SelvaVyrWorldData.DefaultSpawnX;
+            float sz = SelvaVyrWorldData.DefaultSpawnZ;
+            float syaw = 0f;
+
+            if (_session != null && _session.ConsumePendingRestoreExactSavedPose())
+            {
+                bool sceneMatches = string.IsNullOrEmpty(_session.CurrentSaveSceneName)
+                    || string.Equals(_session.CurrentSaveSceneName, SelvaVyrIds.SceneName, StringComparison.OrdinalIgnoreCase);
+                if (sceneMatches && (Mathf.Abs(_session.HeroWorldX) > 0.01f || Mathf.Abs(_session.HeroWorldZ) > 0.01f))
+                {
+                    float candidateY = SelvaVyrWorldData.SampleWalkableFloorY(_session.HeroWorldX, _session.HeroWorldZ, out bool ok);
+                    if (ok)
+                    {
+                        sx = _session.HeroWorldX;
+                        sz = _session.HeroWorldZ;
+                        syaw = _session.HeroYawDegrees;
+                        _floorY = candidateY;
+                    }
+                }
+            }
+
+            _floorY = SelvaVyrWorldData.SampleWalkableFloorY(sx, sz, out _);
+            Vector3 spawnPos = new Vector3(sx, _floorY, sz);
+
+            _heroRig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
+                existingPlaceholder: null,
+                fallbackSpawnPos: spawnPos,
+                fallbackYawDegrees: syaw,
+                session: _session,
+                parent: null,
+                combatStance: true,
+                equipWeapon: true);
+
+            if (_heroRig != null && _heroRig.Transform != null)
+            {
+                _heroActor = _heroRig.Transform;
+                _heroActor.name = "Hero_SelvaVyr";
+                _heroActor.position = new Vector3(sx, _floorY + _heroRig.FootOffsetY, sz);
+                _heroActor.rotation = Quaternion.Euler(0f, syaw, 0f);
+                if (_heroUnit != null)
+                    HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, _heroUnit, _session?.Avatar);
+            }
+            else
+            {
+                var fb = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Capsule);
+                fb.name = "Hero_SelvaVyr";
+                fb.transform.position = spawnPos + Vector3.up;
+                _heroActor = fb.transform;
+            }
+        }
+
+        private void ApplySavedWorldVisualState()
+        {
+            if (_world == null || _progress == null) return;
+
+            UpdateMotherFlowerBeaconColor(SelvaVyrInteractKind.MotherFlowerAlpha, _progress.MotherFlowerAlphaPollinated);
+            UpdateMotherFlowerBeaconColor(SelvaVyrInteractKind.MotherFlowerBeta, _progress.MotherFlowerBetaPollinated);
+            UpdateMotherFlowerBeaconColor(SelvaVyrInteractKind.MotherFlowerGamma, _progress.MotherFlowerGammaPollinated);
+
+            if (_progress.DredgeBarrierOpened)
+                SetDredgeBarrierVisualOpen(true);
+
+            foreach (var cp in _world.Checkpoints)
+            {
+                if (cp.Value != null)
+                    cp.Value.SetActivated(_progress.ActivatedCheckpoints.Contains(cp.Key), instant: true);
+            }
+
+            foreach (var ch in _world.ChestRoots)
+            {
+                if (ch.Value != null && _progress.OpenedChests.Contains(ch.Key))
+                    ch.Value.SetActive(false);
+            }
+
+            if (_world.LifeCrystalAltarRoot != null)
+                _world.LifeCrystalAltarRoot.SetActive(_progress.AlchemistBossDefeated && !_progress.CrystalClaimed);
+
+            if (_progress.NyraRecruited)
+                ActivateNyraCompanionInField();
+        }
+
+        private void UpdateMotherFlowerBeaconColor(SelvaVyrInteractKind kind, bool pollinated)
+        {
+            if (_world == null || !_world.MotherFlowerBeacons.TryGetValue(kind, out var mr) || mr == null || mr.sharedMaterial == null)
+                return;
+            Color col = pollinated ? new Color(1.00f, 0.88f, 0.30f, 1f) : new Color(0.68f, 0.24f, 0.96f, 1f);
+            if (mr.sharedMaterial.HasProperty("_BaseColor")) mr.sharedMaterial.SetColor("_BaseColor", col);
+            if (mr.sharedMaterial.HasProperty("_EmissionColor"))
+            {
+                mr.sharedMaterial.EnableKeyword("_EMISSION");
+                mr.sharedMaterial.SetColor("_EmissionColor", col * 2.8f);
+            }
+        }
+
+        private void SetDredgeBarrierVisualOpen(bool open)
+        {
+            if (_world?.DredgeBarrierSporeWall != null)
+                _world.DredgeBarrierSporeWall.SetActive(!open);
+            if (_world?.DredgeBarrierVisualRoot != null && open)
+                _world.DredgeBarrierVisualRoot.transform.position = new Vector3(0f, 14.5f, 74f);
+        }
+
+        private void ActivateNyraCompanionInField()
+        {
+            if (_world?.NyraNpcRoot != null)
+                _world.NyraNpcRoot.SetActive(false);
+
+            if (_nyraFollowActor != null) return;
+            var nyraPrefab = Resources.Load<GameObject>("Models/Characters/Legendaries/Legendary_05_NyraAstria");
+            if (nyraPrefab == null) return;
+
+            Vector3 pos = _heroActor != null ? _heroActor.position + new Vector3(2.2f, 0f, -1.8f) : new Vector3(2f, 0f, -158f);
+            var go = Instantiate(nyraPrefab);
+            go.name = "Companion_NyraAstria";
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            go.transform.position = pos;
+            _nyraFollowActor = go.transform;
+        }
+
+        private void TickAmbientWorldVfx(float dt)
+        {
+            if (_world == null) return;
+            float t = Time.time;
+
+            for (int i = 0; i < _world.FloatingJellyfish.Count; i++)
+            {
+                var jf = _world.FloatingJellyfish[i];
+                if (jf.Body == null) continue;
+                float a = jf.Phase + t * jf.Speed;
+                float x = jf.BasePos.x + Mathf.Cos(a) * jf.DriftRadius;
+                float y = jf.BasePos.y + Mathf.Sin(t * 0.9f + jf.Phase) * jf.BobAmp;
+                float z = jf.BasePos.z + Mathf.Sin(a) * jf.DriftRadius;
+                jf.Body.position = new Vector3(x, y, z);
+                jf.Body.Rotate(Vector3.up, 12f * dt, Space.Self);
+            }
+
+            float pulse = 0.85f + 0.25f * Mathf.Sin(t * 2.1f);
+            for (int i = 0; i < _world.PulsingVenomMaterials.Count; i++)
+            {
+                var mat = _world.PulsingVenomMaterials[i];
+                if (mat != null && mat.HasProperty("_EmissionColor"))
+                {
+                    Color baseCol = i == 0 ? new Color(0.12f, 0.82f, 0.68f) : new Color(0.64f, 0.20f, 0.98f);
+                    mat.SetColor("_EmissionColor", baseCol * (1.75f * pulse));
+                }
+            }
+        }
+
+        private void TickCameraOrbitInput(float dt)
+        {
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+            if (mouse.rightButton.isPressed)
+            {
+                Vector2 pos = mouse.position.ReadValue();
+                if (_orbitDragging)
+                {
+                    Vector2 delta = pos - _lastPointer;
+                    OrbitYawDegrees += delta.x * 0.24f;
+                    OrbitPitchDegrees = Mathf.Clamp(OrbitPitchDegrees - delta.y * 0.18f, 8f, 62f);
+                }
+                _orbitDragging = true;
+                _lastPointer = pos;
+            }
+            else
+            {
+                _orbitDragging = false;
+            }
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(scroll) > 0.01f)
+                OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.012f, 5.5f, 20f);
+        }
+
+        private void TickHeroLocomotionAndGroundClick(float dt)
+        {
+            var kb = Keyboard.current;
+            Vector2 move = Vector2.zero;
+            if (kb != null)
+            {
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
+            }
+
+            bool sprint = kb != null && kb.leftShiftKey.isPressed;
+
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsPointerOverUi())
+                HandleWorldLeftClick(mouse.position.ReadValue());
+
+            Vector3 wishDir = Vector3.zero;
+            if (move.sqrMagnitude > 0.01f)
+            {
+                _hasMoveTarget = false;
+                Quaternion yawQ = Quaternion.Euler(0f, OrbitYawDegrees, 0f);
+                wishDir = (yawQ * new Vector3(move.x, 0f, move.y)).normalized;
+            }
+            else if (_hasMoveTarget)
+            {
+                Vector3 toTarget = _moveTargetPos - _heroActor.position;
+                toTarget.y = 0f;
+                if (toTarget.magnitude > 0.9f)
+                    wishDir = toTarget.normalized;
+                else
+                    _hasMoveTarget = false;
+            }
+
+            float castMoveMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
+            float speed = HeroMoveSpeed * (sprint ? 1.42f : 1.0f) * castMoveMult;
+            Vector3 cur = _heroActor.position;
+            if (wishDir.sqrMagnitude > 0.001f)
+            {
+                Vector3 next = cur + wishDir * (speed * dt);
+                bool barrierBlocked = !_progress.DredgeBarrierOpened && next.z > 71.5f && cur.z <= 72.5f && Mathf.Abs(next.x) < 24f;
+                float nextFloorY = SelvaVyrWorldData.SampleWalkableFloorY(next.x, next.z, out bool nextWalkable);
+                if (!barrierBlocked && nextWalkable && Mathf.Abs(nextFloorY - _floorY) <= 2.8f)
+                {
+                    cur.x = next.x;
+                    cur.z = next.z;
+                    _floorY = nextFloorY;
+                }
+                else
+                {
+                    float yX = SelvaVyrWorldData.SampleWalkableFloorY(next.x, cur.z, out bool okX);
+                    if (!barrierBlocked && okX && Mathf.Abs(yX - _floorY) <= 2.8f) { cur.x = next.x; _floorY = yX; }
+                    float yZ = SelvaVyrWorldData.SampleWalkableFloorY(cur.x, next.z, out bool okZ);
+                    if (!barrierBlocked && okZ && Mathf.Abs(yZ - _floorY) <= 2.8f) { cur.z = next.z; _floorY = yZ; }
+                }
+
+                Quaternion targetRot = Quaternion.LookRotation(wishDir, Vector3.up);
+                _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, targetRot, 1f - Mathf.Exp(-12f * dt));
+
+                if (GameSettingsManager.CameraMode == CameraFollowMode.FluidAutoFollow && !_orbitDragging && Mathf.Abs(move.x) > 0.15f)
+                    OrbitYawDegrees = Mathf.LerpAngle(OrbitYawDegrees, _heroActor.eulerAngles.y, 1f - Mathf.Exp(-2.4f * dt));
+            }
+
+            // Pulo (tecla Q ou C — Espaço é reservado para Auto-Attack conforme padrão oficial!)
+            if (_grounded && kb != null && (kb.qKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame))
+            {
+                _jumpVelY = 6.8f;
+                _grounded = false;
+            }
+            if (!_grounded)
+            {
+                _jumpVelY -= 19.5f * dt;
+                cur.y += _jumpVelY * dt;
+                float groundTarget = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+                if (cur.y <= groundTarget)
+                {
+                    cur.y = groundTarget;
+                    _jumpVelY = 0f;
+                    _grounded = true;
+                }
+            }
+            else
+            {
+                cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+            }
+
+            _heroActor.position = cur;
+
+            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+            if (animCtrl != null)
+            {
+                float moveSpeedNorm = wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f;
+                animCtrl.SetExplorationLocomotion(moveSpeedNorm, sprint, _floorY, dt);
+            }
+
+            // Poças de veneno ácido com dano ambiental (protegido fora das poças e sobre passarelas elevadas de raízes!)
+            _venomHazardTick -= dt;
+            if (_venomHazardTick <= 0f)
+            {
+                bool inSurfacePool = SelvaVyrWorldData.IsSurfaceAcidVenomPool(cur.x, cur.z);
+                bool inDeepLagoon = SelvaVyrWorldData.IsVenomLagoonOrGorge(cur.x, cur.z);
+                float checkY = SelvaVyrWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool onDeck);
+                bool exposedToVenom = (inSurfacePool && _floorY < 1.75f && cur.y <= _floorY + 0.65f)
+                                   || (inDeepLagoon && !onDeck && cur.y <= checkY + 0.5f);
+                if (exposedToVenom)
+                {
+                    _venomHazardTick = 1.15f;
+                    ApplyDamageToHero(Mathf.Max(22, _heroUnit != null ? _heroUnit.MaxHp / 20 : 40), "VENENO ÁCIDO DE VYR", DamagePopupKind.Poison);
+                }
+            }
+        }
+
+        private void TickNyraCompanionFollowAndBreath(float dt)
+        {
+            if (_nyraFollowActor == null || _heroActor == null) return;
+            Vector3 desired = _heroActor.position - _heroActor.forward * 2.5f + _heroActor.right * 1.9f;
+            float gy = SelvaVyrWorldData.SampleWalkableFloorY(desired.x, desired.z, out bool ok);
+            desired.y = ok ? gy : _floorY;
+
+            Vector3 nPos = _nyraFollowActor.position;
+            Vector3 delta = desired - nPos;
+            delta.y = 0f;
+            if (delta.magnitude > 1.35f)
+            {
+                Vector3 step = delta.normalized * Mathf.Min(delta.magnitude, HeroMoveSpeed * 1.18f * dt);
+                nPos.x += step.x;
+                nPos.z += step.z;
+                float fy = SelvaVyrWorldData.SampleWalkableFloorY(nPos.x, nPos.z, out bool okStep);
+                nPos.y = okStep ? fy : _floorY;
+                _nyraFollowActor.position = nPos;
+                _nyraFollowActor.rotation = Quaternion.Slerp(_nyraFollowActor.rotation, Quaternion.LookRotation(delta.normalized, Vector3.up), 10f * dt);
+            }
+
+            // Nyra Astria desfere Sopro Cósmico Elemental e regenera o herói com esporos dourados!
+            _nyraSkillCooldown -= dt;
+            if (_nyraSkillCooldown <= 0f && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            {
+                float dist = Vector3.Distance(nPos, _selectedEnemy.Root.position);
+                if (dist <= 22f)
+                {
+                    _nyraSkillCooldown = 2.6f;
+                    Vector3 aim = _selectedEnemy.Root.position - nPos;
+                    aim.y = 0f;
+                    if (aim.sqrMagnitude > 0.01f)
+                        _nyraFollowActor.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
+                    int nyraDmg = Mathf.Max(85, (_heroUnit != null ? _heroUnit.EffectiveAtk : 220) * 6 / 10);
+                    DealDamageToEnemy(_selectedEnemy, nyraDmg, isCrit: false, "NYRA · SOPRO CÓSMICO");
+
+                    if (_heroUnit != null && _heroUnit.CurrentHp > 0 && _heroUnit.CurrentHp < _heroUnit.MaxHp)
+                    {
+                        int heal = Mathf.Max(25, _heroUnit.MaxHp / 25);
+                        _heroUnit.CurrentHp = Mathf.Min(_heroUnit.MaxHp, _heroUnit.CurrentHp + heal);
+                        FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.85f, heal, DamagePopupKind.Heal);
+                    }
+                }
+            }
+        }
+
+        private void TickInteractionProximityAndPrompt(float dt)
+        {
+            _nearestStation = null;
+            _nearestLootDrop = null;
+
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null && _heroActor != null)
+                _nearestLootDrop = lootMgr.FindNearestCollectible(_heroActor.position, 4.2f);
+
+            float bestDist = float.MaxValue;
+            if (_nearestLootDrop == null && _world != null && _heroActor != null)
+            {
+                Vector3 hp = _heroActor.position;
+                for (int i = 0; i < _world.Interactables.Count; i++)
+                {
+                    var st = _world.Interactables[i];
+                    if (st == null || !st.gameObject.activeInHierarchy) continue;
+                    float d = Vector3.Distance(hp, st.transform.position);
+                    if (d <= st.SearchRadiusMeters && d < bestDist)
+                    {
+                        bestDist = d;
+                        _nearestStation = st;
+                    }
+                }
+            }
+
+            if (_nearestLootDrop != null)
+            {
+                string txt = WorldInteractPromptView.CurrentInteractText(_nearestLootDrop.BuildPromptText(GameSettingsManager.CurrentLanguage), socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestLootDrop.transform.position + Vector3.up * 1.15f, txt, true, dt);
+            }
+            else if (_nearestStation != null)
+            {
+                string label = IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt;
+                string txt = WorldInteractPromptView.CurrentInteractText(label, socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
+            }
+            else
+            {
+                _worldPrompt.Hide(dt);
+            }
+
+            var kb = Keyboard.current;
+            if (kb != null && kb.fKey.wasPressedThisFrame)
+                ExecuteCurrentInteract();
+        }
+
+        private void ExecuteCurrentInteract()
+        {
+            if (_nearestLootDrop != null)
+            {
+                var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+                if (lootMgr != null && _session != null)
+                {
+                    lootMgr.TryCollect(_nearestLootDrop, _session, _heroActor, msg => ShowToast(msg, 3.0f));
+                    _unifiedCompactHud?.Refresh(_session);
+                }
+                return;
+            }
+            if (_nearestStation != null)
+                HandleStationInteraction(_nearestStation);
+        }
+
+        private void HandleStationInteraction(SelvaVyrInteractableStation st)
+        {
+            if (st == null) return;
+            switch (st.InteractKind)
+            {
+                case SelvaVyrInteractKind.Checkpoint:
+                    ActivateCheckpoint(st.InteractRefId, IsEnglish ? st.DisplayNameEn : st.DisplayNamePt, openSaveSlotsModal: true);
+                    break;
+
+                case SelvaVyrInteractKind.NyraCompanion:
+                    OpenNyraRecruitmentModal();
+                    break;
+
+                case SelvaVyrInteractKind.CriaAlbinaDilemma:
+                    OpenCriaAlbinaDilemmaModal();
+                    break;
+
+                case SelvaVyrInteractKind.MotherFlowerAlpha:
+                case SelvaVyrInteractKind.MotherFlowerBeta:
+                case SelvaVyrInteractKind.MotherFlowerGamma:
+                    HandleMotherFlowerInteraction(st.InteractKind);
+                    break;
+
+                case SelvaVyrInteractKind.DredgeSporeBarrier:
+                    HandleDredgeSporeBarrierInteraction();
+                    break;
+
+                case SelvaVyrInteractKind.NectarPurifyingFountain:
+                    HealSquadAtPurifyingNectarFountain();
+                    break;
+
+                case SelvaVyrInteractKind.TreasureChest:
+                case SelvaVyrInteractKind.SuperChest:
+                    OpenSelvaVyrTreasureChest(st.InteractRefId, st.InteractKind == SelvaVyrInteractKind.SuperChest);
+                    break;
+
+                case SelvaVyrInteractKind.LifeCrystalAltar:
+                    ClaimLifeCrystalFragment06();
+                    break;
+
+                case SelvaVyrInteractKind.MothershipExtractionPad:
+                    ReturnToMotherShipFromSelvaVyr();
+                    break;
+            }
+        }
+
+        private void OpenNyraRecruitmentModal()
+        {
+            bool en = IsEnglish;
+            var buttons = new List<(string, Action)>();
+            if (!_progress.NyraRecruited)
+            {
+                buttons.Add((en ? "✦ Recruit Nyra Astria (Draconic Hybrid)" : "✦ Recrutar Nyra Astria (Híbrida Dracônica)", () =>
+                {
+                    _progress.NyraRecruited = true;
+                    _session?.EnsureNyraAstriaInPlayerSquad();
+                    ActivateNyraCompanionInField();
+                    PersistProgress();
+                    CloseNarrativeModal();
+                    ShowToast(en
+                        ? "✦ Nyra Astria joined your squad with her Living Draconic Stellar Whip!"
+                        : "✦ Nyra Astria juntou-se ao Esquadrão com o Chicote Vivo Dracônico Estelar!", 4.5f);
+                }));
+            }
+            else
+            {
+                buttons.Add((en ? "Review Breath of the Mother-Canopy" : "Revisar A Respiração da Copa-Mãe", CloseNarrativeModal));
+            }
+            OpenNarrativeModal(SelvaVyrDialogueCatalog.GetNyraIntroTitle(en), SelvaVyrDialogueCatalog.GetNyraIntroBody(en), buttons);
+        }
+
+        private void OpenCriaAlbinaDilemmaModal()
+        {
+            bool en = IsEnglish;
+            _progress.MetCriaAlbina = true;
+            var buttons = new List<(string, Action)>();
+
+            if (_progress.DilemmaChoice == SelvaVyrDilemmaChoice.None)
+            {
+                if (_progress.CanChooseThirdWay)
+                {
+                    buttons.Add((en
+                        ? "✦ [THIRD WAY] Containment Spores (3/3 Mother-Flowers · Saves Hatchling +130 Dust)"
+                        : "✦ [TERCEIRA VIA] Esporos de Contenção (3/3 Flores-Mãe · Salva Cria +130 Pó)",
+                        () => ResolveCriaAlbinaDilemma(SelvaVyrDilemmaChoice.ThirdWayContainmentSpores)));
+                }
+                buttons.Add((en
+                    ? "⚔ [COMPASSION] Trial of Fragile Life (Brutal Horde · Saves Hatchling +155 Dust)"
+                    : "⚔ [COMPAIXÃO] Provação da Vida Frágil (Horda Brutal · Salva Cria +155 Pó)",
+                    () => ResolveCriaAlbinaDilemma(SelvaVyrDilemmaChoice.CompassionFragileLife)));
+
+                buttons.Add((en
+                    ? "⚡ [SHORTCUT] Direct Hunt (+450 SOB · Sacrifices Albino Hatchling)"
+                    : "⚡ [ATALHO] Caçada Direta (+450 SOB · Sacrifica a Cria Albina)",
+                    () => ResolveCriaAlbinaDilemma(SelvaVyrDilemmaChoice.ShortcutDirectHunt)));
+            }
+            else
+            {
+                buttons.Add((en ? "Soothe the Nursery & Restore Squad HP/MP" : "Acalmar o Berçário & Restaurar HP/MP", () =>
+                {
+                    CloseNarrativeModal();
+                    HealSquadAtPurifyingNectarFountain();
+                }));
+            }
+
+            OpenNarrativeModal(SelvaVyrDialogueCatalog.GetCriaAlbinaTitle(en), SelvaVyrDialogueCatalog.GetCriaAlbinaBody(_progress, en), buttons);
+        }
+
+        private void ResolveCriaAlbinaDilemma(SelvaVyrDilemmaChoice choice)
+        {
+            _progress.DilemmaChoice = choice;
+            if (choice == SelvaVyrDilemmaChoice.ShortcutDirectHunt && _session?.Inventory != null)
+                _session.Inventory.Gold += 450;
+            else if (choice == SelvaVyrDilemmaChoice.CompassionFragileLife && _session != null)
+                _session.CrystalDust += 155;
+            else if (choice == SelvaVyrDilemmaChoice.ThirdWayContainmentSpores && _session != null)
+                _session.CrystalDust += 130;
+
+            SpawnDilemmaHordeReinforcementsIfNeeded();
+            PersistProgress();
+            CloseNarrativeModal();
+
+            string msg = choice == SelvaVyrDilemmaChoice.ThirdWayContainmentSpores
+                ? "✦ TERCEIRA VIA ATIVADA! Esporos de Contenção salvaram a Cria Albina e abriram o acesso à Draga!"
+                : choice == SelvaVyrDilemmaChoice.CompassionFragileLife
+                    ? "⚔ PROVAÇÃO DA VIDA FRÁGIL! Cria Albina protegida — reforços tóxicos avançam no Santuário da Draga!"
+                    : "⚡ ATALHO DA CAÇADA DIRETA (+450 SOB). O bloqueio da Comporta Alquímica foi forçado.";
+            ShowToast(msg, 4.6f);
+        }
+
+        private readonly SelvaVyrPollinationEnigma _pollinationEnigma = new SelvaVyrPollinationEnigma();
+
+        private void HandleMotherFlowerInteraction(SelvaVyrInteractKind kind)
+        {
+            if (_progress.CanopyBreathSolved || (_session != null && _session.IsPhaseEnigmaSolved(SelvaVyrPollinationEnigma.SolvedFlagId)))
+            {
+                ShowToast(IsEnglish ? "The Breath of the Mother-Canopy is already restored (100%)." : "A Respiração da Copa-Mãe já foi purificada (100%).", 2.8f);
+                return;
+            }
+
+            int flowerIdx = kind == SelvaVyrInteractKind.MotherFlowerAlpha ? 0
+                : (kind == SelvaVyrInteractKind.MotherFlowerBeta ? 1 : 2);
+
+            bool ok = _pollinationEnigma.TryPollinateFlower(flowerIdx);
+            _progress.MotherFlowerAlphaPollinated = _pollinationEnigma.IsFlowerPollinated(0);
+            _progress.MotherFlowerBetaPollinated = _pollinationEnigma.IsFlowerPollinated(1);
+            _progress.MotherFlowerGammaPollinated = _pollinationEnigma.IsFlowerPollinated(2);
+
+            UpdateMotherFlowerBeaconColor(SelvaVyrInteractKind.MotherFlowerAlpha, _progress.MotherFlowerAlphaPollinated);
+            UpdateMotherFlowerBeaconColor(SelvaVyrInteractKind.MotherFlowerBeta, _progress.MotherFlowerBetaPollinated);
+            UpdateMotherFlowerBeaconColor(SelvaVyrInteractKind.MotherFlowerGamma, _progress.MotherFlowerGammaPollinated);
+
+            if (_pollinationEnigma.IsSolved)
+            {
+                _session?.MarkPhaseEnigmaSolved(SelvaVyrPollinationEnigma.SolvedFlagId);
+            }
+            PersistProgress();
+
+            if (!ok)
+            {
+                ShowToast(_pollinationEnigma.CurrentHint, 4.6f);
+                return;
+            }
+
+            string toast = _pollinationEnigma.CurrentHint;
+            if (_progress.CanopyBreathSolved)
+            {
+                toast += IsEnglish
+                    ? " · BREATH OF THE MOTHER-CANOPY SOLVED! Aid the Albino Hatchling (06c) or open the Spore Barrier!"
+                    : " · RESPIRAÇÃO DA COPA-MÃE COMPLETA! Socorra a Cria Albina (06c) ou abra a Barreira de Esporos!";
+            }
+            ShowToast(toast, 4.8f);
+        }
+
+        private void HandleDredgeSporeBarrierInteraction()
+        {
+            if (_progress.DredgeBarrierOpened)
+            {
+                ShowToast(IsEnglish ? "The Spore Barrier is already open." : "A Barreira de Esporos / Comporta Alquímica já está aberta.", 2.4f);
+                return;
+            }
+
+            if (!_progress.CanOpenDredgeBarrier)
+            {
+                ShowToast(IsEnglish
+                    ? $"🔒 Spore Barrier sealed! Pollinate the 3 Mother-Flowers ({_progress.MotherFlowersPollinatedCount}/3 in 06a/06b) or decide the Nursery Dilemma (06c East)."
+                    : $"🔒 Barreira de Esporos selada! Polinize as 3 Flores-Mãe ({_progress.MotherFlowersPollinatedCount}/3 em 06a/06b) ou resolva o Dilema no Berçário (06c Leste).", 4.6f);
+                return;
+            }
+
+            _progress.DredgeBarrierOpened = true;
+            SetDredgeBarrierVisualOpen(true);
+            PersistProgress();
+            ShowToast(IsEnglish
+                ? "✦ SPORE BARRIER OPENED! Enter the Incendiary Dredge Arena and confront the Corrupted Order Alchemist!"
+                : "✦ BARREIRA DE ESPOROS ABERTA! Invada a Arena da Draga Incendiária e enfrente o Alquimista Corrompido da Ordem!", 4.8f);
+        }
+
+        private void HealSquadAtPurifyingNectarFountain()
+        {
+            if (_session?.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var u = _session.PlayerSquad[i];
+                    if (u == null) continue;
+                    u.CurrentHp = u.MaxHp;
+                    u.CurrentMp = u.MaxMp;
+                }
+            }
+            if (_heroActor != null)
+                FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, _heroUnit != null ? _heroUnit.MaxHp : 900, DamagePopupKind.Heal);
+            _unifiedCompactHud?.Refresh(_session);
+            ShowToast(IsEnglish
+                ? "✦ Purifying Nectar Fountain: 100% HP & MP restored and all venom cleansed!"
+                : "✦ Fonte de Néctar Purificador: 100% de HP/MP restaurados e venenos purificados!", 3.4f);
+        }
+
+        private void OpenSelvaVyrTreasureChest(string chestId, bool isSuper)
+        {
+            if (string.IsNullOrEmpty(chestId) || _progress.OpenedChests.Contains(chestId)) return;
+            _progress.OpenedChests.Add(chestId);
+            if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null)
+                go.SetActive(false);
+
+            var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
+            var res = TreasureChestCatalog.RollChestContents(
+                chestId,
+                SelvaVyrIds.SpacePlanetId,
+                rng,
+                planetDangerLevel: 5,
+                chestKind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
+                displayName: isSuper ? "Super Baú da Draga Alquímica" : "Baú de Esporos de Vyr");
+
+            int gold = res != null ? res.GoldEarned : (isSuper ? 960 : 420);
+            int dust = res != null ? res.CrystalDustEarned : 0;
+            string firstItemName = "Relíquias da Copa-Mãe";
+            if (_session?.Inventory != null)
+            {
+                _session.Inventory.Gold += gold;
+                _session.CrystalDust += dust;
+                if (res?.DroppedItems != null)
+                {
+                    for (int i = 0; i < res.DroppedItems.Count; i++)
+                    {
+                        var d = res.DroppedItems[i];
+                        if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
+                        _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
+                        if (i == 0) firstItemName = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                    }
+                }
+            }
+            PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+
+            ShowToast($"✦ {(isSuper ? "SUPER BAÚ" : "BAÚ")} ABERTO: +{gold} SOB · {firstItemName}!", 3.8f);
+        }
+
+        private void ClaimLifeCrystalFragment06()
+        {
+            if (!_progress.AlchemistBossDefeated)
+            {
+                ShowToast(IsEnglish ? "Defeat the Corrupted Order Alchemist first!" : "Derrote o Alquimista Corrompido da Ordem primeiro!", 3.0f);
+                return;
+            }
+            if (_progress.CrystalClaimed) return;
+
+            _progress.CrystalClaimed = true;
+            _progress.Chapter06Completed = true;
+            if (_world?.LifeCrystalAltarRoot != null)
+                _world.LifeCrystalAltarRoot.SetActive(false);
+
+            _session?.CompleteChapter06SelvaVyr(out _);
+            PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
+
+            bool en = IsEnglish;
+            var buttons = new List<(string, Action)>
+            {
+                (en ? "✦ Return to Planetary Mothership (Next: Ch. VII Debris Rift)" : "✦ Retornar à Nave-Mãe Planetária (Próx.: Cap. VII Fenda dos Destroços)", ReturnToMotherShipFromSelvaVyr),
+                (en ? "Continue Exploring Jungle of Vyr" : "Continuar Explorando a Selva de Vyr", CloseNarrativeModal)
+            };
+            OpenNarrativeModal(SelvaVyrDialogueCatalog.GetChapterVictoryTitle(en), SelvaVyrDialogueCatalog.GetChapterVictoryBody(_progress, en), buttons);
+        }
+
+        private void ActivateCheckpoint(string cpId, string label, bool openSaveSlotsModal)
+        {
+            if (_session == null) return;
+            _progress.ActivatedCheckpoints.Add(cpId);
+            if (_world != null && _world.Checkpoints.TryGetValue(cpId, out var vis) && vis != null)
+                vis.SetActivated(true, instant: false);
+
+            long consolidatedXp = SessionUnconsolidatedXpRules.ConsolidateSquad(_session.PlayerSquad, _session.ReserveSquad);
+            if (_session.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var u = _session.PlayerSquad[i];
+                    if (u == null) continue;
+                    u.CurrentHp = u.MaxHp;
+                    u.CurrentMp = u.MaxMp;
+                }
+            }
+
+            PersistProgress();
+            float px = _heroActor != null ? _heroActor.position.x : SelvaVyrWorldData.DefaultSpawnX;
+            float pz = _heroActor != null ? _heroActor.position.z : SelvaVyrWorldData.DefaultSpawnZ;
+            float pyaw = _heroActor != null ? _heroActor.eulerAngles.y : 0f;
+
+            _session.ActivateAndPersistCheckpoint(cpId, label, SelvaVyrIds.SceneName, out int savedSlot, px, pz, pyaw);
+            _unifiedCompactHud?.Refresh(_session);
+
+            string xpNote = consolidatedXp > 0L ? $" (+{consolidatedXp:N0} XP consolidado)" : "";
+            ShowToast(savedSlot > 0
+                ? $"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!"
+                : $"✦ Checkpoint Salvo na Selva de Vyr{xpNote}!", 3.8f);
+
+            if (openSaveSlotsModal && _saveSlotsModal != null)
+                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+        }
+
+        public void ReturnToMotherShipFromSelvaVyr()
+        {
+            PersistProgress();
+            if (_session != null)
+            {
+                _session.EnterMotherShipDeck(PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit);
+                KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            }
+            if (!MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", _session))
+                SceneManager.LoadScene("Scene_MotherShip_Base", LoadSceneMode.Single);
+        }
+
+        private void PersistProgress()
+        {
+            if (_session != null && _progress != null)
+                _session.SaveSelvaVyrProgress(_progress.ToSaveString());
+        }
+
+        private void UpdateCameraTransform()
+        {
+            if (MainCamera == null || _heroActor == null) return;
+            Quaternion rot = Quaternion.Euler(OrbitPitchDegrees, OrbitYawDegrees, 0f);
+            Vector3 pivot = _heroActor.position + Vector3.up * 1.75f;
+            Vector3 camPos = pivot - (rot * Vector3.forward) * OrbitDistanceMeters;
+            MainCamera.transform.SetPositionAndRotation(camPos, rot);
+        }
+
+        private void UpdateZoneBannerAndHud()
+        {
+            if (_heroActor == null) return;
+            var z = SelvaVyrWorldData.ClassifyZone(_heroActor.position.x, _heroActor.position.z);
+            if (z != CurrentZone)
+            {
+                CurrentZone = z;
+                if (_zoneBannerText != null)
+                    _zoneBannerText.text = $"SELVA DE VYR · {SelvaVyrWorldData.GetZoneDisplayName(z, IsEnglish).ToUpperInvariant()}";
+            }
+        }
+
+        private void BuildOverlayHudAndModal()
+        {
+            var canvasGo = new GameObject("SelvaVyr_HudCanvas");
+            canvasGo.transform.SetParent(transform, false);
+            _hudCanvas = canvasGo.AddComponent<Canvas>();
+            _hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _hudCanvas.sortingOrder = 100;
+            canvasGo.AddComponent<GraphicRaycaster>();
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            _hudFont = PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            // Banner de Zona AAA no topo central
+            var banner = new GameObject("ZoneBanner", typeof(RectTransform));
+            banner.transform.SetParent(canvasGo.transform, false);
+            var brt = banner.GetComponent<RectTransform>();
+            brt.anchorMin = new Vector2(0.5f, 1f);
+            brt.anchorMax = new Vector2(0.5f, 1f);
+            brt.anchoredPosition = new Vector2(0f, -24f);
+            brt.sizeDelta = new Vector2(580f, 38f);
+            CosmicOrnateGraphic.Create(banner.transform, "BannerFrame", CosmicOrnateStyle.Header, 7f);
+            _zoneBannerText = CreateUiText("ZoneTitle", banner.transform, _hudFont, 15, TextAnchor.MiddleCenter,
+                new Color(0.52f, 1.00f, 0.78f), Vector2.zero, new Vector2(560f, 32f));
+            _zoneBannerText.fontStyle = FontStyle.Bold;
+            _zoneBannerText.text = $"SELVA DE VYR · {SelvaVyrWorldData.GetZoneDisplayName(CurrentZone, IsEnglish).ToUpperInvariant()}";
+
+            // Toast cósmico
+            _toastRootGo = new GameObject("ToastCard", typeof(RectTransform));
+            _toastRootGo.transform.SetParent(canvasGo.transform, false);
+            var trt = _toastRootGo.GetComponent<RectTransform>();
+            trt.anchorMin = new Vector2(0.5f, 0.86f);
+            trt.anchorMax = new Vector2(0.5f, 0.86f);
+            trt.anchoredPosition = Vector2.zero;
+            trt.sizeDelta = new Vector2(780f, 44f);
+            CosmicOrnateGraphic.Create(_toastRootGo.transform, "ToastFrame", CosmicOrnateStyle.Pill, 13f);
+            _toastText = CreateUiText("ToastText", _toastRootGo.transform, _hudFont, 14, TextAnchor.MiddleCenter,
+                new Color(0.84f, 1.00f, 0.82f), Vector2.zero, new Vector2(740f, 38f));
+            _toastText.fontStyle = FontStyle.Bold;
+            _toastRootGo.SetActive(false);
+
+            // Modal Narrativo / Dilema Cósmico Ornamentado AAA
+            _narrativeModalPanel = new GameObject("SelvaVyr_NarrativeModal", typeof(RectTransform));
+            _narrativeModalPanel.transform.SetParent(canvasGo.transform, false);
+            var mrt = _narrativeModalPanel.GetComponent<RectTransform>();
+            mrt.anchorMin = new Vector2(0.5f, 0.5f);
+            mrt.anchorMax = new Vector2(0.5f, 0.5f);
+            mrt.sizeDelta = new Vector2(820f, 560f);
+            CosmicOrnateGraphic.Create(_narrativeModalPanel.transform, "ModalFrame", CosmicOrnateStyle.Panel, 19f);
+
+            var header = new GameObject("ModalHeader", typeof(RectTransform));
+            header.transform.SetParent(_narrativeModalPanel.transform, false);
+            var hrt = header.GetComponent<RectTransform>();
+            hrt.anchoredPosition = new Vector2(0f, 232f);
+            hrt.sizeDelta = new Vector2(770f, 54f);
+            CosmicOrnateGraphic.Create(header.transform, "HeaderFrame", CosmicOrnateStyle.Header, 5f);
+            _narrativeModalTitle = CreateUiText("Title", header.transform, _hudFont, 18, TextAnchor.MiddleCenter,
+                new Color(0.58f, 1.00f, 0.78f), Vector2.zero, new Vector2(740f, 44f));
+            _narrativeModalTitle.fontStyle = FontStyle.Bold;
+
+            var bodyCard = new GameObject("BodyCard", typeof(RectTransform));
+            bodyCard.transform.SetParent(_narrativeModalPanel.transform, false);
+            var bcrd = bodyCard.GetComponent<RectTransform>();
+            bcrd.anchoredPosition = new Vector2(0f, 70f);
+            bcrd.sizeDelta = new Vector2(760f, 236f);
+            CosmicOrnateGraphic.Create(bodyCard.transform, "BodyFrame", CosmicOrnateStyle.Card, 11f);
+            _narrativeModalBody = CreateUiText("Body", bodyCard.transform, _hudFont, 14, TextAnchor.UpperLeft,
+                new Color(0.92f, 0.98f, 0.96f), Vector2.zero, new Vector2(720f, 210f));
+
+            var btnsGo = new GameObject("ButtonsRoot", typeof(RectTransform), typeof(VerticalLayoutGroup));
+            btnsGo.transform.SetParent(_narrativeModalPanel.transform, false);
+            var br = btnsGo.GetComponent<RectTransform>();
+            br.anchoredPosition = new Vector2(0f, -155f);
+            br.sizeDelta = new Vector2(760f, 196f);
+            var vlg = btnsGo.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 8f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandHeight = false;
+            _narrativeModalButtonsRoot = btnsGo.transform;
+
+            _narrativeModalPanel.SetActive(false);
+        }
+
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        {
+            if (_narrativeModalPanel == null) return;
+            _narrativeModalTitle.text = title;
+            _narrativeModalBody.text = body;
+            for (int i = _narrativeModalButtonsRoot.childCount - 1; i >= 0; i--)
+                Destroy(_narrativeModalButtonsRoot.GetChild(i).gameObject);
+
+            if (buttons != null)
+            {
+                for (int i = 0; i < buttons.Count; i++)
+                    AddModalButton(buttons[i].Label, buttons[i].OnClick, isDanger: false, seed: 11f + i * 5f);
+            }
+            AddModalButton(IsEnglish ? "Close [ESC]" : "Fechar [ESC]", CloseNarrativeModal, isDanger: true, seed: 89f);
+
+            _narrativeModalPanel.SetActive(true);
+            _narrativeModalOpen = true;
+            UIInputBlocker.SetModalOpen("selva_vyr_modal", true);
+        }
+
+        private void CloseNarrativeModal()
+        {
+            if (_narrativeModalPanel != null) _narrativeModalPanel.SetActive(false);
+            _narrativeModalOpen = false;
+            UIInputBlocker.SetModalOpen("selva_vyr_modal", false);
+        }
+
+        private void AddModalButton(string label, Action onClick, bool isDanger, float seed)
+        {
+            var go = new GameObject("Btn_" + label, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            go.transform.SetParent(_narrativeModalButtonsRoot, false);
+            go.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.004f);
+            go.GetComponent<LayoutElement>().preferredHeight = 40f;
+            var ornate = CosmicOrnateGraphic.Create(go.transform, "Ornate", isDanger ? CosmicOrnateStyle.DangerButton : CosmicOrnateStyle.Button, seed);
+            ornate.raycastTarget = false;
+            go.GetComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
+            var txt = CreateUiText("Label", go.transform, _hudFont, 14, TextAnchor.MiddleCenter,
+                isDanger ? new Color(1.00f, 0.86f, 0.86f) : Color.white, Vector2.zero, new Vector2(720f, 34f));
+            txt.fontStyle = FontStyle.Bold;
+            txt.raycastTarget = false;
+            txt.text = label;
+        }
+
+        public void ShowToast(string msg, float seconds = 3.2f)
+        {
+            if (_toastText == null) return;
+            _toastText.text = msg;
+            if (_toastRootGo != null) _toastRootGo.SetActive(true);
+            _toastTimer = seconds;
+            SfxBus.RaiseToast(msg);
+        }
+
+        private void TickToast(float dt)
+        {
+            if (_toastTimer <= 0f) return;
+            _toastTimer -= dt;
+            if (_toastTimer <= 0f && _toastRootGo != null)
+                _toastRootGo.SetActive(false);
+        }
+
+        private static Text CreateUiText(string name, Transform parent, Font font, int fontSize, TextAnchor align, Color color, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            var t = go.GetComponent<Text>();
+            t.font = font;
+            t.fontSize = fontSize;
+            t.alignment = align;
+            t.color = color;
+            return t;
+        }
+    }
+}

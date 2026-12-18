@@ -47,7 +47,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             if (KeyDown(Key.Escape) || KeyDown(Key.F10))
             {
-                if (_conquestModal != null && _conquestModal.IsOpen) { _conquestModal.Close(); return; }
+                if (_conquestModal != null && (_conquestModal.IsOpen || _conquestModalWasOpen))
+                {
+                    if (_conquestModal.IsOpen) _conquestModal.Close();
+                    _conquestModalWasOpen = false;
+                    return;
+                }
                 if (_hud.ModalOpen) { _hud.HideModal(); return; }
                 if (_mode != Mode.None) { CancelMode(); return; }
                 if (_buildMenu) { _buildMenu = false; _panelTimer = 0f; return; }
@@ -433,9 +438,9 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void DestroyGhost()
         {
-            if (_ghost != null) Destroy(_ghost);
+            if (_ghost != null) SquadVisualKit.SafeDestroy(_ghost);
             _ghost = null; _ghostId = null;
-            foreach (var t in _ghostTiles) if (t != null) Destroy(t);
+            foreach (var t in _ghostTiles) if (t != null) SquadVisualKit.SafeDestroy(t);
             _ghostTiles.Clear();
         }
 

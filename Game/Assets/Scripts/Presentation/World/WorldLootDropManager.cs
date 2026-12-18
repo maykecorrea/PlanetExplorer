@@ -23,6 +23,15 @@ namespace PlanetDiscover.Presentation
     public sealed class WorldLootDropManager : MonoBehaviour
     {
         public const int MaxActiveDropsPerScene = 96;
+        public const float DefaultVacuumRadiusMeters = WorldLootDropRules.DefaultInteractRadiusMeters; // 3.2m
+        private const float MaxCollectVerticalDeltaMeters = 4.5f;
+
+        /// <summary>
+        /// Quando ativo em PlayMode com <c>collectorTransform != null</c>, a interação <c>[F]</c>
+        /// (<see cref="TryCollect"/> / <see cref="TryCollectNearest"/>) coleta automaticamente todos os drops
+        /// elegíveis em um raio de 3,2 m ao redor do herói (QoL multi-collect vacuum).
+        /// </summary>
+        public bool EnablePlayModeInteractVacuum { get; set; } = true;
 
         private static readonly Dictionary<int, WorldLootDropManager> BySceneHandle =
             new Dictionary<int, WorldLootDropManager>();
@@ -30,6 +39,8 @@ namespace PlanetDiscover.Presentation
             new List<WorldLootDropManager>(4);
 
         private readonly List<WorldLootDrop3D> _drops = new List<WorldLootDrop3D>(32);
+        private readonly List<WorldLootDrop3D> _vacuumCandidates = new List<WorldLootDrop3D>(16);
+        private readonly List<float> _vacuumCandidateDistSq = new List<float>(16);
         private Transform _container;
         private bool _hasSceneHandle;
         private int _sceneHandle;
@@ -142,6 +153,8 @@ namespace PlanetDiscover.Presentation
                 BySceneHandle.Remove(_sceneHandle);
             _hasSceneHandle = false;
             _drops.Clear();
+            _vacuumCandidates.Clear();
+            _vacuumCandidateDistSq.Clear();
         }
 
         private void Update()
@@ -227,6 +240,9 @@ namespace PlanetDiscover.Presentation
 
         public WorldLootDrop3D FindNearestCollectible(Vector3 heroPos, float maxRadiusMeters = WorldLootDropRules.DefaultInteractRadiusMeters)
         {
+            if (float.IsNaN(maxRadiusMeters) || maxRadiusMeters <= 0f)
+                return null;
+
             PruneNulls();
             WorldLootDrop3D best = null;
             float bestDistSq = maxRadiusMeters * maxRadiusMeters;
@@ -236,7 +252,7 @@ namespace PlanetDiscover.Presentation
                 var d = _drops[i];
                 if (d == null || !d.CanCollect || !d.gameObject.activeInHierarchy) continue;
                 Vector3 p = d.transform.position;
-                if (Mathf.Abs(p.y - heroPos.y) > 4.5f) continue;
+                if (Mathf.Abs(p.y - heroPos.y) > MaxCollectVerticalDeltaMeters) continue;
                 float dx = p.x - heroPos.x;
                 float dz = p.z - heroPos.z;
                 float dSq = dx * dx + dz * dz;
@@ -274,7 +290,7 @@ namespace PlanetDiscover.Presentation
                 float dz = p.z - heroPos.z;
                 if (dx * dx + dz * dz <= rSq)
                 {
-                    if (TryCollect(d, session, collectorTransform, onToast))
+                    if (TryCollectSingle(d, session, collectorTransform, onToast))
                         collectedCount++;
                 }
             }
@@ -318,7 +334,29 @@ namespace PlanetDiscover.Presentation
             if (flatDist > maxPickupRadiusMeters)
                 return false; // deixa o clique-para-mover aproximar o herói até o item
 
-            return TryCollect(bestHit, session, collectorTransform, onToast);
+            return TryCollectSingle(bestHit, session, collectorTransform, onToast);
+        }
+
+        public int CountCollectiblesInRadius(Vector3 originPos, float radiusMeters = DefaultVacuumRadiusMeters)
+        {
+            if (float.IsNaN(radiusMeters) || radiusMeters <= 0f)
+                return 0;
+
+            PruneNulls();
+            float rSq = radiusMeters * radiusMeters;
+            int count = 0;
+            for (int i = 0; i < _drops.Count; i++)
+            {
+                var d = _drops[i];
+                if (d == null || !d.CanCollect || !d.gameObject.activeInHierarchy) continue;
+                Vector3 p = d.transform.position;
+                if (Mathf.Abs(p.y - originPos.y) > MaxCollectVerticalDeltaMeters) continue;
+                float dx = p.x - originPos.x;
+                float dz = p.z - originPos.z;
+                if (dx * dx + dz * dz <= rSq)
+                    count++;
+            }
+            return count;
         }
 
         public bool TryCollectNearest(
@@ -328,12 +366,204 @@ namespace PlanetDiscover.Presentation
             Action<string> onToast = null,
             float maxRadiusMeters = WorldLootDropRules.DefaultInteractRadiusMeters)
         {
+            if (float.IsNaN(maxRadiusMeters) || maxRadiusMeters <= 0f)
+                return false;
+
+            if (EnablePlayModeInteractVacuum && Application.isPlaying && collectorTransform != null)
+            {
+                return CollectAllInRadius(heroPos, collectorTransform, session, onToast, maxRadiusMeters, priorityDrop: null) > 0;
+            }
+
             var nearest = FindNearestCollectible(heroPos, maxRadiusMeters);
             if (nearest == null) return false;
-            return TryCollect(nearest, session, collectorTransform, onToast);
+            return TryCollectSingle(nearest, session, collectorTransform, onToast);
         }
 
         public bool TryCollect(
+            WorldLootDrop3D drop,
+            GameSession session,
+            Transform collectorTransform,
+            Action<string> onToast = null)
+        {
+            if (drop == null || !drop.CanCollect || !drop.gameObject.activeInHierarchy || session == null || session.Inventory == null)
+                return false;
+
+            if (EnablePlayModeInteractVacuum && Application.isPlaying && collectorTransform != null)
+            {
+                return CollectAllInRadius(
+                    collectorTransform.position,
+                    collectorTransform,
+                    session,
+                    onToast,
+                    DefaultVacuumRadiusMeters,
+                    priorityDrop: drop) > 0;
+            }
+
+            return TryCollectSingle(drop, session, collectorTransform, onToast);
+        }
+
+        /// <summary>
+        /// Coleta todos os drops elegíveis (pilhas de SOB + itens 3D) dentro do raio especificado (padrão 3,2 m)
+        /// ao redor de <paramref name="originPos"/> em uma única ação, priorizando <paramref name="priorityDrop"/>,
+        /// moedas SOB (nunca bloqueadas por bolsa cheia) e os itens mais próximos.
+        /// Itens que não couberem na mochila permanecem intactos no chão e geram no máximo 1 toast por ação.
+        /// </summary>
+        public int CollectAllInRadius(
+            Vector3 originPos,
+            Transform collectorTransform,
+            GameSession session,
+            Action<string> onToast = null,
+            float radiusMeters = DefaultVacuumRadiusMeters,
+            WorldLootDrop3D priorityDrop = null)
+        {
+            if (session == null || session.Inventory == null)
+                return 0;
+
+            PruneNulls();
+            _vacuumCandidates.Clear();
+            _vacuumCandidateDistSq.Clear();
+
+            if (priorityDrop != null && priorityDrop.CanCollect && priorityDrop.gameObject.activeInHierarchy)
+            {
+                _vacuumCandidates.Add(priorityDrop);
+                _vacuumCandidateDistSq.Add(-1f);
+            }
+
+            if (!float.IsNaN(radiusMeters) && radiusMeters > 0f)
+            {
+                float rSq = radiusMeters * radiusMeters;
+                for (int i = 0; i < _drops.Count; i++)
+                {
+                    var d = _drops[i];
+                    if (d == null || d == priorityDrop || !d.CanCollect || !d.gameObject.activeInHierarchy) continue;
+                    Vector3 p = d.transform.position;
+                    if (Mathf.Abs(p.y - originPos.y) > MaxCollectVerticalDeltaMeters) continue;
+                    float dx = p.x - originPos.x;
+                    float dz = p.z - originPos.z;
+                    float dSq = dx * dx + dz * dz;
+                    if (dSq <= rSq)
+                    {
+                        _vacuumCandidates.Add(d);
+                        _vacuumCandidateDistSq.Add(dSq);
+                    }
+                }
+            }
+
+            if (_vacuumCandidates.Count == 0)
+                return 0;
+
+            // Ordenação estável por inserção (lista pequena): priorityDrop -> SOB -> distância crescente
+            for (int i = 1; i < _vacuumCandidates.Count; i++)
+            {
+                var keyDrop = _vacuumCandidates[i];
+                float keyDist = _vacuumCandidateDistSq[i];
+                int j = i - 1;
+                while (j >= 0 && ShouldPrecedeInVacuum(keyDrop, keyDist, _vacuumCandidates[j], _vacuumCandidateDistSq[j], priorityDrop))
+                {
+                    _vacuumCandidates[j + 1] = _vacuumCandidates[j];
+                    _vacuumCandidateDistSq[j + 1] = _vacuumCandidateDistSq[j];
+                    j--;
+                }
+                _vacuumCandidates[j + 1] = keyDrop;
+                _vacuumCandidateDistSq[j + 1] = keyDist;
+            }
+
+            int collectedCount = 0;
+            int totalSobCollected = 0;
+            int itemsCollected = 0;
+            string firstRejectMsg = null;
+            List<LootFeedEntry> feedEntries = Application.isPlaying ? new List<LootFeedEntry>(_vacuumCandidates.Count) : null;
+            Vector3 basePopupPos = (collectorTransform != null ? collectorTransform.position : originPos) + Vector3.up * 2.15f;
+            int noticeIndex = 0;
+            int extraItemsSuppressed = 0;
+
+            for (int i = 0; i < _vacuumCandidates.Count; i++)
+            {
+                var d = _vacuumCandidates[i];
+                if (d == null || !d.CanCollect) continue;
+
+                if (TryCollectCore(d, session, collectorTransform, out int sobAdded, out string rejectMsg, out LootFeedEntry feedEntry))
+                {
+                    collectedCount++;
+                    if (sobAdded > 0)
+                    {
+                        totalSobCollected += sobAdded;
+                    }
+                    else
+                    {
+                        itemsCollected++;
+                        if (Application.isPlaying)
+                        {
+                            if (noticeIndex < 4)
+                            {
+                                string qtyLabel = d.Quantity > 1 ? $"×{d.Quantity} " : "";
+                                FloatingDamageNumberSystem.SpawnDiscreetNotice(
+                                    basePopupPos + Vector3.up * (noticeIndex * 0.28f),
+                                    $"+{qtyLabel}{d.DisplayName}");
+                                noticeIndex++;
+                            }
+                            else
+                            {
+                                extraItemsSuppressed++;
+                            }
+                        }
+                    }
+
+                    if (feedEntries != null && feedEntry != null)
+                        feedEntries.Add(feedEntry);
+                }
+                else if (firstRejectMsg == null && !string.IsNullOrEmpty(rejectMsg))
+                {
+                    firstRejectMsg = rejectMsg;
+                }
+            }
+
+            _vacuumCandidates.Clear();
+            _vacuumCandidateDistSq.Clear();
+
+            if (collectedCount > 0)
+            {
+                session.NotifyStateChanged();
+
+                if (totalSobCollected > 0)
+                {
+                    GameAudioManager.PlaySfxGlobal(GameSfxKind.UiSovereignsCoin, 0.92f);
+                    if (Application.isPlaying)
+                    {
+                        FloatingDamageNumberSystem.SpawnDiscreetNotice(
+                            basePopupPos + Vector3.up * (noticeIndex * 0.28f),
+                            $"+{totalSobCollected:N0} SOB");
+                        noticeIndex++;
+                    }
+                }
+
+                if (itemsCollected > 0)
+                {
+                    SfxBus.RaisePickup();
+                    if (Application.isPlaying && extraItemsSuppressed > 0)
+                    {
+                        string moreTxt = LocalizationCatalog.T(
+                            $"+{extraItemsSuppressed} itens coletados",
+                            $"+{extraItemsSuppressed} more items collected",
+                            session.ActiveLanguage);
+                        FloatingDamageNumberSystem.SpawnDiscreetNotice(
+                            basePopupPos + Vector3.up * (noticeIndex * 0.28f),
+                            moreTxt);
+                    }
+                }
+
+                if (feedEntries != null && feedEntries.Count > 0)
+                    LootFeedOverlay.Present(feedEntries);
+            }
+
+            if (!string.IsNullOrEmpty(firstRejectMsg))
+                onToast?.Invoke(firstRejectMsg);
+
+            return collectedCount;
+        }
+
+        /// <summary>Coleta estritamente um único drop (usado por clique direto, auto-magnet SOB e testes unitários).</summary>
+        public bool TryCollectSingle(
             WorldLootDrop3D drop,
             GameSession session,
             Transform collectorTransform,
@@ -343,18 +573,72 @@ namespace PlanetDiscover.Presentation
                 return false;
 
             Vector3 popupPos = (collectorTransform != null ? collectorTransform.position : drop.transform.position) + Vector3.up * 2.15f;
+            if (!TryCollectCore(drop, session, collectorTransform, out int sobAdded, out string rejectMsg, out LootFeedEntry feedEntry))
+            {
+                if (!string.IsNullOrEmpty(rejectMsg))
+                    onToast?.Invoke(rejectMsg);
+                return false;
+            }
+
+            session.NotifyStateChanged();
+            if (sobAdded > 0)
+            {
+                GameAudioManager.PlaySfxGlobal(GameSfxKind.UiSovereignsCoin, 0.92f);
+                if (Application.isPlaying)
+                    FloatingDamageNumberSystem.SpawnDiscreetNotice(popupPos, $"+{sobAdded:N0} SOB");
+            }
+            else
+            {
+                SfxBus.RaisePickup();
+                if (Application.isPlaying)
+                {
+                    string qtyLabel = drop.Quantity > 1 ? $"×{drop.Quantity} " : "";
+                    FloatingDamageNumberSystem.SpawnDiscreetNotice(popupPos, $"+{qtyLabel}{drop.DisplayName}");
+                }
+            }
+
+            if (Application.isPlaying && feedEntry != null)
+                LootFeedOverlay.Present(new List<LootFeedEntry>(1) { feedEntry });
+
+            return true;
+        }
+
+        private static bool ShouldPrecedeInVacuum(
+            WorldLootDrop3D candidate,
+            float candidateDistSq,
+            WorldLootDrop3D existing,
+            float existingDistSq,
+            WorldLootDrop3D priorityDrop)
+        {
+            if (candidate == priorityDrop) return true;
+            if (existing == priorityDrop) return false;
+            bool candSob = candidate.Kind == WorldLootKind.SobCoins;
+            bool existSob = existing.Kind == WorldLootKind.SobCoins;
+            if (candSob != existSob) return candSob;
+            return candidateDistSq < existingDistSq;
+        }
+
+        private bool TryCollectCore(
+            WorldLootDrop3D drop,
+            GameSession session,
+            Transform collectorTransform,
+            out int sobAdded,
+            out string rejectMsg,
+            out LootFeedEntry feedEntry)
+        {
+            sobAdded = 0;
+            rejectMsg = null;
+            feedEntry = null;
+
+            if (drop == null || !drop.CanCollect || session == null || session.Inventory == null)
+                return false;
 
             if (drop.Kind == WorldLootKind.SobCoins)
             {
+                sobAdded = drop.SobAmount;
                 session.Inventory.Gold += drop.SobAmount;
-                session.NotifyStateChanged();
-
-                GameAudioManager.PlaySfxGlobal(GameSfxKind.UiSovereignsCoin, 0.92f);
                 if (Application.isPlaying)
-                {
-                    FloatingDamageNumberSystem.SpawnDiscreetNotice(popupPos, $"+{drop.SobAmount:N0} SOB");
-                    LootFeedOverlay.Present(new List<LootFeedEntry>(1) { LootFeedFactory.Sovereigns(drop.SobAmount) });
-                }
+                    feedEntry = LootFeedFactory.Sovereigns(drop.SobAmount);
 
                 _drops.Remove(drop);
                 drop.BeginCollectFlight(collectorTransform);
@@ -365,7 +649,6 @@ namespace PlanetDiscover.Presentation
             bool added = session.Inventory.TryAddItemWithReason(drop.ItemId, drop.Quantity, out InventoryRejectReason rejectReason);
             if (!added)
             {
-                string rejectMsg;
                 if (rejectReason == InventoryRejectReason.WeightExceeded)
                 {
                     rejectMsg = LocalizationCatalog.T(
@@ -388,7 +671,6 @@ namespace PlanetDiscover.Presentation
                         $"Inventory full! {drop.DisplayName} remained on the ground.",
                         session.ActiveLanguage);
                 }
-                onToast?.Invoke(rejectMsg);
                 return false;
             }
 
@@ -398,18 +680,9 @@ namespace PlanetDiscover.Presentation
                 bool isMining = IsMiningResourceItem(collectedDef);
                 session.NotifyWorldResourceGathered(isMining, drop.Quantity, fireStateChanged: false);
             }
-            session.NotifyStateChanged();
-            SfxBus.RaisePickup();
 
             if (Application.isPlaying)
-            {
-                string qtyLabel = drop.Quantity > 1 ? $"×{drop.Quantity} " : "";
-                FloatingDamageNumberSystem.SpawnDiscreetNotice(popupPos, $"+{qtyLabel}{drop.DisplayName}");
-                LootFeedOverlay.Present(new List<LootFeedEntry>(1)
-                {
-                    LootFeedFactory.FromItem(drop.ItemId, drop.Quantity, drop.RarityTier)
-                });
-            }
+                feedEntry = LootFeedFactory.FromItem(drop.ItemId, drop.Quantity, drop.RarityTier);
 
             _drops.Remove(drop);
             drop.BeginCollectFlight(collectorTransform);

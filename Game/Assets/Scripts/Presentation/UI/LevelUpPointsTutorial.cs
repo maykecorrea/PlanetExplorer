@@ -167,7 +167,7 @@ namespace PlanetDiscover.Presentation.UI
             SetText(_title, s.Title);
             SetText(_tip, s.Tip);
             _kicker.style.color = s.Accent;
-            CosmicSkin.Attach(_card, CosmicSurface.Panel, s.Accent);
+            TutorialAaaTheme.ApplyModalFrame(_card, s.Accent, compact: true);
             _fullBody = s.Body ?? "";
             _typed = 0f;
             ApplyBody();
@@ -175,14 +175,9 @@ namespace PlanetDiscover.Presentation.UI
             SetText(_skipBtn, LocalizationCatalog.T("Pular", "Skip"));
             SetText(_prevBtn, LocalizationCatalog.T("Voltar", "Back"));
             _prevBtn.style.display = _step > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-            var nextLabel = _nextBtn.Q<Label>("BtnLabel");
-            if (nextLabel != null)
-            {
-                nextLabel.userData = PreLocalizedText.Marker;
-                nextLabel.text = last
-                    ? LocalizationCatalog.T("CONCLUIR", "FINISH")
-                    : LocalizationCatalog.T("PRÓXIMO", "NEXT");
-            }
+            SetText(_nextBtn, last
+                ? LocalizationCatalog.T("CONCLUIR", "FINISH")
+                : LocalizationCatalog.T("PRÓXIMO", "NEXT"));
             SetText(_keysHint, "[ENTER] " + LocalizationCatalog.T("Próximo", "Next") + "   ·   "
                 + LevelUpPointsTutorialContent.Key(GameInputAction.Cancel, "ESC") + " " + LocalizationCatalog.T("Pular guia", "Skip guide"));
 
@@ -192,10 +187,11 @@ namespace PlanetDiscover.Presentation.UI
             _targetEl = null;
             _nextResolve = 0f;
 
-            // Sem alvo (parabéns, tipos de ponto, fim): cartão centralizado. Com alvo: o coach acopla o cartão ao lado do foco.
+            // Sem alvo (parabéns, tipos de ponto, fim): cartão centralizado com backdrop blur completo.
+            // Com alvo: o coach aplica blur + recorte nítido e acopla o cartão no quadrante oposto.
             if (s.TargetKind == LevelUpTutorialTargetKind.None)
             {
-                _coach.ClearFocus();
+                _coach.SetBackdropBlurOnly(true);
                 _card.style.left = Length.Percent(50);
                 _card.style.top = Length.Percent(50);
                 _card.style.translate = new Translate(Length.Percent(-50), Length.Percent(-50));
@@ -205,6 +201,7 @@ namespace PlanetDiscover.Presentation.UI
                 _card.style.translate = new Translate(0, 0);
             }
             _layer.BringToFront();
+            TutorialAaaTheme.PlayCardEntranceAnimation(_card);
         }
 
         /// <summary>Abre/troca a aba da ficha exigida pelo passo. Abrir pela tecla do host mantém o herói certo carregado na ficha.</summary>
@@ -369,24 +366,17 @@ namespace PlanetDiscover.Presentation.UI
             _layer.style.bottom = 0;
             _layer.style.display = DisplayStyle.None;
 
-            // Não bloqueia: o jogador pode clicar nos botões reais (+, APRENDER) enquanto o guia explica.
-            _coach = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.50f);
+            // Coach AAA com Backdrop Blur real + recorte spotlight nítido (não bloqueia cliques reais da ficha)
+            _coach = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.62f);
             _layer.Add(_coach);
 
             _card = new VisualElement { name = CardName, pickingMode = PickingMode.Position };
             _card.style.position = Position.Absolute;
             _card.style.width = CardWidth;
             _card.style.maxWidth = Length.Percent(92);
-            _card.style.paddingLeft = 20;
-            _card.style.paddingRight = 20;
-            _card.style.paddingTop = 16;
-            _card.style.paddingBottom = 14;
             _card.style.flexDirection = FlexDirection.Column;
             _card.RegisterCallback<ClickEvent>(evt => evt.StopPropagation());
-            var skin = CosmicSkin.Attach(_card, CosmicSurface.Panel, CosmicTheme.Gold);
-            skin.DeepObsidianFill = true;
-            skin.Chamfer = 10f;
-            skin.GlowPad = 8f;
+            TutorialAaaTheme.ApplyModalFrame(_card, CosmicTheme.Gold, compact: true);
 
             var topRow = new VisualElement { pickingMode = PickingMode.Ignore };
             topRow.style.flexDirection = FlexDirection.Row;
@@ -394,12 +384,18 @@ namespace PlanetDiscover.Presentation.UI
             topRow.style.alignItems = Align.Center;
             topRow.style.marginBottom = 8;
 
+            var kickerCluster = new VisualElement { pickingMode = PickingMode.Ignore };
+            kickerCluster.style.flexDirection = FlexDirection.Row;
+            kickerCluster.style.alignItems = Align.Center;
+            kickerCluster.Add(TutorialAaaTheme.CreateStepBadge(28f, "LevelUpPointsTutorialBadge"));
+
             _kicker = new Label { pickingMode = PickingMode.Ignore };
             _kicker.style.fontSize = 11;
             _kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
             _kicker.style.letterSpacing = 1.6f;
-            _kicker.style.color = CosmicTheme.Cyan;
-            topRow.Add(_kicker);
+            _kicker.style.color = TutorialAaaTheme.CyanGlow;
+            kickerCluster.Add(_kicker);
+            topRow.Add(kickerCluster);
 
             var stepCluster = new VisualElement { pickingMode = PickingMode.Ignore };
             stepCluster.style.flexDirection = FlexDirection.Row;
@@ -412,7 +408,7 @@ namespace PlanetDiscover.Presentation.UI
             _badge = new Label { pickingMode = PickingMode.Ignore };
             _badge.style.fontSize = 11;
             _badge.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _badge.style.color = CosmicTheme.Gold;
+            _badge.style.color = TutorialAaaTheme.GoldBright;
             stepCluster.Add(_badge);
             topRow.Add(stepCluster);
             _card.Add(topRow);
@@ -420,23 +416,30 @@ namespace PlanetDiscover.Presentation.UI
             _title = new Label { pickingMode = PickingMode.Ignore };
             _title.style.fontSize = 19;
             _title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _title.style.color = new Color(0.96f, 0.92f, 0.80f, 1f);
+            _title.style.color = TutorialAaaTheme.GoldBright;
             _title.style.whiteSpace = WhiteSpace.Normal;
             _title.style.marginBottom = 6;
             _card.Add(_title);
 
+            var divider = new VisualElement { pickingMode = PickingMode.Ignore };
+            divider.style.height = 1;
+            divider.style.width = Length.Percent(100);
+            divider.style.backgroundColor = new Color(0.88f, 0.72f, 0.34f, 0.36f);
+            divider.style.marginBottom = 8;
+            _card.Add(divider);
+
             _body = new Label { pickingMode = PickingMode.Ignore };
             _body.enableRichText = true;
             _body.style.fontSize = 13.5f;
-            _body.style.color = new Color(0.82f, 0.88f, 0.96f, 1f);
+            _body.style.color = new Color(0.88f, 0.93f, 0.99f, 1f);
             _body.style.whiteSpace = WhiteSpace.Normal;
             _body.style.marginBottom = 12;
             _card.Add(_body);
 
             var tipBox = new VisualElement { pickingMode = PickingMode.Ignore };
-            tipBox.style.backgroundColor = new Color(0.035f, 0.085f, 0.135f, 0.92f);
+            tipBox.style.backgroundColor = new Color(0.036f, 0.088f, 0.152f, 0.92f);
             tipBox.style.borderLeftWidth = 2.5f;
-            tipBox.style.borderLeftColor = CosmicTheme.Cyan;
+            tipBox.style.borderLeftColor = TutorialAaaTheme.CyanGlow;
             tipBox.style.paddingLeft = 10;
             tipBox.style.paddingRight = 10;
             tipBox.style.paddingTop = 7;
@@ -447,7 +450,7 @@ namespace PlanetDiscover.Presentation.UI
             _tip = new Label { pickingMode = PickingMode.Ignore };
             _tip.style.fontSize = 12;
             _tip.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _tip.style.color = new Color(0.54f, 0.92f, 1f, 1f);
+            _tip.style.color = new Color(0.58f, 0.94f, 1f, 1f);
             _tip.style.whiteSpace = WhiteSpace.Normal;
             tipBox.Add(_tip);
             _card.Add(tipBox);
@@ -457,25 +460,26 @@ namespace PlanetDiscover.Presentation.UI
             btnRow.style.justifyContent = Justify.SpaceBetween;
             btnRow.style.alignItems = Align.Center;
 
-            _skipBtn = MakeGhostButton(() => Close());
+            _skipBtn = MakeGhostButton(() => Close(), cyanTint: false);
             btnRow.Add(_skipBtn);
 
             var nav = new VisualElement();
             nav.style.flexDirection = FlexDirection.Row;
             nav.style.alignItems = Align.Center;
-            _prevBtn = MakeGhostButton(Previous);
+            _prevBtn = MakeGhostButton(Previous, cyanTint: true);
             _prevBtn.style.marginRight = 8;
             nav.Add(_prevBtn);
-            _nextBtn = CosmicUi.EnergyButton("", CosmicTheme.Gold, Next, 34f);
-            _nextBtn.focusable = false;
-            _nextBtn.style.minWidth = 120;
+
+            _nextBtn = new Button(Next) { text = "", focusable = false };
+            TutorialAaaTheme.ApplyPrimaryButton(_nextBtn, height: 36f, minWidth: 128f);
+            _nextBtn.style.fontSize = 12.5f;
             nav.Add(_nextBtn);
             btnRow.Add(nav);
             _card.Add(btnRow);
 
             _keysHint = new Label { pickingMode = PickingMode.Ignore };
             _keysHint.style.fontSize = 10.5f;
-            _keysHint.style.color = new Color(0.62f, 0.70f, 0.82f, 0.9f);
+            _keysHint.style.color = new Color(0.66f, 0.74f, 0.86f, 0.9f);
             _keysHint.style.unityTextAlign = TextAnchor.MiddleCenter;
             _keysHint.style.marginTop = 9;
             _card.Add(_keysHint);
@@ -484,30 +488,17 @@ namespace PlanetDiscover.Presentation.UI
             _coach.BindCalloutCard(_card, CardWidth);
         }
 
-        private static Button MakeGhostButton(Action onClick)
+        private static Button MakeGhostButton(Action onClick, bool cyanTint = false)
         {
-            var b = new Button(() => onClick?.Invoke()) { text = "" };
-            b.focusable = false; // senão o [ENTER] "clicaria" de novo no botão que acabou de ser clicado
-            b.style.height = 34;
+            var b = new Button(() => onClick?.Invoke()) { text = "", focusable = false };
+            TutorialAaaTheme.ApplySecondaryButton(b, height: 36f, minWidth: 88f, cyanTint: cyanTint);
             b.style.paddingLeft = 14;
             b.style.paddingRight = 14;
-            b.style.paddingTop = 0;
-            b.style.paddingBottom = 0;
             b.style.marginLeft = 0;
             b.style.marginRight = 0;
             b.style.marginTop = 0;
             b.style.marginBottom = 0;
             b.style.fontSize = 12;
-            b.style.unityFontStyleAndWeight = FontStyle.Bold;
-            b.style.unityTextAlign = TextAnchor.MiddleCenter;
-            b.style.color = new Color(0.84f, 0.92f, 1f, 1f);
-            b.style.backgroundColor = new Color(0.078f, 0.122f, 0.212f, 0.92f);
-            b.style.borderTopWidth = b.style.borderBottomWidth = b.style.borderLeftWidth = b.style.borderRightWidth = 1;
-            var edge = new Color(0.51f, 0.69f, 0.88f, 0.42f);
-            b.style.borderTopColor = b.style.borderBottomColor = b.style.borderLeftColor = b.style.borderRightColor = edge;
-            b.style.borderTopLeftRadius = b.style.borderTopRightRadius = b.style.borderBottomLeftRadius = b.style.borderBottomRightRadius = 6;
-            b.RegisterCallback<MouseEnterEvent>(_ => b.style.backgroundColor = new Color(0.165f, 0.251f, 0.416f, 0.96f));
-            b.RegisterCallback<MouseLeaveEvent>(_ => b.style.backgroundColor = new Color(0.078f, 0.122f, 0.212f, 0.92f));
             return b;
         }
     }

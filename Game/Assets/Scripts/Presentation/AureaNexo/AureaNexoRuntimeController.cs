@@ -66,7 +66,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
         public bool IsCosmicOverviewActive { get; private set; }
         public AureaNexoDistrict CurrentDistrict { get; private set; } = AureaNexoDistrict.AtrioDoSoberano;
         public AureaNexoAssetLoadReport LastAssetLoadReport { get; private set; }
+        public int LastVisualGuardFailures { get; private set; }
         public Transform HeroTransform => _heroActor;
+        public GameSession Session => _session;
+        public IReadOnlyList<AureaNexoContractOffer> ActiveContracts => _contracts;
 
         private sealed class RuntimeStation
         {
@@ -74,8 +77,6 @@ namespace PlanetDiscover.Presentation.AureaNexo
             public Vector3 WorldPos;
             public AureaNexoInteractableStation StationComponent;
         }
-
-        private static readonly HashSet<string> CompletedContractIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         private GameSession _session;
         private AureaNexoAssetSlotLoader _loader;
@@ -131,23 +132,21 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         public void InitializeHub()
         {
+            InitializeHub(null);
+        }
+
+        public void InitializeHub(GameSession injectedSession)
+        {
             if (IsInitialized) return;
             IsInitialized = true;
 
-            _session = KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession();
+            _session = injectedSession ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession();
             KharDunSceneRuntimeController.SharedPhase1Session = _session;
             _session.SynchronizeChronologicalStoryProgress();
             _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
             _loader = new AureaNexoAssetSlotLoader();
             _contracts = AureaNexoHubRules.BuildDefaultContracts();
-            for (int i = 0; i < _contracts.Count; i++)
-            {
-                if (CompletedContractIds.Contains(_contracts[i].ContractId))
-                {
-                    _contracts[i].Accepted = true;
-                    _contracts[i].Completed = true;
-                }
-            }
+            SyncContractsFromSession();
 
             EnsureCameraAndLighting();
             BuildCosmicSkyAndPlanetBackdrop();
@@ -156,6 +155,9 @@ namespace PlanetDiscover.Presentation.AureaNexo
             SpawnHeroAndPet();
             BuildOverlayHud();
             EnsureUnifiedCityHudAndSystems();
+
+            // Trava oficial em runtime/EditMode: garante que todos os 47 interagíveis [F] possuem visual 3D renderizável (<24m).
+            LastVisualGuardFailures = InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "AureaNexo");
 
             if (Application.isPlaying && _session != null)
             {
@@ -170,6 +172,71 @@ namespace PlanetDiscover.Presentation.AureaNexo
             }
         }
 
+        public void SyncContractsFromSession()
+        {
+            if (_contracts == null)
+                _contracts = AureaNexoHubRules.BuildDefaultContracts();
+            for (int i = 0; i < _contracts.Count; i++)
+            {
+                var c = _contracts[i];
+                if (c == null) continue;
+                bool done = _session != null && _session.IsAureaNexoContractCompleted(c.ContractId);
+                c.Completed = done;
+                if (done) c.Accepted = true;
+            }
+        }
+
+        public bool CompleteContract(string contractId, out int levelsGained)
+        {
+            levelsGained = 0;
+            if (string.IsNullOrWhiteSpace(contractId)) return false;
+            if (_contracts == null)
+                _contracts = AureaNexoHubRules.BuildDefaultContracts();
+
+            AureaNexoContractOffer offer = null;
+            for (int i = 0; i < _contracts.Count; i++)
+            {
+                if (_contracts[i] != null && string.Equals(_contracts[i].ContractId, contractId.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    offer = _contracts[i];
+                    break;
+                }
+            }
+            if (offer == null) return false;
+            if (offer.Completed || (_session != null && _session.IsAureaNexoContractCompleted(offer.ContractId)))
+            {
+                offer.Accepted = true;
+                offer.Completed = true;
+                return false;
+            }
+
+            offer.Accepted = true;
+            offer.Completed = true;
+            _session?.MarkAureaNexoContractCompleted(offer.ContractId);
+            if (_session?.Inventory != null)
+                _session.Inventory.Gold += offer.RewardSob;
+            if (_session?.PlayerSquad != null)
+            {
+                int jp = Math.Max(20, offer.RewardXp / 2);
+                for (int u = 0; u < _session.PlayerSquad.Count; u++)
+                {
+                    var unit = _session.PlayerSquad[u];
+                    if (unit == null) continue;
+                    var award = ExperienceSystem.AwardExperience(unit, offer.RewardXp, jp, _session.PlayerSquad);
+                    levelsGained += award.levelsGained;
+                }
+            }
+            _unifiedCompactHud?.Refresh(_session);
+            return true;
+        }
+
+        public void RenewContractsBoard()
+        {
+            _session?.ClearCompletedAureaNexoContracts();
+            _contracts = AureaNexoHubRules.BuildDefaultContracts();
+            SyncContractsFromSession();
+        }
+
         private void SyncLiveHeroPoseToSession(GameSession targetSession)
         {
             if (targetSession == null || _heroActor == null) return;
@@ -182,6 +249,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void OnDestroy()
         {
+            CleanupNpcDialogue();
             CleanupUnifiedCityHudSubscriptions();
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
                 _session.LiveWorldPoseSync = null;
@@ -193,6 +261,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
         {
             return _serviceModalOpen
                 || UIInputBlocker.IsModalOpen
+                || PartyUiInputGate.IsBlocking
+                || IsNpcDialogueOpen
                 || IsGameplayUiBlockingWorld()
                 || (_shipEquipModal != null && _shipEquipModal.IsOpen)
                 || (_dwarfModal != null && _dwarfModal.IsOpen)
@@ -540,6 +610,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
         {
             var kb = Keyboard.current;
             if (kb == null) return;
+            if (_npcDialogueClosedFrame == Time.frameCount) return;
             if (IsAnyModalOpen()) return;
 
             if (kb.vKey.wasPressedThisFrame)
@@ -750,7 +821,10 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _nearestStation = best;
             if (best != null)
             {
-                _worldPrompt.Tick(MainCamera, best.WorldPos + Vector3.up * 1.35f, $"[F] {best.Spec.DisplayNamePt}", true, Time.unscaledDeltaTime);
+                if (best.StationComponent != null)
+                    InteractableVisualGuard.VerifyRuntime(best.StationComponent.gameObject, $"AureaNexo.{best.Spec.SlotId}");
+                string stationTitle = ResolveLocalizedStationName(best.Spec);
+                _worldPrompt.Tick(MainCamera, best.WorldPos + Vector3.up * 1.35f, $"[F] {stationTitle}", true, Time.unscaledDeltaTime);
             }
             else
             {
@@ -760,8 +834,18 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void InteractWithStation(RuntimeStation st)
         {
-            if (st == null) return;
-            switch (st.Spec.StationKind)
+            if (st == null || st.Spec == null) return;
+            if (st.Spec.Category == AureaNexoAssetCategory.Npc)
+            {
+                OpenNpcDialogue(st);
+                return;
+            }
+            DispatchStationService(st.Spec.StationKind, st);
+        }
+
+        private void DispatchStationService(AureaNexoStationKind kind, RuntimeStation sourceStation = null)
+        {
+            switch (kind)
             {
                 case AureaNexoStationKind.AstrolabeFastTravel:
                     OpenFastTravelModal();
@@ -812,7 +896,8 @@ namespace PlanetDiscover.Presentation.AureaNexo
                     ReturnToMotherShip();
                     break;
                 case AureaNexoStationKind.NpcDialogue:
-                    ShowToast($"{st.Spec.DisplayNamePt}: \"{st.Spec.NpcDialoguePt}\"", 5.5f);
+                    if (sourceStation != null)
+                        OpenNpcDialogue(sourceStation);
                     break;
             }
         }
@@ -1227,6 +1312,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
 
         private void OpenContractsModal()
         {
+            SyncContractsFromSession();
             int leaderLv = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
                 ? _session.PlayerSquad[0].Level
                 : 1;
@@ -1259,24 +1345,11 @@ namespace PlanetDiscover.Presentation.AureaNexo
                 {
                     buttons.Add(($"Entregar & Receber: {c.TitlePt} (+{c.RewardSob} SOB · +{c.RewardXp} XP)", () =>
                     {
-                        captured.Completed = true;
-                        CompletedContractIds.Add(captured.ContractId);
-                        if (_session?.Inventory != null) _session.Inventory.Gold += captured.RewardSob;
-                        int totalLevelsGained = 0;
-                        if (_session?.PlayerSquad != null)
+                        if (CompleteContract(captured.ContractId, out int totalLevelsGained))
                         {
-                            int jp = Math.Max(20, captured.RewardXp / 2);
-                            for (int u = 0; u < _session.PlayerSquad.Count; u++)
-                            {
-                                var unit = _session.PlayerSquad[u];
-                                if (unit == null) continue;
-                                var award = ExperienceSystem.AwardExperience(unit, captured.RewardXp, jp, _session.PlayerSquad);
-                                totalLevelsGained += award.levelsGained;
-                            }
+                            string lvNote = totalLevelsGained > 0 ? $" · LEVEL UP! (+{totalLevelsGained})" : "";
+                            ShowToast($"Contrato concluído! +{captured.RewardSob} SOB e +{captured.RewardXp} XP{lvNote}!");
                         }
-                        string lvNote = totalLevelsGained > 0 ? $" · LEVEL UP! (+{totalLevelsGained})" : "";
-                        ShowToast($"Contrato concluído! +{captured.RewardSob} SOB e +{captured.RewardXp} XP{lvNote}!");
-                        _unifiedCompactHud?.Refresh(_session);
                         OpenContractsModal();
                     }));
                 }
@@ -1285,8 +1358,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             {
                 buttons.Add(("Renovar Mural de Ordens Imperiais", () =>
                 {
-                    CompletedContractIds.Clear();
-                    _contracts = AureaNexoHubRules.BuildDefaultContracts();
+                    RenewContractsBoard();
                     ShowToast("Novas ordens imperiais publicadas na Câmara dos Contratos!");
                     OpenContractsModal();
                 }));
@@ -1484,7 +1556,7 @@ namespace PlanetDiscover.Presentation.AureaNexo
             _serviceModalBody.text = body;
 
             for (int i = _serviceModalButtonsRoot.childCount - 1; i >= 0; i--)
-                Destroy(_serviceModalButtonsRoot.GetChild(i).gameObject);
+                SafeDestroy(_serviceModalButtonsRoot.GetChild(i).gameObject);
 
             Font font = _hudFont ?? PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (buttons != null)

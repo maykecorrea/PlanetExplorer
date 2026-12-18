@@ -69,6 +69,7 @@ namespace PlanetDiscover.Presentation.UI
         private VisualElement _heroStageRing;
         private float _appliedHeroEnvScale = -1f;
         private float _appliedHeroEnvOffsetPx = float.NaN;
+        private float _appliedHeroBgScale = -1f;
         private float _appliedHeroParallaxX = float.NaN;
         private float _appliedHeroParallaxY = float.NaN;
         private float _heroRingAngle;
@@ -408,8 +409,16 @@ namespace PlanetDiscover.Presentation.UI
                 TickClanTabVisuals();
         }
 
+        private void OnDisable()
+        {
+            SetPartyFormationStageVisible(false);
+            _heroStage?.SetStageVisible(false);
+        }
+
         private void OnDestroy()
         {
+            SetPartyFormationStageVisible(false);
+            _partyFormationStage?.ReleaseBackdropVideoResources();
             UnhookClanTabService();
             DisposeProfessionSilhouetteAuraResources();
         }
@@ -751,6 +760,56 @@ namespace PlanetDiscover.Presentation.UI
             ApplyHeroStageSquareSize(stageSize);
         }
 
+        /// <summary>Escala mínima inviolável do fundo cósmico da aba EQUIP. (&gt;= 1.04 garante zero borda preta mesmo no zoom-out máximo + parallax).</summary>
+        public const float MinSanctuaryBgScale = 1.06f;
+        /// <summary>Escala de repouso do fundo cósmico no enquadramento 1x (permite parallax suave e recuo sutil sem jamais encolher abaixo de 1.06).</summary>
+        public const float DefaultSanctuaryBgScale = 1.12f;
+        /// <summary>Escala máxima do fundo cósmico no zoom-in máximo.</summary>
+        public const float MaxSanctuaryBgScale = 1.85f;
+        public const float EquipStageHeadViewportFromTop = 0.060f;
+        public const float EquipStageFeetViewportFromTop = 0.840f;
+
+        /// <summary>
+        /// Calcula escala e parallax do fundo cósmico full-bleed (`hero_stage_sanctuary_bg`) garantindo matematicamente
+        /// que `bgScale &gt;= MinSanctuaryBgScale` (&gt;= 1.06 &gt; 1.04) e que o deslocamento nunca exponha bordas pretas em nenhum
+        /// nível de zoom (zoom-in ou zoom-out máximo), órbita horizontal ou pitch vertical.
+        /// </summary>
+        public static void ComputeHeroSanctuaryBackgroundTransform(
+            float envZoomScale,
+            float envOffsetViewportY,
+            float yawDeltaDeg,
+            float pitchDeg,
+            float stageWidthPx,
+            float stageHeightPx,
+            out float bgScale,
+            out float translateXPx,
+            out float translateYPx)
+        {
+            float safeZoomScale = (float.IsNaN(envZoomScale) || float.IsInfinity(envZoomScale)) ? 1f : Mathf.Clamp(envZoomScale, 0.35f, 4f);
+            float safeOffsetV = (float.IsNaN(envOffsetViewportY) || float.IsInfinity(envOffsetViewportY)) ? 0f : Mathf.Clamp(envOffsetViewportY, -1.5f, 1.5f);
+            float safeW = (float.IsNaN(stageWidthPx) || stageWidthPx < 64f) ? 800f : stageWidthPx;
+            float safeH = (float.IsNaN(stageHeightPx) || stageHeightPx < 64f) ? 800f : stageHeightPx;
+
+            // Profundidade parallax AAA: fundo distante acompanha o zoom de forma sutil, jamais encolhendo abaixo de MinSanctuaryBgScale.
+            float rawScale = safeZoomScale >= 1f
+                ? DefaultSanctuaryBgScale + (safeZoomScale - 1f) * 0.42f
+                : DefaultSanctuaryBgScale - (1f - safeZoomScale) * 0.35f;
+            bgScale = Mathf.Clamp(rawScale, MinSanctuaryBgScale, MaxSanctuaryBgScale);
+
+            // Margem real de sangria em pixels de cada lado (transform-origin 50% 50%) menos folga de segurança de 4 px.
+            float maxSafeShiftX = Mathf.Max(0f, (bgScale - 1f) * 0.5f * safeW - 4f);
+            float maxSafeShiftY = Mathf.Max(0f, (bgScale - 1f) * 0.5f * safeH - 4f);
+
+            float desiredX = Mathf.Sin(yawDeltaDeg * Mathf.Deg2Rad) * 22f;
+            float desiredY = Mathf.Clamp(pitchDeg * 0.45f, -14f, 14f) + safeOffsetV * safeH * 0.24f;
+
+            translateXPx = Mathf.Clamp(desiredX, -maxSafeShiftX, maxSafeShiftX);
+            translateYPx = Mathf.Clamp(desiredY, -maxSafeShiftY, maxSafeShiftY);
+        }
+
+        /// <summary>Força sincronização imediata do palco/fundo na aba EQUIP. (útil em testes EditMode sem Update).</summary>
+        public void ForceSyncHeroStageEnvironment() => SyncHeroStageEnvironmentWithCamera();
+
         private void FitHeroStageToHost()
         {
             if (_heroStageSquare == null || _heroStageHost == null) return;
@@ -764,12 +823,14 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_heroStage != null)
             {
+                _heroStage.SetZoomOutLimit(Hero3DInspectionStage.EquipStageZoomOutLimit);
                 bool resized = _heroStage.ResizeToViewport(hostW, hostH);
                 if (resized && _hero3DImage != null && _heroStage.StageTexture != null)
                     _hero3DImage.image = _heroStage.StageTexture;
-                // Personagem bem grande e nítido ocupando ~79% da altura total do palco full-bleed
-                _heroStage.SetViewportFraming(0.050f, 0.840f);
+                // Personagem bem grande e nítido ocupando ~78% da altura total do palco full-bleed sem cortar cabeça/pés
+                _heroStage.SetViewportFraming(EquipStageHeadViewportFromTop, EquipStageFeetViewportFromTop);
             }
+            SyncHeroStageEnvironmentWithCamera();
         }
 
         private void ApplyHeroStageSquareSize(float fallbackSize)
@@ -783,42 +844,49 @@ namespace PlanetDiscover.Presentation.UI
             SyncHeroPedestalPlatformMaskSize(w, h);
             if (_heroStage != null && _heroStageHost != null && _heroStageHost.layout.width > 40f && _heroStageHost.layout.height > 40f)
             {
+                _heroStage.SetZoomOutLimit(Hero3DInspectionStage.EquipStageZoomOutLimit);
                 bool resized = _heroStage.ResizeToViewport(w, h);
                 if (resized && _hero3DImage != null && _heroStage.StageTexture != null)
                     _hero3DImage.image = _heroStage.StageTexture;
-                _heroStage.SetViewportFraming(0.050f, 0.840f);
+                _heroStage.SetViewportFraming(EquipStageHeadViewportFromTop, EquipStageFeetViewportFromTop);
             }
+            SyncHeroStageEnvironmentWithCamera();
         }
 
         /// <summary>
-        /// A câmera 3D "voa": ao dar zoom, orbitar ou girar o herói, todo o santuário cósmico full-bleed
-        /// (fundo com parallax de órbita/pitch, anel zodiacal giratório, pedestal e placa de Poder de Combate)
-        /// acompanha em tempo real o movimento e o enquadramento do personagem.
+        /// A câmera 3D "voa": ao dar zoom, orbitar ou girar o herói, o pedestal/mandala/placa acompanham 1:1
+        /// o enquadramento do herói enquanto o fundo cósmico full-bleed (`hero_stage_sanctuary_bg`) permanece
+        /// SEMPRE &gt;= 1.06 com parallax suave e contido em `overflow: hidden` — zero borda preta ou caixa fantasma.
         /// </summary>
         private void SyncHeroStageEnvironmentWithCamera()
         {
             if (_heroStageEnvBack == null || _heroStage == null) return;
-            if (!_heroStage.TryGetEnvironmentZoomTransform(out float scale, out float offsetV))
+            if (!_heroStage.TryGetEnvironmentZoomTransform(out float rawScale, out float offsetV))
             {
-                scale = 1f;
+                rawScale = 1f;
                 offsetV = 0f;
             }
-            scale = Mathf.Clamp(scale, 0.35f, 4f);
+            float envScale = Mathf.Clamp(rawScale, 0.84f, 3.2f);
+            float w = _heroStageSquare != null ? _heroStageSquare.layout.width : 0f;
+            if (float.IsNaN(w) || w <= 1f) w = _heroStageHost != null && _heroStageHost.layout.width > 1f ? _heroStageHost.layout.width : 800f;
             float h = _heroStageSquare != null ? _heroStageSquare.layout.height : 0f;
             if (float.IsNaN(h) || h <= 1f) h = _heroStageHost != null && _heroStageHost.layout.height > 1f ? _heroStageHost.layout.height : 640f;
             float offsetPx = offsetV * h;
-            if (Mathf.Abs(scale - _appliedHeroEnvScale) > 0.0005f || Mathf.Abs(offsetPx - _appliedHeroEnvOffsetPx) > 0.25f || float.IsNaN(_appliedHeroEnvOffsetPx))
+            if (Mathf.Abs(envScale - _appliedHeroEnvScale) > 0.0005f || Mathf.Abs(offsetPx - _appliedHeroEnvOffsetPx) > 0.25f || float.IsNaN(_appliedHeroEnvOffsetPx))
             {
-                _appliedHeroEnvScale = scale;
+                _appliedHeroEnvScale = envScale;
                 _appliedHeroEnvOffsetPx = offsetPx;
-                ApplyHeroEnvTransform(_heroStageEnvBack, scale, offsetPx);
-                ApplyHeroEnvTransform(_heroStageEnvFront, scale, offsetPx);
+                ApplyHeroEnvTransform(_heroStageEnvBack, envScale, offsetPx);
+                ApplyHeroEnvTransform(_heroStageEnvFront, envScale, offsetPx);
             }
 
             // Giro + Parallax de profundidade: o anel zodiacal gira 1:1 com o herói e o fundo cósmico full-bleed
-            // desliza em contra-parallax suave conforme o jogador gira ou inclina a câmera 3D.
+            // desliza em contra-parallax suave sempre com escala >= MinSanctuaryBgScale (1.06 >= 1.04).
             float targetYawDelta = Mathf.DeltaAngle(Hero3DInspectionStage.DefaultYawDegrees, _heroStage.YawDegrees);
-            _heroRingAngle = Mathf.MoveTowardsAngle(_heroRingAngle, targetYawDelta, Mathf.Max(60f, Mathf.Abs(Mathf.DeltaAngle(_heroRingAngle, targetYawDelta)) * 8f) * Time.unscaledDeltaTime);
+            if (Application.isPlaying)
+                _heroRingAngle = Mathf.MoveTowardsAngle(_heroRingAngle, targetYawDelta, Mathf.Max(60f, Mathf.Abs(Mathf.DeltaAngle(_heroRingAngle, targetYawDelta)) * 8f) * Time.unscaledDeltaTime);
+            else
+                _heroRingAngle = targetYawDelta;
 
             if (_heroStageRing != null)
             {
@@ -831,12 +899,25 @@ namespace PlanetDiscover.Presentation.UI
 
             if (_heroStageSanctuaryBg != null)
             {
-                float parX = Mathf.Sin(_heroRingAngle * Mathf.Deg2Rad) * 28f;
-                float parY = Mathf.Clamp(_heroStage.CurrentOrbitPitchDegrees * 0.55f, -16f, 16f);
-                if (float.IsNaN(_appliedHeroParallaxX) || Mathf.Abs(parX - _appliedHeroParallaxX) > 0.15f || Mathf.Abs(parY - _appliedHeroParallaxY) > 0.15f)
+                ComputeHeroSanctuaryBackgroundTransform(
+                    rawScale,
+                    offsetV,
+                    _heroRingAngle,
+                    _heroStage.CurrentOrbitPitchDegrees,
+                    w,
+                    h,
+                    out float bgScale,
+                    out float parX,
+                    out float parY);
+                if (Mathf.Abs(bgScale - _appliedHeroBgScale) > 0.0005f
+                    || float.IsNaN(_appliedHeroParallaxX)
+                    || Mathf.Abs(parX - _appliedHeroParallaxX) > 0.15f
+                    || Mathf.Abs(parY - _appliedHeroParallaxY) > 0.15f)
                 {
+                    _appliedHeroBgScale = bgScale;
                     _appliedHeroParallaxX = parX;
                     _appliedHeroParallaxY = parY;
+                    _heroStageSanctuaryBg.style.scale = new Scale(new Vector3(bgScale, bgScale, 1f));
                     _heroStageSanctuaryBg.style.translate = new Translate(parX, parY, 0f);
                 }
             }
@@ -1363,10 +1444,12 @@ namespace PlanetDiscover.Presentation.UI
                 EnsureHeroStageSyncedToCurrentUnitIfNeeded();
                 if (_heroStage != null && IsOpen)
                 {
+                    _heroStage.SetZoomOutLimit(Hero3DInspectionStage.EquipStageZoomOutLimit);
                     if (_hero3DImage != null && _heroStage.StageTexture != null && _hero3DImage.image != _heroStage.StageTexture)
                         _hero3DImage.image = _heroStage.StageTexture;
                     _heroStage.SetStageVisible(true);
                     _heroStage.RenderSingleFrame();
+                    SyncHeroStageEnvironmentWithCamera();
                 }
             }
             else if (!inspectingProfession3D)
@@ -1383,6 +1466,7 @@ namespace PlanetDiscover.Presentation.UI
             _leftContentContainer.Clear();
             _professionDetail3DImage = null;
             _partyFormation3DImage = null;
+            _partyBackdropVideoImage = null;
             ClearProfessionSilhouetteAuraTarget();
             ClearSkillTreeVfxLayers();
             RefreshHeroInfo();
@@ -8185,18 +8269,18 @@ namespace PlanetDiscover.Presentation.UI
             var sanctuaryTex = Resources.Load<Texture2D>("Textures/UI/party/bg_party_formation_sanctuary");
             var pedestalTex = Resources.Load<Texture2D>("Textures/UI/panels/bg_hero_pedestal_sidebar");
 
-            // Cenário vivo full-bleed que acompanha zoom, órbita e giro 3D: santuário cósmico + mandala + plataforma
-            var envBack = NewHeroEnvLayer("hero_stage_env_back");
-            _heroStageEnvBack = envBack;
-
-            // CAMADA 0 (FUNDO FULL-BLEED RESPONSIVO COM PARALLAX): preenche 100% da tela com sangria -12% para nunca expor borda ao girar/dar zoom
+            // CAMADA 0 (FUNDO FULL-BLEED INVARIANTEMENTE >= 1.06 COM PARALLAX): vive direto em `stage` (com overflow: hidden),
+            // desacoplado de `envBack` para JAMAIS encolher ou revelar bordas pretas no zoom-out máximo!
             var sanctuaryBg = new VisualElement { name = "hero_stage_sanctuary_bg", pickingMode = PickingMode.Ignore };
             _heroStageSanctuaryBg = sanctuaryBg;
             sanctuaryBg.style.position = Position.Absolute;
-            sanctuaryBg.style.left = Length.Percent(-10);
-            sanctuaryBg.style.right = Length.Percent(-10);
-            sanctuaryBg.style.top = Length.Percent(-10);
-            sanctuaryBg.style.bottom = Length.Percent(-10);
+            sanctuaryBg.style.left = 0;
+            sanctuaryBg.style.right = 0;
+            sanctuaryBg.style.top = 0;
+            sanctuaryBg.style.bottom = 0;
+            sanctuaryBg.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(50), 0f);
+            sanctuaryBg.style.scale = new Scale(new Vector3(DefaultSanctuaryBgScale, DefaultSanctuaryBgScale, 1f));
+            sanctuaryBg.style.translate = new Translate(0f, 0f, 0f);
             if (sanctuaryTex != null)
             {
                 sanctuaryBg.style.backgroundImage = new StyleBackground(sanctuaryTex);
@@ -8209,15 +8293,18 @@ namespace PlanetDiscover.Presentation.UI
                 sanctuaryBg.style.backgroundImage = new StyleBackground(pedestalTex);
                 sanctuaryBg.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
             }
-            envBack.Add(sanctuaryBg);
+            stage.Add(sanctuaryBg);
 
-            // Véu sutil de profundidade atmosférica para destacar a silhueta e as armaduras metálicas PBR do herói
+            // CAMADA 0.5: Véu atmosférico 100% full-bleed fixo em `stage` (nunca encolhe -> elimina caixa retangular fantasma interna!)
             var atmoScrim = new VisualElement { name = "hero_stage_atmo_scrim", pickingMode = PickingMode.Ignore };
             atmoScrim.style.position = Position.Absolute;
             atmoScrim.style.left = 0; atmoScrim.style.right = 0; atmoScrim.style.top = 0; atmoScrim.style.bottom = 0;
-            atmoScrim.style.backgroundColor = new Color(0.01f, 0.025f, 0.065f, 0.34f);
-            envBack.Add(atmoScrim);
+            atmoScrim.style.backgroundColor = new Color(0.01f, 0.025f, 0.065f, 0.24f);
+            stage.Add(atmoScrim);
 
+            // Cenário de primeiro plano (mandala + plataforma): escala 1:1 com a câmera 3D para manter os pés cravados no disco
+            var envBack = NewHeroEnvLayer("hero_stage_env_back");
+            _heroStageEnvBack = envBack;
             stage.Add(envBack);
 
             // CAMADA 1 (ATRÁS DA PLATAFORMA E DO PERSONAGEM): Mandala zodiacal giratória sincronizada com o giro 3D
@@ -8230,6 +8317,7 @@ namespace PlanetDiscover.Presentation.UI
             platformLayer.style.left = 0;
             platformLayer.style.right = 0;
             platformLayer.style.bottom = 0;
+            platformLayer.style.backgroundColor = Color.clear;
             var isolatedPlatformTex = Resources.Load<Texture2D>("Textures/UI/panels/pedestal_platform_only");
             if (isolatedPlatformTex != null)
             {
@@ -8283,7 +8371,7 @@ namespace PlanetDiscover.Presentation.UI
                     stage.ReleasePointer(evt.pointerId);
             });
 
-            // CAMADA 3 (EM CIMA DA PLATAFORMA): Modelo 3D GIGANTE do herói preenchendo o palco full-bleed sem distorcer
+            // CAMADA 3 (EM CIMA DA PLATAFORMA): Modelo 3D GIGANTE 100% transparente sem distorcer (RT acompanha aspecto 1:1 do viewport)
             _hero3DImage = new Image { name = "hero_preview_rt" };
             _hero3DImage.scaleMode = ScaleMode.ScaleToFit;
             _hero3DImage.pickingMode = PickingMode.Ignore;
@@ -8292,6 +8380,15 @@ namespace PlanetDiscover.Presentation.UI
             _hero3DImage.style.right = 0;
             _hero3DImage.style.top = 0;
             _hero3DImage.style.bottom = 0;
+            _hero3DImage.style.backgroundColor = Color.clear;
+            _hero3DImage.style.borderTopWidth = 0;
+            _hero3DImage.style.borderBottomWidth = 0;
+            _hero3DImage.style.borderLeftWidth = 0;
+            _hero3DImage.style.borderRightWidth = 0;
+            _hero3DImage.style.borderTopColor = Color.clear;
+            _hero3DImage.style.borderBottomColor = Color.clear;
+            _hero3DImage.style.borderLeftColor = Color.clear;
+            _hero3DImage.style.borderRightColor = Color.clear;
             if (_heroStage != null && _heroStage.StageTexture != null)
                 _hero3DImage.image = _heroStage.StageTexture;
             stage.Add(_hero3DImage);
@@ -8316,6 +8413,7 @@ namespace PlanetDiscover.Presentation.UI
             envFront.Add(_combatPowerPlaque);
             _appliedHeroEnvScale = -1f;
             _appliedHeroEnvOffsetPx = float.NaN;
+            _appliedHeroBgScale = -1f;
             _appliedHeroParallaxX = float.NaN;
             _appliedHeroParallaxY = float.NaN;
             _heroRingAngle = 0f;
@@ -8343,6 +8441,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 if (_heroStage == null || Mathf.Approximately(evt.delta.y, 0f)) return;
                 _heroStage.ZoomCamera(evt.delta.y);
+                SyncHeroStageEnvironmentWithCamera();
                 _hero3DImage?.MarkDirtyRepaint();
                 evt.StopPropagation();
             }, TrickleDown.TrickleDown);
@@ -8370,7 +8469,11 @@ namespace PlanetDiscover.Presentation.UI
             rotLeft.style.backgroundColor = new Color(0.03f, 0.06f, 0.14f, 0.80f);
             rotLeft.tooltip = "Girar esquerda";
 
-            var rotReset = new Button(() => _heroStage?.ResetCameraOrbit()) { text = "↺  Frente" };
+            var rotReset = new Button(() =>
+            {
+                _heroStage?.ResetCameraOrbit();
+                SyncHeroStageEnvironmentWithCamera();
+            }) { text = "↺  Frente" };
             rotReset.AddToClassList("pd-btn-secondary");
             rotReset.style.marginRight = 8;
             rotReset.style.height = 30;

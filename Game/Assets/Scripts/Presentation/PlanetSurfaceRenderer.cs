@@ -24,6 +24,13 @@ namespace PlanetDiscover.Presentation
         public string UnitId;
     }
 
+    public sealed class TerraNovaBuildingInteractable : MonoBehaviour, IWorldInteractable
+    {
+        public string BuildingId;
+        public float SearchRadiusMeters = 3.2f;
+        public float VisualSearchRadiusMeters => Mathf.Max(0.8f, SearchRadiusMeters);
+    }
+
     /// <summary>
     /// Renderiza o mundo 3D carregando Prefabs/FBX exportados do Blender em Resources/Models/<id>
     /// (com fallback limpo enquanto os modelos .fbx do Blender estão sendo importados),
@@ -50,13 +57,52 @@ namespace PlanetDiscover.Presentation
             return monsterProfileId;
         }
 
+        private const string TnTileGrassPath = "Models/TerraNova/tn_tile_grass";
+        private const string TnTileSoilPath = "Models/TerraNova/tn_tile_soil";
+        private const string TnTileSandPath = "Models/TerraNova/tn_tile_sand";
+        private const string TnTileRockPath = "Models/TerraNova/tn_tile_rock";
+        private const string TnTileWaterPath = "Models/TerraNova/tn_tile_water";
+        private const string TnTileMineralPath = "Models/TerraNova/tn_tile_mineral";
+        private const string TnTileLavaPath = "Models/TerraNova/tn_tile_lava";
+        private const string TnBridgePath = "Models/TerraNova/tn_colonial_bridge";
+        private const string TnBasePadPath = "Models/TerraNova/tn_base_pad";
+        private const string TnWhiteboxPath = "Models/TerraNova/tn_whitebox_structure";
+        private const string TnArenaPlateauRoundPath = "Models/TerraNova/tn_arena_plateau_round";
+        private const string TnArenaRampPath = "Models/TerraNova/tn_arena_ramp";
+        private const string TnArenaBorderPylonPath = "Models/TerraNova/tn_arena_border_pylon";
+        private const string TnTileHighlightFramePath = "Models/TerraNova/tn_tile_highlight_frame";
+        private const string TnBoulderClusterPath = "Models/TerraNova/tn_rts_boulder_cluster";
+        private const string TnOreCrystalNodePath = "Models/TerraNova/tn_ore_crystal_node";
+
+        private readonly struct TileMeshTemplate
+        {
+            public readonly Mesh Mesh;
+            public readonly bool IsGroundedY01;
+
+            public TileMeshTemplate(Mesh mesh, bool isGroundedY01)
+            {
+                Mesh = mesh;
+                IsGroundedY01 = isGroundedY01;
+            }
+        }
+
         private PixelArtGenerator _art;
         private Material _baseLitTemplate;
         private Material _cutoutTemplate;
         private Material _transparentTemplate;
+        private bool _ownsBaseLitTemplate;
         private readonly Dictionary<string, Material> _groundMaterials = new Dictionary<string, Material>();
+        private readonly Dictionary<string, Material[]> _tileSlotMaterials = new Dictionary<string, Material[]>();
         private readonly Dictionary<string, Material> _spriteMaterials = new Dictionary<string, Material>();
         private readonly Dictionary<string, Material> _highlightMaterials = new Dictionary<string, Material>();
+        private readonly Dictionary<string, Material> _ringMaterials = new Dictionary<string, Material>();
+        private readonly Dictionary<GroundType, TileMeshTemplate> _tileMeshCache = new Dictionary<GroundType, TileMeshTemplate>();
+        private readonly Dictionary<string, Mesh> _terraNovaPropMeshCache = new Dictionary<string, Mesh>();
+        private Mesh _proceduralUnitQuadMesh;
+        private Mesh _proceduralFlatQuadMesh;
+        private Mesh _proceduralUnitBoxMesh;
+        private Mesh _proceduralRoundDaisMesh;
+        private Mesh _whiteboxGridMesh;
 
         private readonly Dictionary<TileCoord, GameObject> _tileBlocks = new Dictionary<TileCoord, GameObject>();
         private readonly List<GameObject> _dynamicObjects = new List<GameObject>();
@@ -202,16 +248,22 @@ namespace PlanetDiscover.Presentation
         public void Initialize(PixelArtGenerator art)
         {
             _art = art;
-            _baseLitTemplate = Resources.Load<Material>("HD2D_LitTemplate");
+            _baseLitTemplate = Resources.Load<Material>("HD2D_PBRNormalTemplate")
+                            ?? Resources.Load<Material>("HD2D_LitTemplate");
             _cutoutTemplate = Resources.Load<Material>("HD2D_SpriteCutoutTemplate");
             _transparentTemplate = Resources.Load<Material>("HD2D_TransparentTemplate");
-            if (_baseLitTemplate == null)
+            if (_baseLitTemplate == null || InteractableVisualGuard.IsErrorShader(_baseLitTemplate.shader))
             {
-                var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                var shader = Shader.Find("Universal Render Pipeline/Lit")
+                          ?? Shader.Find("Standard")
+                          ?? Shader.Find("Sprites/Default");
                 _baseLitTemplate = new Material(shader);
+                _ownsBaseLitTemplate = true;
             }
-            if (_cutoutTemplate == null) _cutoutTemplate = _baseLitTemplate;
-            if (_transparentTemplate == null) _transparentTemplate = _baseLitTemplate;
+            if (_cutoutTemplate == null || InteractableVisualGuard.IsErrorShader(_cutoutTemplate.shader))
+                _cutoutTemplate = _baseLitTemplate;
+            if (_transparentTemplate == null || InteractableVisualGuard.IsErrorShader(_transparentTemplate.shader))
+                _transparentTemplate = _baseLitTemplate;
 
             _worldRoot = new GameObject("TerrainRoot").transform;
             _worldRoot.SetParent(transform, false);
@@ -493,7 +545,12 @@ namespace PlanetDiscover.Presentation
                 foreach (var kv in _tileBlocks)
                     kv.Value.SetActive(false);
                 if (_hangarController != null) _hangarController.SetVisible(false);
-                if (_mothershipController != null) _mothershipController.SetVisible(false);
+                if (_mothershipController != null)
+                {
+                    if (isChapter01Explore)
+                        _mothershipController.PrepareForPlanet(PlanetDiscover.Core.Cosmos.PlanetConquestManager.Chapter01OriginPlanetId);
+                    _mothershipController.SetVisible(false);
+                }
                 if (isWhitebox && _petController != null) _petController.SetVisible(false);
                 ClearDynamicObjects();
             }
@@ -515,6 +572,10 @@ namespace PlanetDiscover.Presentation
                     kv.Value.SetActive(needed.Contains(kv.Key));
                 }
 
+                string effectivePlanetId = (session != null && session.IsInChapter01KharDun)
+                    ? PlanetDiscover.Core.Cosmos.PlanetConquestManager.Chapter01OriginPlanetId
+                    : session?.ActivePlanet?.PlanetId;
+                _mothershipController?.PrepareForPlanet(effectivePlanetId);
                 ClearDynamicObjects();
                 var drawnStructures = new HashSet<TileCoord>();
 
@@ -534,7 +595,10 @@ namespace PlanetDiscover.Presentation
                         else if (cell.ResourceNode != ResourceNodeType.None && cell.ResourceUses > 0)
                         {
                             var tex = _art.GetStructureOrResourceTexture(cell.ResourceNode.ToString());
-                            SpawnModelOrBillboard($"Res_{coord.X}_{coord.Z}", $"Models/{cell.ResourceNode}", tex, TileToWorldPos(coord.X, coord.Z, surfY), 1.05f);
+                            string resModelPath = cell.ResourceNode == ResourceNodeType.OreVein
+                                ? TnOreCrystalNodePath
+                                : $"Models/{cell.ResourceNode}";
+                            SpawnModelOrBillboard($"Res_{coord.X}_{coord.Z}", resModelPath, tex, TileToWorldPos(coord.X, coord.Z, surfY), 1.05f);
                         }
                         else if (cell.Structure != null)
                         {
@@ -548,21 +612,19 @@ namespace PlanetDiscover.Presentation
 
                                 if (cell.Structure.BuildingId == "bridge")
                                 {
-                                    var deck = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                                    deck.name = $"Bridge_{origin.X}_{origin.Z}";
-                                    SafeDestroy(deck.GetComponent<Collider>());
-                                    deck.transform.SetParent(_entitiesRoot, false);
-                                    deck.transform.position = TileToWorldPos(cx, cz, originY + 0.08f);
-                                    deck.transform.localScale = new Vector3(1.004f * TileScale, 0.14f, 1.004f * TileScale);
-                                    deck.GetComponent<MeshRenderer>().sharedMaterial =
-                                        AAAVisualMaterialUpgrader.GetWoodenBridgePbrMaterial() ?? GetGroundMaterial(GroundType.Soil);
-                                    _dynamicObjects.Add(deck);
+                                    SpawnColonialBridge(grid, origin, cell.Structure, cx, cz, originY);
                                 }
                                 else
                                 {
                                     // Prédios da base vêm do catálogo único do Modo Construção (modelo, escala e rotação salvos na grade)
                                     bool isBaseBuilding = BaseBuildingCatalog.TryGet(cell.Structure.BuildingId, out var baseDef);
-                                    string modelResourcePath = isBaseBuilding ? baseDef.ModelResourcePath : $"Models/{cell.Structure.BuildingId}";
+                                    bool isInteractiveBuilding = isBaseBuilding
+                                        || string.Equals(cell.Structure.BuildingId, "kitchen_building", StringComparison.OrdinalIgnoreCase);
+                                    string modelResourcePath = isBaseBuilding
+                                        ? baseDef.ModelResourcePath
+                                        : (string.Equals(cell.Structure.BuildingId, "rock_pillar", StringComparison.OrdinalIgnoreCase)
+                                            ? TnBoulderClusterPath
+                                            : $"Models/{cell.Structure.BuildingId}");
                                     var tex = _art.GetStructureOrResourceTexture(cell.Structure.BuildingId);
                                     float scale = isBaseBuilding
                                         ? baseDef.ModelScale
@@ -571,6 +633,15 @@ namespace PlanetDiscover.Presentation
                                     var spawned = SpawnModelOrBillboard($"Struct_{cell.Structure.BuildingId}", modelResourcePath, tex, structWorldPos, scale);
                                     if (spawned != null && cell.Structure.RotationQuarterTurns != 0)
                                         spawned.transform.rotation = Quaternion.Euler(0f, 90f * cell.Structure.RotationQuarterTurns, 0f) * spawned.transform.rotation;
+                                    if (spawned != null && isInteractiveBuilding)
+                                    {
+                                        SanitizeRendererMaterials(spawned);
+                                        ClampHorizontalBounds(spawned, 23.5f);
+                                        var interactable = spawned.GetComponent<TerraNovaBuildingInteractable>()
+                                                           ?? spawned.AddComponent<TerraNovaBuildingInteractable>();
+                                        interactable.BuildingId = cell.Structure.BuildingId;
+                                        interactable.SearchRadiusMeters = 3.2f;
+                                    }
                                     if (cell.Structure.BuildingId == "hangar_building" && spawned != null && _hangarController != null)
                                     {
                                         _hangarController.BindHangarInstance(spawned, structWorldPos);
@@ -596,6 +667,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 bool isColonySurface = session.CurrentMode != GameModeState.PvPArena
+                                    && !session.IsInChapter01KharDun
                                     && session.ActivePlanet != null
                                     && !string.Equals(session.ActivePlanet.PlanetId, PlanetDiscover.Core.Cosmos.PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
 
@@ -821,9 +893,14 @@ namespace PlanetDiscover.Presentation
                                        || (aoeTiles != null && aoeTiles.Count > 0);
             RebuildHighlights(grid, hoverTile, moveTiles, attackTiles, aoeTiles, showTacticalGridCursor);
 
-            // Mundo autoral da base de Terra Nova (terreno texturizado + cenário): substitui visualmente os cubos de tile,
+            // Mundo autoral da base de Terra Nova (terreno texturizado + cenário): substitui visualmente os blocos de tile,
             // mantendo os colisores dos tiles para clique/hover.
             UpdateTerraNovaBaseWorld(session, grid, isWhitebox || isChapter01Explore);
+
+            if (Application.isPlaying && !isWhitebox && !isChapter01Explore)
+            {
+                InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "PlanetSurfaceRenderer.TerraNova");
+            }
         }
 
         private TerraNovaBaseWorldController _terraNovaBaseWorld;
@@ -1025,16 +1102,341 @@ namespace PlanetDiscover.Presentation
 
         private MaterialPropertyBlock _tileUvMpb;
 
+        private static string GetTileModelResourcePath(GroundType ground)
+        {
+            switch (ground)
+            {
+                case GroundType.Grass: return TnTileGrassPath;
+                case GroundType.Soil:
+                case GroundType.IrrigatedSoil: return TnTileSoilPath;
+                case GroundType.Sand: return TnTileSandPath;
+                case GroundType.Stone: return TnTileRockPath;
+                case GroundType.Water: return TnTileWaterPath;
+                case GroundType.CrystalFloor: return TnTileMineralPath;
+                case GroundType.LavaCrust: return TnTileLavaPath;
+                default: return TnTileGrassPath;
+            }
+        }
+
+        private TileMeshTemplate GetOrLoadTileMeshTemplate(GroundType ground)
+        {
+            if (_tileMeshCache.TryGetValue(ground, out var cached) && cached.Mesh != null)
+                return cached;
+
+            var prefab = Resources.Load<GameObject>(GetTileModelResourcePath(ground));
+            Mesh mesh = null;
+            if (prefab != null)
+            {
+                var mf = prefab.GetComponentInChildren<MeshFilter>(true);
+                if (mf != null && mf.sharedMesh != null && mf.sharedMesh.vertexCount > 0)
+                    mesh = mf.sharedMesh;
+            }
+            if (mesh == null)
+                mesh = GetProceduralUnitBoxMesh();
+
+            bool grounded = Mathf.Abs(mesh.bounds.min.y) < 0.08f;
+            var tmpl = new TileMeshTemplate(mesh, grounded);
+            _tileMeshCache[ground] = tmpl;
+            return tmpl;
+        }
+
+        private Material[] GetTileSlotMaterials(GroundType ground, int subMeshCount)
+        {
+            int slots = Mathf.Max(1, subMeshCount);
+            string key = ground == GroundType.Water
+                ? $"Water_{_activeWaterPreset}_{slots}"
+                : $"{ground}_{slots}";
+            if (_tileSlotMaterials.TryGetValue(key, out var cached) && cached != null && cached.Length == slots)
+                return cached;
+
+            var topMat = GetGroundMaterial(ground);
+            if (topMat != null) topMat.enableInstancing = true;
+            var arr = new Material[slots];
+            arr[0] = topMat;
+            if (slots > 1)
+            {
+                var skirtMat = GetGroundMaterial(ground == GroundType.CrystalFloor ? GroundType.CrystalFloor : GroundType.Stone) ?? _baseLitTemplate;
+                if (skirtMat != null) skirtMat.enableInstancing = true;
+                for (int i = 1; i < slots; i++) arr[i] = skirtMat;
+            }
+            _tileSlotMaterials[key] = arr;
+            return arr;
+        }
+
+        private Mesh GetTerraNovaPropMesh(string resourcePath, bool fallbackFlatQuad = false, bool fallbackRoundDais = false)
+        {
+            if (_terraNovaPropMeshCache.TryGetValue(resourcePath, out var cached) && cached != null)
+                return cached;
+            var prefab = Resources.Load<GameObject>(resourcePath);
+            if (prefab != null)
+            {
+                var mf = prefab.GetComponentInChildren<MeshFilter>(true);
+                if (mf != null && mf.sharedMesh != null && mf.sharedMesh.vertexCount > 0)
+                {
+                    _terraNovaPropMeshCache[resourcePath] = mf.sharedMesh;
+                    return mf.sharedMesh;
+                }
+            }
+            if (fallbackFlatQuad) return GetProceduralFlatQuadMesh();
+            if (fallbackRoundDais) return GetProceduralRoundDaisMesh();
+            return GetProceduralUnitBoxMesh();
+        }
+
+        private Mesh GetSharedUnitQuadMesh()
+        {
+            if (_proceduralUnitQuadMesh != null) return _proceduralUnitQuadMesh;
+            var m = new Mesh { name = "TerraNovaUnitQuadMesh" };
+            m.vertices = new[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3(-0.5f,  0.5f, 0f),
+                new Vector3( 0.5f,  0.5f, 0f),
+                new Vector3( 0.5f, -0.5f, 0f)
+            };
+            m.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 0f)
+            };
+            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            _proceduralUnitQuadMesh = m;
+            return m;
+        }
+
+        private Mesh GetProceduralFlatQuadMesh()
+        {
+            if (_proceduralFlatQuadMesh != null) return _proceduralFlatQuadMesh;
+            var m = new Mesh { name = "TerraNovaFlatQuadMesh" };
+            m.vertices = new[]
+            {
+                new Vector3(-0.5f, 0.01f, -0.5f),
+                new Vector3(-0.5f, 0.01f,  0.5f),
+                new Vector3( 0.5f, 0.01f,  0.5f),
+                new Vector3( 0.5f, 0.01f, -0.5f)
+            };
+            m.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 0f)
+            };
+            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            _proceduralFlatQuadMesh = m;
+            return m;
+        }
+
+        private Mesh GetProceduralUnitBoxMesh()
+        {
+            if (_proceduralUnitBoxMesh != null) return _proceduralUnitBoxMesh;
+            var verts = new List<Vector3>(24);
+            var uvs = new List<Vector2>(24);
+            var tris = new List<int>(36);
+            void AddFace(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+            {
+                int s = verts.Count;
+                verts.Add(a); verts.Add(b); verts.Add(c); verts.Add(d);
+                uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(0f, 1f));
+                uvs.Add(new Vector2(1f, 1f)); uvs.Add(new Vector2(1f, 0f));
+                tris.Add(s); tris.Add(s + 1); tris.Add(s + 2);
+                tris.Add(s); tris.Add(s + 2); tris.Add(s + 3);
+            }
+            // Grounded unit box Y in [0, 1], X/Z in [-0.5, +0.5]
+            AddFace(new Vector3(-0.5f, 1f, -0.5f), new Vector3(-0.5f, 1f, 0.5f), new Vector3(0.5f, 1f, 0.5f), new Vector3(0.5f, 1f, -0.5f));
+            AddFace(new Vector3(-0.5f, 0f, 0.5f), new Vector3(-0.5f, 0f, -0.5f), new Vector3(0.5f, 0f, -0.5f), new Vector3(0.5f, 0f, 0.5f));
+            AddFace(new Vector3(-0.5f, 0f, -0.5f), new Vector3(-0.5f, 1f, -0.5f), new Vector3(0.5f, 1f, -0.5f), new Vector3(0.5f, 0f, -0.5f));
+            AddFace(new Vector3(0.5f, 0f, 0.5f), new Vector3(0.5f, 1f, 0.5f), new Vector3(-0.5f, 1f, 0.5f), new Vector3(-0.5f, 0f, 0.5f));
+            AddFace(new Vector3(-0.5f, 0f, 0.5f), new Vector3(-0.5f, 1f, 0.5f), new Vector3(-0.5f, 1f, -0.5f), new Vector3(-0.5f, 0f, -0.5f));
+            AddFace(new Vector3(0.5f, 0f, -0.5f), new Vector3(0.5f, 1f, -0.5f), new Vector3(0.5f, 1f, 0.5f), new Vector3(0.5f, 0f, 0.5f));
+            var m = new Mesh { name = "TerraNovaGroundedUnitMesh" };
+            m.SetVertices(verts);
+            m.SetUVs(0, uvs);
+            m.SetTriangles(tris, 0);
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            _proceduralUnitBoxMesh = m;
+            return m;
+        }
+
+        private Mesh GetProceduralRoundDaisMesh()
+        {
+            if (_proceduralRoundDaisMesh != null) return _proceduralRoundDaisMesh;
+            const int segs = 16;
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            // Grounded 16-sided dais Y in [0, 1], diameter 1.0
+            for (int i = 0; i < segs; i++)
+            {
+                float a0 = (i / (float)segs) * Mathf.PI * 2f;
+                float a1 = ((i + 1) / (float)segs) * Mathf.PI * 2f;
+                Vector3 b0 = new Vector3(Mathf.Cos(a0) * 0.5f, 0f, Mathf.Sin(a0) * 0.5f);
+                Vector3 b1 = new Vector3(Mathf.Cos(a1) * 0.5f, 0f, Mathf.Sin(a1) * 0.5f);
+                Vector3 t0 = new Vector3(b0.x, 1f, b0.z);
+                Vector3 t1 = new Vector3(b1.x, 1f, b1.z);
+                int s = verts.Count;
+                verts.Add(b0); verts.Add(t0); verts.Add(t1); verts.Add(b1);
+                uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(0f, 1f));
+                uvs.Add(new Vector2(1f, 1f)); uvs.Add(new Vector2(1f, 0f));
+                tris.Add(s); tris.Add(s + 1); tris.Add(s + 2);
+                tris.Add(s); tris.Add(s + 2); tris.Add(s + 3);
+            }
+            int tc = verts.Count;
+            verts.Add(new Vector3(0f, 1f, 0f));
+            uvs.Add(new Vector2(0.5f, 0.5f));
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                verts.Add(new Vector3(Mathf.Cos(a) * 0.5f, 1f, Mathf.Sin(a) * 0.5f));
+                uvs.Add(new Vector2(Mathf.Cos(a) * 0.5f + 0.5f, Mathf.Sin(a) * 0.5f + 0.5f));
+            }
+            for (int i = 0; i < segs; i++)
+            {
+                tris.Add(tc);
+                tris.Add(tc + 1 + ((i + 1) % segs));
+                tris.Add(tc + 1 + i);
+            }
+            var m = new Mesh { name = "TerraNovaRoundDaisMesh" };
+            m.SetVertices(verts);
+            m.SetUVs(0, uvs);
+            m.SetTriangles(tris, 0);
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            _proceduralRoundDaisMesh = m;
+            return m;
+        }
+
+        private static GameObject CreateMeshObject(string name, Mesh mesh, Transform parent, Material mat)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            int subCount = mesh != null ? Mathf.Max(1, mesh.subMeshCount) : 1;
+            if (subCount == 1)
+            {
+                mr.sharedMaterial = mat;
+            }
+            else
+            {
+                var mats = new Material[subCount];
+                for (int i = 0; i < subCount; i++) mats[i] = mat;
+                mr.sharedMaterials = mats;
+            }
+            return go;
+        }
+
+        private void SpawnColonialBridge(WorldGrid3D grid, TileCoord origin, StructureOccupancy st, float cx, float cz, float originY)
+        {
+            var bridgePrefab = Resources.Load<GameObject>(TnBridgePath);
+            GameObject deck;
+            if (bridgePrefab != null)
+            {
+                deck = Instantiate(bridgePrefab, _entitiesRoot);
+                deck.name = $"Bridge_{origin.X}_{origin.Z}";
+                foreach (var col in deck.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
+                deck.transform.position = TileToWorldPos(cx, cz, originY);
+                float yawDeg = 0f;
+                if (st.RotationQuarterTurns != 0)
+                {
+                    yawDeg = 90f * st.RotationQuarterTurns;
+                }
+                else
+                {
+                    bool waterX = grid.PeekTile(origin.X - 1, origin.Z).Ground == GroundType.Water
+                               && grid.PeekTile(origin.X + 1, origin.Z).Ground == GroundType.Water;
+                    bool waterZ = grid.PeekTile(origin.X, origin.Z - 1).Ground == GroundType.Water
+                               && grid.PeekTile(origin.X, origin.Z + 1).Ground == GroundType.Water;
+                    if (waterX && !waterZ) yawDeg = 90f;
+                }
+                deck.transform.rotation = Quaternion.Euler(0f, yawDeg, 0f) * bridgePrefab.transform.localRotation;
+                bool rotatedQuarterOdd = (Mathf.RoundToInt(yawDeg / 90f) & 1) != 0;
+                float bridgeScaleX = Mathf.Max(1, rotatedQuarterOdd ? st.Height : st.Width);
+                float bridgeScaleZ = Mathf.Max(1, rotatedQuarterOdd ? st.Width : st.Height);
+                deck.transform.localScale = new Vector3(bridgeScaleX, 1f, bridgeScaleZ);
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(deck, TnBridgePath);
+                SanitizeRendererMaterials(deck);
+            }
+            else
+            {
+                var mat = AAAVisualMaterialUpgrader.GetWoodenBridgePbrMaterial() ?? GetGroundMaterial(GroundType.Soil);
+                deck = CreateMeshObject($"Bridge_{origin.X}_{origin.Z}", GetProceduralUnitBoxMesh(), _entitiesRoot, mat);
+                deck.transform.position = TileToWorldPos(cx, cz, originY + 0.01f);
+                deck.transform.localScale = new Vector3(1.004f * TileScale * Mathf.Max(1, st.Width), 0.14f, 1.004f * TileScale * Mathf.Max(1, st.Height));
+            }
+            _dynamicObjects.Add(deck);
+        }
+
+        private void SanitizeRendererMaterials(GameObject root)
+        {
+            if (root == null) return;
+            var fallback = _baseLitTemplate;
+            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                var shared = r.sharedMaterials;
+                if (shared == null || shared.Length == 0)
+                {
+                    if (fallback != null) r.sharedMaterial = fallback;
+                    continue;
+                }
+                bool dirty = false;
+                for (int i = 0; i < shared.Length; i++)
+                {
+                    if (shared[i] == null || InteractableVisualGuard.IsErrorShader(shared[i].shader))
+                    {
+                        shared[i] = fallback;
+                        dirty = true;
+                    }
+                }
+                if (dirty) r.sharedMaterials = shared;
+            }
+        }
+
+        private static void ClampHorizontalBounds(GameObject root, float maxHorizontalMeters)
+        {
+            if (root == null) return;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            bool hasBounds = false;
+            Bounds total = default;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                if (!hasBounds) { total = r.bounds; hasBounds = true; }
+                else total.Encapsulate(r.bounds);
+            }
+            if (!hasBounds) return;
+            float horiz = Mathf.Max(total.size.x, total.size.z);
+            if (horiz > maxHorizontalMeters && horiz > 0.01f)
+            {
+                float ratio = maxHorizontalMeters / horiz;
+                root.transform.localScale *= ratio;
+            }
+        }
+
         private void UpdateOrCreateTileBlock(WorldGrid3D grid, TileCoord coord)
         {
             var cell = grid.PeekTile(coord.X, coord.Z);
             float h = GetWorldSurfaceY(grid, coord.X, coord.Z);
+            var tmpl = GetOrLoadTileMeshTemplate(cell.Ground);
 
             if (!_tileBlocks.TryGetValue(coord, out var block))
             {
-                block = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                block.name = $"Tile_{coord.X}_{coord.Z}";
+                block = new GameObject($"GroundTile_{coord.X}_{coord.Z}");
                 block.transform.SetParent(_worldRoot, false);
+                block.AddComponent<MeshFilter>();
+                block.AddComponent<MeshRenderer>();
+                var col = block.AddComponent<BoxCollider>();
+                col.size = Vector3.one;
+                col.isTrigger = false;
                 var tag = block.AddComponent<TileColliderTag>();
                 tag.Tx = coord.X;
                 tag.Tz = coord.Z;
@@ -1042,13 +1444,29 @@ namespace PlanetDiscover.Presentation
             }
 
             block.SetActive(true);
-            block.transform.position = TileToWorldPos(coord.X, coord.Z, h * 0.5f);
+            var mf = block.GetComponent<MeshFilter>();
+            if (mf.sharedMesh != tmpl.Mesh)
+                mf.sharedMesh = tmpl.Mesh;
+
+            var boxCol = block.GetComponent<BoxCollider>();
+            if (tmpl.IsGroundedY01)
+            {
+                block.transform.position = TileToWorldPos(coord.X, coord.Z, 0f);
+                if (boxCol != null) boxCol.center = new Vector3(0f, 0.5f, 0f);
+            }
+            else
+            {
+                block.transform.position = TileToWorldPos(coord.X, coord.Z, h * 0.5f);
+                if (boxCol != null) boxCol.center = Vector3.zero;
+            }
             // 1.004f elimina 100% as frestas pretas entre tiles, criando terreno AAA contínuo e sem emendas!
             block.transform.localScale = new Vector3(1.004f * TileScale, h, 1.004f * TileScale);
 
             var mr = block.GetComponent<MeshRenderer>();
             mr.enabled = true;
-            mr.sharedMaterial = GetGroundMaterial(cell.Ground);
+            var slotMats = GetTileSlotMaterials(cell.Ground, tmpl.Mesh != null ? tmpl.Mesh.subMeshCount : 1);
+            if (slotMats.Length == 1) mr.sharedMaterial = slotMats[0];
+            else mr.sharedMaterials = slotMats;
             mr.receiveShadows = true;
             mr.shadowCastingMode = ShadowCastingMode.Off;
 
@@ -1069,16 +1487,18 @@ namespace PlanetDiscover.Presentation
                 if (_groundMaterials.TryGetValue(waterKey, out var cachedWater) && cachedWater != null)
                     return cachedWater;
                 var unifiedWater = RealisticWaterSurfaceLibrary.CreateWaterMaterial(_activeWaterPreset, $"Ground_{waterKey}");
+                if (unifiedWater != null) unifiedWater.enableInstancing = true;
                 _groundMaterials[waterKey] = unifiedWater;
                 return unifiedWater;
             }
 
             string key = ground.ToString();
-            if (_groundMaterials.TryGetValue(key, out var mat)) return mat;
+            if (_groundMaterials.TryGetValue(key, out var mat) && mat != null) return mat;
 
             mat = AAAVisualMaterialUpgrader.TryGetGroundPbrMaterial(ground);
             if (mat != null)
             {
+                mat.enableInstancing = true;
                 _groundMaterials[key] = mat;
                 return mat;
             }
@@ -1088,6 +1508,7 @@ namespace PlanetDiscover.Presentation
             mat.SetTexture("_BaseMap", tex);
             mat.SetColor("_BaseColor", Color.white);
             mat.SetFloat("_Smoothness", ground == GroundType.CrystalFloor ? 0.65f : 0.15f);
+            mat.enableInstancing = true;
 
             if (ground == GroundType.LavaCrust)
             {
@@ -1125,15 +1546,11 @@ namespace PlanetDiscover.Presentation
 
         private GameObject SpawnBillboard(string objName, Texture2D tex, Vector3 groundPos, float scale)
         {
-            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            quad.name = objName;
-            SafeDestroy(quad.GetComponent<Collider>());
-            quad.transform.SetParent(_entitiesRoot, false);
+            var quad = CreateMeshObject(objName, GetSharedUnitQuadMesh(), _entitiesRoot, GetSpriteCutoutMaterial(tex));
             quad.transform.position = groundPos + new Vector3(0f, scale * 0.5f, 0f);
             quad.transform.localScale = new Vector3(scale, scale, 1f);
 
             var mr = quad.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = GetSpriteCutoutMaterial(tex);
             mr.shadowCastingMode = ShadowCastingMode.TwoSided;
             mr.receiveShadows = true;
 
@@ -1154,34 +1571,23 @@ namespace PlanetDiscover.Presentation
 
         private void CreateMiniBar(Transform parent, string label, Vector3 localOffset, float fill, Color color)
         {
-            var bg = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            bg.name = label + "_BG";
-            SafeDestroy(bg.GetComponent<Collider>());
-            bg.transform.SetParent(parent, false);
+            var quadMesh = GetSharedUnitQuadMesh();
+            var bg = CreateMeshObject(label + "_BG", quadMesh, parent, GetHighlightMaterial("bar_bg", new Color(0.05f, 0.05f, 0.08f, 0.9f)));
             bg.transform.localPosition = localOffset;
             bg.transform.localScale = new Vector3(0.75f, 0.06f, 1f);
-            bg.GetComponent<MeshRenderer>().sharedMaterial = GetHighlightMaterial("bar_bg", new Color(0.05f, 0.05f, 0.08f, 0.9f));
 
-            var fg = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            fg.name = label + "_FG";
-            SafeDestroy(fg.GetComponent<Collider>());
-            fg.transform.SetParent(parent, false);
+            var fg = CreateMeshObject(label + "_FG", quadMesh, parent, GetHighlightMaterial($"bar_{color}", color));
             float width = Mathf.Max(0.02f, 0.72f * fill);
             fg.transform.localPosition = localOffset + new Vector3(-(0.72f - width) * 0.5f, 0f, -0.01f);
             fg.transform.localScale = new Vector3(width, 0.045f, 1f);
-            fg.GetComponent<MeshRenderer>().sharedMaterial = GetHighlightMaterial($"bar_{color}", color);
         }
 
         private void CreateHoverCursor()
         {
-            _hoverCursor = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            _hoverCursor.name = "HoverCursor";
-            SafeDestroy(_hoverCursor.GetComponent<Collider>());
-            _hoverCursor.transform.SetParent(_highlightsRoot, false);
-            _hoverCursor.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-            _hoverCursor.transform.localScale = new Vector3(0.96f * TileScale, 0.96f * TileScale, 1f);
-            _hoverCursor.GetComponent<MeshRenderer>().sharedMaterial =
-                GetHighlightMaterial("cursor", new Color(1f, 0.95f, 0.4f, 0.45f));
+            var frameMesh = GetTerraNovaPropMesh(TnTileHighlightFramePath, fallbackFlatQuad: true);
+            _hoverCursor = CreateMeshObject("HoverCursor", frameMesh, _highlightsRoot, GetHighlightMaterial("cursor", new Color(1f, 0.95f, 0.4f, 0.45f)));
+            _hoverCursor.transform.localRotation = Quaternion.identity;
+            _hoverCursor.transform.localScale = new Vector3(0.96f * TileScale, 1f, 0.96f * TileScale);
             _hoverCursor.SetActive(false);
         }
 
@@ -1215,16 +1621,14 @@ namespace PlanetDiscover.Presentation
         {
             if (coords == null || coords.Count == 0) return;
             var mat = GetHighlightMaterial(key, color);
+            var frameMesh = GetTerraNovaPropMesh(TnTileHighlightFramePath, fallbackFlatQuad: true);
 
             foreach (var c in coords)
             {
-                var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                SafeDestroy(q.GetComponent<Collider>());
-                q.transform.SetParent(_highlightsRoot, false);
-                q.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+                var q = CreateMeshObject($"TacticalTile_{key}", frameMesh, _highlightsRoot, mat);
+                q.transform.localRotation = Quaternion.identity;
                 q.transform.position = TileToWorldPos(c.X, c.Z, GetWorldSurfaceY(grid, c.X, c.Z) + yOff);
-                q.transform.localScale = new Vector3(0.90f * TileScale, 0.90f * TileScale, 1f);
-                q.GetComponent<MeshRenderer>().sharedMaterial = mat;
+                q.transform.localScale = new Vector3(0.90f * TileScale, 1f, 0.90f * TileScale);
                 _highlightQuads.Add(q);
             }
         }
@@ -1388,42 +1792,57 @@ namespace PlanetDiscover.Presentation
         {
             EnsureWhiteboxMaterials();
 
-            // Grande piso branco limpo (Cenário Branco de Testes)
+            // Grande piso branco limpo AAA (Cenário Branco de Testes)
             float floorSpan = (arena.ArenaRadius * 2f + 16f) * TileScale;
-            var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            SafeDestroy(floor.GetComponent<Collider>());
-            floor.name = "Bridge_WhiteboxFloor";
-            floor.transform.SetParent(_worldRoot, false);
-            floor.transform.position = TileToWorldPos(arena.ArenaCenterX, arena.ArenaCenterZ, -0.10f);
+            var floorMesh = GetTerraNovaPropMesh(TnWhiteboxPath);
+            var floor = CreateMeshObject("Bridge_WhiteboxFloor", floorMesh, _worldRoot, _whiteboxFloorMat);
+            floor.transform.position = TileToWorldPos(arena.ArenaCenterX, arena.ArenaCenterZ, -0.20f);
             floor.transform.localScale = new Vector3(floorSpan, 0.20f, floorSpan);
             var fmr = floor.GetComponent<MeshRenderer>();
-            fmr.sharedMaterial = _whiteboxFloorMat;
             fmr.receiveShadows = true;
             _dynamicObjects.Add(floor);
 
-            // Linhas de grade métricas sutis (a cada 2m) para visualizar distâncias (1.5m Crítico / 3.5m+ Monk / 12m Magia)!
+            // Todas as linhas de grade métricas (a cada 2m) combinadas em 1 única malha batcheada (zero chamadas extras!)
             int halfGrid = Mathf.CeilToInt(arena.ArenaRadius);
             float lineLen = halfGrid * 2f * TileScale;
+            float halfLen = lineLen * 0.5f;
+            float halfW = 0.0225f;
+            float yLine = 0.012f;
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            void AddStrip(float x0, float z0, float x1, float z1)
+            {
+                int b = verts.Count;
+                verts.Add(new Vector3(x0, yLine, z0));
+                verts.Add(new Vector3(x0, yLine, z1));
+                verts.Add(new Vector3(x1, yLine, z1));
+                verts.Add(new Vector3(x1, yLine, z0));
+                uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(0f, 1f));
+                uvs.Add(new Vector2(1f, 1f)); uvs.Add(new Vector2(1f, 0f));
+                tris.Add(b); tris.Add(b + 1); tris.Add(b + 2);
+                tris.Add(b); tris.Add(b + 2); tris.Add(b + 3);
+            }
+            float cxWorld = arena.ArenaCenterX * TileScale;
+            float czWorld = arena.ArenaCenterZ * TileScale;
             for (int g = -halfGrid; g <= halfGrid; g += 2)
             {
-                var lx = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                SafeDestroy(lx.GetComponent<Collider>());
-                lx.name = $"Bridge_WhiteboxGridX_{g}";
-                lx.transform.SetParent(_worldRoot, false);
-                lx.transform.position = TileToWorldPos(arena.ArenaCenterX, arena.ArenaCenterZ + g, 0.008f);
-                lx.transform.localScale = new Vector3(lineLen, 0.012f, 0.045f);
-                lx.GetComponent<MeshRenderer>().sharedMaterial = _whiteboxGridLineMat;
-                _dynamicObjects.Add(lx);
-
-                var lz = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                SafeDestroy(lz.GetComponent<Collider>());
-                lz.name = $"Bridge_WhiteboxGridZ_{g}";
-                lz.transform.SetParent(_worldRoot, false);
-                lz.transform.position = TileToWorldPos(arena.ArenaCenterX + g, arena.ArenaCenterZ, 0.008f);
-                lz.transform.localScale = new Vector3(0.045f, 0.012f, lineLen);
-                lz.GetComponent<MeshRenderer>().sharedMaterial = _whiteboxGridLineMat;
-                _dynamicObjects.Add(lz);
+                float gz = (arena.ArenaCenterZ + g) * TileScale;
+                AddStrip(cxWorld - halfLen, gz - halfW, cxWorld + halfLen, gz + halfW);
+                float gx = (arena.ArenaCenterX + g) * TileScale;
+                AddStrip(gx - halfW, czWorld - halfLen, gx + halfW, czWorld + halfLen);
             }
+            if (_whiteboxGridMesh == null)
+                _whiteboxGridMesh = new Mesh { name = "Bridge_WhiteboxMetricGridMesh", indexFormat = IndexFormat.UInt32 };
+            else
+                _whiteboxGridMesh.Clear();
+            _whiteboxGridMesh.SetVertices(verts);
+            _whiteboxGridMesh.SetUVs(0, uvs);
+            _whiteboxGridMesh.SetTriangles(tris, 0);
+            _whiteboxGridMesh.RecalculateNormals();
+            _whiteboxGridMesh.RecalculateBounds();
+            var gridGo = CreateMeshObject("Bridge_WhiteboxMetricGrid", _whiteboxGridMesh, _worldRoot, _whiteboxGridLineMat);
+            _dynamicObjects.Add(gridGo);
         }
 
         private void BuildClosedArenaBoundaryRing(WorldGrid3D grid, RealTimeTacticalCombatEngine arena)
@@ -1431,6 +1850,7 @@ namespace PlanetDiscover.Presentation
             var ringMat = GetHighlightMaterial("arena_boundary", _isWhiteboxSandboxMode
                 ? new Color(0.18f, 0.56f, 0.92f, 0.78f)
                 : new Color(0.20f, 0.88f, 1.0f, 0.72f));
+            var pylonMesh = GetTerraNovaPropMesh(TnArenaBorderPylonPath);
             const int segs = 36;
             float r = arena.ArenaRadius;
             for (int i = 0; i < segs; i++)
@@ -1438,16 +1858,12 @@ namespace PlanetDiscover.Presentation
                 float a = (i / (float)segs) * Mathf.PI * 2f;
                 float wx = arena.ArenaCenterX + Mathf.Sin(a) * r;
                 float wz = arena.ArenaCenterZ + Mathf.Cos(a) * r;
-                float wy = (_isWhiteboxSandboxMode ? 0f : GetWorldSurfaceY(grid, Mathf.RoundToInt(wx), Mathf.RoundToInt(wz))) + 0.14f;
+                float wy = _isWhiteboxSandboxMode ? 0f : GetWorldSurfaceY(grid, Mathf.RoundToInt(wx), Mathf.RoundToInt(wz));
 
-                var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                SafeDestroy(seg.GetComponent<Collider>());
-                seg.name = $"Bridge_ArenaBorder_{i}";
-                seg.transform.SetParent(_worldRoot, false);
+                var seg = CreateMeshObject($"Bridge_ArenaBorder_{i}", pylonMesh, _worldRoot, ringMat);
                 seg.transform.position = TileToWorldPos(wx, wz, wy);
                 seg.transform.rotation = Quaternion.Euler(0f, a * Mathf.Rad2Deg, 0f);
-                seg.transform.localScale = new Vector3((2f * Mathf.PI * r / segs) * TileScale * 0.96f, 0.10f, 0.16f);
-                seg.GetComponent<MeshRenderer>().sharedMaterial = ringMat;
+                seg.transform.localScale = new Vector3((2f * Mathf.PI * r / segs) * TileScale * 0.96f, 0.24f, 0.18f);
                 _dynamicObjects.Add(seg);
             }
 
@@ -1490,12 +1906,16 @@ namespace PlanetDiscover.Presentation
             var rampMat = terrainMap.IsWhiteboxSandbox
                 ? _whiteboxRampMat
                 : CreateTacticalObsidianMat("arena_ramp_obsidian", new Color(0.12f, 0.17f, 0.24f, 0.94f), 0.50f, 0.42f);
-            var waterMat = RealisticWaterSurfaceLibrary.LoadUnifiedShader() != null
-                ? RealisticWaterSurfaceLibrary.CreateWaterMaterial(_activeWaterPreset, "arena_water_unified", useUvEdgeFallback: true)
-                : GetHighlightMaterial("arena_water", new Color(0.10f, 0.68f, 0.98f, 0.58f));
+            Material waterMat = null;
             var pitMat = GetHighlightMaterial("arena_pit", terrainMap.IsWhiteboxSandbox
                 ? new Color(0.45f, 0.48f, 0.56f, 0.88f)
                 : new Color(0.10f, 0.12f, 0.20f, 0.85f));
+
+            var blockMesh = GetTerraNovaPropMesh(TnWhiteboxPath);
+            var padMesh = GetTerraNovaPropMesh(TnBasePadPath, fallbackFlatQuad: true);
+            var roundDaisMesh = GetTerraNovaPropMesh(TnArenaPlateauRoundPath, fallbackRoundDais: true);
+            var rampMesh = GetTerraNovaPropMesh(TnArenaRampPath);
+            var waterTileMesh = GetTerraNovaPropMesh(TnTileWaterPath);
 
             foreach (var zne in terrainMap.Zones)
             {
@@ -1508,44 +1928,30 @@ namespace PlanetDiscover.Presentation
                         float sx = zne.HalfSizeX * 2f * TileScale;
                         float sz = zne.HalfSizeZ * 2f * TileScale;
 
-                        var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        SafeDestroy(cube.GetComponent<Collider>());
-                        cube.name = $"Bridge_CubeHill_{zne.ZoneId}";
-                        cube.transform.SetParent(_worldRoot, false);
-                        cube.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY + visH * 0.5f);
-                        cube.transform.localScale = new Vector3(sx, visH, sz);
-                        var cmr = cube.GetComponent<MeshRenderer>();
-                        cmr.sharedMaterial = plateauMat;
-                        cmr.receiveShadows = true;
-                        _dynamicObjects.Add(cube);
+                        var hill = CreateMeshObject($"Bridge_CubeHill_{zne.ZoneId}", blockMesh, _worldRoot, plateauMat);
+                        hill.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY);
+                        hill.transform.localScale = new Vector3(sx, visH, sz);
+                        hill.GetComponent<MeshRenderer>().receiveShadows = true;
+                        _dynamicObjects.Add(hill);
 
                         // Faixa superior clean codificada por altura (+1.2m verde, +1.8m azul, +3.0m dourado, +4.5m laranja!)
                         Color rimCol = zne.ElevationY >= 4.0f ? new Color(0.95f, 0.42f, 0.22f, 0.92f)
                             : zne.ElevationY >= 2.8f ? new Color(0.95f, 0.78f, 0.22f, 0.92f)
                             : zne.ElevationY >= 1.6f ? new Color(0.24f, 0.66f, 0.96f, 0.92f)
                             : new Color(0.26f, 0.82f, 0.62f, 0.92f);
-                        var rim = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        SafeDestroy(rim.GetComponent<Collider>());
-                        rim.name = $"Bridge_CubeHillRim_{zne.ZoneId}";
-                        rim.transform.SetParent(_worldRoot, false);
-                        rim.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY + visH + 0.025f);
-                        rim.transform.localScale = new Vector3(sx * 1.015f, 0.05f, sz * 1.015f);
-                        rim.GetComponent<MeshRenderer>().sharedMaterial = GetHighlightMaterial($"cube_rim_{zne.ZoneId}", rimCol);
+                        var rim = CreateMeshObject($"Bridge_CubeHillRim_{zne.ZoneId}", padMesh, _worldRoot, GetHighlightMaterial($"cube_rim_{zne.ZoneId}", rimCol));
+                        rim.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY + visH);
+                        rim.transform.localScale = new Vector3(sx * 1.015f, 0.75f, sz * 1.015f);
                         _dynamicObjects.Add(rim);
                     }
                     else
                     {
                         float diam = zne.Radius * 2f * TileScale;
-                        var cyl = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                        SafeDestroy(cyl.GetComponent<Collider>());
-                        cyl.name = $"Bridge_Plateau_{zne.ZoneId}";
-                        cyl.transform.SetParent(_worldRoot, false);
-                        cyl.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY + visH * 0.5f);
-                        cyl.transform.localScale = new Vector3(diam, visH * 0.5f, diam);
-                        var cmr = cyl.GetComponent<MeshRenderer>();
-                        cmr.sharedMaterial = plateauMat;
-                        cmr.receiveShadows = true;
-                        _dynamicObjects.Add(cyl);
+                        var dais = CreateMeshObject($"Bridge_Plateau_{zne.ZoneId}", roundDaisMesh, _worldRoot, plateauMat);
+                        dais.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY);
+                        dais.transform.localScale = new Vector3(diam, visH, diam);
+                        dais.GetComponent<MeshRenderer>().receiveShadows = true;
+                        _dynamicObjects.Add(dais);
 
                         // Borda holográfica VAZADA ciano ao redor do topo do platô (elimina o tampão amarelo chapado!)
                         var rimGo = CreateHollowRingObject(
@@ -1566,15 +1972,11 @@ namespace PlanetDiscover.Presentation
                     Vector3 delta = p1 - p0;
                     float len = Mathf.Max(0.2f, delta.magnitude);
 
-                    var ramp = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    SafeDestroy(ramp.GetComponent<Collider>());
-                    ramp.name = $"Bridge_Ramp_{zne.ZoneId}";
-                    ramp.transform.SetParent(_worldRoot, false);
-                    ramp.transform.position = (p0 + p1) * 0.5f - new Vector3(0f, 0.08f, 0f);
+                    var ramp = CreateMeshObject($"Bridge_Ramp_{zne.ZoneId}", rampMesh, _worldRoot, rampMat);
+                    ramp.transform.position = (p0 + p1) * 0.5f - new Vector3(0f, 0.16f, 0f);
                     if (delta.sqrMagnitude > 0.001f)
                         ramp.transform.rotation = Quaternion.LookRotation(delta.normalized, Vector3.up);
                     ramp.transform.localScale = new Vector3(zne.RampHalfWidth * 2f * TileScale, 0.16f, len);
-                    ramp.GetComponent<MeshRenderer>().sharedMaterial = rampMat;
                     _dynamicObjects.Add(ramp);
                 }
                 else if (zne.Kind == ArenaTerrainZoneKind.WaterPool)
@@ -1595,29 +1997,35 @@ namespace PlanetDiscover.Presentation
                     }
                     else
                     {
-                        var waterObj = GameObject.CreatePrimitive(zne.IsBoxShape ? PrimitiveType.Cube : PrimitiveType.Cylinder);
-                        SafeDestroy(waterObj.GetComponent<Collider>());
-                        waterObj.name = $"Bridge_Water_{zne.ZoneId}";
-                        waterObj.transform.SetParent(_worldRoot, false);
-                        waterObj.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY + 0.03f);
+                        if (waterMat == null)
+                        {
+                            waterMat = RealisticWaterSurfaceLibrary.LoadUnifiedShader() != null
+                                ? RealisticWaterSurfaceLibrary.CreateWaterMaterial(_activeWaterPreset, "arena_water_unified", useUvEdgeFallback: true)
+                                : GetHighlightMaterial("arena_water", new Color(0.10f, 0.68f, 0.98f, 0.58f));
+                        }
+                        var waterObj = CreateMeshObject(
+                            $"Bridge_Water_{zne.ZoneId}",
+                            zne.IsBoxShape ? waterTileMesh : roundDaisMesh,
+                            _worldRoot,
+                            waterMat);
+                        waterObj.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY);
                         waterObj.transform.localScale = zne.IsBoxShape
                             ? new Vector3(zne.HalfSizeX * 2f * TileScale, 0.06f, zne.HalfSizeZ * 2f * TileScale)
-                            : new Vector3(zne.Radius * 2f * TileScale, 0.03f, zne.Radius * 2f * TileScale);
-                        waterObj.GetComponent<MeshRenderer>().sharedMaterial = waterMat;
+                            : new Vector3(zne.Radius * 2f * TileScale, 0.06f, zne.Radius * 2f * TileScale);
                         _dynamicObjects.Add(waterObj);
                     }
                 }
                 else if (zne.Kind == ArenaTerrainZoneKind.LowGroundPit)
                 {
-                    var pit = GameObject.CreatePrimitive(zne.IsBoxShape ? PrimitiveType.Cube : PrimitiveType.Cylinder);
-                    SafeDestroy(pit.GetComponent<Collider>());
-                    pit.name = $"Bridge_Pit_{zne.ZoneId}";
-                    pit.transform.SetParent(_worldRoot, false);
-                    pit.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY + 0.02f);
+                    var pit = CreateMeshObject(
+                        $"Bridge_Pit_{zne.ZoneId}",
+                        zne.IsBoxShape ? blockMesh : roundDaisMesh,
+                        _worldRoot,
+                        pitMat);
+                    pit.transform.position = TileToWorldPos(zne.CenterX, zne.CenterZ, baseY);
                     pit.transform.localScale = zne.IsBoxShape
                         ? new Vector3(zne.HalfSizeX * 2f * TileScale, 0.04f, zne.HalfSizeZ * 2f * TileScale)
-                        : new Vector3(zne.Radius * 2f * TileScale, 0.02f, zne.Radius * 2f * TileScale);
-                    pit.GetComponent<MeshRenderer>().sharedMaterial = pitMat;
+                        : new Vector3(zne.Radius * 2f * TileScale, 0.04f, zne.Radius * 2f * TileScale);
                     _dynamicObjects.Add(pit);
                 }
             }
@@ -1856,17 +2264,52 @@ namespace PlanetDiscover.Presentation
         {
             if (_tacticalObsidianMats.TryGetValue(cacheKey, out var cached) && cached != null)
                 return cached;
-            var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard") ?? Shader.Find("Universal Render Pipeline/Unlit");
-            var mat = new Material(shader);
+            Material mat;
+            if (_baseLitTemplate != null && !InteractableVisualGuard.IsErrorShader(_baseLitTemplate.shader))
+            {
+                mat = new Material(_baseLitTemplate);
+            }
+            else
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Lit")
+                          ?? Shader.Find("Standard")
+                          ?? Shader.Find("Universal Render Pipeline/Unlit")
+                          ?? Shader.Find("Sprites/Default");
+                mat = new Material(shader);
+            }
             mat.color = baseColor;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            mat.enableInstancing = true;
             _tacticalObsidianMats[cacheKey] = mat;
             return mat;
         }
 
-        private static GameObject CreateHollowRingObject(string name, float radius, float lineWidth, Color color, int segments = 48)
+        private Material GetCachedRingMaterial(Color color)
+        {
+            string key = $"ring_{color.r:F2}_{color.g:F2}_{color.b:F2}_{color.a:F2}";
+            if (_ringMaterials.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+            Material mat;
+            if (_transparentTemplate != null && !InteractableVisualGuard.IsErrorShader(_transparentTemplate.shader))
+            {
+                mat = new Material(_transparentTemplate);
+            }
+            else
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Unlit")
+                          ?? Shader.Find("Sprites/Default")
+                          ?? Shader.Find("Unlit/Color");
+                mat = new Material(shader);
+            }
+            mat.color = color;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            _ringMaterials[key] = mat;
+            return mat;
+        }
+
+        private GameObject CreateHollowRingObject(string name, float radius, float lineWidth, Color color, int segments = 48)
         {
             var go = new GameObject(name);
             var lr = go.AddComponent<LineRenderer>();
@@ -1880,11 +2323,7 @@ namespace PlanetDiscover.Presentation
             lr.receiveShadows = false;
             go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
 
-            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
-            var mat = new Material(shader);
-            mat.color = color;
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
-            lr.sharedMaterial = mat;
+            lr.sharedMaterial = GetCachedRingMaterial(color);
             lr.startColor = color;
             lr.endColor = color;
 
@@ -1950,6 +2389,38 @@ namespace PlanetDiscover.Presentation
             if (obj == null) return;
             if (Application.isPlaying) Destroy(obj);
             else DestroyImmediate(obj);
+        }
+
+        private void OnDestroy()
+        {
+            SafeDestroy(_proceduralUnitQuadMesh);
+            _proceduralUnitQuadMesh = null;
+            SafeDestroy(_proceduralFlatQuadMesh);
+            _proceduralFlatQuadMesh = null;
+            SafeDestroy(_proceduralUnitBoxMesh);
+            _proceduralUnitBoxMesh = null;
+            SafeDestroy(_proceduralRoundDaisMesh);
+            _proceduralRoundDaisMesh = null;
+            SafeDestroy(_whiteboxGridMesh);
+            _whiteboxGridMesh = null;
+
+            foreach (var kv in _spriteMaterials) SafeDestroy(kv.Value);
+            _spriteMaterials.Clear();
+            foreach (var kv in _highlightMaterials) SafeDestroy(kv.Value);
+            _highlightMaterials.Clear();
+            foreach (var kv in _tacticalObsidianMats) SafeDestroy(kv.Value);
+            _tacticalObsidianMats.Clear();
+            foreach (var kv in _ringMaterials) SafeDestroy(kv.Value);
+            _ringMaterials.Clear();
+            SafeDestroy(_whiteboxFloorMat); _whiteboxFloorMat = null;
+            SafeDestroy(_whiteboxCubeMat); _whiteboxCubeMat = null;
+            SafeDestroy(_whiteboxRampMat); _whiteboxRampMat = null;
+            SafeDestroy(_whiteboxGridLineMat); _whiteboxGridLineMat = null;
+            if (_ownsBaseLitTemplate) SafeDestroy(_baseLitTemplate);
+            _baseLitTemplate = null;
+            _tileSlotMaterials.Clear();
+            _tileMeshCache.Clear();
+            _terraNovaPropMeshCache.Clear();
         }
 
         private void ClearDynamicObjects()

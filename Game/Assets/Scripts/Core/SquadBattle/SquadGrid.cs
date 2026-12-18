@@ -137,12 +137,23 @@ namespace PlanetDiscover.Core.SquadBattle
         private int[] _gScore, _came, _closedStamp, _openStamp;
         private int _stamp;
 
+        private Vec2 ClampToGridWorld(Vec2 p)
+        {
+            float maxX = Math.Max(0.01f, WorldWidth - 0.01f);
+            float maxZ = Math.Max(0.01f, WorldHeight - 0.01f);
+            float cx = p.X < 0.01f ? 0.01f : (p.X > maxX ? maxX : p.X);
+            float cz = p.Z < 0.01f ? 0.01f : (p.Z > maxZ ? maxZ : p.Z);
+            return new Vec2(cx, cz);
+        }
+
         /// <summary>Caminho de <paramref name="from"/> até <paramref name="to"/> (lista de pontos, sem o início). Vazio = já está lá ou sem rota.</summary>
         public List<Vec2> FindPath(Vec2 from, Vec2 to, int maxExpanded = 6000)
         {
             var result = new List<Vec2>();
-            Vec2 goal = IsWalkableWorld(to) ? to : NearestWalkable(to);
-            Vec2 start = IsWalkableWorld(from) ? from : NearestWalkable(from);
+            Vec2 clampedTo = ClampToGridWorld(to);
+            Vec2 clampedFrom = ClampToGridWorld(from);
+            Vec2 goal = IsWalkableWorld(clampedTo) ? clampedTo : NearestWalkable(clampedTo);
+            Vec2 start = IsWalkableWorld(clampedFrom) ? clampedFrom : NearestWalkable(clampedFrom);
             if (HasLineOfWalk(start, goal)) { result.Add(goal); return result; }
 
             int n = Width * Height;
@@ -152,6 +163,7 @@ namespace PlanetDiscover.Core.SquadBattle
             }
             _stamp++;
             int sx = TileX(start.X), sz = TileZ(start.Z), gx = TileX(goal.X), gz = TileZ(goal.Z);
+            if (!InBounds(sx, sz) || !InBounds(gx, gz)) return result;
             int sIdx = sz * Width + sx, gIdx = gz * Width + gx;
             var open = new MinHeap(256);
             _gScore[sIdx] = 0; _came[sIdx] = -1; _openStamp[sIdx] = _stamp;

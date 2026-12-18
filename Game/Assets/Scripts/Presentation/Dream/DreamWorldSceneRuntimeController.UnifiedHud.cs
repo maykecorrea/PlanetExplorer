@@ -280,7 +280,8 @@ namespace PlanetDiscover.Presentation.Dream
             _dreamMinimap = KharDunHudMinimap.Build(cGo.transform, font, _dreamMinimapSource);
             _dreamMinimap?.SetTeleportToShipHandler(
                 TeleportToMotherShipFromDream,
-                () => _session?.Journey != null && _session.Journey.IsBeamToMotherShipUnlocked);
+                canTeleport: () => !_waking && !IsBeamingToMotherShip && _deathT < 0f && !MapTransitionLoadingController.IsAnyTransitioning
+                    && _session?.Journey != null && _session.Journey.IsBeamToMotherShipUnlocked);
             _dreamQuestTracker = HudQuestTrackerCard.MountBelowMinimapRightRail(
                 cGo.transform,
                 _session,
@@ -326,7 +327,7 @@ namespace PlanetDiscover.Presentation.Dream
                 if (bgm != null)
                 {
                     bgm.SetBgmSuspended(false);
-                    bgm.PlayBgm(PlanetDiscover.Presentation.Audio.GameBgmTrack.DarkCavernAbyss, immediate: false);
+                    bgm.PlayBgm(PlanetDiscover.Presentation.Audio.GameBgmTrack.DreamWorld, immediate: false);
                     var radio = BgmMusicPlayerOverlay.Ensure(bgm);
                     radio?.SetDiscreetModalMode(false);
                     radio?.SetExternalSuppressed(false);
@@ -468,7 +469,7 @@ namespace PlanetDiscover.Presentation.Dream
 
             var settings = _session?.Chapter01Trilogy?.PartnerAi ?? new PartnerAiSettings();
             var companions = BuildDreamPartyMemberViews(includeLeader: false);
-            bool show = _partner != null && companions.Count > 0 && !_waking;
+            bool show = _partner != null && companions.Count > 0 && !_waking && !IsBeamingToMotherShip;
             _dreamPartyFrame.SetVisible(show);
             if (show)
                 _dreamPartyFrame.Refresh(companions, settings.Mode);
@@ -483,7 +484,7 @@ namespace PlanetDiscover.Presentation.Dream
 
             DesktopInputRouter.PollActiveDeviceAndRumble();
 
-            bool blockedByNarrative = _waking || _deathT >= 0f || MapTransitionLoadingController.IsAnyTransitioning;
+            bool blockedByNarrative = _waking || IsBeamingToMotherShip || _deathT >= 0f || MapTransitionLoadingController.IsAnyTransitioning;
             if (!blockedByNarrative && !PartyUiInputGate.IsBlocking)
             {
                 GameplayShortcutRouter.Poll(BuildDreamShortcutHost());
@@ -577,7 +578,7 @@ namespace PlanetDiscover.Presentation.Dream
 
         private bool TryCastDreamSkillSlot(int slotIndex)
         {
-            if (!Ready || _waking || _deathT >= 0f || _hero == null) return false;
+            if (!Ready || _waking || IsBeamingToMotherShip || _deathT >= 0f || _hero == null) return false;
             if (IsDreamMenuOpen || UIInputBlocker.AreGameplayKeysBlocked) return false;
 
             var hero = (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0) ? _session.PlayerSquad[0] : null;
@@ -652,7 +653,7 @@ namespace PlanetDiscover.Presentation.Dream
         private void UpdateDreamWorldPrompt(float dt)
         {
             if (!_dreamUnifiedHudBuilt) return;
-            bool show = !IsDreamMenuOpen && !_waking && _talkT < 0f && (_focusedDreamTeleporter != null || _focusedDreamInteractable != null);
+            bool show = !IsDreamMenuOpen && !_waking && !IsBeamingToMotherShip && _talkT < 0f && (_focusedDreamTeleporter != null || _focusedDreamInteractable != null);
             string text = null;
             Vector3 worldPos = Vector3.zero;
             if (show)
@@ -673,7 +674,7 @@ namespace PlanetDiscover.Presentation.Dream
 
         private void TryTriggerFocusedDreamInteractable()
         {
-            if (IsDreamMenuOpen || _waking || _talkT >= 0f) return;
+            if (IsDreamMenuOpen || _waking || IsBeamingToMotherShip || _talkT >= 0f) return;
             if (_focusedDreamTeleporter != null)
             {
                 var lines = DreamLines.VaseLines;
@@ -703,10 +704,17 @@ namespace PlanetDiscover.Presentation.Dream
 
         public void TeleportToMotherShipFromDream()
         {
+            if (_waking) return;
+            _waking = true;
+            LockExitForBeamToMotherShip();
             Time.timeScale = 1f;
             ClearDreamInputGates();
+            _nightmare?.Clear();
             DreamWorldState.End();
+            DreamWorldState.ClearTicket();
+            KharDunSceneRuntimeController.PendingDreamReturn = default;
             if (_session == null) _session = DreamWorldDirector.Session ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession();
+            _session.ConsumePendingRestoreExactSavedPose();
             _session.EnterMotherShipDeck(PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit);
             _session.CurrentSaveLocationLabel = "Nave-Mãe — Deck 1 (Ponte de Comando)";
             KharDunSceneRuntimeController.SharedPhase1Session = _session;

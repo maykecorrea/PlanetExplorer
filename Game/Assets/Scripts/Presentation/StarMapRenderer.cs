@@ -120,6 +120,8 @@ namespace PlanetDiscover.Presentation
         private string _currentPlanetId;
         private string _selectedPlanetId;
         private float _cosmicClock;
+        private static Mesh _sharedHaloSphereMesh;
+        private static Mesh _sharedUnitQuadMesh;
 
         public CosmicZoomPhase CurrentPhase { get; private set; } = CosmicZoomPhase.Phase1_LocalSolarSystem;
         public float CurrentZoomDistance { get; private set; } = Phase1CameraDistance;
@@ -288,6 +290,10 @@ namespace PlanetDiscover.Presentation
             _planetRoots.Clear();
             _orbitingBodies.Clear();
             _universalLightRays.Clear();
+            _secretPlanetPivotGo = null;
+            _secretPlanetOrbitRingGo = null;
+            _secretPlanetOrbitalScannerRing = null;
+            _secretPlanetPlasmaRibbons.Clear();
 
             _currentPlanetId = galaxy.GetCurrentPlanet()?.PlanetId;
             _selectedPlanetId = selectedPlanetId ?? _currentPlanetId;
@@ -311,14 +317,19 @@ namespace PlanetDiscover.Presentation
             float[] navAngles = { 0.35f, 1.25f, 2.20f, 3.15f, 4.10f, 5.05f, 0.85f, 1.95f, 2.95f, 4.55f, 5.75f };
             float[] navTilts = { 23.4f, 14.0f, 26.7f, 11.2f, 19.5f, 16.0f, 9.5f, 21.8f, 28.4f, 15.2f, 7.5f };
 
-            for (int i = 0; i < galaxy.Planets.Count; i++)
+            int planetCount = galaxy.Planets != null ? galaxy.Planets.Count : 0;
+            int planetSlot = 0;
+            for (int i = 0; i < planetCount; i++)
             {
                 var p = galaxy.Planets[i];
-                int modelIdx = (i % 11) + 1;
-                float r = i < navRadii.Length ? navRadii[i] : (52f + (i - navRadii.Length) * 4.5f);
-                float sc = i < navScales.Length ? navScales[i] : 1.50f;
-                float ang = i < navAngles.Length ? navAngles[i] : (i * 1.15f);
-                float tilt = i < navTilts.Length ? navTilts[i] : 18f;
+                if (p == null || string.Equals(p.PlanetId, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                int modelIdx = (planetSlot % 11) + 1;
+                float r = planetSlot < navRadii.Length ? navRadii[planetSlot] : (52f + (planetSlot - navRadii.Length) * 4.5f);
+                float sc = planetSlot < navScales.Length ? navScales[planetSlot] : 1.50f;
+                float ang = planetSlot < navAngles.Length ? navAngles[planetSlot] : (planetSlot * 1.15f);
+                float tilt = planetSlot < navTilts.Length ? navTilts[planetSlot] : 18f;
                 var look = GetOfficialPlanetLook(modelIdx);
 
                 var body = SpawnOrbitingPlanet(
@@ -328,17 +339,18 @@ namespace PlanetDiscover.Presentation
                     look,
                     sunRef: _localSunTransform,
                     orbitRadius: r,
-                    eccentricity: 0.03f + (i % 3) * 0.015f,
-                    inclinationDeg: (i % 2 == 0 ? 1f : -1f) * (1.4f + (i % 5) * 0.65f),
+                    eccentricity: 0.03f + (planetSlot % 3) * 0.015f,
+                    inclinationDeg: (planetSlot % 2 == 0 ? 1f : -1f) * (1.4f + (planetSlot % 5) * 0.65f),
                     initialAngleRad: ang,
                     baseKeplerRate: 9.5f,
                     planetScale: sc,
                     axialTiltDeg: tilt,
-                    axialSpinDegPerSec: 12f + (i % 4) * 3.5f,
+                    axialSpinDegPerSec: 12f + (planetSlot % 4) * 3.5f,
                     orbitLineColor: new Color(look.AtmosphereColor.r, look.AtmosphereColor.g, look.AtmosphereColor.b, 0.26f),
                     navigablePlanetId: p.PlanetId);
 
                 _planetRoots[p.PlanetId] = body.Pivot.gameObject;
+                planetSlot++;
             }
 
             // 1.2) 4 Exoplanetas extras reutilizando as mesmas formas originais com cores, brilho e atmosferas variadas!
@@ -388,6 +400,9 @@ namespace PlanetDiscover.Presentation
 
             // 1.3) Planeta Secreto ("Santuário do Éter") — usa a malha esculpida planet_secret_aether.fbx
             //      + o kit oficial de 7 texturas compartilhadas (REGRA: Exterior = Interior!)
+            bool galaxyHasSecretPlanet = galaxy.Planets != null && galaxy.Planets.Exists(p =>
+                p != null && string.Equals(p.PlanetId, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase));
+            _secretPlanetUnlocked = galaxyHasSecretPlanet;
             SpawnSecretPlanetOnStarMap(_phase1LocalSystemRoot, _localSunTransform, _secretPlanetUnlocked);
 
             // Marcador da Nave no planeta atual + Anel de seleção dourado (acompanham os planetas em movimento!)
@@ -879,12 +894,11 @@ namespace PlanetDiscover.Presentation
 
             if (visual == null)
             {
-                visual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                visual.name = objName;
-                SafeDestroy(visual.GetComponent<Collider>());
-                visual.transform.SetParent(tiltHolder, false);
+                visual = InstantiateSpaceProp("Models/SpaceProps/space_target_planet_beacon", objName, tiltHolder,
+                    secondaryResourcePath: "Models/Planets/planet_1", fallbackSmoothSphere: true);
                 visual.transform.localScale = Vector3.one * 2.0f;
             }
+            StripCollidersRecursive(visual);
 
             Material planetMat = ApplyRealisticPlanetMaterial(visual, look, sunRef);
             Material atmoMat = AttachAtmosphereHalo(tiltHolder, visual, look, sunRef, planetScale);
@@ -1001,13 +1015,15 @@ namespace PlanetDiscover.Presentation
         {
             if (_atmosphereHaloShader == null || look.AtmosphereIntensity <= 0.05f) return null;
 
-            var halo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            halo.name = visual.name + "_AtmosphereHalo";
-            SafeDestroy(halo.GetComponent<Collider>());
+            var halo = new GameObject(visual.name + "_AtmosphereHalo");
             halo.transform.SetParent(tiltHolder, false);
             halo.transform.localPosition = Vector3.zero;
-            // Envolve suavemente a esfera principal (raio ~1.0 -> diâmetro 2.0 * 1.12)
+            // Envolve suavemente a esfera principal (diâmetro 1.0 -> 2.22 * planetScale)
             halo.transform.localScale = Vector3.one * (2.22f * planetScale);
+
+            var mf = halo.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetOrCreateHaloSphereMesh();
+            var mr = halo.AddComponent<MeshRenderer>();
 
             var mat = new Material(_atmosphereHaloShader) { name = $"PlanetAtmoHalo_{look.TextureIndex}" };
             mat.SetColor("_AtmosphereColor", look.AtmosphereColor);
@@ -1016,7 +1032,6 @@ namespace PlanetDiscover.Presentation
             Vector3 sunPos = sunRef != null ? sunRef.position : Vector3.zero;
             mat.SetVector("_SunWorldPos", new Vector4(sunPos.x, sunPos.y, sunPos.z, 1f));
 
-            var mr = halo.GetComponent<MeshRenderer>();
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
@@ -1078,12 +1093,11 @@ namespace PlanetDiscover.Presentation
             }
             if (visual == null)
             {
-                visual = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                visual.name = "SecretPlanet_Aether_FallbackSphere";
-                SafeDestroy(visual.GetComponent<Collider>());
-                visual.transform.SetParent(tiltHolder, false);
+                visual = InstantiateSpaceProp("Models/SpaceProps/space_target_planet_beacon", "SecretPlanet_Aether_FallbackSphere",
+                    tiltHolder, secondaryResourcePath: null, fallbackSmoothSphere: true);
                 visual.transform.localScale = Vector3.one * 2.0f;
             }
+            StripCollidersRecursive(visual);
 
             Material surfaceMat = SecretPlanetMaterialFactory.CreateExteriorMaterial(sunRef, _litTemplate);
             foreach (var r in visual.GetComponentsInChildren<Renderer>(true))
@@ -1127,18 +1141,26 @@ namespace PlanetDiscover.Presentation
                 _secretPlanetPlasmaRibbons.Add(ribGo.transform);
             }
 
-            // Anel Orbital Holográfico Dourado-Ciano (textura compartilhada secret_planet_orbital_ring)
-            var scanRing = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            scanRing.name = "SecretPlanet_OrbitalScannerRing";
-            SafeDestroy(scanRing.GetComponent<Collider>());
+            // Anel Orbital Holográfico Dourado-Ciano (textura compartilhada secret_planet_orbital_ring + colar 3D AAA)
+            var scanRing = new GameObject("SecretPlanet_OrbitalScannerRing");
             scanRing.transform.SetParent(tiltHolder, false);
             scanRing.transform.localPosition = Vector3.zero;
             scanRing.transform.localRotation = Quaternion.Euler(72f, -14f, 0f);
             scanRing.transform.localScale = Vector3.one * (3.35f * planetScale);
-            var scanMr = scanRing.GetComponent<MeshRenderer>();
+            var scanMf = scanRing.AddComponent<MeshFilter>();
+            scanMf.sharedMesh = GetOrCreateUnitQuadMesh();
+            var scanMr = scanRing.AddComponent<MeshRenderer>();
             scanMr.sharedMaterial = SecretPlanetMaterialFactory.CreateOrbitalRingMaterial(1.75f);
             scanMr.shadowCastingMode = ShadowCastingMode.Off;
             scanMr.receiveShadows = false;
+
+            var collar = InstantiateSpaceProp("Models/SpaceProps/space_starmap_warp_ring", "SecretPlanet_OrbitalCollar3D", scanRing.transform);
+            collar.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            collar.transform.localScale = new Vector3(1.02f, 0.18f, 1.02f);
+            var collarMat = CreateTransparentGlowMaterial(
+                new Color(1.00f, 0.84f, 0.36f, 0.42f),
+                new Color(1.40f, 1.15f, 0.48f, 0.42f));
+            ApplyMaterialToAllRenderers(collar, collarMat, castShadows: false, receiveShadows: false);
             _secretPlanetOrbitalScannerRing = scanRing.transform;
 
             var col = pivot.gameObject.AddComponent<SphereCollider>();
@@ -1256,6 +1278,7 @@ namespace PlanetDiscover.Presentation
             starMat.SetColor("_BaseColor", tint);
             starMat.EnableKeyword("_EMISSION");
             starMat.SetColor("_EmissionColor", tint * 2.0f);
+            starMat.enableInstancing = true;
 
             for (int arm = 0; arm < 2; arm++)
             {
@@ -1265,12 +1288,10 @@ namespace PlanetDiscover.Presentation
                     float u = i / (float)starsPerArm;
                     float r = 6.5f + u * armRadius;
                     float ang = armOffset + u * 3.1f;
-                    var dot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    SafeDestroy(dot.GetComponent<Collider>());
-                    dot.transform.SetParent(parent, false);
+                    var dot = InstantiateSpaceProp("Models/SpaceProps/space_starmap_node", $"SpiralArmNode_{arm}_{i}", parent);
                     dot.transform.localPosition = new Vector3(Mathf.Cos(ang) * r, (u - 0.5f) * 1.6f, Mathf.Sin(ang) * r);
                     dot.transform.localScale = Vector3.one * Mathf.Lerp(1.5f, 0.55f, u);
-                    dot.GetComponent<MeshRenderer>().sharedMaterial = starMat;
+                    ApplyMaterialToAllRenderers(dot, starMat, castShadows: false, receiveShadows: false);
                 }
             }
         }
@@ -1278,70 +1299,58 @@ namespace PlanetDiscover.Presentation
         private void BuildDistantUniversalSunLightBeacon(Transform parent)
         {
             // Na Fase 5 (Universo Completo), TUDO é oculto — apenas o farol de luz pura e distante do Grande Sol Universal!
-            var core = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            core.name = "UniversalCentralSun_PureLight";
-            SafeDestroy(core.GetComponent<Collider>());
-            core.transform.SetParent(parent, false);
+            var core = InstantiateSpaceProp("Models/SpaceProps/space_solar_eruption_core", "UniversalCentralSun_PureLight", parent);
             core.transform.localPosition = Vector3.zero;
             core.transform.localScale = Vector3.one * 7.5f;
             var coreMat = new Material(_litTemplate);
             coreMat.SetColor("_BaseColor", Color.white);
             coreMat.EnableKeyword("_EMISSION");
             coreMat.SetColor("_EmissionColor", new Color(4.5f, 4.2f, 3.4f));
-            core.GetComponent<MeshRenderer>().sharedMaterial = coreMat;
+            ApplyMaterialToAllRenderers(core, coreMat, castShadows: false, receiveShadows: false);
             _universalLightCore = core.transform;
 
-            var halo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            halo.name = "UniversalCentralSun_DistantGlow";
-            SafeDestroy(halo.GetComponent<Collider>());
-            halo.transform.SetParent(parent, false);
+            var halo = InstantiateSpaceProp("Models/SpaceProps/space_skill_aegis_dome", "UniversalCentralSun_DistantGlow", parent);
             halo.transform.localPosition = Vector3.zero;
             halo.transform.localScale = Vector3.one * 24f;
-            halo.GetComponent<MeshRenderer>().sharedMaterial = CreateTransparentGlowMaterial(
+            var haloMat = CreateTransparentGlowMaterial(
                 new Color(1.00f, 0.96f, 0.82f, 0.22f),
                 new Color(1.80f, 1.65f, 1.25f, 0.22f));
+            ApplyMaterialToAllRenderers(halo, haloMat, castShadows: false, receiveShadows: false);
             _universalLightHalo = halo.transform;
 
             // 6 feixes finos de luz estelar cruzando a escuridão misteriosa do universo
             for (int r = 0; r < 3; r++)
             {
-                var ray = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                ray.name = $"UniversalLightRay_{r}";
-                SafeDestroy(ray.GetComponent<Collider>());
-                ray.transform.SetParent(parent, false);
+                var ray = InstantiateSpaceProp("Models/SpaceProps/space_starmap_route_pylon", $"UniversalLightRay_{r}", parent);
                 ray.transform.localPosition = Vector3.zero;
-                ray.transform.localRotation = Quaternion.Euler(0f, r * 60f, 0f);
-                ray.transform.localScale = new Vector3(115f, 0.45f, 0.45f);
-                ray.GetComponent<MeshRenderer>().sharedMaterial = CreateTransparentGlowMaterial(
+                ray.transform.localRotation = Quaternion.Euler(0f, r * 60f + 90f, 0f);
+                ray.transform.localScale = new Vector3(0.45f, 0.45f, 115f);
+                var rayMat = CreateTransparentGlowMaterial(
                     new Color(1.00f, 0.96f, 0.85f, 0.26f),
                     new Color(2.20f, 2.00f, 1.50f, 0.26f));
+                ApplyMaterialToAllRenderers(ray, rayMat, castShadows: false, receiveShadows: false);
                 _universalLightRays.Add(ray.transform);
             }
         }
 
         private void BuildShipAndSelectionMarkers(Transform parent)
         {
-            _shipMarker = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            _shipMarker.name = "StarshipMarker";
-            SafeDestroy(_shipMarker.GetComponent<Collider>());
-            _shipMarker.transform.SetParent(parent, false);
-            _shipMarker.transform.localScale = new Vector3(0.85f, 0.42f, 1.45f);
+            _shipMarker = InstantiateSpaceProp("Models/Buildings/mothership_droplet_flight", "StarshipMarker", parent,
+                secondaryResourcePath: "Models/SpaceProps/space_starmap_route_pylon");
+            _shipMarker.transform.localScale = Vector3.one * 0.48f;
             var shipMat = new Material(_litTemplate);
             shipMat.SetColor("_BaseColor", Color.white);
             shipMat.EnableKeyword("_EMISSION");
             shipMat.SetColor("_EmissionColor", new Color(0.2f, 1.5f, 1.9f));
-            _shipMarker.GetComponent<MeshRenderer>().sharedMaterial = shipMat;
+            ApplyMaterialToAllRenderers(_shipMarker, shipMat, castShadows: false, receiveShadows: false);
 
-            _selectionRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            _selectionRing.name = "SelectionRing";
-            SafeDestroy(_selectionRing.GetComponent<Collider>());
-            _selectionRing.transform.SetParent(parent, false);
-            _selectionRing.transform.localScale = new Vector3(4.2f, 0.08f, 4.2f);
+            _selectionRing = InstantiateSpaceProp("Models/SpaceProps/space_starmap_warp_ring", "SelectionRing", parent);
+            _selectionRing.transform.localScale = new Vector3(4.2f, 1.0f, 4.2f);
             var selMat = new Material(_litTemplate);
             selMat.SetColor("_BaseColor", new Color(1f, 0.85f, 0.2f));
             selMat.EnableKeyword("_EMISSION");
             selMat.SetColor("_EmissionColor", new Color(1.8f, 1.4f, 0.2f));
-            _selectionRing.GetComponent<MeshRenderer>().sharedMaterial = selMat;
+            ApplyMaterialToAllRenderers(_selectionRing, selMat, castShadows: false, receiveShadows: false);
         }
 
         private void BuildDeepCosmicStarfield(int seed)
@@ -1353,18 +1362,112 @@ namespace PlanetDiscover.Presentation
             starMatBg.SetColor("_BaseColor", Color.white);
             starMatBg.EnableKeyword("_EMISSION");
             starMatBg.SetColor("_EmissionColor", new Color(1.5f, 1.7f, 2.2f));
+            starMatBg.enableInstancing = true;
 
             var rng = new System.Random(seed + 999);
             for (int i = 0; i < 85; i++)
             {
-                var dot = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                SafeDestroy(dot.GetComponent<Collider>());
-                dot.transform.SetParent(_deepStarfieldRoot, false);
+                var dot = InstantiateSpaceProp("Models/SpaceProps/space_starmap_node", $"DeepStarNode_{i}", _deepStarfieldRoot);
                 Vector3 dir = new Vector3((float)(rng.NextDouble() * 2 - 1), (float)(rng.NextDouble() * 1.2 - 0.6), (float)(rng.NextDouble() * 2 - 1)).normalized;
                 float dist = 90f + (float)rng.NextDouble() * 240f;
                 dot.transform.position = dir * dist;
                 dot.transform.localScale = Vector3.one * (0.35f + (float)rng.NextDouble() * 0.45f);
-                dot.GetComponent<MeshRenderer>().sharedMaterial = starMatBg;
+                ApplyMaterialToAllRenderers(dot, starMatBg, castShadows: false, receiveShadows: false);
+            }
+        }
+
+        private static GameObject InstantiateSpaceProp(
+            string resourcePath,
+            string objName,
+            Transform parent,
+            string secondaryResourcePath = "Models/SpaceProps/space_starmap_node",
+            bool fallbackSmoothSphere = false)
+        {
+            var prefab = Resources.Load<GameObject>(resourcePath);
+            if (prefab == null && !string.IsNullOrEmpty(secondaryResourcePath))
+                prefab = Resources.Load<GameObject>(secondaryResourcePath);
+            GameObject go;
+            if (prefab != null)
+            {
+                go = Instantiate(prefab, parent);
+                go.name = objName;
+                go.transform.localPosition = Vector3.zero;
+                go.transform.localRotation = Quaternion.identity;
+                go.transform.localScale = Vector3.one;
+                StripCollidersRecursive(go);
+            }
+            else
+            {
+                go = new GameObject(objName);
+                go.transform.SetParent(parent, false);
+                var mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = fallbackSmoothSphere ? GetOrCreateHaloSphereMesh() : GetOrCreateUnitQuadMesh();
+                go.AddComponent<MeshRenderer>();
+            }
+            return go;
+        }
+
+        private static Mesh GetOrCreateHaloSphereMesh()
+        {
+            if (_sharedHaloSphereMesh == null)
+                _sharedHaloSphereMesh = SpaceFlightWorld3DController.BuildSmoothStarSphereMesh("StarMap_AtmosphereHaloMesh", 36, 24);
+            return _sharedHaloSphereMesh;
+        }
+
+        private static Mesh GetOrCreateUnitQuadMesh()
+        {
+            if (_sharedUnitQuadMesh != null) return _sharedUnitQuadMesh;
+            var mesh = new Mesh { name = "StarMap_UnitQuadMesh" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3(0.5f, -0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f),
+                new Vector3(-0.5f, 0.5f, 0f)
+            };
+            mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
+            mesh.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(1f, 1f),
+                new Vector2(0f, 1f)
+            };
+            mesh.colors32 = new[]
+            {
+                new Color32(255, 255, 255, 255),
+                new Color32(255, 255, 255, 255),
+                new Color32(255, 255, 255, 255),
+                new Color32(255, 255, 255, 255)
+            };
+            mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            mesh.RecalculateBounds();
+            _sharedUnitQuadMesh = mesh;
+            return _sharedUnitQuadMesh;
+        }
+
+        private static void StripCollidersRecursive(GameObject root)
+        {
+            if (root == null) return;
+            var cols = root.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+                if (cols[i] != null) SafeDestroy(cols[i]);
+        }
+
+        private static void ApplyMaterialToAllRenderers(GameObject root, Material mat, bool castShadows, bool receiveShadows)
+        {
+            if (root == null || mat == null) return;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                int count = r.sharedMaterials != null && r.sharedMaterials.Length > 0 ? r.sharedMaterials.Length : 1;
+                var mats = new Material[count];
+                for (int m = 0; m < count; m++) mats[m] = mat;
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                r.receiveShadows = receiveShadows;
             }
         }
 

@@ -138,7 +138,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             acidRenderer.sharedMaterial = Acid();
             acidRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             acidRenderer.receiveShadows = true;
-            var ravine = Prim(PrimitiveType.Plane, "Ravine_Darkness", w.SurfaceRoot, new Vector3(100f, RavineY + 0.5f, 250f), new Vector3(2.2f, 1f, 52f), Lit("ravine", new Color(0.02f, 0.03f, 0.03f)), false);
+            var ravine = Sculpt(PrimitiveType.Plane, "Ravine_Darkness", w.SurfaceRoot, new Vector3(100f, RavineY + 0.5f, 250f), new Vector3(2.2f, 1f, 52f), Lit("ravine", new Color(0.02f, 0.03f, 0.03f)), false);
             // vapor verde sobre o rio (partículas leves)
             foreach (var arm in VaelMoraLayout.RiverArms)
                 Vapor(w.SurfaceRoot, new Vector3((arm.A.X + arm.B.X) * 0.5f, AcidSurfaceY + 0.3f, (arm.A.Z + arm.B.Z) * 0.5f), new Vector3(24f, 1f, arm.Length * 0.8f), Quaternion.LookRotation(new Vector3(arm.B.X - arm.A.X, 0f, arm.B.Z - arm.A.Z)));
@@ -224,7 +224,7 @@ namespace PlanetDiscover.Presentation.VaelMora
         {
             var mid = new Vector3((c.A.X + c.B.X) * 0.5f, y, (c.A.Z + c.B.Z) * 0.5f);
             var dir = new Vector3(c.B.X - c.A.X, 0f, c.B.Z - c.A.Z);
-            var go = Prim(PrimitiveType.Cube, name, parent, mid, new Vector3(c.HalfWidth * 2f, thickness, dir.magnitude + c.HalfWidth), m, true, Quaternion.LookRotation(dir));
+            var go = Sculpt(PrimitiveType.Cube, name, parent, mid, new Vector3(c.HalfWidth * 2f, thickness, dir.magnitude + c.HalfWidth), m, true, Quaternion.LookRotation(dir));
             return go;
         }
 
@@ -239,16 +239,16 @@ namespace PlanetDiscover.Presentation.VaelMora
                         // topo em y = -0,05 + 0,35 = +0,30 m (nivelado com Gate_Island_Platform) sem invadir o interior da ilha
                         var midP = new Vector3((r.Shape.A.X + r.Shape.B.X) * 0.5f, -0.05f, (r.Shape.A.Z + r.Shape.B.Z) * 0.5f);
                         var dirP = new Vector3(r.Shape.B.X - r.Shape.A.X, 0f, r.Shape.B.Z - r.Shape.A.Z);
-                        var d = Prim(PrimitiveType.Cube, "Bridge_" + r.Id, root, midP, new Vector3(r.Shape.HalfWidth * 2f, 0.7f, dirP.magnitude), Stone, true, Quaternion.LookRotation(dirP));
+                        var d = Sculpt(PrimitiveType.Cube, "Bridge_" + r.Id, root, midP, new Vector3(r.Shape.HalfWidth * 2f, 0.7f, dirP.magnitude), Stone, true, Quaternion.LookRotation(dirP));
                         for (int s = -1; s <= 1; s += 2) // parapeitos só sobre a água (sem invadir a ilha central)
                         {
-                            var rail = Prim(PrimitiveType.Cube, "Rail", d.transform, new Vector3(s * 0.47f, 1.1f, 0.06f), new Vector3(0.06f, 1.6f, 0.84f), Stone, true);
+                            var rail = Sculpt(PrimitiveType.Cube, "Rail", d.transform, new Vector3(s * 0.47f, 1.1f, 0.06f), new Vector3(0.06f, 1.6f, 0.84f), Stone, true);
                         }
                         break;
                     case VmRouteKind.PonteDeRaizes:
                         var rb = Deck(root, "RootBridge_" + r.Id, r.Shape, 0.4f, 1.6f, Lit("root_bark", new Color(0.33f, 0.24f, 0.16f), 0.2f));
                         for (int i = 0; i < 5; i++)
-                            Prim(PrimitiveType.Cylinder, "Root_" + i, root, new Vector3(Mathf.Lerp(r.Shape.A.X, r.Shape.B.X, i / 4f), -1.5f - i % 2, Mathf.Lerp(r.Shape.A.Z, r.Shape.B.Z, i / 4f) + (i - 2) * 1.6f), new Vector3(1.6f, 6f, 1.6f), Lit("root_bark", new Color(0.33f, 0.24f, 0.16f)), false, Quaternion.Euler(70f + i * 9f, 15f * i, 0f));
+                            Sculpt(PrimitiveType.Cylinder, "Root_" + i, root, new Vector3(Mathf.Lerp(r.Shape.A.X, r.Shape.B.X, i / 4f), -1.5f - i % 2, Mathf.Lerp(r.Shape.A.Z, r.Shape.B.Z, i / 4f) + (i - 2) * 1.6f), new Vector3(1.6f, 6f, 1.6f), Lit("root_bark", new Color(0.33f, 0.24f, 0.16f)), false, Quaternion.Euler(70f + i * 9f, 15f * i, 0f));
                         w.PlaceholderLog.Add("ponte_colossal_raizes: procedural");
                         break;
                     case VmRouteKind.PassagemPartida:
@@ -294,7 +294,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                             for (int side = -1; side <= 1; side += 2)
                             {
                                 var wp = new Vector3(px, baseY + colH * 0.5f, pz) + sideE * (side * (hwE - 0.55f));
-                                Prim(PrimitiveType.Cube, "EastBridge_Pier_" + Mathf.RoundToInt(t * 100f) + "_" + (side > 0 ? "R" : "L"), ebRoot.transform, wp, new Vector3(0.85f, colH, 0.85f), Marble, false);
+                                Sculpt(PrimitiveType.Cube, "EastBridge_Pier_" + Mathf.RoundToInt(t * 100f) + "_" + (side > 0 ? "R" : "L"), ebRoot.transform, wp, new Vector3(0.85f, colH, 0.85f), Marble, false);
                             }
                         }
                         w.EastBridge = ebRoot.transform;
@@ -334,7 +334,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             Vector3 midTop = (loTop + hiTop) * 0.5f;
             Vector3 centerWorld = midTop - (rot * Vector3.up) * (thick * 0.5f);
 
-            var ramp = Prim(PrimitiveType.Cube, name, null, centerWorld, new Vector3(width, thick, length), mat, true, rot);
+            var ramp = Sculpt(PrimitiveType.Cube, name, null, centerWorld, new Vector3(width, thick, length), mat, true, rot);
             if (parent != null) ramp.transform.SetParent(parent, true);
 
             if (decorativeSteps)
@@ -347,7 +347,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     float t = (i + 0.5f) / steps;
                     Vector3 sp = Vector3.Lerp(loTop, hiTop, t);
                     float stepH = Mathf.Max(0.18f, sp.y - (lowGroundY - 0.25f));
-                    var st = Prim(PrimitiveType.Cube, name + "_Step_" + i, null,
+                    var st = Sculpt(PrimitiveType.Cube, name + "_Step_" + i, null,
                         new Vector3(sp.x, sp.y - stepH * 0.5f - 0.02f, sp.z),
                         new Vector3(width * 0.96f, stepH, (horiz / steps) * 1.15f), mat, false, flatRot);
                     if (parent != null) st.transform.SetParent(parent, true);
@@ -403,7 +403,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float t = (i + 0.5f) / dashes;
                 var p = new Vector3(Mathf.Lerp(r.Shape.A.X, r.Shape.B.X, t), 0f, Mathf.Lerp(r.Shape.A.Z, r.Shape.B.Z, t));
                 p.y = GroundHeight(p.x, p.z) + (r.Kind == VmRouteKind.TrilhaElevadaDeRaizes ? 3.6f : 0.12f);
-                Prim(PrimitiveType.Cube, "Dash", go.transform, p, new Vector3(0.5f, 0.05f, 2.2f), Lit("route_cyan", new Color(0.3f, 0.9f, 1f), 0.5f, 0f, new Color(0.4f, 1.6f, 2f)), false,
+                Sculpt(PrimitiveType.Cube, "Dash", go.transform, p, new Vector3(0.5f, 0.05f, 2.2f), Lit("route_cyan", new Color(0.3f, 0.9f, 1f), 0.5f, 0f, new Color(0.4f, 1.6f, 2f)), false,
                     Quaternion.LookRotation(new Vector3(r.Shape.B.X - r.Shape.A.X, 0f, r.Shape.B.Z - r.Shape.A.Z)));
             }
             return go;
@@ -430,7 +430,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 return go;
             }
             w.PlaceholderLog.Add(slot + ": procedural");
-            var p = Prim(fallbackPrim, "PROC_" + slot, parent, parent.InverseTransformPoint(pos) + Vector3.up * fallbackScale.y * (fallbackPrim == PrimitiveType.Cylinder || fallbackPrim == PrimitiveType.Capsule ? 1f : 0.5f), fallbackScale, fallbackMat, true, Quaternion.Euler(0f, yaw, 0f));
+            var p = Sculpt(fallbackPrim, "PROC_" + slot, parent, parent.InverseTransformPoint(pos) + Vector3.up * fallbackScale.y * (fallbackPrim == PrimitiveType.Cylinder || fallbackPrim == PrimitiveType.Capsule ? 1f : 0.5f), fallbackScale, fallbackMat, true, Quaternion.Euler(0f, yaw, 0f));
             return p;
         }
 
@@ -455,20 +455,20 @@ namespace PlanetDiscover.Presentation.VaelMora
 
                 // Marca de impacto / vala escurecida atrás e sob o casco da nave
                 var scarMat = Lit("crash_scar", new Color(0.14f, 0.13f, 0.11f), 0.12f, 0.05f);
-                Prim(PrimitiveType.Cylinder, "ShipCrashCrater", root, G(VaelMoraLayout.LandingShip.X - 1.2f, VaelMoraLayout.LandingShip.Z - 3.6f, 0.04f),
+                Sculpt(PrimitiveType.Cylinder, "ShipCrashCrater", root, G(VaelMoraLayout.LandingShip.X - 1.2f, VaelMoraLayout.LandingShip.Z - 3.6f, 0.04f),
                     new Vector3(11.5f, 0.08f, 16.0f), scarMat, false, Quaternion.Euler(0f, 16f, 0f));
 
                 // Beacon holográfico da rampa de embarque à frente-direita da nave
                 var beaconPos = G(VaelMoraLayout.LandingShip.X + 4.4f, VaelMoraLayout.LandingShip.Z + 5.6f, 0.08f);
-                var pad = Prim(PrimitiveType.Cylinder, "ShipBoardingBeacon", root, beaconPos, new Vector3(3.2f, 0.06f, 3.2f), Fresnel("ship_return_beacon", new Color(0.25f, 0.88f, 1f), 0.55f), false);
+                var pad = Sculpt(PrimitiveType.Cylinder, "ShipBoardingBeacon", root, beaconPos, new Vector3(3.2f, 0.06f, 3.2f), Fresnel("ship_return_beacon", new Color(0.25f, 0.88f, 1f), 0.55f), false);
                 var bLight = new GameObject("ShipBoardingLight").AddComponent<Light>();
                 bLight.transform.SetParent(pad.transform, false);
                 bLight.transform.localPosition = new Vector3(0f, 2.2f, 0f);
                 bLight.type = LightType.Point; bLight.range = 12f; bLight.intensity = 2.0f; bLight.color = new Color(0.35f, 0.90f, 1f);
             }
             var sc = SlotOrPrim(w, "scanner_outpost", root, G(VaelMoraLayout.ScannerOutpost.X, VaelMoraLayout.ScannerOutpost.Z), 2.2f, PrimitiveType.Cylinder, new Vector3(3f, 0.6f, 3f), Stone);
-            var mast = Prim(PrimitiveType.Cylinder, "Scanner_Mast", root, G(VaelMoraLayout.ScannerOutpost.X, VaelMoraLayout.ScannerOutpost.Z, 4f), new Vector3(0.35f, 4f, 0.35f), Lit("scan_mast", new Color(0.8f, 0.82f, 0.86f), 0.7f, 0.8f), true);
-            var holo = Prim(PrimitiveType.Sphere, "Scanner_Holo", mast.transform, new Vector3(0f, 1.15f, 0f), new Vector3(4f, 0.4f, 4f), Fresnel("scan", new Color(0.25f, 0.9f, 1f), 0.5f), false);
+            var mast = Sculpt(PrimitiveType.Cylinder, "Scanner_Mast", root, G(VaelMoraLayout.ScannerOutpost.X, VaelMoraLayout.ScannerOutpost.Z, 4f), new Vector3(0.35f, 4f, 0.35f), Lit("scan_mast", new Color(0.8f, 0.82f, 0.86f), 0.7f, 0.8f), true);
+            var holo = Sculpt(PrimitiveType.Sphere, "Scanner_Holo", mast.transform, new Vector3(0f, 1.15f, 0f), new Vector3(4f, 0.4f, 4f), Fresnel("scan", new Color(0.25f, 0.9f, 1f), 0.5f), false);
             Interact(mast, "scanner_outpost", VmInteractKind.Scanner, 4.5f);
             var rest = SlotOrPrim(w, "ponto_descanso", root, G(VaelMoraLayout.RestPoint.X, VaelMoraLayout.RestPoint.Z), 3.2f, PrimitiveType.Cube, new Vector3(4f, 2.5f, 4f), Stone);
             AddSnugBoxCollider(rest, 0.74f);
@@ -521,11 +521,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             for (int i = 0; i < rockClusters.Length; i++)
             {
                 var r = rockClusters[i];
-                var rock = Prim(PrimitiveType.Sphere, "MargemRock_" + i, scenRoot,
+                var rock = Sculpt(PrimitiveType.Sphere, "MargemRock_" + i, scenRoot,
                     G(r.x, r.z, r.sy * 0.28f), new Vector3(r.sx, r.sy, r.sz), basaltMat, true,
                     Quaternion.Euler(6f * (i % 3), r.yaw, -5f + 4f * (i % 2)));
                 // Pedra secundária encostada na base para silhueta natural escalonada
-                Prim(PrimitiveType.Sphere, "MargemRockSub_" + i, scenRoot,
+                Sculpt(PrimitiveType.Sphere, "MargemRockSub_" + i, scenRoot,
                     G(r.x + Mathf.Cos(r.yaw * Mathf.Deg2Rad) * (r.sx * 0.48f), r.z + Mathf.Sin(r.yaw * Mathf.Deg2Rad) * (r.sz * 0.48f), r.sy * 0.16f),
                     new Vector3(r.sx * 0.56f, r.sy * 0.52f, r.sz * 0.60f), basaltMat, true,
                     Quaternion.Euler(10f, r.yaw + 42f, 8f));
@@ -547,11 +547,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             for (int i = 0; i < walls.Length; i++)
             {
                 var wl = walls[i];
-                var wallGo = Prim(PrimitiveType.Cube, "MargemRuinWall_" + i, scenRoot,
+                var wallGo = Sculpt(PrimitiveType.Cube, "MargemRuinWall_" + i, scenRoot,
                     G(wl.x, wl.z, wl.hWall * 0.42f), new Vector3(wl.wLen, wl.hWall, wl.thick), ruinWallMat, true,
                     Quaternion.Euler(0f, wl.yaw, (i % 2 == 0 ? 1.8f : -1.8f)));
                 // Bloco superior quebrado + pilar de canto para silhueta arquitetônica real
-                Prim(PrimitiveType.Cube, "MargemRuinCap_" + i, scenRoot,
+                Sculpt(PrimitiveType.Cube, "MargemRuinCap_" + i, scenRoot,
                     G(wl.x, wl.z, wl.hWall * 0.88f), new Vector3(wl.wLen * 0.48f, wl.hWall * 0.34f, wl.thick * 1.15f), ruinWallMat, false,
                     Quaternion.Euler(0f, wl.yaw + 3f, 0f));
                 if (wallGo != null) AddSnugBoxCollider(wallGo, 0.92f);
@@ -587,15 +587,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             for (int i = 0; i < wreckSpots.Length; i++)
             {
                 var ws = wreckSpots[i];
-                var hull = Prim(PrimitiveType.Cube, "WreckPlate_" + i, scenRoot,
+                var hull = Sculpt(PrimitiveType.Cube, "WreckPlate_" + i, scenRoot,
                     G(ws.x, ws.z, ws.sy * 0.42f), new Vector3(ws.sx, ws.sy, ws.sz), hullMat, true,
                     Quaternion.Euler(6f + (i % 3) * 3f, ws.yaw, -8f + (i % 2) * 14f));
                 if (hull != null) AddSnugBoxCollider(hull, 0.85f);
                 if (ws.hasBeacon)
                 {
-                    Prim(PrimitiveType.Cylinder, "EmergencyPylon_" + i, scenRoot,
+                    Sculpt(PrimitiveType.Cylinder, "EmergencyPylon_" + i, scenRoot,
                         G(ws.x + 1.8f, ws.z + 1.2f, 1.1f), new Vector3(0.22f, 1.1f, 0.22f), hullMat, false);
-                    Prim(PrimitiveType.Sphere, "EmergencyOrb_" + i, scenRoot,
+                    Sculpt(PrimitiveType.Sphere, "EmergencyOrb_" + i, scenRoot,
                         G(ws.x + 1.8f, ws.z + 1.2f, 2.35f), new Vector3(0.42f, 0.42f, 0.42f), beaconMat, false);
                 }
             }
@@ -735,7 +735,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             var drone = SlotOrPrim(w, "drone_engolido_pelo_vidro", root, G(VaelMoraLayout.GlassForestSwallowedDrone.X, VaelMoraLayout.GlassForestSwallowedDrone.Z, 2.5f), 2.2f, PrimitiveType.Sphere, new Vector3(2f, 1f, 2f), Lit("drone", new Color(0.3f, 0.3f, 0.35f), 0.5f, 0.8f), 30f);
             if (drone != null) drone.transform.rotation = Quaternion.Euler(0f, 30f, 38f);
-            var trunk = Prim(PrimitiveType.Cylinder, "Glass_Tree_Through_Drone", root, G(VaelMoraLayout.GlassForestSwallowedDrone.X, VaelMoraLayout.GlassForestSwallowedDrone.Z, 6f), new Vector3(1.1f, 6f, 1.1f), glassA, true);
+            var trunk = Sculpt(PrimitiveType.Cylinder, "Glass_Tree_Through_Drone", root, G(VaelMoraLayout.GlassForestSwallowedDrone.X, VaelMoraLayout.GlassForestSwallowedDrone.Z, 6f), new Vector3(1.1f, 6f, 1.1f), glassA, true);
             VaelMoraMobObstacles.RegisterRuntimeObstacle(VaelMoraLayout.GlassForestSwallowedDrone.X, VaelMoraLayout.GlassForestSwallowedDrone.Z, 1.9f);
             var trunkC = SlotOrPrim(w, "tronco_rachado", root, G(132f, 290f), 4f, PrimitiveType.Cylinder, new Vector3(2f, 2f, 2f), Lit("bark", new Color(0.3f, 0.25f, 0.2f)), 70f);
             AddSnugBoxCollider(trunkC, 0.78f);
@@ -865,8 +865,8 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float px = VaelMoraLayout.RuinsPrismPedestal.X - 3f + i * 3f;
                 float pz = VaelMoraLayout.RuinsPrismPedestal.Z + 4f;
                 // Pedestal de pedra assentado no solo sob cada prisma (antes os prismas flutuavam 60 cm no ar!)
-                Prim(PrimitiveType.Cube, "PrismBase_" + i, root, G(px, pz, 0.30f), new Vector3(0.95f, 0.72f, 0.95f), Stone, true);
-                var pr = Prim(PrimitiveType.Cube, "Prism_" + i, root, G(px, pz, 1.44f), new Vector3(0.7f, 1.6f, 0.2f), Crystal("prism", new Color(0.8f, 0.8f, 0.6f), new Color(1.6f, 1.4f, 0.6f)), true);
+                Sculpt(PrimitiveType.Cube, "PrismBase_" + i, root, G(px, pz, 0.30f), new Vector3(0.95f, 0.72f, 0.95f), Stone, true);
+                var pr = Sculpt(PrimitiveType.Cube, "Prism_" + i, root, G(px, pz, 1.44f), new Vector3(0.7f, 1.6f, 0.2f), Crystal("prism", new Color(0.8f, 0.8f, 0.6f), new Color(1.6f, 1.4f, 0.6f)), true);
                 w.RuinsPrisms.Add(pr.transform);
                 Interact(pr, "ruins_prism_" + i, VmInteractKind.PrismRotate, 2.2f, i);
             }
@@ -884,7 +884,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             AddPlacedMobs(root, VaelMoraZone.RuinasAfundadas);
             // pegadas militares (narrativa ambiental do banter do Valerius)
             for (int i = 0; i < 10; i++)
-                Prim(PrimitiveType.Cube, "BootPrint_" + i, root, G(344f + i * 1.3f, 252f + (i % 2) * 0.5f, 0.03f), new Vector3(0.3f, 0.02f, 0.5f), Lit("print", new Color(0.2f, 0.18f, 0.16f)), false);
+                Sculpt(PrimitiveType.Cube, "BootPrint_" + i, root, G(344f + i * 1.3f, 252f + (i % 2) * 0.5f, 0.03f), new Vector3(0.3f, 0.02f, 0.5f), Lit("print", new Color(0.2f, 0.18f, 0.16f)), false);
 
             BuildRuinsHouseCheckpoint(w, root);
         }
@@ -926,8 +926,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             else
             {
                 // Fallback 3D renderizável garantido (INTERACTABLE_VISUAL_GUARD) caso o prefab não esteja disponível no ambiente de teste
-                Prim(PrimitiveType.Cylinder, "CheckpointPlinth_Fallback", socketGo.transform, new Vector3(0f, 0.28f, 0f), new Vector3(2.2f, 0.28f, 2.2f), Basalt, true);
-                var cr = Prim(PrimitiveType.Capsule, "CheckpointCrystal_Fallback", socketGo.transform, new Vector3(0f, 1.65f, 0f), new Vector3(0.55f, 0.85f, 0.55f),
+                Sculpt(PrimitiveType.Cylinder, "CheckpointPlinth_Fallback", socketGo.transform, new Vector3(0f, 0.28f, 0f), new Vector3(2.2f, 0.28f, 2.2f), Basalt, true);
+                var cr = Sculpt(PrimitiveType.Capsule, "CheckpointCrystal_Fallback", socketGo.transform, new Vector3(0f, 1.65f, 0f), new Vector3(0.55f, 0.85f, 0.55f),
                     Crystal("cp_ruinas_crystal", new Color(0.14f, 0.72f, 0.96f), new Color(0.35f, 1.45f, 2.1f)), false);
                 var lightGo = new GameObject("CheckpointGlow_Fallback");
                 lightGo.transform.SetParent(socketGo.transform, false);
@@ -963,12 +963,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 float a0 = i * Mathf.PI * 2f / 16f;
                 float rm = (TemplePitOuterRadius + VaelMoraLayout.TempleHallRadius) * 0.5f;
-                Prim(PrimitiveType.Cube, "HallFloor_" + i, root, new Vector3(c.X + Mathf.Cos(a0) * rm, cy - 0.5f, c.Z + Mathf.Sin(a0) * rm), new Vector3(VaelMoraLayout.TempleHallRadius - TemplePitOuterRadius + 1f, 1f, 9f), Marble, true, Quaternion.Euler(0f, -a0 * Mathf.Rad2Deg + 90f, 0f));
+                Sculpt(PrimitiveType.Cube, "HallFloor_" + i, root, new Vector3(c.X + Mathf.Cos(a0) * rm, cy - 0.5f, c.Z + Mathf.Sin(a0) * rm), new Vector3(VaelMoraLayout.TempleHallRadius - TemplePitOuterRadius + 1f, 1f, 9f), Marble, true, Quaternion.Euler(0f, -a0 * Mathf.Rad2Deg + 90f, 0f));
             }
-            Prim(PrimitiveType.Cylinder, "PitFloor", root, new Vector3(c.X, TemplePitFloorY - 0.5f, c.Z), new Vector3(TemplePitOuterRadius * 2f, 0.5f, TemplePitOuterRadius * 2f), pitStone, true);
-            var island = Prim(PrimitiveType.Cylinder, "CentralIsland", root, new Vector3(c.X, cy - 1.25f, c.Z), new Vector3(TempleIslandRadius * 2f, 1.25f, TempleIslandRadius * 2f), Marble, true);
+            Sculpt(PrimitiveType.Cylinder, "PitFloor", root, new Vector3(c.X, TemplePitFloorY - 0.5f, c.Z), new Vector3(TemplePitOuterRadius * 2f, 0.5f, TemplePitOuterRadius * 2f), pitStone, true);
+            var island = Sculpt(PrimitiveType.Cylinder, "CentralIsland", root, new Vector3(c.X, cy - 1.25f, c.Z), new Vector3(TempleIslandRadius * 2f, 1.25f, TempleIslandRadius * 2f), Marble, true);
             // borda bronze ornamental da ilha central (sem colisor)
-            Prim(PrimitiveType.Cylinder, "CentralIsland_BronzeRim", root, new Vector3(c.X, cy - 0.04f, c.Z), new Vector3(TempleIslandRadius * 2f + 0.35f, 0.06f, TempleIslandRadius * 2f + 0.35f), bronzeTrim, false);
+            Sculpt(PrimitiveType.Cylinder, "CentralIsland_BronzeRim", root, new Vector3(c.X, cy - 0.04f, c.Z), new Vector3(TempleIslandRadius * 2f + 0.35f, 0.06f, TempleIslandRadius * 2f + 0.35f), bronzeTrim, false);
             // paredes octogonais com pórtico ao sul, porta leste, pilastras de canto e cornijas de bronze
             for (int i = 0; i < 8; i++)
             {
@@ -982,52 +982,54 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (south || east)
                 {
                     for (int s = -1; s <= 1; s += 2)
-                        Prim(PrimitiveType.Cube, (south ? "Portico_" : "EastWing_") + s, root, pos + wallRot * new Vector3(s * len * 0.36f, 0f, 0f), new Vector3(len * 0.28f, 10f, 1.5f), Marble, true, wallRot);
+                        Sculpt(PrimitiveType.Cube, (south ? "Portico_" : "EastWing_") + s, root, pos + wallRot * new Vector3(s * len * 0.36f, 0f, 0f), new Vector3(len * 0.28f, 10f, 1.5f), Marble, true, wallRot);
                     // lintel bronze no topo da passagem
-                    Prim(PrimitiveType.Cube, (south ? "PorticoLintel" : "EastLintel"), root, pos + Vector3.up * 4.6f, new Vector3(len * 0.48f, 0.9f, 1.9f), bronzeTrim, false, wallRot);
+                    Sculpt(PrimitiveType.Cube, (south ? "PorticoLintel" : "EastLintel"), root, pos + Vector3.up * 4.6f, new Vector3(len * 0.48f, 0.9f, 1.9f), bronzeTrim, false, wallRot);
                 }
                 else
                 {
-                    Prim(PrimitiveType.Cube, "Wall_" + i, root, pos, new Vector3(len, 10f, 1.5f), Marble, true, wallRot);
-                    Prim(PrimitiveType.Cube, "WallCornice_" + i, root, pos + Vector3.up * 4.85f, new Vector3(len + 0.4f, 0.55f, 2.0f), bronzeTrim, false, wallRot);
+                    Sculpt(PrimitiveType.Cube, "Wall_" + i, root, pos, new Vector3(len, 10f, 1.5f), Marble, true, wallRot);
+                    Sculpt(PrimitiveType.Cube, "WallCornice_" + i, root, pos + Vector3.up * 4.85f, new Vector3(len + 0.4f, 0.55f, 2.0f), bronzeTrim, false, wallRot);
                 }
                 // pilastra octogonal nos vértices externos (sem colisor)
                 float cornerA = i * Mathf.PI / 4f;
                 Vector3 cornerPos = new Vector3(c.X + Mathf.Cos(cornerA) * (VaelMoraLayout.TempleHallRadius - 0.6f), 5.2f, c.Z + Mathf.Sin(cornerA) * (VaelMoraLayout.TempleHallRadius - 0.6f));
-                Prim(PrimitiveType.Cylinder, "CornerPillar_" + i, root, cornerPos, new Vector3(1.65f, 5.2f, 1.65f), Stone, false);
-                Prim(PrimitiveType.Cylinder, "CornerCap_" + i, root, cornerPos + Vector3.up * 4.9f, new Vector3(2.2f, 0.35f, 2.2f), bronzeTrim, false);
+                Sculpt(PrimitiveType.Cylinder, "CornerPillar_" + i, root, cornerPos, new Vector3(1.65f, 5.2f, 1.65f), Stone, false);
+                Sculpt(PrimitiveType.Cylinder, "CornerCap_" + i, root, cornerPos + Vector3.up * 4.9f, new Vector3(2.2f, 0.35f, 2.2f), bronzeTrim, false);
             }
             Interact(Anchor(root, "Portico_Trigger", new Vector3(c.X, 1f, VaelMoraLayout.TemplePortico.Z + 4f)), "temple_portico", VmInteractKind.GateEnter, 0f).enabled = false; // só marcador
 
             // ponte principal (trechos firmes nas 2 camadas)
-            Prim(PrimitiveType.Cube, "MainBridge_SouthFirm", root, new Vector3(c.X, -0.25f, (402f + TempleBridgeGapZ.x) * 0.5f), new Vector3(4f, 0.5f, TempleBridgeGapZ.x - 402f), Marble, true);
-            Prim(PrimitiveType.Cube, "MainBridge_NorthFirm", root, new Vector3(c.X, -0.25f, (TempleBridgeGapZ.y + 424.5f) * 0.5f), new Vector3(4f, 0.5f, 424.5f - TempleBridgeGapZ.y), Marble, true);
+            Sculpt(PrimitiveType.Cube, "MainBridge_SouthFirm", root, new Vector3(c.X, -0.25f, (402f + TempleBridgeGapZ.x) * 0.5f), new Vector3(4f, 0.5f, TempleBridgeGapZ.x - 402f), Marble, true);
+            Sculpt(PrimitiveType.Cube, "MainBridge_NorthFirm", root, new Vector3(c.X, -0.25f, (TempleBridgeGapZ.y + 424.5f) * 0.5f), new Vector3(4f, 0.5f, 424.5f - TempleBridgeGapZ.y), Marble, true);
 
             // ===== Layer_Passado =====
             var past = new GameObject("Layer_Passado").transform; past.SetParent(root, false); w.LayerPassado = past;
-            var gapPast = Prim(PrimitiveType.Cube, "MainBridge_Gap_Intact", past, new Vector3(c.X, -0.25f, (TempleBridgeGapZ.x + TempleBridgeGapZ.y) * 0.5f), new Vector3(4f, 0.5f, TempleBridgeGapZ.y - TempleBridgeGapZ.x), Marble, true);
+            var gapPast = Sculpt(PrimitiveType.Cube, "MainBridge_Gap_Intact", past, new Vector3(c.X, -0.25f, (TempleBridgeGapZ.x + TempleBridgeGapZ.y) * 0.5f), new Vector3(4f, 0.5f, TempleBridgeGapZ.y - TempleBridgeGapZ.x), Marble, true);
             w.PastFloors.Add(gapPast.GetComponent<Renderer>().bounds);
-            var ceil = Prim(PrimitiveType.Cylinder, "MarbleCeiling_Closed", past, new Vector3(c.X, 10.5f, c.Z), new Vector3(VaelMoraLayout.TempleHallRadius * 2.1f, 0.4f, VaelMoraLayout.TempleHallRadius * 2.1f), Marble, false);
-            var barrier = Prim(PrimitiveType.Cube, "EnergyBarrier_BridgeExit", past, new Vector3(c.X, 1.5f, TempleBarrierZ), new Vector3(4.4f, 3f, 0.3f), Fresnel("barrier", new Color(1f, 0.75f, 0.3f), 0.55f), true);
+            var ceil = Sculpt(PrimitiveType.Cylinder, "MarbleCeiling_Closed", past, new Vector3(c.X, 10.5f, c.Z), new Vector3(VaelMoraLayout.TempleHallRadius * 2.1f, 0.4f, VaelMoraLayout.TempleHallRadius * 2.1f), Marble, false);
+            var barrier = Sculpt(PrimitiveType.Cube, "EnergyBarrier_BridgeExit", past, new Vector3(c.X, 1.5f, TempleBarrierZ), new Vector3(4.4f, 3f, 0.3f), Fresnel("barrier", new Color(1f, 0.75f, 0.3f), 0.55f), true);
             w.TempleBarrier = barrier.transform;
             w.PastSolids.Add(barrier.GetComponent<Renderer>().bounds);
-            var chain = Prim(PrimitiveType.Cylinder, "HeavyChain_Lock1", past, new Vector3(c.X - TempleIslandRadius + 0.8f, 1.6f, c.Z), new Vector3(0.9f, 1.6f, 0.9f), chainMetal, true);
+            var chain = Sculpt(PrimitiveType.Cylinder, "HeavyChain_Lock1", past, new Vector3(c.X - TempleIslandRadius + 0.8f, 1.6f, c.Z), new Vector3(0.9f, 1.6f, 0.9f), chainMetal, true);
             // elos metálicos segmentados + braçadeira energética na Corrente Pesada (filhos sem colisor)
             for (int k = 0; k < 6; k++)
             {
                 float ly = -0.82f + k * 0.34f;
-                Prim(PrimitiveType.Cube, "ChainLink_" + k, chain.transform, new Vector3(0f, ly, 0f), new Vector3(1.25f, 0.24f, 0.55f), chainMetal, false, Quaternion.Euler(0f, k % 2 == 0 ? 0f : 90f, 0f));
+                Sculpt(PrimitiveType.Cube, "ChainLink_" + k, chain.transform, new Vector3(0f, ly, 0f), new Vector3(1.25f, 0.24f, 0.55f), chainMetal, false, Quaternion.Euler(0f, k % 2 == 0 ? 0f : 90f, 0f));
             }
-            Prim(PrimitiveType.Cylinder, "ChainAnchor_Base", chain.transform, new Vector3(0f, -0.95f, 0f), new Vector3(1.7f, 0.14f, 1.7f), bronzeTrim, false);
-            Prim(PrimitiveType.Cylinder, "ChainAnchor_Rune", chain.transform, new Vector3(0f, 0.05f, 0f), new Vector3(1.45f, 0.08f, 1.45f), Gold(true), false);
+            Sculpt(PrimitiveType.Cylinder, "ChainAnchor_Base", chain.transform, new Vector3(0f, -0.95f, 0f), new Vector3(1.7f, 0.14f, 1.7f), bronzeTrim, false);
+            Sculpt(PrimitiveType.Cylinder, "ChainAnchor_Rune", chain.transform, new Vector3(0f, 0.05f, 0f), new Vector3(1.45f, 0.08f, 1.45f), Gold(true), false);
             w.TempleChain = chain.transform;
             Interact(chain, "temple_chain", VmInteractKind.TempleChain, 4f);
             w.PlaceholderLog.Add("templo_corrente_pesada: procedural PBR elos");
             var warm = new GameObject("PastGoldLight").AddComponent<Light>(); warm.transform.SetParent(past, false); warm.transform.position = new Vector3(c.X, 8f, c.Z); warm.type = LightType.Point; warm.range = 40f; warm.intensity = 2.2f; warm.color = new Color(1f, 0.82f, 0.5f);
-            var statue = Prim(PrimitiveType.Capsule, "Statue_ANU_Sage_Standing", past, G(VaelMoraLayout.StatueBridgeSpot.X, VaelMoraLayout.StatueBridgeSpot.Z, 4.5f), new Vector3(2.2f, 4.5f, 2.2f), Stone, true);
-            DressSageStatueVisuals(statue.transform, bronzeTrim);
+            var statue = SlotOrPrim(w, "estatua_sabio_anu", past, G(VaelMoraLayout.StatueBridgeSpot.X, VaelMoraLayout.StatueBridgeSpot.Z, 0f), 9.0f, PrimitiveType.Capsule, new Vector3(2.2f, 4.5f, 2.2f), Stone, 0f);
+            statue.name = "Statue_ANU_Sage_Standing";
+            AddSnugBoxCollider(statue, 0.80f);
             w.StatueStanding = statue.transform;
-            w.PastSolids.Add(statue.GetComponent<Renderer>().bounds);
+            if (TryComputeExactWorldBounds(statue, out Bounds statueStandingBounds))
+                w.PastSolids.Add(statueStandingBounds);
 
             // ===== Layer_Presente =====
             var pres = new GameObject("Layer_Presente").transform; pres.SetParent(root, false); w.LayerPresente = pres;
@@ -1046,25 +1048,35 @@ namespace PlanetDiscover.Presentation.VaelMora
             acidPitRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             acidPitRenderer.receiveShadows = true;
             for (int i = 0; i < 2; i++) // pontas quebradas da ponte
-                Prim(PrimitiveType.Cube, "BrokenBridgeStub_" + i, pres, new Vector3(c.X + (i == 0 ? -0.6f : 0.7f), -0.6f, i == 0 ? TempleBridgeGapZ.x + 0.8f : TempleBridgeGapZ.y - 0.8f), new Vector3(3.6f, 0.5f, 1.6f), Marble, true, Quaternion.Euler(i == 0 ? 18f : -14f, 0f, 6f));
+                Sculpt(PrimitiveType.Cube, "BrokenBridgeStub_" + i, pres, new Vector3(c.X + (i == 0 ? -0.6f : 0.7f), -0.6f, i == 0 ? TempleBridgeGapZ.x + 0.8f : TempleBridgeGapZ.y - 0.8f), new Vector3(3.6f, 0.5f, 1.6f), Marble, true, Quaternion.Euler(i == 0 ? 18f : -14f, 0f, 6f));
             for (int i = 0; i < 9; i++)
-                Prim(PrimitiveType.Cube, "CeilingRubble_" + i, pres, new Vector3(c.X - 14f + i * 3.4f, 0.3f, c.Z + 22f + (i % 3) * 2.5f), new Vector3(2.2f, 1.4f, 1.8f), Marble, true, Quaternion.Euler(i * 23f, i * 41f, i * 17f));
+                Sculpt(PrimitiveType.Cube, "CeilingRubble_" + i, pres, new Vector3(c.X - 14f + i * 3.4f, 0.3f, c.Z + 22f + (i % 3) * 2.5f), new Vector3(2.2f, 1.4f, 1.8f), Marble, true, Quaternion.Euler(i * 23f, i * 41f, i * 17f));
             var sun = new GameObject("SunbeamThroughRoof").AddComponent<Light>(); sun.transform.SetParent(pres, false);
             sun.transform.position = new Vector3(c.X + TempleIslandRadius - 1f, 26f, c.Z); sun.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
             sun.type = LightType.Spot; sun.range = 40f; sun.spotAngle = 22f; sun.intensity = 30f; sun.color = new Color(1f, 0.97f, 0.88f);
             w.TempleSunbeam = sun;
-            Prim(PrimitiveType.Cylinder, "SunShaft_Visual", pres, new Vector3(c.X + TempleIslandRadius - 1f, 12f, c.Z), new Vector3(3.2f, 12f, 3.2f), Transparent("sunshaft", new Color(1f, 0.95f, 0.75f, 0.10f), new Color(0.6f, 0.55f, 0.4f)), false);
-            var fallen = Prim(PrimitiveType.Capsule, "Statue_ANU_Sage_Fallen_Ramp", pres, G(VaelMoraLayout.StatueBridgeSpot.X, VaelMoraLayout.StatueBridgeSpot.Z, 1.4f), new Vector3(2.2f, 4.5f, 2.2f), Stone, true, Quaternion.Euler(0f, 0f, 72f));
-            DressSageStatueVisuals(fallen.transform, bronzeTrim);
-            w.StatueFallen = fallen.transform;
-            w.PresentFloors.Add(fallen.GetComponent<Renderer>().bounds);
+            Sculpt(PrimitiveType.Cylinder, "SunShaft_Visual", pres, new Vector3(c.X + TempleIslandRadius - 1f, 12f, c.Z), new Vector3(3.2f, 12f, 3.2f), Transparent("sunshaft", new Color(1f, 0.95f, 0.75f, 0.10f), new Color(0.6f, 0.55f, 0.4f)), false);
+            var fallenPivot = new GameObject("Statue_ANU_Sage_Fallen_Ramp");
+            fallenPivot.transform.SetParent(pres, false);
+            fallenPivot.transform.position = G(VaelMoraLayout.StatueBridgeSpot.X, VaelMoraLayout.StatueBridgeSpot.Z, 1.4f);
+            fallenPivot.transform.rotation = Quaternion.Euler(0f, 0f, 72f);
+            var fallenArt = SlotOrPrim(w, "estatua_sabio_anu", fallenPivot.transform, fallenPivot.transform.position, 9.0f, PrimitiveType.Capsule, new Vector3(2.2f, 4.5f, 2.2f), Stone, 0f);
+            if (fallenArt != null)
+            {
+                fallenArt.transform.localPosition = new Vector3(0f, -4.5f, 0f);
+                fallenArt.transform.localRotation = Quaternion.identity;
+            }
+            AddSnugBoxCollider(fallenPivot, 0.85f);
+            w.StatueFallen = fallenPivot.transform;
+            if (TryComputeExactWorldBounds(fallenPivot, out Bounds fallenStatueBounds))
+                w.PresentFloors.Add(fallenStatueBounds);
             var statueChest = SlotOrPrim(w, "bau_reliquia", pres, G(VaelMoraLayout.StatueBridgeSpot.X - 6f, VaelMoraLayout.StatueBridgeSpot.Z + 3f, 2.40f), 1.1f, PrimitiveType.Cube, new Vector3(1.2f, 0.8f, 0.8f), Gold(false), 180f);
             AddSnugBoxCollider(statueChest, 0.80f);
             Interact(statueChest, "vm_chest_estatua_rampa", VmInteractKind.Chest, 2.6f);
-            Prim(PrimitiveType.Cube, "Statue_Ledge", root, G(VaelMoraLayout.StatueBridgeSpot.X - 6f, VaelMoraLayout.StatueBridgeSpot.Z + 3f, 1.2f), new Vector3(4f, 2.4f, 4f), Stone, true);
+            Sculpt(PrimitiveType.Cube, "Statue_Ledge", root, G(VaelMoraLayout.StatueBridgeSpot.X - 6f, VaelMoraLayout.StatueBridgeSpot.Z + 3f, 1.2f), new Vector3(4f, 2.4f, 4f), Stone, true);
 
             // ===== compartilhado: redoma, núcleo, travas =====
-            var dome = Prim(PrimitiveType.Sphere, "EnergyDome", root, new Vector3(c.X, 0.5f, c.Z), new Vector3(9f, 9f, 9f), Fresnel("dome", new Color(0.55f, 0.75f, 1f), 0.45f), false);
+            var dome = Sculpt(PrimitiveType.Sphere, "EnergyDome", root, new Vector3(c.X, 0.5f, c.Z), new Vector3(9f, 9f, 9f), Fresnel("dome", new Color(0.55f, 0.75f, 1f), 0.45f), false);
             w.TempleDome = dome.transform;
             var core = SlotOrPrim(w, "templo_nucleo_pendulo", root, new Vector3(c.X, 2.5f, c.Z), 2.6f, PrimitiveType.Sphere, Vector3.one * 1.8f, Crystal("core", new Color(0.8f, 0.7f, 0.2f), new Color(2f, 1.6f, 0.5f)));
             w.PendulumCore = core.transform;
@@ -1077,26 +1089,17 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (i == 0) Interact(pp ?? Anchor(root, "Prism", Vector3.zero), "temple_prism", VmInteractKind.TemplePrism, 3f);
             }
             for (int i = 0; i < 4; i++) // lajes altas no fosso (onde o grupo fica protegido do ácido)
-                Prim(PrimitiveType.Cube, "HighSlab_" + i, root, new Vector3(c.X + TempleIslandRadius + 2.5f + (i % 2) * 3.5f, -0.4f, c.Z - 4.5f + i * 3f), new Vector3(3f, 0.8f, 2.6f), Marble, true);
-            var lock3 = Prim(PrimitiveType.Cube, "Lock3_Seal", root, new Vector3(c.X, 1.2f, c.Z + TempleIslandRadius - 1.2f), new Vector3(1.4f, 2.4f, 0.6f), Crystal("lock3", new Color(0.3f, 0.2f, 0.4f), new Color(1.2f, 0.6f, 2f)), true);
-            Prim(PrimitiveType.Cube, "Lock3_Frame", lock3.transform, new Vector3(0f, -0.45f, 0f), new Vector3(1.35f, 0.14f, 1.45f), bronzeTrim, false);
-            Prim(PrimitiveType.Cube, "Lock3_Crown", lock3.transform, new Vector3(0f, 0.52f, 0f), new Vector3(1.20f, 0.12f, 1.35f), Gold(true), false);
+                Sculpt(PrimitiveType.Cube, "HighSlab_" + i, root, new Vector3(c.X + TempleIslandRadius + 2.5f + (i % 2) * 3.5f, -0.4f, c.Z - 4.5f + i * 3f), new Vector3(3f, 0.8f, 2.6f), Marble, true);
+            var lock3 = Sculpt(PrimitiveType.Cube, "Lock3_Seal", root, new Vector3(c.X, 1.2f, c.Z + TempleIslandRadius - 1.2f), new Vector3(1.4f, 2.4f, 0.6f), Crystal("lock3", new Color(0.3f, 0.2f, 0.4f), new Color(1.2f, 0.6f, 2f)), true);
+            Sculpt(PrimitiveType.Cube, "Lock3_Frame", lock3.transform, new Vector3(0f, -0.45f, 0f), new Vector3(1.35f, 0.14f, 1.45f), bronzeTrim, false);
+            Sculpt(PrimitiveType.Cube, "Lock3_Crown", lock3.transform, new Vector3(0f, 0.52f, 0f), new Vector3(1.20f, 0.12f, 1.35f), Gold(true), false);
             Interact(lock3, "temple_lock3", VmInteractKind.TempleLock3, 3.2f);
             // rampa de saída do fosso (oeste): ponta baixa no PitFloor (-2,5 m) e ponta alta encaixada no HallFloor (r = 20,8 m, y ≈ 0,0 m)
-            Prim(PrimitiveType.Cube, "PitRamp_West", root, new Vector3(c.X - 15f, -1.42f, c.Z - 9.0f), new Vector3(3f, 0.4f, 11.2f), Marble, true, Quaternion.Euler(13.5f, 0f, 0f));
+            Sculpt(PrimitiveType.Cube, "PitRamp_West", root, new Vector3(c.X - 15f, -1.42f, c.Z - 9.0f), new Vector3(3f, 0.4f, 11.2f), Marble, true, Quaternion.Euler(13.5f, 0f, 0f));
 
             AddMob(past, VaelMoraMobKind.SentinelaDeCristal, new Vector3(c.X + 3f, 0.2f, 414f), "sentinela_ponte");
             AddMob(past, VaelMoraMobKind.SentinelaDeCristal, new Vector3(c.X - 12f, 0.2f, c.Z + 14f), "sentinela_salao");
             past.gameObject.SetActive(false);
-        }
-
-        private static void DressSageStatueVisuals(Transform statue, Material bronzeTrim)
-        {
-            // Detalhes escultóricos (sem colisor) que vestem a estátua do Sábio de ANU preservando os bounds exatos do pai
-            Prim(PrimitiveType.Cylinder, "Sage_Plinth", statue, new Vector3(0f, -0.92f, 0f), new Vector3(1.35f, 0.12f, 1.35f), Stone, false);
-            Prim(PrimitiveType.Cube, "Sage_Shoulders", statue, new Vector3(0f, 0.28f, 0f), new Vector3(1.28f, 0.22f, 0.68f), Stone, false);
-            Prim(PrimitiveType.Sphere, "Sage_Head", statue, new Vector3(0f, 0.72f, 0f), new Vector3(0.56f, 0.34f, 0.56f), Stone, false);
-            Prim(PrimitiveType.Cylinder, "Sage_HaloCrown", statue, new Vector3(0f, 0.88f, 0f), new Vector3(0.75f, 0.04f, 0.75f), bronzeTrim, false);
         }
 
         // ------------------------------------------------------------------ 5 Clareira Ancestral
@@ -1121,7 +1124,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float sz = a.Z + Mathf.Sin(ang) * ringRadius;
                 float wScale = 1.6f + (i % 3) * 0.45f;
                 float hScale = 0.42f + (i % 4) * 0.16f;
-                Prim(PrimitiveType.Cube, "Clearing_BoundaryStone_" + i, arenaRing,
+                Sculpt(PrimitiveType.Cube, "Clearing_BoundaryStone_" + i, arenaRing,
                     G(sx, sz, hScale * 0.25f) - arenaRing.position,
                     new Vector3(wScale, hScale, 1.15f),
                     i % 2 == 0 ? Basalt : Stone,
@@ -1129,7 +1132,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     Quaternion.Euler((i % 3 - 1) * 5f, -ang * Mathf.Rad2Deg + 90f, (i % 2 == 0 ? 4f : -4f)));
                 if (i % 2 == 0)
                 {
-                    Prim(PrimitiveType.Cube, "Clearing_RuneInlay_" + i, arenaRing,
+                    Sculpt(PrimitiveType.Cube, "Clearing_RuneInlay_" + i, arenaRing,
                         G(sx, sz, 0.03f) - arenaRing.position,
                         new Vector3(1.1f, 0.04f, 0.22f),
                         runeVeinMat,
@@ -1170,7 +1173,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 for (int rIdx = 0; rIdx < 8; rIdx++)
                 {
                     float ra = rIdx / 8f * Mathf.PI * 2f;
-                    Prim(PrimitiveType.Cube, "PocketRim_" + rIdx, pocket.transform,
+                    Sculpt(PrimitiveType.Cube, "PocketRim_" + rIdx, pocket.transform,
                         new Vector3(Mathf.Cos(ra) * 2.05f, -0.02f, Mathf.Sin(ra) * 2.05f),
                         new Vector3(0.65f, 0.24f, 0.48f),
                         Basalt, false, Quaternion.Euler(0f, -ra * Mathf.Rad2Deg, 0f));
@@ -1182,7 +1185,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 for (int k = 1; k <= 5; k++)
                 {
                     var q = new Vector3(a.X, 0f, a.Z) + v * (k / 6f);
-                    Prim(PrimitiveType.Cube, "CrystalVein_" + i + "_" + k, root, G(q.x, q.z, 0.03f), new Vector3(0.22f, 0.03f, 2.0f), runeVeinMat, false, Quaternion.LookRotation(v));
+                    Sculpt(PrimitiveType.Cube, "CrystalVein_" + i + "_" + k, root, G(q.x, q.z, 0.03f), new Vector3(0.22f, 0.03f, 2.0f), runeVeinMat, false, Quaternion.LookRotation(v));
                 }
             }
             w.PlaceholderLog.Add("veios_cristal_solo: procedural");
@@ -1202,29 +1205,29 @@ namespace PlanetDiscover.Presentation.VaelMora
             var core = Lit("treant_core", new Color(0.7f, 1f, 0.9f), 0.8f, 0f, new Color(1.6f, 2.6f, 2.2f));
             var eye = Lit("treant_eye", Color.cyan, 0.8f, 0f, new Color(0.6f, 2.4f, 2.6f));
             var tr = t.transform;
-            Prim(PrimitiveType.Cylinder, "RootBase", tr, new Vector3(0f, 1f, 0f), new Vector3(13f, 1f, 11f), bark, false);
-            Prim(PrimitiveType.Capsule, "Leg_L", tr, new Vector3(-2.6f, 5f, 0f), new Vector3(3.4f, 5f, 3.4f), bark, false, Quaternion.Euler(0f, 0f, -8f));
-            Prim(PrimitiveType.Capsule, "Leg_R", tr, new Vector3(2.6f, 5f, 0f), new Vector3(3.4f, 5f, 3.4f), bark, false, Quaternion.Euler(0f, 0f, 8f));
-            Prim(PrimitiveType.Capsule, "Torso", tr, new Vector3(0f, 15f, 0f), new Vector3(8.5f, 7.5f, 6f), bark, false);
-            Prim(PrimitiveType.Sphere, "Moss_Chest", tr, new Vector3(0f, 16f, -1.6f), new Vector3(7f, 6f, 3.5f), moss, false);
-            Prim(PrimitiveType.Sphere, "ChestCore", tr, new Vector3(0f, 16.5f, -3f), new Vector3(2.4f, 3f, 1.4f), core, false);
-            Prim(PrimitiveType.Sphere, "Head", tr, new Vector3(0f, 24f, -0.4f), new Vector3(4.6f, 5.6f, 4.4f), bark, false);
-            Prim(PrimitiveType.Sphere, "Eye_L", tr, new Vector3(-0.9f, 24.6f, -2.4f), new Vector3(0.7f, 0.45f, 0.4f), eye, false);
-            Prim(PrimitiveType.Sphere, "Eye_R", tr, new Vector3(0.9f, 24.6f, -2.4f), new Vector3(0.7f, 0.45f, 0.4f), eye, false);
-            Prim(PrimitiveType.Capsule, "Arm_L", tr, new Vector3(-6.5f, 15f, -0.5f), new Vector3(2.6f, 6.5f, 2.6f), bark, false, Quaternion.Euler(10f, 0f, -24f));
-            Prim(PrimitiveType.Capsule, "Arm_R", tr, new Vector3(6.8f, 16f, -2f), new Vector3(2.6f, 6f, 2.6f), bark, false, Quaternion.Euler(-35f, 0f, 30f));
-            Prim(PrimitiveType.Cylinder, "Staff", tr, new Vector3(10.5f, 13f, -5f), new Vector3(1.1f, 13f, 1.1f), moss, false);
-            Prim(PrimitiveType.Sphere, "StaffRunes", tr, new Vector3(10.5f, 8f, -5.6f), new Vector3(0.6f, 6f, 0.2f), core, false);
+            Sculpt(PrimitiveType.Cylinder, "RootBase", tr, new Vector3(0f, 1f, 0f), new Vector3(13f, 1f, 11f), bark, false);
+            Sculpt(PrimitiveType.Capsule, "Leg_L", tr, new Vector3(-2.6f, 5f, 0f), new Vector3(3.4f, 5f, 3.4f), bark, false, Quaternion.Euler(0f, 0f, -8f));
+            Sculpt(PrimitiveType.Capsule, "Leg_R", tr, new Vector3(2.6f, 5f, 0f), new Vector3(3.4f, 5f, 3.4f), bark, false, Quaternion.Euler(0f, 0f, 8f));
+            Sculpt(PrimitiveType.Capsule, "Torso", tr, new Vector3(0f, 15f, 0f), new Vector3(8.5f, 7.5f, 6f), bark, false);
+            Sculpt(PrimitiveType.Sphere, "Moss_Chest", tr, new Vector3(0f, 16f, -1.6f), new Vector3(7f, 6f, 3.5f), moss, false);
+            Sculpt(PrimitiveType.Sphere, "ChestCore", tr, new Vector3(0f, 16.5f, -3f), new Vector3(2.4f, 3f, 1.4f), core, false);
+            Sculpt(PrimitiveType.Sphere, "Head", tr, new Vector3(0f, 24f, -0.4f), new Vector3(4.6f, 5.6f, 4.4f), bark, false);
+            Sculpt(PrimitiveType.Sphere, "Eye_L", tr, new Vector3(-0.9f, 24.6f, -2.4f), new Vector3(0.7f, 0.45f, 0.4f), eye, false);
+            Sculpt(PrimitiveType.Sphere, "Eye_R", tr, new Vector3(0.9f, 24.6f, -2.4f), new Vector3(0.7f, 0.45f, 0.4f), eye, false);
+            Sculpt(PrimitiveType.Capsule, "Arm_L", tr, new Vector3(-6.5f, 15f, -0.5f), new Vector3(2.6f, 6.5f, 2.6f), bark, false, Quaternion.Euler(10f, 0f, -24f));
+            Sculpt(PrimitiveType.Capsule, "Arm_R", tr, new Vector3(6.8f, 16f, -2f), new Vector3(2.6f, 6f, 2.6f), bark, false, Quaternion.Euler(-35f, 0f, 30f));
+            Sculpt(PrimitiveType.Cylinder, "Staff", tr, new Vector3(10.5f, 13f, -5f), new Vector3(1.1f, 13f, 1.1f), moss, false);
+            Sculpt(PrimitiveType.Sphere, "StaffRunes", tr, new Vector3(10.5f, 8f, -5.6f), new Vector3(0.6f, 6f, 0.2f), core, false);
             var rnd = new System.Random(5);
             Vector3[] cl = { new Vector3(-5f, 21f, 0f), new Vector3(5f, 21f, 0f), new Vector3(0f, 27.5f, 0f), new Vector3(-1.8f, 27f, 0.5f), new Vector3(1.8f, 27f, 0.5f), new Vector3(10.5f, 27f, -5f), new Vector3(-4f, 9f, -2f), new Vector3(4.5f, 6f, -2f) };
             foreach (var c in cl)
                 for (int k = 0; k < 4; k++)
                 {
                     float sz = c.y > 26f ? 1.4f : 1.9f;
-                    Prim(PrimitiveType.Cube, "BlueCrystal", tr, c + new Vector3((float)rnd.NextDouble() - 0.5f, (float)rnd.NextDouble(), (float)rnd.NextDouble() - 0.5f) * 1.6f,
+                    Sculpt(PrimitiveType.Cube, "BlueCrystal", tr, c + new Vector3((float)rnd.NextDouble() - 0.5f, (float)rnd.NextDouble(), (float)rnd.NextDouble() - 0.5f) * 1.6f,
                         new Vector3(sz * 0.6f, sz * 2.4f, sz * 0.6f), blue, false, Quaternion.Euler((float)rnd.NextDouble() * 50f - 25f, (float)rnd.NextDouble() * 90f, (float)rnd.NextDouble() * 50f - 25f));
                 }
-            Prim(PrimitiveType.Sphere, "GlassLeafCanopy", tr, new Vector3(0f, 34f, 3f), new Vector3(34f, 14f, 30f), Fresnel("tree_glass_canopy", new Color(0.7f, 0.95f, 1f), 0.3f), false);
+            Sculpt(PrimitiveType.Sphere, "GlassLeafCanopy", tr, new Vector3(0f, 34f, 3f), new Vector3(34f, 14f, 30f), Fresnel("tree_glass_canopy", new Color(0.7f, 0.95f, 1f), 0.3f), false);
             return t;
         }
 
@@ -1253,11 +1256,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             var brazierFlameMat = Crystal("serp_brazier_flame", new Color(0.35f, 1.0f, 0.62f), new Color(0.65f, 1.85f, 0.95f));
 
             // Fundação sólida caminhável do Salão Colossal da Caverna (120 m × 116 m, lz ∈ [-76..+40], topo em y = +0,015 m) + Terraço do Trono (128 m × 74 m)
-            Prim(PrimitiveType.Cube, "Sanctuary_HallFloor_Plinth", arch, new Vector3(0f, -0.735f, -18f), new Vector3(120f, 1.50f, 116f), floorBaseMat, true);
-            Prim(PrimitiveType.Cube, "Sanctuary_ThroneDais_Plinth", arch, new Vector3(0f, -0.735f, 75f), new Vector3(128f, 1.50f, 74f), floorBaseMat, true);
+            Sculpt(PrimitiveType.Cube, "Sanctuary_HallFloor_Plinth", arch, new Vector3(0f, -0.735f, -18f), new Vector3(120f, 1.50f, 116f), floorBaseMat, true);
+            Sculpt(PrimitiveType.Cube, "Sanctuary_ThroneDais_Plinth", arch, new Vector3(0f, -0.735f, 75f), new Vector3(128f, 1.50f, 74f), floorBaseMat, true);
             // Soleiras monumentais de chegada no Portal Sul (lz = -80) e no Túnel Oeste (lx = -61, lz = +15)
-            Prim(PrimitiveType.Cube, "Sanctuary_SouthPortal_Apron", arch, new Vector3(0f, -0.735f, -80f), new Vector3(30f, 1.50f, 14f), floorTileLight, true);
-            Prim(PrimitiveType.Cube, "Sanctuary_WestPortal_Apron", arch, new Vector3(-61f, -0.735f, 15.5f), new Vector3(14f, 1.50f, 22f), floorTileLight, true);
+            Sculpt(PrimitiveType.Cube, "Sanctuary_SouthPortal_Apron", arch, new Vector3(0f, -0.735f, -80f), new Vector3(30f, 1.50f, 14f), floorTileLight, true);
+            Sculpt(PrimitiveType.Cube, "Sanctuary_WestPortal_Apron", arch, new Vector3(-61f, -0.735f, 15.5f), new Vector3(14f, 1.50f, 22f), floorTileLight, true);
 
             // Mosaico arquitetônico em 8×8 baias monumentais de pedra esculpida cobrindo toda a caverna (visual puro, caminhada 100% lisa)
             for (int ix = 0; ix < 8; ix++)
@@ -1267,7 +1270,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     float bz = -64f + iz * 13f;
                     bool lightSlab = ((ix + iz) & 1) == 0;
-                    Prim(PrimitiveType.Cube, $"Sanctuary_FloorBay_{ix}_{iz}", arch,
+                    Sculpt(PrimitiveType.Cube, $"Sanctuary_FloorBay_{ix}_{iz}", arch,
                         new Vector3(bx, -0.008f, bz),
                         new Vector3(12.2f, 0.06f, 12.2f),
                         lightSlab ? floorTileLight : floorTileDark,
@@ -1276,27 +1279,27 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
 
             // Passadeira Processional Central (106 m do Portal Sul até o Altar e Trono) + Transepto amplo (110 m) com trilhos de bronze e veios esmeralda
-            Prim(PrimitiveType.Cube, "Sanctuary_ProcessionalCarpet", arch, new Vector3(0f, 0.003f, -21f), new Vector3(14.5f, 0.05f, 106f), carpetMat, false);
-            Prim(PrimitiveType.Cube, "Sanctuary_TranseptCarpet", arch, new Vector3(-2f, 0.002f, 15.5f), new Vector3(110f, 0.048f, 11.2f), carpetMat, false);
+            Sculpt(PrimitiveType.Cube, "Sanctuary_ProcessionalCarpet", arch, new Vector3(0f, 0.003f, -21f), new Vector3(14.5f, 0.05f, 106f), carpetMat, false);
+            Sculpt(PrimitiveType.Cube, "Sanctuary_TranseptCarpet", arch, new Vector3(-2f, 0.002f, 15.5f), new Vector3(110f, 0.048f, 11.2f), carpetMat, false);
             for (int side = -1; side <= 1; side += 2)
             {
-                Prim(PrimitiveType.Cube, side < 0 ? "Sanctuary_CarpetTrim_L" : "Sanctuary_CarpetTrim_R", arch,
+                Sculpt(PrimitiveType.Cube, side < 0 ? "Sanctuary_CarpetTrim_L" : "Sanctuary_CarpetTrim_R", arch,
                     new Vector3(side * 7.5f, 0.010f, -21f), new Vector3(0.48f, 0.04f, 106f), bronzeTrim, false);
-                Prim(PrimitiveType.Cube, side < 0 ? "Sanctuary_RuneChannel_L" : "Sanctuary_RuneChannel_R", arch,
+                Sculpt(PrimitiveType.Cube, side < 0 ? "Sanctuary_RuneChannel_L" : "Sanctuary_RuneChannel_R", arch,
                     new Vector3(side * 6.75f, 0.014f, -21f), new Vector3(0.26f, 0.04f, 104f), runeVeinMat, false);
                 // Rodapés de pedra sob as muralhas colossais Leste/Oeste e borda externa do salão
-                Prim(PrimitiveType.Cube, side < 0 ? "Sanctuary_PlinthSkirt_W_S" : "Sanctuary_PlinthSkirt_E", arch,
+                Sculpt(PrimitiveType.Cube, side < 0 ? "Sanctuary_PlinthSkirt_W_S" : "Sanctuary_PlinthSkirt_E", arch,
                     new Vector3(side * 55.5f, 0.24f, side < 0 ? -34f : -18f),
                     new Vector3(3.4f, 0.52f, side < 0 ? 78f : 112f),
                     floorTileDark, false);
                 // Rodapé da fachada Sul flanqueando o grande Portal Sul aberto (lx ∈ [-11, +11])
-                Prim(PrimitiveType.Cube, side < 0 ? "Sanctuary_PlinthSkirt_S_L" : "Sanctuary_PlinthSkirt_S_R", arch,
+                Sculpt(PrimitiveType.Cube, side < 0 ? "Sanctuary_PlinthSkirt_S_L" : "Sanctuary_PlinthSkirt_S_R", arch,
                     new Vector3(side * 34f, 0.24f, -74f), new Vector3(44f, 0.52f, 3.4f), floorTileDark, false);
             }
             // Moldura de bronze contornando a borda do grande salão pavimentado
-            Prim(PrimitiveType.Cube, "Sanctuary_FloorBorder_N", arch, new Vector3(0f, 0.012f, 37.8f), new Vector3(114f, 0.045f, 0.72f), bronzeTrim, false);
-            Prim(PrimitiveType.Cube, "Sanctuary_FloorBorder_E", arch, new Vector3(54.2f, 0.012f, -18f), new Vector3(0.72f, 0.045f, 112f), bronzeTrim, false);
-            Prim(PrimitiveType.Cube, "Sanctuary_FloorBorder_W", arch, new Vector3(-54.2f, 0.012f, -18f), new Vector3(0.72f, 0.045f, 112f), bronzeTrim, false);
+            Sculpt(PrimitiveType.Cube, "Sanctuary_FloorBorder_N", arch, new Vector3(0f, 0.012f, 37.8f), new Vector3(114f, 0.045f, 0.72f), bronzeTrim, false);
+            Sculpt(PrimitiveType.Cube, "Sanctuary_FloorBorder_E", arch, new Vector3(54.2f, 0.012f, -18f), new Vector3(0.72f, 0.045f, 112f), bronzeTrim, false);
+            Sculpt(PrimitiveType.Cube, "Sanctuary_FloorBorder_W", arch, new Vector3(-54.2f, 0.012f, -18f), new Vector3(0.72f, 0.045f, 112f), bronzeTrim, false);
 
             // 20 Braseiros Cerimoniais de Basalto + Bronze + Chama Cósmica Esmeralda iluminando toda a caverna
             var brazierSpots = new[]
@@ -1318,9 +1321,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var br = new GameObject("Sanctuary_Brazier_" + i).transform;
                 br.SetParent(arch, false);
                 br.localPosition = new Vector3(bx, 0.02f, bz);
-                Prim(PrimitiveType.Cylinder, "Pedestal", br, new Vector3(0f, 1.25f, 0f), new Vector3(1.75f, 1.25f, 1.75f), floorTileDark, true);
-                Prim(PrimitiveType.Cylinder, "BronzeBowl", br, new Vector3(0f, 2.60f, 0f), new Vector3(2.25f, 0.28f, 2.25f), bronzeTrim, false);
-                Prim(PrimitiveType.Sphere, "FlameCore", br, new Vector3(0f, 3.18f, 0f), new Vector3(1.28f, 1.65f, 1.28f), brazierFlameMat, false);
+                Sculpt(PrimitiveType.Cylinder, "Pedestal", br, new Vector3(0f, 1.25f, 0f), new Vector3(1.75f, 1.25f, 1.75f), floorTileDark, true);
+                Sculpt(PrimitiveType.Cylinder, "BronzeBowl", br, new Vector3(0f, 2.60f, 0f), new Vector3(2.25f, 0.28f, 2.25f), bronzeTrim, false);
+                Sculpt(PrimitiveType.Sphere, "FlameCore", br, new Vector3(0f, 3.18f, 0f), new Vector3(1.28f, 1.65f, 1.28f), brazierFlameMat, false);
                 if (i % 2 == 0)
                 {
                     var bl = new GameObject("BrazierLight").AddComponent<Light>();
@@ -1360,13 +1363,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 float tierCenterY = AltarStep * 0.5f + t * AltarStep;
                 float tierTopY = (t + 1) * AltarStep;
-                var tier = Prim(PrimitiveType.Cylinder, "JudgmentAltar_Tier" + (t + 1), root, G(al.X, al.Z, tierCenterY), new Vector3(AltarTierRadius[t] * 2f, AltarStep * 0.5f, AltarTierRadius[t] * 2f), Basalt, true);
+                var tier = Sculpt(PrimitiveType.Cylinder, "JudgmentAltar_Tier" + (t + 1), root, G(al.X, al.Z, tierCenterY), new Vector3(AltarTierRadius[t] * 2f, AltarStep * 0.5f, AltarTierRadius[t] * 2f), Basalt, true);
                 var cc = tier.GetComponent<CapsuleCollider>(); if (cc != null) { Object.DestroyImmediate(cc); tier.AddComponent<MeshCollider>().sharedMesh = tier.GetComponent<MeshFilter>().sharedMesh; }
-                Prim(PrimitiveType.Cylinder, "JudgmentAltar_BronzeRim_" + (t + 1), root, G(al.X, al.Z, tierTopY - 0.03f), new Vector3(AltarTierRadius[t] * 2f + 0.22f, 0.035f, AltarTierRadius[t] * 2f + 0.22f), bronzeTrim, false);
-                Prim(PrimitiveType.Cylinder, "JudgmentAltar_RuneRing_" + (t + 1), root, G(al.X, al.Z, tierTopY - 0.01f), new Vector3(AltarTierRadius[t] * 2f - 0.28f, 0.02f, AltarTierRadius[t] * 2f - 0.28f), runeVeinMat, false);
+                Sculpt(PrimitiveType.Cylinder, "JudgmentAltar_BronzeRim_" + (t + 1), root, G(al.X, al.Z, tierTopY - 0.03f), new Vector3(AltarTierRadius[t] * 2f + 0.22f, 0.035f, AltarTierRadius[t] * 2f + 0.22f), bronzeTrim, false);
+                Sculpt(PrimitiveType.Cylinder, "JudgmentAltar_RuneRing_" + (t + 1), root, G(al.X, al.Z, tierTopY - 0.01f), new Vector3(AltarTierRadius[t] * 2f - 0.28f, 0.02f, AltarTierRadius[t] * 2f - 0.28f), runeVeinMat, false);
             }
             var altarTalk = Anchor(root, "Altar_Talk", G(al.X, al.Z, 2.5f));
-            Prim(PrimitiveType.Cube, "Altar_JudgmentSeal", altarTalk.transform, new Vector3(0f, 1.35f, 0f), new Vector3(0.55f, 0.55f, 0.55f), runeVeinMat, false, Quaternion.Euler(45f, 45f, 45f));
+            Sculpt(PrimitiveType.Cube, "Altar_JudgmentSeal", altarTalk.transform, new Vector3(0f, 1.35f, 0f), new Vector3(0.55f, 0.55f, 0.55f), runeVeinMat, false, Quaternion.Euler(45f, 45f, 45f));
             Interact(altarTalk, "serpent_altar", VmInteractKind.SerpentAltar, 6f);
 
             // 4) Caminho silencioso exterior (Passagem Partida): ossos antigos apenas FORA da Grande Caverna
@@ -1376,9 +1379,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float t = i / 11f;
                 float x = Mathf.Lerp(path.Shape.A.X, path.Shape.B.X, t) + (i % 2 == 0 ? 6f : -6f), z = Mathf.Lerp(path.Shape.A.Z, path.Shape.B.Z, t);
                 if (VaelMoraLayout.IsInsideSerpentSanctuary(new VmVec2(x, z), 2f)) continue;
-                Prim(PrimitiveType.Capsule, "OldBone_" + i, root, G(x, z, 0.12f), new Vector3(0.35f, 1.4f + (i % 3) * 0.6f, 0.35f), Lit("bone", new Color(0.85f, 0.82f, 0.72f)), false, Quaternion.Euler(90f, i * 37f, 0f));
+                Sculpt(PrimitiveType.Capsule, "OldBone_" + i, root, G(x, z, 0.12f), new Vector3(0.35f, 1.4f + (i % 3) * 0.6f, 0.35f), Lit("bone", new Color(0.85f, 0.82f, 0.72f)), false, Quaternion.Euler(90f, i * 37f, 0f));
                 if (i % 3 == 0 && !VaelMoraLayout.IsInsideSerpentSanctuary(new VmVec2(x * 0.98f + 6f, z), 2f))
-                    Prim(PrimitiveType.Cylinder, "BrokenColumn_" + i, root, G(x * 0.98f + 6f, z, 1.5f), new Vector3(1.6f, 1.5f + i % 2, 1.6f), Basalt, true);
+                    Sculpt(PrimitiveType.Cylinder, "BrokenColumn_" + i, root, G(x * 0.98f + 6f, z, 1.5f), new Vector3(1.6f, 1.5f + i % 2, 1.6f), Basalt, true);
             }
             w.PlaceholderLog.Add("covil_grande_caverna: caverna rochosa colossal 198x126x138 m com paredoes de 30-48 m + claraboia + god rays + 36 aracnideos");
             var sp = new GameObject("Serpent_Colossus").transform; sp.SetParent(root, false);
@@ -1465,11 +1468,11 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var sc = stalCoords[i];
                 float len = sc.w;
                 float r = 2.4f + (i % 3) * 0.95f;
-                Prim(PrimitiveType.Cylinder, "Stalactite_" + i, stalRoot,
+                Sculpt(PrimitiveType.Cylinder, "Stalactite_" + i, stalRoot,
                     new Vector3(sc.x, sc.y - len * 0.45f, sc.z),
                     new Vector3(r * 2f, len * 0.5f, r * 1.85f),
                     stalMat, false, Quaternion.Euler((i % 3 - 1) * 5f, i * 37f, (i % 2 == 0 ? 4f : -4f)));
-                Prim(PrimitiveType.Capsule, "StalactiteTip_" + i, stalRoot,
+                Sculpt(PrimitiveType.Capsule, "StalactiteTip_" + i, stalRoot,
                     new Vector3(sc.x, sc.y - len * 0.92f, sc.z),
                     new Vector3(r * 1.15f, len * 0.28f, r * 1.15f),
                     stalMat, false, Quaternion.Euler(0f, i * 41f, 0f));
@@ -1488,7 +1491,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (side < 0 && bz >= 4f && bz <= 26f) continue; // mantém o Túnel Oeste livre
                     float bx = side * (bz > 38f ? 62.5f : 59.5f);
                     float bh = bz > 38f ? 52f : 36f + (i % 3) * 7f;
-                    Prim(PrimitiveType.Cube, $"RockButtress_{(side < 0 ? "W" : "E")}_{i}", buttRoot,
+                    Sculpt(PrimitiveType.Cube, $"RockButtress_{(side < 0 ? "W" : "E")}_{i}", buttRoot,
                         new Vector3(bx, bh * 0.46f, bz),
                         new Vector3(11.5f, bh, 14.5f),
                         stalMat, false, Quaternion.Euler((i % 2 == 0 ? 5f : -4f), side * 12f, side * -11f));
@@ -1496,13 +1499,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                     // Estalagmite rochosa + aglomerado de cristal esmeralda na base da parede da caverna
                     float sx = side * 52.5f;
                     float sh = 4.2f + (i % 3) * 2.4f;
-                    Prim(PrimitiveType.Capsule, $"Stalagmite_{(side < 0 ? "W" : "E")}_{i}", buttRoot,
+                    Sculpt(PrimitiveType.Capsule, $"Stalagmite_{(side < 0 ? "W" : "E")}_{i}", buttRoot,
                         new Vector3(sx, sh * 0.44f, bz + (side * 3.2f)),
                         new Vector3(2.4f + (i % 2) * 0.8f, sh * 0.55f, 2.2f),
                         stalMat, true, Quaternion.Euler(0f, i * 29f, side * -6f));
                     if (i % 2 == 0 && bz < 36f)
                     {
-                        Prim(PrimitiveType.Cube, $"CavernCrystal_{(side < 0 ? "W" : "E")}_{i}", buttRoot,
+                        Sculpt(PrimitiveType.Cube, $"CavernCrystal_{(side < 0 ? "W" : "E")}_{i}", buttRoot,
                             new Vector3(sx - side * 1.4f, 1.4f, bz + (side * 1.1f)),
                             new Vector3(0.75f, 2.8f + (i % 3) * 0.7f, 0.75f),
                             crystalGlowMat, false, Quaternion.Euler(14f, i * 47f, side * 18f));
@@ -1514,7 +1517,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    Prim(PrimitiveType.Cube, $"CavernCeilingRib_{(side < 0 ? "W" : "E")}_{ribZ:F0}", buttRoot,
+                    Sculpt(PrimitiveType.Cube, $"CavernCeilingRib_{(side < 0 ? "W" : "E")}_{ribZ:F0}", buttRoot,
                         new Vector3(side * 42f, 52f, ribZ),
                         new Vector3(26f, 7.5f, 7.2f),
                         stalMat, false, Quaternion.Euler(0f, 0f, side * -44f));
@@ -1564,14 +1567,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
 
             // 10) Contenção física silenciosa ao redor de toda a Grande Caverna (paredes L/O, sul fora do portal e fundo da abside)
-            Hidden(Prim(PrimitiveType.Cube, "Cavern_BackCliff_Collider", cavernRoot, new Vector3(0f, 22f, 108f), new Vector3(132f, 44f, 6f), null, true));
-            Hidden(Prim(PrimitiveType.Cube, "Cavern_ApseWallW_Collider", cavernRoot, new Vector3(-62f, 22f, 74f), new Vector3(6f, 44f, 72f), null, true));
-            Hidden(Prim(PrimitiveType.Cube, "Cavern_ApseWallE_Collider", cavernRoot, new Vector3( 62f, 22f, 74f), new Vector3(6f, 44f, 72f), null, true));
-            Hidden(Prim(PrimitiveType.Cube, "Cavern_HallWallE_Collider", cavernRoot, new Vector3( 59f, 22f, -18f), new Vector3(5f, 44f, 118f), null, true));
-            Hidden(Prim(PrimitiveType.Cube, "Cavern_HallWallW_South_Collider", cavernRoot, new Vector3(-59f, 22f, -35f), new Vector3(5f, 44f, 82f), null, true));
-            Hidden(Prim(PrimitiveType.Cube, "Cavern_HallWallW_North_Collider", cavernRoot, new Vector3(-59f, 22f,  33f), new Vector3(5f, 44f, 16f), null, true));
-            Hidden(Prim(PrimitiveType.Cube, "Cavern_SouthFacadeL_Collider", cavernRoot, new Vector3(-37f, 22f, -77f), new Vector3(48f, 44f, 5f), null, true));
-            Hidden(Prim(PrimitiveType.Cube, "Cavern_SouthFacadeR_Collider", cavernRoot, new Vector3( 37f, 22f, -77f), new Vector3(48f, 44f, 5f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Cavern_BackCliff_Collider", cavernRoot, new Vector3(0f, 22f, 108f), new Vector3(132f, 44f, 6f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Cavern_ApseWallW_Collider", cavernRoot, new Vector3(-62f, 22f, 74f), new Vector3(6f, 44f, 72f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Cavern_ApseWallE_Collider", cavernRoot, new Vector3( 62f, 22f, 74f), new Vector3(6f, 44f, 72f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Cavern_HallWallE_Collider", cavernRoot, new Vector3( 59f, 22f, -18f), new Vector3(5f, 44f, 118f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Cavern_HallWallW_South_Collider", cavernRoot, new Vector3(-59f, 22f, -35f), new Vector3(5f, 44f, 82f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Cavern_HallWallW_North_Collider", cavernRoot, new Vector3(-59f, 22f,  33f), new Vector3(5f, 44f, 16f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Cavern_SouthFacadeL_Collider", cavernRoot, new Vector3(-37f, 22f, -77f), new Vector3(48f, 44f, 5f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Cavern_SouthFacadeR_Collider", cavernRoot, new Vector3( 37f, 22f, -77f), new Vector3(48f, 44f, 5f), null, true));
         }
 
         public const float SerpentCavernWaterY = 0.044f;
@@ -1658,13 +1661,13 @@ namespace PlanetDiscover.Presentation.VaelMora
             float jambW = 3.2f;
             for (int s = -1; s <= 1; s += 2)
             {
-                Prim(PrimitiveType.Cube, s < 0 ? "ArchJamb_L" : "ArchJamb_R", root,
+                Sculpt(PrimitiveType.Cube, s < 0 ? "ArchJamb_L" : "ArchJamb_R", root,
                     new Vector3(s * (openingHalfW + jambW * 0.5f), jambH * 0.5f, 0f),
                     new Vector3(jambW, jambH, depth), carvedStone, true);
-                Prim(PrimitiveType.Cube, s < 0 ? "ArchBase_L" : "ArchBase_R", root,
+                Sculpt(PrimitiveType.Cube, s < 0 ? "ArchBase_L" : "ArchBase_R", root,
                     new Vector3(s * (openingHalfW + jambW * 0.5f), 0.75f, 0f),
                     new Vector3(jambW + 0.8f, 1.5f, depth + 0.8f), darkStone, false);
-                Prim(PrimitiveType.Cube, s < 0 ? "ArchCapital_L" : "ArchCapital_R", root,
+                Sculpt(PrimitiveType.Cube, s < 0 ? "ArchCapital_L" : "ArchCapital_R", root,
                     new Vector3(s * (openingHalfW + jambW * 0.5f), jambH + 0.45f, 0f),
                     new Vector3(jambW + 0.9f, 1.1f, depth + 0.9f), bronzeTrim, false);
             }
@@ -1683,14 +1686,14 @@ namespace PlanetDiscover.Presentation.VaelMora
                 float thick = keystone ? 3.5f : 2.65f;
                 float d = keystone ? depth + 0.7f : depth;
                 float rotZ = (a - Mathf.PI * 0.5f) * Mathf.Rad2Deg;
-                Prim(PrimitiveType.Cube, keystone ? "Arch_Keystone" : "Arch_Voussoir_" + i, root,
+                Sculpt(PrimitiveType.Cube, keystone ? "Arch_Keystone" : "Arch_Voussoir_" + i, root,
                     new Vector3(x, y, 0f),
                     new Vector3(blockLen, thick, d),
                     keystone ? bronzeTrim : (i % 2 == 0 ? carvedStone : darkStone),
                     false, Quaternion.Euler(0f, 0f, rotZ));
             }
             // Cornija esculpida unindo o topo do arco à rocha da montanha
-            Prim(PrimitiveType.Cube, "Arch_BrowCornice", root,
+            Sculpt(PrimitiveType.Cube, "Arch_BrowCornice", root,
                 new Vector3(0f, jambH + ringR + 2.2f, 0f),
                 new Vector3((openingHalfW + jambW + 2.5f) * 2f, 2.2f, depth + 1.0f),
                 darkStone, false);
@@ -1706,7 +1709,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 for (int face = -1; face <= 1; face += 2)
                 {
                     float len = 3.2f + ((i * 3 + (face > 0 ? 2 : 0)) % 5) * 1.15f;
-                    Prim(PrimitiveType.Capsule, $"ArchVine_{i}_{(face > 0 ? "In" : "Out")}", root,
+                    Sculpt(PrimitiveType.Capsule, $"ArchVine_{i}_{(face > 0 ? "In" : "Out")}", root,
                         new Vector3(vx + face * 0.35f, vy - len * 0.5f, face * (depth * 0.46f)),
                         new Vector3(0.24f, len * 0.5f, 0.24f),
                         vineMat, false, Quaternion.Euler(0f, 0f, (i % 2 == 0 ? 4f : -4f)));
@@ -2180,7 +2183,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 for (int side = -1; side <= 1; side += 2)
                 {
                     Vector3 sp = new Vector3(px, baseY + colH * 0.5f, pz) + pierSide * (side * (pierHalfW - 0.35f));
-                    Prim(PrimitiveType.Cube, "DivePier_Support_" + Mathf.RoundToInt(t * 100f) + "_" + (side > 0 ? "R" : "L"), root, sp, new Vector3(0.55f, colH, 0.55f), Basalt, false);
+                    Sculpt(PrimitiveType.Cube, "DivePier_Support_" + Mathf.RoundToInt(t * 100f) + "_" + (side > 0 ? "R" : "L"), root, sp, new Vector3(0.55f, colH, 0.55f), Basalt, false);
                 }
             }
 
@@ -2190,15 +2193,15 @@ namespace PlanetDiscover.Presentation.VaelMora
             for (int side = -1; side <= 1; side += 2)
             {
                 Vector3 bp = tipCenter + pierSide * (side * (pierHalfW - 0.22f));
-                Prim(PrimitiveType.Cylinder, "DivePier_Pylon_" + (side > 0 ? "R" : "L"), root, bp + Vector3.up * 0.9f, new Vector3(0.45f, 0.9f, 0.45f), Basalt, false);
-                Prim(PrimitiveType.Sphere, "DivePier_Lantern_" + (side > 0 ? "R" : "L"), root, bp + Vector3.up * 2.0f, new Vector3(0.42f, 0.56f, 0.42f), beaconCrystal, false);
+                Sculpt(PrimitiveType.Cylinder, "DivePier_Pylon_" + (side > 0 ? "R" : "L"), root, bp + Vector3.up * 0.9f, new Vector3(0.45f, 0.9f, 0.45f), Basalt, false);
+                Sculpt(PrimitiveType.Sphere, "DivePier_Lantern_" + (side > 0 ? "R" : "L"), root, bp + Vector3.up * 2.0f, new Vector3(0.42f, 0.56f, 0.42f), beaconCrystal, false);
             }
             w.PlaceholderLog.Add("abismo_pier_mergulho: procedural PBR (escada + pilares no leito)");
             AddPlacedMobs(root, VaelMoraZone.AbismoSubmerso);
-            var ring = Prim(PrimitiveType.Cylinder, "DivePoint_Ring", root, new Vector3(d.X, AcidSurfaceY + 0.1f, d.Z), new Vector3(6f, 0.05f, 6f), Fresnel("dive", new Color(0.3f, 1f, 0.6f), 0.5f), false);
+            var ring = Sculpt(PrimitiveType.Cylinder, "DivePoint_Ring", root, new Vector3(d.X, AcidSurfaceY + 0.1f, d.Z), new Vector3(6f, 0.05f, 6f), Fresnel("dive", new Color(0.3f, 1f, 0.6f), 0.5f), false);
             Interact(ring, "abyss_dive", VmInteractKind.DivePoint, 5f);
             // Domo de pressão submerso abaixo da superfície ácida (antes subia +1,7 m acima do rio parecendo um disco branco flutuando!)
-            var bubble = Prim(PrimitiveType.Sphere, "PressureBubble_Glimpse", root, new Vector3(VaelMoraLayout.AbyssLagoonCenter.X, -8.6f, VaelMoraLayout.AbyssLagoonCenter.Z), new Vector3(28f, 12f, 28f), Fresnel("bubble", new Color(0.6f, 0.4f, 1f), 0.35f), false);
+            var bubble = Sculpt(PrimitiveType.Sphere, "PressureBubble_Glimpse", root, new Vector3(VaelMoraLayout.AbyssLagoonCenter.X, -8.6f, VaelMoraLayout.AbyssLagoonCenter.Z), new Vector3(28f, 12f, 28f), Fresnel("bubble", new Color(0.6f, 0.4f, 1f), 0.35f), false);
             var glow = new GameObject("Abyss_Glow").AddComponent<Light>(); glow.transform.SetParent(root, false);
             glow.transform.position = new Vector3(VaelMoraLayout.AbyssLagoonCenter.X, 2f, VaelMoraLayout.AbyssLagoonCenter.Z); glow.type = LightType.Point; glow.range = 60f; glow.intensity = 3f; glow.color = new Color(0.4f, 1f, 0.7f);
         }
@@ -2231,7 +2234,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             {
                 float a = (210f + i * 60f) * Mathf.Deg2Rad;
                 var pos = new Vector3(c.X + Mathf.Cos(a) * 7f, 0.3f, c.Z + Mathf.Sin(a) * 7f);
-                var sock = Prim(PrimitiveType.Cylinder, "KeySocket_" + i, root, pos + Vector3.up * 0.7f, new Vector3(1.2f, 0.7f, 1.2f), Stone, true);
+                var sock = Sculpt(PrimitiveType.Cylinder, "KeySocket_" + i, root, pos + Vector3.up * 0.7f, new Vector3(1.2f, 0.7f, 1.2f), Stone, true);
                 var lockPrefab = Resources.Load<GameObject>(VaelMoraMapPlan.ResourceDir + lockPieces[i]);
                 if (lockPrefab != null)
                 {
@@ -2246,12 +2249,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                     ApplyMapPiecePbr(art, lockPieces[i]);
                     FitHeight(art, 2.25f);
                 }
-                var gem = Prim(PrimitiveType.Sphere, "KeySocketGlow_" + i, sock.transform, new Vector3(0f, 1.45f, 0f), new Vector3(0.48f, 0.72f, 0.48f), Gold(false), false);
+                var gem = Sculpt(PrimitiveType.Sphere, "KeySocketGlow_" + i, sock.transform, new Vector3(0f, 1.45f, 0f), new Vector3(0.48f, 0.72f, 0.48f), Gold(false), false);
                 w.KeySocketGlows.Add(gem.GetComponent<Renderer>());
                 Interact(sock, "gate_socket_" + i, VmInteractKind.KeySocket, 3f, i);
             }
             w.PlaceholderLog.Add(anyLockArt ? "portao_encaixe_chave: ARTE FINAL (fechaduras Árvore/Serpente/Glob)" : "portao_encaixe_chave: procedural");
-            var portal = Prim(PrimitiveType.Quad, "GatePortal_Light", root, new Vector3(c.X, 5.8f, c.Z + 4f), new Vector3(6.2f, 9.5f, 1f), Fresnel("portal", new Color(1f, 0.9f, 0.6f), 0.0f), false);
+            var portal = Sculpt(PrimitiveType.Quad, "GatePortal_Light", root, new Vector3(c.X, 5.8f, c.Z + 4f), new Vector3(6.2f, 9.5f, 1f), Fresnel("portal", new Color(1f, 0.9f, 0.6f), 0.0f), false);
             portal.SetActive(false);
             Interact(Anchor(root, "Gate_Enter", new Vector3(c.X, 1.45f, c.Z + 3f)), "gate_enter", VmInteractKind.GateEnter, 3.5f);
             // linhas douradas (3 caminhos dos territórios até o portão)
@@ -2650,7 +2653,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (!IsBuiltRock(c, r)) { c++; continue; }
                     int c0 = c; while (c < W && IsBuiltRock(c, r)) c++;
                     float x0 = c0 * cs, x1 = c * cs;
-                    Prim(PrimitiveType.Cube, $"Rock_r{r}_c{c0}", mid, new Vector3((x0 + x1) * 0.5f, -(r + 0.5f) * cs, 0f), new Vector3(x1 - x0, cs, cs * 2f), rockBands[Mathf.Min(2, r * 3 / H)], true);
+                    Sculpt(PrimitiveType.Cube, $"Rock_r{r}_c{c0}", mid, new Vector3((x0 + x1) * 0.5f, -(r + 0.5f) * cs, 0f), new Vector3(x1 - x0, cs, cs * 2f), rockBands[Mathf.Min(2, r * 3 / H)], true);
                 }
             }
             BuildRockRimEdges(root, W, H, cs);
@@ -2662,12 +2665,12 @@ namespace PlanetDiscover.Presentation.VaelMora
                 VaelMoraAbyssLabyrinth.CellCenter(c, r, out float x, out float y);
                 if (ch == 'W')
                 {
-                    var piece = Prim(PrimitiveType.Cube, $"CrackedCrystalWall_{r}", mid, new Vector3(x, y, 0f), new Vector3(cs, cs, cs * 1.6f), Crystal("wall", new Color(0.25f, 0.35f, 0.40f), new Color(0.6f, 1.2f, 1.4f)), true);
+                    var piece = Sculpt(PrimitiveType.Cube, $"CrackedCrystalWall_{r}", mid, new Vector3(x, y, 0f), new Vector3(cs, cs, cs * 1.6f), Crystal("wall", new Color(0.25f, 0.35f, 0.40f), new Color(0.6f, 1.2f, 1.4f)), true);
                     w.AbyssWallPieces.Add(piece);
                 }
                 else if (ch == 'T' || ch == 'D') ThermalFx(mid, new Vector3(x, y, 0f), ch == 'T');
             }
-            var fog = Prim(PrimitiveType.Cube, "SecretPocket_FogMask", fg, new Vector3(50f * cs + 2f, -3.5f * cs, -2.5f), new Vector3(6f * cs, 4.5f * cs, 0.5f), Lit("secret_fog", new Color(0.04f, 0.10f, 0.09f)), false);
+            var fog = Sculpt(PrimitiveType.Cube, "SecretPocket_FogMask", fg, new Vector3(50f * cs + 2f, -3.5f * cs, -2.5f), new Vector3(6f * cs, 4.5f * cs, 0.5f), Lit("secret_fog", new Color(0.04f, 0.10f, 0.09f)), false);
             w.AbyssSecretFog = fog;
             // marcadores
             foreach (var m in VaelMoraAbyssLabyrinth.Markers())
@@ -2683,13 +2686,13 @@ namespace PlanetDiscover.Presentation.VaelMora
                     case AbyssMarkerKind.AncoraDeLuz:
                         var an = SlotOrPrim(w, "labirinto_ancora_de_luz", mid, root.TransformPoint(p + Vector3.down * 1.9f), 1.2f, PrimitiveType.Cylinder, new Vector3(1.6f, 0.3f, 1.6f), Gold(true));
                         Interact(an, m.Id, VmInteractKind.AbyssAnchor, LightAnchorRules.SafeAuraRadius);
-                        var aura = Prim(PrimitiveType.Sphere, "SafeAura", an.transform, Vector3.zero, Vector3.one, Fresnel("anchor", new Color(1f, 0.85f, 0.4f), 0.25f), false);
+                        var aura = Sculpt(PrimitiveType.Sphere, "SafeAura", an.transform, Vector3.zero, Vector3.one, Fresnel("anchor", new Color(1f, 0.85f, 0.4f), 0.25f), false);
                         aura.transform.SetParent(mid, true); aura.transform.position = root.TransformPoint(p); aura.transform.localScale = Vector3.one * LightAnchorRules.SafeAuraRadius * 2f;
                         break;
                     case AbyssMarkerKind.ArcoDeAnu:
                         if (VaelMoraAbyssLabyrinth.CharAt(m.Col, m.Row - 1) == 'R') break; // 1 arco por coluna
                         var arch = SlotOrPrim(w, "labirinto_arco_anu", fg, root.TransformPoint(p + new Vector3(0f, -1.9f, -1.6f)), 6.5f, PrimitiveType.Cube, new Vector3(0.8f, 6f, 0.8f), Stone, 90f);
-                        var cover = Prim(PrimitiveType.Cube, "ArchCover_ShardBlocker", mid, p, new Vector3(0.8f, cs * 1.6f, 0.4f), null, true);
+                        var cover = Sculpt(PrimitiveType.Cube, "ArchCover_ShardBlocker", mid, p, new Vector3(0.8f, cs * 1.6f, 0.4f), null, true);
                         cover.GetComponent<Renderer>().enabled = false; cover.GetComponent<Collider>().isTrigger = true;
                         break;
                     case AbyssMarkerKind.Cristal:
@@ -2707,11 +2710,11 @@ namespace PlanetDiscover.Presentation.VaelMora
             for (int i = 0; i < 26; i++)
             {
                 float x = (float)rng.NextDouble() * W * cs, y = -(float)rng.NextDouble() * H * cs;
-                Prim(PrimitiveType.Sphere, "FG_Rock_" + i, fg, new Vector3(x, (i % 2 == 0 ? -H * cs - 1.5f : 1.5f) + (float)rng.NextDouble() * (i % 2 == 0 ? 3f : -3f), -3.5f - (float)rng.NextDouble()), new Vector3(2.4f, 1.6f, 1.2f) * (0.7f + (float)rng.NextDouble() * 0.6f), rockFg, false);
+                Sculpt(PrimitiveType.Sphere, "FG_Rock_" + i, fg, new Vector3(x, (i % 2 == 0 ? -H * cs - 1.5f : 1.5f) + (float)rng.NextDouble() * (i % 2 == 0 ? 3f : -3f), -3.5f - (float)rng.NextDouble()), new Vector3(2.4f, 1.6f, 1.2f) * (0.7f + (float)rng.NextDouble() * 0.6f), rockFg, false);
                 var col = SlotOrPrim(w, "labirinto_fundo_ruinas", bg, root.TransformPoint(new Vector3(x, -H * cs, 16f + (float)rng.NextDouble() * 20f)), 18f + (float)rng.NextDouble() * 18f, PrimitiveType.Cylinder, new Vector3(3f, 12f, 3f), Lit("deep_ruin", new Color(0.15f, 0.22f, 0.3f)), (float)rng.NextDouble() * 360f);
                 OverrideMaterials(col, Lit("deep_ruin", new Color(0.15f, 0.22f, 0.3f)));
             }
-            var back = Prim(PrimitiveType.Quad, "Background_FogGradient", bg, new Vector3(W * cs * 0.5f, -H * cs * 0.5f, 40f), new Vector3(W * cs * 1.6f, H * cs * 1.8f, 1f), Lit("abyss_fog_back", new Color(0.12f, 0.30f, 0.30f), 0f, 0f, new Color(0.06f, 0.20f, 0.19f)), false);
+            var back = Sculpt(PrimitiveType.Quad, "Background_FogGradient", bg, new Vector3(W * cs * 0.5f, -H * cs * 0.5f, 40f), new Vector3(W * cs * 1.6f, H * cs * 1.8f, 1f), Lit("abyss_fog_back", new Color(0.12f, 0.30f, 0.30f), 0f, 0f, new Color(0.06f, 0.20f, 0.19f)), false);
             var amb = new GameObject("Abyss_KeyLight").AddComponent<Light>(); amb.transform.SetParent(root, false);
             amb.type = LightType.Directional; amb.transform.rotation = Quaternion.Euler(70f, 20f, 0f); amb.color = new Color(0.55f, 1f, 0.85f); amb.intensity = 0.6f; amb.enabled = false;
             amb.name = "Abyss_KeyLight";
@@ -2786,14 +2789,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             w.BossChamberRoot = root; w.BossChamberCenter = lab.TransformPoint(center);
             var wallM = Lit("chamber_violet", new Color(0.22f, 0.10f, 0.32f), 0.4f, 0f, new Color(0.10f, 0.03f, 0.18f));
             // túnel do fim do labirinto até a arena (entrada oeste)
-            Prim(PrimitiveType.Cube, "Tunnel_Ceiling", root, new Vector3(-24.5f, 5.5f, 0f), new Vector3(7f, 2f, cs * 2f), wallM, true);
-            Prim(PrimitiveType.Cube, "Tunnel_Floor", root, new Vector3(-24.5f, -5.5f, 0f), new Vector3(7f, 2f, cs * 2f), wallM, true);
+            Sculpt(PrimitiveType.Cube, "Tunnel_Ceiling", root, new Vector3(-24.5f, 5.5f, 0f), new Vector3(7f, 2f, cs * 2f), wallM, true);
+            Sculpt(PrimitiveType.Cube, "Tunnel_Floor", root, new Vector3(-24.5f, -5.5f, 0f), new Vector3(7f, 2f, cs * 2f), wallM, true);
             BuildGlobArena(w, root);
             var slime = BuildGlobPlaceholder(root, new Vector3(GlobKingFight.HomeX, GlobKingFight.HomeY, 0f));
             w.CosmicSlime = slime.transform;
             AttachGlobModel(slime.transform);
             w.PlaceholderLog.Add("boss_rei_glob: procedural (silhueta do Video_04: gigante cristalino ciano/violeta)");
-            var key = Prim(PrimitiveType.Cube, "Slime_HeldKey3", slime.transform, new Vector3(0f, 0.1f, 0f), Vector3.one * 0.12f, Gold(true), false);
+            var key = Sculpt(PrimitiveType.Cube, "Slime_HeldKey3", slime.transform, new Vector3(0f, 0.1f, 0f), Vector3.one * 0.12f, Gold(true), false);
             var crysPos = new[] { new Vector3(-13f, 9.5f, 0f), new Vector3(8f, 9.5f, 0f), new Vector3(-6f, -5.6f, 0f), new Vector3(6.5f, -3.2f, 0f) }; // sobre as plataformas da arte
             for (int i = 0; i < 4; i++)
             {
@@ -2880,7 +2883,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 var fs = floor.transform.Find("ArenaFloorStone"); if (fs != null) rig.FloorStone = fs.GetComponent<Renderer>();
                 var fo = floor.transform.Find("ArenaFloorMandalaOverlay"); if (fo != null) { rig.FloorOverlay = fo.GetComponent<Renderer>(); fo.name = "Arena_FloorMandalaOverlay"; }
             }
-            var baseFloor = Prim(PrimitiveType.Cylinder, "Arena_Floor", root, new Vector3(0f, -0.5f, 0f), new Vector3(ArenaWallRadius * 2f + 6f, 0.5f, ArenaWallRadius * 2f + 6f), Stone, true);
+            var baseFloor = Sculpt(PrimitiveType.Cylinder, "Arena_Floor", root, new Vector3(0f, -0.5f, 0f), new Vector3(ArenaWallRadius * 2f + 6f, 0.5f, ArenaWallRadius * 2f + 6f), Stone, true);
             FlatCyl(baseFloor); baseFloor.GetComponent<MeshRenderer>().enabled = false; // colisor base sob as juntas das lajes
             new GameObject("Arena_Dais").transform.SetParent(root, false); // marcador (a mandala é parte do piso)
             var sky = ArenaPiece("arena_ceu_cosmico", root, Vector3.zero, 0f, "Arena_CosmicSky"); // céu aberto, sem teto
@@ -2919,7 +2922,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             ArenaPiece("arena_cristal", vest, new Vector3(0f, ArenaPedestalTop, v0 - 14f + ArenaPedestalFront), 40f, "Vest_BackCrystal");
             // barreira da entrada (selada durante a luta; o checkpoint fica no vestíbulo, nunca na câmara)
             var portal = new GameObject("Arena_Portal").transform; portal.SetParent(root, false); portal.localPosition = ArenaGateLocal;
-            var barrier = Prim(PrimitiveType.Cube, "Arena_Barrier", portal, new Vector3(0f, 4.4f, 0f), new Vector3(4.4f, 8.8f, 0.4f),
+            var barrier = Sculpt(PrimitiveType.Cube, "Arena_Barrier", portal, new Vector3(0f, 4.4f, 0f), new Vector3(4.4f, 8.8f, 0.4f),
                 Transparent("arena_barrier", new Color(0.5f, 0.42f, 0.95f, 0.24f), new Color(0.2f, 0.14f, 0.5f)), true);
             barrier.SetActive(false); w.ArenaBarrier = barrier.transform;
             var cp = new GameObject("Arena_Checkpoint").transform; cp.SetParent(root, false); cp.localPosition = ArenaCheckpointLocal; w.ArenaCheckpoint = cp;
@@ -2970,15 +2973,15 @@ namespace PlanetDiscover.Presentation.VaelMora
         private static void BuildGlobArena(VaelMoraWorld w, Transform root)
         {
             float fl = GlobKingFight.FloorY, ce = GlobKingFight.CeilY;
-            Hidden(Prim(PrimitiveType.Cube, "Glob_Floor", root, new Vector3(1f, fl - 1f, 0f), new Vector3(52f, 2f, 8f), null, true));
-            Hidden(Prim(PrimitiveType.Cube, "Glob_Ceiling", root, new Vector3(1f, ce + 1f, 0f), new Vector3(52f, 2f, 8f), null, true));
-            Hidden(Prim(PrimitiveType.Cube, "Glob_WallW_Top", root, new Vector3(-22f, (4.5f + ce) * 0.5f, 0f), new Vector3(2f, ce - 4.5f, 8f), null, true));
-            Hidden(Prim(PrimitiveType.Cube, "Glob_WallW_Bottom", root, new Vector3(-22f, (fl - 4.5f) * 0.5f, 0f), new Vector3(2f, -4.5f - fl, 8f), null, true));
-            Hidden(Prim(PrimitiveType.Cube, "Glob_CaveRock_E", root, new Vector3(GlobKingFight.MaxX + 3.5f, 1f, 0f), new Vector3(7f, 28f, 8f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Glob_Floor", root, new Vector3(1f, fl - 1f, 0f), new Vector3(52f, 2f, 8f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Glob_Ceiling", root, new Vector3(1f, ce + 1f, 0f), new Vector3(52f, 2f, 8f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Glob_WallW_Top", root, new Vector3(-22f, (4.5f + ce) * 0.5f, 0f), new Vector3(2f, ce - 4.5f, 8f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Glob_WallW_Bottom", root, new Vector3(-22f, (fl - 4.5f) * 0.5f, 0f), new Vector3(2f, -4.5f - fl, 8f), null, true));
+            Hidden(Sculpt(PrimitiveType.Cube, "Glob_CaveRock_E", root, new Vector3(GlobKingFight.MaxX + 3.5f, 1f, 0f), new Vector3(7f, 28f, 8f), null, true));
             for (int i = 0; i < GlobLedges.Length; i++)
             {
                 var l = GlobLedges[i];
-                Hidden(Prim(PrimitiveType.Cube, "Glob_WreckLedge_" + i, root, new Vector3((l[0] + l[1]) * 0.5f, l[2] - l[3] * 0.5f, 0f), new Vector3(l[1] - l[0], l[3], 6f), null, true));
+                Hidden(Sculpt(PrimitiveType.Cube, "Glob_WreckLedge_" + i, root, new Vector3((l[0] + l[1]) * 0.5f, l[2] - l[3] * 0.5f, 0f), new Vector3(l[1] - l[0], l[3], 6f), null, true));
             }
             // camadas de paralaxe (perspectiva real: fundo longe anda menos que a frente; GlobMidZ = 6 m libera profundidade 3D real para o Rei Glob!)
             EnvPlane(root, "Glob_BG_Far", "glob_bg_far", new Vector3(3f, 4f, GlobFarZ), new Vector2(160f, 89f), true);
@@ -3025,17 +3028,17 @@ namespace PlanetDiscover.Presentation.VaelMora
             var eyeMat = Lit("glob_titan_bg_eye", new Color(0.95f, 0.40f, 0.55f), 0.9f, 0f, new Color(1.05f, 0.25f, 0.45f));
             var hornMat = Lit("glob_titan_bg_crystal", new Color(0.16f, 0.12f, 0.28f), 0.6f, 0.1f, new Color(0.24f, 0.14f, 0.48f));
             var t = titan.transform;
-            Prim(PrimitiveType.Sphere, "Titan_Torso", t, new Vector3(0f, -4.5f, 0f), new Vector3(36f, 28f, 10f), bodyMat, false);
-            Prim(PrimitiveType.Sphere, "Titan_ShoulderL", t, new Vector3(-16f, 3.5f, 1f), new Vector3(16f, 15f, 9f), bodyMat, false);
-            Prim(PrimitiveType.Sphere, "Titan_ShoulderR", t, new Vector3(16f, 3.5f, 1f), new Vector3(16f, 15f, 9f), bodyMat, false);
-            Prim(PrimitiveType.Sphere, "Titan_Head", t, new Vector3(0f, 12.5f, -0.5f), new Vector3(17f, 14f, 9f), bodyMat, false);
-            Prim(PrimitiveType.Sphere, "Titan_ChestCore", t, new Vector3(0f, -1.5f, -4.8f), new Vector3(7.5f, 8.8f, 2.2f), coreMat, false);
-            Prim(PrimitiveType.Sphere, "Titan_EyeL", t, new Vector3(-3.6f, 13.8f, -4.4f), new Vector3(2.4f, 1.1f, 0.8f), eyeMat, false, Quaternion.Euler(0f, 0f, -14f));
-            Prim(PrimitiveType.Sphere, "Titan_EyeR", t, new Vector3(3.6f, 13.8f, -4.4f), new Vector3(2.4f, 1.1f, 0.8f), eyeMat, false, Quaternion.Euler(0f, 0f, 14f));
+            Sculpt(PrimitiveType.Sphere, "Titan_Torso", t, new Vector3(0f, -4.5f, 0f), new Vector3(36f, 28f, 10f), bodyMat, false);
+            Sculpt(PrimitiveType.Sphere, "Titan_ShoulderL", t, new Vector3(-16f, 3.5f, 1f), new Vector3(16f, 15f, 9f), bodyMat, false);
+            Sculpt(PrimitiveType.Sphere, "Titan_ShoulderR", t, new Vector3(16f, 3.5f, 1f), new Vector3(16f, 15f, 9f), bodyMat, false);
+            Sculpt(PrimitiveType.Sphere, "Titan_Head", t, new Vector3(0f, 12.5f, -0.5f), new Vector3(17f, 14f, 9f), bodyMat, false);
+            Sculpt(PrimitiveType.Sphere, "Titan_ChestCore", t, new Vector3(0f, -1.5f, -4.8f), new Vector3(7.5f, 8.8f, 2.2f), coreMat, false);
+            Sculpt(PrimitiveType.Sphere, "Titan_EyeL", t, new Vector3(-3.6f, 13.8f, -4.4f), new Vector3(2.4f, 1.1f, 0.8f), eyeMat, false, Quaternion.Euler(0f, 0f, -14f));
+            Sculpt(PrimitiveType.Sphere, "Titan_EyeR", t, new Vector3(3.6f, 13.8f, -4.4f), new Vector3(2.4f, 1.1f, 0.8f), eyeMat, false, Quaternion.Euler(0f, 0f, 14f));
             for (int i = 0; i < 7; i++)
             {
                 float frac = (i - 3) / 3f;
-                Prim(PrimitiveType.Cube, "Titan_CrownSpike_" + i, t,
+                Sculpt(PrimitiveType.Cube, "Titan_CrownSpike_" + i, t,
                     new Vector3(frac * 15f, 19.5f - Mathf.Abs(frac) * 5.2f, 0.5f),
                     new Vector3(2.2f, 9.5f - Mathf.Abs(frac) * 2.4f, 2.2f),
                     hornMat, false, Quaternion.Euler(0f, 0f, -frac * 34f));
@@ -3089,22 +3092,22 @@ namespace PlanetDiscover.Presentation.VaelMora
         private static GameObject BuildGlobPlaceholder(Transform parent, Vector3 localPos)
         {
             var body = Lit("glob_body_solid", new Color(0.12f, 0.55f, 0.65f), 0.9f, 0f, new Color(0.15f, 0.9f, 1.1f));
-            var g = Prim(PrimitiveType.Sphere, "PROC_boss_rei_glob", parent, localPos, new Vector3(7f, 7f, 5f), body, true);
+            var g = Sculpt(PrimitiveType.Sphere, "PROC_boss_rei_glob", parent, localPos, new Vector3(7f, 7f, 5f), body, true);
             var cy = Crystal("glob_crystal", new Color(0.35f, 0.8f, 1f), new Color(0.8f, 2.2f, 2.6f));
             var vi = Crystal("glob_crystal_violet", new Color(0.55f, 0.3f, 0.95f), new Color(1.4f, 0.6f, 2.6f));
             var core = Lit("glob_core", new Color(0.8f, 1f, 1f), 0.9f, 0f, new Color(1.8f, 3f, 3.2f));
             var t = g.transform; // filhos em coordenadas do corpo (esfera unitária)
-            Prim(PrimitiveType.Sphere, "Head", t, new Vector3(0f, 0.62f, -0.05f), new Vector3(0.42f, 0.36f, 0.5f), body, false);
-            Prim(PrimitiveType.Sphere, "ChestCore", t, new Vector3(0f, 0.1f, -0.42f), new Vector3(0.28f, 0.3f, 0.2f), core, false);
-            Prim(PrimitiveType.Sphere, "HeadCore", t, new Vector3(0f, 0.66f, -0.28f), new Vector3(0.14f, 0.12f, 0.1f), core, false);
-            Prim(PrimitiveType.Capsule, "Arm_L", t, new Vector3(-0.62f, -0.05f, -0.1f), new Vector3(0.26f, 0.42f, 0.26f), body, false, Quaternion.Euler(0f, 0f, -28f));
-            Prim(PrimitiveType.Capsule, "Arm_R", t, new Vector3(0.62f, -0.05f, -0.1f), new Vector3(0.26f, 0.42f, 0.26f), body, false, Quaternion.Euler(0f, 0f, 28f));
+            Sculpt(PrimitiveType.Sphere, "Head", t, new Vector3(0f, 0.62f, -0.05f), new Vector3(0.42f, 0.36f, 0.5f), body, false);
+            Sculpt(PrimitiveType.Sphere, "ChestCore", t, new Vector3(0f, 0.1f, -0.42f), new Vector3(0.28f, 0.3f, 0.2f), core, false);
+            Sculpt(PrimitiveType.Sphere, "HeadCore", t, new Vector3(0f, 0.66f, -0.28f), new Vector3(0.14f, 0.12f, 0.1f), core, false);
+            Sculpt(PrimitiveType.Capsule, "Arm_L", t, new Vector3(-0.62f, -0.05f, -0.1f), new Vector3(0.26f, 0.42f, 0.26f), body, false, Quaternion.Euler(0f, 0f, -28f));
+            Sculpt(PrimitiveType.Capsule, "Arm_R", t, new Vector3(0.62f, -0.05f, -0.1f), new Vector3(0.26f, 0.42f, 0.26f), body, false, Quaternion.Euler(0f, 0f, 28f));
             var rnd = new System.Random(9);
             for (int i = 0; i < 26; i++)
             {
                 float a = (float)(rnd.NextDouble() * Mathf.PI * 2f), up = (float)rnd.NextDouble() * 0.9f - 0.1f;
                 var p = new Vector3(Mathf.Cos(a) * 0.48f, up, Mathf.Sin(a) * 0.3f);
-                Prim(PrimitiveType.Cube, "Spike_" + i, t, p, new Vector3(0.07f, 0.22f + (float)rnd.NextDouble() * 0.18f, 0.07f), i % 3 == 0 ? vi : cy, false,
+                Sculpt(PrimitiveType.Cube, "Spike_" + i, t, p, new Vector3(0.07f, 0.22f + (float)rnd.NextDouble() * 0.18f, 0.07f), i % 3 == 0 ? vi : cy, false,
                     Quaternion.LookRotation(p.normalized + Vector3.up * 0.4f) * Quaternion.Euler(90f, 0f, 0f));
             }
             return g;
@@ -3138,16 +3141,16 @@ namespace PlanetDiscover.Presentation.VaelMora
             if (!ArenaArtActive)
             {
                 // piso circular + anéis luminosos (leitura de distância para os ataques em área)
-                FlatCyl(Prim(PrimitiveType.Cylinder, "Arena_Floor", root, new Vector3(0f, -0.5f, 0f), new Vector3(ArenaRadius * 2f + 4f, 0.5f, ArenaRadius * 2f + 4f), floorMat, true));
+                FlatCyl(Sculpt(PrimitiveType.Cylinder, "Arena_Floor", root, new Vector3(0f, -0.5f, 0f), new Vector3(ArenaRadius * 2f + 4f, 0.5f, ArenaRadius * 2f + 4f), floorMat, true));
                 foreach (float r in new[] { ArenaDaisRadius + 0.6f, ArenaRootRing, ArenaPillarRing + 3.5f, ArenaRadius - 2f })
                     for (int i = 0; i < 48; i++)
                     {
                         float t0 = i / 48f * Mathf.PI * 2f;
-                        Prim(PrimitiveType.Cube, "Arena_FloorRing", root, new Vector3(Mathf.Sin(t0) * r, 0.02f, Mathf.Cos(t0) * r), new Vector3(r * 0.12f, 0.03f, 0.18f), ringMat, false, Quaternion.Euler(0f, t0 * Mathf.Rad2Deg, 0f));
+                        Sculpt(PrimitiveType.Cube, "Arena_FloorRing", root, new Vector3(Mathf.Sin(t0) * r, 0.02f, Mathf.Cos(t0) * r), new Vector3(r * 0.12f, 0.03f, 0.18f), ringMat, false, Quaternion.Euler(0f, t0 * Mathf.Rad2Deg, 0f));
                     }
                 // estrado central do Guardião
-                FlatCyl(Prim(PrimitiveType.Cylinder, "Arena_Dais", root, new Vector3(0f, 0.3f, 0f), new Vector3(ArenaDaisRadius * 2f, 0.3f, ArenaDaisRadius * 2f), Marble, true));
-                FlatCyl(Prim(PrimitiveType.Cylinder, "Arena_DaisStep", root, new Vector3(0f, 0.12f, 0f), new Vector3(ArenaDaisRadius * 2f + 2.4f, 0.12f, ArenaDaisRadius * 2f + 2.4f), Stone, true));
+                FlatCyl(Sculpt(PrimitiveType.Cylinder, "Arena_Dais", root, new Vector3(0f, 0.3f, 0f), new Vector3(ArenaDaisRadius * 2f, 0.3f, ArenaDaisRadius * 2f), Marble, true));
+                FlatCyl(Sculpt(PrimitiveType.Cylinder, "Arena_DaisStep", root, new Vector3(0f, 0.12f, 0f), new Vector3(ArenaDaisRadius * 2f + 2.4f, 0.12f, ArenaDaisRadius * 2f + 2.4f), Stone, true));
                 // muralha externa (segmentos com colisor), abertura ao sul para o portal
                 for (int i = 0; i < ArenaWallSegments; i++)
                 {
@@ -3156,15 +3159,15 @@ namespace PlanetDiscover.Presentation.VaelMora
                     if (Mathf.Abs(Mathf.DeltaAngle(deg, 180f)) < 360f / ArenaWallSegments * 1.01f) continue; // entrada sul
                     float h = 7f + (i % 3) * 1.6f;
                     var pos = new Vector3(Mathf.Sin(t0) * (ArenaRadius + 1f), h * 0.5f, Mathf.Cos(t0) * (ArenaRadius + 1f));
-                    Prim(PrimitiveType.Cube, "Arena_Wall_" + i, root, pos, new Vector3(2f * Mathf.PI * (ArenaRadius + 1f) / ArenaWallSegments + 0.3f, h, 2f), wallMat, true, Quaternion.Euler(0f, deg, 0f));
-                    Prim(PrimitiveType.Cube, "Arena_WallCap_" + i, root, pos + Vector3.up * (h * 0.5f + 0.15f), new Vector3(2f * Mathf.PI * (ArenaRadius + 1f) / ArenaWallSegments + 0.4f, 0.3f, 2.4f), ringMat, false, Quaternion.Euler(0f, deg, 0f));
+                    Sculpt(PrimitiveType.Cube, "Arena_Wall_" + i, root, pos, new Vector3(2f * Mathf.PI * (ArenaRadius + 1f) / ArenaWallSegments + 0.3f, h, 2f), wallMat, true, Quaternion.Euler(0f, deg, 0f));
+                    Sculpt(PrimitiveType.Cube, "Arena_WallCap_" + i, root, pos + Vector3.up * (h * 0.5f + 0.15f), new Vector3(2f * Mathf.PI * (ArenaRadius + 1f) / ArenaWallSegments + 0.4f, 0.3f, 2.4f), ringMat, false, Quaternion.Euler(0f, deg, 0f));
                 }
                 // arco do portal (chegada) na abertura sul
                 var portal = new GameObject("Arena_Portal").transform; portal.SetParent(root, false); portal.localPosition = new Vector3(0f, 0f, -ArenaRadius - 1f);
-                Prim(PrimitiveType.Cube, "Portal_PillarL", portal, new Vector3(-4.2f, 4.5f, 0f), new Vector3(1.4f, 9f, 2.2f), wallMat, true);
-                Prim(PrimitiveType.Cube, "Portal_PillarR", portal, new Vector3(4.2f, 4.5f, 0f), new Vector3(1.4f, 9f, 2.2f), wallMat, true);
-                Prim(PrimitiveType.Cube, "Portal_Lintel", portal, new Vector3(0f, 9.4f, 0f), new Vector3(10f, 1.2f, 2.4f), wallMat, false);
-                Prim(PrimitiveType.Cube, "Portal_Veil", portal, new Vector3(0f, 4.5f, 0.3f), new Vector3(7f, 8.6f, 0.1f), Transparent("arena_portal_veil", new Color(1f, 0.85f, 0.4f, 0.35f), new Color(1.6f, 1.2f, 0.4f)), false);
+                Sculpt(PrimitiveType.Cube, "Portal_PillarL", portal, new Vector3(-4.2f, 4.5f, 0f), new Vector3(1.4f, 9f, 2.2f), wallMat, true);
+                Sculpt(PrimitiveType.Cube, "Portal_PillarR", portal, new Vector3(4.2f, 4.5f, 0f), new Vector3(1.4f, 9f, 2.2f), wallMat, true);
+                Sculpt(PrimitiveType.Cube, "Portal_Lintel", portal, new Vector3(0f, 9.4f, 0f), new Vector3(10f, 1.2f, 2.4f), wallMat, false);
+                Sculpt(PrimitiveType.Cube, "Portal_Veil", portal, new Vector3(0f, 4.5f, 0.3f), new Vector3(7f, 8.6f, 0.1f), Transparent("arena_portal_veil", new Color(1f, 0.85f, 0.4f, 0.35f), new Color(1.6f, 1.2f, 0.4f)), false);
                 // 6 pilares de cristal (cobertura contra o Feixe Prismático; colisores sólidos)
                 w.ArenaPillars.Clear();
                 for (int i = 0; i < ArenaPillarCount; i++)
@@ -3172,9 +3175,9 @@ namespace PlanetDiscover.Presentation.VaelMora
                     float t0 = (i + 0.5f) / ArenaPillarCount * Mathf.PI * 2f;
                     var pil = new GameObject("Arena_Pillar_" + i).transform; pil.SetParent(root, false);
                     pil.localPosition = new Vector3(Mathf.Sin(t0) * ArenaPillarRing, 0f, Mathf.Cos(t0) * ArenaPillarRing);
-                    FlatCyl(Prim(PrimitiveType.Cylinder, "Base", pil, new Vector3(0f, 0.4f, 0f), new Vector3(3.2f, 0.4f, 3.2f), Stone, true));
-                    Prim(PrimitiveType.Cube, "Crystal", pil, new Vector3(0f, 3.4f, 0f), new Vector3(1.6f, 5.6f, 1.6f), Crystal("arena_pillar", new Color(0.45f, 0.7f, 0.95f), new Color(0.5f, 1.2f, 1.8f)), true, Quaternion.Euler(0f, 45f + i * 17f, 0f));
-                    Prim(PrimitiveType.Cube, "CrystalTip", pil, new Vector3(0f, 6.6f, 0f), new Vector3(1.1f, 1.1f, 1.1f), Crystal("arena_pillar", new Color(0.45f, 0.7f, 0.95f), new Color(0.5f, 1.2f, 1.8f)), false, Quaternion.Euler(45f, 45f, 0f));
+                    FlatCyl(Sculpt(PrimitiveType.Cylinder, "Base", pil, new Vector3(0f, 0.4f, 0f), new Vector3(3.2f, 0.4f, 3.2f), Stone, true));
+                    Sculpt(PrimitiveType.Cube, "Crystal", pil, new Vector3(0f, 3.4f, 0f), new Vector3(1.6f, 5.6f, 1.6f), Crystal("arena_pillar", new Color(0.45f, 0.7f, 0.95f), new Color(0.5f, 1.2f, 1.8f)), true, Quaternion.Euler(0f, 45f + i * 17f, 0f));
+                    Sculpt(PrimitiveType.Cube, "CrystalTip", pil, new Vector3(0f, 6.6f, 0f), new Vector3(1.1f, 1.1f, 1.1f), Crystal("arena_pillar", new Color(0.45f, 0.7f, 0.95f), new Color(0.5f, 1.2f, 1.8f)), false, Quaternion.Euler(45f, 45f, 0f));
                     w.ArenaPillars.Add(pil);
                 }
             }
@@ -3188,28 +3191,28 @@ namespace PlanetDiscover.Presentation.VaelMora
                 rc.localPosition = new Vector3(Mathf.Sin(t0) * ArenaRootRing, 0f, Mathf.Cos(t0) * ArenaRootRing);
                 rc.localRotation = Quaternion.Euler(0f, t0 * Mathf.Rad2Deg, 0f);
                 for (int k = 0; k < 5; k++)
-                    Prim(PrimitiveType.Capsule, "Root_" + k, rc, new Vector3((k - 2) * 0.9f, 1.4f + (k % 2) * 0.5f, 0f), new Vector3(0.9f, 1.8f + (k % 2) * 0.6f, 0.9f), bark, k == 2, Quaternion.Euler(0f, 0f, (k - 2) * 12f));
+                    Sculpt(PrimitiveType.Capsule, "Root_" + k, rc, new Vector3((k - 2) * 0.9f, 1.4f + (k % 2) * 0.5f, 0f), new Vector3(0.9f, 1.8f + (k % 2) * 0.6f, 0.9f), bark, k == 2, Quaternion.Euler(0f, 0f, (k - 2) * 12f));
                 rc.gameObject.SetActive(false);
                 w.ArenaRootCovers.Add(rc);
             }
             // Guardião do Cristal (placeholder procedural: núcleo octaédrico + fragmentos + escudo)
             var g = new GameObject("PH_GuardiaoDoCristal").transform; g.SetParent(root, false); g.localPosition = new Vector3(0f, 0.6f, 0f);
             var gm = Crystal("crystal_guardian", new Color(0.55f, 0.55f, 0.95f), new Color(1.3f, 1.3f, 2.4f));
-            Prim(PrimitiveType.Cube, "Core", g, new Vector3(0f, 5.2f, 0f), new Vector3(2.6f, 2.6f, 2.6f), gm, false, Quaternion.Euler(45f, 0f, 45f));
-            Prim(PrimitiveType.Cube, "Torso", g, new Vector3(0f, 3.0f, 0f), new Vector3(2.2f, 3.4f, 1.4f), gm, true, Quaternion.Euler(0f, 45f, 0f));
-            Prim(PrimitiveType.Cube, "Head", g, new Vector3(0f, 7.4f, 0f), new Vector3(1.3f, 1.6f, 1.3f), gm, false, Quaternion.Euler(0f, 45f, 0f));
+            Sculpt(PrimitiveType.Cube, "Core", g, new Vector3(0f, 5.2f, 0f), new Vector3(2.6f, 2.6f, 2.6f), gm, false, Quaternion.Euler(45f, 0f, 45f));
+            Sculpt(PrimitiveType.Cube, "Torso", g, new Vector3(0f, 3.0f, 0f), new Vector3(2.2f, 3.4f, 1.4f), gm, true, Quaternion.Euler(0f, 45f, 0f));
+            Sculpt(PrimitiveType.Cube, "Head", g, new Vector3(0f, 7.4f, 0f), new Vector3(1.3f, 1.6f, 1.3f), gm, false, Quaternion.Euler(0f, 45f, 0f));
             for (int s2 = -1; s2 <= 1; s2 += 2)
             {
-                Prim(PrimitiveType.Cube, s2 < 0 ? "ArmL" : "ArmR", g, new Vector3(s2 * 2.6f, 4.6f, 0f), new Vector3(0.9f, 3.6f, 0.9f), gm, false, Quaternion.Euler(0f, 0f, s2 * 18f));
-                Prim(PrimitiveType.Cube, s2 < 0 ? "BladeL" : "BladeR", g, new Vector3(s2 * 3.3f, 2.2f, 0.4f), new Vector3(0.35f, 2.6f, 1.2f), gm, false, Quaternion.Euler(0f, 0f, s2 * 8f));
+                Sculpt(PrimitiveType.Cube, s2 < 0 ? "ArmL" : "ArmR", g, new Vector3(s2 * 2.6f, 4.6f, 0f), new Vector3(0.9f, 3.6f, 0.9f), gm, false, Quaternion.Euler(0f, 0f, s2 * 18f));
+                Sculpt(PrimitiveType.Cube, s2 < 0 ? "BladeL" : "BladeR", g, new Vector3(s2 * 3.3f, 2.2f, 0.4f), new Vector3(0.35f, 2.6f, 1.2f), gm, false, Quaternion.Euler(0f, 0f, s2 * 8f));
             }
             var orbit = new GameObject("Shards").transform; orbit.SetParent(g, false); orbit.localPosition = new Vector3(0f, 5.2f, 0f);
             for (int k = 0; k < 8; k++)
             {
                 float t0 = k / 8f * Mathf.PI * 2f;
-                Prim(PrimitiveType.Cube, "Shard_" + k, orbit, new Vector3(Mathf.Sin(t0) * 4.2f, Mathf.Sin(t0 * 2f) * 0.8f, Mathf.Cos(t0) * 4.2f), new Vector3(0.4f, 1.2f, 0.4f), gm, false, Quaternion.Euler(30f, k * 45f, 20f));
+                Sculpt(PrimitiveType.Cube, "Shard_" + k, orbit, new Vector3(Mathf.Sin(t0) * 4.2f, Mathf.Sin(t0 * 2f) * 0.8f, Mathf.Cos(t0) * 4.2f), new Vector3(0.4f, 1.2f, 0.4f), gm, false, Quaternion.Euler(30f, k * 45f, 20f));
             }
-            var shield = Prim(PrimitiveType.Sphere, "Shield", g, new Vector3(0f, 4.4f, 0f), new Vector3(11f, 11f, 11f), Fresnel("crystal_guardian_shield", new Color(0.5f, 0.85f, 1f), 0.35f), false);
+            var shield = Sculpt(PrimitiveType.Sphere, "Shield", g, new Vector3(0f, 4.4f, 0f), new Vector3(11f, 11f, 11f), Fresnel("crystal_guardian_shield", new Color(0.5f, 0.85f, 1f), 0.35f), false);
             var gl = new GameObject("Guardian_Light").AddComponent<Light>(); gl.transform.SetParent(g, false); gl.transform.localPosition = new Vector3(0f, 6f, 0f);
             gl.type = LightType.Point; gl.range = 30f; gl.intensity = 5f; gl.color = new Color(0.6f, 0.75f, 1f);
             w.CrystalGuardian = g; w.CrystalGuardianShield = shield.transform;
@@ -3229,12 +3232,12 @@ namespace PlanetDiscover.Presentation.VaelMora
             portalRoot.localPosition = new Vector3(0f, 0.32f, -6.5f);
 
             // Base ritual de mármore + aro dourado (sem colisor para nunca travar o jogador)
-            Prim(PrimitiveType.Cylinder, "VictoryPortal_Dais", portalRoot, new Vector3(0f, 0.14f, 0f), new Vector3(4.8f, 0.14f, 4.8f), Marble, false);
-            Prim(PrimitiveType.Cylinder, "VictoryPortal_GoldRing", portalRoot, new Vector3(0f, 0.28f, 0f), new Vector3(4.2f, 0.04f, 4.2f), Gold(true), false);
-            Prim(PrimitiveType.Cylinder, "VictoryPortal_PillarL", portalRoot, new Vector3(-2.1f, 2.5f, 0f), new Vector3(0.55f, 2.5f, 0.55f), Marble, false);
-            Prim(PrimitiveType.Cylinder, "VictoryPortal_PillarR", portalRoot, new Vector3(2.1f, 2.5f, 0f), new Vector3(0.55f, 2.5f, 0.55f), Marble, false);
-            Prim(PrimitiveType.Cube, "VictoryPortal_Arch", portalRoot, new Vector3(0f, 5.15f, 0f), new Vector3(4.9f, 0.55f, 0.7f), Gold(true), false);
-            Prim(PrimitiveType.Quad, "VictoryPortal_Veil", portalRoot, new Vector3(0f, 2.65f, 0f), new Vector3(3.6f, 4.7f, 1f), Fresnel("victory_portal_veil", new Color(1.00f, 0.78f, 0.30f), 0.58f), false);
+            Sculpt(PrimitiveType.Cylinder, "VictoryPortal_Dais", portalRoot, new Vector3(0f, 0.14f, 0f), new Vector3(4.8f, 0.14f, 4.8f), Marble, false);
+            Sculpt(PrimitiveType.Cylinder, "VictoryPortal_GoldRing", portalRoot, new Vector3(0f, 0.28f, 0f), new Vector3(4.2f, 0.04f, 4.2f), Gold(true), false);
+            Sculpt(PrimitiveType.Cylinder, "VictoryPortal_PillarL", portalRoot, new Vector3(-2.1f, 2.5f, 0f), new Vector3(0.55f, 2.5f, 0.55f), Marble, false);
+            Sculpt(PrimitiveType.Cylinder, "VictoryPortal_PillarR", portalRoot, new Vector3(2.1f, 2.5f, 0f), new Vector3(0.55f, 2.5f, 0.55f), Marble, false);
+            Sculpt(PrimitiveType.Cube, "VictoryPortal_Arch", portalRoot, new Vector3(0f, 5.15f, 0f), new Vector3(4.9f, 0.55f, 0.7f), Gold(true), false);
+            Sculpt(PrimitiveType.Quad, "VictoryPortal_Veil", portalRoot, new Vector3(0f, 2.65f, 0f), new Vector3(3.6f, 4.7f, 1f), Fresnel("victory_portal_veil", new Color(1.00f, 0.78f, 0.30f), 0.58f), false);
 
             // Fragmento 2/7 — Cristal da Chama Solar flutuando sobre o altar de extração
             var crystalPrefab = Resources.Load<GameObject>("Models/Crystals/cristal_destino_02");
@@ -3248,7 +3251,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             else
             {
-                Prim(PrimitiveType.Cube, "VictoryPortal_SolarFlameCrystal", portalRoot, new Vector3(0f, 2.2f, 0f), new Vector3(0.85f, 1.35f, 0.85f),
+                Sculpt(PrimitiveType.Cube, "VictoryPortal_SolarFlameCrystal", portalRoot, new Vector3(0f, 2.2f, 0f), new Vector3(0.85f, 1.35f, 0.85f),
                     Crystal("solar_flame_fb", new Color(1.0f, 0.36f, 0.12f), new Color(1.8f, 0.75f, 0.25f)), false, Quaternion.Euler(35f, 45f, 0f));
             }
 

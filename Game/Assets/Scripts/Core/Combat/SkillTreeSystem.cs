@@ -122,6 +122,8 @@ namespace PlanetDiscover.Core.Combat
         public string LockReason;
         public string ThumbnailResourcePath;
         public bool IsUsingWhiteMock;
+        public float CastTimeSeconds;
+        public CastMovementMode CastMovementMode = CastMovementMode.Full;
     }
 
     /// <summary>
@@ -166,6 +168,7 @@ namespace PlanetDiscover.Core.Combat
                 ["ora_rollback"] = ("Quantum Rollback", "Saves HP, MP, position & cooldowns; rewinds ally upon death while keeping all damage dealt."),
                 ["ora_echo_cast"] = ("Near-Future Pulse", "Strikes twice across time: immediate Cosmic damage + 50% temporal echo."),
                 ["ora_accelerate_pulse"] = ("Clock Leap", "Advances ally +65% CT, grants Haste, and resets all skill cooldowns."),
+                ["ora_chrono_rewind_strike"] = ("Chrono Rewind Strike", "[CAST 1.55s] Creates a 0.18x time-dilation zone recording 2.2s of hero damage and collapsing it into a simultaneous temporal echo detonation."),
                 ["ora_temporal_collapse"] = ("Hourglass Collapse", "Area Cosmic ultimate: 2.0x damage on Slow/Stop targets and extends Stop."),
                 ["skill_revive_spark"] = ("Reanimation Pulse", "Revives fallen ally (within 3 rounds) with 50% HP."),
                 ["skill_grad_tier1"] = ("[T1] Graduate Strike (24h)", "Special Tier 1 skill: precise strike with Haste."),
@@ -183,8 +186,10 @@ namespace PlanetDiscover.Core.Combat
                 ["anu_third_eye"] = ("Third Eye Awakening", "Activates ANU's crystalline sight: grants Protect and boosts accuracy and critical rate. (CD 16s)"),
                 ["anu_cocoon_break"] = ("Cocoon Break", "Explosive upward slash in a frontal arc dealing heavy damage, Knockback and Slow. (CD 20s)"),
                 ["anu_divine_resonance"] = ("Divine Gene Resonance", "Cyan-emerald healing pulse restoring HP to the hero and nearby allies while cleansing a debuff. (CD 25s)"),
-                ["anu_judgment"] = ("Judgment of ANU", "Signature Weapon Skill (1000 TP): 3 swift stellar slashes amplified by Destiny Shards. (CD 40s)"),
-                ["anu_cosmic_butterfly"] = ("Cosmic Butterfly Spiral", "ANU Ultimate (2000 TP): unfurls prismatic wings devastating nearby foes and granting Haste + Regen to the Party. (CD 75s)"),
+                ["anu_judgment"] = ("Judgment of ANU", "Signature ANU Technique: 3 swift stellar slashes amplified by Destiny Shards. (CD 40s)"),
+                ["anu_cosmic_butterfly"] = ("Cosmic Butterfly Spiral", "ANU Ultimate: unfurls prismatic wings devastating nearby foes and granting Haste + Regen to the Party. (CD 75s)"),
+                ["anu_convergencia_prismatica"] = ("ANU Prismatic Convergence", "Channels the Destiny Shards into a straight prismatic beam refracting across cosmic impacts and lowering enemy defenses. (CD 85s)"),
+                ["anu_singularidade_soberana"] = ("ANU Sovereign Singularity", "Supreme ANU Ascension: unfurls celestial wings collapsing gravity and light over enemies with colossal damage, stun, and party vital restoration. (CD 110s)"),
                 ["eter_campo_gravidade"] = ("Terrestrial Resonance Field", "Ground AoE spell: opens a spiritual-scientific mandala pulsing Cosmic damage and Slow. (CD 14s)"),
                 ["eter_corrente_astral"] = ("Astral Chain", "Chain spell: spiritual-quantum arc ricocheting across up to 5 nearby enemies. (CD 16s)"),
                 ["eter_cadeia_entropia"] = ("Harmonic Entropy Chain", "Advanced chain spell: bounces across up to 6 enemies applying Omen (-25% Phys/Mag DEF) and dealing bonus damage to marked foes. (CD 24s)"),
@@ -293,6 +298,41 @@ namespace PlanetDiscover.Core.Combat
                         existingP.CooldownSeconds = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, psk.CooldownSeconds);
                         ApplyProtagonistTreePlacement(existingP, i);
                         existingP.ThumbnailResourcePath = $"Textures/UI/Skills/{ClassSkillBarAndCooldownSystem.ResolveIconKey(psk.Id)}";
+                    }
+                    else
+                    {
+                        string titleEn = psk.Name;
+                        string descEn = psk.Mechanics ?? "";
+                        if (CoreSkillEnMap.TryGetValue(psk.Id, out var enPair))
+                        {
+                            titleEn = enPair.titleEn;
+                            descEn = enPair.descEn;
+                        }
+                        int reqLv = Math.Max(1, psk.RequiredLevel);
+                        var newNode = new SkillTreeNodeDefinition
+                        {
+                            SkillId = psk.Id,
+                            TitlePt = psk.Name,
+                            TitleEn = titleEn,
+                            DescriptionPt = psk.Mechanics ?? "",
+                            DescriptionEn = descEn,
+                            JobOwner = JobType.Colonist,
+                            ArcanaClassId = protClass.Id,
+                            Kind = SkillKind.Active,
+                            RequiredLevel = reqLv,
+                            MaxRank = 5,
+                            JpCostPerRank = 80 + (reqLv * 3),
+                            MpCost = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicMpCost, psk.MpCost),
+                            CooldownSeconds = Math.Max(ClassSkillBarAndCooldownSystem.MinBasicCooldownSeconds, psk.CooldownSeconds),
+                            RangeMin = 1,
+                            RangeMax = Math.Max(1, psk.RangeMax),
+                            Element = psk.Element,
+                            InflictsStatus = psk.InflictsStatus,
+                            BasePowerMultiplier = ClassSkillBarAndCooldownSystem.ResolveCombatPowerMultiplier(psk.Id),
+                            ThumbnailResourcePath = ResolveUniqueSkillThumbnailPath(psk.Id, protClass.Id, null)
+                        };
+                        ApplyProtagonistTreePlacement(newNode, i);
+                        RegisterNode(newNode);
                     }
                 }
             }
@@ -424,16 +464,41 @@ namespace PlanetDiscover.Core.Combat
                         continue;
                     }
 
-                    ResolveBranchingClassNodePlacement(i, orderedIds, out int row, out int col, out var prereqs, out int reqPreRank, out bool isCapstone);
+                    int row;
+                    int col;
+                    List<string> prereqs;
+                    int reqPreRank;
+                    bool isCapstone;
+                    if (string.Equals(ask.Id, PhysicsDefyingSpellRules.ChronoRewindStrikeId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Preenche simetricamente o slot vazio (3,2) da constelação do Oráculo Quântico sem colisão!
+                        row = 3;
+                        col = 2;
+                        prereqs = new List<string> { "ora_accelerate_pulse" };
+                        reqPreRank = 1;
+                        isCapstone = false;
+                    }
+                    else
+                    {
+                        ResolveBranchingClassNodePlacement(i, orderedIds, out row, out col, out prereqs, out reqPreRank, out isCapstone);
+                    }
+
+                    string arcTitleEn = $"{ask.Name} ({arc.BaseJobName})";
+                    string arcDescEn = $"[{arc.BaseJobName}] {ask.Mechanics}";
+                    if (CoreSkillEnMap.TryGetValue(ask.Id, out var arcEnPair))
+                    {
+                        arcTitleEn = arcEnPair.titleEn;
+                        arcDescEn = arcEnPair.descEn;
+                    }
 
                     int reqLv = Math.Max(1, ask.RequiredLevel);
                     var node = new SkillTreeNodeDefinition
                     {
                         SkillId = ask.Id,
                         TitlePt = ask.Name,
-                        TitleEn = $"{ask.Name} ({arc.BaseJobName})",
+                        TitleEn = arcTitleEn,
                         DescriptionPt = ask.Mechanics,
-                        DescriptionEn = $"[{arc.BaseJobName}] {ask.Mechanics}",
+                        DescriptionEn = arcDescEn,
                         JobOwner = arc.MappedCoreJob,
                         ArcanaClassId = arc.Id,
                         Kind = SkillKind.Active,
@@ -579,6 +644,18 @@ namespace PlanetDiscover.Core.Combat
                 case "anu_espiral_borboleta":
                     node.TreeRow = 5; node.TreeCol = 1;
                     node.PrerequisiteSkillIds = new List<string> { "anu_julgamento_anu" };
+                    node.RequiredPrerequisiteRank = 2;
+                    node.IsCapstone = true;
+                    break;
+                case "anu_convergencia_prismatica":
+                    node.TreeRow = 6; node.TreeCol = 1;
+                    node.PrerequisiteSkillIds = new List<string> { "anu_espiral_borboleta" };
+                    node.RequiredPrerequisiteRank = 1;
+                    node.IsCapstone = false;
+                    break;
+                case "anu_singularidade_soberana":
+                    node.TreeRow = 7; node.TreeCol = 1;
+                    node.PrerequisiteSkillIds = new List<string> { "anu_convergencia_prismatica" };
                     node.RequiredPrerequisiteRank = 2;
                     node.IsCapstone = true;
                     break;
@@ -1206,6 +1283,27 @@ namespace PlanetDiscover.Core.Combat
                     ? $"Arcana: {node.ArcanaClassId}"
                     : (!string.IsNullOrEmpty(node.LegendaryId) ? $"Legendary: {node.LegendaryId}" : JobCatalog.Get(node.JobOwner).Name));
 
+            float effectiveCastSec;
+            CastMovementMode castMovementMode;
+            if (node.Kind == SkillKind.Passive)
+            {
+                effectiveCastSec = 0f;
+                castMovementMode = CastMovementMode.Full;
+            }
+            else
+            {
+                string tooltipDelivery = SkillCastRules.InferDeliveryKind(
+                    node.SkillId, node.DescriptionPt, node.RangeMax,
+                    node.DamageType == SkillDamageType.Heal,
+                    node.DamageType == SkillDamageType.Support,
+                    false);
+                var castSpec = SkillCastRules.ResolveSpec(node.SkillId, node.RequiredLevel, node.MpCost, tooltipDelivery);
+                effectiveCastSec = unit != null
+                    ? SkillCastRules.ComputeEffectiveCastSeconds(unit, castSpec.BaseCastSeconds)
+                    : castSpec.BaseCastSeconds;
+                castMovementMode = castSpec.MovementMode;
+            }
+
             return new SkillTreeTooltipData
             {
                 SkillId = node.SkillId,
@@ -1229,7 +1327,9 @@ namespace PlanetDiscover.Core.Combat
                 MissingPrerequisiteNames = missingNames,
                 LockReason = canUpgrade ? string.Empty : lockReason,
                 ThumbnailResourcePath = thumb,
-                IsUsingWhiteMock = string.Equals(thumb, DefaultWhiteMockPath, StringComparison.OrdinalIgnoreCase)
+                IsUsingWhiteMock = string.Equals(thumb, DefaultWhiteMockPath, StringComparison.OrdinalIgnoreCase),
+                CastTimeSeconds = effectiveCastSec,
+                CastMovementMode = castMovementMode
             };
         }
 

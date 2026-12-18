@@ -21,6 +21,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private readonly Color32[] _miniPx;
         private readonly int _miniSize;
         private GameObject _quad;
+        private Material _fogMat;
         private readonly List<(Vector2 pos, float t)> _pings = new List<(Vector2, float)>();
 
         public SquadFogAndMinimap(SquadBattleSim sim, SquadFaction viewer, Texture2D groundTexture, Transform parent, int miniSize = 168)
@@ -47,18 +48,36 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
 
             float size = sim.Grid.WorldWidth;
-            _quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            _quad.name = "FogOfWar";
-            Object.Destroy(_quad.GetComponent<Collider>());
-            _quad.transform.SetParent(parent, false);
-            _quad.transform.position = new Vector3(size * 0.5f, 0.35f, size * 0.5f);
-            _quad.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-            _quad.transform.localScale = new Vector3(size, size, 1f);
-            var mr = _quad.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = SquadVisualKit.Transparent(Color.white, FogTexture, false, 10);
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
+            _fogMat = SquadVisualKit.CreateOwnedTransparent(Color.white, FogTexture, false, 10);
+            _quad = SquadVisualKit.CreateQuadObject(
+                "FogOfWar",
+                parent,
+                new Vector3(size * 0.5f, 0.35f, size * 0.5f),
+                Quaternion.Euler(90f, 0f, 0f),
+                new Vector3(size, size, 1f),
+                _fogMat,
+                castShadows: false,
+                receiveShadows: false);
             UpdateFog(10f);
+        }
+
+        public void Dispose()
+        {
+            if (_fogMat != null)
+            {
+                SquadVisualKit.SafeDestroy(_fogMat);
+                _fogMat = null;
+            }
+            if (FogTexture != null)
+            {
+                SquadVisualKit.SafeDestroy(FogTexture);
+                FogTexture = null;
+            }
+            if (MinimapTexture != null)
+            {
+                SquadVisualKit.SafeDestroy(MinimapTexture);
+                MinimapTexture = null;
+            }
         }
 
         public void SetFogVisible(bool on) { if (_quad != null) _quad.SetActive(on); }

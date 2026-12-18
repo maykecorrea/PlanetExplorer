@@ -831,14 +831,14 @@ namespace PlanetDiscover.Presentation.VaelMora
             });
         }
 
-        private void ExecuteTypedSurfaceSkillOnBoss(int slotIndex, ClassSkillBarSlotData s, VmBossTargetKind kind, int index)
+        private void ExecuteTypedSurfaceSkillOnBoss(int slotIndex, ClassSkillBarSlotData s, VmBossTargetKind kind, int index, bool alreadyPaid = false)
         {
             if (_hero == null || !IsBossTargetValid(kind, index)) return;
             Vector3 feet = _hero.position - Vector3.up * _heroFoot;
             if (!TryGetBossTargetInfo(kind, index, feet, out Vector3 worldPos, out Vector3 aimPoint, out float bodyRadius, out _, out _))
                 return;
 
-            PaySkillCostAndCooldown(slotIndex, s);
+            if (!alreadyPaid) PaySkillCostAndCooldown(slotIndex, s);
             _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.35f);
 
             var spec = SkillDeliveryRules.ForSlot(s);
@@ -848,7 +848,10 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             float impact = PlayVmSkillGesture(s.SkillId, aimPoint, s.Element);
             if (Application.isPlaying)
+            {
                 AetherMagicArtEffect3DController.PlaySkillEffect(s.SkillId, _hero.position + Vector3.up, aimPoint, this);
+                SpawnVmArchetypeSkillVfx(s, aimPoint, Mathf.Max(2.2f, spec.VisualRadiusMeters), 1.05f);
+            }
 
             bool isHeavy = VaelMoraCombatRules.IsHeavySkill(s.PowerMultiplier) || s.AppliesKnockback;
             float skillReach = Mathf.Max(3.5f, ResolveHeroSlotRangeMeters(s));

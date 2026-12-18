@@ -587,7 +587,9 @@ namespace PlanetDiscover.Presentation.UI
 
             if (resolved.Prefab != null)
             {
-                bool spawnTwinPair = resolved.ItemDef != null && resolved.ItemDef.AttachToBothSides;
+                bool spawnTwinPair = resolved.ItemDef != null
+                    && resolved.ItemDef.AttachToBothSides
+                    && resolved.ItemDef.EquipSlot == EquipmentSlot.Weapon;
                 if (spawnTwinPair)
                 {
                     _currentModel = new GameObject("Item3D_" + resolved.ItemId);
@@ -732,6 +734,30 @@ namespace PlanetDiscover.Presentation.UI
             }
         }
 
+        private static bool IsWearableEquipmentSlot(ItemDefinition itemDef, string baseAssetKey)
+        {
+            if (itemDef != null)
+            {
+                switch (itemDef.EquipSlot)
+                {
+                    case EquipmentSlot.Headpiece:
+                    case EquipmentSlot.Armor:
+                    case EquipmentSlot.Gloves:
+                    case EquipmentSlot.Forearm:
+                    case EquipmentSlot.Arm:
+                    case EquipmentSlot.LegShinKnee:
+                    case EquipmentSlot.Feet:
+                        return true;
+                }
+            }
+            if (string.IsNullOrEmpty(baseAssetKey)) return false;
+            return baseAssetKey.StartsWith("elm_", StringComparison.OrdinalIgnoreCase)
+                || baseAssetKey.StartsWith("arm_", StringComparison.OrdinalIgnoreCase)
+                || baseAssetKey.StartsWith("luv_", StringComparison.OrdinalIgnoreCase)
+                || baseAssetKey.StartsWith("cal_", StringComparison.OrdinalIgnoreCase)
+                || baseAssetKey.StartsWith("bot_", StringComparison.OrdinalIgnoreCase);
+        }
+
         private void BindExternalPbrMaterialsIfAvailable(
             GameObject inst,
             string assetKey,
@@ -744,6 +770,15 @@ namespace PlanetDiscover.Presentation.UI
             if (string.IsNullOrEmpty(assetKey) && !string.IsNullOrEmpty(resourcePath))
                 assetKey = PlanetDiscover.Presentation.Characters.EquipmentPbrMaterialBinder.ExtractBaseAssetKey(resourcePath);
             if (string.IsNullOrEmpty(assetKey)) return;
+
+            // 0. Equipamentos vestíveis (elmo/armadura/luvas/calça/botas): delega ao EquipmentPbrMaterialBinder
+            // para preservar separação multi-slot (ArmorPlate / UnderSuit / ArmorTrim) e materiais CAD nativos!
+            if (IsWearableEquipmentSlot(itemDef, assetKey)
+                && PlanetDiscover.Presentation.Characters.EquipmentPbrMaterialBinder.ApplyExternalPbrOrPreserveNative(
+                    inst, rawLookup, disableShadows: true, emissionIntensity: 1.45f))
+            {
+                return;
+            }
 
             // 1. Pets: vincula o atlas oficial em Textures/Pets/*_atlas com Metallic/Smoothness próprios do pet
             bool isPetAtlas = PlanetDiscover.Presentation.Characters.EquipmentPbrMaterialBinder.TryResolvePetAtlas(

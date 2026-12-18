@@ -48,7 +48,13 @@ namespace PlanetDiscover.Core.Combat
         /// avisar com <c>hotbar.tactical_only</c> em vez de falhar em silêncio.
         /// </summary>
         public bool IsTacticalOnly;
+        public float BaseCastSeconds;
+        public float CastTimeSeconds;
+        public CastMovementMode CastMovementMode = CastMovementMode.Full;
+        public string CastAnimationSchool = "";
+        public bool CancelOnMove;
 
+        public bool HasCastTime => CastTimeSeconds > 0.01f;
         public bool IsOnCooldown => CooldownRemainingSeconds > 0.05f;
         public string LockReasonPt => RequiresSkillTreeUnlock
             ? $"{DisplayName} não foi desbloqueada — evolua na aba Magias."
@@ -154,7 +160,65 @@ namespace PlanetDiscover.Core.Combat
                 ["eter_campo_gravidade"]    = "ter_tectonic",
                 ["eter_corrente_astral"]    = "skill_volt_chain",
                 ["eter_cadeia_entropia"]    = "arc_18_espectro_fase",
-                ["eter_meteoro_dual"]       = "skill_meteor_drop"
+                ["eter_meteoro_dual"]       = "skill_meteor_drop",
+                // Novas habilidades M3b1 (56): coreografia 3D & arte de amuleto T6 sincronizadas sem afetar ícones únicos de skill!
+                ["anu_convergencia_prismatica"] = "lum_holy",
+                ["anu_singularidade_soberana"]  = "ora_temporal_collapse",
+                ["suc_magnet_barricade"]        = "suc_salve",
+                ["suc_scrap_nova_burst"]        = "suc_stone",
+                ["alq_cryo_catalyst"]           = "alq_purif",
+                ["alq_mutagen_geyser"]          = "alq_desfib",
+                ["van_aegis_fortress"]          = "van_rend_st",
+                ["van_seismic_cataclysm"]       = "van_rend_eq",
+                ["ati_ricochet_salvo"]          = "ati_carga",
+                ["ati_orbital_rail_prism"]      = "ati_carga",
+                ["saq_mirage_feint"]            = "saq_steal",
+                ["saq_vault_breaker"]           = "saq_charm",
+                ["psi_resonance_shatter"]       = "psi_debuffs",
+                ["psi_astral_singularity"]      = "psi_petrify",
+                ["cro_time_barrier"]            = "cro_grav_util",
+                ["cro_gravity_inversion"]       = "cro_grav",
+                ["ter_magma_vent"]              = "ter_biomas",
+                ["ter_zero_g_crystal_bloom"]    = "ter_biomas",
+                ["lan_sonic_dive"]              = "lan_jump",
+                ["lan_hypervelocity_lance"]     = "lan_jump",
+                ["emi_harmonic_decree"]         = "emi_freq",
+                ["emi_sovereign_aegis"]         = "emi_rec",
+                ["ron_cryo_iaido"]              = "ron_atk",
+                ["ron_phantom_zanshin"]         = "ron_sup",
+                ["esp_phase_decoy_slash"]       = "esp_throw",
+                ["esp_wormhole_ambush"]         = "esp_throw",
+                ["sin_sonic_crescendo"]         = "sin_song",
+                ["sin_celestial_choir"]         = "sin_song",
+                ["tec_prism_pirouette"]         = "tec_dance",
+                ["tec_tidal_veil"]              = "tec_dance",
+                ["hol_hardlight_bulwark"]       = "hol_mimic",
+                ["hol_prism_refraction"]        = "hol_mimic",
+                ["cav_abyssal_crescent"]        = "cav_rupt",
+                ["cav_singularity_fold"]        = "cav_colap",
+                ["nuc_celestial_ascension"]     = "lum_holy",
+                ["lum_sol_retrogrado"]          = "lum_restore",
+                ["nuc_antimatter_orbit"]        = "cro_meteor",
+                ["ora_chrono_rewind_strike"]    = "ora_echo_cast",
+                ["arc_antimatter_collapse"]     = "arc_flare",
+                ["leg_pal_solar_bastion"]       = "leg_pal_split",
+                ["leg_pal_seraph_ascension"]    = "leg_pal_nova",
+                ["leg_orl_phantom_iaido"]       = "leg_orl_all",
+                ["leg_orl_rift_dominion"]       = "leg_orl_all",
+                ["leg_mus_sonic_snare"]         = "leg_mus_leg",
+                ["leg_mus_rail_prism"]          = "leg_mus_arm",
+                ["leg_beo_hex_nullifier"]       = "leg_beo_dispel",
+                ["leg_beo_void_verdict"]        = "leg_beo_shock",
+                ["leg_rei_tidal_surge"]         = "leg_rei_breath",
+                ["leg_rei_magma_ascent"]        = "leg_rei_holy",
+                ["leg_mel_cryo_fracture"]       = "leg_mel_crush",
+                ["leg_mel_gravity_crush"]       = "leg_mel_crush",
+                ["leg_cld_sonic_climhazzard"]   = "leg_cld_braver",
+                ["leg_cld_portal_finisher"]     = "leg_cld_ult",
+                ["leg_gem_prism_harmony"]       = "leg_gem_storm",
+                ["leg_gem_antimatter_twin"]     = "leg_gem_storm",
+                ["leg_bal_tidal_grapeshot"]     = "leg_bal_barrage",
+                ["leg_bal_sky_broadside"]       = "leg_bal_snipe"
             };
 
         /// <summary>
@@ -205,9 +269,11 @@ namespace PlanetDiscover.Core.Combat
                     case "anu_terceiro_olho":       return 16f;
                     case "anu_quebra_casulo":       return 20f;
                     case "anu_ressonancia_cristal": return 25f;
-                    case "anu_julgamento_anu":      return 40f;
-                    case "anu_espiral_borboleta":   return 75f;
-                    case "skill_first_aid":         return 8f;
+                    case "anu_julgamento_anu":          return 40f;
+                    case "anu_espiral_borboleta":       return 75f;
+                    case "anu_convergencia_prismatica": return 85f;
+                    case "anu_singularidade_soberana":  return 110f;
+                    case "skill_first_aid":             return 8f;
                     case "skill_revive_spark":      return 35f;
                     // Classe Especial Secreta — Arconte do Éter (Espiritual + Cósmico + Científico)
                     case "eter_campo_gravidade":    return 14f;
@@ -312,7 +378,7 @@ namespace PlanetDiscover.Core.Combat
                     new ArcanaSkillEntry
                     {
                         Id = "anu_julgamento_anu", Name = "Julgamento de ANU",
-                        Mechanics = "Weapon Skill assinatura (1000 TP): 3 cortes estelares velozes amplificados pelos Fragmentos do Destino. (CD 40s)",
+                        Mechanics = "Técnica assinatura de ANU: 3 cortes estelares velozes amplificados pelos Fragmentos do Destino. (CD 40s)",
                         Vfx3D = "Três arcos celestes cruzados culminando em explosão solar-ciano.",
                         MpCost = 26, RangeMax = 3, Element = ElementType.Cosmic, InflictsStatus = StatusEffectType.Stun,
                         RequiredLevel = 24, CooldownSeconds = 40f
@@ -320,10 +386,26 @@ namespace PlanetDiscover.Core.Combat
                     new ArcanaSkillEntry
                     {
                         Id = "anu_espiral_borboleta", Name = "Espiral da Borboleta Cósmica",
-                        Mechanics = "Ultimate de ANU (2000 TP): abre asas prismáticas em área devastando inimigos e concedendo Haste + Regen à Party. (CD 75s)",
+                        Mechanics = "Ultimate de ANU: abre asas prismáticas em área devastando inimigos e concedendo Aceleração + Regeneração ao grupo. (CD 75s)",
                         Vfx3D = "Asas colossais de poeira estelar em espiral iluminando toda a arena.",
                         MpCost = 38, RangeMax = 5, Element = ElementType.Cosmic, InflictsStatus = StatusEffectType.Haste,
                         RequiredLevel = 35, CooldownSeconds = 75f
+                    },
+                    new ArcanaSkillEntry
+                    {
+                        Id = "anu_convergencia_prismatica", Name = "Convergência Prismática de ANU",
+                        Mechanics = "Canaliza os Fragmentos do Destino disparando feixe prismático em linha reta que refrata em múltiplos impactos cósmicos e reduz defesas inimigas. (CD 85s)",
+                        Vfx3D = "Prisma estelar ciano-dourado refratando múltiplos feixes cortantes em linha.",
+                        MpCost = 30, RangeMax = 6, Element = ElementType.Cosmic, InflictsStatus = StatusEffectType.Pressagio,
+                        RequiredLevel = 55, CooldownSeconds = 85f
+                    },
+                    new ArcanaSkillEntry
+                    {
+                        Id = "anu_singularidade_soberana", Name = "Singularidade Soberana de ANU",
+                        Mechanics = "Ascensão Suprema de ANU: abre asas celestes em área colapsando gravidade e luz sobre os inimigos com dano colossal, atordoamento e restauração vital do grupo. (CD 110s)",
+                        Vfx3D = "Asas soberanas e anel astrolábico colapsando luz e gravidade por toda a arena.",
+                        MpCost = 44, RangeMax = 6, Element = ElementType.Cosmic, InflictsStatus = StatusEffectType.Stun,
+                        RequiredLevel = 80, CooldownSeconds = 110f
                     }
                 }
             };
@@ -688,6 +770,13 @@ namespace PlanetDiscover.Core.Combat
                 string descLower = (sk.Mechanics ?? "").ToLowerInvariant();
                 ClassifyHealOrBuff(sk.Id, sk.Mechanics, sk.InflictsStatus, out bool isHeal, out bool isBuff);
                 bool knockback = descLower.Contains("empurr") || descLower.Contains("knockback") || descLower.Contains("arremess");
+                int resolvedMpCost = Math.Max(MinBasicMpCost, sk.MpCost);
+                bool isAoeKeyword = HasAoeKeyword(descLower);
+                string deliveryKind = SkillCastRules.InferDeliveryKind(sk.Id, sk.Mechanics, Math.Max(1, sk.RangeMax), isHeal, isBuff, isAoeKeyword);
+                var castSpec = SkillCastRules.ResolveSpec(sk.Id, reqLevel, resolvedMpCost, deliveryKind);
+                float effectiveCastSec = unit != null
+                    ? SkillCastRules.ComputeEffectiveCastSeconds(unit, castSpec.BaseCastSeconds)
+                    : castSpec.BaseCastSeconds;
 
                 slots.Add(new ClassSkillBarSlotData
                 {
@@ -705,7 +794,7 @@ namespace PlanetDiscover.Core.Combat
                     IsUnlocked = unlocked,
                     RequiresSkillTreeUnlock = requiresTreeUnlock,
                     IsBasicFreeSkill = isBasic,
-                    MpCost = Math.Max(MinBasicMpCost, sk.MpCost),
+                    MpCost = resolvedMpCost,
                     TpCost = tpCost,
                     CooldownTotalSeconds = totalCd,
                     CooldownRemainingSeconds = remCd,
@@ -719,7 +808,12 @@ namespace PlanetDiscover.Core.Combat
                     AppliesKnockback = knockback,
                     Element = sk.Element,
                     InflictsStatus = sk.InflictsStatus,
-                    DamageType = isBasic ? SkillDamageType.Physical : ResolveDamageType(sk.Id, isHeal, isBuff, sk.Element)
+                    DamageType = isBasic ? SkillDamageType.Physical : ResolveDamageType(sk.Id, isHeal, isBuff, sk.Element),
+                    BaseCastSeconds = castSpec.BaseCastSeconds,
+                    CastTimeSeconds = effectiveCastSec,
+                    CastMovementMode = castSpec.MovementMode,
+                    CastAnimationSchool = castSpec.CastAnimationSchool,
+                    CancelOnMove = castSpec.CancelOnMove
                 });
             }
         }
@@ -805,35 +899,99 @@ namespace PlanetDiscover.Core.Combat
         public static float ResolveCombatPowerMultiplier(string skillId)
         {
             if (string.IsNullOrEmpty(skillId) || IsBasicFreeSkill(skillId)) return 1.0f;
+            if (ClonePathCatalog.TryGetSkill(skillId, out var csk)) return csk.PowerMultiplier;
+            if (SpecialCosmicMageClassSystem.IsDualMeteorSkill(skillId)) return 5.20f;
+
+            if (AetherChroniclesCatalog.TryFindSkillEntry(skillId, out var catalogEntry) && catalogEntry != null)
+            {
+                return ComputeSkillPowerMultiplier(catalogEntry, IsBasicFreeSkill(catalogEntry.Id, -1, catalogEntry.MpCost));
+            }
+
             var node = SkillTreeSystem.GetNode(skillId);
             var job = JobCatalog.GetSkill(skillId);
             var entry = new ArcanaSkillEntry
             {
                 Id = skillId,
+                Name = node != null ? node.TitlePt : (job != null ? job.Name : skillId),
+                Mechanics = node != null ? node.DescriptionPt : (job != null ? job.Description : ""),
                 RequiredLevel = node != null ? Math.Max(1, node.RequiredLevel) : 1,
-                MpCost = Math.Max(MinBasicMpCost, job != null ? job.MpCost : (node != null ? node.MpCost : MinBasicMpCost))
+                MpCost = Math.Max(MinBasicMpCost, job != null ? job.MpCost : (node != null ? node.MpCost : MinBasicMpCost)),
+                RangeMax = node != null ? Math.Max(1, node.RangeMax) : (job != null ? Math.Max(1, job.RangeMax) : 1),
+                Element = node != null ? node.Element : (job != null ? job.Element : ElementType.Physical),
+                InflictsStatus = node != null ? node.InflictsStatus : (job != null ? job.InflictsStatus : StatusEffectType.None)
             };
             return ComputeSkillPowerMultiplier(entry, false);
         }
 
+        private static bool HasAoeKeyword(string descLower)
+        {
+            if (string.IsNullOrEmpty(descLower)) return false;
+            return descLower.Contains("área") || descLower.Contains("cruz") ||
+                   descLower.Contains("diamante") || descLower.Contains("cone") ||
+                   descLower.Contains("leque") || descLower.Contains("em linha") ||
+                   descLower.Contains("ao redor") || descLower.Contains("adjacentes") ||
+                   descLower.Contains("360") || descLower.Contains("todos os inimigos") ||
+                   descLower.Contains("toda a arena");
+        }
+
         private static float ComputeSkillPowerMultiplier(ArcanaSkillEntry sk, bool isBasic)
         {
-            if (isBasic) return 1.0f;
-            if (sk != null && ClonePathCatalog.TryGetSkill(sk.Id, out var csk)) return csk.PowerMultiplier;
-            if (sk != null && SpecialCosmicMageClassSystem.IsDualMeteorSkill(sk.Id)) return 5.20f;
-            if (sk.RequiredLevel >= 70 || sk.MpCost >= 34) return 2.45f;
-            if (sk.RequiredLevel >= 35 || sk.MpCost >= 24) return 1.95f;
-            if (sk.RequiredLevel >= 16 || sk.MpCost >= 16) return 1.58f;
-            if (sk.RequiredLevel >= 5 || sk.MpCost >= 10) return 1.32f;
-            return 1.18f;
+            if (isBasic || sk == null) return 1.0f;
+            if (ClonePathCatalog.TryGetSkill(sk.Id, out var csk)) return csk.PowerMultiplier;
+            if (SpecialCosmicMageClassSystem.IsDualMeteorSkill(sk.Id)) return 5.20f;
+
+            int reqLv = Math.Max(1, sk.RequiredLevel);
+            int mp = Math.Max(MinBasicMpCost, sk.MpCost);
+
+            // Curva contínua monotônica por nível e custo de MP (substitui os 5 baldes fixos)
+            float lvNorm = Math.Max(0f, Math.Min(1f, (reqLv - 1f) / 84f));
+            float mpNorm = Math.Max(0f, Math.Min(1f, (mp - 5f) / 38f));
+            float tierScore = Math.Max(lvNorm, mpNorm * 0.90f);
+            float basePower = 1.15f + tierScore * 1.25f;
+
+            ClassifyHealOrBuff(sk.Id, sk.Mechanics, sk.InflictsStatus, out bool isHeal, out bool isBuff);
+            string descLower = (sk.Mechanics ?? "").ToLowerInvariant();
+            bool isOffensiveText = descLower.Contains("dano") || descLower.Contains("inimigo") ||
+                                   descLower.Contains("ataca") || descLower.Contains("corte") ||
+                                   descLower.Contains("explos") || descLower.Contains("devast");
+            bool isPureSupport = (isHeal || isBuff) && !isOffensiveText;
+
+            bool isAoeKeyword = HasAoeKeyword(descLower);
+            string deliveryKind = SkillCastRules.InferDeliveryKind(sk.Id, sk.Mechanics, Math.Max(1, sk.RangeMax), isHeal, isBuff, isAoeKeyword);
+            bool isAoe = isAoeKeyword ||
+                         deliveryKind == "AreaAtTarget" || deliveryKind == "AreaAroundSelf" ||
+                         deliveryKind == "GroundTarget" || deliveryKind == "Cone" || deliveryKind == "LineBeam";
+
+            bool isHardCc = SkillCastRules.IsHardCcStatus(sk.InflictsStatus) || sk.InflictsStatus == StatusEffectType.Doom;
+            bool isSoftDebuff = !isHardCc && sk.InflictsStatus != StatusEffectType.None && !IsPositiveStatus(sk.InflictsStatus);
+
+            // Diferenciação genuína por papel tático (ST Burst > Soft Debuff > Heal/Support > AoE / Hard-CC)
+            float roleMult;
+            if (isPureSupport)
+                roleMult = 0.95f;
+            else if (isAoe)
+                roleMult = isHardCc ? 0.88f : 0.92f;
+            else if (isHardCc)
+                roleMult = 0.92f;
+            else if (isSoftDebuff)
+                roleMult = 0.96f;
+            else
+                roleMult = 1.12f;
+
+            // Payoff real de Casting Time: magias canalizadas batem genuinamente mais forte que instantâneas
+            var castSpec = SkillCastRules.ResolveSpec(sk.Id, reqLv, mp, deliveryKind);
+            float castBonusMult = castSpec.BaseCastSeconds > 0.01f
+                ? 1.0f + Math.Min(0.45f, castSpec.BaseCastSeconds * 0.20f)
+                : 1.0f;
+
+            float finalPower = basePower * roleMult * castBonusMult;
+            float clamped = Math.Max(1.05f, Math.Min(4.20f, finalPower));
+            return (float)Math.Round(clamped, 2);
         }
 
         private static int ComputeTpCost(ArcanaSkillEntry sk)
         {
-            if (sk == null || string.IsNullOrEmpty(sk.Id)) return 0;
-            if (sk.Id.Equals("anu_espiral_borboleta", StringComparison.OrdinalIgnoreCase)) return 2000;
-            if (sk.Id.Equals("anu_julgamento_anu", StringComparison.OrdinalIgnoreCase)) return 1000;
-            if (sk.RequiredLevel >= 80 && sk.MpCost >= 32) return 1500;
+            // Recurso TP morto resolvido: todas as skills da barra consomem exclusivamente MP + Cooldown.
             return 0;
         }
 
@@ -841,16 +999,27 @@ namespace PlanetDiscover.Core.Combat
             new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
             {
                 // { PT, EN } — nomes curtos de verdade (a HUD nunca corta no meio da palavra)
-                ["anu_corte_soberano"]      = new[] { "CORTE", "SLASH" },
-                ["skill_basic_strike"]      = new[] { "GOLPE", "STRIKE" },
-                ["anu_lamina_astral"]       = new[] { "LÂMINA", "BLADE" },
-                ["anu_passo_dimensional"]   = new[] { "PASSO", "STEP" },
-                ["anu_terceiro_olho"]       = new[] { "3º OLHO", "3RD EYE" },
-                ["anu_quebra_casulo"]       = new[] { "CASULO", "COCOON" },
-                ["anu_ressonancia_cristal"] = new[] { "CRISTAL", "CRYSTAL" },
-                ["anu_julgamento_anu"]      = new[] { "JULGAMENTO", "JUDGMENT" },
-                ["anu_espiral_borboleta"]   = new[] { "BORBOLETA", "BUTTERFLY" },
-                ["eter_campo_gravidade"]    = new[] { "GRAVIDADE", "GRAVITY" },
+                ["anu_corte_soberano"]          = new[] { "CORTE", "SLASH" },
+                ["skill_basic_strike"]          = new[] { "GOLPE", "STRIKE" },
+                ["anu_lamina_astral"]           = new[] { "LÂMINA", "BLADE" },
+                ["anu_passo_dimensional"]       = new[] { "PASSO", "STEP" },
+                ["anu_terceiro_olho"]           = new[] { "3º OLHO", "3RD EYE" },
+                ["anu_quebra_casulo"]           = new[] { "CASULO", "COCOON" },
+                ["anu_ressonancia_cristal"]     = new[] { "CRISTAL", "CRYSTAL" },
+                ["anu_julgamento_anu"]          = new[] { "JULGAMENTO", "JUDGMENT" },
+                ["anu_espiral_borboleta"]       = new[] { "BORBOLETA", "BUTTERFLY" },
+                ["anu_convergencia_prismatica"] = new[] { "PRISMA", "PRISM" },
+                ["anu_singularidade_soberana"]  = new[] { "SOBERANA", "SOVEREIGN" },
+                // 8 Magias Canônicas que Quebram as Leis da Física
+                ["cro_gravity_inversion"]       = new[] { "INVERSÃO", "ZERO-G" },
+                ["cav_singularity_fold"]        = new[] { "DOBRA", "SINGULAR" },
+                ["hol_prism_refraction"]        = new[] { "REFRAÇÃO", "REFRACT" },
+                ["ora_chrono_rewind_strike"]    = new[] { "REBOBINAR", "REWIND" },
+                ["esp_wormhole_ambush"]         = new[] { "PORTAL", "WORMHOLE" },
+                ["ati_orbital_rail_prism"]      = new[] { "RAILGUN", "ORBITAL" },
+                ["arc_antimatter_collapse"]     = new[] { "COLAPSO", "COLLAPSE" },
+                ["ter_zero_g_crystal_bloom"]    = new[] { "FLORESCER", "ZERO-G" },
+                ["eter_campo_gravidade"]        = new[] { "GRAVIDADE", "GRAVITY" },
                 ["eter_corrente_astral"]    = new[] { "CORRENTE", "CHAIN" },
                 ["eter_cadeia_entropia"]    = new[] { "ENTROPIA", "ENTROPY" },
                 ["eter_meteoro_dual"]       = new[] { "METEORO", "METEOR" },

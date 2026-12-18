@@ -57,6 +57,14 @@ namespace PlanetDiscover.Presentation.Characters
         private MaterialPropertyBlock _bodyMpb;
         private CharacterWeaponAttachmentController _weaponController;
 
+        public const string ConformalProxyPrefix = "__ConformalProxy_";
+
+        private readonly Dictionary<EquipmentSlot, ArmorConformalFitResult> _activeConformalFits =
+            new Dictionary<EquipmentSlot, ArmorConformalFitResult>();
+        private readonly Dictionary<EquipmentSlot, List<GameObject>> _conformalProxiesBySlot =
+            new Dictionary<EquipmentSlot, List<GameObject>>();
+        private readonly List<GameObject> _allConformalProxies = new List<GameObject>();
+
         private float _baseVisualLocalY;
         private bool _baseVisualYCaptured;
         private bool _skeletonIndexed;
@@ -65,6 +73,9 @@ namespace PlanetDiscover.Presentation.Characters
         private float _activeSoleThickness;
         private float _activeGloveOuterOffset;
         private string _lastAppliedSignature = "";
+        private string _activeBodyPresetId = "";
+        private string _activeArmorModelPath = "";
+        private ModularShaderMask4 _lastAppliedShaderCoveredZones;
 
         /// <summary>
         /// Resolver opcional de prefabs (usado em testes EditMode para injetar malhas skinned/rígidas sintéticas
@@ -72,15 +83,41 @@ namespace PlanetDiscover.Presentation.Characters
         /// </summary>
         public Func<string, GameObject> PrefabLoaderOverride { get; set; }
 
+        /// <summary>
+        /// Quando verdadeiro (padrão AAA), usa <see cref="ArmorShaderCoveragePolicy.ComputeSafeShaderCoveredZones"/>
+        /// para eliminar o vazamento de triângulos pretos serrilhados da segunda pele por vértice no pescoço/clavícula/ombros.
+        /// </summary>
+        public bool SuppressVertexColorBlackBleed { get; set; } = true;
+
         public BodyCoverageMask LogicalCoverageMask => _logicalCoverageMask;
         public BodyCoverageMask ActiveCoverageMask => _activeCoverageMask;
+        public ModularShaderMask4 LastAppliedShaderCoveredZones => _lastAppliedShaderCoveredZones;
+        public string ActiveBodyPresetId => _activeBodyPresetId;
         public float ActiveSoleThickness => _activeSoleThickness;
         public float ActiveGloveOuterRadiusOffset => _activeGloveOuterOffset;
         public int CachedBoneCount => _bonesByCleanName.Count;
         public int MountedSlotCount => _spawnedBySlot.Count;
+        public int ActiveConformalProxyCount => _allConformalProxies.Count;
         public Transform EquippedRoot => _equippedRoot;
         public SkinnedMeshRenderer BaseBodyRenderer => _baseBodySmr;
         public bool HasSeparateVisualRootOffset => _visualRoot != null && _visualRoot != transform && _baseVisualYCaptured;
+
+        public bool TryGetActiveConformalFit(EquipmentSlot slot, out ArmorConformalFitResult fit)
+        {
+            return _activeConformalFits.TryGetValue(slot, out fit);
+        }
+
+        public bool HasActiveConformalProxyForSlot(EquipmentSlot slot)
+        {
+            return _conformalProxiesBySlot.TryGetValue(slot, out var list) && list != null && list.Count > 0;
+        }
+
+        public IReadOnlyList<GameObject> GetConformalProxiesForSlot(EquipmentSlot slot)
+        {
+            if (_conformalProxiesBySlot.TryGetValue(slot, out var list) && list != null)
+                return list;
+            return Array.Empty<GameObject>();
+        }
 
         public bool IsEquippedRenderer(Renderer r)
         {
@@ -249,6 +286,8 @@ namespace PlanetDiscover.Presentation.Characters
         private void RegisterBone(Transform t)
         {
             if (t == null) return;
+            if (!string.IsNullOrEmpty(t.name) && t.name.StartsWith(ConformalProxyPrefix, StringComparison.Ordinal))
+                return;
             string clean = AvatarCoverageRules.NormalizeBoneName(t.name);
             if (!string.IsNullOrEmpty(clean) && !_bonesByCleanName.ContainsKey(clean))
                 _bonesByCleanName[clean] = t;
@@ -405,15 +444,19 @@ namespace PlanetDiscover.Presentation.Characters
             {
                 ClearEquippedPieces();
                 _logicalCoverageMask = BodyCoverageMask.None;
+                _activeBodyPresetId = "";
+                _activeArmorModelPath = "";
                 ApplyBodyMaskAndOffsets(BodyCoverageMask.None, 0f, 0f, gender);
                 _lastAppliedSignature = unit == null ? "" : "__locked_sculpted_outfit__|" + (unit.UnitId ?? "");
                 return;
             }
 
-            string sig = BuildSignature(unit, gender);
+            string resolvedPreset = ResolveTargetBodyPresetId(unit, gender);
+            string sig = BuildSignature(unit, gender, resolvedPreset);
             if (!force && string.Equals(_lastAppliedSignature, sig, StringComparison.Ordinal))
                 return;
             _lastAppliedSignature = sig;
+            _activeBodyPresetId = resolvedPreset;
 
             ClearEquippedPieces();
 
@@ -432,6 +475,7 @@ namespace PlanetDiscover.Presentation.Characters
             BodyCoverageMask mountedMask = BodyCoverageMask.None;
             float maxSole = 0f;
             float maxGloveOffset = 0f;
+            string mountedArmorPath = "";
 
             for (int i = 0; i < slotItems.Length; i++)
             {
@@ -441,10 +485,12 @@ namespace PlanetDiscover.Presentation.Characters
                 if (spec == null) continue;
 
                 float pieceGloveOffset = spec.GloveOuterRadiusOffsetMeters;
-                if (!TryMountEquipmentPiece(spec, gender, ref pieceGloveOffset))
+                if (!TryMountEquipmentPiece(spec, gender, resolvedPreset, ref pieceGloveOffset))
                     continue;
 
                 mountedMask |= spec.CoverageMask;
+                if (spec.Slot == EquipmentSlot.Armor)
+                    mountedArmorPath = spec.ResourceBasePath ?? entry.itemId;
                 if (spec.SoleThicknessMeters > maxSole)
                     maxSole = spec.SoleThicknessMeters;
                 if (pieceGloveOffset > maxGloveOffset)
@@ -452,8 +498,81 @@ namespace PlanetDiscover.Presentation.Characters
             }
 
             var armorDef = string.IsNullOrWhiteSpace(unit.EquippedArmorId) ? null : ItemCatalog.Get(unit.EquippedArmorId);
-            mountedMask = AvatarCoverageRules.ApplyGenderCoverage(mountedMask, gender, armorDef?.ResourceModelPath ?? unit.EquippedArmorId);
+            _activeArmorModelPath = !string.IsNullOrEmpty(mountedArmorPath)
+                ? mountedArmorPath
+                : (armorDef?.ResourceModelPath ?? unit.EquippedArmorId ?? "");
+            mountedMask = AvatarCoverageRules.ApplyGenderCoverage(mountedMask, gender, _activeArmorModelPath);
             ApplyBodyMaskAndOffsets(mountedMask, maxSole, maxGloveOffset, gender);
+        }
+
+        /// <summary>
+        /// Mede as dimensões reais do esqueleto/bounds do avatar alvo (100% compatível com <c>isReadable = 0</c>)
+        /// e calcula o ajuste conformal via <see cref="ArmorBodyConformalFitter"/>.
+        /// </summary>
+        public ArmorConformalFitResult ComputeLiveConformalFit(
+            EquipmentSlot slot,
+            string modelPathOrKey,
+            AvatarGenderArchetype gender,
+            string bodyPresetId = null)
+        {
+            IndexSkeletonIfNeeded();
+            string preset = !string.IsNullOrWhiteSpace(bodyPresetId)
+                ? bodyPresetId
+                : ResolveTargetBodyPresetId(null, gender);
+
+            float rootScale = Mathf.Max(0.1f, Mathf.Abs(transform.lossyScale.y));
+            float liveShoulderSpan = 0f;
+            var lArm = ResolveBone("LeftArm");
+            var rArm = ResolveBone("RightArm");
+            if (lArm != null && rArm != null)
+                liveShoulderSpan = Vector3.Distance(lArm.position, rArm.position) / rootScale;
+
+            float liveTorsoHeight = 0f;
+            var hips = _hipsBone ?? ResolveBone("Hips");
+            var neck = ResolveBone("Neck");
+            if (hips != null && neck != null)
+                liveTorsoHeight = Mathf.Abs(neck.position.y - hips.position.y) / rootScale;
+
+            float liveBoundsW = 0f;
+            float liveBoundsD = 0f;
+            if (_baseBodySmr != null && _baseBodySmr.sharedMesh != null)
+            {
+                Vector3 sz = _baseBodySmr.bounds.size / rootScale;
+                liveBoundsW = sz.x;
+                liveBoundsD = sz.z;
+            }
+
+            return ArmorBodyConformalFitter.ComputeFromLiveMeasurements(
+                preset,
+                gender,
+                slot,
+                modelPathOrKey,
+                liveShoulderSpan,
+                liveTorsoHeight,
+                liveBoundsW,
+                liveBoundsD);
+        }
+
+        private string ResolveTargetBodyPresetId(CombatUnitState unit, AvatarGenderArchetype gender)
+        {
+            if (unit != null && !string.IsNullOrWhiteSpace(unit.BodyPresetId))
+                return AvatarCustomizationData.NormalizePresetId(unit.BodyPresetId, gender == AvatarGenderArchetype.Female);
+
+            string fromPath = AvatarBodyProportionTable.TryExtractPresetId(SourceModelResourcePath);
+            if (!string.IsNullOrEmpty(fromPath)) return fromPath;
+
+            string fromName = AvatarBodyProportionTable.TryExtractPresetId(gameObject != null ? gameObject.name : null);
+            if (!string.IsNullOrEmpty(fromName)) return fromName;
+
+            if (_baseBodySmr != null && _baseBodySmr.sharedMesh != null)
+            {
+                string fromMesh = AvatarBodyProportionTable.TryExtractPresetId(_baseBodySmr.sharedMesh.name);
+                if (!string.IsNullOrEmpty(fromMesh)) return fromMesh;
+            }
+
+            return gender == AvatarGenderArchetype.Female
+                ? AvatarCustomizationData.DefaultBodyPresetFemale
+                : AvatarCustomizationData.DefaultBodyPresetMale;
         }
 
         /// <summary>
@@ -466,6 +585,7 @@ namespace PlanetDiscover.Presentation.Characters
             {
                 ClearEquippedPieces();
                 _logicalCoverageMask = BodyCoverageMask.None;
+                _activeArmorModelPath = "";
                 ApplyBodyMaskAndOffsets(BodyCoverageMask.None, 0f, 0f, gender);
                 _lastAppliedSignature = "preview_base_" + gender;
                 return;
@@ -510,19 +630,132 @@ namespace PlanetDiscover.Presentation.Characters
                 list.Clear();
             }
             _spawnedBySlot.Clear();
+            _activeConformalFits.Clear();
+            ClearConformalBoneProxies();
         }
 
-        private bool TryMountEquipmentPiece(ModularEquipmentVisualSpec spec, AvatarGenderArchetype gender, ref float pieceGloveOffset)
+        private void ClearConformalBoneProxies()
+        {
+            for (int i = 0; i < _allConformalProxies.Count; i++)
+            {
+                var proxyGo = _allConformalProxies[i];
+                if (proxyGo == null) continue;
+                proxyGo.SetActive(false);
+                proxyGo.transform.SetParent(null, false);
+                SafeDestroy(proxyGo);
+            }
+            _allConformalProxies.Clear();
+            _conformalProxiesBySlot.Clear();
+        }
+
+        private static bool IsConformalZoneBoneForSlot(EquipmentSlot slot, string canonicalBoneName, out bool applyOffset)
+        {
+            applyOffset = false;
+            if (string.IsNullOrEmpty(canonicalBoneName)) return false;
+
+            switch (slot)
+            {
+                case EquipmentSlot.Armor:
+                    if (string.Equals(canonicalBoneName, "Spine1", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(canonicalBoneName, "Spine2", StringComparison.OrdinalIgnoreCase))
+                    {
+                        applyOffset = true;
+                        return true;
+                    }
+                    return string.Equals(canonicalBoneName, "Spine", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(canonicalBoneName, "LeftShoulder", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(canonicalBoneName, "RightShoulder", StringComparison.OrdinalIgnoreCase);
+
+                case EquipmentSlot.LegShinKnee:
+                    return string.Equals(canonicalBoneName, "Hips", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(canonicalBoneName, "LeftUpLeg", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(canonicalBoneName, "RightUpLeg", StringComparison.OrdinalIgnoreCase);
+
+                case EquipmentSlot.Headpiece:
+                    if (string.Equals(canonicalBoneName, "Head", StringComparison.OrdinalIgnoreCase))
+                    {
+                        applyOffset = true;
+                        return true;
+                    }
+                    return false;
+
+                case EquipmentSlot.Gloves:
+                case EquipmentSlot.Arm:
+                case EquipmentSlot.Forearm:
+                    return string.Equals(canonicalBoneName, "LeftHand", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(canonicalBoneName, "RightHand", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(canonicalBoneName, "LeftForeArm", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(canonicalBoneName, "RightForeArm", StringComparison.OrdinalIgnoreCase);
+
+                case EquipmentSlot.Feet:
+                    return string.Equals(canonicalBoneName, "LeftFoot", StringComparison.OrdinalIgnoreCase)
+                           || string.Equals(canonicalBoneName, "RightFoot", StringComparison.OrdinalIgnoreCase);
+
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Cria (ou reutiliza por slot+osso) um proxy leve de ajuste conformal filho direto do osso real no MasterSkeleton
+        /// (NUNCA sob EquippedMeshesRoot), aplicando <see cref="ArmorConformalFitResult"/> em runtime sem ler mesh.vertices
+        /// (<c>isReadable = 0</c> safe) e mantendo 100% das invariantes de <c>EquipmentFitRulesTests</c>.
+        /// </summary>
+        private Transform GetOrCreateConformalBoneProxy(
+            EquipmentSlot slot,
+            Transform targetBone,
+            string canonicalBoneName,
+            ArmorConformalFitResult fit,
+            bool applyOffset,
+            Dictionary<Transform, Transform> slotProxyMap)
+        {
+            if (targetBone == null || fit.IsIdentity) return targetBone;
+            if (slotProxyMap.TryGetValue(targetBone, out var existing) && existing != null)
+                return existing;
+
+            var proxyGo = new GameObject($"{ConformalProxyPrefix}{slot}_{canonicalBoneName}");
+            var proxyTr = proxyGo.transform;
+            proxyTr.SetParent(targetBone, false);
+            proxyTr.localRotation = Quaternion.identity;
+            proxyTr.localScale = new Vector3(fit.ScaleX, fit.ScaleY, fit.ScaleZ);
+
+            if (applyOffset && (Mathf.Abs(fit.OffsetY) > 1e-5f || Mathf.Abs(fit.OffsetZ) > 1e-5f))
+            {
+                float boneScale = Mathf.Max(0.0001f, Mathf.Abs(targetBone.lossyScale.y));
+                float rootScale = Mathf.Max(0.1f, Mathf.Abs(transform.lossyScale.y));
+                float conv = rootScale / boneScale;
+                proxyTr.localPosition = new Vector3(0f, fit.OffsetY * conv, fit.OffsetZ * conv);
+            }
+            else
+            {
+                proxyTr.localPosition = Vector3.zero;
+            }
+
+            slotProxyMap[targetBone] = proxyTr;
+            _allConformalProxies.Add(proxyGo);
+            if (!_conformalProxiesBySlot.TryGetValue(slot, out var list))
+            {
+                list = new List<GameObject>(4);
+                _conformalProxiesBySlot[slot] = list;
+            }
+            list.Add(proxyGo);
+            return proxyTr;
+        }
+
+        private bool TryMountEquipmentPiece(ModularEquipmentVisualSpec spec, AvatarGenderArchetype gender, string bodyPresetId, ref float pieceGloveOffset)
         {
             string genderedPath = AvatarCoverageRules.ResolveGenderedModelPath(spec.ResourceBasePath, gender);
             GameObject prefab = ResolvePrefab(genderedPath) ?? ResolvePrefab(spec.ResourceBasePath);
             if (prefab == null) return false;
 
+            var conformalFit = ComputeLiveConformalFit(spec.Slot, spec.ResourceBasePath, gender, bodyPresetId);
+            _activeConformalFits[spec.Slot] = conformalFit;
+
             // Se o prefab possui SkinnedMeshRenderer (ex.: armaduras, calças, botas, luvas, elmos e coroas riggadas
             // diretamente no MasterSkeleton Avatar_M01/F01), usa sempre o caminho Skinned com bindpose exato!
             bool prefabHasSkinned = prefab.GetComponentInChildren<SkinnedMeshRenderer>(true) != null;
             if (spec.AttachmentKind == ModularArmorAttachmentKind.RigidSocket && !prefabHasSkinned)
-                return MountRigidSocketPiece(prefab, spec, gender, ref pieceGloveOffset);
+                return MountRigidSocketPiece(prefab, spec, gender, conformalFit, ref pieceGloveOffset);
 
             // Peça Skinned Modular: instancia temporariamente, extrai SkinnedMeshRenderers para EquippedMeshesRoot,
             // descarta ossos duplicados e qualquer Animator do prefab, e remapeia smr.bones no MasterSkeleton!
@@ -535,12 +768,15 @@ namespace PlanetDiscover.Presentation.Characters
                 // Fallback AAA: prefab existe mas é malha rígida
                 tempRoot.SetActive(false);
                 SafeDestroy(tempRoot);
-                return MountRigidSocketPiece(prefab, spec, gender, ref pieceGloveOffset);
+                return MountRigidSocketPiece(prefab, spec, gender, conformalFit, ref pieceGloveOffset);
             }
 
             int mountedCount = 0;
             Transform targetRootBone = _hipsBone != null ? _hipsBone : transform;
             Bounds compensatedBounds = ComputeAntiCullingLocalBounds(targetRootBone);
+            Dictionary<Transform, Transform> slotProxyMap = conformalFit.IsIdentity
+                ? null
+                : new Dictionary<Transform, Transform>(6);
 
             for (int i = 0; i < smrs.Length; i++)
             {
@@ -550,7 +786,16 @@ namespace PlanetDiscover.Presentation.Characters
                 Transform[] srcBones = smr.bones;
                 Transform[] remapped = new Transform[srcBones != null ? srcBones.Length : 0];
                 for (int b = 0; b < remapped.Length; b++)
-                    remapped[b] = ResolveBoneWithParentChain(srcBones[b]);
+                {
+                    Transform resolved = ResolveBoneWithParentChain(srcBones[b]);
+                    if (slotProxyMap != null && resolved != null)
+                    {
+                        string canon = EquipmentFitRules.CanonicalBoneName(resolved.name);
+                        if (IsConformalZoneBoneForSlot(spec.Slot, canon, out bool applyOffset))
+                            resolved = GetOrCreateConformalBoneProxy(spec.Slot, resolved, canon, conformalFit, applyOffset, slotProxyMap);
+                    }
+                    remapped[b] = resolved;
+                }
 
                 // Move somente o objeto do SkinnedMeshRenderer para EquippedMeshesRoot
                 smr.transform.SetParent(_equippedRoot, false);
@@ -591,10 +836,14 @@ namespace PlanetDiscover.Presentation.Characters
                     targetSocket = ResolveBone(spec.SocketBoneName) ?? targetSocket;
 
                 mr.transform.SetParent(targetSocket, false);
-                mr.transform.localPosition = Vector3.zero;
+                mr.transform.localPosition = new Vector3(0f, conformalFit.OffsetY, conformalFit.OffsetZ);
                 mr.transform.localRotation = Quaternion.identity;
                 float sc = gender == AvatarGenderArchetype.Female ? FemaleRigidSocketScale : 1.0f;
-                mr.transform.localScale = ComputeBoneCompensatedScale(targetSocket, sc);
+                Vector3 baseComp = ComputeBoneCompensatedScale(targetSocket, sc);
+                mr.transform.localScale = new Vector3(
+                    baseComp.x * conformalFit.ScaleX,
+                    baseComp.y * conformalFit.ScaleY,
+                    baseComp.z * conformalFit.ScaleZ);
                 ConfigureMountedRendererLighting(mr, spec.ResourceBasePath);
                 TrackSpawned(spec.Slot, mr.gameObject);
                 mountedCount++;
@@ -606,7 +855,7 @@ namespace PlanetDiscover.Presentation.Characters
             return mountedCount > 0;
         }
 
-        private bool MountRigidSocketPiece(GameObject prefab, ModularEquipmentVisualSpec spec, AvatarGenderArchetype gender, ref float pieceGloveOffset)
+        private bool MountRigidSocketPiece(GameObject prefab, ModularEquipmentVisualSpec spec, AvatarGenderArchetype gender, ArmorConformalFitResult conformalFit, ref float pieceGloveOffset)
         {
             if (prefab == null || spec == null) return false;
 
@@ -617,7 +866,7 @@ namespace PlanetDiscover.Presentation.Characters
             int mountedCount = 0;
 
             Transform primarySocket = ResolveSocketForSlot(spec.Slot, spec.SocketBoneName, mirrored: false) ?? _hipsBone ?? transform;
-            if (MountSingleRigidInstance(prefab, primarySocket, spec, baseScale, isMirroredLeft: false, isGauntletProp, ref pieceGloveOffset))
+            if (MountSingleRigidInstance(prefab, primarySocket, spec, baseScale, conformalFit, isMirroredLeft: false, isGauntletProp, ref pieceGloveOffset))
                 mountedCount++;
 
             if (spec.AttachToBothSides && !string.IsNullOrEmpty(spec.MirrorSocketBoneName))
@@ -625,7 +874,7 @@ namespace PlanetDiscover.Presentation.Characters
                 Transform mirrorSocket = ResolveSocketForSlot(spec.Slot, spec.MirrorSocketBoneName, mirrored: true);
                 if (mirrorSocket != null && mirrorSocket != primarySocket)
                 {
-                    if (MountSingleRigidInstance(prefab, mirrorSocket, spec, baseScale, isMirroredLeft: true, isGauntletProp, ref pieceGloveOffset))
+                    if (MountSingleRigidInstance(prefab, mirrorSocket, spec, baseScale, conformalFit, isMirroredLeft: true, isGauntletProp, ref pieceGloveOffset))
                         mountedCount++;
                 }
             }
@@ -638,6 +887,7 @@ namespace PlanetDiscover.Presentation.Characters
             Transform socket,
             ModularEquipmentVisualSpec spec,
             float uniformScale,
+            ArmorConformalFitResult conformalFit,
             bool isMirroredLeft,
             bool isGauntletProp,
             ref float pieceGloveOffset)
@@ -660,6 +910,10 @@ namespace PlanetDiscover.Presentation.Characters
             }
 
             Vector3 compScale = ComputeBoneCompensatedScale(socket, uniformScale);
+            compScale = new Vector3(
+                compScale.x * conformalFit.ScaleX,
+                compScale.y * conformalFit.ScaleY,
+                compScale.z * conformalFit.ScaleZ);
             if (isMirroredLeft)
                 compScale.x = -Mathf.Abs(compScale.x);
 
@@ -668,12 +922,12 @@ namespace PlanetDiscover.Presentation.Characters
             {
                 float invY = Mathf.Abs(socket.lossyScale.y) > 0.0001f ? 1f / socket.lossyScale.y : 1f;
                 float rootScale = Mathf.Max(0.1f, Mathf.Abs(transform.lossyScale.y));
-                inst.transform.localPosition = new Vector3(0f, 0.04f * invY * rootScale, 0f);
+                inst.transform.localPosition = new Vector3(0f, (0.04f + conformalFit.OffsetY) * invY * rootScale, conformalFit.OffsetZ * invY * rootScale);
                 inst.transform.localRotation = Quaternion.Euler(0f, isMirroredLeft ? 180f : 0f, 0f);
             }
             else
             {
-                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localPosition = new Vector3(0f, conformalFit.OffsetY, conformalFit.OffsetZ);
                 inst.transform.localRotation = Quaternion.identity;
                 bool isWeaponProp = !string.IsNullOrEmpty(spec.ResourceBasePath)
                     && spec.ResourceBasePath.IndexOf("Models/Weapons/", StringComparison.OrdinalIgnoreCase) >= 0;
@@ -788,12 +1042,12 @@ namespace PlanetDiscover.Presentation.Characters
             }
 
             // Vincula automaticamente as texturas PBR 1K (Albedo + Normal + Emissive) de Textures/Equipment/<key>_*
-            // (ou preserva materiais nativos multi-slot válidos como a Diadema Astral); cai no upgrader só se estiver quebrado!
+            // com perfis multi-slot forjados (_ArmorPlate / _UnderSuit / _ArmorTrim) ou preserva materiais CAD nativos!
             bool boundPbr = EquipmentPbrMaterialBinder.ApplyExternalPbrOrPreserveNative(
                 ren.gameObject,
                 resourcePath ?? ren.name,
                 disableShadows: false,
-                emissionIntensity: 1.35f);
+                emissionIntensity: 1.45f);
 
             if (!boundPbr)
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(ren.gameObject, resourcePath ?? ren.name);
@@ -805,19 +1059,33 @@ namespace PlanetDiscover.Presentation.Characters
             _activeSoleThickness = Mathf.Clamp(soleThickness, 0f, 0.08f);
             _activeGloveOuterOffset = Mathf.Clamp(gloveOuterOffset, 0f, 0.06f);
 
-            // 1. Atualiza os 5 BlendShapes (Shrink_Torso/Arms/Hands/Legs/Feet -> 0 ou 100) sem ler mesh.vertices
+            bool hasMountedArmor = _spawnedBySlot.TryGetValue(EquipmentSlot.Armor, out var armorList) && armorList != null && armorList.Count > 0;
+            bool hasMountedPants = _spawnedBySlot.TryGetValue(EquipmentSlot.LegShinKnee, out var legsList) && legsList != null && legsList.Count > 0;
+
+            // 1. Atualiza os BlendShapes (Shrink_Torso/Arms/Hands/Legs/Feet/ShouldersLite -> 0 ou 100) sem ler mesh.vertices
+            //    Suprime o encolhimento agressivo de 50mm no deltoide (Shrink_Shoulders) que criava picos triangulares no ombro!
             if (_baseBodySmr != null)
             {
                 for (int i = 0; i < ShrinkShapeKeyNames.Length; i++)
                 {
                     string key = ShrinkShapeKeyNames[i];
                     if (_bodyBlendShapeIndices.TryGetValue(key, out int idx) && idx >= 0)
-                        _baseBodySmr.SetBlendShapeWeight(idx, AvatarCoverageRules.GetBlendShapeWeight(mask, key));
+                    {
+                        float w = SuppressVertexColorBlackBleed
+                            ? ArmorShaderCoveragePolicy.ComputeSafeBlendShapeWeight(mask, key, hasConformalClosedArmor: hasMountedArmor)
+                            : AvatarCoverageRules.GetBlendShapeWeight(mask, key);
+                        _baseBodySmr.SetBlendShapeWeight(idx, w);
+                    }
                 }
 
                 // 2. Atualiza MaterialPropertyBlock no corpo (SRP Batcher safe — zero duplicação de Material!)
-                var covered = AvatarCoverageRules.GetShaderCoveredZones(mask);
+                //    Usa ArmorShaderCoveragePolicy para eliminar o artefato de bordas pretas serrilhadas/rasgadas no peito/ombros!
+                var covered = SuppressVertexColorBlackBleed
+                    ? ArmorShaderCoveragePolicy.ComputeSafeShaderCoveredZones(mask, _activeArmorModelPath, gender, hasMountedArmor, hasMountedPants)
+                    : AvatarCoverageRules.GetShaderCoveredZones(mask);
                 var discard = AvatarCoverageRules.GetShaderDiscardMask(mask);
+                _lastAppliedShaderCoveredZones = covered;
+
                 _bodyMpb ??= new MaterialPropertyBlock();
                 _baseBodySmr.GetPropertyBlock(_bodyMpb);
                 _bodyMpb.SetVector(PropCoveredZones, new Vector4(covered.X, covered.Y, covered.Z, covered.W));
@@ -907,9 +1175,9 @@ namespace PlanetDiscover.Presentation.Characters
             return loaded;
         }
 
-        private static string BuildSignature(CombatUnitState u, AvatarGenderArchetype g)
+        private static string BuildSignature(CombatUnitState u, AvatarGenderArchetype g, string bodyPresetId)
         {
-            return $"{(int)g}|{u.EquippedHeadpieceId}|{u.EquippedArmorId}|{u.EquippedArmId}|{u.EquippedForearmId}|{u.EquippedGlovesId}|{u.EquippedLegShinKneeId}|{u.EquippedFeetId}";
+            return $"{(int)g}|{bodyPresetId}|{u.EquippedHeadpieceId}|{u.EquippedArmorId}|{u.EquippedArmId}|{u.EquippedForearmId}|{u.EquippedGlovesId}|{u.EquippedLegShinKneeId}|{u.EquippedFeetId}";
         }
     }
 }

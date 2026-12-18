@@ -513,6 +513,8 @@ namespace PlanetDiscover.Core.Cosmos
         public List<BlackHolePhysicsBody> BlackHoles { get; } = new List<BlackHolePhysicsBody>();
         public List<AsteroidPhysicsBody> Asteroids { get; } = new List<AsteroidPhysicsBody>();
         public List<SpaceCometPhysicsBody> Comets { get; } = new List<SpaceCometPhysicsBody>();
+        public CelestialBodyPhysicsState SecretAetherPlanetBody { get; private set; }
+        public bool IsSecretAetherPlanetUnlocked { get; private set; }
         public SpaceFlightTelemetry Telemetry { get; private set; }
         public string SelectedTargetBodyId { get; private set; } = PlanetConquestManager.RecommendedFirstBasePlanetId;
         public float SimulationClockSeconds { get; private set; }
@@ -575,7 +577,8 @@ namespace PlanetDiscover.Core.Cosmos
             for (int i = 0; i < count; i++)
             {
                 var p = galaxy.Planets[i];
-                if (p == null) continue;
+                if (p == null || string.Equals(p.PlanetId, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase))
+                    continue;
 
                 float semiMajor = (58f + i * 26f) * CosmicDistanceScaleMultiplier + CosmicOrbitInnerOffset;
                 float ecc = 0.02f + (i % 4) * 0.025f;
@@ -746,6 +749,62 @@ namespace PlanetDiscover.Core.Cosmos
             };
             EvaluateKeplerPositionAndVelocity(mothershipHub);
             OrbitalHubs.Add(mothershipHub);
+            SecretAetherPlanetBody = null;
+            IsSecretAetherPlanetUnlocked = false;
+        }
+
+        /// <summary>
+        /// Registra ou remove dinamicamente o Planeta Secreto (<c>planet_secret_aether</c> — Santuário do Éter)
+        /// na física orbital sem alterar a contagem canônica de 27 corpos em mundos novos bloqueados.
+        /// Órbita verificada livre de colisões (&gt; 6.5 km de folga, &lt; 20 km de raio máximo).
+        /// </summary>
+        public CelestialBodyPhysicsState EnsureSecretPlanetAetherRegistered(bool unlocked = true)
+        {
+            if (!unlocked)
+            {
+                IsSecretAetherPlanetUnlocked = false;
+                for (int i = Bodies.Count - 1; i >= 0; i--)
+                {
+                    if (Bodies[i] != null && string.Equals(Bodies[i].BodyId, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase))
+                        Bodies.RemoveAt(i);
+                }
+                SecretAetherPlanetBody = null;
+                return null;
+            }
+
+            var existing = GetBody(SecretPlanetBiomeRegistry.SecretPlanetId);
+            if (existing != null)
+            {
+                SecretAetherPlanetBody = existing;
+                IsSecretAetherPlanetUnlocked = true;
+                return existing;
+            }
+
+            const float secretSemiMajor = 14800f;
+            const float secretBaseRadius = 9.5f;
+            float keplerOmega = (float)(Math.Sqrt(SunGravitationalParam / (secretSemiMajor * secretSemiMajor * secretSemiMajor)) * 0.11f) * PlanetOrbitalMotionScale;
+            var body = new CelestialBodyPhysicsState
+            {
+                BodyId = SecretPlanetBiomeRegistry.SecretPlanetId,
+                Name = SecretPlanetBiomeRegistry.SecretPlanetDisplayName,
+                IsStar = false,
+                VisualPlanetIndex = 28,
+                SurfaceRadius = secretBaseRadius,
+                AtmosphereRadius = secretBaseRadius + 3.5f,
+                DockingOrbitRadius = secretBaseRadius + 19.0f,
+                SemiMajorAxis = secretSemiMajor,
+                Eccentricity = 0.02f,
+                InclinationDeg = 7.5f,
+                OrbitalAngleRad = 3.3161f,
+                AngularSpeedRadPerSec = keplerOmega
+            };
+            AssignBodyMassGravityAndMagnetosphere(body, massEarth: 6.40f, surfaceG: 2.15f, magGauss: 14.5f, CelestialGravityClass.SuperEarth, dipoleTiltDeg: 14.5f);
+            ApplyCosmicPlanetScale(body);
+            EvaluateKeplerPositionAndVelocity(body);
+            Bodies.Add(body);
+            SecretAetherPlanetBody = body;
+            IsSecretAetherPlanetUnlocked = true;
+            return body;
         }
 
         public CelestialBodyPhysicsState GetBody(string bodyId)

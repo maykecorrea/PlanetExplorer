@@ -329,6 +329,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             SetupAbyssPresentation();
             Banter.LineStarted += l => { };
             RefreshWorldFromProgress();
+            InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "VaelMora");
 
             if (playArrival)
             {
@@ -1189,6 +1190,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             _dodgeCd -= dt; _dodgeT -= dt; _invulnT -= dt;
             if (!keysBlocked && GameInputBindings.WasPressed(GameInputAction.SprintDodge) && _dodgeCd <= 0f && wish.sqrMagnitude > 0.01f && !SerpentDodgeLocked)
             {
+                if (IsVmHeroCastingActive) CancelVmActiveCast("dodge");
                 NotifySerpentDodge();
                 _dodgeT = 0.3f; _dodgeCd = 0.8f * SerpentDodgeCooldownScale; _invulnT = 0.35f; _heroAnim?.TriggerDodge();
                 if (Mode == VmMode.Arena) NotifyVaelDash(_hero.position, wish);
@@ -1196,6 +1198,8 @@ namespace PlanetDiscover.Presentation.VaelMora
             float speed = (_dodgeT > 0f ? 14f : (sprint ? SprintSpeed : WalkSpeed)) * (Mode == VmMode.Arena ? VaelMoveScale : 1f);
             if (_heroUnit?.Statuses != null && _heroUnit.Statuses.Count > 0)
                 speed *= MapStatusRules.MoveSpeedMultiplier(_heroUnit.Statuses);
+            if (IsVmHeroCastingActive)
+                speed *= ResolveVmCastMoveSpeedMultiplier();
             if (RootSnared) speed = 0f;
             var target = wish * speed;
             float accelRate = wish.sqrMagnitude > 0.01f ? 14f : 18f;
@@ -2040,6 +2044,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 Die(Ui("vaelmora.ui.party_down"));
                 return;
             }
+            NotifyVmHeroHitDuringCast();
             TryRetaliateOnHeroHit(from);
         }
 

@@ -44,6 +44,9 @@ namespace PlanetDiscover.Presentation.Dream
         public bool Initialized { get; private set; }
         /// <summary>Mundo montado e atores prontos (a montagem orçada leva vários frames em Play).</summary>
         public bool Ready { get; private set; }
+        public int LastVisualGuardFailures { get; private set; }
+        public int CurrentBasicComboStep => _dreamBasicComboStep;
+        public bool IsBeamingToMotherShip => _beamToMotherShipStarted || (_dreamMinimap != null && _dreamMinimap.IsBeamingToShip);
         /// <summary>Orçamento de montagem por frame em Play (o vídeo/nebulosa do loading continua fluido).</summary>
         public const double BuildBudgetMs = 4.0;
         public static string LastBuildReport { get; private set; } = "";
@@ -66,6 +69,7 @@ namespace PlanetDiscover.Presentation.Dream
 
         private float _vy, _camYaw, _camPitch = 16f, _camDist = 7.5f, _lucidExtended, _heroHp = HeroMaxHp, _deathT = -1f, _talkT = -1f;
         private bool _grounded, _waking, _revealing;
+        private bool _beamToMotherShipStarted;
         private float _revealK;
         private Vector3 _lastSafe, _prevHeroPos;
         private float _safeTimer;
@@ -211,9 +215,12 @@ namespace PlanetDiscover.Presentation.Dream
             }
             if (Tier == DreamTier.Pesadelo) _nightmare = new DreamNightmare(World, World.DynamicRoot);
 
+            DreamBudget.CurrentStep = "visual-guard";
+            LastVisualGuardFailures = InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "DreamWorld." + Tier);
+
             DreamWorldState.ForcedAwake += OnForcedAwake;
             if (Application.isPlaying) LoadingPreloadDirector.Ensure()?.RegisterSource(this, CollectPreloadCandidates);
-            World.Log.Add($"[Dream] tier={Tier} crystals={Crystals} sleep={SleepTotal:0}s partner={_partner != null}");
+            World.Log.Add($"[Dream] tier={Tier} crystals={Crystals} sleep={SleepTotal:0}s partner={_partner != null} visualGuardFailures={LastVisualGuardFailures}");
             Ready = true;
             Debug.Log(string.Join("\n", World.Log));
         }
@@ -231,8 +238,11 @@ namespace PlanetDiscover.Presentation.Dream
 
         private void OnForcedAwake()
         {
-            // load de save no meio do sonho: o save restaura a cena — só limpamos o estado local
+            // load de save no meio do sonho: o save restaura a cena — só limpamos o estado local e retorno pendente
             _waking = true;
+            _dreamBasicCombo.Reset();
+            _dreamBasicComboStep = 0;
+            KharDunSceneRuntimeController.PendingDreamReturn = default;
         }
 
         private string L(DreamLine l) => DreamLines.T(l, _pt);
@@ -530,9 +540,9 @@ namespace PlanetDiscover.Presentation.Dream
             }
             else
             {
-                var cap = GameObject.CreatePrimitive(PrimitiveType.Capsule); cap.name = "DreamHero_Fallback";
-                cap.transform.SetParent(World.Root, false); _hero = cap.transform; _heroFoot = 1f; PrepActor(_hero);
-                _hero.position = new Vector3(spawn.x, g + 1f, spawn.z);
+                var fb = SpawnAstralAvatarFallback("DreamHero_Fallback", World.Root);
+                _hero = fb.transform; _heroFoot = 0f; PrepActor(_hero);
+                _hero.position = new Vector3(spawn.x, g, spawn.z);
             }
             _camYaw = World.HeroSpawnYaw;
             _lastSafe = _hero.position; _prevHeroPos = _hero.position;
@@ -560,6 +570,27 @@ namespace PlanetDiscover.Presentation.Dream
             SnapCamera();
         }
 
+        private static GameObject SpawnAstralAvatarFallback(string objectName, Transform parent)
+        {
+            var prefab = DreamWorldBuilder.LoadDreamAssetPrefab("dream_astral_avatar_fallback");
+            if (prefab != null)
+            {
+                var inst = Instantiate(prefab, parent, false);
+                inst.name = objectName;
+                foreach (var c in inst.GetComponentsInChildren<Collider>(true)) DreamWorldBuilder.Kill(c);
+                return inst;
+            }
+            var go = new GameObject(objectName);
+            go.transform.SetParent(parent, false);
+            var profile = new List<Vector2>
+            {
+                new Vector2(0.32f, 0f), new Vector2(0.28f, 0.9f), new Vector2(0.24f, 1.4f), new Vector2(0.16f, 1.78f), new Vector2(0.03f, 1.82f)
+            };
+            go.AddComponent<MeshFilter>().sharedMesh = DreamMeshes.Lathe(profile, 16, objectName + "_Mesh", new Color(0.55f, 0.72f, 1f), Color.white);
+            go.AddComponent<MeshRenderer>().sharedMaterial = DreamMaterials.Surface("AstralAvatarFallback", new Color(0.2f, 0.25f, 0.45f), new Color(0.45f, 0.75f, 1f), new Color(0.7f, 0.9f, 1f), 0.2f, 0.35f, 0.55f);
+            return go;
+        }
+
         /// <summary>Koor em etapas (instância / clipes / perfil / espada / pé), um frame cada; mesma sequência de
         /// <see cref="HeroRuntimeSpawnAndLocomotion.ConfigureExistingPartnerActor"/>, só que fatiada e cronometrada.</summary>
         private IEnumerator SpawnPartner()
@@ -571,7 +602,7 @@ namespace PlanetDiscover.Presentation.Dream
             var prefab = Resources.Load<GameObject>(ValeriusModelResourcePath);
             GameObject go;
             if (prefab != null) go = Instantiate(prefab, World.Root);
-            else { go = GameObject.CreatePrimitive(PrimitiveType.Capsule); go.transform.SetParent(World.Root, false); }
+            else go = SpawnAstralAvatarFallback("Dream_Partner_ValeriusKorr", World.Root);
             go.name = "Dream_Partner_ValeriusKorr";
             go.transform.position = new Vector3(p.x, g, p.z); go.transform.rotation = Quaternion.Euler(0, World.HeroSpawnYaw, 0); go.transform.localScale = Vector3.one;
             PrepActor(go.transform);
@@ -658,7 +689,14 @@ namespace PlanetDiscover.Presentation.Dream
             if (World == null) return;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             AnimateWorld(dt);
-            if (_hero == null || _waking) { UpdateCamera(dt); return; }
+            if (_waking) { UpdateCamera(dt); return; }
+            if (IsBeamingToMotherShip)
+            {
+                LockExitForBeamToMotherShip();
+                UpdateCamera(dt);
+                return;
+            }
+            if (_hero == null) { UpdateCamera(dt); return; }
 
             PollDreamUnifiedShortcutsAndMenuGate();
             TickDreamUnifiedHud(dt);
@@ -769,6 +807,8 @@ namespace PlanetDiscover.Presentation.Dream
 
         private Transform _dreamTargetEcho;
         private bool _dreamAutoHuntChain;
+        private readonly DreamBasicComboTracker _dreamBasicCombo = new DreamBasicComboTracker();
+        private int _dreamBasicComboStep;
 
         private WeaponBasicAttackProfile ResolveDreamHeroBasicWeaponProfile()
         {
@@ -1003,7 +1043,11 @@ namespace PlanetDiscover.Presentation.Dream
 
             string key = "[F] ";
             if (bestT != null) _hud?.SetPrompt(key + (_pt ? bestT.PromptPt : bestT.PromptEn));
-            else if (bestI != null) _hud?.SetPrompt(key + (_pt ? bestI.PromptPt : bestI.PromptEn));
+            else if (bestI != null)
+            {
+                if (bestI.T != null) InteractableVisualGuard.VerifyRuntime(bestI.T.gameObject, "DreamWorld.Prompt");
+                _hud?.SetPrompt(key + (_pt ? bestI.PromptPt : bestI.PromptEn));
+            }
             else _hud?.SetPrompt(null);
 
             if (IsDreamMenuOpen || UIInputBlocker.AreConfirmKeysBlocked) return;
@@ -1112,6 +1156,8 @@ namespace PlanetDiscover.Presentation.Dream
         private void TickNightmare(float dt)
         {
             if (_nightmare == null) return;
+            _dreamBasicCombo.Tick(dt);
+            float comboResetWindow = DreamNightmare.HeroAttackCooldown + AttackTimingRules.ComboResetSeconds + 0.15f;
             bool allowAttack = !IsDreamMenuOpen && !UIInputBlocker.AreGameplayKeysBlocked;
             Vector3 heroFeet = _hero.position - Vector3.up * _heroFoot;
             bool attack = false;
@@ -1206,14 +1252,17 @@ namespace PlanetDiscover.Presentation.Dream
                     if (face.sqrMagnitude > 0.001f) _hero.rotation = Quaternion.LookRotation(face.normalized, Vector3.up);
                 }
 
+                int comboStep = _dreamBasicCombo.Advance(comboResetWindow);
+                _dreamBasicComboStep = comboStep;
+                string basicTag = "basic_" + (comboStep + 1);
                 if (_heroAnim != null)
                 {
-                    string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, 0, weaponProfile, out var st);
-                    _heroAnim.PlayTimedAction(clip, st, PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.18f), "dream_ranged_basic", aimPos, HeroAnimationController.StrikeBlendSeconds, PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(0.7f), PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(2.2f), PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.85f));
+                    string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, comboStep, weaponProfile, out var st);
+                    _heroAnim.PlayTimedAction(clip, st, PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.18f), basicTag, aimPos, HeroAnimationController.StrikeBlendSeconds, PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(0.7f), PlanetDiscover.Core.Combat.CombatTuning.FasterPlayback(2.2f), PlanetDiscover.Core.Combat.CombatTuning.FasterSeconds(0.85f));
                 }
 
                 var wpnCtrl = _hero.GetComponent<CharacterWeaponAttachmentController>() ?? _hero.GetComponentInChildren<CharacterWeaponAttachmentController>();
-                wpnCtrl?.TriggerWeaponSwingTrail(0.32f, new Color(weaponProfile.PrimaryR, weaponProfile.PrimaryG, weaponProfile.PrimaryB), 1.05f);
+                wpnCtrl?.TriggerWeaponSwingTrail(0.32f, new Color(weaponProfile.PrimaryR, weaponProfile.PrimaryG, weaponProfile.PrimaryB), comboStep == DreamBasicComboTracker.StepCount - 1 ? 1.18f : 1.05f);
 
                 var runner = WeaponBasicProjectileRunner.EnsureFor(this);
                 Transform capturedEcho = aimedEcho;
@@ -1228,7 +1277,7 @@ namespace PlanetDiscover.Presentation.Dream
                         (shotIdx, totalShots, hitPos) =>
                         {
                             float shotDmg = totalShots > 1 ? DreamNightmare.HeroAttackDamage * (1.12f / totalShots) : DreamNightmare.HeroAttackDamage;
-                            var wetMod = PlanetDiscover.Core.World.WetEnvironmentElementalRules.EvaluateCurrent(weaponProfile.ImpactElement, "dream_ranged_basic");
+                            var wetMod = PlanetDiscover.Core.World.WetEnvironmentElementalRules.EvaluateCurrent(weaponProfile.ImpactElement, basicTag);
                             if (wetMod.IsModified) shotDmg = Mathf.Max(1f, shotDmg * wetMod.DamageMultiplier);
                             if (capturedEcho != null && _nightmare.IsEchoAlive(capturedEcho))
                             {
@@ -1240,7 +1289,8 @@ namespace PlanetDiscover.Presentation.Dream
                                         wetMod.Affinity == PlanetDiscover.Core.World.WetElementalAffinity.Boosted ? DamagePopupKind.Lightning : DamagePopupKind.Fire,
                                         false, false, wetMod.ShortTagPt);
                             }
-                        });
+                        },
+                        comboStep);
                 }
                 else if (capturedEcho != null)
                 {
@@ -1249,7 +1299,28 @@ namespace PlanetDiscover.Presentation.Dream
             }
 
             float dmg = _nightmare.Tick(dt, heroFeet, _heroHp > 0f, p => SampleGround(p), out bool swung, meleeAttackTrigger, _hero.forward);
-            if (swung && !rangedFiredNow) _heroAnim?.PlaySkillChoreography("skill_basic_strike", _hero.position + _hero.forward * 2f, 0.6f);
+            if (swung && !rangedFiredNow)
+            {
+                int comboStep = _dreamBasicCombo.Advance(comboResetWindow);
+                _dreamBasicComboStep = comboStep;
+                string basicTag = "basic_" + (comboStep + 1);
+                Vector3 meleeAim = (_dreamTargetEcho != null && _nightmare.IsEchoAlive(_dreamTargetEcho))
+                    ? _dreamTargetEcho.position
+                    : (_hero.position + _hero.forward * 2.2f);
+                if (_heroAnim != null)
+                {
+                    string clip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(_heroAnim, comboStep, weaponProfile, out var st);
+                    var tempo = weaponProfile != null ? AttackTimingRules.TempoFor(weaponProfile.WeaponKind) : AttackTempoClass.Standard;
+                    float desiredImpact = AttackTimingRules.ImpactSecondsFor(
+                        DreamNightmare.HeroAttackCooldown,
+                        DreamNightmare.HeroAttackCooldown,
+                        tempo,
+                        finisher: comboStep == DreamBasicComboTracker.StepCount - 1);
+                    _heroAnim.PlayCycleAction(clip, st, desiredImpact, DreamNightmare.HeroAttackCooldown, basicTag, meleeAim, HeroAnimationController.StrikeBlendSeconds);
+                }
+                var wpnCtrl = _hero.GetComponent<CharacterWeaponAttachmentController>() ?? _hero.GetComponentInChildren<CharacterWeaponAttachmentController>();
+                wpnCtrl?.TriggerWeaponSwingTrail(0.30f, null, comboStep == DreamBasicComboTracker.StepCount - 1 ? 1.15f : 1.0f);
+            }
             if (dmg > 0f && _heroHp > 0f)
             {
                 _heroHp -= dmg;
@@ -1259,6 +1330,8 @@ namespace PlanetDiscover.Presentation.Dream
                 {
                     _heroHp = 0f;
                     _deathT = 0f;
+                    _dreamBasicCombo.Reset();
+                    _dreamBasicComboStep = 0;
                     _heroAnim?.TriggerDeath();
                 }
                 else if (_heroHp > 0f && AutoAttackToggleState.Enabled && _nightmare != null)
@@ -1538,8 +1611,22 @@ namespace PlanetDiscover.Presentation.Dream
         }
 
         // ------------------------------------------------------------------ sono / acordar
+        private void LockExitForBeamToMotherShip()
+        {
+            if (_beamToMotherShipStarted) return;
+            _beamToMotherShipStarted = true;
+            _dreamBasicCombo.Reset();
+            _dreamBasicComboStep = 0;
+            ClearDreamInputGates();
+            _nightmare?.Clear();
+            DreamWorldState.End();
+            DreamWorldState.ClearTicket();
+            KharDunSceneRuntimeController.PendingDreamReturn = default;
+        }
+
         private void TickSleep(float dt)
         {
+            if (_waking || IsBeamingToMotherShip) return;
             SleepRemaining -= dt;
             float warn = DreamWorldRules.WakeWarningAlpha(SleepRemaining, Time.time);
             if (_hud != null)
@@ -1554,8 +1641,10 @@ namespace PlanetDiscover.Presentation.Dream
 
         public void BeginWake(DreamWakeReason reason)
         {
-            if (_waking) return;
+            if (_waking || IsBeamingToMotherShip) return;
             _waking = true;
+            _dreamBasicCombo.Reset();
+            _dreamBasicComboStep = 0;
             ClearDreamInputGates();
             _nightmare?.Clear();
             if (!DreamWorldDirector.Wake(reason))
@@ -1650,7 +1739,7 @@ namespace PlanetDiscover.Presentation.Dream
         {
             heavy = _nightmare != null && _nightmare.Alive > 0;
             var t = DreamWorldState.Ticket;
-            if (!DreamWorldState.IsDreaming || !t.IsValid || _waking) return false;
+            if (!DreamWorldState.IsDreaming || !t.IsValid || _waking || IsBeamingToMotherShip) return false;
             // "distância" = segundos de sono restantes: o vídeo dream_wake fica sempre preparado; a cena de volta
             // só estaciona nos últimos ~25 s (e nunca em combate) — o despertar por timer fica instantâneo.
             into.Add(new PreloadCandidate

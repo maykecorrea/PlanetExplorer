@@ -83,8 +83,8 @@ namespace PlanetDiscover.Core.Items
                 [EscudoFornalhaKargosId] = "ferrum_iron_general",
                 [DiademaPrismaNoZeroId] = "nozero_prism_architect",
                 [NucleoRelojoeiroHidraId] = "monster_mechanical_dragon",
-                [CoroaOraculoMiragemId] = "mirage_oracle_sphinx",
-                [ManoplasSoberanaVyrId] = "vyr_bio_sovereign",
+                [CoroaOraculoMiragemId] = "mirage_psychic_parasite",
+                [ManoplasSoberanaVyrId] = "vyr_corrupted_alchemist",
                 [AnelSingularidadeFendaId] = "rift_void_dreadnought",
                 [BaluarteEclipseEternoId] = "eclipse_umbral_warden",
                 [MedalhaoEterMalakorId] = "malakor_sovereign_eclipse"
@@ -409,7 +409,7 @@ namespace PlanetDiscover.Core.Items
                 EquipSlot = EquipmentSlot.Headpiece,
                 RarityTier = EquipmentRarityTier.BossUnique,
                 IsBossExclusive = true,
-                BossSourceSpeciesId = "mirage_oracle_sphinx",
+                BossSourceSpeciesId = "mirage_psychic_parasite",
                 ResourceModelPath = "Models/Equipment/elm_t4_coroa_estelar",
                 BasePrice = 8900,
                 MaxStack = 1,
@@ -426,7 +426,7 @@ namespace PlanetDiscover.Core.Items
                 ThumbnailResourcePath = "Textures/UI/Items/elm_t4_coroa_estelar"
             });
 
-            // 8. Selva de Vyr — Soberana Bioluminescente de Vyr (Lv. 74-78)
+            // 8. Selva de Vyr — Alquimista Corrompido da Ordem / Soberana de Vyr (Lv. 74-78)
             add(new ItemDefinition
             {
                 Id = ManoplasSoberanaVyrId,
@@ -437,7 +437,7 @@ namespace PlanetDiscover.Core.Items
                 EquipSlot = EquipmentSlot.Gloves,
                 RarityTier = EquipmentRarityTier.BossUnique,
                 IsBossExclusive = true,
-                BossSourceSpeciesId = "vyr_bio_sovereign",
+                BossSourceSpeciesId = "vyr_corrupted_alchemist",
                 ResourceModelPath = "Models/Equipment/luv_t5_luvas_arquiteto",
                 BasePrice = 11500,
                 MaxStack = 1,

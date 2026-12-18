@@ -1,10 +1,16 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Core.Story;
+using PlanetDiscover.Presentation;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -76,10 +82,11 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.That(duel1v1.HeroAvgHitDamage, Is.InRange(2, 4), $"Dano inicial Lv.1 vs Lv.1 deve ser pequeno (2..4), foi {duel1v1.HeroAvgHitDamage}.");
             Assert.That(duel1v1.EnemyAvgHitDamage, Is.InRange(1, 3), $"Dano do monstro Lv.1 no herói Lv.1 deve ser pequeno (1..3), foi {duel1v1.EnemyAvgHitDamage}.");
 
-            // 2) Lv.1 vs Lv.2: com monstros +150% HP / +50% DEF, ir sem tática perde rápido e tática+poção causa muito mais dano e cura %HP/s!
+            // 2) Lv.1 vs Lv.2: ir sem tática perde, mas tática (flanco/críticos) + Poção T1 %HP/s vence a luta!
             var duel1v2Reckless = CombatEarlyGameBalanceSystem.SimulateEarlyDuel(heroLevel: 1, enemyLevel: 2, useSkilledTacticsAndCrits: false, healingPotionsTierToUse: 0);
             var duel1v2Skilled = CombatEarlyGameBalanceSystem.SimulateEarlyDuel(heroLevel: 1, enemyLevel: 2, useSkilledTacticsAndCrits: true, healingPotionsTierToUse: 1);
             Assert.IsFalse(duel1v2Reckless.HeroWon, "Lv.1 contra Lv.2 sem tática/crítico/poção deve perder (batalha difícil!).");
+            Assert.IsTrue(duel1v2Skilled.HeroWon, "Lv.1 contra Lv.2 com tática (flanco/críticos) + Poção T1 deve vencer.");
             Assert.Less(duel1v2Skilled.EnemyRemainingHp, duel1v2Reckless.EnemyRemainingHp,
                 "Jogar bem (flanco/críticos + Poção T1) deve causar significativamente mais dano no monstro Lv.2.");
             Assert.Greater(duel1v2Skilled.TotalPotionHpHealed, 0, "Poção de Vida T1 deve recuperar HP por segundo durante a luta!");
@@ -238,14 +245,23 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(1.00f, CombatEarlyGameBalanceSystem.GlobalHeroMoveSpeedMultiplier, 0.0001f);
             Assert.AreEqual(0.25f, CombatEarlyGameBalanceSystem.GlobalHeroAttackSpeedMultiplier, 0.0001f);
 
-            // 2) Monstros Lv.1-10 e Boss Colosso Caranguejo: +150% HP (2,5x) e +50% DEF (1,5x) sem dupla multiplicação
+            // 2) Curva contínua e estritamente monotônica Lv.1→105 (M3a: substitui o degrau Lv.10→11 e o pico de 92s no Lv.10
+            //    por curva ARPG fluida; valores intencionalmente atualizados de 25/6 e 48/12 para 18/5 e 29/6)
             var lv1 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(1);
-            Assert.AreEqual(25, lv1.BaseMaxHp, "Monstro Lv.1 deve ter 10 * 2.5 = 25 HP.");
-            Assert.AreEqual(6, lv1.BaseDef, "Monstro Lv.1 deve ter 4 * 1.5 = 6 DEF.");
+            Assert.AreEqual(18, lv1.BaseMaxHp, "Soldado Lv.1 na curva unificada ARPG deve ter 18 HP.");
+            Assert.AreEqual(5, lv1.BaseDef, "Soldado Lv.1 na curva unificada ARPG deve ter 5 DEF.");
 
             var lv2 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(2);
-            Assert.AreEqual(48, lv2.BaseMaxHp, "Monstro Lv.2 deve ter round(19 * 2.5) = 48 HP.");
-            Assert.AreEqual(12, lv2.BaseDef, "Monstro Lv.2 deve ter 8 * 1.5 = 12 DEF.");
+            Assert.AreEqual(29, lv2.BaseMaxHp, "Soldado Lv.2 na curva unificada ARPG deve ter 29 HP.");
+            Assert.AreEqual(6, lv2.BaseDef, "Soldado Lv.2 na curva unificada ARPG deve ter 6 DEF.");
+
+            var lv10 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(10);
+            var lv11 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(11);
+            var lv15 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(15);
+            Assert.Greater(lv11.BaseMaxHp, lv10.BaseMaxHp, "Lv.11 HP não pode regredir abaixo do Lv.10 (zero cliff!).");
+            Assert.Greater(lv11.BaseDef, lv10.BaseDef, "Lv.11 DEF não pode regredir abaixo do Lv.10.");
+            Assert.Greater(lv11.BaseAtk, lv10.BaseAtk, "Lv.11 ATK não pode regredir abaixo do Lv.10.");
+            Assert.Greater(lv15.BaseDef, lv10.BaseDef, "Lv.15 DEF deve superar Lv.10 DEF.");
 
             // 3) Bosses de Vael-Mora e Ecos do Mundo dos Sonhos (+150% HP)
             Assert.AreEqual(35000, PlanetDiscover.Core.VaelMora.VaelBossFight.BaseMaxHp);
@@ -272,6 +288,274 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.AreEqual(2.20f / 1.5f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.LightCooldown, 0.01f);
             Assert.AreEqual(5.60f / 1.5f, PlanetDiscover.Presentation.VaelMora.VaelMoraSceneRuntimeController.HeavyCooldown, 0.01f);
             Assert.AreEqual(2.00f / 1.5f, PlanetDiscover.Presentation.Dream.DreamNightmare.HeroAttackCooldown, 0.01f);
+        }
+
+        [Test]
+        public void ApplyCurveTo_IsIdempotent_PreservesEquipmentSetFoodPotionAndAttributeBonuses_AndSyncsBaseMag()
+        {
+            var unit = new CombatUnitState
+            {
+                UnitId = "hero_curve_test",
+                Name = "Kael",
+                Level = 15,
+                ActiveJob = JobType.Vanguard,
+                BaseMaxHp = 9999, // propositalmente corrompido para validar cura automática + idempotência
+                BaseMaxMp = -500,
+                BaseAtk = 1,
+                BaseMag = 1,
+                BaseDef = 1,
+                CurrentHp = 500,
+                CurrentMp = 100,
+                Stamina = CombatUnitState.BaseAttributeBaseline + 5,
+                Intelligence = CombatUnitState.BaseAttributeBaseline + 4,
+                EquippedArmorId = "arm_t2_couraca_safira", // +75 HP, +15 MP
+                EquippedFeetId = "bot_t2_botas_cineticas"
+            };
+            unit.JobProgress.Add(new JobProgressEntry { Job = JobType.StarPaladin, IsMastered = true });
+            unit.ActiveFoodBuffs.Add(new ActiveFoodBuff
+            {
+                FoodId = "food_test",
+                Name = "Ração Estelar",
+                RemainingSeconds = 120f,
+                TotalSeconds = 120f,
+                BuffMaxHp = 40,
+                BuffMaxMp = 20
+            });
+            unit.ActivePotionBuffs.Add(new ActivePotionBuff
+            {
+                PotionId = "pot_test_vit",
+                Name = "Elixir de Vigor",
+                RemainingSeconds = 120f,
+                TotalSeconds = 120f,
+                BonusMaxHp = 55,
+                BonusMaxMp = 25
+            });
+
+            var curve = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(unit.Level);
+            var armorDef = ItemCatalog.Get(unit.EquippedArmorId);
+            var bootsDef = ItemCatalog.Get(unit.EquippedFeetId);
+            int expectedEquipHp = (armorDef != null ? armorDef.BonusMaxHp : 0) + (bootsDef != null ? bootsDef.BonusMaxHp : 0);
+            int expectedEquipMp = (armorDef != null ? armorDef.BonusMaxMp : 0) + (bootsDef != null ? bootsDef.BonusMaxMp : 0);
+            int expectedSetHp = unit.ActiveArmorSetBonuses.BonusMaxHp;
+            int expectedSetMp = unit.ActiveArmorSetBonuses.BonusMaxMp;
+
+            int expectedMaxHp = curve.BaseMaxHp + unit.StaDelta * 8 + expectedEquipHp + expectedSetHp + 40 + 55;
+            int expectedMaxMp = curve.BaseMaxMp + unit.IntDelta * 4 + expectedEquipMp + expectedSetMp + 20 + 25;
+
+            KharDunWorldCombatController.ApplyCurveTo(unit);
+            int baseHp1 = unit.BaseMaxHp;
+            int baseMp1 = unit.BaseMaxMp;
+            Assert.AreEqual(expectedMaxHp, unit.MaxHp, "ApplyCurveTo deve preservar 100% dos bônus de Equipamento, Conjunto, Comida, Poção e VIT.");
+            Assert.AreEqual(expectedMaxMp, unit.MaxMp, "ApplyCurveTo deve preservar 100% dos bônus de Equipamento, Conjunto, Comida, Poção e INT.");
+            Assert.AreEqual(curve.BaseAtk, unit.BaseAtk);
+            Assert.AreEqual(curve.BaseMag, unit.BaseMag, "ApplyCurveTo deve sincronizar BaseMag com a curva do herói.");
+            Assert.AreEqual(curve.BaseDef, unit.BaseDef);
+
+            // Idempotência estrita: 10 chamadas consecutivas produzem valores bit-idênticos
+            for (int i = 0; i < 10; i++)
+                KharDunWorldCombatController.ApplyCurveTo(unit);
+            Assert.AreEqual(baseHp1, unit.BaseMaxHp);
+            Assert.AreEqual(baseMp1, unit.BaseMaxMp);
+            Assert.AreEqual(expectedMaxHp, unit.MaxHp);
+            Assert.AreEqual(expectedMaxMp, unit.MaxMp);
+
+            // Segurança ao desequipar/expirar buffs SEM rechamar ApplyCurveTo: nunca colapsa para 1 HP!
+            unit.EquippedArmorId = null;
+            unit.EquippedFeetId = null;
+            unit.ActiveFoodBuffs.Clear();
+            unit.ActivePotionBuffs.Clear();
+            Assert.AreEqual(curve.BaseMaxHp + unit.StaDelta * 8, unit.MaxHp, "Desequipar tudo após ApplyCurveTo deve retornar exatamente à curva + VIT.");
+            Assert.AreEqual(curve.BaseMaxMp + unit.IntDelta * 4, unit.MaxMp, "Desequipar tudo após ApplyCurveTo deve retornar exatamente à curva + INT.");
+
+            // M3a FIX-1: classes mágicas de alto MpGrowth e 7 Jobs masterizados nunca gravam BaseMaxHp/BaseMaxMp negativos nem colapsam para 0/0 MP ao trocar para Vanguard
+            var bioMage = new CombatUnitState
+            {
+                UnitId = "hero_biomage_21",
+                Name = "Lyra",
+                Level = 21,
+                ActiveJob = JobType.BioMage,
+                CurrentHp = 500,
+                CurrentMp = 140
+            };
+            KharDunWorldCombatController.ApplyCurveTo(bioMage);
+            Assert.GreaterOrEqual(bioMage.BaseMaxHp, 1);
+            Assert.GreaterOrEqual(bioMage.BaseMaxMp, 0);
+            Assert.Greater(bioMage.MaxMp, 0);
+            Assert.IsTrue(ExperienceSystem.SwitchJob(bioMage, JobType.Vanguard, out string bioSwitchReason), bioSwitchReason);
+            Assert.GreaterOrEqual(bioMage.BaseMaxMp, 0);
+            Assert.Greater(bioMage.MaxMp, 0, "BioMage Lv.21 -> Vanguard não pode colapsar MaxMp para 0.");
+            Assert.Greater(bioMage.CurrentMp, 0, "BioMage Lv.21 -> Vanguard não pode zerar CurrentMp.");
+
+            var chrono = new CombatUnitState
+            {
+                UnitId = "hero_chrono_50",
+                Name = "Orion",
+                Level = 50,
+                ActiveJob = JobType.VoidChronomancer,
+                CurrentHp = 2000,
+                CurrentMp = 300
+            };
+            KharDunWorldCombatController.ApplyCurveTo(chrono);
+            Assert.GreaterOrEqual(chrono.BaseMaxHp, 1);
+            Assert.GreaterOrEqual(chrono.BaseMaxMp, 0);
+            Assert.Greater(chrono.MaxMp, 0);
+            Assert.IsTrue(ExperienceSystem.SwitchJob(chrono, JobType.Vanguard, out string chronoSwitchReason), chronoSwitchReason);
+            Assert.GreaterOrEqual(chrono.BaseMaxMp, 0);
+            Assert.Greater(chrono.MaxMp, 0, "VoidChronomancer Lv.50 -> Vanguard não pode colapsar MaxMp para 0.");
+            Assert.Greater(chrono.CurrentMp, 0, "VoidChronomancer Lv.50 -> Vanguard não pode zerar CurrentMp.");
+
+            var sevenMastered = new CombatUnitState
+            {
+                UnitId = "hero_mastered_7",
+                Name = "Aether",
+                Level = 1,
+                ActiveJob = JobType.Colonist,
+                CurrentHp = 32,
+                CurrentMp = 20
+            };
+            var allJobs = new[]
+            {
+                JobType.Colonist, JobType.Vanguard, JobType.StarRanger, JobType.BioMage,
+                JobType.Engineer, JobType.StarPaladin, JobType.VoidChronomancer
+            };
+            for (int j = 0; j < allJobs.Length; j++)
+                sevenMastered.JobProgress.Add(new JobProgressEntry { Job = allJobs[j], IsMastered = true });
+            Assert.AreEqual(7, sevenMastered.MasteredJobCount);
+            KharDunWorldCombatController.ApplyCurveTo(sevenMastered);
+            Assert.GreaterOrEqual(sevenMastered.BaseMaxHp, 1, "MasteredJobCount=7 no Lv.1 deve manter BaseMaxHp >= 1.");
+            Assert.GreaterOrEqual(sevenMastered.BaseMaxMp, 0, "MasteredJobCount=7 no Lv.1 deve manter BaseMaxMp >= 0.");
+            Assert.Greater(sevenMastered.MaxHp, 0);
+            Assert.Greater(sevenMastered.MaxMp, 0);
+        }
+
+        [Test]
+        public void WorldLootDropManager_CollectAllInRadius_3_2mVacuum_FullInventorySafety_AndSingleTargetPreserved()
+        {
+            Assert.AreEqual(3.2f, WorldLootDropManager.DefaultVacuumRadiusMeters, 0.001f);
+
+            var mgr = WorldLootDropManager.EnsureForScene(SceneManager.GetActiveScene());
+            mgr.ClearAllDrops();
+            try
+            {
+                var session = new GameSession(4242);
+                int goldBefore = session.Inventory.Gold;
+                int potBefore = session.Inventory.GetCount("pot_heal");
+                int oreBefore = session.Inventory.GetCount("ore_iron");
+
+                Vector3 origin = new Vector3(20f, 0f, 20f);
+                var nearDrops = mgr.SpawnMonsterLootDrops(
+                    origin,
+                    sobAmount: 250,
+                    itemDrops: new List<RolledDropResult>
+                    {
+                        new RolledDropResult { ItemId = "pot_heal", Quantity = 2, RarityTier = EquipmentRarityTier.Normal },
+                        new RolledDropResult { ItemId = "ore_iron", Quantity = 3, RarityTier = EquipmentRarityTier.Normal }
+                    },
+                    groundYSampler: (pt, defY) => 0f);
+                Assert.AreEqual(3, nearDrops.Count);
+                nearDrops[0].transform.position = origin + new Vector3(0.4f, 0f, 0.2f);
+                nearDrops[1].transform.position = origin + new Vector3(1.5f, 0f, 0.0f);
+                nearDrops[2].transform.position = origin + new Vector3(0.0f, 0f, 2.8f);
+
+                var farDrops = mgr.SpawnMonsterLootDrops(
+                    origin + new Vector3(4.5f, 0f, 0f),
+                    sobAmount: 0,
+                    itemDrops: new List<RolledDropResult>
+                    {
+                        new RolledDropResult { ItemId = "pot_mana", Quantity = 1, RarityTier = EquipmentRarityTier.Normal }
+                    },
+                    groundYSampler: (pt, defY) => 0f);
+                Assert.AreEqual(1, farDrops.Count);
+                farDrops[0].transform.position = origin + new Vector3(4.2f, 0f, 0.0f);
+
+                Assert.AreEqual(3, mgr.CountCollectiblesInRadius(origin, WorldLootDropManager.DefaultVacuumRadiusMeters));
+
+                // M3a FIX-7: raios <= 0 e NaN jamais inflam para 0,1 m nem contam/coletam drops próximos
+                nearDrops[0].transform.position = origin + new Vector3(0.05f, 0f, 0f);
+                Assert.AreEqual(0, mgr.CountCollectiblesInRadius(origin, 0f));
+                Assert.AreEqual(0, mgr.CountCollectiblesInRadius(origin, -5f));
+                Assert.AreEqual(0, mgr.CountCollectiblesInRadius(origin, float.NaN));
+                Assert.AreEqual(0, mgr.CollectAllInRadius(origin, collectorTransform: null, session: session, radiusMeters: 0f));
+                Assert.AreEqual(0, mgr.CollectAllInRadius(origin, collectorTransform: null, session: session, radiusMeters: -5f));
+                Assert.AreEqual(0, mgr.CollectAllInRadius(origin, collectorTransform: null, session: session, radiusMeters: float.NaN));
+                Assert.IsFalse(mgr.TryCollectNearest(origin, collectorTransform: null, session: session, maxRadiusMeters: 0f));
+                Assert.IsFalse(mgr.TryCollectNearest(origin, collectorTransform: null, session: session, maxRadiusMeters: -5f));
+                Assert.IsFalse(mgr.TryCollectNearest(origin, collectorTransform: null, session: session, maxRadiusMeters: float.NaN));
+                nearDrops[0].transform.position = origin + new Vector3(0.4f, 0f, 0.2f);
+
+                // 1) CollectAllInRadius recolhe todos os 3 drops dentro de 3,2 m de uma vez e mantém intacto o drop a 4,2 m
+                int vacuumed = mgr.CollectAllInRadius(origin, collectorTransform: null, session: session);
+                Assert.AreEqual(3, vacuumed, "Vacuum 3,2 m deve coletar pilha de SOB + 2 itens dentro do raio.");
+                Assert.AreEqual(goldBefore + 250, session.Inventory.Gold);
+                Assert.AreEqual(potBefore + 2, session.Inventory.GetCount("pot_heal"));
+                Assert.AreEqual(oreBefore + 3, session.Inventory.GetCount("ore_iron"));
+                Assert.IsTrue(farDrops[0].CanCollect, "Drop fora do raio (4,2 m) deve permanecer intacto no chão.");
+                Assert.AreEqual(1, mgr.ActiveDrops.Count);
+
+                // 2) TryCollectSingle recolhe estritamente 1 drop isolado; TryCollect rejeita drop inativo
+                farDrops[0].gameObject.SetActive(false);
+                Assert.IsFalse(mgr.TryCollect(farDrops[0], session, collectorTransform: null), "Drop inativo na hierarquia não deve ser coletado.");
+                farDrops[0].gameObject.SetActive(true);
+                int manaBefore = session.Inventory.GetCount("pot_mana");
+                Assert.IsTrue(mgr.TryCollectSingle(farDrops[0], session, collectorTransform: null));
+                Assert.AreEqual(manaBefore + 1, session.Inventory.GetCount("pot_mana"));
+                Assert.AreEqual(0, mgr.ActiveDrops.Count);
+
+                // 2b) CollectAllInRadius com raio <= 0/NaN e priorityDrop ativo coleta APENAS priorityDrop sem varrer vizinhos
+                var prioPair = mgr.SpawnMonsterLootDrops(
+                    origin,
+                    sobAmount: 50,
+                    itemDrops: new List<RolledDropResult>
+                    {
+                        new RolledDropResult { ItemId = "pot_mana", Quantity = 1, RarityTier = EquipmentRarityTier.Normal }
+                    },
+                    groundYSampler: (pt, defY) => 0f);
+                prioPair[0].transform.position = origin + new Vector3(0.05f, 0f, 0f);
+                prioPair[1].transform.position = origin + new Vector3(0.05f, 0f, 0f);
+                int prioOnly = mgr.CollectAllInRadius(origin, collectorTransform: null, session: session, radiusMeters: 0f, priorityDrop: prioPair[1]);
+                Assert.AreEqual(1, prioOnly, "Com radiusMeters=0f e priorityDrop explícito, deve coletar somente o priorityDrop.");
+                Assert.IsTrue(prioPair[0].CanCollect, "Drop vizinho a 0,05 m não deve ser varrido quando radiusMeters <= 0.");
+                mgr.ClearAllDrops();
+
+                // 3) Segurança com mochila cheia: SOB ainda é aspirado, itens permanecem seguros no chão e no máximo 1 toast dispara
+                var fullBatch = mgr.SpawnMonsterLootDrops(
+                    origin,
+                    sobAmount: 180,
+                    itemDrops: new List<RolledDropResult>
+                    {
+                        new RolledDropResult { ItemId = "w2m_t1_machado_orbital", Quantity = 1, RarityTier = EquipmentRarityTier.Normal },
+                        new RolledDropResult { ItemId = "w2r_t1_arco_composto", Quantity = 1, RarityTier = EquipmentRarityTier.Normal }
+                    },
+                    groundYSampler: (pt, defY) => 0f);
+                fullBatch[0].transform.position = origin + new Vector3(0.5f, 0f, 0.0f);
+                fullBatch[1].transform.position = origin + new Vector3(1.0f, 0f, 0.0f);
+                fullBatch[2].transform.position = origin + new Vector3(1.4f, 0f, 0.0f);
+
+                session.Inventory.MaxWeight = 0.01f;
+                int toastCount = 0;
+                string lastToast = null;
+                int goldBeforeFull = session.Inventory.Gold;
+                int collectedWhenFull = mgr.CollectAllInRadius(origin, collectorTransform: null, session: session, onToast: msg =>
+                {
+                    toastCount++;
+                    lastToast = msg;
+                });
+
+                Assert.AreEqual(1, collectedWhenFull, "Com bolsa cheia, apenas a pilha de SOB dentro de 3,2 m deve ser coletada.");
+                Assert.AreEqual(goldBeforeFull + 180, session.Inventory.Gold);
+                Assert.IsTrue(fullBatch[1].CanCollect, "1º equipamento rejeitado deve permanecer intacto no chão.");
+                Assert.IsTrue(fullBatch[2].CanCollect, "2º equipamento rejeitado deve permanecer intacto no chão.");
+                Assert.AreEqual(1, toastCount, "Vacuum com vários itens rejeitados deve emitir no máximo 1 toast (anti-spam).");
+                Assert.IsFalse(string.IsNullOrEmpty(lastToast));
+            }
+            finally
+            {
+                if (mgr != null)
+                {
+                    mgr.ClearAllDrops();
+                    UnityEngine.Object.DestroyImmediate(mgr.gameObject);
+                }
+            }
         }
     }
 }

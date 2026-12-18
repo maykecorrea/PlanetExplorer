@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Core.Combat;
 using UnityEngine;
 
 namespace PlanetDiscover.Presentation
@@ -104,18 +105,332 @@ namespace PlanetDiscover.Presentation
     }
 
     /// <summary>
+    /// Shaders URP VFX customizados já existentes em <c>Resources/Shaders/</c>, cacheados localmente em
+    /// <see cref="SkillWorldVfx"/> sem alterar os arrays congelados de <see cref="VfxObjectPoolAndLibrary"/>.
+    /// </summary>
+    public enum SkillVfxCustomShaderKind
+    {
+        None = 0,
+        TemporalGravityDistortion = 1,
+        BlackHoleEventHorizon = 2,
+        BlackHoleAccretionDisk = 3,
+        WormholeSpacetime = 4,
+        WormholePortalLens = 5,
+        MagneticSpacetimeDistortion = 6,
+        SacredGeometryField = 7,
+        SpaceHexShield = 8,
+        SkillEnergyRibbon = 9,
+        SkillGroundDynamicLayer = 10,
+        CosmicMagnetosphere = 11,
+        CosmicMineExplosion = 12,
+        GenesisCrystal = 13,
+        LavaWolfFireball = 14,
+        CosmicLaserBeamHDR = 15,
+        HangarForgeHoloRing = 16,
+        SobCoinRadiantAura = 17,
+        ToxicGroundMist = 18
+    }
+
+    /// <summary>
     /// Efeitos em camadas das skills no mapa (projétil, impacto, telegraph, ricochete, canalização).
-    /// Camadas: flipbook (se existir) → textura existente do projeto → partículas procedurais nas cores do spec.
+    /// Camadas: malhas 3D esculpidas do pool + shaders URP dedicados → flipbook → textura existente → partículas procedurais.
     /// </summary>
     public static class SkillWorldVfx
     {
         private static readonly Dictionary<int, Material> _matByTex = new Dictionary<int, Material>();
         private static readonly Dictionary<int, Material> _addMatByTex = new Dictionary<int, Material>();
         private static Material _plainMat;
+        private static Material _energyRibbonMat;
         private static Shader _shader;
         private static Shader _additiveShader;
+        private static Shader _energyRibbonShader;
         private static Texture2D _fieldRing;
         private static bool _fieldRingTried;
+
+        private const int CustomShaderSlotCount = 19;
+        private static readonly string[] CustomShaderNames =
+        {
+            "",
+            "PlanetDiscover/VFX/TemporalGravityDistortion",
+            "PlanetDiscover/VFX/BlackHoleEventHorizon",
+            "PlanetDiscover/VFX/BlackHoleAccretionDisk",
+            "PlanetDiscover/VFX/WormholeSpacetime",
+            "PlanetDiscover/VFX/WormholePortalLens",
+            "PlanetDiscover/VFX/MagneticSpacetimeDistortion",
+            "PlanetDiscover/VFX/SacredGeometryField",
+            "PlanetDiscover/VFX/SpaceHexShield",
+            "PlanetDiscover/VFX/SkillEnergyRibbon",
+            "PlanetDiscover/VFX/SkillGroundDynamicLayer",
+            "PlanetDiscover/VFX/CosmicMagnetosphere",
+            "PlanetDiscover/VFX/CosmicMineExplosion",
+            "PlanetDiscover/VFX/GenesisCrystal",
+            "PlanetDiscover/VFX/LavaWolfFireball",
+            "PlanetDiscover/VFX/CosmicLaserBeamHDR",
+            "PlanetDiscover/VFX/HangarForgeHoloRing",
+            "PlanetDiscover/VFX/SobCoinRadiantAura",
+            "PlanetDiscover/Environment/ToxicGroundMist"
+        };
+
+        private static readonly string[] CustomShaderResourcePaths =
+        {
+            "",
+            "Shaders/VFX/VFX_TemporalGravityDistortion",
+            "Shaders/VFX/VFX_BlackHoleEventHorizon",
+            "Shaders/VFX/VFX_BlackHoleAccretionDisk",
+            "Shaders/VFX/VFX_WormholeSpacetime",
+            "Shaders/VFX/VFX_WormholePortalLens",
+            "Shaders/VFX/VFX_MagneticSpacetimeDistortion",
+            "Shaders/VFX/VFX_SacredGeometryField",
+            "Shaders/VFX/VFX_SpaceHexShield",
+            "Shaders/VFX/VFX_SkillEnergyRibbon",
+            "Shaders/VFX/VFX_SkillGroundDynamicLayer",
+            "Shaders/VFX/VFX_CosmicMagnetosphere",
+            "Shaders/VFX/VFX_CosmicMineExplosion",
+            "Shaders/VFX/PD_GenesisCrystal",
+            "Shaders/VFX/VFX_LavaWolfFireball",
+            "Shaders/PD_CosmicLaserBeamHDR",
+            "Textures/Hangar/Vfx/VFX_HangarForgeHoloRing",
+            "Shaders/VFX/VFX_SobCoinRadiantAura",
+            "Shaders/Environment/PD_ToxicGroundMist"
+        };
+
+        private static readonly Shader[] _customShaders = new Shader[CustomShaderSlotCount];
+        private static readonly bool[] _customShaderTried = new bool[CustomShaderSlotCount];
+        private static readonly Material[] _customMaterials = new Material[CustomShaderSlotCount];
+        private static readonly Dictionary<string, Texture2D> _extraTextures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+        private static readonly HashSet<string> _extraTexturesMissing = new HashSet<string>(StringComparer.Ordinal);
+
+        public const string EnergyRibbonShaderName = "PlanetDiscover/VFX/SkillEnergyRibbon";
+        public const string EnergyRibbonShaderResource = "Shaders/VFX/VFX_SkillEnergyRibbon";
+        public const string ArchetypeMeshPoolKey = "skill_archetype_mesh";
+
+        public static string GetCustomShaderName(SkillVfxCustomShaderKind kind)
+        {
+            int idx = (int)kind;
+            return (idx > 0 && idx < CustomShaderNames.Length) ? CustomShaderNames[idx] : string.Empty;
+        }
+
+        public static string GetCustomShaderResourcePath(SkillVfxCustomShaderKind kind)
+        {
+            int idx = (int)kind;
+            return (idx > 0 && idx < CustomShaderResourcePaths.Length) ? CustomShaderResourcePaths[idx] : string.Empty;
+        }
+
+        /// <summary>
+        /// Resolve shader URP customizado priorizando <c>Resources.Load&lt;Shader&gt;</c> (seguro em builds standalone
+        /// onde <c>GraphicsSettings.m_AlwaysIncludedShaders</c> não lista shaders do projeto) com fallback para <c>Shader.Find</c>.
+        /// </summary>
+        public static Shader ResolveCustomShader(SkillVfxCustomShaderKind kind)
+        {
+            if (kind == SkillVfxCustomShaderKind.None) return null;
+            if (kind == SkillVfxCustomShaderKind.SkillEnergyRibbon) return EnergyRibbonShader();
+
+            int idx = (int)kind;
+            if (idx <= 0 || idx >= CustomShaderSlotCount) return null;
+            if (_customShaders[idx] != null) return _customShaders[idx];
+            if (_customShaderTried[idx]) return null;
+            _customShaderTried[idx] = true;
+
+            string resPath = CustomShaderResourcePaths[idx];
+            string shName = CustomShaderNames[idx];
+            Shader sh = !string.IsNullOrEmpty(resPath) ? Resources.Load<Shader>(resPath) : null;
+            if (sh == null || !sh.isSupported)
+            {
+                Shader found = !string.IsNullOrEmpty(shName) ? Shader.Find(shName) : null;
+                if (found != null && found.isSupported) sh = found;
+                else if (sh == null) sh = found;
+            }
+            if (sh != null && !sh.isSupported) sh = null;
+            _customShaders[idx] = sh;
+            return sh;
+        }
+
+        internal static Texture2D LoadExtraTexture(string resourcePath, VfxTextureKind fallbackKind)
+        {
+            if (!string.IsNullOrEmpty(resourcePath) && !_extraTexturesMissing.Contains(resourcePath))
+            {
+                if (_extraTextures.TryGetValue(resourcePath, out var cached) && cached != null)
+                    return cached;
+                var loaded = Resources.Load<Texture2D>(resourcePath);
+                if (loaded != null)
+                {
+                    _extraTextures[resourcePath] = loaded;
+                    return loaded;
+                }
+                _extraTexturesMissing.Add(resourcePath);
+            }
+            return VfxObjectPoolAndLibrary.GetTexture(fallbackKind);
+        }
+
+        private static void TryBindTexture(Material mat, string prop, Texture2D tex)
+        {
+            if (mat != null && tex != null && mat.HasProperty(prop))
+                mat.SetTexture(prop, tex);
+        }
+
+        private static void TrySetFloat(Material mat, string prop, float val)
+        {
+            if (mat != null && mat.HasProperty(prop))
+                mat.SetFloat(prop, val);
+        }
+
+        /// <summary>
+        /// Retorna material template único cacheado para o shader URP solicitado (zero alocação por impacto),
+        /// já com texturas obrigatórias e defaults visíveis configurados, caindo para o template padrão se indisponível.
+        /// </summary>
+        public static Material GetCachedCustomMaterial(
+            SkillVfxCustomShaderKind kind,
+            VfxShaderKind fallbackKind = VfxShaderKind.EnergyFresnel)
+        {
+            if (kind == SkillVfxCustomShaderKind.None)
+                return VfxObjectPoolAndLibrary.GetTemplateMaterial(fallbackKind) ?? MaterialFor(null, additive: true);
+            if (kind == SkillVfxCustomShaderKind.SkillEnergyRibbon)
+                return EnergyRibbonMaterial();
+
+            int idx = (int)kind;
+            if (idx <= 0 || idx >= CustomShaderSlotCount)
+                return VfxObjectPoolAndLibrary.GetTemplateMaterial(fallbackKind) ?? MaterialFor(null, additive: true);
+            if (_customMaterials[idx] != null) return _customMaterials[idx];
+
+            var sh = ResolveCustomShader(kind);
+            if (sh == null || !sh.isSupported)
+                return VfxObjectPoolAndLibrary.GetTemplateMaterial(fallbackKind) ?? MaterialFor(null, additive: true);
+
+            var mat = new Material(sh) { name = "SkillVfxCustom_" + kind };
+            switch (kind)
+            {
+                case SkillVfxCustomShaderKind.TemporalGravityDistortion:
+                    TryBindTexture(mat, "_ClockTex", VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.QuantumClock) ?? VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.AnuCircle));
+                    TrySetFloat(mat, "_Alpha", 0.56f);
+                    TrySetFloat(mat, "_ClockOverlayAlpha", 0.72f);
+                    TrySetFloat(mat, "_GravitySign", -1.0f);
+                    TrySetFloat(mat, "_TimeDirection", 0.0f);
+                    break;
+                case SkillVfxCustomShaderKind.BlackHoleEventHorizon:
+                    TrySetFloat(mat, "_CoreShadowPower", 3.8f);
+                    TrySetFloat(mat, "_PhotonRingPower", 9.5f);
+                    TrySetFloat(mat, "_ShimmerSpeed", 3.0f);
+                    TrySetFloat(mat, "_Intensity", 1.55f);
+                    break;
+                case SkillVfxCustomShaderKind.BlackHoleAccretionDisk:
+                    TryBindTexture(mat, "_DiskTex", LoadExtraTexture("Textures/VFX/vfx_blackhole_accretion_spiral", VfxTextureKind.FluidWisps));
+                    TrySetFloat(mat, "_InnerRadius", 0.22f);
+                    TrySetFloat(mat, "_OuterFade", 0.96f);
+                    TrySetFloat(mat, "_Intensity", 1.55f);
+                    break;
+                case SkillVfxCustomShaderKind.WormholeSpacetime:
+                    TryBindTexture(mat, "_MainTex", LoadExtraTexture("Textures/VFX/vfx_wormhole_spacetime_nebula", VfxTextureKind.VoronoiEnergy));
+                    TryBindTexture(mat, "_NoiseTex", VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.FluidWisps));
+                    TrySetFloat(mat, "_WarpIntensity", 0.85f);
+                    TrySetFloat(mat, "_Alpha", 0.62f);
+                    break;
+                case SkillVfxCustomShaderKind.WormholePortalLens:
+                    TryBindTexture(mat, "_PortalTex", LoadExtraTexture("Textures/VFX/vfx_wormhole_event_horizon", VfxTextureKind.AnuCircle));
+                    TryBindTexture(mat, "_NoiseTex", VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.FluidWisps));
+                    TrySetFloat(mat, "_OpenProgress", 0.90f);
+                    TrySetFloat(mat, "_Alpha", 0.66f);
+                    break;
+                case SkillVfxCustomShaderKind.MagneticSpacetimeDistortion:
+                    TrySetFloat(mat, "_GlobalWeight", 0.85f);
+                    TrySetFloat(mat, "_ShimmerAlpha", 0.40f);
+                    TrySetFloat(mat, "_DistortionStrength", 0.045f);
+                    TrySetFloat(mat, "_ChromaticSplit", 0.24f);
+                    break;
+                case SkillVfxCustomShaderKind.SacredGeometryField:
+                    TryBindTexture(mat, "_SacredTex", LoadExtraTexture("Textures/VFX/vfx_sacred_healing_mandala", VfxTextureKind.AnuCircle));
+                    TrySetFloat(mat, "_FieldMode", 1.0f);
+                    TrySetFloat(mat, "_FlatMandalaMode", 0.0f);
+                    TrySetFloat(mat, "_Alpha", 0.52f);
+                    break;
+                case SkillVfxCustomShaderKind.SpaceHexShield:
+                    TryBindTexture(mat, "_HexTex", VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.HexShieldMask) ?? VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.AnuCircle));
+                    TrySetFloat(mat, "_HexTiling", 4.5f);
+                    TrySetFloat(mat, "_Alpha", 0.52f);
+                    break;
+                case SkillVfxCustomShaderKind.SkillGroundDynamicLayer:
+                    TryBindTexture(mat, "_MainTex", VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.AnuCircle));
+                    TrySetFloat(mat, "_StageProgress", 0.50f);
+                    TrySetFloat(mat, "_RevealRadius", 0.95f);
+                    TrySetFloat(mat, "_Alpha", 0.60f);
+                    break;
+                case SkillVfxCustomShaderKind.CosmicMagnetosphere:
+                    TryBindTexture(mat, "_FluxTex", LoadExtraTexture("Textures/VFX/vfx_magnetic_field_flux", VfxTextureKind.FluidWisps));
+                    TrySetFloat(mat, "_AuroraStrength", 1.35f);
+                    TrySetFloat(mat, "_Alpha", 0.55f);
+                    break;
+                case SkillVfxCustomShaderKind.CosmicMineExplosion:
+                    TryBindTexture(mat, "_NoiseTex", VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.VoronoiEnergy) ?? VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.SmokeDissolve));
+                    TrySetFloat(mat, "_Progress", 0.25f);
+                    TrySetFloat(mat, "_Intensity", 2.10f);
+                    TrySetFloat(mat, "_Alpha", 0.68f);
+                    break;
+                case SkillVfxCustomShaderKind.GenesisCrystal:
+                    TrySetFloat(mat, "_Opacity", 0.42f);
+                    TrySetFloat(mat, "_Glow", 1.80f);
+                    TrySetFloat(mat, "_Facet", 0.90f);
+                    break;
+                case SkillVfxCustomShaderKind.LavaWolfFireball:
+                    TrySetFloat(mat, "_TailStretch", 0.0f);
+                    TrySetFloat(mat, "_DisplaceAmp", 0.05f);
+                    TrySetFloat(mat, "_Intensity", 2.00f);
+                    TrySetFloat(mat, "_Alpha", 0.66f);
+                    break;
+                case SkillVfxCustomShaderKind.CosmicLaserBeamHDR:
+                    TryBindTexture(mat, "_MainTex", VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.PierceStreak));
+                    TryBindTexture(mat, "_NoiseTex", VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.LightningArc));
+                    TrySetFloat(mat, "_BeamMode", 0.0f);
+                    TrySetFloat(mat, "_UseMainTex", 0.68f);
+                    break;
+                case SkillVfxCustomShaderKind.HangarForgeHoloRing:
+                    TryBindTexture(mat, "_BaseMap", LoadExtraTexture("Textures/VFX/SkillStages/stage_orbital_reticle_hud", VfxTextureKind.AnuCircle) ?? FieldRingTexture());
+                    TrySetFloat(mat, "_Intensity", 1.60f);
+                    TrySetFloat(mat, "_Alpha", 0.60f);
+                    break;
+                case SkillVfxCustomShaderKind.SobCoinRadiantAura:
+                    TrySetFloat(mat, "_LayerKind", 0.0f);
+                    TrySetFloat(mat, "_Intensity", 1.60f);
+                    TrySetFloat(mat, "_Fade", 1.0f);
+                    break;
+                case SkillVfxCustomShaderKind.ToxicGroundMist:
+                    TrySetFloat(mat, "_NoiseScale", 0.52f);
+                    TrySetFloat(mat, "_Density", 0.72f);
+                    TrySetFloat(mat, "_GlobalFade", 1.0f);
+                    break;
+            }
+            _customMaterials[idx] = mat;
+            return mat;
+        }
+
+        /// <summary>Shader dedicado de fitas energéticas AAA com feather vertical e teto de opacidade.</summary>
+        public static Shader EnergyRibbonShader()
+        {
+            if (_energyRibbonShader == null)
+            {
+                Shader sh = Resources.Load<Shader>(EnergyRibbonShaderResource);
+                if (sh == null || !sh.isSupported)
+                {
+                    Shader found = Shader.Find(EnergyRibbonShaderName);
+                    if (found != null && found.isSupported) sh = found;
+                    else if (sh == null) sh = found;
+                }
+                if (sh != null && !sh.isSupported) sh = null;
+                _energyRibbonShader = sh ?? AdditiveParticleShader();
+            }
+            return _energyRibbonShader;
+        }
+
+        public static Material EnergyRibbonMaterial()
+        {
+            if (_energyRibbonMat != null) return _energyRibbonMat;
+            var sh = EnergyRibbonShader();
+            if (sh == null) return MaterialFor(null, additive: true);
+            _energyRibbonMat = new Material(sh) { name = "SkillVfx_EnergyRibbonMat" };
+            var slash = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.SlashBrush);
+            var noise = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.FluidWisps);
+            if (slash != null && _energyRibbonMat.HasProperty("_MainTex")) _energyRibbonMat.SetTexture("_MainTex", slash);
+            if (noise != null && _energyRibbonMat.HasProperty("_NoiseTex")) _energyRibbonMat.SetTexture("_NoiseTex", noise);
+            return _energyRibbonMat;
+        }
 
         public static Color Hdr(Color c, float k) => new Color(c.r * k, c.g * k, c.b * k, c.a);
 
@@ -290,11 +605,16 @@ namespace PlanetDiscover.Presentation
             VfxPool.Prewarm(PoolKeyFor("SkillShockwaveFlip"), 2 * k, ps("SkillShockwaveFlip"));
             VfxPool.Prewarm(PoolKeyFor("SkillResidueEmbers"), 2 * k, ps("SkillResidueEmbers"));
             VfxPool.Prewarm(PoolKeyFor("SkillResidueMark"), 1 * k, ps("SkillResidueMark"));
+            VfxPool.Prewarm(PoolKeyFor("SkillArchetypeSporeCloud"), 2 * k, ps("SkillArchetypeSporeCloud"));
+            VfxPool.Prewarm(PoolKeyFor("SkillArchetypeDroplets"), 2 * k, ps("SkillArchetypeDroplets"));
+            VfxPool.Prewarm(PoolKeyFor("SkillArchetypePetals"), 2 * k, ps("SkillArchetypePetals"));
+            VfxPool.Prewarm(PoolKeyFor("SkillArchetypeDebris"), 2 * k, ps("SkillArchetypeDebris"));
             VfxPool.Prewarm("hdr_sparks", 3 * k, ps("AAA_HdrSparks"));
             VfxPool.Prewarm("visceral_sparks", 3 * k, ps("VisceralHitSparks"));
             VfxPool.Prewarm("visceral_blood", 2 * k, ps("VisceralBloodBurst"));
             VfxPool.Prewarm(ProjectilePoolKey, 2 * k, BuildProjectileShell);
             VfxPool.Prewarm(GroundDecalPoolKey, 2 * k, () => new GameObject("SkillGroundDecal", typeof(SkillVfxGroundDecal)));
+            VfxPool.Prewarm(ArchetypeMeshPoolKey, 3 * k, () => new GameObject("SkillArchetypeMesh", typeof(SkillVfxArchetypeMesh)));
             VfxPool.Prewarm(ChainArcPoolKey, 1 * k, () => new GameObject("SkillChainArc", typeof(SkillVfxBeam)));
             VfxPool.Prewarm(ChannelBeamPoolKey, 1, BuildChannelBeamShell);
             SkillVfxResidueSmoke.Prewarm();
@@ -575,6 +895,1519 @@ namespace PlanetDiscover.Presentation
                 VisceralCombatImpactController.SpawnRealityDistortionCastStart(pos, secondary, Mathf.Max(2.2f, ringR * 1.1f), 0.38f, 0.06f);
         }
 
+        private static Vector3 SanitizeVec3(Vector3 v)
+        {
+            return new Vector3(
+                (float.IsNaN(v.x) || float.IsInfinity(v.x)) ? 0f : v.x,
+                (float.IsNaN(v.y) || float.IsInfinity(v.y)) ? 0f : v.y,
+                (float.IsNaN(v.z) || float.IsInfinity(v.z)) ? 0f : v.z);
+        }
+
+        private static Color ResolveArchetypeAccent(SkillVfxArchetypeSpec spec, Color primary, Color secondary)
+        {
+            if (spec != null && SkillVfxArchetypeCatalog.TryParseHexRgb(spec.AccentHex, out float r, out float g, out float b))
+                return new Color(r, g, b, 1f);
+            return Color.Lerp(primary, secondary, 0.5f);
+        }
+
+        private static SkillVfxArchetypeMesh SpawnArchetypeMesh(in ArchetypeMeshConfig cfg)
+        {
+            if (!CanSpawn) return null;
+            var pooled = VfxPool.Acquire(ArchetypeMeshPoolKey, () => new GameObject("SkillArchetypeMesh", typeof(SkillVfxArchetypeMesh)));
+            var drv = pooled.GetComponent<SkillVfxArchetypeMesh>();
+            if (drv == null) drv = pooled.gameObject.AddComponent<SkillVfxArchetypeMesh>();
+            drv.Begin(in cfg);
+            return drv;
+        }
+
+        /// <summary>
+        /// Impacto AAA diferenciado por arquétipo (<see cref="SkillVfxArchetypeCatalog"/> — 24 silhuetas 3D distintas
+        /// com malhas esculpidas do pool + shaders URP dedicados, zero cone invertido, altura controlada <= 3.6 m e
+        /// transparência legível em combate).
+        /// </summary>
+        public static SkillVfxArchetype SpawnArchetypeImpact(
+            string skillId,
+            Vector3 casterPos,
+            Vector3 targetPos,
+            float groundY,
+            Color primary,
+            Color secondary,
+            float scale,
+            float radius,
+            float intensity = 1f,
+            ElementType element = ElementType.Physical)
+        {
+            var archetype = SkillVfxArchetypeCatalog.ResolveForSkill(skillId, element);
+            if (!CanSpawn) return archetype;
+
+            var spec = SkillVfxArchetypeCatalog.GetSpec(archetype);
+            casterPos = SanitizeVec3(casterPos);
+            targetPos = SanitizeVec3(targetPos);
+            if (float.IsNaN(groundY) || float.IsInfinity(groundY)) groundY = 0f;
+            if (float.IsNaN(scale) || float.IsInfinity(scale)) scale = 1.0f;
+            if (float.IsNaN(radius) || float.IsInfinity(radius) || radius < 0f) radius = 0f;
+            if (float.IsNaN(intensity) || float.IsInfinity(intensity)) intensity = 1.0f;
+
+            float safeScale = Mathf.Clamp(scale, 0.65f, 1.55f);
+            float k = Mathf.Clamp(intensity, 0.35f, 1.35f);
+            float clampedRadius = SkillVfxArchetypeCatalog.ClampEffectRadiusMeters(
+                archetype,
+                radius > 0.05f ? radius : Mathf.Min(1.35f * safeScale, spec.MaxHorizontalRadiusMeters));
+            float peakAlpha = SkillVfxArchetypeCatalog.ClampEffectAlpha(archetype, spec.MaxPeakAlpha);
+            float peakEmission = SkillVfxArchetypeCatalog.ClampEmissionPower(archetype, spec.MaxEmissionPower * Mathf.Lerp(0.85f, 1.0f, (k - 0.35f)));
+            Color accent = ResolveArchetypeAccent(spec, primary, secondary);
+            bool allowSecondary = !VfxQuality.LowSpec;
+
+            Vector3 groundPt = new Vector3(targetPos.x, groundY + 0.06f, targetPos.z);
+            Vector3 flatDelta = new Vector3(targetPos.x - casterPos.x, 0f, targetPos.z - casterPos.z);
+            Vector3 flatDir = flatDelta.sqrMagnitude > 0.0001f ? flatDelta.normalized : Vector3.forward;
+            Quaternion flatRot = Quaternion.LookRotation(flatDir, Vector3.up);
+            float rScale = Mathf.Clamp(clampedRadius / 1.20f, 0.55f, 2.45f);
+
+            switch (archetype)
+            {
+                case SkillVfxArchetype.CrescentSlashArc:
+                {
+                    // 0. Arco cortante esculpido 3D (CrescentWave3D + SkillEnergyRibbon) + SlashArc interno + faíscas metálicas
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.CrescentWave3D,
+                        CustomShader = SkillVfxCustomShaderKind.SkillEnergyRibbon,
+                        FallbackShader = VfxShaderKind.ErosionSlash,
+                        StartPos = targetPos + Vector3.up * 0.12f,
+                        EndPos = targetPos + flatDir * (0.45f * safeScale) + Vector3.up * 0.12f,
+                        BaseRotation = flatRot * Quaternion.Euler(0f, -24f, 12f),
+                        SpinDegPerSec = new Vector3(0f, 195f, 0f),
+                        StartScale = new Vector3(0.65f * safeScale, 0.80f * safeScale, 0.65f * safeScale),
+                        MidScale = new Vector3(1.05f * safeScale, 1.00f * safeScale, 1.05f * safeScale),
+                        EndScale = new Vector3(1.22f * safeScale, 0.60f * safeScale, 1.18f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.34f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.SlashArc,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.ErosionSlash,
+                            StartPos = targetPos + Vector3.up * 0.14f,
+                            EndPos = targetPos + flatDir * 0.25f + Vector3.up * 0.14f,
+                            BaseRotation = flatRot * Quaternion.Euler(0f, 18f, -14f),
+                            SpinDegPerSec = new Vector3(0f, -140f, 0f),
+                            StartScale = Vector3.one * (0.72f * safeScale),
+                            MidScale = Vector3.one * (1.08f * safeScale),
+                            EndScale = Vector3.one * (1.20f * safeScale),
+                            Primary = accent, Secondary = primary, Accent = secondary,
+                            Duration = 0.28f, PeakAlpha = peakAlpha * 0.85f, EmissionPower = peakEmission
+                        });
+                    }
+                    CastFlash(targetPos, primary, safeScale * 0.65f * k);
+                    GroundShockwave(groundPt, Mathf.Min(clampedRadius, 1.25f * safeScale), primary, secondary, 0.28f);
+                    var sparks = VfxObjectPoolAndLibrary.SpawnHdrSparkBurst(null, targetPos, Hdr(secondary, 1.55f), Mathf.RoundToInt(spec.BurstParticleCount * k), 5.6f * safeScale, 0.14f);
+                    if (sparks != null) sparks.transform.position = targetPos;
+                    break;
+                }
+
+                case SkillVfxArchetype.ToxicSporeCloud:
+                {
+                    // 1. Nuvem baixa orgânica rente ao chão (<= 1.6 m, alpha <= 0.44) — RuneCastCircle3D + ToxicGroundMist (ZERO funil!)
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.RuneCastCircle3D,
+                        CustomShader = SkillVfxCustomShaderKind.ToxicGroundMist,
+                        FallbackShader = VfxShaderKind.GroundRuneDecal,
+                        StartPos = groundPt + Vector3.up * 0.10f,
+                        EndPos = groundPt + Vector3.up * 0.24f,
+                        BaseRotation = Quaternion.identity,
+                        SpinDegPerSec = new Vector3(0f, 22f, 0f),
+                        StartScale = new Vector3(0.45f * rScale, 0.65f, 0.45f * rScale),
+                        MidScale = new Vector3(0.96f * rScale, 0.90f, 0.96f * rScale),
+                        EndScale = new Vector3(1.10f * rScale, 0.55f, 1.10f * rScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.95f, PeakAlpha = Mathf.Min(0.44f, peakAlpha), EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.GroundDisc,
+                            CustomShader = SkillVfxCustomShaderKind.SkillGroundDynamicLayer,
+                            FallbackShader = VfxShaderKind.GroundRuneDecal,
+                            StartPos = groundPt + Vector3.up * 0.34f,
+                            EndPos = groundPt + Vector3.up * 0.48f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, -18f, 0f),
+                            StartScale = new Vector3(0.55f * rScale, 0.20f, 0.55f * rScale),
+                            MidScale = new Vector3(0.88f * rScale, 0.22f, 0.88f * rScale),
+                            EndScale = new Vector3(1.02f * rScale, 0.16f, 1.02f * rScale),
+                            Primary = secondary, Secondary = primary, Accent = accent,
+                            Duration = 0.82f, PeakAlpha = Mathf.Min(0.40f, peakAlpha), EmissionPower = peakEmission * 0.85f,
+                            OverrideMainTex = LoadExtraTexture("Textures/VFX/SkillStages/stage_ground_bio_spore_pool", VfxTextureKind.SmokeDissolve)
+                        });
+                    }
+                    var decal = AcquireGroundDecal(groundPt, clampedRadius);
+                    decal.Begin(VfxShaderKind.GroundRuneDecal, VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.SmokeDissolve),
+                        new Color(primary.r, primary.g, primary.b, 0.44f), secondary, clampedRadius, 0.85f, false);
+                    SpawnArchetypeMicroBurst("SkillArchetypeSporeCloud", groundPt + Vector3.up * 0.25f,
+                        new Color(primary.r, primary.g, primary.b, 0.44f), 4, 0.42f * safeScale, 0.70f, 1.25f,
+                        0.95f, Mathf.RoundToInt(spec.BurstParticleCount * k), -0.16f, clampedRadius * 0.62f, ParticleSystemRenderMode.Billboard);
+                    SpawnArchetypeMicroBurst("SkillArchetypeDroplets", groundPt + Vector3.up * 0.18f,
+                        new Color(secondary.r, secondary.g, secondary.b, 0.44f), 0, 0.14f * safeScale, 0.45f, 0.85f,
+                        1.20f, Mathf.RoundToInt(10 * k), -0.22f, clampedRadius * 0.48f, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+
+                case SkillVfxArchetype.EntropyRiftPulse:
+                {
+                    // 2. Núcleo de fenda entrópica implosionando (VoidSingularityOrb + MagneticSpacetimeDistortion) + ShardSpike
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.VoidSingularityOrb,
+                        CustomShader = SkillVfxCustomShaderKind.MagneticSpacetimeDistortion,
+                        FallbackShader = VfxShaderKind.RealityDistortionWave,
+                        StartPos = targetPos,
+                        EndPos = targetPos,
+                        BaseRotation = Quaternion.Euler(14f, 0f, -10f),
+                        SpinDegPerSec = new Vector3(0f, 150f, 35f),
+                        StartScale = Vector3.one * (1.05f * safeScale),
+                        MidScale = Vector3.one * (0.72f * safeScale),
+                        EndScale = Vector3.one * (0.18f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.56f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        for (int sIdx = 0; sIdx < 2; sIdx++)
+                        {
+                            float ang = sIdx * 180f + 35f;
+                            Vector3 off = Quaternion.Euler(0f, ang, 0f) * Vector3.forward * (clampedRadius * 0.65f);
+                            SpawnArchetypeMesh(new ArchetypeMeshConfig
+                            {
+                                Archetype = archetype,
+                                MeshKind = VfxMeshKind.ShardSpike,
+                                CustomShader = SkillVfxCustomShaderKind.None,
+                                FallbackShader = VfxShaderKind.ErosionSlash,
+                                StartPos = targetPos + off,
+                                EndPos = targetPos,
+                                BaseRotation = Quaternion.LookRotation(-off.normalized, Vector3.up),
+                                SpinDegPerSec = new Vector3(0f, 0f, 220f),
+                                StartScale = new Vector3(0.32f * safeScale, 0.65f * safeScale, 0.32f * safeScale),
+                                MidScale = new Vector3(0.28f * safeScale, 0.55f * safeScale, 0.28f * safeScale),
+                                EndScale = Vector3.one * 0.08f,
+                                Primary = secondary, Secondary = accent, Accent = primary,
+                                Duration = 0.44f, PeakAlpha = peakAlpha * 0.90f, EmissionPower = peakEmission,
+                                OverrideMainTex = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.PierceStreak)
+                            });
+                        }
+                    }
+                    var decal = AcquireGroundDecal(groundPt, clampedRadius);
+                    decal.Begin(VfxShaderKind.GroundRuneDecal, VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.ShatterRing),
+                        new Color(primary.r, primary.g, primary.b, 0.56f), secondary, clampedRadius, 0.55f, false);
+                    GroundShockwave(groundPt + Vector3.up * 0.08f, clampedRadius * 0.85f, secondary, primary, 0.36f);
+                    SpawnArchetypeMicroBurst("SkillArchetypeDebris", targetPos, Hdr(primary, 1.45f), 2, 0.18f * safeScale, 0.30f, 0.58f,
+                        2.8f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), -0.05f, 0.45f, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+
+                case SkillVfxArchetype.SpectralBladeFlurry:
+                {
+                    // 3. Rajada de lâminas espectrais cruzadas (CrescentWave3D + SlashDoubleCross + SkillEnergyRibbon)
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.CrescentWave3D,
+                        CustomShader = SkillVfxCustomShaderKind.SkillEnergyRibbon,
+                        FallbackShader = VfxShaderKind.ErosionSlash,
+                        StartPos = targetPos + Vector3.up * 0.15f,
+                        EndPos = targetPos + flatDir * (0.40f * safeScale) + Vector3.up * 0.15f,
+                        BaseRotation = flatRot * Quaternion.Euler(28f, -18f, 38f),
+                        SpinDegPerSec = new Vector3(0f, 260f, 0f),
+                        StartScale = new Vector3(0.68f * safeScale, 0.85f * safeScale, 0.68f * safeScale),
+                        MidScale = new Vector3(0.98f * safeScale, 1.00f * safeScale, 0.98f * safeScale),
+                        EndScale = new Vector3(1.12f * safeScale, 0.55f * safeScale, 1.10f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.36f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.SlashDoubleCross,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.ErosionSlash,
+                            StartPos = targetPos + Vector3.up * 0.12f,
+                            EndPos = targetPos + Vector3.up * 0.18f,
+                            BaseRotation = flatRot * Quaternion.Euler(-22f, 25f, -32f),
+                            SpinDegPerSec = new Vector3(0f, -210f, 0f),
+                            StartScale = Vector3.one * (0.72f * safeScale),
+                            MidScale = Vector3.one * (1.12f * safeScale),
+                            EndScale = Vector3.one * (1.25f * safeScale),
+                            Primary = secondary, Secondary = accent, Accent = primary,
+                            Duration = 0.32f, PeakAlpha = peakAlpha * 0.92f, EmissionPower = peakEmission
+                        });
+                    }
+                    CastFlash(targetPos + Vector3.up * 0.15f, primary, safeScale * 0.72f * k);
+                    CastFlash(targetPos - Vector3.up * 0.12f, secondary, safeScale * 0.56f * k);
+                    SpawnArchetypeMicroBurst("SkillArchetypeDebris", targetPos, Hdr(secondary, 1.55f), 1, 0.15f * safeScale, 0.22f, 0.42f,
+                        4.8f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), 0.12f, 0.35f, ParticleSystemRenderMode.Stretch);
+                    break;
+                }
+
+                case SkillVfxArchetype.AlchemicalCapsuleBurst:
+                {
+                    // 4. Frasco alquímico 3D esculpido (AlchemicalVial + RefractionOrb) + runa no solo + respingos líquidos
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.AlchemicalVial,
+                        CustomShader = SkillVfxCustomShaderKind.None,
+                        FallbackShader = VfxShaderKind.RefractionOrb,
+                        StartPos = targetPos + Vector3.up * 0.45f,
+                        EndPos = groundPt + Vector3.up * 0.32f,
+                        BaseRotation = Quaternion.Euler(18f, 0f, -24f),
+                        SpinDegPerSec = new Vector3(140f, 240f, 95f),
+                        StartScale = Vector3.one * (0.90f * safeScale),
+                        MidScale = Vector3.one * (1.18f * safeScale),
+                        EndScale = Vector3.one * (0.15f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.46f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.RuneCastCircle3D,
+                            CustomShader = SkillVfxCustomShaderKind.SkillGroundDynamicLayer,
+                            FallbackShader = VfxShaderKind.GroundRuneDecal,
+                            StartPos = groundPt + Vector3.up * 0.04f,
+                            EndPos = groundPt + Vector3.up * 0.05f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, 52f, 0f),
+                            StartScale = new Vector3(0.45f * rScale, 0.8f, 0.45f * rScale),
+                            MidScale = new Vector3(0.85f * rScale, 1.0f, 0.85f * rScale),
+                            EndScale = new Vector3(0.95f * rScale, 0.6f, 0.95f * rScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.70f, PeakAlpha = peakAlpha * 0.88f, EmissionPower = peakEmission,
+                            OverrideMainTex = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.CausticsFine)
+                        });
+                    }
+                    var decal = AcquireGroundDecal(groundPt, clampedRadius * 0.90f);
+                    decal.Begin(VfxShaderKind.GroundRuneDecal, VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.CausticsFine),
+                        new Color(primary.r, primary.g, primary.b, 0.52f), secondary, clampedRadius * 0.90f, 0.72f, false);
+                    SpawnArchetypeMicroBurst("SkillArchetypeDroplets", targetPos, Hdr(primary, 1.35f), 0, 0.16f * safeScale, 0.35f, 0.68f,
+                        3.4f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), 1.15f, 0.25f, ParticleSystemRenderMode.Billboard);
+                    SpawnArchetypeMicroBurst("SkillArchetypeSporeCloud", groundPt + Vector3.up * 0.20f,
+                        new Color(secondary.r, secondary.g, secondary.b, 0.42f), 4, 0.32f * safeScale, 0.45f, 0.78f,
+                        1.4f, Mathf.RoundToInt(10 * k), -0.10f, clampedRadius * 0.45f, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+
+                case SkillVfxArchetype.SolarLanceBeam:
+                {
+                    // 5. Lança solar focalizada (<= 3.50 m): RuneCastCircle3D + SobCoinRadiantAura + BeamTube vertical (CosmicLaserBeamHDR)
+                    float lanceH = Mathf.Min(3.45f, spec.MaxHeightMeters);
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.RuneCastCircle3D,
+                        CustomShader = SkillVfxCustomShaderKind.SobCoinRadiantAura,
+                        FallbackShader = VfxShaderKind.GroundRuneDecal,
+                        StartPos = groundPt + Vector3.up * 0.05f,
+                        EndPos = groundPt + Vector3.up * 0.08f,
+                        BaseRotation = Quaternion.identity,
+                        SpinDegPerSec = new Vector3(0f, 85f, 0f),
+                        StartScale = new Vector3(0.45f * rScale, 0.9f, 0.45f * rScale),
+                        MidScale = new Vector3(0.95f * rScale, 1.0f, 0.95f * rScale),
+                        EndScale = new Vector3(1.08f * rScale, 0.6f, 1.08f * rScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.56f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                        ParamA = 0.0f
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.BeamTube,
+                            CustomShader = SkillVfxCustomShaderKind.CosmicLaserBeamHDR,
+                            FallbackShader = VfxShaderKind.ErosionSlash,
+                            StartPos = new Vector3(targetPos.x, groundY + lanceH, targetPos.z),
+                            EndPos = new Vector3(targetPos.x, groundY + lanceH, targetPos.z),
+                            BaseRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward),
+                            SpinDegPerSec = new Vector3(0f, 0f, 180f),
+                            StartScale = new Vector3(0.32f * safeScale, 0.32f * safeScale, lanceH),
+                            MidScale = new Vector3(0.48f * safeScale, 0.48f * safeScale, lanceH),
+                            EndScale = new Vector3(0.05f, 0.05f, lanceH),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.42f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                            ParamA = 0.0f
+                        });
+                    }
+                    Vector3 skyTop = new Vector3(targetPos.x, groundY + lanceH, targetPos.z);
+                    ChainArc(skyTop, groundPt + Vector3.up * 0.15f, primary, 0.24f);
+                    GroundShockwave(groundPt, clampedRadius, primary, secondary, 0.36f);
+                    SpawnArchetypeMicroBurst("SkillArchetypePetals", targetPos, Hdr(secondary, 1.50f), 2, 0.16f * safeScale, 0.35f, 0.65f,
+                        2.6f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), -0.25f, 0.35f, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+
+                case SkillVfxArchetype.SeismicGroundFissure:
+                {
+                    // 6. Fissura sísmica + rochas facetadas 3D (MeteorRockFaceted) + rachadura dinâmica no solo
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.MeteorRockFaceted,
+                        CustomShader = SkillVfxCustomShaderKind.None,
+                        FallbackShader = VfxShaderKind.EnergyFresnel,
+                        StartPos = groundPt + Vector3.up * 0.12f,
+                        EndPos = groundPt + Vector3.up * (1.25f * safeScale),
+                        BaseRotation = Quaternion.Euler(15f, 35f, -12f),
+                        SpinDegPerSec = new Vector3(110f, 165f, -80f),
+                        StartScale = Vector3.one * (0.45f * safeScale),
+                        MidScale = Vector3.one * (0.78f * safeScale),
+                        EndScale = Vector3.one * (0.28f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.62f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.GroundDisc,
+                            CustomShader = SkillVfxCustomShaderKind.SkillGroundDynamicLayer,
+                            FallbackShader = VfxShaderKind.GroundRuneDecal,
+                            StartPos = groundPt + Vector3.up * 0.04f,
+                            EndPos = groundPt + Vector3.up * 0.04f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = Vector3.zero,
+                            StartScale = new Vector3(0.55f * rScale, 0.5f, 0.55f * rScale),
+                            MidScale = new Vector3(1.05f * rScale, 0.5f, 1.05f * rScale),
+                            EndScale = new Vector3(1.12f * rScale, 0.5f, 1.12f * rScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.84f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                            OverrideMainTex = LoadExtraTexture("Textures/VFX/SkillStages/stage_ground_magma_fissure", VfxTextureKind.GroundCrack)
+                        });
+                    }
+                    var decal = AcquireGroundDecal(groundPt, clampedRadius);
+                    decal.Begin(VfxShaderKind.GroundRuneDecal, VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.GroundCrack),
+                        new Color(primary.r, primary.g, primary.b, 0.66f), secondary, clampedRadius, 0.85f, false);
+                    GroundShockwave(groundPt + Vector3.up * 0.04f, clampedRadius, primary, secondary, 0.38f);
+                    SpawnArchetypeMicroBurst("SkillArchetypeDebris", groundPt + Vector3.up * 0.18f, Hdr(secondary, 1.35f), 1, 0.18f * safeScale, 0.40f, 0.75f,
+                        4.2f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), 1.55f, clampedRadius * 0.45f, ParticleSystemRenderMode.Stretch);
+                    break;
+                }
+
+                case SkillVfxArchetype.PlasmaArcLightning:
+                {
+                    // 7. Raio 3D ramificado (ChainLightningRibbon Z∈[0,1] + FractalLightningArc) + ShockwaveTorus
+                    Vector3 from = casterPos + Vector3.up * 1.05f;
+                    Vector3 boltVec = targetPos - from;
+                    float fullDist = boltVec.magnitude;
+                    Vector3 boltDir = fullDist > 0.05f ? (boltVec / fullDist) : flatDir;
+                    float segLen = Mathf.Clamp(fullDist > 0.05f ? fullDist : 2.1f * safeScale, 0.65f, Mathf.Min(3.2f, clampedRadius * 1.75f));
+                    Vector3 segStart = targetPos - boltDir * segLen;
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.ChainLightningRibbon,
+                        CustomShader = SkillVfxCustomShaderKind.None,
+                        FallbackShader = VfxShaderKind.FractalLightningArc,
+                        StartPos = segStart,
+                        EndPos = segStart,
+                        BaseRotation = Quaternion.LookRotation(boltDir, Vector3.up),
+                        SpinDegPerSec = new Vector3(0f, 0f, 360f),
+                        StartScale = new Vector3(0.85f * safeScale, 0.85f * safeScale, segLen),
+                        MidScale = new Vector3(1.15f * safeScale, 1.15f * safeScale, segLen),
+                        EndScale = new Vector3(0.30f * safeScale, 0.30f * safeScale, segLen),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.32f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.ShockwaveTorus,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.ShockwaveRing,
+                            StartPos = groundPt + Vector3.up * 0.16f,
+                            EndPos = groundPt + Vector3.up * 0.22f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, 180f, 0f),
+                            StartScale = new Vector3(0.35f * rScale, 0.45f, 0.35f * rScale),
+                            MidScale = new Vector3(0.95f * rScale, 0.45f, 0.95f * rScale),
+                            EndScale = new Vector3(1.22f * rScale, 0.25f, 1.22f * rScale),
+                            Primary = secondary, Secondary = primary, Accent = accent,
+                            Duration = 0.34f, PeakAlpha = peakAlpha * 0.85f, EmissionPower = peakEmission
+                        });
+                    }
+                    if (fullDist > 0.5f)
+                        ChainArc(from, targetPos, primary, 0.22f);
+                    GroundShockwave(groundPt, Mathf.Min(clampedRadius, 1.4f * safeScale), primary, secondary, 0.30f);
+                    var sparks = VfxObjectPoolAndLibrary.SpawnHdrSparkBurst(null, targetPos, Hdr(primary, 1.65f), Mathf.RoundToInt(spec.BurstParticleCount * k), 6.2f * safeScale, 0.15f);
+                    if (sparks != null) sparks.transform.position = targetPos;
+                    break;
+                }
+
+                case SkillVfxArchetype.ChronoAstrolabeRing:
+                {
+                    // 8. Astrolábio temporal (RuneCastCircle3D + TemporalGravityDistortion + ChronoRings)
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.RuneCastCircle3D,
+                        CustomShader = SkillVfxCustomShaderKind.TemporalGravityDistortion,
+                        FallbackShader = VfxShaderKind.RealityDistortionWave,
+                        StartPos = groundPt + Vector3.up * 0.10f,
+                        EndPos = groundPt + Vector3.up * 0.16f,
+                        BaseRotation = Quaternion.identity,
+                        SpinDegPerSec = new Vector3(0f, -68f, 0f),
+                        StartScale = new Vector3(0.55f * rScale, 0.90f, 0.55f * rScale),
+                        MidScale = new Vector3(0.98f * rScale, 1.00f, 0.98f * rScale),
+                        EndScale = new Vector3(1.06f * rScale, 0.70f, 1.06f * rScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.78f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                        ParamA = 0.0f, ParamB = -1.0f
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.ChronoRings,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.EnergyFresnel,
+                            StartPos = groundPt + Vector3.up * 0.55f,
+                            EndPos = groundPt + Vector3.up * 0.65f,
+                            BaseRotation = Quaternion.Euler(8f, 0f, 0f),
+                            SpinDegPerSec = new Vector3(0f, 145f, 0f),
+                            StartScale = Vector3.one * (0.62f * safeScale),
+                            MidScale = Vector3.one * (1.02f * safeScale),
+                            EndScale = Vector3.one * (1.12f * safeScale),
+                            Primary = secondary, Secondary = primary, Accent = accent,
+                            Duration = 0.72f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                        });
+                    }
+                    var decal = AcquireGroundDecal(groundPt, clampedRadius);
+                    decal.Begin(VfxShaderKind.GroundRuneDecal, VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.QuantumClock),
+                        new Color(primary.r, primary.g, primary.b, 0.52f), secondary, clampedRadius, 0.78f, false);
+                    SpawnArchetypeMicroBurst("SkillArchetypePetals", targetPos, Hdr(secondary, 1.35f), 2, 0.15f * safeScale, 0.45f, 0.85f,
+                        1.5f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), -0.08f, clampedRadius * 0.45f, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+
+                case SkillVfxArchetype.PsionicMindWave:
+                {
+                    // 9. Onda psíquica concêntrica (RefractivePrismMonolith + RefractionOrb + ShockwaveTorus + RealityDistortionWave)
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.RefractivePrismMonolith,
+                        CustomShader = SkillVfxCustomShaderKind.None,
+                        FallbackShader = VfxShaderKind.RefractionOrb,
+                        StartPos = targetPos + Vector3.up * 0.25f,
+                        EndPos = targetPos + Vector3.up * 0.48f,
+                        BaseRotation = Quaternion.Euler(0f, 20f, 8f),
+                        SpinDegPerSec = new Vector3(0f, 165f, 0f),
+                        StartScale = Vector3.one * (0.48f * safeScale),
+                        MidScale = Vector3.one * (0.78f * safeScale),
+                        EndScale = Vector3.one * (0.20f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.54f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.ShockwaveTorus,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.ShockwaveRing,
+                            StartPos = groundPt + Vector3.up * 0.55f,
+                            EndPos = groundPt + Vector3.up * 0.82f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, -120f, 0f),
+                            StartScale = new Vector3(0.32f * rScale, 0.40f, 0.32f * rScale),
+                            MidScale = new Vector3(0.95f * rScale, 0.40f, 0.95f * rScale),
+                            EndScale = new Vector3(1.20f * rScale, 0.25f, 1.20f * rScale),
+                            Primary = secondary, Secondary = primary, Accent = accent,
+                            Duration = 0.46f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                        });
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.RuneCastCircle3D,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.RealityDistortionWave,
+                            StartPos = groundPt + Vector3.up * 0.08f,
+                            EndPos = groundPt + Vector3.up * 0.12f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, 45f, 0f),
+                            StartScale = new Vector3(0.40f * rScale, 0.80f, 0.40f * rScale),
+                            MidScale = new Vector3(0.95f * rScale, 0.90f, 0.95f * rScale),
+                            EndScale = new Vector3(1.12f * rScale, 0.60f, 1.12f * rScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.50f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                        });
+                    }
+                    GroundShockwave(groundPt + Vector3.up * 0.35f, clampedRadius * 0.90f, primary, secondary, 0.38f);
+                    GroundShockwave(groundPt + Vector3.up * 0.80f, clampedRadius * 0.65f, secondary, primary, 0.44f);
+                    SpawnArchetypeMicroBurst("SkillArchetypePetals", targetPos, Hdr(primary, 1.35f), 0, 0.15f * safeScale, 0.35f, 0.65f,
+                        2.4f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), -0.04f, 0.40f, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+
+                case SkillVfxArchetype.OrbitalStrikeReticle:
+                {
+                    // 10. Retículo orbital (RuneCastCircle3D + HangarForgeHoloRing) + feixe vertical + ChainLightningRibbon
+                    float beamH = Mathf.Min(3.50f, spec.MaxHeightMeters);
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.RuneCastCircle3D,
+                        CustomShader = SkillVfxCustomShaderKind.HangarForgeHoloRing,
+                        FallbackShader = VfxShaderKind.TacticalGroundField,
+                        StartPos = groundPt + Vector3.up * 0.06f,
+                        EndPos = groundPt + Vector3.up * 0.08f,
+                        BaseRotation = Quaternion.identity,
+                        SpinDegPerSec = new Vector3(0f, 110f, 0f),
+                        StartScale = new Vector3(0.60f * rScale, 1.0f, 0.60f * rScale),
+                        MidScale = new Vector3(1.06f * rScale, 1.0f, 1.06f * rScale),
+                        EndScale = new Vector3(1.12f * rScale, 0.6f, 1.12f * rScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.60f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                        OverrideMainTex = LoadExtraTexture("Textures/VFX/SkillStages/stage_orbital_reticle_hud", VfxTextureKind.AnuCircle)
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.BeamTube,
+                            CustomShader = SkillVfxCustomShaderKind.CosmicLaserBeamHDR,
+                            FallbackShader = VfxShaderKind.ErosionSlash,
+                            StartPos = new Vector3(targetPos.x, groundY + beamH, targetPos.z),
+                            EndPos = new Vector3(targetPos.x, groundY + beamH, targetPos.z),
+                            BaseRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward),
+                            SpinDegPerSec = new Vector3(0f, 0f, 240f),
+                            StartScale = new Vector3(0.38f * safeScale, 0.38f * safeScale, beamH),
+                            MidScale = new Vector3(0.54f * safeScale, 0.54f * safeScale, beamH),
+                            EndScale = new Vector3(0.05f, 0.05f, beamH),
+                            Primary = secondary, Secondary = primary, Accent = accent,
+                            Duration = 0.42f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                            ParamA = 0.0f
+                        });
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.ChainLightningRibbon,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.FractalLightningArc,
+                            StartPos = new Vector3(targetPos.x, groundY + Mathf.Min(3.2f, beamH), targetPos.z),
+                            EndPos = new Vector3(targetPos.x, groundY + Mathf.Min(3.2f, beamH), targetPos.z),
+                            BaseRotation = Quaternion.LookRotation(Vector3.down, Vector3.forward),
+                            SpinDegPerSec = new Vector3(0f, 0f, -300f),
+                            StartScale = new Vector3(0.75f * safeScale, 0.75f * safeScale, Mathf.Min(3.1f, beamH)),
+                            MidScale = new Vector3(0.95f * safeScale, 0.95f * safeScale, Mathf.Min(3.1f, beamH)),
+                            EndScale = new Vector3(0.20f, 0.20f, Mathf.Min(3.1f, beamH)),
+                            Primary = primary, Secondary = accent, Accent = secondary,
+                            Duration = 0.34f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                        });
+                    }
+                    var decal = AcquireGroundDecal(groundPt, clampedRadius);
+                    decal.Begin(VfxShaderKind.TacticalGroundField, FieldRingTexture(),
+                        new Color(primary.r, primary.g, primary.b, 0.62f), secondary, clampedRadius, 0.52f, false);
+                    Vector3 skyTop = new Vector3(targetPos.x, groundY + beamH, targetPos.z);
+                    ChainArc(skyTop, groundPt + Vector3.up * 0.12f, secondary, 0.22f);
+                    GroundShockwave(groundPt + Vector3.up * 0.05f, clampedRadius, secondary, primary, 0.38f);
+                    var sparks = VfxObjectPoolAndLibrary.SpawnHdrSparkBurst(null, groundPt + Vector3.up * 0.25f, Hdr(secondary, 1.55f), Mathf.RoundToInt(spec.BurstParticleCount * k), 5.2f * safeScale, 0.16f);
+                    if (sparks != null) sparks.transform.position = groundPt + Vector3.up * 0.25f;
+                    break;
+                }
+
+                case SkillVfxArchetype.AetherSanctuaryBloom:
+                {
+                    // 11. Santuário de éter (PetalLotusBloom + SacredGeometryField cura + RuneCastCircle3D mandala plana)
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.PetalLotusBloom,
+                        CustomShader = SkillVfxCustomShaderKind.SacredGeometryField,
+                        FallbackShader = VfxShaderKind.EnergyFresnel,
+                        StartPos = groundPt,
+                        EndPos = groundPt + Vector3.up * 0.14f,
+                        BaseRotation = Quaternion.identity,
+                        SpinDegPerSec = new Vector3(0f, 42f, 0f),
+                        StartScale = Vector3.one * (0.55f * safeScale),
+                        MidScale = Vector3.one * (0.98f * safeScale),
+                        EndScale = Vector3.one * (1.06f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.85f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                        ParamA = 1.0f, ParamB = 0.0f
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.RuneCastCircle3D,
+                            CustomShader = SkillVfxCustomShaderKind.SacredGeometryField,
+                            FallbackShader = VfxShaderKind.GroundRuneDecal,
+                            StartPos = groundPt + Vector3.up * 0.04f,
+                            EndPos = groundPt + Vector3.up * 0.06f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, -32f, 0f),
+                            StartScale = new Vector3(0.55f * rScale, 0.8f, 0.55f * rScale),
+                            MidScale = new Vector3(0.95f * rScale, 0.9f, 0.95f * rScale),
+                            EndScale = new Vector3(1.04f * rScale, 0.6f, 1.04f * rScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.82f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                            ParamA = 1.0f, ParamB = 1.0f,
+                            OverrideMainTex = LoadExtraTexture("Textures/VFX/vfx_sacred_healing_mandala", VfxTextureKind.AnuCircle)
+                        });
+                    }
+                    var decal = AcquireGroundDecal(groundPt, clampedRadius);
+                    decal.Begin(VfxShaderKind.GroundRuneDecal, VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.AnuCircle),
+                        new Color(primary.r, primary.g, primary.b, 0.42f), secondary, clampedRadius, 0.85f, false);
+                    SpawnArchetypeMicroBurst("SkillArchetypePetals", groundPt + Vector3.up * 0.20f,
+                        new Color(primary.r, primary.g, primary.b, 0.72f), 2, 0.18f * safeScale, 0.65f, 1.15f,
+                        1.35f, Mathf.RoundToInt(spec.BurstParticleCount * k), -0.35f, clampedRadius * 0.55f, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+
+                case SkillVfxArchetype.GravityInversionDome:
+                {
+                    // 12. Canonical #1 cro_gravity_inversion: RuneCastCircle3D + TemporalGravityDistortion (_GravitySign=-1) + DomeHemi (CosmicMagnetosphere) + RibbonSpiral
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.RuneCastCircle3D,
+                        CustomShader = SkillVfxCustomShaderKind.TemporalGravityDistortion,
+                        FallbackShader = VfxShaderKind.RealityDistortionWave,
+                        StartPos = groundPt + Vector3.up * 0.08f,
+                        EndPos = groundPt + Vector3.up * 0.22f,
+                        BaseRotation = Quaternion.identity,
+                        SpinDegPerSec = new Vector3(0f, 54f, 0f),
+                        StartScale = new Vector3(0.50f * rScale, 0.9f, 0.50f * rScale),
+                        MidScale = new Vector3(1.12f * rScale, 1.0f, 1.12f * rScale),
+                        EndScale = new Vector3(1.18f * rScale, 0.7f, 1.18f * rScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.86f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                        ParamA = -1.0f, ParamB = 0.5f
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.DomeHemi,
+                            CustomShader = SkillVfxCustomShaderKind.CosmicMagnetosphere,
+                            FallbackShader = VfxShaderKind.EnergyFresnel,
+                            StartPos = groundPt,
+                            EndPos = groundPt + Vector3.up * 0.12f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, -45f, 0f),
+                            StartScale = new Vector3(0.45f * rScale, 0.45f * rScale, 0.45f * rScale),
+                            MidScale = new Vector3(1.10f * rScale, 1.05f * safeScale, 1.10f * rScale),
+                            EndScale = new Vector3(1.18f * rScale, 0.42f * safeScale, 1.18f * rScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.82f, PeakAlpha = peakAlpha * 0.92f, EmissionPower = peakEmission
+                        });
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.RibbonSpiral,
+                            CustomShader = SkillVfxCustomShaderKind.SkillEnergyRibbon,
+                            FallbackShader = VfxShaderKind.ErosionSlash,
+                            StartPos = groundPt + Vector3.up * 0.10f,
+                            EndPos = groundPt + Vector3.up * 0.72f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, 190f, 0f),
+                            StartScale = new Vector3(0.75f * rScale, 0.65f * safeScale, 0.75f * rScale),
+                            MidScale = new Vector3(0.95f * rScale, 0.95f * safeScale, 0.95f * rScale),
+                            EndScale = new Vector3(0.65f * rScale, 0.80f * safeScale, 0.65f * rScale),
+                            Primary = secondary, Secondary = accent, Accent = primary,
+                            Duration = 0.75f, PeakAlpha = peakAlpha * 0.85f, EmissionPower = peakEmission
+                        });
+                    }
+                    GroundShockwave(groundPt + Vector3.up * 0.06f, clampedRadius, primary, secondary, 0.42f);
+                    SpawnArchetypeMicroBurst("SkillArchetypeDebris", groundPt + Vector3.up * 0.25f, Hdr(secondary, 1.55f), 3, 0.16f * safeScale, 0.55f, 0.95f,
+                        2.6f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), -0.85f, clampedRadius * 0.65f, ParticleSystemRenderMode.Stretch);
+                    break;
+                }
+
+                case SkillVfxArchetype.EventHorizonVortex:
+                {
+                    // 13. Canonical #2 cav_singularity_fold: VoidSingularityOrb (BlackHoleEventHorizon, colapso -> 0) + RuneCastCircle3D (BlackHoleAccretionDisk) + ChronoRings
+                    Vector3 holeCenter = groundPt + Vector3.up * 1.15f;
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.VoidSingularityOrb,
+                        CustomShader = SkillVfxCustomShaderKind.BlackHoleEventHorizon,
+                        FallbackShader = VfxShaderKind.RefractionOrb,
+                        StartPos = holeCenter,
+                        EndPos = holeCenter,
+                        BaseRotation = Quaternion.Euler(14f, 0f, -10f),
+                        SpinDegPerSec = new Vector3(0f, 125f, 0f),
+                        StartScale = Vector3.one * (0.45f * safeScale),
+                        MidScale = Vector3.one * (1.10f * safeScale),
+                        EndScale = Vector3.one * (0.04f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.82f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                        UseScaleCollapseFade = true
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.RuneCastCircle3D,
+                            CustomShader = SkillVfxCustomShaderKind.BlackHoleAccretionDisk,
+                            FallbackShader = VfxShaderKind.ShockwaveRing,
+                            StartPos = holeCenter,
+                            EndPos = holeCenter,
+                            BaseRotation = Quaternion.Euler(14f, 0f, -10f),
+                            SpinDegPerSec = new Vector3(0f, 210f, 0f),
+                            StartScale = new Vector3(0.55f * rScale, 0.80f, 0.55f * rScale),
+                            MidScale = new Vector3(1.15f * rScale, 0.80f, 1.15f * rScale),
+                            EndScale = new Vector3(0.25f * rScale, 0.40f, 0.25f * rScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.80f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                        });
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.ChronoRings,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.EnergyFresnel,
+                            StartPos = holeCenter,
+                            EndPos = holeCenter,
+                            BaseRotation = Quaternion.Euler(-22f, 30f, 18f),
+                            SpinDegPerSec = new Vector3(0f, -175f, 0f),
+                            StartScale = Vector3.one * (0.90f * safeScale),
+                            MidScale = Vector3.one * (0.65f * safeScale),
+                            EndScale = Vector3.one * (0.15f * safeScale),
+                            Primary = secondary, Secondary = accent, Accent = primary,
+                            Duration = 0.72f, PeakAlpha = peakAlpha * 0.85f, EmissionPower = peakEmission
+                        });
+                    }
+                    GroundShockwave(groundPt + Vector3.up * 0.08f, clampedRadius, secondary, accent, 0.46f);
+                    var sparks = VfxObjectPoolAndLibrary.SpawnHdrSparkBurst(null, holeCenter, Hdr(accent, 1.60f), Mathf.RoundToInt(spec.BurstParticleCount * k), 3.6f * safeScale, 0.15f);
+                    if (sparks != null) sparks.transform.position = holeCenter;
+                    break;
+                }
+
+                case SkillVfxArchetype.WormholePortalSlash:
+                {
+                    // 14. Canonical #5 esp_wormhole_ambush: WormholePortalRing (upright XY + WormholePortalLens) + CrescentWave3D + BeamTube (WormholeSpacetime)
+                    Vector3 portalPos = targetPos - flatDir * (0.55f * safeScale) + Vector3.up * 0.25f;
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.WormholePortalRing,
+                        CustomShader = SkillVfxCustomShaderKind.WormholePortalLens,
+                        FallbackShader = VfxShaderKind.RealityDistortionWave,
+                        StartPos = portalPos,
+                        EndPos = portalPos,
+                        BaseRotation = flatRot,
+                        SpinDegPerSec = new Vector3(0f, 0f, 95f),
+                        StartScale = Vector3.one * (0.45f * safeScale),
+                        MidScale = Vector3.one * (0.98f * safeScale),
+                        EndScale = Vector3.one * (0.25f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.68f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.CrescentWave3D,
+                            CustomShader = SkillVfxCustomShaderKind.SkillEnergyRibbon,
+                            FallbackShader = VfxShaderKind.ErosionSlash,
+                            StartPos = portalPos + flatDir * 0.15f,
+                            EndPos = targetPos + flatDir * (0.65f * safeScale) + Vector3.up * 0.20f,
+                            BaseRotation = flatRot * Quaternion.Euler(0f, 0f, 16f),
+                            SpinDegPerSec = new Vector3(0f, 145f, 0f),
+                            StartScale = new Vector3(0.65f * safeScale, 0.85f * safeScale, 0.65f * safeScale),
+                            MidScale = new Vector3(1.12f * safeScale, 1.00f * safeScale, 1.12f * safeScale),
+                            EndScale = new Vector3(1.24f * safeScale, 0.55f * safeScale, 1.18f * safeScale),
+                            Primary = secondary, Secondary = accent, Accent = primary,
+                            Duration = 0.42f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                        });
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.BeamTube,
+                            CustomShader = SkillVfxCustomShaderKind.WormholeSpacetime,
+                            FallbackShader = VfxShaderKind.ErosionSlash,
+                            StartPos = portalPos,
+                            EndPos = portalPos,
+                            BaseRotation = flatRot,
+                            SpinDegPerSec = new Vector3(0f, 0f, 180f),
+                            StartScale = new Vector3(0.62f * safeScale, 0.62f * safeScale, 1.15f * safeScale),
+                            MidScale = new Vector3(0.82f * safeScale, 0.82f * safeScale, 1.55f * safeScale),
+                            EndScale = new Vector3(0.25f * safeScale, 0.25f * safeScale, 1.25f * safeScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.52f, PeakAlpha = peakAlpha * 0.88f, EmissionPower = peakEmission
+                        });
+                    }
+                    GroundShockwave(groundPt + Vector3.up * 0.06f, clampedRadius * 0.80f, primary, secondary, 0.34f);
+                    SpawnArchetypeMicroBurst("SkillArchetypeDebris", targetPos, Hdr(secondary, 1.65f), 1, 0.16f * safeScale, 0.25f, 0.48f,
+                        5.2f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), 0.05f, 0.42f, ParticleSystemRenderMode.Stretch);
+                    break;
+                }
+
+                case SkillVfxArchetype.RefractivePrismBeams:
+                {
+                    // 15. Canonical #3 hol_prism_refraction: tríade RefractivePrismMonolith (RefractionOrb) + ChainLightningRibbon cromáticos + RuneCastCircle3D
+                    Vector3 prismCenter = groundPt + Vector3.up * 1.15f;
+                    float triadR = Mathf.Clamp(clampedRadius * 0.52f, 0.65f, 1.45f);
+                    Vector3 v0 = prismCenter + Quaternion.Euler(0f, 0f, 0f) * Vector3.forward * triadR;
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.RefractivePrismMonolith,
+                        CustomShader = SkillVfxCustomShaderKind.None,
+                        FallbackShader = VfxShaderKind.RefractionOrb,
+                        StartPos = v0,
+                        EndPos = v0 + Vector3.up * 0.22f,
+                        BaseRotation = Quaternion.Euler(0f, 0f, 6f),
+                        SpinDegPerSec = new Vector3(0f, 130f, 0f),
+                        StartScale = Vector3.one * (0.55f * safeScale),
+                        MidScale = Vector3.one * (0.86f * safeScale),
+                        EndScale = Vector3.one * (0.28f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.64f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        Vector3 v1 = prismCenter + Quaternion.Euler(0f, 120f, 0f) * Vector3.forward * triadR;
+                        Vector3 v2 = prismCenter + Quaternion.Euler(0f, 240f, 0f) * Vector3.forward * triadR;
+                        Vector3[] verts = { v1, v2 };
+                        Color[] beamColors = { secondary, accent };
+                        for (int pIdx = 0; pIdx < 2; pIdx++)
+                        {
+                            SpawnArchetypeMesh(new ArchetypeMeshConfig
+                            {
+                                Archetype = archetype,
+                                MeshKind = VfxMeshKind.RefractivePrismMonolith,
+                                CustomShader = SkillVfxCustomShaderKind.None,
+                                FallbackShader = VfxShaderKind.RefractionOrb,
+                                StartPos = verts[pIdx],
+                                EndPos = verts[pIdx] + Vector3.up * 0.18f,
+                                BaseRotation = Quaternion.Euler(0f, 120f * (pIdx + 1), -6f),
+                                SpinDegPerSec = new Vector3(0f, -130f, 0f),
+                                StartScale = Vector3.one * (0.48f * safeScale),
+                                MidScale = Vector3.one * (0.76f * safeScale),
+                                EndScale = Vector3.one * (0.22f * safeScale),
+                                Primary = beamColors[pIdx], Secondary = primary, Accent = accent,
+                                Duration = 0.60f, PeakAlpha = peakAlpha * 0.90f, EmissionPower = peakEmission
+                            });
+                            Vector3 fromV = pIdx == 0 ? v0 : v1;
+                            Vector3 toV = pIdx == 0 ? v1 : v2;
+                            Vector3 seg = toV - fromV;
+                            float segD = Mathf.Max(0.35f, seg.magnitude);
+                            SpawnArchetypeMesh(new ArchetypeMeshConfig
+                            {
+                                Archetype = archetype,
+                                MeshKind = VfxMeshKind.ChainLightningRibbon,
+                                CustomShader = SkillVfxCustomShaderKind.None,
+                                FallbackShader = VfxShaderKind.FractalLightningArc,
+                                StartPos = fromV,
+                                EndPos = fromV,
+                                BaseRotation = Quaternion.LookRotation(seg.normalized, Vector3.up),
+                                SpinDegPerSec = new Vector3(0f, 0f, 240f),
+                                StartScale = new Vector3(0.55f * safeScale, 0.55f * safeScale, segD),
+                                MidScale = new Vector3(0.80f * safeScale, 0.80f * safeScale, segD),
+                                EndScale = new Vector3(0.18f * safeScale, 0.18f * safeScale, segD),
+                                Primary = beamColors[pIdx], Secondary = primary, Accent = accent,
+                                Duration = 0.48f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                            });
+                        }
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.RuneCastCircle3D,
+                            CustomShader = SkillVfxCustomShaderKind.HangarForgeHoloRing,
+                            FallbackShader = VfxShaderKind.TacticalGroundField,
+                            StartPos = groundPt + Vector3.up * 0.05f,
+                            EndPos = groundPt + Vector3.up * 0.06f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, 75f, 0f),
+                            StartScale = new Vector3(0.55f * rScale, 0.9f, 0.55f * rScale),
+                            MidScale = new Vector3(1.00f * rScale, 1.0f, 1.00f * rScale),
+                            EndScale = new Vector3(1.08f * rScale, 0.6f, 1.08f * rScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.62f, PeakAlpha = peakAlpha * 0.85f, EmissionPower = peakEmission
+                        });
+                    }
+                    SpawnArchetypeMicroBurst("SkillArchetypePetals", prismCenter, Hdr(accent, 1.55f), 2, 0.16f * safeScale, 0.35f, 0.68f,
+                        4.2f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), -0.05f, triadR, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+
+                case SkillVfxArchetype.AntimatterMicroStar:
+                {
+                    // 16. Canonical #7 arc_antimatter_collapse: VoidSingularityOrb (CosmicMineExplosion) + corona (LavaWolfFireball _TailStretch=0) + RuneCastCircle3D (RealityDistortionWave)
+                    Vector3 starPos = groundPt + Vector3.up * 1.45f;
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.VoidSingularityOrb,
+                        CustomShader = SkillVfxCustomShaderKind.CosmicMineExplosion,
+                        FallbackShader = VfxShaderKind.ShockwaveRing,
+                        StartPos = starPos,
+                        EndPos = starPos,
+                        BaseRotation = Quaternion.Euler(10f, 0f, 12f),
+                        SpinDegPerSec = new Vector3(0f, 195f, 45f),
+                        StartScale = Vector3.one * (1.05f * safeScale),
+                        MidScale = Vector3.one * (0.48f * safeScale),
+                        EndScale = Vector3.one * (1.35f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.72f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.VoidSingularityOrb,
+                            CustomShader = SkillVfxCustomShaderKind.LavaWolfFireball,
+                            FallbackShader = VfxShaderKind.EnergyFresnel,
+                            StartPos = starPos,
+                            EndPos = starPos,
+                            BaseRotation = Quaternion.Euler(-12f, 45f, 0f),
+                            SpinDegPerSec = new Vector3(0f, -155f, 0f),
+                            StartScale = Vector3.one * (0.72f * safeScale),
+                            MidScale = Vector3.one * (1.18f * safeScale),
+                            EndScale = Vector3.one * (0.35f * safeScale),
+                            Primary = secondary, Secondary = accent, Accent = primary,
+                            Duration = 0.64f, PeakAlpha = peakAlpha * 0.82f, EmissionPower = peakEmission,
+                            ParamB = 1.0f
+                        });
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.RuneCastCircle3D,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.RealityDistortionWave,
+                            StartPos = groundPt + Vector3.up * 0.08f,
+                            EndPos = groundPt + Vector3.up * 0.12f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, 65f, 0f),
+                            StartScale = new Vector3(0.45f * rScale, 0.8f, 0.45f * rScale),
+                            MidScale = new Vector3(1.12f * rScale, 0.9f, 1.12f * rScale),
+                            EndScale = new Vector3(1.22f * rScale, 0.5f, 1.22f * rScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.68f, PeakAlpha = peakAlpha * 0.88f, EmissionPower = peakEmission
+                        });
+                    }
+                    GroundShockwave(groundPt + Vector3.up * 0.06f, clampedRadius, primary, secondary, 0.44f);
+                    var sparks = VfxObjectPoolAndLibrary.SpawnHdrSparkBurst(null, starPos, Hdr(primary, 1.75f), Mathf.RoundToInt(spec.BurstParticleCount * k), 5.4f * safeScale, 0.17f);
+                    if (sparks != null) sparks.transform.position = starPos;
+                    break;
+                }
+
+                case SkillVfxArchetype.CryoCrystalShatter:
+                {
+                    // 17. Canonical #8 ter_zero_g_crystal_bloom: CrystalPillarCluster (GenesisCrystal) + PetalLotusBloom + GroundDisc (stage_ground_cryo_bloom)
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.CrystalPillarCluster,
+                        CustomShader = SkillVfxCustomShaderKind.GenesisCrystal,
+                        FallbackShader = VfxShaderKind.RefractionOrb,
+                        StartPos = groundPt,
+                        EndPos = groundPt + Vector3.up * 0.10f,
+                        BaseRotation = Quaternion.Euler(0f, 22f, 0f),
+                        SpinDegPerSec = new Vector3(0f, 24f, 0f),
+                        StartScale = new Vector3(0.75f * safeScale, 0.18f * safeScale, 0.75f * safeScale),
+                        MidScale = new Vector3(1.06f * safeScale, 1.12f * safeScale, 1.06f * safeScale),
+                        EndScale = new Vector3(0.95f * safeScale, 0.65f * safeScale, 0.95f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.78f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.PetalLotusBloom,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.EnergyFresnel,
+                            StartPos = groundPt + Vector3.up * 0.06f,
+                            EndPos = groundPt + Vector3.up * 0.45f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, -58f, 0f),
+                            StartScale = Vector3.one * (0.42f * safeScale),
+                            MidScale = Vector3.one * (0.86f * safeScale),
+                            EndScale = Vector3.one * (0.98f * safeScale),
+                            Primary = secondary, Secondary = accent, Accent = primary,
+                            Duration = 0.72f, PeakAlpha = peakAlpha * 0.82f, EmissionPower = peakEmission
+                        });
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.GroundDisc,
+                            CustomShader = SkillVfxCustomShaderKind.SkillGroundDynamicLayer,
+                            FallbackShader = VfxShaderKind.GroundRuneDecal,
+                            StartPos = groundPt + Vector3.up * 0.04f,
+                            EndPos = groundPt + Vector3.up * 0.04f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, 18f, 0f),
+                            StartScale = new Vector3(0.45f * rScale, 0.5f, 0.45f * rScale),
+                            MidScale = new Vector3(1.02f * rScale, 0.5f, 1.02f * rScale),
+                            EndScale = new Vector3(1.10f * rScale, 0.5f, 1.10f * rScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.76f, PeakAlpha = peakAlpha * 0.85f, EmissionPower = peakEmission,
+                            OverrideMainTex = LoadExtraTexture("Textures/VFX/SkillStages/stage_ground_cryo_bloom", VfxTextureKind.ShatterRing)
+                        });
+                    }
+                    SpawnArchetypeMicroBurst("SkillArchetypePetals", targetPos, Hdr(secondary, 1.45f), 2, 0.16f * safeScale, 0.42f, 0.78f,
+                        3.4f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), 0.75f, clampedRadius * 0.45f, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+
+                case SkillVfxArchetype.MagmaEruptionGeyser:
+                {
+                    // 18. Gêiser vulcânico: MeteorRockFaceted (LavaWolfFireball _TailStretch=0) + BeamTube gêiser + GroundDisc fissura magma
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.MeteorRockFaceted,
+                        CustomShader = SkillVfxCustomShaderKind.LavaWolfFireball,
+                        FallbackShader = VfxShaderKind.EnergyFresnel,
+                        StartPos = groundPt + Vector3.up * 0.14f,
+                        EndPos = groundPt + Vector3.up * (1.75f * safeScale),
+                        BaseRotation = Quaternion.Euler(22f, 15f, -18f),
+                        SpinDegPerSec = new Vector3(140f, 185f, -95f),
+                        StartScale = Vector3.one * (0.55f * safeScale),
+                        MidScale = Vector3.one * (0.96f * safeScale),
+                        EndScale = Vector3.one * (0.42f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.68f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                        ParamB = 0.0f
+                    });
+                    if (allowSecondary)
+                    {
+                        float jetH = Mathf.Min(2.95f, spec.MaxHeightMeters);
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.BeamTube,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.ErosionSlash,
+                            StartPos = groundPt,
+                            EndPos = groundPt,
+                            BaseRotation = Quaternion.LookRotation(Vector3.up, Vector3.forward),
+                            SpinDegPerSec = new Vector3(0f, 0f, 160f),
+                            StartScale = new Vector3(0.45f * safeScale, 0.45f * safeScale, 0.45f * jetH),
+                            MidScale = new Vector3(0.70f * safeScale, 0.70f * safeScale, jetH),
+                            EndScale = new Vector3(0.22f * safeScale, 0.22f * safeScale, 0.85f * jetH),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.56f, PeakAlpha = peakAlpha * 0.90f, EmissionPower = peakEmission,
+                            OverrideMainTex = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.SmokeDissolve)
+                        });
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.GroundDisc,
+                            CustomShader = SkillVfxCustomShaderKind.SkillGroundDynamicLayer,
+                            FallbackShader = VfxShaderKind.GroundRuneDecal,
+                            StartPos = groundPt + Vector3.up * 0.04f,
+                            EndPos = groundPt + Vector3.up * 0.04f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = Vector3.zero,
+                            StartScale = new Vector3(0.50f * rScale, 0.5f, 0.50f * rScale),
+                            MidScale = new Vector3(1.06f * rScale, 0.5f, 1.06f * rScale),
+                            EndScale = new Vector3(1.14f * rScale, 0.5f, 1.14f * rScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.82f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                            OverrideMainTex = LoadExtraTexture("Textures/VFX/SkillStages/stage_ground_magma_fissure", VfxTextureKind.GroundCrack)
+                        });
+                    }
+                    GroundShockwave(groundPt + Vector3.up * 0.05f, clampedRadius, primary, secondary, 0.40f);
+                    SpawnArchetypeMicroBurst("SkillArchetypeDebris", groundPt + Vector3.up * 0.22f, Hdr(secondary, 1.55f), 1, 0.20f * safeScale, 0.42f, 0.78f,
+                        4.6f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), 1.45f, clampedRadius * 0.48f, ParticleSystemRenderMode.Stretch);
+                    break;
+                }
+
+                case SkillVfxArchetype.TidalWaveCrest:
+                {
+                    // 19. Crista de maré hidrodinâmica: CrescentWave3D (SkillEnergyRibbon + CausticsFine) + RibbonSpiral + GroundDisc
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.CrescentWave3D,
+                        CustomShader = SkillVfxCustomShaderKind.SkillEnergyRibbon,
+                        FallbackShader = VfxShaderKind.EnergyFresnel,
+                        StartPos = groundPt - flatDir * (0.45f * safeScale) + Vector3.up * 0.42f,
+                        EndPos = groundPt + flatDir * (0.95f * safeScale) + Vector3.up * 0.48f,
+                        BaseRotation = flatRot * Quaternion.Euler(-16f, 0f, 0f),
+                        SpinDegPerSec = Vector3.zero,
+                        StartScale = new Vector3(0.75f * rScale, 0.90f * safeScale, 0.75f * rScale),
+                        MidScale = new Vector3(1.18f * rScale, 1.25f * safeScale, 1.12f * rScale),
+                        EndScale = new Vector3(1.30f * rScale, 0.55f * safeScale, 1.18f * rScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.62f, PeakAlpha = peakAlpha, EmissionPower = peakEmission,
+                        ParamA = 0.045f, ParamB = 4.5f,
+                        OverrideMainTex = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.CausticsFine),
+                        OverrideNoiseTex = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.FluidWisps)
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.RibbonSpiral,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.EnergyFresnel,
+                            StartPos = groundPt + Vector3.up * 0.14f,
+                            EndPos = groundPt + flatDir * (0.45f * safeScale) + Vector3.up * 0.28f,
+                            BaseRotation = flatRot,
+                            SpinDegPerSec = new Vector3(0f, 140f, 0f),
+                            StartScale = new Vector3(0.70f * rScale, 0.55f * safeScale, 0.70f * rScale),
+                            MidScale = new Vector3(1.05f * rScale, 0.75f * safeScale, 1.05f * rScale),
+                            EndScale = new Vector3(1.18f * rScale, 0.40f * safeScale, 1.18f * rScale),
+                            Primary = secondary, Secondary = accent, Accent = primary,
+                            Duration = 0.58f, PeakAlpha = peakAlpha * 0.85f, EmissionPower = peakEmission,
+                            OverrideMainTex = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.CausticsFine)
+                        });
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.GroundDisc,
+                            CustomShader = SkillVfxCustomShaderKind.SkillGroundDynamicLayer,
+                            FallbackShader = VfxShaderKind.GroundRuneDecal,
+                            StartPos = groundPt + Vector3.up * 0.04f,
+                            EndPos = groundPt + Vector3.up * 0.05f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, 38f, 0f),
+                            StartScale = new Vector3(0.45f * rScale, 0.5f, 0.45f * rScale),
+                            MidScale = new Vector3(1.05f * rScale, 0.5f, 1.05f * rScale),
+                            EndScale = new Vector3(1.16f * rScale, 0.5f, 1.16f * rScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.68f, PeakAlpha = peakAlpha * 0.82f, EmissionPower = peakEmission,
+                            OverrideMainTex = VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.CausticsFine)
+                        });
+                    }
+                    GroundShockwave(groundPt + Vector3.up * 0.06f, clampedRadius, primary, secondary, 0.40f);
+                    SpawnArchetypeMicroBurst("SkillArchetypeDroplets", groundPt + Vector3.up * 0.35f, Hdr(secondary, 1.35f), 0, 0.16f * safeScale, 0.38f, 0.72f,
+                        3.8f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), 0.75f, clampedRadius * 0.50f, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+
+                case SkillVfxArchetype.SonicResonanceRings:
+                {
+                    // 20. Anéis acústicos de alta frequência: RuneCastCircle3D (RealityDistortionWave) + 2× ShockwaveTorus + ChronoRings
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.RuneCastCircle3D,
+                        CustomShader = SkillVfxCustomShaderKind.None,
+                        FallbackShader = VfxShaderKind.RealityDistortionWave,
+                        StartPos = groundPt + Vector3.up * 0.12f,
+                        EndPos = groundPt + Vector3.up * 0.18f,
+                        BaseRotation = Quaternion.identity,
+                        SpinDegPerSec = new Vector3(0f, 95f, 0f),
+                        StartScale = new Vector3(0.35f * rScale, 0.8f, 0.35f * rScale),
+                        MidScale = new Vector3(1.06f * rScale, 0.9f, 1.06f * rScale),
+                        EndScale = new Vector3(1.22f * rScale, 0.6f, 1.22f * rScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.52f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        float[] heights = { 0.38f, 0.92f };
+                        for (int rIdx = 0; rIdx < 2; rIdx++)
+                        {
+                            SpawnArchetypeMesh(new ArchetypeMeshConfig
+                            {
+                                Archetype = archetype,
+                                MeshKind = VfxMeshKind.ShockwaveTorus,
+                                CustomShader = SkillVfxCustomShaderKind.None,
+                                FallbackShader = VfxShaderKind.ShockwaveRing,
+                                StartPos = groundPt + Vector3.up * heights[rIdx],
+                                EndPos = groundPt + Vector3.up * (heights[rIdx] + 0.22f),
+                                BaseRotation = Quaternion.identity,
+                                SpinDegPerSec = new Vector3(0f, rIdx == 0 ? 150f : -150f, 0f),
+                                StartScale = new Vector3(0.30f * rScale, 0.36f, 0.30f * rScale),
+                                MidScale = new Vector3(1.02f * rScale, 0.36f, 1.02f * rScale),
+                                EndScale = new Vector3(1.25f * rScale, 0.20f, 1.25f * rScale),
+                                Primary = rIdx == 0 ? primary : secondary, Secondary = accent, Accent = primary,
+                                Duration = 0.44f + rIdx * 0.08f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                            });
+                        }
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.ChronoRings,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.EnergyFresnel,
+                            StartPos = groundPt + Vector3.up * 0.65f,
+                            EndPos = groundPt + Vector3.up * 0.72f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, 220f, 0f),
+                            StartScale = Vector3.one * (0.48f * safeScale),
+                            MidScale = Vector3.one * (0.98f * safeScale),
+                            EndScale = Vector3.one * (1.16f * safeScale),
+                            Primary = secondary, Secondary = accent, Accent = primary,
+                            Duration = 0.48f, PeakAlpha = peakAlpha * 0.85f, EmissionPower = peakEmission
+                        });
+                    }
+                    GroundShockwave(groundPt + Vector3.up * 0.25f, clampedRadius, primary, secondary, 0.36f);
+                    SpawnArchetypeMicroBurst("SkillArchetypePetals", targetPos, Hdr(accent, 1.45f), 0, 0.14f * safeScale, 0.30f, 0.56f,
+                        4.5f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), 0.0f, 0.42f, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+
+                case SkillVfxArchetype.HexAegisBarrierWall:
+                {
+                    // 21. Muralha égide hexagonal: HexBarrierPanel (upright +Z + SpaceHexShield) + flancos ±36° + DomeHemi (SacredGeometryField escudo)
+                    Vector3 shieldCenter = groundPt + Vector3.up * 1.05f;
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.HexBarrierPanel,
+                        CustomShader = SkillVfxCustomShaderKind.SpaceHexShield,
+                        FallbackShader = VfxShaderKind.EnergyFresnel,
+                        StartPos = shieldCenter + flatDir * (0.65f * safeScale),
+                        EndPos = shieldCenter + flatDir * (0.78f * safeScale),
+                        BaseRotation = flatRot,
+                        SpinDegPerSec = Vector3.zero,
+                        StartScale = new Vector3(0.60f * safeScale, 0.60f * safeScale, 0.80f * safeScale),
+                        MidScale = new Vector3(1.15f * safeScale, 1.15f * safeScale, 1.00f * safeScale),
+                        EndScale = new Vector3(1.22f * safeScale, 1.05f * safeScale, 0.90f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.78f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        float[] yawOffsets = { -38f, 38f };
+                        for (int hIdx = 0; hIdx < 2; hIdx++)
+                        {
+                            Quaternion wingRot = flatRot * Quaternion.Euler(0f, yawOffsets[hIdx], 0f);
+                            Vector3 wingDir = wingRot * Vector3.forward;
+                            SpawnArchetypeMesh(new ArchetypeMeshConfig
+                            {
+                                Archetype = archetype,
+                                MeshKind = VfxMeshKind.HexBarrierPanel,
+                                CustomShader = SkillVfxCustomShaderKind.SpaceHexShield,
+                                FallbackShader = VfxShaderKind.EnergyFresnel,
+                                StartPos = shieldCenter + wingDir * (0.65f * safeScale),
+                                EndPos = shieldCenter + wingDir * (0.76f * safeScale),
+                                BaseRotation = wingRot,
+                                SpinDegPerSec = Vector3.zero,
+                                StartScale = new Vector3(0.55f * safeScale, 0.55f * safeScale, 0.75f * safeScale),
+                                MidScale = new Vector3(0.98f * safeScale, 1.02f * safeScale, 0.92f * safeScale),
+                                EndScale = new Vector3(1.04f * safeScale, 0.92f * safeScale, 0.85f * safeScale),
+                                Primary = primary, Secondary = secondary, Accent = accent,
+                                Duration = 0.74f, PeakAlpha = peakAlpha * 0.90f, EmissionPower = peakEmission
+                            });
+                        }
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.DomeHemi,
+                            CustomShader = SkillVfxCustomShaderKind.SacredGeometryField,
+                            FallbackShader = VfxShaderKind.EnergyFresnel,
+                            StartPos = groundPt,
+                            EndPos = groundPt + Vector3.up * 0.05f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, 35f, 0f),
+                            StartScale = Vector3.one * (0.55f * safeScale),
+                            MidScale = Vector3.one * (0.95f * safeScale),
+                            EndScale = Vector3.one * (1.02f * safeScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.72f, PeakAlpha = Mathf.Min(0.36f, peakAlpha), EmissionPower = peakEmission,
+                            ParamA = 0.0f, ParamB = 0.0f,
+                            OverrideMainTex = LoadExtraTexture("Textures/VFX/vfx_sacred_shield_mandala", VfxTextureKind.AnuCircle)
+                        });
+                    }
+                    var decal = AcquireGroundDecal(groundPt, clampedRadius * 0.90f);
+                    decal.Begin(VfxShaderKind.TacticalGroundField, FieldRingTexture(),
+                        new Color(primary.r, primary.g, primary.b, 0.50f), secondary, clampedRadius * 0.90f, 0.72f, false);
+                    SpawnArchetypeMicroBurst("SkillArchetypePetals", shieldCenter, Hdr(secondary, 1.35f), 2, 0.14f * safeScale, 0.45f, 0.80f,
+                        1.6f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), -0.10f, clampedRadius * 0.45f, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+
+                case SkillVfxArchetype.PhantomAfterimageDash:
+                {
+                    // 22. Canonical #4 ora_chrono_rewind_strike: SpectralWingPair (SkillEnergyRibbon) + WormholePortalRing (TemporalGravityDistortion _TimeDirection=-1) + SlashDoubleCross
+                    Vector3 dashStart = targetPos - flatDir * (0.75f * safeScale) + Vector3.up * 0.25f;
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.SpectralWingPair,
+                        CustomShader = SkillVfxCustomShaderKind.SkillEnergyRibbon,
+                        FallbackShader = VfxShaderKind.ErosionSlash,
+                        StartPos = dashStart,
+                        EndPos = targetPos + Vector3.up * 0.25f,
+                        BaseRotation = flatRot,
+                        SpinDegPerSec = Vector3.zero,
+                        StartScale = Vector3.one * (0.52f * safeScale),
+                        MidScale = Vector3.one * (0.85f * safeScale),
+                        EndScale = Vector3.one * (0.68f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.48f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.WormholePortalRing,
+                            CustomShader = SkillVfxCustomShaderKind.TemporalGravityDistortion,
+                            FallbackShader = VfxShaderKind.RealityDistortionWave,
+                            StartPos = dashStart,
+                            EndPos = dashStart,
+                            BaseRotation = flatRot,
+                            SpinDegPerSec = new Vector3(0f, 0f, -140f),
+                            StartScale = Vector3.one * (0.45f * safeScale),
+                            MidScale = Vector3.one * (0.82f * safeScale),
+                            EndScale = Vector3.one * (0.28f * safeScale),
+                            Primary = secondary, Secondary = accent, Accent = primary,
+                            Duration = 0.52f, PeakAlpha = peakAlpha * 0.90f, EmissionPower = peakEmission,
+                            ParamA = 0.0f, ParamB = -1.0f
+                        });
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.SlashDoubleCross,
+                            CustomShader = SkillVfxCustomShaderKind.None,
+                            FallbackShader = VfxShaderKind.ErosionSlash,
+                            StartPos = targetPos + Vector3.up * 0.15f,
+                            EndPos = targetPos + flatDir * 0.25f + Vector3.up * 0.15f,
+                            BaseRotation = flatRot * Quaternion.Euler(14f, 0f, -24f),
+                            SpinDegPerSec = new Vector3(0f, 220f, 0f),
+                            StartScale = Vector3.one * (0.65f * safeScale),
+                            MidScale = Vector3.one * (1.02f * safeScale),
+                            EndScale = Vector3.one * (1.12f * safeScale),
+                            Primary = accent, Secondary = primary, Accent = secondary,
+                            Duration = 0.34f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                        });
+                    }
+                    var decal = AcquireGroundDecal(groundPt, clampedRadius * 0.85f);
+                    decal.Begin(VfxShaderKind.GroundRuneDecal, VfxObjectPoolAndLibrary.GetTexture(VfxTextureKind.QuantumClock),
+                        new Color(primary.r, primary.g, primary.b, 0.50f), secondary, clampedRadius * 0.85f, 0.55f, false);
+                    SpawnArchetypeMicroBurst("SkillArchetypeDebris", targetPos, Hdr(secondary, 1.55f), 1, 0.16f * safeScale, 0.22f, 0.45f,
+                        5.2f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), 0.05f, 0.40f, ParticleSystemRenderMode.Stretch);
+                    break;
+                }
+
+                case SkillVfxArchetype.CelestialWingAscension:
+                default:
+                {
+                    // 23. Ascensão seráfica: SpectralWingPair (CosmicMagnetosphere) + RibbonSpiral (SkillEnergyRibbon) + RuneCastCircle3D (SobCoinRadiantAura)
+                    Vector3 wingRoot = groundPt + Vector3.up * 1.25f;
+                    SpawnArchetypeMesh(new ArchetypeMeshConfig
+                    {
+                        Archetype = archetype,
+                        MeshKind = VfxMeshKind.SpectralWingPair,
+                        CustomShader = SkillVfxCustomShaderKind.CosmicMagnetosphere,
+                        FallbackShader = VfxShaderKind.EnergyFresnel,
+                        StartPos = wingRoot - Vector3.up * 0.18f,
+                        EndPos = wingRoot + Vector3.up * 0.32f,
+                        BaseRotation = flatRot,
+                        SpinDegPerSec = new Vector3(0f, 28f, 0f),
+                        StartScale = Vector3.one * (0.48f * safeScale),
+                        MidScale = Vector3.one * (0.98f * safeScale),
+                        EndScale = Vector3.one * (1.08f * safeScale),
+                        Primary = primary, Secondary = secondary, Accent = accent,
+                        Duration = 0.86f, PeakAlpha = peakAlpha, EmissionPower = peakEmission
+                    });
+                    if (allowSecondary)
+                    {
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.RibbonSpiral,
+                            CustomShader = SkillVfxCustomShaderKind.SkillEnergyRibbon,
+                            FallbackShader = VfxShaderKind.ErosionSlash,
+                            StartPos = groundPt + Vector3.up * 0.12f,
+                            EndPos = groundPt + Vector3.up * 0.65f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, 165f, 0f),
+                            StartScale = new Vector3(0.70f * rScale, 0.72f * safeScale, 0.70f * rScale),
+                            MidScale = new Vector3(0.95f * rScale, 1.00f * safeScale, 0.95f * rScale),
+                            EndScale = new Vector3(0.75f * rScale, 0.85f * safeScale, 0.75f * rScale),
+                            Primary = secondary, Secondary = accent, Accent = primary,
+                            Duration = 0.78f, PeakAlpha = peakAlpha * 0.88f, EmissionPower = peakEmission
+                        });
+                        SpawnArchetypeMesh(new ArchetypeMeshConfig
+                        {
+                            Archetype = archetype,
+                            MeshKind = VfxMeshKind.RuneCastCircle3D,
+                            CustomShader = SkillVfxCustomShaderKind.SobCoinRadiantAura,
+                            FallbackShader = VfxShaderKind.GroundRuneDecal,
+                            StartPos = groundPt + Vector3.up * 0.05f,
+                            EndPos = groundPt + Vector3.up * 0.08f,
+                            BaseRotation = Quaternion.identity,
+                            SpinDegPerSec = new Vector3(0f, -45f, 0f),
+                            StartScale = new Vector3(0.55f * rScale, 0.9f, 0.55f * rScale),
+                            MidScale = new Vector3(1.02f * rScale, 1.0f, 1.02f * rScale),
+                            EndScale = new Vector3(1.10f * rScale, 0.6f, 1.10f * rScale),
+                            Primary = primary, Secondary = secondary, Accent = accent,
+                            Duration = 0.84f, PeakAlpha = peakAlpha * 0.92f, EmissionPower = peakEmission,
+                            ParamA = 0.0f
+                        });
+                    }
+                    SpawnArchetypeMicroBurst("SkillArchetypePetals", groundPt + Vector3.up * 0.30f, Hdr(accent, 1.45f), 2, 0.18f * safeScale, 0.65f, 1.15f,
+                        2.1f * safeScale, Mathf.RoundToInt(spec.BurstParticleCount * k), -0.42f, clampedRadius * 0.55f, ParticleSystemRenderMode.Billboard);
+                    break;
+                }
+            }
+
+            if (radius >= 2.6f || scale >= 1.45f)
+                VisceralCombatImpactController.SpawnRealityDistortionCastStart(targetPos, secondary, Mathf.Min(3.2f, Mathf.Max(1.9f, clampedRadius)), 0.34f, 0.048f);
+
+            return archetype;
+        }
+
+        private static void SpawnArchetypeMicroBurst(
+            string poolName,
+            Vector3 pos,
+            Color color,
+            int microShapeMode,
+            float size,
+            float lifeMin,
+            float lifeMax,
+            float speed,
+            int burst,
+            float gravity,
+            float shapeRadius,
+            ParticleSystemRenderMode mode)
+        {
+            var ps = MakeParticles(null, poolName, null, null, color, size, lifeMin, lifeMax, speed,
+                false, 0f, Mathf.Max(1, burst), true, gravity, mode, false, microShapeMode == 4 ? 1.55f : 0.75f);
+            if (ps == null) return;
+            ps.transform.position = pos;
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = microShapeMode == 4 ? ParticleSystemShapeType.Circle : ParticleSystemShapeType.Hemisphere;
+            shape.radius = Mathf.Clamp(shapeRadius, 0.12f, 2.2f);
+            if (microShapeMode == 4) shape.rotation = new Vector3(-90f, 0f, 0f);
+            var r = ps.GetComponent<ParticleSystemRenderer>();
+            if (r != null)
+            {
+                r.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(microShapeMode)
+                    ?? MaterialFor(AetherMagicArtEffect3DController.GetSoftGlowTexture(), additive: true);
+            }
+        }
+
         /// <summary>Anel de choque no chão: flipbook (se houver) ou disco com o shader ShockwaveRing e a textura vfx_07b.</summary>
         public static void GroundShockwave(Vector3 pos, float radius, Color primary, Color secondary, float seconds)
         {
@@ -717,12 +2550,23 @@ namespace PlanetDiscover.Presentation
         private Color _primary, _secondary;
         public bool IsRunning => _node != null;
 
+        private void ReleaseNodeOnly()
+        {
+            var n = _node;
+            _node = null;
+            if (n != null)
+                VfxObjectPoolAndLibrary.ReleaseMeshNode(n);
+        }
+
         public void Begin(VfxShaderKind shader, Texture tex, Color primary, Color secondary, float radius, float seconds, bool shockwave)
         {
+            ReleaseNodeOnly();
             _t = 0f; _residue = false;
             _dur = Mathf.Max(0.05f, seconds); _radius = radius; _shock = shockwave;
             _primary = primary; _secondary = secondary;
             _node = VfxObjectPoolAndLibrary.AcquireMeshNode(VfxMeshKind.GroundDisc, shader, transform);
+            var pooled = GetComponent<PooledVfx>();
+            if (pooled != null) pooled.OnReleased = ReleaseNodeOnly;
             if (_node == null || _node.Mf.sharedMesh == null || _node.Mr.sharedMaterial == null) { Finish(); return; }
             var mpb = _node.Mpb;
             if (tex != null) mpb.SetTexture("_MainTex", tex);
@@ -774,10 +2618,553 @@ namespace PlanetDiscover.Presentation
 
         private void Finish()
         {
-            if (_node != null) { VfxObjectPoolAndLibrary.ReleaseMeshNode(_node); _node = null; }
+            ReleaseNodeOnly();
             var pooled = GetComponent<PooledVfx>();
-            if (pooled != null) VfxPool.Release(pooled);
-            else if (Application.isPlaying) Destroy(gameObject); else DestroyImmediate(gameObject);
+            if (pooled != null)
+            {
+                if (!pooled.InPool) VfxPool.Release(pooled);
+            }
+            else if (Application.isPlaying) Destroy(gameObject);
+            else DestroyImmediate(gameObject);
+        }
+
+        private void OnDestroy()
+        {
+            if (_node == null) return;
+            if (!Application.isPlaying || _node.Tr == null || _node.Tr.parent != transform)
+                ReleaseNodeOnly();
+            else
+                _node = null;
+        }
+    }
+
+    internal struct ArchetypeMeshConfig
+    {
+        public SkillVfxArchetype Archetype;
+        public VfxMeshKind MeshKind;
+        public SkillVfxCustomShaderKind CustomShader;
+        public VfxShaderKind FallbackShader;
+        public Vector3 StartPos;
+        public Vector3 EndPos;
+        public Quaternion BaseRotation;
+        public Vector3 SpinDegPerSec;
+        public Vector3 StartScale;
+        public Vector3 MidScale;
+        public Vector3 EndScale;
+        public Color Primary;
+        public Color Secondary;
+        public Color Accent;
+        public float Duration;
+        public float PeakAlpha;
+        public float EmissionPower;
+        public float ParamA;
+        public float ParamB;
+        public bool UseScaleCollapseFade;
+        public Texture2D OverrideMainTex;
+        public Texture2D OverrideNoiseTex;
+    }
+
+    /// <summary>
+    /// Driver 3D do pool para malhas esculpidas de impacto por arquétipo (<see cref="SkillVfxArchetype"/>).
+    /// Mantém o nó <see cref="VfxObjectPoolAndLibrary.PooledVfxNode"/> desparentado (<c>parent: null</c>) para
+    /// devolução segura ao pool sem vazamento, sem double-release e sem erros de <c>SetParent</c> em <c>OnDisable</c>.
+    /// </summary>
+    public sealed class SkillVfxArchetypeMesh : MonoBehaviour
+    {
+        private VfxObjectPoolAndLibrary.PooledVfxNode _node;
+        private PooledVfx _pooled;
+        private SkillVfxArchetype _archetype;
+        private VfxMeshKind _meshKind;
+        private SkillVfxCustomShaderKind _customShader;
+        private VfxShaderKind _fallbackShader;
+        private Vector3 _startPos, _endPos;
+        private Quaternion _baseRot;
+        private Vector3 _spinDegPerSec;
+        private Vector3 _startScale, _midScale, _endScale;
+        private Vector3 _axisBoundsSize;
+        private Color _primary, _secondary, _accent;
+        private float _t, _dur, _peakAlpha, _emission;
+        private float _paramA, _paramB;
+        private bool _useScaleCollapseFade;
+        private Texture2D _overrideMainTex, _overrideNoiseTex;
+
+        public bool IsRunning => _node != null;
+        public SkillVfxArchetype ActiveArchetype => _archetype;
+        public VfxMeshKind ActiveMeshKind => _meshKind;
+        public SkillVfxCustomShaderKind ActiveCustomShader => _customShader;
+        public Material ActiveMaterial => _node != null && _node.Mr != null ? _node.Mr.sharedMaterial : null;
+        public Mesh ActiveMesh => _node != null && _node.Mf != null ? _node.Mf.sharedMesh : null;
+        public float AppliedPeakHeightMeters { get; private set; }
+        public float AppliedPeakAlpha { get; private set; }
+        public float AppliedEmissionPower { get; private set; }
+
+        private void ReleaseNodeOnly()
+        {
+            var n = _node;
+            _node = null;
+            if (n != null)
+                VfxObjectPoolAndLibrary.ReleaseMeshNode(n);
+        }
+
+        internal void Begin(in ArchetypeMeshConfig cfg)
+        {
+            ReleaseNodeOnly();
+
+            var meshKind = cfg.MeshKind;
+            if (VfxObjectPoolAndLibrary.IsBannedMeshKind(meshKind))
+                meshKind = VfxMeshKind.RibbonSpiral;
+
+            _archetype = cfg.Archetype;
+            _meshKind = meshKind;
+            _customShader = cfg.CustomShader;
+            _fallbackShader = cfg.FallbackShader;
+            _startPos = cfg.StartPos;
+            _endPos = cfg.EndPos;
+            _baseRot = cfg.BaseRotation;
+            _spinDegPerSec = cfg.SpinDegPerSec;
+            _primary = cfg.Primary;
+            _secondary = cfg.Secondary;
+            _accent = cfg.Accent;
+            _t = 0f;
+            _dur = Mathf.Max(0.08f, float.IsNaN(cfg.Duration) || float.IsInfinity(cfg.Duration) ? 0.45f : cfg.Duration);
+            _peakAlpha = SkillVfxArchetypeCatalog.ClampEffectAlpha(_archetype, cfg.PeakAlpha);
+            _emission = SkillVfxArchetypeCatalog.ClampEmissionPower(_archetype, cfg.EmissionPower);
+            _paramA = cfg.ParamA;
+            _paramB = cfg.ParamB;
+            _useScaleCollapseFade = cfg.UseScaleCollapseFade;
+            _overrideMainTex = cfg.OverrideMainTex;
+            _overrideNoiseTex = cfg.OverrideNoiseTex;
+            AppliedPeakAlpha = _peakAlpha;
+            AppliedEmissionPower = _emission;
+            AppliedPeakHeightMeters = 0f;
+
+            _node = VfxObjectPoolAndLibrary.AcquireMeshNode(meshKind, cfg.FallbackShader, parent: null);
+            _pooled = GetComponent<PooledVfx>();
+            if (_pooled != null)
+            {
+                _pooled.OnReleased = ReleaseNodeOnly;
+                _pooled.SetSafetyLifetime(_dur + 1.5f);
+            }
+
+            if (_node == null || _node.Mf == null || _node.Mr == null)
+            {
+                Finish();
+                return;
+            }
+
+            Material mat = _customShader != SkillVfxCustomShaderKind.None
+                ? SkillWorldVfx.GetCachedCustomMaterial(_customShader, _fallbackShader)
+                : VfxObjectPoolAndLibrary.GetTemplateMaterial(_fallbackShader);
+            if (mat == null) mat = SkillWorldVfx.MaterialFor(null, additive: true);
+            _node.Mr.sharedMaterial = mat;
+
+            if (_node.Mf.sharedMesh == null || _node.Mr.sharedMaterial == null)
+            {
+                Finish();
+                return;
+            }
+
+            var basis = VfxMeshBasis.GetBasis(meshKind);
+            Vector3 rawSize = _node.Mf.sharedMesh.bounds.size;
+            rawSize = new Vector3(
+                Mathf.Max(0.01f, Mathf.Abs(rawSize.x)),
+                Mathf.Max(0.01f, Mathf.Abs(rawSize.y)),
+                Mathf.Max(0.01f, Mathf.Abs(rawSize.z)));
+            _axisBoundsSize = basis.IsNativeUnityYUp
+                ? rawSize
+                : new Vector3(rawSize.x, rawSize.z, rawSize.y);
+
+            var spec = SkillVfxArchetypeCatalog.GetSpec(_archetype);
+            float maxH = SkillVfxArchetypeCatalog.ClampEffectHeightMeters(_archetype, spec.MaxHeightMeters);
+            float maxR = SkillVfxArchetypeCatalog.ClampEffectRadiusMeters(_archetype, spec.MaxHorizontalRadiusMeters);
+            bool tumblesXZ = Mathf.Abs(_spinDegPerSec.x) > 0.01f || Mathf.Abs(_spinDegPerSec.z) > 0.01f;
+
+            _startScale = ClampScaleToBounds(Vector3.Scale(SanitizeScale(cfg.StartScale), basis.NominalScale), _baseRot, maxH, maxR, tumblesXZ, out float h0);
+            _midScale = ClampScaleToBounds(Vector3.Scale(SanitizeScale(cfg.MidScale), basis.NominalScale), _baseRot, maxH, maxR, tumblesXZ, out float h1);
+            _endScale = ClampScaleToBounds(Vector3.Scale(SanitizeScale(cfg.EndScale), basis.NominalScale), _baseRot, maxH, maxR, tumblesXZ, out float h2);
+            AppliedPeakHeightMeters = Mathf.Max(h0, Mathf.Max(h1, h2));
+
+            transform.position = _startPos;
+            Apply(0f);
+        }
+
+        private static Vector3 SanitizeScale(Vector3 s)
+        {
+            return new Vector3(
+                (float.IsNaN(s.x) || float.IsInfinity(s.x)) ? 1f : Mathf.Max(0.001f, Mathf.Abs(s.x)),
+                (float.IsNaN(s.y) || float.IsInfinity(s.y)) ? 1f : Mathf.Max(0.001f, Mathf.Abs(s.y)),
+                (float.IsNaN(s.z) || float.IsInfinity(s.z)) ? 1f : Mathf.Max(0.001f, Mathf.Abs(s.z)));
+        }
+
+        private Vector3 ClampScaleToBounds(Vector3 sc, Quaternion rot, float maxH, float maxR, bool tumblesXZ, out float finalWorldH)
+        {
+            float ex = _axisBoundsSize.x * Mathf.Abs(sc.x);
+            float ey = _axisBoundsSize.y * Mathf.Abs(sc.y);
+            float ez = _axisBoundsSize.z * Mathf.Abs(sc.z);
+
+            float worldH;
+            float worldR;
+            if (tumblesXZ)
+            {
+                float diag = Mathf.Sqrt(ex * ex + ey * ey + ez * ez);
+                worldH = diag;
+                worldR = 0.5f * diag;
+            }
+            else
+            {
+                Vector3 rx = rot * new Vector3(ex, 0f, 0f);
+                Vector3 ry = rot * new Vector3(0f, ey, 0f);
+                Vector3 rz = rot * new Vector3(0f, 0f, ez);
+                worldH = Mathf.Abs(rx.y) + Mathf.Abs(ry.y) + Mathf.Abs(rz.y);
+                float worldX = Mathf.Abs(rx.x) + Mathf.Abs(ry.x) + Mathf.Abs(rz.x);
+                float worldZ = Mathf.Abs(rx.z) + Mathf.Abs(ry.z) + Mathf.Abs(rz.z);
+                worldR = 0.5f * Mathf.Max(worldX, worldZ);
+            }
+
+            if (worldH > maxH && worldH > 0.0001f)
+            {
+                float factor = maxH / worldH;
+                sc *= factor;
+                worldH *= factor;
+                worldR *= factor;
+            }
+            if (worldR > maxR && worldR > 0.0001f)
+            {
+                float factor = maxR / worldR;
+                sc *= factor;
+                worldH *= factor;
+            }
+
+            finalWorldH = worldH;
+            return sc;
+        }
+
+        private void Apply(float k)
+        {
+            if (_node == null || _node.Tr == null || _node.Mr == null) return;
+
+            float envIn = Mathf.Lerp(0.45f, 1.0f, Mathf.Clamp01(k / 0.10f));
+            float envOut = Mathf.Clamp01((1f - k) / 0.35f);
+            float env = Mathf.Min(envIn, envOut * envOut * (3f - 2f * envOut));
+            float alphaNow = SkillVfxArchetypeCatalog.ClampEffectAlpha(_archetype, _peakAlpha * env);
+            float dissolveNow = Mathf.Clamp01((k - 0.52f) / 0.48f);
+
+            Vector3 pos = Vector3.Lerp(_startPos, _endPos, k);
+            Quaternion rot = _baseRot * Quaternion.Euler(_spinDegPerSec * _t);
+            Vector3 sc = k < 0.45f
+                ? Vector3.Lerp(_startScale, _midScale, k / 0.45f)
+                : Vector3.Lerp(_midScale, _endScale, (k - 0.45f) / 0.55f);
+
+            if (_useScaleCollapseFade && k > 0.78f)
+            {
+                float c = Mathf.Clamp01((1f - k) / 0.22f);
+                sc *= c;
+            }
+            else if (_customShader == SkillVfxCustomShaderKind.CosmicLaserBeamHDR)
+            {
+                float radial = Mathf.Max(0.05f, env);
+                sc = new Vector3(sc.x * radial, sc.y * radial, sc.z);
+            }
+
+            transform.position = pos;
+            _node.Tr.position = pos;
+            _node.Tr.rotation = rot;
+            _node.Tr.localScale = sc;
+
+            var mpb = _node.Mpb;
+            mpb.Clear();
+
+            // Propriedades padrão de fallback compatíveis com todos os templates e inspeção de testes
+            mpb.SetColor("_Color", new Color(_primary.r, _primary.g, _primary.b, alphaNow));
+            mpb.SetColor("_CoreColor", SkillWorldVfx.Hdr(Color.Lerp(_primary, Color.white, 0.42f), _emission * 0.75f * env));
+            mpb.SetColor("_RimColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.85f * env));
+            mpb.SetFloat("_Alpha", alphaNow);
+            mpb.SetFloat("_EmissionPower", _emission * env);
+            mpb.SetFloat("_Dissolve", dissolveNow);
+
+            switch (_customShader)
+            {
+                case SkillVfxCustomShaderKind.TemporalGravityDistortion:
+                    mpb.SetColor("_RimColor", SkillWorldVfx.Hdr(_primary, _emission * 0.85f));
+                    mpb.SetColor("_SecondaryColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.80f));
+                    mpb.SetFloat("_DistortionStrength", 0.055f * env);
+                    mpb.SetFloat("_ChromaticSplit", 0.015f * env);
+                    mpb.SetFloat("_GravitySign", _paramA);
+                    mpb.SetFloat("_TimeDirection", _paramB);
+                    mpb.SetFloat("_StageProgress", k);
+                    mpb.SetFloat("_ClockOverlayAlpha", 0.72f * env);
+                    mpb.SetFloat("_DesaturateInside", 0.28f * env);
+                    if (_overrideMainTex != null) mpb.SetTexture("_ClockTex", _overrideMainTex);
+                    break;
+
+                case SkillVfxCustomShaderKind.BlackHoleEventHorizon:
+                    mpb.SetColor("_PhotonRingColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.90f));
+                    mpb.SetColor("_RimAccentColor", SkillWorldVfx.Hdr(_accent, _emission * 0.85f));
+                    mpb.SetFloat("_CoreShadowPower", 3.8f);
+                    mpb.SetFloat("_PhotonRingPower", 9.5f);
+                    mpb.SetFloat("_ShimmerSpeed", 3.0f);
+                    mpb.SetFloat("_Intensity", Mathf.Min(2.4f, _emission) * env);
+                    break;
+
+                case SkillVfxCustomShaderKind.BlackHoleAccretionDisk:
+                    mpb.SetColor("_InnerHotColor", SkillWorldVfx.Hdr(_accent, _emission * 0.90f));
+                    mpb.SetColor("_MidPlasmaColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.80f));
+                    mpb.SetColor("_OuterHaloColor", SkillWorldVfx.Hdr(_primary, _emission * 0.70f));
+                    mpb.SetFloat("_SpinSpeed", 1.45f);
+                    mpb.SetFloat("_InnerRadius", 0.22f);
+                    mpb.SetFloat("_OuterFade", 0.96f);
+                    mpb.SetFloat("_DopplerStrength", 0.45f);
+                    mpb.SetFloat("_Intensity", Mathf.Min(2.4f, _emission) * env);
+                    if (_overrideMainTex != null) mpb.SetTexture("_DiskTex", _overrideMainTex);
+                    break;
+
+                case SkillVfxCustomShaderKind.WormholeSpacetime:
+                    mpb.SetColor("_CoreColor", SkillWorldVfx.Hdr(_accent, _emission * 0.85f));
+                    mpb.SetColor("_MidColor", SkillWorldVfx.Hdr(_primary, _emission * 0.80f));
+                    mpb.SetColor("_EdgeColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.75f));
+                    mpb.SetColor("_GoldColor", SkillWorldVfx.Hdr(_accent, _emission * 0.70f));
+                    mpb.SetFloat("_WarpIntensity", Mathf.Lerp(0.92f, 0.15f, k) * env);
+                    mpb.SetFloat("_WarpSpeed", 3.4f);
+                    mpb.SetFloat("_TwistAmount", 2.4f);
+                    mpb.SetFloat("_FlashBloom", Mathf.Max(0f, 1f - k * 3.5f) * 0.65f);
+                    break;
+
+                case SkillVfxCustomShaderKind.WormholePortalLens:
+                {
+                    float openProg = k < 0.20f
+                        ? Mathf.Lerp(0.35f, 1.0f, k / 0.20f)
+                        : (k < 0.72f ? 1.0f : Mathf.Lerp(1.0f, 0.0f, (k - 0.72f) / 0.28f));
+                    mpb.SetColor("_RimColor", SkillWorldVfx.Hdr(_primary, _emission * 0.85f));
+                    mpb.SetColor("_CoreColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.80f));
+                    mpb.SetFloat("_DistortionStrength", 0.11f * env);
+                    mpb.SetFloat("_ChromaticSplit", 0.016f * env);
+                    mpb.SetFloat("_SpinSpeed", 3.0f);
+                    mpb.SetFloat("_OpenProgress", Mathf.Clamp01(openProg));
+                    mpb.SetFloat("_FlashBloom", Mathf.Max(0f, 1f - k * 3.0f) * 0.85f);
+                    break;
+                }
+
+                case SkillVfxCustomShaderKind.MagneticSpacetimeDistortion:
+                    mpb.SetColor("_MetricTint", SkillWorldVfx.Hdr(_primary, _emission * 0.80f));
+                    mpb.SetFloat("_DistortionStrength", 0.045f * env);
+                    mpb.SetFloat("_ChromaticSplit", 0.26f * env);
+                    mpb.SetFloat("_WaveFreq", 7.5f);
+                    mpb.SetFloat("_WaveSpeed", 1.5f);
+                    mpb.SetFloat("_RimPower", 2.35f);
+                    mpb.SetFloat("_ShimmerAlpha", alphaNow);
+                    mpb.SetFloat("_GlobalWeight", env);
+                    break;
+
+                case SkillVfxCustomShaderKind.SacredGeometryField:
+                    mpb.SetColor("_PrimaryColor", SkillWorldVfx.Hdr(_primary, _emission * 0.80f));
+                    mpb.SetColor("_AccentGoldColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.75f));
+                    mpb.SetColor("_ImpactColor", SkillWorldVfx.Hdr(_accent, _emission * 0.85f));
+                    mpb.SetFloat("_FieldMode", _paramA);
+                    mpb.SetFloat("_FlatMandalaMode", _paramB);
+                    mpb.SetFloat("_FresnelPower", 2.8f);
+                    mpb.SetFloat("_PatternScale", 5.2f);
+                    mpb.SetFloat("_FlowSpeed", 0.65f);
+                    mpb.SetFloat("_ImpactFlash", Mathf.Max(0f, 1f - k * 2.8f) * 0.75f);
+                    if (_overrideMainTex != null) mpb.SetTexture("_SacredTex", _overrideMainTex);
+                    break;
+
+                case SkillVfxCustomShaderKind.SpaceHexShield:
+                    mpb.SetColor("_Color", SkillWorldVfx.Hdr(_primary, _emission * 0.80f));
+                    mpb.SetColor("_ImpactColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.85f));
+                    mpb.SetFloat("_FresnelPower", 2.2f);
+                    mpb.SetFloat("_HexTiling", 4.5f);
+                    mpb.SetFloat("_ImpactFlash", Mathf.Lerp(0.85f, 0.08f, k));
+                    break;
+
+                case SkillVfxCustomShaderKind.SkillEnergyRibbon:
+                    mpb.SetFloat("_MaxOpacity", _peakAlpha);
+                    mpb.SetFloat("_FresnelPower", 2.6f);
+                    mpb.SetVector("_VerticalFade", new Vector4(0.15f, 0.20f, 0.12f, 1f));
+                    mpb.SetFloat("_WaveAmp", _paramA > 0f ? _paramA : 0.020f);
+                    mpb.SetFloat("_WaveFreq", _paramB > 0f ? _paramB : 3.8f);
+                    if (_overrideMainTex != null) mpb.SetTexture("_MainTex", _overrideMainTex);
+                    if (_overrideNoiseTex != null) mpb.SetTexture("_NoiseTex", _overrideNoiseTex);
+                    break;
+
+                case SkillVfxCustomShaderKind.SkillGroundDynamicLayer:
+                    mpb.SetColor("_PrimaryColor", SkillWorldVfx.Hdr(_primary, _emission * 0.75f));
+                    mpb.SetColor("_SecondaryColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.75f));
+                    mpb.SetFloat("_StageProgress", k);
+                    mpb.SetFloat("_RevealRadius", Mathf.Lerp(0.15f, 1.15f, Mathf.Clamp01(k * 2.2f)));
+                    mpb.SetFloat("_DissolveAmount", Mathf.Clamp01((k - 0.55f) / 0.45f));
+                    mpb.SetFloat("_SpinSpeed", 0.45f);
+                    mpb.SetFloat("_PulseIntensity", Mathf.Min(1.85f, _emission * 0.65f));
+                    if (_overrideMainTex != null) mpb.SetTexture("_MainTex", _overrideMainTex);
+                    break;
+
+                case SkillVfxCustomShaderKind.CosmicMagnetosphere:
+                    mpb.SetColor("_PrimaryColor", SkillWorldVfx.Hdr(_primary, _emission * 0.80f));
+                    mpb.SetColor("_AuroraColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.80f));
+                    mpb.SetFloat("_FlowSpeed", 0.78f);
+                    mpb.SetFloat("_TilingU", 3.0f);
+                    mpb.SetFloat("_TilingV", 2.0f);
+                    mpb.SetFloat("_FresnelPower", 2.4f);
+                    mpb.SetFloat("_AuroraStrength", 1.40f * env);
+                    break;
+
+                case SkillVfxCustomShaderKind.CosmicMineExplosion:
+                    mpb.SetFloat("_Progress", Mathf.Lerp(0.02f, 0.96f, k));
+                    mpb.SetFloat("_Displacement", 0.18f);
+                    mpb.SetFloat("_SwirlSpeed", 3.2f);
+                    mpb.SetFloat("_Intensity", _emission * env);
+                    break;
+
+                case SkillVfxCustomShaderKind.GenesisCrystal:
+                    mpb.SetColor("_Tint", new Color(_primary.r, _primary.g, _primary.b, 1f));
+                    mpb.SetColor("_DeepTint", new Color(_primary.r * 0.25f, _primary.g * 0.35f, _primary.b * 0.65f, 1f));
+                    mpb.SetColor("_RimColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.85f * env));
+                    mpb.SetColor("_CloudColor", _accent);
+                    mpb.SetColor("_InnerColor", SkillWorldVfx.Hdr(_accent, _emission * 0.85f * env));
+                    mpb.SetFloat("_RimPower", 2.6f);
+                    mpb.SetFloat("_Opacity", Mathf.Clamp(alphaNow * 0.85f, 0f, 0.55f));
+                    mpb.SetFloat("_Glow", _emission * env);
+                    mpb.SetFloat("_Pulse", Mathf.Max(0f, 1f - k * 2.0f));
+                    mpb.SetFloat("_Facet", 0.90f);
+                    break;
+
+                case SkillVfxCustomShaderKind.LavaWolfFireball:
+                    mpb.SetColor("_CoreColor", SkillWorldVfx.Hdr(_accent, _emission * 0.85f * env));
+                    mpb.SetColor("_MidColor", SkillWorldVfx.Hdr(_primary, _emission * 0.80f * env));
+                    mpb.SetColor("_EdgeColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.75f * env));
+                    mpb.SetColor("_CrustColor", new Color(0.14f, 0.05f, 0.03f, 1f));
+                    mpb.SetFloat("_Intensity", _emission * 0.85f * env);
+                    mpb.SetFloat("_NoiseScale", 3.2f);
+                    mpb.SetFloat("_FlowSpeed", 6.0f);
+                    mpb.SetFloat("_DisplaceAmp", 0.05f);
+                    mpb.SetFloat("_TailStretch", 0.0f);
+                    mpb.SetFloat("_LayerMode", _paramB);
+                    mpb.SetFloat("_Additive", 0.22f);
+                    break;
+
+                case SkillVfxCustomShaderKind.CosmicLaserBeamHDR:
+                    mpb.SetColor("_CoreColor", SkillWorldVfx.Hdr(Color.Lerp(_primary, Color.white, 0.5f), _emission * env));
+                    mpb.SetColor("_GlowColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.85f * env));
+                    mpb.SetFloat("_BeamMode", _paramA);
+                    mpb.SetFloat("_UseMainTex", 0.68f);
+                    mpb.SetFloat("_CoreSharpness", 9.0f);
+                    mpb.SetFloat("_AuraFalloff", 2.0f);
+                    mpb.SetFloat("_ScrollSpeed", 14.0f);
+                    mpb.SetFloat("_ChargePulse", Mathf.Max(0f, 1f - k * 1.8f));
+                    break;
+
+                case SkillVfxCustomShaderKind.HangarForgeHoloRing:
+                    mpb.SetColor("_TintColor", SkillWorldVfx.Hdr(_primary, _emission * 0.70f));
+                    mpb.SetFloat("_Intensity", Mathf.Min(2.4f, _emission) * env);
+                    mpb.SetFloat("_RotateSpeed", 1.0f);
+                    mpb.SetFloat("_PulseSpeed", 2.6f);
+                    mpb.SetFloat("_PulseAmp", 0.20f);
+                    mpb.SetFloat("_ScanStrength", 0.50f);
+                    mpb.SetFloat("_ScanSpeed", 1.4f);
+                    if (_overrideMainTex != null) mpb.SetTexture("_BaseMap", _overrideMainTex);
+                    break;
+
+                case SkillVfxCustomShaderKind.SobCoinRadiantAura:
+                    mpb.SetColor("_CoreColor", SkillWorldVfx.Hdr(Color.white, _emission * 0.75f));
+                    mpb.SetColor("_GoldColor", SkillWorldVfx.Hdr(_primary, _emission * 0.85f));
+                    mpb.SetColor("_RimColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.70f));
+                    mpb.SetFloat("_LayerKind", _paramA);
+                    mpb.SetFloat("_Intensity", Mathf.Min(2.4f, _emission));
+                    mpb.SetFloat("_Fade", env);
+                    mpb.SetFloat("_WhiteBias", 0.55f);
+                    mpb.SetFloat("_FlowSpeed", 1.15f);
+                    mpb.SetFloat("_Twist", 1.5f);
+                    break;
+
+                case SkillVfxCustomShaderKind.ToxicGroundMist:
+                    mpb.SetColor("_CoreColor", new Color(_primary.r, _primary.g, _primary.b, alphaNow));
+                    mpb.SetColor("_EdgeColor", new Color(_secondary.r, _secondary.g, _secondary.b, alphaNow * 0.65f));
+                    mpb.SetFloat("_NoiseScale", 0.52f);
+                    mpb.SetFloat("_Density", 0.72f);
+                    mpb.SetFloat("_GlobalFade", env);
+                    break;
+
+                case SkillVfxCustomShaderKind.None:
+                default:
+                    if (_overrideMainTex != null) mpb.SetTexture("_MainTex", _overrideMainTex);
+                    if (_overrideNoiseTex != null) mpb.SetTexture("_NoiseTex", _overrideNoiseTex);
+                    switch (_fallbackShader)
+                    {
+                        case VfxShaderKind.RealityDistortionWave:
+                            mpb.SetColor("_InnerTint", new Color(_secondary.r, _secondary.g, _secondary.b, alphaNow * 0.5f));
+                            mpb.SetFloat("_DistortionStrength", 0.055f * env);
+                            mpb.SetFloat("_ChromaticSplit", 0.012f * env);
+                            mpb.SetFloat("_RingRadius", Mathf.Lerp(0.10f, 0.96f, k));
+                            mpb.SetFloat("_RingThickness", 0.18f);
+                            mpb.SetFloat("_RimEmission", _emission * env);
+                            break;
+                        case VfxShaderKind.FractalLightningArc:
+                            mpb.SetFloat("_CoreWidth", 0.24f);
+                            mpb.SetFloat("_FlickerHz", 26f);
+                            mpb.SetFloat("_UseFlipbook", 0f);
+                            mpb.SetFloat("_TravelStart", 0f);
+                            mpb.SetFloat("_TravelEnd", 1f);
+                            break;
+                        case VfxShaderKind.RefractionOrb:
+                            mpb.SetFloat("_FresnelPower", 2.4f);
+                            mpb.SetFloat("_RefractionStrength", 0.036f * env);
+                            mpb.SetFloat("_OverloadPulse", Mathf.Clamp01(1f - k * 1.6f));
+                            break;
+                        case VfxShaderKind.ShockwaveRing:
+                            mpb.SetFloat("_DistortStrength", 0.05f * env);
+                            break;
+                        case VfxShaderKind.EnergyFresnel:
+                            mpb.SetFloat("_FresnelPower", 2.5f);
+                            break;
+                        case VfxShaderKind.TacticalGroundField:
+                            mpb.SetColor("_BorderColor", SkillWorldVfx.Hdr(_secondary, _emission * 0.80f));
+                            mpb.SetColor("_AccentColor", SkillWorldVfx.Hdr(_accent, _emission * 0.75f));
+                            mpb.SetFloat("_ExpandProgress", k);
+                            mpb.SetFloat("_BorderWidth", 0.07f);
+                            mpb.SetFloat("_SpinSpeed", 0.65f);
+                            break;
+                    }
+                    break;
+            }
+
+            _node.Mr.SetPropertyBlock(mpb);
+        }
+
+        public void Tick(float dt)
+        {
+            if (_node == null) return;
+            if (float.IsNaN(dt) || float.IsInfinity(dt) || dt < 0f) dt = 0f;
+            _t += dt;
+            Apply(Mathf.Clamp01(_t / _dur));
+            if (_t >= _dur) Finish();
+        }
+
+        public void Stop()
+        {
+            Finish();
+        }
+
+        private void Update() => Tick(Time.deltaTime);
+
+        private void Finish()
+        {
+            ReleaseNodeOnly();
+            var pooled = _pooled != null ? _pooled : GetComponent<PooledVfx>();
+            if (pooled != null)
+            {
+                if (!pooled.InPool) VfxPool.Release(pooled);
+            }
+            else if (Application.isPlaying) Destroy(gameObject);
+            else DestroyImmediate(gameObject);
+        }
+
+        private void OnDisable()
+        {
+            ReleaseNodeOnly();
+        }
+
+        private void OnDestroy()
+        {
+            ReleaseNodeOnly();
         }
     }
 

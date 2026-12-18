@@ -50,8 +50,12 @@ namespace PlanetDiscover.Presentation
         private Action<string, bool> _toast;
         private Action _onPlaced;
 
+        private const string HoloScanModelResourcePath = "Models/TerraNova/tn_build_ghost_holo";
+        private const string BasePadModelResourcePath = "Models/TerraNova/tn_base_pad";
+
         private GameObject _host;
         private UIDocument _document;
+        private PanelSettings _panelSettings;
         private VisualElement _root;
         private VisualElement _panel;
         private VisualElement _palette;
@@ -74,12 +78,18 @@ namespace PlanetDiscover.Presentation
 
         private Transform _ghostRoot;
         private GameObject _ghostModel;
+        private float _ghostModelYOffset;
         private readonly List<GameObject> _ghostTiles = new List<GameObject>();
         private GameObject _revealOverlay;
+        private Mesh _revealMesh;
         private Material _validMat;
         private Material _invalidMat;
         private Material _ghostModelMat;
         private Material _revealMat;
+        private static Mesh _cachedBasePadMesh;
+        private static Mesh _cachedProceduralPadMesh;
+        private static Mesh _cachedHoloColumnMesh;
+        private static Mesh _cachedProceduralHoloColumnMesh;
 
         private BaseBuildToolMode _toolMode = BaseBuildToolMode.Build;
         private BaseBuildingDefinition _selected;
@@ -87,6 +97,9 @@ namespace PlanetDiscover.Presentation
         private BaseFootprintGrid _footprint;
         private BasePlacementEvaluation _lastEval;
         private bool _pointerOverUi;
+        private bool _hasLastCursorTile;
+        private int _lastCursorX;
+        private int _lastCursorZ;
 
         public bool IsOpen { get; private set; }
         public BaseBuildToolMode ActiveToolMode => _toolMode;
@@ -112,6 +125,8 @@ namespace PlanetDiscover.Presentation
         {
             EnsureBuilt();
             IsOpen = true;
+            _pointerOverUi = false;
+            _hasLastCursorTile = false;
             _toolMode = BaseBuildToolMode.Build;
             _root.style.display = DisplayStyle.Flex;
             RefreshFootprint();
@@ -128,6 +143,8 @@ namespace PlanetDiscover.Presentation
         {
             bool wasOpen = IsOpen;
             IsOpen = false;
+            _pointerOverUi = false;
+            _hasLastCursorTile = false;
             CancelSelection(playSfx: false);
             if (_root != null) _root.style.display = DisplayStyle.None;
             if (_revealOverlay != null) _revealOverlay.SetActive(false);
@@ -222,8 +239,9 @@ namespace PlanetDiscover.Presentation
             bool hadSelection = _selected != null;
             _selected = null;
             _lastEval = null;
-            if (_ghostModel != null) Destroy(_ghostModel);
+            if (_ghostModel != null) SafeDestroy(_ghostModel);
             _ghostModel = null;
+            _ghostModelYOffset = 0f;
             SetGhostTileCount(0);
             RefreshCards();
             RefreshRotateButton();
@@ -236,13 +254,25 @@ namespace PlanetDiscover.Presentation
             _rotation = BasePlacementRules.NormalizeRotation(_rotation + 1);
             if (_ghostModel != null)
                 _ghostModel.transform.localRotation = Quaternion.Euler(0f, 90f * _rotation, 0f) * _ghostModelBaseRotation;
+            if (_hasLastCursorTile)
+                UpdateGhostAtTile(_lastCursorX, _lastCursorZ);
             RefreshRotateButton();
             GameAudioManager.PlaySfxResourceGlobal(RotateSfxResource, 0.72f);
+        }
+
+        private float GetSurfaceY(int tx, int tz)
+        {
+            if (_surface != null && _session != null && _session.ActiveGrid != null)
+                return _surface.GetWorldSurfaceY(_session.ActiveGrid, tx, tz);
+            return GroundY;
         }
 
         /// <summary>Avalia o fantasma com o cursor neste tile (usado pelo Update e pelos testes).</summary>
         public BasePlacementEvaluation UpdateGhostAtTile(int cursorX, int cursorZ)
         {
+            _hasLastCursorTile = true;
+            _lastCursorX = cursorX;
+            _lastCursorZ = cursorZ;
             if (_selected == null || _session == null) return null;
             BasePlacementRules.RotatedSize(_selected, _rotation, out int w, out int d);
             var origin = BasePlacementRules.OriginFromCursor(cursorX, cursorZ, w, d);
@@ -269,9 +299,10 @@ namespace PlanetDiscover.Presentation
             }
 
             float s = PlanetSurfaceRenderer.TileScale;
+            float baseY = GetSurfaceY(placedEval.OriginX, placedEval.OriginZ);
             Vector3 worldCenter = new Vector3(
                 (placedEval.OriginX + (placedEval.Width - 1) * 0.5f) * s,
-                GroundY + 0.04f,
+                baseY + 0.04f,
                 (placedEval.OriginZ + (placedEval.Depth - 1) * 0.5f) * s);
             SpawnConstructionVfx(worldCenter, placedEval.Width, placedEval.Depth, isDemolish: false);
             GameAudioManager.PlaySfxResourceGlobal(ConfirmBuildSfxResource, 0.90f);
@@ -282,6 +313,8 @@ namespace PlanetDiscover.Presentation
             RefreshCards();
             SetStatus(res.Message, true);
             _onPlaced?.Invoke();
+            if (Application.isPlaying)
+                InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "BaseBuildModeController.ConfirmPlacement");
             return true;
         }
 
@@ -303,9 +336,10 @@ namespace PlanetDiscover.Presentation
             if (hadPos)
             {
                 float s = PlanetSurfaceRenderer.TileScale;
+                float baseY = GetSurfaceY(target.OriginX, target.OriginZ);
                 Vector3 worldCenter = new Vector3(
                     (target.OriginX + (target.Width - 1) * 0.5f) * s,
-                    GroundY + 0.04f,
+                    baseY + 0.04f,
                     (target.OriginZ + (target.Depth - 1) * 0.5f) * s);
                 SpawnConstructionVfx(worldCenter, target.Width, target.Depth, isDemolish: true);
             }
@@ -381,11 +415,35 @@ namespace PlanetDiscover.Presentation
             var cam = Camera.main;
             if (cam == null) return;
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());
-            var plane = new Plane(Vector3.up, new Vector3(0f, GroundY, 0f));
-            if (!plane.Raycast(ray, out float dist)) return;
-            Vector3 p = ray.GetPoint(dist);
-            int tx = Mathf.RoundToInt(p.x / PlanetSurfaceRenderer.TileScale);
-            int tz = Mathf.RoundToInt(p.z / PlanetSurfaceRenderer.TileScale);
+            int tx;
+            int tz;
+            TileColliderTag tileTag = null;
+            var tileHits = Physics.RaycastAll(ray, 220f, SolidWorldPropColliders.GroundPickLayerMask, QueryTriggerInteraction.Ignore);
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < tileHits.Length; i++)
+            {
+                var col = tileHits[i].collider;
+                if (col == null || tileHits[i].distance >= bestDist)
+                    continue;
+                var candidate = col.GetComponent<TileColliderTag>() ?? col.GetComponentInParent<TileColliderTag>();
+                if (candidate == null)
+                    continue;
+                tileTag = candidate;
+                bestDist = tileHits[i].distance;
+            }
+            if (tileTag != null)
+            {
+                tx = tileTag.Tx;
+                tz = tileTag.Tz;
+            }
+            else
+            {
+                var plane = new Plane(Vector3.up, new Vector3(0f, GroundY, 0f));
+                if (!plane.Raycast(ray, out float dist)) return;
+                Vector3 p = ray.GetPoint(dist);
+                tx = Mathf.RoundToInt(p.x / PlanetSurfaceRenderer.TileScale);
+                tz = Mathf.RoundToInt(p.z / PlanetSurfaceRenderer.TileScale);
+            }
 
             if (_selected != null)
             {
@@ -412,7 +470,124 @@ namespace PlanetDiscover.Presentation
 
         private void OnDestroy()
         {
-            if (_host != null) Destroy(_host);
+            if (_ghostRoot != null) SafeDestroy(_ghostRoot.gameObject);
+            _ghostRoot = null;
+            _ghostModel = null;
+            _ghostTiles.Clear();
+            _revealOverlay = null;
+            SafeDestroy(_revealMesh);
+            _revealMesh = null;
+            SafeDestroy(_validMat);
+            _validMat = null;
+            SafeDestroy(_invalidMat);
+            _invalidMat = null;
+            SafeDestroy(_ghostModelMat);
+            _ghostModelMat = null;
+            SafeDestroy(_revealMat);
+            _revealMat = null;
+            SafeDestroy(_panelSettings);
+            _panelSettings = null;
+            if (_host != null) SafeDestroy(_host);
+            _host = null;
+        }
+
+        private static void SafeDestroy(UnityEngine.Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Destroy(obj);
+            else DestroyImmediate(obj);
+        }
+
+        private static Mesh GetHoloColumnMesh()
+        {
+            if (_cachedHoloColumnMesh != null) return _cachedHoloColumnMesh;
+            var prefab = Resources.Load<GameObject>(HoloScanModelResourcePath);
+            if (prefab != null)
+            {
+                var mf = prefab.GetComponentInChildren<MeshFilter>(true);
+                if (mf != null && mf.sharedMesh != null)
+                {
+                    _cachedHoloColumnMesh = mf.sharedMesh;
+                    return _cachedHoloColumnMesh;
+                }
+            }
+            if (_cachedProceduralHoloColumnMesh == null)
+                _cachedProceduralHoloColumnMesh = BuildProceduralHoloColumnMesh();
+            return _cachedProceduralHoloColumnMesh;
+        }
+
+        private static Mesh GetBasePadMesh()
+        {
+            if (_cachedBasePadMesh != null) return _cachedBasePadMesh;
+            var prefab = Resources.Load<GameObject>(BasePadModelResourcePath);
+            if (prefab != null)
+            {
+                var mf = prefab.GetComponentInChildren<MeshFilter>(true);
+                if (mf != null && mf.sharedMesh != null)
+                {
+                    _cachedBasePadMesh = mf.sharedMesh;
+                    return _cachedBasePadMesh;
+                }
+            }
+            if (_cachedProceduralPadMesh == null)
+                _cachedProceduralPadMesh = BuildProceduralFlatPadMesh();
+            return _cachedProceduralPadMesh;
+        }
+
+        private static Mesh BuildProceduralHoloColumnMesh()
+        {
+            const int segs = 12;
+            var verts = new Vector3[segs * 2];
+            var uvs = new Vector2[segs * 2];
+            var tris = new int[segs * 6];
+            for (int i = 0; i < segs; i++)
+            {
+                float a = (i / (float)segs) * Mathf.PI * 2f;
+                float c = Mathf.Cos(a) * 0.5f;
+                float s = Mathf.Sin(a) * 0.5f;
+                verts[i] = new Vector3(c, 0f, s);
+                verts[segs + i] = new Vector3(c * 0.85f, 1f, s * 0.85f);
+                uvs[i] = new Vector2(i / (float)segs, 0f);
+                uvs[segs + i] = new Vector2(i / (float)segs, 1f);
+                int ni = (i + 1) % segs;
+                int t = i * 6;
+                tris[t] = i;
+                tris[t + 1] = segs + i;
+                tris[t + 2] = segs + ni;
+                tris[t + 3] = i;
+                tris[t + 4] = segs + ni;
+                tris[t + 5] = ni;
+            }
+            var mesh = new Mesh { name = "ProceduralHoloColumnMesh" };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildProceduralFlatPadMesh()
+        {
+            var mesh = new Mesh { name = "ProceduralBasePadMesh" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.5f, 0.02f, -0.5f),
+                new Vector3(-0.5f, 0.02f,  0.5f),
+                new Vector3( 0.5f, 0.02f,  0.5f),
+                new Vector3( 0.5f, 0.02f, -0.5f)
+            };
+            mesh.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 0f)
+            };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         // ------------------------------------------------------------------ VFX de confirmação / demolição AAA
@@ -437,6 +612,7 @@ namespace PlanetDiscover.Presentation
             private Transform _beam;
             private Material _beamMat;
             private Material _ringMat;
+            private Material _particleMat;
             private const int RingSegments = 48;
 
             public void Launch(float radius, bool isDemolish)
@@ -462,19 +638,22 @@ namespace PlanetDiscover.Presentation
                 _ring.sharedMaterial = _ringMat;
                 UpdateRingRadius(_baseRadius * 0.55f);
 
-                // 2. Coluna de projeção holográfica ascendente
-                var beamGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                beamGo.name = "HoloScanBeam";
-                Destroy(beamGo.GetComponent<Collider>());
+                // 2. Coluna de projeção holográfica ascendente AAA (Models/TerraNova/tn_build_ghost_holo, ancorada Y ∈ [0,1])
+                var beamGo = new GameObject("HoloScanBeam");
                 beamGo.transform.SetParent(transform, false);
-                beamGo.transform.localPosition = new Vector3(0f, 1.4f, 0f);
-                beamGo.transform.localScale = new Vector3(_baseRadius * 1.45f, 1.4f, _baseRadius * 1.45f);
-                _beam = beamGo.transform;
-                var bmr = beamGo.GetComponent<MeshRenderer>();
+                beamGo.transform.localPosition = Vector3.zero;
+                beamGo.transform.localScale = new Vector3(_baseRadius * 1.45f, 1.0f, _baseRadius * 1.45f);
+                var bmf = beamGo.AddComponent<MeshFilter>();
+                bmf.sharedMesh = GetHoloColumnMesh();
+                var bmr = beamGo.AddComponent<MeshRenderer>();
                 bmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 bmr.receiveShadows = false;
                 _beamMat = MakeTransparent(new Color(cAccent.r, cAccent.g, cAccent.b, 0.34f));
-                bmr.sharedMaterial = _beamMat;
+                int subCount = bmf.sharedMesh != null ? Mathf.Max(1, bmf.sharedMesh.subMeshCount) : 1;
+                var bmats = new Material[subCount];
+                for (int i = 0; i < subCount; i++) bmats[i] = _beamMat;
+                bmr.sharedMaterials = bmats;
+                _beam = beamGo.transform;
 
                 // 3. Partículas leves ascendentes
                 var psGo = new GameObject("HoloSparks");
@@ -512,12 +691,12 @@ namespace PlanetDiscover.Presentation
                 var pSh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
                        ?? Shader.Find("Particles/Standard Unlit")
                        ?? Shader.Find("Sprites/Default");
-                if (pSh != null)
+                if (pSh != null && !InteractableVisualGuard.IsErrorShader(pSh))
                 {
-                    var pm = new Material(pSh);
-                    pm.SetColor("_BaseColor", Color.white);
-                    pm.color = Color.white;
-                    psr.sharedMaterial = pm;
+                    _particleMat = new Material(pSh);
+                    _particleMat.SetColor("_BaseColor", Color.white);
+                    _particleMat.color = Color.white;
+                    psr.sharedMaterial = _particleMat;
                 }
                 ps.Play();
             }
@@ -554,10 +733,11 @@ namespace PlanetDiscover.Presentation
                 if (_beam != null && _beamMat != null)
                 {
                     float bu = Mathf.Clamp01(_elapsed / (Duration * 0.72f));
-                    float h = Mathf.Lerp(0.5f, 3.2f, bu);
+                    float h = Mathf.Lerp(1.0f, 4.2f, bu);
                     float w = Mathf.Lerp(_baseRadius * 1.45f, _baseRadius * 0.95f, bu);
-                    _beam.localPosition = new Vector3(0f, h, 0f);
+                    _beam.localPosition = Vector3.zero;
                     _beam.localScale = new Vector3(w, h, w);
+                    _beam.Rotate(0f, 55f * Time.deltaTime, 0f, Space.Self);
                     var bc = _isDemolish
                         ? new Color(1.0f, 0.38f, 0.32f, Mathf.Lerp(0.32f, 0f, bu * bu))
                         : new Color(0.24f, 0.92f, 0.88f, Mathf.Lerp(0.32f, 0f, bu * bu));
@@ -565,7 +745,17 @@ namespace PlanetDiscover.Presentation
                     _beamMat.color = bc;
                 }
 
-                if (_elapsed >= Duration) Destroy(gameObject);
+                if (_elapsed >= Duration) SafeDestroy(gameObject);
+            }
+
+            private void OnDestroy()
+            {
+                SafeDestroy(_ringMat);
+                _ringMat = null;
+                SafeDestroy(_beamMat);
+                _beamMat = null;
+                SafeDestroy(_particleMat);
+                _particleMat = null;
             }
         }
 
@@ -576,22 +766,72 @@ namespace PlanetDiscover.Presentation
         private void RebuildGhostModel()
         {
             EnsureGhostRoot();
-            if (_ghostModel != null) Destroy(_ghostModel);
+            if (_ghostModel != null) SafeDestroy(_ghostModel);
             _ghostModel = null;
-            var prefab = string.IsNullOrEmpty(_selected?.ModelResourcePath) ? null : Resources.Load<GameObject>(_selected.ModelResourcePath);
-            if (prefab == null) return;
-            _ghostModel = Instantiate(prefab, _ghostRoot);
-            _ghostModel.name = "BuildGhost_" + _selected.Id;
-            _ghostModelBaseRotation = prefab.transform.localRotation;
-            _ghostModel.transform.localRotation = _ghostModelBaseRotation;
-            _ghostModel.transform.localScale = prefab.transform.localScale * _selected.ModelScale;
-            foreach (var col in _ghostModel.GetComponentsInChildren<Collider>(true)) Destroy(col);
+            _ghostModelYOffset = 0f;
+            if (_selected == null) return;
+
+            bool usedFallbackHolo = false;
+            var prefab = string.IsNullOrEmpty(_selected.ModelResourcePath)
+                ? null
+                : Resources.Load<GameObject>(_selected.ModelResourcePath);
+            if (prefab == null)
+            {
+                prefab = Resources.Load<GameObject>(HoloScanModelResourcePath);
+                usedFallbackHolo = true;
+            }
+
+            if (prefab != null)
+            {
+                _ghostModel = Instantiate(prefab, _ghostRoot);
+                _ghostModel.name = "BuildGhost_" + _selected.Id;
+                _ghostModelBaseRotation = prefab.transform.localRotation;
+                _ghostModel.transform.localPosition = Vector3.zero;
+                _ghostModel.transform.localRotation = _ghostModelBaseRotation;
+                if (usedFallbackHolo)
+                {
+                    float s = PlanetSurfaceRenderer.TileScale;
+                    _ghostModel.transform.localScale = new Vector3(_selected.Width * s * 0.88f, 2.2f, _selected.Depth * s * 0.88f);
+                }
+                else
+                {
+                    float recommendedScale = AAAVisualMaterialUpgrader.GetRecommendedWorldScale("Struct_" + _selected.Id, _selected.ModelResourcePath);
+                    float appliedScale = !Mathf.Approximately(recommendedScale, 1.0f) ? recommendedScale : _selected.ModelScale;
+                    _ghostModel.transform.localScale = Vector3.Scale(prefab.transform.localScale, Vector3.one * appliedScale);
+                }
+            }
+            else
+            {
+                float s = PlanetSurfaceRenderer.TileScale;
+                _ghostModel = new GameObject("BuildGhost_" + _selected.Id);
+                _ghostModel.transform.SetParent(_ghostRoot, false);
+                _ghostModelBaseRotation = Quaternion.identity;
+                _ghostModel.transform.localScale = new Vector3(_selected.Width * s * 0.88f, 2.2f, _selected.Depth * s * 0.88f);
+                var mf = _ghostModel.AddComponent<MeshFilter>();
+                mf.sharedMesh = GetHoloColumnMesh();
+                _ghostModel.AddComponent<MeshRenderer>();
+            }
+
+            foreach (var col in _ghostModel.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
+
+            bool hasBounds = false;
+            Bounds totalBounds = default;
             foreach (var r in _ghostModel.GetComponentsInChildren<Renderer>(true))
             {
-                var mats = new Material[r.sharedMaterials.Length];
+                if (r == null || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                int slotCount = r.sharedMaterials != null && r.sharedMaterials.Length > 0 ? r.sharedMaterials.Length : 1;
+                var mats = new Material[slotCount];
                 for (int i = 0; i < mats.Length; i++) mats[i] = _ghostModelMat;
                 r.sharedMaterials = mats;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (!hasBounds) { totalBounds = r.bounds; hasBounds = true; }
+                else totalBounds.Encapsulate(r.bounds);
+            }
+            if (hasBounds)
+            {
+                float dy = _ghostModel.transform.position.y - totalBounds.min.y;
+                if (Mathf.Abs(dy) > 0.002f && Mathf.Abs(dy) < 12f)
+                    _ghostModelYOffset = dy;
             }
         }
 
@@ -604,34 +844,55 @@ namespace PlanetDiscover.Presentation
             {
                 var t = ev.Tiles[i];
                 var q = _ghostTiles[i];
-                q.transform.position = new Vector3(t.X * s, GroundY + GhostLift, t.Z * s);
-                q.GetComponent<MeshRenderer>().sharedMaterial = ev.TileValid[i] && ev.IsValid ? _validMat : _invalidMat;
+                float ty = GetSurfaceY(t.X, t.Z);
+                q.transform.position = new Vector3(t.X * s, ty + GhostLift, t.Z * s);
+                var qmr = q.GetComponent<MeshRenderer>();
+                if (qmr != null)
+                {
+                    var mat = ev.TileValid[i] && ev.IsValid ? _validMat : _invalidMat;
+                    int sc = qmr.sharedMaterials != null && qmr.sharedMaterials.Length > 0 ? qmr.sharedMaterials.Length : 1;
+                    if (sc == 1) qmr.sharedMaterial = mat;
+                    else
+                    {
+                        var arr = new Material[sc];
+                        for (int m = 0; m < sc; m++) arr[m] = mat;
+                        qmr.sharedMaterials = arr;
+                    }
+                }
             }
             if (_ghostModel != null)
             {
                 float cx = (ev.OriginX + (ev.Width - 1) * 0.5f) * s;
                 float cz = (ev.OriginZ + (ev.Depth - 1) * 0.5f) * s;
-                _ghostModel.transform.position = new Vector3(cx, GroundY + GhostLift, cz);
-                var tint = ev.IsValid
-                    ? (_toolMode == BaseBuildToolMode.Move ? new Color(0.28f, 0.84f, 1f, 0.45f) : new Color(0.24f, 0.96f, 0.74f, 0.45f))
-                    : new Color(1f, 0.30f, 0.28f, 0.45f);
-                _ghostModelMat.SetColor("_BaseColor", tint);
-                _ghostModelMat.color = tint;
+                float baseY = GetSurfaceY(ev.OriginX, ev.OriginZ);
+                _ghostModel.transform.position = new Vector3(cx, baseY + GhostLift + _ghostModelYOffset, cz);
+                if (_ghostModelMat != null)
+                {
+                    var tint = ev.IsValid
+                        ? (_toolMode == BaseBuildToolMode.Move ? new Color(0.28f, 0.84f, 1f, 0.45f) : new Color(0.24f, 0.96f, 0.74f, 0.45f))
+                        : new Color(1f, 0.30f, 0.28f, 0.45f);
+                    if (_ghostModelMat.HasProperty("_BaseColor"))
+                        _ghostModelMat.SetColor("_BaseColor", tint);
+                    _ghostModelMat.color = tint;
+                }
             }
         }
 
         private void SetGhostTileCount(int n)
         {
             EnsureGhostRoot();
+            var padMesh = GetBasePadMesh();
             while (_ghostTiles.Count < n)
             {
-                var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                Destroy(q.GetComponent<Collider>());
-                q.name = "BuildGhostTile";
+                var q = new GameObject("BuildGhostTile");
                 q.transform.SetParent(_ghostRoot, false);
-                q.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-                q.transform.localScale = Vector3.one * (PlanetSurfaceRenderer.TileScale * 0.94f);
-                q.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                q.transform.localRotation = Quaternion.identity;
+                q.transform.localScale = new Vector3(PlanetSurfaceRenderer.TileScale * 0.95f, 1f, PlanetSurfaceRenderer.TileScale * 0.95f);
+                var mf = q.AddComponent<MeshFilter>();
+                mf.sharedMesh = padMesh;
+                var mr = q.AddComponent<MeshRenderer>();
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
                 _ghostTiles.Add(q);
             }
             for (int i = 0; i < _ghostTiles.Count; i++) _ghostTiles[i].SetActive(i < n);
@@ -652,7 +913,7 @@ namespace PlanetDiscover.Presentation
             }
             var verts = new List<Vector3>();
             var tris = new List<int>();
-            float s = PlanetSurfaceRenderer.TileScale, h = s * 0.46f, y = GroundY + 0.012f;
+            float s = PlanetSurfaceRenderer.TileScale, h = s * 0.46f;
             var z0 = _footprint.Zone;
             for (int z = z0.MinZ; z <= z0.MaxZ; z++)
             {
@@ -662,6 +923,7 @@ namespace PlanetDiscover.Presentation
                     if (!BasePlacementRules.IsRevealed(_footprint, x, z)) continue;
                     int b = verts.Count;
                     float cx = x * s, cz = z * s;
+                    float y = GetSurfaceY(x, z) + 0.014f;
                     verts.Add(new Vector3(cx - h, y, cz - h));
                     verts.Add(new Vector3(cx - h, y, cz + h));
                     verts.Add(new Vector3(cx + h, y, cz + h));
@@ -670,11 +932,19 @@ namespace PlanetDiscover.Presentation
                     tris.Add(b); tris.Add(b + 2); tris.Add(b + 3);
                 }
             }
-            var mesh = new Mesh { name = "BuildRevealOverlayMesh", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            mesh.SetVertices(verts);
-            mesh.SetTriangles(tris, 0);
-            mesh.RecalculateNormals();
-            _revealOverlay.GetComponent<MeshFilter>().sharedMesh = mesh;
+            if (_revealMesh == null)
+            {
+                _revealMesh = new Mesh { name = "BuildRevealOverlayMesh", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            }
+            else
+            {
+                _revealMesh.Clear();
+            }
+            _revealMesh.SetVertices(verts);
+            _revealMesh.SetTriangles(tris, 0);
+            _revealMesh.RecalculateNormals();
+            _revealMesh.RecalculateBounds();
+            _revealOverlay.GetComponent<MeshFilter>().sharedMesh = _revealMesh;
             _revealOverlay.SetActive(IsOpen);
         }
 
@@ -698,21 +968,29 @@ namespace PlanetDiscover.Presentation
         {
             var template = Resources.Load<Material>("HD2D_TransparentTemplate");
             Material m;
-            if (template != null) m = new Material(template);
+            if (template != null && template.shader != null && !InteractableVisualGuard.IsErrorShader(template.shader))
+            {
+                m = new Material(template);
+            }
             else
             {
-                var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
+                var sh = Shader.Find("Universal Render Pipeline/Unlit")
+                      ?? Shader.Find("Sprites/Default")
+                      ?? Shader.Find("Universal Render Pipeline/Lit")
+                      ?? Shader.Find("Standard");
+                if (sh == null || InteractableVisualGuard.IsErrorShader(sh))
+                    return null;
                 m = new Material(sh);
-                m.SetFloat("_Surface", 1f);
-                m.SetFloat("_Blend", 0f);
-                m.SetFloat("_ZWrite", 0f);
+                if (m.HasProperty("_Surface")) m.SetFloat("_Surface", 1f);
+                if (m.HasProperty("_Blend")) m.SetFloat("_Blend", 0f);
+                if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 0f);
                 m.SetOverrideTag("RenderType", "Transparent");
                 m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
                 m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-                m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+                if (m.HasProperty("_SrcBlend")) m.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                if (m.HasProperty("_DstBlend")) m.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             }
-            m.SetColor("_BaseColor", c);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
             m.color = c;
             return m;
         }
@@ -725,13 +1003,13 @@ namespace PlanetDiscover.Presentation
             _host = new GameObject("BaseBuildModeUI");
             _host.transform.SetParent(transform, false);
             _document = _host.AddComponent<UIDocument>();
-            var ps = ScriptableObject.CreateInstance<PanelSettings>();
-            ps.scaleMode = PanelScaleMode.ScaleWithScreenSize;
-            ps.referenceResolution = new Vector2Int(1920, 1080);
-            ps.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
-            ps.match = 0.5f;
-            ps.sortingOrder = 260;
-            _document.panelSettings = ps;
+            _panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+            _panelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            _panelSettings.referenceResolution = new Vector2Int(1920, 1080);
+            _panelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            _panelSettings.match = 0.5f;
+            _panelSettings.sortingOrder = 260;
+            _document.panelSettings = _panelSettings;
 
             _root = _document.rootVisualElement;
             _root.pickingMode = PickingMode.Ignore;

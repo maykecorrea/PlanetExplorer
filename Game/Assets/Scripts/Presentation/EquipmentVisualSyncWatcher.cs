@@ -20,6 +20,7 @@ namespace PlanetDiscover.Presentation
         private Func<CombatUnitState> _resolveLeader;
         private Action<CombatUnitState> _resync;
         private string _shownSignature;
+        private string _shownBodyPresetId;
         private CombatUnitState _shownUnit;
         private bool _baselined;
         private bool _dirty;
@@ -41,6 +42,7 @@ namespace PlanetDiscover.Presentation
         {
             _shownUnit = unit;
             _shownSignature = EquipmentLoadoutSignature.Compute(unit);
+            _shownBodyPresetId = unit?.BodyPresetId ?? "";
             _baselined = true;
             _dirty = false;
         }
@@ -73,8 +75,11 @@ namespace PlanetDiscover.Presentation
             if (!_baselined) { MarkSynced(leader); return; } // a cena já montou o visual no spawn
 
             _dirty = false;
-            // Rewind/load troca as instâncias do esquadrão: instância nova com o MESMO loadout não precisa re-montar o modelo.
-            if (!EquipmentLoadoutSignature.NeedsVisualResync(_shownSignature, leader))
+            string currentBodyPreset = leader.BodyPresetId ?? "";
+            bool bodyChanged = !string.Equals(_shownBodyPresetId, currentBodyPreset, StringComparison.OrdinalIgnoreCase);
+
+            // Rewind/load troca as instâncias do esquadrão: instância nova com o MESMO loadout e MESMO corpo não precisa re-montar o modelo.
+            if (!bodyChanged && !EquipmentLoadoutSignature.NeedsVisualResync(_shownSignature, leader))
             {
                 _shownUnit = leader;
                 return;

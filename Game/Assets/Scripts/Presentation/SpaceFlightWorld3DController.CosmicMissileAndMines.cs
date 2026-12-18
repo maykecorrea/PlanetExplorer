@@ -512,10 +512,12 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                var fallback = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                SafeDestroy(fallback.GetComponent<Collider>());
-                fallback.transform.SetParent(visualPivot.transform, false);
-                fallback.transform.localScale = Vector3.one * 1.9f;
+                InstantiateSpacePropOrSmoothFallback(
+                    "Models/SpaceProps/space_skill_mine_pod",
+                    "MineFallbackMesh",
+                    visualPivot.transform,
+                    fitTargetRadius: 0.95f,
+                    secondaryResourcePath: "Models/SpaceProps/space_orbital_bomb");
             }
 
             // Anel holo-radar de proximidade flutuando ao redor da mina

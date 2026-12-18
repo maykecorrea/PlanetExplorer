@@ -125,18 +125,11 @@ namespace PlanetDiscover.Presentation
             _sunCoronaOuter = outerCoronaGo.transform;
 
             // 4. Billboard Radial de Proeminências & Raios da Coroa (ZTest LEqual -> Sol 3D oclui o centro, proeminências abraçam o limbo!)
-            var flareGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            flareGo.name = "SunRadialCoronaBillboard";
-            SafeDestroy(flareGo.GetComponent<Collider>());
-            flareGo.transform.SetParent(sunGo.transform, false);
+            _sunFlareMat = CreateAdditiveSolarBillboardMaterial(coronaFlareTex);
+            var flareGo = CreateMeshVisualObject("SunRadialCoronaBillboard", sunGo.transform, GetOrCreateUnitQuadMesh(), _sunFlareMat);
             flareGo.transform.localPosition = Vector3.zero;
             // Calibrado sobre o raio normalizado 0.350 do anel de raízes de proeminências em vfx_solar_corona_flare.png (1 / 0.350 ≈ 2.86)
             flareGo.transform.localScale = Vector3.one * 2.86f;
-            var flareMr = flareGo.GetComponent<MeshRenderer>();
-            flareMr.shadowCastingMode = ShadowCastingMode.Off;
-            flareMr.receiveShadows = false;
-            _sunFlareMat = CreateAdditiveSolarBillboardMaterial(coronaFlareTex);
-            flareMr.sharedMaterial = _sunFlareMat;
             _sunFlareBillboard = flareGo.transform;
 
             // 5. Partículas 3D de Erupções & Proeminências na Superfície do Sol

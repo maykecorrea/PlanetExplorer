@@ -203,6 +203,16 @@ namespace PlanetDiscover.Core.Dream
         /// <summary>Acordou normalmente (o ticket continua lido pela cena de retorno).</summary>
         public static void End() { IsDreaming = false; }
 
+        /// <summary>Descarta o ticket de retorno do sonho sem disparar ForcedAwake (ex.: teletransporte direto para a Nave-Mãe).</summary>
+        public static void ClearTicket() { Ticket = default; }
+
+        /// <summary>Encerra o sonho e descarta o ticket de retorno (usado ao sair do sonho para destino explícito como Deck 1 da Nave-Mãe).</summary>
+        public static void EndAndClearTicket()
+        {
+            IsDreaming = false;
+            Ticket = default;
+        }
+
         /// <summary>Carregar save / voltar ao menu: acorda sem retorno (o save manda na posição).</summary>
         public static void ForceAwake()
         {
@@ -214,5 +224,63 @@ namespace PlanetDiscover.Core.Dream
 
         /// <summary>Somente testes.</summary>
         public static void ResetForTests() { IsDreaming = false; Ticket = default; Tier = DreamTier.Errante; CrystalsAtSleep = 0; ForcedAwake = null; }
+    }
+
+    /// <summary>
+    /// Rastreador puro (C# 9.0, zero UnityEngine) do combo básico de 3 passos (0 → 1 → 2 → 0) no Mundo dos Sonhos,
+    /// com reinício automático ao exceder a janela de pausa entre golpes.
+    /// </summary>
+    public sealed class DreamBasicComboTracker
+    {
+        public const int StepCount = 3;
+        /// <summary>Janela padrão (s) além da qual o combo volta ao passo 0 (compatível com HeroAttackCooldown ≈ 1,33 s + folga).</summary>
+        public const float DefaultResetWindowSeconds = 2.15f;
+
+        private int _lastStep = -1;
+        private float _elapsedSinceLastAttack = float.PositiveInfinity;
+
+        public int CurrentStep => _lastStep < 0 ? 0 : _lastStep;
+        public int LastStep => _lastStep;
+        public float ElapsedSinceLastAttack => _elapsedSinceLastAttack;
+        public bool HasActiveCombo => _lastStep >= 0;
+
+        /// <summary>Regra pura de transição do passo de combo (0..stepCount-1).</summary>
+        public static int ResolveNextStep(
+            int previousStep,
+            float elapsedSinceLastAttack,
+            float resetWindowSeconds = DefaultResetWindowSeconds,
+            int stepCount = StepCount)
+        {
+            if (stepCount <= 1) return 0;
+            if (previousStep < 0) return 0;
+            if (float.IsNaN(elapsedSinceLastAttack) || float.IsInfinity(elapsedSinceLastAttack) || elapsedSinceLastAttack < 0f)
+                return 0;
+            float window = float.IsNaN(resetWindowSeconds) || resetWindowSeconds <= 0f
+                ? DefaultResetWindowSeconds
+                : resetWindowSeconds;
+            if (elapsedSinceLastAttack > window) return 0;
+            return (previousStep + 1) % stepCount;
+        }
+
+        public void Tick(float dt)
+        {
+            if (_lastStep < 0 || float.IsNaN(dt) || dt <= 0f) return;
+            if (!float.IsPositiveInfinity(_elapsedSinceLastAttack))
+                _elapsedSinceLastAttack += dt;
+        }
+
+        public int Advance(float resetWindowSeconds = DefaultResetWindowSeconds, int stepCount = StepCount)
+        {
+            int next = ResolveNextStep(_lastStep, _elapsedSinceLastAttack, resetWindowSeconds, stepCount);
+            _lastStep = next;
+            _elapsedSinceLastAttack = 0f;
+            return next;
+        }
+
+        public void Reset()
+        {
+            _lastStep = -1;
+            _elapsedSinceLastAttack = float.PositiveInfinity;
+        }
     }
 }

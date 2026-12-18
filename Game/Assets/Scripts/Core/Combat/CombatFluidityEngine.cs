@@ -389,4 +389,45 @@ namespace PlanetDiscover.Core.Combat
             return distanceMeters <= SoftLockMaxBreakDistanceMeters;
         }
     }
+
+    /// <summary>
+    /// Fachada unificada do motor de fluidez de combate combinando <see cref="CombatInputBuffer"/>
+    /// e <see cref="CombatFlowTracker"/> para consumo direto por controladores de cena (Fases 3–6).
+    /// </summary>
+    public sealed class CombatFluidityEngine
+    {
+        public CombatInputBuffer InputBuffer { get; } = new CombatInputBuffer();
+        public CombatFlowTracker Flow { get; } = new CombatFlowTracker();
+
+        public float Flow01 => Flow.Flow01;
+        public CombatFlowRank CurrentRank => Flow.CurrentRank;
+        public string CurrentRankLabel => Flow.CurrentRankLabel;
+        public int ComboChain => Flow.ComboChain;
+
+        public void Tick(float dt)
+        {
+            InputBuffer.Tick(dt);
+            Flow.Tick(dt);
+        }
+
+        public void RegisterBasicHit(int comboStep, bool isCritical) => Flow.RegisterBasicHit(comboStep, isCritical);
+
+        public void RegisterSkillCast(string skillId, bool isUltimate, bool cancelledRecovery)
+            => Flow.RegisterSkillCast(skillId, isUltimate, cancelledRecovery);
+
+        public PerfectDodgeResult RegisterPerfectDodge() => Flow.RegisterPerfectDodge();
+
+        public void RegisterHeroDamaged() => Flow.RegisterHeroDamaged();
+
+        public void Reset()
+        {
+            InputBuffer.Clear();
+            Flow.Reset();
+        }
+
+        public float ComputeAnimBlendSeconds(float baseBlend = 0.10f) => Flow.ComputeAnimBlendSeconds(baseBlend);
+
+        public float ComputeFlowWeaveMultiplier(bool isFinisher, bool consumeCounter)
+            => Flow.ComputeFlowWeaveMultiplier(isFinisher, consumeCounter);
+    }
 }

@@ -172,7 +172,10 @@ namespace PlanetDiscover.Editor
             "Assets/Scenes/Scene_DreamWorld.unity", // Mundo dos Sonhos (feat/dream-world): DreamWorldDirector carrega pelo nome
             "Assets/Scenes/Scene_Hangar_360.unity",
             "Assets/Scenes/Scene_AureaNexo.unity",
-            "Assets/Scenes/Scene_FerrumIX.unity" // 3ª Fase · Capítulo III: Ferrum-IX (Fornalha Industrial)
+            "Assets/Scenes/Scene_FerrumIX.unity",       // 3ª Fase · Capítulo III: Ferrum-IX (Fornalha Industrial)
+            "Assets/Scenes/Scene_NoZero.unity",         // 4ª Fase · Capítulo IV: Nó-Zero (Megaestrutura dos Loops)
+            "Assets/Scenes/Scene_MiragemDeVidro.unity", // 5ª Fase · Capítulo V: Miragem de Vidro (Oráculo Silencioso)
+            "Assets/Scenes/Scene_SelvaVyr.unity"        // 6ª Fase · Capítulo VI: Selva Venenosa de Vyr (Copa-Mãe)
         };
 
         public static string[] EnsureAllPlayableScenesInBuildSettings()

@@ -38,6 +38,7 @@ namespace PlanetDiscover.Core.Combat
     public struct BalancedEnemySnapshot
     {
         public int Level;
+        public MonsterCombatRank Rank;
         public bool IsBoss;
         public bool IsElite;
         public ProgressionDifficultyBand DifficultyBand;
@@ -51,6 +52,8 @@ namespace PlanetDiscover.Core.Combat
         public float CritChance;
         public float AiPressureMultiplier;
         public int XpReward;
+        public int JobPointsReward;
+        public int JpReward => JobPointsReward;
         public int SovereignsReward;
         public int CrystalDustReward;
     }
@@ -271,27 +274,54 @@ namespace PlanetDiscover.Core.Combat
         }
 
         /// <summary>
-        /// Calcula atributos e recompensas balanceadas de um inimigo (Soldado, General/Elite ou Único/Chefe) para qualquer nível 1..105.
-        /// Aplica as 4 faixas oficiais de dificuldade (Lv.1–15 Fácil → 16–35 Difícil → 36–75 Bem Difícil → 76–100 Extremamente Difícil).
+        /// JP canônico concedido por abate de inimigo no nível/patente indicados (unificado em todas as 6 fases + Espaço).
+        /// Fórmula oficial: Math.Max(15, (int)Math.Round(12.0 + enemyLevel * 1.8 * rankProfile.XpMultiplier)).
+        /// </summary>
+        public static int ComputeEnemyKillJobPoints(int enemyLevel, MonsterCombatRank rank = MonsterCombatRank.Soldier)
+        {
+            int lv = Math.Clamp(enemyLevel, 1, 105);
+            var profile = CombatEarlyGameBalanceSystem.GetRankCombatProfile(rank);
+            return Math.Max(15, (int)Math.Round(12.0 + lv * 1.8 * profile.XpMultiplier));
+        }
+
+        /// <summary>
+        /// Sobrecarga retrocompatível (bool isBoss / isElite) delegando para a assinatura canônica por <see cref="MonsterCombatRank"/>.
         /// </summary>
         public static BalancedEnemySnapshot EvaluateEnemyStatsForLevel(int level, bool isBoss = false, bool isElite = false)
         {
-            int lv = Math.Clamp(level, 1, 105);
+            var rank = isBoss ? MonsterCombatRank.UniqueBoss : (isElite ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
+            return EvaluateEnemyStatsForLevel(level, rank);
+        }
+
+        /// <summary>
+        /// Fonte única de verdade (Lv.1 → 105) para HP, ATK, MAG, DEF, MDEF, XP, JP, Soberanos (SOB) e Pó de Cristal.
+        /// Curva contínua e estritamente monotônica sem degrau no Lv.10→11 e calibrada para TTK ARPG fluido:
+        /// Faixa 1 (6–14s), Faixa 2 (10–18s), Faixa 3 (14–24s), Faixa 4 (18–30s); Generais ~2.2× HP; Chefes ~6.8× HP (~7.6× TTK).
+        /// </summary>
+        public static BalancedEnemySnapshot EvaluateEnemyStatsForLevel(int enemyLevel, MonsterCombatRank rank)
+        {
+            int lv = Math.Clamp(enemyLevel, 1, 105);
             var diff = GetDifficultyProfile(lv);
             int gearTier = diff.RecommendedGearTier;
-            float tierScale = 1f + (gearTier - 1) * 0.18f;
-
-            var rank = isBoss ? MonsterCombatRank.UniqueBoss : (isElite ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
             var rankProfile = CombatEarlyGameBalanceSystem.GetRankCombatProfile(rank);
+            MonsterCombatRank normalizedRank = rankProfile.Rank;
+            bool isBoss = normalizedRank == MonsterCombatRank.UniqueBoss;
+            bool isElite = normalizedRank == MonsterCombatRank.General;
 
-            double rawHp = (64.0 + lv * 22.0 + Math.Pow(lv, 1.50) * 1.95) * tierScale * diff.EnemyHpMultiplier * CombatEarlyGameBalanceSystem.GlobalMonsterHpMultiplier;
-            double rawAtk = (13.0 + lv * 2.55) * tierScale * diff.EnemyAtkMultiplier;
-            double rawMag = (11.5 + lv * 2.40) * tierScale * diff.EnemyAtkMultiplier;
-            double rawDef = (8.0 + lv * 1.85) * tierScale * diff.EnemyDefMultiplier * CombatEarlyGameBalanceSystem.GlobalMonsterDefMultiplier;
-            double rawMDef = (7.5 + lv * 1.75) * tierScale * diff.EnemyDefMultiplier * CombatEarlyGameBalanceSystem.GlobalMonsterDefMultiplier;
+            double x = lv - 1.0;
+            double smoothEra = 1.0 + x * 0.0064;
+            double earlyScale = CombatEarlyGameBalanceSystem.ComputeEarlyGameNumberScale(lv);
+            double earlyHpBlend = 0.22 + 0.78 * ((earlyScale - 0.18) / 0.82);
+
+            double rawHp = (86.0 + 35.4 * x + 0.62 * Math.Pow(x, 1.42)) * earlyHpBlend * smoothEra * diff.EnemyHpMultiplier;
+            double rawAtk = (12.0 + 3.20 * x + 0.055 * Math.Pow(x, 1.42)) * smoothEra * diff.EnemyAtkMultiplier;
+            double rawMag = (11.0 + 3.00 * x + 0.050 * Math.Pow(x, 1.42)) * smoothEra * diff.EnemyAtkMultiplier;
+            double rawDef = (5.0 + 1.55 * x + 0.020 * Math.Pow(x, 1.38)) * smoothEra * diff.EnemyDefMultiplier;
+            double rawMDef = (4.5 + 1.45 * x + 0.018 * Math.Pow(x, 1.38)) * smoothEra * diff.EnemyDefMultiplier;
 
             int xpBase = ComputeNormalEnemyKillXp(lv);
             int xpReward = (int)Math.Round(xpBase * rankProfile.XpMultiplier);
+            int jpReward = ComputeEnemyKillJobPoints(lv, normalizedRank);
 
             // Recompensas em Soberanos & Pó de Estrela escalam com a dificuldade p/ sustentar poções e forja +2..+11 sem sufoco artificial
             double bandRewardBonus = diff.Band == ProgressionDifficultyBand.Band4_Extreme ? 1.45
@@ -304,12 +334,13 @@ namespace PlanetDiscover.Core.Combat
             return new BalancedEnemySnapshot
             {
                 Level = lv,
+                Rank = normalizedRank,
                 IsBoss = isBoss,
                 IsElite = isElite,
                 DifficultyBand = diff.Band,
                 DifficultyLabelPt = diff.LabelPt,
                 RecommendedGearTier = gearTier,
-                MaxHp = Math.Max(45, (int)Math.Round(rawHp * rankProfile.HpMultiplier)),
+                MaxHp = Math.Max(16, (int)Math.Round(rawHp * rankProfile.HpMultiplier)),
                 Atk = Math.Max(8, (int)Math.Round(rawAtk * rankProfile.AtkMultiplier)),
                 Mag = Math.Max(8, (int)Math.Round(rawMag * rankProfile.AtkMultiplier)),
                 Def = Math.Max(4, (int)Math.Round(rawDef * rankProfile.DefMultiplier)),
@@ -317,6 +348,7 @@ namespace PlanetDiscover.Core.Combat
                 CritChance = Math.Min(0.45f, 0.05f + diff.EnemyCritChanceBonus + (isBoss ? 0.06f : (isElite ? 0.03f : 0f))),
                 AiPressureMultiplier = diff.EnemyAiPressureMultiplier,
                 XpReward = xpReward,
+                JobPointsReward = jpReward,
                 SovereignsReward = sovReward,
                 CrystalDustReward = Math.Max(1, dustReward)
             };
@@ -399,6 +431,10 @@ namespace PlanetDiscover.Core.Combat
             int enemyTotalDmg = 0;
             int rounds = 0;
             const int maxRounds = 80;
+            // Mesma escala de números do início de jogo (Lv.1 → 0,18x … Lv.20 → 1,0x) que o dano real aplica
+            // em CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage: sem ela o simulador mataria o
+            // inimigo Lv.1 em 1 golpe enquanto o jogo real leva vários (HP do inimigo já usa a mesma mistura).
+            float earlyScale = CombatEarlyGameBalanceSystem.ComputeEarlyGameNumberScale(lv);
 
             while (heroHp > 0 && enemyHp > 0 && rounds < maxRounds)
             {
@@ -409,7 +445,7 @@ namespace PlanetDiscover.Core.Combat
                     ? (rounds % 3 == 0 ? 1.85f : (rounds % 2 == 0 ? 1.32f : 1.08f))
                     : 1.00f;
                 bool heroCrit = useTacticalSkillsAndPotions && (rounds % 4 == 0);
-                float hRaw = Math.Max(3f, (hero.BaseAtk * 1.08f - enemy.Def * 0.44f)) * skillMult * (heroCrit ? 1.65f : 1.0f);
+                float hRaw = Math.Max(3f, (hero.BaseAtk * 1.08f - enemy.Def * 0.44f)) * skillMult * (heroCrit ? 1.65f : 1.0f) * earlyScale;
                 int hDmg = Math.Max(1, (int)Math.Round(hRaw));
                 enemyHp = Math.Max(0, enemyHp - hDmg);
                 heroTotalDmg += hDmg;
@@ -421,7 +457,7 @@ namespace PlanetDiscover.Core.Combat
                 float mitigation = (useTacticalSkillsAndPotions && enemyHeavyTelegraph) ? 0.68f : 1.0f;
                 float enemySkillMult = enemyHeavyTelegraph ? (1.12f * enemy.AiPressureMultiplier) : enemy.AiPressureMultiplier;
                 bool enemyCrit = !useTacticalSkillsAndPotions && (rounds % 5 == 0);
-                float eRaw = Math.Max(2f, (enemy.Atk * 1.02f - hero.BaseDef * 0.46f)) * enemySkillMult * mitigation * (enemyCrit ? 1.45f : 1.0f);
+                float eRaw = Math.Max(2f, (enemy.Atk * 1.02f - hero.BaseDef * 0.46f)) * enemySkillMult * mitigation * (enemyCrit ? 1.45f : 1.0f) * earlyScale;
                 int eDmg = Math.Max(1, (int)Math.Round(eRaw));
                 heroHp = Math.Max(0, heroHp - eDmg);
                 enemyTotalDmg += eDmg;

@@ -102,10 +102,14 @@ namespace PlanetDiscover.Presentation
             public RuntimeRoomMatEntry[] items;
         }
 
+        private const string ElevatorPromptPt = "Teletransporte Quântico (Escolher Convés: 1 · 2 · 3 · 4 (Hangar 360°))";
+        private const string ElevatorPromptEn = "Quantum Teleport (Choose Deck: 1 · 2 · 3 · 4 (360° Hangar))";
+
         private sealed class InteractableSpot
         {
             public string Id;
             public string Label;
+            public string LabelEn;
             public MotherShipDeckLevel Deck;
             public Vector3 WorldPos;
             public Vector3 PromptWorldPos;
@@ -521,7 +525,7 @@ namespace PlanetDiscover.Presentation
         }
 
         /// <summary>
-        /// Chamado pelo `DwarfMerchantAndBlacksmithModal` após evoluir uma arma (+0..+11) para atualizar o brilho 3D na mão do herói.
+        /// Chamado pelo `DwarfMerchantAndBlacksmithModal` após evoluir uma arma (+0..+17) para atualizar o brilho 3D na mão do herói.
         /// </summary>
         public void RefreshLiveHeroEquipment(GameSession session)
         {
@@ -895,7 +899,7 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Atalhos rápidos de andar (1/2/3) — Q/E não teleportam mais por acidente!
+            // Atalhos rápidos de andar (1/2/3/4 Hangar 360°) — Q/E não teleportam mais por acidente!
             if (!UIInputBlocker.AreGameplayKeysBlocked)
             {
                 if (DesktopInputRouter.WasDigitPressed(1)) SwitchToDeck(MotherShipDeckLevel.Level1_Cockpit);
@@ -1364,23 +1368,25 @@ namespace PlanetDiscover.Presentation
         {
             if (_clickTargetRing == null)
             {
-                _clickTargetRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                _clickTargetRing.name = "MotherShip_ClickTargetRing";
-                var col = _clickTargetRing.GetComponent<Collider>();
-                if (col != null)
-                {
-                    if (Application.isPlaying) Destroy(col);
-                    else DestroyImmediate(col);
-                }
+                _clickTargetRing = InstantiateMotherShipSpaceProp("Models/SpaceProps/space_starmap_warp_ring", "MotherShip_ClickTargetRing", null);
                 var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
                 _clickTargetRingMat = new Material(shader);
-                _clickTargetRingMat.color = new Color(0.28f, 0.92f, 1.0f, 0.65f);
-                var r = _clickTargetRing.GetComponent<Renderer>();
-                if (r != null) r.sharedMaterial = _clickTargetRingMat;
+                Color ringCol = new Color(0.28f, 0.92f, 1.0f, 0.65f);
+                if (_clickTargetRingMat.HasProperty("_BaseColor")) _clickTargetRingMat.SetColor("_BaseColor", ringCol);
+                _clickTargetRingMat.color = ringCol;
+                if (_clickTargetRingMat.HasProperty("_Surface")) _clickTargetRingMat.SetFloat("_Surface", 1f);
+                if (_clickTargetRingMat.HasProperty("_Blend")) _clickTargetRingMat.SetFloat("_Blend", 2f);
+                if (_clickTargetRingMat.HasProperty("_SrcBlend")) _clickTargetRingMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                if (_clickTargetRingMat.HasProperty("_DstBlend")) _clickTargetRingMat.SetInt("_DstBlend", (int)BlendMode.One);
+                if (_clickTargetRingMat.HasProperty("_ZWrite")) _clickTargetRingMat.SetInt("_ZWrite", 0);
+                _clickTargetRingMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                _clickTargetRingMat.SetOverrideTag("RenderType", "Transparent");
+                _clickTargetRingMat.renderQueue = (int)RenderQueue.Transparent + 8;
+                ApplyMotherShipMaterialToAllRenderers(_clickTargetRing, _clickTargetRingMat, castShadows: false, receiveShadows: false);
             }
             _clickRingPulse = 0f;
             _clickTargetRing.transform.position = new Vector3(worldPos.x, worldPos.y + 0.03f, worldPos.z);
-            _clickTargetRing.transform.localScale = new Vector3(0.55f, 0.01f, 0.55f);
+            _clickTargetRing.transform.localScale = new Vector3(0.55f, 0.08f, 0.55f);
             _clickTargetRing.SetActive(true);
         }
 
@@ -1394,7 +1400,7 @@ namespace PlanetDiscover.Presentation
             }
             _clickRingPulse += dt * 4.5f;
             float s = 0.48f + Mathf.Sin(_clickRingPulse) * 0.08f;
-            _clickTargetRing.transform.localScale = new Vector3(s, 0.01f, s);
+            _clickTargetRing.transform.localScale = new Vector3(s, 0.08f, s);
         }
 
         private bool IsPointWalkableOnActiveDeck(Vector3 worldPos, out float floorY)
@@ -1486,11 +1492,17 @@ namespace PlanetDiscover.Presentation
                     + GameInputBindings.KeycapOf(GameInputAction.MoveBack)
                     + GameInputBindings.KeycapOf(GameInputAction.MoveRight);
                 string deckHint = DesktopInputRouter.IsUsingGamepad
-                    ? "Analógico Esq: Andar  |  A/X: Interagir"
-                    : $"[{move}] ou Clique: Andar  |  [1] Comando  [2] Máquinas  [3] Quartos";
+                    ? PlanetDiscover.Core.LocalizationCatalog.T(
+                        "Analógico Esq: Andar  |  A/X: Interagir",
+                        "Left Stick: Walk  |  A/X: Interact")
+                    : PlanetDiscover.Core.LocalizationCatalog.T(
+                        $"[{move}] ou Clique: Andar  |  [1] Comando  [2] Máquinas  [3] Quartos  [4] Hangar 360°",
+                        $"[{move}] or Click: Walk  |  [1] Bridge  [2] Engineering  [3] Quarters  [4] 360° Hangar");
                 _promptText.text = nearest != null
                     ? deckHint
-                    : $"{deckHint}   |   Aproxime-se ou clique em um console, teletransporte ou NPC";
+                    : $"{deckHint}   |   " + PlanetDiscover.Core.LocalizationCatalog.T(
+                        "Aproxime-se ou clique em um console, teletransporte ou NPC",
+                        "Approach or click a console, teleporter, or NPC");
             }
 
             // TRAVA: ponto com prompt precisa de algo 3D em cima (console/porta/NPC); erro alto 1× (editor/dev build)
@@ -1515,7 +1527,12 @@ namespace PlanetDiscover.Presentation
                     _shipPromptClick?.Invoke();
                 });
                 bool show = nearest != null && !IsAnyModalOpen;
-                string text = show ? WorldInteractPromptView.CurrentInteractText(nearest.Label, socketIsName: false) : "";
+                string resolvedLabel = show
+                    ? (!string.IsNullOrEmpty(nearest.LabelEn)
+                        ? PlanetDiscover.Core.LocalizationCatalog.T(nearest.Label, nearest.LabelEn)
+                        : nearest.Label)
+                    : "";
+                string text = show ? WorldInteractPromptView.CurrentInteractText(resolvedLabel, socketIsName: false) : "";
                 Vector3 anchor = show ? nearest.PromptWorldPos : Vector3.zero;
                 Vector3 world = show ? anchor + Vector3.up * WorldInteractPromptView.WorldHeightOffset : Vector3.zero;
                 _worldPrompt.Tick(ShipCamera != null ? ShipCamera : Camera.main, world, text, show, Time.unscaledDeltaTime);
@@ -1581,7 +1598,8 @@ namespace PlanetDiscover.Presentation
                             WorldPos = pos,
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.65f,
-                            Label = "Teletransporte Quântico (Escolher Convés: 1 · 2 · 3)",
+                            Label = ElevatorPromptPt,
+                            LabelEn = ElevatorPromptEn,
                             OnInteract = OpenElevatorDeckSelectorModal
                         });
                         break;
@@ -1597,7 +1615,8 @@ namespace PlanetDiscover.Presentation
                             ClickPickRadius = 2.15f,
                             ExtraClickAnchors = new[] { dwarfNpcPos, dwarfCounterPos, dwarfAnvilPos },
                             RequiresDwarf = true,
-                            Label = "Falar com O Anão (Loja · Forja +0→+11 · Gemas · Reparo)",
+                            Label = "Falar com O Anão (Loja · Forja +0→+17 · Gemas · Reparo)",
+                            LabelEn = "Talk to The Dwarf (Shop · Forge +0→+17 · Gems · Repair)",
                             OnInteract = OpenDwarfWorkshopModal
                         });
                         break;
@@ -1637,7 +1656,8 @@ namespace PlanetDiscover.Presentation
                             WorldPos = pos,
                             PromptWorldPos = pos,
                             ClickPickRadius = 1.65f,
-                            Label = "Teletransporte Quântico (Escolher Convés: 1 · 2 · 3)",
+                            Label = ElevatorPromptPt,
+                            LabelEn = ElevatorPromptEn,
                             OnInteract = OpenElevatorDeckSelectorModal
                         });
                         break;
@@ -1696,7 +1716,8 @@ namespace PlanetDiscover.Presentation
                             CustomInteractionRadius = 3.85f,
                             ClickPickRadius = 2.25f,
                             ExtraClickAnchors = new[] { pos + new Vector3(0f, 0.90f, -0.45f) },
-                            Label = "Teletransporte Quântico (Escolher Convés: 1 · 2 · 3)",
+                            Label = ElevatorPromptPt,
+                            LabelEn = ElevatorPromptEn,
                             OnInteract = OpenElevatorDeckSelectorModal
                         });
                         break;
@@ -2201,37 +2222,30 @@ namespace PlanetDiscover.Presentation
                 _cabinRestFadeElapsed = 0f;
             }
 
-            // 2. Pulso visual curto de restauração (anel ciano-dourado ao redor do herói)
+            // 2. Pulso visual curto de restauração (anel ciano-dourado AAA ao redor do herói)
             if (_heroActor != null)
             {
                 if (_cabinRestVfxRing == null)
                 {
-                    _cabinRestVfxRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                    _cabinRestVfxRing.name = "MotherShipCabinRestPulseVfx";
-                    var col = _cabinRestVfxRing.GetComponent<Collider>();
-                    if (col != null) Destroy(col);
+                    _cabinRestVfxRing = InstantiateMotherShipSpaceProp("Models/SpaceProps/space_starmap_warp_ring", "MotherShipCabinRestPulseVfx", null);
                     var sh = Shader.Find("Universal Render Pipeline/Particles/Unlit")
                           ?? Shader.Find("Sprites/Default")
                           ?? Shader.Find("Universal Render Pipeline/Unlit");
                     _cabinRestVfxMat = new Material(sh);
                     if (_cabinRestVfxMat.HasProperty("_Surface")) _cabinRestVfxMat.SetFloat("_Surface", 1f);
                     if (_cabinRestVfxMat.HasProperty("_Blend")) _cabinRestVfxMat.SetFloat("_Blend", 2f);
-                    _cabinRestVfxMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                    _cabinRestVfxMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
-                    _cabinRestVfxMat.SetInt("_ZWrite", 0);
+                    if (_cabinRestVfxMat.HasProperty("_SrcBlend")) _cabinRestVfxMat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+                    if (_cabinRestVfxMat.HasProperty("_DstBlend")) _cabinRestVfxMat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                    if (_cabinRestVfxMat.HasProperty("_ZWrite")) _cabinRestVfxMat.SetInt("_ZWrite", 0);
+                    _cabinRestVfxMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    _cabinRestVfxMat.SetOverrideTag("RenderType", "Transparent");
                     _cabinRestVfxMat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + 12;
                     if (_cabinRestVfxMat.HasProperty("_BaseColor")) _cabinRestVfxMat.SetColor("_BaseColor", new Color(0.32f, 0.96f, 0.88f, 0.65f));
                     _cabinRestVfxMat.color = new Color(0.32f, 0.96f, 0.88f, 0.65f);
-                    var mr = _cabinRestVfxRing.GetComponent<MeshRenderer>();
-                    if (mr != null)
-                    {
-                        mr.sharedMaterial = _cabinRestVfxMat;
-                        mr.shadowCastingMode = ShadowCastingMode.Off;
-                        mr.receiveShadows = false;
-                    }
+                    ApplyMotherShipMaterialToAllRenderers(_cabinRestVfxRing, _cabinRestVfxMat, castShadows: false, receiveShadows: false);
                 }
                 _cabinRestVfxRing.transform.position = new Vector3(_heroActor.position.x, _currentFloorY + 0.08f, _heroActor.position.z);
-                _cabinRestVfxRing.transform.localScale = new Vector3(0.95f, 0.03f, 0.95f);
+                _cabinRestVfxRing.transform.localScale = new Vector3(0.95f, 0.25f, 0.95f);
                 _cabinRestVfxRing.SetActive(true);
                 _cabinRestVfxTimer = CabinRestFadeTotalDuration;
             }
@@ -2675,6 +2689,10 @@ namespace PlanetDiscover.Presentation
                     : null;
                 if (prefab == null)
                     prefab = Resources.Load<GameObject>("Prefabs/World/PD_CheckpointMonolith");
+                if (prefab == null)
+                    prefab = Resources.Load<GameObject>("Models/SpaceProps/space_mothership_checkpoint_pedestal");
+                if (prefab == null)
+                    prefab = Resources.Load<GameObject>("Models/SpaceProps/space_hangar_holo_plinth");
 
                 if (modelGo != null)
                 {
@@ -2690,6 +2708,7 @@ namespace PlanetDiscover.Presentation
                     modelGo.transform.localPosition = Vector3.zero;
                     modelGo.transform.localRotation = Quaternion.identity;
                     modelGo.transform.localScale = Vector3.one;
+                    StripMotherShipCollidersRecursive(modelGo);
                 }
                 else
                 {
@@ -2782,7 +2801,8 @@ namespace PlanetDiscover.Presentation
 
                     bool needsUpgrade = src == null || src.shader == null || !src.shader.isSupported
                         || !src.shader.name.Contains("Universal Render Pipeline")
-                        || low.Contains("aether") || low.Contains("star script") || low.Contains("sun script")
+                        || low.Contains("aether") || low.Contains("star script") || low.Contains("starscript")
+                        || low.Contains("sun script") || low.Contains("sunscript")
                         || low.Contains("obsidian") || low.Contains("ivory") || low.Contains("electrum") || low.Contains("onyx");
                     if (!needsUpgrade)
                     {
@@ -2835,7 +2855,7 @@ namespace PlanetDiscover.Presentation
                         emissive = true;
                         emCol = new Color(0.32f, 1.45f, 1.85f, 1f);
                     }
-                    else if (low.Contains("star script") || low.Contains("ion"))
+                    else if (low.Contains("star script") || low.Contains("starscript") || low.Contains("ion"))
                     {
                         baseCol = new Color(0.28f, 0.96f, 1.00f, 1f);
                         metallic = 0.15f;
@@ -2843,7 +2863,7 @@ namespace PlanetDiscover.Presentation
                         emissive = true;
                         emCol = new Color(0.42f, 1.95f, 2.35f, 1f);
                     }
-                    else if (low.Contains("sun script") || low.Contains("luminous"))
+                    else if (low.Contains("sun script") || low.Contains("sunscript") || low.Contains("luminous"))
                     {
                         baseCol = new Color(1.00f, 0.78f, 0.26f, 1f);
                         metallic = 0.45f;
@@ -2873,40 +2893,141 @@ namespace PlanetDiscover.Presentation
 
         private static GameObject BuildEmergencyCheckpointMonolith(Transform parent)
         {
+            var pedestalPrefab = Resources.Load<GameObject>("Models/SpaceProps/space_mothership_checkpoint_pedestal")
+                ?? Resources.Load<GameObject>("Models/SpaceProps/space_hangar_holo_plinth");
+            if (pedestalPrefab != null)
+            {
+                var inst = Instantiate(pedestalPrefab, parent, false);
+                inst.name = ShipAlive.MotherShipAliveFx.CheckpointModelName;
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.identity;
+                inst.transform.localScale = Vector3.one;
+                StripMotherShipCollidersRecursive(inst);
+                EnsureCheckpointUrpMaterials(inst);
+                return inst;
+            }
+
+            // Fallback procedural de último recurso sem nenhum asset no ambiente (nunca usa primitivas nativas Unity)
             var root = new GameObject(ShipAlive.MotherShipAliveFx.CheckpointModelName);
             root.transform.SetParent(parent, false);
             root.transform.localPosition = Vector3.zero;
             root.transform.localRotation = Quaternion.identity;
             root.transform.localScale = Vector3.one;
 
-            var ped = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            ped.name = "CheckpointPedestal";
-            if (ped.TryGetComponent<Collider>(out var c1)) { if (Application.isPlaying) Destroy(c1); else DestroyImmediate(c1); }
+            var ped = new GameObject("CheckpointPedestal");
             ped.transform.SetParent(root.transform, false);
-            ped.transform.localPosition = new Vector3(0f, 0.55f, 0f);
-            ped.transform.localScale = new Vector3(0.55f, 0.55f, 0.55f);
+            var pedMf = ped.AddComponent<MeshFilter>();
+            pedMf.sharedMesh = BuildProceduralCheckpointColumnMesh();
+            var pedMr = ped.AddComponent<MeshRenderer>();
 
-            var orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            orb.name = "CheckpointOrb";
-            if (orb.TryGetComponent<Collider>(out var c2)) { if (Application.isPlaying) Destroy(c2); else DestroyImmediate(c2); }
+            var orb = new GameObject("CheckpointOrb");
             orb.transform.SetParent(root.transform, false);
-            orb.transform.localPosition = new Vector3(0f, 1.45f, 0f);
-            orb.transform.localScale = Vector3.one * 0.62f;
+            orb.transform.localPosition = new Vector3(0f, 1.533f, 0f);
+            orb.transform.localScale = Vector3.one * 0.42f;
+            var orbMf = orb.AddComponent<MeshFilter>();
+            orbMf.sharedMesh = SpaceFlightWorld3DController.BuildSmoothStarSphereMesh("MotherShip_EmergencyCheckpointOrb", 18, 12);
+            var orbMr = orb.AddComponent<MeshRenderer>();
 
             var urp = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
             if (urp != null)
             {
                 var pMat = new Material(urp) { name = "PD_ShipCP_Obsidian" };
                 if (pMat.HasProperty("_BaseColor")) pMat.SetColor("_BaseColor", new Color(0.10f, 0.13f, 0.18f, 1f));
-                ped.GetComponent<MeshRenderer>().sharedMaterial = pMat;
+                pedMr.sharedMaterial = pMat;
 
                 var oMat = new Material(urp) { name = "PD_ShipCP_Aether" };
                 if (oMat.HasProperty("_BaseColor")) oMat.SetColor("_BaseColor", new Color(0.24f, 0.92f, 1.0f, 1f));
                 oMat.EnableKeyword("_EMISSION");
                 if (oMat.HasProperty("_EmissionColor")) oMat.SetColor("_EmissionColor", new Color(0.35f, 1.75f, 2.2f, 1f));
-                orb.GetComponent<MeshRenderer>().sharedMaterial = oMat;
+                orbMr.sharedMaterial = oMat;
             }
             return root;
+        }
+
+        private static GameObject InstantiateMotherShipSpaceProp(string resourcePath, string objName, Transform parent)
+        {
+            var prefab = Resources.Load<GameObject>(resourcePath)
+                ?? Resources.Load<GameObject>("Models/SpaceProps/space_starmap_node");
+            GameObject go;
+            if (prefab != null)
+            {
+                go = parent != null ? Instantiate(prefab, parent) : Instantiate(prefab);
+                go.name = objName;
+                go.transform.localPosition = Vector3.zero;
+                go.transform.localRotation = Quaternion.identity;
+                go.transform.localScale = Vector3.one;
+                StripMotherShipCollidersRecursive(go);
+            }
+            else
+            {
+                go = new GameObject(objName);
+                if (parent != null) go.transform.SetParent(parent, false);
+                var mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = SpaceFlightWorld3DController.BuildSmoothStarSphereMesh("MotherShip_FallbackPropMesh", 14, 10);
+                go.AddComponent<MeshRenderer>();
+            }
+            return go;
+        }
+
+        private static void StripMotherShipCollidersRecursive(GameObject root)
+        {
+            if (root == null) return;
+            var cols = root.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+            {
+                if (cols[i] == null) continue;
+                if (Application.isPlaying) Destroy(cols[i]);
+                else DestroyImmediate(cols[i]);
+            }
+        }
+
+        private static void ApplyMotherShipMaterialToAllRenderers(GameObject root, Material mat, bool castShadows, bool receiveShadows)
+        {
+            if (root == null || mat == null) return;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                int count = r.sharedMaterials != null && r.sharedMaterials.Length > 0 ? r.sharedMaterials.Length : 1;
+                var mats = new Material[count];
+                for (int m = 0; m < count; m++) mats[m] = mat;
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                r.receiveShadows = receiveShadows;
+            }
+        }
+
+        private static Mesh BuildProceduralCheckpointColumnMesh()
+        {
+            var mesh = new Mesh { name = "MotherShip_EmergencyCheckpointColumn" };
+            const int sides = 8;
+            const float botR = 0.44f;
+            const float topR = 0.24f;
+            const float height = 1.24f;
+            var verts = new Vector3[sides * 2 + 2];
+            verts[sides * 2] = Vector3.zero;
+            verts[sides * 2 + 1] = new Vector3(0f, height, 0f);
+            for (int i = 0; i < sides; i++)
+            {
+                float a = (i / (float)sides) * Mathf.PI * 2f;
+                verts[i] = new Vector3(Mathf.Cos(a) * botR, 0f, Mathf.Sin(a) * botR);
+                verts[sides + i] = new Vector3(Mathf.Cos(a) * topR, height, Mathf.Sin(a) * topR);
+            }
+            var tris = new List<int>(sides * 12);
+            for (int i = 0; i < sides; i++)
+            {
+                int next = (i + 1) % sides;
+                tris.Add(i); tris.Add(sides + i); tris.Add(sides + next);
+                tris.Add(i); tris.Add(sides + next); tris.Add(next);
+                tris.Add(sides * 2 + 1); tris.Add(sides + next); tris.Add(sides + i);
+                tris.Add(sides * 2); tris.Add(i); tris.Add(next);
+            }
+            mesh.vertices = verts;
+            mesh.triangles = tris.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private static GameObject FindObjectByNameIncludingInactive(string targetName)

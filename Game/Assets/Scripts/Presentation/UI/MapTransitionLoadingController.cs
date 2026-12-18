@@ -777,8 +777,16 @@ namespace PlanetDiscover.Presentation.UI
                 return PlanetDiscover.Core.World.HangarInteriorGridData.LoadingMapId;
             if (string.Equals(sceneName, PlanetDiscover.Core.World.AureaNexoWorldData.SceneName, StringComparison.OrdinalIgnoreCase))
                 return PlanetDiscover.Core.World.AureaNexoWorldData.MapLoadingId;
+            if (string.Equals(sceneName, PlanetDiscover.Core.VaelMora.VaelMoraIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                return PlanetDiscover.Core.VaelMora.VaelMoraIds.LoadingMapId;
             if (string.Equals(sceneName, PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName, StringComparison.OrdinalIgnoreCase))
                 return PlanetDiscover.Core.FerrumIX.FerrumIXIds.LoadingMapId;
+            if (string.Equals(sceneName, PlanetDiscover.Core.NoZero.NoZeroIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                return PlanetDiscover.Core.NoZero.NoZeroIds.LoadingMapId;
+            if (string.Equals(sceneName, PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                return PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LoadingMapId;
+            if (string.Equals(sceneName, PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                return PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.LoadingMapId;
             return "planet_terra_verde";
         }
 

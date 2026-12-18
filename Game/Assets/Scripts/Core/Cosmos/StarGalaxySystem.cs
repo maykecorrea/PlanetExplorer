@@ -398,6 +398,104 @@ namespace PlanetDiscover.Core.Cosmos
             return true;
         }
 
+        /// <summary>
+        /// Registra de forma idempotente o Planeta Secreto (<c>planet_secret_aether</c>) no setor estelar
+        /// após coletar 5/5 pedaços do Mapa Cósmico, preservando os 11 planetas iniciais em sessões novas.
+        /// </summary>
+        public PlanetNode EnsureSecretPlanetAetherUnlocked()
+        {
+            if (Planets == null)
+                Planets = new List<PlanetNode>();
+            var existing = Planets.Find(p =>
+                p != null && string.Equals(p.PlanetId, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase));
+            if (existing != null) return existing;
+            var node = SecretPlanetBiomeRegistry.CreateSecretPlanetNode(GalaxySeed);
+            Planets.Add(node);
+            return node;
+        }
+
+        /// <summary>
+        /// Sincroniza a presença do Planeta Secreto (<c>planet_secret_aether</c>) na lista <see cref="Planets"/>.
+        /// Quando <paramref name="unlocked"/> é <c>true</c>, delega para <see cref="EnsureSecretPlanetAetherUnlocked"/>;
+        /// quando <c>false</c>, remove todas as ocorrências do planeta secreto (case-insensitive) e reposiciona
+        /// <see cref="StarshipState.CurrentPlanetId"/> em <c>planet_terra_verde</c> caso a nave estivesse nele.
+        /// Retorna <c>true</c> se o estado da galáxia foi alterado.
+        /// </summary>
+        public bool SetSecretPlanetAetherUnlocked(bool unlocked)
+        {
+            if (Planets == null)
+                Planets = new List<PlanetNode>();
+
+            if (unlocked)
+            {
+                bool alreadyPresent = Planets.Exists(p =>
+                    p != null && string.Equals(p.PlanetId, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase));
+                EnsureSecretPlanetAetherUnlocked();
+                return !alreadyPresent;
+            }
+
+            int removed = Planets.RemoveAll(p =>
+                p != null && string.Equals(p.PlanetId, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase));
+            bool shipReset = false;
+            if (Ship != null && string.Equals(Ship.CurrentPlanetId, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase))
+            {
+                Ship.CurrentPlanetId = "planet_terra_verde";
+                shipReset = true;
+            }
+            return removed > 0 || shipReset;
+        }
+
+        /// <summary>
+        /// Valida os requisitos reais de progressão (nível do herói principal, Tier de Dobra e Tier de Escudo)
+        /// para pouso direto a partir do Voo Espacial 3D sem falsos bloqueios de distância ou combustível quando
+        /// a nave já voou fisicamente até a órbita do planeta.
+        /// </summary>
+        public bool CanLandOnPlanet(
+            string targetPlanetId,
+            int warpDockLevel,
+            int shieldLevel,
+            int mainHeroLevel,
+            out string reasonPt,
+            out string reasonEn)
+        {
+            var target = GetPlanet(targetPlanetId);
+            if (target == null)
+            {
+                reasonPt = "Planeta não encontrado no setor estelar.";
+                reasonEn = "Planet not found in the star sector.";
+                return false;
+            }
+
+            if (mainHeroLevel < target.RequiredMinLevel)
+            {
+                reasonPt = $"BLOQUEADO POR NÍVEL: {target.Name} exige Herói Principal no Nível {target.RequiredMinLevel} (atual: Lv. {mainHeroLevel}).";
+                reasonEn = $"LEVEL LOCKED: {target.Name} requires Main Hero Level {target.RequiredMinLevel} (current: Lv. {mainHeroLevel}).";
+                return false;
+            }
+
+            int currentWarpTier = Ship != null ? Ship.WarpTier(warpDockLevel) : 1;
+            if (currentWarpTier < target.RequiredWarpTier)
+            {
+                int reqDockLv = target.RequiredWarpTier >= 3 ? 4 : (target.RequiredWarpTier >= 2 ? 2 : 1);
+                reasonPt = $"DOBRA INSUFICIENTE: {target.Name} exige Motor de Dobra Tier {target.RequiredWarpTier} (Doca Nv. {reqDockLv} na Base).";
+                reasonEn = $"WARP TIER LOCKED: {target.Name} requires Warp Drive Tier {target.RequiredWarpTier} (Dock Lv. {reqDockLv} at Base).";
+                return false;
+            }
+
+            int currentShieldTier = Ship != null ? Ship.ShieldTier(shieldLevel) : 0;
+            if (currentShieldTier < target.RequiredShieldTier)
+            {
+                int reqShieldLv = target.RequiredShieldTier >= 2 ? 3 : (target.RequiredShieldTier >= 1 ? 1 : 0);
+                reasonPt = $"ESCUDO INSUFICIENTE: {target.Name} exige Escudo Planetário Tier {target.RequiredShieldTier} (Nv. {reqShieldLv} na Base).";
+                reasonEn = $"SHIELD TIER LOCKED: {target.Name} requires Planetary Shield Tier {target.RequiredShieldTier} (Lv. {reqShieldLv} at Base).";
+                return false;
+            }
+
+            reasonPt = $"Aproximação orbital autorizada para {target.Name}.";
+            reasonEn = $"Orbital landing cleared for {target.Name}.";
+            return true;
+        }
+
         public bool TravelTo(string targetPlanetId, int warpDockLevel, int shieldLevel, out string reason)
         {
             return TravelTo(targetPlanetId, warpDockLevel, shieldLevel, mainHeroLevel: 100, out reason);

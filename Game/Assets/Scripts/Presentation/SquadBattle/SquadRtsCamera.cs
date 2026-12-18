@@ -167,7 +167,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
             var wb = profile.Add<WhiteBalance>(true);
             wb.temperature.Override(-6f);
             vol.sharedProfile = profile;
+            var cleanup = go.AddComponent<SquadPostVolumeOwner>();
+            cleanup.OwnedProfile = profile;
             return vol;
+        }
+
+        private sealed class SquadPostVolumeOwner : MonoBehaviour
+        {
+            public VolumeProfile OwnedProfile;
+            private void OnDestroy()
+            {
+                if (OwnedProfile != null)
+                {
+                    SquadVisualKit.SafeDestroy(OwnedProfile);
+                    OwnedProfile = null;
+                }
+            }
         }
     }
 }

@@ -18,7 +18,7 @@ namespace PlanetDiscover.Presentation
     /// <summary>
     /// Coreógrafo de Art Effects 3D AAA Exclusivos (93 padrões 100% únicos + 6 Eventos Cinemáticos da Arena 360°).
     /// Pipeline Profissional WebGL2-Safe:
-    /// - 10 Meshes Modulares Blender 3.3.21 + 4 Master Shaders HLSL URP + 14 Texturas Flow 512x512 + ACES Bloom HDR
+    /// - 22 Meshes Modulares Blender + 9 Master Shaders HLSL URP + 15 Texturas Flow 512x512 + ACES Bloom HDR
     /// - Object Pooling via VfxObjectPoolAndLibrary (zero GC em Hordas Brutais 3.0x)
     /// - Game Feel AAA: Hit-Stop + Micro Camera Shake integrados ao HD2DCameraRig!
     /// </summary>
@@ -344,23 +344,6 @@ namespace PlanetDiscover.Presentation
             public float Duration;
         }
 
-        private struct PropAnim
-        {
-            public Transform Tr;
-            public Renderer Rend;
-            public Material Mat;
-            public Color BaseColor;
-            public Vector3 StartPos;
-            public Vector3 EndPos;
-            public float ArcHeight;
-            public Vector3 StartScale;
-            public Vector3 MidScale;
-            public Vector3 EndScale;
-            public Vector3 SpinDeg;
-            public float Delay;
-            public float Duration;
-        }
-
         private struct PooledMeshAnim
         {
             public VfxObjectPoolAndLibrary.PooledVfxNode Node;
@@ -393,7 +376,6 @@ namespace PlanetDiscover.Presentation
         private readonly List<BeamAnim> _beams = new List<BeamAnim>(8);
         private readonly List<SlashAnim> _slashes = new List<SlashAnim>(8);
         private readonly List<HelixAnim> _helices = new List<HelixAnim>(4);
-        private readonly List<PropAnim> _props = new List<PropAnim>(12);
         private readonly List<PooledMeshAnim> _pooledMeshes = new List<PooledMeshAnim>(16);
         private readonly List<Material> _ownedMaterials = new List<Material>(24);
 
@@ -448,7 +430,6 @@ namespace PlanetDiscover.Presentation
             UpdateBeams();
             UpdateSlashes();
             UpdateHelices();
-            UpdateProps();
             UpdatePooledMeshes();
         }
 
@@ -516,14 +497,13 @@ namespace PlanetDiscover.Presentation
                     Color rushCore = new Color(2.6f, 2.5f, 2.2f, 1f);
                     Quaternion groundTilt = VfxGroundAlign.Tilt(_tGroundNormal);
 
-                    // 1. Cone Aerodinâmico Mach rompendo o ar ao longo da arrancada até o alvo
-                    AddPooledMeshFx(VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel, VfxTextureKind.PierceStreak, VfxTextureKind.FluidWisps,
-                        rushGold, rushCore, 2.6f, rushStart, _target + _dirFlat * 0.35f, 0f,
-                        lookRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 420f, 0f),
-                        new Vector3(0.42f, 0.75f, 0.42f) * _scale,
-                        new Vector3(1.15f, 1.85f, 1.15f) * _scale,
-                        new Vector3(1.45f, 0.55f, 1.45f) * _scale,
-                        0f, 0.36f, animateDissolve: false);
+                    // 1. Onda Aerodinâmica Mach 3D esculpida rompendo o ar ao longo da arrancada até o alvo (ZERO cone/funil!)
+                    AddAaaAccent(VfxMeshKind.CrescentWave3D, VfxShaderKind.ErosionSlash, VfxTextureKind.PierceStreak,
+                        rushGold, rushStart, _target + _dirFlat * 0.35f, lookRot, new Vector3(0f, 0f, 280f),
+                        new Vector3(0.45f, 0.45f, 0.55f) * _scale,
+                        new Vector3(0.95f, 0.85f, 1.15f) * _scale,
+                        new Vector3(1.15f, 0.45f, 0.65f) * _scale,
+                        0f, 0.36f, 2.6f);
 
                     // 2. Dois Anéis Sônicos de ruptura da barreira cinética (meio da corrida + ponto de impacto)
                     AddPooledMeshFx(VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing, VfxTextureKind.ShockwaveRing, VfxTextureKind.FluidWisps,
@@ -565,7 +545,9 @@ namespace PlanetDiscover.Presentation
                 }
 
                 case MagicArtEffectPattern.ScrapArcProjectile:
-                    AddProp(PrimitiveType.Cube, _caster, _target, 1.35f, Vector3.one * 0.24f, Vector3.one * 0.30f, Vector3.one * 0.05f, new Vector3(540f, 720f, 360f), c1, 0f, 0.42f);
+                    AddAaaAccent(VfxMeshKind.MeteorRockFaceted, VfxShaderKind.ErosionSlash, VfxTextureKind.GroundCrack,
+                        c1, _caster, _target, Quaternion.identity, new Vector3(540f, 720f, 360f),
+                        Vector3.one * 0.24f, Vector3.one * 0.32f, Vector3.one * 0.05f, 0f, 0.42f, 2.6f, 1.35f);
                     AddBeam(_caster, _target, 16, 1.35f, 0f, 0.07f, 0.02f, true, c2, 0f, 0.42f);
                     AddRing(_target, Quaternion.Euler(90f, 0f, 0f), 12, 0.1f, 0.95f * _scale, 0f, 0f, 0.08f, 200f, c2, 0.38f, 0.35f);
                     AddBurst(_target, c2, 18, 0.12f, 3.8f, 0.45f);
@@ -590,7 +572,9 @@ namespace PlanetDiscover.Presentation
                     {
                         float ang = i * 60f * Mathf.Deg2Rad;
                         Vector3 shardEnd = _target + new Vector3(Mathf.Cos(ang), 0.35f + (i % 2) * 0.4f, Mathf.Sin(ang)) * (1.25f * _scale);
-                        AddProp(PrimitiveType.Cube, _target, shardEnd, 0.3f, Vector3.one * 0.16f, new Vector3(0.24f, 0.08f, 0.18f), Vector3.zero, new Vector3(420f, 600f, 310f), i % 2 == 0 ? c1 : c2, 0.12f, 0.65f);
+                        AddAaaAccent(VfxMeshKind.HexBarrierPanel, VfxShaderKind.ErosionSlash, VfxTextureKind.ShatterRing,
+                            i % 2 == 0 ? c1 : c2, _target, shardEnd, Quaternion.Euler(35f, i * 60f, 0f), new Vector3(420f, 600f, 310f),
+                            new Vector3(0.18f, 0.18f, 0.40f), new Vector3(0.26f, 0.20f, 0.52f), Vector3.zero, 0.12f, 0.65f, 2.7f, 0.3f);
                     }
                     AddRing(tGround, Quaternion.identity, 6, 0.25f, 1.65f * _scale, 0f, 0f, 0.12f, 120f, c2, 0.12f, 0.55f);
                     break;
@@ -625,13 +609,17 @@ namespace PlanetDiscover.Presentation
                     {
                         Vector3 off = new Vector3(Mathf.Sin(i * 1.9f) * 0.45f, Mathf.Cos(i * 2.3f) * 0.35f, Mathf.Cos(i * 1.3f) * 0.35f);
                         AddRing(_target + off, lookRot * Quaternion.Euler(90f, 0f, 0f), 14, 0.06f, 0.72f * _scale, 0f, 0f, 0.10f, 320f, i % 2 == 0 ? c1 : c2, i * 0.08f, 0.28f);
-                        AddProp(PrimitiveType.Sphere, _target + off, _target + off + _dirFlat * 0.25f, 0f, Vector3.one * 0.12f, Vector3.one * 0.34f, Vector3.zero, Vector3.zero, c1, i * 0.08f, 0.24f);
+                        AddAaaAccent(VfxMeshKind.CrescentWave3D, VfxShaderKind.ErosionSlash, VfxTextureKind.ImpactStar,
+                            c1, _target + off, _target + off + _dirFlat * 0.25f, lookRot * Quaternion.Euler(0f, 0f, i * 36f), Vector3.zero,
+                            Vector3.one * 0.14f, new Vector3(0.26f, 0.26f, 0.32f), Vector3.zero, i * 0.08f, 0.24f, 2.7f);
                     }
                     AddBurst(_target, c1, 24, 0.15f, 4.5f, 0.5f);
                     break;
 
                 case MagicArtEffectPattern.CompressedAuraSphere:
-                    AddProp(PrimitiveType.Sphere, _caster, _target, 0.15f, Vector3.one * 0.25f, Vector3.one * (0.62f * _scale), Vector3.one * (1.35f * _scale), new Vector3(180f, 360f, 180f), c1, 0f, 0.62f);
+                    AddAaaAccent(VfxMeshKind.VoidSingularityOrb, VfxShaderKind.EnergyFresnel, VfxTextureKind.VoronoiEnergy,
+                        c1, _caster, _target, Quaternion.identity, new Vector3(180f, 360f, 180f),
+                        Vector3.one * 0.22f, Vector3.one * (0.48f * _scale), Vector3.one * Mathf.Min(1.55f, 0.92f * _scale), 0f, 0.62f, 2.8f, 0.15f);
                     AddRing(_target, Quaternion.Euler(90f, 0f, 0f), 24, 0.15f, 1.55f * _scale, 0f, 0f, 0.12f, 300f, c2, 0.34f, 0.42f);
                     AddBurst(_target, c2, 22, 0.16f, 4.0f, 0.5f);
                     break;
@@ -641,12 +629,16 @@ namespace PlanetDiscover.Presentation
                     for (int i = 0; i < 6; i++)
                     {
                         Vector3 p = Vector3.Lerp(cGround, tGround + _dirFlat * 0.9f, (i + 1) / 6f);
-                        AddProp(PrimitiveType.Cube, p - Vector3.up * 0.35f, p + Vector3.up * (0.45f * _scale), 0.18f, new Vector3(0.24f, 0.55f, 0.24f), new Vector3(0.32f, 0.95f, 0.32f), new Vector3(0.18f, 0.10f, 0.18f), new Vector3(12f * i, 35f * i, 18f), i % 2 == 0 ? c1 : c2, i * 0.07f, 0.62f);
+                        AddAaaAccent(VfxMeshKind.CrystalPillarCluster, VfxShaderKind.EnergyFresnel, VfxTextureKind.GroundCrack,
+                            i % 2 == 0 ? c1 : c2, p - Vector3.up * 0.45f, p, Quaternion.Euler(8f, i * 35f, 8f), new Vector3(0f, 20f * i, 0f),
+                            new Vector3(0.24f, 0.22f, 0.24f), new Vector3(0.36f, 0.65f * _scale, 0.36f), new Vector3(0.20f, 0.12f, 0.20f), i * 0.07f, 0.62f, 2.6f, 0.18f);
                     }
                     break;
 
                 case MagicArtEffectPattern.CollapseDoomPalm:
-                    AddProp(PrimitiveType.Sphere, _caster, _target + _dirFlat * 0.8f, 0f, Vector3.one * 0.3f, Vector3.one * (0.95f * _scale), Vector3.one * 0.1f, new Vector3(0f, 240f, 0f), c2, 0f, 0.65f);
+                    AddAaaAccent(VfxMeshKind.CrescentWave3D, VfxShaderKind.ErosionSlash, VfxTextureKind.FluidWisps,
+                        c2, _caster, _target + _dirFlat * 0.8f, lookRot, new Vector3(0f, 0f, 180f),
+                        Vector3.one * 0.28f, new Vector3(0.68f * _scale, 0.65f * _scale, 0.80f * _scale), Vector3.one * 0.12f, 0f, 0.65f, 2.8f);
                     AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 28, 0.1f, 1.85f * _scale, 0f, 0f, 0.18f, -260f, c1, 0.22f, 0.58f);
                     AddRing(_target + _dirFlat * 0.55f, lookRot * Quaternion.Euler(90f, 0f, 0f), 28, 0.1f, 1.25f * _scale, 0f, 0f, 0.10f, 340f, c1, 0.30f, 0.50f);
                     break;
@@ -658,13 +650,12 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case MagicArtEffectPattern.ChakraLotusRise:
-                    for (int i = 0; i < 8; i++)
-                    {
-                        float a = i * 45f * Mathf.Deg2Rad;
-                        Vector3 p0 = cGround + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 0.25f;
-                        Vector3 p1 = cGround + new Vector3(Mathf.Cos(a), 1.35f, Mathf.Sin(a)) * (0.95f * _scale);
-                        AddProp(PrimitiveType.Cube, p0, p1, 0.25f, new Vector3(0.18f, 0.06f, 0.36f), new Vector3(0.28f, 0.08f, 0.56f), Vector3.zero, new Vector3(30f, i * 45f, 20f), i % 2 == 0 ? c1 : c2, i * 0.03f, 0.85f);
-                    }
+                    AddAaaAccent(VfxMeshKind.PetalLotusBloom, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine,
+                        c1, cGround, cGround + Vector3.up * 1.15f, Quaternion.identity, new Vector3(0f, 140f, 0f),
+                        Vector3.one * 0.35f, Vector3.one * (0.78f * _scale), Vector3.one * 0.15f, 0f, 0.88f, 2.5f);
+                    AddAaaAccent(VfxMeshKind.PetalLotusBloom, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine,
+                        c2, cGround + Vector3.up * 0.05f, cGround + Vector3.up * 0.45f, Quaternion.Euler(0f, 22.5f, 0f), new Vector3(0f, -110f, 0f),
+                        Vector3.one * 0.45f, Vector3.one * (1.05f * _scale), Vector3.one * 0.25f, 0.06f, 0.84f, 2.5f);
                     AddRing(cGround, Quaternion.identity, 24, 0.15f, 1.55f * _scale, 0.1f, 1.6f, 0.10f, 140f, c1, 0.05f, 0.90f);
                     break;
 
@@ -695,13 +686,17 @@ namespace PlanetDiscover.Presentation
 
                 // ==================== BIO-ALQUIMIA & LUZ ====================
                 case MagicArtEffectPattern.EmeraldCapsuleSplash:
-                    AddProp(PrimitiveType.Capsule, _caster, _target, 1.6f, Vector3.one * 0.18f, Vector3.one * 0.24f, Vector3.zero, new Vector3(480f, 240f, 360f), c1, 0f, 0.45f);
+                    AddAaaAccent(VfxMeshKind.AlchemicalVial, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine,
+                        c1, _caster, _target, lookRot, new Vector3(480f, 240f, 360f),
+                        Vector3.one * 0.38f, Vector3.one * 0.50f, Vector3.zero, 0f, 0.45f, 2.6f, 1.6f);
                     AddRing(tGround, Quaternion.identity, 24, 0.15f, 1.45f * _scale, 0.05f, 0.25f, 0.12f, 140f, c1, 0.42f, 0.55f);
                     AddBurst(_target, c2, 30, 0.20f, 3.6f, 0.7f);
                     break;
 
                 case MagicArtEffectPattern.AetherAmpouleMist:
-                    AddProp(PrimitiveType.Cylinder, _caster, _target + Vector3.up * 0.6f, 1.2f, new Vector3(0.12f, 0.22f, 0.12f), new Vector3(0.16f, 0.26f, 0.16f), Vector3.zero, new Vector3(360f, 480f, 0f), c1, 0f, 0.42f);
+                    AddAaaAccent(VfxMeshKind.AlchemicalVial, VfxShaderKind.EnergyFresnel, VfxTextureKind.VoronoiEnergy,
+                        c1, _caster, _target + Vector3.up * 0.6f, lookRot, new Vector3(360f, 480f, 0f),
+                        new Vector3(0.30f, 0.46f, 0.30f), new Vector3(0.40f, 0.58f, 0.40f), Vector3.zero, 0f, 0.42f, 2.6f, 1.2f);
                     AddHelix(tGround, 0.9f, 0.55f, 2.3f, 2.5f, 0f, 220f, 0.12f, false, c1, 0.36f, 0.85f);
                     AddHelix(tGround, 0.5f, 0.85f, 2.1f, 2.5f, Mathf.PI, -220f, 0.08f, false, c2, 0.40f, 0.82f);
                     break;
@@ -718,13 +713,17 @@ namespace PlanetDiscover.Presentation
                         float a = i * 60f * Mathf.Deg2Rad;
                         Vector3 top = tGround + new Vector3(Mathf.Cos(a) * 0.9f, 2.7f, Mathf.Sin(a) * 0.9f);
                         Vector3 bot = tGround + new Vector3(Mathf.Cos(a) * 0.55f, 0.2f, Mathf.Sin(a) * 0.55f);
-                        AddProp(PrimitiveType.Cube, top, bot, 0f, new Vector3(0.12f, 0.48f, 0.12f), new Vector3(0.18f, 0.55f, 0.18f), Vector3.zero, new Vector3(0f, 360f, 45f), i % 2 == 0 ? c1 : c2, i * 0.05f, 0.72f);
+                        AddAaaAccent(VfxMeshKind.RefractivePrismMonolith, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine,
+                            i % 2 == 0 ? c1 : c2, top, bot, Quaternion.Euler(0f, i * 60f, 12f), new Vector3(0f, 360f, 45f),
+                            new Vector3(0.20f, 0.34f, 0.20f), new Vector3(0.30f, 0.42f, 0.30f), Vector3.zero, i * 0.05f, 0.72f, 2.6f);
                     }
                     AddRing(tGround, Quaternion.identity, 28, 0.2f, 1.6f * _scale, 0.08f, 0.08f, 0.12f, 120f, c1, 0.25f, 0.65f);
                     break;
 
                 case MagicArtEffectPattern.SparkCoreReanimate:
-                    AddProp(PrimitiveType.Sphere, _target + Vector3.up * 0.2f, _target + Vector3.up * 0.2f, 0f, Vector3.one * 0.1f, Vector3.one * 0.75f, Vector3.zero, new Vector3(0f, 300f, 0f), c2, 0f, 0.85f);
+                    AddAaaAccent(VfxMeshKind.VoidSingularityOrb, VfxShaderKind.EnergyFresnel, VfxTextureKind.LightningArc,
+                        c2, _target + Vector3.up * 0.2f, _target + Vector3.up * 0.2f, Quaternion.identity, new Vector3(0f, 300f, 0f),
+                        Vector3.one * 0.12f, Vector3.one * 0.54f, Vector3.zero, 0f, 0.85f, 2.8f);
                     for (int i = 0; i < 4; i++)
                     {
                         float a = i * 90f * Mathf.Deg2Rad;
@@ -733,14 +732,18 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case MagicArtEffectPattern.SolarEclipseCureColumn:
-                    AddProp(PrimitiveType.Cylinder, tGround + Vector3.up * 1.4f, tGround + Vector3.up * 1.6f, 0f, new Vector3(0.25f, 1.8f, 0.25f), new Vector3(0.85f * _scale, 2.2f, 0.85f * _scale), new Vector3(0.05f, 2.5f, 0.05f), new Vector3(0f, 120f, 0f), c1, 0f, 0.95f);
+                    AddAaaAccent(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.CausticsFine,
+                        c1, tGround + Vector3.up * 3.2f, tGround + Vector3.up * 3.2f, Quaternion.LookRotation(Vector3.down, Vector3.forward), new Vector3(0f, 0f, 120f),
+                        new Vector3(0.35f, 0.35f, 3.2f), new Vector3(0.78f * _scale, 0.78f * _scale, 3.2f), new Vector3(0.12f, 0.12f, 3.2f), 0f, 0.95f, 2.6f);
                     AddRing(tGround, Quaternion.identity, 32, 0.3f, 1.8f * _scale, 0.1f, 0.2f, 0.12f, 90f, c2, 0.1f, 0.85f);
                     AddBeam(tGround - _rightFlat * 1.4f, tGround + _rightFlat * 1.4f, 4, 0f, 0f, 0.14f, 0.04f, false, c1, 0.12f, 0.75f);
                     AddBeam(tGround - _dirFlat * 1.4f, tGround + _dirFlat * 1.4f, 4, 0f, 0f, 0.14f, 0.04f, false, c1, 0.12f, 0.75f);
                     break;
 
                 case MagicArtEffectPattern.AuroraWingsResurrect:
-                    AddProp(PrimitiveType.Cylinder, tGround + Vector3.up * 2.2f, tGround + Vector3.up * 2.4f, 0f, new Vector3(0.2f, 2.6f, 0.2f), new Vector3(0.95f * _scale, 2.8f, 0.95f * _scale), new Vector3(0.05f, 3.0f, 0.05f), new Vector3(0f, 160f, 0f), c1, 0f, 1.15f);
+                    AddAaaAccent(VfxMeshKind.SpectralWingPair, VfxShaderKind.EnergyFresnel, VfxTextureKind.AnuCircle,
+                        c1, tGround + Vector3.up * 0.85f, tGround + Vector3.up * 1.35f, lookRot, new Vector3(0f, 35f, 0f),
+                        Vector3.one * 0.42f, Vector3.one * Mathf.Min(1.35f, 0.92f * _scale), Vector3.one * 0.15f, 0f, 1.15f, 2.8f);
                     for (int side = -1; side <= 1; side += 2)
                     {
                         for (int f = 0; f < 3; f++)
@@ -755,7 +758,9 @@ namespace PlanetDiscover.Presentation
 
                 case MagicArtEffectPattern.PhoenixEmberReraise:
                     Vector3 shoulder = _target + _rightFlat * 0.45f + Vector3.up * 0.55f;
-                    AddProp(PrimitiveType.Sphere, shoulder, shoulder + Vector3.up * 0.45f, 0f, Vector3.one * 0.15f, Vector3.one * 0.42f, Vector3.one * 0.12f, new Vector3(0f, 260f, 0f), c1, 0f, 1.05f);
+                    AddAaaAccent(VfxMeshKind.PetalLotusBloom, VfxShaderKind.EnergyFresnel, VfxTextureKind.ImpactStar,
+                        c1, shoulder, shoulder + Vector3.up * 0.45f, Quaternion.Euler(18f, 0f, 0f), new Vector3(0f, 260f, 0f),
+                        Vector3.one * 0.14f, Vector3.one * 0.34f, Vector3.one * 0.10f, 0f, 1.05f, 2.7f);
                     AddHelix(shoulder - Vector3.up * 0.4f, 0.42f, 0.18f, 1.35f, 3.0f, 0f, 320f, 0.09f, false, c2, 0.05f, 1.0f);
                     AddBurst(shoulder, c2, 26, 0.16f, 2.6f, 0.95f);
                     break;
@@ -778,16 +783,22 @@ namespace PlanetDiscover.Presentation
                     {
                         float a = i * 72f * Mathf.Deg2Rad;
                         Vector3 orbStart = _target + new Vector3(Mathf.Cos(a) * 1.9f * _scale, 1.85f, Mathf.Sin(a) * 1.9f * _scale);
-                        AddProp(PrimitiveType.Sphere, orbStart, _target + Vector3.up * 0.3f, 0.4f, Vector3.one * 0.28f, Vector3.one * 0.42f, Vector3.one * 0.12f, new Vector3(0f, 360f, 0f), c2, i * 0.06f, 0.56f);
+                        AddAaaAccent(VfxMeshKind.VoidSingularityOrb, VfxShaderKind.EnergyFresnel, VfxTextureKind.ImpactStar,
+                            c2, orbStart, _target + Vector3.up * 0.3f, Quaternion.identity, new Vector3(0f, 360f, 0f),
+                            Vector3.one * 0.20f, Vector3.one * 0.32f, Vector3.one * 0.08f, i * 0.06f, 0.56f, 2.8f, 0.4f);
                     }
-                    AddProp(PrimitiveType.Cylinder, tGround + Vector3.up * 2.5f, tGround + Vector3.up * 2.7f, 0f, new Vector3(0.2f, 3.2f, 0.2f), new Vector3(1.55f * _scale, 3.5f, 1.55f * _scale), new Vector3(0.05f, 3.8f, 0.05f), new Vector3(0f, 220f, 0f), c1, 0.48f, 0.82f);
+                    AddAaaAccent(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.CausticsFine,
+                        c1, tGround + Vector3.up * 3.4f, tGround + Vector3.up * 3.4f, Quaternion.LookRotation(Vector3.down, Vector3.forward), new Vector3(0f, 0f, 220f),
+                        new Vector3(0.35f, 0.35f, 3.4f), new Vector3(1.15f * _scale, 1.15f * _scale, 3.4f), new Vector3(0.12f, 0.12f, 3.4f), 0.48f, 0.82f, 2.9f);
                     AddRing(tGround, Quaternion.identity, 40, 0.2f, 2.8f * _scale, 0.1f, 0.15f, 0.22f, 180f, c2, 0.50f, 0.75f);
                     AddBurst(_target, c1, 40, 0.24f, 6.2f, 0.8f);
                     break;
 
                 // ==================== PLASMA, PSIÔNICA & CRONOMANCIA ====================
                 case MagicArtEffectPattern.MiniStarThermobaric:
-                    AddProp(PrimitiveType.Sphere, _caster + Vector3.up * 0.6f, _target, 0.85f, Vector3.one * 0.35f, Vector3.one * (0.85f * _scale), Vector3.one * (2.2f * _scale), new Vector3(240f, 420f, 180f), c1, 0f, 0.72f);
+                    AddAaaAccent(VfxMeshKind.MeteorRockFaceted, VfxShaderKind.EnergyFresnel, VfxTextureKind.SmokeDissolve,
+                        c1, _caster + Vector3.up * 0.6f, _target, Quaternion.identity, new Vector3(240f, 420f, 180f),
+                        Vector3.one * 0.32f, Vector3.one * (0.78f * _scale), Vector3.one * Mathf.Min(2.2f, 1.65f * _scale), 0f, 0.72f, 2.9f, 0.85f);
                     AddRing(tGround, Quaternion.identity, 36, 0.2f, 2.65f * _scale, 0.15f, 0.25f, 0.22f, 260f, c2, 0.38f, 0.58f);
                     AddRing(tGround, Quaternion.Euler(22f, 0f, 0f), 32, 0.2f, 2.15f * _scale, 0.6f, 1.2f, 0.14f, -240f, c1, 0.42f, 0.55f);
                     AddBurst(_target, c1, 38, 0.24f, 6.0f, 0.75f);
@@ -812,7 +823,10 @@ namespace PlanetDiscover.Presentation
                         float rad = (i == 0 ? 0f : 0.85f * _scale);
                         Vector3 p = tGround + new Vector3(Mathf.Cos(a) * rad, 0f, Mathf.Sin(a) * rad);
                         float h = (i == 0 ? 1.85f : 1.15f + (i % 2) * 0.35f) * _scale;
-                        AddProp(PrimitiveType.Cube, p - Vector3.up * 0.5f, p + Vector3.up * (h * 0.45f), 0f, new Vector3(0.24f, 0.1f, 0.24f), new Vector3(0.32f, h, 0.32f), new Vector3(0.04f, h * 0.8f, 0.04f), new Vector3(8f, i * 50f, 12f), i % 2 == 0 ? c1 : c2, i * 0.04f, 0.88f);
+                        float sy = Mathf.Min(1.60f, h / 1.70f);
+                        AddAaaAccent(VfxMeshKind.CrystalPillarCluster, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine,
+                            i % 2 == 0 ? c1 : c2, p - Vector3.up * 0.40f, p, Quaternion.Euler(6f, i * 51f, 8f), Vector3.zero,
+                            new Vector3(0.24f, 0.15f, 0.24f), new Vector3(0.40f, sy, 0.40f), new Vector3(0.12f, sy * 0.75f, 0.12f), i * 0.04f, 0.88f, 2.7f);
                     }
                     AddRing(tGround, Quaternion.identity, 8, 0.2f, 1.95f * _scale, 0.06f, 0.06f, 0.12f, 45f, c2, 0.08f, 0.78f);
                     break;
@@ -825,13 +839,17 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case MagicArtEffectPattern.CrimsonReaperVortex:
-                    AddProp(PrimitiveType.Sphere, _target, _target, 0f, Vector3.one * 0.2f, Vector3.one * (1.1f * _scale), Vector3.zero, new Vector3(0f, 300f, 0f), c2, 0f, 0.95f);
+                    AddAaaAccent(VfxMeshKind.VoidSingularityOrb, VfxShaderKind.EnergyFresnel, VfxTextureKind.SmokeDissolve,
+                        c2, _target, _target, Quaternion.identity, new Vector3(0f, 300f, 0f),
+                        Vector3.one * 0.18f, Vector3.one * Mathf.Min(1.55f, 0.78f * _scale), Vector3.zero, 0f, 0.95f, 2.8f);
                     AddSlash(_target + Vector3.up * 0.25f, lookRot * Quaternion.Euler(22f, 0f, -20f), 1.85f * _scale, -120f, 250f, 0.26f, c1, 0.20f, 0.52f);
                     AddHelix(tGround, 1.6f * _scale, 0.2f, 2.3f, 3.5f, 0f, -380f, 0.12f, true, c1, 0f, 0.90f);
                     break;
 
                 case MagicArtEffectPattern.StellarFlareSupernova:
-                    AddProp(PrimitiveType.Sphere, _target + Vector3.up * 0.4f, _target + Vector3.up * 0.4f, 0f, Vector3.one * (2.2f * _scale), Vector3.one * 0.18f, Vector3.one * (3.0f * _scale), new Vector3(180f, 540f, 180f), c1, 0f, 1.05f);
+                    AddAaaAccent(VfxMeshKind.VoidSingularityOrb, VfxShaderKind.EnergyFresnel, VfxTextureKind.ImpactStar,
+                        c1, _target + Vector3.up * 0.4f, _target + Vector3.up * 0.4f, Quaternion.identity, new Vector3(180f, 540f, 180f),
+                        Vector3.one * Mathf.Min(1.65f, 1.30f * _scale), Vector3.one * 0.16f, Vector3.one * Mathf.Min(1.85f, 1.55f * _scale), 0f, 1.05f, 3.0f);
                     AddRing(_target + Vector3.up * 0.3f, Quaternion.identity, 48, 0.1f, 3.3f * _scale, 0f, 0f, 0.26f, 240f, c2, 0.46f, 0.65f);
                     AddRing(_target + Vector3.up * 0.3f, Quaternion.Euler(75f, 30f, 0f), 48, 0.1f, 2.9f * _scale, 0f, 0f, 0.20f, -280f, c1, 0.50f, 0.65f);
                     AddBurst(_target + Vector3.up * 0.4f, c2, 50, 0.26f, 7.5f, 0.9f);
@@ -839,7 +857,9 @@ namespace PlanetDiscover.Presentation
 
                 case MagicArtEffectPattern.PsychicEyeMindWave:
                     Vector3 eyePos = _target + Vector3.up * 1.35f;
-                    AddProp(PrimitiveType.Sphere, eyePos, eyePos, 0f, new Vector3(0.7f, 0.35f, 0.18f), new Vector3(1.1f * _scale, 0.55f * _scale, 0.22f), Vector3.zero, new Vector3(0f, 60f, 0f), c1, 0f, 0.92f);
+                    AddAaaAccent(VfxMeshKind.WormholePortalRing, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine,
+                        c1, eyePos, eyePos, lookRot, new Vector3(0f, 0f, 60f),
+                        new Vector3(0.42f, 0.24f, 0.30f), new Vector3(0.64f * _scale, 0.36f * _scale, 0.36f), Vector3.zero, 0f, 0.92f, 2.7f);
                     for (int i = 0; i < 3; i++)
                         AddRing(eyePos, Quaternion.Euler(90f, 0f, 0f), 28, 0.2f, (1.25f + i * 0.45f) * _scale, 0f, -0.9f, 0.08f, (i % 2 == 0 ? 1 : -1) * 180f, i % 2 == 0 ? c1 : c2, i * 0.14f, 0.72f);
                     break;
@@ -861,7 +881,10 @@ namespace PlanetDiscover.Presentation
                     {
                         float a = i * 60f * Mathf.Deg2Rad;
                         Vector3 p = tGround + new Vector3(Mathf.Cos(a) * 0.55f, 0f, Mathf.Sin(a) * 0.55f);
-                        AddProp(PrimitiveType.Cube, p - Vector3.up * 0.4f, p + Vector3.up * 0.75f, 0f, new Vector3(0.22f, 0.2f, 0.22f), new Vector3(0.32f, 1.35f * _scale, 0.32f), new Vector3(0.28f, 1.1f * _scale, 0.28f), new Vector3(14f, i * 60f, -12f), i % 2 == 0 ? c1 : c2, i * 0.05f, 1.0f);
+                        float sy = Mathf.Min(1.45f, 0.85f * _scale);
+                        AddAaaAccent(VfxMeshKind.CrystalPillarCluster, VfxShaderKind.EnergyFresnel, VfxTextureKind.VoronoiEnergy,
+                            i % 2 == 0 ? c1 : c2, p - Vector3.up * 0.35f, p, Quaternion.Euler(14f, i * 60f, -12f), Vector3.zero,
+                            new Vector3(0.24f, 0.20f, 0.24f), new Vector3(0.38f, sy, 0.38f), new Vector3(0.32f, sy * 0.82f, 0.32f), i * 0.05f, 1.0f, 2.6f);
                     }
                     AddRing(tGround, Quaternion.identity, 6, 0.9f, 0.35f, 0.1f, 1.2f, 0.11f, 60f, c1, 0.1f, 0.85f);
                     break;
@@ -873,8 +896,13 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case MagicArtEffectPattern.ChronoHourglassFreeze:
-                    AddProp(PrimitiveType.Cylinder, _target + Vector3.up * 0.75f, _target + Vector3.up * 0.75f, 0f, new Vector3(0.8f, 0.45f, 0.8f), new Vector3(0.15f, 0.85f, 0.15f), new Vector3(0.7f, 0.45f, 0.7f), new Vector3(0f, 180f, 0f), c2, 0f, 1.05f);
-                    AddProp(PrimitiveType.Cube, _target, _target, 0f, new Vector3(0.2f, 0.2f, 0.2f), new Vector3(1.1f * _scale, 1.9f * _scale, 1.1f * _scale), new Vector3(1.0f * _scale, 1.8f * _scale, 1.0f * _scale), new Vector3(0f, 45f, 0f), c1, 0.16f, 0.92f);
+                    AddAaaAccent(VfxMeshKind.ChronoRings, VfxShaderKind.EnergyFresnel, VfxTextureKind.QuantumClock,
+                        c2, _target + Vector3.up * 0.75f, _target + Vector3.up * 0.75f, Quaternion.identity, new Vector3(0f, 180f, 0f),
+                        new Vector3(0.48f, 0.45f, 0.48f), new Vector3(0.22f, 0.75f, 0.22f), new Vector3(0.44f, 0.45f, 0.44f), 0f, 1.05f, 2.7f);
+                    float stasisY = Mathf.Min(1.75f, 1.25f * _scale);
+                    AddAaaAccent(VfxMeshKind.RefractivePrismMonolith, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine,
+                        c1, _target, _target, Quaternion.identity, new Vector3(0f, 45f, 0f),
+                        Vector3.one * 0.22f, new Vector3(1.05f * _scale, stasisY, 1.05f * _scale), new Vector3(0.95f * _scale, stasisY * 0.92f, 0.95f * _scale), 0.16f, 0.92f, 2.6f);
                     AddRing(tGround, Quaternion.identity, 12, 1.5f * _scale, 0.65f * _scale, 0.1f, 0.1f, 0.12f, -120f, c2, 0.05f, 0.95f);
                     break;
 
@@ -883,7 +911,9 @@ namespace PlanetDiscover.Presentation
                     {
                         float a = i * 90f * Mathf.Deg2Rad;
                         Vector3 p0 = tGround + new Vector3(Mathf.Cos(a) * 1.1f, 0.2f, Mathf.Sin(a) * 1.1f);
-                        AddProp(PrimitiveType.Cube, p0, p0 + Vector3.up * 1.75f, 0f, Vector3.one * 0.18f, Vector3.one * 0.28f, Vector3.zero, new Vector3(120f, 240f, 120f), i % 2 == 0 ? c1 : c2, i * 0.07f, 0.88f);
+                        AddAaaAccent(VfxMeshKind.RefractivePrismMonolith, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine,
+                            i % 2 == 0 ? c1 : c2, p0, p0 + Vector3.up * 1.75f, Quaternion.Euler(0f, i * 90f, 15f), new Vector3(120f, 240f, 120f),
+                            Vector3.one * 0.20f, Vector3.one * 0.30f, Vector3.zero, i * 0.07f, 0.88f, 2.6f);
                     }
                     AddRing(tGround, Quaternion.identity, 28, 1.6f * _scale, 0.3f, 0.15f, 1.85f, 0.11f, 220f, c1, 0f, 0.90f);
                     break;
@@ -895,7 +925,9 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case MagicArtEffectPattern.BlackHoleImplosion:
-                    AddProp(PrimitiveType.Sphere, _target + Vector3.up * 0.4f, _target + Vector3.up * 0.4f, 0f, Vector3.one * (1.85f * _scale), Vector3.one * (0.95f * _scale), Vector3.one * 0.06f, new Vector3(0f, 480f, 0f), c2, 0f, 1.05f);
+                    AddAaaAccent(VfxMeshKind.VoidSingularityOrb, VfxShaderKind.EnergyFresnel, VfxTextureKind.VoronoiEnergy,
+                        c2, _target + Vector3.up * 0.4f, _target + Vector3.up * 0.4f, Quaternion.Euler(18f, 0f, 0f), new Vector3(0f, 480f, 0f),
+                        Vector3.one * Mathf.Min(1.65f, 1.25f * _scale), Vector3.one * (0.72f * _scale), Vector3.one * 0.06f, 0f, 1.05f, 2.9f);
                     AddRing(_target + Vector3.up * 0.4f, Quaternion.Euler(18f, 0f, 0f), 40, 2.4f * _scale, 0.25f, 0f, 0f, 0.20f, 520f, c1, 0f, 0.95f);
                     AddRing(_target + Vector3.up * 0.4f, Quaternion.Euler(-24f, 45f, 0f), 40, 2.0f * _scale, 0.15f, 0f, 0f, 0.12f, -460f, c1, 0.12f, 0.88f);
                     AddBurst(_target + Vector3.up * 0.4f, c1, 36, 0.22f, 5.5f, 0.9f);
@@ -905,9 +937,11 @@ namespace PlanetDiscover.Presentation
                     for (int i = 0; i < 5; i++)
                     {
                         Vector3 hit = tGround + new Vector3(Mathf.Sin(i * 1.4f) * 1.15f * _scale, 0.06f, Mathf.Cos(i * 1.7f) * 1.15f * _scale);
-                        Vector3 sky = hit + new Vector3(-2.6f, 5.2f, -1.8f);
+                        Vector3 sky = hit + new Vector3(-2.0f, 3.4f, -1.4f);
                         float d = i * 0.11f;
-                        AddProp(PrimitiveType.Sphere, sky, hit, 0f, Vector3.one * 0.42f, Vector3.one * 0.52f, Vector3.one * 0.05f, new Vector3(360f, 480f, 240f), i % 2 == 0 ? c1 : c2, d, 0.44f);
+                        AddAaaAccent(VfxMeshKind.MeteorRockFaceted, VfxShaderKind.EnergyFresnel, VfxTextureKind.SmokeDissolve,
+                            i % 2 == 0 ? c1 : c2, sky, hit, Quaternion.identity, new Vector3(360f, 480f, 240f),
+                            Vector3.one * 0.40f, Vector3.one * 0.52f, Vector3.one * 0.06f, d, 0.44f, 2.8f);
                         AddBeam(sky, hit, 10, 0f, 0.08f, 0.22f, 0.04f, true, c2, d, 0.46f);
                         AddRing(hit, Quaternion.identity, 24, 0.15f, 1.55f * _scale, 0.05f, 0.05f, 0.16f, 220f, c1, d + 0.36f, 0.48f);
                     }
@@ -920,14 +954,18 @@ namespace PlanetDiscover.Presentation
                     {
                         float a = i * 45f * Mathf.Deg2Rad;
                         Vector3 p = tGround + new Vector3(Mathf.Cos(a) * 1.05f * _scale, 0f, Mathf.Sin(a) * 1.05f * _scale);
-                        AddProp(PrimitiveType.Cube, p - Vector3.up * 0.4f, p + Vector3.up * 0.9f, 0.3f, new Vector3(0.22f, 0.3f, 0.22f), new Vector3(0.28f, 1.45f, 0.28f), Vector3.zero, new Vector3(20f, i * 45f, -20f), i % 2 == 0 ? c1 : c2, i * 0.04f, 0.85f);
+                        AddAaaAccent(VfxMeshKind.CrystalPillarCluster, VfxShaderKind.EnergyFresnel, VfxTextureKind.GroundCrack,
+                            i % 2 == 0 ? c1 : c2, p - Vector3.up * 0.35f, p + Vector3.up * 0.15f, Quaternion.Euler(-14f, i * 45f, 0f), Vector3.zero,
+                            new Vector3(0.26f, 0.22f, 0.26f), new Vector3(0.40f, 0.88f, 0.40f), Vector3.zero, i * 0.04f, 0.85f, 2.6f, 0.3f);
                     }
                     AddRing(tGround, Quaternion.identity, 24, 0.3f, 2.3f * _scale, 0.08f, 0.15f, 0.16f, 160f, c1, 0.08f, 0.72f);
                     break;
 
                 case MagicArtEffectPattern.OrbitalMachConeDrop:
-                    Vector3 apex = tGround + Vector3.up * 4.8f;
-                    AddProp(PrimitiveType.Cylinder, apex, tGround + Vector3.up * 0.4f, 0f, new Vector3(0.18f, 1.2f, 0.18f), new Vector3(0.75f * _scale, 1.6f, 0.75f * _scale), new Vector3(0.1f, 0.2f, 0.1f), new Vector3(0f, 600f, 0f), c2, 0f, 0.42f);
+                    Vector3 apex = tGround + Vector3.up * 3.4f;
+                    AddAaaAccent(VfxMeshKind.CrescentWave3D, VfxShaderKind.ErosionSlash, VfxTextureKind.PierceStreak,
+                        c2, apex, tGround + Vector3.up * 0.4f, Quaternion.LookRotation(Vector3.down, _dirFlat), new Vector3(0f, 0f, 480f),
+                        new Vector3(0.28f, 0.32f, 0.50f), new Vector3(0.60f * _scale, 0.50f, 0.88f), new Vector3(0.14f, 0.14f, 0.22f), 0f, 0.42f, 2.8f);
                     AddRing(tGround + Vector3.up * 1.8f, Quaternion.identity, 32, 0.2f, 1.4f * _scale, 0f, -1.6f, 0.16f, 320f, c2, 0.08f, 0.38f);
                     AddRing(tGround, Quaternion.identity, 36, 0.25f, 2.8f * _scale, 0.06f, 0.12f, 0.24f, -220f, c1, 0.34f, 0.62f);
                     AddBurst(tGround, c1, 36, 0.22f, 6.5f, 0.68f);
@@ -949,10 +987,15 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case MagicArtEffectPattern.CelestialPortalColossus:
-                    Vector3 skyPortal = tGround + Vector3.up * 4.4f;
+                    Vector3 skyPortal = tGround + Vector3.up * 3.35f;
                     AddRing(skyPortal, Quaternion.identity, 40, 0.2f, 2.2f * _scale, 0f, 0f, 0.22f, 220f, c2, 0f, 1.15f);
                     AddRing(skyPortal, Quaternion.identity, 8, 0.2f, 1.85f * _scale, 0f, 0f, 0.14f, -260f, c1, 0.08f, 1.10f);
-                    AddProp(PrimitiveType.Cylinder, skyPortal - Vector3.up * 2.1f, skyPortal - Vector3.up * 2.1f, 0f, new Vector3(0.15f, 2.2f, 0.15f), new Vector3(1.45f * _scale, 2.3f, 1.45f * _scale), new Vector3(0.05f, 2.3f, 0.05f), new Vector3(0f, 180f, 0f), c1, 0.24f, 0.85f);
+                    AddAaaAccent(VfxMeshKind.WormholePortalRing, VfxShaderKind.EnergyFresnel, VfxTextureKind.AnuCircle,
+                        c2, skyPortal, skyPortal, Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 0f, 180f),
+                        Vector3.one * 0.35f, Vector3.one * Mathf.Min(1.55f, 1.05f * _scale), Vector3.one * 0.20f, 0.08f, 1.05f, 2.8f);
+                    AddAaaAccent(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.AnuCircle,
+                        c1, skyPortal, skyPortal, Quaternion.LookRotation(Vector3.down, Vector3.forward), new Vector3(0f, 0f, 180f),
+                        new Vector3(0.30f, 0.30f, 3.35f), new Vector3(1.05f * _scale, 1.05f * _scale, 3.35f), new Vector3(0.12f, 0.12f, 3.35f), 0.24f, 0.85f, 2.8f);
                     AddRing(tGround, Quaternion.identity, 40, 0.3f, 3.0f * _scale, 0.08f, 0.08f, 0.24f, 180f, c1, 0.32f, 0.78f);
                     break;
 
@@ -963,12 +1006,14 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case MagicArtEffectPattern.NebulaDragonEclipse:
-                    Vector3 gSky = tGround + Vector3.up * 4.6f;
+                    Vector3 gSky = tGround + Vector3.up * 3.4f;
                     AddRing(gSky, Quaternion.identity, 48, 0.3f, 3.2f * _scale, 0f, 0f, 0.26f, 200f, c2, 0f, 1.35f);
                     AddRing(gSky, Quaternion.Euler(20f, 0f, 0f), 48, 0.3f, 2.6f * _scale, 0f, 0f, 0.18f, -260f, c1, 0.1f, 1.25f);
-                    AddHelix(tGround, 2.2f * _scale, 0.6f * _scale, 4.4f, 4.0f, 0f, 360f, 0.18f, true, c1, 0.15f, 1.1f);
-                    AddHelix(tGround, 1.8f * _scale, 0.4f * _scale, 4.4f, 4.0f, Mathf.PI, -360f, 0.14f, true, c2, 0.20f, 1.05f);
-                    AddProp(PrimitiveType.Sphere, _target + Vector3.up * 0.4f, _target + Vector3.up * 0.4f, 0f, Vector3.one * 0.2f, Vector3.one * (2.6f * _scale), Vector3.zero, new Vector3(120f, 480f, 120f), c1, 0.55f, 0.82f);
+                    AddHelix(tGround, 2.2f * _scale, 0.6f * _scale, 3.2f, 4.0f, 0f, 360f, 0.18f, true, c1, 0.15f, 1.1f);
+                    AddHelix(tGround, 1.8f * _scale, 0.4f * _scale, 3.2f, 4.0f, Mathf.PI, -360f, 0.14f, true, c2, 0.20f, 1.05f);
+                    AddAaaAccent(VfxMeshKind.VoidSingularityOrb, VfxShaderKind.EnergyFresnel, VfxTextureKind.ImpactStar,
+                        c1, _target + Vector3.up * 0.4f, _target + Vector3.up * 0.4f, Quaternion.identity, new Vector3(120f, 480f, 120f),
+                        Vector3.one * 0.20f, Vector3.one * Mathf.Min(1.85f, 1.48f * _scale), Vector3.zero, 0.55f, 0.82f, 2.9f);
                     AddBurst(_target, c1, 55, 0.30f, 8.0f, 1.1f);
                     break;
 
@@ -986,19 +1031,25 @@ namespace PlanetDiscover.Presentation
 
                 case MagicArtEffectPattern.ShadowSmokePlasmaThrow:
                     AddBurst(_caster, c1, 18, 0.32f, 2.2f, 0.45f);
-                    AddProp(PrimitiveType.Cylinder, _caster, _target, 0.25f, new Vector3(0.45f, 0.04f, 0.45f), new Vector3(0.75f * _scale, 0.05f, 0.75f * _scale), new Vector3(0.1f, 0.02f, 0.1f), new Vector3(0f, 1440f, 0f), c2, 0.04f, 0.42f);
+                    AddAaaAccent(VfxMeshKind.RuneCastCircle3D, VfxShaderKind.ErosionSlash, VfxTextureKind.ShatterRing,
+                        c2, _caster, _target, Quaternion.identity, new Vector3(0f, 1440f, 0f),
+                        new Vector3(0.24f, 0.45f, 0.24f), new Vector3(0.38f * _scale, 0.55f, 0.38f * _scale), new Vector3(0.08f, 0.25f, 0.08f), 0.04f, 0.42f, 2.8f, 0.25f);
                     AddBeam(_caster, _target, 10, 0.25f, 0.03f, 0.12f, 0.03f, true, c2, 0.04f, 0.40f);
                     AddRing(_target, Quaternion.identity, 20, 0.15f, 1.35f * _scale, 0f, 0f, 0.12f, 420f, c2, 0.38f, 0.36f);
                     break;
 
                 case MagicArtEffectPattern.ChronoDartShardBeam:
                     AddBeam(_caster + Vector3.up * 0.25f, _target, 8, 0.08f, 0.02f, 0.14f, 0.04f, true, c1, 0f, 0.45f);
-                    AddProp(PrimitiveType.Cube, _caster + Vector3.up * 0.25f, _target, 0f, new Vector3(0.10f, 0.10f, 0.55f), new Vector3(0.14f, 0.14f, 0.72f), Vector3.zero, new Vector3(0f, 0f, 540f), c2, 0f, 0.36f);
+                    AddAaaAccent(VfxMeshKind.ChainLightningRibbon, VfxShaderKind.ErosionSlash, VfxTextureKind.PierceStreak,
+                        c2, _caster + Vector3.up * 0.25f, _target, lookRot, new Vector3(0f, 0f, 540f),
+                        new Vector3(0.32f, 0.32f, 0.65f), new Vector3(0.45f, 0.45f, 0.90f), Vector3.zero, 0f, 0.36f, 2.8f);
                     AddRing(_target, lookRot * Quaternion.Euler(90f, 0f, 0f), 12, 0.15f, 1.35f * _scale, 0f, 0f, 0.10f, -180f, c1, 0.26f, 0.52f);
                     break;
 
                 case MagicArtEffectPattern.TimeDilationBubbleCross:
-                    AddProp(PrimitiveType.Sphere, tGround + Vector3.up * 0.7f, tGround + Vector3.up * 0.7f, 0f, Vector3.one * 0.25f, Vector3.one * (2.1f * _scale), Vector3.one * 0.2f, new Vector3(0f, -90f, 0f), c1, 0f, 0.92f);
+                    AddAaaAccent(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.QuantumClock,
+                        c1, tGround, tGround, Quaternion.identity, new Vector3(0f, -90f, 0f),
+                        Vector3.one * 0.25f, Vector3.one * Mathf.Min(1.55f, 1.15f * _scale), Vector3.one * 0.20f, 0f, 0.92f, 2.5f);
                     AddRing(tGround, Quaternion.identity, 28, 1.9f * _scale, 0.45f * _scale, 0.2f, 0.2f, 0.12f, -120f, c2, 0.06f, 0.85f);
                     AddBeam(tGround - _rightFlat * 1.6f, tGround + _rightFlat * 1.6f, 6, 0f, 0f, 0.12f, 0.03f, false, c2, 0.10f, 0.72f);
                     AddBeam(tGround - _dirFlat * 1.6f, tGround + _dirFlat * 1.6f, 6, 0f, 0f, 0.12f, 0.03f, false, c2, 0.10f, 0.72f);
@@ -1009,7 +1060,9 @@ namespace PlanetDiscover.Presentation
                     {
                         float a = i * 60f * Mathf.Deg2Rad;
                         Vector3 p = tGround + new Vector3(Mathf.Cos(a) * (0.92f * _scale), 1.15f, Mathf.Sin(a) * (0.92f * _scale));
-                        AddProp(PrimitiveType.Cube, p + Vector3.up * 1.2f, p, 0f, new Vector3(0.08f, 0.1f, 0.08f), new Vector3(0.11f, 2.25f, 0.11f), new Vector3(0.08f, 2.25f, 0.08f), Vector3.zero, i % 2 == 0 ? c1 : c2, i * 0.04f, 0.96f);
+                        AddAaaAccent(VfxMeshKind.RefractivePrismMonolith, VfxShaderKind.EnergyFresnel, VfxTextureKind.CausticsFine,
+                            i % 2 == 0 ? c1 : c2, p + Vector3.up * 1.2f, p, Quaternion.Euler(0f, i * 60f, 0f), Vector3.zero,
+                            new Vector3(0.18f, 0.14f, 0.18f), new Vector3(0.22f, 1.42f, 0.22f), new Vector3(0.18f, 1.42f, 0.18f), i * 0.04f, 0.96f, 2.6f);
                     }
                     AddRing(tGround, Quaternion.identity, 6, 1.05f * _scale, 1.05f * _scale, 0.12f, 0.12f, 0.10f, 0f, c1, 0.18f, 0.85f);
                     AddRing(tGround, Quaternion.identity, 6, 1.05f * _scale, 1.05f * _scale, 2.15f, 2.15f, 0.10f, 0f, c2, 0.22f, 0.85f);
@@ -1033,13 +1086,19 @@ namespace PlanetDiscover.Presentation
                 case MagicArtEffectPattern.ClockworkAccelerateRings:
                     for (int i = 0; i < 3; i++)
                         AddRing(tGround, Quaternion.identity, 12, (0.55f + i * 0.28f) * _scale, (1.15f + i * 0.22f) * _scale, 0.15f + i * 0.25f, 2.25f, 0.11f, 360f + i * 90f, i % 2 == 0 ? c1 : c2, i * 0.09f, 0.78f);
-                    AddProp(PrimitiveType.Cylinder, tGround + Vector3.up * 0.3f, tGround + Vector3.up * 2.1f, 0f, new Vector3(0.08f, 0.45f, 0.08f), new Vector3(0.12f, 0.65f, 0.12f), Vector3.zero, new Vector3(0f, 480f, 0f), c1, 0.04f, 0.75f);
+                    AddAaaAccent(VfxMeshKind.RuneCastCircle3D, VfxShaderKind.EnergyFresnel, VfxTextureKind.QuantumClock,
+                        c1, tGround + Vector3.up * 0.3f, tGround + Vector3.up * 2.1f, Quaternion.identity, new Vector3(0f, 480f, 0f),
+                        new Vector3(0.22f, 0.60f, 0.22f), new Vector3(0.36f, 0.90f, 0.36f), Vector3.zero, 0.04f, 0.75f, 2.6f);
                     break;
 
                 case MagicArtEffectPattern.HourglassCollapseNova:
                     Vector3 hgTop = _target + Vector3.up * 2.2f;
-                    AddProp(PrimitiveType.Cube, hgTop + Vector3.up * 0.45f, hgTop, 0f, Vector3.one * 0.18f, Vector3.one * (0.85f * _scale), Vector3.zero, new Vector3(45f, 260f, 45f), c1, 0f, 0.95f);
-                    AddProp(PrimitiveType.Cube, hgTop - Vector3.up * 0.45f, hgTop, 0f, Vector3.one * 0.18f, Vector3.one * (0.85f * _scale), Vector3.zero, new Vector3(-45f, -260f, 45f), c2, 0.04f, 0.95f);
+                    AddAaaAccent(VfxMeshKind.RefractivePrismMonolith, VfxShaderKind.EnergyFresnel, VfxTextureKind.QuantumClock,
+                        c1, hgTop + Vector3.up * 0.45f, hgTop, Quaternion.Euler(180f, 0f, 0f), new Vector3(0f, 260f, 0f),
+                        Vector3.one * 0.18f, Vector3.one * (0.65f * _scale), Vector3.zero, 0f, 0.95f, 2.7f);
+                    AddAaaAccent(VfxMeshKind.RefractivePrismMonolith, VfxShaderKind.EnergyFresnel, VfxTextureKind.QuantumClock,
+                        c2, hgTop - Vector3.up * 0.45f, hgTop, Quaternion.identity, new Vector3(0f, -260f, 0f),
+                        Vector3.one * 0.18f, Vector3.one * (0.65f * _scale), Vector3.zero, 0.04f, 0.95f, 2.7f);
                     AddRing(tGround, Quaternion.identity, 36, 0.2f, 2.85f * _scale, 0.1f, 0.1f, 0.18f, -240f, c2, 0.34f, 0.75f);
                     AddRing(tGround, Quaternion.identity, 24, 2.6f * _scale, 0.25f, 1.8f, 0.1f, 0.14f, 320f, c1, 0.28f, 0.70f);
                     AddBurst(_target, c1, 36, 0.22f, 4.8f, 0.85f);
@@ -1059,7 +1118,9 @@ namespace PlanetDiscover.Presentation
                 case MagicArtEffectPattern.HologramScanlineMimic:
                     for (int i = 0; i < 5; i++)
                         AddRing(cGround, Quaternion.identity, 24, 0.75f * _scale, 0.75f * _scale, i * 0.38f, (i + 1) * 0.42f, 0.06f, 0f, i % 2 == 0 ? c1 : c2, i * 0.07f, 0.72f);
-                    AddProp(PrimitiveType.Capsule, _caster + _rightFlat * 0.7f, _caster + _rightFlat * 0.7f, 0f, new Vector3(0.45f, 0.85f, 0.45f), new Vector3(0.55f, 0.92f, 0.55f), Vector3.zero, new Vector3(0f, 90f, 0f), c1, 0.08f, 0.85f);
+                    AddAaaAccent(VfxMeshKind.RefractivePrismMonolith, VfxShaderKind.EnergyFresnel, VfxTextureKind.PierceStreak,
+                        c1, _caster + _rightFlat * 0.7f, _caster + _rightFlat * 0.7f, lookRot, new Vector3(0f, 90f, 0f),
+                        new Vector3(0.55f, 1.02f, 0.48f), new Vector3(0.72f, 1.18f, 0.60f), Vector3.zero, 0.08f, 0.85f, 2.5f);
                     break;
 
                 case MagicArtEffectPattern.SanguineVoidPillars:
@@ -1067,7 +1128,9 @@ namespace PlanetDiscover.Presentation
                     {
                         float a = i * 120f * Mathf.Deg2Rad;
                         Vector3 p = tGround + new Vector3(Mathf.Cos(a) * 0.65f, 0f, Mathf.Sin(a) * 0.65f);
-                        AddProp(PrimitiveType.Cylinder, p + Vector3.up * 1.1f, p + Vector3.up * 1.4f, 0f, new Vector3(0.18f, 1.2f, 0.18f), new Vector3(0.42f * _scale, 1.6f, 0.42f * _scale), Vector3.zero, new Vector3(0f, 180f, 0f), i == 0 ? c1 : c2, i * 0.08f, 0.78f);
+                        AddAaaAccent(VfxMeshKind.CrystalPillarCluster, VfxShaderKind.EnergyFresnel, VfxTextureKind.SmokeDissolve,
+                            i == 0 ? c1 : c2, p - Vector3.up * 0.25f, p, Quaternion.Euler(0f, i * 120f, 0f), new Vector3(0f, 180f, 0f),
+                            new Vector3(0.26f, 0.42f, 0.26f), new Vector3(0.50f * _scale, 1.35f, 0.50f * _scale), Vector3.zero, i * 0.08f, 0.78f, 2.8f);
                     }
                     AddBeam(_target, _caster, 14, 0.45f, 0.08f, 0.15f, 0.05f, true, c1, 0.30f, 0.68f);
                     break;
@@ -1091,7 +1154,9 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case MagicArtEffectPattern.GravitationalVoidSphere:
-                    AddProp(PrimitiveType.Sphere, _target + Vector3.up * 0.45f, _target + Vector3.up * 0.45f, 0f, Vector3.one * 0.25f, Vector3.one * (1.55f * _scale), Vector3.one * 0.05f, new Vector3(120f, 420f, 60f), c2, 0f, 1.1f);
+                    AddAaaAccent(VfxMeshKind.VoidSingularityOrb, VfxShaderKind.EnergyFresnel, VfxTextureKind.VoronoiEnergy,
+                        c2, _target + Vector3.up * 0.45f, _target + Vector3.up * 0.45f, Quaternion.identity, new Vector3(120f, 420f, 60f),
+                        Vector3.one * 0.20f, Vector3.one * Mathf.Min(1.65f, 1.10f * _scale), Vector3.one * 0.05f, 0f, 1.1f, 2.9f);
                     for (int i = 0; i < 6; i++)
                     {
                         float a = i * 60f * Mathf.Deg2Rad;
@@ -1106,7 +1171,10 @@ namespace PlanetDiscover.Presentation
                     for (int i = 0; i < 5; i++)
                     {
                         Vector3 p = tGround + crossOffsets[i] * (1.05f * _scale);
-                        AddProp(PrimitiveType.Cube, p - Vector3.up * 0.6f, p + Vector3.up * 1.15f, 0f, new Vector3(0.28f, 0.2f, 0.28f), new Vector3(0.38f * _scale, 2.35f * _scale, 0.38f * _scale), new Vector3(0.12f, 2.0f, 0.12f), new Vector3(0f, 45f, 0f), i == 0 ? c1 : c2, i * 0.06f, 0.95f);
+                        float sy = Mathf.Min(1.80f, 1.32f * _scale);
+                        AddAaaAccent(VfxMeshKind.CrystalPillarCluster, VfxShaderKind.EnergyFresnel, VfxTextureKind.AnuCircle,
+                            i == 0 ? c1 : c2, p - Vector3.up * 0.40f, p, Quaternion.Euler(0f, 45f + i * 72f, 0f), Vector3.zero,
+                            new Vector3(0.28f, 0.20f, 0.28f), new Vector3(0.44f * _scale, sy, 0.44f * _scale), new Vector3(0.18f, sy * 0.8f, 0.18f), i * 0.06f, 0.95f, 2.8f);
                     }
                     AddRing(tGround, Quaternion.identity, 36, 0.3f, 2.3f * _scale, 0.08f, 0.08f, 0.16f, 140f, c1, 0.15f, 0.85f);
                     break;
@@ -1114,7 +1182,9 @@ namespace PlanetDiscover.Presentation
                 case MagicArtEffectPattern.SeismicGoldFissure:
                     AddBeam(tGround - _dirFlat * 1.6f, tGround + _dirFlat * 1.6f, 14, 0f, 0.24f, 0.30f * _scale, 0.06f, true, c2, 0f, 0.72f);
                     AddBeam(tGround - _rightFlat * 1.4f, tGround + _rightFlat * 1.4f, 14, 0f, 0.24f, 0.24f * _scale, 0.06f, true, c1, 0.06f, 0.70f);
-                    AddProp(PrimitiveType.Cylinder, tGround + Vector3.up * 1.2f, tGround + Vector3.up * 1.5f, 0f, new Vector3(0.2f, 1.3f, 0.2f), new Vector3(1.1f * _scale, 2.0f, 1.1f * _scale), Vector3.zero, new Vector3(0f, 220f, 0f), c2, 0.18f, 0.68f);
+                    AddAaaAccent(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.GroundCrack,
+                        c2, tGround, tGround, Quaternion.LookRotation(Vector3.up, Vector3.forward), new Vector3(0f, 0f, 220f),
+                        new Vector3(0.35f, 0.35f, 1.6f), new Vector3(1.15f * _scale, 1.15f * _scale, 3.1f), new Vector3(0.12f, 0.12f, 3.2f), 0.18f, 0.68f, 2.8f);
                     AddBurst(tGround, c1, 34, 0.22f, 5.6f, 0.75f);
                     break;
 
@@ -1126,9 +1196,13 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case MagicArtEffectPattern.HeavenlyLightningBlade:
-                    Vector3 bladeSky = tGround + Vector3.up * 5.2f;
-                    AddProp(PrimitiveType.Cube, bladeSky, tGround + Vector3.up * 1.25f, 0f, new Vector3(0.26f, 2.8f, 0.08f), new Vector3(0.42f * _scale, 3.4f * _scale, 0.12f), new Vector3(0.05f, 3.2f, 0.04f), new Vector3(0f, 0f, 0f), c1, 0f, 0.85f);
-                    AddProp(PrimitiveType.Cube, bladeSky + Vector3.up * 1.1f, tGround + Vector3.up * 2.4f, 0f, new Vector3(1.1f, 0.16f, 0.14f), new Vector3(1.35f * _scale, 0.20f, 0.18f), Vector3.zero, Vector3.zero, c2, 0f, 0.85f);
+                    Vector3 bladeSky = tGround + Vector3.up * 3.4f;
+                    AddAaaAccent(VfxMeshKind.RefractivePrismMonolith, VfxShaderKind.ErosionSlash, VfxTextureKind.LightningHeavy,
+                        c1, bladeSky, tGround + Vector3.up * 1.45f, lookRot, Vector3.zero,
+                        new Vector3(0.38f, 1.65f, 0.18f), new Vector3(0.56f * _scale, 2.05f, 0.24f), new Vector3(0.12f, 1.95f, 0.08f), 0f, 0.85f, 3.0f);
+                    AddAaaAccent(VfxMeshKind.ChainLightningRibbon, VfxShaderKind.ErosionSlash, VfxTextureKind.LightningArc,
+                        c2, bladeSky - _rightFlat * 0.75f, tGround + Vector3.up * 2.35f - _rightFlat * 0.85f, Quaternion.LookRotation(_rightFlat, Vector3.up), Vector3.zero,
+                        new Vector3(0.42f, 0.42f, 1.5f), new Vector3(0.60f, 0.60f, 1.7f * _scale), Vector3.zero, 0f, 0.85f, 2.9f);
                     AddBeam(bladeSky, tGround, 14, 0f, 0.30f, 0.20f, 0.06f, false, c2, 0.08f, 0.55f);
                     AddRing(tGround, Quaternion.identity, 36, 0.2f, 2.65f * _scale, 0.08f, 0.12f, 0.24f, 220f, c1, 0.28f, 0.68f);
                     break;
@@ -1138,7 +1212,9 @@ namespace PlanetDiscover.Presentation
                     {
                         Vector3 p = tGround + _dirFlat * ((i - 2) * 0.72f * _scale);
                         float d = i * 0.10f;
-                        AddProp(PrimitiveType.Sphere, p + Vector3.up * 0.5f, p + Vector3.up * 0.9f, 0f, Vector3.one * 0.2f, Vector3.one * (1.25f * _scale), Vector3.zero, new Vector3(0f, 240f, 0f), i % 2 == 0 ? c1 : c2, d, 0.52f);
+                        AddAaaAccent(VfxMeshKind.VoidSingularityOrb, VfxShaderKind.EnergyFresnel, VfxTextureKind.ImpactStar,
+                            i % 2 == 0 ? c1 : c2, p + Vector3.up * 0.5f, p + Vector3.up * 0.9f, Quaternion.identity, new Vector3(0f, 240f, 0f),
+                            Vector3.one * 0.18f, Vector3.one * Mathf.Min(1.35f, 0.88f * _scale), Vector3.zero, d, 0.52f, 2.9f);
                         AddRing(p, Quaternion.identity, 24, 0.15f, 1.45f * _scale, 0.06f, 0.2f, 0.16f, 200f, c1, d + 0.06f, 0.50f);
                     }
                     break;
@@ -1170,7 +1246,9 @@ namespace PlanetDiscover.Presentation
 
                 case MagicArtEffectPattern.IndigoMistScytheCut:
                     AddSlash(_target + Vector3.up * 0.2f, lookRot * Quaternion.Euler(14f, 0f, -28f), 2.0f * _scale, -125f, 240f, 0.20f, c1, 0f, 0.50f);
-                    AddProp(PrimitiveType.Sphere, _target + Vector3.up * 1.4f, _target + Vector3.up * 1.4f, 0f, new Vector3(0.55f, 0.26f, 0.14f), new Vector3(0.95f, 0.42f, 0.18f), Vector3.zero, new Vector3(0f, 120f, 0f), c1, 0.08f, 0.78f);
+                    AddAaaAccent(VfxMeshKind.WormholePortalRing, VfxShaderKind.EnergyFresnel, VfxTextureKind.SmokeDissolve,
+                        c1, _target + Vector3.up * 1.4f, _target + Vector3.up * 1.4f, lookRot, new Vector3(0f, 0f, 120f),
+                        new Vector3(0.32f, 0.18f, 0.24f), new Vector3(0.52f, 0.26f, 0.30f), Vector3.zero, 0.08f, 0.78f, 2.6f);
                     AddHelix(tGround, 1.25f * _scale, 0.45f, 2.0f, 2.5f, 0f, -220f, 0.10f, false, c2, 0.05f, 0.85f);
                     break;
 
@@ -1187,7 +1265,9 @@ namespace PlanetDiscover.Presentation
                     {
                         float a = i * 45f * Mathf.Deg2Rad;
                         Vector3 p1 = _target + new Vector3(Mathf.Cos(a), Mathf.Sin(a * 2f) * 0.45f, Mathf.Sin(a)) * (1.45f * _scale);
-                        AddProp(PrimitiveType.Cube, _target, p1, 0.15f, new Vector3(0.22f, 0.22f, 0.04f), new Vector3(0.32f, 0.32f, 0.05f), Vector3.zero, new Vector3(420f, 540f, 360f), i % 2 == 0 ? c1 : c2, 0.20f, 0.58f);
+                        AddAaaAccent(VfxMeshKind.HexBarrierPanel, VfxShaderKind.ErosionSlash, VfxTextureKind.ShatterRing,
+                            i % 2 == 0 ? c1 : c2, _target, p1, Quaternion.Euler(i * 30f, i * 45f, 0f), new Vector3(420f, 540f, 360f),
+                            new Vector3(0.20f, 0.20f, 0.30f), new Vector3(0.28f, 0.28f, 0.40f), Vector3.zero, 0.20f, 0.58f, 2.7f, 0.15f);
                     }
                     break;
 
@@ -1209,7 +1289,9 @@ namespace PlanetDiscover.Presentation
                     break;
 
                 case MagicArtEffectPattern.AncestralDragonRoarPillar:
-                    AddProp(PrimitiveType.Cylinder, cGround + Vector3.up * 1.8f, cGround + Vector3.up * 2.1f, 0f, new Vector3(0.3f, 2.1f, 0.3f), new Vector3(1.35f * _scale, 2.5f, 1.35f * _scale), Vector3.zero, new Vector3(0f, 240f, 0f), c1, 0f, 0.92f);
+                    AddAaaAccent(VfxMeshKind.SpectralWingPair, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps,
+                        c1, cGround + Vector3.up * 0.9f, cGround + Vector3.up * 1.3f, lookRot, new Vector3(0f, 30f, 0f),
+                        Vector3.one * 0.42f, Vector3.one * Mathf.Min(1.45f, 1.05f * _scale), Vector3.one * 0.15f, 0f, 0.92f, 2.8f);
                     AddRing(cGround, Quaternion.identity, 36, 0.3f, 2.95f * _scale, 0.4f, 0.6f, 0.22f, 260f, c2, 0.12f, 0.75f);
                     AddHelix(cGround, 1.3f * _scale, 0.6f * _scale, 2.8f, 3.0f, 0f, 300f, 0.12f, false, c1, 0.06f, 0.90f);
                     break;
@@ -1219,9 +1301,11 @@ namespace PlanetDiscover.Presentation
                     {
                         float a = i * (360f / 7f) * Mathf.Deg2Rad;
                         Vector3 hit = tGround + new Vector3(Mathf.Cos(a) * 1.25f * _scale, 0.08f, Mathf.Sin(a) * 1.25f * _scale);
-                        Vector3 sky = hit + new Vector3(0.8f, 4.8f, -0.8f);
+                        Vector3 sky = hit + new Vector3(0.7f, 3.4f, -0.7f);
                         float d = i * 0.08f;
-                        AddProp(PrimitiveType.Sphere, sky, hit, 0f, Vector3.one * 0.26f, Vector3.one * 0.36f, Vector3.zero, Vector3.zero, i % 2 == 0 ? c1 : c2, d, 0.42f);
+                        AddAaaAccent(VfxMeshKind.MeteorRockFaceted, VfxShaderKind.EnergyFresnel, VfxTextureKind.ImpactStar,
+                            i % 2 == 0 ? c1 : c2, sky, hit, Quaternion.identity, new Vector3(240f, 360f, 180f),
+                            Vector3.one * 0.25f, Vector3.one * 0.36f, Vector3.zero, d, 0.42f, 2.8f);
                         AddBeam(sky, hit, 8, 0f, 0.04f, 0.14f, 0.02f, true, c1, d, 0.42f);
                         AddRing(hit, Quaternion.identity, 20, 0.1f, 1.05f * _scale, 0.04f, 0.04f, 0.10f, 240f, c2, d + 0.34f, 0.42f);
                     }
@@ -1234,7 +1318,9 @@ namespace PlanetDiscover.Presentation
                     {
                         float a = j * 60f * Mathf.Deg2Rad;
                         Vector3 end = _target + new Vector3(Mathf.Cos(a), 0.3f, Mathf.Sin(a)) * (1.5f * _scale);
-                        AddProp(PrimitiveType.Cube, _target, end, 0.25f, new Vector3(0.24f, 0.14f, 0.08f), new Vector3(0.32f, 0.18f, 0.10f), Vector3.zero, new Vector3(360f, 480f, 540f), c2, 0.16f, 0.62f);
+                        AddAaaAccent(VfxMeshKind.HexBarrierPanel, VfxShaderKind.ErosionSlash, VfxTextureKind.ShatterRing,
+                            c2, _target, end, Quaternion.Euler(20f, j * 60f, 0f), new Vector3(360f, 480f, 540f),
+                            new Vector3(0.22f, 0.16f, 0.45f), new Vector3(0.30f, 0.20f, 0.58f), Vector3.zero, 0.16f, 0.62f, 2.7f, 0.25f);
                     }
                     break;
 
@@ -1250,7 +1336,9 @@ namespace PlanetDiscover.Presentation
                         Quaternion q = Quaternion.Euler(i * 38f - 80f, i * 52f, i * 47f - 90f);
                         AddSlash(_target + Vector3.up * ((i % 3) * 0.22f - 0.2f), q, (1.75f + (i % 2) * 0.35f) * _scale, -110f, 230f, 0.22f, i % 2 == 0 ? c1 : c2, i * 0.07f, 0.36f);
                     }
-                    AddProp(PrimitiveType.Sphere, _target, _target, 0f, Vector3.one * 0.2f, Vector3.one * (2.5f * _scale), Vector3.zero, new Vector3(0f, 360f, 0f), c2, 0.52f, 0.58f);
+                    AddAaaAccent(VfxMeshKind.VoidSingularityOrb, VfxShaderKind.EnergyFresnel, VfxTextureKind.ImpactStar,
+                        c2, _target, _target, Quaternion.identity, new Vector3(0f, 360f, 0f),
+                        Vector3.one * 0.20f, Vector3.one * Mathf.Min(1.85f, 1.45f * _scale), Vector3.zero, 0.52f, 0.58f, 3.0f);
                     AddRing(tGround, Quaternion.identity, 44, 0.3f, 3.2f * _scale, 0.1f, 0.1f, 0.26f, 320f, c1, 0.52f, 0.62f);
                     AddBurst(_target, c1, 52, 0.24f, 7.6f, 0.85f);
                     break;
@@ -1261,8 +1349,12 @@ namespace PlanetDiscover.Presentation
                         float a = i * 120f * Mathf.Deg2Rad;
                         Vector3 pGold = tGround + new Vector3(Mathf.Cos(a) * 1.1f * _scale, 0f, Mathf.Sin(a) * 1.1f * _scale);
                         Vector3 pVoid = tGround + new Vector3(Mathf.Cos(a + 1.05f) * 1.1f * _scale, 0f, Mathf.Sin(a + 1.05f) * 1.1f * _scale);
-                        AddProp(PrimitiveType.Cylinder, pGold + Vector3.up * 1.8f, pGold + Vector3.up * 2.0f, 0f, new Vector3(0.18f, 2.0f, 0.18f), new Vector3(0.45f * _scale, 2.4f, 0.45f * _scale), Vector3.zero, new Vector3(0f, 180f, 0f), c1, i * 0.08f, 0.88f);
-                        AddProp(PrimitiveType.Sphere, pVoid + Vector3.up * 0.8f, pVoid + Vector3.up * 0.8f, 0f, Vector3.one * 0.2f, Vector3.one * (0.95f * _scale), Vector3.zero, new Vector3(0f, -260f, 0f), c2, i * 0.08f + 0.14f, 0.78f);
+                        AddAaaAccent(VfxMeshKind.BeamTube, VfxShaderKind.ErosionSlash, VfxTextureKind.CausticsFine,
+                            c1, pGold + Vector3.up * 3.3f, pGold + Vector3.up * 3.3f, Quaternion.LookRotation(Vector3.down, Vector3.forward), new Vector3(0f, 0f, 180f),
+                            new Vector3(0.28f, 0.28f, 3.3f), new Vector3(0.62f * _scale, 0.62f * _scale, 3.3f), Vector3.zero, i * 0.08f, 0.88f, 2.8f);
+                        AddAaaAccent(VfxMeshKind.VoidSingularityOrb, VfxShaderKind.EnergyFresnel, VfxTextureKind.VoronoiEnergy,
+                            c2, pVoid + Vector3.up * 0.8f, pVoid + Vector3.up * 0.8f, Quaternion.identity, new Vector3(0f, -260f, 0f),
+                            Vector3.one * 0.18f, Vector3.one * (0.70f * _scale), Vector3.zero, i * 0.08f + 0.14f, 0.78f, 2.8f);
                     }
                     AddRing(tGround, Quaternion.identity, 40, 0.2f, 2.8f * _scale, 0.1f, 0.2f, 0.20f, 220f, c1, 0.18f, 0.85f);
                     AddRing(tGround, Quaternion.identity, 40, 2.6f * _scale, 0.3f, 0.25f, 0.1f, 0.16f, -260f, c2, 0.22f, 0.82f);
@@ -1297,6 +1389,9 @@ namespace PlanetDiscover.Presentation
                     TryBuildExpandedSkillPattern(spec, cGround, tGround, lookRot, c1, c2);
                     break;
             }
+
+            if (!_antiTornadoSanitized)
+                SanitizeAntiTornadoAndScaleLimits(spec != null ? spec.SkillId : null);
 
             _totalDuration = Mathf.Max(0.75f, _totalDuration);
         }
@@ -1547,18 +1642,18 @@ namespace PlanetDiscover.Presentation
 
         private void AddHelix(Vector3 center, float rBot, float rTop, float h, float turns, float phase, float spin, float width, bool descend, Color col, float delay, float dur)
         {
-            // Upgrade AAA: Fita Espiral 3D ou Funil de Vórtice (Blender) com EnergyFresnel + Fluid Wisps!
-            bool isFunnel = rTop > rBot * 1.25f;
-            float avgR = Mathf.Max(0.4f, (rBot + rTop) * 0.55f);
-            float hScale = Mathf.Max(0.5f, h * 0.45f);
+            // Upgrade AAA: Fita Espiral 3D translúcida controlada (ZERO VortexFunnel / cone invertido!)
+            float avgR = Mathf.Clamp((rBot + rTop) * 0.55f, 0.35f, 1.28f);
+            float hScale = Mathf.Clamp(h * 0.45f, 0.25f, 0.72f);
+            Color softCol = new Color(col.r, col.g, col.b, Mathf.Min(col.a <= 0f ? 0.48f : col.a, 0.48f));
             AddPooledMeshFx(
-                isFunnel ? VfxMeshKind.VortexFunnel : VfxMeshKind.RibbonSpiral,
+                VfxMeshKind.RibbonSpiral,
                 VfxShaderKind.EnergyFresnel,
                 VfxTextureKind.FluidWisps,
                 VfxTextureKind.FluidWisps,
-                col,
-                new Color(2.4f, 2.7f, 3.2f, 1f),
-                2.7f,
+                softCol,
+                new Color(2.2f, 2.4f, 2.8f, 1f),
+                2.5f,
                 center + Vector3.up * (descend ? h * 0.35f : 0.05f),
                 center + Vector3.up * (descend ? 0.05f : h * 0.15f),
                 0f,
@@ -1566,7 +1661,7 @@ namespace PlanetDiscover.Presentation
                 new Vector3(0f, spin * 0.85f, 0f),
                 new Vector3(avgR * 0.6f, hScale * 0.35f, avgR * 0.6f),
                 new Vector3(avgR, hScale, avgR),
-                new Vector3(avgR * 1.15f, hScale * 1.15f, avgR * 1.15f),
+                new Vector3(avgR * 1.10f, hScale * 1.05f, avgR * 1.10f),
                 delay,
                 dur,
                 animateDissolve: false);
@@ -1578,45 +1673,11 @@ namespace PlanetDiscover.Presentation
             _helices.Add(new HelixAnim
             {
                 Lr = lr, Mat = lr.sharedMaterial, BaseColor = col, Center = center,
-                RadiusBottom = rBot, RadiusTop = rTop, Height = h, Turns = turns,
+                RadiusBottom = rBot, RadiusTop = Mathf.Min(rTop, Mathf.Max(0.15f, rBot * 1.10f)), Height = Mathf.Min(h, 3.4f), Turns = turns,
                 PhaseOffset = phase, SpinSpeed = spin, Width = width, Descend = descend,
                 Delay = delay, Duration = dur
             });
             RegisterDuration(delay, dur);
-        }
-
-        private void AddProp(PrimitiveType prim, Vector3 p0, Vector3 p1, float arcH, Vector3 s0, Vector3 sMid, Vector3 s1, Vector3 spin, Color col, float delay, float dur)
-        {
-            // Upgrade AAA: substitui primitivas Unity (Sphere/Cube/Cylinder) pelos meshes Blender AAA em pool + Shaders HDR!
-            VfxMeshKind meshKind = prim == PrimitiveType.Sphere
-                ? VfxMeshKind.DomeHemi
-                : (prim == PrimitiveType.Cylinder ? VfxMeshKind.ChronoRings : VfxMeshKind.ShardSpike);
-            VfxShaderKind shaderKind = prim == PrimitiveType.Sphere || prim == PrimitiveType.Cylinder
-                ? VfxShaderKind.EnergyFresnel
-                : VfxShaderKind.ErosionSlash;
-            VfxTextureKind texKind = prim == PrimitiveType.Sphere
-                ? VfxTextureKind.VoronoiEnergy
-                : (prim == PrimitiveType.Cylinder ? VfxTextureKind.CausticsFine : VfxTextureKind.SlashBrush);
-
-            AddPooledMeshFx(
-                meshKind,
-                shaderKind,
-                texKind,
-                VfxTextureKind.VoronoiEnergy,
-                col,
-                new Color(col.r * 2.2f + 0.8f, col.g * 2.2f + 0.8f, col.b * 2.2f + 0.8f, 1f),
-                2.8f,
-                p0,
-                p1,
-                arcH,
-                Quaternion.identity,
-                spin,
-                s0,
-                sMid,
-                s1,
-                delay,
-                dur,
-                animateDissolve: shaderKind == VfxShaderKind.ErosionSlash);
         }
 
         private void AddBurst(Vector3 worldPos, Color col, int count, float size, float speed, float life)
@@ -1658,9 +1719,9 @@ namespace PlanetDiscover.Presentation
                 AddPooledMeshFx(VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal, VfxTextureKind.GroundCrack, VfxTextureKind.SmokeDissolve,
                     new Color(1.0f, 0.56f, 0.12f, 1f), core, 3.2f, ground, ground, 0f, Quaternion.identity, Vector3.zero,
                     Vector3.one * 1.8f, Vector3.one * 2.5f, Vector3.one * 2.6f, 0.03f, 1.15f, animateDissolve: true, shaderSpinSpeed: 0f);
-                AddPooledMeshFx(VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps, VfxTextureKind.FluidWisps,
-                    primary, core, 3.4f, hitPos, hitPos + flatDir.normalized * 2.6f, 0f, dirRot * Quaternion.Euler(90f, 0f, 0f), new Vector3(0f, 320f, 0f),
-                    Vector3.one * 0.55f, Vector3.one * 1.45f, Vector3.one * 1.85f, 0.02f, 0.52f, animateDissolve: false);
+                AddAaaAccent(VfxMeshKind.CrescentWave3D, VfxShaderKind.ErosionSlash, VfxTextureKind.FluidWisps,
+                    primary, hitPos, hitPos + flatDir.normalized * 2.6f, dirRot, new Vector3(0f, 0f, 240f),
+                    Vector3.one * 0.50f, Vector3.one * 1.15f, Vector3.one * 1.45f, 0.02f, 0.52f, 2.9f);
             }
             else
             {
@@ -1828,10 +1889,13 @@ namespace PlanetDiscover.Presentation
                             new Vector3(0.45f, 0.45f, travelDist), new Vector3(0.75f, 0.75f, travelDist), new Vector3(0.12f, 0.12f, travelDist), 0f, 0.35f);
                     }
 
-                    // Coluna/Vórtice de Fogo Incandescente subindo (estilo Prints 3 e 4!)
-                    AddPooledMeshFx(VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel, VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps,
-                        flameOrange, hotCore, 4.0f, ground, ground + Vector3.up * 0.65f, 0f, Quaternion.identity, new Vector3(0f, 260f, 0f),
-                        Vector3.one * 0.45f, new Vector3(1.55f, 2.1f, 1.55f), new Vector3(1.9f, 2.4f, 1.9f), 0.03f, 0.95f, animateDissolve: false);
+                    // Espiral de Fogo controlada + coroa de chamas esculpida na base (ZERO VortexFunnel!)
+                    AddAaaAccent(VfxMeshKind.RibbonSpiral, VfxShaderKind.EnergyFresnel, VfxTextureKind.SmokeDissolve,
+                        new Color(flameOrange.r, flameOrange.g, flameOrange.b, 0.58f), ground, ground + Vector3.up * 0.45f, Quaternion.identity, new Vector3(0f, 260f, 0f),
+                        Vector3.one * 0.45f, new Vector3(1.15f, 0.72f, 1.15f), new Vector3(1.28f, 0.72f, 1.28f), 0.03f, 0.95f, 2.9f);
+                    AddAaaAccent(VfxMeshKind.PetalLotusBloom, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps,
+                        flameGold, ground, ground + Vector3.up * 0.18f, Quaternion.identity, new Vector3(0f, -180f, 0f),
+                        Vector3.one * 0.40f, Vector3.one * 1.20f, Vector3.one * 1.45f, 0.04f, 0.85f, 2.8f);
 
                     // Bola de fogo central + onda térmica no chão
                     AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.VoronoiEnergy, VfxTextureKind.SmokeDissolve,
@@ -1893,9 +1957,9 @@ namespace PlanetDiscover.Presentation
                     AddPooledMeshFx(VfxMeshKind.DomeHemi, VfxShaderKind.EnergyFresnel, VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps,
                         toxicGreen, venomCore, 2.6f, ground, ground + Vector3.up * 0.35f, 0f, Quaternion.identity, new Vector3(0f, -55f, 0f),
                         Vector3.one * 0.5f, Vector3.one * 1.95f, Vector3.one * 2.45f, 0.04f, 1.25f, animateDissolve: false);
-                    AddPooledMeshFx(VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps, VfxTextureKind.SmokeDissolve,
-                        acidLime, venomCore, 2.9f, ground, ground + Vector3.up * 0.8f, 0f, Quaternion.identity, new Vector3(0f, 130f, 0f),
-                        Vector3.one * 0.45f, new Vector3(1.35f, 1.75f, 1.35f), new Vector3(1.75f, 2.15f, 1.75f), 0.06f, 1.15f, animateDissolve: false);
+                    AddAaaAccent(VfxMeshKind.PetalLotusBloom, VfxShaderKind.EnergyFresnel, VfxTextureKind.FluidWisps,
+                        new Color(acidLime.r, acidLime.g, acidLime.b, 0.42f), ground, ground + Vector3.up * 0.25f, Quaternion.identity, new Vector3(0f, 130f, 0f),
+                        Vector3.one * 0.45f, new Vector3(1.15f, 0.70f, 1.15f), new Vector3(1.40f, 0.80f, 1.40f), 0.06f, 1.15f, 2.2f);
 
                     AddBurst(mid, acidLime, 32, 0.22f, 4.2f, 1.05f);
                     break;
@@ -1963,7 +2027,6 @@ namespace PlanetDiscover.Presentation
             UpdateBeams();
             UpdateSlashes();
             UpdateHelices();
-            UpdateProps();
             UpdatePooledMeshes();
         }
 
@@ -2188,40 +2251,6 @@ namespace PlanetDiscover.Presentation
                     float ang = h.PhaseOffset + spin + f * h.Turns * Mathf.PI * 2f;
                     Vector3 p = Followed(h.Center) + new Vector3(Mathf.Cos(ang) * rad, yFrac * h.Height * Mathf.Clamp01(u * 2.2f), Mathf.Sin(ang) * rad);
                     h.Lr.SetPosition(s, p);
-                }
-            }
-        }
-
-        private void UpdateProps()
-        {
-            for (int i = 0; i < _props.Count; i++)
-            {
-                var p = _props[i];
-                if (p.Tr == null) continue;
-                float t = _elapsed - p.Delay;
-                if (t < 0f || t > p.Duration)
-                {
-                    if (p.Tr.gameObject.activeSelf) p.Tr.gameObject.SetActive(false);
-                    continue;
-                }
-
-                if (!p.Tr.gameObject.activeSelf) p.Tr.gameObject.SetActive(true);
-                float u = Mathf.Clamp01(t / Mathf.Max(0.01f, p.Duration));
-                Vector3 pos = Vector3.Lerp(p.StartPos, p.EndPos, u);
-                pos.y += Mathf.Sin(u * Mathf.PI) * p.ArcHeight;
-                p.Tr.position = Followed(pos);
-
-                Vector3 sc = u < 0.5f
-                    ? Vector3.Lerp(p.StartScale, p.MidScale, u * 2f)
-                    : Vector3.Lerp(p.MidScale, p.EndScale, (u - 0.5f) * 2f);
-                p.Tr.localScale = sc;
-                p.Tr.localRotation = Quaternion.Euler(p.SpinDeg * t);
-
-                if (p.Mat != null)
-                {
-                    Color c = p.BaseColor;
-                    c.a *= SmoothAlpha(u);
-                    p.Mat.color = c;
                 }
             }
         }

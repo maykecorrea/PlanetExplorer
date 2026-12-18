@@ -79,11 +79,16 @@ namespace PlanetDiscover.Presentation.UI
         private Texture2D _silhouetteAuraSourceTex;
         private Image _silhouetteAuraTargetImage;
         private Color _silhouetteAuraPillarColor = CosmicTheme.Gold;
+        private bool _professionsFullscreenExpanded;
+        private bool _professionsOverrodeHostPadding;
+        private VisualElement _professionsMuralRoot;
+        private Button _professionsFullscreenToggleBtn;
 
         public string InspectingProfessionClassId => _inspectingProfessionClassId;
         public string UnlockPopupProfessionClassId => _unlockPopupClassId;
         public bool IsProfessionUnlockPopupOpen => !string.IsNullOrEmpty(_unlockPopupClassId) && _professionUnlockPopupOverlay != null;
         public bool IsProfessionActivatedModalOpen => _professionActivatedOverlay != null && _professionActivatedOverlay.parent != null;
+        public bool IsProfessionsFullscreenExpanded => _professionsFullscreenExpanded;
 
         private bool IsInspectingUnlockedProfession3D()
         {
@@ -197,6 +202,102 @@ namespace PlanetDiscover.Presentation.UI
             _silhouetteAuraTargetImage = null;
             _silhouetteAuraSourceTex = null;
             _professionUnlockPopupCard = null;
+            if (_activeTab != CharacterModalTab.Professions)
+            {
+                DetachProfessionsFullscreenOverlayIfNeeded(resetExpandedFlag: true);
+                RestoreProfessionsHostPaddingIfNeeded();
+            }
+        }
+
+        private void RestoreProfessionsHostPaddingIfNeeded()
+        {
+            if (!_professionsOverrodeHostPadding)
+                return;
+            _professionsOverrodeHostPadding = false;
+            if (_leftContentContainer == null)
+                return;
+            _leftContentContainer.style.paddingTop = StyleKeyword.Null;
+            _leftContentContainer.style.paddingBottom = StyleKeyword.Null;
+            _leftContentContainer.style.paddingLeft = StyleKeyword.Null;
+            _leftContentContainer.style.paddingRight = StyleKeyword.Null;
+            _leftContentContainer.style.borderRightWidth = StyleKeyword.Null;
+        }
+
+        private void DetachProfessionsFullscreenOverlayIfNeeded(bool resetExpandedFlag)
+        {
+            if (_professionsMuralRoot != null && _sidebarPanel != null && _professionsMuralRoot.parent == _sidebarPanel)
+                _professionsMuralRoot.RemoveFromHierarchy();
+            _professionsMuralRoot = null;
+            _professionsFullscreenToggleBtn = null;
+            if (resetExpandedFlag)
+            {
+                _professionsFullscreenExpanded = false;
+                RestoreProfessionsHostPaddingIfNeeded();
+            }
+        }
+
+        private static void ApplyProfessionsFullscreenStyle(VisualElement root, bool expanded)
+        {
+            if (root == null) return;
+            if (expanded)
+            {
+                root.AddToClassList("pd-prof-mural--fullscreen");
+                root.style.position = Position.Absolute;
+                root.style.left = 4f;
+                root.style.top = 4f;
+                root.style.right = 4f;
+                root.style.bottom = 4f;
+                root.style.width = StyleKeyword.Auto;
+                root.style.height = StyleKeyword.Auto;
+            }
+            else
+            {
+                root.RemoveFromClassList("pd-prof-mural--fullscreen");
+                root.style.position = Position.Relative;
+                root.style.left = StyleKeyword.Null;
+                root.style.top = StyleKeyword.Null;
+                root.style.right = StyleKeyword.Null;
+                root.style.bottom = StyleKeyword.Null;
+                root.style.width = Length.Percent(100);
+                root.style.height = Length.Percent(100);
+            }
+        }
+
+        /// <summary>Expande ou restaura o Mural da Constelação dos 22 Arcanos em modo Tela Cheia real (~99% da viewport).</summary>
+        public void SetProfessionsFullscreenExpanded(bool expanded)
+        {
+            _professionsFullscreenExpanded = expanded;
+            if (_professionsMuralRoot == null)
+                return;
+
+            if (_professionsFullscreenExpanded && _sidebarPanel != null)
+            {
+                ApplyProfessionsFullscreenStyle(_professionsMuralRoot, expanded: true);
+                if (_professionsMuralRoot.parent != _sidebarPanel)
+                {
+                    _professionsMuralRoot.RemoveFromHierarchy();
+                    _sidebarPanel.Add(_professionsMuralRoot);
+                }
+                _professionsMuralRoot.BringToFront();
+            }
+            else
+            {
+                ApplyProfessionsFullscreenStyle(_professionsMuralRoot, expanded: false);
+                if (_leftContentContainer != null && _professionsMuralRoot.parent != _leftContentContainer)
+                {
+                    _professionsMuralRoot.RemoveFromHierarchy();
+                    _leftContentContainer.Add(_professionsMuralRoot);
+                }
+            }
+
+            if (_professionsFullscreenToggleBtn != null)
+            {
+                _professionsFullscreenToggleBtn.text = _professionsFullscreenExpanded ? "⤡ RESTAURAR ABAS" : "⤢ TELA CHEIA";
+                if (_professionsFullscreenExpanded)
+                    _professionsFullscreenToggleBtn.AddToClassList("pd-const-fullscreen-btn--active");
+                else
+                    _professionsFullscreenToggleBtn.RemoveFromClassList("pd-const-fullscreen-btn--active");
+            }
         }
 
         private void DisposeProfessionSilhouetteAuraResources()
@@ -527,14 +628,21 @@ namespace PlanetDiscover.Presentation.UI
 
         private void BuildProfessionsView(VisualElement host)
         {
-            host.style.paddingTop = 4;
-            host.style.paddingBottom = 4;
-            host.style.paddingLeft = 6;
-            host.style.paddingRight = 6;
+            // Maximiza a área útil full-screen (igual às abas Grupo/Clã/Missões, ocultando a barra extra de roster)
+            if (_partyRosterBar != null)
+                _partyRosterBar.style.display = DisplayStyle.None;
+
+            host.style.paddingTop = 2;
+            host.style.paddingBottom = 2;
+            host.style.paddingLeft = 2;
+            host.style.paddingRight = 2;
+            host.style.borderRightWidth = 0;
+            _professionsOverrodeHostPadding = true;
 
             if (!string.IsNullOrEmpty(_inspectingProfessionClassId) &&
                 ArcanaProfessionCatalog.GetProfile(_inspectingProfessionClassId) != null)
             {
+                DetachProfessionsFullscreenOverlayIfNeeded(resetExpandedFlag: false);
                 BuildProfessionDetailView(host, _inspectingProfessionClassId);
             }
             else
@@ -552,11 +660,11 @@ namespace PlanetDiscover.Presentation.UI
             bar.style.flexDirection = FlexDirection.Row;
             bar.style.alignItems = Align.Center;
             bar.style.justifyContent = Justify.SpaceBetween;
-            bar.style.height = 42;
+            bar.style.height = 38;
             bar.style.flexShrink = 0;
-            bar.style.marginBottom = 8;
-            bar.style.paddingLeft = 6;
-            bar.style.paddingRight = 6;
+            bar.style.marginBottom = 6;
+            bar.style.paddingLeft = 4;
+            bar.style.paddingRight = 4;
 
             var leftWrap = new VisualElement();
             leftWrap.style.flexDirection = FlexDirection.Row;
@@ -656,6 +764,9 @@ namespace PlanetDiscover.Presentation.UI
         // =========================================================================
         private void BuildProfessionsMuralView(VisualElement host)
         {
+            bool preserveFullscreen = _professionsFullscreenExpanded;
+            DetachProfessionsFullscreenOverlayIfNeeded(resetExpandedFlag: false);
+
             var sideQuests = GetActiveSideQuestsState();
             int chapter = GetCurrentStoryChapterIndex();
             bool devOverride = DevModeController.IsDevModeEnabled;
@@ -675,14 +786,15 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             var container = new VisualElement { name = "professions_mural_root" };
+            EnsureProfessionConstellationStylesheet(container);
             container.style.flexDirection = FlexDirection.Column;
             container.style.flexGrow = 1;
             container.style.flexShrink = 1;
             container.style.minHeight = 0;
-            container.style.position = Position.Relative;
             container.style.overflow = Overflow.Hidden;
+            ApplyProfessionsFullscreenStyle(container, expanded: false);
             CosmicSkin.Attach(container, CosmicSurface.Panel, CosmicTheme.Cyan).Chamfer = 12f;
-            SetPadding(container.style, 10f);
+            _professionsMuralRoot = container;
 
             // Fundo estrelado sutil da galáxia
             var bgOverlay = new VisualElement { name = "professions_mural_bg", pickingMode = PickingMode.Ignore };
@@ -698,7 +810,7 @@ namespace PlanetDiscover.Presentation.UI
             }
             container.Add(bgOverlay);
 
-            // Badge esquerda: Profissão ativa atual | Badge direita: X / 22 DESBLOQUEADAS
+            // Badge esquerda: Profissão ativa atual | Direita: X / 22 DESBLOQUEADAS + Botão Tela Cheia
             string activeClassName = "Herdeiro de ANU";
             if (_unit != null && !string.IsNullOrEmpty(_unit.ArcanaClassId))
             {
@@ -706,11 +818,26 @@ namespace PlanetDiscover.Presentation.UI
                 if (curDef != null) activeClassName = curDef.Name;
             }
             var activeChip = CosmicUi.Badge($"ATUAL: {activeClassName.ToUpperInvariant()}", CosmicTheme.Gold, out _, size: 11);
+
+            var rightHeaderGroup = new VisualElement();
+            rightHeaderGroup.style.flexDirection = FlexDirection.Row;
+            rightHeaderGroup.style.alignItems = Align.Center;
             var countChip = CosmicUi.Badge($"{unlockedCount} / {allProfiles.Count} DESBLOQUEADAS", CosmicTheme.Cyan, out _, size: 11);
+            var fsToggleBtn = new Button(() => SetProfessionsFullscreenExpanded(!_professionsFullscreenExpanded))
+            {
+                name = "professions_fullscreen_toggle_btn",
+                text = preserveFullscreen ? "⤡ RESTAURAR ABAS" : "⤢ TELA CHEIA"
+            };
+            fsToggleBtn.AddToClassList("pd-const-fullscreen-btn");
+            if (preserveFullscreen)
+                fsToggleBtn.AddToClassList("pd-const-fullscreen-btn--active");
+            _professionsFullscreenToggleBtn = fsToggleBtn;
+            rightHeaderGroup.Add(countChip);
+            rightHeaderGroup.Add(fsToggleBtn);
 
-            container.Add(BuildProfessionsStandardHeader(activeChip, countChip));
+            container.Add(BuildProfessionsStandardHeader(activeChip, rightHeaderGroup));
 
-            // Referências dinâmicas da barra inferior (atualizam no hover instantaneamente sem reconstruir)
+            // Referências dinâmicas do resumo de classe selecionada (atualizam no hover instantaneamente sem reconstruir)
             Label footerNameLbl = null;
             Label footerRoleLbl = null;
             Label footerStatusLbl = null;
@@ -766,7 +893,7 @@ namespace PlanetDiscover.Presentation.UI
                     footerActionBtn.text = ev.IsUnlocked ? "INSPECIONAR E CONFIRMAR" : "VER COMO DESBLOQUEAR";
             };
 
-            // Corpo do Mural: Constelação Cósmica AAA dos 22 Arcanos (ORDEM | EQUILÍBRIO | CAOS) com conexões vivas
+            // Constelação Cósmica AAA Monumental dos 22 Arcanos (ORDEM | EQUILÍBRIO | CAOS) + barra dedicada de legenda/filtros
             var constellationStage = BuildProfessionsConstellationStage(
                 sideQuests, chapter, devOverride,
                 onHoverClass: cid =>
@@ -781,30 +908,51 @@ namespace PlanetDiscover.Presentation.UI
                         OpenProfessionDetail(cid);
                     else
                         ShowProfessionUnlockModal(cid);
-                });
+                },
+                out var dedicatedLegendBar);
 
-            // Corpo rolável: Constelação dos 22 Arcanos + seção "HERÓIS ÚNICOS" logo abaixo (responsivo)
+            // ScrollView vertical suave full-screen:
+            //   1) Barra dedicada de Filtros & Legenda (ZERO sobreposição com nós!)
+            //   2) Constelação Monumental dos 22 Arcanos (1260px–1340px, protagonista absoluta!)
+            //   3) Divisor ornamental + Resumo da Classe Selecionada + HERÓIS ÚNICOS lá embaixo no final de tudo!
             var bodyScroll = new ScrollView(ScrollViewMode.Vertical) { name = "professions_mural_scroll" };
             bodyScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
             bodyScroll.verticalScrollerVisibility = ScrollerVisibility.Auto;
+            bodyScroll.mouseWheelScrollSize = 72f;
             bodyScroll.style.flexGrow = 1;
             bodyScroll.style.flexShrink = 1;
             bodyScroll.style.minHeight = 0;
-            bodyScroll.style.marginBottom = 10;
-            bodyScroll.contentContainer.style.flexGrow = 1;
-            bodyScroll.Add(constellationStage);
-            BuildUniqueHeroClassesSection(bodyScroll);
-            container.Add(bodyScroll);
+            bodyScroll.style.width = Length.Percent(100);
+            bodyScroll.contentContainer.style.flexGrow = 0;
 
-            // Barra inferior do Mural (Print 3): Nome + Arcano + Função + Vida/Escudo/Poder + Botão CONFIRMAR/INSPECIONAR
+            bodyScroll.Add(dedicatedLegendBar);
+            bodyScroll.Add(constellationStage);
+
+            // Divisor ornamental entre a Constelação protagonista e os blocos complementares no final do scroll
+            var belowDivider = new VisualElement { name = "professions_below_constellation_divider", pickingMode = PickingMode.Ignore };
+            belowDivider.AddToClassList("pd-const-section-divider");
+            var divLineLeft = new VisualElement { pickingMode = PickingMode.Ignore };
+            divLineLeft.AddToClassList("pd-const-section-divider-line");
+            var divLabel = new Label("✦  DETALHES DA CLASSE SELECIONADA & HERÓIS ÚNICOS  ✦") { pickingMode = PickingMode.Ignore };
+            divLabel.AddToClassList("pd-const-section-divider-lbl");
+            var divLineRight = new VisualElement { pickingMode = PickingMode.Ignore };
+            divLineRight.AddToClassList("pd-const-section-divider-line");
+            belowDivider.Add(divLineLeft);
+            belowDivider.Add(divLabel);
+            belowDivider.Add(divLineRight);
+            bodyScroll.Add(belowDivider);
+
+            // Painel complementar de resumo/ação da classe selecionada (agora abaixo da constelação — nunca rouba tela!)
             var footer = new VisualElement { name = "professions_mural_footer" };
             footer.style.flexDirection = FlexDirection.Row;
             footer.style.alignItems = Align.Center;
             footer.style.justifyContent = Justify.SpaceBetween;
-            footer.style.height = 68;
+            footer.style.minHeight = 72;
             footer.style.flexShrink = 0;
             footer.style.paddingLeft = 18;
             footer.style.paddingRight = 18;
+            footer.style.paddingTop = 10;
+            footer.style.paddingBottom = 10;
             CosmicSkin.Attach(footer, CosmicSurface.Panel, CosmicTheme.Gold).Chamfer = 10f;
 
             var fLeft = new VisualElement();
@@ -885,7 +1033,11 @@ namespace PlanetDiscover.Presentation.UI
 
             footer.Add(fLeft);
             footer.Add(footerActionBtn);
-            container.Add(footer);
+            bodyScroll.Add(footer);
+
+            // HERÓIS ÚNICOS · CLASSES DE PARTY sempre lá embaixo no final de tudo após rolar
+            BuildUniqueHeroClassesSection(bodyScroll);
+            container.Add(bodyScroll);
 
             refreshFooter(_selectedMuralClassId);
 
@@ -898,10 +1050,21 @@ namespace PlanetDiscover.Presentation.UI
                 {
                     _professionUnlockPopupOverlay = popupOverlay;
                     container.Add(popupOverlay);
+                    popupOverlay.BringToFront();
                 }
             }
 
-            host.Add(container);
+            if (preserveFullscreen && _sidebarPanel != null)
+            {
+                _professionsFullscreenExpanded = true;
+                ApplyProfessionsFullscreenStyle(container, expanded: true);
+                _sidebarPanel.Add(container);
+                container.BringToFront();
+            }
+            else
+            {
+                host.Add(container);
+            }
         }
 
         private VisualElement BuildProfessionUnlockPopupOverlay(

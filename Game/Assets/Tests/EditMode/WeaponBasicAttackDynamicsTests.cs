@@ -166,11 +166,17 @@ namespace PlanetDiscover.Tests
 
             var bowProfile = WeaponBasicAttackDynamics.ResolveForWeaponKind(WeaponKind.Bow);
             string bowClip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(null, 0, bowProfile, out _);
-            Assert.AreEqual("Shooting Arrow", bowClip);
+            Assert.AreEqual(GunAnimationRules.BowShootClip, bowClip);
 
             var staffProfile = WeaponBasicAttackDynamics.ResolveForWeaponKind(WeaponKind.Staff);
             string staffClip = KharDunWorldCombatController.ResolveWeaponAwareComboClip(null, 0, staffProfile, out _);
-            Assert.AreEqual("magic cast 1", staffClip);
+            Assert.AreEqual(WeaponMotionStyleCatalog.ResolveWeaponComboClip(WeaponMotionStyleCatalog.WeaponComboCategory.Staff, 0, false), staffClip);
+
+            // 3 golpes básicos visualmente distintos por passo visual (M2)
+            var seen = new HashSet<string>();
+            for (int v = 0; v < 3; v++)
+                seen.Add(KharDunWorldCombatController.ResolveWeaponAwareComboClip(null, v, staffProfile, out _));
+            Assert.AreEqual(3, seen.Count, "O cajado precisa de 3 golpes básicos distintos.");
         }
 
         [Test]

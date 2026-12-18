@@ -181,9 +181,10 @@ namespace PlanetDiscover.Tests
             var overlay = GlobalOnlineChatOverlay.EnsureActive(null, svc);
             try
             {
-                Assert.IsFalse(overlay.IsCollapsed);
+                Assert.IsTrue(overlay.IsCollapsed, "Chat Global deve iniciar minimizado por padrão ao começar o jogo.");
                 Assert.IsFalse(overlay.IsExpandedWide);
                 overlay.SetExpandedWide(true);
+                Assert.IsFalse(overlay.IsCollapsed);
                 Assert.IsTrue(overlay.IsExpandedWide);
                 overlay.SetCollapsed(true);
                 Assert.IsTrue(overlay.IsCollapsed);

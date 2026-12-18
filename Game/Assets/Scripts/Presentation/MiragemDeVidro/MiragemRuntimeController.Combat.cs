@@ -1,0 +1,817 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.MiragemDeVidro;
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Presentation.Combat;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.MiragemDeVidro
+{
+    public sealed partial class MiragemRuntimeController : IWorldCombatHost
+    {
+        internal sealed class MiragemEnemyRuntime : IWorldCombatTarget
+        {
+            public MiragemRuntimeController Owner;
+            public MiragemEnemySpawnSpec Spec;
+            public Transform Root;
+            public Vector3 HomePos;
+            public float MaxHp;
+            public float Hp;
+            public float Attack;
+            public float Defense;
+            public float AttackCooldown;
+            public float SkillCooldown;
+            public float TelegraphTimer;
+            public float TelegraphDuration;
+            public string ActiveSkillName = "";
+            public GameObject TelegraphRingGo;
+            public int BossPhase = 1;
+            public bool Alive = true;
+            public float RespawnTimer = -1f;
+            public bool MirrorWardActive;
+            public float MirrorWardTimer;
+            public bool BattleCryPlayed;
+            public readonly List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>();
+            public RectTransform OverheadRoot;
+            public Image OverheadFill;
+            public Text OverheadLabel;
+
+            string IWorldCombatTarget.SpawnId => Spec.SpawnId;
+            string IWorldCombatTarget.SpeciesId => Spec.SpeciesId;
+            string IWorldCombatTarget.DisplayName => Spec.DisplayNamePt;
+            int IWorldCombatTarget.Level => Spec.Level;
+            bool IWorldCombatTarget.IsMiniBoss => Spec.IsMiniBoss;
+            bool IWorldCombatTarget.IsFinalBoss => Spec.IsFinalBoss;
+            bool IWorldCombatTarget.IsBoss => Spec.IsMiniBoss || Spec.IsFinalBoss;
+            MonsterCombatRank IWorldCombatTarget.Rank => Spec.IsFinalBoss ? MonsterCombatRank.UniqueBoss
+                : (Spec.IsMiniBoss ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
+            bool IWorldCombatTarget.Alive { get => Alive; set => Alive = value; }
+            float IWorldCombatTarget.Hp { get => Hp; set => Hp = value; }
+            float IWorldCombatTarget.MaxHp => MaxHp;
+            float IWorldCombatTarget.Defense => Defense;
+            float IWorldCombatTarget.VisualHeightMeters => Spec.VisualHeightMeters;
+            int IWorldCombatTarget.BossPhase { get => BossPhase; set => BossPhase = value; }
+            Vector3 IWorldCombatTarget.WorldPosition => Root != null ? Root.position : HomePos;
+            Vector3 IWorldCombatTarget.HomePosition => HomePos;
+            Transform IWorldCombatTarget.Transform => Root;
+            List<ActiveStatusEffect> IWorldCombatTarget.Statuses => Statuses;
+
+            void IWorldCombatTarget.ApplyDamageFromService(int rawDamage, bool isCrit, string skillTag, ElementType element)
+                => Owner?.DealDamageToEnemy(this, rawDamage, isCrit, skillTag);
+
+            void IWorldCombatTarget.ResetBossEncounterState()
+            {
+                Hp = MaxHp;
+                BossPhase = 1;
+                BattleCryPlayed = false;
+                MirrorWardActive = false;
+                MirrorWardTimer = 0f;
+                TelegraphTimer = 0f;
+                ActiveSkillName = "";
+                AttackCooldown = 1.4f;
+                SkillCooldown = Spec.IsFinalBoss ? 5.2f : 7.4f;
+                Statuses.Clear();
+                if (TelegraphRingGo != null)
+                {
+                    Destroy(TelegraphRingGo);
+                    TelegraphRingGo = null;
+                }
+                if (Root != null) Root.position = HomePos;
+            }
+        }
+
+        private readonly List<MiragemEnemyRuntime> _enemies = new List<MiragemEnemyRuntime>();
+        private MiragemEnemyRuntime _selectedEnemy;
+        private UnifiedWorldCombatService _combatService;
+        private float _lastEnemyClickTime;
+        private string _lastEnemyClickId = "";
+        private Transform _overheadBarsParent;
+        private readonly System.Random _combatRng = new System.Random(5017);
+
+        private UnifiedWorldCombatService EnsureCombatService()
+            => _combatService ?? (_combatService = new UnifiedWorldCombatService(this, 5017));
+
+        GameSession IWorldCombatHost.Session => _session;
+        CombatUnitState IWorldCombatHost.HeroUnit => _heroUnit;
+        Transform IWorldCombatHost.HeroTransform => _heroActor;
+        HeroAnimationController IWorldCombatHost.HeroAnimator => _heroActor != null ? _heroActor.GetComponentInChildren<HeroAnimationController>(true) : null;
+        MonoBehaviour IWorldCombatHost.CoroutineHost => this;
+        Scene IWorldCombatHost.ActiveScene => gameObject.scene;
+        PlayerCastBarHud IWorldCombatHost.CastBarHud => _unifiedCompactHud != null ? _unifiedCompactHud.CastBarHud : null;
+        bool IWorldCombatHost.IsEnglish => IsEnglish;
+        bool IWorldCombatHost.IsDeathRewinding => _isRewindingDeath;
+
+        float IWorldCombatHost.SampleGroundY(Vector3 worldPos, out bool walkable)
+            => MiragemWorldData.SampleWalkableFloorY(worldPos.x, worldPos.z, out walkable);
+
+        void IWorldCombatHost.ShowCombatToast(string message, float durationSeconds)
+            => ShowToast(message, durationSeconds);
+
+        void IWorldCombatHost.RefreshCombatHud()
+        {
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
+        }
+
+        public void ResetAliveBossesAndTelegraphs()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null) continue;
+                e.TelegraphTimer = 0f;
+                e.ActiveSkillName = "";
+                if (e.TelegraphRingGo != null)
+                {
+                    if (_combatService != null) _combatService.DestroyTelegraphRing(e.TelegraphRingGo);
+                    else Destroy(e.TelegraphRingGo);
+                    e.TelegraphRingGo = null;
+                }
+                if (e.Alive && (e.Spec.IsMiniBoss || e.Spec.IsFinalBoss))
+                {
+                    e.Hp = e.MaxHp;
+                    e.BossPhase = 1;
+                    e.BattleCryPlayed = false;
+                    e.MirrorWardActive = false;
+                    e.MirrorWardTimer = 0f;
+                    e.AttackCooldown = 1.4f;
+                    e.SkillCooldown = e.Spec.IsFinalBoss ? 5.2f : 7.4f;
+                    e.Statuses.Clear();
+                    if (e.Root != null) e.Root.position = e.HomePos;
+                }
+            }
+        }
+
+        bool IWorldCombatHost.TryGetCurrentCombatTarget(float maxRange, out IWorldCombatTarget target)
+        {
+            MiragemEnemyRuntime chosen = null;
+            if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && _heroActor != null)
+            {
+                float d = Vector3.Distance(_heroActor.position, _selectedEnemy.Root.position);
+                if (d <= maxRange) chosen = _selectedEnemy;
+            }
+            if (chosen == null && _heroActor != null)
+            {
+                chosen = FindNearestAliveEnemy(_heroActor.position, maxRange);
+                if (chosen != null) _selectedEnemy = chosen;
+            }
+            target = chosen;
+            return chosen != null;
+        }
+
+        void IWorldCombatHost.CollectAliveCombatTargets(List<IWorldCombatTarget> output)
+        {
+            if (output == null) return;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Root != null) output.Add(e);
+            }
+        }
+
+        private void SpawnAllMiragemEnemies()
+        {
+            var specs = MiragemWorldData.GetEnemySpawns();
+            var host = new GameObject("MiragemDeVidro_Enemies_3D");
+            if (_world?.WorldRoot != null) host.transform.SetParent(_world.WorldRoot.transform, false);
+
+            var loader = new MiragemAssetSlotLoader();
+            for (int i = 0; i < specs.Count; i++)
+                SpawnSingleEnemy(specs[i], host.transform, loader);
+        }
+
+        private void SpawnSingleEnemy(MiragemEnemySpawnSpec spec, Transform parent, MiragemAssetSlotLoader loader)
+        {
+            if (spec == null) return;
+            if (spec.IsMiniBoss && _progress != null && _progress.SphinxMiniBossDefeated) return;
+            if (spec.IsFinalBoss && _progress != null && _progress.ParasiteBossDefeated) return;
+
+            float fy = MiragemWorldData.SampleWalkableFloorY(spec.PosX, spec.PosZ, out _);
+            var root = new GameObject($"Enemy_{spec.SpawnId}");
+            root.transform.SetParent(parent, false);
+            root.transform.position = new Vector3(spec.PosX, fy, spec.PosZ);
+
+            GameObject prefab = !string.IsNullOrEmpty(spec.DropInModelPath) ? Resources.Load<GameObject>(spec.DropInModelPath) : null;
+            if (prefab == null && !string.IsNullOrEmpty(spec.FallbackModelPath))
+                prefab = Resources.Load<GameObject>(spec.FallbackModelPath);
+
+            if (prefab != null)
+            {
+                var inst = Instantiate(prefab, root.transform);
+                inst.name = spec.SpawnId + "_Visual";
+                foreach (var c in inst.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                var dummySpec = new MiragemAssetSlotSpec
+                {
+                    SlotId = spec.SpawnId,
+                    ExpectedSizeX = spec.VisualHeightMeters * 1.2f,
+                    ExpectedSizeY = spec.VisualHeightMeters,
+                    ExpectedSizeZ = spec.VisualHeightMeters * 1.2f,
+                    AutoFitHeight = true
+                };
+                loader.SanitizeAndFixMaterials(inst, dummySpec);
+                NormalizeEnemyVisualHeight(inst, spec.VisualHeightMeters);
+            }
+            else
+            {
+                var mat = loader.GetOrCreateMirageMaterial(
+                    "EnemyPrismShell", new Color(0.56f, 0.24f, 0.88f), 0.72f, 0.82f, new Color(0.68f, 0.30f, 1.00f));
+                WorldSculptedPrimitiveUtility.CreateLocalColumn(
+                    spec.SpawnId + "_SculptFallback",
+                    root.transform,
+                    new Vector3(0f, spec.VisualHeightMeters * 0.5f, 0f),
+                    new Vector3(spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f),
+                    mat,
+                    addCollider: false);
+            }
+
+            // Colisor limpo para clique e seleção em combate
+            var cap = root.AddComponent<CapsuleCollider>();
+            cap.center = new Vector3(0f, spec.VisualHeightMeters * 0.5f, 0f);
+            cap.radius = Mathf.Max(0.75f, spec.VisualHeightMeters * 0.36f);
+            cap.height = Mathf.Max(1.6f, spec.VisualHeightMeters);
+
+            // Escala unificada via ProgressionBalanceCurve + multiplicador de Dilema
+            MonsterCombatRank rank = spec.IsFinalBoss ? MonsterCombatRank.UniqueBoss
+                : (spec.IsMiniBoss ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
+            var curveSnap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(spec.Level, rank);
+            float baseHp = curveSnap.MaxHp * (spec.IsFinalBoss && _progress != null ? _progress.BossHpMultiplier : 1f);
+
+            var enemy = new MiragemEnemyRuntime
+            {
+                Owner = this,
+                Spec = spec,
+                Root = root.transform,
+                HomePos = root.transform.position,
+                MaxHp = baseHp,
+                Hp = baseHp,
+                Attack = curveSnap.Atk,
+                Defense = curveSnap.Def,
+                AttackCooldown = 1.4f,
+                SkillCooldown = spec.IsFinalBoss ? 5.2f : 7.4f
+            };
+            _enemies.Add(enemy);
+        }
+
+        private void SpawnDilemmaHordeReinforcementsIfNeeded()
+        {
+            int extra = _progress != null ? _progress.ExtraHordeCount : 0;
+            if (extra <= 0 || _world?.WorldRoot == null) return;
+            var host = _world.WorldRoot.transform.Find("MiragemDeVidro_Enemies_3D") ?? _world.WorldRoot.transform;
+            var loader = new MiragemAssetSlotLoader();
+            for (int i = 0; i < extra; i++)
+            {
+                float angle = (i / (float)extra) * Mathf.PI * 2f;
+                bool isEye = i % 2 == 1;
+                var sp = new MiragemEnemySpawnSpec
+                {
+                    SpawnId = $"miragem_horde_{i + 1:00}",
+                    SpeciesId = isEye ? MiragemIds.AbyssalEyeSpeciesId : MiragemIds.VoidBeetleSpeciesId,
+                    DisplayNamePt = isEye ? "Olho Ilusório da Horda" : "Escaravelho Psíquico da Horda",
+                    DisplayNameEn = isEye ? "Horde Illusion Eye" : "Horde Psychic Beetle",
+                    Zone = MiragemZoneId.Zone05d_LabirintoPsiquico,
+                    Level = 65 + (i % 2),
+                    IsHordeReinforcement = true,
+                    PosX = Mathf.Cos(angle) * 20f,
+                    PosZ = 92f + Mathf.Sin(angle) * 10f,
+                    PatrolRadius = 8f,
+                    DropInModelPath = isEye
+                        ? $"{MiragemIds.DropInModelsRoot}/Monsters/monster_miragem_abyssal_eye"
+                        : $"{MiragemIds.DropInModelsRoot}/Monsters/monster_miragem_void_beetle",
+                    FallbackModelPath = isEye
+                        ? "Models/Monsters/monster_abyssal_eye"
+                        : "Models/Monsters/monster_void_beetle",
+                    VisualHeightMeters = isEye ? 2.15f : 1.85f
+                };
+                SpawnSingleEnemy(sp, host, loader);
+            }
+        }
+
+        private void HandleWorldLeftClick(Vector2 screenPos)
+        {
+            if (MainCamera == null) return;
+            Ray ray = MainCamera.ScreenPointToRay(screenPos);
+            if (Physics.Raycast(ray, out var hit, 220f))
+            {
+                var clickedEnemy = FindEnemyByTransform(hit.transform);
+                if (clickedEnemy != null && clickedEnemy.Alive)
+                {
+                    _selectedEnemy = clickedEnemy;
+                    bool isDouble = string.Equals(_lastEnemyClickId, clickedEnemy.Spec.SpawnId, StringComparison.Ordinal)
+                                 && (Time.unscaledTime - _lastEnemyClickTime) <= 0.45f;
+                    _lastEnemyClickId = clickedEnemy.Spec.SpawnId;
+                    _lastEnemyClickTime = Time.unscaledTime;
+                    if (isDouble)
+                        AutoAttackToggleState.Enabled = true;
+                    return;
+                }
+
+                float y = MiragemWorldData.SampleWalkableFloorY(hit.point.x, hit.point.z, out bool ok);
+                if (ok)
+                {
+                    _moveTargetPos = new Vector3(hit.point.x, y, hit.point.z);
+                    _hasMoveTarget = true;
+                }
+            }
+        }
+
+        private void TickCombatAndEnemies(float dt)
+        {
+            var svc = EnsureCombatService();
+            svc.Tick(dt, allowHotbarInput: true);
+
+            var kb = Keyboard.current;
+            if (kb != null && kb.spaceKey.wasPressedThisFrame)
+            {
+                bool on = AutoAttackToggleState.Toggle();
+                if (on && (_selectedEnemy == null || !_selectedEnemy.Alive))
+                    _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 28f);
+            }
+
+            if (AutoAttackToggleState.Enabled && !svc.IsCastingActive)
+            {
+                if (_selectedEnemy == null || !_selectedEnemy.Alive)
+                    _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 20f);
+
+                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+                {
+                    Vector3 toE = _selectedEnemy.Root.position - _heroActor.position;
+                    toE.y = 0f;
+                    float dist = toE.magnitude;
+                    float attackRange = 3.4f;
+                    if (dist > attackRange)
+                    {
+                        _moveTargetPos = _selectedEnemy.Root.position;
+                        _hasMoveTarget = true;
+                    }
+                    else
+                    {
+                        _hasMoveTarget = false;
+                        if (toE.sqrMagnitude > 0.01f)
+                            _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(toE.normalized, Vector3.up), 14f * dt);
+                        if (svc.BasicAttackCooldown <= 0f)
+                            PerformHeroBasicAttack(_selectedEnemy);
+                    }
+                }
+            }
+
+            TickAllEnemiesAi(dt);
+            UpdateTargetHeaderAndOverheadBars();
+        }
+
+        private void TryCastHeroSkillSlot(int slotIndex)
+        {
+            _combatService = EnsureCombatService();
+            _combatService.TryCastHeroSkillSlot(slotIndex);
+        }
+
+        private void PerformHeroBasicAttack(MiragemEnemyRuntime target)
+        {
+            if (target == null || !target.Alive) return;
+            EnsureCombatService().ExecuteBasicAttack(target);
+        }
+
+        private void TickAllEnemiesAi(float dt)
+        {
+            Vector3 heroPos = _heroActor.position;
+
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || e.Root == null) continue;
+
+                if (!e.Alive)
+                {
+                    if (e.RespawnTimer > 0f)
+                    {
+                        e.RespawnTimer -= dt;
+                        if (e.RespawnTimer <= 0f)
+                        {
+                            e.Alive = true;
+                            e.Hp = e.MaxHp;
+                            e.Statuses.Clear();
+                            e.Root.position = e.HomePos;
+                            e.Root.gameObject.SetActive(true);
+                        }
+                    }
+                    continue;
+                }
+
+                for (int s = e.Statuses.Count - 1; s >= 0; s--)
+                {
+                    e.Statuses[s].RemainingSeconds -= dt;
+                    if (e.Statuses[s].RemainingSeconds <= 0f)
+                        e.Statuses.RemoveAt(s);
+                }
+
+                if (e.MirrorWardActive)
+                {
+                    e.MirrorWardTimer -= dt;
+                    if (e.MirrorWardTimer <= 0f) e.MirrorWardActive = false;
+                }
+
+                Vector3 ePos = e.Root.position;
+                Vector3 toHero = heroPos - ePos;
+                toHero.y = 0f;
+                float distToHero = toHero.magnitude;
+                float aggroRadius = e.Spec.IsFinalBoss ? 34f : (e.Spec.IsMiniBoss ? 24f : 16f);
+
+                // Grito de entrada do Mini-Boss Esfinge de Vidro da Miragem
+                if (e.Spec.IsMiniBoss && !e.BattleCryPlayed && distToHero <= 22f)
+                {
+                    e.BattleCryPlayed = true;
+                    ShowToast(MiragemDialogueCatalog.GetSphinxBattleCry(IsEnglish), 4.0f);
+                }
+
+                // 3 Fases do Chefe Final: Parasita Psíquico da Noite Eterna!
+                if (e.Spec.IsFinalBoss && distToHero <= 34f)
+                {
+                    float hpFrac = e.Hp / Mathf.Max(1f, e.MaxHp);
+                    if (!e.BattleCryPlayed && hpFrac < 0.99f)
+                    {
+                        e.BattleCryPlayed = true;
+                        ShowToast(MiragemDialogueCatalog.GetParasiteBattleCry(1, IsEnglish), 4.0f);
+                    }
+                    if (e.BossPhase == 1 && hpFrac <= 0.65f)
+                    {
+                        e.BossPhase = 2;
+                        e.MirrorWardActive = true;
+                        e.MirrorWardTimer = 10f;
+                        e.Hp = Mathf.Min(e.MaxHp, e.Hp + e.MaxHp * 0.08f);
+                        ShowToast(MiragemDialogueCatalog.GetParasiteBattleCry(2, IsEnglish), 4.4f);
+                    }
+                    else if (e.BossPhase == 2 && hpFrac <= 0.35f)
+                    {
+                        e.BossPhase = 3;
+                        ShowToast(MiragemDialogueCatalog.GetParasiteBattleCry(3, IsEnglish), 4.4f);
+                    }
+                }
+
+                if (e.TelegraphTimer > 0f)
+                {
+                    e.TelegraphTimer -= dt;
+                    if (e.TelegraphTimer <= 0f)
+                    {
+                        EnsureCombatService().DestroyTelegraphRing(e.TelegraphRingGo);
+                        e.TelegraphRingGo = null;
+                        float aoeRadius = e.Spec.IsFinalBoss ? 8.0f : 5.4f;
+                        if (distToHero <= aoeRadius)
+                        {
+                            int skillDmg = Mathf.RoundToInt(e.Attack * (e.Spec.IsFinalBoss ? 1.85f : 1.45f));
+                            ApplyDamageToHero(skillDmg, e.ActiveSkillName);
+                        }
+                        e.ActiveSkillName = "";
+                    }
+                    continue;
+                }
+
+                if (distToHero <= aggroRadius)
+                {
+                    if (toHero.sqrMagnitude > 0.01f)
+                        e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), 8f * dt);
+
+                    bool isRanged = e.Spec.SpeciesId == MiragemIds.AbyssalEyeSpeciesId || e.Spec.IsMiniBoss;
+                    float desiredRange = isRanged ? 11.5f : (e.Spec.IsFinalBoss ? 4.2f : 3.2f);
+
+                    if (distToHero > desiredRange)
+                    {
+                        float spd = e.Spec.IsFinalBoss ? 4.4f : (e.Spec.IsMiniBoss ? 3.9f : 4.8f);
+                        Vector3 next = ePos + toHero.normalized * (spd * dt);
+                        float ny = MiragemWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
+                        if (ok && Vector3.Distance(next, e.HomePos) <= aggroRadius + 16f)
+                            e.Root.position = new Vector3(next.x, ny, next.z);
+                    }
+                    else
+                    {
+                        e.AttackCooldown -= dt;
+                        e.SkillCooldown -= dt;
+
+                        if (e.SkillCooldown <= 0f)
+                        {
+                            e.SkillCooldown = e.Spec.IsFinalBoss ? 7.0f : 9.2f;
+                            StartEnemyTelegraphedSkill(e);
+                        }
+                        else if (e.AttackCooldown <= 0f)
+                        {
+                            e.AttackCooldown = e.Spec.IsFinalBoss ? 1.60f : 1.85f;
+                            int dmg = Mathf.RoundToInt(e.Attack * (0.85f + (float)_combatRng.NextDouble() * 0.25f));
+                            ApplyDamageToHero(dmg, null);
+                        }
+                    }
+                }
+            }
+        }
+
+        private void StartEnemyTelegraphedSkill(MiragemEnemyRuntime e)
+        {
+            if (e.Spec.IsFinalBoss)
+            {
+                e.ActiveSkillName = e.BossPhase >= 3 ? "COLAPSO PROFÉTICO"
+                    : (e.BossPhase == 2 ? "ESPELHOS DE TERROR" : "PULSO PSÍQUICO");
+                e.TelegraphDuration = 1.25f;
+            }
+            else if (e.Spec.IsMiniBoss)
+            {
+                e.ActiveSkillName = "VEREDITO DOS ESPELHOS";
+                e.TelegraphDuration = 1.15f;
+            }
+            else if (e.Spec.SpeciesId == MiragemIds.VoidBeetleSpeciesId)
+            {
+                e.ActiveSkillName = "FENDA GRAVITACIONAL";
+                e.TelegraphDuration = 0.95f;
+            }
+            else if (e.Spec.SpeciesId == MiragemIds.PhotonScorpionSpeciesId)
+            {
+                e.ActiveSkillName = "FERRÃO DE FÓTON SOLAR";
+                e.TelegraphDuration = 0.90f;
+            }
+            else
+            {
+                e.ActiveSkillName = "RAIO PETRIFICANTE ABISSAL";
+                e.TelegraphDuration = 0.95f;
+            }
+
+            e.TelegraphTimer = e.TelegraphDuration;
+            float radius = e.Spec.IsFinalBoss ? 8.0f : 5.4f;
+            e.TelegraphRingGo = EnsureCombatService().SpawnTelegraphRing(
+                e.Root.position, radius, new Color(0.74f, 0.26f, 1.00f, 0.44f));
+        }
+
+        private void DealDamageToEnemy(MiragemEnemyRuntime e, int rawDmg, bool isCrit, string skillTag)
+        {
+            if (e == null || !e.Alive) return;
+            float dmg = e.MirrorWardActive ? rawDmg * 0.55f : rawDmg;
+            int finalDmg = Mathf.Max(1, Mathf.RoundToInt(dmg));
+            e.Hp = Mathf.Max(0f, e.Hp - finalDmg);
+
+            Vector3 popPos = (e.Root != null ? e.Root.position : _heroActor.position) + Vector3.up * (e.Spec.VisualHeightMeters + 0.35f);
+            FloatingDamageNumberSystem.Spawn(popPos, finalDmg, DamagePopupKind.Physical, isCrit);
+            if (!string.IsNullOrEmpty(skillTag))
+                FloatingDamageNumberSystem.Spawn(popPos + Vector3.up * 0.45f, 0, DamagePopupKind.Status, false, false, skillTag);
+
+            if (e.Hp <= 0f)
+                OnEnemyDefeated(e);
+        }
+
+        private void OnEnemyDefeated(MiragemEnemyRuntime e)
+        {
+            e.Alive = false;
+            EnsureCombatService().DestroyTelegraphRing(e.TelegraphRingGo);
+            e.TelegraphRingGo = null;
+            if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
+
+            Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
+            if (e.Root != null) e.Root.gameObject.SetActive(false);
+
+            // Recompensas unificadas (BossUniqueItemRules já mapeia mirage_psychic_parasite -> boss_coroa_oraculo_miragem!)
+            e.RespawnTimer = EnsureCombatService().AwardEnemyDefeatRewards(e, deathPos, _combatRng);
+
+            if (e.Spec.IsMiniBoss)
+            {
+                _progress.SphinxMiniBossDefeated = true;
+                PersistProgress();
+                ShowToast(IsEnglish
+                    ? "✦ MIRAGE GLASS SPHINX VANQUISHED! Cross the Blind-Spot Seal North to confront the Psychic Parasite!"
+                    : "✦ ESFINGE DE VIDRO DA MIRAGEM DERROTADA! Atravesse o Selo do Ponto Cego ao Norte até o Parasita Psíquico!", 5.0f);
+            }
+            else if (e.Spec.IsFinalBoss)
+            {
+                _progress.ParasiteBossDefeated = true;
+                if (_world?.FutureCrystalAltarRoot != null)
+                    _world.FutureCrystalAltarRoot.SetActive(true);
+                PersistProgress();
+                ShowToast(IsEnglish
+                    ? "✦ PSYCHIC PARASITE DEFEATED! Claim Fragment 5/7 — Future Crystal [F] at the North Oracle Altar!"
+                    : "✦ PARASITA PSÍQUICO DERROTADO! Recolha o Fragmento 5/7 — Cristal do Futuro [F] no Altar do Oráculo ao Norte!", 5.6f);
+            }
+
+            if (ReferenceEquals(_selectedEnemy, e))
+                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 16f);
+
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
+        }
+
+        private void ApplyDamageToHero(int rawDmg, string label)
+        {
+            if (_heroUnit == null || _isRewindingDeath) return;
+            _combatService?.NotifyHeroDamaged();
+            int mit = Mathf.Max(1, rawDmg - Mathf.RoundToInt(_heroUnit.EffectiveDef * 0.25f));
+            _heroUnit.CurrentHp = Mathf.Max(0, _heroUnit.CurrentHp - mit);
+            FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, mit, DamagePopupKind.Fire);
+            if (!string.IsNullOrEmpty(label))
+                FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, label);
+
+            if (AutoAttackToggleState.Enabled && (_selectedEnemy == null || !_selectedEnemy.Alive))
+                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 18f);
+
+            _unifiedCompactHud?.Refresh(_session);
+            if (_heroUnit.CurrentHp <= 0)
+                TriggerMiragemDeathRewind();
+        }
+
+        private void TriggerMiragemDeathRewind()
+        {
+            if (_isRewindingDeath) return;
+            _isRewindingDeath = true;
+            AutoAttackToggleState.Enabled = false;
+            EnsureCombatService().HandleHeroDeathRewind();
+
+            long xpLost = 0L;
+            _session?.ForfeitSessionUnconsolidatedXpOnDeath(out xpLost, out _);
+            string lore = xpLost > 0L
+                ? $"Derrotado em Miragem de Vidro — {xpLost:N0} XP não consolidado perdido. Retornando ao último Checkpoint..."
+                : "Derrotado em Miragem de Vidro — Retornando ao último Checkpoint...";
+
+            TimeLoopRewindOverlay.Play(lore, midRestore: () =>
+            {
+                _isRewindingDeath = false;
+                ResetAliveBossesAndTelegraphs();
+                if (_session?.PlayerSquad != null)
+                {
+                    for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                    {
+                        var u = _session.PlayerSquad[i];
+                        if (u == null) continue;
+                        u.CurrentHp = u.MaxHp;
+                        u.CurrentMp = u.MaxMp;
+                    }
+                }
+                float rx = MiragemWorldData.DefaultSpawnX;
+                float rz = MiragemWorldData.DefaultSpawnZ;
+                if (_progress.ActivatedCheckpoints.Contains(MiragemIds.Checkpoint03Crypt)) { rx = -20f; rz = 90f; }
+                else if (_progress.ActivatedCheckpoints.Contains(MiragemIds.Checkpoint02Chessboard)) { rx = -104f; rz = -12f; }
+                _floorY = MiragemWorldData.SampleWalkableFloorY(rx, rz, out _);
+                if (_heroActor != null) _heroActor.position = new Vector3(rx, _floorY, rz);
+                _unifiedCompactHud?.Refresh(_session);
+            });
+        }
+
+        private void UpdateTargetHeaderAndOverheadBars()
+        {
+            if (_targetHeader != null)
+            {
+                var shown = (_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, 14f);
+                if (shown == null || !shown.Alive || shown.Root == null)
+                {
+                    _targetHeader.Hide();
+                }
+                else
+                {
+                    float dist = Vector3.Distance(_heroActor.position, shown.Root.position);
+                    string name = IsEnglish ? shown.Spec.DisplayNameEn : shown.Spec.DisplayNamePt;
+                    bool showCast = shown.TelegraphTimer > 0.01f && !string.IsNullOrEmpty(shown.ActiveSkillName);
+                    float heroPct = _heroUnit != null && _heroUnit.MaxHp > 0 ? Mathf.Clamp01((float)_heroUnit.CurrentHp / _heroUnit.MaxHp) : 1f;
+                    _targetHeader.RefreshForWorldTarget(
+                        shown.Spec.SpeciesId,
+                        name,
+                        shown.Spec.Level,
+                        Mathf.CeilToInt(shown.Hp),
+                        Mathf.CeilToInt(shown.MaxHp),
+                        dist,
+                        shown.Spec.IsMiniBoss || shown.Spec.IsFinalBoss,
+                        _heroUnit != null ? _heroUnit.Name : "Portador",
+                        _heroUnit != null ? _heroUnit.Level : 54,
+                        heroPct,
+                        shown.Statuses,
+                        showCast ? shown.ActiveSkillName : null,
+                        showCast ? shown.TelegraphTimer : 0f,
+                        showCast ? shown.TelegraphDuration : 0f,
+                        null,
+                        showCast ? (Color?)new Color(0.72f, 0.30f, 1.00f) : null,
+                        IsEnglish);
+                }
+            }
+
+            if (_hudCanvas == null || MainCamera == null) return;
+            if (_overheadBarsParent == null)
+            {
+                var g = new GameObject("MiragemDeVidro_OverheadEnemyBars", typeof(RectTransform));
+                g.transform.SetParent(_hudCanvas.transform, false);
+                g.transform.SetAsFirstSibling();
+                var rt = g.GetComponent<RectTransform>();
+                rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+                _overheadBarsParent = g.transform;
+            }
+
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (!e.Alive || e.Root == null) continue;
+                float dist = Vector3.Distance(_heroActor.position, e.Root.position);
+                bool showBar = dist <= 26f && (e.Hp < e.MaxHp || ReferenceEquals(e, _selectedEnemy) || e.Spec.IsMiniBoss || e.Spec.IsFinalBoss);
+                Vector3 wp = e.Root.position + Vector3.up * (e.Spec.VisualHeightMeters + 0.55f);
+                Vector3 sp = MainCamera.WorldToScreenPoint(wp);
+                if (!showBar || sp.z <= 0.1f)
+                {
+                    if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
+                    continue;
+                }
+
+                if (e.OverheadRoot == null) CreateEnemyOverheadBar(e);
+                e.OverheadRoot.gameObject.SetActive(true);
+                e.OverheadRoot.position = new Vector3(sp.x, sp.y, 0f);
+                e.OverheadFill.fillAmount = Mathf.Clamp01(e.Hp / Mathf.Max(1f, e.MaxHp));
+                e.OverheadLabel.text = $"Nv.{e.Spec.Level} {(IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt)}";
+            }
+        }
+
+        private void CreateEnemyOverheadBar(MiragemEnemyRuntime e)
+        {
+            var barGo = new GameObject("Bar_" + e.Spec.SpawnId, typeof(RectTransform), typeof(Image));
+            barGo.transform.SetParent(_overheadBarsParent, false);
+            var rt = barGo.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(e.Spec.IsFinalBoss ? 132f : 86f, 10f);
+            barGo.GetComponent<Image>().color = new Color(0.05f, 0.05f, 0.09f, 0.86f);
+
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(barGo.transform, false);
+            var frt = fillGo.GetComponent<RectTransform>();
+            frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one;
+            frt.offsetMin = new Vector2(1f, 1f); frt.offsetMax = new Vector2(-1f, -1f);
+            var fill = fillGo.GetComponent<Image>();
+            fill.type = Image.Type.Filled;
+            fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.color = e.Spec.IsFinalBoss ? new Color(0.72f, 0.30f, 1.00f) : (e.Spec.IsMiniBoss ? new Color(0.22f, 0.92f, 0.88f) : new Color(0.92f, 0.24f, 0.36f));
+
+            var lbl = CreateUiText("Lbl", barGo.transform, _hudFont, 11, TextAnchor.LowerCenter,
+                e.Spec.IsFinalBoss ? new Color(0.86f, 0.72f, 1.00f) : Color.white,
+                new Vector2(0f, 14f), new Vector2(210f, 18f));
+            lbl.fontStyle = FontStyle.Bold;
+
+            e.OverheadRoot = rt;
+            e.OverheadFill = fill;
+            e.OverheadLabel = lbl;
+        }
+
+        private static void AddEnemyStatus(MiragemEnemyRuntime e, StatusEffectType status, float durationSec)
+        {
+            if (e == null || status == StatusEffectType.None) return;
+            for (int i = 0; i < e.Statuses.Count; i++)
+            {
+                if (e.Statuses[i].Type == status)
+                {
+                    e.Statuses[i].RemainingSeconds = Mathf.Max(e.Statuses[i].RemainingSeconds, durationSec);
+                    return;
+                }
+            }
+            e.Statuses.Add(new ActiveStatusEffect { Type = status, RemainingSeconds = durationSec });
+        }
+
+        private MiragemEnemyRuntime FindEnemyByTransform(Transform hit)
+        {
+            if (hit == null) return null;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e.Root != null && (hit == e.Root || hit.IsChildOf(e.Root)))
+                    return e;
+            }
+            return null;
+        }
+
+        private MiragemEnemyRuntime FindNearestAliveEnemy(Vector3 pos, float maxDist)
+        {
+            MiragemEnemyRuntime best = null;
+            float bestD = maxDist;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (!e.Alive || e.Root == null) continue;
+                float d = Vector3.Distance(pos, e.Root.position);
+                if (d < bestD) { bestD = d; best = e; }
+            }
+            return best;
+        }
+
+        private static void NormalizeEnemyVisualHeight(GameObject inst, float targetHeight)
+        {
+            Bounds combined = default;
+            bool has = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                if (!has) { combined = r.bounds; has = true; }
+                else combined.Encapsulate(r.bounds);
+            }
+            if (!has || combined.size.y < 0.05f) return;
+            float s = Mathf.Clamp(targetHeight / combined.size.y, 0.05f, 25f);
+            inst.transform.localScale = Vector3.one * s;
+            has = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                if (!has) { combined = r.bounds; has = true; }
+                else combined.Encapsulate(r.bounds);
+            }
+            if (has && inst.transform.parent != null)
+                inst.transform.localPosition += new Vector3(0f, inst.transform.parent.position.y - combined.min.y, 0f);
+        }
+    }
+}

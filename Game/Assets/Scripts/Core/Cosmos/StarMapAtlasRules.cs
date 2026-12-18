@@ -85,7 +85,24 @@ namespace PlanetDiscover.Core.Cosmos
                 SubPt = "Fornalha Industrial · Dante Ferros", SubEn = "Industrial Furnace · Dante Ferros",
                 GuardPt = "Andarilho de Cerco · General Kargos", GuardEn = "Siege Walker · General Kargos"
             },
-            ["planet_vyr"] = new StoryDef { Order = 6, LabelPt = "CAP. VI", LabelEn = "CH. VI" },
+            ["planet_cristal"] = new StoryDef
+            {
+                Order = 4, LabelPt = "CAP. IV", LabelEn = "CH. IV", Display = "Nó-Zero",
+                SubPt = "Aetherion · Rhea Voss", SubEn = "Aetherion · Rhea Voss",
+                GuardPt = "Paladino Abissal · Sentinela do Ontem", GuardEn = "Abyssal Paladin · Sentinel of Yesterday"
+            },
+            ["planet_duna"] = new StoryDef
+            {
+                Order = 5, LabelPt = "CAP. V", LabelEn = "CH. V", Display = "Miragem de Vidro",
+                SubPt = "Kharak Duna · Lucien Vey", SubEn = "Kharak Duna · Lucien Vey",
+                GuardPt = "Esfinge de Vidro · Parasita Psíquico", GuardEn = "Glass Sphinx · Psychic Parasite"
+            },
+            ["planet_vyr"] = new StoryDef
+            {
+                Order = 6, LabelPt = "CAP. VI", LabelEn = "CH. VI", Display = "Selva de Vyr",
+                SubPt = "Copa-Mãe · Nyra Astria", SubEn = "Mother-Canopy · Nyra Astria",
+                GuardPt = "Soberana Bioluminescente · Alquimista Corrompido", GuardEn = "Bioluminescent Sovereign · Corrupted Alchemist"
+            },
             ["planet_fenda"] = new StoryDef { Order = 7, LabelPt = "CAP. VII", LabelEn = "CH. VII" },
             ["planet_eclipse"] = new StoryDef { Order = 8, LabelPt = "CAP. VIII", LabelEn = "CH. VIII" },
             ["planet_anu_core"] = new StoryDef { Order = 99, LabelPt = "ENDGAME", LabelEn = "ENDGAME" }
@@ -94,6 +111,8 @@ namespace PlanetDiscover.Core.Cosmos
         public static bool IsSecretPlanet(string bodyId)
         {
             if (string.IsNullOrEmpty(bodyId)) return false;
+            if (string.Equals(bodyId, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase))
+                return true;
             for (int i = 0; i < SecretPlanetIds.Length; i++)
                 if (string.Equals(SecretPlanetIds[i], bodyId, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
@@ -132,6 +151,22 @@ namespace PlanetDiscover.Core.Cosmos
                     Section = StarMapSection.Exploration,
                     GuardiansPt = "Frota Confederada de Áurea-Nexo (Porto Seguro)",
                     GuardiansEn = "Aurea-Nexo Confederated Fleet (Safe Harbor)"
+                };
+            }
+
+            if (!string.IsNullOrEmpty(bodyId)
+                && string.Equals(bodyId, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase))
+            {
+                return new StarMapPlanetEntry
+                {
+                    BodyId = SecretPlanetBiomeRegistry.SecretPlanetId,
+                    DisplayName = english ? "Aether Sanctuary" : "Santuário do Éter",
+                    Subtitle = english ? "Secret Planet · Aether Archon" : "Planeta Secreto · Arconte do Éter",
+                    ChapterLabel = english ? "SECRET" : "SECRETO",
+                    ChapterOrder = 999,
+                    Section = StarMapSection.Secret,
+                    GuardiansPt = "Guardião do Éter · Altar do Arconte",
+                    GuardiansEn = "Aether Guardian · Archon Altar"
                 };
             }
 

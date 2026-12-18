@@ -1,6 +1,7 @@
 using System;
 using NUnit.Framework;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Monsters;
 
 namespace PlanetDiscover.Tests.EditMode
 {
@@ -99,6 +100,118 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.Greater(mobLv60.BaseMaxHp, mobLv25.BaseMaxHp);
             Assert.Greater(mobLv95.BaseMaxHp, mobLv60.BaseMaxHp * 2);
             Assert.Greater(mobLv95.BaseAtk, mobLv60.BaseAtk);
+        }
+
+        [Test]
+        public void UnifiedEnemyCurve_IsStrictlyMonotonicLv1To105_HitsArpgTtkBands_AndScalesJpAndRewards()
+        {
+            float heroAttackInterval = 2.20f / CombatTuning.BaseAttackSpeedMultiplier;
+            const float arpgRotationMult = 1.40f;
+
+            var ranks = new[] { MonsterCombatRank.Soldier, MonsterCombatRank.General, MonsterCombatRank.UniqueBoss };
+            for (int r = 0; r < ranks.Length; r++)
+            {
+                var rank = ranks[r];
+                var profile = CombatEarlyGameBalanceSystem.GetRankCombatProfile(rank);
+
+                int prevHp = 0, prevAtk = 0, prevMag = 0, prevDef = 0, prevMDef = 0, prevXp = 0, prevSov = 0;
+                int prevJp = 0, prevDust = 0;
+
+                for (int lv = 1; lv <= 105; lv++)
+                {
+                    var snap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(lv, rank);
+                    var legacySnap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(
+                        lv,
+                        isBoss: rank == MonsterCombatRank.UniqueBoss,
+                        isElite: rank == MonsterCombatRank.General);
+
+                    Assert.AreEqual(rank, snap.Rank);
+                    Assert.AreEqual(snap.MaxHp, legacySnap.MaxHp, $"Sobrecarga legada bool deve bater com Rank no Lv.{lv} ({rank}).");
+                    Assert.AreEqual(snap.JobPointsReward, legacySnap.JobPointsReward);
+                    Assert.AreEqual(snap.JobPointsReward, snap.JpReward, "Alias JpReward deve espelhar JobPointsReward.");
+
+                    int expectedJp = Math.Max(15, (int)Math.Round(12.0 + lv * 1.8 * profile.XpMultiplier));
+                    Assert.AreEqual(expectedJp, snap.JobPointsReward, $"JP canônico divergente no Lv.{lv} ({rank}).");
+                    Assert.AreEqual(expectedJp, ProgressionBalanceCurve.ComputeEnemyKillJobPoints(lv, rank));
+
+                    // Monotonicidade estrita Lv.1 → 105 (elimina o degrau Lv.10 → 11 e Lv.10 → 15!)
+                    Assert.Greater(snap.MaxHp, prevHp, $"HP deve crescer estritamente no Lv.{lv} ({rank}).");
+                    Assert.Greater(snap.Atk, prevAtk, $"ATK deve crescer estritamente no Lv.{lv} ({rank}).");
+                    Assert.Greater(snap.Mag, prevMag, $"MAG deve crescer estritamente no Lv.{lv} ({rank}).");
+                    Assert.Greater(snap.Def, prevDef, $"DEF deve crescer estritamente no Lv.{lv} ({rank}).");
+                    Assert.Greater(snap.MDef, prevMDef, $"MDEF deve crescer estritamente no Lv.{lv} ({rank}).");
+                    Assert.Greater(snap.XpReward, prevXp, $"XP deve crescer estritamente no Lv.{lv} ({rank}).");
+                    Assert.Greater(snap.SovereignsReward, prevSov, $"SOB deve crescer estritamente no Lv.{lv} ({rank}).");
+                    Assert.GreaterOrEqual(snap.JobPointsReward, prevJp, $"JP não pode regredir no Lv.{lv} ({rank}).");
+                    Assert.GreaterOrEqual(snap.CrystalDustReward, prevDust, $"CrystalDust não pode regredir no Lv.{lv} ({rank}).");
+                    Assert.GreaterOrEqual(snap.CrystalDustReward, 1);
+
+                    prevHp = snap.MaxHp;
+                    prevAtk = snap.Atk;
+                    prevMag = snap.Mag;
+                    prevDef = snap.Def;
+                    prevMDef = snap.MDef;
+                    prevXp = snap.XpReward;
+                    prevSov = snap.SovereignsReward;
+                    prevJp = snap.JobPointsReward;
+                    prevDust = snap.CrystalDustReward;
+
+                    if (rank == MonsterCombatRank.Soldier)
+                    {
+                        var unit = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(lv, isMiniBoss: false);
+                        Assert.AreEqual(snap.MaxHp, unit.BaseMaxHp, $"CreateBalancedEnemyForLevel(Soldier) deve delegar à curva unificada no Lv.{lv}.");
+                        Assert.AreEqual(snap.Atk, unit.BaseAtk);
+                        Assert.AreEqual(snap.Mag, unit.BaseMag);
+                        Assert.AreEqual(snap.Def, unit.BaseDef);
+                    }
+                    else if (rank == MonsterCombatRank.General)
+                    {
+                        var unit = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(lv, isMiniBoss: true);
+                        Assert.AreEqual(snap.MaxHp, unit.BaseMaxHp, $"CreateBalancedEnemyForLevel(General) deve delegar à curva unificada no Lv.{lv}.");
+                    }
+                }
+            }
+
+            // Proporções General (~2.2x) e Boss (~6-10x) + janelas oficiais de TTK ARPG em todos os 100 níveis (Lv.1..100)
+            for (int lv = 1; lv <= 100; lv++)
+            {
+                var soldier = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(lv, MonsterCombatRank.Soldier);
+                var general = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(lv, MonsterCombatRank.General);
+                var boss = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(lv, MonsterCombatRank.UniqueBoss);
+
+                Assert.Greater(general.MaxHp, soldier.MaxHp);
+                Assert.Greater(boss.MaxHp, general.MaxHp);
+                float genRatio = general.MaxHp / (float)soldier.MaxHp;
+                float bossRatio = boss.MaxHp / (float)soldier.MaxHp;
+                Assert.That(genRatio, Is.InRange(2.05f, 2.35f), $"Razão General/Soldado HP fora de ~2.2x no Lv.{lv}: {genRatio:0.00}");
+                Assert.That(bossRatio, Is.InRange(6.0f, 10.0f), $"Razão Boss/Soldado HP fora de 6–10x no Lv.{lv}: {bossRatio:0.00}");
+
+                var hero = ProgressionBalanceCurve.CreateBenchmarkHeroForLevel(lv, preparedBuild: true);
+                int hit = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(lv, lv, hero.BaseAtk, soldier.Def);
+                float ttk = (soldier.MaxHp / (hit * arpgRotationMult)) * heroAttackInterval;
+
+                if (lv <= 15)
+                    Assert.That(ttk, Is.InRange(6.0f, 14.0f), $"Faixa 1 TTK fora de 6–14s no Lv.{lv}: {ttk:0.00}s");
+                else if (lv <= 35)
+                    Assert.That(ttk, Is.InRange(10.0f, 18.0f), $"Faixa 2 TTK fora de 10–18s no Lv.{lv}: {ttk:0.00}s");
+                else if (lv <= 75)
+                    Assert.That(ttk, Is.InRange(14.0f, 24.0f), $"Faixa 3 TTK fora de 14–24s no Lv.{lv}: {ttk:0.00}s");
+                else
+                    Assert.That(ttk, Is.InRange(18.0f, 30.0f), $"Faixa 4 TTK fora de 18–30s no Lv.{lv}: {ttk:0.00}s");
+            }
+
+            // M3a FIX-6: casts inválidos de MonsterCombatRank normalizam de forma limpa para MonsterCombatRank.Soldier
+            var invalidHigh = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(10, (MonsterCombatRank)99);
+            var invalidLow = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(10, (MonsterCombatRank)(-1));
+            var soldierLv10 = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(10, MonsterCombatRank.Soldier);
+            Assert.AreEqual(MonsterCombatRank.Soldier, invalidHigh.Rank);
+            Assert.AreEqual(MonsterCombatRank.Soldier, invalidLow.Rank);
+            Assert.IsFalse(invalidHigh.IsBoss);
+            Assert.IsFalse(invalidHigh.IsElite);
+            Assert.IsFalse(invalidLow.IsBoss);
+            Assert.IsFalse(invalidLow.IsElite);
+            Assert.AreEqual(soldierLv10.MaxHp, invalidHigh.MaxHp);
+            Assert.AreEqual(soldierLv10.MaxHp, invalidLow.MaxHp);
         }
     }
 }

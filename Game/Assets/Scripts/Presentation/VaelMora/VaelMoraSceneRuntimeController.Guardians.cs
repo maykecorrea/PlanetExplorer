@@ -1022,54 +1022,93 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             int mobLv = EffectiveMobLevel(m);
             var rank = m.Def.IsElite ? PlanetDiscover.Core.Monsters.MonsterCombatRank.General : PlanetDiscover.Core.Monsters.MonsterCombatRank.Soldier;
-            int xp = PlanetDiscover.Core.Combat.CombatEarlyGameBalanceSystem.ComputeRankedEnemyKillXp(mobLv, rank);
-            var prof = PlanetDiscover.Core.Combat.CombatEarlyGameBalanceSystem.GetRankCombatProfile(rank);
-            int gold = Mathf.RoundToInt(28 * mobLv * prof.GoldMultiplier);
+            string speciesId = "vaelmora_" + m.Kind.ToString().ToLowerInvariant();
+            Vector3 mobPos = m.T != null ? m.T.position : (_hero != null ? _hero.position : Vector3.zero);
 
+            int playerLevel = LevelGapRewardPolicy.ResolvePlayerLevel(_heroUnit ?? squad[0]);
+            bool grantsRewards = LevelGapRewardPolicy.GrantsKillRewards(playerLevel, mobLv, isBoss: false, rank);
+            int xp = 0;
             int heroLevelBefore = _heroUnit != null ? _heroUnit.Level : HeroLevel;
             int levelsGainedTotal = 0;
-            for (int i = 0; i < squad.Count; i++)
-            {
-                if (squad[i] == null) continue;
-                var res = PlanetDiscover.Core.Combat.ExperienceSystem.AwardExperience(squad[i], xp, 15);
-                if (i == 0) levelsGainedTotal = res.levelsGained;
-            }
-            var wpnXpRes = Session.AwardCombatKillWeaponMasteryXp(xp);
-            if (wpnXpRes != null && (wpnXpRes.WeaponLeveledUp || wpnXpRes.MasteryLeveledUp))
-            {
-                string kindName = PlanetDiscover.Core.Items.BlacksmithEnchantAndDismantleSystem.GetWeaponKindDisplayName(wpnXpRes.WeaponKind);
-                _hud?.Toast($"✦ {wpnXpRes.WeaponName} +{wpnXpRes.NewWeaponLevel}! Maestria {kindName}: Nv. {wpnXpRes.NewMasteryLevel}/17", 3.2f);
-                if (_heroUnit != null) OnModalUnitEquipmentChanged(_heroUnit);
-            }
 
-            string speciesId = "vaelmora_" + m.Kind.ToString().ToLowerInvariant();
-            // Todo personagem que mata gera drop: a Sorte é a de quem matou (Valerius, Aurelia...), senão a do herói.
-            var drops = PlanetDiscover.Core.Monsters.KillDropRules.Roll(speciesId, Session.LootRng ?? Session.Rng, killer, _heroUnit, mobLv, rank);
-            if ((drops == null || drops.Count == 0) && Random.value < (m.Def.IsElite ? 0.65f : 0.24f))
+            if (grantsRewards)
             {
-                if (drops == null) drops = new List<PlanetDiscover.Core.Monsters.RolledDropResult>(1);
-                string dropId = Random.value < 0.65f ? "pot_heal_t2" : "pot_mana";
-                var dDef = ItemCatalog.Get(dropId);
-                drops.Add(new PlanetDiscover.Core.Monsters.RolledDropResult
-                {
-                    ItemId = dropId,
-                    Quantity = 1,
-                    RarityTier = dDef != null ? dDef.RarityTier : EquipmentRarityTier.Normal
-                });
-            }
+                var enemySnap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(mobLv, rank);
+                xp = enemySnap.XpReward;
+                int jp = enemySnap.JobPointsReward;
+                int gold = enemySnap.SovereignsReward;
 
-            // Apenas XP vai direto! Pilha 3D de SOB e itens 3D caem fisicamente no chão.
-            Vector3 mobPos = m.T != null ? m.T.position : (_hero != null ? _hero.position : Vector3.zero);
-            var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
-            lootMgr.SpawnMonsterLootDrops(
-                mobPos,
-                gold,
-                drops,
-                groundYSampler: (pt, defY) =>
+                CombatUnitState primarySpilloverUnit = null;
+                if (killer != null && killer.IsPlayerTeam && killer.IsAlive && squad.Contains(killer))
+                    primarySpilloverUnit = killer;
+                else if (_heroUnit != null && _heroUnit.IsAlive && squad.Contains(_heroUnit))
+                    primarySpilloverUnit = _heroUnit;
+
+                bool spilloverApplied = false;
+                for (int i = 0; i < squad.Count; i++)
                 {
-                    float gy = ProbeGround(pt + Vector3.up * 2.5f, out bool hit);
-                    return hit ? gy : defY;
-                });
+                    var member = squad[i];
+                    if (member == null || !member.IsAlive) continue;
+                    bool grantSpillover = !spilloverApplied && (primarySpilloverUnit == null || ReferenceEquals(member, primarySpilloverUnit));
+                    if (grantSpillover) spilloverApplied = true;
+                    var res = ExperienceSystem.AwardExperience(member, xp, jp, grantSpillover ? squad : null);
+                    if (i == 0) levelsGainedTotal = res.levelsGained;
+                }
+
+                var wpnXpRes = Session.AwardCombatKillWeaponMasteryXp(xp);
+                if (wpnXpRes != null && (wpnXpRes.WeaponLeveledUp || wpnXpRes.MasteryLeveledUp))
+                {
+                    string kindName = PlanetDiscover.Core.Items.BlacksmithEnchantAndDismantleSystem.GetWeaponKindDisplayName(wpnXpRes.WeaponKind);
+                    _hud?.Toast($"✦ {wpnXpRes.WeaponName} +{wpnXpRes.NewWeaponLevel}! Maestria {kindName}: Nv. {wpnXpRes.NewMasteryLevel}/17", 3.2f);
+                    if (_heroUnit != null) OnModalUnitEquipmentChanged(_heroUnit);
+                }
+
+                if (rank == PlanetDiscover.Core.Monsters.MonsterCombatRank.General)
+                {
+                    float dustMult = _heroUnit != null ? _heroUnit.PotionCrystalDustMultiplier : 1.0f;
+                    int crystalDust = System.Math.Max(1, Mathf.RoundToInt(enemySnap.CrystalDustReward * dustMult));
+                    Session.CrystalDust += crystalDust;
+                    if (Application.isPlaying)
+                    {
+                        FloatingDamageNumberSystem.SpawnDiscreetNotice(
+                            mobPos + Vector3.up * Mathf.Min(MobHeight(m.Kind) + 0.55f, 3.6f),
+                            $"+{crystalDust} Pó de Estrela");
+                    }
+                }
+
+                // Todo personagem que mata gera drop: a Sorte é a de quem matou (Valerius, Aurelia...), senão a do herói.
+                var drops = PlanetDiscover.Core.Monsters.KillDropRules.Roll(speciesId, Session.LootRng ?? Session.Rng, killer, _heroUnit, mobLv, rank);
+                if ((drops == null || drops.Count == 0) && Random.value < (m.Def.IsElite ? 0.65f : 0.24f))
+                {
+                    if (drops == null) drops = new List<PlanetDiscover.Core.Monsters.RolledDropResult>(1);
+                    string dropId = Random.value < 0.65f ? "pot_heal_t2" : "pot_mana";
+                    var dDef = ItemCatalog.Get(dropId);
+                    drops.Add(new PlanetDiscover.Core.Monsters.RolledDropResult
+                    {
+                        ItemId = dropId,
+                        Quantity = 1,
+                        RarityTier = dDef != null ? dDef.RarityTier : EquipmentRarityTier.Normal
+                    });
+                }
+
+                // Apenas XP (e Pó de Estrela de Elite) vai direto! Pilha 3D de SOB e itens 3D caem fisicamente no chão.
+                var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
+                lootMgr.SpawnMonsterLootDrops(
+                    mobPos,
+                    gold,
+                    drops,
+                    groundYSampler: (pt, defY) =>
+                    {
+                        float gy = ProbeGround(pt + Vector3.up * 2.5f, out bool hit);
+                        return hit ? gy : defY;
+                    });
+            }
+            else if (Application.isPlaying)
+            {
+                FloatingDamageNumberSystem.SpawnDiscreetNotice(
+                    mobPos + Vector3.up * Mathf.Min(MobHeight(m.Kind) + 0.35f, 3.4f),
+                    LevelGapRewardPolicy.NoRewardFloatingText);
+            }
 
             if (Session.Bestiary != null)
                 Session.Bestiary.RecordKill(speciesId, 1);

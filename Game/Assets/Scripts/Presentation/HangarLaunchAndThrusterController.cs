@@ -42,6 +42,8 @@ namespace PlanetDiscover.Presentation
         private Material _innerMat;
         private Material _outerMat;
         private Material _nozzleHaloMat;
+        private Material _mach1Mat;
+        private Material _mach2Mat;
         private Light _thrusterLight;
         private ParticleSystem _exhaustPs;
         private ParticleSystem _groundWashPs;
@@ -130,9 +132,9 @@ namespace PlanetDiscover.Presentation
             // 3. Halo incandescente na boca do propulsor
             _nozzleHalo = CreateNozzleHalo("NozzleGlowHalo", _plumeRoot, _identityColor, out _nozzleHaloRenderer, out _nozzleHaloMat);
 
-            // 4. Anéis de choque Mach (Mach diamonds) sob alta potência / overdrive
-            _machRing1 = CreateMachRing("MachRing1", _plumeRoot, _identityColor, out _mach1Renderer);
-            _machRing2 = CreateMachRing("MachRing2", _plumeRoot, Color.Lerp(_identityColor, Color.white, 0.45f), out _mach2Renderer);
+            // 4. Anéis de choque Mach (Mach diamonds) sob alta potência / overdrive (AAA SpaceProps)
+            _machRing1 = CreateMachRing("MachRing1", _plumeRoot, _identityColor, out _mach1Renderer, out _mach1Mat);
+            _machRing2 = CreateMachRing("MachRing2", _plumeRoot, Color.Lerp(_identityColor, Color.white, 0.45f), out _mach2Renderer, out _mach2Mat);
 
             // 5. Luz dinâmica da turbina
             var lightGo = new GameObject("ThrusterPointLight");
@@ -217,11 +219,11 @@ namespace PlanetDiscover.Presentation
                     {
                         float pulse = 0.88f + Mathf.Sin((timeNow + _flickerSeed) * 64f) * 0.20f;
                         _machRing1.localPosition = new Vector3(0f, -len * 0.30f, 0f);
-                        _machRing1.localScale = new Vector3(rad * 0.98f * pulse, rad * 0.14f, rad * 0.98f * pulse);
+                        _machRing1.localScale = new Vector3(rad * 0.98f * pulse, rad * 0.45f, rad * 0.98f * pulse);
                         _machRing2.localPosition = new Vector3(0f, -len * 0.58f, 0f);
-                        _machRing2.localScale = new Vector3(rad * 0.72f * pulse, rad * 0.12f, rad * 0.72f * pulse);
-                        UpdateMachColor(_mach1Renderer, liveColor);
-                        UpdateMachColor(_mach2Renderer, Color.Lerp(liveColor, Color.white, 0.45f));
+                        _machRing2.localScale = new Vector3(rad * 0.72f * pulse, rad * 0.38f, rad * 0.72f * pulse);
+                        UpdateMachColor(_mach1Mat, liveColor);
+                        UpdateMachColor(_mach2Mat, Color.Lerp(liveColor, Color.white, 0.45f));
                     }
                 }
             }
@@ -257,16 +259,27 @@ namespace PlanetDiscover.Presentation
             }
         }
 
-        private static void UpdateMachColor(MeshRenderer mr, Color col)
+        private static void UpdateMachColor(Material mat, Color col)
         {
-            if (mr == null || mr.sharedMaterial == null) return;
-            var mat = mr.sharedMaterial;
+            if (mat == null) return;
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", new Color(col.r, col.g, col.b, 0.72f));
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", new Color(col.r, col.g, col.b, 0.72f));
         }
 
         private void OnDestroy()
         {
+            if (_mach1Mat != null)
+            {
+                if (Application.isPlaying) Destroy(_mach1Mat);
+                else DestroyImmediate(_mach1Mat);
+                _mach1Mat = null;
+            }
+            if (_mach2Mat != null)
+            {
+                if (Application.isPlaying) Destroy(_mach2Mat);
+                else DestroyImmediate(_mach2Mat);
+                _mach2Mat = null;
+            }
             if (_groundWashTransform != null && _groundWashTransform.parent != transform)
             {
                 if (Application.isPlaying) Destroy(_groundWashTransform.gameObject);
@@ -324,21 +337,49 @@ namespace PlanetDiscover.Presentation
             return go.transform;
         }
 
-        private Transform CreateMachRing(string name, Transform parent, Color col, out MeshRenderer mr)
+        private Transform CreateMachRing(string name, Transform parent, Color col, out MeshRenderer mr, out Material mat)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = name;
-            var colComp = go.GetComponent<Collider>();
-            if (colComp != null)
+            var prefab = Resources.Load<GameObject>("Models/SpaceProps/space_starmap_warp_ring");
+            GameObject go;
+            if (prefab != null)
             {
-                if (Application.isPlaying) Destroy(colComp);
-                else DestroyImmediate(colComp);
+                go = Instantiate(prefab, parent);
+                go.name = name;
+                go.transform.localPosition = Vector3.zero;
+                go.transform.localRotation = Quaternion.identity;
+                go.transform.localScale = Vector3.one;
+                var cols = go.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    if (cols[i] == null) continue;
+                    if (Application.isPlaying) Destroy(cols[i]);
+                    else DestroyImmediate(cols[i]);
+                }
             }
-            go.transform.SetParent(parent, false);
-            mr = go.GetComponent<MeshRenderer>();
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
-            mr.sharedMaterial = CreateTransparentEmissiveMaterial(new Color(col.r, col.g, col.b, 0.78f), 3.2f);
+            else
+            {
+                go = new GameObject(name);
+                go.transform.SetParent(parent, false);
+                var mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = _sharedNozzleGlowMesh;
+                go.AddComponent<MeshRenderer>();
+            }
+
+            mat = CreateTransparentEmissiveMaterial(new Color(col.r, col.g, col.b, 0.78f), 3.2f);
+            mr = null;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                int count = r.sharedMaterials != null && r.sharedMaterials.Length > 0 ? r.sharedMaterials.Length : 1;
+                var mats = new Material[count];
+                for (int m = 0; m < count; m++) mats[m] = mat;
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                if (mr == null && r is MeshRenderer meshR) mr = meshR;
+            }
             return go.transform;
         }
 
@@ -686,6 +727,15 @@ namespace PlanetDiscover.Presentation
         private bool _hasHangarBound;
 
         private readonly Dictionary<string, HangarShipLiveEntry> _liveShips = new Dictionary<string, HangarShipLiveEntry>();
+        private readonly List<Material> _runtimeMaterials = new List<Material>();
+
+        private void OnDestroy()
+        {
+            ClearAllLiveShips();
+            for (int i = 0; i < _runtimeMaterials.Count; i++)
+                SafeDestroy(_runtimeMaterials[i]);
+            _runtimeMaterials.Clear();
+        }
 
         public void EnsureRoot(Transform parent)
         {
@@ -731,29 +781,25 @@ namespace PlanetDiscover.Presentation
             _shaftLight.range = 7.5f;
             _shaftLight.intensity = 0f;
 
-            // Feixe luminoso vertical saindo do poço quando a escotilha abre
-            _shaftBeamGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            _shaftBeamGo.name = "HangarShaftVolumetricBeam";
-            var col = _shaftBeamGo.GetComponent<Collider>();
-            if (col != null) SafeDestroy(col);
-            _shaftBeamGo.transform.SetParent(hangarGo.transform, false);
+            // Feixe luminoso vertical saindo do poço quando a escotilha abre (AAA SpaceProps)
+            _shaftBeamGo = InstantiateSpaceProp("Models/SpaceProps/space_skill_field_emitter", "HangarShaftVolumetricBeam", hangarGo.transform);
             _shaftBeamGo.transform.localPosition = new Vector3(0.48f, 2.2f, -0.18f);
-            _shaftBeamGo.transform.localScale = new Vector3(0.75f, 1.35f, 0.65f);
-            var mr = _shaftBeamGo.GetComponent<MeshRenderer>();
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
+            _shaftBeamGo.transform.localScale = new Vector3(0.75f, 2.60f, 0.65f);
             var beamShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
             var beamMat = new Material(beamShader);
             var beamCol = new Color(0.08f, 0.92f, 1.0f, 0.22f);
-            beamMat.SetColor("_BaseColor", beamCol);
-            beamMat.SetColor("_Color", beamCol);
-            beamMat.SetFloat("_Surface", 1f);
-            beamMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-            beamMat.SetInt("_DstBlend", (int)BlendMode.One);
-            beamMat.SetInt("_ZWrite", 0);
+            if (beamMat.HasProperty("_BaseColor")) beamMat.SetColor("_BaseColor", beamCol);
+            if (beamMat.HasProperty("_Color")) beamMat.SetColor("_Color", beamCol);
+            if (beamMat.HasProperty("_Surface")) beamMat.SetFloat("_Surface", 1f);
+            if (beamMat.HasProperty("_Blend")) beamMat.SetFloat("_Blend", 2f);
+            if (beamMat.HasProperty("_SrcBlend")) beamMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            if (beamMat.HasProperty("_DstBlend")) beamMat.SetInt("_DstBlend", (int)BlendMode.One);
+            if (beamMat.HasProperty("_ZWrite")) beamMat.SetInt("_ZWrite", 0);
             beamMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            beamMat.SetOverrideTag("RenderType", "Transparent");
             beamMat.renderQueue = (int)RenderQueue.Transparent + 5;
-            mr.sharedMaterial = beamMat;
+            _runtimeMaterials.Add(beamMat);
+            ApplyMaterialToAllRenderers(_shaftBeamGo, beamMat, castShadows: false, receiveShadows: false);
             _shaftBeamGo.SetActive(false);
 
             // Luz quente da fornalha/tambor de fundição (pulsa enquanto constrói naves!)
@@ -827,7 +873,7 @@ namespace PlanetDiscover.Presentation
                     if (maxHatchOpen > 0.04f)
                     {
                         float bw = 0.78f * maxHatchOpen;
-                        _shaftBeamGo.transform.localScale = new Vector3(bw, 1.45f, bw * 0.85f);
+                        _shaftBeamGo.transform.localScale = new Vector3(bw, 2.60f, bw * 0.85f);
                     }
                 }
                 if (_furnaceLight != null)
@@ -919,7 +965,7 @@ namespace PlanetDiscover.Presentation
                         timeNow);
                 }
 
-                // Atualiza anel luminoso indicador do pad
+                // Atualiza anel luminoso indicador do pad (space_starmap_warp_ring já é horizontal Y-up!)
                 if (entry.PadBeaconRing != null)
                 {
                     entry.PadBeaconRing.transform.position = padWorldPos + new Vector3(0f, 0.04f, 0f);
@@ -927,7 +973,7 @@ namespace PlanetDiscover.Presentation
                         ? 1.0f + Mathf.Sin(timeNow * 10f) * 0.14f
                         : 0.92f;
                     float ringSize = (ship.RequiredPadSquares >= 3 ? 0.92f : 0.68f) * pulse;
-                    entry.PadBeaconRing.transform.localScale = new Vector3(ringSize, ringSize, 1f);
+                    entry.PadBeaconRing.transform.localScale = new Vector3(ringSize, 0.35f, ringSize);
                 }
             }
 
@@ -981,15 +1027,41 @@ namespace PlanetDiscover.Presentation
                 model.transform.localPosition = new Vector3(0f, 1.45f, 0f);
                 // Modelos no Blender têm nariz em +Y e cauda/bocal em -Y; girando -180 em X deixa nariz apontando para +Y (vertical SpaceX) e bocal apontando para baixo (-Y)!
                 model.transform.localRotation = Quaternion.Euler(-180f, 0f, 0f);
+                StripCollidersRecursive(model);
             }
             else
             {
-                var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                var c = body.GetComponent<Collider>();
-                if (c != null) SafeDestroy(c);
-                body.transform.SetParent(root.transform, false);
-                body.transform.localPosition = new Vector3(0f, 1.1f, 0f);
-                body.transform.localScale = new Vector3(0.6f, 1.1f, 0.6f);
+                var fallbackPrefab = Resources.Load<GameObject>("Models/Ships/ship_interceptor_t1")
+                    ?? Resources.Load<GameObject>("Models/Ships/ship_cosmic_base")
+                    ?? Resources.Load<GameObject>("Models/SpaceProps/space_hangar_thruster_nozzle");
+                GameObject body;
+                if (fallbackPrefab != null)
+                {
+                    body = Instantiate(fallbackPrefab, root.transform);
+                    body.name = "ShipFallbackModel";
+                    body.transform.localPosition = new Vector3(0f, 1.1f, 0f);
+                    body.transform.localScale = Vector3.one * 0.85f;
+                    StripCollidersRecursive(body);
+                    AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(body, "space_hangar_thruster_nozzle");
+                }
+                else
+                {
+                    body = InstantiateSpaceProp("Models/SpaceProps/space_hangar_thruster_nozzle", "ShipFallbackModel", root.transform);
+                    body.transform.localPosition = new Vector3(0f, 1.1f, 0f);
+                }
+            }
+
+            // Bocal vetorial AAA acima do jato de turbina
+            var nozzlePrefab = Resources.Load<GameObject>("Models/SpaceProps/space_hangar_thruster_nozzle");
+            if (nozzlePrefab != null)
+            {
+                var nozzleCollar = Instantiate(nozzlePrefab, root.transform);
+                nozzleCollar.name = "ThrusterNozzleBell";
+                nozzleCollar.transform.localPosition = new Vector3(0f, 0.14f, 0f);
+                nozzleCollar.transform.localRotation = Quaternion.identity;
+                nozzleCollar.transform.localScale = Vector3.one * (ship.Role == CombatShipRole.TankBomber ? 0.42f : 0.34f);
+                StripCollidersRecursive(nozzleCollar);
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(nozzleCollar, "space_hangar_thruster_nozzle");
             }
 
             // Anexa o VFX AAA de turbina exatamente na base/bocal da nave apontando para baixo (-Y)
@@ -1002,27 +1074,24 @@ namespace PlanetDiscover.Presentation
                 scale: rigScale,
                 enableGroundWash: true);
 
-            // Anel indicador luminoso no pad do pátio
-            var ring = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            ring.name = $"PadBeacon_{ship.ShipId}";
-            var rc = ring.GetComponent<Collider>();
-            if (rc != null) SafeDestroy(rc);
-            ring.transform.SetParent(_shipsRoot, false);
-            ring.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-            var mr = ring.GetComponent<MeshRenderer>();
-            mr.shadowCastingMode = ShadowCastingMode.Off;
+            // Anel indicador luminoso no pad do pátio (space_starmap_warp_ring já é plano horizontal Y-up!)
+            var ring = InstantiateSpaceProp("Models/SpaceProps/space_starmap_warp_ring", $"PadBeacon_{ship.ShipId}", _shipsRoot);
+            ring.transform.rotation = Quaternion.identity;
             var idCol = ShipThrusterVfxRig.GetRoleIdentityColor(ship.Role);
             var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
             var rMat = new Material(sh);
-            rMat.SetColor("_BaseColor", new Color(idCol.r, idCol.g, idCol.b, 0.42f));
-            rMat.SetColor("_Color", new Color(idCol.r, idCol.g, idCol.b, 0.42f));
-            rMat.SetFloat("_Surface", 1f);
-            rMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-            rMat.SetInt("_DstBlend", (int)BlendMode.One);
-            rMat.SetInt("_ZWrite", 0);
+            if (rMat.HasProperty("_BaseColor")) rMat.SetColor("_BaseColor", new Color(idCol.r, idCol.g, idCol.b, 0.42f));
+            if (rMat.HasProperty("_Color")) rMat.SetColor("_Color", new Color(idCol.r, idCol.g, idCol.b, 0.42f));
+            if (rMat.HasProperty("_Surface")) rMat.SetFloat("_Surface", 1f);
+            if (rMat.HasProperty("_Blend")) rMat.SetFloat("_Blend", 2f);
+            if (rMat.HasProperty("_SrcBlend")) rMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            if (rMat.HasProperty("_DstBlend")) rMat.SetInt("_DstBlend", (int)BlendMode.One);
+            if (rMat.HasProperty("_ZWrite")) rMat.SetInt("_ZWrite", 0);
             rMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            rMat.SetOverrideTag("RenderType", "Transparent");
             rMat.renderQueue = (int)RenderQueue.Transparent + 2;
-            mr.sharedMaterial = rMat;
+            _runtimeMaterials.Add(rMat);
+            var mr = ApplyMaterialToAllRenderers(ring, rMat, castShadows: false, receiveShadows: false);
 
             return new HangarShipLiveEntry
             {
@@ -1033,6 +1102,59 @@ namespace PlanetDiscover.Presentation
                 PadBeaconRing = ring,
                 PadBeaconRenderer = mr
             };
+        }
+
+        private static GameObject InstantiateSpaceProp(string resourcePath, string objName, Transform parent)
+        {
+            var prefab = Resources.Load<GameObject>(resourcePath)
+                ?? Resources.Load<GameObject>("Models/SpaceProps/space_starmap_node");
+            GameObject go;
+            if (prefab != null)
+            {
+                go = Instantiate(prefab, parent);
+                go.name = objName;
+                go.transform.localPosition = Vector3.zero;
+                go.transform.localRotation = Quaternion.identity;
+                go.transform.localScale = Vector3.one;
+                StripCollidersRecursive(go);
+            }
+            else
+            {
+                go = new GameObject(objName);
+                go.transform.SetParent(parent, false);
+                var mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = SpaceFlightWorld3DController.BuildSmoothStarSphereMesh("HangarLaunchFallbackMesh", 12, 8);
+                go.AddComponent<MeshRenderer>();
+            }
+            return go;
+        }
+
+        private static void StripCollidersRecursive(GameObject root)
+        {
+            if (root == null) return;
+            var cols = root.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+                if (cols[i] != null) SafeDestroy(cols[i]);
+        }
+
+        private static MeshRenderer ApplyMaterialToAllRenderers(GameObject root, Material mat, bool castShadows, bool receiveShadows)
+        {
+            MeshRenderer first = null;
+            if (root == null || mat == null) return null;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                int count = r.sharedMaterials != null && r.sharedMaterials.Length > 0 ? r.sharedMaterials.Length : 1;
+                var mats = new Material[count];
+                for (int m = 0; m < count; m++) mats[m] = mat;
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                r.receiveShadows = receiveShadows;
+                if (first == null && r is MeshRenderer mr) first = mr;
+            }
+            return first;
         }
 
         private static Transform FindChildRecursive(Transform root, string exactName)

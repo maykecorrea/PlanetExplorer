@@ -74,7 +74,7 @@ namespace PlanetDiscover.Editor
                     importer.maxTextureSize = 1024;
                 else if (normalized.Contains("/Portraits/") || normalized.Contains("/Deities/"))
                     importer.maxTextureSize = 512;
-                else if (normalized.Contains("/Loading/"))
+                else if (normalized.Contains("/Loading/") || normalized.Contains("/PlanetaryConquest/"))
                     importer.maxTextureSize = 2048;
                 else
                     importer.maxTextureSize = 1024;

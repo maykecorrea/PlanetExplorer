@@ -168,6 +168,7 @@ namespace PlanetDiscover.Presentation.UI
 
         private void OnDestroy()
         {
+            _spotlight?.DisposeBlurResources();
             PlanetDiscover.Presentation.Input.UIInputBlocker.UnregisterPickArea(_card);
             PlanetDiscover.Presentation.Input.UIInputBlocker.UnregisterPickArea(_confirm);
             HudSafeArea.Changed -= Relayout;
@@ -313,23 +314,37 @@ namespace PlanetDiscover.Presentation.UI
             _layer.style.right = 0;
             _layer.style.bottom = 0;
 
-            // Coach AAA não bloqueante: foca e desfoca o entorno do objetivo no HUD/mundo + setinha animada,
+            // Coach AAA não bloqueante com Backdrop Blur real + recorte spotlight nítido + ponteiro holográfico,
             // mantendo o mundo 3D 100% clicável e jogável para prática imediata.
-            _spotlight = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.42f);
+            _spotlight = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.62f);
             _layer.Add(_spotlight);
 
             _card = new VisualElement { name = CardName, pickingMode = PickingMode.Position };
             _card.AddToClassList("pd-tut-card");
             _card.style.position = Position.Absolute;
+            TutorialAaaTheme.ApplyModalFrame(_card, CosmicTheme.Gold, compact: false);
 
-            // Cabeçalho moderno: pílula de etapa (TUTORIAL · PASSO X/8) + barra segmentada de progresso
+            // Cabeçalho AAA: medalhão de passo + pílula de etapa (TUTORIAL · PASSO X/11) + barra segmentada dourado-ciano
             var headerRow = new VisualElement { name = "gameplay_tutorial_header", pickingMode = PickingMode.Ignore };
             headerRow.AddToClassList("pd-tut-header-row");
+
+            var kickerCluster = new VisualElement { pickingMode = PickingMode.Ignore };
+            kickerCluster.style.flexDirection = FlexDirection.Row;
+            kickerCluster.style.alignItems = Align.Center;
+            kickerCluster.style.flexShrink = 0;
+
+            var stepBadge = TutorialAaaTheme.CreateStepBadge(32f, "gameplay_tutorial_step_badge");
+            kickerCluster.Add(stepBadge);
 
             _kicker = new Label("TUTORIAL") { name = "gameplay_tutorial_kicker" };
             _kicker.AddToClassList("pd-tut-kicker");
             _kicker.pickingMode = PickingMode.Ignore;
-            headerRow.Add(_kicker);
+            _kicker.style.backgroundColor = new Color(0.055f, 0.125f, 0.220f, 0.92f);
+            _kicker.style.borderTopColor = _kicker.style.borderBottomColor =
+                _kicker.style.borderLeftColor = _kicker.style.borderRightColor = new Color(0.32f, 0.88f, 1.00f, 0.56f);
+            _kicker.style.color = new Color(0.70f, 0.95f, 1.00f, 1f);
+            kickerCluster.Add(_kicker);
+            headerRow.Add(kickerCluster);
 
             _progressRow = new VisualElement { name = "gameplay_tutorial_progress", pickingMode = PickingMode.Ignore };
             _progressRow.AddToClassList("pd-tut-progress");
@@ -337,6 +352,9 @@ namespace PlanetDiscover.Presentation.UI
             {
                 var seg = new VisualElement { pickingMode = PickingMode.Ignore };
                 seg.AddToClassList("pd-tut-progress-seg");
+                seg.style.height = 6;
+                seg.style.borderTopLeftRadius = seg.style.borderTopRightRadius =
+                    seg.style.borderBottomLeftRadius = seg.style.borderBottomRightRadius = 3;
                 _progressSegments[i] = seg;
                 _progressRow.Add(seg);
             }
@@ -346,19 +364,28 @@ namespace PlanetDiscover.Presentation.UI
             _title = new Label { name = "gameplay_tutorial_title" };
             _title.AddToClassList("pd-tut-title");
             _title.pickingMode = PickingMode.Ignore;
+            _title.style.color = TutorialAaaTheme.GoldBright;
+            _title.style.fontSize = 24f;
+            _title.style.unityFontStyleAndWeight = FontStyle.Bold;
             _card.Add(_title);
 
             var divider = new VisualElement { pickingMode = PickingMode.Ignore };
             divider.AddToClassList("pd-tut-divider");
+            divider.style.height = 1.5f;
+            divider.style.backgroundColor = new Color(0.88f, 0.72f, 0.34f, 0.42f);
             _card.Add(divider);
 
             _body = new Label { name = "gameplay_tutorial_body" };
             _body.AddToClassList("pd-tut-body");
             _body.pickingMode = PickingMode.Ignore;
+            _body.style.color = new Color(0.92f, 0.96f, 1.00f, 1f);
             _card.Add(_body);
 
             _keysRow = new VisualElement { name = "gameplay_tutorial_keys", pickingMode = PickingMode.Ignore };
             _keysRow.AddToClassList("pd-tut-keys");
+            _keysRow.style.backgroundColor = new Color(0.036f, 0.068f, 0.135f, 0.90f);
+            _keysRow.style.borderTopColor = _keysRow.style.borderBottomColor =
+                _keysRow.style.borderLeftColor = _keysRow.style.borderRightColor = new Color(0.32f, 0.78f, 0.98f, 0.34f);
             _card.Add(_keysRow);
 
             // Sem ScrollView: o resumo precisa caber inteiro em 1920×1080, sem barra.
@@ -380,19 +407,21 @@ namespace PlanetDiscover.Presentation.UI
             _footer = new Label { name = "gameplay_tutorial_footer" };
             _footer.AddToClassList("pd-tut-footer");
             _footer.pickingMode = PickingMode.Ignore;
+            _footer.style.backgroundColor = new Color(0.045f, 0.105f, 0.195f, 0.88f);
+            _footer.style.borderLeftColor = TutorialAaaTheme.CyanGlow;
+            _footer.style.color = new Color(0.84f, 0.94f, 1.00f, 1f);
             _card.Add(_footer);
 
             _card.style.flexDirection = FlexDirection.Column;
 
-            // Rodapé de ações com botões Tailwind suaves e sutis
+            // Rodapé de ações com botões AAA esculpidos (obsidiana-ciano secundário e ouro imperial primário)
             var actions = new VisualElement { name = "gameplay_tutorial_actions" };
             actions.AddToClassList("pd-tut-actions");
 
             _skipBtn = new Button(FromUiButton(RequestSkip)) { name = SkipButtonName, text = GameplayTutorialCopy.SkipButton };
             _skipBtn.AddToClassList("pd-tw-btn");
             _skipBtn.AddToClassList("pd-tw-btn-slate");
-            _skipBtn.style.height = 42;
-            _skipBtn.style.minWidth = 156;
+            TutorialAaaTheme.ApplySecondaryButton(_skipBtn, height: 42f, minWidth: 158f, cyanTint: false);
             _skipBtn.style.fontSize = 12f;
             _skipBtn.style.marginRight = 8;
             actions.Add(_skipBtn);
@@ -400,8 +429,7 @@ namespace PlanetDiscover.Presentation.UI
             _replayBtn = new Button(FromUiButton(RestartStepByStep)) { name = ReplayButtonName, text = GameplayTutorialCopy.ReplayStepsButton };
             _replayBtn.AddToClassList("pd-tw-btn");
             _replayBtn.AddToClassList("pd-tw-btn-cyan");
-            _replayBtn.style.height = 42;
-            _replayBtn.style.minWidth = 180;
+            TutorialAaaTheme.ApplySecondaryButton(_replayBtn, height: 42f, minWidth: 184f, cyanTint: true);
             _replayBtn.style.fontSize = 12.5f;
             _replayBtn.style.marginRight = 8;
             _replayBtn.style.display = DisplayStyle.None;
@@ -420,8 +448,7 @@ namespace PlanetDiscover.Presentation.UI
             };
             _prevBtn.AddToClassList("pd-tw-btn");
             _prevBtn.AddToClassList("pd-tw-btn-cyan");
-            _prevBtn.style.height = 42;
-            _prevBtn.style.minWidth = 114;
+            TutorialAaaTheme.ApplySecondaryButton(_prevBtn, height: 42f, minWidth: 118f, cyanTint: true);
             _prevBtn.style.fontSize = 13f;
             _prevBtn.style.marginRight = 8;
             rightGroup.Add(_prevBtn);
@@ -433,8 +460,7 @@ namespace PlanetDiscover.Presentation.UI
             };
             _nextBtn.AddToClassList("pd-tw-btn");
             _nextBtn.AddToClassList("pd-tw-btn-gold");
-            _nextBtn.style.height = 42;
-            _nextBtn.style.minWidth = 156;
+            TutorialAaaTheme.ApplyPrimaryButton(_nextBtn, height: 44f, minWidth: 164f);
             _nextBtn.style.fontSize = 13.5f;
             rightGroup.Add(_nextBtn);
 
@@ -457,15 +483,18 @@ namespace PlanetDiscover.Presentation.UI
             _confirm = new VisualElement { name = ConfirmName, pickingMode = PickingMode.Position };
             _confirm.AddToClassList("pd-tut-confirm");
             _confirm.style.position = Position.Absolute;
+            TutorialAaaTheme.ApplyModalFrame(_confirm, new Color(0.96f, 0.44f, 0.36f, 1f), compact: true);
 
             var title = new Label(GameplayTutorialCopy.SkipConfirmTitle);
             title.AddToClassList("pd-tut-title");
-            title.style.fontSize = 21;
+            title.style.fontSize = 20;
+            title.style.color = TutorialAaaTheme.GoldBright;
             title.pickingMode = PickingMode.Ignore;
             _confirm.Add(title);
 
             var divider = new VisualElement { pickingMode = PickingMode.Ignore };
             divider.AddToClassList("pd-tut-divider");
+            divider.style.backgroundColor = new Color(0.92f, 0.72f, 0.34f, 0.38f);
             _confirm.Add(divider);
 
             var body = new Label(GameplayTutorialCopy.SkipConfirmBody);
@@ -480,7 +509,7 @@ namespace PlanetDiscover.Presentation.UI
             var no = new Button(FromUiButton(CancelSkip)) { name = "gameplay_tutorial_skip_no", text = GameplayTutorialCopy.SkipConfirmNo };
             no.AddToClassList("pd-tw-btn");
             no.AddToClassList("pd-tw-btn-cyan");
-            no.style.height = 42;
+            TutorialAaaTheme.ApplySecondaryButton(no, height: 42f, minWidth: 140f, cyanTint: true);
             no.style.flexGrow = 1;
             no.style.fontSize = 13f;
             no.style.marginRight = 10;
@@ -489,7 +518,7 @@ namespace PlanetDiscover.Presentation.UI
             var yes = new Button(FromUiButton(ConfirmSkip)) { name = "gameplay_tutorial_skip_yes", text = GameplayTutorialCopy.SkipConfirmYes };
             yes.AddToClassList("pd-tw-btn");
             yes.AddToClassList("pd-tw-btn-crimson");
-            yes.style.height = 42;
+            TutorialAaaTheme.ApplyPrimaryButton(yes, height: 42f, minWidth: 140f);
             yes.style.flexGrow = 1;
             yes.style.fontSize = 13f;
             row.Add(yes);
@@ -513,6 +542,7 @@ namespace PlanetDiscover.Presentation.UI
             bool summary = Flow.IsSummary;
             bool confirm = Flow.IsAwaitingSkipConfirm;
             int stepIdx = (int)Flow.CurrentStep;
+            bool stepChanged = _paintedStep != Flow.CurrentStep || _paintedSummaryOnly != Flow.IsSummaryOnly;
 
             // Os passos já vêm no idioma ativo (GameplayTutorialCopy usa LocalizationCatalog.T): o tradutor global não os toca.
             // O cartão final (resumo) continua passando pelo catálogo PT→EN.
@@ -541,8 +571,23 @@ namespace PlanetDiscover.Presentation.UI
                     if (seg == null) continue;
                     seg.RemoveFromClassList("pd-tut-progress-seg--done");
                     seg.RemoveFromClassList("pd-tut-progress-seg--active");
-                    if (i < stepIdx) seg.AddToClassList("pd-tut-progress-seg--done");
-                    else if (i == stepIdx) seg.AddToClassList("pd-tut-progress-seg--active");
+                    if (i < stepIdx)
+                    {
+                        seg.AddToClassList("pd-tut-progress-seg--done");
+                        seg.style.width = 16;
+                        seg.style.backgroundColor = TutorialAaaTheme.GoldWarm;
+                    }
+                    else if (i == stepIdx)
+                    {
+                        seg.AddToClassList("pd-tut-progress-seg--active");
+                        seg.style.width = 28;
+                        seg.style.backgroundColor = TutorialAaaTheme.CyanGlow;
+                    }
+                    else
+                    {
+                        seg.style.width = 12;
+                        seg.style.backgroundColor = new Color(0.28f, 0.38f, 0.56f, 0.45f);
+                    }
                 }
             }
 
@@ -566,6 +611,10 @@ namespace PlanetDiscover.Presentation.UI
 
             RuntimeEnglishTextTranslator.ApplyToVisualTree(_layer, GameSettingsManager.CurrentLanguage);
             Relayout();
+            if (stepChanged && !confirm)
+                TutorialAaaTheme.PlayCardEntranceAnimation(_card);
+            else if (confirm)
+                TutorialAaaTheme.PlayCardEntranceAnimation(_confirm);
         }
 
         private void RebuildSummaryRows(bool summary)
@@ -952,78 +1001,107 @@ namespace PlanetDiscover.Presentation.UI
             if (_layer == null || _card == null || !IsVisible) return;
             float w = _layer.layout.width > 10f ? _layer.layout.width : GameplayTutorialLayout.ReferenceWidth;
             float h = _layer.layout.height > 10f ? _layer.layout.height : GameplayTutorialLayout.ReferenceHeight;
-            var card = GameplayTutorialLayout.ComputeCard(w, h, HudSafeArea.RightInset, Flow.IsSummary);
+            float rightInset = HudSafeArea.RightInset;
+
+            bool wantSpotlight = !Flow.IsSummary && !Flow.IsSummaryOnly && !Flow.IsAwaitingSkipConfirm;
+            Rect spotTarget = default;
+            Color spotAccent = CosmicTheme.Gold;
+            bool hasSpot = wantSpotlight && TryResolveStepSpotlight(Flow.CurrentStep, w, h, rightInset, out spotTarget, out spotAccent);
+            if (!hasSpot)
+            {
+                spotTarget = default;
+                spotAccent = CosmicTheme.Gold;
+            }
+
+            var card = GameplayTutorialLayout.ComputeCardAvoidingSpotlight(w, h, rightInset, Flow.IsSummary, spotTarget, hasSpot);
             ApplyRect(_card, card);
+            Rect cardTopDown = GameplayTutorialLayout.ToTopDownRect(card, h);
+
             if (_confirm != null && Flow.IsAwaitingSkipConfirm)
             {
-                var conf = GameplayTutorialLayout.ComputeConfirm(w, h, HudSafeArea.RightInset);
+                var conf = GameplayTutorialLayout.ComputeConfirm(w, h, rightInset);
                 ApplyRect(_confirm, conf);
                 _confirm.BringToFront();
             }
-            UpdateGameplaySpotlight(w, h);
+
+            if (_spotlight == null) return;
+            if (hasSpot)
+            {
+                _spotlight.SetAvoidCardRect(cardTopDown);
+                _spotlight.FocusRect(spotTarget, padding: 8f, accent: spotAccent);
+            }
+            else if (Flow.IsSummary || Flow.IsSummaryOnly || Flow.IsAwaitingSkipConfirm)
+            {
+                _spotlight.ClearAvoidCardRect();
+                _spotlight.SetBackdropBlurOnly(true);
+            }
+            else
+            {
+                _spotlight.ClearAvoidCardRect();
+                _spotlight.ClearFocus();
+            }
         }
 
-        private void UpdateGameplaySpotlight(float w, float h)
+        /// <summary>
+        /// Resolve o retângulo de foco (coordenadas top-down UI Toolkit) e a cor de destaque para cada passo do tutorial.
+        /// </summary>
+        public static bool TryResolveStepSpotlight(
+            GameplayTutorialStep step,
+            float w,
+            float h,
+            float rightInset,
+            out Rect target,
+            out Color accent)
         {
-            if (_spotlight == null) return;
-            if (!IsVisible || Flow.IsSummary || Flow.IsSummaryOnly || Flow.IsAwaitingSkipConfirm)
-            {
-                _spotlight.ClearFocus();
-                return;
-            }
-
-            float rightInset = HudSafeArea.RightInset;
-            Rect target;
-            Color accent = CosmicTheme.Gold;
-
-            switch (Flow.CurrentStep)
+            accent = CosmicTheme.Gold;
+            switch (step)
             {
                 case GameplayTutorialStep.Move:
-                    // Foco central no herói/chão para incentivar andar (WASD ou clique no terreno)
-                    target = new Rect(w * 0.5f - 130f, h * 0.54f - 80f, 260f, 160f);
+                    // Foco central no herói/chão para incentivar andar (WASD ou Stick)
+                    target = new Rect(w * 0.5f - 140f, h * 0.54f - 95f, 280f, 190f);
                     accent = CosmicTheme.Cyan;
-                    break;
+                    return true;
                 case GameplayTutorialStep.Camera:
-                    // Área superior central do cenário para rotação/zoom da câmera
+                    // Área superior central do cenário para rotação da câmera
                     target = new Rect(w * 0.5f - 160f, h * 0.22f, 320f, 140f);
                     accent = CosmicTheme.Cyan;
-                    break;
+                    return true;
                 case GameplayTutorialStep.CameraView:
-                    // Cenário à frente do herói: é onde zoom e inclinação aparecem (horizonte e distância)
+                    // Cenário à frente do herói: zoom e inclinação da câmera
                     target = new Rect(w * 0.5f - 200f, h * 0.30f, 400f, 220f);
                     accent = CosmicTheme.Cyan;
-                    break;
+                    return true;
                 case GameplayTutorialStep.Sprint:
-                    // Herói no centro da tela: é ele que corre e esquiva
-                    target = new Rect(w * 0.5f - 130f, h * 0.54f - 80f, 260f, 160f);
+                    // Herói no centro da tela: correr e esquivar
+                    target = new Rect(w * 0.5f - 140f, h * 0.54f - 95f, 280f, 190f);
                     accent = CosmicTheme.Cyan;
-                    break;
+                    return true;
                 case GameplayTutorialStep.MapMenus:
-                    // Minimapa (topo direito): o mapa cósmico e os menus abrem a partir dele e do cartão do herói
+                    // Minimapa (topo direito): mapa cósmico e menus
                     var miniMap = HudRightRailStyle.MinimapRect(w, rightInset);
                     target = new Rect(miniMap.Left, miniMap.Top, miniMap.Width, miniMap.Height);
                     accent = CosmicTheme.Gold;
-                    break;
+                    return true;
                 case GameplayTutorialStep.Attack:
                     // Zona central de combate à frente do herói
-                    target = new Rect(w * 0.5f - 140f, h * 0.48f - 95f, 280f, 190f);
+                    target = new Rect(w * 0.5f - 145f, h * 0.48f - 95f, 290f, 190f);
                     accent = CosmicTheme.Gold;
-                    break;
+                    return true;
                 case GameplayTutorialStep.Skills:
-                    // Dock inferior central das Habilidades (1–4)
+                    // Dock inferior central das Habilidades (1–8)
                     target = new Rect(
                         (w - GameplayTutorialLayout.SkillDockWidth) * 0.5f,
                         h - GameplayTutorialLayout.SkillDockBottom - GameplayTutorialLayout.SkillDockHeight,
                         GameplayTutorialLayout.SkillDockWidth,
                         GameplayTutorialLayout.SkillDockHeight);
                     accent = CosmicTheme.Gold;
-                    break;
+                    return true;
                 case GameplayTutorialStep.Potion:
-                    // Dock lateral direito de Poções / Uso Rápido (R, T, G, V, H)
+                    // Dock lateral direito de Poções / Uso Rápido (R, T, G, V)
                     var dock = HudRightRailStyle.DockRect(w, h, rightInset);
                     target = new Rect(dock.Left, dock.Top, dock.Width, dock.Height);
                     accent = CosmicTheme.Cyan;
-                    break;
+                    return true;
                 case GameplayTutorialStep.Interact:
                     // Zona de interação [F] acima do dock central
                     target = new Rect(
@@ -1032,7 +1110,7 @@ namespace PlanetDiscover.Presentation.UI
                         360f,
                         78f);
                     accent = CosmicTheme.Gold;
-                    break;
+                    return true;
                 case GameplayTutorialStep.Inventory:
                     // Cartão de identidade do herói (topo esquerdo — atalho de ficha/inventário)
                     target = new Rect(
@@ -1041,19 +1119,17 @@ namespace PlanetDiscover.Presentation.UI
                         GameplayTutorialLayout.IdentityWidth,
                         GameplayTutorialLayout.IdentityHeight);
                     accent = CosmicTheme.Cyan;
-                    break;
+                    return true;
                 case GameplayTutorialStep.Save:
                     // Topo direito (Minimapa / atalho F5 de salvamento)
                     var mini = HudRightRailStyle.MinimapRect(w, rightInset);
                     target = new Rect(mini.Left, mini.Top, mini.Width, mini.Height);
                     accent = CosmicTheme.Gold;
-                    break;
+                    return true;
                 default:
-                    _spotlight.ClearFocus();
-                    return;
+                    target = default;
+                    return false;
             }
-
-            _spotlight.FocusRect(target, padding: 8f, accent: accent);
         }
 
         private static void ApplyRect(VisualElement el, GameplayTutorialLayout.Rect rect)

@@ -94,6 +94,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             string heroName = null;
             List<string> realPartyIds = null;
+            bool abortedByGate = false;
+            string gateMessage = null;
             try
             {
                 if (_boot != null && _boot.Session != null)
@@ -110,11 +112,36 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     }
                     if (isPlanetaryConquest && !string.IsNullOrEmpty(planetId))
                     {
-                        _boot.Session.StartPlanetaryConquestBattle(planetId, devOverride: DevModeController.IsDevModeEnabled);
+                        var startRes = _boot.Session.StartPlanetaryConquestBattle(planetId, devOverride: DevModeController.IsDevModeEnabled);
+                        if (!startRes.Ok)
+                        {
+                            abortedByGate = true;
+                            gateMessage = startRes.Message;
+                        }
                     }
                 }
             }
-            catch { heroName = null; }
+            catch (System.Exception ex)
+            {
+                Debug.LogWarning("[SquadBattle] Erro ao preparar Conquista Planetária: " + ex.Message);
+                heroName = null;
+            }
+
+            if (abortedByGate)
+            {
+                var failedBoot = _boot;
+                _active = false;
+                _isPlanetaryConquest = false;
+                _conquestPlanetId = null;
+                _onConquestComplete = null;
+                _boot = null;
+                if (!string.IsNullOrEmpty(gateMessage))
+                {
+                    try { failedBoot?.ExclusiveUI?.Feedback?.ShowToast(gateMessage, CombatFeedbackStyle.CriticalDamage, 3.2f); } catch { }
+                    Debug.LogWarning("[SquadBattle] Conquista bloqueada: " + gateMessage);
+                }
+                return;
+            }
 
             _previousActive = SceneManager.GetActiveScene();
             _prevCursorLock = UnityEngine.Cursor.lockState;
@@ -184,17 +211,52 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             if (_boot != null && _boot.Session != null)
             {
-                if (wasConquest && applyRewards)
+                if (wasConquest)
                 {
-                    _boot.Session.CompletePlanetaryConquestBattle(
-                        conquestPlanet,
-                        victory: victory,
-                        bonusMetals: metals,
-                        bonusMinerals: minerals,
-                        bonusOrganic: organic,
-                        autoFoundBase: victory);
-                    try { _boot.RefreshAfterPlanetaryConquest(victory); } catch { }
-                    try { _boot.SaveGame(); } catch (System.Exception ex) { Debug.LogWarning("[SquadBattle] Falha ao salvar conquista: " + ex.Message); }
+                    if (applyRewards)
+                    {
+                        _boot.Session.CompletePlanetaryConquestBattle(
+                            conquestPlanet,
+                            victory: victory,
+                            bonusMetals: metals,
+                            bonusMinerals: minerals,
+                            bonusOrganic: organic,
+                            autoFoundBase: victory);
+
+                        // B3: Em derrota com espólios de participação mostrados na tela final, deposita os espólios prometidos!
+                        if (!victory && _boot.Session.ResourceMine != null)
+                        {
+                            var mine = _boot.Session.ResourceMine;
+                            int mAmt = Mathf.Max(0, metals);
+                            int minAmt = Mathf.Max(0, minerals);
+                            int orgAmt = Mathf.Max(0, organic);
+                            if (mAmt > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Metals, mAmt, _boot.Session.Inventory);
+                            if (minAmt > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.Minerals, minAmt, _boot.Session.Inventory);
+                            if (orgAmt > 0) mine.AddResource(PlanetDiscover.Core.Base.PlanetResourceType.OrganicMatter, orgAmt, _boot.Session.Inventory);
+                        }
+                    }
+
+                    // B2: Em Desistência ou Derrota, reverte GroundConquestBattle -> ReadyForMothershipLanding se a órbita já estava livre!
+                    if (!victory && _boot.Session.PlanetConquest != null && !string.IsNullOrEmpty(conquestPlanet))
+                    {
+                        var rec = _boot.Session.PlanetConquest.GetRecord(conquestPlanet);
+                        if (rec != null
+                            && !rec.IsConquered
+                            && rec.Stage == PlanetDiscover.Core.Cosmos.PlanetConquestStage.GroundConquestBattle
+                            && rec.OrbitCleared)
+                        {
+                            rec.Stage = PlanetDiscover.Core.Cosmos.PlanetConquestStage.ReadyForMothershipLanding;
+                        }
+                    }
+
+                    try { _boot.RefreshAfterPlanetaryConquest(victory); }
+                    catch (System.Exception ex) { Debug.LogWarning("[SquadBattle] RefreshAfterPlanetaryConquest falhou: " + ex.Message); }
+
+                    if (applyRewards || !victory)
+                    {
+                        try { _boot.SaveGame(); }
+                        catch (System.Exception ex) { Debug.LogWarning("[SquadBattle] Falha ao salvar conquista: " + ex.Message); }
+                    }
                 }
                 else if (applyRewards && _boot.Session.ResourceMine != null)
                 {
@@ -228,9 +290,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
                     foreach (var a in root.GetComponentsInChildren<AudioSource>(false)) if (a.isPlaying) { a.Pause(); _paused.Add(a); }
                 }
             }
-            // Overlays persistentes de UI Toolkit (chat, carregamento…) também saem da frente.
+            // B6: Suspende também AudioListeners, Canvases, AudioSources e UIDocuments em DontDestroyOnLoad (evita aviso de 2 AudioListeners!)
             foreach (var d in Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
                 if (d != null && d.gameObject.scene.name == "DontDestroyOnLoad") HideDocument(d);
+            foreach (var al in Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None))
+                if (al != null && al.gameObject.scene.name == "DontDestroyOnLoad") Disable(al);
+            foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+                if (c != null && c.isRootCanvas && c.gameObject.scene.name == "DontDestroyOnLoad") Disable(c);
+            foreach (var a in Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None))
+                if (a != null && a.gameObject.scene.name == "DontDestroyOnLoad" && a.isPlaying) { a.Pause(); _paused.Add(a); }
         }
 
         private static void Disable(Behaviour b)

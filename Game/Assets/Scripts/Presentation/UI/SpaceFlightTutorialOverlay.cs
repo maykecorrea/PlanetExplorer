@@ -27,6 +27,7 @@ namespace PlanetDiscover.Presentation.UI
         private readonly Action _onClosed;
 
         private VisualElement _backdrop;
+        private TutorialSpotlightCoach _blurCoach;
         private VisualElement _card;
         private Slider _sensSlider;
         private Label _sensValLbl;
@@ -63,6 +64,8 @@ namespace PlanetDiscover.Presentation.UI
             _isOpen = true;
             _backdrop.style.display = DisplayStyle.Flex;
             _backdrop.BringToFront();
+            _blurCoach?.SetBackdropBlurOnly(true);
+            TutorialAaaTheme.PlayCardEntranceAnimation(_card);
 
             UIInputBlocker.RegisterPickArea(_backdrop);
             UIInputBlocker.SetModalOpen(ModalOwnerId, true);
@@ -77,6 +80,7 @@ namespace PlanetDiscover.Presentation.UI
             if (markSeen)
                 GameSettingsManager.MarkSpaceFlightTutorialSeen();
 
+            _blurCoach?.ClearFocus();
             if (_backdrop != null)
             {
                 _backdrop.style.display = DisplayStyle.None;
@@ -94,6 +98,7 @@ namespace PlanetDiscover.Presentation.UI
         public void Dispose()
         {
             Close(markSeen: false);
+            _blurCoach?.DisposeBlurResources();
             if (_backdrop != null)
             {
                 _backdrop.RemoveFromHierarchy();
@@ -113,7 +118,7 @@ namespace PlanetDiscover.Presentation.UI
             _backdrop.style.position = Position.Absolute;
             _backdrop.style.left = 0; _backdrop.style.right = 0;
             _backdrop.style.top = 0; _backdrop.style.bottom = 0;
-            _backdrop.style.backgroundColor = new Color(0.01f, 0.03f, 0.08f, 0.78f);
+            _backdrop.style.backgroundColor = new Color(0.008f, 0.016f, 0.042f, 0.42f);
             _backdrop.style.alignItems = Align.Center;
             _backdrop.style.justifyContent = Justify.Center;
             _backdrop.style.display = DisplayStyle.None;
@@ -122,30 +127,29 @@ namespace PlanetDiscover.Presentation.UI
                 if (evt.target == _backdrop) Close(markSeen: true);
             });
 
-            _card = new VisualElement { name = "SpaceFlightTutorialCard" };
-            _card.style.width = 880;
-            _card.style.maxWidth = Length.Percent(92);
-            _card.style.backgroundColor = new Color(0.03f, 0.07f, 0.14f, 0.97f);
-            _card.style.borderTopLeftRadius = 16; _card.style.borderTopRightRadius = 16;
-            _card.style.borderBottomLeftRadius = 16; _card.style.borderBottomRightRadius = 16;
-            Color cyanBorder = new Color(0.24f, 0.84f, 1.00f, 0.82f);
-            _card.style.borderTopWidth = 2f; _card.style.borderBottomWidth = 2f;
-            _card.style.borderLeftWidth = 2f; _card.style.borderRightWidth = 2f;
-            _card.style.borderTopColor = cyanBorder; _card.style.borderBottomColor = cyanBorder;
-            _card.style.borderLeftColor = cyanBorder; _card.style.borderRightColor = cyanBorder;
-            _card.style.paddingLeft = 24; _card.style.paddingRight = 24;
-            _card.style.paddingTop = 20; _card.style.paddingBottom = 20;
-            _card.style.flexDirection = FlexDirection.Column;
+            _blurCoach = new TutorialSpotlightCoach(blockOutside: false, dimAlpha: 0.68f);
+            _backdrop.Add(_blurCoach);
 
-            // ---- Cabeçalho ----
+            _card = new VisualElement { name = "SpaceFlightTutorialCard" };
+            _card.style.width = 920;
+            _card.style.maxWidth = Length.Percent(92);
+            _card.style.flexDirection = FlexDirection.Column;
+            TutorialAaaTheme.ApplyModalFrame(_card, TutorialAaaTheme.CyanGlow, compact: false);
+
+            // ---- Cabeçalho AAA ----
             var hdr = new VisualElement();
             hdr.style.flexDirection = FlexDirection.Row;
             hdr.style.justifyContent = Justify.SpaceBetween;
             hdr.style.alignItems = Align.Center;
             hdr.style.marginBottom = 14;
             hdr.style.paddingBottom = 10;
-            hdr.style.borderBottomWidth = 1f;
-            hdr.style.borderBottomColor = new Color(0.24f, 0.76f, 0.98f, 0.28f);
+            hdr.style.borderBottomWidth = 1.5f;
+            hdr.style.borderBottomColor = new Color(0.88f, 0.72f, 0.34f, 0.38f);
+
+            var titleWrap = new VisualElement();
+            titleWrap.style.flexDirection = FlexDirection.Row;
+            titleWrap.style.alignItems = Align.Center;
+            titleWrap.Add(TutorialAaaTheme.CreateStepBadge(42f, "SpaceTutorialStepBadge"));
 
             var titleCol = new VisualElement();
             titleCol.style.flexDirection = FlexDirection.Column;
@@ -155,34 +159,36 @@ namespace PlanetDiscover.Presentation.UI
                 "FIRST SPACE FLIGHT · COMMANDER BRIEFING"));
             kicker.style.fontSize = 11;
             kicker.style.unityFontStyleAndWeight = FontStyle.Bold;
-            kicker.style.color = new Color(0.98f, 0.80f, 0.34f);
+            kicker.style.letterSpacing = 1.3f;
+            kicker.style.color = TutorialAaaTheme.CyanGlow;
 
             var title = new Label(LocalizationCatalog.T(
                 "CONTROLES DA NAVE & SENSIBILIDADE DE VOO",
                 "SHIP CONTROLS & FLIGHT SENSITIVITY"));
             title.style.fontSize = 22;
             title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.color = new Color(0.92f, 0.98f, 1.00f);
+            title.style.color = TutorialAaaTheme.GoldBright;
             title.style.marginTop = 2;
 
             titleCol.Add(kicker);
             titleCol.Add(title);
+            titleWrap.Add(titleCol);
 
             var closeX = new Button(() => Close(markSeen: true)) { name = "SpaceTutorialCloseX", text = "✕" };
-            closeX.style.width = 34; closeX.style.height = 34;
+            closeX.style.width = 36; closeX.style.height = 36;
             closeX.style.fontSize = 15; closeX.style.unityFontStyleAndWeight = FontStyle.Bold;
             closeX.style.color = new Color(0.92f, 0.96f, 1.00f);
-            closeX.style.backgroundColor = new Color(0.14f, 0.20f, 0.34f, 0.92f);
+            closeX.style.backgroundColor = new Color(0.10f, 0.16f, 0.28f, 0.94f);
             closeX.style.borderTopLeftRadius = 8; closeX.style.borderTopRightRadius = 8;
             closeX.style.borderBottomLeftRadius = 8; closeX.style.borderBottomRightRadius = 8;
-            closeX.style.borderTopWidth = 1f; closeX.style.borderBottomWidth = 1f;
-            closeX.style.borderLeftWidth = 1f; closeX.style.borderRightWidth = 1f;
-            closeX.style.borderTopColor = new Color(0.40f, 0.78f, 1.00f, 0.45f);
-            closeX.style.borderBottomColor = new Color(0.40f, 0.78f, 1.00f, 0.45f);
-            closeX.style.borderLeftColor = new Color(0.40f, 0.78f, 1.00f, 0.45f);
-            closeX.style.borderRightColor = new Color(0.40f, 0.78f, 1.00f, 0.45f);
+            closeX.style.borderTopWidth = 1.2f; closeX.style.borderBottomWidth = 1.2f;
+            closeX.style.borderLeftWidth = 1.2f; closeX.style.borderRightWidth = 1.2f;
+            closeX.style.borderTopColor = new Color(0.92f, 0.76f, 0.36f, 0.56f);
+            closeX.style.borderBottomColor = new Color(0.40f, 0.84f, 1.00f, 0.50f);
+            closeX.style.borderLeftColor = new Color(0.40f, 0.84f, 1.00f, 0.45f);
+            closeX.style.borderRightColor = new Color(0.40f, 0.84f, 1.00f, 0.45f);
 
-            hdr.Add(titleCol);
+            hdr.Add(titleWrap);
             hdr.Add(closeX);
             _card.Add(hdr);
 
@@ -331,21 +337,9 @@ namespace PlanetDiscover.Presentation.UI
                     name = "SpaceTutorialOpenSettingsBtn",
                     text = LocalizationCatalog.T("⚙ ABRIR CONFIGURAÇÕES", "⚙ OPEN SETTINGS")
                 };
-                cfgBtn.style.height = 42;
-                cfgBtn.style.paddingLeft = 16; cfgBtn.style.paddingRight = 16;
-                cfgBtn.style.marginRight = 10;
+                TutorialAaaTheme.ApplySecondaryButton(cfgBtn, height: 44f, minWidth: 204f, cyanTint: true);
+                cfgBtn.style.marginRight = 12;
                 cfgBtn.style.fontSize = 12;
-                cfgBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-                cfgBtn.style.color = new Color(0.84f, 0.94f, 1.00f);
-                cfgBtn.style.backgroundColor = new Color(0.10f, 0.20f, 0.36f, 0.95f);
-                cfgBtn.style.borderTopLeftRadius = 8; cfgBtn.style.borderTopRightRadius = 8;
-                cfgBtn.style.borderBottomLeftRadius = 8; cfgBtn.style.borderBottomRightRadius = 8;
-                cfgBtn.style.borderTopWidth = 1.2f; cfgBtn.style.borderBottomWidth = 1.2f;
-                cfgBtn.style.borderLeftWidth = 1.2f; cfgBtn.style.borderRightWidth = 1.2f;
-                cfgBtn.style.borderTopColor = new Color(0.32f, 0.80f, 1.00f, 0.65f);
-                cfgBtn.style.borderBottomColor = new Color(0.32f, 0.80f, 1.00f, 0.65f);
-                cfgBtn.style.borderLeftColor = new Color(0.32f, 0.80f, 1.00f, 0.65f);
-                cfgBtn.style.borderRightColor = new Color(0.32f, 0.80f, 1.00f, 0.65f);
                 footer.Add(cfgBtn);
             }
 
@@ -354,20 +348,10 @@ namespace PlanetDiscover.Presentation.UI
                 name = "SpaceTutorialConfirmBtn",
                 text = LocalizationCatalog.T("🚀 ENTENDI — DECOLAR PARA O ESPAÇO!", "🚀 GOT IT — LAUNCH INTO SPACE!")
             };
-            okBtn.style.height = 44;
-            okBtn.style.paddingLeft = 24; okBtn.style.paddingRight = 24;
+            TutorialAaaTheme.ApplyPrimaryButton(okBtn, height: 46f, minWidth: 280f);
+            okBtn.style.paddingLeft = 28;
+            okBtn.style.paddingRight = 28;
             okBtn.style.fontSize = 13;
-            okBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            okBtn.style.color = new Color(0.06f, 0.04f, 0.01f);
-            okBtn.style.backgroundColor = new Color(0.98f, 0.78f, 0.24f, 0.98f);
-            okBtn.style.borderTopLeftRadius = 9; okBtn.style.borderTopRightRadius = 9;
-            okBtn.style.borderBottomLeftRadius = 9; okBtn.style.borderBottomRightRadius = 9;
-            okBtn.style.borderTopWidth = 1.5f; okBtn.style.borderBottomWidth = 1.5f;
-            okBtn.style.borderLeftWidth = 1.5f; okBtn.style.borderRightWidth = 1.5f;
-            okBtn.style.borderTopColor = new Color(1.00f, 0.94f, 0.68f);
-            okBtn.style.borderBottomColor = new Color(1.00f, 0.94f, 0.68f);
-            okBtn.style.borderLeftColor = new Color(1.00f, 0.94f, 0.68f);
-            okBtn.style.borderRightColor = new Color(1.00f, 0.94f, 0.68f);
             footer.Add(okBtn);
 
             _card.Add(footer);

@@ -318,10 +318,12 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                meshGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                SafeDestroy(meshGo.GetComponent<Collider>());
-                meshGo.transform.SetParent(visualPivot.transform, false);
-                meshGo.transform.localScale = new Vector3(1.1f, 0.45f, 1.35f);
+                meshGo = InstantiateSpacePropOrSmoothFallback(
+                    "Models/SpaceProps/space_starmap_route_pylon",
+                    "Mesh",
+                    visualPivot.transform,
+                    fitTargetRadius: 0.9f,
+                    secondaryResourcePath: "Models/SpaceProps/space_orbital_bomb");
             }
 
             var renderers = meshGo.GetComponentsInChildren<Renderer>(true);

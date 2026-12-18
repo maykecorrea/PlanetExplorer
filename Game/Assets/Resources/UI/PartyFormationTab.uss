@@ -140,13 +140,23 @@
     background-repeat: no-repeat;
 }
 
+.pd-party-stage-video {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+
 .pd-party-stage-vignette {
     position: absolute;
     left: 0;
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(3, 6, 16, 0.14);
+    background-color: rgba(3, 6, 16, 0.16);
 }
 
 .pd-party-stage-rt {
@@ -155,6 +165,8 @@
     top: 0;
     right: 0;
     bottom: 0;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
 }
 
 .pd-party-nameplates-layer {

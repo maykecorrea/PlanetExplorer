@@ -30,6 +30,7 @@ namespace PlanetDiscover.Presentation
             public float DotDamagePerSec;
             public float DotTickAccum;
             public readonly List<Material> OwnedMaterials = new List<Material>(4);
+            public readonly List<float> OwnedMaterialBaseAlphas = new List<float>(4);
         }
 
         public ShipUniqueSkillCombatState ActiveUniqueSkills { get; } = new ShipUniqueSkillCombatState();
@@ -101,16 +102,17 @@ namespace PlanetDiscover.Presentation
                 if (node.SpinEulerPerSec.sqrMagnitude > 0.001f)
                     node.Root.transform.Rotate(node.SpinEulerPerSec * dt, Space.Self);
 
-                // Fade suave nos últimos 30% da vida
+                // Fade suave nos últimos 30% da vida preservando o alpha inicial de cada camada (ex.: domo Aegis 0.28)
                 float fade = u > 0.70f ? Mathf.Clamp01(1f - (u - 0.70f) / 0.30f) : 1f;
                 for (int m = 0; m < node.OwnedMaterials.Count; m++)
                 {
                     var mat = node.OwnedMaterials[m];
                     if (mat == null) continue;
+                    float baseAlpha = m < node.OwnedMaterialBaseAlphas.Count ? node.OwnedMaterialBaseAlphas[m] : 0.75f;
                     if (mat.HasProperty("_BaseColor"))
                     {
                         Color c = mat.GetColor("_BaseColor");
-                        c.a = Mathf.Clamp01(fade * 0.85f);
+                        c.a = Mathf.Clamp01(fade * baseAlpha);
                         mat.SetColor("_BaseColor", c);
                     }
                 }
@@ -157,6 +159,7 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < node.OwnedMaterials.Count; i++)
                 SafeDestroy(node.OwnedMaterials[i]);
             node.OwnedMaterials.Clear();
+            node.OwnedMaterialBaseAlphas.Clear();
             if (node.Root != null)
                 SafeDestroy(node.Root);
         }
@@ -316,6 +319,16 @@ namespace PlanetDiscover.Presentation
                             UnityEngine.Random.Range(-14f, 14f));
                         Vector3 hitPt = targetPos + jitter;
                         SpawnUniqueBeamVfx(origin, hitPt, primaryCol, secondaryCol, width: 0.95f, duration: 0.42f + (p % 4) * 0.08f);
+                    }
+                    if (skill.EffectKind == ShipUniqueSkillEffectKind.OrbitalMineCluster)
+                    {
+                        SpawnUniqueMineClusterVfx(targetPos, primaryCol, secondaryCol, Mathf.Clamp(skill.ProjectileCount, 4, 8), duration: 2.2f);
+                    }
+                    else if (skill.EffectKind == ShipUniqueSkillEffectKind.ApocalypticMissileBarrage
+                          || skill.EffectKind == ShipUniqueSkillEffectKind.ArmorBreakerSalvo
+                          || skill.EffectKind == ShipUniqueSkillEffectKind.SolarTorpedoVolley)
+                    {
+                        SpawnUniqueTorpedoVolleyVfx(shipPos + shipFwd * 6f, targetPos, primaryCol, secondaryCol, Mathf.Clamp(volley, 4, 8), duration: 0.75f);
                     }
                     ApplyAreaDamageToAllSpaceHostiles(targetPos, Mathf.Max(110f, skill.RadiusMeters > 10f ? skill.RadiusMeters : 140f), skillDamage, skill.IgnoresShield);
                     SpawnUniqueRingWaveVfx(targetPos, primaryCol, startRad: 4f, endRad: 46f, duration: 0.85f);
@@ -543,19 +556,15 @@ namespace PlanetDiscover.Presentation
             node.Root.transform.position = startW + delta * 0.5f;
             node.Root.transform.rotation = Quaternion.LookRotation(delta / len, Vector3.up);
 
-            var core = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            SafeDestroy(core.GetComponent<Collider>());
-            core.transform.SetParent(node.Root.transform, false);
-            core.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            core.transform.localScale = new Vector3(0.45f, 0.5f, 0.45f);
-            ApplyUniqueVfxMat(core, Color.Lerp(Color.white, secondary, 0.4f), 4.0f, node.OwnedMaterials);
+            var core = InstantiateUniqueSkillProp("Models/SpaceProps/space_skill_torpedo", "BeamCore", node.Root.transform);
+            core.transform.localRotation = Quaternion.identity;
+            core.transform.localScale = new Vector3(0.45f, 0.45f, 1.0f);
+            ApplyUniqueVfxMat(core, Color.Lerp(Color.white, secondary, 0.4f), 4.0f, node, alpha: 0.78f, additive: true);
 
-            var outer = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            SafeDestroy(outer.GetComponent<Collider>());
-            outer.transform.SetParent(node.Root.transform, false);
+            var outer = InstantiateUniqueSkillProp("Models/SpaceProps/space_skill_field_emitter", "BeamOuterSheath", node.Root.transform);
             outer.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            outer.transform.localScale = new Vector3(1.0f, 0.5f, 1.0f);
-            ApplyUniqueVfxMat(outer, primary, 2.5f, node.OwnedMaterials);
+            outer.transform.localScale = Vector3.one;
+            ApplyUniqueVfxMat(outer, primary, 2.5f, node, alpha: 0.68f, additive: true);
 
             _activeUniqueSkillVfx.Add(node);
         }
@@ -566,19 +575,17 @@ namespace PlanetDiscover.Presentation
             var node = new ActiveUniqueSkillVfxNode
             {
                 Root = new GameObject("UniqueSkillRingVfx"),
-                StartScale = new Vector3(startRad, startRad * 0.12f, startRad),
-                EndScale = new Vector3(endRad, endRad * 0.04f, endRad),
+                StartScale = new Vector3(startRad, startRad * 0.18f, startRad),
+                EndScale = new Vector3(endRad, endRad * 0.08f, endRad),
                 SpinEulerPerSec = new Vector3(0f, 95f, 0f),
                 Duration = Mathf.Max(0.35f, duration)
             };
             node.Root.transform.SetParent(_worldRoot, false);
             node.Root.transform.position = centerW;
 
-            var disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            SafeDestroy(disc.GetComponent<Collider>());
-            disc.transform.SetParent(node.Root.transform, false);
-            disc.transform.localScale = new Vector3(2f, 0.25f, 2f);
-            ApplyUniqueVfxMat(disc, col, 2.8f, node.OwnedMaterials);
+            var disc = InstantiateUniqueSkillProp("Models/SpaceProps/space_starmap_warp_ring", "RingWaveDisc", node.Root.transform);
+            disc.transform.localScale = new Vector3(2.0f, 1.0f, 2.0f);
+            ApplyUniqueVfxMat(disc, col, 2.8f, node, alpha: 0.75f, additive: true);
 
             _activeUniqueSkillVfx.Add(node);
         }
@@ -598,17 +605,13 @@ namespace PlanetDiscover.Presentation
             node.Root.transform.SetParent(_worldRoot, false);
             node.Root.transform.position = followTarget.position;
 
-            var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            SafeDestroy(dome.GetComponent<Collider>());
-            dome.transform.SetParent(node.Root.transform, false);
-            dome.transform.localScale = Vector3.one * 2f;
-            ApplyUniqueVfxMat(dome, primary, 1.8f, node.OwnedMaterials, alpha: 0.28f);
+            var dome = InstantiateUniqueSkillProp("Models/SpaceProps/space_skill_aegis_dome", "AegisDomeShell", node.Root.transform);
+            dome.transform.localScale = Vector3.one * 2.0f;
+            ApplyUniqueVfxMat(dome, primary, 1.8f, node, alpha: 0.28f, additive: true);
 
-            var halo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            SafeDestroy(halo.GetComponent<Collider>());
-            halo.transform.SetParent(node.Root.transform, false);
-            halo.transform.localScale = new Vector3(2.35f, 0.05f, 2.35f);
-            ApplyUniqueVfxMat(halo, secondary, 3.0f, node.OwnedMaterials, alpha: 0.65f);
+            var halo = InstantiateUniqueSkillProp("Models/SpaceProps/space_starmap_warp_ring", "AegisDomeHalo", node.Root.transform);
+            halo.transform.localScale = new Vector3(2.35f, 0.45f, 2.35f);
+            ApplyUniqueVfxMat(halo, secondary, 3.0f, node, alpha: 0.65f, additive: true);
 
             _activeUniqueSkillVfx.Add(node);
         }
@@ -630,44 +633,144 @@ namespace PlanetDiscover.Presentation
             node.Root.transform.SetParent(_worldRoot, false);
             node.Root.transform.position = centerW;
 
-            var core = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            SafeDestroy(core.GetComponent<Collider>());
-            core.transform.SetParent(node.Root.transform, false);
+            var core = InstantiateUniqueSkillProp("Models/SpaceProps/space_gravity_well_core", "SingularityCore", node.Root.transform);
             core.transform.localScale = Vector3.one * 0.9f;
-            ApplyUniqueVfxMat(core, new Color(0.04f, 0.01f, 0.08f, 1f), 0.1f, node.OwnedMaterials, alpha: 0.96f);
+            ApplyUniqueVfxMat(core, new Color(0.04f, 0.01f, 0.08f, 1f), 0.1f, node, alpha: 0.96f, additive: false);
 
-            var accretion = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            SafeDestroy(accretion.GetComponent<Collider>());
-            accretion.transform.SetParent(node.Root.transform, false);
-            accretion.transform.localScale = new Vector3(2.8f, 0.06f, 2.8f);
-            ApplyUniqueVfxMat(accretion, primary, 3.2f, node.OwnedMaterials, alpha: 0.72f);
+            var accretion = InstantiateUniqueSkillProp("Models/SpaceProps/space_starmap_warp_ring", "SingularityAccretion", node.Root.transform);
+            accretion.transform.localScale = new Vector3(2.8f, 0.40f, 2.8f);
+            ApplyUniqueVfxMat(accretion, primary, 3.2f, node, alpha: 0.72f, additive: true);
 
-            var outerRing = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            SafeDestroy(outerRing.GetComponent<Collider>());
-            outerRing.transform.SetParent(node.Root.transform, false);
+            var outerRing = InstantiateUniqueSkillProp("Models/SpaceProps/space_skill_field_emitter", "SingularityOuterRing", node.Root.transform);
             outerRing.transform.localRotation = Quaternion.Euler(55f, 0f, 35f);
-            outerRing.transform.localScale = new Vector3(3.4f, 0.04f, 3.4f);
-            ApplyUniqueVfxMat(outerRing, secondary, 2.6f, node.OwnedMaterials, alpha: 0.55f);
+            outerRing.transform.localScale = new Vector3(3.4f, 0.35f, 3.4f);
+            ApplyUniqueVfxMat(outerRing, secondary, 2.6f, node, alpha: 0.55f, additive: true);
 
             _activeUniqueSkillVfx.Add(node);
         }
 
-        private static void ApplyUniqueVfxMat(GameObject go, Color col, float hdrIntensity, List<Material> tracker, float alpha = 0.75f)
+        private void SpawnUniqueMineClusterVfx(Vector3 centerW, Color primary, Color secondary, int count, float duration)
         {
-            var r = go.GetComponent<Renderer>();
-            if (r == null) return;
+            if (_worldRoot == null) return;
+            var node = new ActiveUniqueSkillVfxNode
+            {
+                Root = new GameObject("UniqueSkillMineClusterVfx"),
+                StartScale = Vector3.one * 0.75f,
+                EndScale = Vector3.one * 1.15f,
+                SpinEulerPerSec = new Vector3(0f, 42f, 0f),
+                Duration = Mathf.Max(1.2f, duration)
+            };
+            node.Root.transform.SetParent(_worldRoot, false);
+            node.Root.transform.position = centerW;
+
+            for (int i = 0; i < count; i++)
+            {
+                float a = (i / (float)Mathf.Max(1, count)) * Mathf.PI * 2f;
+                var pod = InstantiateUniqueSkillProp("Models/SpaceProps/space_skill_mine_pod", $"MinePod_{i}", node.Root.transform);
+                pod.transform.localPosition = new Vector3(Mathf.Cos(a) * 14f, (i % 2 == 0 ? 3.5f : -3.5f), Mathf.Sin(a) * 14f);
+                pod.transform.localScale = Vector3.one * 3.8f;
+                ApplyUniqueVfxMat(pod, (i % 2 == 0) ? primary : secondary, 2.6f, node, alpha: 0.88f, additive: true);
+            }
+            _activeUniqueSkillVfx.Add(node);
+        }
+
+        private void SpawnUniqueTorpedoVolleyVfx(Vector3 originW, Vector3 targetW, Color primary, Color secondary, int count, float duration)
+        {
+            if (_worldRoot == null) return;
+            Vector3 dir = (targetW - originW);
+            float dist = dir.magnitude;
+            if (dist < 1f) return;
+            Quaternion aimRot = Quaternion.LookRotation(dir / dist, Vector3.up);
+
+            var node = new ActiveUniqueSkillVfxNode
+            {
+                Root = new GameObject("UniqueSkillTorpedoVolleyVfx"),
+                StartScale = Vector3.one * 1.0f,
+                EndScale = Vector3.one * 1.35f,
+                Duration = Mathf.Max(0.45f, duration)
+            };
+            node.Root.transform.SetParent(_worldRoot, false);
+            node.Root.transform.position = Vector3.Lerp(originW, targetW, 0.35f);
+            node.Root.transform.rotation = aimRot;
+
+            for (int i = 0; i < count; i++)
+            {
+                float a = (i / (float)Mathf.Max(1, count)) * Mathf.PI * 2f;
+                var torp = InstantiateUniqueSkillProp("Models/SpaceProps/space_skill_torpedo", $"TorpedoPod_{i}", node.Root.transform);
+                torp.transform.localPosition = new Vector3(Mathf.Cos(a) * 6.5f, Mathf.Sin(a) * 4.5f, (i - count * 0.5f) * 3.2f);
+                torp.transform.localScale = new Vector3(2.2f, 2.2f, 4.8f);
+                ApplyUniqueVfxMat(torp, (i % 2 == 0) ? primary : secondary, 3.0f, node, alpha: 0.85f, additive: true);
+            }
+            _activeUniqueSkillVfx.Add(node);
+        }
+
+        private static GameObject InstantiateUniqueSkillProp(string resourcePath, string objName, Transform parent)
+        {
+            var prefab = Resources.Load<GameObject>(resourcePath)
+                ?? Resources.Load<GameObject>("Models/SpaceProps/space_starmap_node");
+            GameObject go;
+            if (prefab != null)
+            {
+                go = Instantiate(prefab, parent);
+                go.name = objName;
+                go.transform.localPosition = Vector3.zero;
+                go.transform.localRotation = Quaternion.identity;
+                go.transform.localScale = Vector3.one;
+                var cols = go.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < cols.Length; i++)
+                    if (cols[i] != null) SafeDestroy(cols[i]);
+            }
+            else
+            {
+                go = new GameObject(objName);
+                go.transform.SetParent(parent, false);
+                var mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = BuildSmoothStarSphereMesh("UniqueSkillFallbackMesh", 12, 8);
+                go.AddComponent<MeshRenderer>();
+            }
+            return go;
+        }
+
+        private static void ApplyUniqueVfxMat(
+            GameObject go,
+            Color col,
+            float hdrIntensity,
+            ActiveUniqueSkillVfxNode node,
+            float alpha = 0.75f,
+            bool additive = true)
+        {
+            if (go == null || node == null) return;
+            var renderers = go.GetComponentsInChildren<Renderer>(true);
+            if (renderers == null || renderers.Length == 0) return;
             var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
             if (sh == null) return;
+
             var mat = new Material(sh) { name = "Mat_UniqueSkillVfx" };
             Color c = new Color(col.r * hdrIntensity, col.g * hdrIntensity, col.b * hdrIntensity, alpha);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
             mat.color = c;
             if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
-            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", 2f);
-            r.sharedMaterial = mat;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
-            tracker.Add(mat);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", additive ? 2f : 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)(additive ? UnityEngine.Rendering.BlendMode.One : UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha));
+            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent + (additive ? 10 : 6);
+
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                int slotCount = r.sharedMaterials != null && r.sharedMaterials.Length > 0 ? r.sharedMaterials.Length : 1;
+                var mats = new Material[slotCount];
+                for (int s = 0; s < slotCount; s++) mats[s] = mat;
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+            node.OwnedMaterials.Add(mat);
+            node.OwnedMaterialBaseAlphas.Add(alpha);
         }
 
         private static Color ParseHexColor(string hex, Color fallback)

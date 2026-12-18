@@ -178,6 +178,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 }
                 if (dirty) ren.sharedMaterials = mats;
             }
+            AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, spec != null ? spec.SlotId : "FerrumIX");
         }
 
         private static void NormalizeAndGround(GameObject inst, FerrumIXAssetSlotSpec spec)
@@ -194,9 +195,9 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 ? (spec.ExpectedSizeY / currentH)
                 : spec.Scale;
 
-            // Trava InteractableVisualGuard: nenhum interagível pode passar de 26m horizontais!
-            if (spec.IsInteractable && currentMaxHoriz * scale > 26f)
-                scale = 26f / currentMaxHoriz;
+            // Trava InteractableVisualGuard: nenhum interagível pode passar de 23.5m horizontais!
+            if (spec.IsInteractable && currentMaxHoriz * scale > 23.5f)
+                scale = 23.5f / currentMaxHoriz;
             else if (!spec.IsInteractable && spec.ExpectedSizeX > 1f && currentMaxHoriz * scale > spec.ExpectedSizeX * 1.85f)
                 scale = (spec.ExpectedSizeX * 1.45f) / currentMaxHoriz;
 
@@ -218,26 +219,18 @@ namespace PlanetDiscover.Presentation.FerrumIX
             float sy = Mathf.Clamp(spec.ExpectedSizeY, 0.8f, 64f);
             float sz = Mathf.Clamp(spec.ExpectedSizeZ, 0.8f, spec.IsInteractable ? 20f : 48f);
 
-            var body = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            body.name = spec.SlotId + "_IndustrialBody";
-            DestroySafe(body.GetComponent<Collider>());
-            body.transform.SetParent(parent, false);
-            body.transform.localPosition = new Vector3(0f, sy * 0.5f, 0f);
-            body.transform.localScale = new Vector3(sx * 0.85f, sy, sz * 0.85f);
-            body.GetComponent<MeshRenderer>().sharedMaterial = GetOrCreateIndustrialMaterial(
+            var bodyMat = GetOrCreateIndustrialMaterial(
                 "IronPlate", new Color(0.22f, 0.20f, 0.21f, 1f), 0.78f, 0.36f, null, "Textures/Hangar/hangar_armored_wall_albedo");
+            PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateLocalBlock(
+                spec.SlotId + "_IndustrialBody", parent, new Vector3(0f, sy * 0.5f, 0f), new Vector3(sx * 0.85f, sy, sz * 0.85f), bodyMat, addBoxCollider: false);
 
-            var glow = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            glow.name = spec.SlotId + "_CoreBeacon";
-            DestroySafe(glow.GetComponent<Collider>());
-            glow.transform.SetParent(parent, false);
-            glow.transform.localPosition = new Vector3(0f, sy * 0.62f, 0f);
-            glow.transform.localScale = new Vector3(sx * 0.42f, sy * 0.25f, sz * 0.42f);
             Color em = spec.IsInteractable ? new Color(0.18f, 0.90f, 1.00f) * 2.2f : new Color(1.00f, 0.44f, 0.10f) * 1.8f;
-            glow.GetComponent<MeshRenderer>().sharedMaterial = GetOrCreateIndustrialMaterial(
+            var glowMat = GetOrCreateIndustrialMaterial(
                 spec.IsInteractable ? "BeaconCyan" : "FurnaceAmber",
                 spec.IsInteractable ? new Color(0.24f, 0.88f, 1.0f) : new Color(1.0f, 0.46f, 0.14f),
                 0.2f, 0.8f, em);
+            PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateLocalColumn(
+                spec.SlotId + "_CoreBeacon", parent, new Vector3(0f, sy * 0.62f, 0f), new Vector3(sx * 0.42f, sy * 0.25f, sz * 0.42f), glowMat, addCollider: false);
         }
 
         private static void AddSafeBoxCollider(GameObject root, FerrumIXAssetSlotSpec spec)

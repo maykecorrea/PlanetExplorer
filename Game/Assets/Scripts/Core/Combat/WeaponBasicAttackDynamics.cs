@@ -31,6 +31,8 @@ namespace PlanetDiscover.Core.Combat
     public sealed class WeaponBasicAttackProfile
     {
         public WeaponKind WeaponKind { get; set; }
+        /// <summary>Arma corpo a corpo de 2 mãos (Montante / Escudo-Torre): escolhe o conjunto de 3 golpes visuais correspondente.</summary>
+        public bool IsTwoHanded { get; set; }
         public WeaponBasicProjectileKind ProjectileKind { get; set; }
         public bool IsRanged => ProjectileKind != WeaponBasicProjectileKind.None;
 
@@ -218,7 +220,7 @@ namespace PlanetDiscover.Core.Combat
                         MaxFlightSeconds = 0.75f,
                         ImpactElement = ElementType.Lightning,
                         UsesMagicStat = false,
-                        PreferredClipHint = "Shooting Arrow",
+                        PreferredClipHint = "Rifle_Fire",
                         VisualScale = 1.12f,
                         CoreR = 0.96f, CoreG = 1.0f, CoreB = 1.0f,
                         PrimaryR = 0.14f, PrimaryG = 0.90f, PrimaryB = 1.0f,
@@ -243,7 +245,7 @@ namespace PlanetDiscover.Core.Combat
                         MaxFlightSeconds = 0.65f,
                         ImpactElement = ElementType.Lightning,
                         UsesMagicStat = false,
-                        PreferredClipHint = "Shooting Arrow",
+                        PreferredClipHint = "DualPistol_Fire",
                         VisualScale = 0.92f,
                         CoreR = 0.98f, CoreG = 1.0f, CoreB = 1.0f,
                         PrimaryR = 0.22f, PrimaryG = 0.95f, PrimaryB = 1.0f,
@@ -578,6 +580,7 @@ namespace PlanetDiscover.Core.Combat
             return new WeaponBasicAttackProfile
             {
                 WeaponKind = kind,
+                IsTwoHanded = twoHanded,
                 ProjectileKind = WeaponBasicProjectileKind.None,
                 ReachMeters = Clamp(baseReach, DefaultMeleeReachMeters, 3.6f),
                 ProjectileSpeed = 0f,

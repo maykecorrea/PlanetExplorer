@@ -132,6 +132,29 @@ namespace PlanetDiscover.Core.Combat
 
         public static bool IsFinisher(int step, int comboLength) => comboLength >= 2 && step == comboLength - 1;
 
+        /// <summary>Quantidade mínima de animações distintas de golpe básico por tipo de arma.</summary>
+        public const int MinVisualComboVariants = 3;
+
+        /// <summary>
+        /// Passo VISUAL do golpe básico (qual das ≥3 animações da arma tocar), desacoplado do combo de dano:
+        /// mesmo com <see cref="ComboLength"/> = 1 (golpe cheio repetido) o herói alterna corte → contra-corte → estocada,
+        /// sem alterar DPS nem o bônus do finalizador (<see cref="ComboPowerMultiplier"/> continua usando o passo de dano).
+        /// Ciclo 0 → 1 → … → (variantes − 1) → 0. Entradas inválidas voltam ao golpe 1.
+        /// </summary>
+        public static int NextVisualComboStep(int currentStep, int visualVariantCount = MinVisualComboVariants)
+        {
+            int n = visualVariantCount < 1 ? 1 : visualVariantCount;
+            if (n == 1 || currentStep < 0) return 0;
+            return (currentStep + 1) % n;
+        }
+
+        /// <summary>Como <see cref="NextVisualComboStep(int,int)"/>, mas uma pausa maior que ciclo + 0,6 s recomeça no golpe 1.</summary>
+        public static int NextVisualComboStep(int previousStep, float secondsSinceLastBasic, float cycleSeconds, int visualVariantCount = MinVisualComboVariants)
+        {
+            if (previousStep < 0 || secondsSinceLastBasic > cycleSeconds + ComboResetSeconds) return 0;
+            return NextVisualComboStep(previousStep, visualVariantCount);
+        }
+
         /// <summary>
         /// Multiplicador TOTAL de dano do passo, com a mesma média do combo antigo de 3 (1 + 1 + 1,28)/3 = 1,0933:
         /// combo de 3 → finalizador 1,28; combo de 2 → finalizador 1,1867; golpe único → 1,0933 em todo golpe.

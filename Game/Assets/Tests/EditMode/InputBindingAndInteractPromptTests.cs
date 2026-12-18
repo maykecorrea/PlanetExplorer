@@ -216,7 +216,7 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsNotNull(UnityEngine.Resources.Load<UnityEngine.UIElements.StyleSheet>(PlanetDiscover.Presentation.UI.WorldInteractPromptView.StyleSheetResource),
                 "WorldInteractPromptModal.uss precisa existir em Resources/UI/.");
             Assert.IsNotNull(UnityEngine.Resources.Load<UnityEngine.Texture2D>(PlanetDiscover.Presentation.UI.WorldInteractPromptView.FrameArtResource),
-                "hud_frame_interact_prompt.png precisa existir em Resources/Textures/UI/HUD/.");
+                "hud_frame_interact_prompt.png precisa existir em Resources/Textures/UI/Hud/.");
 
             // 2. Parser separa tecla, título limpo e chips estruturados (sem esticar uma única linha gigante!)
             PlanetDiscover.Presentation.UI.WorldInteractPromptView.ParsePromptText(

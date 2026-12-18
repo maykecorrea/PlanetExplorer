@@ -8,15 +8,17 @@ using UnityEngine.UIElements;
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Layout AAA de Seleção de Classe em Constelação Cósmica (22 Arcanos — ORDEM / EQUILÍBRIO / CAOS):
+    /// Layout AAA Full-Screen Monumental de Seleção de Classe em Constelação Cósmica (22 Arcanos — ORDEM / EQUILÍBRIO / CAOS):
     /// - Reaproveita 100% das artes oficiais já existentes (Cards/card_{id}.png e Silhouettes/silhouette_{id}.png)
-    ///   recortadas em medalhões circulares com molduras metálicas exclusivas por pilar;
-    /// - Conecta as classes exatamente pelos pré-requisitos reais de <see cref="AetherChroniclesCatalog"/>
-    ///   avaliados em tempo real via <see cref="ArcanaProfessionConstellationRules"/>;
-    /// - Ilumina dinamicamente cada conexão concluída na cor vibrante do pilar (com gradiente cromático em
-    ///   sinergias entre pilares + partículas de fótons viajando em 60 FPS ao longo da curva de Bézier);
-    /// - Foco inteligente no hover: destaca toda a cadeia de pré-requisitos e evoluções da classe sob o cursor,
-    ///   exibe pílulas de progresso (ex.: "NV. 2/2 ✓") nos nós conectados e abre um tooltip flutuante de sinergia.
+    ///   recortadas em medalhões circulares amplos (114px–164px) com molduras metálicas exclusivas por pilar;
+    /// - Expande o palco dedicado (1260px–1340px) dentro de ScrollView vertical suave com barra dedicada de filtros/legenda
+    ///   ACIMA do palco (zero sobreposição com G1 · SUCATEIRO ou qualquer outro nó);
+    /// - Conecta todas as 22 classes pelas 40 arestas reais de pré-requisitos de <see cref="AetherChroniclesCatalog"/>
+    ///   avaliadas em tempo real via <see cref="ArcanaProfessionConstellationRules"/>;
+    /// - Ilumina dinamicamente cada conexão concluída na cor vibrante do pilar (gradiente cromático em 12 segmentos para
+    ///   sinergias entre pilares + glow volumétrico + âncoras luminosas no aro + partículas de fótons 60 FPS);
+    /// - Foco inteligente no hover e por filtro de pilar: destaca toda a cadeia de pré-requisitos e evoluções da classe sob o cursor,
+    ///   exibe pílulas de progresso ("✓ NV. X/Y") nos nós conectados e abre um tooltip flutuante de sinergia.
     /// </summary>
     public sealed partial class SplitCharacterModalPanel
     {
@@ -29,6 +31,113 @@ namespace PlanetDiscover.Presentation.UI
         public const string ProfConstellationHaloEquilibrioResource = "Textures/UI/Professions/Constellation/halo_apex_equilibrio";
         public const string ProfConstellationHaloCaosResource = "Textures/UI/Professions/Constellation/halo_apex_caos";
 
+        // Métricas monumentais da Constelação Full-Screen (single source of truth p/ runtime e testes EditMode)
+        public const float ConstellationMinMedallionDiameter = 114f;
+        public const float ConstellationMaxBaseMedallionDiameter = 142f;
+        public const float ConstellationMinStageHeight = 1260f;
+        public const float ConstellationMaxStageHeight = 1340f;
+        public const float ConstellationDefaultStageWidth = 1840f;
+        public const float ConstellationPillarHeaderClearance = 74f;
+        public const float ConstellationLegendReservedHeight = 40f;
+
+        /// <summary>Geometria calculada de um nó da Constelação Monumental para posicionamento em UI e validação automatizada.</summary>
+        public readonly struct ConstellationNodeLayoutRect
+        {
+            public readonly string ClassId;
+            public readonly string DisplayName;
+            public readonly ArcanaProfessionGroup Group;
+            public readonly int UnlockTier;
+            public readonly float CenterX;
+            public readonly float CenterY;
+            public readonly float RingDiameter;
+            public readonly float PortraitDiameter;
+            public readonly float BoundsLeft;
+            public readonly float BoundsTop;
+            public readonly float BoundsRight;
+            public readonly float BoundsBottom;
+            public readonly bool IsApex;
+            public readonly bool IsStarter;
+
+            public ConstellationNodeLayoutRect(
+                string classId,
+                string displayName,
+                ArcanaProfessionGroup group,
+                int unlockTier,
+                float centerX,
+                float centerY,
+                float ringDiameter,
+                float portraitDiameter,
+                float boundsLeft,
+                float boundsTop,
+                float boundsRight,
+                float boundsBottom,
+                bool isApex,
+                bool isStarter)
+            {
+                ClassId = classId;
+                DisplayName = displayName;
+                Group = group;
+                UnlockTier = unlockTier;
+                CenterX = centerX;
+                CenterY = centerY;
+                RingDiameter = ringDiameter;
+                PortraitDiameter = portraitDiameter;
+                BoundsLeft = boundsLeft;
+                BoundsTop = boundsTop;
+                BoundsRight = boundsRight;
+                BoundsBottom = boundsBottom;
+                IsApex = isApex;
+                IsStarter = isStarter;
+            }
+        }
+
+        private readonly struct MonumentalNodeSpec
+        {
+            public readonly float NormX;
+            public readonly float NormY;
+            public readonly float Scale;
+
+            public MonumentalNodeSpec(float normX, float normY, float scale)
+            {
+                NormX = normX;
+                NormY = normY;
+                Scale = scale;
+            }
+        }
+
+        // Coordenadas calibradas matematicamente p/ 0 sobreposições (medalhão + placa 12px + chip [ATIVO]/PRONTO) de 1220px a 2560px+
+        private static readonly Dictionary<string, MonumentalNodeSpec> MonumentalNodeSpecs =
+            new Dictionary<string, MonumentalNodeSpec>(StringComparer.OrdinalIgnoreCase)
+            {
+                // ── PILAR I: ORDEM (Ouro Solar — esquerda, 8 Arcanos) ──
+                ["nucleo_primordial"]  = new MonumentalNodeSpec(0.172f, 0.123f, 1.18f),
+                ["ronin_cristal"]      = new MonumentalNodeSpec(0.088f, 0.312f, 1.05f),
+                ["lancador_orbital"]   = new MonumentalNodeSpec(0.258f, 0.312f, 1.05f),
+                ["cibermonge"]         = new MonumentalNodeSpec(0.138f, 0.504f, 1.00f),
+                ["luminar"]            = new MonumentalNodeSpec(0.282f, 0.504f, 1.00f),
+                ["vanguarda"]          = new MonumentalNodeSpec(0.072f, 0.702f, 1.00f),
+                ["emissario"]          = new MonumentalNodeSpec(0.246f, 0.702f, 1.00f),
+                ["sucateiro"]          = new MonumentalNodeSpec(0.165f, 0.884f, 1.18f),
+
+                // ── PILAR II: EQUILÍBRIO (Ciano Astral — centro, 7 Arcanos em diamante simétrico) ──
+                ["holografico"]        = new MonumentalNodeSpec(0.500f, 0.123f, 1.18f),
+                ["oraculo_quantico"]   = new MonumentalNodeSpec(0.500f, 0.286f, 1.08f),
+                ["cronomante_estelar"] = new MonumentalNodeSpec(0.500f, 0.446f, 1.04f),
+                ["sintetizador"]       = new MonumentalNodeSpec(0.500f, 0.602f, 1.00f),
+                ["psionico"]           = new MonumentalNodeSpec(0.376f, 0.740f, 1.00f),
+                ["terraformador"]      = new MonumentalNodeSpec(0.620f, 0.740f, 1.00f),
+                ["bio_alquimista"]     = new MonumentalNodeSpec(0.500f, 0.884f, 1.18f),
+
+                // ── PILAR III: CAOS (Carmesim Cósmico — direita, 7 Arcanos) ──
+                ["cavaleiro_vazio"]    = new MonumentalNodeSpec(0.830f, 0.123f, 1.18f),
+                ["invocador_cosmico"]  = new MonumentalNodeSpec(0.830f, 0.310f, 1.08f),
+                ["arcanista_plasma"]   = new MonumentalNodeSpec(0.730f, 0.496f, 1.04f),
+                ["espectro_fase"]      = new MonumentalNodeSpec(0.912f, 0.496f, 1.04f),
+                ["tecela_neon"]        = new MonumentalNodeSpec(0.830f, 0.680f, 1.04f),
+                ["atirador_fotons"]    = new MonumentalNodeSpec(0.742f, 0.878f, 1.02f),
+                ["saqueador"]          = new MonumentalNodeSpec(0.908f, 0.878f, 1.02f)
+            };
+
         private static StyleSheet _professionConstellationSheet;
 
         private sealed class ConstellationNodeVisual
@@ -40,6 +149,7 @@ namespace PlanetDiscover.Presentation.UI
             public VisualElement RingOverlay;
             public VisualElement LabelStack;
             public VisualElement Nameplate;
+            public VisualElement CrestBadge;
             public Label ReqPill;
             public VisualElement HaloEl;
             public float HaloBaseRotation;
@@ -62,6 +172,10 @@ namespace PlanetDiscover.Presentation.UI
         private readonly List<ConstellationNodeVisual> _constellationNodeVisuals = new List<ConstellationNodeVisual>(22);
         private readonly Dictionary<string, ConstellationNodeVisual> _constellationNodeById =
             new Dictionary<string, ConstellationNodeVisual>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<Label> _constellationTierWatermarks = new List<Label>(5);
+        private readonly Dictionary<string, Button> _constellationFilterButtons =
+            new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
+        private ArcanaProfessionGroup? _constellationPillarFilter;
         private string _constellationHoveredClassId = "";
         private float _constellationLastStageW;
         private float _constellationLastStageH;
@@ -69,6 +183,110 @@ namespace PlanetDiscover.Presentation.UI
         private static readonly Color OrdemConstColor = CosmicTheme.Hex(0xF6C95E);
         private static readonly Color EquilibrioConstColor = CosmicTheme.Hex(0x49EEDB);
         private static readonly Color CaosConstColor = CosmicTheme.Hex(0xFF4B84);
+
+        /// <summary>Altura dedicada do palco da Constelação (1260px–1340px) para que G1..G5 respirem sem aperto.</summary>
+        public static float ComputeConstellationStageHeight(float stageWidth)
+        {
+            float safeW = stageWidth > 120f ? stageWidth : ConstellationDefaultStageWidth;
+            return Mathf.Clamp(1300f + (safeW - 1800f) * 0.04f, ConstellationMinStageHeight, ConstellationMaxStageHeight);
+        }
+
+        /// <summary>Diâmetro base dos medalhões principais (114px–142px; Ápices e Iniciais chegam a 134px–167px).</summary>
+        public static float ComputeConstellationBaseRingDiameter(float stageWidth, float stageHeight)
+        {
+            float safeW = stageWidth > 120f ? stageWidth : ConstellationDefaultStageWidth;
+            float safeH = stageHeight > 120f ? stageHeight : ComputeConstellationStageHeight(safeW);
+            return Mathf.Clamp(
+                Mathf.Min(safeW * 0.072f, safeH * 0.104f),
+                ConstellationMinMedallionDiameter,
+                ConstellationMaxBaseMedallionDiameter);
+        }
+
+        /// <summary>Resolve coordenadas normalizadas e escala de apresentação da Constelação Monumental para qualquer Arcano.</summary>
+        public static void ResolveMonumentalNodeCoordinates(
+            ArcanaConstellationNode node,
+            out float normX,
+            out float normY,
+            out float nodeScale)
+        {
+            if (node != null && !string.IsNullOrEmpty(node.ClassId) &&
+                MonumentalNodeSpecs.TryGetValue(node.ClassId, out var spec))
+            {
+                normX = spec.NormX;
+                normY = spec.NormY;
+                nodeScale = spec.Scale;
+                return;
+            }
+
+            normX = node != null ? node.NormX : 0.5f;
+            normY = node != null ? node.NormY : 0.5f;
+            nodeScale = node != null ? Mathf.Max(1.0f, node.NodeScale) : 1.0f;
+        }
+
+        /// <summary>Offset vertical ideal da placa de nome abaixo do aro metálico de cada pilar (respeitando margem alpha do PNG).</summary>
+        public static float GetConstellationLabelOffsetBelowRing(ArcanaProfessionGroup group, float ringSize)
+        {
+            switch (group)
+            {
+                case ArcanaProfessionGroup.Equilibrio: return ringSize - 12f;
+                case ArcanaProfessionGroup.Caos: return ringSize - 2f;
+                default: return ringSize - 10f;
+            }
+        }
+
+        /// <summary>
+        /// Calcula a geometria exata (centros, diâmetros de medalhão/retrato e bounding boxes com placa + selo)
+        /// de todos os 22 Arcanos para uma largura/altura do palco. Usado em runtime e nos testes EditMode.
+        /// </summary>
+        public static List<ConstellationNodeLayoutRect> ComputeMonumentalConstellationLayout(
+            ArcanaConstellationSnapshot snapshot,
+            float stageWidth,
+            float stageHeight)
+        {
+            var results = new List<ConstellationNodeLayoutRect>(22);
+            if (snapshot == null || snapshot.Nodes == null)
+                return results;
+
+            float safeW = stageWidth > 120f ? stageWidth : ConstellationDefaultStageWidth;
+            float safeH = stageHeight > 120f ? stageHeight : ComputeConstellationStageHeight(safeW);
+            float baseRing = ComputeConstellationBaseRingDiameter(safeW, safeH);
+
+            for (int i = 0; i < snapshot.Nodes.Count; i++)
+            {
+                var node = snapshot.Nodes[i];
+                ResolveMonumentalNodeCoordinates(node, out float nx, out float ny, out float sc);
+                float cx = nx * safeW;
+                float cy = ny * safeH;
+                float ringSize = baseRing * sc;
+                float portraitSize = ringSize * 0.575f;
+
+                string disp = node.DisplayName ?? node.ClassId ?? "";
+                float estLabelW = Mathf.Max(ringSize * 0.92f, (disp.Length + 5) * 8.4f + 24f);
+                float boxW = Mathf.Max(ringSize, estLabelW);
+                float top = cy - ringSize * 0.5f;
+                float bottom = cy + ringSize * 0.5f + 52f;
+                float left = cx - boxW * 0.5f;
+                float right = cx + boxW * 0.5f;
+
+                results.Add(new ConstellationNodeLayoutRect(
+                    node.ClassId,
+                    disp,
+                    node.Group,
+                    node.UnlockTier,
+                    cx,
+                    cy,
+                    ringSize,
+                    portraitSize,
+                    left,
+                    top,
+                    right,
+                    bottom,
+                    node.IsApex,
+                    node.IsStarter));
+            }
+
+            return results;
+        }
 
         private static Color GetConstellationPillarColor(ArcanaProfessionGroup group)
         {
@@ -114,12 +332,20 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ClearProfessionConstellationVfx()
         {
+            DetachProfessionsFullscreenOverlayIfNeeded(resetExpandedFlag: true);
+            ClearProfessionConstellationVfxStateOnly();
+        }
+
+        private void ClearProfessionConstellationVfxStateOnly()
+        {
             _constellationStage = null;
             _constellationLinesCanvas = null;
             _constellationTooltip = null;
             _constellationSnapshot = null;
             _constellationNodeVisuals.Clear();
             _constellationNodeById.Clear();
+            _constellationTierWatermarks.Clear();
+            _constellationFilterButtons.Clear();
             _constellationHoveredClassId = "";
             _constellationLastStageW = 0f;
             _constellationLastStageH = 0f;
@@ -142,6 +368,7 @@ namespace PlanetDiscover.Presentation.UI
                 var nv = _constellationNodeVisuals[i];
                 if (nv.HaloEl == null || nv.HaloEl.panel == null) continue;
 
+                bool filteredOut = _constellationPillarFilter.HasValue && nv.Data.Group != _constellationPillarFilter.Value;
                 float angle = (nv.HaloBaseRotation + t * nv.HaloSpinDegPerSec) % 360f;
                 nv.HaloEl.style.rotate = new Rotate(Angle.Degrees(angle));
 
@@ -150,8 +377,9 @@ namespace PlanetDiscover.Presentation.UI
                 float sc = pulseBase + amp * Mathf.Sin(t * 2.1f + i * 0.9f);
                 nv.HaloEl.style.scale = new Scale(new Vector3(sc, sc, 1f));
 
-                float opBase = nv.Data.IsActive ? 0.94f : (nv.Data.IsUnlocked ? 0.78f : (nv.Data.AllPrereqsSatisfied ? 0.68f : 0.34f));
-                nv.HaloEl.style.opacity = Mathf.Clamp01(opBase + 0.12f * Mathf.Sin(t * 2.8f + i * 1.3f));
+                float opBase = nv.Data.IsActive ? 0.95f : (nv.Data.IsUnlocked ? 0.80f : (nv.Data.AllPrereqsSatisfied ? 0.72f : 0.36f));
+                float filterMult = filteredOut ? 0.18f : 1.0f;
+                nv.HaloEl.style.opacity = Mathf.Clamp01((opBase + 0.12f * Mathf.Sin(t * 2.8f + i * 1.3f)) * filterMult);
             }
 
             // Redesenha linhas energéticas vivas + fótons viajando ao longo das conexões concluídas (60 FPS)
@@ -164,13 +392,20 @@ namespace PlanetDiscover.Presentation.UI
             int chapter,
             bool devOverride,
             Action<string> onHoverClass,
-            Action<string> onClickClass)
+            Action<string> onClickClass,
+            out VisualElement dedicatedLegendBar)
         {
-            ClearProfessionConstellationVfx();
+            ClearProfessionConstellationVfxStateOnly();
             _constellationSnapshot = ArcanaProfessionConstellationRules.BuildSnapshot(_unit, sideQuests, chapter, devOverride);
+
+            // Barra dedicada de filtros de pilar + legenda (posicionada ACIMA da constelação — NUNCA cobre nós!)
+            dedicatedLegendBar = BuildConstellationLegendBar(_constellationSnapshot);
 
             var stage = new VisualElement { name = "professions_constellation_stage" };
             EnsureProfessionConstellationStylesheet(stage);
+            float initialStageH = ComputeConstellationStageHeight(ConstellationDefaultStageWidth);
+            stage.style.minHeight = ConstellationMinStageHeight;
+            stage.style.height = initialStageH;
             _constellationStage = stage;
 
             // Camada 0: Fundo cósmico nebulosa 3-pilares + astrolábio gravado
@@ -189,28 +424,28 @@ namespace PlanetDiscover.Presentation.UI
             bottomScrim.AddToClassList("pd-const-vignette-bottom");
             stage.Add(bottomScrim);
 
-            // Camada 1: Canvas Painter2D (estrelas cintilantes + 42 conexões reais de pré-requisitos + fótons 60 FPS + auras)
+            // Camada 1: Canvas Painter2D (estrelas cintilantes + 40 conexões reais de pré-requisitos + fótons 60 FPS + auras)
             var linesCanvas = new VisualElement { name = "professions_constellation_lines_canvas", pickingMode = PickingMode.Ignore };
             linesCanvas.AddToClassList("pd-const-canvas-layer");
             linesCanvas.generateVisualContent += DrawConstellationEnergyNetwork;
             _constellationLinesCanvas = linesCanvas;
             stage.Add(linesCanvas);
 
+            // Camada 1.5: Marcas sutis de camada evolutiva (G5 Ápice -> G1 Origem) na margem esquerda
+            BuildConstellationTierWatermarks(stage);
+
             // Camada 2: Halos sagrados rotativos atrás de Apex / Ativo / Prontos
             var halosLayer = new VisualElement { name = "professions_constellation_halos_layer", pickingMode = PickingMode.Ignore };
             halosLayer.AddToClassList("pd-const-canvas-layer");
             stage.Add(halosLayer);
 
-            // Camada 3: 22 medalhões circulares interativos
+            // Camada 3: 22 medalhões circulares interativos monumentais
             var nodesLayer = new VisualElement { name = "professions_constellation_nodes_layer" };
             nodesLayer.AddToClassList("pd-const-canvas-layer");
             stage.Add(nodesLayer);
 
-            // Cabeçalhos dos 3 Pilares (ORDEM | EQUILÍBRIO | CAOS) com contagem dinâmica
+            // Cabeçalhos dos 3 Pilares (ORDEM | EQUILÍBRIO | CAOS) com contagem dinâmica no topo do palco
             stage.Add(BuildConstellationPillarHeaders(_constellationSnapshot));
-
-            // Legenda viva de conexões concluídas vs pendentes
-            stage.Add(BuildConstellationLegendBar(_constellationSnapshot));
 
             // Cria os 22 nós circulares reutilizando Cards/card_{id}.png e Silhouettes/silhouette_{id}.png
             for (int i = 0; i < _constellationSnapshot.Nodes.Count; i++)
@@ -226,21 +461,41 @@ namespace PlanetDiscover.Presentation.UI
             _constellationTooltip = BuildConstellationTooltipElement();
             stage.Add(_constellationTooltip);
 
-            // Posiciona inicialmente em resolução padrão e recalcula perfeitamente a cada GeometryChangedEvent
-            LayoutConstellationNodes(1220f, 595f);
+            // Posiciona inicialmente em resolução Full-HD e recalcula perfeitamente a cada GeometryChangedEvent
+            LayoutConstellationNodes(ConstellationDefaultStageWidth, initialStageH);
             stage.RegisterCallback<GeometryChangedEvent>(evt =>
             {
                 float w = evt.newRect.width;
                 float h = evt.newRect.height;
-                if (w > 120f && h > 120f && (Mathf.Abs(w - _constellationLastStageW) > 1f || Mathf.Abs(h - _constellationLastStageH) > 1f))
+                if (w <= 120f || h <= 120f) return;
+
+                float desiredH = ComputeConstellationStageHeight(w);
+                if (Mathf.Abs(h - desiredH) > 2f)
+                    stage.style.height = desiredH;
+
+                float effectiveH = Mathf.Max(h, desiredH);
+                if (Mathf.Abs(w - _constellationLastStageW) > 1f || Mathf.Abs(effectiveH - _constellationLastStageH) > 1f)
                 {
-                    LayoutConstellationNodes(w, h);
+                    LayoutConstellationNodes(w, effectiveH);
                     _constellationLinesCanvas?.MarkDirtyRepaint();
                 }
             });
 
+            SyncConstellationFilterButtonStates();
             RefreshConstellationFocusVisuals();
             return stage;
+        }
+
+        private void BuildConstellationTierWatermarks(VisualElement stage)
+        {
+            string[] labels = { "G5", "G4", "G3", "G2", "G1" };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                var lbl = new Label(labels[i]) { pickingMode = PickingMode.Ignore };
+                lbl.AddToClassList("pd-const-tier-watermark");
+                stage.Add(lbl);
+                _constellationTierWatermarks.Add(lbl);
+            }
         }
 
         private VisualElement BuildConstellationPillarHeaders(ArcanaConstellationSnapshot snapshot)
@@ -268,7 +523,7 @@ namespace PlanetDiscover.Presentation.UI
                 var title = new Label(ArcanaProfessionCatalog.GroupTitlePt(grp)) { pickingMode = PickingMode.Ignore };
                 title.AddToClassList("pd-const-pillar-title");
                 title.style.color = col;
-                title.style.textShadow = CosmicUi.Glow(col, 9f, 0.58f);
+                title.style.textShadow = CosmicUi.Glow(col, 10f, 0.62f);
 
                 var sub = new Label($"{unlocked}/{total} ARCANOS DESBLOQUEADOS") { pickingMode = PickingMode.Ignore };
                 sub.AddToClassList("pd-const-pillar-sub");
@@ -284,8 +539,55 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement BuildConstellationLegendBar(ArcanaConstellationSnapshot snapshot)
         {
-            var bar = new VisualElement { name = "professions_constellation_legend", pickingMode = PickingMode.Ignore };
-            bar.AddToClassList("pd-const-legend-bar");
+            var bar = new VisualElement { name = "professions_constellation_legend" };
+
+            int ordemTotal = 0, eqTotal = 0, caosTotal = 0;
+            for (int i = 0; i < snapshot.Nodes.Count; i++)
+            {
+                switch (snapshot.Nodes[i].Group)
+                {
+                    case ArcanaProfessionGroup.Ordem: ordemTotal++; break;
+                    case ArcanaProfessionGroup.Equilibrio: eqTotal++; break;
+                    case ArcanaProfessionGroup.Caos: caosTotal++; break;
+                }
+            }
+
+            // Esquerda: Filtros interativos de Pilar (foco instantâneo sem esconder nada nem sobrepor nós)
+            var filterGroup = new VisualElement { name = "professions_constellation_filter_group" };
+            filterGroup.AddToClassList("pd-const-filter-group");
+
+            Button MakeFilterBtn(string key, string text, string pillarCss, ArcanaProfessionGroup? targetGroup)
+            {
+                var btn = new Button(() =>
+                {
+                    if (targetGroup.HasValue && _constellationPillarFilter.HasValue && _constellationPillarFilter.Value == targetGroup.Value)
+                        _constellationPillarFilter = null;
+                    else
+                        _constellationPillarFilter = targetGroup;
+                    SyncConstellationFilterButtonStates();
+                    RefreshConstellationFocusVisuals();
+                    _constellationLinesCanvas?.MarkDirtyRepaint();
+                })
+                {
+                    name = "professions_filter_" + key,
+                    text = text
+                };
+                btn.AddToClassList("pd-const-filter-btn");
+                if (!string.IsNullOrEmpty(pillarCss))
+                    btn.AddToClassList(pillarCss);
+                _constellationFilterButtons[key] = btn;
+                return btn;
+            }
+
+            filterGroup.Add(MakeFilterBtn("all", $"TODOS ({snapshot.Nodes.Count})", "", null));
+            filterGroup.Add(MakeFilterBtn("ordem", $"✦ ORDEM ({ordemTotal})", "pd-const-filter-btn--ordem", ArcanaProfessionGroup.Ordem));
+            filterGroup.Add(MakeFilterBtn("equilibrio", $"◈ EQUILÍBRIO ({eqTotal})", "pd-const-filter-btn--equilibrio", ArcanaProfessionGroup.Equilibrio));
+            filterGroup.Add(MakeFilterBtn("caos", $"❖ CAOS ({caosTotal})", "pd-const-filter-btn--caos", ArcanaProfessionGroup.Caos));
+            bar.Add(filterGroup);
+
+            // Direita: Legenda limpa das 40 conexões luminosas + indicador de rolagem
+            var legendGroup = new VisualElement { pickingMode = PickingMode.Ignore };
+            legendGroup.AddToClassList("pd-const-legend-group");
 
             var doneDot = new VisualElement { pickingMode = PickingMode.Ignore };
             doneDot.AddToClassList("pd-const-legend-dot");
@@ -295,19 +597,42 @@ namespace PlanetDiscover.Presentation.UI
 
             var pendDot = new VisualElement { pickingMode = PickingMode.Ignore };
             pendDot.AddToClassList("pd-const-legend-dot");
-            pendDot.style.backgroundColor = new Color(0.55f, 0.64f, 0.78f, 0.58f);
+            pendDot.style.backgroundColor = new Color(0.55f, 0.64f, 0.78f, 0.65f);
             var pendLbl = new Label("PENDENTE") { pickingMode = PickingMode.Ignore };
             pendLbl.AddToClassList("pd-const-legend-text");
 
             var countLbl = new Label($"✦ {snapshot.SatisfiedEdgeCount}/{snapshot.Edges.Count} VÍNCULOS ATIVOS") { pickingMode = PickingMode.Ignore };
             countLbl.AddToClassList("pd-const-legend-counter");
 
-            bar.Add(doneDot);
-            bar.Add(doneLbl);
-            bar.Add(pendDot);
-            bar.Add(pendLbl);
-            bar.Add(countLbl);
+            var scrollHint = new Label("↕ ROLE PARA EXPLORAR") { pickingMode = PickingMode.Ignore };
+            scrollHint.AddToClassList("pd-const-scroll-hint");
+
+            legendGroup.Add(doneDot);
+            legendGroup.Add(doneLbl);
+            legendGroup.Add(pendDot);
+            legendGroup.Add(pendLbl);
+            legendGroup.Add(countLbl);
+            legendGroup.Add(scrollHint);
+            bar.Add(legendGroup);
+
             return bar;
+        }
+
+        private void SyncConstellationFilterButtonStates()
+        {
+            foreach (var kv in _constellationFilterButtons)
+            {
+                bool active = false;
+                if (!_constellationPillarFilter.HasValue && kv.Key == "all")
+                    active = true;
+                else if (_constellationPillarFilter.HasValue)
+                    active = string.Equals(kv.Key, _constellationPillarFilter.Value.ToString(), StringComparison.OrdinalIgnoreCase);
+
+                if (active)
+                    kv.Value.AddToClassList("pd-const-filter-btn--active");
+                else
+                    kv.Value.RemoveFromClassList("pd-const-filter-btn--active");
+            }
         }
 
         private ConstellationNodeVisual CreateConstellationNodeVisual(
@@ -337,7 +662,7 @@ namespace PlanetDiscover.Presentation.UI
                     };
                     halo.AddToClassList("pd-const-halo");
                     halo.style.backgroundImage = new StyleBackground(haloTex);
-                    halo.style.opacity = nodeData.IsActive ? 0.94f : (nodeData.IsUnlocked ? 0.76f : 0.36f);
+                    halo.style.opacity = nodeData.IsActive ? 0.95f : (nodeData.IsUnlocked ? 0.78f : 0.38f);
                     halosLayer.Add(halo);
                     nv.HaloEl = halo;
                     nv.HaloBaseRotation = (nodeData.ArcanaNumber * 37f) % 360f;
@@ -374,11 +699,11 @@ namespace PlanetDiscover.Presentation.UI
                 if (artTex.height > artTex.width)
                 {
                     float side = artTex.width;
-                    float topOffset = artTex.height * (nodeData.IsUnlocked ? 0.035f : 0.025f);
+                    float topOffset = artTex.height * (nodeData.IsUnlocked ? 0.032f : 0.022f);
                     artImg.sourceRect = new Rect(0f, topOffset, side, side);
                 }
                 if (!nodeData.IsUnlocked)
-                    artImg.tintColor = readyToAwaken ? new Color(0.95f, 0.92f, 1.0f, 0.96f) : new Color(0.76f, 0.80f, 0.88f, 0.88f);
+                    artImg.tintColor = readyToAwaken ? new Color(0.96f, 0.94f, 1.0f, 0.98f) : new Color(0.80f, 0.84f, 0.92f, 0.90f);
                 portraitClip.Add(artImg);
             }
 
@@ -400,7 +725,7 @@ namespace PlanetDiscover.Presentation.UI
             var ringTex = LoadConstellationRingTexture(nodeData.Group);
             if (ringTex != null)
                 ringEl.style.backgroundImage = new StyleBackground(ringTex);
-            ringEl.style.opacity = nodeData.IsUnlocked ? 1.0f : (readyToAwaken ? 0.94f : 0.72f);
+            ringEl.style.opacity = nodeData.IsUnlocked ? 1.0f : (readyToAwaken ? 0.96f : 0.78f);
             nv.RingOverlay = ringEl;
             medBox.Add(ringEl);
 
@@ -427,14 +752,15 @@ namespace PlanetDiscover.Presentation.UI
                 }
                 else
                 {
-                    SetBorderColor(crest.style, new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.48f));
+                    SetBorderColor(crest.style, new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.56f));
                     var lockCanvas = new VisualElement { pickingMode = PickingMode.Ignore };
-                    lockCanvas.style.width = 12;
-                    lockCanvas.style.height = 12;
+                    lockCanvas.style.width = 14;
+                    lockCanvas.style.height = 14;
                     lockCanvas.generateVisualContent += ctx => DrawVectorPadlockIcon(ctx, pillarCol);
                     crest.Add(lockCanvas);
                 }
                 medBox.Add(crest);
+                nv.CrestBadge = crest;
             }
 
             // Pílula dinâmica de pré-requisito (aparece automaticamente sobre nós relacionados no hover!)
@@ -445,7 +771,7 @@ namespace PlanetDiscover.Presentation.UI
 
             root.Add(medBox);
 
-            // Placa de nome nítida abaixo do medalhão (G{tier} · NOME sem quebra no meio da palavra)
+            // Placa de nome nítida AAA abaixo do medalhão (G{tier} · NOME sem quebra no meio da palavra)
             var labelStack = new VisualElement { pickingMode = PickingMode.Ignore };
             labelStack.AddToClassList("pd-const-label-stack");
             nv.LabelStack = labelStack;
@@ -454,24 +780,28 @@ namespace PlanetDiscover.Presentation.UI
             plate.AddToClassList("pd-const-nameplate");
             if (nodeData.IsActive)
             {
-                plate.style.backgroundColor = new Color(0.14f, 0.11f, 0.04f, 0.94f);
-                SetBorderColor(plate.style, new Color(1.0f, 0.84f, 0.36f, 0.85f));
+                plate.style.backgroundColor = new Color(0.15f, 0.11f, 0.04f, 0.96f);
+                SetBorderColor(plate.style, new Color(1.0f, 0.85f, 0.38f, 0.92f));
             }
             else if (nodeData.IsUnlocked)
             {
-                SetBorderColor(plate.style, new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.52f));
+                SetBorderColor(plate.style, new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.62f));
+            }
+            else if (readyToAwaken)
+            {
+                SetBorderColor(plate.style, new Color(EmeraldGlow.r, EmeraldGlow.g, EmeraldGlow.b, 0.62f));
             }
             nv.Nameplate = plate;
 
             var tierLbl = new Label($"G{nodeData.UnlockTier} ·") { pickingMode = PickingMode.Ignore };
             tierLbl.AddToClassList("pd-const-tier-tag");
-            tierLbl.style.color = nodeData.IsUnlocked ? pillarCol : new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.68f);
+            tierLbl.style.color = nodeData.IsUnlocked ? pillarCol : new Color(pillarCol.r, pillarCol.g, pillarCol.b, 0.78f);
 
             var nameLbl = new Label(nodeData.DisplayName.ToUpperInvariant()) { pickingMode = PickingMode.Ignore };
             nameLbl.AddToClassList("pd-const-name-lbl");
             nameLbl.style.color = nodeData.IsActive
-                ? CosmicTheme.Hex(0xFFF3C4)
-                : (nodeData.IsUnlocked ? CosmicTheme.Hex(0xF0F6FF) : CosmicTheme.Hex(0xB2C2DA));
+                ? CosmicTheme.Hex(0xFFF5C8)
+                : (nodeData.IsUnlocked ? CosmicTheme.Hex(0xF6FAFF) : CosmicTheme.Hex(0xCAD8EC));
             ApplyReadableTextShadow(nameLbl);
 
             plate.Add(tierLbl);
@@ -532,17 +862,19 @@ namespace PlanetDiscover.Presentation.UI
             _constellationLastStageW = stageW;
             _constellationLastStageH = stageH;
 
-            // Escala proporcional mantendo folga generosa em 1080p, 1440p ou telas menores
-            float baseRing = Mathf.Clamp(Mathf.Min(stageW * 0.068f, stageH * 0.136f), 58f, 84f);
+            if (_constellationSnapshot == null) return;
 
-            for (int i = 0; i < _constellationNodeVisuals.Count; i++)
+            var layoutRects = ComputeMonumentalConstellationLayout(_constellationSnapshot, stageW, stageH);
+            for (int i = 0; i < layoutRects.Count; i++)
             {
-                var nv = _constellationNodeVisuals[i];
-                float cx = nv.Data.NormX * stageW;
-                float cy = nv.Data.NormY * stageH;
-                float ringSize = baseRing * nv.Data.NodeScale;
-                // O retrato circular ocupa 56% do anel (encaixa exato sob o aro interno normalizado em 50.5%, zero fresta!)
-                float portraitSize = ringSize * 0.565f;
+                var lr = layoutRects[i];
+                if (!_constellationNodeById.TryGetValue(lr.ClassId, out var nv))
+                    continue;
+
+                float cx = lr.CenterX;
+                float cy = lr.CenterY;
+                float ringSize = lr.RingDiameter;
+                float portraitSize = lr.PortraitDiameter;
                 float portraitOff = (ringSize - portraitSize) * 0.5f;
 
                 nv.ScreenCenter = new Vector2(cx, cy);
@@ -551,7 +883,7 @@ namespace PlanetDiscover.Presentation.UI
                 nv.Root.style.left = cx - ringSize * 0.5f;
                 nv.Root.style.top = cy - ringSize * 0.5f;
                 nv.Root.style.width = ringSize;
-                nv.Root.style.height = ringSize + 28f;
+                nv.Root.style.height = ringSize + 44f;
 
                 nv.MedallionBox.style.width = ringSize;
                 nv.MedallionBox.style.height = ringSize;
@@ -562,16 +894,30 @@ namespace PlanetDiscover.Presentation.UI
                 nv.PortraitClip.style.height = portraitSize;
                 SetBorderRadius(nv.PortraitClip.style, portraitSize * 0.5f);
 
-                nv.LabelStack.style.top = ringSize - 7f;
+                nv.LabelStack.style.top = GetConstellationLabelOffsetBelowRing(nv.Data.Group, ringSize);
+
+                if (nv.CrestBadge != null)
+                {
+                    nv.CrestBadge.style.top = nv.Data.Group == ArcanaProfessionGroup.Equilibrio
+                        ? ringSize * 0.08f
+                        : (nv.Data.Group == ArcanaProfessionGroup.Ordem ? ringSize * 0.04f : -2f);
+                }
 
                 if (nv.HaloEl != null)
                 {
-                    float haloSize = ringSize * (nv.Data.IsActive ? 1.66f : 1.54f);
+                    float haloSize = ringSize * (nv.Data.IsActive ? 1.56f : 1.46f);
                     nv.HaloEl.style.width = haloSize;
                     nv.HaloEl.style.height = haloSize;
                     nv.HaloEl.style.left = cx - haloSize * 0.5f;
                     nv.HaloEl.style.top = cy - haloSize * 0.5f;
                 }
+            }
+
+            // Posiciona as 5 linhas/marcas sutis de camada evolutiva (G5 -> G1)
+            float[] watermarkNormY = { 0.123f, 0.300f, 0.480f, 0.700f, 0.884f };
+            for (int i = 0; i < _constellationTierWatermarks.Count && i < watermarkNormY.Length; i++)
+            {
+                _constellationTierWatermarks[i].style.top = watermarkNormY[i] * stageH - 8f;
             }
         }
 
@@ -605,15 +951,18 @@ namespace PlanetDiscover.Presentation.UI
                 ArcanaConstellationEdge reqEdge = null;
                 bool isPrereq = hasHover && prereqEdgesByFrom.TryGetValue(cid, out reqEdge);
                 bool isEvolution = hasHover && outgoingToIds.Contains(cid);
-                bool isRelevant = !hasHover || isHovered || isPrereq || isEvolution;
+                bool matchesPillarFilter = !_constellationPillarFilter.HasValue || nv.Data.Group == _constellationPillarFilter.Value;
+                bool isRelevant = hasHover
+                    ? (isHovered || isPrereq || isEvolution)
+                    : matchesPillarFilter;
 
-                float scale = isHovered ? 1.11f : ((isPrereq || isEvolution) ? 1.04f : (isSelected ? 1.03f : 1.0f));
+                float scale = isHovered ? 1.09f : ((isPrereq || isEvolution) ? 1.04f : (isSelected ? 1.025f : 1.0f));
                 nv.MedallionBox.style.scale = new Scale(new Vector3(scale, scale, 1f));
-                nv.Root.style.opacity = isRelevant ? 1.0f : 0.42f;
+                nv.Root.style.opacity = isRelevant ? 1.0f : (hasHover ? 0.36f : 0.28f);
 
                 if (nv.RingOverlay != null)
                 {
-                    float baseRingOp = nv.Data.IsUnlocked ? 1.0f : (nv.Data.AllPrereqsSatisfied ? 0.94f : 0.72f);
+                    float baseRingOp = nv.Data.IsUnlocked ? 1.0f : (nv.Data.AllPrereqsSatisfied ? 0.96f : 0.78f);
                     nv.RingOverlay.style.opacity = (isHovered || isPrereq) ? 1.0f : baseRingOp;
                 }
 
@@ -634,7 +983,7 @@ namespace PlanetDiscover.Presentation.UI
                         {
                             nv.ReqPill.text = $"REQ. NV. {reqEdge.CurrentLevel}/{reqEdge.RequiredLevel}";
                             nv.ReqPill.style.color = CosmicTheme.Hex(0xFFE6A8);
-                            nv.ReqPill.style.backgroundColor = new Color(0.24f, 0.13f, 0.05f, 0.94f);
+                            nv.ReqPill.style.backgroundColor = new Color(0.24f, 0.13f, 0.05f, 0.96f);
                             SetBorderColor(nv.ReqPill.style, CosmicTheme.Hex(0xFFAE52));
                         }
                     }
@@ -643,7 +992,7 @@ namespace PlanetDiscover.Presentation.UI
                         nv.ReqPill.style.display = DisplayStyle.Flex;
                         nv.ReqPill.text = "▲ EVOLUÇÃO";
                         nv.ReqPill.style.color = CosmicTheme.Hex(0xCCF7FF);
-                        nv.ReqPill.style.backgroundColor = new Color(0.05f, 0.17f, 0.24f, 0.92f);
+                        nv.ReqPill.style.backgroundColor = new Color(0.05f, 0.17f, 0.24f, 0.95f);
                         SetBorderColor(nv.ReqPill.style, EquilibrioConstColor);
                     }
                     else
@@ -709,7 +1058,7 @@ namespace PlanetDiscover.Presentation.UI
             Color col = GetConstellationPillarColor(node.Group);
 
             _constellationTipAccent.style.backgroundColor = col;
-            SetBorderColor(_constellationTooltip.style, new Color(col.r, col.g, col.b, 0.72f));
+            SetBorderColor(_constellationTooltip.style, new Color(col.r, col.g, col.b, 0.78f));
 
             string statusTag = node.IsActive
                 ? "ATIVO"
@@ -785,19 +1134,19 @@ namespace PlanetDiscover.Presentation.UI
                 ? "Clique para inspecionar em 3D e ativar esta classe"
                 : "Clique para abrir o Ritual de Desbloqueio completo";
 
-            // Posicionamento inteligente (nunca sai da tela!)
-            float sw = _constellationLastStageW > 100f ? _constellationLastStageW : 1220f;
-            float sh = _constellationLastStageH > 100f ? _constellationLastStageH : 595f;
-            float tipW = 286f;
-            float estTipH = 148f + incoming.Count * 18f + (outgoing.Count > 0 ? 22f : 0f);
+            // Posicionamento inteligente dentro do palco monumental (nunca cobre cabeçalho nem sai da tela!)
+            float sw = _constellationLastStageW > 120f ? _constellationLastStageW : ConstellationDefaultStageWidth;
+            float sh = _constellationLastStageH > 120f ? _constellationLastStageH : ComputeConstellationStageHeight(sw);
+            float tipW = 316f;
+            float estTipH = 166f + incoming.Count * 20f + (outgoing.Count > 0 ? 24f : 0f);
 
-            float x = nv.ScreenCenter.x + nv.RingDiameter * 0.62f + 12f;
-            if (x + tipW > sw - 14f)
-                x = nv.ScreenCenter.x - nv.RingDiameter * 0.62f - tipW - 12f;
-            x = Mathf.Clamp(x, 12f, Mathf.Max(12f, sw - tipW - 12f));
+            float x = nv.ScreenCenter.x + nv.RingDiameter * 0.58f + 16f;
+            if (x + tipW > sw - 16f)
+                x = nv.ScreenCenter.x - nv.RingDiameter * 0.58f - tipW - 16f;
+            x = Mathf.Clamp(x, 14f, Mathf.Max(14f, sw - tipW - 14f));
 
             float y = nv.ScreenCenter.y - estTipH * 0.45f;
-            y = Mathf.Clamp(y, 56f, Mathf.Max(56f, sh - estTipH - 14f));
+            y = Mathf.Clamp(y, ConstellationPillarHeaderClearance, Mathf.Max(ConstellationPillarHeaderClearance, sh - estTipH - 18f));
 
             _constellationTooltip.style.left = x;
             _constellationTooltip.style.top = y;
@@ -811,7 +1160,7 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         // =========================================================================
-        // RENDERIZAÇÃO PAINTER2D 60 FPS: CONEXÕES COLORIDAS + FÓTONS + GEOMETRIA SAGRADA
+        // RENDERIZAÇÃO PAINTER2D 60 FPS: 40 CONEXÕES COLORIDAS + FÓTONS + GEOMETRIA SAGRADA
         // =========================================================================
         private void DrawConstellationEnergyNetwork(MeshGenerationContext ctx)
         {
@@ -824,7 +1173,7 @@ namespace PlanetDiscover.Presentation.UI
             string focusId = _constellationHoveredClassId;
             bool hasFocus = !string.IsNullOrEmpty(focusId);
 
-            // 1. Campo estelar vivo e sutis anéis celestiais por pilar
+            // 1. Campo estelar vivo, divisórias de pilares e linhas sutis de horizonte G1..G5
             DrawConstellationAmbientGeometry(p, rect, t);
 
             // 2. Passagem A: Arestas NÃO cumpridas (linhas prateadas/tracejadas discretas ou progresso parcial no foco)
@@ -854,28 +1203,53 @@ namespace PlanetDiscover.Presentation.UI
             float h = rect.height;
 
             // Divisórias verticais tênues entre os 3 reinos cósmicos (ORDEM | EQUILÍBRIO | CAOS)
-            float[] divX = { w * 0.348f, w * 0.652f };
-            p.lineWidth = 1.0f;
-            p.strokeColor = new Color(0.75f, 0.84f, 0.98f, 0.08f);
+            float[] divX = { w * 0.342f, w * 0.658f };
+            p.lineWidth = 1.1f;
+            p.strokeColor = new Color(0.78f, 0.86f, 0.98f, 0.09f);
             for (int d = 0; d < divX.Length; d++)
             {
                 p.BeginPath();
-                p.MoveTo(new Vector2(divX[d], 54f));
+                p.MoveTo(new Vector2(divX[d], 68f));
                 p.LineTo(new Vector2(divX[d], h - 22f));
                 p.Stroke();
             }
 
-            // 36 micro-estrelas cintilantes determinísticas sobre os 3 pilares
-            for (int s = 0; s < 36; s++)
+            // Horizontes tênues das 5 camadas (G5 Ápice -> G1 Origem) para leitura espacial imediata
+            float[] tierNormY = { 0.123f, 0.300f, 0.480f, 0.700f, 0.884f };
+            p.lineWidth = 0.8f;
+            p.strokeColor = new Color(0.84f, 0.76f, 0.56f, 0.055f);
+            for (int ti = 0; ti < tierNormY.Length; ti++)
+            {
+                float ty = tierNormY[ti] * h;
+                p.BeginPath();
+                p.MoveTo(new Vector2(96f, ty));
+                p.LineTo(new Vector2(w - 22f, ty));
+                p.Stroke();
+            }
+
+            // Anéis astrolábio cósmicos sutis atrás dos 3 ápices para profundidade AAA
+            float[] pillarCenterX = { w * 0.172f, w * 0.500f, w * 0.830f };
+            Color[] pillarCols = { OrdemConstColor, EquilibrioConstColor, CaosConstColor };
+            for (int g = 0; g < 3; g++)
+            {
+                p.lineWidth = 0.9f;
+                p.strokeColor = new Color(pillarCols[g].r, pillarCols[g].g, pillarCols[g].b, 0.065f);
+                p.BeginPath();
+                p.Arc(new Vector2(pillarCenterX[g], h * 0.123f), 118f, 0f, 360f);
+                p.Stroke();
+            }
+
+            // 56 micro-estrelas cintilantes determinísticas distribuídas por toda a altura monumental
+            for (int s = 0; s < 56; s++)
             {
                 float sx = ((s * 73.137f + 19.3f) % 97.0f) / 97.0f * w;
-                float sy = 56f + (((s * 41.719f + 11.7f) % 89.0f) / 89.0f) * (h - 86f);
-                float twinkle = 0.25f + 0.75f * (0.5f + 0.5f * Mathf.Sin(t * (1.4f + (s % 5) * 0.35f) + s * 2.1f));
-                Color sc = sx < w * 0.35f
+                float sy = 72f + (((s * 41.719f + 11.7f) % 89.0f) / 89.0f) * (h - 98f);
+                float twinkle = 0.25f + 0.75f * (0.5f + 0.5f * Mathf.Sin(t * (1.35f + (s % 5) * 0.35f) + s * 2.1f));
+                Color sc = sx < w * 0.342f
                     ? OrdemConstColor
-                    : (sx < w * 0.65f ? EquilibrioConstColor : CaosConstColor);
-                float rad = (s % 4 == 0) ? 1.85f : 1.15f;
-                p.fillColor = new Color(sc.r, sc.g, sc.b, twinkle * 0.52f);
+                    : (sx < w * 0.658f ? EquilibrioConstColor : CaosConstColor);
+                float rad = (s % 4 == 0) ? 2.15f : 1.25f;
+                p.fillColor = new Color(sc.r, sc.g, sc.b, twinkle * 0.56f);
                 p.BeginPath();
                 p.Arc(new Vector2(sx, sy), rad, 0f, 360f);
                 p.ClosePath();
@@ -904,34 +1278,46 @@ namespace PlanetDiscover.Presentation.UI
             bool isOutgoingFromFocus = hasFocus && string.Equals(edge.FromClassId, focusId, StringComparison.OrdinalIgnoreCase);
             bool isFocusedEdge = isIncomingToFocus || isOutgoingFromFocus;
 
+            bool matchesPillarFilter = !_constellationPillarFilter.HasValue
+                || edge.FromGroup == _constellationPillarFilter.Value
+                || edge.ToGroup == _constellationPillarFilter.Value;
+
             Color srcCol = GetConstellationPillarColor(edge.FromGroup);
             Color dstCol = GetConstellationPillarColor(edge.ToGroup);
 
             if (edge.IsSatisfied)
             {
-                // CONEXÃO CONCLUÍDA -> LINHA COLORIDA VIBRANTE + GLOW VOLUMÉTRICO + FÓTONS VIAJANDO!
-                float dimFactor = hasFocus ? (isFocusedEdge ? 1.25f : 0.28f) : (edge.IsCrossPillar ? 0.78f : 0.96f);
+                // CONEXÃO CONCLUÍDA -> LINHA COLORIDA VIBRANTE + GLOW VOLUMÉTRICO + ÂNCORAS NO ARO + FÓTONS 60 FPS!
+                float filterMult = (!hasFocus && !matchesPillarFilter) ? 0.22f : 1.0f;
+                float dimFactor = (hasFocus ? (isFocusedEdge ? 1.28f : 0.24f) : (edge.IsCrossPillar ? 0.84f : 1.0f)) * filterMult;
                 float pulse = 0.88f + 0.12f * Mathf.Sin(t * 2.6f + edgeOrdinal * 0.7f);
 
                 // Passagem 1: Halo volumétrico externo
                 DrawColoredQuadraticCurve(p, p0.x, p0.y, cx, cy, p1.x, p1.y, srcCol, dstCol,
-                    edge.IsCrossPillar, width: isFocusedEdge ? 8.5f : 6.2f, alpha: Mathf.Clamp01(0.18f * dimFactor * pulse));
+                    edge.IsCrossPillar, width: isFocusedEdge ? 9.8f : 7.2f, alpha: Mathf.Clamp01(0.21f * dimFactor * pulse));
 
                 // Passagem 2: Filamento colorido principal
                 DrawColoredQuadraticCurve(p, p0.x, p0.y, cx, cy, p1.x, p1.y, srcCol, dstCol,
-                    edge.IsCrossPillar, width: isFocusedEdge ? 3.4f : 2.35f, alpha: Mathf.Clamp01(0.76f * dimFactor));
+                    edge.IsCrossPillar, width: isFocusedEdge ? 3.85f : 2.75f, alpha: Mathf.Clamp01(0.84f * dimFactor));
 
                 // Passagem 3: Núcleo incandescente branco-dourado/ciano
-                Color brightCore = Color.Lerp(srcCol, Color.white, 0.58f);
-                Color brightCoreEnd = Color.Lerp(dstCol, Color.white, 0.58f);
+                Color brightCore = Color.Lerp(srcCol, Color.white, 0.60f);
+                Color brightCoreEnd = Color.Lerp(dstCol, Color.white, 0.60f);
                 DrawColoredQuadraticCurve(p, p0.x, p0.y, cx, cy, p1.x, p1.y, brightCore, brightCoreEnd,
-                    edge.IsCrossPillar, width: isFocusedEdge ? 1.35f : 1.0f, alpha: Mathf.Clamp01(0.88f * dimFactor));
+                    edge.IsCrossPillar, width: isFocusedEdge ? 1.55f : 1.15f, alpha: Mathf.Clamp01(0.92f * dimFactor));
 
-                // Partículas de fótons viajando do pré-requisito concluído -> classe destino!
+                // Centelhas luminosas na saída/entrada do raio dos medalhões conectados
                 if (!hasFocus || isFocusedEdge)
                 {
-                    int photonCount = isFocusedEdge ? 3 : (edge.IsCrossPillar ? 1 : 2);
-                    float speed = isFocusedEdge ? 0.48f : 0.28f;
+                    DrawEdgeRimFlare(p, p0, new Vector2(cx, cy), fromNv.RingDiameter * 0.40f, srcCol, 0.78f * dimFactor);
+                    DrawEdgeRimFlare(p, p1, new Vector2(cx, cy), toNv.RingDiameter * 0.40f, dstCol, 0.78f * dimFactor);
+                }
+
+                // Partículas de fótons viajando do pré-requisito concluído -> classe destino!
+                if ((!hasFocus && matchesPillarFilter) || isFocusedEdge)
+                {
+                    int photonCount = isFocusedEdge ? 3 : (edge.IsCrossPillar ? 2 : 2);
+                    float speed = isFocusedEdge ? 0.46f : 0.27f;
                     for (int k = 0; k < photonCount; k++)
                     {
                         float u = ((t * speed) + (edgeOrdinal * 0.173f) + (k / (float)photonCount)) % 1.0f;
@@ -940,26 +1326,26 @@ namespace PlanetDiscover.Presentation.UI
                         float fadeEnds = Mathf.Sin(u * Mathf.PI);
 
                         // Cauda suave do fóton
-                        float uTrail = Mathf.Max(0f, u - 0.045f);
+                        float uTrail = Mathf.Max(0f, u - 0.048f);
                         ArcanaProfessionConstellationRules.EvalQuadraticBezier(p0.x, p0.y, cx, cy, p1.x, p1.y, uTrail, out float tx, out float ty);
-                        p.lineWidth = isFocusedEdge ? 3.2f : 2.3f;
-                        p.strokeColor = new Color(pCol.r, pCol.g, pCol.b, 0.55f * fadeEnds);
+                        p.lineWidth = isFocusedEdge ? 3.5f : 2.6f;
+                        p.strokeColor = new Color(pCol.r, pCol.g, pCol.b, 0.60f * fadeEnds);
                         p.BeginPath();
                         p.MoveTo(new Vector2(tx, ty));
                         p.LineTo(new Vector2(fx, fy));
                         p.Stroke();
 
                         // Halo do fóton
-                        p.fillColor = new Color(pCol.r, pCol.g, pCol.b, 0.42f * fadeEnds);
+                        p.fillColor = new Color(pCol.r, pCol.g, pCol.b, 0.46f * fadeEnds);
                         p.BeginPath();
-                        p.Arc(new Vector2(fx, fy), isFocusedEdge ? 5.2f : 3.8f, 0f, 360f);
+                        p.Arc(new Vector2(fx, fy), isFocusedEdge ? 5.8f : 4.3f, 0f, 360f);
                         p.ClosePath();
                         p.Fill();
 
                         // Centro brilhante branco
-                        p.fillColor = new Color(1f, 1f, 1f, 0.94f * fadeEnds);
+                        p.fillColor = new Color(1f, 1f, 1f, 0.96f * fadeEnds);
                         p.BeginPath();
-                        p.Arc(new Vector2(fx, fy), isFocusedEdge ? 2.1f : 1.55f, 0f, 360f);
+                        p.Arc(new Vector2(fx, fy), isFocusedEdge ? 2.3f : 1.75f, 0f, 360f);
                         p.ClosePath();
                         p.Fill();
                     }
@@ -968,11 +1354,10 @@ namespace PlanetDiscover.Presentation.UI
             else
             {
                 // CONEXÃO PENDENTE (requisito ainda não concluído)
-                if (hasFocus && !isFocusedEdge)
+                if ((hasFocus && !isFocusedEdge) || (!hasFocus && !matchesPillarFilter))
                 {
-                    // Suaviza arestas não relacionadas no hover para limpeza visual absoluta
                     DrawDashedQuadraticCurve(p, p0.x, p0.y, cx, cy, p1.x, p1.y,
-                        new Color(0.58f, 0.68f, 0.82f, 0.07f), width: 1.0f, dashCount: 10, phaseOffset: 0f);
+                        new Color(0.58f, 0.68f, 0.82f, 0.06f), width: 1.0f, dashCount: 10, phaseOffset: 0f);
                     return;
                 }
 
@@ -985,13 +1370,13 @@ namespace PlanetDiscover.Presentation.UI
                         : Color.Lerp(dstCol, CosmicTheme.Hex(0xA6D8FF), 0.35f);
 
                     DrawDashedQuadraticCurve(p, p0.x, p0.y, cx, cy, p1.x, p1.y,
-                        new Color(pendingCol.r, pendingCol.g, pendingCol.b, 0.56f),
-                        width: 2.0f, dashCount: 14, phaseOffset: (t * 0.45f) % 1f);
+                        new Color(pendingCol.r, pendingCol.g, pendingCol.b, 0.62f),
+                        width: 2.3f, dashCount: 16, phaseOffset: (t * 0.45f) % 1f);
 
                     if (progress > 0.02f)
                     {
                         DrawPartialQuadraticCurve(p, p0.x, p0.y, cx, cy, p1.x, p1.y, progress,
-                            new Color(srcCol.r, srcCol.g, srcCol.b, 0.88f), width: 2.8f);
+                            new Color(srcCol.r, srcCol.g, srcCol.b, 0.90f), width: 3.1f);
                     }
                 }
                 else
@@ -1000,12 +1385,12 @@ namespace PlanetDiscover.Presentation.UI
                     if (edge.IsCrossPillar)
                     {
                         DrawDashedQuadraticCurve(p, p0.x, p0.y, cx, cy, p1.x, p1.y,
-                            new Color(0.62f, 0.72f, 0.88f, 0.16f), width: 1.1f, dashCount: 14, phaseOffset: 0f);
+                            new Color(0.64f, 0.75f, 0.90f, 0.19f), width: 1.25f, dashCount: 16, phaseOffset: 0f);
                     }
                     else
                     {
-                        p.lineWidth = 1.25f;
-                        p.strokeColor = new Color(0.64f, 0.74f, 0.88f, 0.25f);
+                        p.lineWidth = 1.45f;
+                        p.strokeColor = new Color(0.68f, 0.78f, 0.92f, 0.30f);
                         p.BeginPath();
                         p.MoveTo(p0);
                         p.QuadraticCurveTo(new Vector2(cx, cy), p1);
@@ -1025,15 +1410,35 @@ namespace PlanetDiscover.Presentation.UI
                     dir.Normalize();
                     Vector2 perp = new Vector2(-dir.y, dir.x);
                     Color arrowCol = edge.IsSatisfied ? Color.Lerp(srcCol, dstCol, 0.5f) : CosmicTheme.Hex(0xFFD68A);
-                    p.fillColor = new Color(arrowCol.r, arrowCol.g, arrowCol.b, 0.92f);
+                    p.fillColor = new Color(arrowCol.r, arrowCol.g, arrowCol.b, 0.94f);
                     p.BeginPath();
-                    p.MoveTo(new Vector2(ax, ay) + dir * 5.5f);
-                    p.LineTo(new Vector2(ax, ay) - dir * 4.0f + perp * 4.2f);
-                    p.LineTo(new Vector2(ax, ay) - dir * 4.0f - perp * 4.2f);
+                    p.MoveTo(new Vector2(ax, ay) + dir * 6.5f);
+                    p.LineTo(new Vector2(ax, ay) - dir * 4.5f + perp * 4.8f);
+                    p.LineTo(new Vector2(ax, ay) - dir * 4.5f - perp * 4.8f);
                     p.ClosePath();
                     p.Fill();
                 }
             }
+        }
+
+        private static void DrawEdgeRimFlare(Painter2D p, Vector2 center, Vector2 toward, float radius, Color col, float alpha)
+        {
+            Vector2 dir = toward - center;
+            if (dir.sqrMagnitude < 1f) return;
+            dir.Normalize();
+            Vector2 pt = center + dir * radius;
+
+            p.fillColor = new Color(col.r, col.g, col.b, Mathf.Clamp01(alpha * 0.45f));
+            p.BeginPath();
+            p.Arc(pt, 5.2f, 0f, 360f);
+            p.ClosePath();
+            p.Fill();
+
+            p.fillColor = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha * 0.90f));
+            p.BeginPath();
+            p.Arc(pt, 2.0f, 0f, 360f);
+            p.ClosePath();
+            p.Fill();
         }
 
         private static void DrawColoredQuadraticCurve(
@@ -1057,8 +1462,8 @@ namespace PlanetDiscover.Presentation.UI
                 return;
             }
 
-            // Gradiente cromático suave de 8 segmentos para sinergias entre pilares (ex.: Ciano -> Ouro)
-            const int Segments = 8;
+            // Gradiente cromático suave de 12 segmentos para sinergias entre pilares (ex.: Ciano -> Ouro / Carmesim)
+            const int Segments = 12;
             float prevX = x0;
             float prevY = y0;
             for (int s = 1; s <= Segments; s++)
@@ -1112,7 +1517,7 @@ namespace PlanetDiscover.Presentation.UI
             Color col,
             float width)
         {
-            const int Steps = 10;
+            const int Steps = 12;
             p.lineWidth = width;
             p.strokeColor = col;
             p.BeginPath();
@@ -1135,17 +1540,18 @@ namespace PlanetDiscover.Presentation.UI
                 bool isFocused = !string.IsNullOrEmpty(focusId) && string.Equals(d.ClassId, focusId, StringComparison.OrdinalIgnoreCase);
                 bool ready = !d.IsUnlocked && d.AllPrereqsSatisfied && d.TotalPrereqCount > 0;
                 if (!d.IsActive && !isFocused && !ready) continue;
+                if (_constellationPillarFilter.HasValue && d.Group != _constellationPillarFilter.Value && !isFocused) continue;
 
                 Color col = d.IsActive ? CosmicTheme.Gold : (ready ? EmeraldGlow : GetConstellationPillarColor(d.Group));
                 Vector2 c = nv.ScreenCenter;
-                float r = nv.RingDiameter * 0.44f;
+                float r = nv.RingDiameter * 0.43f;
                 float pulse = 0.5f + 0.5f * Mathf.Sin(t * 3.8f + i);
 
-                // Anel luminoso pulsante ao redor do medalhão
-                p.lineWidth = d.IsActive ? 2.4f : 1.8f;
-                p.strokeColor = new Color(col.r, col.g, col.b, 0.35f + 0.35f * pulse);
+                // Anel luminoso pulsante ao redor do medalhão monumental
+                p.lineWidth = d.IsActive ? 2.8f : 2.1f;
+                p.strokeColor = new Color(col.r, col.g, col.b, 0.38f + 0.36f * pulse);
                 p.BeginPath();
-                p.Arc(c, r + 4f + pulse * 3.5f, 0f, 360f);
+                p.Arc(c, r + 4.5f + pulse * 4.0f, 0f, 360f);
                 p.Stroke();
 
                 // Pequenos filamentos elétricos orbitando o nó ATIVO (efeito AAA de ressonância cósmica)
@@ -1154,10 +1560,10 @@ namespace PlanetDiscover.Presentation.UI
                     for (int a = 0; a < 3; a++)
                     {
                         float startAng = (t * 85f + a * 120f) % 360f;
-                        p.lineWidth = 1.6f;
-                        p.strokeColor = new Color(1f, 0.94f, 0.72f, 0.72f);
+                        p.lineWidth = 2.0f;
+                        p.strokeColor = new Color(1f, 0.94f, 0.72f, 0.78f);
                         p.BeginPath();
-                        p.Arc(c, r + 8.5f, startAng, startAng + 38f);
+                        p.Arc(c, r + 10.0f, startAng, startAng + 42f);
                         p.Stroke();
                     }
                 }
@@ -1167,26 +1573,26 @@ namespace PlanetDiscover.Presentation.UI
         private static void DrawVectorPadlockIcon(MeshGenerationContext ctx, Color tint)
         {
             var p = ctx.painter2D;
-            Color c = Color.Lerp(tint, new Color(0.84f, 0.89f, 0.96f, 1f), 0.65f);
-            // Arco superior do cadeado
-            p.lineWidth = 1.5f;
+            Color c = Color.Lerp(tint, new Color(0.86f, 0.91f, 0.98f, 1f), 0.65f);
+            // Arco superior do cadeado (escalado p/ 14x14)
+            p.lineWidth = 1.7f;
             p.strokeColor = c;
             p.BeginPath();
-            p.Arc(new Vector2(6f, 4.8f), 2.5f, 180f, 360f);
+            p.Arc(new Vector2(7f, 5.4f), 2.9f, 180f, 360f);
             p.Stroke();
             // Corpo do cadeado
             p.fillColor = c;
             p.BeginPath();
-            p.MoveTo(new Vector2(2.6f, 5.2f));
-            p.LineTo(new Vector2(9.4f, 5.2f));
-            p.LineTo(new Vector2(9.4f, 10.6f));
-            p.LineTo(new Vector2(2.6f, 10.6f));
+            p.MoveTo(new Vector2(3.0f, 6.0f));
+            p.LineTo(new Vector2(11.0f, 6.0f));
+            p.LineTo(new Vector2(11.0f, 12.2f));
+            p.LineTo(new Vector2(3.0f, 12.2f));
             p.ClosePath();
             p.Fill();
             // Fechadura central escura
             p.fillColor = new Color(0.05f, 0.08f, 0.14f, 1f);
             p.BeginPath();
-            p.Arc(new Vector2(6f, 7.8f), 1.0f, 0f, 360f);
+            p.Arc(new Vector2(7f, 9.0f), 1.2f, 0f, 360f);
             p.ClosePath();
             p.Fill();
         }

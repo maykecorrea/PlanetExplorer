@@ -11,13 +11,21 @@ namespace PlanetDiscover.Presentation.VaelMora
         BoardLandingShip, ArenaVictoryReturn, Checkpoint
     }
 
-    public sealed class VaelMoraInteractable : MonoBehaviour
+    public sealed class VaelMoraInteractable : MonoBehaviour, IWorldInteractable
     {
         public string Id;
         public VmInteractKind Kind;
         public int Index;
         public float Radius = 3f;
         public bool Consumed;
+
+        public float VisualSearchRadiusMeters =>
+            Kind == VmInteractKind.GateEnter
+            || Kind == VmInteractKind.DivePoint
+            || Kind == VmInteractKind.ArenaVictoryReturn
+            || Kind == VmInteractKind.BoardLandingShip
+                ? InteractableVisualGuard.PassageSearchRadiusMeters
+                : Mathf.Clamp(Radius, InteractableVisualGuard.DefaultSearchRadiusMeters, InteractableVisualGuard.PassageSearchRadiusMeters);
     }
 
     public enum VmMobSpawnKind { Surface, Abyss, SerpentCavern }

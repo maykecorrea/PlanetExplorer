@@ -23,18 +23,117 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private static Shader _lit, _unlit, _particles;
         private static readonly Dictionary<string, Material> _cache = new Dictionary<string, Material>();
-        private static Texture2D _ring, _glow, _soft;
+        private static readonly Dictionary<string, Material> _transparentCache = new Dictionary<string, Material>();
+        private static Texture2D _ring, _glow;
+        private static Mesh _unitQuadMesh;
+        private static Mesh _unitBoxMesh;
 
-        public static Shader LitShader => _lit != null ? _lit : (_lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
-        public static Shader UnlitShader => _unlit != null ? _unlit : (_unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color"));
-        public static Shader ParticleShader => _particles != null ? _particles : (_particles = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default"));
+        public const string TnRtsFactionPlinthPath = "Models/TerraNova/tn_rts_faction_plinth";
+        public const string TnRtsNexusCorePath = "Models/TerraNova/tn_rts_nexus_core";
+        public const string TnRtsTurretPylonPath = "Models/TerraNova/tn_rts_turret_pylon";
+        public const string TnRtsArchonBastionPath = "Models/TerraNova/tn_rts_archon_bastion";
+
+        public static Shader LitShader
+        {
+            get
+            {
+                if (_lit != null && !InteractableVisualGuard.IsErrorShader(_lit)) return _lit;
+                var tmpl = Resources.Load<Material>("HD2D_PBRNormalTemplate") ?? Resources.Load<Material>("HD2D_LitTemplate");
+                if (tmpl != null && !InteractableVisualGuard.IsErrorShader(tmpl.shader))
+                    _lit = tmpl.shader;
+                else
+                    _lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard") ?? Shader.Find("Sprites/Default");
+                return _lit;
+            }
+        }
+
+        public static Shader UnlitShader => _unlit != null && !InteractableVisualGuard.IsErrorShader(_unlit)
+            ? _unlit
+            : (_unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default"));
+
+        public static Shader ParticleShader => _particles != null && !InteractableVisualGuard.IsErrorShader(_particles)
+            ? _particles
+            : (_particles = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default") ?? UnlitShader);
+
+        public static Mesh SharedUnitQuadMesh
+        {
+            get
+            {
+                if (_unitQuadMesh != null) return _unitQuadMesh;
+                var m = new Mesh { name = "SquadSharedUnitQuad" };
+                m.vertices = new[]
+                {
+                    new Vector3(-0.5f, -0.5f, 0f),
+                    new Vector3(-0.5f,  0.5f, 0f),
+                    new Vector3( 0.5f,  0.5f, 0f),
+                    new Vector3( 0.5f, -0.5f, 0f)
+                };
+                m.uv = new[]
+                {
+                    new Vector2(0f, 0f),
+                    new Vector2(0f, 1f),
+                    new Vector2(1f, 1f),
+                    new Vector2(1f, 0f)
+                };
+                m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+                m.RecalculateNormals();
+                m.RecalculateBounds();
+                _unitQuadMesh = m;
+                return _unitQuadMesh;
+            }
+        }
+
+        public static Mesh SharedUnitBoxMesh
+        {
+            get
+            {
+                if (_unitBoxMesh != null) return _unitBoxMesh;
+                var verts = new List<Vector3>(24);
+                var uvs = new List<Vector2>(24);
+                var tris = new List<int>(36);
+                void AddFace(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+                {
+                    int s = verts.Count;
+                    verts.Add(a); verts.Add(b); verts.Add(c); verts.Add(d);
+                    uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(0f, 1f));
+                    uvs.Add(new Vector2(1f, 1f)); uvs.Add(new Vector2(1f, 0f));
+                    tris.Add(s); tris.Add(s + 1); tris.Add(s + 2);
+                    tris.Add(s); tris.Add(s + 2); tris.Add(s + 3);
+                }
+                AddFace(new Vector3(-0.5f, 1f, -0.5f), new Vector3(-0.5f, 1f, 0.5f), new Vector3(0.5f, 1f, 0.5f), new Vector3(0.5f, 1f, -0.5f));
+                AddFace(new Vector3(-0.5f, 0f, 0.5f), new Vector3(-0.5f, 0f, -0.5f), new Vector3(0.5f, 0f, -0.5f), new Vector3(0.5f, 0f, 0.5f));
+                AddFace(new Vector3(-0.5f, 0f, -0.5f), new Vector3(-0.5f, 1f, -0.5f), new Vector3(0.5f, 1f, -0.5f), new Vector3(0.5f, 0f, -0.5f));
+                AddFace(new Vector3(0.5f, 0f, 0.5f), new Vector3(0.5f, 1f, 0.5f), new Vector3(-0.5f, 1f, 0.5f), new Vector3(-0.5f, 0f, 0.5f));
+                AddFace(new Vector3(-0.5f, 0f, 0.5f), new Vector3(-0.5f, 1f, 0.5f), new Vector3(-0.5f, 1f, -0.5f), new Vector3(-0.5f, 0f, -0.5f));
+                AddFace(new Vector3(0.5f, 0f, -0.5f), new Vector3(0.5f, 1f, -0.5f), new Vector3(0.5f, 1f, 0.5f), new Vector3(0.5f, 0f, 0.5f));
+                var m = new Mesh { name = "SquadSharedUnitBox" };
+                m.SetVertices(verts);
+                m.SetUVs(0, uvs);
+                m.SetTriangles(tris, 0);
+                m.RecalculateNormals();
+                m.RecalculateBounds();
+                _unitBoxMesh = m;
+                return _unitBoxMesh;
+            }
+        }
+
+        public static void SafeDestroy(Object obj)
+        {
+            if (obj == null) return;
+            if (Application.isPlaying) Object.Destroy(obj);
+            else Object.DestroyImmediate(obj);
+        }
 
         public static Material Lit(Color c, float metallic = 0.1f, float smooth = 0.35f, Color? emission = null)
         {
-            string key = "L" + c + metallic + smooth + emission;
+            string key = $"L_{c.r:F3}_{c.g:F3}_{c.b:F3}_{c.a:F3}_{metallic:F2}_{smooth:F2}_{(emission.HasValue ? emission.Value.ToString() : "none")}";
             if (_cache.TryGetValue(key, out var m) && m != null) return m;
-            m = new Material(LitShader) { name = "Squad_Lit" };
-            m.SetColor("_BaseColor", c); m.color = c;
+            var tmpl = Resources.Load<Material>("HD2D_PBRNormalTemplate") ?? Resources.Load<Material>("HD2D_LitTemplate");
+            m = (tmpl != null && !InteractableVisualGuard.IsErrorShader(tmpl.shader))
+                ? new Material(tmpl) { name = "Squad_Lit" }
+                : new Material(LitShader) { name = "Squad_Lit" };
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+            m.color = c;
             if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metallic);
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smooth);
             if (emission.HasValue)
@@ -43,13 +142,31 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 m.SetColor("_EmissionColor", emission.Value);
                 m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
+            m.enableInstancing = true;
             _cache[key] = m;
             return m;
         }
 
-        public static Material Transparent(Color c, Texture tex = null, bool additive = false, int queueOffset = 0)
+        public static Material CreateOwnedTransparent(Color c, Texture tex = null, bool additive = false, int queueOffset = 0)
         {
-            var m = new Material(ParticleShader) { name = "Squad_Transparent" };
+            Material m = null;
+            if (!additive)
+            {
+                var tmpl = Resources.Load<Material>("HD2D_TransparentTemplate");
+                if (tmpl != null && tmpl.shader != null && !InteractableVisualGuard.IsErrorShader(tmpl.shader))
+                    m = new Material(tmpl) { name = "Squad_Transparent" };
+            }
+            if (m == null)
+            {
+                var sh = ParticleShader;
+                if (sh == null || InteractableVisualGuard.IsErrorShader(sh))
+                    sh = UnlitShader;
+                if (sh == null || InteractableVisualGuard.IsErrorShader(sh))
+                    sh = LitShader;
+                if (sh == null || InteractableVisualGuard.IsErrorShader(sh))
+                    return null;
+                m = new Material(sh) { name = "Squad_Transparent" };
+            }
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
             m.color = c;
             if (tex != null) { if (m.HasProperty("_BaseMap")) m.SetTexture("_BaseMap", tex); m.mainTexture = tex; }
@@ -61,6 +178,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (m.HasProperty("_DstBlend")) m.SetFloat("_DstBlend", additive ? (float)UnityEngine.Rendering.BlendMode.One : (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
             if (m.HasProperty("_ZWrite")) m.SetFloat("_ZWrite", 0f);
             m.renderQueue = 3000 + queueOffset;
+            m.enableInstancing = true;
+            return m;
+        }
+
+        public static Material Transparent(Color c, Texture tex = null, bool additive = false, int queueOffset = 0)
+        {
+            int texId = tex != null ? tex.GetInstanceID() : 0;
+            string key = $"T_{c.r:F3}_{c.g:F3}_{c.b:F3}_{c.a:F3}_{texId}_{(additive ? 1 : 0)}_{queueOffset}";
+            if (_transparentCache.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+
+            var m = CreateOwnedTransparent(c, tex, additive, queueOffset);
+            if (m != null)
+                _transparentCache[key] = m;
             return m;
         }
 
@@ -107,33 +238,39 @@ namespace PlanetDiscover.Presentation.SquadBattle
             }
         }
 
-        /// <summary>Quad deitado no chão (anel de seleção, brilho de facção, marcadores).</summary>
-        public static GameObject GroundQuad(string name, Transform parent, float size, Material mat, float y = 0.04f)
+        /// <summary>Cria um GameObject de malha plana 4-vértices sem colisor.</summary>
+        public static GameObject CreateQuadObject(string name, Transform parent, Vector3 pos, Quaternion rot, Vector3 scale, Material mat, bool castShadows = false, bool receiveShadows = false)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            go.name = name;
-            Object.Destroy(go.GetComponent<Collider>());
+            var go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            go.transform.localPosition = new Vector3(0f, y, 0f);
-            go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            go.transform.localScale = new Vector3(size, size, 1f);
-            var r = go.GetComponent<MeshRenderer>();
+            go.transform.localPosition = pos;
+            go.transform.localRotation = rot;
+            go.transform.localScale = scale;
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = SharedUnitQuadMesh;
+            var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = mat;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            r.receiveShadows = false;
+            r.shadowCastingMode = castShadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = receiveShadows;
             return go;
         }
 
-        public static GameObject Prim(PrimitiveType type, string name, Transform parent, Vector3 localPos, Vector3 scale, Material mat, Vector3? euler = null)
+        /// <summary>Quad deitado no chão (anel de seleção, brilho de facção, marcadores).</summary>
+        public static GameObject GroundQuad(string name, Transform parent, float size, Material mat, float y = 0.04f)
         {
-            var go = GameObject.CreatePrimitive(type);
-            go.name = name;
-            Object.Destroy(go.GetComponent<Collider>());
+            return CreateQuadObject(name, parent, new Vector3(0f, y, 0f), Quaternion.Euler(90f, 0f, 0f), new Vector3(size, size, 1f), mat, false, false);
+        }
+
+        public static GameObject CreateFallbackMeshObject(string name, Transform parent, Vector3 localPos, Vector3 scale, Material mat)
+        {
+            var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.transform.localPosition = localPos;
             go.transform.localScale = scale;
-            if (euler.HasValue) go.transform.localRotation = Quaternion.Euler(euler.Value);
-            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = SharedUnitBoxMesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
             return go;
         }
 
@@ -191,14 +328,34 @@ namespace PlanetDiscover.Presentation.SquadBattle
             return Vector2.Distance(p, a + ab * t);
         }
 
-        // ── Placeholders de construções ─────────────────────────────────
+        // ── Estruturas 3D AAA (Base ANU + Base Arconde via Models/TerraNova/tn_rts_*) ──
+
+        private static string ResolveDefaultTerraNovaBuildingPath(SquadBuildingDef def)
+        {
+            if (def == null) return TnRtsArchonBastionPath;
+            switch (def.Id)
+            {
+                case SquadCatalog.ExpMain:
+                case SquadCatalog.VoidMain:
+                    return TnRtsNexusCorePath;
+                case SquadCatalog.ExpTower:
+                case SquadCatalog.VoidTower:
+                case SquadCatalog.ExpSupply:
+                case SquadCatalog.VoidSupply:
+                case SquadCatalog.ExpSanctum:
+                case SquadCatalog.VoidSanctum:
+                    return TnRtsTurretPylonPath;
+                default:
+                    return TnRtsArchonBastionPath;
+            }
+        }
 
         /// <summary>
         /// Carrega o modelo 3D real da estrutura:
         /// 1) def.ModelPath (Terra Nova Stage01Props / Áurea-Nexo para Base ANU, ou Models/ArchonBase/* para Base Arconde)
         /// 2) Models/SquadBattle/Buildings/{id}
-        /// 3) def.FallbackModelPath
-        /// 4) Arquitetura procedural gótica/cósmica detalhada como fallback 100% renderizável.
+        /// 3) def.FallbackModelPath (Models/TerraNova/tn_rts_*)
+        /// 4) Modelo AAA padrão de TerraNova (tn_rts_nexus_core / tn_rts_turret_pylon / tn_rts_archon_bastion).
         /// </summary>
         public static GameObject BuildBuildingVisual(SquadBuildingDef def, Transform parent)
         {
@@ -211,111 +368,47 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 prefab = Resources.Load<GameObject>("Models/SquadBattle/Buildings/" + def.Id);
             if (prefab == null && !string.IsNullOrEmpty(def.FallbackModelPath))
                 prefab = Resources.Load<GameObject>(def.FallbackModelPath);
+            if (prefab == null)
+                prefab = Resources.Load<GameObject>(ResolveDefaultTerraNovaBuildingPath(def));
 
             float size = def.FootprintTiles * SquadGrid.TileSize;
+            var teamCol = FactionColor(def.Faction);
             if (prefab != null)
             {
                 var go = Object.Instantiate(prefab, root.transform);
+                foreach (var col in go.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
                 FitToFootprint(go.transform, size * 0.95f, def.ModelHeight);
-                // Base de energia da facção sob o modelo real para leitura tática instantânea ANU vs Arconde
-                var teamCol = FactionColor(def.Faction);
-                var rimMat = Lit(teamCol, 0.2f, 0.85f, teamCol * 1.4f);
-                Prim(PrimitiveType.Cylinder, "FactionTrim", root.transform, new Vector3(0f, 0.06f, 0f), new Vector3(size * 0.98f, 0.06f, size * 0.98f), rimMat);
-                return root;
             }
-            var team = FactionColor(def.Faction);
-            bool isVoid = def.Faction == SquadFaction.Void;
-            var hull = Lit(isVoid ? new Color(0.11f, 0.07f, 0.16f) : new Color(0.78f, 0.76f, 0.70f), 0.62f, 0.58f);
-            var trim = Lit(isVoid ? new Color(0.36f, 0.08f, 0.28f) : new Color(0.66f, 0.50f, 0.22f), 0.82f, 0.64f);
-            var glow = Lit(isVoid ? new Color(0.95f, 0.18f, 0.45f) : team, 0f, 0.85f, (isVoid ? new Color(0.95f, 0.18f, 0.45f) : team) * 2.6f);
-            var t = root.transform;
-            float s = size;
-            // Plataforma comum
-            Prim(PrimitiveType.Cylinder, "Plinth", t, new Vector3(0f, 0.12f, 0f), new Vector3(s * 0.98f, 0.12f, s * 0.98f), trim);
-            switch (def.Id)
+            else
             {
-                case SquadCatalog.ExpMain:
-                case SquadCatalog.VoidMain:
-                    Prim(PrimitiveType.Cylinder, "Core", t, new Vector3(0f, 1.6f, 0f), new Vector3(s * 0.72f, 1.5f, s * 0.72f), hull);
-                    Prim(PrimitiveType.Cylinder, "Tier2", t, new Vector3(0f, 3.6f, 0f), new Vector3(s * 0.48f, 0.6f, s * 0.48f), trim);
-                    Prim(PrimitiveType.Cylinder, "Spire", t, new Vector3(0f, 6.0f, 0f), new Vector3(0.9f, 2.4f, 0.9f), hull);
-                    Prim(isVoid ? PrimitiveType.Sphere : PrimitiveType.Capsule, "CoreCrystal", t, new Vector3(0f, 8.8f, 0f), new Vector3(1.5f, 1.8f, 1.5f), glow, new Vector3(0f, 45f, 0f));
-                    for (int i = 0; i < 4; i++)
-                    {
-                        float ang = i * 90f + 45f;
-                        var off = Quaternion.Euler(0f, ang, 0f) * new Vector3(0f, 0f, s * 0.42f);
-                        Prim(PrimitiveType.Cube, "Pylon" + i, t, off + new Vector3(0f, 1.8f, 0f), new Vector3(0.75f, 3.6f, 0.75f), trim, new Vector3(0f, ang, 0f));
-                        Prim(PrimitiveType.Cube, "PylonGlow" + i, t, off + new Vector3(0f, 3.8f, 0f), new Vector3(0.45f, 0.45f, 0.45f), glow, new Vector3(45f, ang, 45f));
-                    }
-                    break;
-                case SquadCatalog.ExpSupply:
-                case SquadCatalog.VoidSupply:
-                    Prim(PrimitiveType.Cylinder, "Silo", t, new Vector3(0f, 1.5f, 0f), new Vector3(s * 0.55f, 1.4f, s * 0.55f), hull);
-                    Prim(PrimitiveType.Sphere, "Dome", t, new Vector3(0f, 2.9f, 0f), new Vector3(s * 0.55f, s * 0.3f, s * 0.55f), trim);
-                    Prim(PrimitiveType.Cylinder, "Band", t, new Vector3(0f, 1.9f, 0f), new Vector3(s * 0.57f, 0.08f, s * 0.57f), glow);
-                    break;
-                case SquadCatalog.ExpBarracks:
-                case SquadCatalog.VoidBarracks:
-                    Prim(PrimitiveType.Cube, "Hall", t, new Vector3(0f, 1.7f, 0f), new Vector3(s * 0.85f, 3.2f, s * 0.6f), hull);
-                    Prim(PrimitiveType.Cube, "Roof", t, new Vector3(0f, 3.7f, 0f), new Vector3(s * 0.9f, 0.5f, s * 0.68f), trim);
-                    Prim(PrimitiveType.Cube, "Gate", t, new Vector3(0f, 1.1f, -s * 0.31f), new Vector3(s * 0.32f, 2f, 0.2f), glow);
-                    Prim(PrimitiveType.Cube, "TowerL", t, new Vector3(-s * 0.42f, 2.6f, s * 0.2f), new Vector3(1f, 5f, 1f), trim);
-                    Prim(PrimitiveType.Cube, "TowerR", t, new Vector3(s * 0.42f, 2.6f, s * 0.2f), new Vector3(1f, 5f, 1f), trim);
-                    Prim(PrimitiveType.Cube, "BannerL", t, new Vector3(-s * 0.42f, 5.5f, s * 0.2f), new Vector3(0.5f, 0.5f, 0.5f), glow, new Vector3(45f, 45f, 0f));
-                    Prim(PrimitiveType.Cube, "BannerR", t, new Vector3(s * 0.42f, 5.5f, s * 0.2f), new Vector3(0.5f, 0.5f, 0.5f), glow, new Vector3(45f, 45f, 0f));
-                    break;
-                case SquadConquestCatalog.ExpMonsterDen:
-                case SquadConquestCatalog.VoidMonsterPit:
-                    Prim(PrimitiveType.Cylinder, "CraterWall", t, new Vector3(0f, 0.9f, 0f), new Vector3(s * 0.82f, 0.85f, s * 0.82f), hull);
-                    Prim(PrimitiveType.Sphere, "AbyssPool", t, new Vector3(0f, 0.55f, 0f), new Vector3(s * 0.58f, 0.25f, s * 0.58f), glow);
-                    for (int i = 0; i < 6; i++)
-                    {
-                        float ang = i * 60f;
-                        var off = Quaternion.Euler(0f, ang, 0f) * new Vector3(0f, 0f, s * 0.38f);
-                        Prim(PrimitiveType.Cube, "Fang" + i, t, off + new Vector3(0f, 2.1f, 0f), new Vector3(0.55f, 3.6f, 0.55f), trim, new Vector3(16f, ang, 0f));
-                    }
-                    break;
-                case SquadConquestCatalog.ExpShipHangar:
-                case SquadConquestCatalog.VoidShipyard:
-                    Prim(PrimitiveType.Cube, "Deck", t, new Vector3(0f, 0.5f, 0f), new Vector3(s * 0.92f, 0.8f, s * 0.92f), hull);
-                    Prim(PrimitiveType.Cube, "GantryL", t, new Vector3(-s * 0.36f, 2.8f, 0f), new Vector3(0.8f, 4.6f, s * 0.72f), trim);
-                    Prim(PrimitiveType.Cube, "GantryR", t, new Vector3(s * 0.36f, 2.8f, 0f), new Vector3(0.8f, 4.6f, s * 0.72f), trim);
-                    Prim(PrimitiveType.Cube, "LaunchRail", t, new Vector3(0f, 0.98f, 0f), new Vector3(s * 0.35f, 0.12f, s * 0.86f), glow);
-                    Prim(PrimitiveType.Cube, "Beacon", t, new Vector3(0f, 5.2f, s * 0.28f), new Vector3(s * 0.78f, 0.45f, 0.6f), glow);
-                    break;
-                case SquadConquestCatalog.ExpMineRefinery:
-                case SquadConquestCatalog.VoidMineExtractor:
-                    Prim(PrimitiveType.Cylinder, "DrillCore", t, new Vector3(0f, 2.1f, 0f), new Vector3(s * 0.46f, 2.0f, s * 0.46f), hull);
-                    Prim(PrimitiveType.Cylinder, "Conduit", t, new Vector3(0f, 4.2f, 0f), new Vector3(s * 0.24f, 0.8f, s * 0.24f), glow);
-                    Prim(PrimitiveType.Cube, "SiloA", t, new Vector3(-s * 0.3f, 1.3f, 0f), new Vector3(1.1f, 2.4f, 1.1f), trim);
-                    Prim(PrimitiveType.Cube, "SiloB", t, new Vector3(s * 0.3f, 1.3f, 0f), new Vector3(1.1f, 2.4f, 1.1f), trim);
-                    break;
-                case SquadCatalog.ExpForge:
-                case SquadCatalog.VoidForge:
-                    Prim(PrimitiveType.Cube, "Forge", t, new Vector3(0f, 1.4f, 0f), new Vector3(s * 0.75f, 2.6f, s * 0.75f), hull, new Vector3(0f, 45f, 0f));
-                    Prim(PrimitiveType.Cylinder, "Chimney", t, new Vector3(s * 0.2f, 3.6f, s * 0.2f), new Vector3(0.9f, 1.6f, 0.9f), trim);
-                    Prim(PrimitiveType.Sphere, "Anvil", t, new Vector3(0f, 2.9f, 0f), new Vector3(1.6f, 0.9f, 1.6f), glow);
-                    break;
-                case SquadCatalog.ExpSanctum:
-                case SquadCatalog.VoidSanctum:
-                    Prim(PrimitiveType.Cylinder, "Base", t, new Vector3(0f, 0.9f, 0f), new Vector3(s * 0.7f, 0.8f, s * 0.7f), hull);
-                    for (int i = 0; i < 3; i++)
-                    {
-                        var off = Quaternion.Euler(0f, i * 120f, 0f) * new Vector3(0f, 0f, s * 0.28f);
-                        Prim(PrimitiveType.Cube, "Obelisk" + i, t, off + new Vector3(0f, 3.0f, 0f), new Vector3(0.7f, 4.4f, 0.7f), trim, new Vector3(0f, i * 120f, 0f));
-                    }
-                    Prim(PrimitiveType.Sphere, "Orb", t, new Vector3(0f, 5.6f, 0f), new Vector3(1.8f, 1.8f, 1.8f), glow);
-                    break;
-                case SquadCatalog.ExpTower:
-                case SquadCatalog.VoidTower:
-                    Prim(PrimitiveType.Cylinder, "Shaft", t, new Vector3(0f, 2.8f, 0f), new Vector3(1.4f, 2.8f, 1.4f), hull);
-                    Prim(PrimitiveType.Cylinder, "Collar", t, new Vector3(0f, 5.4f, 0f), new Vector3(2.2f, 0.25f, 2.2f), trim);
-                    Prim(isVoid ? PrimitiveType.Cube : PrimitiveType.Capsule, "Focus", t, new Vector3(0f, 6.6f, 0f), new Vector3(0.9f, 1.2f, 0.9f), glow, new Vector3(0f, 45f, isVoid ? 45f : 0f));
-                    break;
-                default:
-                    Prim(PrimitiveType.Cube, "Block", t, new Vector3(0f, 1.5f, 0f), new Vector3(s * 0.8f, 3f, s * 0.8f), hull);
-                    break;
+                bool isVoid = def.Faction == SquadFaction.Void;
+                var hull = Lit(isVoid ? new Color(0.11f, 0.07f, 0.16f) : new Color(0.78f, 0.76f, 0.70f), 0.62f, 0.58f);
+                CreateFallbackMeshObject("FallbackHull", root.transform, Vector3.zero, new Vector3(size * 0.78f, Mathf.Max(2.5f, def.ModelHeight), size * 0.78f), hull);
             }
+
+            // Plinto octogonal AAA de leitura de facção ANU vs Arconde sob a construção
+            var plinthPrefab = Resources.Load<GameObject>(TnRtsFactionPlinthPath);
+            if (plinthPrefab != null)
+            {
+                var plinth = Object.Instantiate(plinthPrefab, root.transform);
+                plinth.name = "FactionTrim";
+                foreach (var col in plinth.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
+                plinth.transform.localPosition = Vector3.zero;
+                plinth.transform.localScale = new Vector3(size * 0.98f, 1.0f, size * 0.98f);
+                var mpb = new MaterialPropertyBlock();
+                foreach (var mr in plinth.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (mr == null) continue;
+                    mr.GetPropertyBlock(mpb);
+                    mpb.SetColor("_EmissionColor", teamCol * 1.4f);
+                    mr.SetPropertyBlock(mpb);
+                }
+            }
+            else
+            {
+                GroundQuad("FactionTrim", root.transform, size * 0.98f, Transparent(new Color(teamCol.r, teamCol.g, teamCol.b, 0.55f), RingTexture, true, 1), 0.03f);
+            }
+
             return root;
         }
 

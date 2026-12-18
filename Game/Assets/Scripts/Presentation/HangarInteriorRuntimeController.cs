@@ -551,15 +551,39 @@ namespace PlanetDiscover.Presentation
             _stationsRoot = GameObject.Find("Hangar360_InteractableStations") ?? new GameObject("Hangar360_InteractableStations");
 
             Shader urpLit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            var beaconMat = new Material(urpLit) { name = "Hangar_StationBeacon_Mat" };
-            beaconMat.color = new Color(0.18f, 0.88f, 1.00f, 1f);
-            if (beaconMat.HasProperty("_BaseColor")) beaconMat.SetColor("_BaseColor", new Color(0.18f, 0.88f, 1.00f, 1f));
-            if (beaconMat.HasProperty("_EmissionColor"))
+            var plinthBaseMat = new Material(urpLit) { name = "Hangar_HoloPlinth_Base_Mat" };
+            plinthBaseMat.color = new Color(0.12f, 0.15f, 0.20f, 1f);
+            if (plinthBaseMat.HasProperty("_BaseColor")) plinthBaseMat.SetColor("_BaseColor", new Color(0.12f, 0.15f, 0.20f, 1f));
+            if (plinthBaseMat.HasProperty("_Metallic")) plinthBaseMat.SetFloat("_Metallic", 0.82f);
+            if (plinthBaseMat.HasProperty("_Smoothness")) plinthBaseMat.SetFloat("_Smoothness", 0.65f);
+            _runtimeMaterials.Add(plinthBaseMat);
+
+            var plinthGoldMat = new Material(urpLit) { name = "Hangar_HoloPlinth_Gold_Mat" };
+            plinthGoldMat.color = new Color(0.90f, 0.72f, 0.28f, 1f);
+            if (plinthGoldMat.HasProperty("_BaseColor")) plinthGoldMat.SetColor("_BaseColor", new Color(0.90f, 0.72f, 0.28f, 1f));
+            if (plinthGoldMat.HasProperty("_Metallic")) plinthGoldMat.SetFloat("_Metallic", 0.90f);
+            if (plinthGoldMat.HasProperty("_Smoothness")) plinthGoldMat.SetFloat("_Smoothness", 0.80f);
+            if (plinthGoldMat.HasProperty("_EmissionColor"))
             {
-                beaconMat.EnableKeyword("_EMISSION");
-                beaconMat.SetColor("_EmissionColor", new Color(0.22f, 0.92f, 1.00f) * 1.4f);
+                plinthGoldMat.EnableKeyword("_EMISSION");
+                plinthGoldMat.SetColor("_EmissionColor", new Color(0.28f, 0.20f, 0.04f));
             }
-            _runtimeMaterials.Add(beaconMat);
+            _runtimeMaterials.Add(plinthGoldMat);
+
+            var plinthHoloMat = new Material(urpLit) { name = "Hangar_HoloPlinth_Cyan_Mat" };
+            plinthHoloMat.color = new Color(0.18f, 0.88f, 1.00f, 1f);
+            if (plinthHoloMat.HasProperty("_BaseColor")) plinthHoloMat.SetColor("_BaseColor", new Color(0.18f, 0.88f, 1.00f, 1f));
+            if (plinthHoloMat.HasProperty("_Metallic")) plinthHoloMat.SetFloat("_Metallic", 0.20f);
+            if (plinthHoloMat.HasProperty("_Smoothness")) plinthHoloMat.SetFloat("_Smoothness", 0.88f);
+            if (plinthHoloMat.HasProperty("_EmissionColor"))
+            {
+                plinthHoloMat.EnableKeyword("_EMISSION");
+                plinthHoloMat.SetColor("_EmissionColor", new Color(0.22f, 0.92f, 1.00f) * 1.4f);
+            }
+            _runtimeMaterials.Add(plinthHoloMat);
+
+            var plinthPrefab = Resources.Load<GameObject>("Models/SpaceProps/space_hangar_holo_plinth")
+                ?? Resources.Load<GameObject>("Models/SpaceProps/space_starmap_warp_ring");
 
             foreach (var def in HangarInteriorGridData.GetAllSockets())
             {
@@ -576,19 +600,52 @@ namespace PlanetDiscover.Presentation
                 comp.Kind = def.Kind;
                 comp.SearchRadiusMeters = def.VisualSearchRadiusMeters;
 
-                // Plinto holográfico sutil (0,22 m altura) garantindo visual 3D próprio além do prop principal
-                var beacon = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                beacon.name = $"{def.SocketId}_BeaconVisual";
-                beacon.transform.SetParent(stationGo.transform, false);
-                beacon.transform.localPosition = new Vector3(0f, 0.11f, 0f);
-                beacon.transform.localScale = new Vector3(0.42f, 0.11f, 0.42f);
-                var bc = beacon.GetComponent<Collider>();
-                if (bc != null)
+                // Plinto holográfico AAA (0,34 m altura, aterrado em Y=0) garantindo visual 3D próprio < 24m
+                GameObject beacon;
+                if (plinthPrefab != null)
                 {
-                    if (Application.isPlaying) Destroy(bc);
-                    else DestroyImmediate(bc);
+                    beacon = Instantiate(plinthPrefab, stationGo.transform);
+                    beacon.name = $"{def.SocketId}_BeaconVisual";
+                    beacon.transform.localPosition = Vector3.zero;
+                    beacon.transform.localRotation = Quaternion.identity;
+                    beacon.transform.localScale = Vector3.one;
                 }
-                beacon.GetComponent<Renderer>().sharedMaterial = beaconMat;
+                else
+                {
+                    beacon = CreateFallbackOctagonalPlinth($"{def.SocketId}_BeaconVisual", stationGo.transform);
+                }
+
+                var cols = beacon.GetComponentsInChildren<Collider>(true);
+                for (int i = 0; i < cols.Length; i++)
+                {
+                    if (cols[i] == null) continue;
+                    if (Application.isPlaying) Destroy(cols[i]);
+                    else DestroyImmediate(cols[i]);
+                }
+
+                var renderers = beacon.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    var r = renderers[i];
+                    if (r == null) continue;
+                    var srcMats = r.sharedMaterials;
+                    int count = srcMats != null && srcMats.Length > 0 ? srcMats.Length : 1;
+                    var upgraded = new Material[count];
+                    for (int m = 0; m < count; m++)
+                    {
+                        string token = (srcMats != null && m < srcMats.Length && srcMats[m] != null ? srcMats[m].name : "").ToLowerInvariant();
+                        if (token.Contains("gold") || token.Contains("brass") || token.Contains("trim") || token.Contains("ring"))
+                            upgraded[m] = plinthGoldMat;
+                        else if (token.Contains("holo") || token.Contains("cyan") || token.Contains("crystal") || token.Contains("glow") || token.Contains("aether") || token.Contains("emitter"))
+                            upgraded[m] = plinthHoloMat;
+                        else
+                            upgraded[m] = plinthBaseMat;
+                    }
+                    r.sharedMaterials = upgraded;
+                    r.enabled = true;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                    r.receiveShadows = true;
+                }
 
                 HangarStationKind capturedKind = def.Kind;
                 _spots.Add(new RuntimeSpot
@@ -599,6 +656,42 @@ namespace PlanetDiscover.Presentation
                     OnInteract = () => ExecuteStationInteraction(capturedKind)
                 });
             }
+        }
+
+        private static GameObject CreateFallbackOctagonalPlinth(string objName, Transform parent)
+        {
+            var go = new GameObject(objName);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            var mesh = new Mesh { name = "Hangar_FallbackOctaPlinth" };
+            const int sides = 8;
+            const float radius = 0.38f;
+            const float height = 0.28f;
+            var verts = new Vector3[sides * 2 + 2];
+            verts[sides * 2] = new Vector3(0f, 0f, 0f);
+            verts[sides * 2 + 1] = new Vector3(0f, height, 0f);
+            for (int i = 0; i < sides; i++)
+            {
+                float a = (i / (float)sides) * Mathf.PI * 2f;
+                verts[i] = new Vector3(Mathf.Cos(a) * radius, 0f, Mathf.Sin(a) * radius);
+                verts[sides + i] = new Vector3(Mathf.Cos(a) * (radius * 0.84f), height, Mathf.Sin(a) * (radius * 0.84f));
+            }
+            var tris = new List<int>(sides * 12);
+            for (int i = 0; i < sides; i++)
+            {
+                int next = (i + 1) % sides;
+                tris.Add(i); tris.Add(sides + i); tris.Add(sides + next);
+                tris.Add(i); tris.Add(sides + next); tris.Add(next);
+                tris.Add(sides * 2 + 1); tris.Add(sides + next); tris.Add(sides + i);
+                tris.Add(sides * 2); tris.Add(i); tris.Add(next);
+            }
+            mesh.vertices = verts;
+            mesh.triangles = tris.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            mf.sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>();
+            return go;
         }
 
         private Vector3 ResolveAnchorOrDefaultPos(HangarSocketDefinition def)

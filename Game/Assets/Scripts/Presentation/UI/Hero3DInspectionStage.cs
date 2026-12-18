@@ -43,7 +43,9 @@ namespace PlanetDiscover.Presentation.UI
 
         public const float DefaultZoomFactor = 1.0f;
         public const float MinZoomFactor = 0.34f;
-        public const float MaxZoomFactor = 1.45f;
+        public const float MaxZoomFactor = 1.18f;
+        /// <summary>Limite AAA de afastamento na aba EQUIP.: garante corpo inteiro enquadrado com folga limpa sem jamais encolher o santuário.</summary>
+        public const float EquipStageZoomOutLimit = 1.14f;
 
         private float _yawDegrees = DefaultYawDegrees;
         private float _orbitPitchDegrees;
@@ -267,6 +269,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 name = "Hero3DStageRT",
                 antiAliasing = stageMsaa,
+                wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear,
                 anisoLevel = 4
             };
@@ -275,17 +278,42 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         /// <summary>
-        /// Adapta dinamicamente o RenderTexture ao aspecto real do palco full-bleed (responsivo em qualquer monitor/resolução),
-        /// garantindo personagem gigante e super-nítido sem corte nem distorção.
+        /// Calcula dimensões do RenderTexture preservando exatamente o aspecto real do viewport (zero letterbox/borda fantasma).
         /// </summary>
-        public bool ResizeToViewport(float widthPx, float heightPx)
+        public static bool TryComputeStageTextureSize(float widthPx, float heightPx, out int texWidth, out int texHeight)
         {
+            texWidth = StageTextureWidth;
+            texHeight = StageTextureHeight;
             if (float.IsNaN(widthPx) || float.IsNaN(heightPx) || widthPx < 64f || heightPx < 64f)
                 return false;
 
             float aspect = Mathf.Clamp(widthPx / heightPx, 0.42f, 2.40f);
             int targetH = Mathf.Clamp(Mathf.RoundToInt(heightPx * 1.35f), 768, 1440);
-            int targetW = Mathf.Clamp(Mathf.RoundToInt(targetH * aspect), 512, 1920);
+            int targetW = Mathf.RoundToInt(targetH * aspect);
+            if (targetW > 1920)
+            {
+                targetW = 1920;
+                targetH = Mathf.Max(256, Mathf.RoundToInt(targetW / aspect));
+            }
+            else if (targetW < 512)
+            {
+                targetW = 512;
+                targetH = Mathf.Clamp(Mathf.RoundToInt(targetW / aspect), 256, 1440);
+            }
+
+            texWidth = Mathf.Max(64, targetW);
+            texHeight = Mathf.Max(64, targetH);
+            return true;
+        }
+
+        /// <summary>
+        /// Adapta dinamicamente o RenderTexture ao aspecto real do palco full-bleed (responsivo em qualquer monitor/resolução),
+        /// garantindo personagem gigante e super-nítido sem corte nem distorção.
+        /// </summary>
+        public bool ResizeToViewport(float widthPx, float heightPx)
+        {
+            if (!TryComputeStageTextureSize(widthPx, heightPx, out int targetW, out int targetH))
+                return false;
             // Evita recriação contínua por variação de 1..4 px durante animações de layout
             if (_renderTex != null && Mathf.Abs(_renderTex.width - targetW) <= 12 && Mathf.Abs(_renderTex.height - targetH) <= 12)
                 return false;
@@ -323,16 +351,20 @@ namespace PlanetDiscover.Presentation.UI
 
             _stageCam = camGo.AddComponent<Camera>();
             _stageCam.clearFlags = CameraClearFlags.SolidColor;
-            _stageCam.backgroundColor = new Color(0f, 0f, 0f, 0f); // 100% transparente sobre o pedestal 2D!
+            _stageCam.backgroundColor = new Color(0f, 0f, 0f, 0f); // 100% transparente sobre o santuário full-bleed!
             _stageCam.fieldOfView = StageFieldOfView;
             _stageCam.nearClipPlane = 0.1f;
             _stageCam.farClipPlane = 15f;
-            _stageCam.allowHDR = true;
+            _stageCam.allowHDR = false; // RT ARGB32 LDR: impede blit HDR intermediário da URP com alpha opaco/borda fantasma
             _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
             _stageCam.targetTexture = _renderTex;
-            // Desativa sombras de cascata da cena principal para nunca escurecer o estúdio em StageOrigin (500,-500,500).
+            // Desativa sombras de cascata e pós-processamento global (vinheta/bloom) para preservar alpha 100% limpo.
             var camData = camGo.GetComponent<UniversalAdditionalCameraData>() ?? camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderShadows = false;
+            camData.renderPostProcessing = false;
+            camData.antialiasing = AntialiasingMode.None;
+            camData.requiresColorTexture = false;
+            camData.requiresDepthTexture = false;
             // Só renderiza automaticamente quando o menu estiver visível (economiza GPU e evita renders duplicados fora de ordem).
             _stageCam.enabled = _stageVisible;
             UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
@@ -1123,8 +1155,8 @@ namespace PlanetDiscover.Presentation.UI
         {
             if (float.IsNaN(wheelDeltaY) || float.IsInfinity(wheelDeltaY) || Mathf.Abs(wheelDeltaY) < 0.0001f)
                 return;
-            float steps = Mathf.Sign(wheelDeltaY) * Mathf.Clamp(Mathf.Abs(wheelDeltaY) / 3f, 0.35f, 3.0f);
-            _targetZoomFactor = Mathf.Clamp(_targetZoomFactor * Mathf.Pow(1.14f, steps), MinZoomFactor, _zoomOutLimit);
+            float steps = Mathf.Sign(wheelDeltaY) * Mathf.Clamp(Mathf.Abs(wheelDeltaY) / 3f, 0.35f, 2.5f);
+            _targetZoomFactor = Mathf.Clamp(_targetZoomFactor * Mathf.Pow(1.10f, steps), MinZoomFactor, _zoomOutLimit);
             if (!Application.isPlaying || !_stageVisible)
             {
                 _zoomFactor = _targetZoomFactor;
@@ -1282,7 +1314,9 @@ namespace PlanetDiscover.Presentation.UI
             float span = Mathf.Clamp01(feetV - headV);
             // Câmera reta (sem pitch): v = 0.5 - (y - camY) / (2 d t)
             float dVert = height / (2f * t * Mathf.Max(0.15f, span));
-            float aspect = (float)StageTextureWidth / StageTextureHeight;
+            float aspect = (_renderTex != null && _renderTex.height > 0)
+                ? ((float)_renderTex.width / _renderTex.height)
+                : ((float)StageTextureWidth / StageTextureHeight);
             float bodyWidth = Mathf.Clamp(max.x - min.x, 0.35f, 1.55f);
             float dHoriz = bodyWidth / (2f * t * aspect * 0.86f);
             float d = Mathf.Clamp(Mathf.Max(dVert, dHoriz), 1.90f, 7.20f);
@@ -1300,15 +1334,24 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ComputeOrbitPivotAndDistance(float zoomFactor, out Vector3 pivot, out float dist)
         {
-            float zoom = Mathf.Clamp(zoomFactor, MinZoomFactor, Mathf.Max(DefaultZoomFactor, _zoomOutLimit));
+            float maxZoom = Mathf.Max(DefaultZoomFactor, _zoomOutLimit);
+            float zoom = Mathf.Clamp(zoomFactor, MinZoomFactor, maxZoom);
             dist = Mathf.Max(0.45f, _framedDistance * zoom);
-            // Ao aproximar (zoom < 1), eleva suavemente o foco vertical para busto/rosto em vez da cintura
-            float closeT = zoom < DefaultZoomFactor
-                ? Mathf.Clamp01((DefaultZoomFactor - zoom) / (DefaultZoomFactor - MinZoomFactor))
-                : 0f;
-            float upperBodyY = Mathf.Lerp(_framedHeroMinY, _framedHeroMaxY, 0.72f);
             pivot = _framedPivotLocal;
-            pivot.y = Mathf.Lerp(_framedPivotLocal.y, upperBodyY, closeT * 0.85f);
+            if (zoom < DefaultZoomFactor)
+            {
+                // Ao aproximar (zoom < 1), eleva suavemente o foco vertical para busto/rosto em vez da cintura
+                float closeT = Mathf.Clamp01((DefaultZoomFactor - zoom) / (DefaultZoomFactor - MinZoomFactor));
+                float upperBodyY = Mathf.Lerp(_framedHeroMinY, _framedHeroMaxY, 0.72f);
+                pivot.y = Mathf.Lerp(_framedPivotLocal.y, upperBodyY, closeT * 0.85f);
+            }
+            else if (zoom > DefaultZoomFactor && maxZoom > DefaultZoomFactor + 0.001f)
+            {
+                // Ao afastar (zoom > 1), centraliza suavemente o corpo inteiro no santuário mantendo pés e cabeça intactos
+                float outT = Mathf.Clamp01((zoom - DefaultZoomFactor) / (maxZoom - DefaultZoomFactor));
+                float bodyCenterY = Mathf.Lerp(_framedHeroMinY, _framedHeroMaxY, 0.50f);
+                pivot.y = Mathf.Lerp(_framedPivotLocal.y, bodyCenterY, outT * 0.16f);
+            }
         }
 
         private void ApplyStageCameraOrbit()

@@ -23,17 +23,17 @@
 
 #profession_unlock_popup_card {
     position: relative;
-    width: 1180px;
+    width: 1260px;
     max-width: 96%;
-    min-height: 720px;
-    max-height: 96%;
+    min-height: 660px;
+    max-height: 95%;
     flex-direction: column;
     overflow: visible;
     background-color: rgba(0, 0, 0, 0);
-    padding-top: 124px;
-    padding-bottom: 88px;
-    padding-left: 98px;
-    padding-right: 98px;
+    padding-top: 112px;
+    padding-bottom: 82px;
+    padding-left: 94px;
+    padding-right: 94px;
 }
 
 .pd-profunlock-bg-art {

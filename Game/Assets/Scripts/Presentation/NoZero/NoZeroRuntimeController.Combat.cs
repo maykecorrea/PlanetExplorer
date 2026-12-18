@@ -1,0 +1,820 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Monsters;
+using PlanetDiscover.Core.NoZero;
+using PlanetDiscover.Presentation.Combat;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.NoZero
+{
+    public sealed partial class NoZeroRuntimeController : IWorldCombatHost
+    {
+        internal sealed class NoZeroEnemyRuntime : IWorldCombatTarget
+        {
+            public NoZeroRuntimeController Owner;
+            public NoZeroEnemySpawnSpec Spec;
+            public Transform Root;
+            public Vector3 HomePos;
+            public float MaxHp;
+            public float Hp;
+            public float Attack;
+            public float Defense;
+            public float AttackCooldown;
+            public float SkillCooldown;
+            public float TelegraphTimer;
+            public float TelegraphDuration;
+            public string ActiveSkillName = "";
+            public GameObject TelegraphRingGo;
+            public int BossPhase = 1;
+            public bool BattleCryPhase1Played;
+            public bool Alive = true;
+            public float RespawnTimer = -1f;
+            public bool PrismShieldActive;
+            public float PrismShieldTimer;
+            public readonly List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>();
+            public RectTransform OverheadRoot;
+            public Image OverheadFill;
+            public Text OverheadLabel;
+
+            string IWorldCombatTarget.SpawnId => Spec.SpawnId;
+            string IWorldCombatTarget.SpeciesId => Spec.SpeciesId;
+            string IWorldCombatTarget.DisplayName => Spec.DisplayNamePt;
+            int IWorldCombatTarget.Level => Spec.Level;
+            bool IWorldCombatTarget.IsMiniBoss => Spec.IsMiniBoss;
+            bool IWorldCombatTarget.IsFinalBoss => Spec.IsFinalBoss;
+            bool IWorldCombatTarget.IsBoss => Spec.IsMiniBoss || Spec.IsFinalBoss;
+            MonsterCombatRank IWorldCombatTarget.Rank => Spec.IsFinalBoss ? MonsterCombatRank.UniqueBoss
+                : (Spec.IsMiniBoss ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
+            bool IWorldCombatTarget.Alive { get => Alive; set => Alive = value; }
+            float IWorldCombatTarget.Hp { get => Hp; set => Hp = value; }
+            float IWorldCombatTarget.MaxHp => MaxHp;
+            float IWorldCombatTarget.Defense => Defense;
+            float IWorldCombatTarget.VisualHeightMeters => Spec.VisualHeightMeters;
+            int IWorldCombatTarget.BossPhase { get => BossPhase; set => BossPhase = value; }
+            Vector3 IWorldCombatTarget.WorldPosition => Root != null ? Root.position : HomePos;
+            Vector3 IWorldCombatTarget.HomePosition => HomePos;
+            Transform IWorldCombatTarget.Transform => Root;
+            List<ActiveStatusEffect> IWorldCombatTarget.Statuses => Statuses;
+
+            void IWorldCombatTarget.ApplyDamageFromService(int rawDamage, bool isCrit, string skillTag, ElementType element)
+                => Owner?.DealDamageToEnemy(this, rawDamage, isCrit, skillTag);
+
+            void IWorldCombatTarget.ResetBossEncounterState()
+            {
+                Hp = MaxHp;
+                BossPhase = 1;
+                BattleCryPhase1Played = false;
+                PrismShieldActive = false;
+                PrismShieldTimer = 0f;
+                TelegraphTimer = 0f;
+                ActiveSkillName = "";
+                AttackCooldown = 1.35f;
+                SkillCooldown = Spec.IsFinalBoss ? 5.2f : 7.2f;
+                Statuses.Clear();
+                if (TelegraphRingGo != null)
+                {
+                    Destroy(TelegraphRingGo);
+                    TelegraphRingGo = null;
+                }
+                if (Root != null) Root.position = HomePos;
+            }
+        }
+
+        private readonly List<NoZeroEnemyRuntime> _enemies = new List<NoZeroEnemyRuntime>();
+        private NoZeroEnemyRuntime _selectedEnemy;
+        private UnifiedWorldCombatService _combatService;
+        private float _lastEnemyClickTime;
+        private string _lastEnemyClickId = "";
+        private Transform _overheadBarsParent;
+        private readonly System.Random _combatRng = new System.Random(4011);
+
+        private UnifiedWorldCombatService EnsureCombatService()
+            => _combatService ?? (_combatService = new UnifiedWorldCombatService(this, 4011));
+
+        GameSession IWorldCombatHost.Session => _session;
+        CombatUnitState IWorldCombatHost.HeroUnit => _heroUnit;
+        Transform IWorldCombatHost.HeroTransform => _heroActor;
+        HeroAnimationController IWorldCombatHost.HeroAnimator => _heroActor != null ? _heroActor.GetComponentInChildren<HeroAnimationController>(true) : null;
+        MonoBehaviour IWorldCombatHost.CoroutineHost => this;
+        Scene IWorldCombatHost.ActiveScene => gameObject.scene;
+        PlayerCastBarHud IWorldCombatHost.CastBarHud => _unifiedCompactHud != null ? _unifiedCompactHud.CastBarHud : null;
+        bool IWorldCombatHost.IsEnglish => IsEnglish;
+        bool IWorldCombatHost.IsDeathRewinding => _isRewindingDeath;
+
+        float IWorldCombatHost.SampleGroundY(Vector3 worldPos, out bool walkable)
+            => NoZeroWorldData.SampleWalkableFloorY(worldPos.x, worldPos.z, out walkable);
+
+        void IWorldCombatHost.ShowCombatToast(string message, float durationSeconds)
+            => ShowToast(message, durationSeconds);
+
+        void IWorldCombatHost.RefreshCombatHud()
+        {
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
+        }
+
+        public void ResetAliveBossesAndTelegraphs()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null) continue;
+                e.TelegraphTimer = 0f;
+                e.ActiveSkillName = "";
+                if (e.TelegraphRingGo != null)
+                {
+                    if (_combatService != null) _combatService.DestroyTelegraphRing(e.TelegraphRingGo);
+                    else Destroy(e.TelegraphRingGo);
+                    e.TelegraphRingGo = null;
+                }
+                if (e.Alive && (e.Spec.IsMiniBoss || e.Spec.IsFinalBoss))
+                {
+                    e.Hp = e.MaxHp;
+                    e.BossPhase = 1;
+                    e.BattleCryPhase1Played = false;
+                    e.PrismShieldActive = false;
+                    e.PrismShieldTimer = 0f;
+                    e.AttackCooldown = 1.35f;
+                    e.SkillCooldown = e.Spec.IsFinalBoss ? 5.2f : 7.2f;
+                    e.Statuses.Clear();
+                    if (e.Root != null) e.Root.position = e.HomePos;
+                }
+            }
+        }
+
+        bool IWorldCombatHost.TryGetCurrentCombatTarget(float maxRange, out IWorldCombatTarget target)
+        {
+            NoZeroEnemyRuntime chosen = null;
+            if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && _heroActor != null)
+            {
+                float d = Vector3.Distance(_heroActor.position, _selectedEnemy.Root.position);
+                if (d <= maxRange) chosen = _selectedEnemy;
+            }
+            if (chosen == null && _heroActor != null)
+            {
+                chosen = FindNearestAliveEnemy(_heroActor.position, maxRange);
+                if (chosen != null) _selectedEnemy = chosen;
+            }
+            target = chosen;
+            return chosen != null;
+        }
+
+        void IWorldCombatHost.CollectAliveCombatTargets(List<IWorldCombatTarget> output)
+        {
+            if (output == null) return;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Root != null) output.Add(e);
+            }
+        }
+
+        private void SpawnAllNoZeroEnemies()
+        {
+            var specs = NoZeroWorldData.GetEnemySpawns();
+            var host = new GameObject("NoZero_Enemies_3D");
+            if (_world?.WorldRoot != null) host.transform.SetParent(_world.WorldRoot.transform, false);
+
+            var loader = new NoZeroAssetSlotLoader();
+            for (int i = 0; i < specs.Count; i++)
+                SpawnSingleEnemy(specs[i], host.transform, loader);
+        }
+
+        private void SpawnSingleEnemy(NoZeroEnemySpawnSpec spec, Transform parent, NoZeroAssetSlotLoader loader)
+        {
+            if (spec == null) return;
+            if (spec.IsMiniBoss && _progress != null && _progress.PaladinMiniBossDefeated) return;
+            if (spec.IsFinalBoss && _progress != null && _progress.SentinelBossDefeated) return;
+
+            float fy = NoZeroWorldData.SampleWalkableFloorY(spec.PosX, spec.PosZ, out _);
+            var root = new GameObject($"Enemy_{spec.SpawnId}");
+            root.transform.SetParent(parent, false);
+            root.transform.position = new Vector3(spec.PosX, fy, spec.PosZ);
+
+            GameObject prefab = !string.IsNullOrEmpty(spec.DropInModelPath) ? Resources.Load<GameObject>(spec.DropInModelPath) : null;
+            if (prefab == null && !string.IsNullOrEmpty(spec.FallbackModelPath))
+                prefab = Resources.Load<GameObject>(spec.FallbackModelPath);
+
+            if (prefab != null)
+            {
+                var inst = Instantiate(prefab, root.transform);
+                inst.name = spec.SpawnId + "_Visual";
+                foreach (var c in inst.GetComponentsInChildren<Collider>(true)) Destroy(c);
+                var dummySpec = new NoZeroAssetSlotSpec
+                {
+                    SlotId = spec.SpawnId,
+                    ExpectedSizeX = spec.VisualHeightMeters * 1.2f,
+                    ExpectedSizeY = spec.VisualHeightMeters,
+                    ExpectedSizeZ = spec.VisualHeightMeters * 1.2f,
+                    AutoFitHeight = true
+                };
+                loader.SanitizeAndFixMaterials(inst, dummySpec);
+                NormalizeEnemyVisualHeight(inst, spec.VisualHeightMeters);
+            }
+            else
+            {
+                var mat = loader.GetOrCreateCyberMaterial(
+                    "EnemyPrismShell", new Color(0.42f, 0.16f, 0.72f), 0.75f, 0.70f, new Color(0.70f, 0.25f, 1.0f));
+                WorldSculptedPrimitiveUtility.CreateLocalColumn(
+                    spec.SpawnId + "_SculptFallback",
+                    root.transform,
+                    new Vector3(0f, spec.VisualHeightMeters * 0.5f, 0f),
+                    new Vector3(spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f),
+                    mat,
+                    addCollider: false);
+            }
+
+            var cap = root.AddComponent<CapsuleCollider>();
+            cap.center = new Vector3(0f, spec.VisualHeightMeters * 0.5f, 0f);
+            cap.radius = Mathf.Max(0.75f, spec.VisualHeightMeters * 0.36f);
+            cap.height = Mathf.Max(1.6f, spec.VisualHeightMeters);
+
+            // Escala unificada via ProgressionBalanceCurve + multiplicador de Dilema
+            MonsterCombatRank rank = spec.IsFinalBoss ? MonsterCombatRank.UniqueBoss
+                : (spec.IsMiniBoss ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
+            var curveSnap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(spec.Level, rank);
+            float baseHp = curveSnap.MaxHp * (spec.IsFinalBoss && _progress != null ? _progress.BossHpMultiplier : 1f);
+
+            var enemy = new NoZeroEnemyRuntime
+            {
+                Owner = this,
+                Spec = spec,
+                Root = root.transform,
+                HomePos = root.transform.position,
+                MaxHp = baseHp,
+                Hp = baseHp,
+                Attack = curveSnap.Atk,
+                Defense = curveSnap.Def,
+                AttackCooldown = 1.35f,
+                SkillCooldown = spec.IsFinalBoss ? 5.2f : 7.2f
+            };
+            _enemies.Add(enemy);
+        }
+
+        private void SpawnDilemmaHordeReinforcementsIfNeeded()
+        {
+            int extra = _progress != null ? _progress.ExtraHordeCount : 0;
+            if (extra <= 0 || _world?.WorldRoot == null) return;
+            var host = _world.WorldRoot.transform.Find("NoZero_Enemies_3D") ?? _world.WorldRoot.transform;
+            var loader = new NoZeroAssetSlotLoader();
+            for (int i = 0; i < extra; i++)
+            {
+                float angle = (i / (float)extra) * Mathf.PI * 2f;
+                var sp = new NoZeroEnemySpawnSpec
+                {
+                    SpawnId = $"nozero_horde_{i + 1:00}",
+                    SpeciesId = i % 2 == 0 ? NoZeroIds.LoopWraithSpeciesId : NoZeroIds.CrystalCrabSpeciesId,
+                    DisplayNamePt = i % 2 == 0 ? "Espectro da Horda do Metrônomo" : "Caranguejo-Cristal da Horda",
+                    DisplayNameEn = i % 2 == 0 ? "Metronome Horde Wraith" : "Horde Crystal Crab",
+                    Zone = NoZeroZoneId.Zone04d_TorreMetronomo,
+                    Level = 41 + (i % 2),
+                    IsHordeReinforcement = true,
+                    PosX = Mathf.Cos(angle) * 20f,
+                    PosZ = 90f + Mathf.Sin(angle) * 10f,
+                    PatrolRadius = 8f,
+                    DropInModelPath = i % 2 == 0
+                        ? $"{NoZeroIds.DropInModelsRoot}/Monsters/monster_nozero_loop_wraith"
+                        : $"{NoZeroIds.DropInModelsRoot}/Monsters/monster_nozero_crystal_crab",
+                    FallbackModelPath = i % 2 == 0
+                        ? "Models/Monsters/monster_rift_reaper"
+                        : "Models/Monsters/monster_void_beetle",
+                    VisualHeightMeters = 2.05f
+                };
+                SpawnSingleEnemy(sp, host, loader);
+            }
+        }
+
+        private void HandleWorldLeftClick(Vector2 screenPos)
+        {
+            if (MainCamera == null) return;
+            Ray ray = MainCamera.ScreenPointToRay(screenPos);
+            if (Physics.Raycast(ray, out var hit, 220f))
+            {
+                var clickedEnemy = FindEnemyByTransform(hit.transform);
+                if (clickedEnemy != null && clickedEnemy.Alive)
+                {
+                    _selectedEnemy = clickedEnemy;
+                    bool isDouble = string.Equals(_lastEnemyClickId, clickedEnemy.Spec.SpawnId, StringComparison.Ordinal)
+                                 && (Time.unscaledTime - _lastEnemyClickTime) <= 0.45f;
+                    _lastEnemyClickId = clickedEnemy.Spec.SpawnId;
+                    _lastEnemyClickTime = Time.unscaledTime;
+                    if (isDouble)
+                        AutoAttackToggleState.Enabled = true;
+                    return;
+                }
+
+                float y = NoZeroWorldData.SampleWalkableFloorY(hit.point.x, hit.point.z, out bool ok);
+                if (ok)
+                {
+                    _moveTargetPos = new Vector3(hit.point.x, y, hit.point.z);
+                    _hasMoveTarget = true;
+                }
+            }
+        }
+
+        private void TickCombatAndEnemies(float dt)
+        {
+            var svc = EnsureCombatService();
+            svc.Tick(dt, allowHotbarInput: true);
+
+            var kb = Keyboard.current;
+            if (kb != null && kb.spaceKey.wasPressedThisFrame)
+            {
+                bool on = AutoAttackToggleState.Toggle();
+                if (on && (_selectedEnemy == null || !_selectedEnemy.Alive))
+                    _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 28f);
+            }
+
+            if (AutoAttackToggleState.Enabled && !svc.IsCastingActive)
+            {
+                if (_selectedEnemy == null || !_selectedEnemy.Alive)
+                    _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 20f);
+
+                if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+                {
+                    Vector3 toE = _selectedEnemy.Root.position - _heroActor.position;
+                    toE.y = 0f;
+                    float dist = toE.magnitude;
+                    float attackRange = 3.5f;
+                    if (dist > attackRange)
+                    {
+                        _moveTargetPos = _selectedEnemy.Root.position;
+                        _hasMoveTarget = true;
+                    }
+                    else
+                    {
+                        _hasMoveTarget = false;
+                        if (toE.sqrMagnitude > 0.01f)
+                            _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(toE.normalized, Vector3.up), 14f * dt);
+                        if (svc.BasicAttackCooldown <= 0f)
+                            PerformHeroBasicAttack(_selectedEnemy);
+                    }
+                }
+            }
+
+            TickAllEnemiesAi(dt);
+            UpdateTargetHeaderAndOverheadBars();
+        }
+
+        private void TryCastHeroSkillSlot(int slotIndex)
+        {
+            _combatService = EnsureCombatService();
+            _combatService.TryCastHeroSkillSlot(slotIndex);
+        }
+
+        private void PerformHeroBasicAttack(NoZeroEnemyRuntime target)
+        {
+            if (target == null || !target.Alive) return;
+            EnsureCombatService().ExecuteBasicAttack(target);
+        }
+
+        private void TickAllEnemiesAi(float dt)
+        {
+            Vector3 heroPos = _heroActor.position;
+
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null || e.Root == null) continue;
+
+                if (!e.Alive)
+                {
+                    if (e.RespawnTimer > 0f)
+                    {
+                        e.RespawnTimer -= dt;
+                        if (e.RespawnTimer <= 0f)
+                        {
+                            e.Alive = true;
+                            e.Hp = e.MaxHp;
+                            e.Statuses.Clear();
+                            e.Root.position = e.HomePos;
+                            e.Root.gameObject.SetActive(true);
+                        }
+                    }
+                    continue;
+                }
+
+                for (int s = e.Statuses.Count - 1; s >= 0; s--)
+                {
+                    e.Statuses[s].RemainingSeconds -= dt;
+                    if (e.Statuses[s].RemainingSeconds <= 0f)
+                        e.Statuses.RemoveAt(s);
+                }
+
+                if (e.PrismShieldActive)
+                {
+                    e.PrismShieldTimer -= dt;
+                    if (e.PrismShieldTimer <= 0f) e.PrismShieldActive = false;
+                }
+
+                Vector3 ePos = e.Root.position;
+                Vector3 toHero = heroPos - ePos;
+                toHero.y = 0f;
+                float distToHero = toHero.magnitude;
+                float aggroRadius = e.Spec.IsFinalBoss ? 36f : (e.Spec.IsMiniBoss ? 24f : 16f);
+
+                // 3 Fases do Boss Final Sentinela do Ontem (Onda Temporal -> Relógio Gravitacional -> Rajada Prismática)
+                if (e.Spec.IsFinalBoss && distToHero <= 36f)
+                {
+                    float hpFrac = e.Hp / Mathf.Max(1f, e.MaxHp);
+                    if (!e.BattleCryPhase1Played && hpFrac < 0.99f)
+                    {
+                        e.BattleCryPhase1Played = true;
+                        ShowToast(NoZeroDialogueCatalog.GetSentinelBattleCry(1, IsEnglish), 3.6f);
+                    }
+                    if (e.BossPhase == 1 && hpFrac <= 0.65f)
+                    {
+                        e.BossPhase = 2;
+                        e.PrismShieldActive = true;
+                        e.PrismShieldTimer = 10f;
+                        e.Hp = Mathf.Min(e.MaxHp, e.Hp + e.MaxHp * 0.08f);
+                        ShowToast(NoZeroDialogueCatalog.GetSentinelBattleCry(2, IsEnglish), 4.2f);
+                    }
+                    else if (e.BossPhase == 2 && hpFrac <= 0.35f)
+                    {
+                        e.BossPhase = 3;
+                        e.PrismShieldActive = true;
+                        e.PrismShieldTimer = 6f;
+                        ShowToast(NoZeroDialogueCatalog.GetSentinelBattleCry(3, IsEnglish), 4.2f);
+                    }
+                }
+
+                // Telegrafia ativa de habilidade inimiga
+                if (e.TelegraphTimer > 0f)
+                {
+                    e.TelegraphTimer -= dt;
+                    if (e.TelegraphTimer <= 0f)
+                    {
+                        EnsureCombatService().DestroyTelegraphRing(e.TelegraphRingGo);
+                        e.TelegraphRingGo = null;
+                        float aoeRadius = e.Spec.IsFinalBoss ? (e.BossPhase >= 3 ? 8.5f : 7.6f) : 5.4f;
+                        if (distToHero <= aoeRadius)
+                        {
+                            int skillDmg = Mathf.RoundToInt(e.Attack * (e.Spec.IsFinalBoss ? (e.BossPhase >= 3 ? 2.05f : 1.85f) : 1.48f));
+                            ApplyDamageToHero(skillDmg, e.ActiveSkillName);
+
+                            // Relógio Gravitacional (Fase 2) puxa levemente o herói para o centro da arena
+                            if (e.Spec.IsFinalBoss && e.BossPhase == 2 && distToHero > 2.2f)
+                            {
+                                Vector3 pullPos = Vector3.Lerp(heroPos, ePos, 0.30f);
+                                float pullY = NoZeroWorldData.SampleWalkableFloorY(pullPos.x, pullPos.z, out bool pullOk);
+                                if (pullOk)
+                                {
+                                    _floorY = pullY;
+                                    _heroActor.position = new Vector3(pullPos.x, pullY + (_heroRig != null ? _heroRig.FootOffsetY : 0f), pullPos.z);
+                                }
+                            }
+                        }
+                        e.ActiveSkillName = "";
+                    }
+                    continue;
+                }
+
+                if (distToHero <= aggroRadius)
+                {
+                    if (toHero.sqrMagnitude > 0.01f)
+                        e.Root.rotation = Quaternion.Slerp(e.Root.rotation, Quaternion.LookRotation(toHero.normalized, Vector3.up), 8f * dt);
+
+                    bool isRanged = e.Spec.SpeciesId == NoZeroIds.LoopWraithSpeciesId;
+                    float desiredRange = isRanged ? 12.0f : (e.Spec.IsFinalBoss ? 4.2f : 3.1f);
+
+                    if (distToHero > desiredRange)
+                    {
+                        float spd = e.Spec.IsFinalBoss ? 4.3f : (e.Spec.IsMiniBoss ? 4.4f : 4.8f);
+                        Vector3 next = ePos + toHero.normalized * (spd * dt);
+                        float ny = NoZeroWorldData.SampleWalkableFloorY(next.x, next.z, out bool ok);
+                        if (ok && Vector3.Distance(next, e.HomePos) <= aggroRadius + 16f)
+                            e.Root.position = new Vector3(next.x, ny, next.z);
+                    }
+                    else
+                    {
+                        e.AttackCooldown -= dt;
+                        e.SkillCooldown -= dt;
+
+                        if (e.SkillCooldown <= 0f)
+                        {
+                            e.SkillCooldown = e.Spec.IsFinalBoss ? (e.BossPhase >= 3 ? 6.2f : 7.4f) : 9.2f;
+                            StartEnemyTelegraphedSkill(e);
+                        }
+                        else if (e.AttackCooldown <= 0f)
+                        {
+                            e.AttackCooldown = e.Spec.IsFinalBoss ? 1.55f : 1.80f;
+                            int dmg = Mathf.RoundToInt(e.Attack * (0.85f + (float)_combatRng.NextDouble() * 0.25f));
+                            ApplyDamageToHero(dmg, null);
+                        }
+                    }
+                }
+            }
+        }
+
+        private void StartEnemyTelegraphedSkill(NoZeroEnemyRuntime e)
+        {
+            if (e.Spec.IsFinalBoss)
+            {
+                if (e.BossPhase >= 3) e.ActiveSkillName = "RAJADA PRISMÁTICA";
+                else if (e.BossPhase == 2) e.ActiveSkillName = "RELÓGIO GRAVITACIONAL";
+                else e.ActiveSkillName = "ONDA TEMPORAL";
+                e.TelegraphDuration = 1.25f;
+            }
+            else if (e.Spec.IsMiniBoss)
+            {
+                e.ActiveSkillName = "EXECUÇÃO ABISSAL ALADA";
+                e.TelegraphDuration = 1.15f;
+            }
+            else if (e.Spec.SpeciesId == NoZeroIds.LoopWraithSpeciesId)
+            {
+                e.ActiveSkillName = "PULSO DE LOOP QUÂNTICO";
+                e.TelegraphDuration = 0.95f;
+            }
+            else
+            {
+                e.ActiveSkillName = "INVESTIDA PRISMÁTICA";
+                e.TelegraphDuration = 0.90f;
+            }
+
+            e.TelegraphTimer = e.TelegraphDuration;
+            float radius = e.Spec.IsFinalBoss ? (e.BossPhase >= 3 ? 8.5f : 7.6f) : 5.4f;
+            Color teleColor = e.Spec.IsFinalBoss && e.BossPhase >= 3
+                ? new Color(0.20f, 0.92f, 1.00f, 0.45f)
+                : new Color(0.84f, 0.24f, 1.00f, 0.44f);
+            e.TelegraphRingGo = EnsureCombatService().SpawnTelegraphRing(e.Root.position, radius, teleColor);
+        }
+
+        private void DealDamageToEnemy(NoZeroEnemyRuntime e, int rawDmg, bool isCrit, string skillTag)
+        {
+            if (e == null || !e.Alive) return;
+            float dmg = e.PrismShieldActive ? rawDmg * 0.55f : rawDmg;
+            int finalDmg = Mathf.Max(1, Mathf.RoundToInt(dmg));
+            e.Hp = Mathf.Max(0f, e.Hp - finalDmg);
+
+            Vector3 popPos = (e.Root != null ? e.Root.position : _heroActor.position) + Vector3.up * (e.Spec.VisualHeightMeters + 0.35f);
+            FloatingDamageNumberSystem.Spawn(popPos, finalDmg, DamagePopupKind.Physical, isCrit);
+            if (!string.IsNullOrEmpty(skillTag))
+                FloatingDamageNumberSystem.Spawn(popPos + Vector3.up * 0.45f, 0, DamagePopupKind.Status, false, false, skillTag);
+
+            if (e.Hp <= 0f)
+                OnEnemyDefeated(e);
+        }
+
+        private void OnEnemyDefeated(NoZeroEnemyRuntime e)
+        {
+            e.Alive = false;
+            EnsureCombatService().DestroyTelegraphRing(e.TelegraphRingGo);
+            e.TelegraphRingGo = null;
+            if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
+
+            Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
+            if (e.Root != null) e.Root.gameObject.SetActive(false);
+
+            e.RespawnTimer = EnsureCombatService().AwardEnemyDefeatRewards(e, deathPos, _combatRng);
+
+            if (e.Spec.IsMiniBoss)
+            {
+                _progress.PaladinMiniBossDefeated = true;
+                PersistProgress();
+                ShowToast(IsEnglish
+                    ? "✦ WINGED ABYSSAL PALADIN DEFEATED! Tune the High Frequency Tower and breach the Metronome Tower North!"
+                    : "✦ PALADINO ABISSAL ALADO DERROTADO! Sintonize a Torre Aguda e avance à Torre do Metrônomo ao Norte!", 4.8f);
+            }
+            else if (e.Spec.IsFinalBoss)
+            {
+                _progress.SentinelBossDefeated = true;
+                if (_world?.PastCrystalAltarRoot != null)
+                    _world.PastCrystalAltarRoot.SetActive(true);
+                PersistProgress();
+                ShowToast(IsEnglish
+                    ? "✦ SENTINEL OF YESTERDAY SHATTERED! Claim Fragment 4/7 — Crystal of the Past [F] at the North Altar!"
+                    : "✦ SENTINELA DO ONTEM ESTILHAÇADA! Recolha o Fragmento 4/7 — Cristal do Passado [F] no Altar ao Norte!", 5.5f);
+            }
+
+            if (ReferenceEquals(_selectedEnemy, e))
+                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 16f);
+
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
+        }
+
+        private void ApplyDamageToHero(int rawDmg, string label)
+        {
+            if (_heroUnit == null || _isRewindingDeath) return;
+            _combatService?.NotifyHeroDamaged();
+            int mit = Mathf.Max(1, rawDmg - Mathf.RoundToInt(_heroUnit.EffectiveDef * 0.25f));
+            _heroUnit.CurrentHp = Mathf.Max(0, _heroUnit.CurrentHp - mit);
+            FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, mit, DamagePopupKind.Fire);
+            if (!string.IsNullOrEmpty(label))
+                FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 2.15f, 0, DamagePopupKind.Status, false, false, label);
+
+            if (AutoAttackToggleState.Enabled && (_selectedEnemy == null || !_selectedEnemy.Alive))
+                _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 18f);
+
+            _unifiedCompactHud?.Refresh(_session);
+            if (_heroUnit.CurrentHp <= 0)
+                TriggerNoZeroDeathRewind();
+        }
+
+        private void TriggerNoZeroDeathRewind()
+        {
+            if (_isRewindingDeath) return;
+            _isRewindingDeath = true;
+            AutoAttackToggleState.Enabled = false;
+            EnsureCombatService().HandleHeroDeathRewind();
+
+            long xpLost = 0L;
+            _session?.ForfeitSessionUnconsolidatedXpOnDeath(out xpLost, out _);
+            string lore = xpLost > 0L
+                ? $"Loop reiniciado em Nó-Zero — {xpLost:N0} XP não consolidado perdido. Retornando ao último Checkpoint..."
+                : "Loop reiniciado em Nó-Zero — Retornando ao último Checkpoint...";
+
+            TimeLoopRewindOverlay.Play(lore, midRestore: () =>
+            {
+                _isRewindingDeath = false;
+                ResetAliveBossesAndTelegraphs();
+                if (_session?.PlayerSquad != null)
+                {
+                    for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                    {
+                        var u = _session.PlayerSquad[i];
+                        if (u == null) continue;
+                        u.CurrentHp = u.MaxHp;
+                        u.CurrentMp = u.MaxMp;
+                    }
+                }
+                float rx = NoZeroWorldData.DefaultSpawnX;
+                float rz = NoZeroWorldData.DefaultSpawnZ;
+                if (_progress.ActivatedCheckpoints.Contains(NoZeroIds.Checkpoint03Metronome)) { rx = -20f; rz = 90f; }
+                else if (_progress.ActivatedCheckpoints.Contains(NoZeroIds.Checkpoint02Avenue)) { rx = -116f; rz = -14f; }
+                _floorY = NoZeroWorldData.SampleWalkableFloorY(rx, rz, out _);
+                if (_heroActor != null) _heroActor.position = new Vector3(rx, _floorY, rz);
+                _unifiedCompactHud?.Refresh(_session);
+            });
+        }
+
+        private void UpdateTargetHeaderAndOverheadBars()
+        {
+            if (_targetHeader != null)
+            {
+                var shown = (_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, 14f);
+                if (shown == null || !shown.Alive || shown.Root == null)
+                {
+                    _targetHeader.Hide();
+                }
+                else
+                {
+                    float dist = Vector3.Distance(_heroActor.position, shown.Root.position);
+                    string name = IsEnglish ? shown.Spec.DisplayNameEn : shown.Spec.DisplayNamePt;
+                    bool showCast = shown.TelegraphTimer > 0.01f && !string.IsNullOrEmpty(shown.ActiveSkillName);
+                    float heroPct = _heroUnit != null && _heroUnit.MaxHp > 0 ? Mathf.Clamp01((float)_heroUnit.CurrentHp / _heroUnit.MaxHp) : 1f;
+                    _targetHeader.RefreshForWorldTarget(
+                        shown.Spec.SpeciesId,
+                        name,
+                        shown.Spec.Level,
+                        Mathf.CeilToInt(shown.Hp),
+                        Mathf.CeilToInt(shown.MaxHp),
+                        dist,
+                        shown.Spec.IsMiniBoss || shown.Spec.IsFinalBoss,
+                        _heroUnit != null ? _heroUnit.Name : "Portador",
+                        _heroUnit != null ? _heroUnit.Level : 30,
+                        heroPct,
+                        shown.Statuses,
+                        showCast ? shown.ActiveSkillName : null,
+                        showCast ? shown.TelegraphTimer : 0f,
+                        showCast ? shown.TelegraphDuration : 0f,
+                        null,
+                        showCast ? (Color?)new Color(0.76f, 0.32f, 1.00f) : null,
+                        IsEnglish);
+                }
+            }
+
+            if (_hudCanvas == null || MainCamera == null) return;
+            if (_overheadBarsParent == null)
+            {
+                var g = new GameObject("NoZero_OverheadEnemyBars", typeof(RectTransform));
+                g.transform.SetParent(_hudCanvas.transform, false);
+                g.transform.SetAsFirstSibling();
+                var rt = g.GetComponent<RectTransform>();
+                rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+                rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+                _overheadBarsParent = g.transform;
+            }
+
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (!e.Alive || e.Root == null) continue;
+                float dist = Vector3.Distance(_heroActor.position, e.Root.position);
+                bool showBar = dist <= 26f && (e.Hp < e.MaxHp || ReferenceEquals(e, _selectedEnemy) || e.Spec.IsMiniBoss || e.Spec.IsFinalBoss);
+                Vector3 wp = e.Root.position + Vector3.up * (e.Spec.VisualHeightMeters + 0.55f);
+                Vector3 sp = MainCamera.WorldToScreenPoint(wp);
+                if (!showBar || sp.z <= 0.1f)
+                {
+                    if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
+                    continue;
+                }
+
+                if (e.OverheadRoot == null) CreateEnemyOverheadBar(e);
+                e.OverheadRoot.gameObject.SetActive(true);
+                e.OverheadRoot.position = new Vector3(sp.x, sp.y, 0f);
+                e.OverheadFill.fillAmount = Mathf.Clamp01(e.Hp / Mathf.Max(1f, e.MaxHp));
+                e.OverheadLabel.text = $"Nv.{e.Spec.Level} {(IsEnglish ? e.Spec.DisplayNameEn : e.Spec.DisplayNamePt)}";
+            }
+        }
+
+        private void CreateEnemyOverheadBar(NoZeroEnemyRuntime e)
+        {
+            var barGo = new GameObject("Bar_" + e.Spec.SpawnId, typeof(RectTransform), typeof(Image));
+            barGo.transform.SetParent(_overheadBarsParent, false);
+            var rt = barGo.GetComponent<RectTransform>();
+            rt.sizeDelta = new Vector2(e.Spec.IsFinalBoss ? 132f : 86f, 10f);
+            barGo.GetComponent<Image>().color = new Color(0.05f, 0.04f, 0.10f, 0.88f);
+
+            var fillGo = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillGo.transform.SetParent(barGo.transform, false);
+            var frt = fillGo.GetComponent<RectTransform>();
+            frt.anchorMin = Vector2.zero; frt.anchorMax = Vector2.one;
+            frt.offsetMin = new Vector2(1f, 1f); frt.offsetMax = new Vector2(-1f, -1f);
+            var fill = fillGo.GetComponent<Image>();
+            fill.type = Image.Type.Filled;
+            fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.color = e.Spec.IsFinalBoss ? new Color(0.76f, 0.30f, 1.00f) : new Color(0.92f, 0.24f, 0.42f);
+
+            var lbl = CreateUiText("Lbl", barGo.transform, _hudFont, 11, TextAnchor.LowerCenter,
+                e.Spec.IsFinalBoss ? new Color(0.86f, 0.78f, 1.00f) : Color.white,
+                new Vector2(0f, 14f), new Vector2(210f, 18f));
+            lbl.fontStyle = FontStyle.Bold;
+
+            e.OverheadRoot = rt;
+            e.OverheadFill = fill;
+            e.OverheadLabel = lbl;
+        }
+
+        private static void AddEnemyStatus(NoZeroEnemyRuntime e, StatusEffectType status, float durationSec)
+        {
+            if (e == null || status == StatusEffectType.None) return;
+            for (int i = 0; i < e.Statuses.Count; i++)
+            {
+                if (e.Statuses[i].Type == status)
+                {
+                    e.Statuses[i].RemainingSeconds = Mathf.Max(e.Statuses[i].RemainingSeconds, durationSec);
+                    return;
+                }
+            }
+            e.Statuses.Add(new ActiveStatusEffect { Type = status, RemainingSeconds = durationSec });
+        }
+
+        private NoZeroEnemyRuntime FindEnemyByTransform(Transform hit)
+        {
+            if (hit == null) return null;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e.Root != null && (hit == e.Root || hit.IsChildOf(e.Root)))
+                    return e;
+            }
+            return null;
+        }
+
+        private NoZeroEnemyRuntime FindNearestAliveEnemy(Vector3 pos, float maxDist)
+        {
+            NoZeroEnemyRuntime best = null;
+            float bestD = maxDist;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (!e.Alive || e.Root == null) continue;
+                float d = Vector3.Distance(pos, e.Root.position);
+                if (d < bestD) { bestD = d; best = e; }
+            }
+            return best;
+        }
+
+        private static void NormalizeEnemyVisualHeight(GameObject inst, float targetHeight)
+        {
+            Bounds combined = default;
+            bool has = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                if (!has) { combined = r.bounds; has = true; }
+                else combined.Encapsulate(r.bounds);
+            }
+            if (!has || combined.size.y < 0.05f) return;
+            float s = Mathf.Clamp(targetHeight / combined.size.y, 0.05f, 25f);
+            inst.transform.localScale = Vector3.one * s;
+            has = false;
+            foreach (var r in inst.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                if (!has) { combined = r.bounds; has = true; }
+                else combined.Encapsulate(r.bounds);
+            }
+            if (has && inst.transform.parent != null)
+                inst.transform.localPosition += new Vector3(0f, inst.transform.parent.position.y - combined.min.y, 0f);
+        }
+    }
+}

@@ -34,6 +34,7 @@ namespace PlanetDiscover.Presentation.UI
         public const string FormationMapStarDiamondResource = PartyFormationLayoutRules.MapStarDiamondResource;
 
         private PartyFormation3DStage _partyFormationStage;
+        private Image _partyBackdropVideoImage;
         private Image _partyFormation3DImage;
         private ScrollView _partyPageScroll;
         private VisualElement _partyStageViewport;
@@ -124,11 +125,27 @@ namespace PlanetDiscover.Presentation.UI
         private void UpdatePartyFormationTabVisuals()
         {
             if (_activeTab != CharacterModalTab.Party || _partyFormationStage == null) return;
+            if (_partyBackdropVideoImage != null)
+            {
+                var videoTex = _partyFormationStage.BackdropVideoTexture;
+                if (_partyBackdropVideoImage.image != videoTex)
+                    _partyBackdropVideoImage.image = videoTex;
+                float wantOpacity = _partyFormationStage.IsUsingStaticBackdropFallback
+                    ? 0f
+                    : _partyFormationStage.BackdropVideoOpacity;
+                if (Mathf.Abs(_partyBackdropVideoImage.style.opacity.value - wantOpacity) > 0.002f)
+                    _partyBackdropVideoImage.style.opacity = wantOpacity;
+                if (wantOpacity > 0.001f && videoTex != null)
+                    _partyBackdropVideoImage.MarkDirtyRepaint();
+            }
             if (_partyFormation3DImage != null && _partyFormation3DImage.image != _partyFormationStage.StageTexture)
                 _partyFormation3DImage.image = _partyFormationStage.StageTexture;
             _partyFormation3DImage?.MarkDirtyRepaint();
             RepositionPartyFloatingNameplates();
         }
+
+        /// <summary>Sincroniza imediatamente o elemento de vídeo/opacidade da aba GRUPO (usado em testes EditMode).</summary>
+        public void ForceSyncPartyBackdropVideoVisuals() => UpdatePartyFormationTabVisuals();
 
         private List<CombatUnitState> ResolveActivePartyList(GameSession session)
         {
@@ -195,16 +212,29 @@ namespace PlanetDiscover.Presentation.UI
             var stageCol = new VisualElement { name = "party_stage_column" };
             stageCol.AddToClassList("pd-party-stage-col");
 
-            // Viewport 3D GIGANTE com fundo observatório + RenderTexture 3D transparente + placas flutuantes
+            // Viewport 3D GIGANTE com vídeo cósmico full-bleed + fallback estático + RenderTexture 3D transparente + placas flutuantes
             _partyStageViewport = new VisualElement { name = "party_formation_3d_viewport" };
             _partyStageViewport.AddToClassList("pd-party-stage-viewport");
             _partyStageAppliedHeight = 0f;
 
+            // Camada 0 (Fallback estático instantâneo — evita tela preta durante prepareCompleted ou caso vídeo falhe)
             var bgLayer = new VisualElement { name = "party_formation_bg_art", pickingMode = PickingMode.Ignore };
             bgLayer.AddToClassList("pd-party-stage-bg");
             var bgTex = Resources.Load<Texture2D>(PartyStageBackdropResource);
             if (bgTex != null) bgLayer.style.backgroundImage = new StyleBackground(bgTex);
             _partyStageViewport.Add(bgLayer);
+
+            // Camada 1 (Vídeo cósmico AAA em loop mudo 60 FPS full-bleed scale-and-crop, fade-in suave após prepareCompleted)
+            _partyBackdropVideoImage = new Image
+            {
+                name = "party_formation_bg_video",
+                image = stage.BackdropVideoTexture,
+                scaleMode = ScaleMode.ScaleAndCrop,
+                pickingMode = PickingMode.Ignore
+            };
+            _partyBackdropVideoImage.AddToClassList("pd-party-stage-video");
+            _partyBackdropVideoImage.style.opacity = stage.IsUsingStaticBackdropFallback ? 0f : stage.BackdropVideoOpacity;
+            _partyStageViewport.Add(_partyBackdropVideoImage);
 
             var vignette = new VisualElement { pickingMode = PickingMode.Ignore };
             vignette.AddToClassList("pd-party-stage-vignette");

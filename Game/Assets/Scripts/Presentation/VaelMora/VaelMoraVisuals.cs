@@ -387,6 +387,340 @@ namespace PlanetDiscover.Presentation.VaelMora
             return go;
         }
 
+        private static readonly Dictionary<PrimitiveType, Mesh> SculptedMeshCache = new Dictionary<PrimitiveType, Mesh>();
+
+        /// <summary>
+        /// Construtor de malhas arquitetônicas esculpidas em cache (sem GameObject.CreatePrimitive),
+        /// mantendo exatamente as dimensões canônicas e colisores andáveis de Vael-Mora.
+        /// </summary>
+        public static GameObject Sculpt(PrimitiveType t, string name, Transform parent, Vector3 localPos, Vector3 scale, Material mat, bool keepCollider = true, Quaternion? rot = null)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = rot ?? Quaternion.identity;
+            go.transform.localScale = scale;
+
+            Mesh mesh = GetOrBuildSculptedMesh(t);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            if (mat != null) mr.sharedMaterial = mat;
+
+            if (keepCollider)
+            {
+                switch (t)
+                {
+                    case PrimitiveType.Cube:
+                        var bc = go.AddComponent<BoxCollider>();
+                        bc.center = Vector3.zero;
+                        bc.size = Vector3.one;
+                        break;
+                    case PrimitiveType.Cylinder:
+                        if (IsFlattenedCylinder(scale))
+                        {
+                            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+                        }
+                        else
+                        {
+                            var cc = go.AddComponent<CapsuleCollider>();
+                            cc.radius = 0.5f;
+                            cc.height = 2f;
+                            cc.center = Vector3.zero;
+                        }
+                        break;
+                    case PrimitiveType.Capsule:
+                        var cap = go.AddComponent<CapsuleCollider>();
+                        cap.radius = 0.5f;
+                        cap.height = 2f;
+                        cap.center = Vector3.zero;
+                        break;
+                    case PrimitiveType.Sphere:
+                        var sc = go.AddComponent<SphereCollider>();
+                        sc.radius = 0.5f;
+                        sc.center = Vector3.zero;
+                        break;
+                    default:
+                        go.AddComponent<MeshCollider>().sharedMesh = mesh;
+                        break;
+                }
+            }
+            return go;
+        }
+
+        private static Mesh GetOrBuildSculptedMesh(PrimitiveType t)
+        {
+            if (SculptedMeshCache.TryGetValue(t, out var cached) && cached != null)
+                return cached;
+            Mesh mesh;
+            switch (t)
+            {
+                case PrimitiveType.Cube: mesh = BuildSculptedBlockMesh(); break;
+                case PrimitiveType.Cylinder: mesh = BuildSculptedColumnMesh(24); break;
+                case PrimitiveType.Sphere: mesh = BuildSculptedSphereMesh(16, 12); break;
+                case PrimitiveType.Capsule: mesh = BuildSculptedCapsuleMesh(16, 6); break;
+                case PrimitiveType.Plane: mesh = BuildSculptedPlaneMesh(4); break;
+                default: mesh = BuildSculptedQuadMesh(); break;
+            }
+            SculptedMeshCache[t] = mesh;
+            return mesh;
+        }
+
+        private static Mesh BuildSculptedBlockMesh()
+        {
+            var mesh = new Mesh { name = "Cube_Sculpted" };
+            var verts = new Vector3[]
+            {
+                // +Z
+                new Vector3(-0.5f,-0.5f, 0.5f), new Vector3( 0.5f,-0.5f, 0.5f), new Vector3( 0.5f, 0.5f, 0.5f), new Vector3(-0.5f, 0.5f, 0.5f),
+                // -Z
+                new Vector3( 0.5f,-0.5f,-0.5f), new Vector3(-0.5f,-0.5f,-0.5f), new Vector3(-0.5f, 0.5f,-0.5f), new Vector3( 0.5f, 0.5f,-0.5f),
+                // +Y
+                new Vector3(-0.5f, 0.5f, 0.5f), new Vector3( 0.5f, 0.5f, 0.5f), new Vector3( 0.5f, 0.5f,-0.5f), new Vector3(-0.5f, 0.5f,-0.5f),
+                // -Y
+                new Vector3(-0.5f,-0.5f,-0.5f), new Vector3( 0.5f,-0.5f,-0.5f), new Vector3( 0.5f,-0.5f, 0.5f), new Vector3(-0.5f,-0.5f, 0.5f),
+                // +X
+                new Vector3( 0.5f,-0.5f, 0.5f), new Vector3( 0.5f,-0.5f,-0.5f), new Vector3( 0.5f, 0.5f,-0.5f), new Vector3( 0.5f, 0.5f, 0.5f),
+                // -X
+                new Vector3(-0.5f,-0.5f,-0.5f), new Vector3(-0.5f,-0.5f, 0.5f), new Vector3(-0.5f, 0.5f, 0.5f), new Vector3(-0.5f, 0.5f,-0.5f),
+            };
+            var uvs = new Vector2[24];
+            var tris = new int[36];
+            for (int f = 0; f < 6; f++)
+            {
+                int v = f * 4;
+                uvs[v + 0] = new Vector2(0f, 0f);
+                uvs[v + 1] = new Vector2(1f, 0f);
+                uvs[v + 2] = new Vector2(1f, 1f);
+                uvs[v + 3] = new Vector2(0f, 1f);
+                int ti = f * 6;
+                tris[ti + 0] = v + 0; tris[ti + 1] = v + 1; tris[ti + 2] = v + 2;
+                tris[ti + 3] = v + 0; tris[ti + 4] = v + 2; tris[ti + 5] = v + 3;
+            }
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildSculptedColumnMesh(int sides)
+        {
+            // Nome começa com "Cylinder" para compatibilidade com VaelMoraFlatCylinderTests
+            var mesh = new Mesh { name = "Cylinder_Sculpted" };
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+
+            // Laterais (altura -1..+1, raio 0.5)
+            int sideStart = 0;
+            for (int i = 0; i <= sides; i++)
+            {
+                float u = i / (float)sides;
+                float a = u * Mathf.PI * 2f;
+                float cx = Mathf.Cos(a) * 0.5f;
+                float cz = Mathf.Sin(a) * 0.5f;
+                verts.Add(new Vector3(cx, -1f, cz)); uvs.Add(new Vector2(u, 0f));
+                verts.Add(new Vector3(cx, 1f, cz)); uvs.Add(new Vector2(u, 1f));
+            }
+            for (int i = 0; i < sides; i++)
+            {
+                int b0 = sideStart + i * 2;
+                int t0 = b0 + 1;
+                int b1 = b0 + 2;
+                int t1 = b0 + 3;
+                tris.Add(b0); tris.Add(t0); tris.Add(b1);
+                tris.Add(b1); tris.Add(t0); tris.Add(t1);
+            }
+
+            // Tampa superior (+Y = +1, perfeitamente plana e andável)
+            int topCenter = verts.Count;
+            verts.Add(new Vector3(0f, 1f, 0f)); uvs.Add(new Vector2(0.5f, 0.5f));
+            int topRing = verts.Count;
+            for (int i = 0; i <= sides; i++)
+            {
+                float a = (i / (float)sides) * Mathf.PI * 2f;
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                verts.Add(new Vector3(ca * 0.5f, 1f, sa * 0.5f));
+                uvs.Add(new Vector2(0.5f + ca * 0.5f, 0.5f + sa * 0.5f));
+            }
+            for (int i = 0; i < sides; i++)
+            {
+                tris.Add(topCenter); tris.Add(topRing + i + 1); tris.Add(topRing + i);
+            }
+
+            // Tampa inferior (-Y = -1)
+            int botCenter = verts.Count;
+            verts.Add(new Vector3(0f, -1f, 0f)); uvs.Add(new Vector2(0.5f, 0.5f));
+            int botRing = verts.Count;
+            for (int i = 0; i <= sides; i++)
+            {
+                float a = (i / (float)sides) * Mathf.PI * 2f;
+                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                verts.Add(new Vector3(ca * 0.5f, -1f, sa * 0.5f));
+                uvs.Add(new Vector2(0.5f + ca * 0.5f, 0.5f + sa * 0.5f));
+            }
+            for (int i = 0; i < sides; i++)
+            {
+                tris.Add(botCenter); tris.Add(botRing + i); tris.Add(botRing + i + 1);
+            }
+
+            mesh.vertices = verts.ToArray();
+            mesh.uv = uvs.ToArray();
+            mesh.triangles = tris.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildSculptedSphereMesh(int segs, int rings)
+        {
+            var mesh = new Mesh { name = "Sphere_Sculpted" };
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            for (int r = 0; r <= rings; r++)
+            {
+                float v = r / (float)rings;
+                float phi = v * Mathf.PI;
+                float y = Mathf.Cos(phi) * 0.5f;
+                float rad = Mathf.Sin(phi) * 0.5f;
+                for (int s = 0; s <= segs; s++)
+                {
+                    float u = s / (float)segs;
+                    float theta = u * Mathf.PI * 2f;
+                    verts.Add(new Vector3(Mathf.Cos(theta) * rad, y, Mathf.Sin(theta) * rad));
+                    uvs.Add(new Vector2(u, 1f - v));
+                }
+            }
+            int stride = segs + 1;
+            for (int r = 0; r < rings; r++)
+            {
+                for (int s = 0; s < segs; s++)
+                {
+                    int a = r * stride + s;
+                    int b = a + 1;
+                    int c = a + stride;
+                    int d = c + 1;
+                    tris.Add(a); tris.Add(b); tris.Add(c);
+                    tris.Add(b); tris.Add(d); tris.Add(c);
+                }
+            }
+            mesh.vertices = verts.ToArray();
+            mesh.uv = uvs.ToArray();
+            mesh.triangles = tris.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildSculptedCapsuleMesh(int segs, int hemiRings)
+        {
+            var mesh = new Mesh { name = "Capsule_Sculpted" };
+            var verts = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var tris = new List<int>();
+            int totalRings = hemiRings * 2 + 1;
+            for (int r = 0; r <= totalRings; r++)
+            {
+                float y, rad, v = r / (float)totalRings;
+                if (r <= hemiRings)
+                {
+                    float phi = (r / (float)hemiRings) * (Mathf.PI * 0.5f);
+                    y = 0.5f + Mathf.Cos(phi) * 0.5f;
+                    rad = Mathf.Sin(phi) * 0.5f;
+                }
+                else
+                {
+                    float phi = ((r - hemiRings - 1) / (float)hemiRings) * (Mathf.PI * 0.5f);
+                    y = -0.5f - Mathf.Sin(phi) * 0.5f;
+                    rad = Mathf.Cos(phi) * 0.5f;
+                }
+                for (int s = 0; s <= segs; s++)
+                {
+                    float u = s / (float)segs;
+                    float theta = u * Mathf.PI * 2f;
+                    verts.Add(new Vector3(Mathf.Cos(theta) * rad, y, Mathf.Sin(theta) * rad));
+                    uvs.Add(new Vector2(u, 1f - v));
+                }
+            }
+            int stride = segs + 1;
+            for (int r = 0; r < totalRings; r++)
+            {
+                for (int s = 0; s < segs; s++)
+                {
+                    int a = r * stride + s;
+                    int b = a + 1;
+                    int c = a + stride;
+                    int d = c + 1;
+                    tris.Add(a); tris.Add(b); tris.Add(c);
+                    tris.Add(b); tris.Add(d); tris.Add(c);
+                }
+            }
+            mesh.vertices = verts.ToArray();
+            mesh.uv = uvs.ToArray();
+            mesh.triangles = tris.ToArray();
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildSculptedPlaneMesh(int grid)
+        {
+            var mesh = new Mesh { name = "Plane_Sculpted" };
+            int n = grid + 1;
+            var verts = new Vector3[n * n];
+            var uvs = new Vector2[n * n];
+            var tris = new int[grid * grid * 6];
+            for (int z = 0; z < n; z++)
+                for (int x = 0; x < n; x++)
+                {
+                    float u = x / (float)grid, v = z / (float)grid;
+                    verts[z * n + x] = new Vector3((u - 0.5f) * 10f, 0f, (v - 0.5f) * 10f);
+                    uvs[z * n + x] = new Vector2(u, v);
+                }
+            int ti = 0;
+            for (int z = 0; z < grid; z++)
+                for (int x = 0; x < grid; x++)
+                {
+                    int a = z * n + x, b = a + 1, c = a + n, d = c + 1;
+                    tris[ti++] = a; tris[ti++] = c; tris[ti++] = b;
+                    tris[ti++] = b; tris[ti++] = c; tris[ti++] = d;
+                }
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Mesh BuildSculptedQuadMesh()
+        {
+            var mesh = new Mesh { name = "Quad_Sculpted" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f),
+                new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f),
+            };
+            mesh.uv = new[]
+            {
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            };
+            mesh.triangles = new[] { 0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7 };
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         /// <summary>Cilindro (primitivo: altura 2·sy, raio 0,5·max(sx,sz)) cujo CapsuleCollider degeneraria em esfera.</summary>
         public static bool IsFlattenedCylinder(Vector3 scale) => Mathf.Abs(scale.y) < 0.5f * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
 

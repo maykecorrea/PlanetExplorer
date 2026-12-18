@@ -1,20 +1,24 @@
 using System;
 using System.Collections.Generic;
+using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.FerrumIX;
 using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Combat;
 using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace PlanetDiscover.Presentation.FerrumIX
 {
-    public sealed partial class FerrumIXRuntimeController
+    public sealed partial class FerrumIXRuntimeController : IWorldCombatHost
     {
-        internal sealed class FerrumEnemyRuntime
+        internal sealed class FerrumEnemyRuntime : IWorldCombatTarget
         {
+            public FerrumIXRuntimeController Owner;
             public FerrumIXEnemySpawnSpec Spec;
             public Transform Root;
             public Vector3 HomePos;
@@ -29,24 +33,148 @@ namespace PlanetDiscover.Presentation.FerrumIX
             public string ActiveSkillName = "";
             public GameObject TelegraphRingGo;
             public int BossPhase = 1;
+            public bool BattleCryPhase1Played;
             public bool Alive = true;
+            public float RespawnTimer = -1f;
             public bool SteelShieldActive;
             public float SteelShieldTimer;
             public readonly List<ActiveStatusEffect> Statuses = new List<ActiveStatusEffect>();
             public RectTransform OverheadRoot;
             public Image OverheadFill;
             public Text OverheadLabel;
+
+            string IWorldCombatTarget.SpawnId => Spec.SpawnId;
+            string IWorldCombatTarget.SpeciesId => Spec.SpeciesId;
+            string IWorldCombatTarget.DisplayName => Spec.DisplayNamePt;
+            int IWorldCombatTarget.Level => Spec.Level;
+            bool IWorldCombatTarget.IsMiniBoss => Spec.IsMiniBoss;
+            bool IWorldCombatTarget.IsFinalBoss => Spec.IsFinalBoss;
+            bool IWorldCombatTarget.IsBoss => Spec.IsMiniBoss || Spec.IsFinalBoss;
+            MonsterCombatRank IWorldCombatTarget.Rank => Spec.IsFinalBoss ? MonsterCombatRank.UniqueBoss
+                : (Spec.IsMiniBoss ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
+            bool IWorldCombatTarget.Alive { get => Alive; set => Alive = value; }
+            float IWorldCombatTarget.Hp { get => Hp; set => Hp = value; }
+            float IWorldCombatTarget.MaxHp => MaxHp;
+            float IWorldCombatTarget.Defense => Defense;
+            float IWorldCombatTarget.VisualHeightMeters => Spec.VisualHeightMeters;
+            int IWorldCombatTarget.BossPhase { get => BossPhase; set => BossPhase = value; }
+            Vector3 IWorldCombatTarget.WorldPosition => Root != null ? Root.position : HomePos;
+            Vector3 IWorldCombatTarget.HomePosition => HomePos;
+            Transform IWorldCombatTarget.Transform => Root;
+            List<ActiveStatusEffect> IWorldCombatTarget.Statuses => Statuses;
+
+            void IWorldCombatTarget.ApplyDamageFromService(int rawDamage, bool isCrit, string skillTag, ElementType element)
+                => Owner?.DealDamageToEnemy(this, rawDamage, isCrit, skillTag);
+
+            void IWorldCombatTarget.ResetBossEncounterState()
+            {
+                Hp = MaxHp;
+                BossPhase = 1;
+                BattleCryPhase1Played = false;
+                SteelShieldActive = false;
+                SteelShieldTimer = 0f;
+                TelegraphTimer = 0f;
+                ActiveSkillName = "";
+                AttackCooldown = 1.4f;
+                SkillCooldown = Spec.IsFinalBoss ? 5.5f : 7.5f;
+                Statuses.Clear();
+                if (TelegraphRingGo != null)
+                {
+                    Destroy(TelegraphRingGo);
+                    TelegraphRingGo = null;
+                }
+                if (Root != null) Root.position = HomePos;
+            }
         }
 
         private readonly List<FerrumEnemyRuntime> _enemies = new List<FerrumEnemyRuntime>();
         private FerrumEnemyRuntime _selectedEnemy;
-        private float _heroBasicAttackCd;
-        private float _globalSkillGcd;
-        private readonly Dictionary<string, float> _skillCooldowns = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+        private UnifiedWorldCombatService _combatService;
         private float _lastEnemyClickTime;
         private string _lastEnemyClickId = "";
         private Transform _overheadBarsParent;
         private readonly System.Random _combatRng = new System.Random(3009);
+
+        private UnifiedWorldCombatService EnsureCombatService()
+            => _combatService ?? (_combatService = new UnifiedWorldCombatService(this, 3009));
+
+        GameSession IWorldCombatHost.Session => _session;
+        CombatUnitState IWorldCombatHost.HeroUnit => _heroUnit;
+        Transform IWorldCombatHost.HeroTransform => _heroActor;
+        HeroAnimationController IWorldCombatHost.HeroAnimator => _heroActor != null ? _heroActor.GetComponentInChildren<HeroAnimationController>(true) : null;
+        MonoBehaviour IWorldCombatHost.CoroutineHost => this;
+        Scene IWorldCombatHost.ActiveScene => gameObject.scene;
+        PlayerCastBarHud IWorldCombatHost.CastBarHud => _unifiedCompactHud != null ? _unifiedCompactHud.CastBarHud : null;
+        bool IWorldCombatHost.IsEnglish => IsEnglish;
+        bool IWorldCombatHost.IsDeathRewinding => _isRewindingDeath;
+
+        float IWorldCombatHost.SampleGroundY(Vector3 worldPos, out bool walkable)
+            => FerrumIXWorldData.SampleWalkableFloorY(worldPos.x, worldPos.z, out walkable);
+
+        void IWorldCombatHost.ShowCombatToast(string message, float durationSeconds)
+            => ShowToast(message, durationSeconds);
+
+        void IWorldCombatHost.RefreshCombatHud()
+        {
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
+        }
+
+        public void ResetAliveBossesAndTelegraphs()
+        {
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e == null) continue;
+                e.TelegraphTimer = 0f;
+                e.ActiveSkillName = "";
+                if (e.TelegraphRingGo != null)
+                {
+                    if (_combatService != null) _combatService.DestroyTelegraphRing(e.TelegraphRingGo);
+                    else Destroy(e.TelegraphRingGo);
+                    e.TelegraphRingGo = null;
+                }
+                if (e.Alive && (e.Spec.IsMiniBoss || e.Spec.IsFinalBoss))
+                {
+                    e.Hp = e.MaxHp;
+                    e.BossPhase = 1;
+                    e.BattleCryPhase1Played = false;
+                    e.SteelShieldActive = false;
+                    e.SteelShieldTimer = 0f;
+                    e.AttackCooldown = 1.4f;
+                    e.SkillCooldown = e.Spec.IsFinalBoss ? 5.5f : 7.5f;
+                    e.Statuses.Clear();
+                    if (e.Root != null) e.Root.position = e.HomePos;
+                }
+            }
+        }
+
+        bool IWorldCombatHost.TryGetCurrentCombatTarget(float maxRange, out IWorldCombatTarget target)
+        {
+            FerrumEnemyRuntime chosen = null;
+            if (_selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null && _heroActor != null)
+            {
+                float d = Vector3.Distance(_heroActor.position, _selectedEnemy.Root.position);
+                if (d <= maxRange) chosen = _selectedEnemy;
+            }
+            if (chosen == null && _heroActor != null)
+            {
+                chosen = FindNearestAliveEnemy(_heroActor.position, maxRange);
+                if (chosen != null) _selectedEnemy = chosen;
+            }
+            target = chosen;
+            return chosen != null;
+        }
+
+        void IWorldCombatHost.CollectAliveCombatTargets(List<IWorldCombatTarget> output)
+        {
+            if (output == null) return;
+            for (int i = 0; i < _enemies.Count; i++)
+            {
+                var e = _enemies[i];
+                if (e != null && e.Alive && e.Root != null) output.Add(e);
+            }
+        }
 
         private void SpawnAllFerrumEnemies()
         {
@@ -92,13 +220,15 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
             else
             {
-                var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                Destroy(body.GetComponent<Collider>());
-                body.transform.SetParent(root.transform, false);
-                body.transform.localPosition = new Vector3(0f, spec.VisualHeightMeters * 0.5f, 0f);
-                body.transform.localScale = new Vector3(spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f);
-                body.GetComponent<MeshRenderer>().sharedMaterial = loader.GetOrCreateIndustrialMaterial(
+                var mat = loader.GetOrCreateIndustrialMaterial(
                     "EnemyArmor", new Color(0.55f, 0.22f, 0.12f), 0.7f, 0.35f, new Color(0.8f, 0.25f, 0.08f));
+                WorldSculptedPrimitiveUtility.CreateLocalColumn(
+                    spec.SpawnId + "_SculptFallback",
+                    root.transform,
+                    new Vector3(0f, spec.VisualHeightMeters * 0.5f, 0f),
+                    new Vector3(spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f, spec.VisualHeightMeters * 0.5f),
+                    mat,
+                    addCollider: false);
             }
 
             // Colisor de seleção/clique limpo
@@ -107,20 +237,22 @@ namespace PlanetDiscover.Presentation.FerrumIX
             cap.radius = Mathf.Max(0.75f, spec.VisualHeightMeters * 0.36f);
             cap.height = Mathf.Max(1.6f, spec.VisualHeightMeters);
 
-            // Escala real de HP/ATK/DEF progressiva por nível (Lv. 22 -> 34) + multiplicador de Boss/Dilema!
-            float baseHp = 480f + (spec.Level - 20) * 95f;
-            if (spec.IsMiniBoss) baseHp *= 4.2f;
-            if (spec.IsFinalBoss) baseHp *= 6.8f * (_progress != null ? _progress.BossHpMultiplier : 1f);
+            // Escala unificada via ProgressionBalanceCurve + multiplicador de Dilema
+            MonsterCombatRank rank = spec.IsFinalBoss ? MonsterCombatRank.UniqueBoss
+                : (spec.IsMiniBoss ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
+            var curveSnap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(spec.Level, rank);
+            float baseHp = curveSnap.MaxHp * (spec.IsFinalBoss && _progress != null ? _progress.BossHpMultiplier : 1f);
 
             var enemy = new FerrumEnemyRuntime
             {
+                Owner = this,
                 Spec = spec,
                 Root = root.transform,
                 HomePos = root.transform.position,
                 MaxHp = baseHp,
                 Hp = baseHp,
-                Attack = (spec.IsFinalBoss ? 145f : spec.IsMiniBoss ? 115f : 58f) + (spec.Level - 20) * 5.2f,
-                Defense = (spec.IsFinalBoss ? 68f : spec.IsMiniBoss ? 48f : 24f) + (spec.Level - 20) * 2.5f,
+                Attack = curveSnap.Atk,
+                Defense = curveSnap.Def,
                 AttackCooldown = 1.4f,
                 SkillCooldown = spec.IsFinalBoss ? 5.5f : 7.5f
             };
@@ -192,8 +324,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private void TickCombatAndEnemies(float dt)
         {
-            _heroBasicAttackCd = Mathf.Max(0f, _heroBasicAttackCd - dt);
-            _globalSkillGcd = Mathf.Max(0f, _globalSkillGcd - dt);
+            var svc = EnsureCombatService();
+            svc.Tick(dt, allowHotbarInput: true);
 
             var kb = Keyboard.current;
             // [Espaço] liga/desliga Auto-Attack e trava o inimigo mais próximo se não houver alvo!
@@ -204,11 +336,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 28f);
             }
 
-            // Atalhos de Skills [1..8] com GCD global de 1,0s!
-            PollSkillHotbarKeys(kb);
-
             // Auto-Attack do Herói (sincronizado com AutoAttackToggleState + Medalhão do HUD)
-            if (AutoAttackToggleState.Enabled)
+            if (AutoAttackToggleState.Enabled && !svc.IsCastingActive)
             {
                 if (_selectedEnemy == null || !_selectedEnemy.Alive)
                     _selectedEnemy = FindNearestAliveEnemy(_heroActor.position, 20f);
@@ -229,7 +358,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                         _hasMoveTarget = false;
                         if (toE.sqrMagnitude > 0.01f)
                             _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, Quaternion.LookRotation(toE.normalized, Vector3.up), 14f * dt);
-                        if (_heroBasicAttackCd <= 0f)
+                        if (svc.BasicAttackCooldown <= 0f)
                             PerformHeroBasicAttack(_selectedEnemy);
                     }
                 }
@@ -240,84 +369,43 @@ namespace PlanetDiscover.Presentation.FerrumIX
             UpdateTargetHeaderAndOverheadBars();
         }
 
-        private void PollSkillHotbarKeys(Keyboard kb)
-        {
-            if (kb == null || _globalSkillGcd > 0f) return;
-            int slotPressed = -1;
-            if (kb.digit1Key.wasPressedThisFrame) slotPressed = 0;
-            else if (kb.digit2Key.wasPressedThisFrame) slotPressed = 1;
-            else if (kb.digit3Key.wasPressedThisFrame) slotPressed = 2;
-            else if (kb.digit4Key.wasPressedThisFrame) slotPressed = 3;
-            else if (kb.digit5Key.wasPressedThisFrame) slotPressed = 4;
-            else if (kb.digit6Key.wasPressedThisFrame) slotPressed = 5;
-            else if (kb.digit7Key.wasPressedThisFrame) slotPressed = 6;
-            else if (kb.digit8Key.wasPressedThisFrame) slotPressed = 7;
-
-            if (slotPressed < 0) return;
-            TryCastHeroSkillSlot(slotPressed);
-        }
-
         private void TryCastHeroSkillSlot(int slotIndex)
         {
-            if (_heroUnit == null || _globalSkillGcd > 0f) return;
-            var slots = _session?.GetActiveHeroSkillBarSlots();
-            if (slots == null || slotIndex < 0 || slotIndex >= slots.Count) return;
-            var sk = slots[slotIndex];
-            if (sk == null || !sk.HasSkill || !sk.IsUnlocked || string.IsNullOrEmpty(sk.SkillId)) return;
-
-            if (_skillCooldowns.TryGetValue(sk.SkillId, out float cd) && cd > 0f) return;
-            if (_heroUnit.CurrentMp < sk.MpCost)
-            {
-                ShowToast(IsEnglish ? "Not enough MP!" : "MP insuficiente!", 1.8f);
-                return;
-            }
-
-            var target = (_selectedEnemy != null && _selectedEnemy.Alive) ? _selectedEnemy : FindNearestAliveEnemy(_heroActor.position, 16f);
-            if (target == null) return;
-            _selectedEnemy = target;
-
-            _heroUnit.CurrentMp = Mathf.Max(0, _heroUnit.CurrentMp - sk.MpCost);
-            _globalSkillGcd = 1.0f; // Trava global de 1,0s entre quaisquer 2 skills!
-            _skillCooldowns[sk.SkillId] = Mathf.Max(2.2f, sk.CooldownTotalSeconds);
-
-            float powerMult = Mathf.Max(1.35f, sk.PowerMultiplier);
-            int dmg = Mathf.RoundToInt(Mathf.Max(35f, _heroUnit.EffectiveAtk * powerMult - target.Defense * 0.35f));
-            bool crit = _combatRng.NextDouble() < 0.24;
-            if (crit) dmg = Mathf.RoundToInt(dmg * 1.55f);
-
-            DealDamageToEnemy(target, dmg, crit, sk.DisplayName);
-            if (sk.InflictsStatus != StatusEffectType.None)
-                AddEnemyStatus(target, sk.InflictsStatus, 6f);
-
-            _unifiedCompactHud?.Refresh(_session);
+            _combatService = EnsureCombatService();
+            _combatService.TryCastHeroSkillSlot(slotIndex);
         }
 
         private void PerformHeroBasicAttack(FerrumEnemyRuntime target)
         {
             if (target == null || !target.Alive) return;
-            float baseAtk = _heroUnit != null ? _heroUnit.EffectiveAtk : 120f;
-            bool crit = _combatRng.NextDouble() < 0.18;
-            int dmg = Mathf.RoundToInt(Mathf.Max(18f, (baseAtk * 0.92f - target.Defense * 0.30f) * (crit ? 1.5f : 1.0f)));
-            _heroBasicAttackCd = 0.85f;
-            DealDamageToEnemy(target, dmg, crit, null);
+            EnsureCombatService().ExecuteBasicAttack(target);
         }
 
         private void TickAllEnemiesAi(float dt)
         {
             Vector3 heroPos = _heroActor.position;
 
-            // Atualiza cooldowns das skills do jogador
-            if (_skillCooldowns.Count > 0)
-            {
-                var keys = new List<string>(_skillCooldowns.Keys);
-                for (int i = 0; i < keys.Count; i++)
-                    _skillCooldowns[keys[i]] = Mathf.Max(0f, _skillCooldowns[keys[i]] - dt);
-            }
-
             for (int i = 0; i < _enemies.Count; i++)
             {
                 var e = _enemies[i];
-                if (!e.Alive || e.Root == null) continue;
+                if (e == null || e.Root == null) continue;
+
+                if (!e.Alive)
+                {
+                    if (e.RespawnTimer > 0f)
+                    {
+                        e.RespawnTimer -= dt;
+                        if (e.RespawnTimer <= 0f)
+                        {
+                            e.Alive = true;
+                            e.Hp = e.MaxHp;
+                            e.Statuses.Clear();
+                            e.Root.position = e.HomePos;
+                            e.Root.gameObject.SetActive(true);
+                        }
+                    }
+                    continue;
+                }
 
                 // Debuffs ativos em tempo real
                 for (int s = e.Statuses.Count - 1; s >= 0; s--)
@@ -343,8 +431,11 @@ namespace PlanetDiscover.Presentation.FerrumIX
                 if (e.Spec.IsFinalBoss && distToHero <= 34f)
                 {
                     float hpFrac = e.Hp / Mathf.Max(1f, e.MaxHp);
-                    if (e.BossPhase == 1 && hpFrac < 0.99f && e.AttackCooldown > 1.35f)
+                    if (!e.BattleCryPhase1Played && hpFrac < 0.99f)
+                    {
+                        e.BattleCryPhase1Played = true;
                         ShowToast(FerrumIXDialogueCatalog.GetKargosBattleCry(1, IsEnglish), 3.6f);
+                    }
                     if (e.BossPhase == 1 && hpFrac <= 0.65f)
                     {
                         e.BossPhase = 2;
@@ -366,7 +457,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     e.TelegraphTimer -= dt;
                     if (e.TelegraphTimer <= 0f)
                     {
-                        if (e.TelegraphRingGo != null) Destroy(e.TelegraphRingGo);
+                        EnsureCombatService().DestroyTelegraphRing(e.TelegraphRingGo);
                         e.TelegraphRingGo = null;
                         float aoeRadius = e.Spec.IsFinalBoss ? 7.5f : 5.2f;
                         if (distToHero <= aoeRadius)
@@ -446,17 +537,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
             e.TelegraphTimer = e.TelegraphDuration;
             float radius = e.Spec.IsFinalBoss ? 7.5f : 5.2f;
-            var ring = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            ring.name = "EnemyTelegraphRing";
-            Destroy(ring.GetComponent<Collider>());
-            ring.transform.position = e.Root.position + Vector3.up * 0.08f;
-            ring.transform.localScale = new Vector3(radius * 2f, 0.04f, radius * 2f);
-            var mr = ring.GetComponent<MeshRenderer>();
-            var sh = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Sprites/Default");
-            var m = new Material(sh);
-            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(1.00f, 0.26f, 0.08f, 0.42f));
-            mr.sharedMaterial = m;
-            e.TelegraphRingGo = ring;
+            e.TelegraphRingGo = EnsureCombatService().SpawnTelegraphRing(
+                e.Root.position, radius, new Color(1.00f, 0.26f, 0.08f, 0.42f));
         }
 
         private void DealDamageToEnemy(FerrumEnemyRuntime e, int rawDmg, bool isCrit, string skillTag)
@@ -478,49 +560,15 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private void OnEnemyDefeated(FerrumEnemyRuntime e)
         {
             e.Alive = false;
-            if (e.TelegraphRingGo != null) Destroy(e.TelegraphRingGo);
+            EnsureCombatService().DestroyTelegraphRing(e.TelegraphRingGo);
+            e.TelegraphRingGo = null;
             if (e.OverheadRoot != null) e.OverheadRoot.gameObject.SetActive(false);
 
             Vector3 deathPos = e.Root != null ? e.Root.position : _heroActor.position;
             if (e.Root != null) e.Root.gameObject.SetActive(false);
 
-            // Recompensas: XP + Loot 3D no chão (incluindo Égide da Fornalha de Kargos!)
-            MonsterCombatRank rank = e.Spec.IsFinalBoss ? MonsterCombatRank.UniqueBoss
-                : (e.Spec.IsMiniBoss ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
-
-            int xp = (e.Spec.IsFinalBoss ? 1450 : e.Spec.IsMiniBoss ? 680 : 195) + e.Spec.Level * 12;
-            int gold = (e.Spec.IsFinalBoss ? 620 : e.Spec.IsMiniBoss ? 260 : 58) + e.Spec.Level * 4;
-
-            if (_session != null)
-            {
-                if (_session.PlayerSquad != null)
-                {
-                    int jp = Math.Max(15, xp / 12);
-                    for (int i = 0; i < _session.PlayerSquad.Count; i++)
-                    {
-                        var u = _session.PlayerSquad[i];
-                        if (u == null) continue;
-                        ExperienceSystem.AwardExperience(u, xp, jp, _session.PlayerSquad);
-                    }
-                }
-                _session.AwardCombatKillWeaponMasteryXp(xp);
-                _session.Bestiary?.RecordKill(e.Spec.SpeciesId, 1);
-                _session.NotifyWorldEnemyDefeated(1, isBoss: e.Spec.IsMiniBoss || e.Spec.IsFinalBoss);
-
-                var drops = KillDropRules.Roll(e.Spec.SpeciesId, _combatRng, _heroUnit, _heroUnit, e.Spec.Level, rank);
-                var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
-                lootMgr?.SpawnMonsterLootDrops(
-                    deathPos,
-                    gold,
-                    drops,
-                    groundYSampler: (pt, defY) =>
-                    {
-                        float gy = FerrumIXWorldData.SampleWalkableFloorY(pt.x, pt.z, out bool ok);
-                        return ok ? gy : defY;
-                    });
-
-                LootFeedOverlay.PresentKill(null, xp, 0);
-            }
+            // Recompensas unificadas: ProgressionBalanceCurve + LevelGapRewardPolicy + CrystalDust + spillover FFT único + WorldLootDropManager + EnemyRespawnRules!
+            e.RespawnTimer = EnsureCombatService().AwardEnemyDefeatRewards(e, deathPos, _combatRng);
 
             // Marcos narrativos de Mini-Boss & Chefe Final!
             if (e.Spec.IsMiniBoss)
@@ -552,6 +600,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
         private void ApplyDamageToHero(int rawDmg, string label)
         {
             if (_heroUnit == null || _isRewindingDeath) return;
+            _combatService?.NotifyHeroDamaged();
             int mit = Mathf.Max(1, rawDmg - Mathf.RoundToInt(_heroUnit.EffectiveDef * 0.25f));
             _heroUnit.CurrentHp = Mathf.Max(0, _heroUnit.CurrentHp - mit);
             FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, mit, DamagePopupKind.Fire);
@@ -572,6 +621,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             if (_isRewindingDeath) return;
             _isRewindingDeath = true;
             AutoAttackToggleState.Enabled = false;
+            EnsureCombatService().HandleHeroDeathRewind();
 
             // Aplica perda de XP de sessão não consolidado ao morrer (regra oficial!)
             long xpLost = 0L;
@@ -583,6 +633,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             TimeLoopRewindOverlay.Play(lore, midRestore: () =>
             {
                 _isRewindingDeath = false;
+                ResetAliveBossesAndTelegraphs();
                 if (_session?.PlayerSquad != null)
                 {
                     for (int i = 0; i < _session.PlayerSquad.Count; i++)

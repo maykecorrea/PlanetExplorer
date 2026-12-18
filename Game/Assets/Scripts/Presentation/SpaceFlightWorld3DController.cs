@@ -194,6 +194,9 @@ namespace PlanetDiscover.Presentation
                         "WARP FUEL DEPLETED! Wormhole collapsed — quantum collectors recharging..."));
                 }
             };
+
+            if (Application.isPlaying)
+                PlanetDiscover.Presentation.UI.CosmicMapPathMinigameOverlay.EnsureAttached(session, this);
         }
 
         public void SetActive(bool active, string spawnNearPlanetId = null)
@@ -239,6 +242,7 @@ namespace PlanetDiscover.Presentation
                 _spawnGraceTimer = 6.0f;
                 EnsureActivePlayerShipVisualSynced();
                 EnsureUniqueSkillsSyncedToActiveShip();
+                SyncSecretPlanetAetherSpawnState();
                 SyncMothershipStatsToPhysics(refillVitals: true);
 
                 if (!string.IsNullOrWhiteSpace(spawnNearPlanetId))
@@ -274,6 +278,8 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
+                if (IsInsideSecretPlanetSanctuary)
+                    ExitSecretPlanetSanctuary();
                 _pointerClickLatchedInFreeCursor = false;
                 _suppressMouseFireUntilRelease = false;
                 _allowMouseWeaponFire = true;
@@ -336,6 +342,8 @@ namespace PlanetDiscover.Presentation
             ClearSpaceDebrisPool();
             ClearFleetBattleResources();
             ClearUniqueShipSkillVfx();
+            ClearSecretPlanetResources();
+            ClearMockPlanetRuntimeMaterials();
         }
 
         private void ApplyJetFlightCursorLock(bool wantLocked)
@@ -419,6 +427,8 @@ namespace PlanetDiscover.Presentation
             if (PhysicsWorld == null)
                 PhysicsWorld = new SpaceFlightPhysicsWorld(_session?.Galaxy, 7742);
 
+            DestroySecretPlanetExteriorVisual();
+
             if (_worldRoot != null)
                 SafeDestroy(_worldRoot.gameObject);
 
@@ -455,6 +465,14 @@ namespace PlanetDiscover.Presentation
 
         public void StepAndSync(float deltaTime, bool readLiveInput)
         {
+            if (IsInsideSecretPlanetSanctuary)
+            {
+                ForceEndKillCamAndRestoreTimeScale();
+                _dualLaserVfx?.ForceStopImmediate();
+                ApplyJetFlightCursorLock(false);
+                TickSecretPlanetSanctuary(deltaTime);
+                return;
+            }
             if (IsInsideMockPlanet)
             {
                 ForceEndKillCamAndRestoreTimeScale();
@@ -808,6 +826,13 @@ namespace PlanetDiscover.Presentation
                     lr.endColor = hubCol;
                     continue;
                 }
+                if (TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(pid))
+                {
+                    Color secretCol = new Color(0.84f, 0.46f, 1.00f, 0.78f);
+                    lr.startColor = secretCol;
+                    lr.endColor = secretCol;
+                    continue;
+                }
 
                 var rec = conquest.GetRecord(pid);
                 bool isConquered = rec != null && rec.IsConquered;
@@ -833,7 +858,8 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < PhysicsWorld.Bodies.Count; i++)
             {
                 var body = PhysicsWorld.Bodies[i];
-                if (body == null || body.IsStar) continue;
+                if (body == null || body.IsStar || TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(body.BodyId))
+                    continue;
 
                 // Linha orbital elíptica sutil
                 BuildOrbitPathLine(body);
@@ -862,9 +888,10 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    meshObj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    SafeDestroy(meshObj.GetComponent<Collider>());
-                    meshObj.transform.SetParent(pivot.transform, false);
+                    meshObj = CreateMeshVisualObject(
+                        $"PlanetMeshFallback_{body.BodyId}",
+                        pivot.transform,
+                        GetOrCreateCachedSmoothSphereMesh(48, 32));
                     meshObj.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f);
                 }
 
@@ -884,6 +911,8 @@ namespace PlanetDiscover.Presentation
 
             // Cidades Orbitais / Hubs Galácticos (Vista Cósmica — 4º print: Áurea-Nexo em 3D real com slots Macro Plug-and-Play!)
             BuildAllOrbitalHubs();
+            // Planeta Secreto (planet_secret_aether — só spawna quando 5/5 pedaços do Mapa Cósmico foram desbloqueados!)
+            SyncSecretPlanetAetherSpawnState();
         }
 
         private void BuildAllOrbitalHubs()
@@ -970,14 +999,13 @@ namespace PlanetDiscover.Presentation
             {
                 Debug.LogWarning($"[SpaceFlight3D] Planeta {body.BodyId} com raio visual {measured:0.0} (esperado {body.SurfaceRadius:0.0}); recriando como esfera.");
                 if (meshObj != null) SafeDestroy(meshObj);
-                meshObj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                meshObj.name = $"PlanetFallbackSphere_{body.BodyId}";
-                SafeDestroy(meshObj.GetComponent<Collider>());
-                meshObj.transform.SetParent(pivot, false);
+                meshObj = CreateMeshVisualObject(
+                    $"PlanetFallbackSphere_{body.BodyId}",
+                    pivot,
+                    GetOrCreateCachedSmoothSphereMesh(48, 32),
+                    mat);
                 meshObj.transform.localPosition = Vector3.zero;
                 meshObj.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f);
-                if (mat != null)
-                    foreach (var fr in meshObj.GetComponentsInChildren<Renderer>(true)) fr.sharedMaterial = mat;
             }
 
             foreach (var r in meshObj.GetComponentsInChildren<Renderer>(true))
@@ -1129,14 +1157,23 @@ namespace PlanetDiscover.Presentation
             astMat.SetColor("_BaseColor", new Color(0.36f, 0.33f, 0.31f));
             astMat.SetFloat("_Smoothness", 0.18f);
 
+            Mesh asteroidRockMesh = null;
+            var rockPrefab = Resources.Load<GameObject>("Models/SpaceCombat/space_comet_black_rock")
+                          ?? Resources.Load<GameObject>("Models/Stage01Props/prop_basalt_boulder");
+            if (rockPrefab != null)
+            {
+                var mfSrc = rockPrefab.GetComponentInChildren<MeshFilter>(true);
+                if (mfSrc != null && mfSrc.sharedMesh != null)
+                    asteroidRockMesh = mfSrc.sharedMesh;
+            }
+            if (asteroidRockMesh == null)
+                asteroidRockMesh = GetOrCreateCachedSmoothSphereMesh(12, 8);
+
             var rng = new System.Random(91337);
             for (int i = 0; i < PhysicsWorld.Asteroids.Count; i++)
             {
                 var ast = PhysicsWorld.Asteroids[i];
-                var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                go.name = $"Asteroid_{ast.AsteroidId}";
-                SafeDestroy(go.GetComponent<Collider>());
-                go.transform.SetParent(beltRoot, false);
+                var go = CreateMeshVisualObject($"Asteroid_{ast.AsteroidId}", beltRoot, asteroidRockMesh, astMat);
                 go.transform.localPosition = ToV3(ast.Position);
                 // Forma irregular rochosa não-esférica
                 go.transform.localScale = new Vector3(
@@ -1147,20 +1184,12 @@ namespace PlanetDiscover.Presentation
                     (float)rng.NextDouble() * 360f,
                     (float)rng.NextDouble() * 360f,
                     (float)rng.NextDouble() * 360f);
-                go.GetComponent<MeshRenderer>().sharedMaterial = astMat;
                 _asteroidTransforms.Add(go.transform);
             }
         }
 
         private void BuildSpaceSkyDome()
         {
-            var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            dome.name = "DeepSpaceSkyDome3D";
-            SafeDestroy(dome.GetComponent<Collider>());
-            dome.transform.SetParent(_worldRoot, false);
-            dome.transform.localPosition = Vector3.zero;
-            dome.transform.localScale = Vector3.one * 28000f;
-
             var skyShader = Resources.Load<Shader>("Shaders/Environment/PD_DeepSpaceSkyDome")
                          ?? Shader.Find("PlanetDiscover/Environment/DeepSpaceSkyDome");
             var skyTex = Resources.Load<Texture2D>("Textures/PBR/sky_cosmic_night");
@@ -1183,10 +1212,9 @@ namespace PlanetDiscover.Presentation
                 domeMat.SetInt("_Cull", (int)CullMode.Front);
             }
 
-            var mr = dome.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = domeMat;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
+            var dome = CreateMeshVisualObject("DeepSpaceSkyDome3D", _worldRoot, GetOrCreateCachedSmoothSphereMesh(32, 20), domeMat);
+            dome.transform.localPosition = Vector3.zero;
+            dome.transform.localScale = Vector3.one * 28000f;
             _spaceSkyDome = dome.transform;
         }
 
@@ -1235,6 +1263,7 @@ namespace PlanetDiscover.Presentation
                 MakeStarMat(new Color(1.00f, 0.88f, 0.64f))
             };
 
+            Mesh starMesh = GetOrCreateCachedSmoothSphereMesh(8, 6);
             var rng = new System.Random(42069);
             for (int i = 0; i < 640; i++)
             {
@@ -1245,17 +1274,11 @@ namespace PlanetDiscover.Presentation
                 float radius = 13500f + (float)rng.NextDouble() * 7500f;
                 Vector3 pos = new Vector3((float)(s * Math.Cos(theta)), (float)u, (float)(s * Math.Sin(theta))) * radius;
 
-                // Sphere nunca some por backface culling (diferente de Quad com LookAt!)
-                var star = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                SafeDestroy(star.GetComponent<Collider>());
-                star.transform.SetParent(starsRoot, false);
+                // Malha esférica suave compartilhada (nunca some por backface culling, zero primitivas)
+                var star = CreateMeshVisualObject($"DeepStar_{i}", starsRoot, starMesh, starMats[i % starMats.Length]);
                 star.transform.localPosition = pos;
                 float sz = 14f + (float)rng.NextDouble() * 20f;
                 star.transform.localScale = Vector3.one * sz;
-                var mr = star.GetComponent<MeshRenderer>();
-                mr.sharedMaterial = starMats[i % starMats.Length];
-                mr.shadowCastingMode = ShadowCastingMode.Off;
-                mr.receiveShadows = false;
             }
         }
 
@@ -1414,17 +1437,25 @@ namespace PlanetDiscover.Presentation
             // Enxame de Nanorrobôs Esmeralda da IA Regenerativa ([5] Regen AI Pulse)
             _regenNaniteVfx = CreateRegenNaniteSwarmSystem(_shipVisualPivot);
 
-            // Marcador do vetor prógrado (direção real de deslocamento no vácuo)
-            _progradeMarker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            _progradeMarker.name = "ProgradeVelocityMarker";
-            SafeDestroy(_progradeMarker.GetComponent<Collider>());
-            _progradeMarker.transform.SetParent(_worldRoot, false);
-            _progradeMarker.transform.localScale = Vector3.one * 0.24f;
+            // Marcador do vetor prógrado (direção real de deslocamento no vácuo — SpaceProps AAA, zero primitivas)
+            _progradeMarker = InstantiateSpacePropOrSmoothFallback(
+                "Models/SpaceProps/space_starmap_node",
+                "ProgradeVelocityMarker",
+                _worldRoot,
+                fitTargetRadius: 0.24f);
             var pgMat = new Material(_litTemplate);
             pgMat.SetColor("_BaseColor", new Color(0.20f, 0.98f, 0.88f));
             pgMat.EnableKeyword("_EMISSION");
             pgMat.SetColor("_EmissionColor", new Color(0.35f, 1.4f, 1.25f));
-            _progradeMarker.GetComponent<MeshRenderer>().sharedMaterial = pgMat;
+            foreach (var progradeRen in _progradeMarker.GetComponentsInChildren<Renderer>(true))
+            {
+                if (progradeRen != null)
+                {
+                    progradeRen.sharedMaterial = pgMat;
+                    progradeRen.shadowCastingMode = ShadowCastingMode.Off;
+                    progradeRen.receiveShadows = false;
+                }
+            }
 
             // Poeira espacial aditiva circular suave (zero quadrados brancos!)
             var dustGo = new GameObject("SpaceVelocityDust");
@@ -1642,6 +1673,7 @@ namespace PlanetDiscover.Presentation
                     spin.Rotate(Vector3.up, 9f * dt, Space.Self);
             }
             TickPlanetCloudLayers(dt);
+            TickSecretPlanetExteriorVisuals(dt);
             for (int i = 0; i < PhysicsWorld.OrbitalHubs.Count; i++)
             {
                 var h = PhysicsWorld.OrbitalHubs[i];

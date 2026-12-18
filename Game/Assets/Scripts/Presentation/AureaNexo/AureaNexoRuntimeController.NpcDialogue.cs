@@ -1,0 +1,507 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Story;
+using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Party;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+
+namespace PlanetDiscover.Presentation.AureaNexo
+{
+    public sealed partial class AureaNexoRuntimeController
+    {
+        private sealed class AureaNexoNpcDialogueEntry
+        {
+            public readonly string PortraitId;
+            public readonly string GreetingPt;
+            public readonly string GreetingEn;
+            public readonly string HeroReplyPt;
+            public readonly string HeroReplyEn;
+            public readonly string ClosingPt;
+            public readonly string ClosingEn;
+
+            public AureaNexoNpcDialogueEntry(
+                string portraitId,
+                string greetingPt,
+                string greetingEn,
+                string heroReplyPt,
+                string heroReplyEn,
+                string closingPt,
+                string closingEn)
+            {
+                PortraitId = portraitId;
+                GreetingPt = greetingPt;
+                GreetingEn = greetingEn;
+                HeroReplyPt = heroReplyPt;
+                HeroReplyEn = heroReplyEn;
+                ClosingPt = closingPt;
+                ClosingEn = closingEn;
+            }
+        }
+
+        private static readonly string[] CanonicalNpcSlotIds =
+        {
+            "Npc_Chancellor_Conclave",
+            "Npc_Clan_Herald",
+            "Npc_MasterBroker_Exchange",
+            "Npc_DockAdmiral_Starport",
+            "Npc_Archivist_Lyceum",
+            "Npc_Magistrate_Contracts",
+            "Npc_Bank_Magister_NE",
+            "Npc_Apothecary_Alchemist_NW",
+            "Npc_Tavern_Master_SW",
+            "Npc_Forge_Artificer_SE",
+            "Npc_Plaza_Merchant_W",
+            "Npc_Plaza_Guide_E",
+            "Npc_Lyceum_Scholar_01",
+            "Npc_Plaza_Sentinel_N"
+        };
+
+        private static readonly Dictionary<string, AureaNexoNpcDialogueEntry> NpcDialogueCatalog =
+            new Dictionary<string, AureaNexoNpcDialogueEntry>(StringComparer.OrdinalIgnoreCase)
+            {
+                {
+                    "Npc_Chancellor_Conclave",
+                    new AureaNexoNpcDialogueEntry(
+                        "d2a2143b",
+                        "Saudações, Portador da Espada do Destino. Das galerias do Alto Conclave irradiam as oito avenidas estelares que sustentam a trégua de Áurea-Nexo.",
+                        "Greetings, Bearer of the Sword of Destiny. From the High Conclave galleries radiate the eight star avenues that uphold Áurea-Nexo's truce.",
+                        "Como o Alto Conclave coordena os setores aliados e as rotas galácticas a partir daqui?",
+                        "How does the High Conclave coordinate allied sectors and galactic routes from here?",
+                        "Nosso painel diplomático acompanha o status das facções e os destinos da federação. Vou abrir os arquivos do Conclave para você.",
+                        "Our diplomatic console tracks faction standing and federation destinations. Let me open the Conclave archives for you.")
+                },
+                {
+                    "Npc_Clan_Herald",
+                    new AureaNexoNpcDialogueEntry(
+                        "a28c0157",
+                        "Os estandartes das grandes alianças tremulam sob a cúpula da Chancelaria de Clãs. Cada selo gravado aqui representa uma frota juramentada.",
+                        "The banners of the great alliances fly beneath the Clan Chancellery dome. Every seal etched here represents a sworn fleet.",
+                        "Posso organizar meu próprio clã e consultar os setores disputados na galáxia?",
+                        "Can I organize my own clan and review the contested sectors across the galaxy?",
+                        "Sem dúvida! Funde um estandarte, recrute aliados e monitore o ranking galáctico diretamente no salão oficial dos Clãs.",
+                        "Without question! Raise a banner, recruit allies, and monitor the galactic leaderboard directly in the official Clan Hall.")
+                },
+                {
+                    "Npc_MasterBroker_Exchange",
+                    new AureaNexoNpcDialogueEntry(
+                        "a9961265",
+                        "Os cristais de Aetherion abriram em alta nas docas de leste! Na Bolsa Prismática, cada carga interestelar define o pulso da capital.",
+                        "Aetherion crystals opened strong along the eastern docks! At the Prismatic Exchange, every interstellar cargo sets the capital's pulse.",
+                        "Quais mercadorias têm maior liquidez para quem acaba de regressar de expedição?",
+                        "Which commodities carry the strongest liquidity for someone returning from an expedition?",
+                        "Relíquias puras e minerais estelares rendem excelentes Soberanos. Veja as cotações ao vivo da Bolsa Prismática agora mesmo.",
+                        "Pure relics and stellar minerals fetch prime Sovereigns. Inspect the live Prismatic Exchange quotes right now.")
+                },
+                {
+                    "Npc_DockAdmiral_Starport",
+                    new AureaNexoNpcDialogueEntry(
+                        "96560f61",
+                        "Anéis gravitacionais sincronizados e corredores de decolagem liberados, comandante. As Docas Imperiais mantêm sua nave pronta para o salto.",
+                        "Gravitational rings synchronized and launch corridors cleared, commander. The Imperial Docks keep your vessel primed for jump.",
+                        "Qual é o procedimento mais seguro para decolar ao Espaço 3D ou ajustar o casco antes da partida?",
+                        "What is the safest procedure to launch into 3D Space or refit the hull before departure?",
+                        "Abra o console de comando das Docas comigo: você escolhe entre decolar, calibrar módulos no Estaleiro ou embarcar na Nave-Mãe.",
+                        "Open the Dock Command Console with me: you can choose to launch, calibrate Shipyard modules, or board the MotherShip.")
+                },
+                {
+                    "Npc_Archivist_Lyceum",
+                    new AureaNexoNpcDialogueEntry(
+                        "a6c27b70",
+                        "Silêncio reverente sob o vitral cósmico, viajante. A Esfera Celeste do Liceu Astral grava cada constelação e cada criatura catalogada de ANU.",
+                        "Reverent silence beneath the cosmic stained glass, traveler. The Astral Lyceum's Celestial Sphere records every constellation and cataloged creature of ANU.",
+                        "Os registros do Arquivo Vivo ajudam a decifrar os mundos que ainda vamos explorar?",
+                        "Do the Living Archive records help decipher the worlds we have yet to explore?",
+                        "Cada planeta mapeado e cada fera do Bestiário ilumina o próximo capítulo das Crônicas. Permita-me abrir o Arquivo do Liceu.",
+                        "Every mapped planet and Bestiary entry illuminates the next chapter of the Chronicles. Allow me to open the Lyceum Archive.")
+                },
+                {
+                    "Npc_Magistrate_Contracts",
+                    new AureaNexoNpcDialogueEntry(
+                        "ae48e026",
+                        "Ordens imperiais lacradas em ouro e pagas em Soberanos vivos! A Câmara dos Contratos confia missões críticas apenas a capitães provados.",
+                        "Imperial charters sealed in gold and paid in pure Sovereigns! The Chamber of Contracts entrusts critical bounties only to proven captains.",
+                        "Se eu concluir os contratos do mural, o registro fica salvo na minha jornada?",
+                        "If I complete charters from the board, is my record permanently bound to my journey?",
+                        "Cada selo entregue é averbado no registro oficial da sua expedição e gera SOB e experiência. Confira as ordens disponíveis agora!",
+                        "Every delivered seal is inscribed into your expedition's official ledger and grants SOB and experience. Review the open charters now!")
+                },
+                {
+                    "Npc_Bank_Magister_NE",
+                    new AureaNexoNpcDialogueEntry(
+                        "329c3cdc",
+                        "Bem-vindo às câmaras blindadas do Banco Quântico. Nosso cofre de nordeste converte recursos brutos em Soberanos com lastro absoluto do Conclave.",
+                        "Welcome to the armored vaults of the Quantum Bank. Our northeast treasury converts raw resources into Sovereigns backed in full by the Conclave.",
+                        "Posso liquidar metais, minerais ou Pó de Estrela acumulados durante as batalhas?",
+                        "Can I liquidate metals, minerals, or Star Dust gathered during battle?",
+                        "Certamente — compramos e vendemos lotes instantâneos com taxa transparente. Vou abrir o balcão de câmbio quântico para você.",
+                        "Certainly — we buy and sell instant bundles at transparent rates. Let me open the quantum exchange counter for you.")
+                },
+                {
+                    "Npc_Apothecary_Alchemist_NW",
+                    new AureaNexoNpcDialogueEntry(
+                        "7a454c5f",
+                        "Sinta o aroma de néctar ciano recém-destilado! Na Botica Cósmica destilamos elixires capazes de sustentar um esquadrão nas fendas mais hostis.",
+                        "Catch the scent of freshly distilled cyan nectar! At the Cosmic Apothecary we brew elixirs strong enough to sustain a squad inside the fiercest rifts.",
+                        "Quais tônicos você recomenda para expedições longas e confrontos contra chefes?",
+                        "Which tonics do you recommend for long expeditions and boss encounters?",
+                        "Panacéia Estelar, frascos vitais e infusões de foco fazem toda a diferença. Examine nosso catálogo alquímico agora mesmo.",
+                        "Stellar Panacea, vital flasks, and focus infusions make all the difference. Browse our alchemical catalog right now.")
+                },
+                {
+                    "Npc_Tavern_Master_SW",
+                    new AureaNexoNpcDialogueEntry(
+                        "b706f29c",
+                        "Fogo alto, caldeirões estelares e águas termais fumegantes! A Galé Imperial de sudoeste existe para devolver o vigor a qualquer tripulação.",
+                        "Roaring hearths, stellar cauldrons, and steaming thermal baths! The southwest Imperial Galley exists to restore any crew's vigor.",
+                        "Além de cozinhar provisões de viagem, minha equipe pode descansar nas termas?",
+                        "Besides cooking travel rations, can my squad rest in the thermal baths?",
+                        "Com certeza! Prepare banquetes na Cozinha Cósmica ou repouse nas Termas Imperiais para recuperar 100% de HP e MP.",
+                        "Absolutely! Cook banquets in the Cosmic Kitchen or rest in the Imperial Baths to recover 100% HP and MP.")
+                },
+                {
+                    "Npc_Forge_Artificer_SE",
+                    new AureaNexoNpcDialogueEntry(
+                        "eab84204",
+                        "Ouça as turbinas hidráulicas de Aether rugindo sob o piso! Na Forja Imperial de sudeste temperamos lâminas para resistir ao próprio vazio.",
+                        "Hear the hydraulic Aether turbines roaring beneath the floor! At the southeast Imperial Forge we temper blades to withstand the void itself.",
+                        "Consigo aprimorar minhas armas, lapidar gemas e desmontar equipamentos antigos aqui?",
+                        "Can I enhance my weapons, fuse gems, and dismantle older equipment here?",
+                        "Tudo no mesmo bigorna cósmica! Acenda o cadinho e vamos reforjar o arsenal da sua equipe.",
+                        "Everything on the same cosmic anvil! Fire the crucible and let us reforge your squad's arsenal.")
+                },
+                {
+                    "Npc_Plaza_Merchant_W",
+                    new AureaNexoNpcDialogueEntry(
+                        "4758318f",
+                        "Boas-vindas à Praça da Estrela, viajante! Trago os melhores suprimentos do Grande Empório direto ao coração do Átrio do Soberano.",
+                        "Welcome to Star Plaza, traveler! I bring the finest supplies from the Grand Emporium straight to the heart of the Sovereign Atrium.",
+                        "Você tem equipamentos e itens essenciais disponíveis sem precisar cruzar toda a cidade?",
+                        "Do you carry essential gear and supplies without needing to cross the entire city?",
+                        "Sempre em estoque e com entrega imediata! Abra o catálogo do Grande Empório e escolha o que precisar.",
+                        "Always in stock with immediate delivery! Open the Grand Emporium catalog and pick whatever you need.")
+                },
+                {
+                    "Npc_Plaza_Guide_E",
+                    new AureaNexoNpcDialogueEntry(
+                        "fd78da61",
+                        "Áurea-Nexo foi traçada como uma estrela de oito pontas ao redor do Astrolábio Soberano: cada avenida radial conduz a um distrito único.",
+                        "Áurea-Nexo was laid out as an eight-pointed star around the Sovereign Astrolabe: every radial avenue leads to a distinct district.",
+                        "Qual é o jeito mais rápido de contemplar toda a cidade ou saltar entre os distritos?",
+                        "What is the fastest way to take in the whole city or travel between districts?",
+                        "Pressione [V] para erguer a Vista Cósmica Orbital sobre os 9 distritos, ou use [M] e o Astrolábio para viagem rápida instantânea!",
+                        "Press [V] to raise the Orbital Cosmic Overview above all 9 districts, or use [M] and the Astrolabe for instant fast travel!")
+                },
+                {
+                    "Npc_Lyceum_Scholar_01",
+                    new AureaNexoNpcDialogueEntry(
+                        "f37b024a",
+                        "Observe o voo das Corujas-de-Prisma acima do domo! Dizem os manuscritos que elas acompanham o alinhamento dos oito obeliscos desde a fundação.",
+                        "Watch the Prism Owls gliding above the dome! The manuscripts say they have followed the alignment of the eight obelisks since the founding.",
+                        "Os oito obeliscos de cristal servem apenas como monumentos ou sustentam a atmosfera?",
+                        "Are the eight crystal obelisks merely monuments, or do they sustain the atmosphere?",
+                        "São estabilizadores harmônicos antigos de ANU — mantêm o escudo orbital calmo para que sábios e navegadores estudem em paz.",
+                        "They are ancient harmonic stabilizers of ANU — keeping the orbital shield calm so scholars and navigators may study in peace.")
+                },
+                {
+                    "Npc_Plaza_Sentinel_N",
+                    new AureaNexoNpcDialogueEntry(
+                        "23196c21",
+                        "Armas embainhadas na Praça da Estrela, comandante. Sob o Pacto da Trégua Cósmica, nenhuma hostilidade é tolerada dentro dos anéis de Áurea-Nexo.",
+                        "Weapons sheathed on Star Plaza, commander. Under the Cosmic Truce Pact, no hostility is tolerated within Áurea-Nexo's rings.",
+                        "As patrulhas orbitais conseguem manter a capital segura mesmo com o avanço do Vazio?",
+                        "Can the orbital patrols keep the capital safe even as the Void advances?",
+                        "As fragatas mercantes e sentinelas vigiam o horizonte ininterruptamente. Explore os 9 distritos e o Cofre de Checkpoint em completa segurança.",
+                        "Merchant frigates and sentinels watch the horizon without rest. Explore all 9 districts and the Checkpoint Vault in complete safety.")
+                }
+            };
+
+        private PartyDialogueBoxPanel _npcDialoguePanel;
+        private List<Chapter01DialogueLine> _activeNpcDialogueLines;
+        private int _activeNpcDialogueIndex;
+        private RuntimeStation _activeNpcDialogueStation;
+        private int _npcDialogueClosedFrame = -1;
+
+        public PartyDialogueBoxPanel NpcDialoguePanel => _npcDialoguePanel;
+        public bool IsNpcDialogueOpen => _npcDialoguePanel != null && _npcDialoguePanel.IsOpen;
+        public static IReadOnlyList<string> AllNpcSlotIds => CanonicalNpcSlotIds;
+
+        public static string ResolveNpcPortraitId(string slotId)
+        {
+            if (!string.IsNullOrWhiteSpace(slotId) && NpcDialogueCatalog.TryGetValue(slotId.Trim(), out var entry))
+                return entry.PortraitId;
+            return "fd78da61";
+        }
+
+        public static List<Chapter01DialogueLine> BuildNpcDialogueLines(
+            AureaNexoAssetSlotSpec spec,
+            string heroName,
+            GameLanguage lang)
+        {
+            string safeHero = string.IsNullOrWhiteSpace(heroName) ? "Kael" : heroName.Trim();
+            bool pt = LocalizationCatalog.IsPortuguese(lang);
+            string npcSpeaker = spec != null
+                ? (pt
+                    ? (string.IsNullOrWhiteSpace(spec.DisplayNamePt) ? spec.SlotId : spec.DisplayNamePt)
+                    : (string.IsNullOrWhiteSpace(spec.DisplayNameEn) ? spec.DisplayNamePt : spec.DisplayNameEn))
+                : LocalizationCatalog.T("Cidadão de Áurea-Nexo", "Citizen of Áurea-Nexo", lang);
+
+            if (spec != null && !string.IsNullOrWhiteSpace(spec.SlotId) &&
+                NpcDialogueCatalog.TryGetValue(spec.SlotId.Trim(), out var entry))
+            {
+                return new List<Chapter01DialogueLine>(3)
+                {
+                    new Chapter01DialogueLine
+                    {
+                        Speaker = npcSpeaker,
+                        PortraitKey = PartyDialogueBoxPanel.ValeriusStoryPortraitKey,
+                        Text = LocalizationCatalog.T(entry.GreetingPt, entry.GreetingEn, lang),
+                        VideoCueId = null
+                    },
+                    new Chapter01DialogueLine
+                    {
+                        Speaker = safeHero,
+                        PortraitKey = "hero",
+                        Text = LocalizationCatalog.T(entry.HeroReplyPt, entry.HeroReplyEn, lang),
+                        VideoCueId = null
+                    },
+                    new Chapter01DialogueLine
+                    {
+                        Speaker = npcSpeaker,
+                        PortraitKey = PartyDialogueBoxPanel.ValeriusStoryPortraitKey,
+                        Text = LocalizationCatalog.T(entry.ClosingPt, entry.ClosingEn, lang),
+                        VideoCueId = null
+                    }
+                };
+            }
+
+            string fallbackPt = spec != null && !string.IsNullOrWhiteSpace(spec.NpcDialoguePt)
+                ? spec.NpcDialoguePt
+                : "Bem-vindo aos 9 distritos estelares de Áurea-Nexo.";
+            string fallbackEn = spec != null && !string.IsNullOrWhiteSpace(spec.NpcDialogueEn)
+                ? spec.NpcDialogueEn
+                : "Welcome to the 9 star districts of Áurea-Nexo.";
+
+            return new List<Chapter01DialogueLine>(3)
+            {
+                new Chapter01DialogueLine
+                {
+                    Speaker = npcSpeaker,
+                    PortraitKey = PartyDialogueBoxPanel.ValeriusStoryPortraitKey,
+                    Text = LocalizationCatalog.T(fallbackPt, fallbackEn, lang),
+                    VideoCueId = null
+                },
+                new Chapter01DialogueLine
+                {
+                    Speaker = safeHero,
+                    PortraitKey = "hero",
+                    Text = LocalizationCatalog.T("Obrigado pela orientação. Seguirei explorando Áurea-Nexo.", "Thank you for the guidance. I will keep exploring Áurea-Nexo.", lang),
+                    VideoCueId = null
+                },
+                new Chapter01DialogueLine
+                {
+                    Speaker = npcSpeaker,
+                    PortraitKey = PartyDialogueBoxPanel.ValeriusStoryPortraitKey,
+                    Text = LocalizationCatalog.T("Que a luz dos oito obeliscos guie sua jornada.", "May the light of the eight obelisks guide your journey.", lang),
+                    VideoCueId = null
+                }
+            };
+        }
+
+        private GameLanguage ResolveCityLanguage()
+        {
+            return _session != null ? _session.ActiveLanguage : GameSettingsManager.CurrentLanguage;
+        }
+
+        private string ResolveLocalizedStationName(AureaNexoAssetSlotSpec spec)
+        {
+            if (spec == null) return "";
+            GameLanguage lang = ResolveCityLanguage();
+            if (LocalizationCatalog.IsPortuguese(lang))
+                return string.IsNullOrWhiteSpace(spec.DisplayNamePt) ? spec.SlotId : spec.DisplayNamePt;
+            return string.IsNullOrWhiteSpace(spec.DisplayNameEn) ? spec.DisplayNamePt : spec.DisplayNameEn;
+        }
+
+        private string ResolveHeroDisplayNameForDialogue()
+        {
+            if (_session?.Avatar != null && _session.Avatar.IsConfigured && !string.IsNullOrWhiteSpace(_session.Avatar.DisplayName))
+                return _session.Avatar.DisplayName.Trim();
+            if (_session?.Journey != null && !string.IsNullOrWhiteSpace(_session.Journey.HeroName))
+                return _session.Journey.HeroName.Trim();
+            if (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null &&
+                !string.IsNullOrWhiteSpace(_session.PlayerSquad[0].Name))
+                return _session.PlayerSquad[0].Name.Trim();
+            bool isFemale = ResolveHeroIsFemaleForDialogue();
+            return isFemale ? "Aelira" : "Kael";
+        }
+
+        private bool ResolveHeroIsFemaleForDialogue()
+        {
+            if (_session?.Avatar != null && _session.Avatar.IsConfigured)
+                return _session.Avatar.IsFemale;
+            if (_session?.Journey != null)
+                return _session.Journey.HeroIsFemale;
+            return GameSettingsManager.HeroGender == HeroProtagonistGender.Female;
+        }
+
+        private Texture2D LoadHeroPortrait2DForDialogue()
+        {
+            bool isFemale = ResolveHeroIsFemaleForDialogue();
+            string pid = _session != null ? _session.HeroPortraitId : CharacterPortraitCatalog.ActivePlayerPortraitId;
+            CharacterPortraitCatalog.BindActiveHero(pid, isFemale);
+            return CharacterPortraitView.LoadPreferred(pid)
+                ?? CharacterPortraitView.LoadPreferredPlayer(pid, isFemale);
+        }
+
+        private PartyDialogueBoxPanel EnsureNpcDialoguePanel()
+        {
+            if (_npcDialoguePanel == null)
+            {
+                UguiEventSystemBootstrap.Ensure();
+                _npcDialoguePanel = gameObject.GetComponent<PartyDialogueBoxPanel>()
+                                 ?? gameObject.AddComponent<PartyDialogueBoxPanel>();
+                _npcDialoguePanel.Build(transform);
+                _npcDialoguePanel.AdvanceRequested -= OnNpcDialogueAdvanceRequested;
+                _npcDialoguePanel.AdvanceRequested += OnNpcDialogueAdvanceRequested;
+                _npcDialoguePanel.SkipRequested -= OnNpcDialogueSkipRequested;
+                _npcDialoguePanel.SkipRequested += OnNpcDialogueSkipRequested;
+            }
+            return _npcDialoguePanel;
+        }
+
+        public bool OpenNpcDialogueBySlotId(string slotId)
+        {
+            if (string.IsNullOrWhiteSpace(slotId)) return false;
+            for (int i = 0; i < _stations.Count; i++)
+            {
+                var st = _stations[i];
+                if (st?.Spec != null && string.Equals(st.Spec.SlotId, slotId.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    OpenNpcDialogue(st);
+                    return IsNpcDialogueOpen;
+                }
+            }
+            return false;
+        }
+
+        private void OpenNpcDialogue(RuntimeStation st)
+        {
+            if (st == null || st.Spec == null) return;
+            CloseServiceModal();
+            var panel = EnsureNpcDialoguePanel();
+            if (panel == null) return;
+
+            if (_heroActor != null)
+            {
+                Vector3 toNpc = st.WorldPos - _heroActor.position;
+                toNpc.y = 0f;
+                if (toNpc.sqrMagnitude > 0.01f)
+                    _heroActor.rotation = Quaternion.LookRotation(toNpc.normalized, Vector3.up);
+            }
+
+            string portraitId = ResolveNpcPortraitId(st.Spec.SlotId);
+            Texture2D npcTex = CharacterPortraitView.LoadPreferred(portraitId);
+            Texture2D heroTex = LoadHeroPortrait2DForDialogue();
+            string heroName = ResolveHeroDisplayNameForDialogue();
+            GameLanguage lang = ResolveCityLanguage();
+
+            panel.SetPortraits(npcTex, heroTex, heroName);
+            _activeNpcDialogueStation = st;
+            _activeNpcDialogueLines = BuildNpcDialogueLines(st.Spec, heroName, lang);
+            _activeNpcDialogueIndex = 0;
+
+            if (_activeNpcDialogueLines != null && _activeNpcDialogueLines.Count > 0)
+                panel.ShowLine(_activeNpcDialogueLines[0], 0, _activeNpcDialogueLines.Count);
+        }
+
+        public void AdvanceNpcDialogue()
+        {
+            OnNpcDialogueAdvanceRequested();
+        }
+
+        public void SkipNpcDialogue()
+        {
+            OnNpcDialogueSkipRequested();
+        }
+
+        private void OnNpcDialogueAdvanceRequested()
+        {
+            if (_npcDialoguePanel == null || !_npcDialoguePanel.IsOpen) return;
+            if (_npcDialoguePanel.CompleteTyping()) return;
+
+            _activeNpcDialogueIndex++;
+            if (_activeNpcDialogueLines != null && _activeNpcDialogueIndex < _activeNpcDialogueLines.Count)
+            {
+                _npcDialoguePanel.ShowLine(_activeNpcDialogueLines[_activeNpcDialogueIndex], _activeNpcDialogueIndex, _activeNpcDialogueLines.Count);
+                return;
+            }
+            CloseNpcDialogue(triggerFollowup: true);
+        }
+
+        private void OnNpcDialogueSkipRequested()
+        {
+            if (_npcDialoguePanel == null || !_npcDialoguePanel.IsOpen) return;
+            CloseNpcDialogue(triggerFollowup: false);
+        }
+
+        public void CloseNpcDialogue(bool triggerFollowup)
+        {
+            RuntimeStation finishedStation = _activeNpcDialogueStation;
+            _activeNpcDialogueStation = null;
+            _activeNpcDialogueLines = null;
+            _activeNpcDialogueIndex = 0;
+            _npcDialogueClosedFrame = Time.frameCount;
+
+            if (_npcDialoguePanel != null && _npcDialoguePanel.IsOpen)
+                _npcDialoguePanel.Close();
+            PartyUiInputGate.Set("dialogue", false);
+
+            if (!triggerFollowup || finishedStation?.Spec == null) return;
+
+            var kind = finishedStation.Spec.StationKind;
+            if (kind == AureaNexoStationKind.NpcDialogue) return;
+
+            // Almirante Kora abre um Console de Comando das Docas seguro (evita descarregar a cena por acidente após o diálogo).
+            if (kind == AureaNexoStationKind.ImperialDocksLaunchSpace)
+            {
+                OpenImperialDocksCommandModal();
+                return;
+            }
+
+            DispatchStationService(kind, null);
+        }
+
+        private void OpenImperialDocksCommandModal()
+        {
+            GameLanguage lang = ResolveCityLanguage();
+            string title = LocalizationCatalog.T(
+                "DOCAS IMPERIAIS · COMANDO DE DECOLAGEM (ALMIRANTE KORA)",
+                "IMPERIAL DOCKS · LAUNCH COMMAND (ADMIRAL KORA)",
+                lang);
+            string body = LocalizationCatalog.T(
+                "Anéis gravitacionais de Áurea-Nexo sincronizados e corredores orbitais livres.\n\n" +
+                "Escolha a operação desejada para a sua nave:",
+                "Áurea-Nexo gravitational rings are synchronized and orbital corridors are clear.\n\n" +
+                "Select the desired operation for your vessel:",
+                lang);
+            var buttons = new List<(string, Action)>
+            {
+                (LocalizationCatalog.T("Decolar para o Espaço 3D (Sistema Hélios-ANU)", "Launch into 3D Space (Helios-ANU System)", lang), LaunchToCosmicSpaceFlight),
+                (LocalizationCatalog.T("Abrir Estaleiro & Equipamentos da Nave", "Open Shipyard & Ship Equipment", lang), OpenShipyardEquipmentModal),
+                (LocalizationCatalog.T("Retornar ao Convés da Nave-Mãe", "Return to the MotherShip Deck", lang), ReturnToMotherShip)
+            };
+            OpenServiceModal(title, body, buttons);
+        }
+
+        private void CleanupNpcDialogue()
+        {
+            if (_npcDialoguePanel != null)
+            {
+                _npcDialoguePanel.AdvanceRequested -= OnNpcDialogueAdvanceRequested;
+                _npcDialoguePanel.SkipRequested -= OnNpcDialogueSkipRequested;
+            }
+            CloseNpcDialogue(triggerFollowup: false);
+        }
+    }
+}

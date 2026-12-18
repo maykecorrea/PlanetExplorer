@@ -1,0 +1,1171 @@
+using System;
+using System.Collections.Generic;
+using PlanetDiscover.Backend;
+using PlanetDiscover.Core;
+using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.NoZero;
+using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.Party;
+using PlanetDiscover.Presentation.UI;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace PlanetDiscover.Presentation.NoZero
+{
+    /// <summary>
+    /// Controlador Runtime AAA da <b>4ª Fase — Capítulo IV: Nó-Zero ("Jailbreak na Nostalgia")</b>
+    /// (<c>Scene_NoZero.unity</c>):
+    /// - Constrói a megaestrutura cyberpunk-cósmica 400m × 400m via <see cref="NoZeroWorldBuilder"/> (4 Zonas:
+    ///   04a Praça dos 11 Minutos → 04b Avenida dos Reflexos / Solenne → 04c Bastilha dos Servidores → 04d Torre do Metrônomo);
+    /// - Recrutamento e combate acompanhado de <b>Rhea Voss (Quebradora de Sistemas)</b> com arma única <c>wpn_leg_quebradora</c>;
+    /// - Enigma integrado <b>A Sinfonia dos Três Tempos</b> (3 Torres de Frequência Grave/Média/Aguda) + <b>Dilema Moral da Violinista Solenne</b> (3 vias);
+    /// - Combate em tempo real progressivo (Lv. 30 → 44), Mini-Boss <b>Paladino Abissal Alado (Lv. 42)</b> e Chefe Final
+    ///   <b>Sentinela do Ontem / Sentinela Prismática de Nó-Zero (Lv. 44)</b> (3 fases + BossUnique <c>boss_diadema_prisma_nozero</c>);
+    /// - Conquista do <b>Fragmento 4/7 — Cristal do Passado</b> + HUD Unificado AAA, Minimapa Holográfico,
+    ///   Crônicas de ANU, Chat Global, Rádio Cósmica (<c>bgm_no_zero</c>) e 100% conformidade com <see cref="InteractableVisualGuard"/>.
+    /// </summary>
+    public sealed partial class NoZeroRuntimeController : MonoBehaviour
+    {
+        public static string ReturnSceneName = "PlanetDiscover";
+
+        public Camera MainCamera;
+        public float HeroMoveSpeed = 6.8f;
+        public float OrbitYawDegrees = 0f;
+        public float OrbitPitchDegrees = 20f;
+        public float OrbitDistanceMeters = 10.4f;
+
+        public NoZeroZoneId CurrentZone { get; private set; } = NoZeroZoneId.Zone04a_PracaOnzeMinutos;
+        public Transform HeroTransform => _heroActor;
+        public Transform RheaTransform => _rheaFollowActor;
+        public NoZeroProgress Progress => _progress;
+        public NoZeroBuiltWorld BuiltWorld => _world;
+
+        private GameSession _session;
+        private CombatUnitState _heroUnit;
+        private NoZeroProgress _progress;
+        private NoZeroBuiltWorld _world;
+
+        private HeroRuntimeSpawnAndLocomotion.SpawnedHeroRig _heroRig;
+        private Transform _heroActor;
+        private float _floorY;
+        private float _jumpVelY;
+        private bool _grounded = true;
+        private bool _orbitDragging;
+        private Vector2 _lastPointer;
+
+        // Auto-movimento por clique/duplo-clique no solo
+        private bool _hasMoveTarget;
+        private Vector3 _moveTargetPos;
+
+        // Rhea Voss acompanhando em campo após recrutamento
+        private Transform _rheaFollowActor;
+        private float _rheaStrikeCooldown;
+
+        // Proximidade [F] & Modais Cósmicos Ornamentados AAA
+        private NoZeroInteractableStation _nearestStation;
+        private WorldLootDrop3D _nearestLootDrop;
+        private readonly WorldInteractPromptView _worldPrompt = new WorldInteractPromptView();
+        private bool _narrativeModalOpen;
+        private GameObject _narrativeModalPanel;
+        private Text _narrativeModalTitle;
+        private Text _narrativeModalBody;
+        private Transform _narrativeModalButtonsRoot;
+        private Text _zoneBannerText;
+        private GameObject _toastRootGo;
+        private Text _toastText;
+        private float _toastTimer;
+        private float _riftHazardTick;
+        private bool _isRewindingDeath;
+
+        private Canvas _hudCanvas;
+        private Font _hudFont;
+        private SaveSlotsModalPanel _saveSlotsModal;
+
+        private bool IsEnglish => GameSettingsManager.CurrentLanguage == GameLanguage.EN;
+
+        private bool IsUiBlockingMovement =>
+            _narrativeModalOpen
+            || _isRewindingDeath
+            || IsGameplayUiBlockingWorld()
+            || (_saveSlotsModal != null && _saveSlotsModal.IsOpen)
+            || UIInputBlocker.IsModalOpen;
+
+        private void Awake()
+        {
+            if (MainCamera == null) MainCamera = Camera.main;
+            if (MainCamera == null)
+            {
+                var camGo = new GameObject("Main Camera");
+                camGo.tag = "MainCamera";
+                MainCamera = camGo.AddComponent<Camera>();
+                camGo.AddComponent<AudioListener>();
+            }
+            MainCamera.farClipPlane = 1800f;
+            MainCamera.clearFlags = CameraClearFlags.SolidColor;
+            MainCamera.backgroundColor = new Color(0.04f, 0.03f, 0.11f, 1f);
+        }
+
+        private void Start()
+        {
+            InitializeRuntime();
+        }
+
+        public void InitializeRuntime(GameSession injectedSession = null)
+        {
+            if (_world != null) return;
+
+            _session = injectedSession ?? KharDunSceneRuntimeController.SharedPhase1Session ?? new GameSession(7742);
+            KharDunSceneRuntimeController.SharedPhase1Session = _session;
+
+            _progress = NoZeroProgress.FromSaveString(_session.NoZeroProgressSerialized);
+            _session.CurrentSaveSceneName = NoZeroIds.SceneName;
+            _session.CurrentSaveLocationLabel = "Nó-Zero — 04a Praça dos 11 Minutos";
+            _session.NotifyWorldPlanetVisited(NoZeroIds.SpacePlanetId);
+
+            if (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+            {
+                _heroUnit = _session.PlayerSquad[0];
+                KharDunWorldCombatController.ApplyCurveTo(_heroUnit);
+                if (_heroUnit.CurrentHp <= 0) _heroUnit.CurrentHp = _heroUnit.MaxHp;
+            }
+
+            // 1. Constrói a megaestrutura 3D completa de Nó-Zero (400m×400m, 4 zonas, anéis giroscópicos, fendas e 78 slots)
+            var builder = new NoZeroWorldBuilder();
+            _world = builder.Build(transform);
+
+            // 2. Spawna o Herói no ponto inicial (ou pose restaurada do save!)
+            SpawnHeroAtStartOrSavedPose();
+
+            // 3. Spawna os monstros progressivos (Lv. 30 -> 44), Mini-Boss Paladino Abissal e Chefe Final Sentinela do Ontem
+            SpawnAllNoZeroEnemies();
+
+            // 4. Sincroniza estado visual salvo (3 Torres de Frequência, Barreira de Fase, Baús, Checkpoints, Cristal 4/7 e Rhea)
+            ApplySavedWorldVisualState();
+
+            // 5. Monta HUD Unificado AAA, Minimapa, Crônicas, Dock, Chat, Rádio e Modais Cósmicos
+            BuildOverlayHudAndModal();
+            EnsureUnifiedNoZeroHudAndSystems();
+
+            // 6. Auto-save obrigatório na 1ª entrada no planeta + LiveWorldPoseSync para F5/Checkpoints
+            _session.LiveWorldPoseSync = SyncLiveHeroPoseToSession;
+            if (Application.isPlaying)
+            {
+                _session.TryAutoSaveOnFirstPlanetEntry(
+                    NoZeroIds.SpacePlanetId,
+                    "Nó-Zero · 04a Praça dos 11 Minutos",
+                    NoZeroIds.SceneName,
+                    out _);
+            }
+
+            // 7. Trava obrigatória de visual 3D em runtime (docs/INTERACTABLE_VISUAL_GUARD.md)
+            InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "NoZero");
+
+            if (!_progress.IntroSeen && Application.isPlaying)
+            {
+                _progress.IntroSeen = true;
+                PersistProgress();
+                ShowToast(IsEnglish
+                    ? "✦ Welcome to Node-Zero (Ch. IV)! Speak with Rhea Voss [F] in the 11-Minute Plaza."
+                    : "✦ Bem-vindo a Nó-Zero (Cap. IV)! Fale com Rhea Voss [F] na Praça dos 11 Minutos.", 4.6f);
+            }
+        }
+
+        private void SyncLiveHeroPoseToSession(GameSession targetSession)
+        {
+            if (targetSession == null || _heroActor == null) return;
+            targetSession.UpdateLiveHeroPose(
+                _heroActor.position.x,
+                _heroActor.position.z,
+                _heroActor.eulerAngles.y,
+                NoZeroIds.SceneName);
+            targetSession.CurrentSaveLocationLabel = $"Nó-Zero · {NoZeroWorldData.GetZoneDisplayName(CurrentZone)}";
+            if (_progress != null)
+                targetSession.SaveNoZeroProgress(_progress.ToSaveString());
+        }
+
+        private void OnDestroy()
+        {
+            _combatService?.Dispose();
+            CleanupUnifiedNoZeroHudSubscriptions();
+            if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
+                _session.LiveWorldPoseSync = null;
+        }
+
+        private void Update()
+        {
+            if (_world == null || _heroActor == null) return;
+            float dt = Mathf.Min(0.05f, Time.deltaTime);
+
+            TickAmbientWorldVfx(dt);
+            TickToast(dt);
+            PollGlobalShortcutsInNoZero();
+
+            if (!IsUiBlockingMovement)
+            {
+                TickCameraOrbitInput(dt);
+                TickHeroLocomotionAndGroundClick(dt);
+                TickRheaCompanionFollowAndStrike(dt);
+                TickCombatAndEnemies(dt);
+                TickInteractionProximityAndPrompt(dt);
+            }
+            else
+            {
+                _worldPrompt.Hide(dt);
+                var kb = Keyboard.current;
+                if (_narrativeModalOpen && kb != null && kb.escapeKey.wasPressedThisFrame)
+                    CloseNarrativeModal();
+            }
+
+            UpdateCameraTransform();
+            UpdateZoneBannerAndHud();
+        }
+
+        private void SpawnHeroAtStartOrSavedPose()
+        {
+            float sx = NoZeroWorldData.DefaultSpawnX;
+            float sz = NoZeroWorldData.DefaultSpawnZ;
+            float syaw = 0f;
+
+            if (_session != null && _session.ConsumePendingRestoreExactSavedPose())
+            {
+                bool sceneMatches = string.IsNullOrEmpty(_session.CurrentSaveSceneName)
+                    || string.Equals(_session.CurrentSaveSceneName, NoZeroIds.SceneName, StringComparison.OrdinalIgnoreCase);
+                if (sceneMatches && (Mathf.Abs(_session.HeroWorldX) > 0.01f || Mathf.Abs(_session.HeroWorldZ) > 0.01f))
+                {
+                    float candidateY = NoZeroWorldData.SampleWalkableFloorY(_session.HeroWorldX, _session.HeroWorldZ, out bool ok);
+                    if (ok)
+                    {
+                        sx = _session.HeroWorldX;
+                        sz = _session.HeroWorldZ;
+                        syaw = _session.HeroYawDegrees;
+                        _floorY = candidateY;
+                    }
+                }
+            }
+
+            _floorY = NoZeroWorldData.SampleWalkableFloorY(sx, sz, out _);
+            Vector3 spawnPos = new Vector3(sx, _floorY, sz);
+
+            _heroRig = HeroRuntimeSpawnAndLocomotion.SpawnOrReplaceRuntimeHero(
+                existingPlaceholder: null,
+                fallbackSpawnPos: spawnPos,
+                fallbackYawDegrees: syaw,
+                session: _session,
+                parent: null,
+                combatStance: true,
+                equipWeapon: true);
+
+            if (_heroRig != null && _heroRig.Transform != null)
+            {
+                _heroActor = _heroRig.Transform;
+                _heroActor.name = "Hero_NoZero";
+                _heroActor.position = new Vector3(sx, _floorY + _heroRig.FootOffsetY, sz);
+                _heroActor.rotation = Quaternion.Euler(0f, syaw, 0f);
+                if (_heroUnit != null)
+                    HeroRuntimeSpawnAndLocomotion.SyncModularAvatarEquipment(_heroActor.gameObject, _heroUnit, _session?.Avatar);
+            }
+            else
+            {
+                var fb = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Capsule);
+                fb.name = "Hero_NoZero";
+                fb.transform.position = spawnPos + Vector3.up;
+                _heroActor = fb.transform;
+            }
+        }
+
+        private void ApplySavedWorldVisualState()
+        {
+            if (_world == null || _progress == null) return;
+
+            UpdateFrequencyBeaconColor(NoZeroInteractKind.FrequencyTowerLow, _progress.FrequencyLowTuned);
+            UpdateFrequencyBeaconColor(NoZeroInteractKind.FrequencyTowerMid, _progress.FrequencyMidTuned);
+            UpdateFrequencyBeaconColor(NoZeroInteractKind.FrequencyTowerHigh, _progress.FrequencyHighTuned);
+
+            if (_progress.MetronomeGateOpened)
+                SetPhaseGateVisualOpen(true);
+
+            foreach (var cp in _world.Checkpoints)
+            {
+                if (cp.Value != null)
+                    cp.Value.SetActivated(_progress.ActivatedCheckpoints.Contains(cp.Key), instant: true);
+            }
+
+            foreach (var ch in _world.ChestRoots)
+            {
+                if (ch.Value != null && _progress.OpenedChests.Contains(ch.Key))
+                    ch.Value.SetActive(false);
+            }
+
+            if (_world.PastCrystalAltarRoot != null)
+                _world.PastCrystalAltarRoot.SetActive(_progress.SentinelBossDefeated && !_progress.CrystalClaimed);
+
+            if (_progress.RheaRecruited)
+                ActivateRheaCompanionInField();
+        }
+
+        private void UpdateFrequencyBeaconColor(NoZeroInteractKind kind, bool tuned)
+        {
+            if (_world == null || !_world.FrequencyBeacons.TryGetValue(kind, out var mr) || mr == null || mr.sharedMaterial == null)
+                return;
+            Color col = tuned ? new Color(0.18f, 0.96f, 1.00f, 1f) : new Color(1.00f, 0.24f, 0.62f, 1f);
+            if (mr.sharedMaterial.HasProperty("_BaseColor")) mr.sharedMaterial.SetColor("_BaseColor", col);
+            if (mr.sharedMaterial.HasProperty("_EmissionColor"))
+            {
+                mr.sharedMaterial.EnableKeyword("_EMISSION");
+                mr.sharedMaterial.SetColor("_EmissionColor", col * 2.8f);
+            }
+        }
+
+        private void SetPhaseGateVisualOpen(bool open)
+        {
+            if (_world?.PhaseGateEnergyBarrier != null)
+                _world.PhaseGateEnergyBarrier.SetActive(!open);
+            if (_world?.PhaseGateVisualRoot != null && open)
+                _world.PhaseGateVisualRoot.transform.position = new Vector3(0f, 13.5f, 76f);
+        }
+
+        private void ActivateRheaCompanionInField()
+        {
+            if (_world?.RheaNpcRoot != null)
+                _world.RheaNpcRoot.SetActive(false);
+
+            if (_rheaFollowActor != null) return;
+            var rheaPrefab = Resources.Load<GameObject>("Models/Characters/Legendaries/Legendary_06_RheaVoss");
+            if (rheaPrefab == null) return;
+
+            Vector3 pos = _heroActor != null ? _heroActor.position + new Vector3(2.2f, 0f, -1.8f) : new Vector3(2f, 0f, -155f);
+            var go = Instantiate(rheaPrefab);
+            go.name = "Companion_RheaVoss";
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Destroy(c);
+            go.transform.position = pos;
+            _rheaFollowActor = go.transform;
+        }
+
+        private void TickAmbientWorldVfx(float dt)
+        {
+            if (_world == null) return;
+            float t = Time.time;
+
+            for (int i = 0; i < _world.ConcentricGyroRings.Count; i++)
+            {
+                var ring = _world.ConcentricGyroRings[i];
+                if (ring != null)
+                    ring.Rotate(Vector3.up, (i % 2 == 0 ? 1.9f : -1.35f) * dt, Space.Self);
+            }
+
+            for (int i = 0; i < _world.FloatingCrystalShards.Count; i++)
+            {
+                var s = _world.FloatingCrystalShards[i];
+                if (s.Shard == null) continue;
+                s.Shard.position = s.BasePos + Vector3.up * (Mathf.Sin(t * 0.85f + s.Phase) * s.Amp);
+                s.Shard.Rotate(Vector3.up, 7.5f * dt, Space.Self);
+            }
+
+            for (int i = 0; i < _world.SkyPatrolShips.Count; i++)
+            {
+                var f = _world.SkyPatrolShips[i];
+                if (f.Ship == null) continue;
+                float a = f.Angle + t * f.Speed;
+                float x = Mathf.Cos(a) * f.Radius;
+                float z = 20f + Mathf.Sin(a) * f.Radius;
+                f.Ship.position = new Vector3(x, f.Height + Mathf.Sin(t * 0.75f + i) * 2.0f, z);
+                Vector3 tan = new Vector3(-Mathf.Sin(a) * Mathf.Sign(f.Speed), 0f, Mathf.Cos(a) * Mathf.Sign(f.Speed));
+                if (tan.sqrMagnitude > 0.001f)
+                    f.Ship.rotation = Quaternion.LookRotation(tan, Vector3.up);
+            }
+
+            float pulse = 2.0f + 0.55f * Mathf.Sin(t * 2.4f);
+            for (int i = 0; i < _world.PulsingEnergyMaterials.Count; i++)
+            {
+                var m = _world.PulsingEnergyMaterials[i];
+                if (m != null && m.HasProperty("_EmissionColor"))
+                {
+                    Color baseCol = i == 0 ? new Color(0.84f, 0.28f, 1.00f) : new Color(0.16f, 0.92f, 1.00f);
+                    m.SetColor("_EmissionColor", baseCol * pulse);
+                }
+            }
+        }
+
+        private void TickCameraOrbitInput(float dt)
+        {
+            var mouse = Mouse.current;
+            if (mouse == null) return;
+            if (mouse.rightButton.isPressed)
+            {
+                Vector2 pos = mouse.position.ReadValue();
+                if (_orbitDragging)
+                {
+                    Vector2 delta = pos - _lastPointer;
+                    OrbitYawDegrees += delta.x * 0.24f;
+                    OrbitPitchDegrees = Mathf.Clamp(OrbitPitchDegrees - delta.y * 0.18f, 8f, 62f);
+                }
+                _orbitDragging = true;
+                _lastPointer = pos;
+            }
+            else
+            {
+                _orbitDragging = false;
+            }
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (Mathf.Abs(scroll) > 0.01f)
+                OrbitDistanceMeters = Mathf.Clamp(OrbitDistanceMeters - scroll * 0.012f, 5.5f, 20f);
+        }
+
+        private void TickHeroLocomotionAndGroundClick(float dt)
+        {
+            var kb = Keyboard.current;
+            Vector2 move = Vector2.zero;
+            if (kb != null)
+            {
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
+            }
+
+            bool sprint = kb != null && kb.leftShiftKey.isPressed;
+
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.leftButton.wasPressedThisFrame && !UIInputBlocker.IsPointerOverUi())
+                HandleWorldLeftClick(mouse.position.ReadValue());
+
+            Vector3 wishDir = Vector3.zero;
+            if (move.sqrMagnitude > 0.01f)
+            {
+                _hasMoveTarget = false;
+                Quaternion yawQ = Quaternion.Euler(0f, OrbitYawDegrees, 0f);
+                wishDir = (yawQ * new Vector3(move.x, 0f, move.y)).normalized;
+            }
+            else if (_hasMoveTarget)
+            {
+                Vector3 toTarget = _moveTargetPos - _heroActor.position;
+                toTarget.y = 0f;
+                if (toTarget.magnitude > 0.9f)
+                    wishDir = toTarget.normalized;
+                else
+                    _hasMoveTarget = false;
+            }
+
+            float castMoveMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
+            float speed = HeroMoveSpeed * (sprint ? 1.42f : 1.0f) * castMoveMult;
+            Vector3 cur = _heroActor.position;
+            if (wishDir.sqrMagnitude > 0.001f)
+            {
+                Vector3 next = cur + wishDir * (speed * dt);
+                bool gateBlocked = !_progress.MetronomeGateOpened && next.z > 73.5f && cur.z <= 74.5f && Mathf.Abs(next.x) < 22f;
+                float nextFloorY = NoZeroWorldData.SampleWalkableFloorY(next.x, next.z, out bool nextWalkable);
+                if (!gateBlocked && nextWalkable && Mathf.Abs(nextFloorY - _floorY) <= 2.8f)
+                {
+                    cur.x = next.x;
+                    cur.z = next.z;
+                    _floorY = nextFloorY;
+                }
+                else
+                {
+                    float yX = NoZeroWorldData.SampleWalkableFloorY(next.x, cur.z, out bool okX);
+                    if (!gateBlocked && okX && Mathf.Abs(yX - _floorY) <= 2.8f) { cur.x = next.x; _floorY = yX; }
+                    float yZ = NoZeroWorldData.SampleWalkableFloorY(cur.x, next.z, out bool okZ);
+                    if (!gateBlocked && okZ && Mathf.Abs(yZ - _floorY) <= 2.8f) { cur.z = next.z; _floorY = yZ; }
+                }
+
+                Quaternion targetRot = Quaternion.LookRotation(wishDir, Vector3.up);
+                _heroActor.rotation = Quaternion.Slerp(_heroActor.rotation, targetRot, 1f - Mathf.Exp(-12f * dt));
+
+                if (GameSettingsManager.CameraMode == CameraFollowMode.FluidAutoFollow && !_orbitDragging && Mathf.Abs(move.x) > 0.15f)
+                {
+                    OrbitYawDegrees = Mathf.LerpAngle(OrbitYawDegrees, _heroActor.eulerAngles.y, 1f - Mathf.Exp(-2.4f * dt));
+                }
+            }
+
+            // Pulo (tecla Q ou C — Espaço é reservado para Auto-Attack conforme padrão oficial!)
+            if (_grounded && kb != null && (kb.qKey.wasPressedThisFrame || kb.cKey.wasPressedThisFrame))
+            {
+                _jumpVelY = 6.9f;
+                _grounded = false;
+            }
+            if (!_grounded)
+            {
+                _jumpVelY -= 19.5f * dt;
+                cur.y += _jumpVelY * dt;
+                float groundTarget = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+                if (cur.y <= groundTarget)
+                {
+                    cur.y = groundTarget;
+                    _jumpVelY = 0f;
+                    _grounded = true;
+                }
+            }
+            else
+            {
+                cur.y = _floorY + (_heroRig != null ? _heroRig.FootOffsetY : 0f);
+            }
+
+            _heroActor.position = cur;
+
+            var animCtrl = _heroActor.GetComponentInChildren<HeroAnimationController>(true);
+            if (animCtrl != null)
+            {
+                float moveSpeedNorm = wishDir.sqrMagnitude > 0.01f ? (sprint ? 1.0f : 0.65f) : 0f;
+                animCtrl.SetExplorationLocomotion(moveSpeedNorm, sprint, _floorY, dt);
+            }
+
+            // Dano de alerta se encostar na fenda temporal fora das passarelas
+            _riftHazardTick -= dt;
+            if (_riftHazardTick <= 0f && (NoZeroWorldData.IsTemporalRiftVoid(cur.x, cur.z) || NoZeroWorldData.IsOpticFiberTrench(cur.x, cur.z)))
+            {
+                float checkY = NoZeroWorldData.SampleWalkableFloorY(cur.x, cur.z, out bool onDeck);
+                if (!onDeck && cur.y <= checkY + 0.5f)
+                {
+                    _riftHazardTick = 1.1f;
+                    ApplyDamageToHero(Mathf.Max(18, _heroUnit != null ? _heroUnit.MaxHp / 16 : 32), "DISTORÇÃO DE LOOP");
+                }
+            }
+        }
+
+        private void TickRheaCompanionFollowAndStrike(float dt)
+        {
+            if (_rheaFollowActor == null || _heroActor == null) return;
+            Vector3 desired = _heroActor.position - _heroActor.forward * 2.4f + _heroActor.right * 1.8f;
+            float gy = NoZeroWorldData.SampleWalkableFloorY(desired.x, desired.z, out bool ok);
+            desired.y = ok ? gy : _floorY;
+
+            Vector3 rPos = _rheaFollowActor.position;
+            Vector3 delta = desired - rPos;
+            delta.y = 0f;
+            if (delta.magnitude > 1.35f)
+            {
+                Vector3 step = delta.normalized * Mathf.Min(delta.magnitude, HeroMoveSpeed * 1.18f * dt);
+                rPos.x += step.x;
+                rPos.z += step.z;
+                float fy = NoZeroWorldData.SampleWalkableFloorY(rPos.x, rPos.z, out bool okStep);
+                rPos.y = okStep ? fy : _floorY;
+                _rheaFollowActor.position = rPos;
+                _rheaFollowActor.rotation = Quaternion.Slerp(_rheaFollowActor.rotation, Quaternion.LookRotation(delta.normalized, Vector3.up), 11f * dt);
+            }
+
+            // Rhea Voss aplica Corte Desmontador que quebra escudos prismáticos e causa dano explosivo!
+            _rheaStrikeCooldown -= dt;
+            if (_rheaStrikeCooldown <= 0f && _selectedEnemy != null && _selectedEnemy.Alive && _selectedEnemy.Root != null)
+            {
+                float dist = Vector3.Distance(rPos, _selectedEnemy.Root.position);
+                if (dist <= 20f)
+                {
+                    _rheaStrikeCooldown = 2.3f;
+                    Vector3 aim = _selectedEnemy.Root.position - rPos;
+                    aim.y = 0f;
+                    if (aim.sqrMagnitude > 0.01f)
+                        _rheaFollowActor.rotation = Quaternion.LookRotation(aim.normalized, Vector3.up);
+                    int rheaDmg = Mathf.Max(68, Mathf.RoundToInt((_heroUnit != null ? _heroUnit.EffectiveAtk : 155) * 0.58f));
+                    if (_selectedEnemy.PrismShieldActive)
+                    {
+                        _selectedEnemy.PrismShieldTimer = Mathf.Max(0f, _selectedEnemy.PrismShieldTimer - 2.5f);
+                        rheaDmg = Mathf.RoundToInt(rheaDmg * 1.35f);
+                    }
+                    DealDamageToEnemy(_selectedEnemy, rheaDmg, isCrit: false, "RHEA · CORTE DESMONTADOR");
+                }
+            }
+        }
+
+        private void TickInteractionProximityAndPrompt(float dt)
+        {
+            _nearestStation = null;
+            _nearestLootDrop = null;
+
+            var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+            if (lootMgr != null && _heroActor != null)
+                _nearestLootDrop = lootMgr.FindNearestCollectible(_heroActor.position, 4.2f);
+
+            float bestDist = float.MaxValue;
+            if (_nearestLootDrop == null && _world != null && _heroActor != null)
+            {
+                Vector3 hp = _heroActor.position;
+                for (int i = 0; i < _world.Interactables.Count; i++)
+                {
+                    var st = _world.Interactables[i];
+                    if (st == null || !st.gameObject.activeInHierarchy) continue;
+                    float d = Vector3.Distance(hp, st.transform.position);
+                    if (d <= st.SearchRadiusMeters && d < bestDist)
+                    {
+                        bestDist = d;
+                        _nearestStation = st;
+                    }
+                }
+            }
+
+            if (_nearestLootDrop != null)
+            {
+                string txt = WorldInteractPromptView.CurrentInteractText(_nearestLootDrop.BuildPromptText(GameSettingsManager.CurrentLanguage), socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestLootDrop.transform.position + Vector3.up * 1.15f, txt, true, dt);
+            }
+            else if (_nearestStation != null)
+            {
+                string label = IsEnglish ? _nearestStation.DisplayNameEn : _nearestStation.DisplayNamePt;
+                string txt = WorldInteractPromptView.CurrentInteractText(label, socketIsName: false);
+                _worldPrompt.Tick(MainCamera, _nearestStation.transform.position + Vector3.up * WorldInteractPromptView.WorldHeightOffset, txt, true, dt);
+            }
+            else
+            {
+                _worldPrompt.Hide(dt);
+            }
+
+            var kb = Keyboard.current;
+            if (kb != null && kb.fKey.wasPressedThisFrame)
+                ExecuteCurrentInteract();
+        }
+
+        private void ExecuteCurrentInteract()
+        {
+            if (_nearestLootDrop != null)
+            {
+                var lootMgr = WorldLootDropManager.FindForScene(gameObject.scene);
+                if (lootMgr != null && _session != null)
+                {
+                    lootMgr.TryCollect(_nearestLootDrop, _session, _heroActor, msg => ShowToast(msg, 3.0f));
+                    _unifiedCompactHud?.Refresh(_session);
+                }
+                return;
+            }
+            if (_nearestStation != null)
+                HandleStationInteraction(_nearestStation);
+        }
+
+        private void HandleStationInteraction(NoZeroInteractableStation st)
+        {
+            if (st == null) return;
+            switch (st.InteractKind)
+            {
+                case NoZeroInteractKind.Checkpoint:
+                    ActivateCheckpoint(st.InteractRefId, IsEnglish ? st.DisplayNameEn : st.DisplayNamePt, openSaveSlotsModal: true);
+                    break;
+
+                case NoZeroInteractKind.RheaCompanion:
+                    OpenRheaRecruitmentModal();
+                    break;
+
+                case NoZeroInteractKind.SolenneDilemma:
+                    OpenSolenneDilemmaModal();
+                    break;
+
+                case NoZeroInteractKind.FrequencyTowerLow:
+                case NoZeroInteractKind.FrequencyTowerMid:
+                case NoZeroInteractKind.FrequencyTowerHigh:
+                    HandleFrequencyTowerInteraction(st.InteractKind);
+                    break;
+
+                case NoZeroInteractKind.MetronomePhaseGate:
+                    HandleMetronomePhaseGateInteraction();
+                    break;
+
+                case NoZeroInteractKind.HarmonicHealStation:
+                    HealSquadAtHarmonicStation();
+                    break;
+
+                case NoZeroInteractKind.TreasureChest:
+                case NoZeroInteractKind.SuperChest:
+                    OpenNoZeroTreasureChest(st.InteractRefId, st.InteractKind == NoZeroInteractKind.SuperChest);
+                    break;
+
+                case NoZeroInteractKind.PastCrystalAltar:
+                    ClaimPastCrystalFragment04();
+                    break;
+
+                case NoZeroInteractKind.MothershipExtractionPad:
+                    ReturnToMotherShipFromNoZero();
+                    break;
+            }
+        }
+
+        private void OpenRheaRecruitmentModal()
+        {
+            bool en = IsEnglish;
+            var buttons = new List<(string, Action)>();
+            if (!_progress.RheaRecruited)
+            {
+                buttons.Add((en ? "✦ Recruit Rhea Voss (System Breaker)" : "✦ Recrutar Rhea Voss (Quebradora de Sistemas)", () =>
+                {
+                    _progress.RheaRecruited = true;
+                    _session?.EnsureRheaVossInPlayerSquad();
+                    ActivateRheaCompanionInField();
+                    PersistProgress();
+                    CloseNarrativeModal();
+                    ShowToast(en
+                        ? "✦ Rhea Voss joined your squad with her Divine Volcanic Dismantler!"
+                        : "✦ Rhea Voss juntou-se ao Esquadrão com a Desmontadora Vulcânica Divina!", 4.4f);
+                }));
+            }
+            else
+            {
+                buttons.Add((en ? "Review Symphony of Three Times Objective" : "Revisar Objetivo da Sinfonia dos Três Tempos", CloseNarrativeModal));
+            }
+            OpenNarrativeModal(NoZeroDialogueCatalog.GetRheaIntroTitle(en), NoZeroDialogueCatalog.GetRheaIntroBody(en), buttons);
+        }
+
+        private void OpenSolenneDilemmaModal()
+        {
+            bool en = IsEnglish;
+            _progress.MetSolenne = true;
+            var buttons = new List<(string, Action)>();
+
+            if (_progress.DilemmaChoice == NoZeroDilemmaChoice.None)
+            {
+                if (_progress.CanChooseThirdWay)
+                {
+                    buttons.Add((en
+                        ? "✦ [THIRD WAY] Surgical Dissonance (Symphony 3/3 · Saves Solenne +105 Dust)"
+                        : "✦ [TERCEIRA VIA] Dissonância Cirúrgica (Sinfonia 3/3 · Salva Solenne +105 Pó)",
+                        () => ResolveSolenneDilemma(NoZeroDilemmaChoice.ThirdWaySurgicalDissonance)));
+                }
+                buttons.Add((en
+                    ? "⚔ [COMPASSION] Broken Symphony Trial (Brutal Horde · Saves Solenne +125 Dust)"
+                    : "⚔ [COMPAIXÃO] Provação da Sinfonia Quebrada (Horda Brutal · Salva Solenne +125 Pó)",
+                    () => ResolveSolenneDilemma(NoZeroDilemmaChoice.CompassionBrokenSymphony)));
+
+                buttons.Add((en
+                    ? "⚡ [SHORTCUT] Brute Neural Cut (+240 JP · Sacrifices Solenne)"
+                    : "⚡ [ATALHO] Corte Bruto da Malha (+240 JP · Sacrifica Solenne)",
+                    () => ResolveSolenneDilemma(NoZeroDilemmaChoice.ShortcutBruteCut)));
+            }
+            else
+            {
+                buttons.Add((en ? "Harmonize & Restore Squad (100% HP/MP)" : "Restaurar 100% HP/MP na Estação Harmônica", () =>
+                {
+                    CloseNarrativeModal();
+                    HealSquadAtHarmonicStation();
+                }));
+            }
+
+            OpenNarrativeModal(NoZeroDialogueCatalog.GetSolenneTitle(en), NoZeroDialogueCatalog.GetSolenneBody(_progress, en), buttons);
+        }
+
+        private readonly NoZeroHarmonicEnigma _harmonicEnigma = new NoZeroHarmonicEnigma();
+
+        private void ResolveSolenneDilemma(NoZeroDilemmaChoice choice)
+        {
+            _progress.DilemmaChoice = choice;
+            if (choice == NoZeroDilemmaChoice.ShortcutBruteCut && _session?.PlayerSquad != null)
+            {
+                bool spilloverApplied = false;
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var u = _session.PlayerSquad[i];
+                    if (u == null) continue;
+                    bool grantSpillover = !spilloverApplied;
+                    if (grantSpillover) spilloverApplied = true;
+                    ExperienceSystem.AwardExperience(u, 0, 240, grantSpillover ? _session.PlayerSquad : null);
+                }
+            }
+            else if (choice == NoZeroDilemmaChoice.CompassionBrokenSymphony && _session != null)
+            {
+                _session.CrystalDust += 125;
+            }
+            else if (choice == NoZeroDilemmaChoice.ThirdWaySurgicalDissonance && _session != null)
+            {
+                _session.CrystalDust += 105;
+            }
+
+            SpawnDilemmaHordeReinforcementsIfNeeded();
+            PersistProgress();
+            CloseNarrativeModal();
+
+            string msg = choice == NoZeroDilemmaChoice.ThirdWaySurgicalDissonance
+                ? "✦ TERCEIRA VIA ATIVADA! Dissonância Cirúrgica libertou Solenne viva e liberou a Barreira do Metrônomo!"
+                : choice == NoZeroDilemmaChoice.CompassionBrokenSymphony
+                    ? "⚔ SINFONIA QUEBRADA! Solenne libertada — horda de sentinelas detectada na Torre do Metrônomo!"
+                    : "⚡ CORTE BRUTO EXECUTADO (+240 JP). A Barreira de Fase do Metrônomo foi forçada.";
+            ShowToast(msg, 4.5f);
+        }
+
+        private void HandleFrequencyTowerInteraction(NoZeroInteractKind kind)
+        {
+            if (_progress.SymphonySolved || (_session != null && _session.IsPhaseEnigmaSolved(NoZeroHarmonicEnigma.SolvedFlagId)))
+            {
+                ShowToast(IsEnglish ? "The Three-Times Symphony is already in full resonance (1563 Hz)." : "A Sinfonia dos Três Tempos já está em ressonância plena (1563 Hz).", 2.8f);
+                return;
+            }
+
+            int towerIdx = kind == NoZeroInteractKind.FrequencyTowerLow ? 0
+                : (kind == NoZeroInteractKind.FrequencyTowerMid ? 1 : 2);
+
+            bool ok = _harmonicEnigma.TryTuneTower(towerIdx);
+            _progress.FrequencyLowTuned = _harmonicEnigma.IsTowerTuned(0);
+            _progress.FrequencyMidTuned = _harmonicEnigma.IsTowerTuned(1);
+            _progress.FrequencyHighTuned = _harmonicEnigma.IsTowerTuned(2);
+
+            UpdateFrequencyBeaconColor(NoZeroInteractKind.FrequencyTowerLow, _progress.FrequencyLowTuned);
+            UpdateFrequencyBeaconColor(NoZeroInteractKind.FrequencyTowerMid, _progress.FrequencyMidTuned);
+            UpdateFrequencyBeaconColor(NoZeroInteractKind.FrequencyTowerHigh, _progress.FrequencyHighTuned);
+
+            if (_harmonicEnigma.IsSolved)
+            {
+                _session?.MarkPhaseEnigmaSolved(NoZeroHarmonicEnigma.SolvedFlagId);
+            }
+            PersistProgress();
+
+            if (!ok)
+            {
+                ShowToast(_harmonicEnigma.CurrentHint, 4.6f);
+                return;
+            }
+
+            string toast = _harmonicEnigma.CurrentHint;
+            if (_progress.SymphonySolved)
+            {
+                toast += IsEnglish
+                    ? " · SYMPHONY SOLVED! Return to Solenne for Surgical Dissonance or breach the Metronome Gate!"
+                    : " · SINFONIA DOS TRÊS TEMPOS COMPLETA! Fale com Solenne para a Terceira Via ou rompa a Barreira!";
+            }
+            ShowToast(toast, 4.8f);
+        }
+
+        private void HandleMetronomePhaseGateInteraction()
+        {
+            if (_progress.MetronomeGateOpened)
+            {
+                ShowToast(IsEnglish ? "The Metronome Phase Barrier is already open." : "A Barreira de Fase do Metrônomo já está aberta.", 2.4f);
+                return;
+            }
+
+            if (!_progress.CanOpenMetronomeGate)
+            {
+                ShowToast(IsEnglish
+                    ? $"🔒 Phase Barrier locked! Tune all 3 Frequency Towers ({_progress.FrequenciesTunedCount}/3) or decide Solenne's Dilemma (West)."
+                    : $"🔒 Barreira de Fase selada! Sintonize as 3 Torres de Frequência ({_progress.FrequenciesTunedCount}/3) ou decida o Dilema de Solenne (Oeste).", 4.4f);
+                return;
+            }
+
+            _progress.MetronomeGateOpened = true;
+            SetPhaseGateVisualOpen(true);
+            PersistProgress();
+            ShowToast(IsEnglish
+                ? "✦ METRONOME PHASE BARRIER SHATTERED! Enter the Temporal Pendulum Arena and face the Sentinel of Yesterday!"
+                : "✦ BARREIRA DE FASE DO METRÔNOMO ROMPIDA! Entre na Arena do Pêndulo Temporal e enfrente a Sentinela do Ontem!", 4.6f);
+        }
+
+        private void HealSquadAtHarmonicStation()
+        {
+            if (_session?.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var u = _session.PlayerSquad[i];
+                    if (u == null) continue;
+                    u.CurrentHp = u.MaxHp;
+                    u.CurrentMp = u.MaxMp;
+                }
+            }
+            if (_heroActor != null)
+                FloatingDamageNumberSystem.Spawn(_heroActor.position + Vector3.up * 1.6f, _heroUnit != null ? _heroUnit.MaxHp : 600, DamagePopupKind.Heal);
+            _unifiedCompactHud?.Refresh(_session);
+            ShowToast(IsEnglish ? "✦ Harmonic Station: 100% HP & MP restored!" : "✦ Estação Harmônica: 100% de HP e MP restaurados!", 3.2f);
+        }
+
+        private void OpenNoZeroTreasureChest(string chestId, bool isSuper)
+        {
+            if (string.IsNullOrEmpty(chestId) || _progress.OpenedChests.Contains(chestId)) return;
+            _progress.OpenedChests.Add(chestId);
+            if (_world != null && _world.ChestRoots.TryGetValue(chestId, out var go) && go != null)
+                go.SetActive(false);
+
+            var rng = new System.Random(chestId.GetHashCode() ^ System.Environment.TickCount);
+            var res = TreasureChestCatalog.RollChestContents(
+                chestId,
+                NoZeroIds.SpacePlanetId,
+                rng,
+                planetDangerLevel: 3,
+                chestKind: isSuper ? TreasureChestKind.Super : TreasureChestKind.Common,
+                displayName: isSuper ? "Super Baú do Cofre do Metrônomo" : "Baú Quântico de Nó-Zero");
+
+            int gold = res != null ? res.GoldEarned : (isSuper ? 560 : 240);
+            int dust = res != null ? res.CrystalDustEarned : 0;
+            string firstItemName = "Relíquia Quântica de Nó-Zero";
+            if (_session?.Inventory != null)
+            {
+                _session.Inventory.Gold += gold;
+                _session.CrystalDust += dust;
+                if (res?.DroppedItems != null)
+                {
+                    for (int i = 0; i < res.DroppedItems.Count; i++)
+                    {
+                        var d = res.DroppedItems[i];
+                        if (d == null || string.IsNullOrEmpty(d.ItemId)) continue;
+                        _session.Inventory.TryAddItemWithReason(d.ItemId, Math.Max(1, d.Quantity), out _);
+                        if (i == 0) firstItemName = ItemCatalog.Get(d.ItemId)?.Name ?? d.ItemId;
+                    }
+                }
+            }
+            PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+
+            ShowToast($"✦ {(isSuper ? "SUPER BAÚ" : "BAÚ")} ABERTO: +{gold} SOB · {firstItemName}!", 3.8f);
+        }
+
+        private void ClaimPastCrystalFragment04()
+        {
+            if (!_progress.SentinelBossDefeated)
+            {
+                ShowToast(IsEnglish ? "Defeat the Sentinel of Yesterday first!" : "Derrote a Sentinela do Ontem primeiro!", 3.0f);
+                return;
+            }
+            if (_progress.CrystalClaimed) return;
+
+            _progress.CrystalClaimed = true;
+            _progress.Chapter04Completed = true;
+            if (_world?.PastCrystalAltarRoot != null)
+                _world.PastCrystalAltarRoot.SetActive(false);
+
+            _session?.CompleteChapter04NoZero(out _);
+            PersistProgress();
+            _unifiedCompactHud?.Refresh(_session);
+            _questTracker?.Refresh(_session);
+
+            bool en = IsEnglish;
+            var buttons = new List<(string, Action)>
+            {
+                (en ? "✦ Return to Planetary Mothership (Next: Ch. V Glass Mirage)" : "✦ Retornar à Nave-Mãe Planetária (Próx.: Cap. V Miragem de Vidro)", ReturnToMotherShipFromNoZero),
+                (en ? "Continue Exploring Node-Zero" : "Continuar Explorando Nó-Zero", CloseNarrativeModal)
+            };
+            OpenNarrativeModal(NoZeroDialogueCatalog.GetChapterVictoryTitle(en), NoZeroDialogueCatalog.GetChapterVictoryBody(_progress, en), buttons);
+        }
+
+        private void ActivateCheckpoint(string cpId, string label, bool openSaveSlotsModal)
+        {
+            if (_session == null) return;
+            _progress.ActivatedCheckpoints.Add(cpId);
+            if (_world != null && _world.Checkpoints.TryGetValue(cpId, out var vis) && vis != null)
+                vis.SetActivated(true, instant: false);
+
+            long consolidatedXp = SessionUnconsolidatedXpRules.ConsolidateSquad(_session.PlayerSquad, _session.ReserveSquad);
+            if (_session.PlayerSquad != null)
+            {
+                for (int i = 0; i < _session.PlayerSquad.Count; i++)
+                {
+                    var u = _session.PlayerSquad[i];
+                    if (u == null) continue;
+                    u.CurrentHp = u.MaxHp;
+                    u.CurrentMp = u.MaxMp;
+                }
+            }
+
+            PersistProgress();
+            float px = _heroActor != null ? _heroActor.position.x : NoZeroWorldData.DefaultSpawnX;
+            float pz = _heroActor != null ? _heroActor.position.z : NoZeroWorldData.DefaultSpawnZ;
+            float pyaw = _heroActor != null ? _heroActor.eulerAngles.y : 0f;
+
+            _session.ActivateAndPersistCheckpoint(cpId, label, NoZeroIds.SceneName, out int savedSlot, px, pz, pyaw);
+            _unifiedCompactHud?.Refresh(_session);
+
+            string xpNote = consolidatedXp > 0L ? $" (+{consolidatedXp:N0} XP consolidado)" : "";
+            ShowToast(savedSlot > 0
+                ? $"✦ Checkpoint Salvo no Slot {savedSlot}{xpNote}!"
+                : $"✦ Checkpoint Salvo em Nó-Zero{xpNote}!", 3.8f);
+
+            if (openSaveSlotsModal && _saveSlotsModal != null)
+                _saveSlotsModal.Open(_session, label, () => ShowToast($"Save sincronizado em {label}."));
+        }
+
+        public void ReturnToMotherShipFromNoZero()
+        {
+            PersistProgress();
+            if (_session != null)
+            {
+                _session.EnterMotherShipDeck(PlanetDiscover.Core.World.MotherShipDeckLevel.Level1_Cockpit);
+                KharDunSceneRuntimeController.SharedPhase1Session = _session;
+            }
+            if (!MapTransitionLoadingController.TransitionToScene("Scene_MotherShip_Base", "mothership_hub", _session))
+                SceneManager.LoadScene("Scene_MotherShip_Base", LoadSceneMode.Single);
+        }
+
+        private void PersistProgress()
+        {
+            if (_session != null && _progress != null)
+                _session.SaveNoZeroProgress(_progress.ToSaveString());
+        }
+
+        private void UpdateCameraTransform()
+        {
+            if (MainCamera == null || _heroActor == null) return;
+            Quaternion rot = Quaternion.Euler(OrbitPitchDegrees, OrbitYawDegrees, 0f);
+            Vector3 pivot = _heroActor.position + Vector3.up * 1.75f;
+            Vector3 camPos = pivot - (rot * Vector3.forward) * OrbitDistanceMeters;
+            MainCamera.transform.SetPositionAndRotation(camPos, rot);
+        }
+
+        private void UpdateZoneBannerAndHud()
+        {
+            if (_heroActor == null) return;
+            var z = NoZeroWorldData.ClassifyZone(_heroActor.position.x, _heroActor.position.z);
+            if (z != CurrentZone)
+            {
+                CurrentZone = z;
+                if (_zoneBannerText != null)
+                    _zoneBannerText.text = $"NÓ-ZERO · {NoZeroWorldData.GetZoneDisplayName(z, IsEnglish).ToUpperInvariant()}";
+            }
+        }
+
+        private void BuildOverlayHudAndModal()
+        {
+            var canvasGo = new GameObject("NoZero_HudCanvas");
+            canvasGo.transform.SetParent(transform, false);
+            _hudCanvas = canvasGo.AddComponent<Canvas>();
+            _hudCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            _hudCanvas.sortingOrder = 100;
+            canvasGo.AddComponent<GraphicRaycaster>();
+            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+
+            _hudFont = PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+
+            // Banner de Zona AAA no topo central
+            var banner = new GameObject("ZoneBanner", typeof(RectTransform));
+            banner.transform.SetParent(canvasGo.transform, false);
+            var brt = banner.GetComponent<RectTransform>();
+            brt.anchorMin = new Vector2(0.5f, 1f);
+            brt.anchorMax = new Vector2(0.5f, 1f);
+            brt.anchoredPosition = new Vector2(0f, -24f);
+            brt.sizeDelta = new Vector2(560f, 38f);
+            CosmicOrnateGraphic.Create(banner.transform, "BannerFrame", CosmicOrnateStyle.Header, 7f);
+            _zoneBannerText = CreateUiText("ZoneTitle", banner.transform, _hudFont, 15, TextAnchor.MiddleCenter,
+                new Color(0.84f, 0.78f, 1.00f), Vector2.zero, new Vector2(540f, 32f));
+            _zoneBannerText.fontStyle = FontStyle.Bold;
+            _zoneBannerText.text = $"NÓ-ZERO · {NoZeroWorldData.GetZoneDisplayName(CurrentZone, IsEnglish).ToUpperInvariant()}";
+
+            // Toast cósmico
+            _toastRootGo = new GameObject("ToastCard", typeof(RectTransform));
+            _toastRootGo.transform.SetParent(canvasGo.transform, false);
+            var trt = _toastRootGo.GetComponent<RectTransform>();
+            trt.anchorMin = new Vector2(0.5f, 0.86f);
+            trt.anchorMax = new Vector2(0.5f, 0.86f);
+            trt.anchoredPosition = Vector2.zero;
+            trt.sizeDelta = new Vector2(780f, 44f);
+            CosmicOrnateGraphic.Create(_toastRootGo.transform, "ToastFrame", CosmicOrnateStyle.Pill, 13f);
+            _toastText = CreateUiText("ToastText", _toastRootGo.transform, _hudFont, 14, TextAnchor.MiddleCenter,
+                new Color(0.86f, 0.96f, 1.00f), Vector2.zero, new Vector2(740f, 38f));
+            _toastText.fontStyle = FontStyle.Bold;
+            _toastRootGo.SetActive(false);
+
+            // Modal Narrativo / Dilema Cósmico Ornamentado AAA
+            _narrativeModalPanel = new GameObject("NoZero_NarrativeModal", typeof(RectTransform));
+            _narrativeModalPanel.transform.SetParent(canvasGo.transform, false);
+            var mrt = _narrativeModalPanel.GetComponent<RectTransform>();
+            mrt.anchorMin = new Vector2(0.5f, 0.5f);
+            mrt.anchorMax = new Vector2(0.5f, 0.5f);
+            mrt.sizeDelta = new Vector2(820f, 560f);
+            CosmicOrnateGraphic.Create(_narrativeModalPanel.transform, "ModalFrame", CosmicOrnateStyle.Panel, 19f);
+
+            var header = new GameObject("ModalHeader", typeof(RectTransform));
+            header.transform.SetParent(_narrativeModalPanel.transform, false);
+            var hrt = header.GetComponent<RectTransform>();
+            hrt.anchoredPosition = new Vector2(0f, 232f);
+            hrt.sizeDelta = new Vector2(770f, 54f);
+            CosmicOrnateGraphic.Create(header.transform, "HeaderFrame", CosmicOrnateStyle.Header, 5f);
+            _narrativeModalTitle = CreateUiText("Title", header.transform, _hudFont, 18, TextAnchor.MiddleCenter,
+                new Color(0.84f, 0.78f, 1.00f), Vector2.zero, new Vector2(740f, 44f));
+            _narrativeModalTitle.fontStyle = FontStyle.Bold;
+
+            var bodyCard = new GameObject("BodyCard", typeof(RectTransform));
+            bodyCard.transform.SetParent(_narrativeModalPanel.transform, false);
+            var bcrd = bodyCard.GetComponent<RectTransform>();
+            bcrd.anchoredPosition = new Vector2(0f, 70f);
+            bcrd.sizeDelta = new Vector2(760f, 236f);
+            CosmicOrnateGraphic.Create(bodyCard.transform, "BodyFrame", CosmicOrnateStyle.Card, 11f);
+            _narrativeModalBody = CreateUiText("Body", bodyCard.transform, _hudFont, 14, TextAnchor.UpperLeft,
+                new Color(0.92f, 0.96f, 1.00f), Vector2.zero, new Vector2(720f, 210f));
+
+            var btnsGo = new GameObject("ButtonsRoot", typeof(RectTransform), typeof(VerticalLayoutGroup));
+            btnsGo.transform.SetParent(_narrativeModalPanel.transform, false);
+            var br = btnsGo.GetComponent<RectTransform>();
+            br.anchoredPosition = new Vector2(0f, -155f);
+            br.sizeDelta = new Vector2(760f, 196f);
+            var vlg = btnsGo.GetComponent<VerticalLayoutGroup>();
+            vlg.spacing = 8f;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandHeight = false;
+            _narrativeModalButtonsRoot = btnsGo.transform;
+
+            _narrativeModalPanel.SetActive(false);
+        }
+
+        private void OpenNarrativeModal(string title, string body, List<(string Label, Action OnClick)> buttons)
+        {
+            if (_narrativeModalPanel == null) return;
+            _narrativeModalTitle.text = title;
+            _narrativeModalBody.text = body;
+            for (int i = _narrativeModalButtonsRoot.childCount - 1; i >= 0; i--)
+                Destroy(_narrativeModalButtonsRoot.GetChild(i).gameObject);
+
+            if (buttons != null)
+            {
+                for (int i = 0; i < buttons.Count; i++)
+                    AddModalButton(buttons[i].Label, buttons[i].OnClick, isDanger: false, seed: 11f + i * 5f);
+            }
+            AddModalButton(IsEnglish ? "Close [ESC]" : "Fechar [ESC]", CloseNarrativeModal, isDanger: true, seed: 89f);
+
+            _narrativeModalPanel.SetActive(true);
+            _narrativeModalOpen = true;
+            UIInputBlocker.SetModalOpen("nozero_modal", true);
+        }
+
+        private void CloseNarrativeModal()
+        {
+            if (_narrativeModalPanel != null) _narrativeModalPanel.SetActive(false);
+            _narrativeModalOpen = false;
+            UIInputBlocker.SetModalOpen("nozero_modal", false);
+        }
+
+        private void AddModalButton(string label, Action onClick, bool isDanger, float seed)
+        {
+            var go = new GameObject("Btn_" + label, typeof(RectTransform), typeof(Image), typeof(Button), typeof(LayoutElement));
+            go.transform.SetParent(_narrativeModalButtonsRoot, false);
+            go.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.004f);
+            go.GetComponent<LayoutElement>().preferredHeight = 40f;
+            var ornate = CosmicOrnateGraphic.Create(go.transform, "Ornate", isDanger ? CosmicOrnateStyle.DangerButton : CosmicOrnateStyle.Button, seed);
+            ornate.raycastTarget = false;
+            go.GetComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
+            var txt = CreateUiText("Label", go.transform, _hudFont, 14, TextAnchor.MiddleCenter,
+                isDanger ? new Color(1.00f, 0.86f, 0.86f) : Color.white, Vector2.zero, new Vector2(720f, 34f));
+            txt.fontStyle = FontStyle.Bold;
+            txt.raycastTarget = false;
+            txt.text = label;
+        }
+
+        public void ShowToast(string msg, float seconds = 3.2f)
+        {
+            if (_toastText == null) return;
+            _toastText.text = msg;
+            if (_toastRootGo != null) _toastRootGo.SetActive(true);
+            _toastTimer = seconds;
+            SfxBus.RaiseToast(msg);
+        }
+
+        private void TickToast(float dt)
+        {
+            if (_toastTimer <= 0f) return;
+            _toastTimer -= dt;
+            if (_toastTimer <= 0f && _toastRootGo != null)
+                _toastRootGo.SetActive(false);
+        }
+
+        private static Text CreateUiText(string name, Transform parent, Font font, int fontSize, TextAnchor align, Color color, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            var t = go.GetComponent<Text>();
+            t.font = font;
+            t.fontSize = fontSize;
+            t.alignment = align;
+            t.color = color;
+            return t;
+        }
+    }
+}

@@ -239,17 +239,6 @@ namespace PlanetDiscover.Presentation
             _wormholeInnerRenderer.sharedMaterial = _wormholeInnerMat;
 
             // 3. Portal de Lente Gravitacional (Anel de Einstein no horizonte frontal)
-            var portalGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            portalGo.name = "WormholeEventHorizonPortal";
-            SafeDestroy(portalGo.GetComponent<Collider>());
-            portalGo.transform.SetParent(_wormholeRoot.transform, false);
-            portalGo.transform.localPosition = new Vector3(0f, 0f, 64f);
-            portalGo.transform.localRotation = Quaternion.identity;
-            portalGo.transform.localScale = Vector3.one * 34f;
-            _wormholePortalTransform = portalGo.transform;
-            _wormholePortalRenderer = portalGo.GetComponent<MeshRenderer>();
-            _wormholePortalRenderer.shadowCastingMode = ShadowCastingMode.Off;
-            _wormholePortalRenderer.receiveShadows = false;
             _wormholePortalMat = new Material(portalShader) { name = "Mat_WormholeEventHorizonPortal" };
             if (_wormholePortalMat.HasProperty("_PortalTex")) _wormholePortalMat.SetTexture("_PortalTex", horizonTex);
             if (_wormholePortalMat.HasProperty("_MainTex")) _wormholePortalMat.SetTexture("_MainTex", horizonTex);
@@ -261,7 +250,13 @@ namespace PlanetDiscover.Presentation
             if (_wormholePortalMat.HasProperty("_ChromaticSplit")) _wormholePortalMat.SetFloat("_ChromaticSplit", 0.016f);
             if (_wormholePortalMat.HasProperty("_OpenProgress")) _wormholePortalMat.SetFloat("_OpenProgress", 0f);
             if (_wormholePortalMat.HasProperty("_FlashBloom")) _wormholePortalMat.SetFloat("_FlashBloom", 0f);
-            _wormholePortalRenderer.sharedMaterial = _wormholePortalMat;
+
+            var portalGo = CreateMeshVisualObject("WormholeEventHorizonPortal", _wormholeRoot.transform, GetOrCreateUnitQuadMesh(), _wormholePortalMat);
+            portalGo.transform.localPosition = new Vector3(0f, 0f, 64f);
+            portalGo.transform.localRotation = Quaternion.identity;
+            portalGo.transform.localScale = Vector3.one * 34f;
+            _wormholePortalTransform = portalGo.transform;
+            _wormholePortalRenderer = portalGo.GetComponent<MeshRenderer>();
 
             // 4. 6 Anéis Relativísticos de Compressão passando continuamente pela nave
             Color[] ringPalette =
@@ -272,15 +267,6 @@ namespace PlanetDiscover.Presentation
             };
             for (int i = 0; i < WormholeTransitRingCount; i++)
             {
-                var ringGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                ringGo.name = $"WormholeTransitRing_{i}";
-                SafeDestroy(ringGo.GetComponent<Collider>());
-                ringGo.transform.SetParent(_wormholeRoot.transform, false);
-                ringGo.transform.localRotation = Quaternion.identity;
-
-                var mr = ringGo.GetComponent<MeshRenderer>();
-                mr.shadowCastingMode = ShadowCastingMode.Off;
-                mr.receiveShadows = false;
                 var rMat = SkillWorldVfx.MaterialFor(ringTex, additive: true);
                 Color col = ringPalette[i % ringPalette.Length];
                 if (rMat != null)
@@ -288,7 +274,9 @@ namespace PlanetDiscover.Presentation
                     if (rMat.HasProperty("_BaseColor")) rMat.SetColor("_BaseColor", col);
                     if (rMat.HasProperty("_Color")) rMat.SetColor("_Color", col);
                 }
-                mr.sharedMaterial = rMat;
+
+                var ringGo = CreateMeshVisualObject($"WormholeTransitRing_{i}", _wormholeRoot.transform, GetOrCreateUnitQuadMesh(), rMat);
+                ringGo.transform.localRotation = Quaternion.identity;
 
                 _wormholeTransitRings[i] = ringGo.transform;
                 _wormholeRingPhases[i] = i / (float)WormholeTransitRingCount;

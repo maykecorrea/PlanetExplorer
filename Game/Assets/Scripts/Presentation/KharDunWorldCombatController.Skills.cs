@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using PlanetDiscover.Core.Combat;
+using PlanetDiscover.Presentation.Audio;
+using PlanetDiscover.Presentation.Input;
+using PlanetDiscover.Presentation.UI;
 using UnityEngine;
 
-using PlanetDiscover.Presentation.Input;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
@@ -67,13 +70,56 @@ namespace PlanetDiscover.Presentation
         private readonly List<float> _skillBody = new List<float>();
         private readonly List<int> _skillHits = new List<int>();
 
+        // ===== Estado da Máquina de Casting Time (M3b2 — SkillCastRules + PlayerCastBarHud + SfxBus + SkillVfxLayers) =====
+        private ActiveCastState _activeCast;
+        private ClassSkillBarSlotData _activeCastSlot;
+        private CombatUnitState _castOwnerUnit;
+        private WorldEnemy _activeCastTarget;
+        private Vector3 _activeCastAimPoint;
+        private float _activeCastRange;
+        private bool _activeCastIsSupport;
+        private bool _activeCastIsFreeCast;
+        private bool _activeCastWasRecoveryCancel;
+        private bool _activeCastMoveHeldAtStart;
+        private bool _heroTookHitDuringCast;
+        private bool _bossStunHardCcInterrupt;
+
+        // ===== Passivas Funcionais de Classe Arcana (AetherChroniclesCatalog — cache 0-alloc) =====
+        private CombatUnitState _passiveHeroRef;
+        private string _passiveHeroClassId = "";
+        private int _passiveHeroLevel = -1;
+        private ArcanaClassPassiveSpec _activeHeroPassiveSpec;
+        private CombatUnitState _passivePartnerRef;
+        private string _passivePartnerClassId = "";
+        private int _passivePartnerLevel = -1;
+        private ArcanaClassPassiveSpec _activePartnerPassiveSpec;
+        private float _heroAutoHealPassiveCd;
+        private float _partnerAutoHealPassiveCd;
+        private float _heroMoveRegenHpAccum;
+        private float _heroMoveRegenMpAccum;
+        private bool _inPassiveCounter;
+
         /// <summary>i-frames da esquiva ativos: o herói não recebe dano.</summary>
         public bool IsHeroInvulnerable => _dodge.IsInvulnerable;
+        public bool IsHeroCastingActive => _activeCast != null && _activeCast.IsActive;
+        public ActiveCastState ActiveHeroCast => _activeCast;
         public CombatFlowTracker CombatFlow => _combatFlow;
         public CombatInputBuffer FluidInputBuffer => _fluidBuffer;
 
         private bool IsSupportSlot(ClassSkillBarSlotData s)
-            => s.IsHeal || (s.IsSelfOrPartyBuff && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(s.IsHeal, s.IsSelfOrPartyBuff, s.Description));
+            => s != null
+               && !PhysicsDefyingSpellRules.IsPhysicsDefyingSpell(s.SkillId)
+               && (s.IsHeal || (s.IsSelfOrPartyBuff && !SkillDeliveryRules.IsOffensiveDespiteBuffFlag(s.IsHeal, s.IsSelfOrPartyBuff, s.Description)));
+
+        private static bool IsSelfOrGroundPhysicsSpell(string skillId)
+        {
+            if (string.IsNullOrEmpty(skillId)) return false;
+            return string.Equals(skillId, PhysicsDefyingSpellRules.ZeroGCrystalBloomId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(skillId, PhysicsDefyingSpellRules.GravityInversionId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(skillId, PhysicsDefyingSpellRules.SingularityFoldId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(skillId, PhysicsDefyingSpellRules.ChronoRewindStrikeId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(skillId, PhysicsDefyingSpellRules.AntimatterCollapseId, StringComparison.OrdinalIgnoreCase);
+        }
 
         private bool GridLineClear(Vector3 a, Vector3 b)
         {
@@ -87,6 +133,748 @@ namespace PlanetDiscover.Presentation
             return nav == null || nav.CanMoveWorld(fx, fz, tx, tz);
         }
 
+        // ===== Ponte Zero-Alloc de Animação de Conjuração (M3b2 <-> Wave 3 M2 HeroAnimationController) =====
+        private static class HeroCastAnimBridge
+        {
+            private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            private static readonly Type[] CastSig3 = { typeof(string), typeof(string), typeof(bool) };
+            private static readonly object BoxedTrue = true;
+            private static readonly object BoxedFalse = false;
+            private static readonly object[] Args3 = new object[3];
+            private static readonly object[] Args0 = Array.Empty<object>();
+
+            private static bool _initialized;
+            private static MethodInfo _miChannelLoop;
+            private static MethodInfo _miRelease;
+            private static MethodInfo _miCancel;
+            private static Action<HeroAnimationController, string, string, bool> _delChannelLoop;
+            private static Action<HeroAnimationController, string, string, bool> _delRelease;
+            private static Action<HeroAnimationController> _delCancel;
+
+            private static void EnsureInitialized()
+            {
+                if (_initialized) return;
+                _initialized = true;
+                var t = typeof(HeroAnimationController);
+                _miChannelLoop = t.GetMethod("PlayCastChannelLoop", Flags, null, CastSig3, null);
+                _miRelease = t.GetMethod("PlayCastRelease", Flags, null, CastSig3, null);
+                _miCancel = t.GetMethod("CancelCastAnimation", Flags, null, Type.EmptyTypes, null);
+
+                _delChannelLoop = TryBind3(_miChannelLoop);
+                _delRelease = TryBind3(_miRelease);
+                _delCancel = TryBind0(_miCancel);
+            }
+
+            private static Action<HeroAnimationController, string, string, bool> TryBind3(MethodInfo mi)
+            {
+                if (mi == null || mi.ReturnType != typeof(void)) return null;
+                try { return (Action<HeroAnimationController, string, string, bool>)Delegate.CreateDelegate(typeof(Action<HeroAnimationController, string, string, bool>), null, mi, false); }
+                catch { return null; }
+            }
+
+            private static Action<HeroAnimationController> TryBind0(MethodInfo mi)
+            {
+                if (mi == null || mi.ReturnType != typeof(void)) return null;
+                try { return (Action<HeroAnimationController>)Delegate.CreateDelegate(typeof(Action<HeroAnimationController>), null, mi, false); }
+                catch { return null; }
+            }
+
+            public static bool HasDedicatedChannelLoop
+            {
+                get { EnsureInitialized(); return _delChannelLoop != null || _miChannelLoop != null; }
+            }
+
+            public static bool PlayChannelLoop(HeroAnimationController ha, string skillId, string castSchool, bool isFemale, float durationSeconds)
+            {
+                if (ha == null || ha.IsDead) return false;
+                EnsureInitialized();
+                string sid = skillId ?? "";
+                string sch = castSchool ?? "";
+                if (_delChannelLoop != null) { _delChannelLoop(ha, sid, sch, isFemale); return true; }
+                if (_miChannelLoop != null)
+                {
+                    Args3[0] = sid; Args3[1] = sch; Args3[2] = isFemale ? BoxedTrue : BoxedFalse;
+                    try { _miChannelLoop.Invoke(ha, Args3); return true; }
+                    finally { Args3[0] = null; Args3[1] = null; Args3[2] = null; }
+                }
+                // Fallback seguro: TriggerActionAnimation mantém _timedActive == false para não congelar SlowWalk35/Full!
+                ha.TriggerActionAnimation(HeroMotionState.MagicCast1, Mathf.Max(0.35f, durationSeconds + 0.15f));
+                return false;
+            }
+
+            public static void ExtendFallbackChannelIfNeeded(HeroAnimationController ha, float remainingSeconds)
+            {
+                if (ha == null || ha.IsDead || HasDedicatedChannelLoop) return;
+                if (ha.ActionOverrideRemaining < remainingSeconds + 0.05f)
+                    ha.TriggerActionAnimation(HeroMotionState.MagicCast1, Mathf.Max(0.25f, remainingSeconds + 0.15f));
+            }
+
+            public static bool PlayRelease(HeroAnimationController ha, string skillId, string castSchool, bool isFemale)
+            {
+                if (ha == null || ha.IsDead) return false;
+                EnsureInitialized();
+                string sid = skillId ?? "";
+                string sch = castSchool ?? "";
+                if (_delRelease != null) { _delRelease(ha, sid, sch, isFemale); return true; }
+                if (_miRelease != null)
+                {
+                    Args3[0] = sid; Args3[1] = sch; Args3[2] = isFemale ? BoxedTrue : BoxedFalse;
+                    try { _miRelease.Invoke(ha, Args3); return true; }
+                    finally { Args3[0] = null; Args3[1] = null; Args3[2] = null; }
+                }
+                return false;
+            }
+
+            public static void CancelCast(HeroAnimationController ha)
+            {
+                if (ha == null || ha.IsDead) return;
+                EnsureInitialized();
+                if (_delCancel != null) { _delCancel(ha); return; }
+                if (_miCancel != null) { _miCancel.Invoke(ha, Args0); return; }
+                // Fallback seguro: limpa tanto _timedActive quanto _actionOverrideTimer (evita pose travada por 2s)!
+                if (ha.IsTimedActionActive)
+                {
+                    ha.CancelTimedAction(blendToIdle: true);
+                    return;
+                }
+                if (ha.ActionOverrideRemaining > 0.001f)
+                {
+                    var stanceClip = ha.ResolveArcanaCombatStanceClip();
+                    string clipName = stanceClip != null ? HeroAnimationController.GetResourceNameOfClip(stanceClip) : null;
+                    if (string.IsNullOrEmpty(clipName) || !ha.PlayCombatIdleClip(clipName, 0.12f))
+                        ha.TriggerAmbientIdleState(HeroMotionState.IdleOrStop, 0f);
+                }
+            }
+        }
+
+        // ===== Passivas Funcionais de Classe Arcana (Ortogonais à curva M3a ApplyCurveTo) =====
+        private void SyncArcanaClassPassives(bool force)
+        {
+            var hero = Hero;
+            if (hero != null)
+            {
+                string cls = ClassSkillBarAndCooldownSystem.ResolveEffectiveClassId(hero);
+                if (force || !ReferenceEquals(_passiveHeroRef, hero)
+                    || !string.Equals(_passiveHeroClassId, cls, StringComparison.OrdinalIgnoreCase)
+                    || _passiveHeroLevel != hero.Level)
+                {
+                    _activeHeroPassiveSpec = AetherChroniclesCatalog.ApplyArcanaClassPassives(hero, cls, hero.Level);
+                    _passiveHeroRef = hero;
+                    _passiveHeroClassId = cls ?? "";
+                    _passiveHeroLevel = hero.Level;
+                    ApplyCombatStartPassiveBuffs(hero, _scene != null ? _scene.HeroTransform : null, _activeHeroPassiveSpec);
+                }
+            }
+            else
+            {
+                _passiveHeroRef = null;
+                _passiveHeroClassId = "";
+                _passiveHeroLevel = -1;
+                _activeHeroPassiveSpec = null;
+            }
+
+            var partner = PartnerUnit;
+            if (partner != null)
+            {
+                string pCls = ClassSkillBarAndCooldownSystem.ResolveEffectiveClassId(partner);
+                if (force || !ReferenceEquals(_passivePartnerRef, partner)
+                    || !string.Equals(_passivePartnerClassId, pCls, StringComparison.OrdinalIgnoreCase)
+                    || _passivePartnerLevel != partner.Level)
+                {
+                    _activePartnerPassiveSpec = AetherChroniclesCatalog.ApplyArcanaClassPassives(partner, pCls, partner.Level);
+                    _passivePartnerRef = partner;
+                    _passivePartnerClassId = pCls ?? "";
+                    _passivePartnerLevel = partner.Level;
+                    ApplyCombatStartPassiveBuffs(partner, _scene != null ? _scene.PartnerTransform : null, _activePartnerPassiveSpec);
+                }
+            }
+            else
+            {
+                _passivePartnerRef = null;
+                _passivePartnerClassId = "";
+                _passivePartnerLevel = -1;
+                _activePartnerPassiveSpec = null;
+            }
+        }
+
+        private static void ApplyCombatStartPassiveBuffs(CombatUnitState u, Transform t, ArcanaClassPassiveSpec spec)
+        {
+            if (u == null || spec == null || u.Statuses == null || u.IsDowned || u.CurrentHp <= 0) return;
+            const float passiveBuffDuration = 18f;
+            if (spec.GrantsAutoProtectAtStart && !MapStatusRules.Has(u.Statuses, StatusEffectType.Protect))
+            {
+                MapStatusRules.ApplyOrRefresh(u.Statuses, StatusEffectType.Protect, passiveBuffDuration);
+                BindStatusVfx(t, u);
+            }
+            if (spec.GrantsAutoShellAtStart && !MapStatusRules.Has(u.Statuses, StatusEffectType.Shell))
+            {
+                MapStatusRules.ApplyOrRefresh(u.Statuses, StatusEffectType.Shell, passiveBuffDuration);
+                BindStatusVfx(t, u);
+            }
+            if (spec.GrantsFloatAtCombatStart && !MapStatusRules.Has(u.Statuses, StatusEffectType.Float))
+            {
+                MapStatusRules.ApplyOrRefresh(u.Statuses, StatusEffectType.Float, passiveBuffDuration);
+                BindStatusVfx(t, u);
+            }
+        }
+
+        private int EffectiveSkillMpCost(ClassSkillBarSlotData s)
+            => s == null ? 0 : AetherChroniclesCatalog.ComputePassiveEffectiveMpCost(Hero, s.MpCost);
+
+        private float ResolvePassiveCritBonus(CombatUnitState unit)
+        {
+            if (unit == null) return 0f;
+            if (ReferenceEquals(unit, _passiveHeroRef) && _activeHeroPassiveSpec != null)
+                return Mathf.Max(0f, _activeHeroPassiveSpec.CritChanceBonus);
+            if (ReferenceEquals(unit, _passivePartnerRef) && _activePartnerPassiveSpec != null)
+                return Mathf.Max(0f, _activePartnerPassiveSpec.CritChanceBonus);
+            return 0f;
+        }
+
+        private PassiveReactionResult EvaluateAndStagePassiveReaction(CombatUnitState unit, int incomingDamage)
+        {
+            if (unit == null || incomingDamage <= 0 || _inPassiveCounter) return null;
+            float roll01 = Session?.Rng != null ? (float)Session.Rng.NextDouble() : UnityEngine.Random.value;
+            return AetherChroniclesCatalog.EvaluatePassiveReactionOnHit(unit, incomingDamage, roll01);
+        }
+
+        private void ApplyStagedPassiveReaction(CombatUnitState unit, bool isPartner, PassiveReactionResult reaction, WorldEnemy monsterHit)
+        {
+            if (unit == null || reaction == null || unit.CurrentHp <= 0) return;
+            Transform t = isPartner ? (_scene != null ? _scene.PartnerTransform : null) : (_scene != null ? _scene.HeroTransform : null);
+
+            if (reaction.RestoredMp > 0 && unit.MaxMp > 0)
+            {
+                int prevMp = unit.CurrentMp;
+                unit.CurrentMp = Math.Min(unit.MaxMp, unit.CurrentMp + reaction.RestoredMp);
+                int gained = unit.CurrentMp - prevMp;
+                if (gained > 0 && t != null && Application.isPlaying)
+                    FloatingDamageNumberSystem.Spawn(t.position + Vector3.up * 2.1f, 0, DamagePopupKind.Status, false, false, "+" + gained + " MP");
+            }
+
+            if (reaction.AutoHealedHp > 0)
+            {
+                ref float cd = ref (isPartner ? ref _partnerAutoHealPassiveCd : ref _heroAutoHealPassiveCd);
+                if (cd <= 0f)
+                {
+                    cd = 10.0f;
+                    HealUnit(unit, reaction.AutoHealedHp, t);
+                }
+            }
+
+            if (reaction.TriggeredCounter && reaction.CounterDamage > 0 && monsterHit != null && IsAlive(monsterHit) && !_inPassiveCounter)
+            {
+                _inPassiveCounter = true;
+                try
+                {
+                    int cDmg = reaction.CounterDamage;
+                    Vector3 ep = EnemyPos(monsterHit);
+                    if (monsterHit.IsBoss)
+                    {
+                        var brain = monsterHit.Boss != null ? monsterHit.Boss.Brain : null;
+                        if (brain != null && !brain.IsVanishedInSpecial)
+                        {
+                            cDmg = brain.TakeDamage(cDmg, 0f, 0f, ResolveHeroBossZone());
+                            monsterHit.Hp = brain.CurrentHp;
+                        }
+                    }
+                    else
+                    {
+                        monsterHit.Hp = Mathf.Max(0, monsterHit.Hp - cDmg);
+                    }
+                    if (Application.isPlaying)
+                    {
+                        FloatingDamageNumberSystem.Spawn(ep + Vector3.up * Mathf.Min(monsterHit.Height, 3.2f), cDmg, DamagePopupKind.Physical, true);
+                        FloatingDamageNumberSystem.Spawn(ep + Vector3.up * (Mathf.Min(monsterHit.Height, 3.2f) + 0.65f), 0, DamagePopupKind.Status, false, false, "CONTRAGOLPE!");
+                    }
+                    RecordChronoEchoDamage(monsterHit, cDmg, "passive_counter");
+                    if (monsterHit.Hp <= 0) OnEnemyKilled(monsterHit, unit);
+                }
+                finally
+                {
+                    _inPassiveCounter = false;
+                }
+            }
+        }
+
+        private float ApplyCastAndPassiveMoveMultiplier(float statusMoveMult)
+        {
+            float castMult = IsHeroCastingActive && _activeCast != null && _activeCast.Spec != null
+                ? SkillCastRules.ResolveMovementSpeedMultiplier(_activeCast.Spec.MovementMode)
+                : 1.0f;
+            float passiveMult = 1.0f;
+            if (statusMoveMult > 0f && castMult > 0f && _activeHeroPassiveSpec != null && _activeHeroPassiveSpec.MoveSpeedBonusPercent > 0f)
+                passiveMult = 1.0f + Mathf.Clamp(_activeHeroPassiveSpec.MoveSpeedBonusPercent, 0f, 0.30f);
+            return statusMoveMult * passiveMult * castMult;
+        }
+
+        private void TickPassiveMoveRegen(float dt)
+        {
+            if (_heroAutoHealPassiveCd > 0f) _heroAutoHealPassiveCd = Mathf.Max(0f, _heroAutoHealPassiveCd - dt);
+            if (_partnerAutoHealPassiveCd > 0f) _partnerAutoHealPassiveCd = Mathf.Max(0f, _partnerAutoHealPassiveCd - dt);
+
+            var hero = Hero;
+            var spec = _activeHeroPassiveSpec;
+            if (hero == null || spec == null || _scene == null || _heroDeathTimer > 0f || hero.IsDowned || hero.CurrentHp <= 0)
+                return;
+            if (!spec.GrantsMoveRegenHp && !spec.GrantsMoveRegenMp)
+                return;
+            if (_scene.LastHeroVelocity.sqrMagnitude <= 0.25f)
+                return;
+
+            if (spec.GrantsMoveRegenHp && hero.CurrentHp < hero.MaxHp)
+            {
+                _heroMoveRegenHpAccum += hero.MaxHp * 0.015f * dt;
+                int hpTick = Mathf.FloorToInt(_heroMoveRegenHpAccum);
+                if (hpTick >= 1)
+                {
+                    _heroMoveRegenHpAccum -= hpTick;
+                    hero.CurrentHp = Math.Min(hero.MaxHp, hero.CurrentHp + hpTick);
+                }
+            }
+            if (spec.GrantsMoveRegenMp && hero.CurrentMp < hero.MaxMp)
+            {
+                _heroMoveRegenMpAccum += hero.MaxMp * 0.015f * dt;
+                int mpTick = Mathf.FloorToInt(_heroMoveRegenMpAccum);
+                if (mpTick >= 1)
+                {
+                    _heroMoveRegenMpAccum -= mpTick;
+                    hero.CurrentMp = Math.Min(hero.MaxMp, hero.CurrentMp + mpTick);
+                }
+            }
+        }
+
+        // ===== Helpers da Máquina de Casting Time =====
+        private PlayerCastBarHud ResolveHeroCastBarHud()
+        {
+            var compact = _scene != null ? _scene.GetComponent<CompactSceneVitalsAndClassBarHud>() : null;
+            if (compact != null && compact.CastBarHud != null)
+                return compact.CastBarHud;
+            return CompactSceneVitalsAndClassBarHud.ActiveInstance != null
+                ? CompactSceneVitalsAndClassBarHud.ActiveInstance.CastBarHud
+                : null;
+        }
+
+        private SkillVfxLayers ResolveHeroVfxLayers()
+        {
+            return _scene != null && _scene.HeroTransform != null
+                ? _scene.HeroTransform.GetComponent<SkillVfxLayers>()
+                : null;
+        }
+
+        private bool ResolveControlledHeroIsFemale(HeroAnimationController ha)
+        {
+            if (ha != null) return ha.ResolveEffectiveIsFemale();
+            if (Session?.Avatar != null && Session.Avatar.IsConfigured) return Session.Avatar.IsFemale;
+            return Session?.Journey != null && Session.Journey.HeroIsFemale;
+        }
+
+        private bool HasCastInterruptingHardCc(CombatUnitState u)
+        {
+            if (u == null || u.Statuses == null) return false;
+            bool immuneToSilence = ReferenceEquals(u, Hero)
+                && _activeHeroPassiveSpec != null
+                && _activeHeroPassiveSpec.GrantsSilenceImmunity;
+            if (!immuneToSilence)
+                return SkillCastRules.HasHardCcInterruptingCast(u);
+            for (int i = 0; i < u.Statuses.Count; i++)
+            {
+                var st = u.Statuses[i];
+                if (st != null && st.RemainingSeconds > 0f && st.Type != StatusEffectType.Silence && SkillCastRules.IsHardCcStatus(st.Type))
+                    return true;
+            }
+            return false;
+        }
+
+        private static string ResolveDeliveryKindForSlot(ClassSkillBarSlotData s)
+        {
+            if (s == null) return "Single";
+            return SkillCastRules.InferDeliveryKind(s.SkillId, s.Description, s.RangeMax, s.IsHeal, s.IsSelfOrPartyBuff, s.IsAreaOfEffect);
+        }
+
+        private static float ResolveCastCircleRadius(ClassSkillBarSlotData s)
+        {
+            if (s == null) return 1.55f;
+            if (PhysicsDefyingSpellRules.IsPhysicsDefyingSpell(s.SkillId)) return 2.15f;
+            return s.IsAreaOfEffect ? 1.85f : 1.55f;
+        }
+
+        private Vector3 ResolveCastAimPoint(ClassSkillBarSlotData s, WorldEnemy target, bool isSupport, bool isFreeCast)
+        {
+            Vector3 hp = HeroPos;
+            Vector3 heroGround = new Vector3(hp.x, _scene != null ? _scene.CurrentHeroGroundY : hp.y, hp.z);
+            if (isSupport || string.Equals(s.SkillId, PhysicsDefyingSpellRules.ZeroGCrystalBloomId, StringComparison.OrdinalIgnoreCase))
+                return heroGround;
+
+            if (target != null && IsAlive(target))
+                return GroundAt(target);
+
+            if (PhysicsDefyingSpellRules.TryGetSpec(s.SkillId, out var pSpec))
+            {
+                float maxRange = Mathf.Max(3.5f, pSpec.SecondaryRangeMeters);
+                return ResolveGroundAimPoint(maxRange);
+            }
+
+            if (isFreeCast)
+            {
+                var d = SkillDeliveryRules.ForSlot(s);
+                if (d.Type == SkillDeliveryType.GroundTarget)
+                    return ResolveGroundAimPoint(d.RangeMeters);
+                return heroGround;
+            }
+
+            Vector3 fwd = _scene != null && _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward;
+            return heroGround + fwd * 4.0f;
+        }
+
+        private Vector3 ResolveGroundAimPoint(float maxRangeMeters)
+        {
+            Vector3 hp = HeroPos;
+            Vector3 aim;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            Vector3 g = default;
+            bool cursorOk = mouse != null && TryGetGroundPoint(mouse.position.ReadValue(), out g);
+            bool hasTarget = _target != null && IsTargetable(_target);
+            switch (SkillDeliveryRules.ResolveGroundTargetAimSource(hasTarget, cursorOk))
+            {
+                case GroundTargetAimSource.SelectedTarget: aim = GroundAt(_target); break;
+                case GroundTargetAimSource.CursorGround: aim = g; break;
+                default: aim = hp + (_scene != null && _scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward) * maxRangeMeters; break;
+            }
+            Vector3 dir = aim - hp; dir.y = 0f;
+            float want = Mathf.Min(maxRangeMeters, dir.magnitude);
+            Vector3 center = SkillDeliveryRules.ResolveLineEnd(new Vector3(hp.x, aim.y, hp.z), dir, want, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
+            center.y = aim.y;
+            return center;
+        }
+
+        private void TryBeginOrExecuteSkillSlot(ClassSkillBarSlotData s, WorldEnemy target, bool isSupport, bool isFreeCast, bool cancelledRecovery)
+        {
+            if (s == null || Hero == null || _heroDeathTimer > 0f || IsHeroCastingActive) return;
+            int effMp = EffectiveSkillMpCost(s);
+            if (!s.IsUnlocked || Hero.GetEffectiveSkillCooldown(s.SkillId) > 0.01f || Hero.CurrentMp < effMp) return;
+            if (HeroSkillBlockedByStatus(s) || HasCastInterruptingHardCc(Hero)) return;
+
+            string deliveryKind = ResolveDeliveryKindForSlot(s);
+            var spec = SkillCastRules.ResolveSpec(s.SkillId, s.RequiredLevel, s.MpCost, deliveryKind);
+            float effectiveCast = SkillCastRules.ComputeEffectiveCastSeconds(Hero, spec.BaseCastSeconds);
+
+            if (spec.BaseCastSeconds <= 0f || effectiveCast <= 0f)
+            {
+                ExecuteInstantSkillPayload(s, target, ResolveCastAimPoint(s, target, isSupport, isFreeCast), SlotRangeMeters(s), isSupport, isFreeCast, cancelledRecovery);
+                return;
+            }
+
+            BeginHeroCast(s, spec, target, SlotRangeMeters(s), isSupport, isFreeCast, cancelledRecovery);
+        }
+
+        private void TryBeginOrExecuteTargetedSlot(ClassSkillBarSlotData slot, WorldEnemy target, float range, bool cancelledRecovery)
+        {
+            if (slot == null || Hero == null || _heroDeathTimer > 0f || IsHeroCastingActive) return;
+            int effMp = EffectiveSkillMpCost(slot);
+            if (!slot.IsUnlocked || Hero.GetEffectiveSkillCooldown(slot.SkillId) > 0.01f || Hero.CurrentMp < effMp) return;
+            if (HeroSkillBlockedByStatus(slot) || HasCastInterruptingHardCc(Hero)) return;
+
+            string deliveryKind = ResolveDeliveryKindForSlot(slot);
+            var spec = SkillCastRules.ResolveSpec(slot.SkillId, slot.RequiredLevel, slot.MpCost, deliveryKind);
+            float effectiveCast = SkillCastRules.ComputeEffectiveCastSeconds(Hero, spec.BaseCastSeconds);
+
+            if (spec.BaseCastSeconds <= 0f || effectiveCast <= 0f)
+            {
+                Vector3 aimPt = target != null && IsAlive(target) ? GroundAt(target) : ResolveCastAimPoint(slot, target, false, false);
+                ExecuteInstantSkillPayload(slot, target, aimPt, range, isSupport: false, isFreeCast: false, cancelledRecovery: cancelledRecovery);
+                return;
+            }
+
+            BeginHeroCast(slot, spec, target, range, isSupport: false, isFreeCast: false, cancelledRecovery: cancelledRecovery);
+        }
+
+        private void ExecuteInstantSkillPayload(ClassSkillBarSlotData s, WorldEnemy target, Vector3 aimPoint, float range, bool isSupport, bool isFreeCast, bool cancelledRecovery)
+        {
+            if (PhysicsDefyingSpellRules.IsPhysicsDefyingSpell(s.SkillId))
+            {
+                int effMp = EffectiveSkillMpCost(s);
+                Hero.CurrentMp = Math.Max(0, Hero.CurrentMp - effMp);
+                if (s.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
+                Hero.TriggerGlobalCooldown();
+                _combatFlow.RegisterSkillCast(s.SkillId, s.CooldownTotalSeconds >= 60f, cancelledRecovery);
+                if (!s.IsBasicFreeSkill) Session?.NotifyWorldSkillCast(1);
+                _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(HeroBasicAttackInterval, _combatFlow.Flow01);
+                TryExecutePhysicsDefyingSpell(s, target, aimPoint);
+                return;
+            }
+
+            if (isSupport)
+            {
+                ExecuteSupportSkill(s, alreadyPaid: false);
+                return;
+            }
+
+            if (isFreeCast)
+            {
+                ExecuteFreeCast(s, cancelledRecovery, alreadyPaid: false, precomputedCenter: aimPoint);
+                return;
+            }
+
+            int mp = EffectiveSkillMpCost(s);
+            Hero.CurrentMp = Math.Max(0, Hero.CurrentMp - mp);
+            if (s.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
+            Hero.TriggerGlobalCooldown();
+            _combatFlow.RegisterSkillCast(s.SkillId, s.CooldownTotalSeconds >= 60f, cancelledRecovery);
+            if (!s.IsBasicFreeSkill) Session?.NotifyWorldSkillCast(1);
+            Vector3 tp = target != null && IsAlive(target) ? EnemyPos(target) : aimPoint;
+            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(s.SkillId, HeroPos, tp);
+            if (s.IsBasicFreeSkill || !TryStartTypedSkill(s, target, range))
+                StartHeroStrike(target, s.IsBasicFreeSkill ? s.PowerMultiplier : SkillPowerAgainst(s, target), !s.IsBasicFreeSkill, s.Element, s.SkillId, range);
+            _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(HeroBasicAttackInterval, _combatFlow.Flow01);
+        }
+
+        private void BeginHeroCast(ClassSkillBarSlotData s, SkillCastSpec spec, WorldEnemy target, float range, bool isSupport, bool isFreeCast, bool cancelledRecovery)
+        {
+            // Regra absoluta de Casting Time: NUNCA deduzir MP, CD ou GCD no início — somente em CastStatePhase.Completed!
+            _activeCast = SkillCastRules.BeginCast(spec, Hero, releaseDurationSeconds: 0f);
+            _activeCastSlot = s;
+            _castOwnerUnit = Hero;
+            _activeCastTarget = target;
+            _activeCastAimPoint = ResolveCastAimPoint(s, target, isSupport, isFreeCast);
+            _activeCastRange = range;
+            _activeCastIsSupport = isSupport;
+            _activeCastIsFreeCast = isFreeCast;
+            _activeCastWasRecoveryCancel = cancelledRecovery;
+            _activeCastMoveHeldAtStart = !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.04f;
+            _heroTookHitDuringCast = false;
+            _bossStunHardCcInterrupt = false;
+
+            _scene?.ClearClickMove();
+            if (!isSupport && !string.Equals(s.SkillId, PhysicsDefyingSpellRules.ZeroGCrystalBloomId, StringComparison.OrdinalIgnoreCase))
+                _scene?.FaceHeroTowards(_activeCastAimPoint);
+
+            if (_scene != null && Hero != null)
+                _scene.HeroStatusMoveMultiplier = ApplyCastAndPassiveMoveMultiplier(MapStatusRules.MoveSpeedMultiplier(Hero.Statuses));
+
+            SkillVfxLayers.NoteSkillElement(s.SkillId, s.Element);
+            SkillVfxLayers.NoteSkillArchetype(s.SkillId, SkillVfxArchetypeCatalog.ResolveForSkill(s.SkillId, s.Element, s.IsHeal, s.IsSelfOrPartyBuff));
+
+            var vfxLayers = ResolveHeroVfxLayers();
+            vfxLayers?.StartCastChannelLoop(s.SkillId, spec.CastAnimationSchool, s.Element, _activeCast.TotalCastSeconds, ResolveCastCircleRadius(s));
+
+            var castHud = ResolveHeroCastBarHud();
+            castHud?.BeginCastDisplay(_activeCast, s.DisplayName, s.OwnerClassId);
+
+            SfxBus.RaiseCastStart(s.SkillId, spec.CastAnimationSchool, HeroPos, _activeCast.TotalCastSeconds);
+
+            var ha = _scene != null ? _scene.HeroAnimator : null;
+            HeroCastAnimBridge.PlayChannelLoop(ha, s.SkillId, spec.CastAnimationSchool, ResolveControlledHeroIsFemale(ha), _activeCast.TotalCastSeconds);
+        }
+
+        private void ClearActiveCastState()
+        {
+            _activeCast = null;
+            _activeCastSlot = null;
+            _castOwnerUnit = null;
+            _activeCastTarget = null;
+            _activeCastAimPoint = Vector3.zero;
+            _activeCastRange = 0f;
+            _activeCastIsSupport = false;
+            _activeCastIsFreeCast = false;
+            _activeCastWasRecoveryCancel = false;
+            _activeCastMoveHeldAtStart = false;
+            _heroTookHitDuringCast = false;
+            _bossStunHardCcInterrupt = false;
+            if (_scene != null && Hero != null)
+                _scene.HeroStatusMoveMultiplier = ApplyCastAndPassiveMoveMultiplier(MapStatusRules.MoveSpeedMultiplier(Hero.Statuses));
+        }
+
+        private void CancelActiveCastSilently()
+        {
+            if (_activeCast == null) return;
+            if (_activeCast.IsActive)
+                SkillCastRules.TryCancelCast(_activeCast, "aborted", out _);
+            ResolveHeroCastBarHud()?.Hide();
+            ResolveHeroVfxLayers()?.CancelCastChannelLoop();
+            if (_scene != null)
+                HeroCastAnimBridge.CancelCast(_scene.HeroAnimator);
+            ClearActiveCastState();
+        }
+
+        private void HandleCastInterrupted(string reason)
+        {
+            string sid = _activeCastSlot != null ? _activeCastSlot.SkillId : (_activeCast != null ? _activeCast.SkillId : "");
+            string school = _activeCast != null && _activeCast.Spec != null ? _activeCast.Spec.CastAnimationSchool : "";
+            SfxBus.RaiseCastInterrupt(sid, school, HeroPos, reason ?? "");
+            ResolveHeroCastBarHud()?.InterruptCastDisplay(reason ?? "");
+            ResolveHeroVfxLayers()?.CancelCastChannelLoop();
+            if (_scene != null)
+                HeroCastAnimBridge.CancelCast(_scene.HeroAnimator);
+            ClearActiveCastState();
+        }
+
+        private void TickActiveCast(float dt)
+        {
+            if (_activeCast == null || !_activeCast.IsActive) return;
+
+            // 1. Troca de líder [TAB], morte do herói ou perda de cena -> aborto limpo sem gastar MP/CD
+            if (Hero == null || !ReferenceEquals(_castOwnerUnit, Hero) || _heroDeathTimer > 0f || Hero.IsDowned || Hero.CurrentHp <= 0)
+            {
+                CancelActiveCastSilently();
+                return;
+            }
+
+            // 2. Cancelamento explícito (ESC / Botão B no controle) — 100% reembolso de MP e CD
+            var gp = UnityEngine.InputSystem.Gamepad.current;
+            bool explicitCancel = GameInputBindings.WasPressed(GameInputAction.Cancel)
+                || (gp != null && gp.buttonEast.wasPressedThisFrame);
+            if (explicitCancel)
+            {
+                SkillCastRules.TryCancelCast(_activeCast, "cancel", out _);
+                HandleCastInterrupted("cancel");
+                return;
+            }
+
+            // 3. Esquiva-Cancelamento (LeftShift / RT — permitido mesmo fora de combate enquanto conjura!)
+            bool padDodge = PadDodgePressed();
+            bool dodgePressed = padDodge || GameInputBindings.WasPressed(GameInputAction.SprintDodge);
+            if (dodgePressed && !IsHeroRooted && _dodge.CanStart && _heroDrive == null)
+            {
+                SkillCastRules.TryCancelCast(_activeCast, "dodge", out _);
+                HandleCastInterrupted("dodge");
+                _dodgeFromPad = padDodge;
+                _scene?.SuppressSprintUntilRelease();
+                StartDodge();
+                return;
+            }
+
+            // 4. Intenção de movimento (NUNCA usar Space, que é ataque primário; usar WASD/Setas/Analógico/Pulo com 0,14s de graça ao soltar!)
+            Vector2 moveVec = UIInputBlocker.AreGameplayKeysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
+            bool hasMoveInput = moveVec.sqrMagnitude > 0.04f;
+            if (!hasMoveInput) _activeCastMoveHeldAtStart = false;
+            bool jumpPressed = !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.WasJumpPressed();
+            bool moved = jumpPressed || (hasMoveInput && (!_activeCastMoveHeldAtStart || _activeCast.ElapsedSeconds >= 0.14f));
+
+            if (_activeCastTarget != null && IsAlive(_activeCastTarget))
+            {
+                _activeCastAimPoint = GroundAt(_activeCastTarget);
+                _scene?.FaceHeroTowards(_activeCastAimPoint);
+            }
+
+            // 5. Hard-CC (respeita GrantsSilenceImmunity + Stun do Boss) e Pushback por golpe
+            bool hardCc = _bossStunHardCcInterrupt || HasCastInterruptingHardCc(Hero);
+            _bossStunHardCcInterrupt = false;
+            bool tookHit = _heroTookHitDuringCast;
+            _heroTookHitDuringCast = false;
+
+            int prevPushbacks = _activeCast.PushbacksApplied;
+            SkillCastRules.TryAdvanceCast(_activeCast, dt, moved, hardCc, tookHit, out CastStatePhase nextPhase);
+
+            if (_activeCast.PushbacksApplied > prevPushbacks)
+            {
+                float pbSec = _activeCast.Spec != null ? _activeCast.Spec.PushbackPerHitSeconds : SkillCastRules.DefaultPushbackSeconds;
+                ResolveHeroCastBarHud()?.NotifyPushback(pbSec, _activeCast.PushbacksApplied);
+                HeroCastAnimBridge.ExtendFallbackChannelIfNeeded(_scene != null ? _scene.HeroAnimator : null, _activeCast.RemainingSeconds);
+            }
+
+            switch (nextPhase)
+            {
+                case CastStatePhase.Channeling:
+                case CastStatePhase.Releasing:
+                    ResolveHeroCastBarHud()?.UpdateCastDisplay(_activeCast);
+                    ResolveHeroVfxLayers()?.UpdateCastChannelLoop(_activeCast.Progress01, dt);
+                    break;
+
+                case CastStatePhase.Interrupted:
+                    HandleCastInterrupted(_activeCast.CancelReason);
+                    break;
+
+                case CastStatePhase.Completed:
+                    CompleteAndDispatchActiveCast();
+                    break;
+            }
+        }
+
+        private void CompleteAndDispatchActiveCast()
+        {
+            var slot = _activeCastSlot;
+            var cast = _activeCast;
+            var target = _activeCastTarget;
+            Vector3 aimPoint = _activeCastAimPoint;
+            float range = _activeCastRange;
+            bool isSupport = _activeCastIsSupport;
+            bool isFreeCast = _activeCastIsFreeCast;
+            bool wasRecoveryCancel = _activeCastWasRecoveryCancel;
+
+            if (slot == null || cast == null || Hero == null)
+            {
+                CancelActiveCastSilently();
+                return;
+            }
+
+            // Alvo perdido em magia estritamente direcionada: tenta realocar perto; se não houver, cancela sem gastar MP/CD!
+            bool requiresLivingTarget = !isSupport && !isFreeCast && !IsSelfOrGroundPhysicsSpell(slot.SkillId);
+            if (requiresLivingTarget && (target == null || !IsAlive(target)))
+            {
+                float searchRange = Mathf.Max(range, SlotRangeMeters(slot)) + 2.0f;
+                target = FindAutoTarget(HeroPos, searchRange, false);
+                if (target != null)
+                {
+                    aimPoint = GroundAt(target);
+                }
+                else if (!PhysicsDefyingSpellRules.IsPhysicsDefyingSpell(slot.SkillId))
+                {
+                    HandleCastInterrupted("no_target");
+                    _scene?.Toast("Alvo perdido — conjuração cancelada.");
+                    return;
+                }
+            }
+
+            // Deduz MP, Cooldown e GCD ESTRITAMENTE aqui via Core SkillCastRules.TryCommitCastCompletionResources!
+            int effMp = EffectiveSkillMpCost(slot);
+            bool committedOk = SkillCastRules.TryCommitCastCompletionResources(
+                Hero, cast, effMp, slot.CooldownTotalSeconds, triggerGlobalCooldown: true);
+            if (!committedOk)
+            {
+                HandleCastInterrupted("insufficient_mp");
+                _scene?.Toast($"MP insuficiente para concluir {slot.DisplayName}!");
+                return;
+            }
+
+            string school = cast.Spec != null ? cast.Spec.CastAnimationSchool : "";
+            SfxBus.RaiseCastRelease(slot.SkillId, school, HeroPos);
+            ResolveHeroCastBarHud()?.CompleteCastDisplay();
+            ResolveHeroVfxLayers()?.CompleteCastChannelLoop();
+            var ha = _scene != null ? _scene.HeroAnimator : null;
+            HeroCastAnimBridge.PlayRelease(ha, slot.SkillId, school, ResolveControlledHeroIsFemale(ha));
+
+            // Limpa _activeCast ANTES do disparo (100% seguro contra reentrância!)
+            ClearActiveCastState();
+
+            _combatFlow.RegisterSkillCast(slot.SkillId, slot.CooldownTotalSeconds >= 60f, wasRecoveryCancel);
+            if (!slot.IsBasicFreeSkill) Session?.NotifyWorldSkillCast(1);
+            _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(HeroBasicAttackInterval, _combatFlow.Flow01);
+
+            if (PhysicsDefyingSpellRules.IsPhysicsDefyingSpell(slot.SkillId))
+            {
+                TryExecutePhysicsDefyingSpell(slot, target, aimPoint);
+                return;
+            }
+
+            if (isSupport)
+            {
+                ExecuteSupportSkill(slot, alreadyPaid: true);
+                return;
+            }
+
+            if (isFreeCast)
+            {
+                ExecuteFreeCast(slot, wasRecoveryCancel, alreadyPaid: true, precomputedCenter: aimPoint);
+                return;
+            }
+
+            Vector3 tp = target != null && IsAlive(target) ? EnemyPos(target) : aimPoint;
+            PlanetDiscover.Presentation.Vfx.SkillMultiStageChoreographyDirector.TriggerSkillChoreography(slot.SkillId, HeroPos, tp);
+            if (slot.IsBasicFreeSkill || !TryStartTypedSkill(slot, target, range))
+                StartHeroStrike(target, slot.IsBasicFreeSkill ? slot.PowerMultiplier : SkillPowerAgainst(slot, target), !slot.IsBasicFreeSkill, slot.Element, slot.SkillId, range);
+        }
+
         // ===== Tick (chamado pelo Tick principal antes da entrada de combate) =====
         private void TickSkillRuntime(float dt)
         {
@@ -96,6 +884,8 @@ namespace PlanetDiscover.Presentation
             TickHeroDrive(dt);
             TickProjectiles(dt);
             TickTelegraphs(dt);
+            TickPhysicsDefyingSpells(dt);
+            TickActiveCast(dt);
             TickMapStatuses(dt);
 
             var ha = _scene.HeroAnimator;
@@ -106,7 +896,7 @@ namespace PlanetDiscover.Presentation
                 ha.TimedActionElapsed,
                 ha.CurrentTimedAction.ImpactSeconds);
 
-            if (_queuedFreeCast != null && (!committed || canCancelBasicRecovery))
+            if (!IsHeroCastingActive && _queuedFreeCast != null && (!committed || canCancelBasicRecovery))
             {
                 var q = _queuedFreeCast;
                 if (Hero.IsOnGlobalCooldown)
@@ -116,10 +906,12 @@ namespace PlanetDiscover.Presentation
                 else
                 {
                     _queuedFreeCast = null;
-                    if (Hero.GetEffectiveSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= q.MpCost)
+                    if (Hero.GetEffectiveSkillCooldown(q.SkillId) <= 0.01f && Hero.CurrentMp >= EffectiveSkillMpCost(q))
                     {
                         if (committed && canCancelBasicRecovery) ha.CancelTimedAction(blendToIdle: false);
-                        ExecuteFreeCast(q);
+                        WorldEnemy queuedTarget = _hovered ?? _target;
+                        if (queuedTarget != null && !IsTargetable(queuedTarget)) queuedTarget = null;
+                        TryBeginOrExecuteSkillSlot(q, queuedTarget, isSupport: false, isFreeCast: true, cancelledRecovery: committed && canCancelBasicRecovery);
                         committed = true;
                     }
                 }
@@ -128,7 +920,7 @@ namespace PlanetDiscover.Presentation
             HandleDodgeInput(committed);
 
             // Drena Input Buffer AAA com TTL (Relíquia [X] ou Skill [1-8] pressionada um instante antes do fim do CD/GCD!)
-            if ((!committed || canCancelBasicRecovery) && _heroDeathTimer <= 0f)
+            if (!IsHeroCastingActive && (!committed || canCancelBasicRecovery) && _heroDeathTimer <= 0f)
             {
                 if (_fluidBuffer.HasBufferedRelic)
                 {
@@ -146,7 +938,7 @@ namespace PlanetDiscover.Presentation
                     if (slots != null && bSlot < slots.Count)
                     {
                         var bs = slots[bSlot];
-                        if (bs.HasSkill && bs.IsUnlocked && Hero.GetEffectiveSkillCooldown(bs.SkillId) <= 0.01f && Hero.CurrentMp >= bs.MpCost)
+                        if (bs.HasSkill && bs.IsUnlocked && Hero.GetEffectiveSkillCooldown(bs.SkillId) <= 0.01f && Hero.CurrentMp >= EffectiveSkillMpCost(bs))
                         {
                             _fluidBuffer.TryConsume(BufferedCombatActionKind.SkillSlot, out _);
                             if (committed && canCancelBasicRecovery) ha.CancelTimedAction(blendToIdle: false);
@@ -167,10 +959,10 @@ namespace PlanetDiscover.Presentation
             return st;
         }
 
-        // ===== Skills sem alvo (área em volta de si, mira no chão): saem na hora =====
+        // ===== Skills sem alvo (área em volta de si, mira no chão): respeitam Casting Time =====
         private bool TryFreeCastSlot(ClassSkillBarSlotData s)
         {
-            if (s.IsBasicFreeSkill) return false;
+            if (s == null || s.IsBasicFreeSkill || PhysicsDefyingSpellRules.IsPhysicsDefyingSpell(s.SkillId)) return false;
             var d = SkillDeliveryRules.ForSlot(s);
             if (d.Type != SkillDeliveryType.AreaAroundSelf && d.Type != SkillDeliveryType.GroundTarget) return false;
             var ha = _scene.HeroAnimator;
@@ -181,42 +973,32 @@ namespace PlanetDiscover.Presentation
                 ha.CurrentTimedAction.ImpactSeconds);
             if (ha != null && ha.IsActionCommitted && !canCancelBasic) { _queuedFreeCast = s; return true; }
             if (ha != null && canCancelBasic) ha.CancelTimedAction(blendToIdle: false);
-            ExecuteFreeCast(s, canCancelBasic);
+            TryBeginOrExecuteSkillSlot(s, null, isSupport: false, isFreeCast: true, cancelledRecovery: canCancelBasic);
             return true;
         }
 
-        private void ExecuteFreeCast(ClassSkillBarSlotData s, bool cancelledRecovery = false)
+        private void ExecuteFreeCast(ClassSkillBarSlotData s, bool cancelledRecovery = false, bool alreadyPaid = false, Vector3? precomputedCenter = null)
         {
             if (_heroDeathTimer > 0f) return;
             var d = SkillDeliveryRules.ForSlot(s);
             Vector3 hp = HeroPos;
-            Vector3 center = new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
-            if (d.Type == SkillDeliveryType.GroundTarget)
-            {
-                Vector3 aim;
-                var mouse = UnityEngine.InputSystem.Mouse.current;
-                Vector3 g = default;
-                bool cursorOk = mouse != null && TryGetGroundPoint(mouse.position.ReadValue(), out g);
-                bool hasTarget = _target != null && IsTargetable(_target);
-                switch (SkillDeliveryRules.ResolveGroundTargetAimSource(hasTarget, cursorOk))
-                {
-                    case GroundTargetAimSource.SelectedTarget: aim = GroundAt(_target); break;
-                    case GroundTargetAimSource.CursorGround: aim = g; break;
-                    default: aim = hp + (_scene.HeroTransform != null ? _scene.HeroTransform.forward : Vector3.forward) * d.RangeMeters; break;
-                }
-                Vector3 dir = aim - hp; dir.y = 0f;
-                float want = Mathf.Min(d.RangeMeters, dir.magnitude);
-                // Centro só em chão andável alcançável em linha reta pelo grid (não atravessa célula 0 nem penhasco)
-                center = SkillDeliveryRules.ResolveLineEnd(new Vector3(hp.x, aim.y, hp.z), dir, want, SkillDeliveryRules.GridProbeStepMeters, GridCanMove);
-                center.y = aim.y;
-            }
+            Vector3 center = precomputedCenter.HasValue
+                ? precomputedCenter.Value
+                : new Vector3(hp.x, _scene.CurrentHeroGroundY, hp.z);
+            if (!precomputedCenter.HasValue && d.Type == SkillDeliveryType.GroundTarget)
+                center = ResolveGroundAimPoint(d.RangeMeters);
 
-            Hero.CurrentMp -= s.MpCost;
-            if (s.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
-            Hero.TriggerGlobalCooldown();
-            // Weaving fluido: permite emendar golpe básico logo após a skill em vez de travar por 2.20s!
-            _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(HeroBasicAttackInterval, _combatFlow.Flow01);
-            _combatFlow.RegisterSkillCast(s.SkillId, s.CooldownTotalSeconds >= 60f, cancelledRecovery);
+            if (!alreadyPaid)
+            {
+                int effMp = EffectiveSkillMpCost(s);
+                Hero.CurrentMp = Math.Max(0, Hero.CurrentMp - effMp);
+                if (s.CooldownTotalSeconds > 0.01f) Hero.SetSkillCooldown(s.SkillId, s.CooldownTotalSeconds);
+                Hero.TriggerGlobalCooldown();
+                // Weaving fluido: permite emendar golpe básico logo após a skill em vez de travar por 2.20s!
+                _basicCd = CombatFluidityRules.ComputePostSkillBasicCooldown(HeroBasicAttackInterval, _combatFlow.Flow01);
+                _combatFlow.RegisterSkillCast(s.SkillId, s.CooldownTotalSeconds >= 60f, cancelledRecovery);
+                if (!s.IsBasicFreeSkill) Session?.NotifyWorldSkillCast(1);
+            }
             RegisterCast(s);
             _scene.ClearClickMove();
             if (d.Type == SkillDeliveryType.GroundTarget) _scene.FaceHeroTowards(center);
@@ -334,7 +1116,7 @@ namespace PlanetDiscover.Presentation
                     Vector3 dashTargetPt = tp;
                     Color dashC1 = spec != null ? spec.PrimaryColor : new Color(1f, 0.72f, 0.30f);
                     Color dashC2 = spec != null ? spec.SecondaryColor : new Color(0.89f, 0.96f, 1f);
-                    float dashScale = spec != null ? spec.Scale : 1f;
+                    float dashScale = Mathf.Clamp(spec != null ? spec.Scale : 1f, 0.7f, 1.45f);
                     _pendingHits.Add(new PendingHit
                     {
                         Timer = startAt,
@@ -390,6 +1172,7 @@ namespace PlanetDiscover.Presentation
         private float PlaySkillGesture(string skillId, Vector3? face, ElementType element = ElementType.Physical)
         {
             SkillVfxLayers.NoteSkillElement(skillId, element); // antes do WindupStart (a carga na mão usa o elemento)
+            SkillVfxLayers.NoteSkillArchetype(skillId, SkillVfxArchetypeCatalog.ResolveForSkill(skillId, element));
             var anim = _scene.HeroAnimator;
             if (anim == null) return 0f;
             var spec = CharacterActionProfileCatalog.GetSkillChoreography(skillId);
@@ -704,7 +1487,7 @@ namespace PlanetDiscover.Presentation
             if (IsHeroRooted) { _dodgeBuffered = false; return; } // Enraizado pelas Raízes Sísmicas: sem esquiva
             bool padPressed = PadDodgePressed(); // RT: mesmo botão de correr do controle (glifo SprintOrDodge = Shift / RT)
             bool pressed = padPressed || GameInputBindings.WasPressed(GameInputAction.SprintDodge);
-            if (pressed && IsInCombatForDodge())
+            if (pressed && (IsInCombatForDodge() || IsHeroCastingActive))
             {
                 _dodgeBuffered = true;
                 _dodgeFromPad = padPressed;
@@ -717,7 +1500,7 @@ namespace PlanetDiscover.Presentation
 
             var ha = _scene.HeroAnimator;
             bool isCurrentlyDodge = ha != null && string.Equals(ha.CurrentTimedActionTag, "dodge", StringComparison.Ordinal);
-            bool canCancel = !committed || (ha != null && CombatFluidityRules.CanDodgeCancelTimedAction(
+            bool canCancel = !committed || IsHeroCastingActive || (ha != null && CombatFluidityRules.CanDodgeCancelTimedAction(
                 ha.IsTimedActionActive, ha.TimedActionElapsed, ha.CurrentTimedAction.ImpactSeconds, isCurrentlyDodge));
             if (!canCancel) return;
 
@@ -727,7 +1510,12 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            if (committed && ha != null)
+            if (IsHeroCastingActive)
+            {
+                SkillCastRules.TryCancelCast(_activeCast, "dodge", out _);
+                HandleCastInterrupted("dodge");
+            }
+            else if (committed && ha != null)
             {
                 // Cancela golpes pendentes se abortou durante windup inicial (evita "golpe fantasma" durante a esquiva!)
                 if (ha.TimedActionElapsed < ha.CurrentTimedAction.ImpactSeconds)
@@ -822,6 +1610,8 @@ namespace PlanetDiscover.Presentation
         /// soltava a área no ponto seguro), sem investida/esquiva em andamento e sem projétil voando.</summary>
         private void ResetSkillRuntimeOnHeroDeath()
         {
+            CancelActiveCastSilently();
+            CleanupAllPhysicsDefyingSpells(restoreGround: true);
             _heroDrive = null;
             _queuedFreeCast = null;
             _dodgeBuffered = false;

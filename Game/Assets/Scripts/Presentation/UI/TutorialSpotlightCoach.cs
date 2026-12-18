@@ -1,25 +1,394 @@
 using System;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UIElements;
 
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
-    /// Coach visual AAA para tutoriais interativos (inspirado em Genshin Impact / Diablo IV / BG3):
-    /// - Recorte de foco ("spotlight") com 4 cortinas periféricas + vinheta suave de desfoque/escurecimento
-    ///   ao redor do elemento-alvo real da UI (ou de um retângulo lógico do HUD).
+    /// Tema visual AAA unificado dos tutoriais de Planet Discover (nível Honkai Star Rail / Lost Ark / Diablo IV):
+    /// carrega em cache as 5 artes 9-slice/RGBA exclusivas de <c>Resources/Textures/UI/Tutorial/</c> e o shader
+    /// <c>Resources/Shaders/UI/UI_TutorialSpotlightBlur.shader</c>, fornecendo moldura cósmica Anunnaki,
+    /// medalhão de passo, botões primário/secundário esculpidos, ponteiro holográfico e animação suave de entrada.
+    /// </summary>
+    public static class TutorialAaaTheme
+    {
+        public const string ModalFramePath = "Textures/UI/Tutorial/frame_tutorial_modal_aaa";
+        public const string StepBadgePath = "Textures/UI/Tutorial/badge_tutorial_step_aaa";
+        public const string NextButtonPath = "Textures/UI/Tutorial/btn_tutorial_next_aaa";
+        public const string SkipButtonPath = "Textures/UI/Tutorial/btn_tutorial_skip_aaa";
+        public const string PointerBeaconPath = "Textures/UI/Tutorial/pointer_tutorial_beacon_aaa";
+        public const string SpotlightBlurShaderPath = "Shaders/UI/UI_TutorialSpotlightBlur";
+
+        public static readonly Color ObsidianDeep = new Color(0.032f, 0.052f, 0.105f, 0.94f);
+        public static readonly Color ObsidianGlass = new Color(0.045f, 0.075f, 0.145f, 0.88f);
+        public static readonly Color GoldBright = new Color(0.98f, 0.86f, 0.48f, 1f);
+        public static readonly Color GoldWarm = new Color(0.92f, 0.74f, 0.30f, 1f);
+        public static readonly Color CyanGlow = new Color(0.28f, 0.90f, 1.00f, 1f);
+        public static readonly Color PrimaryButtonInk = new Color(0.09f, 0.05f, 0.01f, 1f);
+        public static readonly Color SecondaryButtonInk = new Color(0.88f, 0.94f, 1.00f, 1f);
+
+        private static Texture2D _modalFrame;
+        private static Texture2D _stepBadge;
+        private static Texture2D _nextButton;
+        private static Texture2D _skipButton;
+        private static Texture2D _pointerBeacon;
+        private static Shader _blurShader;
+        private static bool _loadedTextures;
+        private static bool _loadedShader;
+
+        public static Texture2D LoadModalFrame()
+        {
+            EnsureTexturesLoaded();
+            return _modalFrame;
+        }
+
+        public static Texture2D LoadStepBadge()
+        {
+            EnsureTexturesLoaded();
+            return _stepBadge;
+        }
+
+        public static Texture2D LoadNextButton()
+        {
+            EnsureTexturesLoaded();
+            return _nextButton;
+        }
+
+        public static Texture2D LoadSkipButton()
+        {
+            EnsureTexturesLoaded();
+            return _skipButton;
+        }
+
+        public static Texture2D LoadPointerBeacon()
+        {
+            EnsureTexturesLoaded();
+            return _pointerBeacon;
+        }
+
+        public static Shader LoadSpotlightBlurShader()
+        {
+            if (!_loadedShader || _blurShader == null)
+            {
+                _loadedShader = true;
+                _blurShader = Resources.Load<Shader>(SpotlightBlurShaderPath)
+                              ?? Shader.Find("UI/TutorialSpotlightBlur");
+            }
+            return _blurShader;
+        }
+
+        private static void EnsureTexturesLoaded()
+        {
+            if (_loadedTextures && _modalFrame != null) return;
+            _loadedTextures = true;
+            _modalFrame = Resources.Load<Texture2D>(ModalFramePath);
+            _stepBadge = Resources.Load<Texture2D>(StepBadgePath);
+            _nextButton = Resources.Load<Texture2D>(NextButtonPath);
+            _skipButton = Resources.Load<Texture2D>(SkipButtonPath);
+            _pointerBeacon = Resources.Load<Texture2D>(PointerBeaconPath);
+        }
+
+        /// <summary>
+        /// Aplica a moldura 9-slice AAA <c>frame_tutorial_modal_aaa.png</c> em qualquer cartão de tutorial
+        /// (com safe-area calibrada abaixo da crista superior e fallback elegante caso a textura não carregue).
+        /// </summary>
+        public static void ApplyModalFrame(VisualElement card, Color accent, bool compact = false)
+        {
+            if (card == null) return;
+            var frame = LoadModalFrame();
+            card.AddToClassList("pd-has-art-bg");
+            card.AddToClassList(CosmicThemeApplier.SkipClass);
+            card.AddToClassList(SolidTextBackdrop.SkipClass);
+            card.style.overflow = Overflow.Hidden;
+
+            if (frame != null)
+            {
+                card.style.backgroundImage = new StyleBackground(frame);
+                card.style.backgroundColor = Color.clear;
+                card.style.unityBackgroundImageTintColor = Color.white;
+                card.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                card.style.unitySliceLeft = 128;
+                card.style.unitySliceRight = 128;
+                card.style.unitySliceTop = 148;
+                card.style.unitySliceBottom = 84;
+                card.style.unitySliceScale = compact ? 0.40f : 0.50f;
+                card.style.borderTopWidth = 0;
+                card.style.borderBottomWidth = 0;
+                card.style.borderLeftWidth = 0;
+                card.style.borderRightWidth = 0;
+                card.style.borderTopLeftRadius = 0;
+                card.style.borderTopRightRadius = 0;
+                card.style.borderBottomLeftRadius = 0;
+                card.style.borderBottomRightRadius = 0;
+                card.style.paddingLeft = compact ? 28 : 36;
+                card.style.paddingRight = compact ? 28 : 36;
+                card.style.paddingTop = compact ? 60 : 76;
+                card.style.paddingBottom = compact ? 26 : 32;
+            }
+            else
+            {
+                card.style.backgroundColor = ObsidianDeep;
+                card.style.borderTopWidth = 2.5f;
+                card.style.borderBottomWidth = 2f;
+                card.style.borderLeftWidth = 1.6f;
+                card.style.borderRightWidth = 1.6f;
+                card.style.borderTopColor = CyanGlow;
+                card.style.borderBottomColor = GoldWarm;
+                card.style.borderLeftColor = CosmicTheme.WithAlpha(accent, 0.72f);
+                card.style.borderRightColor = CosmicTheme.WithAlpha(accent, 0.72f);
+                card.style.borderTopLeftRadius = 14;
+                card.style.borderTopRightRadius = 14;
+                card.style.borderBottomLeftRadius = 14;
+                card.style.borderBottomRightRadius = 14;
+                card.style.paddingLeft = compact ? 22 : 28;
+                card.style.paddingRight = compact ? 22 : 28;
+                card.style.paddingTop = compact ? 18 : 22;
+                card.style.paddingBottom = compact ? 16 : 20;
+            }
+        }
+
+        /// <summary>Cria o emblema geométrico dourado-ciano <c>badge_tutorial_step_aaa.png</c> para cabeçalhos de passo.</summary>
+        public static VisualElement CreateStepBadge(float size = 34f, string name = "pd_tutorial_step_badge")
+        {
+            var host = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
+            host.style.width = size;
+            host.style.height = size;
+            host.style.minWidth = size;
+            host.style.minHeight = size;
+            host.style.flexShrink = 0;
+            host.style.marginRight = 8;
+            host.style.alignItems = Align.Center;
+            host.style.justifyContent = Justify.Center;
+
+            var tex = LoadStepBadge();
+            if (tex != null)
+            {
+                var img = new Image { image = tex, scaleMode = ScaleMode.ScaleToFit, pickingMode = PickingMode.Ignore };
+                img.style.width = Length.Percent(100);
+                img.style.height = Length.Percent(100);
+                host.Add(img);
+            }
+            else
+            {
+                host.style.backgroundColor = new Color(0.08f, 0.16f, 0.28f, 0.95f);
+                host.style.borderTopWidth = host.style.borderBottomWidth = host.style.borderLeftWidth = host.style.borderRightWidth = 1.5f;
+                host.style.borderTopColor = host.style.borderBottomColor = host.style.borderLeftColor = host.style.borderRightColor = GoldWarm;
+                host.style.borderTopLeftRadius = host.style.borderTopRightRadius =
+                    host.style.borderBottomLeftRadius = host.style.borderBottomRightRadius = size * 0.5f;
+            }
+            return host;
+        }
+
+        /// <summary>Aplica a arte AAA dourada-ciano <c>btn_tutorial_next_aaa.png</c> no botão primário (Próximo / Concluir).</summary>
+        public static void ApplyPrimaryButton(Button btn, float height = 42f, float minWidth = 152f)
+        {
+            if (btn == null) return;
+            var tex = LoadNextButton();
+            btn.AddToClassList("pd-has-art-bg");
+            btn.style.height = height;
+            btn.style.minHeight = height;
+            btn.style.minWidth = minWidth;
+            btn.style.paddingLeft = 24;
+            btn.style.paddingRight = 24;
+            btn.style.paddingTop = 0;
+            btn.style.paddingBottom = 0;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+
+            if (tex != null)
+            {
+                btn.style.backgroundImage = new StyleBackground(tex);
+                btn.style.backgroundColor = Color.clear;
+                btn.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                btn.style.unitySliceLeft = 0;
+                btn.style.unitySliceRight = 0;
+                btn.style.unitySliceTop = 0;
+                btn.style.unitySliceBottom = 0;
+                btn.style.borderTopWidth = btn.style.borderBottomWidth = btn.style.borderLeftWidth = btn.style.borderRightWidth = 0;
+                btn.style.borderTopLeftRadius = btn.style.borderTopRightRadius = btn.style.borderBottomLeftRadius = btn.style.borderBottomRightRadius = 0;
+                btn.style.color = PrimaryButtonInk;
+                btn.style.unityBackgroundImageTintColor = Color.white;
+                AttachArtHoverFx(btn, Color.white, new Color(1.08f, 1.06f, 0.98f, 1f), new Color(0.92f, 0.88f, 0.80f, 1f));
+            }
+            else
+            {
+                btn.style.backgroundColor = new Color(0.92f, 0.72f, 0.24f, 0.98f);
+                btn.style.color = PrimaryButtonInk;
+                btn.style.borderTopWidth = btn.style.borderBottomWidth = btn.style.borderLeftWidth = btn.style.borderRightWidth = 1.5f;
+                btn.style.borderTopColor = btn.style.borderBottomColor = btn.style.borderLeftColor = btn.style.borderRightColor = GoldBright;
+                btn.style.borderTopLeftRadius = btn.style.borderTopRightRadius = btn.style.borderBottomLeftRadius = btn.style.borderBottomRightRadius = 8;
+            }
+        }
+
+        /// <summary>Aplica a arte AAA obsidiana-prata-ciano <c>btn_tutorial_skip_aaa.png</c> em botões secundários (Pular / Voltar).</summary>
+        public static void ApplySecondaryButton(Button btn, float height = 42f, float minWidth = 128f, bool cyanTint = false)
+        {
+            if (btn == null) return;
+            var tex = LoadSkipButton();
+            btn.AddToClassList("pd-has-art-bg");
+            btn.style.height = height;
+            btn.style.minHeight = height;
+            btn.style.minWidth = minWidth;
+            btn.style.paddingLeft = 20;
+            btn.style.paddingRight = 20;
+            btn.style.paddingTop = 0;
+            btn.style.paddingBottom = 0;
+            btn.style.unityFontStyleAndWeight = FontStyle.Bold;
+            btn.style.unityTextAlign = TextAnchor.MiddleCenter;
+            btn.style.whiteSpace = WhiteSpace.NoWrap;
+
+            if (tex != null)
+            {
+                btn.style.backgroundImage = new StyleBackground(tex);
+                btn.style.backgroundColor = Color.clear;
+                btn.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
+                btn.style.unitySliceLeft = 0;
+                btn.style.unitySliceRight = 0;
+                btn.style.unitySliceTop = 0;
+                btn.style.unitySliceBottom = 0;
+                btn.style.borderTopWidth = btn.style.borderBottomWidth = btn.style.borderLeftWidth = btn.style.borderRightWidth = 0;
+                btn.style.borderTopLeftRadius = btn.style.borderTopRightRadius = btn.style.borderBottomLeftRadius = btn.style.borderBottomRightRadius = 0;
+                btn.style.color = cyanTint ? new Color(0.76f, 0.96f, 1f, 1f) : SecondaryButtonInk;
+                Color baseTint = cyanTint ? new Color(0.92f, 1.00f, 1.06f, 1f) : Color.white;
+                Color hoverTint = cyanTint ? new Color(1.02f, 1.12f, 1.18f, 1f) : new Color(1.10f, 1.14f, 1.20f, 1f);
+                btn.style.unityBackgroundImageTintColor = baseTint;
+                AttachArtHoverFx(btn, baseTint, hoverTint, new Color(0.84f, 0.88f, 0.94f, 1f));
+            }
+            else
+            {
+                btn.style.backgroundColor = new Color(0.08f, 0.13f, 0.22f, 0.94f);
+                btn.style.color = cyanTint ? CyanGlow : SecondaryButtonInk;
+                btn.style.borderTopWidth = btn.style.borderBottomWidth = btn.style.borderLeftWidth = btn.style.borderRightWidth = 1.2f;
+                Color edge = cyanTint ? new Color(0.32f, 0.86f, 1f, 0.62f) : new Color(0.56f, 0.68f, 0.84f, 0.48f);
+                btn.style.borderTopColor = btn.style.borderBottomColor = btn.style.borderLeftColor = btn.style.borderRightColor = edge;
+                btn.style.borderTopLeftRadius = btn.style.borderTopRightRadius = btn.style.borderBottomLeftRadius = btn.style.borderBottomRightRadius = 8;
+            }
+        }
+
+        /// <summary>Anima entrada suave (scale + fade) do cartão AAA sem bloquear EditMode.</summary>
+        public static void PlayCardEntranceAnimation(VisualElement card)
+        {
+            if (card == null) return;
+            if (!Application.isPlaying || card.panel == null)
+            {
+                card.style.opacity = 1f;
+                card.style.scale = new Scale(Vector3.one);
+                return;
+            }
+
+            float startTime = Time.realtimeSinceStartup;
+            const float duration = 0.22f;
+            card.style.opacity = 0.08f;
+            card.style.scale = new Scale(new Vector3(0.94f, 0.94f, 1f));
+
+            IVisualElementScheduledItem anim = null;
+            anim = card.schedule.Execute(() =>
+            {
+                if (card.panel == null)
+                {
+                    anim?.Pause();
+                    return;
+                }
+                float t = Mathf.Clamp01((Time.realtimeSinceStartup - startTime) / duration);
+                float ease = 1f - (1f - t) * (1f - t) * (1f - t);
+                float sc = Mathf.Lerp(0.94f, 1f, ease);
+                card.style.opacity = Mathf.Lerp(0.08f, 1f, ease);
+                card.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                if (t >= 1f) anim?.Pause();
+            }).Every(16);
+        }
+
+        private static void AttachArtHoverFx(Button btn, Color idle, Color hover, Color down)
+        {
+            if (btn.ClassListContains("pd-tut-art-hover-wired")) return;
+            btn.AddToClassList("pd-tut-art-hover-wired");
+            btn.RegisterCallback<MouseEnterEvent>(_ =>
+            {
+                btn.style.unityBackgroundImageTintColor = hover;
+                btn.style.scale = new Scale(new Vector3(1.025f, 1.025f, 1f));
+            });
+            btn.RegisterCallback<MouseLeaveEvent>(_ =>
+            {
+                btn.style.unityBackgroundImageTintColor = idle;
+                btn.style.scale = new Scale(Vector3.one);
+            });
+            btn.RegisterCallback<PointerDownEvent>(_ =>
+            {
+                btn.style.unityBackgroundImageTintColor = down;
+                btn.style.scale = new Scale(new Vector3(0.975f, 0.975f, 1f));
+            });
+            btn.RegisterCallback<PointerUpEvent>(_ =>
+            {
+                btn.style.unityBackgroundImageTintColor = hover;
+                btn.style.scale = new Scale(Vector3.one);
+            });
+        }
+    }
+
+    /// <summary>Resultado geométrico determinístico do posicionamento do ponteiro holográfico fora do alvo e fora do modal.</summary>
+    public struct TutorialPointerPlacement
+    {
+        public Rect Bounds;
+        public Vector2 TipPoint;
+        public float AngleDegrees;
+        public Vector2 PullbackDirection;
+        /// <summary>0 = Esquerda do alvo, 1 = Direita do alvo, 2 = Acima do alvo, 3 = Abaixo do alvo.</summary>
+        public int Edge;
+    }
+
+    /// <summary>
+    /// Coach visual AAA para tutoriais interativos (nível Honkai Star Rail / Lost Ark / Diablo IV):
+    /// - Efeito real de **Backdrop Blur (Kawase/Gaussian multi-pass GPU via <c>UI_TutorialSpotlightBlur.shader</c>)**
+    ///   + vinheta cinematográfica ao redor do elemento focado, deixando o alvo **100% nítido e destacado** enquanto
+    ///   todo o resto da tela fica desfocado e escurecido (com fallback gracioso em EditMode / sem câmera).
     /// - No modo interativo (<see cref="BlockOutside"/> = true), cliques fora do alvo são bloqueados e pulsam o foco,
     ///   enquanto o buraco do spotlight fica 100% clicável para o jogador PRATICAR direto no botão real.
-    /// - Setinha/mãozinha animada (usa o cursor oficial do jogo em <see cref="GameCursorTheme.HandCursorPath"/> com
-    ///   fallback vetorial nítido) apontando para o objetivo com animação de clique + ondas expansivas.
-    /// - Posicionamento inteligente automático para acoplar o cartão compacto ao lado do alvo sem cobri-lo.
+    /// - Ponteiro holográfico AAA (<c>pointer_tutorial_beacon_aaa.png</c>) sempre posicionado na **borda externa** do
+    ///   alvo apontando PARA ele, com garantia geométrica de **JAMAIS sobrepor o cartão de texto ou sair da viewport**.
+    /// - Posicionamento inteligente automático do cartão de explicação no quadrante oposto ao alvo focado.
     /// </summary>
     public sealed class TutorialSpotlightCoach : VisualElement
     {
         public const string ElementName = "pd_tutorial_spotlight_coach";
+        public const string BlurBackdropName = "pd_tutorial_spotlight_blur_backdrop";
         public const string PointerName = "pd_tutorial_pointer_hand";
         public const string RingName = "pd_tutorial_focus_ring";
 
+        public const float MaxBackdropAlpha = 0.86f;
+        public const int MinBlurRtDimension = 64;
+        public const int MaxCaptureRtLongEdge = 512;
+        public const int MaxBlurRtLongEdge = 256;
+        public const int MaxCompositeRtLongEdge = 1024;
+
+        private const float DefaultPointerSize = 54f;
+        private const float PointerEdgeGap = 12f;
+        private const float PointerMaxTravel = 12f;
+        private const float PointerViewportMargin = 8f;
+        private const float CameraCaptureIntervalSec = 0.10f;
+        private const float CaptureArmTimeoutSec = 0.50f;
+
+        private static readonly int PropBlurRadius = Shader.PropertyToID("_BlurRadius");
+        private static readonly int PropFocusRect = Shader.PropertyToID("_FocusRect");
+        private static readonly int PropFeather = Shader.PropertyToID("_Feather");
+        private static readonly int PropCornerRadius = Shader.PropertyToID("_CornerRadius");
+        private static readonly int PropDimColor = Shader.PropertyToID("_DimColor");
+        private static readonly int PropVignetteStrength = Shader.PropertyToID("_VignetteStrength");
+        private static readonly int PropRingColor = Shader.PropertyToID("_RingColor");
+        private static readonly int PropRingSecondaryColor = Shader.PropertyToID("_RingSecondaryColor");
+        private static readonly int PropRingWidth = Shader.PropertyToID("_RingWidth");
+        private static readonly int PropAnimTime = Shader.PropertyToID("_AnimTime");
+        private static readonly int PropNudgeFlash = Shader.PropertyToID("_NudgeFlash");
+        private static readonly int PropSuccessFlash = Shader.PropertyToID("_SuccessFlash");
+        private static readonly int PropHasSourceTex = Shader.PropertyToID("_HasSourceTex");
+        private static readonly int PropHasFocusHole = Shader.PropertyToID("_HasFocusHole");
+        private static readonly int PropAspect = Shader.PropertyToID("_Aspect");
+        private static readonly int PropMaxOutsideAlpha = Shader.PropertyToID("_MaxOutsideAlpha");
+        private static readonly int PropFlipFocusY = Shader.PropertyToID("_FlipFocusY");
+
+        private readonly Image _blurBackdropImage;
         private readonly VisualElement _scrimTop;
         private readonly VisualElement _scrimBottom;
         private readonly VisualElement _scrimLeft;
@@ -30,7 +399,7 @@ namespace PlanetDiscover.Presentation.UI
         private readonly VisualElement _pointerVectorFallback;
 
         private bool _blockOutside = true;
-        private float _dimAlpha = 0.74f;
+        private float _dimAlpha = 0.68f;
         private float _padding = 8f;
         private Color _accent = CosmicTheme.Gold;
         private Color _accentSecondary = CosmicTheme.Cyan;
@@ -39,6 +408,7 @@ namespace PlanetDiscover.Presentation.UI
         private Rect _explicitTargetRect;
         private bool _hasExplicitRect;
         private bool _hasSpotlight;
+        private bool _backdropBlurOnly;
 
         private Rect _currentRect;
         private Rect _desiredRect;
@@ -46,15 +416,37 @@ namespace PlanetDiscover.Presentation.UI
 
         private VisualElement _calloutCard;
         private bool _autoPlaceCallout;
-        private float _calloutPreferredWidth = 376f;
+        private float _calloutPreferredWidth = 396f;
+        private Rect _avoidCardRect;
+        private bool _hasAvoidCardRect;
+        private Rect _currentPointerRect;
+        private TutorialPointerPlacement _lastPointerPlacement;
 
         private float _nudgeTime = -10f;
         private float _successTime = -10f;
         private float _lastTickTime;
         private IVisualElementScheduledItem _tick;
 
-        private Texture2D _handTex;
-        private bool _triedLoadHand;
+        private Texture2D _beaconTex;
+        private bool _triedLoadBeacon;
+
+        // Recursos GPU do efeito real de Backdrop Blur + Spotlight Cutout
+        private Material _blurMat;
+        private RenderTexture _captureRt;
+        private RenderTexture _blurPingRt;
+        private RenderTexture _blurPongRt;
+        private RenderTexture _compositeRt;
+        private GameObject _captureCamGo;
+        private Camera _captureCam;
+        private UniversalAdditionalCameraData _captureCamUrpData;
+        private float _lastCameraCaptureTime = -10f;
+        private bool _hasCapturedBackdrop;
+        private bool _gpuBlurActive;
+        private bool _urpCaptureHooked;
+        private bool _captureArmed;
+        private float _captureArmedTime = -10f;
+        private bool _capturePendingBlur;
+        private bool _isProcessingEndCamera;
 
         /// <summary>True = cliques fora do spotlight são bloqueados (tutorial de modal prático); False = mundo livre.</summary>
         public bool BlockOutside
@@ -90,10 +482,16 @@ namespace PlanetDiscover.Presentation.UI
         }
 
         public bool HasActiveSpotlight => _hasSpotlight;
+        public bool IsBackdropBlurOnly => _backdropBlurOnly;
+        public bool IsGpuBlurActive => _gpuBlurActive;
+        public bool IsCaptureArmed => _captureArmed;
+        public bool HasCapturedBackdrop => _hasCapturedBackdrop;
         public Rect CurrentSpotlightRect => _currentRect;
+        public Rect CurrentPointerRect => _currentPointerRect;
         public VisualElement PointerElement => _pointerHost;
+        public Image BlurBackdropElement => _blurBackdropImage;
 
-        public TutorialSpotlightCoach(bool blockOutside = true, float dimAlpha = 0.74f)
+        public TutorialSpotlightCoach(bool blockOutside = true, float dimAlpha = 0.68f)
         {
             name = ElementName;
             _blockOutside = blockOutside;
@@ -107,6 +505,22 @@ namespace PlanetDiscover.Presentation.UI
             style.bottom = 0;
             style.overflow = Overflow.Visible;
 
+            // Camada 0: Backdrop Blur GPU real + recorte spotlight transparente (100% nítido sobre o alvo)
+            _blurBackdropImage = new Image
+            {
+                name = BlurBackdropName,
+                scaleMode = ScaleMode.StretchToFill,
+                pickingMode = PickingMode.Ignore
+            };
+            _blurBackdropImage.style.position = Position.Absolute;
+            _blurBackdropImage.style.left = 0;
+            _blurBackdropImage.style.top = 0;
+            _blurBackdropImage.style.right = 0;
+            _blurBackdropImage.style.bottom = 0;
+            _blurBackdropImage.style.display = DisplayStyle.None;
+            Add(_blurBackdropImage);
+
+            // Camada 1: 4 cortinas de picking ao redor do furo (bloqueiam fora quando BlockOutside=true; fallback visual sem GPU)
             _scrimTop = CreateCurtain("SpotlightScrimTop");
             _scrimBottom = CreateCurtain("SpotlightScrimBottom");
             _scrimLeft = CreateCurtain("SpotlightScrimLeft");
@@ -116,6 +530,7 @@ namespace PlanetDiscover.Presentation.UI
             Add(_scrimLeft);
             Add(_scrimRight);
 
+            // Camada 2: Ornamentos vetoriais AAA (cantoneiras animadas, ondas de foco e linha-guia até o cartão)
             _fxCanvas = new VisualElement
             {
                 name = RingName,
@@ -130,14 +545,15 @@ namespace PlanetDiscover.Presentation.UI
             _fxCanvas.generateVisualContent += PaintSpotlightFx;
             Add(_fxCanvas);
 
+            // Camada 3: Ponteiro holográfico AAA (posicionado na borda externa do alvo, nunca sobre o cartão de texto)
             _pointerHost = new VisualElement
             {
                 name = PointerName,
                 pickingMode = PickingMode.Ignore
             };
             _pointerHost.style.position = Position.Absolute;
-            _pointerHost.style.width = 52;
-            _pointerHost.style.height = 52;
+            _pointerHost.style.width = DefaultPointerSize;
+            _pointerHost.style.height = DefaultPointerSize;
             _pointerHost.style.overflow = Overflow.Visible;
             _pointerHost.style.display = DisplayStyle.None;
 
@@ -156,7 +572,7 @@ namespace PlanetDiscover.Presentation.UI
             _pointerVectorFallback.style.top = 0;
             _pointerVectorFallback.style.right = 0;
             _pointerVectorFallback.style.bottom = 0;
-            _pointerVectorFallback.generateVisualContent += PaintVectorCursorArrow;
+            _pointerVectorFallback.generateVisualContent += PaintVectorBeaconArrow;
             _pointerHost.Add(_pointerVectorFallback);
 
             Add(_pointerHost);
@@ -166,21 +582,60 @@ namespace PlanetDiscover.Presentation.UI
             EnsurePointerArt();
 
             RegisterCallback<AttachToPanelEvent>(_ => StartAnimation());
-            RegisterCallback<DetachFromPanelEvent>(_ => StopAnimation());
+            RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                StopAnimation();
+                DisposeBlurResources();
+            });
             RegisterCallback<GeometryChangedEvent>(_ => SyncImmediate());
         }
 
-        /// <summary>Anexa um cartão flutuante para ser posicionado automaticamente ao lado do spotlight.</summary>
-        public void BindCalloutCard(VisualElement card, float preferredWidth = 376f)
+        /// <summary>Anexa um cartão flutuante para ser posicionado automaticamente no quadrante oposto ao spotlight.</summary>
+        public void BindCalloutCard(VisualElement card, float preferredWidth = 396f)
         {
             _calloutCard = card;
-            _calloutPreferredWidth = Mathf.Max(260f, preferredWidth);
+            _calloutPreferredWidth = Mathf.Max(280f, preferredWidth);
             _autoPlaceCallout = card != null;
         }
 
-        /// <summary>Aponta o spotlight e a setinha para um VisualElement real da tela.</summary>
+        /// <summary>Informa explicitamente o retângulo do cartão de texto (coordenadas locais top-down) para blindagem anti-sobreposição do ponteiro.</summary>
+        public void SetAvoidCardRect(Rect localCardRect)
+        {
+            _avoidCardRect = localCardRect;
+            _hasAvoidCardRect = localCardRect.width > 4f && localCardRect.height > 4f;
+        }
+
+        /// <summary>Remove o retângulo de proteção do cartão.</summary>
+        public void ClearAvoidCardRect()
+        {
+            _hasAvoidCardRect = false;
+            _avoidCardRect = default;
+        }
+
+        /// <summary>Ativa ou desativa o desfoque de fundo em tela cheia (sem recorte), ideal para modais centralizados.</summary>
+        public void SetBackdropBlurOnly(bool enabled)
+        {
+            _backdropBlurOnly = enabled;
+            if (enabled)
+            {
+                _hasSpotlight = false;
+                _targetElement = null;
+                _hasExplicitRect = false;
+                _rectInitialized = false;
+                if (_pointerHost != null) _pointerHost.style.display = DisplayStyle.None;
+                StartAnimation();
+                SyncTargetRect(immediate: true);
+            }
+            else if (!_hasSpotlight)
+            {
+                HideBackdropAndCurtains();
+            }
+        }
+
+        /// <summary>Aponta o spotlight, blur periférico e ponteiro holográfico para um VisualElement real da tela.</summary>
         public void FocusElement(VisualElement target, float padding = 8f, Color? accent = null)
         {
+            _backdropBlurOnly = false;
             _targetElement = target;
             _hasExplicitRect = false;
             _padding = Mathf.Max(0f, padding);
@@ -191,9 +646,10 @@ namespace PlanetDiscover.Presentation.UI
             SyncTargetRect(immediate: !_rectInitialized);
         }
 
-        /// <summary>Aponta o spotlight e a setinha para um retângulo lógico (ex.: docks do HUD uGUI).</summary>
+        /// <summary>Aponta o spotlight, blur periférico e ponteiro holográfico para um retângulo lógico (coordenadas top-down).</summary>
         public void FocusRect(Rect localRect, float padding = 6f, Color? accent = null)
         {
+            _backdropBlurOnly = false;
             _targetElement = null;
             _explicitTargetRect = localRect;
             _hasExplicitRect = localRect.width > 4f && localRect.height > 4f;
@@ -205,14 +661,16 @@ namespace PlanetDiscover.Presentation.UI
             SyncTargetRect(immediate: !_rectInitialized);
         }
 
-        /// <summary>Remove o spotlight (esconde cortinas, anel e setinha).</summary>
+        /// <summary>Remove o spotlight e o blur de fundo (esconde cortinas, anel, blur e ponteiro).</summary>
         public void ClearFocus()
         {
             _targetElement = null;
             _hasExplicitRect = false;
             _hasSpotlight = false;
+            _backdropBlurOnly = false;
             _rectInitialized = false;
-            SetCurtainsVisible(false);
+            _currentPointerRect = default;
+            HideBackdropAndCurtains();
             if (_pointerHost != null) _pointerHost.style.display = DisplayStyle.None;
             _fxCanvas?.MarkDirtyRepaint();
         }
@@ -224,17 +682,363 @@ namespace PlanetDiscover.Presentation.UI
             _fxCanvas?.MarkDirtyRepaint();
         }
 
-        /// <summary>Dispara um leve aviso visual quando o jogador clica fora da área destacada.</summary>
+        /// <summary>Dispara um pulso de atenção quando o jogador clica fora da área destacada.</summary>
         public void TriggerOutsideNudge()
         {
             _nudgeTime = Time.realtimeSinceStartup;
             _fxCanvas?.MarkDirtyRepaint();
         }
 
-        /// <summary>Recalcula imediatamente posição das cortinas, setinha e cartão acoplado.</summary>
+        /// <summary>Recalcula imediatamente posição do blur, cortinas, ponteiro holográfico e cartão acoplado.</summary>
         public void SyncImmediate()
         {
             SyncTargetRect(immediate: true);
+        }
+
+        /// <summary>
+        /// Calcula a opacidade translúcida periférica (espelho exato de <c>UI_TutorialSpotlightBlur.shader</c>):
+        /// garante que o backdrop blur/dim NUNCA atinja 1.0 (opaco), preservando leitura dos painéis HUD/UI
+        /// fora do recorte tanto com textura 3D capturada (_HasSourceTex=1) quanto em fallback (_HasSourceTex=0).
+        /// </summary>
+        public static float ComputeOutsideBackdropAlpha(
+            float dimAlpha,
+            float vignette01,
+            bool hasSourceTex,
+            float outsideMask01 = 1f,
+            float maxOutsideAlpha = MaxBackdropAlpha)
+        {
+            float maxAllowed = Mathf.Clamp(maxOutsideAlpha, 0.10f, 0.92f);
+            float safeDim = Mathf.Clamp(dimAlpha, 0f, maxAllowed);
+            float dimPresence = Mathf.Clamp01(safeDim * 2.5f);
+            float vignetteBoost = Mathf.Clamp01(vignette01) * 0.12f * dimPresence;
+            float blurFrostBoost = (hasSourceTex ? 0.04f : 0f) * dimPresence;
+            float baseAlpha = Mathf.Min(maxAllowed, safeDim + vignetteBoost + blurFrostBoost);
+            return baseAlpha * Mathf.Clamp01(outsideMask01);
+        }
+
+        /// <summary>
+        /// Indica se a coordenada vertical do spotlight/screenUv sofre inversão de origem no pipeline gráfico.
+        /// Em APIs com UV iniciando no topo (D3D11/DX12/Vulkan/Metal: <c>uvStartsAtTop=true</c>), o Unity já inverte
+        /// a projeção ao renderizar em RenderTexture não-MSAA; a inversão residual ocorre quando o source texel Y é
+        /// negativo (<c>_MainTex_TexelSize.y &lt; 0</c>, ex.: fonte MSAA/backbuffer).
+        /// </summary>
+        public static bool ShouldFlipFocusUvY(bool uvStartsAtTop, bool sourceTexelYNegative)
+        {
+            return uvStartsAtTop && sourceTexelYNegative;
+        }
+
+        /// <summary>Converte um retângulo de spotlight em coordenadas UI Toolkit (top-down) para UV canônico do shader (bottom-up).</summary>
+        public static Vector4 ToShaderFocusUv(Rect hole, float vw, float vh)
+        {
+            return ToShaderFocusUv(hole, vw, vh, uvStartsAtTop: false, sourceTexelYNegative: false);
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
+        /// <summary>
+        /// Converte um retângulo top-down UI Toolkit (y=0 topo, y=vh base) em UV do shader de spotlight,
+        /// compensando explicitamente <paramref name="uvStartsAtTop"/> e <paramref name="sourceTexelYNegative"/>
+        /// para alinhamento 100% simétrico entre Windows (D3D11/DX12/Vulkan) e OpenGL/WebGL.
+        /// </summary>
+        public static Vector4 ToShaderFocusUv(
+            Rect hole,
+            float vw,
+            float vh,
+            bool uvStartsAtTop,
+            bool sourceTexelYNegative)
+        {
+            float safeW = (IsFinite(vw) && vw > 0f) ? Mathf.Max(1f, vw) : 1f;
+            float safeH = (IsFinite(vh) && vh > 0f) ? Mathf.Max(1f, vh) : 1f;
+
+            float hXMin = IsFinite(hole.xMin) ? hole.xMin : 0f;
+            float hXMax = IsFinite(hole.xMax) ? hole.xMax : hXMin;
+            float hYMin = IsFinite(hole.yMin) ? hole.yMin : 0f;
+            float hYMax = IsFinite(hole.yMax) ? hole.yMax : hYMin;
+            if (hXMax < hXMin) { float tmp = hXMin; hXMin = hXMax; hXMax = tmp; }
+            if (hYMax < hYMin) { float tmp = hYMin; hYMin = hYMax; hYMax = tmp; }
+
+            float xMin = Mathf.Clamp01(hXMin / safeW);
+            float xMax = Mathf.Clamp01(hXMax / safeW);
+
+            bool flipToTopDown = ShouldFlipFocusUvY(uvStartsAtTop, sourceTexelYNegative);
+            float yMin = flipToTopDown
+                ? Mathf.Clamp01(hYMin / safeH)
+                : Mathf.Clamp01(1f - (hYMax / safeH));
+            float yMax = flipToTopDown
+                ? Mathf.Clamp01(hYMax / safeH)
+                : Mathf.Clamp01(1f - (hYMin / safeH));
+
+            if (xMax < xMin + 0.004f)
+            {
+                xMax = Mathf.Min(1f, xMin + 0.004f);
+                xMin = Mathf.Max(0f, xMax - 0.004f);
+            }
+            if (yMax < yMin + 0.004f)
+            {
+                yMax = Mathf.Min(1f, yMin + 0.004f);
+                yMin = Mathf.Max(0f, yMax - 0.004f);
+            }
+            return new Vector4(xMin, yMin, xMax, yMax);
+        }
+
+        /// <summary>
+        /// Reprojeta o retângulo UV do shader de volta para coordenadas top-down da viewport UI Toolkit (0=topo, vh=base),
+        /// espelhando o pipeline <c>vertCommon (UNITY_UV_STARTS_AT_TOP) -&gt; Graphics.Blit -&gt; UITK Image</c>.
+        /// </summary>
+        public static Rect ShaderFocusUvToTopDownViewportRect(
+            Vector4 focusUv,
+            float vw,
+            float vh,
+            bool uvStartsAtTop,
+            bool sourceTexelYNegative)
+        {
+            float safeW = (IsFinite(vw) && vw > 0f) ? Mathf.Max(1f, vw) : 1f;
+            float safeH = (IsFinite(vh) && vh > 0f) ? Mathf.Max(1f, vh) : 1f;
+            bool flipFromTopDown = ShouldFlipFocusUvY(uvStartsAtTop, sourceTexelYNegative);
+
+            float ux = IsFinite(focusUv.x) ? Mathf.Clamp01(focusUv.x) : 0f;
+            float uy = IsFinite(focusUv.y) ? Mathf.Clamp01(focusUv.y) : 0f;
+            float uz = IsFinite(focusUv.z) ? Mathf.Clamp01(focusUv.z) : ux;
+            float uw = IsFinite(focusUv.w) ? Mathf.Clamp01(focusUv.w) : uy;
+
+            float xMin = ux * safeW;
+            float xMax = uz * safeW;
+            float yMin = (flipFromTopDown ? uy : (1f - uw)) * safeH;
+            float yMax = (flipFromTopDown ? uw : (1f - uy)) * safeH;
+            return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+        }
+
+        /// <summary>
+        /// Calcula dimensões inteiras (pares) de RenderTexture preservando a razão de aspecto da viewport (vw / vh)
+        /// em 16:9, 21:9 ultrawide, 16:10, 4:3, portrait e resoluções 4K/8K, protegendo contra &lt;= 0, NaN e Infinity.
+        /// </summary>
+        public static bool TryComputeBlurRtSize(
+            float vw,
+            float vh,
+            float scale,
+            int minDim,
+            int maxLongEdge,
+            out int width,
+            out int height)
+        {
+            width = 0;
+            height = 0;
+            if (!IsFinite(vw) || !IsFinite(vh))
+                return false;
+            if (vw <= 0f || vh <= 0f)
+                return false;
+            if (!IsFinite(scale) || scale <= 0f)
+                return false;
+
+            int clampedMin = Mathf.Clamp(minDim, 16, 16384);
+            int safeMin = ((clampedMin + 1) / 2) * 2;
+            int clampedMax = Mathf.Clamp(maxLongEdge, safeMin, 16384);
+            int safeMax = Mathf.Max(safeMin, (clampedMax / 2) * 2);
+
+            double scaledW = (double)vw * scale;
+            double scaledH = (double)vh * scale;
+
+            double longEdge = Math.Max(scaledW, scaledH);
+            if (longEdge > safeMax)
+            {
+                double k = safeMax / longEdge;
+                scaledW *= k;
+                scaledH *= k;
+            }
+
+            double shortEdge = Math.Min(scaledW, scaledH);
+            if (shortEdge < safeMin)
+            {
+                double k = safeMin / Math.Max(1e-9, shortEdge);
+                scaledW *= k;
+                scaledH *= k;
+                double newLong = Math.Max(scaledW, scaledH);
+                if (newLong > safeMax)
+                {
+                    double k2 = safeMax / newLong;
+                    scaledW *= k2;
+                    scaledH *= k2;
+                }
+            }
+
+            width = Mathf.Clamp(RoundToNearestEven(scaledW), safeMin, safeMax);
+            height = Mathf.Clamp(RoundToNearestEven(scaledH), safeMin, safeMax);
+            return true;
+        }
+
+        /// <summary>Sobrecarga padrão para o RenderTexture composto do spotlight (escala 0.5x, teto 1024px).</summary>
+        public static bool TryComputeBlurRtSize(float vw, float vh, out int width, out int height)
+        {
+            return TryComputeBlurRtSize(vw, vh, 0.5f, MinBlurRtDimension, MaxCompositeRtLongEdge, out width, out height);
+        }
+
+        private static int RoundToNearestEven(double value)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+                return 2;
+            int even = (int)Math.Round(value * 0.5, MidpointRounding.ToEven) * 2;
+            return even < 2 ? 2 : even;
+        }
+
+        /// <summary>
+        /// Calcula a posição ótima do ponteiro holográfico na **borda externa** do alvo focado, apontando PARA o alvo,
+        /// dentro da viewport e com garantia matemática de ZERO sobreposição com o retângulo do cartão de texto.
+        /// </summary>
+        public static TutorialPointerPlacement ComputePointerPlacement(
+            Rect hole,
+            Rect avoidCardRect,
+            float vw,
+            float vh,
+            float pointerSize = DefaultPointerSize,
+            float edgeGap = PointerEdgeGap,
+            float viewportMargin = PointerViewportMargin,
+            float maxTravel = PointerMaxTravel)
+        {
+            vw = Mathf.Max(pointerSize + viewportMargin * 2f, vw);
+            vh = Mathf.Max(pointerSize + viewportMargin * 2f, vh);
+            bool hasAvoid = avoidCardRect.width > 4f && avoidCardRect.height > 4f;
+            Rect expandedAvoid = hasAvoid
+                ? new Rect(avoidCardRect.x - 8f, avoidCardRect.y - 8f, avoidCardRect.width + 16f, avoidCardRect.height + 16f)
+                : default;
+
+            float half = pointerSize * 0.5f;
+            float cx = hole.center.x;
+            float cy = hole.center.y;
+
+            // Candidatos externos ao longo das 4 bordas do alvo (centro e extremidades para desviar do cartão)
+            var candidates = new (float X, float Y, int Edge, Vector2 PullDir)[]
+            {
+                // Borda esquerda -> aponta para a direita (+X)
+                (hole.xMin - edgeGap - pointerSize, cy - half, 0, new Vector2(-1f, 0f)),
+                // Borda direita -> aponta para a esquerda (-X)
+                (hole.xMax + edgeGap, cy - half, 1, new Vector2(1f, 0f)),
+                // Borda superior -> aponta para baixo (+Y)
+                (cx - half, hole.yMin - edgeGap - pointerSize, 2, new Vector2(0f, -1f)),
+                // Borda inferior -> aponta para cima (-Y)
+                (cx - half, hole.yMax + edgeGap, 3, new Vector2(0f, 1f)),
+                // Secundários deslocados nas 4 bordas (caso o centro de uma borda encoste no cartão)
+                (hole.xMin - edgeGap - pointerSize, hole.yMin, 0, new Vector2(-1f, 0f)),
+                (hole.xMin - edgeGap - pointerSize, hole.yMax - pointerSize, 0, new Vector2(-1f, 0f)),
+                (hole.xMax + edgeGap, hole.yMin, 1, new Vector2(1f, 0f)),
+                (hole.xMax + edgeGap, hole.yMax - pointerSize, 1, new Vector2(1f, 0f)),
+                (hole.xMin, hole.yMin - edgeGap - pointerSize, 2, new Vector2(0f, -1f)),
+                (hole.xMax - pointerSize, hole.yMin - edgeGap - pointerSize, 2, new Vector2(0f, -1f)),
+                (hole.xMin, hole.yMax + edgeGap, 3, new Vector2(0f, 1f)),
+                (hole.xMax - pointerSize, hole.yMax + edgeGap, 3, new Vector2(0f, 1f))
+            };
+
+            int bestIndex = -1;
+            float bestScore = float.NegativeInfinity;
+            Rect bestBounds = default;
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                var c = candidates[i];
+                Rect baseRect = new Rect(c.X, c.Y, pointerSize, pointerSize);
+                Rect pulledRect = new Rect(c.X + c.PullDir.x * maxTravel, c.Y + c.PullDir.y * maxTravel, pointerSize, pointerSize);
+                Rect swept = Rect.MinMaxRect(
+                    Mathf.Min(baseRect.xMin, pulledRect.xMin),
+                    Mathf.Min(baseRect.yMin, pulledRect.yMin),
+                    Mathf.Max(baseRect.xMax, pulledRect.xMax),
+                    Mathf.Max(baseRect.yMax, pulledRect.yMax));
+
+                bool inViewport = swept.xMin >= viewportMargin
+                                  && swept.yMin >= viewportMargin
+                                  && swept.xMax <= vw - viewportMargin
+                                  && swept.yMax <= vh - viewportMargin;
+                bool avoidsCard = !hasAvoid || !swept.Overlaps(expandedAvoid);
+                bool outsideHole = !baseRect.Overlaps(hole);
+
+                float score = 0f;
+                if (inViewport) score += 1000f;
+                if (avoidsCard) score += 2000f;
+                if (outsideHole) score += 500f;
+                // Preferir candidatos centralizados na borda (índices 0..3)
+                if (i < 4) score += 120f;
+
+                // Bônus por distância livre do cartão de texto (garante folga visual elegante)
+                if (hasAvoid)
+                    score += Mathf.Min(260f, Vector2.Distance(baseRect.center, avoidCardRect.center) * 0.35f);
+
+                // Penalidade proporcional se sair da viewport
+                if (!inViewport)
+                {
+                    float over = Mathf.Max(0f, viewportMargin - swept.xMin)
+                                 + Mathf.Max(0f, viewportMargin - swept.yMin)
+                                 + Mathf.Max(0f, swept.xMax - (vw - viewportMargin))
+                                 + Mathf.Max(0f, swept.yMax - (vh - viewportMargin));
+                    score -= over * 4f;
+                }
+
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestIndex = i;
+                    bestBounds = baseRect;
+                }
+            }
+
+            Vector2 pullDir = bestIndex >= 0 ? candidates[bestIndex].PullDir : new Vector2(-1f, 0f);
+            int edge = bestIndex >= 0 ? candidates[bestIndex].Edge : 0;
+
+            // Clamp estrito dentro da viewport
+            float clampedX = Mathf.Clamp(bestBounds.x, viewportMargin, vw - viewportMargin - pointerSize);
+            float clampedY = Mathf.Clamp(bestBounds.y, viewportMargin, vh - viewportMargin - pointerSize);
+            Rect finalBounds = new Rect(clampedX, clampedY, pointerSize, pointerSize);
+
+            // Segurança absoluta: se após clamp ainda encostar no cartão de texto, empurra para fora do cartão
+            if (hasAvoid && finalBounds.Overlaps(expandedAvoid))
+            {
+                float pushLeft = expandedAvoid.xMin - pointerSize;
+                float pushRight = expandedAvoid.xMax;
+                float pushUp = expandedAvoid.yMin - pointerSize;
+                float pushDown = expandedAvoid.yMax;
+
+                var escapes = new Vector2[]
+                {
+                    new Vector2(pushLeft, clampedY),
+                    new Vector2(pushRight, clampedY),
+                    new Vector2(clampedX, pushUp),
+                    new Vector2(clampedX, pushDown)
+                };
+
+                float minHoleDist = float.MaxValue;
+                for (int e = 0; e < escapes.Length; e++)
+                {
+                    var cand = new Rect(escapes[e].x, escapes[e].y, pointerSize, pointerSize);
+                    if (cand.xMin < viewportMargin || cand.yMin < viewportMargin
+                        || cand.xMax > vw - viewportMargin || cand.yMax > vh - viewportMargin)
+                        continue;
+                    if (cand.Overlaps(expandedAvoid))
+                        continue;
+                    float d = Vector2.Distance(cand.center, hole.center);
+                    if (d < minHoleDist)
+                    {
+                        minHoleDist = d;
+                        finalBounds = cand;
+                    }
+                }
+            }
+
+            // Calcula ângulo exato apontando da posição final do ponteiro diretamente para a borda mais próxima do alvo
+            Vector2 aimTarget = ClosestPointOnRectBorder(hole, finalBounds.center);
+            Vector2 toTarget = aimTarget - finalBounds.center;
+            if (toTarget.sqrMagnitude < 1f)
+                toTarget = hole.center - finalBounds.center;
+            float angleDeg = Mathf.Atan2(toTarget.y, toTarget.x) * Mathf.Rad2Deg;
+            Vector2 normalizedPull = toTarget.sqrMagnitude > 0.01f ? (-toTarget.normalized) : pullDir;
+
+            return new TutorialPointerPlacement
+            {
+                Bounds = finalBounds,
+                TipPoint = aimTarget,
+                AngleDegrees = angleDeg,
+                PullbackDirection = normalizedPull,
+                Edge = edge
+            };
         }
 
         private VisualElement CreateCurtain(string curtainName)
@@ -267,7 +1071,9 @@ namespace PlanetDiscover.Presentation.UI
 
         private void ApplyCurtainColors()
         {
-            var c = new Color(0.008f, 0.014f, 0.032f, _dimAlpha);
+            // Quando o shader GPU de Blur+Spotlight está ativo, ele desenha o blur + escurecimento;
+            // as cortinas ficam 100% transparentes e servem apenas como bloqueadoras de clique quando BlockOutside=true.
+            Color c = _gpuBlurActive ? Color.clear : new Color(0.008f, 0.016f, 0.038f, _dimAlpha);
             if (_scrimTop != null) _scrimTop.style.backgroundColor = c;
             if (_scrimBottom != null) _scrimBottom.style.backgroundColor = c;
             if (_scrimLeft != null) _scrimLeft.style.backgroundColor = c;
@@ -283,18 +1089,27 @@ namespace PlanetDiscover.Presentation.UI
             if (_scrimRight != null) _scrimRight.style.display = d;
         }
 
+        private void HideBackdropAndCurtains()
+        {
+            DisarmCaptureCamera();
+            UnhookCapture();
+            SetCurtainsVisible(false);
+            if (_blurBackdropImage != null)
+                _blurBackdropImage.style.display = DisplayStyle.None;
+            _gpuBlurActive = false;
+        }
+
         private void EnsurePointerArt()
         {
-            if (!_triedLoadHand)
+            if (!_triedLoadBeacon)
             {
-                _triedLoadHand = true;
-                _handTex = Resources.Load<Texture2D>(GameCursorTheme.HandCursorPath)
-                           ?? Resources.Load<Texture2D>(GameCursorTheme.ArrowCursorPath);
+                _triedLoadBeacon = true;
+                _beaconTex = TutorialAaaTheme.LoadPointerBeacon();
             }
 
-            if (_handTex != null)
+            if (_beaconTex != null)
             {
-                _pointerImg.image = _handTex;
+                _pointerImg.image = _beaconTex;
                 _pointerImg.style.display = DisplayStyle.Flex;
                 _pointerVectorFallback.style.display = DisplayStyle.None;
             }
@@ -318,6 +1133,8 @@ namespace PlanetDiscover.Presentation.UI
         private void StopAnimation()
         {
             _tick?.Pause();
+            DisarmCaptureCamera();
+            UnhookCapture();
         }
 
         private void OnTick()
@@ -334,9 +1151,23 @@ namespace PlanetDiscover.Presentation.UI
             if (float.IsNaN(vw) || float.IsNaN(vh) || vw < 10f || vh < 10f)
                 return;
 
+            if (_backdropBlurOnly)
+            {
+                UpdateGpuBackdropBlur(vw, vh, hasHole: false, hole: default);
+                SetCurtainsVisible(true);
+                ApplyCurtainColors();
+                _scrimTop.style.left = 0; _scrimTop.style.top = 0; _scrimTop.style.width = vw; _scrimTop.style.height = vh;
+                _scrimBottom.style.width = 0; _scrimBottom.style.height = 0;
+                _scrimLeft.style.width = 0; _scrimLeft.style.height = 0;
+                _scrimRight.style.width = 0; _scrimRight.style.height = 0;
+                if (_pointerHost != null) _pointerHost.style.display = DisplayStyle.None;
+                _fxCanvas?.MarkDirtyRepaint();
+                return;
+            }
+
             if (!_hasSpotlight)
             {
-                SetCurtainsVisible(false);
+                HideBackdropAndCurtains();
                 if (_pointerHost != null) _pointerHost.style.display = DisplayStyle.None;
                 _fxCanvas?.MarkDirtyRepaint();
                 return;
@@ -363,15 +1194,22 @@ namespace PlanetDiscover.Presentation.UI
                         Mathf.Lerp(_currentRect.height, _desiredRect.height, k));
                 }
 
-                ApplyCurtainRects(_currentRect, vw, vh);
-                UpdateAnimatedPointer(_currentRect, vw, vh);
+                // 1. Posiciona o cartão acoplado PRIMEIRO para que o ponteiro holográfico conheça o retângulo proibido!
                 if (_autoPlaceCallout && _calloutCard != null)
                     PositionCalloutCard(_currentRect, vw, vh);
+
+                // 2. Renderiza o Backdrop Blur real + recorte spotlight transparente no GPU
+                UpdateGpuBackdropBlur(vw, vh, hasHole: true, hole: _currentRect);
+
+                // 3. Atualiza cortinas de picking (ou fallback visual em EditMode/headless) e o ponteiro holográfico
+                ApplyCurtainRects(_currentRect, vw, vh);
+                UpdateAnimatedPointer(_currentRect, vw, vh);
             }
             else
             {
-                // Fallback seguro caso o elemento alvo ainda não tenha layout calculado no frame atual.
+                UpdateGpuBackdropBlur(vw, vh, hasHole: false, hole: default);
                 SetCurtainsVisible(true);
+                ApplyCurtainColors();
                 _scrimTop.style.left = 0; _scrimTop.style.top = 0; _scrimTop.style.width = vw; _scrimTop.style.height = vh;
                 _scrimBottom.style.width = 0; _scrimBottom.style.height = 0;
                 _scrimLeft.style.width = 0; _scrimLeft.style.height = 0;
@@ -380,6 +1218,416 @@ namespace PlanetDiscover.Presentation.UI
             }
 
             _fxCanvas?.MarkDirtyRepaint();
+        }
+
+        private void UpdateGpuBackdropBlur(float vw, float vh, bool hasHole, Rect hole)
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
+            {
+                DisarmCaptureCamera();
+                UnhookCapture();
+                _gpuBlurActive = false;
+                if (_blurBackdropImage != null) _blurBackdropImage.style.display = DisplayStyle.None;
+                return;
+            }
+
+            EnsureBlurResources(vw, vh);
+            if (_blurMat == null || _compositeRt == null)
+            {
+                DisarmCaptureCamera();
+                UnhookCapture();
+                _gpuBlurActive = false;
+                if (_blurBackdropImage != null) _blurBackdropImage.style.display = DisplayStyle.None;
+                return;
+            }
+
+            float now = Time.realtimeSinceStartup;
+
+            // Guarda de segurança: se a URP pular frames (ex.: janela minimizada/troca de cena), desarma automaticamente
+            if (_captureArmed && (now - _captureArmedTime >= CaptureArmTimeoutSec))
+            {
+                DisarmCaptureCamera();
+            }
+
+            // Consome a textura capturada pela URP no tick seguinte (fora de callbacks SRP, sem reentrância!)
+            if (_capturePendingBlur)
+            {
+                _capturePendingBlur = false;
+                RunKawaseBlurPasses();
+            }
+
+            // Captura one-shot agendada na própria URP (zero chamada síncrona bloqueante de câmera no tick UI Toolkit)
+            if (Application.isPlaying)
+            {
+                if (GraphicsSettings.currentRenderPipeline == null)
+                {
+                    DisarmCaptureCamera();
+                    _hasCapturedBackdrop = false;
+                }
+                else if (!_captureArmed
+                         && !_capturePendingBlur
+                         && (!_hasCapturedBackdrop || (now - _lastCameraCaptureTime >= CameraCaptureIntervalSec)))
+                {
+                    TryArmUrpBackdropCapture(now);
+                }
+            }
+
+            if (!_compositeRt.IsCreated()) _compositeRt.Create();
+
+            float nudge = Mathf.Clamp01(1f - (now - _nudgeTime) / 0.50f);
+            float success = Mathf.Clamp01(1f - (now - _successTime) / 0.55f);
+
+            // UV canônico bottom-up para blit em RenderTexture não-MSAA -> UITK Image (o shader compensa
+            // UNITY_UV_STARTS_AT_TOP + _MainTex_TexelSize.y < 0 automaticamente no GPU, sem double-flip em D3D11/Vulkan).
+            _blurMat.SetVector(PropFocusRect, hasHole ? ToShaderFocusUv(hole, vw, vh) : new Vector4(0.5f, 0.5f, 0.5f, 0.5f));
+            _blurMat.SetFloat(PropFlipFocusY, 0f);
+            _blurMat.SetFloat(PropMaxOutsideAlpha, MaxBackdropAlpha);
+            _blurMat.SetFloat(PropFeather, 0.016f);
+            _blurMat.SetFloat(PropCornerRadius, 0.013f);
+            _blurMat.SetColor(PropDimColor, new Color(0.010f, 0.020f, 0.048f, Mathf.Min(_dimAlpha, MaxBackdropAlpha)));
+            _blurMat.SetFloat(PropVignetteStrength, 0.44f);
+            _blurMat.SetColor(PropRingColor, _accent);
+            _blurMat.SetColor(PropRingSecondaryColor, _accentSecondary);
+            _blurMat.SetFloat(PropRingWidth, 0.0032f);
+            _blurMat.SetFloat(PropAnimTime, now);
+            _blurMat.SetFloat(PropNudgeFlash, nudge);
+            _blurMat.SetFloat(PropSuccessFlash, success);
+            bool hasValidSource = _hasCapturedBackdrop && _blurPingRt != null && _blurPingRt.IsCreated();
+            _blurMat.SetFloat(PropHasSourceTex, hasValidSource ? 1f : 0f);
+            _blurMat.SetFloat(PropHasFocusHole, hasHole ? 1f : 0f);
+            _blurMat.SetFloat(PropAspect, vw / Mathf.Max(1f, vh));
+            _blurMat.SetFloat(PropBlurRadius, 1.8f);
+
+            var prevActive = RenderTexture.active;
+            try
+            {
+                Texture srcTex = hasValidSource ? (Texture)_blurPingRt : Texture2D.blackTexture;
+                Graphics.Blit(srcTex, _compositeRt, _blurMat, 1);
+            }
+            finally
+            {
+                RenderTexture.active = prevActive;
+            }
+
+            _blurBackdropImage.image = _compositeRt;
+            _blurBackdropImage.style.display = DisplayStyle.Flex;
+            _blurBackdropImage.MarkDirtyRepaint();
+            _gpuBlurActive = true;
+            ApplyCurtainColors();
+        }
+
+        private void TryArmUrpBackdropCapture(float now)
+        {
+            if (_captureRt == null || _blurPingRt == null || _blurPongRt == null || _blurMat == null)
+            {
+                DisarmCaptureCamera();
+                _hasCapturedBackdrop = false;
+                return;
+            }
+
+            Camera worldCam = FindActiveWorldCamera(_captureCam);
+            if (worldCam == null)
+            {
+                DisarmCaptureCamera();
+                _hasCapturedBackdrop = false;
+                return;
+            }
+
+            try
+            {
+                if (_captureCam == null)
+                {
+                    _captureCamUrpData = null;
+                    _captureCamGo = new GameObject("PD_TutorialBlurCaptureCamera")
+                    {
+                        hideFlags = HideFlags.HideAndDontSave
+                    };
+                    _captureCam = _captureCamGo.AddComponent<Camera>();
+                    _captureCam.enabled = false;
+                }
+
+                if (!_captureRt.IsCreated()) _captureRt.Create();
+                if (!_blurPingRt.IsCreated()) _blurPingRt.Create();
+                if (!_blurPongRt.IsCreated()) _blurPongRt.Create();
+
+                _captureCam.CopyFrom(worldCam);
+                _captureCam.enabled = false;
+                _captureCam.allowHDR = false;
+                _captureCam.allowMSAA = false;
+                _captureCam.useOcclusionCulling = false;
+                _captureCam.cullingMask = worldCam.cullingMask & ~(1 << 5); // Exclui camada UI (5) para nunca capturar overlay uGUI
+                _captureCam.depth = worldCam.depth - 10f;
+                _captureCam.targetTexture = _captureRt;
+                _captureCam.ResetAspect();
+
+                if (_captureCamUrpData == null && _captureCamGo != null)
+                {
+                    _captureCamUrpData = _captureCamGo.GetComponent<UniversalAdditionalCameraData>()
+                                         ?? _captureCamGo.AddComponent<UniversalAdditionalCameraData>();
+                }
+                if (_captureCamUrpData != null)
+                {
+                    // Definir Base ANTES de limpar cameraStack (URP só permite acesso a cameraStack em câmeras Base)
+                    _captureCamUrpData.renderType = CameraRenderType.Base;
+                    if (_captureCamUrpData.cameraStack != null && _captureCamUrpData.cameraStack.Count > 0)
+                        _captureCamUrpData.cameraStack.Clear();
+                    _captureCamUrpData.renderShadows = false;
+                    _captureCamUrpData.renderPostProcessing = false;
+                    _captureCamUrpData.antialiasing = AntialiasingMode.None;
+                    _captureCamUrpData.requiresColorTexture = false;
+                    _captureCamUrpData.requiresDepthTexture = false;
+                    _captureCamUrpData.stopNaN = false;
+                    _captureCamUrpData.dithering = false;
+                }
+
+                EnsureCaptureHook();
+                _captureArmed = true;
+                _captureArmedTime = now;
+                _captureCam.enabled = true;
+            }
+            catch
+            {
+                DisarmCaptureCamera();
+                _hasCapturedBackdrop = false;
+            }
+        }
+
+        private void OnEndCameraRendering(ScriptableRenderContext context, Camera cam)
+        {
+            if (_isProcessingEndCamera || _captureCam == null || cam != _captureCam)
+                return;
+            _isProcessingEndCamera = true;
+            try
+            {
+                _captureCam.enabled = false;
+                _captureArmed = false;
+                _capturePendingBlur = true;
+                _lastCameraCaptureTime = Time.realtimeSinceStartup;
+            }
+            finally
+            {
+                _isProcessingEndCamera = false;
+            }
+        }
+
+        private void RunKawaseBlurPasses()
+        {
+            if (_blurMat == null || _captureRt == null || _blurPingRt == null || _blurPongRt == null)
+            {
+                _hasCapturedBackdrop = false;
+                return;
+            }
+            if (!_captureRt.IsCreated())
+            {
+                _hasCapturedBackdrop = false;
+                return;
+            }
+
+            if (!_blurPingRt.IsCreated()) _blurPingRt.Create();
+            if (!_blurPongRt.IsCreated()) _blurPongRt.Create();
+
+            var prevActive = RenderTexture.active;
+            try
+            {
+                // 3 passes Kawase downsampled (1/4 -> 1/8 -> 1/8 -> 1/8) para bokeh suave cinematográfico em <0.1ms
+                _blurMat.SetFloat(PropBlurRadius, 2.0f);
+                Graphics.Blit(_captureRt, _blurPingRt, _blurMat, 0);
+
+                _blurMat.SetFloat(PropBlurRadius, 3.2f);
+                Graphics.Blit(_blurPingRt, _blurPongRt, _blurMat, 0);
+
+                _blurMat.SetFloat(PropBlurRadius, 2.4f);
+                Graphics.Blit(_blurPongRt, _blurPingRt, _blurMat, 0);
+
+                _hasCapturedBackdrop = true;
+            }
+            catch
+            {
+                _hasCapturedBackdrop = false;
+            }
+            finally
+            {
+                RenderTexture.active = prevActive;
+            }
+        }
+
+        private void EnsureCaptureHook()
+        {
+            if (_urpCaptureHooked) return;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
+            _urpCaptureHooked = true;
+        }
+
+        private void UnhookCapture()
+        {
+            if (!_urpCaptureHooked) return;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            _urpCaptureHooked = false;
+        }
+
+        private void DisarmCaptureCamera()
+        {
+            _captureArmed = false;
+            _capturePendingBlur = false;
+            if (_captureCam != null)
+                _captureCam.enabled = false;
+        }
+
+        private static bool IsValidWorldCamera(Camera cam, Camera excludeCam)
+        {
+            if (cam == null || cam == excludeCam || !cam.isActiveAndEnabled) return false;
+            if (cam.targetTexture != null || cam.cameraType != CameraType.Game) return false;
+            if (cam.pixelWidth < 8 || cam.pixelHeight < 8) return false;
+            if (cam.TryGetComponent<UniversalAdditionalCameraData>(out var urp) && urp.renderType != CameraRenderType.Base)
+                return false;
+            return true;
+        }
+
+        private static Camera FindActiveWorldCamera(Camera excludeCam)
+        {
+            var main = Camera.main;
+            if (IsValidWorldCamera(main, excludeCam))
+                return main;
+
+            var all = Camera.allCameras;
+            Camera best = null;
+            float bestDepth = float.NegativeInfinity;
+            for (int i = 0; i < all.Length; i++)
+            {
+                var cam = all[i];
+                if (!IsValidWorldCamera(cam, excludeCam)) continue;
+                if (cam.depth >= bestDepth)
+                {
+                    bestDepth = cam.depth;
+                    best = cam;
+                }
+            }
+            return best;
+        }
+
+        private static bool NeedsRtResize(RenderTexture rt, int targetW, int targetH)
+        {
+            return rt == null
+                   || Mathf.Abs(rt.width - targetW) >= 4
+                   || Mathf.Abs(rt.height - targetH) >= 4;
+        }
+
+        private void EnsureBlurResources(float vw, float vh)
+        {
+            if (_blurMat == null)
+            {
+                var shader = TutorialAaaTheme.LoadSpotlightBlurShader();
+                if (shader != null)
+                    _blurMat = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            }
+            if (_blurMat == null) return;
+
+            if (!TryComputeBlurRtSize(vw, vh, 0.25f, MinBlurRtDimension, MaxCaptureRtLongEdge, out int capW, out int capH)
+                || !TryComputeBlurRtSize(vw, vh, 0.125f, MinBlurRtDimension, MaxBlurRtLongEdge, out int blurW, out int blurH)
+                || !TryComputeBlurRtSize(vw, vh, 0.5f, MinBlurRtDimension, MaxCompositeRtLongEdge, out int compW, out int compH))
+            {
+                return;
+            }
+
+            bool resizeCap = NeedsRtResize(_captureRt, capW, capH);
+            bool resizePing = NeedsRtResize(_blurPingRt, blurW, blurH);
+            bool resizePong = NeedsRtResize(_blurPongRt, blurW, blurH);
+            bool resizeComp = NeedsRtResize(_compositeRt, compW, compH);
+            if (!resizeCap && !resizePing && !resizePong && !resizeComp)
+                return;
+
+            DisarmCaptureCamera();
+            if (resizeCap && _captureCam != null)
+                _captureCam.targetTexture = null;
+            if (resizeComp && _blurBackdropImage != null)
+                _blurBackdropImage.image = null;
+
+            if (resizeCap)
+            {
+                ReleaseRt(ref _captureRt);
+                _captureRt = CreateBackdropRt("PD_TutCaptureRT", capW, capH, depth: 16);
+            }
+            if (resizePing)
+            {
+                ReleaseRt(ref _blurPingRt);
+                _blurPingRt = CreateBackdropRt("PD_TutBlurPingRT", blurW, blurH, depth: 0);
+            }
+            if (resizePong)
+            {
+                ReleaseRt(ref _blurPongRt);
+                _blurPongRt = CreateBackdropRt("PD_TutBlurPongRT", blurW, blurH, depth: 0);
+            }
+            if (resizeComp)
+            {
+                ReleaseRt(ref _compositeRt);
+                _compositeRt = CreateBackdropRt("PD_TutCompositeRT", compW, compH, depth: 0);
+            }
+
+            if (resizeCap || resizePing || resizePong)
+            {
+                _hasCapturedBackdrop = false;
+                _capturePendingBlur = false;
+            }
+        }
+
+        private static RenderTexture CreateBackdropRt(string rtName, int w, int h, int depth)
+        {
+            var rt = new RenderTexture(w, h, depth, RenderTextureFormat.ARGB32)
+            {
+                name = rtName,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            rt.Create();
+            return rt;
+        }
+
+        public void DisposeBlurResources()
+        {
+            DisarmCaptureCamera();
+            UnhookCapture();
+
+            if (_blurBackdropImage != null)
+            {
+                _blurBackdropImage.image = null;
+                _blurBackdropImage.style.display = DisplayStyle.None;
+            }
+            if (_captureCam != null)
+            {
+                _captureCam.targetTexture = null;
+            }
+
+            ReleaseRt(ref _captureRt);
+            ReleaseRt(ref _blurPingRt);
+            ReleaseRt(ref _blurPongRt);
+            ReleaseRt(ref _compositeRt);
+            if (_blurMat != null)
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(_blurMat);
+                else UnityEngine.Object.DestroyImmediate(_blurMat);
+                _blurMat = null;
+            }
+            if (_captureCamGo != null)
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(_captureCamGo);
+                else UnityEngine.Object.DestroyImmediate(_captureCamGo);
+                _captureCamGo = null;
+                _captureCam = null;
+                _captureCamUrpData = null;
+            }
+            _hasCapturedBackdrop = false;
+            _gpuBlurActive = false;
+        }
+
+        private static void ReleaseRt(ref RenderTexture rt)
+        {
+            if (rt == null) return;
+            if (rt.IsCreated()) rt.Release();
+            if (Application.isPlaying) UnityEngine.Object.Destroy(rt);
+            else UnityEngine.Object.DestroyImmediate(rt);
+            rt = null;
         }
 
         private bool TryResolveTargetRect(float vw, float vh, out Rect rect)
@@ -416,16 +1664,55 @@ namespace PlanetDiscover.Presentation.UI
 
         public static Rect ClampSpotlightRect(Rect r, float vw, float vh)
         {
-            float xMin = Mathf.Clamp(r.xMin, 2f, Mathf.Max(2f, vw - 8f));
-            float yMin = Mathf.Clamp(r.yMin, 2f, Mathf.Max(2f, vh - 8f));
-            float xMax = Mathf.Clamp(r.xMax, xMin + 6f, vw - 2f);
-            float yMax = Mathf.Clamp(r.yMax, yMin + 6f, vh - 2f);
+            float safeW = (IsFinite(vw) && vw >= 1f) ? vw : 1920f;
+            float safeH = (IsFinite(vh) && vh >= 1f) ? vh : 1080f;
+
+            float rawXMin = IsFinite(r.xMin) ? r.xMin : 2f;
+            float rawYMin = IsFinite(r.yMin) ? r.yMin : 2f;
+            float rawXMax = IsFinite(r.xMax) ? r.xMax : rawXMin + 6f;
+            float rawYMax = IsFinite(r.yMax) ? r.yMax : rawYMin + 6f;
+            if (rawXMax < rawXMin) { float tmp = rawXMin; rawXMin = rawXMax; rawXMax = tmp; }
+            if (rawYMax < rawYMin) { float tmp = rawYMin; rawYMin = rawYMax; rawYMax = tmp; }
+
+            float xMin;
+            float xMax;
+            if (safeW < 10f)
+            {
+                float marginX = safeW * 0.1f;
+                float minSpanX = Mathf.Max(0.1f, safeW - marginX * 2f);
+                xMin = Mathf.Clamp(rawXMin, marginX, Mathf.Max(marginX, safeW - marginX - minSpanX));
+                xMax = Mathf.Clamp(rawXMax, xMin + minSpanX, safeW - marginX);
+                if (xMax <= xMin) xMax = xMin + Mathf.Max(0.1f, minSpanX);
+            }
+            else
+            {
+                xMin = Mathf.Clamp(rawXMin, 2f, safeW - 8f);
+                xMax = Mathf.Clamp(rawXMax, xMin + 6f, safeW - 2f);
+            }
+
+            float yMin;
+            float yMax;
+            if (safeH < 10f)
+            {
+                float marginY = safeH * 0.1f;
+                float minSpanY = Mathf.Max(0.1f, safeH - marginY * 2f);
+                yMin = Mathf.Clamp(rawYMin, marginY, Mathf.Max(marginY, safeH - marginY - minSpanY));
+                yMax = Mathf.Clamp(rawYMax, yMin + minSpanY, safeH - marginY);
+                if (yMax <= yMin) yMax = yMin + Mathf.Max(0.1f, minSpanY);
+            }
+            else
+            {
+                yMin = Mathf.Clamp(rawYMin, 2f, safeH - 8f);
+                yMax = Mathf.Clamp(rawYMax, yMin + 6f, safeH - 2f);
+            }
+
             return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
         }
 
         private void ApplyCurtainRects(Rect hole, float vw, float vh)
         {
             SetCurtainsVisible(true);
+            ApplyCurtainColors();
 
             // Top curtain: largura total acima do spotlight
             _scrimTop.style.left = 0f;
@@ -452,19 +1739,24 @@ namespace PlanetDiscover.Presentation.UI
             _scrimRight.style.height = Mathf.Max(0f, hole.height);
         }
 
-        /// <summary>
-        /// Calcula o ponto de toque da setinha/mãozinha na borda mais natural do alvo
-        /// (com movimento de clique suave + escala de toque).
-        /// </summary>
-        private Vector2 ComputePointerAnchor(Rect hole, float vw, float vh)
+        private Rect ResolveAvoidCardRect()
         {
-            float px = Mathf.Lerp(hole.xMin, hole.xMax, 0.72f);
-            float py = Mathf.Lerp(hole.yMin, hole.yMax, 0.68f);
-            if (hole.xMax > vw - 86f)
-                px = Mathf.Lerp(hole.xMin, hole.xMax, 0.36f);
-            if (hole.yMax > vh - 86f)
-                py = Mathf.Lerp(hole.yMin, hole.yMax, 0.36f);
-            return new Vector2(px, py);
+            if (_hasAvoidCardRect)
+                return _avoidCardRect;
+            if (_calloutCard != null && _calloutCard.panel != null && _calloutCard.resolvedStyle.display != DisplayStyle.None)
+            {
+                Rect wb = _calloutCard.worldBound;
+                if (!float.IsNaN(wb.width) && !float.IsNaN(wb.height) && wb.width > 10f && wb.height > 10f)
+                {
+                    Vector2 tl = this.WorldToLocal(new Vector2(wb.xMin, wb.yMin));
+                    Vector2 br = this.WorldToLocal(new Vector2(wb.xMax, wb.yMax));
+                    return Rect.MinMaxRect(tl.x, tl.y, br.x, br.y);
+                }
+                Rect lr = _calloutCard.layout;
+                if (!float.IsNaN(lr.width) && lr.width > 10f && lr.height > 10f)
+                    return lr;
+            }
+            return default;
         }
 
         private void UpdateAnimatedPointer(Rect hole, float vw, float vh)
@@ -472,44 +1764,51 @@ namespace PlanetDiscover.Presentation.UI
             if (_pointerHost == null) return;
             _pointerHost.style.display = DisplayStyle.Flex;
 
-            float t = Time.realtimeSinceStartup;
-            float cycle = Mathf.Repeat(t / 1.45f, 1f);
-            // Curva AAA: aproxima (0..0.38) -> clica/afunda (0.38..0.54) -> recua suave (0.54..1.0)
-            float tap;
-            if (cycle < 0.38f)
-                tap = Mathf.SmoothStep(0f, 1f, cycle / 0.38f);
-            else if (cycle < 0.56f)
-                tap = 1f;
-            else
-                tap = 1f - Mathf.SmoothStep(0f, 1f, (cycle - 0.56f) / 0.44f);
+            Rect avoidRect = ResolveAvoidCardRect();
+            _lastPointerPlacement = ComputePointerPlacement(
+                hole, avoidRect, vw, vh,
+                pointerSize: DefaultPointerSize,
+                edgeGap: PointerEdgeGap,
+                viewportMargin: PointerViewportMargin,
+                maxTravel: PointerMaxTravel);
 
-            float pressDip = (cycle >= 0.36f && cycle <= 0.54f)
-                ? Mathf.Sin(((cycle - 0.36f) / 0.18f) * Mathf.PI)
-                : 0f;
+            float t = Time.realtimeSinceStartup;
+            float cycle = Mathf.Repeat(t / 1.35f, 1f);
+            // Movimento suave de pulsação holográfica: aproxima do alvo (0..0.42) -> destaca (0.42..0.58) -> recua suave (0.58..1.0)
+            float glide;
+            if (cycle < 0.42f)
+                glide = Mathf.SmoothStep(0f, 1f, cycle / 0.42f);
+            else if (cycle < 0.58f)
+                glide = 1f;
+            else
+                glide = 1f - Mathf.SmoothStep(0f, 1f, (cycle - 0.58f) / 0.42f);
 
             float nudge = Mathf.Clamp01(1f - (t - _nudgeTime) / 0.45f);
-            Vector2 anchor = ComputePointerAnchor(hole, vw, vh);
+            float pullDist = (1f - glide) * PointerMaxTravel + nudge * 4f * Mathf.Sin(t * 24f);
 
-            // A mãozinha oficial tem a ponta do dedo no canto superior esquerdo (~6,7px de 128px).
-            // Deslocamos na diagonal sudeste para recuar e mergulhar exatamente no ponto de clique!
-            float pullDist = (1f - tap) * 18f + nudge * 5f * Mathf.Sin(t * 28f);
-            float x = anchor.x + pullDist - 4f;
-            float y = anchor.y + pullDist - 4f;
+            float x = _lastPointerPlacement.Bounds.x + _lastPointerPlacement.PullbackDirection.x * pullDist;
+            float y = _lastPointerPlacement.Bounds.y + _lastPointerPlacement.PullbackDirection.y * pullDist;
+            x = Mathf.Clamp(x, PointerViewportMargin, vw - PointerViewportMargin - DefaultPointerSize);
+            y = Mathf.Clamp(y, PointerViewportMargin, vh - PointerViewportMargin - DefaultPointerSize);
 
-            x = Mathf.Clamp(x, 6f, vw - 54f);
-            y = Mathf.Clamp(y, 6f, vh - 54f);
+            Rect animatedRect = new Rect(x, y, DefaultPointerSize, DefaultPointerSize);
+            // Trava final: se o deslocamento animado encostar no cartão de texto, fixa na âncora segura
+            if (avoidRect.width > 4f && avoidRect.height > 4f && animatedRect.Overlaps(avoidRect))
+                animatedRect = _lastPointerPlacement.Bounds;
 
-            float sc = 1f - 0.13f * pressDip + 0.06f * nudge;
-            _pointerHost.style.left = x;
-            _pointerHost.style.top = y;
+            _currentPointerRect = animatedRect;
+            float sc = 1f + 0.06f * glide + 0.06f * nudge;
+            _pointerHost.style.left = animatedRect.x;
+            _pointerHost.style.top = animatedRect.y;
+            _pointerHost.style.rotate = new Rotate(Angle.Degrees(_lastPointerPlacement.AngleDegrees));
             _pointerHost.style.scale = new Scale(new Vector3(sc, sc, 1f));
         }
 
         /// <summary>
-        /// Posiciona o cartão compacto de explicação ao lado do spotlight (direita, esquerda, abaixo ou acima),
+        /// Posiciona o cartão compacto de explicação no quadrante oposto ao spotlight (direita, esquerda, abaixo ou acima),
         /// garantindo zero sobreposição sobre o objetivo destacado e mantendo-o dentro da tela.
         /// </summary>
-        public static Rect ComputeBestCardPosition(Rect hole, float cardW, float cardH, float vw, float vh, float gap = 22f, float margin = 18f)
+        public static Rect ComputeBestCardPosition(Rect hole, float cardW, float cardH, float vw, float vh, float gap = 24f, float margin = 18f)
         {
             cardW = Mathf.Min(cardW, Mathf.Max(220f, vw - margin * 2f));
             cardH = Mathf.Min(cardH, Mathf.Max(130f, vh - margin * 2f));
@@ -519,30 +1818,35 @@ namespace PlanetDiscover.Presentation.UI
             float spaceBottom = vh - hole.yMax - margin - gap;
             float spaceTop = hole.yMin - margin - gap;
 
+            // Escolhe o quadrante oposto mais espaçoso para estética equilibrada (sem sobrepor o alvo)
+            bool rightFits = spaceRight >= cardW;
+            bool leftFits = spaceLeft >= cardW;
+            bool bottomFits = spaceBottom >= cardH;
+            bool topFits = spaceTop >= cardH;
+
             float x, y;
-            if (spaceRight >= cardW)
+            if (rightFits && (!leftFits || spaceRight >= spaceLeft))
             {
                 x = hole.xMax + gap;
                 y = Mathf.Clamp(hole.center.y - cardH * 0.5f, margin, vh - margin - cardH);
             }
-            else if (spaceLeft >= cardW)
+            else if (leftFits)
             {
                 x = hole.xMin - gap - cardW;
                 y = Mathf.Clamp(hole.center.y - cardH * 0.5f, margin, vh - margin - cardH);
             }
-            else if (spaceBottom >= cardH)
+            else if (bottomFits && (!topFits || spaceBottom >= spaceTop))
             {
                 x = Mathf.Clamp(hole.center.x - cardW * 0.5f, margin, vw - margin - cardW);
                 y = hole.yMax + gap;
             }
-            else if (spaceTop >= cardH)
+            else if (topFits)
             {
                 x = Mathf.Clamp(hole.center.x - cardW * 0.5f, margin, vw - margin - cardW);
                 y = hole.yMin - gap - cardH;
             }
             else
             {
-                // Fallback: escolhe o quadrante mais aberto
                 if (spaceRight >= spaceLeft)
                     x = Mathf.Clamp(hole.xMax + gap, margin, vw - margin - cardW);
                 else
@@ -557,13 +1861,14 @@ namespace PlanetDiscover.Presentation.UI
         {
             float cardW = _calloutPreferredWidth;
             float cardH = _calloutCard.layout.height;
-            if (float.IsNaN(cardH) || cardH < 90f) cardH = 220f;
+            if (float.IsNaN(cardH) || cardH < 90f) cardH = 240f;
 
             Rect cardRect = ComputeBestCardPosition(hole, cardW, cardH, vw, vh);
             _calloutCard.style.position = Position.Absolute;
             _calloutCard.style.left = cardRect.x;
             _calloutCard.style.top = cardRect.y;
             _calloutCard.style.width = cardRect.width;
+            SetAvoidCardRect(cardRect);
         }
 
         private void PaintSpotlightFx(MeshGenerationContext ctx)
@@ -584,140 +1889,150 @@ namespace PlanetDiscover.Presentation.UI
                 ? Color.Lerp(_accent, new Color(0.24f, 0.92f, 0.68f, 1f), success)
                 : _accent;
 
-            // 1. Vinheta suave de desfoque/profundidade ao redor do recorte (simula depth-of-field nas bordas do furo)
-            const int featherLayers = 6;
-            for (int i = 0; i < featherLayers; i++)
+            // 1. Vinheta vetorial complementar somente quando o shader GPU não está ativo (fallback EditMode)
+            if (!_gpuBlurActive)
             {
-                float k = (i + 1f) / featherLayers;
-                float expand = 2f + k * 24f;
-                float a = _dimAlpha * 0.20f * (1f - k * 0.72f);
-                Rect fr = new Rect(hole.x - expand * 0.35f, hole.y - expand * 0.35f, hole.width + expand * 0.7f, hole.height + expand * 0.7f);
-                p.strokeColor = new Color(0.008f, 0.014f, 0.032f, a);
-                p.lineWidth = 4f + k * 10f;
-                p.lineJoin = LineJoin.Round;
-                StrokeRect(p, fr);
-            }
+                const int featherLayers = 6;
+                for (int i = 0; i < featherLayers; i++)
+                {
+                    float k = (i + 1f) / featherLayers;
+                    float expand = 2f + k * 24f;
+                    float a = _dimAlpha * 0.20f * (1f - k * 0.72f);
+                    Rect fr = new Rect(hole.x - expand * 0.35f, hole.y - expand * 0.35f, hole.width + expand * 0.7f, hole.height + expand * 0.7f);
+                    p.strokeColor = new Color(0.008f, 0.014f, 0.032f, a);
+                    p.lineWidth = 4f + k * 10f;
+                    p.lineJoin = LineJoin.Round;
+                    StrokeRect(p, fr);
+                }
 
-            // 2. Halo contido de foco (dourado/ciano) + pulso de atenção
-            for (int g = 3; g >= 1; g--)
-            {
-                float gw = 2.5f + g * 3.2f + nudge * 4f;
-                float ga = (0.045f + 0.035f * breathe + 0.14f * nudge) * (1f - (g - 1f) * 0.28f);
-                p.strokeColor = CosmicTheme.WithAlpha(activeAccent, ga);
-                p.lineWidth = gw;
+                for (int g = 3; g >= 1; g--)
+                {
+                    float gw = 2.5f + g * 3.2f + nudge * 4f;
+                    float ga = (0.055f + 0.035f * breathe + 0.14f * nudge) * (1f - (g - 1f) * 0.28f);
+                    p.strokeColor = CosmicTheme.WithAlpha(activeAccent, ga);
+                    p.lineWidth = gw;
+                    p.lineJoin = LineJoin.Round;
+                    StrokeRect(p, hole);
+                }
+
+                p.strokeColor = CosmicTheme.WithAlpha(Color.Lerp(activeAccent, Color.white, 0.18f + 0.25f * nudge), 0.90f + 0.10f * breathe);
+                p.lineWidth = 1.8f;
                 p.lineJoin = LineJoin.Round;
                 StrokeRect(p, hole);
             }
 
-            // 3. Borda limpa de foco (1.8px)
-            p.strokeColor = CosmicTheme.WithAlpha(Color.Lerp(activeAccent, Color.white, 0.18f + 0.25f * nudge), 0.88f + 0.12f * breathe);
-            p.lineWidth = 1.8f;
-            p.lineJoin = LineJoin.Round;
-            StrokeRect(p, hole);
-
-            // 4. Cantoneiras animadas (mira AAA que respira suavemente ao redor do alvo)
-            float bOff = 4.5f + (1f - breathe) * 3.5f + nudge * 3f;
-            float arm = Mathf.Clamp(Mathf.Min(hole.width, hole.height) * 0.24f, 12f, 24f);
-            p.strokeColor = CosmicTheme.WithAlpha(Color.Lerp(activeAccent, Color.white, 0.28f), 0.92f);
-            p.lineWidth = 2.4f;
+            // 2. Cantoneiras Anunnaki animadas (mira AAA dourado-ciano ao redor do recorte nítido)
+            float bOff = 5.5f + (1f - breathe) * 3.2f + nudge * 3f;
+            float arm = Mathf.Clamp(Mathf.Min(hole.width, hole.height) * 0.22f, 14f, 28f);
+            p.strokeColor = CosmicTheme.WithAlpha(Color.Lerp(activeAccent, Color.white, 0.24f), 0.94f);
+            p.lineWidth = 2.6f;
             p.lineCap = LineCap.Round;
             DrawCornerBrackets(p, new Rect(hole.x - bOff, hole.y - bOff, hole.width + bOff * 2f, hole.height + bOff * 2f), arm);
 
-            // 5. Onda expansiva de clique na ponta da setinha/mãozinha
-            Vector2 anchor = ComputePointerAnchor(hole, vw, vh);
-            float cycle = Mathf.Repeat(t / 1.45f, 1f);
-            if (cycle >= 0.38f && cycle <= 0.92f)
+            // 3. Onda expansiva luminosa na borda apontada pelo beacon (nunca sobre o texto!)
+            Vector2 tip = _lastPointerPlacement.TipPoint;
+            if (tip.sqrMagnitude > 1f)
             {
-                float rk = (cycle - 0.38f) / 0.54f;
-                float radius = 6f + rk * 26f;
-                float alpha = (1f - rk) * (1f - rk) * 0.65f;
-                p.strokeColor = CosmicTheme.WithAlpha(_accentSecondary, alpha);
-                p.lineWidth = 2.0f * (1f - rk * 0.5f);
-                p.BeginPath();
-                p.Arc(anchor, radius, 0f, 360f);
-                p.Stroke();
-
-                if (rk < 0.65f)
+                float cycle = Mathf.Repeat(t / 1.35f, 1f);
+                if (cycle >= 0.40f && cycle <= 0.94f)
                 {
-                    float r2 = 3f + (rk / 0.65f) * 14f;
-                    p.strokeColor = CosmicTheme.WithAlpha(activeAccent, (1f - rk / 0.65f) * 0.55f);
-                    p.lineWidth = 1.3f;
+                    float rk = (cycle - 0.40f) / 0.54f;
+                    float radius = 5f + rk * 22f;
+                    float alpha = (1f - rk) * (1f - rk) * 0.62f;
+                    p.strokeColor = CosmicTheme.WithAlpha(_accentSecondary, alpha);
+                    p.lineWidth = 2.0f * (1f - rk * 0.5f);
                     p.BeginPath();
-                    p.Arc(anchor, r2, 0f, 360f);
+                    p.Arc(tip, radius, 0f, 360f);
                     p.Stroke();
+
+                    if (rk < 0.65f)
+                    {
+                        float r2 = 3f + (rk / 0.65f) * 12f;
+                        p.strokeColor = CosmicTheme.WithAlpha(activeAccent, (1f - rk / 0.65f) * 0.55f);
+                        p.lineWidth = 1.4f;
+                        p.BeginPath();
+                        p.Arc(tip, r2, 0f, 360f);
+                        p.Stroke();
+                    }
                 }
             }
 
-            // 6. Pulso verde-dourado de conclusão da prática
+            // 4. Pulso verde-dourado de conclusão da prática
             if (success > 0.01f)
             {
                 float exp = (1f - success) * 28f;
                 Rect sr = new Rect(hole.x - exp, hole.y - exp, hole.width + exp * 2f, hole.height + exp * 2f);
-                p.strokeColor = new Color(0.24f, 0.94f, 0.68f, success * 0.72f);
+                p.strokeColor = new Color(0.24f, 0.94f, 0.68f, success * 0.76f);
                 p.lineWidth = 2.6f * success;
                 StrokeRect(p, sr);
             }
 
-            // 7. Linha-guia sutil conectando o cartão de explicação ao alvo destacado
-            if (_autoPlaceCallout && _calloutCard != null && _calloutCard.resolvedStyle.display != DisplayStyle.None)
+            // 5. Linha-guia energética elegante conectando o cartão de explicação ao alvo destacado
+            Rect cardBounds = ResolveAvoidCardRect();
+            if (cardBounds.width > 20f && cardBounds.height > 20f)
             {
-                Rect cb = _calloutCard.layout;
-                if (!float.IsNaN(cb.width) && cb.width > 20f && cb.height > 20f)
+                Vector2 from = ClosestPointOnRectBorder(cardBounds, hole.center);
+                Vector2 to = ClosestPointOnRectBorder(hole, cardBounds.center);
+                if (Vector2.Distance(from, to) > 16f)
                 {
-                    Vector2 from = ClosestPointOnRectBorder(cb, hole.center);
-                    Vector2 to = ClosestPointOnRectBorder(hole, cb.center);
-                    if (Vector2.Distance(from, to) > 8f)
-                    {
-                        p.strokeColor = CosmicTheme.WithAlpha(activeAccent, 0.42f);
-                        p.lineWidth = 1.5f;
-                        p.lineCap = LineCap.Round;
-                        p.BeginPath();
-                        p.MoveTo(from);
-                        p.LineTo(to);
-                        p.Stroke();
+                    p.strokeColor = CosmicTheme.WithAlpha(activeAccent, 0.48f);
+                    p.lineWidth = 1.6f;
+                    p.lineCap = LineCap.Round;
+                    p.BeginPath();
+                    p.MoveTo(from);
+                    p.LineTo(to);
+                    p.Stroke();
 
-                        p.fillColor = CosmicTheme.WithAlpha(Color.Lerp(activeAccent, Color.white, 0.3f), 0.90f);
-                        p.BeginPath();
-                        p.Arc(to, 3.6f, 0f, 360f);
-                        p.Fill();
-                    }
+                    p.fillColor = CosmicTheme.WithAlpha(Color.Lerp(_accentSecondary, Color.white, 0.35f), 0.92f);
+                    p.BeginPath();
+                    p.Arc(to, 4.0f, 0f, 360f);
+                    p.Fill();
                 }
             }
         }
 
-        /// <summary>Fallback vetorial nítido (cursor estilo seta AAA dourada/ciano) se a textura da luva não existir.</summary>
-        private static void PaintVectorCursorArrow(MeshGenerationContext ctx)
+        /// <summary>Fallback vetorial holográfico (chevron dourado-ciano apontando para a direita, 0°) se a textura não carregar.</summary>
+        private static void PaintVectorBeaconArrow(MeshGenerationContext ctx)
         {
             var p = ctx.painter2D;
-            // Sombra escura
-            p.fillColor = new Color(0.02f, 0.03f, 0.08f, 0.72f);
+            var r = ctx.visualElement.contentRect;
+            float w = Mathf.Max(20f, r.width);
+            float h = Mathf.Max(20f, r.height);
+            float cy = h * 0.5f;
+
+            // Sombra sutil
+            p.fillColor = new Color(0.02f, 0.04f, 0.10f, 0.65f);
             p.BeginPath();
-            p.MoveTo(new Vector2(6f, 6f));
-            p.LineTo(new Vector2(14f, 39f));
-            p.LineTo(new Vector2(22f, 29f));
-            p.LineTo(new Vector2(34f, 41f));
-            p.LineTo(new Vector2(40f, 35f));
-            p.LineTo(new Vector2(28f, 23f));
-            p.LineTo(new Vector2(39f, 17f));
+            p.MoveTo(new Vector2(w * 0.94f, cy + 2f));
+            p.LineTo(new Vector2(w * 0.46f, h * 0.16f + 2f));
+            p.LineTo(new Vector2(w * 0.56f, cy + 2f));
+            p.LineTo(new Vector2(w * 0.46f, h * 0.84f + 2f));
             p.ClosePath();
             p.Fill();
 
-            // Corpo metálico ciano-dourado
-            p.fillColor = new Color(0.95f, 0.84f, 0.50f, 1f);
-            p.strokeColor = new Color(0.22f, 0.88f, 1f, 0.95f);
-            p.lineWidth = 1.6f;
+            // Seta principal dourada
+            p.fillColor = TutorialAaaTheme.GoldBright;
+            p.strokeColor = TutorialAaaTheme.CyanGlow;
+            p.lineWidth = 1.8f;
             p.lineJoin = LineJoin.Round;
             p.BeginPath();
-            p.MoveTo(new Vector2(4f, 4f));
-            p.LineTo(new Vector2(12f, 36f));
-            p.LineTo(new Vector2(20f, 26f));
-            p.LineTo(new Vector2(32f, 38f));
-            p.LineTo(new Vector2(37f, 33f));
-            p.LineTo(new Vector2(25f, 21f));
-            p.LineTo(new Vector2(36f, 15f));
+            p.MoveTo(new Vector2(w * 0.92f, cy));
+            p.LineTo(new Vector2(w * 0.44f, h * 0.15f));
+            p.LineTo(new Vector2(w * 0.55f, cy));
+            p.LineTo(new Vector2(w * 0.44f, h * 0.85f));
             p.ClosePath();
             p.Fill();
             p.Stroke();
+
+            // Núcleo cristalino ciano
+            p.fillColor = TutorialAaaTheme.CyanGlow;
+            p.BeginPath();
+            p.MoveTo(new Vector2(w * 0.72f, cy));
+            p.LineTo(new Vector2(w * 0.56f, cy - h * 0.14f));
+            p.LineTo(new Vector2(w * 0.40f, cy));
+            p.LineTo(new Vector2(w * 0.56f, cy + h * 0.14f));
+            p.ClosePath();
+            p.Fill();
         }
 
         private static void StrokeRect(Painter2D p, Rect r)

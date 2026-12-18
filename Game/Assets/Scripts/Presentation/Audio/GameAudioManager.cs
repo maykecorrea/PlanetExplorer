@@ -24,7 +24,9 @@ namespace PlanetDiscover.Presentation.Audio
         VaelMora = 11,
         FerrumIX = 12,
         MiragemDeVidro = 13,
-        NoZero = 14
+        NoZero = 14,
+        AureaNexo = 15,
+        DreamWorld = 16
     }
 
     public enum BgmRadioCategory
@@ -130,6 +132,8 @@ namespace PlanetDiscover.Presentation.Audio
             new RadioTrackDef("bgm_ferrum_ix", GameBgmTrack.FerrumIX, BgmRadioCategory.Dark, "Fornalha de Ferrum-IX", "Planeta Industrial"),
             new RadioTrackDef("bgm_miragem_vidro", GameBgmTrack.MiragemDeVidro, BgmRadioCategory.Calm, "Oráculo de Vidro", "Miragem de Vidro"),
             new RadioTrackDef("bgm_no_zero", GameBgmTrack.NoZero, BgmRadioCategory.Dark, "Horizonte do Nó Zero", "Fronteira Quântica"),
+            new RadioTrackDef("bgm_aurea_nexo", GameBgmTrack.AureaNexo, BgmRadioCategory.Calm, "Sinfonia de Áurea-Nexo", "Capital Estelar · 9 Distritos"),
+            new RadioTrackDef("bgm_dream_world", GameBgmTrack.DreamWorld, BgmRadioCategory.Calm, "Véu Onírico de ANU", "Mundo dos Sonhos · Ilhas Etéreas"),
 
             // === 27 TRILHAS EXTRAS DA RÁDIO CÓSMICA (StreamingAssets/Audio/BGM/*.mp4) ===
             new RadioTrackDef("login", GameBgmTrack.Login, BgmRadioCategory.ShipAndSpace, "Ecos de ANU", "Rádio · Login & Menu"),
@@ -180,7 +184,9 @@ namespace PlanetDiscover.Presentation.Audio
             { GameBgmTrack.VaelMora,       new[] { "bgm_vaelmora" } },
             { GameBgmTrack.FerrumIX,       new[] { "bgm_ferrum_ix" } },
             { GameBgmTrack.MiragemDeVidro, new[] { "bgm_miragem_vidro" } },
-            { GameBgmTrack.NoZero,         new[] { "bgm_no_zero" } }
+            { GameBgmTrack.NoZero,         new[] { "bgm_no_zero" } },
+            { GameBgmTrack.AureaNexo,      new[] { "bgm_aurea_nexo" } },
+            { GameBgmTrack.DreamWorld,     new[] { "bgm_dream_world" } }
         };
 
         private readonly Dictionary<GameBgmTrack, List<string>> _zoneShuffleBags = new Dictionary<GameBgmTrack, List<string>>();
@@ -1142,6 +1148,8 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.FerrumIX: return "bgm_ferrum_ix";
                 case GameBgmTrack.MiragemDeVidro: return "bgm_miragem_vidro";
                 case GameBgmTrack.NoZero: return "bgm_no_zero";
+                case GameBgmTrack.AureaNexo: return "bgm_aurea_nexo";
+                case GameBgmTrack.DreamWorld: return "bgm_dream_world";
                 default: return string.Empty;
             }
         }
@@ -1217,6 +1225,8 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.FerrumIX: return "Fornalha de Ferrum-IX";
                 case GameBgmTrack.MiragemDeVidro: return "Oráculo de Vidro";
                 case GameBgmTrack.NoZero: return "Horizonte do Nó Zero";
+                case GameBgmTrack.AureaNexo: return "Sinfonia de Áurea-Nexo";
+                case GameBgmTrack.DreamWorld: return "Véu Onírico de ANU";
                 default: return "Silêncio Cósmico";
             }
         }
@@ -1239,6 +1249,8 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.FerrumIX: return "Planeta Industrial";
                 case GameBgmTrack.MiragemDeVidro: return "Miragem de Vidro";
                 case GameBgmTrack.NoZero: return "Fronteira Quântica";
+                case GameBgmTrack.AureaNexo: return "Capital Estelar · 9 Distritos";
+                case GameBgmTrack.DreamWorld: return "Mundo dos Sonhos · Ilhas Etéreas";
                 default: return string.Empty;
             }
         }
@@ -1263,6 +1275,8 @@ namespace PlanetDiscover.Presentation.Audio
                 case GameBgmTrack.FerrumIX: return GameBgmTrack.DarkCavernAbyss;
                 case GameBgmTrack.MiragemDeVidro: return GameBgmTrack.CosmicStarMap;
                 case GameBgmTrack.NoZero: return GameBgmTrack.DarkCavernAbyss;
+                case GameBgmTrack.AureaNexo: return GameBgmTrack.CosmicStarMap;
+                case GameBgmTrack.DreamWorld: return GameBgmTrack.DarkCavernAbyss;
                 default: return GameBgmTrack.None;
             }
         }
@@ -1507,6 +1521,18 @@ namespace PlanetDiscover.Presentation.Audio
                     chordRatios = new[] { 1f, 1.498f, 1.782f, 2.378f };
                     pulseHz = 0.5f;
                     amp = 0.34f;
+                    break;
+                case GameBgmTrack.AureaNexo:
+                    rootHz = 146.83f; // D3 lídio imperial (Áurea-Nexo)
+                    chordRatios = new[] { 1f, 1.26f, 1.498f, 1.888f, 2.245f }; // Dmaj9 majestoso
+                    pulseHz = 0.5f;
+                    amp = 0.32f;
+                    break;
+                case GameBgmTrack.DreamWorld:
+                    rootHz = 92.50f; // F#2 onírico etéreo (Mundo dos Sonhos)
+                    chordRatios = new[] { 1f, 1.189f, 1.498f, 1.782f, 2.245f }; // F#m9 flutuante
+                    pulseHz = 0.25f;
+                    amp = 0.30f;
                     break;
                 default: // TerraNovaBase / VaelMora
                     rootHz = 130.81f; // C3 calmo

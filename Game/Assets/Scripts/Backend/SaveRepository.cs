@@ -40,6 +40,13 @@ namespace PlanetDiscover.Backend
     }
 
     [Serializable]
+    public class PhaseEnigmaSolvedFlagDto
+    {
+        public string EnigmaId;
+        public bool Solved;
+    }
+
+    [Serializable]
     public class SaveSlotSummary
     {
         public int SlotIndex;       // 1..4 (0 para auto-checkpoints)
@@ -68,7 +75,7 @@ namespace PlanetDiscover.Backend
     [Serializable]
     public class GameSaveSnapshot
     {
-        public int Version = 6;
+        public int Version = 7;
         public string CampaignId;
         public string AccountId;
         public int ActiveSaveSlot;
@@ -104,6 +111,9 @@ namespace PlanetDiscover.Backend
         public Chapter01TrilogyProgressState Chapter01Trilogy;
         public string VaelMoraProgressSerialized;
         public string FerrumIXProgressSerialized;
+        public string NoZeroProgressSerialized;
+        public string MiragemProgressSerialized;
+        public string SelvaVyrProgressSerialized;
         public PlayerJourneyProgressState Journey;
         public AvatarCustomizationData Avatar;
         public WeaponEnchantProgressState WeaponEnchants;
@@ -119,6 +129,11 @@ namespace PlanetDiscover.Backend
         public ActiveSpecialEvent ActiveEvent;
         public bool HasActiveEvent;
         public List<SerializedPlanetGridDto> PlanetGrids = new List<SerializedPlanetGridDto>();
+        public List<string> ColonizedExplorationPlanetIds = new List<string>();
+        public List<string> CompletedAureaNexoContractIds = new List<string>();
+        public int CosmicMapMinigamePiecesCollected;
+        public bool SecretPlanetAetherUnlocked;
+        public List<PhaseEnigmaSolvedFlagDto> PhaseEnigmaSolvedFlags = new List<PhaseEnigmaSolvedFlagDto>();
     }
 
     /// <summary>
@@ -621,7 +636,7 @@ namespace PlanetDiscover.Backend
         {
             var snap = new GameSaveSnapshot
             {
-                Version = 6,
+                Version = 7,
                 CampaignId = session.EnsureCampaignId(),
                 AccountId = session.ActiveAccountId ?? "",
                 ActiveSaveSlot = session.ActiveSaveSlot,
@@ -659,6 +674,9 @@ namespace PlanetDiscover.Backend
                 Chapter01Trilogy = session.Chapter01Trilogy,
                 VaelMoraProgressSerialized = session.VaelMoraProgressSerialized ?? "",
                 FerrumIXProgressSerialized = session.FerrumIXProgressSerialized ?? "",
+                NoZeroProgressSerialized = session.NoZeroProgressSerialized ?? "",
+                MiragemProgressSerialized = session.MiragemProgressSerialized ?? "",
+                SelvaVyrProgressSerialized = session.SelvaVyrProgressSerialized ?? "",
                 Journey = session.Journey,
                 Avatar = session.Avatar != null ? session.Avatar.Clone() : null,
                 WeaponEnchants = session.WeaponEnchants,
@@ -673,9 +691,31 @@ namespace PlanetDiscover.Backend
                 AutoSavedFirstEntryPlanets = session.AutoSavedFirstEntryPlanets != null
                     ? new List<string>(session.AutoSavedFirstEntryPlanets)
                     : new List<string>(),
+                ColonizedExplorationPlanetIds = session.ColonizedExplorationPlanetIds != null
+                    ? new List<string>(session.ColonizedExplorationPlanetIds)
+                    : new List<string>(),
+                CompletedAureaNexoContractIds = session.CompletedAureaNexoContractIds != null
+                    ? new List<string>(session.CompletedAureaNexoContractIds)
+                    : new List<string>(),
+                CosmicMapMinigamePiecesCollected = Math.Max(0, Math.Min(GameSession.CosmicMapMinigameRequiredPieces, session.CosmicMapMinigamePiecesCollected)),
+                SecretPlanetAetherUnlocked = session.SecretPlanetAetherUnlocked
+                    || session.CosmicMapMinigamePiecesCollected >= GameSession.CosmicMapMinigameRequiredPieces,
                 ActiveEvent = session.Events.CurrentEvent,
                 HasActiveEvent = session.Events.CurrentEvent != null
             };
+
+            if (session.PhaseEnigmaSolvedFlags != null)
+            {
+                foreach (var kv in session.PhaseEnigmaSolvedFlags)
+                {
+                    if (string.IsNullOrWhiteSpace(kv.Key)) continue;
+                    snap.PhaseEnigmaSolvedFlags.Add(new PhaseEnigmaSolvedFlagDto
+                    {
+                        EnigmaId = kv.Key.Trim(),
+                        Solved = kv.Value
+                    });
+                }
+            }
 
             foreach (var kv in session.PlanetGrids)
             {
@@ -703,16 +743,23 @@ namespace PlanetDiscover.Backend
             if (snap == null) throw new InvalidDataException("Snapshot JSON inválido.");
 
             session.PlanetGrids.Clear();
-            foreach (var pDto in snap.PlanetGrids)
+            if (snap.PlanetGrids != null)
             {
-                var planet = snap.Galaxy.GetPlanet(pDto.PlanetId);
-                if (planet == null) continue;
-                var grid = new WorldGrid3D(planet.SurfaceSeed, planet.Biome);
-                var map = new Dictionary<string, TerrainCell3D[]>();
-                foreach (var c in pDto.ModifiedChunks)
-                    map[c.ChunkKey] = c.Cells;
-                grid.ImportModifiedChunks(map);
-                session.PlanetGrids[pDto.PlanetId] = grid;
+                foreach (var pDto in snap.PlanetGrids)
+                {
+                    if (pDto == null || snap.Galaxy == null) continue;
+                    var planet = snap.Galaxy.GetPlanet(pDto.PlanetId);
+                    if (planet == null) continue;
+                    var grid = new WorldGrid3D(planet.SurfaceSeed, planet.Biome);
+                    var map = new Dictionary<string, TerrainCell3D[]>();
+                    if (pDto.ModifiedChunks != null)
+                    {
+                        foreach (var c in pDto.ModifiedChunks)
+                            map[c.ChunkKey] = c.Cells;
+                    }
+                    grid.ImportModifiedChunks(map);
+                    session.PlanetGrids[pDto.PlanetId] = grid;
+                }
             }
 
             session.RestoreCoreState(
@@ -742,6 +789,9 @@ namespace PlanetDiscover.Backend
             session.RestoreChapter01TrilogyState(snap.Chapter01Trilogy);
             session.RestoreVaelMoraProgress(snap.VaelMoraProgressSerialized);
             session.RestoreFerrumIXProgress(snap.FerrumIXProgressSerialized);
+            session.RestoreNoZeroProgress(snap.NoZeroProgressSerialized);
+            session.RestoreMiragemProgress(snap.MiragemProgressSerialized);
+            session.RestoreSelvaVyrProgress(snap.SelvaVyrProgressSerialized);
             session.RestoreJourneyState(snap.Journey);
             session.RestoreAvatarCustomization(snap.Avatar);
             session.RestoreWeaponEnchants(snap.WeaponEnchants);
@@ -794,6 +844,10 @@ namespace PlanetDiscover.Backend
             if (!string.IsNullOrWhiteSpace(snap.LastCheckpointSocketName))
                 session.LastCheckpointSocketName = snap.LastCheckpointSocketName;
             session.RestoreAutoSavedFirstEntryPlanets(snap.AutoSavedFirstEntryPlanets);
+            session.RestoreColonizedExplorationPlanetIds(snap.ColonizedExplorationPlanetIds);
+            session.RestoreCompletedAureaNexoContractIds(snap.CompletedAureaNexoContractIds);
+            session.RestoreCosmicMapMinigameProgress(snap.CosmicMapMinigamePiecesCollected, snap.SecretPlanetAetherUnlocked);
+            session.RestorePhaseEnigmaSolvedFlags(snap.PhaseEnigmaSolvedFlags);
             session.LastLoadedPartyVitals = snap.PartyVitalsAtSave;
             if (Application.isPlaying && VpsAccountBackend.ActiveBackend != null && VpsAccountBackend.ActiveBackend.IsOnline)
                 VpsAccountBackend.ActiveBackend.SyncGameProfileAndClaimPortalPurchases(session);

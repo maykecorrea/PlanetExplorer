@@ -182,6 +182,66 @@ namespace PlanetDiscover.Tests
         }
 
         [Test]
+        public void ResolveTierForLevel_MatchesExactPreviewBreakpoints_AlignedWithSixTierRequiredLevel()
+        {
+            // M3a: breakpoints alinhados a SixTierEquipmentCatalog.RequiredLevel [1, 15, 35, 55, 75, 90]
+            // T1: <= 12 (RequiredLevel = 1)
+            Assert.AreEqual(1, MonsterEquipmentDropRules.ResolveTierForLevel(-5));
+            Assert.AreEqual(1, MonsterEquipmentDropRules.ResolveTierForLevel(0));
+            Assert.AreEqual(1, MonsterEquipmentDropRules.ResolveTierForLevel(1));
+            Assert.AreEqual(1, MonsterEquipmentDropRules.ResolveTierForLevel(12));
+
+            // T2: 13..31 (janela de preview de 2 níveis antes de RequiredLevel = 15)
+            Assert.AreEqual(2, MonsterEquipmentDropRules.ResolveTierForLevel(13));
+            Assert.AreEqual(2, MonsterEquipmentDropRules.ResolveTierForLevel(15));
+            Assert.AreEqual(2, MonsterEquipmentDropRules.ResolveTierForLevel(31));
+
+            // T3: 32..51 (janela de preview antes de RequiredLevel = 35)
+            Assert.AreEqual(3, MonsterEquipmentDropRules.ResolveTierForLevel(32));
+            Assert.AreEqual(3, MonsterEquipmentDropRules.ResolveTierForLevel(35));
+            Assert.AreEqual(3, MonsterEquipmentDropRules.ResolveTierForLevel(51));
+
+            // T4: 52..71 (janela de preview antes de RequiredLevel = 55)
+            Assert.AreEqual(4, MonsterEquipmentDropRules.ResolveTierForLevel(52));
+            Assert.AreEqual(4, MonsterEquipmentDropRules.ResolveTierForLevel(55));
+            Assert.AreEqual(4, MonsterEquipmentDropRules.ResolveTierForLevel(71));
+
+            // T5: 72..85 (janela de preview antes de RequiredLevel = 75)
+            Assert.AreEqual(5, MonsterEquipmentDropRules.ResolveTierForLevel(72));
+            Assert.AreEqual(5, MonsterEquipmentDropRules.ResolveTierForLevel(75));
+            Assert.AreEqual(5, MonsterEquipmentDropRules.ResolveTierForLevel(85));
+
+            // T6: 86+ (janela de preview antes de RequiredLevel = 90 até endgame Lv.105)
+            Assert.AreEqual(6, MonsterEquipmentDropRules.ResolveTierForLevel(86));
+            Assert.AreEqual(6, MonsterEquipmentDropRules.ResolveTierForLevel(90));
+            Assert.AreEqual(6, MonsterEquipmentDropRules.ResolveTierForLevel(100));
+            Assert.AreEqual(6, MonsterEquipmentDropRules.ResolveTierForLevel(105));
+
+            // Monotonicidade não-decrescente estrita de Lv.1 a Lv.105
+            int prev = 1;
+            for (int lv = 1; lv <= 105; lv++)
+            {
+                int tier = MonsterEquipmentDropRules.ResolveTierForLevel(lv);
+                Assert.GreaterOrEqual(tier, prev, $"Tier regrediu no nível {lv}");
+                Assert.LessOrEqual(tier, 6);
+                prev = tier;
+            }
+
+            // Alinhamento real com SixTierEquipmentCatalog.RequiredLevel [1, 15, 35, 55, 75, 90]
+            var t2Armor = ItemCatalog.Get("arm_t2_couraca_safira");
+            var t3Armor = ItemCatalog.Get("arm_t3_exoplaca_quantica");
+            var t4Armor = ItemCatalog.Get("arm_t4_manto_solar_anu");
+            var t5Armor = ItemCatalog.Get("arm_t5_veste_horizonte");
+            var t6Armor = ItemCatalog.Get("arm_t6_regalia_primordial");
+            Assert.AreEqual(2, MonsterEquipmentDropRules.ResolveTierForLevel(t2Armor.RequiredLevel - 2));
+            Assert.AreEqual(1, MonsterEquipmentDropRules.ResolveTierForLevel(t2Armor.RequiredLevel - 3));
+            Assert.AreEqual(3, MonsterEquipmentDropRules.ResolveTierForLevel(t3Armor.RequiredLevel - 3));
+            Assert.AreEqual(4, MonsterEquipmentDropRules.ResolveTierForLevel(t4Armor.RequiredLevel - 3));
+            Assert.AreEqual(5, MonsterEquipmentDropRules.ResolveTierForLevel(t5Armor.RequiredLevel - 3));
+            Assert.AreEqual(6, MonsterEquipmentDropRules.ResolveTierForLevel(t6Armor.RequiredLevel - 4));
+        }
+
+        [Test]
         public void LegacyOverload_WithoutLevel_KeepsOldBehavior()
         {
             var rng = new Random(9);

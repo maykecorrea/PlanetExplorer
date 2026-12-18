@@ -70,6 +70,9 @@ namespace PlanetDiscover.Presentation
 
         private readonly List<OrbitalProjectileVfx> _projectiles = new List<OrbitalProjectileVfx>();
         private readonly List<OrbitalExplosionVfx> _explosions = new List<OrbitalExplosionVfx>();
+        private readonly List<Material> _runtimeMaterials = new List<Material>();
+        private static Mesh _sharedUnitQuadMesh;
+        private static Mesh _sharedFallbackOctaMesh;
 
         private GameObject _targetPlanetSphere;
         private GameObject _focusReticleRing;
@@ -116,6 +119,16 @@ namespace PlanetDiscover.Presentation
             _root.gameObject.SetActive(false);
 
             EnsureAudioSources();
+        }
+
+        private void OnDestroy()
+        {
+            ClearArena();
+            if (_lineMat != null)
+            {
+                SafeDestroy(_lineMat);
+                _lineMat = null;
+            }
         }
 
         public void SetVisible(bool visible)
@@ -431,55 +444,31 @@ namespace PlanetDiscover.Presentation
             }
             _focusReticleRing.SetActive(false);
 
-            // Membrana Espelho de Fase
-            _phaseMirrorWall = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            _phaseMirrorWall.name = "PhaseMirrorCloudWall";
-            SafeDestroy(_phaseMirrorWall.GetComponent<Collider>());
-            _phaseMirrorWall.transform.SetParent(_root, false);
-            var mMat = new Material(_transparentTemplate);
-            mMat.SetColor("_BaseColor", new Color(0.35f, 0.92f, 1.00f, 0.32f));
-            mMat.EnableKeyword("_EMISSION");
-            mMat.SetColor("_EmissionColor", new Color(0.55f, 1.25f, 1.50f));
-            _phaseMirrorWall.GetComponent<MeshRenderer>().sharedMaterial = mMat;
+            // Membrana Espelho de Fase (AAA SpaceProps)
+            _phaseMirrorWall = InstantiateSpaceProp("Models/SpaceProps/space_phase_mirror_wall", "PhaseMirrorCloudWall", _root);
+            var mMat = CreateTransparentUrpMaterial(new Color(0.35f, 0.92f, 1.00f, 0.32f), new Color(0.55f, 1.25f, 1.50f), additive: true);
+            ApplyMaterialToAllRenderers(_phaseMirrorWall, mMat, castShadows: false, receiveShadows: false);
             _phaseMirrorWall.SetActive(false);
 
-            // Micro-Singularidade Poço Gravitacional Errático
-            _gravityWellVortex = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            _gravityWellVortex.name = "ErraticGravityWellVortex";
-            SafeDestroy(_gravityWellVortex.GetComponent<Collider>());
-            _gravityWellVortex.transform.SetParent(_root, false);
-            var gMat = new Material(_transparentTemplate);
-            gMat.SetColor("_BaseColor", new Color(0.58f, 0.14f, 0.96f, 0.45f));
-            gMat.EnableKeyword("_EMISSION");
-            gMat.SetColor("_EmissionColor", new Color(0.95f, 0.25f, 1.65f));
-            _gravityWellVortex.GetComponent<MeshRenderer>().sharedMaterial = gMat;
+            // Micro-Singularidade Poço Gravitacional Errático (AAA SpaceProps)
+            _gravityWellVortex = InstantiateSpaceProp("Models/SpaceProps/space_gravity_well_core", "ErraticGravityWellVortex", _root);
+            var gMat = CreateTransparentUrpMaterial(new Color(0.58f, 0.14f, 0.96f, 0.45f), new Color(0.95f, 0.25f, 1.65f), additive: true);
+            ApplyMaterialToAllRenderers(_gravityWellVortex, gMat, castShadows: false, receiveShadows: false);
             _gravityWellVortex.SetActive(false);
 
-            // Névoa Cristalina (Aetherion)
-            _crystalMistPocket = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            _crystalMistPocket.name = "AetherionCrystalMistPocket";
-            SafeDestroy(_crystalMistPocket.GetComponent<Collider>());
-            _crystalMistPocket.transform.SetParent(_root, false);
+            // Névoa Cristalina (Aetherion — AAA SpaceProps)
+            _crystalMistPocket = InstantiateSpaceProp("Models/SpaceProps/space_crystal_mist_emitter", "AetherionCrystalMistPocket", _root);
             _crystalMistPocket.transform.position = new Vector3(0f, 1.2f, 0f);
             _crystalMistPocket.transform.localScale = new Vector3(14f, 5f, 12f);
-            var cMat = new Material(_transparentTemplate);
-            cMat.SetColor("_BaseColor", new Color(0.24f, 0.94f, 0.96f, 0.16f));
-            cMat.EnableKeyword("_EMISSION");
-            cMat.SetColor("_EmissionColor", new Color(0.28f, 0.95f, 1.10f));
-            _crystalMistPocket.GetComponent<MeshRenderer>().sharedMaterial = cMat;
+            var cMat = CreateTransparentUrpMaterial(new Color(0.24f, 0.94f, 0.96f, 0.16f), new Color(0.28f, 0.95f, 1.10f), additive: true);
+            ApplyMaterialToAllRenderers(_crystalMistPocket, cMat, castShadows: false, receiveShadows: false);
             _crystalMistPocket.SetActive(false);
 
-            // Erupção Solar (Pyros IV)
-            _solarEruptionWave = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            _solarEruptionWave.name = "PyrosSolarEruptionWave";
-            SafeDestroy(_solarEruptionWave.GetComponent<Collider>());
-            _solarEruptionWave.transform.SetParent(_root, false);
+            // Erupção Solar (Pyros IV — AAA SpaceProps)
+            _solarEruptionWave = InstantiateSpaceProp("Models/SpaceProps/space_solar_eruption_core", "PyrosSolarEruptionWave", _root);
             _solarEruptionWave.transform.position = new Vector3(0f, -1.5f, 12f);
-            var sMat = new Material(_transparentTemplate);
-            sMat.SetColor("_BaseColor", new Color(1.00f, 0.56f, 0.14f, 0.26f));
-            sMat.EnableKeyword("_EMISSION");
-            sMat.SetColor("_EmissionColor", new Color(1.65f, 0.78f, 0.18f));
-            _solarEruptionWave.GetComponent<MeshRenderer>().sharedMaterial = sMat;
+            var sMat = CreateTransparentUrpMaterial(new Color(1.00f, 0.56f, 0.14f, 0.26f), new Color(1.65f, 0.78f, 0.18f), additive: true);
+            ApplyMaterialToAllRenderers(_solarEruptionWave, sMat, castShadows: false, receiveShadows: false);
             _solarEruptionWave.SetActive(false);
         }
 
@@ -487,31 +476,23 @@ namespace PlanetDiscover.Presentation
         {
             if (planet != null && _art != null)
             {
-                _targetPlanetSphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                _targetPlanetSphere.name = "OrbitalTargetPlanet";
-                SafeDestroy(_targetPlanetSphere.GetComponent<Collider>());
-                _targetPlanetSphere.transform.SetParent(_root, false);
+                _targetPlanetSphere = InstantiateSpaceProp("Models/SpaceProps/space_target_planet_beacon", "OrbitalTargetPlanet", _root);
                 _targetPlanetSphere.transform.position = new Vector3(0f, -3.5f, 19f);
                 _targetPlanetSphere.transform.localScale = Vector3.one * 11.5f;
-                var pMat = new Material(_litTemplate);
-                pMat.SetTexture("_BaseMap", _art.GetPlanetSphereTexture(planet.Biome, planet.SurfaceSeed));
-                pMat.SetColor("_BaseColor", Color.white);
-                _targetPlanetSphere.GetComponent<MeshRenderer>().sharedMaterial = pMat;
+                var pMat = CreateLitUrpMaterial(Color.white, null, _art.GetPlanetSphereTexture(planet.Biome, planet.SurfaceSeed));
+                var goldBeaconMat = CreateLitUrpMaterial(new Color(0.90f, 0.74f, 0.30f, 1f), new Color(0.32f, 0.85f, 1.00f) * 0.65f);
+                ApplyTargetPlanetMaterials(_targetPlanetSphere, pMat, goldBeaconMat);
             }
 
             var rng = new System.Random(4242);
-            var starMat = new Material(_litTemplate);
-            starMat.SetColor("_BaseColor", Color.white);
-            starMat.EnableKeyword("_EMISSION");
-            starMat.SetColor("_EmissionColor", new Color(1.4f, 1.6f, 2.2f));
+            var starMat = CreateLitUrpMaterial(Color.white, new Color(1.4f, 1.6f, 2.2f));
+            starMat.enableInstancing = true;
             for (int i = 0; i < 65; i++)
             {
-                var dot = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                SafeDestroy(dot.GetComponent<Collider>());
-                dot.transform.SetParent(_root, false);
+                var dot = InstantiateSpaceProp("Models/SpaceProps/space_starmap_node", $"OrbitalStarNode_{i}", _root);
                 dot.transform.position = new Vector3((float)(rng.NextDouble() * 52 - 26), (float)(rng.NextDouble() * 20 - 6), (float)(rng.NextDouble() * 26 + 8));
                 dot.transform.localScale = Vector3.one * (0.10f + (float)rng.NextDouble() * 0.14f);
-                dot.GetComponent<MeshRenderer>().sharedMaterial = starMat;
+                ApplyMaterialToAllRenderers(dot, starMat, castShadows: false, receiveShadows: false);
             }
         }
 
@@ -531,130 +512,118 @@ namespace PlanetDiscover.Presentation
                 tag.IsPlayerFleet = false;
             }
 
-            string path = actor.IsFlagship
-                ? "Models/Buildings/mothership_droplet_flight"
-                : $"Models/Ships/{actor.VisualModelId}";
+            string path = actor.IsQuantumSiphon
+                ? "Models/SpaceProps/space_quantum_siphon"
+                : actor.IsFlagship
+                    ? "Models/Buildings/mothership_droplet_flight"
+                    : $"Models/Ships/{actor.VisualModelId}";
             var prefab = Resources.Load<GameObject>(path);
+            bool usedFallbackProp = false;
+            if (prefab == null)
+            {
+                string fallbackPath = actor.IsPlayerFleet
+                    ? "Models/Ships/ship_cosmic_base"
+                    : "Models/Ships/Enemies/enemy_void_interceptor";
+                prefab = Resources.Load<GameObject>(fallbackPath)
+                    ?? Resources.Load<GameObject>("Models/SpaceProps/space_orbital_turret");
+                usedFallbackProp = true;
+            }
+
             GameObject model;
+            float yaw = actor.IsPlayerFleet ? 90f : -90f;
             if (prefab != null)
             {
                 model = Instantiate(prefab, container.transform);
                 model.transform.localPosition = Vector3.zero;
-                float yaw = actor.IsPlayerFleet ? 90f : -90f;
-                model.transform.localRotation = actor.IsFlagship
-                    ? Quaternion.Euler(0f, 90f, 0f)
+                bool isBakedSpaceModel = actor.IsFlagship
+                    || actor.IsQuantumSiphon
+                    || usedFallbackProp
+                    || (!string.IsNullOrEmpty(actor.VisualModelId)
+                        && actor.VisualModelId.StartsWith("Enemies/", StringComparison.OrdinalIgnoreCase));
+                model.transform.localRotation = isBakedSpaceModel
+                    ? Quaternion.Euler(0f, yaw, 0f)
                     : Quaternion.Euler(-90f, yaw, 0f);
                 float sc = actor.IsFlagship ? 0.95f
                          : actor.IsOrbitalBoss ? 1.35f
-                         : actor.IsQuantumSiphon ? 0.48f
+                         : actor.IsQuantumSiphon ? 1.15f
                          : actor.Role == CombatShipRole.TankBomber ? 0.65f : 0.55f;
                 model.transform.localScale = Vector3.one * sc;
-                foreach (var c in model.GetComponentsInChildren<Collider>(true)) SafeDestroy(c);
+                StripCollidersRecursive(model);
+                if (actor.IsQuantumSiphon)
+                {
+                    Color siphonCol = new Color(0.84f, 0.26f, 1.00f);
+                    var sMat = CreateLitUrpMaterial(siphonCol, siphonCol * 1.6f);
+                    ApplyMaterialToAllRenderers(model, sMat, castShadows: true, receiveShadows: true);
+                }
+                else
+                {
+                    EnsureModelUrpSafeMaterials(model, path);
+                }
             }
             else
             {
-                model = GameObject.CreatePrimitive(actor.IsQuantumSiphon ? PrimitiveType.Sphere : PrimitiveType.Cube);
-                SafeDestroy(model.GetComponent<Collider>());
-                model.transform.SetParent(container.transform, false);
+                model = CreateProceduralFallbackMeshObject($"ShipFallback_{actor.ActorId}", container.transform);
                 model.transform.localScale = actor.IsFlagship ? new Vector3(2.4f, 0.9f, 1.5f)
                     : actor.IsOrbitalBoss ? new Vector3(3.2f, 1.2f, 2.2f)
                     : actor.IsQuantumSiphon ? Vector3.one * 0.95f
                     : actor.Role == CombatShipRole.TankBomber ? new Vector3(1.5f, 0.55f, 1.2f)
                     : actor.Role == CombatShipRole.LongRangeArtillery ? new Vector3(1.9f, 0.35f, 0.7f)
                     : new Vector3(1.2f, 0.30f, 0.9f);
-                var mMat = new Material(_litTemplate);
                 Color col = actor.IsQuantumSiphon ? new Color(0.84f, 0.26f, 1.00f)
                           : actor.IsPlayerFleet ? new Color(0.25f, 0.72f, 1f)
                           : new Color(0.95f, 0.32f, 0.25f);
-                mMat.SetColor("_BaseColor", col);
-                if (actor.IsQuantumSiphon)
-                {
-                    mMat.EnableKeyword("_EMISSION");
-                    mMat.SetColor("_EmissionColor", col * 1.6f);
-                }
-                model.GetComponent<MeshRenderer>().sharedMaterial = mMat;
+                var mMat = CreateLitUrpMaterial(col, actor.IsQuantumSiphon ? (Color?)(col * 1.6f) : null);
+                ApplyMaterialToAllRenderers(model, mMat, castShadows: true, receiveShadows: true);
             }
 
             // Barra de HP + Escudo acima da nave (oculta automaticamente em inimigos no Apagão Iônico!)
-            var bg = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            bg.name = "HpBarRoot";
-            SafeDestroy(bg.GetComponent<Collider>());
-            bg.transform.SetParent(container.transform, false);
+            var bg = CreateUnitQuadObject("HpBarRoot", container.transform);
             bg.transform.localPosition = new Vector3(0f, actor.IsOrbitalBoss || actor.IsFlagship ? 1.85f : 1.25f, 0f);
             bg.transform.localScale = new Vector3(1.4f, 0.11f, 1f);
-            var bgMat = new Material(_transparentTemplate);
-            bgMat.SetColor("_BaseColor", new Color(0.05f, 0.05f, 0.08f, 0.85f));
-            bg.GetComponent<MeshRenderer>().sharedMaterial = bgMat;
+            var bgMat = CreateTransparentUrpMaterial(new Color(0.05f, 0.05f, 0.08f, 0.85f), null, additive: false);
+            ApplyMaterialToAllRenderers(bg, bgMat, castShadows: false, receiveShadows: false);
             _hpBarRoots[actor.ActorId] = bg;
 
-            var fg = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            SafeDestroy(fg.GetComponent<Collider>());
-            fg.transform.SetParent(bg.transform, false);
+            var fg = CreateUnitQuadObject("HpBarFill", bg.transform);
             fg.transform.localPosition = new Vector3(0f, 0f, -0.01f);
             fg.transform.localScale = new Vector3(1.35f, 0.08f, 1f);
-            var fgMat = new Material(_transparentTemplate);
             Color hpCol = actor.IsFlagship ? new Color(1.00f, 0.84f, 0.24f)
                         : actor.IsPlayerFleet ? new Color(0.2f, 0.95f, 0.4f)
                         : actor.IsQuantumSiphon ? new Color(0.84f, 0.30f, 1.00f)
                         : new Color(0.98f, 0.28f, 0.25f);
-            fgMat.SetColor("_BaseColor", hpCol);
-            fgMat.EnableKeyword("_EMISSION");
-            fgMat.SetColor("_EmissionColor", hpCol);
-            fg.GetComponent<MeshRenderer>().sharedMaterial = fgMat;
+            var fgMat = CreateTransparentUrpMaterial(hpCol, hpCol, additive: false);
+            ApplyMaterialToAllRenderers(fg, fgMat, castShadows: false, receiveShadows: false);
             _hpBarFills[actor.ActorId] = fg.transform;
 
-            var shFg = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            SafeDestroy(shFg.GetComponent<Collider>());
-            shFg.transform.SetParent(bg.transform, false);
+            var shFg = CreateUnitQuadObject("ShieldBarFill", bg.transform);
             shFg.transform.localPosition = new Vector3(0f, 0.095f, -0.01f);
             shFg.transform.localScale = new Vector3(1.35f, 0.055f, 1f);
-            var shMat = new Material(_transparentTemplate);
             Color shCol = new Color(0.24f, 0.88f, 1.00f);
-            shMat.SetColor("_BaseColor", shCol);
-            shMat.EnableKeyword("_EMISSION");
-            shMat.SetColor("_EmissionColor", shCol);
-            shFg.GetComponent<MeshRenderer>().sharedMaterial = shMat;
+            var shMat = CreateTransparentUrpMaterial(shCol, shCol, additive: false);
+            ApplyMaterialToAllRenderers(shFg, shMat, castShadows: false, receiveShadows: false);
             _shieldBarFills[actor.ActorId] = shFg.transform;
 
-            // Domo de Escudo Quântico [2]
-            var dome = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            dome.name = "QuantumShieldDome";
-            SafeDestroy(dome.GetComponent<Collider>());
-            dome.transform.SetParent(container.transform, false);
+            // Domo de Escudo Quântico [2] (AAA SpaceProps)
+            var dome = InstantiateSpaceProp("Models/SpaceProps/space_skill_aegis_dome", "QuantumShieldDome", container.transform);
             dome.transform.localScale = Vector3.one * (actor.IsFlagship ? 3.2f : 2.1f);
-            var domeMat = new Material(_transparentTemplate);
-            domeMat.SetColor("_BaseColor", new Color(0.22f, 0.90f, 1.00f, 0.24f));
-            domeMat.EnableKeyword("_EMISSION");
-            domeMat.SetColor("_EmissionColor", new Color(0.32f, 1.15f, 1.45f));
-            dome.GetComponent<MeshRenderer>().sharedMaterial = domeMat;
+            var domeMat = CreateTransparentUrpMaterial(new Color(0.22f, 0.90f, 1.00f, 0.24f), new Color(0.32f, 1.15f, 1.45f), additive: true);
+            ApplyMaterialToAllRenderers(dome, domeMat, castShadows: false, receiveShadows: false);
             dome.SetActive(false);
             _shieldDomes[actor.ActorId] = dome;
 
             // Faísca 3D de Dano no Casco (<55% HP — legível mesmo no Apagão Iônico!)
-            var spark = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            spark.name = "HullDamageSpark3D";
-            SafeDestroy(spark.GetComponent<Collider>());
-            spark.transform.SetParent(container.transform, false);
+            var spark = InstantiateSpaceProp("Models/SpaceProps/space_solar_eruption_core", "HullDamageSpark3D", container.transform);
             spark.transform.localPosition = new Vector3(0f, 0.35f, 0f);
-            var spMat = new Material(_transparentTemplate);
-            spMat.SetColor("_BaseColor", new Color(1.00f, 0.42f, 0.12f, 0.78f));
-            spMat.EnableKeyword("_EMISSION");
-            spMat.SetColor("_EmissionColor", new Color(1.8f, 0.65f, 0.14f));
-            spark.GetComponent<MeshRenderer>().sharedMaterial = spMat;
+            var spMat = CreateTransparentUrpMaterial(new Color(1.00f, 0.42f, 0.12f, 0.78f), new Color(1.8f, 0.65f, 0.14f), additive: true);
+            ApplyMaterialToAllRenderers(spark, spMat, castShadows: false, receiveShadows: false);
             spark.SetActive(false);
             _damageSparks[actor.ActorId] = spark;
 
             // Esfera de Carga de Especial no canhão 3D (legível mesmo no Apagão Iônico!)
-            var chargeOrb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            chargeOrb.name = "SpecialChargeOrb3D";
-            SafeDestroy(chargeOrb.GetComponent<Collider>());
-            chargeOrb.transform.SetParent(container.transform, false);
+            var chargeOrb = InstantiateSpaceProp("Models/SpaceProps/space_quantum_siphon", "SpecialChargeOrb3D", container.transform);
             chargeOrb.transform.localPosition = new Vector3(actor.IsPlayerFleet ? 1.4f : -1.6f, 0.2f, 0f);
-            var chMat = new Material(_transparentTemplate);
-            chMat.SetColor("_BaseColor", new Color(1.00f, 0.18f, 0.56f, 0.85f));
-            chMat.EnableKeyword("_EMISSION");
-            chMat.SetColor("_EmissionColor", new Color(2.2f, 0.28f, 0.85f));
-            chargeOrb.GetComponent<MeshRenderer>().sharedMaterial = chMat;
+            var chMat = CreateTransparentUrpMaterial(new Color(1.00f, 0.18f, 0.56f, 0.85f), new Color(2.2f, 0.28f, 0.85f), additive: true);
+            ApplyMaterialToAllRenderers(chargeOrb, chMat, castShadows: false, receiveShadows: false);
             chargeOrb.SetActive(false);
             _specialChargeOrbs[actor.ActorId] = chargeOrb;
 
@@ -707,44 +676,37 @@ namespace PlanetDiscover.Presentation
 
         private void SpawnBeamVfx(Vector3 start, Vector3 end, Color col)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            SafeDestroy(go.GetComponent<Collider>());
-            go.transform.SetParent(_root, false);
+            var go = InstantiateSpaceProp("Models/SpaceProps/space_starmap_route_pylon", "OrbitalBeamVfx", _root);
             Vector3 mid = (start + end) * 0.5f;
             float len = Vector3.Distance(start, end);
             go.transform.position = mid;
             go.transform.LookAt(end);
             go.transform.localScale = new Vector3(0.38f, 0.38f, Mathf.Max(0.5f, len));
-            var mat = new Material(_litTemplate);
-            mat.SetColor("_BaseColor", col);
-            mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", col * 2.2f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            var mat = CreateLitUrpMaterial(col, col * 2.2f);
+            ApplyMaterialToAllRenderers(go, mat, castShadows: false, receiveShadows: false);
             _explosions.Add(new OrbitalExplosionVfx { Go = go, Elapsed = 0f, Duration = 0.48f, MaxScale = 0f });
         }
 
         private void SpawnShotVfx(Vector3 start, Vector3 end, OrbitalVfxKind kind)
         {
-            var go = GameObject.CreatePrimitive(kind == OrbitalVfxKind.HeavyBomb ? PrimitiveType.Sphere : PrimitiveType.Cube);
-            SafeDestroy(go.GetComponent<Collider>());
-            go.transform.SetParent(_root, false);
+            string propPath = kind == OrbitalVfxKind.HeavyBomb
+                ? "Models/SpaceProps/space_orbital_bomb"
+                : "Models/SpaceProps/space_skill_torpedo";
+            var go = InstantiateSpaceProp(propPath, $"OrbitalShot_{kind}", _root);
             go.transform.position = start;
             go.transform.LookAt(end);
             go.transform.localScale = kind == OrbitalVfxKind.HeavyBomb
-                ? new Vector3(0.28f, 0.28f, 0.28f)
+                ? new Vector3(0.36f, 0.36f, 0.36f)
                 : kind == OrbitalVfxKind.RailMissile
-                    ? new Vector3(0.10f, 0.10f, 0.75f)
-                    : new Vector3(0.07f, 0.07f, 0.55f);
+                    ? new Vector3(0.28f, 0.28f, 0.78f)
+                    : new Vector3(0.22f, 0.22f, 0.58f);
 
             Color col = kind == OrbitalVfxKind.HeavyBomb ? new Color(1f, 0.55f, 0.10f) :
                         kind == OrbitalVfxKind.RailMissile ? new Color(0.85f, 0.35f, 1.0f) :
                         new Color(0.20f, 0.95f, 1.0f);
 
-            var mat = new Material(_litTemplate);
-            mat.SetColor("_BaseColor", col);
-            mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", col * 1.55f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            var mat = CreateLitUrpMaterial(col, col * 1.55f);
+            ApplyMaterialToAllRenderers(go, mat, castShadows: false, receiveShadows: false);
 
             _projectiles.Add(new OrbitalProjectileVfx
             {
@@ -758,17 +720,12 @@ namespace PlanetDiscover.Presentation
 
         private void SpawnExplosion(Vector3 pos, Color col, float maxScale = 2.25f)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            SafeDestroy(go.GetComponent<Collider>());
-            go.transform.SetParent(_root, false);
+            var go = InstantiateSpaceProp("Models/SpaceProps/space_solar_eruption_core", "OrbitalExplosionVfx", _root);
             go.transform.position = pos;
             go.transform.localScale = Vector3.one * 0.35f;
 
-            var mat = new Material(_transparentTemplate);
-            mat.SetColor("_BaseColor", col);
-            mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", col * 1.65f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            var mat = CreateTransparentUrpMaterial(col, col * 1.65f, additive: true);
+            ApplyMaterialToAllRenderers(go, mat, castShadows: false, receiveShadows: false);
 
             _explosions.Add(new OrbitalExplosionVfx { Go = go, Elapsed = 0f, Duration = 0.55f, MaxScale = maxScale });
         }
@@ -841,6 +798,9 @@ namespace PlanetDiscover.Presentation
             _solarEruptionWave = null;
             _lastTelegraphedEventKind = OrbitalDynamicEventKind.None;
             _lastTelegraphedEventCount = -1;
+            for (int i = 0; i < _runtimeMaterials.Count; i++)
+                SafeDestroy(_runtimeMaterials[i]);
+            _runtimeMaterials.Clear();
         }
 
         private GameObject CreateBossPartNode(
@@ -851,14 +811,15 @@ namespace PlanetDiscover.Presentation
             Vector3 localScale,
             Color color)
         {
-            var go = GameObject.CreatePrimitive(kind == OrbitalBossPartKind.Turrets ? PrimitiveType.Cube : PrimitiveType.Sphere);
-            go.name = $"BossPart_{kind}";
-            go.transform.SetParent(parent, false);
+            string propPath = kind == OrbitalBossPartKind.Turrets
+                ? "Models/SpaceProps/space_orbital_turret"
+                : kind == OrbitalBossPartKind.ShieldGenerator
+                    ? "Models/SpaceProps/space_skill_field_emitter"
+                    : "Models/SpaceProps/space_gravity_well_core";
+            var go = InstantiateSpaceProp(propPath, $"BossPart_{kind}", parent);
             go.transform.localPosition = localPos;
             go.transform.localScale = localScale;
 
-            var col = go.GetComponent<Collider>();
-            if (col != null) SafeDestroy(col);
             var sc = go.AddComponent<SphereCollider>();
             sc.radius = 0.85f;
 
@@ -868,12 +829,218 @@ namespace PlanetDiscover.Presentation
             tag.IsBossPart = true;
             tag.BossPartKind = kind;
 
-            var mat = new Material(_litTemplate);
-            mat.SetColor("_BaseColor", color);
-            mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", color * 1.9f);
-            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            var mat = CreateLitUrpMaterial(color, color * 1.9f);
+            ApplyMaterialToAllRenderers(go, mat, castShadows: true, receiveShadows: false);
             return go;
+        }
+
+        private GameObject InstantiateSpaceProp(string resourcePath, string objName, Transform parent)
+        {
+            var prefab = Resources.Load<GameObject>(resourcePath)
+                ?? Resources.Load<GameObject>("Models/SpaceProps/space_starmap_node");
+            GameObject go;
+            if (prefab != null)
+            {
+                go = Instantiate(prefab, parent);
+                go.name = objName;
+                go.transform.localPosition = Vector3.zero;
+                go.transform.localRotation = Quaternion.identity;
+                go.transform.localScale = Vector3.one;
+                StripCollidersRecursive(go);
+            }
+            else
+            {
+                go = CreateProceduralFallbackMeshObject(objName, parent);
+            }
+            return go;
+        }
+
+        private static GameObject CreateUnitQuadObject(string objName, Transform parent)
+        {
+            var go = new GameObject(objName);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetOrCreateUnitQuadMesh();
+            go.AddComponent<MeshRenderer>();
+            return go;
+        }
+
+        private static GameObject CreateProceduralFallbackMeshObject(string objName, Transform parent)
+        {
+            var go = new GameObject(objName);
+            go.transform.SetParent(parent, false);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetOrCreateFallbackOctaMesh();
+            go.AddComponent<MeshRenderer>();
+            return go;
+        }
+
+        private static Mesh GetOrCreateUnitQuadMesh()
+        {
+            if (_sharedUnitQuadMesh != null) return _sharedUnitQuadMesh;
+            var mesh = new Mesh { name = "Orbital_UnitQuadMesh" };
+            mesh.vertices = new[]
+            {
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3(0.5f, -0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f),
+                new Vector3(-0.5f, 0.5f, 0f)
+            };
+            mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back };
+            mesh.uv = new[]
+            {
+                new Vector2(0f, 0f),
+                new Vector2(1f, 0f),
+                new Vector2(1f, 1f),
+                new Vector2(0f, 1f)
+            };
+            mesh.colors32 = new[]
+            {
+                new Color32(255, 255, 255, 255),
+                new Color32(255, 255, 255, 255),
+                new Color32(255, 255, 255, 255),
+                new Color32(255, 255, 255, 255)
+            };
+            mesh.triangles = new[] { 0, 2, 1, 0, 3, 2 };
+            mesh.RecalculateBounds();
+            _sharedUnitQuadMesh = mesh;
+            return _sharedUnitQuadMesh;
+        }
+
+        private static Mesh GetOrCreateFallbackOctaMesh()
+        {
+            if (_sharedFallbackOctaMesh != null) return _sharedFallbackOctaMesh;
+            var mesh = new Mesh { name = "Orbital_FallbackOctaMesh" };
+            mesh.vertices = new[]
+            {
+                new Vector3(0f, 0.5f, 0f),
+                new Vector3(0.5f, 0f, 0f),
+                new Vector3(0f, 0f, 0.5f),
+                new Vector3(-0.5f, 0f, 0f),
+                new Vector3(0f, 0f, -0.5f),
+                new Vector3(0f, -0.5f, 0f)
+            };
+            mesh.triangles = new[]
+            {
+                0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1,
+                5, 2, 1, 5, 3, 2, 5, 4, 3, 5, 1, 4
+            };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            _sharedFallbackOctaMesh = mesh;
+            return _sharedFallbackOctaMesh;
+        }
+
+        private Material CreateLitUrpMaterial(Color baseCol, Color? emission = null, Texture baseMap = null)
+        {
+            var mat = _litTemplate != null
+                ? new Material(_litTemplate)
+                : new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Unlit"));
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseCol);
+            mat.color = baseCol;
+            if (baseMap != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", baseMap);
+            if (emission.HasValue)
+            {
+                mat.EnableKeyword("_EMISSION");
+                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", emission.Value);
+            }
+            _runtimeMaterials.Add(mat);
+            return mat;
+        }
+
+        private Material CreateTransparentUrpMaterial(Color baseCol, Color? emission, bool additive)
+        {
+            var mat = _transparentTemplate != null
+                ? new Material(_transparentTemplate)
+                : new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Universal Render Pipeline/Unlit"));
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseCol);
+            mat.color = baseCol;
+            if (emission.HasValue)
+            {
+                mat.EnableKeyword("_EMISSION");
+                if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", emission.Value);
+            }
+            if (mat.HasProperty("_Surface")) mat.SetFloat("_Surface", 1f);
+            if (mat.HasProperty("_Blend")) mat.SetFloat("_Blend", additive ? 2f : 0f);
+            if (mat.HasProperty("_SrcBlend")) mat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            if (mat.HasProperty("_DstBlend")) mat.SetInt("_DstBlend", (int)(additive ? BlendMode.One : BlendMode.OneMinusSrcAlpha));
+            if (mat.HasProperty("_ZWrite")) mat.SetInt("_ZWrite", 0);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)RenderQueue.Transparent + (additive ? 10 : 0);
+            _runtimeMaterials.Add(mat);
+            return mat;
+        }
+
+        private static void StripCollidersRecursive(GameObject root)
+        {
+            if (root == null) return;
+            var cols = root.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < cols.Length; i++)
+                if (cols[i] != null) SafeDestroy(cols[i]);
+        }
+
+        private static void ApplyMaterialToAllRenderers(GameObject root, Material mat, bool castShadows, bool receiveShadows)
+        {
+            if (root == null || mat == null) return;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                int count = r.sharedMaterials != null && r.sharedMaterials.Length > 0 ? r.sharedMaterials.Length : 1;
+                var mats = new Material[count];
+                for (int m = 0; m < count; m++) mats[m] = mat;
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                r.receiveShadows = receiveShadows;
+            }
+        }
+
+        private static void ApplyTargetPlanetMaterials(GameObject root, Material planetMat, Material beaconMat)
+        {
+            if (root == null || planetMat == null) return;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                var r = renderers[i];
+                if (r == null) continue;
+                var src = r.sharedMaterials;
+                int count = src != null && src.Length > 0 ? src.Length : 1;
+                var mats = new Material[count];
+                for (int m = 0; m < count; m++)
+                {
+                    string mn = (src != null && m < src.Length && src[m] != null ? src[m].name : "").ToLowerInvariant();
+                    bool isPlanetSlot = m == 0 || mn.Contains("planet") || mn.Contains("surface");
+                    mats[m] = isPlanetSlot ? planetMat : (beaconMat ?? planetMat);
+                }
+                r.sharedMaterials = mats;
+                r.shadowCastingMode = ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+        }
+
+        private static void EnsureModelUrpSafeMaterials(GameObject root, string hint)
+        {
+            if (root == null) return;
+            bool needsUpgrade = false;
+            var renderers = root.GetComponentsInChildren<Renderer>(true);
+            for (int i = 0; i < renderers.Length && !needsUpgrade; i++)
+            {
+                var mats = renderers[i] != null ? renderers[i].sharedMaterials : null;
+                if (mats == null || mats.Length == 0) { needsUpgrade = true; break; }
+                for (int m = 0; m < mats.Length; m++)
+                {
+                    if (mats[m] == null || mats[m].shader == null || !mats[m].shader.isSupported ||
+                        mats[m].shader.name.IndexOf("Error", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        needsUpgrade = true;
+                        break;
+                    }
+                }
+            }
+            if (needsUpgrade)
+                AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(root, hint);
         }
 
         private void SyncBossPartModules(OrbitalBattleSimulation battle)

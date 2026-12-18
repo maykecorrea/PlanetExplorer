@@ -199,6 +199,8 @@ namespace PlanetDiscover.Core.Story
 
             if (_fixedAssignments.TryGetValue(key, out string asset))
                 return asset;
+            if (_namedCharacters.TryGetValue(key, out string named))
+                return named;
 
             return raw;
         }

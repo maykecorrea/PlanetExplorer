@@ -21,20 +21,15 @@ namespace PlanetDiscover.Presentation
 
         private GameObject ReplaceWithSmoothPlanetSphere(GameObject meshObj, Transform pivot, CelestialBodyPhysicsState body, Material sourceMat, int idx, bool isCosmosGlb)
         {
-            var sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            sphere.name = $"PlanetSurface_{body.BodyId}";
-            SafeDestroy(sphere.GetComponent<Collider>());
-            sphere.transform.SetParent(pivot, false);
+            var surfaceMat = BuildSmoothPlanetSurfaceMaterial(sourceMat, body, idx, isCosmosGlb);
+            var sphere = CreateMeshVisualObject($"PlanetSurface_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(48, 32), surfaceMat);
             sphere.transform.localPosition = Vector3.zero;
             sphere.transform.localRotation = Quaternion.identity;
             sphere.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f);
             sphere.layer = pivot.gameObject.layer;
 
             var mr = sphere.GetComponent<MeshRenderer>();
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
             mr.allowOcclusionWhenDynamic = false;
-            mr.sharedMaterial = BuildSmoothPlanetSurfaceMaterial(sourceMat, body, idx, isCosmosGlb);
 
             if (meshObj != null && meshObj != sphere) SafeDestroy(meshObj);
             return sphere;
@@ -85,37 +80,21 @@ namespace PlanetDiscover.Presentation
 
             if (_cloudLayerShader != null && _cloudsTex != null)
             {
-                var clouds = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                clouds.name = $"PlanetCloudLayer_{body.BodyId}";
-                SafeDestroy(clouds.GetComponent<Collider>());
-                clouds.transform.SetParent(pivot, false);
-                clouds.transform.localPosition = Vector3.zero;
-                clouds.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f * PlanetCloudLayerScale);
-                clouds.layer = pivot.gameObject.layer;
-                var cmr = clouds.GetComponent<MeshRenderer>();
-                cmr.shadowCastingMode = ShadowCastingMode.Off;
-                cmr.receiveShadows = false;
                 var cmat = new Material(_cloudLayerShader) { name = $"Mat_PlanetClouds_{body.BodyId}" };
                 cmat.SetTexture("_CloudMap", _cloudsTex);
                 cmat.SetFloat("_Opacity", gasGiant ? 0.32f : 0.92f);
                 cmat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
                 cmat.renderQueue = (int)RenderQueue.Transparent + 4;
-                cmr.sharedMaterial = cmat;
+
+                var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(48, 32), cmat);
+                clouds.transform.localPosition = Vector3.zero;
+                clouds.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f * PlanetCloudLayerScale);
+                clouds.layer = pivot.gameObject.layer;
                 _planetCloudLayers.Add(clouds.transform);
             }
 
             if (_atmosphereShader != null)
             {
-                var atmo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                atmo.name = $"PlanetAtmosphereHalo_{body.BodyId}";
-                SafeDestroy(atmo.GetComponent<Collider>());
-                atmo.transform.SetParent(pivot, false);
-                atmo.transform.localPosition = Vector3.zero;
-                atmo.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f * PlanetAtmosphereLayerScale);
-                atmo.layer = pivot.gameObject.layer;
-                var amr = atmo.GetComponent<MeshRenderer>();
-                amr.shadowCastingMode = ShadowCastingMode.Off;
-                amr.receiveShadows = false;
                 var amat = new Material(_atmosphereShader) { name = $"Mat_PlanetAtmosphere_{body.BodyId}" };
                 bool terra = TerraNovaOrbitalEntryRules.IsTerraNovaPlanetId(body.BodyId);
                 amat.SetColor("_AtmosphereColor", terra ? new Color(0.36f, 0.70f, 1.0f, 1f) : new Color(0.42f, 0.74f, 1.0f, 1f));
@@ -123,7 +102,11 @@ namespace PlanetDiscover.Presentation
                 amat.SetFloat("_Intensity", gasGiant ? 0.75f : 1.0f);
                 amat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
                 amat.renderQueue = (int)RenderQueue.Transparent + 8;
-                amr.sharedMaterial = amat;
+
+                var atmo = CreateMeshVisualObject($"PlanetAtmosphereHalo_{body.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(48, 32), amat);
+                atmo.transform.localPosition = Vector3.zero;
+                atmo.transform.localScale = Vector3.one * (body.SurfaceRadius * 2f * PlanetAtmosphereLayerScale);
+                atmo.layer = pivot.gameObject.layer;
             }
         }
 
@@ -165,10 +148,7 @@ namespace PlanetDiscover.Presentation
             var emissive = Resources.Load<Texture2D>($"{prefix}_emissive")
                         ?? Resources.Load<Texture2D>("Textures/Planets/planet_3_emissive");
 
-            var surfaceSphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            surfaceSphere.name = $"PlanetSurface_{hub.BodyId}";
-            SafeDestroy(surfaceSphere.GetComponent<Collider>());
-            surfaceSphere.transform.SetParent(spinGroup.transform, false);
+            var surfaceSphere = CreateMeshVisualObject($"PlanetSurface_{hub.BodyId}", spinGroup.transform, GetOrCreateCachedSmoothSphereMesh(48, 32));
             surfaceSphere.transform.localPosition = Vector3.zero;
             surfaceSphere.transform.localScale = Vector3.one * (surfaceR * 2f);
             surfaceSphere.layer = pivot.gameObject.layer;
@@ -248,23 +228,17 @@ namespace PlanetDiscover.Presentation
                                  ?? Shader.Find("PlanetDiscover/Environment/PlanetCloudLayer");
             if (_cloudLayerShader != null && _cloudsTex != null)
             {
-                var clouds = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                clouds.name = $"PlanetCloudLayer_{hub.BodyId}";
-                SafeDestroy(clouds.GetComponent<Collider>());
-                clouds.transform.SetParent(pivot, false);
-                clouds.transform.localPosition = Vector3.zero;
-                clouds.transform.localScale = Vector3.one * (surfaceR * 2f * 1.032f);
-                clouds.layer = pivot.gameObject.layer;
-                var cmr = clouds.GetComponent<MeshRenderer>();
-                cmr.shadowCastingMode = ShadowCastingMode.Off;
-                cmr.receiveShadows = false;
-                cmr.allowOcclusionWhenDynamic = false;
                 var cmat = new Material(_cloudLayerShader) { name = "Mat_PlanetaConfederado_Clouds" };
                 cmat.SetTexture("_CloudMap", _cloudsTex);
                 cmat.SetFloat("_Opacity", 0.36f);
                 cmat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
                 cmat.renderQueue = (int)RenderQueue.Transparent + 4;
-                cmr.sharedMaterial = cmat;
+
+                var clouds = CreateMeshVisualObject($"PlanetCloudLayer_{hub.BodyId}", pivot, GetOrCreateCachedSmoothSphereMesh(48, 32), cmat);
+                clouds.transform.localPosition = Vector3.zero;
+                clouds.transform.localScale = Vector3.one * (surfaceR * 2f * 1.032f);
+                clouds.layer = pivot.gameObject.layer;
+                clouds.GetComponent<MeshRenderer>().allowOcclusionWhenDynamic = false;
                 _planetCloudLayers.Add(clouds.transform);
             }
 
@@ -337,24 +311,18 @@ namespace PlanetDiscover.Presentation
             float intensity,
             int queueOffset)
         {
-            var atmo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            atmo.name = name;
-            SafeDestroy(atmo.GetComponent<Collider>());
-            atmo.transform.SetParent(pivot, false);
-            atmo.transform.localPosition = Vector3.zero;
-            atmo.transform.localScale = Vector3.one * diameter;
-            atmo.layer = pivot.gameObject.layer;
-            var amr = atmo.GetComponent<MeshRenderer>();
-            amr.shadowCastingMode = ShadowCastingMode.Off;
-            amr.receiveShadows = false;
-            amr.allowOcclusionWhenDynamic = false;
             var amat = new Material(_atmosphereShader) { name = "Mat_" + name };
             amat.SetColor("_AtmosphereColor", color);
             amat.SetFloat("_FresnelPower", fresnelPower);
             amat.SetFloat("_Intensity", intensity);
             amat.SetVector("_SunWorldPos", new Vector4(SpaceOriginOffset.x, SpaceOriginOffset.y, SpaceOriginOffset.z, 1f));
             amat.renderQueue = (int)RenderQueue.Transparent + queueOffset;
-            amr.sharedMaterial = amat;
+
+            var atmo = CreateMeshVisualObject(name, pivot, GetOrCreateCachedSmoothSphereMesh(48, 32), amat);
+            atmo.transform.localPosition = Vector3.zero;
+            atmo.transform.localScale = Vector3.one * diameter;
+            atmo.layer = pivot.gameObject.layer;
+            atmo.GetComponent<MeshRenderer>().allowOcclusionWhenDynamic = false;
         }
 
         private void PopulateConfederatedPlanetGlobalMegastructures(

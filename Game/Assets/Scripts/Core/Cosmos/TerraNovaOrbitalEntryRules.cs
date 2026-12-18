@@ -29,6 +29,15 @@ namespace PlanetDiscover.Core.Cosmos
         /// <summary>Corpo do Voo Espacial 3D que abre a cena oficial da 3ª Fase — Ferrum-IX (Cap. III).</summary>
         public const string FerrumSpacePlanetId = "planet_ferrum";
 
+        /// <summary>Corpo do Voo Espacial 3D que abre a cena oficial da 4ª Fase — Nó-Zero (Cap. IV).</summary>
+        public const string NoZeroSpacePlanetId = "planet_cristal";
+
+        /// <summary>Corpo do Voo Espacial 3D que abre a cena oficial da 5ª Fase — Miragem de Vidro (Cap. V).</summary>
+        public const string MiragemSpacePlanetId = "planet_duna";
+
+        /// <summary>Corpo do Voo Espacial 3D que abre a cena oficial da 6ª Fase — Selva Venenosa de Vyr (Cap. VI).</summary>
+        public const string SelvaVyrSpacePlanetId = "planet_vyr";
+
         public static bool IsKharDunPlanetId(string planetId)
         {
             if (string.IsNullOrWhiteSpace(planetId)) return false;
@@ -49,13 +58,53 @@ namespace PlanetDiscover.Core.Cosmos
                 || string.Equals(id, "ferrum", StringComparison.OrdinalIgnoreCase);
         }
 
+        public static bool IsNoZeroPlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string id = planetId.Trim();
+            return string.Equals(id, NoZeroSpacePlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_no_zero", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "no_zero", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "no-zero", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "nozero", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "aetherion", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsMiragemPlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string id = planetId.Trim();
+            return string.Equals(id, MiragemSpacePlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_miragem_vidro", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_miragem", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "miragem_vidro", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "miragem-vidro", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "miragem", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "kharak_duna", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsSelvaVyrPlanetId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string id = planetId.Trim();
+            return string.Equals(id, SelvaVyrSpacePlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "planet_selva_vyr", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "selva_vyr", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "selva-vyr", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "vyr", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool IsPlayableSurfacePlanetId(string planetId)
         {
             if (string.IsNullOrWhiteSpace(planetId)) return false;
             if (IsTerraNovaPlanetId(planetId)) return true;
             if (IsFerrumPlanetId(planetId)) return true;
+            if (IsNoZeroPlanetId(planetId)) return true;
+            if (IsMiragemPlanetId(planetId)) return true;
+            if (IsSelvaVyrPlanetId(planetId)) return true;
             string id = planetId.Trim();
-            // IDs reais do Voo Espacial 3D (StarGalaxySystem): planet_khardun (Cap. I), planet_oceania (Cap. II) e planet_ferrum (Cap. III).
+            // IDs reais do Voo Espacial 3D (StarGalaxySystem): planet_khardun (Cap. I), planet_oceania (Cap. II),
+            // planet_ferrum (Cap. III), planet_cristal (Cap. IV), planet_duna (Cap. V) e planet_vyr (Cap. VI).
             return string.Equals(id, PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(id, VaelMoraSpacePlanetId, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(id, "khar-dun", StringComparison.OrdinalIgnoreCase)
@@ -117,6 +166,73 @@ namespace PlanetDiscover.Core.Cosmos
             return english
                 ? $"★ ORBIT OF {name.ToUpperInvariant()} CLEARED! Click {name} on the Star Radar or press [F] to land."
                 : $"★ ÓRBITA DE {name.ToUpperInvariant()} LIMPA! Clique em {name} no Radar Estelar ou aperte [F] para entrar.";
+        }
+
+        /// <summary>Identifica o Planeta Secreto oficial (<c>planet_secret_aether</c> — Santuário do Éter).</summary>
+        public static bool IsSecretPlanetAetherId(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            string id = planetId.Trim();
+            return string.Equals(id, SecretPlanetBiomeRegistry.SecretPlanetId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "secret_aether", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(id, "santuario_eter", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Resolve o nível efetivo de um inimigo espacial a partir do planeta orbitado (ou do nível do líder para corsários),
+        /// garantindo progressão suave de XP/JP/SOB/Pó via <see cref="PlanetDiscover.Core.Combat.ProgressionBalanceCurve"/>.
+        /// </summary>
+        public static int ResolveSpaceEnemyLevel(
+            string planetId,
+            StarGalaxySystem galaxy,
+            int leaderLevel,
+            bool isBoss,
+            bool isRoamer)
+        {
+            int heroLv = Math.Max(1, Math.Min(105, leaderLevel));
+            var node = (!string.IsNullOrWhiteSpace(planetId) && galaxy != null) ? galaxy.GetPlanet(planetId) : null;
+            int baseLv;
+            if (node != null && !isRoamer)
+            {
+                baseLv = Math.Max(1, node.RequiredMinLevel);
+                if (baseLv <= 1 && node.DangerLevel > 1)
+                    baseLv = node.DangerLevel * 12;
+                // Para planetas iniciais (Lv.1) permite acompanhar parcialmente o herói sem inflar além da faixa do setor
+                if (baseLv <= 1)
+                    baseLv = Math.Min(12, Math.Max(1, heroLv));
+            }
+            else if (isRoamer)
+            {
+                baseLv = heroLv;
+            }
+            else
+            {
+                // Planetas extras cosmos_planet_12..26 escalam de acordo com o índice e nível atual do herói
+                int cosmosIdx = 0;
+                if (!string.IsNullOrWhiteSpace(planetId) && planetId.StartsWith("cosmos_planet_", StringComparison.OrdinalIgnoreCase))
+                {
+                    string tail = planetId.Substring("cosmos_planet_".Length);
+                    if (int.TryParse(tail, out int parsed)) cosmosIdx = parsed;
+                    else if (string.Equals(tail, "jupiter", StringComparison.OrdinalIgnoreCase)) cosmosIdx = 26;
+                }
+                baseLv = cosmosIdx > 0 ? Math.Max(heroLv, Math.Min(95, (cosmosIdx - 10) * 5)) : heroLv;
+            }
+
+            if (isBoss)
+                baseLv += 3;
+
+            return Math.Max(1, Math.Min(105, baseLv));
+        }
+
+        /// <summary>
+        /// Calcula as recompensas espaciais escaladas (XP, JP, SOB, Pó Estelar, Tier de drop) a partir da curva
+        /// canônica <see cref="PlanetDiscover.Core.Combat.ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(int, PlanetDiscover.Core.Monsters.MonsterCombatRank)"/>.
+        /// </summary>
+        public static PlanetDiscover.Core.Combat.BalancedEnemySnapshot ComputeSpaceKillRewards(
+            int enemyLevel,
+            PlanetDiscover.Core.Monsters.MonsterCombatRank rank)
+        {
+            return PlanetDiscover.Core.Combat.ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(enemyLevel, rank);
         }
     }
 }

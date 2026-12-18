@@ -24,18 +24,62 @@ namespace PlanetDiscover.Tests.EditMode
         }
 
         [Test]
-        public void RegularMonsterHit_IsAlwaysExactlyOne()
+        public void RegularMonsterHit_IsOneOnlyAtLv1To2Parity_AndScalesForLv3PlusAndHigherLevel()
         {
-            foreach (int formula in new[] { 0, 1, 2, 3, 7, 16, 40, 999 })
-                Assert.AreEqual(1, MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, formula), $"fórmula {formula}");
+            // M3a: dano fixo = 1 agora é restrito a Soldados Nv.1–2 em paridade/abaixo do herói;
+            // Soldados Nv.3+ em paridade aplicam 0,45x da fórmula (DEF/Protect/Poções importam) e
+            // Soldados acima do nível do herói aplicam o dano cheio da fórmula (levelGap letal real).
             Assert.AreEqual(1, MonsterAttackRules.RegularMonsterHitDamage);
+            Assert.AreEqual(2, MonsterAttackRules.TutorialParityMaxLevel);
+            Assert.AreEqual(0.45f, MonsterAttackRules.SoldierParityDamageScale, 0.0001f);
 
-            // Batedor Fraco Nv.2 contra herói Nv.1 (o caso do print): a fórmula daria mais que 1, o jogo aplica 1
-            var hero = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(1);
-            var scout = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(2, false, "Batedor Fraco da Horda");
-            int formulaDmg = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(2, 1, scout.BaseAtk, hero.BaseDef, false, 1.25f);
-            Assert.GreaterOrEqual(formulaDmg, 1);
-            Assert.AreEqual(1, MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, formulaDmg));
+            Assert.IsTrue(MonsterAttackRules.UsesTutorialFixedHitDamage(MonsterCombatRank.Soldier, 1, 1));
+            Assert.IsTrue(MonsterAttackRules.UsesTutorialFixedHitDamage(MonsterCombatRank.Soldier, 2, 2));
+            Assert.IsTrue(MonsterAttackRules.UsesTutorialFixedHitDamage(MonsterCombatRank.Soldier, 1, 4));
+            Assert.IsFalse(MonsterAttackRules.UsesTutorialFixedHitDamage(MonsterCombatRank.Soldier, 2, 1));
+            Assert.IsFalse(MonsterAttackRules.UsesTutorialFixedHitDamage(MonsterCombatRank.Soldier, 3, 3));
+            Assert.IsFalse(MonsterAttackRules.UsesTutorialFixedHitDamage(MonsterCombatRank.General, 1, 1));
+            Assert.IsFalse(MonsterAttackRules.UsesTutorialFixedHitDamage(MonsterCombatRank.UniqueBoss, 1, 1));
+
+            // 1) Paridade/abaixo no tutorial (mobLevel <= 2 && mobLevel <= heroLevel) + sobrecarga legada 2-args: sempre 1
+            foreach (int formula in new[] { 0, 1, 2, 3, 7, 16, 40, 999 })
+            {
+                Assert.AreEqual(1, MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, formula), $"legado 2-args fórmula {formula}");
+                Assert.AreEqual(1, MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, formula, mobLevel: 1, heroLevel: 1), $"Lv1v1 fórmula {formula}");
+                Assert.AreEqual(1, MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, formula, mobLevel: 2, heroLevel: 2), $"Lv2v2 fórmula {formula}");
+                Assert.AreEqual(1, MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, formula, mobLevel: 1, heroLevel: 4), $"Lv1v4 fórmula {formula}");
+            }
+
+            // 2) Soldado de nível SUPERIOR ao herói (mobLevel > heroLevel): aplica dano cheio da fórmula (levelGap real!)
+            var heroLv1 = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(1);
+            var scoutLv2 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(2, false, "Batedor Fraco da Horda");
+            int dmg2v1 = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(2, 1, scoutLv2.BaseAtk, heroLv1.BaseDef, false, 1.25f);
+            Assert.Greater(dmg2v1, 1, "Batedor Nv.2 contra Herói Nv.1 deve bater acima de 1");
+            Assert.AreEqual(dmg2v1, MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, dmg2v1, mobLevel: 2, heroLevel: 1));
+
+            var scoutLv3 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(3, false, "Batedor Nv.3");
+            int dmg3v1 = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(3, 1, scoutLv3.BaseAtk, heroLv1.BaseDef);
+            Assert.GreaterOrEqual(dmg3v1, 7, "Soldado Nv.3 contra Herói Nv.1 deve ser ameaça letal real");
+            Assert.AreEqual(dmg3v1, MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, dmg3v1, mobLevel: 3, heroLevel: 1));
+
+            // 3) Soldado Nv.3+ em paridade (mobLevel > 2 && mobLevel <= heroLevel): escala 0,45x da fórmula
+            var heroLv10 = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(10);
+            var mobLv10 = CombatEarlyGameBalanceSystem.CreateBalancedEnemyForLevel(10);
+            int dmg10 = CombatEarlyGameBalanceSystem.ComputeBalancedEarlyHitDamage(10, 10, mobLv10.BaseAtk, heroLv10.BaseDef);
+            int resolved10 = MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, dmg10, mobLevel: 10, heroLevel: 10);
+            Assert.AreEqual(System.Math.Max(1, (int)System.Math.Round(dmg10 * (double)MonsterAttackRules.SoldierParityDamageScale)), resolved10);
+            Assert.Greater(resolved10, 1, "Soldado Nv.10 em paridade deve causar dano real (> 1)");
+
+            // 4) M3a FIX-5: níveis <= 0 são clampados com segurança para 1 (evita escalar herói não inicializado como levelGap) + precisão double
+            Assert.IsTrue(MonsterAttackRules.UsesTutorialFixedHitDamage(MonsterCombatRank.Soldier, 1, 0));
+            Assert.IsTrue(MonsterAttackRules.UsesTutorialFixedHitDamage(MonsterCombatRank.Soldier, 0, 1));
+            Assert.IsTrue(MonsterAttackRules.UsesTutorialFixedHitDamage(MonsterCombatRank.Soldier, -5, -10));
+            Assert.AreEqual(1, MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, 20, mobLevel: 1, heroLevel: 0));
+            Assert.AreEqual(1, MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, 20, mobLevel: -5, heroLevel: -10));
+            Assert.AreEqual(1, MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, 20, mobLevel: 0, heroLevel: 1));
+            Assert.AreEqual(
+                System.Math.Max(1, (int)System.Math.Round(int.MaxValue * (double)MonsterAttackRules.SoldierParityDamageScale)),
+                MonsterAttackRules.ResolveHitDamage(MonsterCombatRank.Soldier, int.MaxValue, mobLevel: 10, heroLevel: 10));
         }
 
         [Test]

@@ -21,8 +21,14 @@ namespace PlanetDiscover.Core.Monsters
 
     public static class MonsterAttackRules
     {
-        /// <summary>Dano fixo de um golpe de monstro comum (Soldado) no herói/parceiro.</summary>
+        /// <summary>Dano fixo de um golpe de Soldado tutorial (Nv.1–2 em paridade ou abaixo do herói).</summary>
         public const int RegularMonsterHitDamage = 1;
+
+        /// <summary>Nível máximo de Soldado que recebe dano fixo tutorial (1) quando em paridade ou abaixo do herói.</summary>
+        public const int TutorialParityMaxLevel = 2;
+
+        /// <summary>Escala de dano por golpe de Soldado Nv.3+ em paridade (compensa a cadência rápida estilo Diablo para DEF/Protect/Poções importarem).</summary>
+        public const float SoldierParityDamageScale = 0.45f;
 
         /// <summary>Intervalo início-a-início do golpe do monstro comum (s).</summary>
         public const float RegularAttackIntervalSeconds = 0.95f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier;
@@ -130,26 +136,49 @@ namespace PlanetDiscover.Core.Monsters
         public static float CommonCrabImpactSeconds => KharDunCrabClipRules.AttackImpactSeconds / CommonCrabAttackRate;
         public static float CommonCrabComboImpactSeconds => KharDunCrabClipRules.AttackImpactSeconds / CommonCrabComboRate;
 
+        public static bool UsesTutorialFixedHitDamage(MonsterCombatRank rank, int mobLevel, int heroLevel)
+        {
+            int safeMob = Math.Max(1, mobLevel);
+            int safeHero = Math.Max(1, heroLevel);
+            return rank == MonsterCombatRank.Soldier && safeMob <= TutorialParityMaxLevel && safeMob <= safeHero;
+        }
+
+        /// <summary>Sobrecarga legada (assume paridade Nv.1 vs Nv.1 para Soldados; General/Boss inalterados).</summary>
+        public static int ResolveHitDamage(MonsterCombatRank rank, int formulaDamage) =>
+            ResolveHitDamage(rank, formulaDamage, mobLevel: 1, heroLevel: 1);
+
         /// <summary>
         /// Dano final de um golpe de monstro no grupo:
-        /// - Soldado (comum, inclui caranguejo comum e as ondas do pilar): sempre 1;
-        /// - General: fórmula escalada pela cadência nova, para manter o DPS de antes (não fica 2,3x mais letal);
-        /// - Boss: fórmula intacta (o Boss nem usa este caminho).
+        /// - Soldado Nv.1–2 em paridade ou abaixo do herói (safeMob &lt;= 2 &amp;&amp; safeMob &lt;= safeHero): fixo 1 (abertura acolhedora);
+        /// - Soldado de nível SUPERIOR ao herói (safeMob &gt; safeHero): dano cheio da fórmula (preserva letalidade do levelGap);
+        /// - Soldado Nv.3+ em paridade ou abaixo (safeMob &gt; 2 &amp;&amp; safeMob &lt;= safeHero): fórmula × 0,45 (DEF, Protect, esquiva e poções importam!);
+        /// - General: fórmula escalada pela cadência nova (1,10 / 2,55) mantendo o DPS;
+        /// - Boss: fórmula intacta.
         /// </summary>
-        public static int ResolveHitDamage(MonsterCombatRank rank, int formulaDamage)
+        public static int ResolveHitDamage(MonsterCombatRank rank, int formulaDamage, int mobLevel, int heroLevel)
         {
+            int safeMob = Math.Max(1, mobLevel);
+            int safeHero = Math.Max(1, heroLevel);
+            int clampedFormula = Math.Max(1, formulaDamage);
+
             switch (rank)
             {
                 case MonsterCombatRank.Soldier:
-                    return RegularMonsterHitDamage;
+                {
+                    if (safeMob <= TutorialParityMaxLevel && safeMob <= safeHero)
+                        return RegularMonsterHitDamage;
+                    if (safeMob > safeHero)
+                        return clampedFormula;
+                    return Math.Max(1, (int)Math.Round(clampedFormula * (double)SoldierParityDamageScale));
+                }
                 case MonsterCombatRank.General:
                 {
                     // dano por golpe fixado na cadência de 1,10 s (antes do +50% de t679u): mais golpes = +50% DPS, não dano menor
-                    float scaled = Math.Max(1, formulaDamage) * (GeneralDamageCadenceSeconds / LegacyCycleSeconds);
+                    double scaled = clampedFormula * ((double)GeneralDamageCadenceSeconds / (double)LegacyCycleSeconds);
                     return Math.Max(1, (int)Math.Round(scaled));
                 }
                 default:
-                    return Math.Max(1, formulaDamage);
+                    return clampedFormula;
             }
         }
     }

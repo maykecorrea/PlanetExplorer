@@ -65,7 +65,10 @@ namespace PlanetDiscover.Core.Combat
     /// </summary>
     public static class CombatEarlyGameBalanceSystem
     {
-        /// <summary>Balanceamento Global Oficial: monstros/bosses com +150% Vida (2,5×) e +50% Defesa (1,5×); herói com −50% movimento (0,5×) e −75% attack speed (0,25× → intervalo 4×).</summary>
+        /// <summary>
+        /// Constantes globais legadas mantidas para compatibilidade de Arena/2D e testes pinados.
+        /// O balanceamento planetário Lv.1→105 delega diretamente à curva ARPG contínua em <see cref="ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(int, MonsterCombatRank)"/>.
+        /// </summary>
         public const float GlobalMonsterHpMultiplier = 2.50f;
         public const float GlobalMonsterDefMultiplier = 1.50f;
         public const float GlobalHeroMoveSpeedMultiplier = 1.00f;
@@ -164,7 +167,7 @@ namespace PlanetDiscover.Core.Combat
                     {
                         Rank = MonsterCombatRank.General,
                         DisplayLabel = "GENERAL",
-                        HpMultiplier = 2.15f,
+                        HpMultiplier = 2.20f,
                         AtkMultiplier = 1.40f,
                         DefMultiplier = 1.30f,
                         XpMultiplier = 2.10f,
@@ -176,9 +179,9 @@ namespace PlanetDiscover.Core.Combat
                     {
                         Rank = MonsterCombatRank.UniqueBoss,
                         DisplayLabel = "ÚNICO (BOSS)",
-                        HpMultiplier = 3.80f,
+                        HpMultiplier = 6.80f,
                         AtkMultiplier = 1.75f,
-                        DefMultiplier = 1.55f,
+                        DefMultiplier = 1.45f,
                         XpMultiplier = 3.50f,
                         GoldMultiplier = 4.00f,
                         DropChanceMultiplier = 2.50f
@@ -263,33 +266,9 @@ namespace PlanetDiscover.Core.Combat
 
         public static CombatUnitState CreateBalancedEnemyForLevel(int level, bool isMiniBoss = false, string name = null)
         {
-            int lv = Math.Max(1, level);
-            int hp, atk, mag, def;
-            if (lv <= 10)
-            {
-                // Base da abertura escalada pelo Balanceamento Global (+150% HP = 2,5×; +50% DEF = 1,5×)
-                hp = lv == 1 ? 10 : (lv == 2 ? 19 : 8 + lv * 6 + (lv - 1) * (lv - 1) * 5);
-                atk = 11 + (lv - 1) * 6;
-                mag = atk;
-                def = 4 + (lv - 1) * 4;
-                if (isMiniBoss)
-                {
-                    hp = (int)Math.Round(hp * 1.35f);
-                    atk = (int)Math.Round(atk * 1.15f);
-                    mag = atk;
-                }
-                hp = Math.Max(1, (int)Math.Round(hp * GlobalMonsterHpMultiplier));
-                def = Math.Max(1, (int)Math.Round(def * GlobalMonsterDefMultiplier));
-            }
-            else
-            {
-                // Mid/Endgame contínuo (Lv.11 → 100) conectado às 4 faixas oficiais de dificuldade!
-                var snap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(lv, isBoss: false, isElite: isMiniBoss);
-                hp = snap.MaxHp;
-                atk = snap.Atk;
-                mag = snap.Mag;
-                def = snap.Def;
-            }
+            int lv = Math.Clamp(level, 1, 105);
+            var rank = isMiniBoss ? MonsterCombatRank.General : MonsterCombatRank.Soldier;
+            var snap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(lv, rank);
 
             return new CombatUnitState
             {
@@ -297,13 +276,13 @@ namespace PlanetDiscover.Core.Combat
                 Name = name ?? (isMiniBoss ? $"General Lv.{lv}" : $"Inimigo Lv.{lv}"),
                 IsPlayerTeam = false,
                 Level = lv,
-                BaseMaxHp = hp,
-                CurrentHp = hp,
+                BaseMaxHp = snap.MaxHp,
+                CurrentHp = snap.MaxHp,
                 BaseMaxMp = 10 + lv * 4,
                 CurrentMp = 10 + lv * 4,
-                BaseAtk = atk,
-                BaseMag = mag,
-                BaseDef = def,
+                BaseAtk = snap.Atk,
+                BaseMag = snap.Mag,
+                BaseDef = snap.Def,
                 BaseSpeed = 9 + lv
             };
         }

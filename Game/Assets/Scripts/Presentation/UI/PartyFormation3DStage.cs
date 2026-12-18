@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using PlanetDiscover.Backend;
 using PlanetDiscover.Core.Characters;
 using PlanetDiscover.Core.Combat;
@@ -8,13 +9,15 @@ using PlanetDiscover.Presentation.Characters;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.Video;
 
 namespace PlanetDiscover.Presentation.UI
 {
     /// <summary>
     /// Palco 3D Real de Formação do Grupo (até 5 personagens simultâneos em formação tática 3D).
     /// - Renderiza os modelos 3D reais do esquadrão ativo em uma RenderTexture transparente (1440×900)
-    ///   sobre o fundo cósmico do Santuário de Comando (bg_party_formation_sanctuary.jpg).
+    ///   sobre o fundo cósmico em vídeo loop contínuo (priorizando Videos/party_formation_bg.mp4, mudo,
+    ///   com fallback para Videos/mothership_bridge_space_bg.mp4 e bg_party_formation_sanctuary.jpg).
     /// - Cada espaço possui um pedestal holográfico 3D no chão (ouro celestial p/ selecionado/líder, ciano p/ aliados).
     /// - Suporta clique direto em cima de qualquer personagem 3D (raycast + profundidade frente→trás),
     ///   órbita horizontal suave, zoom com scroll e projeção de âncoras de tela para placas flutuantes de nome/HP/IA.
@@ -30,6 +33,21 @@ namespace PlanetDiscover.Presentation.UI
         public const float DefaultZoomFactor = 1.0f;
         public const float MinZoomFactor = 0.62f;
         public const float MaxZoomFactor = 1.38f;
+
+        /// <summary>Vídeo cósmico principal em loop contínuo para o fundo da aba GRUPO (existente em StreamingAssets/Videos).</summary>
+        public const string PrimaryBackdropVideoRelativePath = "Videos/mothership_bridge_space_bg.mp4";
+        /// <summary>Vídeo cósmico secundário de fallback em StreamingAssets/Videos/Loading.</summary>
+        public const string FallbackBackdropVideoRelativePath = "Videos/Loading/loading_cosmic_map.mp4";
+        /// <summary>Overrides opcionais caso um vídeo exclusivo de formação seja adicionado em StreamingAssets/Videos/.</summary>
+        public static readonly string[] CustomBackdropVideoRelativePaths =
+        {
+            "Videos/party_formation_bg.mp4",
+            "Videos/party_stage_bg.mp4",
+            "Videos/party_bg.mp4"
+        };
+        public const int BackdropVideoWidth = 1280;
+        public const int BackdropVideoHeight = 720;
+        public const float BackdropVideoFadeDurationSec = 0.42f;
 
         /// <summary>FOV vertical máximo da câmera do palco. Acima disso a perspectiva "estica" os personagens das pontas (efeito grande-angular).</summary>
         public const float MaxCameraFov = 36f;
@@ -73,6 +91,17 @@ namespace PlanetDiscover.Presentation.UI
         private Texture2D _goldPadTex;
         private Texture2D _cyanPadTex;
 
+        // Vídeo de fundo AAA em loop contínuo (RenderTexture dedicado atrás do palco 3D transparente)
+        private GameObject _backdropVideoGo;
+        private VideoPlayer _backdropVideoPlayer;
+        private RenderTexture _backdropVideoRt;
+        private readonly List<string> _backdropVideoCandidates = new List<string>(8);
+        private int _backdropVideoCandidateIndex;
+        private bool _backdropVideoPreparing;
+        private bool _backdropVideoPrepared;
+        private bool _backdropVideoFailed;
+        private float _backdropVideoOpacity;
+
         private readonly SlotRig[] _slots = new SlotRig[PartyFormationLayoutRules.MaxFormationSlots];
 
         private PartyFormationKind _formation = PartyFormationKind.VanguardWedge;
@@ -101,6 +130,82 @@ namespace PlanetDiscover.Presentation.UI
         public int SelectedSlotIndex => _selectedSlotIndex;
         public int OccupiedSlotCount => _occupiedCount;
 
+        public RenderTexture BackdropVideoTexture => _backdropVideoRt;
+        public VideoPlayer BackdropVideoPlayer => _backdropVideoPlayer;
+        public bool IsBackdropVideoPreparing => _backdropVideoPreparing;
+        public bool IsBackdropVideoPrepared => _backdropVideoPrepared;
+        public bool IsBackdropVideoPlaying => _backdropVideoPlayer != null && _backdropVideoPlayer.isPlaying;
+        public bool IsBackdropVideoMuted => _backdropVideoPlayer == null || _backdropVideoPlayer.audioOutputMode == VideoAudioOutputMode.None;
+        public bool IsBackdropVideoLooping => _backdropVideoPlayer != null && _backdropVideoPlayer.isLooping;
+        public bool IsUsingStaticBackdropFallback => !_backdropVideoPrepared || _backdropVideoFailed || _backdropVideoRt == null;
+        public float BackdropVideoOpacity => _backdropVideoOpacity;
+        public string ActiveBackdropVideoUrl => _backdropVideoPlayer != null ? _backdropVideoPlayer.url : string.Empty;
+
+        /// <summary>
+        /// Retorna o caminho completo do primeiro vídeo existente em StreamingAssets para o fundo da aba GRUPO
+        /// (priorizando overrides de party → mothership_bridge_space_bg.mp4 → loading_cosmic_map.mp4).
+        /// </summary>
+        public static string ResolveExistingBackdropVideoFullPath(string streamingAssetsRoot, string primaryOverrideRelativePath = null)
+        {
+            if (string.IsNullOrWhiteSpace(streamingAssetsRoot)) return string.Empty;
+
+            string Check(string rel)
+            {
+                if (string.IsNullOrWhiteSpace(rel)) return string.Empty;
+                string full = Path.Combine(streamingAssetsRoot, rel);
+                return File.Exists(full) ? full : string.Empty;
+            }
+
+            if (!string.IsNullOrWhiteSpace(primaryOverrideRelativePath))
+            {
+                string custom = Check(primaryOverrideRelativePath);
+                if (!string.IsNullOrEmpty(custom)) return custom;
+            }
+
+            for (int i = 0; i < CustomBackdropVideoRelativePaths.Length; i++)
+            {
+                string found = Check(CustomBackdropVideoRelativePaths[i]);
+                if (!string.IsNullOrEmpty(found)) return found;
+            }
+
+            string primary = Check(PrimaryBackdropVideoRelativePath);
+            if (!string.IsNullOrEmpty(primary)) return primary;
+
+            return Check(FallbackBackdropVideoRelativePath);
+        }
+
+        /// <summary>
+        /// Monta a lista ordenada de URLs candidatas (URI file:// + caminho bruto Windows) para eliminar falhas
+        /// silenciosas de VideoPlayer com espaços/acentos no diretório de instalação.
+        /// </summary>
+        public static List<string> ResolveBackdropVideoCandidates(string streamingAssetsRoot, string primaryOverrideRelativePath = null)
+        {
+            var list = new List<string>(8);
+            if (string.IsNullOrWhiteSpace(streamingAssetsRoot)) return list;
+
+            void TryAdd(string rel)
+            {
+                if (string.IsNullOrWhiteSpace(rel)) return;
+                string full = Path.Combine(streamingAssetsRoot, rel);
+                if (!File.Exists(full)) return;
+                try
+                {
+                    string uri = new Uri(full).AbsoluteUri;
+                    if (!list.Contains(uri)) list.Add(uri);
+                }
+                catch (Exception) { /* segue para o caminho bruto */ }
+                if (!list.Contains(full)) list.Add(full);
+            }
+
+            if (!string.IsNullOrWhiteSpace(primaryOverrideRelativePath))
+                TryAdd(primaryOverrideRelativePath);
+            for (int i = 0; i < CustomBackdropVideoRelativePaths.Length; i++)
+                TryAdd(CustomBackdropVideoRelativePaths[i]);
+            TryAdd(PrimaryBackdropVideoRelativePath);
+            TryAdd(FallbackBackdropVideoRelativePath);
+            return list;
+        }
+
         public void EnsureBuilt()
         {
             EnsureRenderTexture();
@@ -108,11 +213,233 @@ namespace PlanetDiscover.Presentation.UI
             BuildRig();
         }
 
+        /// <summary>
+        /// Inicializa o VideoPlayer mudo em loop contínuo e seu RenderTexture dedicado atrás da formação 3D.
+        /// Faz fallback automático para a imagem estática caso o arquivo não exista ou ocorra erro de decodificação.
+        /// </summary>
+        public bool EnsureBackdropVideoInitialized(bool allowInEditMode = false, string streamingAssetsOverride = null)
+        {
+            if (_backdropVideoFailed) return false;
+            if (_backdropVideoPlayer != null && _backdropVideoRt != null) return true;
+            if (!Application.isPlaying && !allowInEditMode) return false;
+
+            string rootPath = string.IsNullOrWhiteSpace(streamingAssetsOverride)
+                ? Application.streamingAssetsPath
+                : streamingAssetsOverride;
+
+            _backdropVideoCandidates.Clear();
+            _backdropVideoCandidates.AddRange(ResolveBackdropVideoCandidates(rootPath));
+            if (_backdropVideoCandidates.Count == 0)
+            {
+                _backdropVideoFailed = true;
+                _backdropVideoPreparing = false;
+                _backdropVideoPrepared = false;
+                _backdropVideoOpacity = 0f;
+                return false;
+            }
+
+            if (_backdropVideoRt == null)
+            {
+                _backdropVideoRt = new RenderTexture(BackdropVideoWidth, BackdropVideoHeight, 0, RenderTextureFormat.ARGB32)
+                {
+                    name = "PartyFormationBackdropVideoRT",
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear
+                };
+                _backdropVideoRt.Create();
+            }
+
+            if (_backdropVideoGo == null)
+            {
+                _backdropVideoGo = new GameObject("PartyFormationBackdropVideoPlayer");
+                if (_stageRoot != null)
+                    _backdropVideoGo.transform.SetParent(_stageRoot.transform, false);
+                else
+                    _backdropVideoGo.transform.SetParent(transform, false);
+            }
+
+            if (_backdropVideoPlayer == null)
+            {
+                _backdropVideoPlayer = _backdropVideoGo.AddComponent<VideoPlayer>();
+                _backdropVideoPlayer.playOnAwake = false;
+                _backdropVideoPlayer.isLooping = true;
+                _backdropVideoPlayer.skipOnDrop = true;
+                _backdropVideoPlayer.waitForFirstFrame = false;
+                _backdropVideoPlayer.audioOutputMode = VideoAudioOutputMode.None;
+                _backdropVideoPlayer.controlledAudioTrackCount = 0;
+                _backdropVideoPlayer.timeUpdateMode = VideoTimeUpdateMode.UnscaledGameTime;
+                _backdropVideoPlayer.renderMode = VideoRenderMode.RenderTexture;
+                _backdropVideoPlayer.targetTexture = _backdropVideoRt;
+                _backdropVideoPlayer.aspectRatio = VideoAspectRatio.FitOutside;
+                _backdropVideoPlayer.source = VideoSource.Url;
+
+                _backdropVideoPlayer.prepareCompleted += OnBackdropVideoPrepared;
+                _backdropVideoPlayer.errorReceived += OnBackdropVideoError;
+                _backdropVideoPlayer.loopPointReached += OnBackdropVideoLoopPointReached;
+            }
+
+            StartBackdropVideoCandidate(0);
+            return true;
+        }
+
+        private void StartBackdropVideoCandidate(int index)
+        {
+            if (_backdropVideoPlayer == null || index < 0 || index >= _backdropVideoCandidates.Count)
+            {
+                _backdropVideoFailed = true;
+                _backdropVideoPreparing = false;
+                _backdropVideoPrepared = false;
+                _backdropVideoOpacity = 0f;
+                return;
+            }
+
+            _backdropVideoCandidateIndex = index;
+            _backdropVideoPreparing = false;
+            _backdropVideoPrepared = false;
+            _backdropVideoOpacity = 0f;
+            _backdropVideoPlayer.url = _backdropVideoCandidates[index];
+            if (Application.isPlaying && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null)
+            {
+                _backdropVideoPreparing = true;
+                _backdropVideoPlayer.Prepare();
+            }
+        }
+
+        private void OnBackdropVideoPrepared(VideoPlayer vp)
+        {
+            _backdropVideoPreparing = false;
+            _backdropVideoPrepared = true;
+            _backdropVideoFailed = false;
+            if (vp != null)
+            {
+                // Áudio permanece 100% desligado via AudioOutputMode.None (só silencia track direta se modo fosse Direct).
+                if (vp.audioOutputMode == VideoAudioOutputMode.Direct && vp.audioTrackCount > 0)
+                    vp.SetDirectAudioMute(0, true);
+                if (_stageVisible && Application.isPlaying)
+                    vp.Play();
+            }
+        }
+
+        private void OnBackdropVideoLoopPointReached(VideoPlayer vp)
+        {
+            if (_stageVisible && Application.isPlaying && vp != null && !vp.isPlaying)
+                vp.Play();
+        }
+
+        private void OnBackdropVideoError(VideoPlayer vp, string message)
+        {
+            _backdropVideoPreparing = false;
+            int next = _backdropVideoCandidateIndex + 1;
+            if (next < _backdropVideoCandidates.Count)
+            {
+                StartBackdropVideoCandidate(next);
+                return;
+            }
+
+            _backdropVideoFailed = true;
+            _backdropVideoPrepared = false;
+            _backdropVideoOpacity = 0f;
+        }
+
+        /// <summary>Pausa a decodificação do vídeo de fundo quando o jogador sai da aba GRUPO ou fecha a ficha.</summary>
+        public void PauseBackdropVideo()
+        {
+            if (_backdropVideoPlayer != null && _backdropVideoPlayer.isPlaying)
+                _backdropVideoPlayer.Pause();
+        }
+
+        /// <summary>Prepara ou retoma a reprodução contínua do vídeo de fundo quando a aba GRUPO está ativa.</summary>
+        public void ResumeOrPrepareBackdropVideo()
+        {
+            if (!EnsureBackdropVideoInitialized()) return;
+            if (_backdropVideoPlayer == null || _backdropVideoFailed) return;
+
+            if (_backdropVideoPrepared)
+            {
+                if (Application.isPlaying && !_backdropVideoPlayer.isPlaying)
+                    _backdropVideoPlayer.Play();
+            }
+            else if (!_backdropVideoPreparing
+                && Application.isPlaying
+                && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null
+                && !_backdropVideoPlayer.isPrepared)
+            {
+                _backdropVideoPreparing = true;
+                _backdropVideoPlayer.Prepare();
+            }
+        }
+
+        /// <summary>Libera imediatamente VideoPlayer e RenderTexture dedicado sem vazamento de VRAM.</summary>
+        public void ReleaseBackdropVideoResources()
+        {
+            if (_backdropVideoPlayer != null)
+            {
+                _backdropVideoPlayer.prepareCompleted -= OnBackdropVideoPrepared;
+                _backdropVideoPlayer.errorReceived -= OnBackdropVideoError;
+                _backdropVideoPlayer.loopPointReached -= OnBackdropVideoLoopPointReached;
+                _backdropVideoPlayer.Stop();
+                _backdropVideoPlayer.targetTexture = null;
+                SafeDestroy(_backdropVideoPlayer);
+                _backdropVideoPlayer = null;
+            }
+            if (_backdropVideoGo != null)
+            {
+                SafeDestroy(_backdropVideoGo);
+                _backdropVideoGo = null;
+            }
+            if (_backdropVideoRt != null)
+            {
+                _backdropVideoRt.Release();
+                SafeDestroy(_backdropVideoRt);
+                _backdropVideoRt = null;
+            }
+            _backdropVideoCandidates.Clear();
+            _backdropVideoCandidateIndex = 0;
+            _backdropVideoPreparing = false;
+            _backdropVideoPrepared = false;
+            _backdropVideoFailed = false;
+            _backdropVideoOpacity = 0f;
+        }
+
+        /// <summary>Hook determinístico para testes EditMode simulando conclusão de prepareCompleted.</summary>
+        public void NotifyBackdropVideoPreparedForTests(float initialOpacity = 0f)
+        {
+            _backdropVideoPreparing = false;
+            _backdropVideoPrepared = true;
+            _backdropVideoFailed = false;
+            _backdropVideoOpacity = Mathf.Clamp01(initialOpacity);
+        }
+
+        /// <summary>Hook determinístico para testes EditMode simulando falha de vídeo e fallback estático.</summary>
+        public void SimulateBackdropVideoFailureForTests()
+        {
+            _backdropVideoCandidateIndex = _backdropVideoCandidates.Count;
+            OnBackdropVideoError(_backdropVideoPlayer, "simulated_test_error");
+        }
+
+        /// <summary>Avança o fade-in do vídeo de fundo em deltaTime segundos (usado em Update e testes).</summary>
+        public float AdvanceBackdropVideoFade(float dt)
+        {
+            if (!_backdropVideoPrepared || _backdropVideoFailed || _backdropVideoRt == null)
+            {
+                _backdropVideoOpacity = 0f;
+                return _backdropVideoOpacity;
+            }
+            float step = dt > 0f ? (dt / Mathf.Max(0.05f, BackdropVideoFadeDurationSec)) : 0f;
+            _backdropVideoOpacity = Mathf.MoveTowards(_backdropVideoOpacity, 1f, step);
+            return _backdropVideoOpacity;
+        }
+
         public void SetStageVisible(bool visible)
         {
             _stageVisible = visible;
             if (_stageCam != null)
                 _stageCam.enabled = visible;
+
+            if (visible)
+                ResumeOrPrepareBackdropVideo();
+            else
+                PauseBackdropVideo();
 
             for (int i = 0; i < _slots.Length; i++)
             {
@@ -500,6 +827,7 @@ namespace PlanetDiscover.Presentation.UI
             if (!_stageVisible || _stageRoot == null) return;
 
             float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.05f);
+            AdvanceBackdropVideoFade(dt);
             float k = 1f - Mathf.Exp(-10f * dt);
 
             bool camDirty = false;
@@ -642,6 +970,7 @@ namespace PlanetDiscover.Presentation.UI
             {
                 name = "PartyFormation3DStageRT",
                 antiAliasing = msaa,
+                wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear,
                 anisoLevel = 4
             };
@@ -808,11 +1137,15 @@ namespace PlanetDiscover.Presentation.UI
                 : StageFieldOfView;
             _stageCam.nearClipPlane = 0.1f;
             _stageCam.farClipPlane = 28f;
-            _stageCam.allowHDR = true;
+            _stageCam.allowHDR = false;
             _stageCam.allowMSAA = _renderTex != null && _renderTex.antiAliasing > 1;
             _stageCam.targetTexture = _renderTex;
             var camData = camGo.GetComponent<UniversalAdditionalCameraData>() ?? camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderShadows = false;
+            camData.renderPostProcessing = false;
+            camData.antialiasing = AntialiasingMode.None;
+            camData.requiresColorTexture = false;
+            camData.requiresDepthTexture = false;
             _stageCam.enabled = _stageVisible;
 
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
@@ -1121,11 +1454,20 @@ namespace PlanetDiscover.Presentation.UI
             slot.AnimCtrl = null;
         }
 
+        private void OnDisable()
+        {
+            PauseBackdropVideo();
+            EndStageLights();
+            if (_stageCam != null)
+                _stageCam.enabled = false;
+        }
+
         private void OnDestroy()
         {
             EndStageLights();
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
             RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
+            ReleaseBackdropVideoResources();
             for (int i = 0; i < _slots.Length; i++)
             {
                 DestroySlotCharacter(_slots[i]);

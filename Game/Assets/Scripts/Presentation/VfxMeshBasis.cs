@@ -3,17 +3,62 @@ using UnityEngine;
 namespace PlanetDiscover.Presentation
 {
     /// <summary>
+    /// Especificação imutável de orientação e escala nominal para cada malha <see cref="VfxMeshKind"/>.
+    /// </summary>
+    public readonly struct VfxMeshBasisSpec
+    {
+        public readonly Quaternion Correction;
+        public readonly Vector3 NominalScale;
+        public readonly bool IsNativeUnityYUp;
+        public readonly bool GroundAnchored;
+
+        public VfxMeshBasisSpec(Quaternion correction, Vector3 nominalScale, bool isNativeUnityYUp, bool groundAnchored)
+        {
+            Correction = correction;
+            NominalScale = nominalScale;
+            IsNativeUnityYUp = isNativeUnityYUp;
+            GroundAnchored = groundAnchored;
+        }
+    }
+
+    /// <summary>
     /// Correção de eixo das malhas VFX exportadas do Blender.
-    /// Os FBX declaram UpAxis=Y (preset Unity), mas os vértices ficaram em Z-up.
-    /// O importador da Unity, confiando no metadado, não aplica a rotação -90° em X.
-    /// GetMesh/AcquireMeshNode usam só o sharedMesh (sem o transform do prefab), então
-    /// a hélice e a cúpula nasciam deitadas no eixo Z — a espiral dourada aparecia
-    /// 1,5–2 m ao lado do herói em vez de girar em volta dele.
+    /// - As 10 malhas legadas (0..9) foram exportadas sem bake_space_transform e mantêm vértices em Z-up,
+    ///   exigindo correção em MeshAxis (-90° X para Z-up, +90° X para Forward).
+    /// - As 12 novas malhas esculpidas AAA (10..21, M3c1) foram exportadas com bake_space_transform=True
+    ///   em espaço nativo da Unity (+Y Up, +Z Forward, Lcl Rotation = 0), usando Quaternion.identity.
     /// </summary>
     public static class VfxMeshBasis
     {
         /// <summary>
-        /// Malhas modeladas em volta do eixo Z do Blender (disco no plano XY, altura em +Z).
+        /// Retorna true para as 12 novas malhas VFX esculpidas AAA (10..21) já exportadas em Unity Y-up nativo.
+        /// Retorna false para as 10 malhas legadas (0..9).
+        /// </summary>
+        public static bool IsNativeUnityYUp(VfxMeshKind kind)
+        {
+            switch (kind)
+            {
+                case VfxMeshKind.RuneCastCircle3D:
+                case VfxMeshKind.AlchemicalVial:
+                case VfxMeshKind.MeteorRockFaceted:
+                case VfxMeshKind.CrescentWave3D:
+                case VfxMeshKind.HexBarrierPanel:
+                case VfxMeshKind.CrystalPillarCluster:
+                case VfxMeshKind.VoidSingularityOrb:
+                case VfxMeshKind.SpectralWingPair:
+                case VfxMeshKind.ChainLightningRibbon:
+                case VfxMeshKind.PetalLotusBloom:
+                case VfxMeshKind.WormholePortalRing:
+                case VfxMeshKind.RefractivePrismMonolith:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// Malhas legadas modeladas em volta do eixo Z do Blender (disco no plano XY, altura em +Z).
+        /// As 12 novas malhas nativas Y-up (10..21) retornam explicitamente false (CorrectionRotation == identity).
         /// </summary>
         public static bool NeedsZUpCorrection(VfxMeshKind kind)
         {
@@ -27,17 +72,28 @@ namespace PlanetDiscover.Presentation
                 case VfxMeshKind.ChronoRings:
                 case VfxMeshKind.GroundDisc:
                     return true;
+                case VfxMeshKind.RuneCastCircle3D:
+                case VfxMeshKind.AlchemicalVial:
+                case VfxMeshKind.MeteorRockFaceted:
+                case VfxMeshKind.CrescentWave3D:
+                case VfxMeshKind.HexBarrierPanel:
+                case VfxMeshKind.CrystalPillarCluster:
+                case VfxMeshKind.VoidSingularityOrb:
+                case VfxMeshKind.SpectralWingPair:
+                case VfxMeshKind.ChainLightningRibbon:
+                case VfxMeshKind.PetalLotusBloom:
+                case VfxMeshKind.WormholePortalRing:
+                case VfxMeshKind.RefractivePrismMonolith:
                 default:
                     return false;
             }
         }
 
         /// <summary>
-        /// Malhas cujo eixo "para a frente" ficou em +Y no arquivo (mesmo erro Z-up do Blender):
+        /// Malhas legadas cujo eixo "para a frente" ficou em +Y no arquivo (mesmo erro Z-up do Blender):
         /// a meia-lua do slash (vfx_slash_arc / vfx_slash_double_cross) está no plano XY com a barriga em +Y,
-        /// e o feixe (vfx_beam_tube) cresce em +Y de 0 a 1. Sem correção a meia-lua nascia EM PÉ, atravessando
-        /// o herói na vertical (print t418u), e o feixe virava um poste. +90° em X: barriga/comprimento → +Z
-        /// (direção do ataque) e o plano do arco deita no XZ (plano do swing), igual à linha do arco.
+        /// e o feixe (vfx_beam_tube) cresce em +Y de 0 a 1.
+        /// As 12 novas malhas nativas Y-up (10..21) retornam explicitamente false (CorrectionRotation == identity).
         /// </summary>
         public static bool NeedsForwardCorrection(VfxMeshKind kind)
         {
@@ -47,13 +103,91 @@ namespace PlanetDiscover.Presentation
                 case VfxMeshKind.SlashDoubleCross:
                 case VfxMeshKind.BeamTube:
                     return true;
+                case VfxMeshKind.RuneCastCircle3D:
+                case VfxMeshKind.AlchemicalVial:
+                case VfxMeshKind.MeteorRockFaceted:
+                case VfxMeshKind.CrescentWave3D:
+                case VfxMeshKind.HexBarrierPanel:
+                case VfxMeshKind.CrystalPillarCluster:
+                case VfxMeshKind.VoidSingularityOrb:
+                case VfxMeshKind.SpectralWingPair:
+                case VfxMeshKind.ChainLightningRibbon:
+                case VfxMeshKind.PetalLotusBloom:
+                case VfxMeshKind.WormholePortalRing:
+                case VfxMeshKind.RefractivePrismMonolith:
                 default:
                     return false;
             }
         }
 
         /// <summary>
-        /// Z-up: -90° em X (o antigo +Z/altura vira +Y). Forward: +90° em X (o antigo +Y vira +Z, plano XY deita no XZ).
+        /// Retorna a especificação completa de base (rotação de correção, escala nominal, nativo Y-up e âncora de solo)
+        /// para todas as 22 malhas registradas em <see cref="VfxMeshKind"/>.
+        /// </summary>
+        public static VfxMeshBasisSpec GetBasis(VfxMeshKind kind)
+        {
+            switch (kind)
+            {
+                // Legacy 0..9
+                case VfxMeshKind.SlashArc:
+                    return new VfxMeshBasisSpec(Quaternion.Euler(90f, 0f, 0f), Vector3.one, false, false);
+                case VfxMeshKind.SlashDoubleCross:
+                    return new VfxMeshBasisSpec(Quaternion.Euler(90f, 0f, 0f), Vector3.one, false, false);
+                case VfxMeshKind.RibbonSpiral:
+                    return new VfxMeshBasisSpec(Quaternion.Euler(-90f, 0f, 0f), new Vector3(1f, 0.72f, 1f), false, true);
+                case VfxMeshKind.BeamTube:
+                    return new VfxMeshBasisSpec(Quaternion.Euler(90f, 0f, 0f), Vector3.one, false, false);
+                case VfxMeshKind.VortexFunnel:
+                    return new VfxMeshBasisSpec(Quaternion.Euler(-90f, 0f, 0f), new Vector3(1f, 0.72f, 1f), false, true);
+                case VfxMeshKind.DomeHemi:
+                    return new VfxMeshBasisSpec(Quaternion.Euler(-90f, 0f, 0f), Vector3.one, false, true);
+                case VfxMeshKind.ShockwaveTorus:
+                    return new VfxMeshBasisSpec(Quaternion.Euler(-90f, 0f, 0f), Vector3.one, false, true);
+                case VfxMeshKind.ShardSpike:
+                    return new VfxMeshBasisSpec(Quaternion.Euler(-90f, 0f, 0f), Vector3.one, false, true);
+                case VfxMeshKind.ChronoRings:
+                    return new VfxMeshBasisSpec(Quaternion.Euler(-90f, 0f, 0f), Vector3.one, false, false);
+                case VfxMeshKind.GroundDisc:
+                    return new VfxMeshBasisSpec(Quaternion.Euler(-90f, 0f, 0f), Vector3.one, false, true);
+
+                // New 12 sculpted native Unity Y-up meshes (10..21)
+                case VfxMeshKind.RuneCastCircle3D:
+                    return new VfxMeshBasisSpec(Quaternion.identity, Vector3.one, true, true);
+                case VfxMeshKind.AlchemicalVial:
+                    return new VfxMeshBasisSpec(Quaternion.identity, Vector3.one, true, false);
+                case VfxMeshKind.MeteorRockFaceted:
+                    return new VfxMeshBasisSpec(Quaternion.identity, Vector3.one, true, false);
+                case VfxMeshKind.CrescentWave3D:
+                    return new VfxMeshBasisSpec(Quaternion.identity, Vector3.one, true, false);
+                case VfxMeshKind.HexBarrierPanel:
+                    return new VfxMeshBasisSpec(Quaternion.identity, Vector3.one, true, false);
+                case VfxMeshKind.CrystalPillarCluster:
+                    return new VfxMeshBasisSpec(Quaternion.identity, Vector3.one, true, true);
+                case VfxMeshKind.VoidSingularityOrb:
+                    return new VfxMeshBasisSpec(Quaternion.identity, new Vector3(0.75f, 0.75f, 0.75f), true, false);
+                case VfxMeshKind.SpectralWingPair:
+                    return new VfxMeshBasisSpec(Quaternion.identity, Vector3.one, true, false);
+                case VfxMeshKind.ChainLightningRibbon:
+                    return new VfxMeshBasisSpec(Quaternion.identity, Vector3.one, true, false);
+                case VfxMeshKind.PetalLotusBloom:
+                    return new VfxMeshBasisSpec(Quaternion.identity, Vector3.one, true, true);
+                case VfxMeshKind.WormholePortalRing:
+                    return new VfxMeshBasisSpec(Quaternion.identity, Vector3.one, true, false);
+                case VfxMeshKind.RefractivePrismMonolith:
+                    return new VfxMeshBasisSpec(Quaternion.identity, Vector3.one, true, false);
+
+                default:
+                    return new VfxMeshBasisSpec(Quaternion.identity, Vector3.one, false, false);
+            }
+        }
+
+        public static Vector3 NominalScale(VfxMeshKind kind)
+        {
+            return GetBasis(kind).NominalScale;
+        }
+
+        /// <summary>
+        /// Z-up legado: -90° em X. Forward legado: +90° em X. Novas malhas nativas Y-up (10..21): Quaternion.identity.
         /// </summary>
         public static Quaternion CorrectionRotation(VfxMeshKind kind)
         {

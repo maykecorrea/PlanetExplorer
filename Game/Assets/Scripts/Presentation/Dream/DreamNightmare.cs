@@ -15,9 +15,13 @@ namespace PlanetDiscover.Presentation.Dream
         public const float HeroAttackRange = 2.9f, HeroAttackDamage = 26f, HeroAttackCooldown = 2.0f / PlanetDiscover.Core.Combat.CombatTuning.BaseAttackSpeedMultiplier; // t679u +50% (2,0 → 1,33 s)
         public const float WaveInterval = 22f;
 
+        public const string NightmareBossResourcePath = "DreamAssets/dream_nightmare_boss";
+        private static GameObject _bossPrefab;
+        private static bool _bossPrefabLoaded;
+
         private sealed class Echo
         {
-            public Transform T; public Renderer[] EyeRenderers; public Material EyeMat;
+            public Transform T; public Renderer[] EyeRenderers; public Vector3[] EyeBaseScales; public Material EyeMat;
             public float Hp = EchoHp, AttackCd, Windup = -1f, HitFlash, DeathT = -1f, GroundY;
             public Vector3 Knock;
         }
@@ -40,26 +44,104 @@ namespace PlanetDiscover.Presentation.Dream
             _ash = DreamMaterials.Mote("EchoAsh", new Color(1.8f, 0.8f, 0.2f, 1f));
         }
 
+        private static GameObject LoadBossPrefab()
+        {
+            if (_bossPrefabLoaded && _bossPrefab != null) return _bossPrefab;
+            _bossPrefabLoaded = true;
+            _bossPrefab = Resources.Load<GameObject>(NightmareBossResourcePath);
+            return _bossPrefab;
+        }
+
         private Echo Spawn(Vector3 pos)
         {
             var root = new GameObject(DreamLines.EchoName.En.Replace(' ', '_')).transform; root.SetParent(_parent, false); root.position = pos;
-            var body = new GameObject("Cloak"); body.transform.SetParent(root, false);
-            body.AddComponent<MeshFilter>().sharedMesh = DreamMeshes.Lathe(new List<Vector2>
-            {
-                new Vector2(0.9f, 0f), new Vector2(1.1f, 0.3f), new Vector2(0.75f, 1.2f), new Vector2(0.55f, 2.0f), new Vector2(0.62f, 2.35f),
-                new Vector2(0.38f, 2.75f), new Vector2(0.05f, 3.05f)
-            }, 18, "EchoCloak", new Color(0.4f, 0.4f, 0.4f), Color.white, 0.25f, Random.Range(0, 99));
-            body.AddComponent<MeshRenderer>().sharedMaterial = _cloak;
-            var mask = GameObject.CreatePrimitive(PrimitiveType.Sphere); mask.name = "HalfMask"; DreamWorldBuilder.Kill(mask.GetComponent<Collider>());
-            mask.transform.SetParent(root, false); mask.transform.localPosition = new Vector3(0.12f, 2.55f, 0.32f); mask.transform.localScale = new Vector3(0.34f, 0.46f, 0.12f);
-            mask.GetComponent<MeshRenderer>().sharedMaterial = _mask;
             var eyes = new List<Renderer>();
-            for (int i = 0; i < 2; i++)
+            var eyeBaseScales = new List<Vector3>();
+
+            var prefab = LoadBossPrefab();
+            if (prefab != null)
             {
-                var eye = GameObject.CreatePrimitive(PrimitiveType.Sphere); DreamWorldBuilder.Kill(eye.GetComponent<Collider>());
-                eye.transform.SetParent(root, false); eye.transform.localPosition = new Vector3(i == 0 ? -0.12f : 0.14f, 2.6f, 0.36f); eye.transform.localScale = Vector3.one * 0.11f;
-                var r = eye.GetComponent<MeshRenderer>(); r.sharedMaterial = _eye; eyes.Add(r);
+                var inst = Object.Instantiate(prefab, root, false);
+                inst.name = "NightmareBoss_Visual";
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.identity;
+                inst.transform.localScale = Vector3.one;
+
+                foreach (var col in inst.GetComponentsInChildren<Collider>(true))
+                    DreamWorldBuilder.Kill(col);
+
+                var renderers = inst.GetComponentsInChildren<Renderer>(true);
+                for (int ri = 0; ri < renderers.Length; ri++)
+                {
+                    var r = renderers[ri];
+                    if (r == null) continue;
+                    string rname = r.name ?? "";
+                    bool isEye = rname.IndexOf("Eye", System.StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (isEye)
+                    {
+                        r.sharedMaterial = _eye;
+                        eyes.Add(r);
+                        eyeBaseScales.Add(r.transform.localScale);
+                    }
+                    else
+                    {
+                        var mats = r.sharedMaterials;
+                        bool changed = false;
+                        if (mats == null || mats.Length == 0)
+                        {
+                            r.sharedMaterial = rname.IndexOf("Mask", System.StringComparison.OrdinalIgnoreCase) >= 0 ? _mask : _cloak;
+                        }
+                        else
+                        {
+                            for (int mi = 0; mi < mats.Length; mi++)
+                            {
+                                var m = mats[mi];
+                                if (m == null || InteractableVisualGuard.IsErrorShader(m.shader))
+                                {
+                                    mats[mi] = rname.IndexOf("Mask", System.StringComparison.OrdinalIgnoreCase) >= 0 ? _mask : _cloak;
+                                    changed = true;
+                                }
+                                else if (m.name != null && m.name.IndexOf("EyeCore", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                                {
+                                    mats[mi] = _eye;
+                                    changed = true;
+                                }
+                            }
+                            if (changed) r.sharedMaterials = mats;
+                        }
+                    }
+                }
             }
+            else
+            {
+                // Fallback procedural zero-primitivo caso Resources esteja isolado em testes unitários.
+                var body = new GameObject("Cloak"); body.transform.SetParent(root, false);
+                body.AddComponent<MeshFilter>().sharedMesh = DreamMeshes.Lathe(new List<Vector2>
+                {
+                    new Vector2(0.9f, 0f), new Vector2(1.1f, 0.3f), new Vector2(0.75f, 1.2f), new Vector2(0.55f, 2.0f), new Vector2(0.62f, 2.35f),
+                    new Vector2(0.38f, 2.75f), new Vector2(0.05f, 3.05f)
+                }, 18, "EchoCloak", new Color(0.4f, 0.4f, 0.4f), Color.white, 0.25f, Random.Range(0, 99));
+                body.AddComponent<MeshRenderer>().sharedMaterial = _cloak;
+
+                var mask = new GameObject("HalfMask"); mask.transform.SetParent(root, false);
+                mask.transform.localPosition = new Vector3(0.12f, 2.55f, 0.32f);
+                mask.transform.localScale = new Vector3(0.34f, 0.46f, 0.14f);
+                mask.AddComponent<MeshFilter>().sharedMesh = DreamMeshes.Crystal(0.9f, 0.55f, 6, 11, "EchoMaskMesh", Color.white);
+                mask.AddComponent<MeshRenderer>().sharedMaterial = _mask;
+
+                for (int i = 0; i < 2; i++)
+                {
+                    var eye = new GameObject(i == 0 ? "NightmareBoss_EyeL" : "NightmareBoss_EyeR");
+                    eye.transform.SetParent(root, false);
+                    eye.transform.localPosition = new Vector3(i == 0 ? -0.13f : 0.13f, 2.58f, 0.35f);
+                    eye.transform.localScale = Vector3.one * 0.11f;
+                    eye.AddComponent<MeshFilter>().sharedMesh = DreamMeshes.Crystal(1.0f, 0.7f, 6, 21 + i, "EchoEyeMesh", Color.white);
+                    var r = eye.AddComponent<MeshRenderer>(); r.sharedMaterial = _eye;
+                    eyes.Add(r);
+                    eyeBaseScales.Add(eye.transform.localScale);
+                }
+            }
+
             var ps = new GameObject("Ash").AddComponent<ParticleSystem>(); ps.transform.SetParent(root, false); ps.transform.localPosition = new Vector3(0, 0.6f, 0);
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = ps.main; main.startLifetime = 1.6f; main.startSpeed = 0.4f; main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.22f); main.maxParticles = 60;
@@ -69,7 +151,7 @@ namespace PlanetDiscover.Presentation.Dream
             var vel = ps.velocityOverLifetime; vel.enabled = true; vel.y = new ParticleSystem.MinMaxCurve(1.2f);
             ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = _ash;
             ps.Play();
-            var e = new Echo { T = root, EyeRenderers = eyes.ToArray(), GroundY = pos.y };
+            var e = new Echo { T = root, EyeRenderers = eyes.ToArray(), EyeBaseScales = eyeBaseScales.ToArray(), EyeMat = _eye, GroundY = pos.y };
             _echoes.Add(e);
             return e;
         }
@@ -157,8 +239,17 @@ namespace PlanetDiscover.Presentation.Dream
                 // flutua levemente e encara o herói
                 if (dir.sqrMagnitude > 0.01f) e.T.rotation = Quaternion.Slerp(e.T.rotation, Quaternion.LookRotation(dir), 8f * dt);
                 var bodyPos = e.T.position; bodyPos.y = e.GroundY + 0.15f + Mathf.Sin(Time.time * 2.2f + i) * 0.12f; e.T.position = bodyPos;
-                float eyeScale = e.Windup >= 0f ? 0.11f + 0.12f * (e.Windup / EchoWindup) : 0.11f;
-                foreach (var r in e.EyeRenderers) if (r != null) r.transform.localScale = Vector3.one * eyeScale;
+                float eyeMul = e.Windup >= 0f ? 1.0f + 1.15f * (e.Windup / EchoWindup) : 1.0f;
+                if (e.EyeRenderers != null)
+                {
+                    for (int ei = 0; ei < e.EyeRenderers.Length; ei++)
+                    {
+                        var er = e.EyeRenderers[ei];
+                        if (er == null) continue;
+                        Vector3 baseScale = (e.EyeBaseScales != null && ei < e.EyeBaseScales.Length) ? e.EyeBaseScales[ei] : Vector3.one;
+                        er.transform.localScale = baseScale * eyeMul;
+                    }
+                }
                 if (e.HitFlash > 0f) { e.HitFlash -= dt; e.T.localScale = Vector3.one * (1f + e.HitFlash); } else e.T.localScale = Vector3.one;
             }
             return damageToHero;

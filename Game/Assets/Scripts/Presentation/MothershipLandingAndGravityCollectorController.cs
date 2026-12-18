@@ -107,27 +107,43 @@ namespace PlanetDiscover.Presentation
             public float RouteClock;
         }
 
+        private const string TnCollectorRigPath = "Models/TerraNova/tn_collector_rig";
+        private const string TnMagneticOrePodPath = "Models/TerraNova/tn_magnetic_ore_pod";
+        private const string TnOreCrystalNodePath = "Models/TerraNova/tn_ore_crystal_node";
+        private const string TnColonyBeaconPath = "Models/TerraNova/tn_colony_beacon";
+
         private Transform _controllerRoot;
         private float _stageTimer;
         private float _collectorClock;
         private bool _hasInitializedWorldProps;
         private string _boundPlanetId = "";
         private int _syncedWorkerSignature = -1;
+        private float _lastBagFullLogTime = -999f;
 
         private GameObject _dropletFlightInstance;
         private Transform _dropletGravityRing;
         private GameObject _landingTargetBeacon;
+        private Vector3 _landingBeaconBaseScale = Vector3.one;
         private GameObject _landedHQInstance;
         private GameObject _boundGridBaseHub;
+        private GameObject _naturalCrystalNodeInstance;
         private BaseBuildingMotionAndPileController _boundMineMotion;
         private Vector3 _centralHqWorldPos;
         private Vector3 _mineWorldPos;
+        private Vector3 _naturalCrystalWorldPos;
         private Vector3 _metalsSourcePos;
         private Vector3 _organicsSourcePos;
         private bool _hasMineWorldPos;
 
         public int TotalResourcesDeliveredThisSession { get; private set; }
         public int ActiveCollectorVisualCount => _collectors.Count;
+        public string BoundPlanetId => _boundPlanetId;
+        public Vector3 CentralHqWorldPos => _centralHqWorldPos;
+        public Vector3 MineWorldPos => _mineWorldPos;
+        public Vector3 NaturalCrystalWorldPos => _naturalCrystalWorldPos;
+        public bool HasMineWorldPos => _hasMineWorldPos;
+        public GameObject BoundGridBaseHub => _boundGridBaseHub;
+        public bool IsNaturalCrystalNodeActive => _naturalCrystalNodeInstance != null && _naturalCrystalNodeInstance.activeSelf;
 
         private ParticleSystem _coloredSmokeVfx;
         private Light _lightningFlashLight;
@@ -136,6 +152,11 @@ namespace PlanetDiscover.Presentation
         private readonly List<ActiveGravityCollector> _collectors = new List<ActiveGravityCollector>();
         private readonly List<Renderer> _hqRenderers = new List<Renderer>();
         private readonly List<Renderer> _dropletRenderers = new List<Renderer>();
+        private readonly List<Material> _ownedCollectorMaterials = new List<Material>();
+        private readonly List<Material> _ownedConquestMaterials = new List<Material>();
+        private readonly Dictionary<string, Material> _sharedSphereMaterials = new Dictionary<string, Material>();
+        private readonly Dictionary<string, Material> _sharedBeamMaterials = new Dictionary<string, Material>();
+        private Mesh _proceduralFallbackMesh;
         private MaterialPropertyBlock _mpb;
 
         private static Texture2D _softSmokeTexture;
@@ -160,6 +181,13 @@ namespace PlanetDiscover.Presentation
             _boundGridBaseHub = null;
             _boundMineMotion = null;
             _hasMineWorldPos = false;
+            if (_hasInitializedWorldProps)
+            {
+                _mineWorldPos = _naturalCrystalWorldPos;
+                RebindMineralCollectorTargets(_naturalCrystalWorldPos);
+            }
+            if (_naturalCrystalNodeInstance != null)
+                _naturalCrystalNodeInstance.SetActive(true);
         }
 
         public void BindBaseHubInstance(GameObject hqGo, Vector3 hqWorldPos)
@@ -225,13 +253,20 @@ namespace PlanetDiscover.Presentation
         {
             _mineWorldPos = mineWorldPos;
             _hasMineWorldPos = true;
+            if (_naturalCrystalNodeInstance != null)
+                _naturalCrystalNodeInstance.SetActive(false);
             if (mineMotion != null) _boundMineMotion = mineMotion;
+            RebindMineralCollectorTargets(mineWorldPos);
+        }
+
+        private void RebindMineralCollectorTargets(Vector3 targetWorldPos)
+        {
             for (int i = 0; i < _collectors.Count; i++)
             {
                 if (_collectors[i].ResourceType == PlanetDiscover.Core.Base.PlanetResourceType.Minerals)
                 {
-                    _collectors[i].SourceWorldPos = mineWorldPos + new Vector3(1.25f, 0f, -1.35f);
-                    _collectors[i].SourceCenterWorldPos = mineWorldPos;
+                    _collectors[i].SourceWorldPos = targetWorldPos + new Vector3(1.25f + (i % 2) * 0.4f, 0f, -1.35f);
+                    _collectors[i].SourceCenterWorldPos = targetWorldPos;
                 }
             }
         }
@@ -286,16 +321,37 @@ namespace PlanetDiscover.Presentation
             if (_landingTargetBeacon != null) _landingTargetBeacon.SetActive(false);
         }
 
+        public void PrepareForPlanet(string planetId)
+        {
+            if (string.IsNullOrEmpty(planetId))
+                return;
+            if (!string.Equals(_boundPlanetId, planetId, StringComparison.OrdinalIgnoreCase))
+                ResetWorldPropsForPlanet(planetId);
+        }
+
         public void UpdateLive(GameSession session, PlanetSurfaceRenderer surfaceRenderer, float dt)
         {
             if (session == null || surfaceRenderer == null || _controllerRoot == null) return;
-            string currentPlanetId = session.ActivePlanet != null ? session.ActivePlanet.PlanetId : "";
-            bool isOriginKharDun = string.Equals(currentPlanetId, PlanetDiscover.Core.Cosmos.PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
+            string currentPlanetId = session.IsInChapter01KharDun
+                ? PlanetDiscover.Core.Cosmos.PlanetConquestManager.Chapter01OriginPlanetId
+                : (session.ActivePlanet != null ? session.ActivePlanet.PlanetId : "");
+            bool isOriginKharDun = session.IsInChapter01KharDun
+                || string.Equals(currentPlanetId, PlanetDiscover.Core.Cosmos.PlanetConquestManager.Chapter01OriginPlanetId, StringComparison.OrdinalIgnoreCase);
             bool isExplore = session.CurrentMode == GameModeState.FarmAndExplore && !isOriginKharDun && !string.IsNullOrEmpty(currentPlanetId);
-            SetVisible(isExplore);
-            if (!isExplore) return;
+            if (!isExplore || isOriginKharDun || string.IsNullOrEmpty(currentPlanetId))
+            {
+                if (isOriginKharDun)
+                {
+                    PrepareForPlanet(PlanetDiscover.Core.Cosmos.PlanetConquestManager.Chapter01OriginPlanetId);
+                    if (CurrentStage != MothershipConquestStage.LandedHeadquartersActive)
+                        AbortActiveConquestSequence();
+                }
+                SetVisible(false);
+                return;
+            }
+            SetVisible(true);
 
-            // Isolamento estrito por planeta: se trocou de planeta, reconstrói fontes & coletores limpos!
+            // Isolamento estrito por planeta: fallback de segurança caso UpdateLive seja chamado sem Rebuild/PrepareForPlanet.
             if (!string.Equals(_boundPlanetId, currentPlanetId, StringComparison.OrdinalIgnoreCase))
             {
                 ResetWorldPropsForPlanet(currentPlanetId);
@@ -309,13 +365,53 @@ namespace PlanetDiscover.Presentation
 
         private void ResetWorldPropsForPlanet(string planetId)
         {
+            AbortActiveConquestSequence();
             _boundPlanetId = planetId ?? "";
             _hasInitializedWorldProps = false;
             _syncedWorkerSignature = -1;
+            _centralHqWorldPos = Vector3.zero;
+            _mineWorldPos = Vector3.zero;
+            _naturalCrystalWorldPos = Vector3.zero;
+            _hasMineWorldPos = false;
+            _boundMineMotion = null;
+            _boundGridBaseHub = null;
             for (int i = 0; i < _spawnedResourceSources.Count; i++)
                 if (_spawnedResourceSources[i] != null) SafeDestroy(_spawnedResourceSources[i]);
             _spawnedResourceSources.Clear();
+            _naturalCrystalNodeInstance = null;
             ClearVisualCollectors();
+        }
+
+        private void AbortActiveConquestSequence()
+        {
+            CurrentStage = MothershipConquestStage.LandedHeadquartersActive;
+            _stageTimer = 0f;
+            FlightModelAlpha = 0f;
+            LandedHQAlpha = 1.0f;
+            SmokeAndLightningIntensity = 0f;
+
+            if (_dropletFlightInstance != null) _dropletFlightInstance.SetActive(false);
+            if (_landingTargetBeacon != null) _landingTargetBeacon.SetActive(false);
+            if (_landedHQInstance != null) _landedHQInstance.SetActive(false);
+
+            if (_coloredSmokeVfx != null)
+            {
+                var em = _coloredSmokeVfx.emission;
+                em.rateOverTime = 0f;
+                _coloredSmokeVfx.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            }
+
+            if (_lightningFlashLight != null)
+            {
+                _lightningFlashLight.intensity = 0f;
+                _lightningFlashLight.enabled = false;
+            }
+
+            for (int i = 0; i < _lightningBolts.Count; i++)
+            {
+                if (_lightningBolts[i] != null)
+                    _lightningBolts[i].enabled = false;
+            }
         }
 
         private void ClearVisualCollectors()
@@ -323,45 +419,62 @@ namespace PlanetDiscover.Presentation
             for (int i = 0; i < _collectors.Count; i++)
                 if (_collectors[i]?.RootObj != null) SafeDestroy(_collectors[i].RootObj);
             _collectors.Clear();
+            for (int i = 0; i < _ownedCollectorMaterials.Count; i++)
+                SafeDestroy(_ownedCollectorMaterials[i]);
+            _ownedCollectorMaterials.Clear();
+            _sharedSphereMaterials.Clear();
+            _sharedBeamMaterials.Clear();
         }
 
         private void EnsureResourceSourcesAndCollectorsSpawned(GameSession session, PlanetSurfaceRenderer renderer)
         {
             if (_hasInitializedWorldProps) return;
+            var grid = session != null ? session.ActiveGrid : null;
+            if (grid == null || renderer == null) return;
             _hasInitializedWorldProps = true;
 
-            var grid = session.ActiveGrid;
             if (_centralHqWorldPos == Vector3.zero)
             {
                 float hqY = renderer.GetWorldSurfaceY(grid, 9, -2);
                 _centralHqWorldPos = PlanetSurfaceRenderer.TileToWorldPos(9.5f, -1.5f, hqY);
                 TargetLandingWorldPos = _centralHqWorldPos;
             }
+            // Ponto natural fixo de cristal fora da FarmZone em (-11, 9) para quando a planetary_mine ainda não foi erguida ou for demolida
+            float naturalMineY = renderer.GetWorldSurfaceY(grid, -11, 9);
+            _naturalCrystalWorldPos = PlanetSurfaceRenderer.TileToWorldPos(-11f, 9f, naturalMineY);
             if (!_hasMineWorldPos)
-            {
-                // Ponto natural de cristal fora da FarmZone para quando a planetary_mine ainda não foi erguida
-                float mineY = renderer.GetWorldSurfaceY(grid, -11, 9);
-                _mineWorldPos = PlanetSurfaceRenderer.TileToWorldPos(-11f, 9f, mineY);
-            }
+                _mineWorldPos = _naturalCrystalWorldPos;
+
+            // Jazida natural de cristal 3D sempre em (-11, 9) — nunca dentro da FarmZone — para o coletor nunca mirar em solo vazio
+            _naturalCrystalNodeInstance = SpawnResourceSourceProp(
+                "ResourceSource_Crystals",
+                TnOreCrystalNodePath,
+                _naturalCrystalWorldPos,
+                "resource_source_crystals",
+                scaleMultiplier: 1.0f);
+            if (_naturalCrystalNodeInstance != null && _hasMineWorldPos)
+                _naturalCrystalNodeInstance.SetActive(false);
 
             // 1. Fontes naturais de Recursos 3D posicionadas FORA da FarmZone ([-6..4, -5..5]):
             //    Metais em (-9, 7) e Bio-Orgânico em (6, -8) para nunca colidir com a fazenda!
             float metalsY = renderer.GetWorldSurfaceY(grid, -9, 7);
             _metalsSourcePos = PlanetSurfaceRenderer.TileToWorldPos(-9f, 7f, metalsY);
-            SpawnResourceSourceProp("ResourceSource_Metals", "Models/Props/resource_source_metals", _metalsSourcePos, "resource_source_metals");
+            SpawnResourceSourceProp("ResourceSource_Metals", "Models/Props/resource_source_metals", _metalsSourcePos, "resource_source_metals", 1.38f);
 
             float organicsY = renderer.GetWorldSurfaceY(grid, 6, -8);
             _organicsSourcePos = PlanetSurfaceRenderer.TileToWorldPos(6f, -8f, organicsY);
-            SpawnResourceSourceProp("ResourceSource_Organics", "Models/Props/resource_source_organics", _organicsSourcePos, "resource_source_organics");
+            SpawnResourceSourceProp("ResourceSource_Organics", "Models/Props/resource_source_organics", _organicsSourcePos, "resource_source_organics", 1.38f);
+            _syncedWorkerSignature = -1;
         }
 
         private void SyncCollectorsWithMineWorkers(GameSession session)
         {
+            if (!_hasInitializedWorldProps) return;
             if (session == null || session.ResourceMine == null || session.ActivePlanet == null) return;
             string planetId = session.ActivePlanet.PlanetId;
             var workers = session.ResourceMine.GetWorkersOnPlanet(planetId);
             int targetCount = workers.Count > 0 ? Mathf.Min(8, workers.Count) : (session.IsActivePlanetConquered ? 3 : 0);
-            int sig = targetCount * 31 + (workers.Count > 0 ? workers[workers.Count - 1].WorkerId.GetHashCode() : 0);
+            int sig = ComputeWorkersSignature(workers, targetCount);
             if (sig == _syncedWorkerSignature && _collectors.Count == targetCount) return;
             _syncedWorkerSignature = sig;
 
@@ -429,20 +542,44 @@ namespace PlanetDiscover.Presentation
             SetCollectorsActive(!IsAwaitingConquestLanding);
         }
 
-        private void SpawnResourceSourceProp(string objName, string resourcePath, Vector3 worldPos, string buildingId)
+        private static int ComputeWorkersSignature(IList<PlanetDiscover.Core.Base.MinerWorker> workers, int targetCount)
         {
-            var prefab = Resources.Load<GameObject>(resourcePath);
-            if (prefab == null) return;
+            unchecked
+            {
+                int hash = 17;
+                hash = hash * 31 + targetCount;
+                if (workers != null)
+                {
+                    int n = Mathf.Min(workers.Count, targetCount);
+                    for (int i = 0; i < n; i++)
+                    {
+                        var w = workers[i];
+                        hash = hash * 31 + (w != null && !string.IsNullOrEmpty(w.WorkerId) ? w.WorkerId.GetHashCode() : i);
+                        hash = hash * 31 + (w != null ? (int)w.Kind : 0);
+                    }
+                }
+                return hash;
+            }
+        }
+
+        private GameObject SpawnResourceSourceProp(string objName, string resourcePath, Vector3 worldPos, string buildingId, float scaleMultiplier = 1.38f)
+        {
+            var prefab = Resources.Load<GameObject>(resourcePath)
+                      ?? Resources.Load<GameObject>(TnOreCrystalNodePath);
+            if (prefab == null) return null;
 
             var inst = Instantiate(prefab, worldPos, Quaternion.identity, _controllerRoot);
             inst.name = "Blender_" + objName;
-            inst.transform.localScale = Vector3.one * 1.38f;
+            inst.transform.localScale = Vector3.one * scaleMultiplier;
             AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, buildingId);
 
             var motion = inst.GetComponent<BaseBuildingMotionAndPileController>() ?? inst.AddComponent<BaseBuildingMotionAndPileController>();
             motion.BuildingId = buildingId;
             motion.BindSubMeshes();
             _spawnedResourceSources.Add(inst);
+            if (Application.isPlaying)
+                InteractableVisualGuard.VerifyRuntime(inst, "MothershipLanding.ResourceSource");
+            return inst;
         }
 
         private void SpawnGravityCollector(
@@ -457,6 +594,7 @@ namespace PlanetDiscover.Presentation
             Color sphereColor)
         {
             var prefab = Resources.Load<GameObject>(modelResourcePath)
+                      ?? Resources.Load<GameObject>(TnCollectorRigPath)
                       ?? Resources.Load<GameObject>("Models/Props/collector_concept_01_spider_rover");
             GameObject inst;
             if (prefab != null)
@@ -465,33 +603,33 @@ namespace PlanetDiscover.Presentation
                 inst.name = "Blender_" + collectorName;
                 inst.transform.localScale = Vector3.one * (isHoverDrone ? 1.05f : 1.12f);
                 AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(inst, collectorName);
+                foreach (var col in inst.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
             }
             else
             {
-                inst = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                inst.name = collectorName;
-                inst.transform.SetParent(_controllerRoot, false);
-                inst.transform.localScale = Vector3.one * 0.6f;
+                inst = CreateProceduralFallbackObject(collectorName, _controllerRoot, GetSharedSphereMaterial(sphereColor), Vector3.one * 0.6f);
             }
 
             Transform chassisRoot = FindChildContains(inst.transform, "Collector_ChassisRoot");
             Transform sphere = FindChildContains(inst.transform, "Collector_DynamicMagneticSphere");
             if (sphere == null)
             {
-                var sGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                sGo.name = "Collector_DynamicMagneticSphere";
-                SafeDestroy(sGo.GetComponent<Collider>());
-                sGo.transform.SetParent(chassisRoot != null ? chassisRoot : inst.transform, false);
+                var podPrefab = Resources.Load<GameObject>(TnMagneticOrePodPath);
+                GameObject sGo;
+                if (podPrefab != null)
+                {
+                    sGo = Instantiate(podPrefab, chassisRoot != null ? chassisRoot : inst.transform, false);
+                    sGo.name = "Collector_DynamicMagneticSphere";
+                    foreach (var col in sGo.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
+                    AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(sGo, TnMagneticOrePodPath);
+                }
+                else
+                {
+                    sGo = CreateProceduralFallbackObject("Collector_DynamicMagneticSphere", chassisRoot != null ? chassisRoot : inst.transform, GetSharedSphereMaterial(sphereColor), Vector3.one);
+                }
                 sGo.transform.localPosition = new Vector3(0f, 0.52f, 0.65f);
                 sGo.transform.localScale = Vector3.one * 0.42f;
-                var smr = sGo.GetComponent<MeshRenderer>();
-                if (smr != null)
-                {
-                    var smat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Sprites/Default"));
-                    smat.color = sphereColor;
-                    if (smat.HasProperty("_EmissionColor")) { smat.EnableKeyword("_EMISSION"); smat.SetColor("_EmissionColor", sphereColor * 1.4f); }
-                    smr.sharedMaterial = smat;
-                }
+                TintPodEmissive(sGo, sphereColor);
                 sphere = sGo.transform;
             }
 
@@ -503,8 +641,7 @@ namespace PlanetDiscover.Presentation
             lr.startWidth = 0.045f;
             lr.endWidth = 0.14f;
             lr.useWorldSpace = true;
-            var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
-            lr.material = new Material(shader);
+            lr.sharedMaterial = GetSharedBeamMaterial(sphereColor);
             lr.startColor = sphereColor;
             lr.endColor = new Color(sphereColor.r, sphereColor.g, sphereColor.b, 0.28f);
             lr.enabled = false;
@@ -589,22 +726,30 @@ namespace PlanetDiscover.Presentation
                     AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(_landedHQInstance, "base_sovereign_citadel");
                     _hqRenderers.Clear();
                     _hqRenderers.AddRange(_landedHQInstance.GetComponentsInChildren<Renderer>(true));
+                    if (Application.isPlaying)
+                        InteractableVisualGuard.VerifyRuntime(_landedHQInstance, "MothershipLanding.LandedHQ");
                     _landedHQInstance.SetActive(false);
                 }
             }
 
             if (_landingTargetBeacon == null)
             {
-                _landingTargetBeacon = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                _landingTargetBeacon.name = "MothershipLandingRingBeacon";
-                SafeDestroy(_landingTargetBeacon.GetComponent<Collider>());
-                _landingTargetBeacon.transform.SetParent(_controllerRoot, false);
-                _landingTargetBeacon.transform.localScale = new Vector3(3.4f, 0.03f, 3.4f);
-                var mr = _landingTargetBeacon.GetComponent<MeshRenderer>();
-                var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Unlit");
-                var mat = new Material(shader);
-                mat.color = new Color(0.10f, 0.92f, 1.0f, 0.42f);
-                mr.sharedMaterial = mat;
+                var beaconPrefab = Resources.Load<GameObject>(TnColonyBeaconPath);
+                if (beaconPrefab != null)
+                {
+                    _landingTargetBeacon = Instantiate(beaconPrefab, _controllerRoot, false);
+                    _landingTargetBeacon.name = "Blender_MothershipLandingRingBeacon";
+                    foreach (var col in _landingTargetBeacon.GetComponentsInChildren<Collider>(true)) SafeDestroy(col);
+                    _landingBeaconBaseScale = Vector3.one;
+                    _landingTargetBeacon.transform.localScale = _landingBeaconBaseScale;
+                    AAAVisualMaterialUpgrader.UpgradeInstantiatedModel(_landingTargetBeacon, TnColonyBeaconPath);
+                }
+                else
+                {
+                    var beaconMat = CreateOwnedTransparentMaterial(new Color(0.10f, 0.92f, 1.0f, 0.42f), _ownedConquestMaterials);
+                    _landingBeaconBaseScale = new Vector3(3.4f, 0.18f, 3.4f);
+                    _landingTargetBeacon = CreateProceduralFallbackObject("MothershipLandingRingBeacon", _controllerRoot, beaconMat, _landingBeaconBaseScale);
+                }
                 _landingTargetBeacon.SetActive(false);
             }
 
@@ -658,10 +803,10 @@ namespace PlanetDiscover.Presentation
             colOverLife.color = new ParticleSystem.MinMaxGradient(grad);
 
             var psr = vfxGo.GetComponent<ParticleSystemRenderer>();
-            var pShader = Shader.Find("Sprites/Default") ?? Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            var pMat = new Material(pShader);
+            var pMat = CreateOwnedTransparentMaterial(Color.white, _ownedConquestMaterials);
             pMat.mainTexture = GetOrCreateSoftSmokeTexture();
-            psr.material = pMat;
+            if (pMat.HasProperty("_BaseMap")) pMat.SetTexture("_BaseMap", pMat.mainTexture);
+            psr.sharedMaterial = pMat;
 
             var lightGo = new GameObject("MothershipLightningFlash");
             lightGo.transform.SetParent(vfxGo.transform, false);
@@ -692,9 +837,8 @@ namespace PlanetDiscover.Presentation
                 lr.startWidth = 0.14f;
                 lr.endWidth = 0.03f;
                 lr.useWorldSpace = true;
-                var bMat = new Material(pShader);
-                bMat.color = boltColors[i];
-                lr.material = bMat;
+                var bMat = CreateOwnedTransparentMaterial(boltColors[i], _ownedConquestMaterials);
+                lr.sharedMaterial = bMat;
                 lr.startColor = Color.white;
                 lr.endColor = boltColors[i];
                 lr.enabled = false;
@@ -876,8 +1020,9 @@ namespace PlanetDiscover.Presentation
 
             if (_landingTargetBeacon != null && _landingTargetBeacon.activeSelf)
             {
-                float pulse = 3.2f + Mathf.Sin(_stageTimer * 5.0f) * 0.35f;
-                _landingTargetBeacon.transform.localScale = new Vector3(pulse, 0.03f, pulse);
+                float pulse = 1.0f + Mathf.Sin(_stageTimer * 5.0f) * 0.08f;
+                _landingTargetBeacon.transform.localScale = _landingBeaconBaseScale * pulse;
+                _landingTargetBeacon.transform.Rotate(0f, 24f * dt, 0f, Space.Self);
             }
 
             if (_landedHQInstance != null)
@@ -1020,6 +1165,7 @@ namespace PlanetDiscover.Presentation
                 }
 
                 // ENTREGA REAL ESTILO WARCRAFT: cada viagem concluída deposita recursos reais no GameSession!
+                // Verifica capacidade da mochila antes para evitar spam de aviso de sobrecarga a cada 3s quando cheia!
                 if (completedDeliveries > c.LastCompletedDeliveries)
                 {
                     int deltaDeliveries = completedDeliveries - c.LastCompletedDeliveries;
@@ -1027,8 +1173,17 @@ namespace PlanetDiscover.Presentation
                     c.HasExtractedCurrentTrip = false;
                     if (session != null && session.IsActivePlanetConquered)
                     {
-                        int deposited = session.RecordHarvesterDeliveryForActivePlanet(c.ResourceType, 2 * deltaDeliveries);
-                        TotalResourcesDeliveredThisSession += deposited;
+                        int baseAmount = 2 * deltaDeliveries;
+                        if (CanInventoryAcceptHarvesterDelivery(session, c.ResourceType, baseAmount))
+                        {
+                            int deposited = session.RecordHarvesterDeliveryForActivePlanet(c.ResourceType, baseAmount);
+                            TotalResourcesDeliveredThisSession += deposited;
+                        }
+                        else if (Time.unscaledTime - _lastBagFullLogTime > 60f)
+                        {
+                            _lastBagFullLogTime = Time.unscaledTime;
+                            Debug.Log("[TerraNova] Mochila cheia/sobrecarregada: entregas dos coletores pausadas até liberar espaço.");
+                        }
                     }
                 }
 
@@ -1144,6 +1299,240 @@ namespace PlanetDiscover.Presentation
                     }
                 }
             }
+        }
+
+        private static bool CanInventoryAcceptHarvesterDelivery(
+            GameSession session,
+            PlanetDiscover.Core.Base.PlanetResourceType resourceType,
+            int baseAmount)
+        {
+            if (session == null || session.Inventory == null) return true;
+            var inv = session.Inventory;
+            inv.EnsureGridSynchronized();
+
+            int mineLevel = 1;
+            if (session.ResourceMine != null && session.ActivePlanet != null)
+            {
+                var mine = session.ResourceMine.GetOrCreateMine(session.ActivePlanet.PlanetId);
+                if (mine != null) mineLevel = Mathf.Max(1, mine.MineLevel);
+            }
+            int scaled = Mathf.Max(1, baseAmount + Mathf.Max(0, mineLevel - 1));
+            string itemId = PlanetDiscover.Core.Base.ResourceMineSystem.GetResourceItemId(resourceType);
+            var def = PlanetDiscover.Core.Items.ItemCatalog.Get(itemId);
+            if (def == null) return false;
+
+            float addWeight = Mathf.Max(0f, def.Weight) * scaled;
+            if (inv.CurrentWeight + addWeight > inv.MaxWeight + 0.0001f)
+                return false;
+
+            int maxStack = Mathf.Max(1, def.MaxStack);
+            int mergeRoom = 0;
+            if (inv.Stacks != null)
+            {
+                for (int i = 0; i < inv.Stacks.Count; i++)
+                {
+                    var st = inv.Stacks[i];
+                    if (st != null
+                        && st.ItemId == itemId
+                        && st.Quality == PlanetDiscover.Core.Items.ItemQuality.Normal
+                        && st.Quantity < maxStack)
+                    {
+                        mergeRoom += (maxStack - st.Quantity);
+                        if (mergeRoom >= scaled)
+                            return true;
+                    }
+                }
+            }
+
+            int remaining = scaled - mergeRoom;
+            if (remaining <= 0)
+                return true;
+
+            int stacksNeeded = (remaining + maxStack - 1) / maxStack;
+            int stackCount = inv.Stacks != null ? inv.Stacks.Count : 0;
+            if (stackCount + stacksNeeded > inv.MaxSlots)
+                return false;
+
+            int gw = Mathf.Max(1, def.GridWidth);
+            int gh = Mathf.Max(1, def.GridHeight);
+            if (stacksNeeded == 1)
+                return inv.TryFindOpenCell(gw, gh, out _, out _);
+
+            int cols = Mathf.Max(1, PlanetDiscover.Core.Items.InventorySystem.GridColumns);
+            int rows = Mathf.Max(1, PlanetDiscover.Core.Items.InventorySystem.GridRows);
+            var occupied = new bool[cols, rows];
+            if (inv.GridPlacements != null)
+            {
+                for (int i = 0; i < inv.GridPlacements.Count; i++)
+                {
+                    var p = inv.GridPlacements[i];
+                    if (p == null || p.Quantity <= 0) continue;
+                    int pw = Mathf.Max(1, p.Width);
+                    int ph = Mathf.Max(1, p.Height);
+                    for (int dy = 0; dy < ph; dy++)
+                    {
+                        int py = p.GridY + dy;
+                        if (py < 0 || py >= rows) continue;
+                        for (int dx = 0; dx < pw; dx++)
+                        {
+                            int px = p.GridX + dx;
+                            if (px < 0 || px >= cols) continue;
+                            occupied[px, py] = true;
+                        }
+                    }
+                }
+            }
+
+            for (int s = 0; s < stacksNeeded; s++)
+            {
+                bool placed = false;
+                for (int gy = 0; gy <= rows - gh && !placed; gy++)
+                {
+                    for (int gx = 0; gx <= cols - gw && !placed; gx++)
+                    {
+                        bool fits = true;
+                        for (int dy = 0; dy < gh && fits; dy++)
+                        {
+                            for (int dx = 0; dx < gw; dx++)
+                            {
+                                if (occupied[gx + dx, gy + dy])
+                                {
+                                    fits = false;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!fits) continue;
+                        for (int dy = 0; dy < gh; dy++)
+                            for (int dx = 0; dx < gw; dx++)
+                                occupied[gx + dx, gy + dy] = true;
+                        placed = true;
+                    }
+                }
+                if (!placed)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private Material GetSharedSphereMaterial(Color sphereColor)
+        {
+            string key = $"sp_{sphereColor.r:F2}_{sphereColor.g:F2}_{sphereColor.b:F2}";
+            if (_sharedSphereMaterials.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+            var tmpl = Resources.Load<Material>("HD2D_PBRNormalTemplate") ?? Resources.Load<Material>("HD2D_LitTemplate");
+            Material mat;
+            if (tmpl != null && !InteractableVisualGuard.IsErrorShader(tmpl.shader))
+            {
+                mat = new Material(tmpl);
+            }
+            else
+            {
+                var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard") ?? Shader.Find("Sprites/Default");
+                mat = new Material(sh);
+            }
+            mat.color = sphereColor;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", sphereColor);
+            if (mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", sphereColor * 1.4f);
+            }
+            mat.enableInstancing = true;
+            _sharedSphereMaterials[key] = mat;
+            _ownedCollectorMaterials.Add(mat);
+            return mat;
+        }
+
+        private Material GetSharedBeamMaterial(Color beamColor)
+        {
+            string key = $"bm_{beamColor.r:F2}_{beamColor.g:F2}_{beamColor.b:F2}";
+            if (_sharedBeamMaterials.TryGetValue(key, out var cached) && cached != null)
+                return cached;
+            var mat = CreateOwnedTransparentMaterial(beamColor, _ownedCollectorMaterials);
+            _sharedBeamMaterials[key] = mat;
+            return mat;
+        }
+
+        private static Material CreateOwnedTransparentMaterial(Color color, List<Material> ownerList)
+        {
+            var tmpl = Resources.Load<Material>("HD2D_TransparentTemplate");
+            Material mat;
+            if (tmpl != null && !InteractableVisualGuard.IsErrorShader(tmpl.shader))
+            {
+                mat = new Material(tmpl);
+            }
+            else
+            {
+                var sh = Shader.Find("Sprites/Default")
+                      ?? Shader.Find("Universal Render Pipeline/Unlit")
+                      ?? Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                mat = new Material(sh);
+            }
+            mat.color = color;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            ownerList?.Add(mat);
+            return mat;
+        }
+
+        private void TintPodEmissive(GameObject podRoot, Color glow)
+        {
+            if (podRoot == null) return;
+            if (_mpb == null) _mpb = new MaterialPropertyBlock();
+            foreach (var r in podRoot.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                r.GetPropertyBlock(_mpb);
+                _mpb.SetColor("_EmissionColor", glow * 1.35f);
+                r.SetPropertyBlock(_mpb);
+            }
+        }
+
+        private GameObject CreateProceduralFallbackObject(string name, Transform parent, Material mat, Vector3 localScale)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localScale = localScale;
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = GetProceduralOctahedronMesh();
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            return go;
+        }
+
+        private Mesh GetProceduralOctahedronMesh()
+        {
+            if (_proceduralFallbackMesh != null) return _proceduralFallbackMesh;
+            var m = new Mesh { name = "CollectorProceduralPodMesh" };
+            m.vertices = new[]
+            {
+                new Vector3(0f,  0.5f, 0f),
+                new Vector3(0.5f, 0f, 0f),
+                new Vector3(0f, 0f,  0.5f),
+                new Vector3(-0.5f, 0f, 0f),
+                new Vector3(0f, 0f, -0.5f),
+                new Vector3(0f, -0.5f, 0f)
+            };
+            m.triangles = new[]
+            {
+                0, 2, 1,  0, 3, 2,  0, 4, 3,  0, 1, 4,
+                5, 1, 2,  5, 2, 3,  5, 3, 4,  5, 4, 1
+            };
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            _proceduralFallbackMesh = m;
+            return m;
+        }
+
+        private void OnDestroy()
+        {
+            ClearVisualCollectors();
+            for (int i = 0; i < _ownedConquestMaterials.Count; i++)
+                SafeDestroy(_ownedConquestMaterials[i]);
+            _ownedConquestMaterials.Clear();
+            SafeDestroy(_proceduralFallbackMesh);
+            _proceduralFallbackMesh = null;
         }
 
         private static Transform FindChildContains(Transform root, string token)

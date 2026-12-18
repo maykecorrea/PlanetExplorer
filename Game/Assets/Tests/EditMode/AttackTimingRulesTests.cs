@@ -135,5 +135,25 @@ namespace PlanetDiscover.Tests
             Assert.That(AttackTimingRules.HeroHitStopFor(false, false), Is.InRange(0.04f, 0.06f));
             Assert.That(AttackTimingRules.HeroHitStopFor(true, true), Is.InRange(0.04f, 0.06f));
         }
+
+        [Test]
+        public void NextVisualComboStep_CyclesThreeDistinctBasics()
+        {
+            Assert.GreaterOrEqual(AttackTimingRules.MinVisualComboVariants, 3);
+            Assert.AreEqual(1, AttackTimingRules.NextVisualComboStep(0));
+            Assert.AreEqual(2, AttackTimingRules.NextVisualComboStep(1));
+            Assert.AreEqual(0, AttackTimingRules.NextVisualComboStep(2));
+            Assert.AreEqual(0, AttackTimingRules.NextVisualComboStep(-1));
+            Assert.AreEqual(0, AttackTimingRules.NextVisualComboStep(5, 1));
+            Assert.AreEqual(3, AttackTimingRules.NextVisualComboStep(2, 4));
+        }
+
+        [Test]
+        public void NextVisualComboStep_PauseResetsToFirstBasic()
+        {
+            Assert.AreEqual(2, AttackTimingRules.NextVisualComboStep(1, 0.5f, Base));
+            Assert.AreEqual(0, AttackTimingRules.NextVisualComboStep(1, Base + AttackTimingRules.ComboResetSeconds + 0.01f, Base));
+            Assert.AreEqual(0, AttackTimingRules.NextVisualComboStep(-1, 0.1f, Base));
+        }
     }
 }

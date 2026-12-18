@@ -84,11 +84,14 @@ namespace PlanetDiscover.Presentation.UI
         private bool _tutorialAutoHandled;
         private float _tutorialCalmSeconds;
 
+        public const bool DefaultCollapsedOnGameStart = true;
+
         private OnlineSocialService _service;
         private GameSession _session;
+        private string _lastBoundAccountKey = "";
 
         private bool _built;
-        private bool _collapsed;
+        private bool _collapsed = DefaultCollapsedOnGameStart;
         private bool _expandedWide;
         private bool _externallySuppressed;
         private bool _isInputFocused;
@@ -175,12 +178,24 @@ namespace PlanetDiscover.Presentation.UI
             if (persist) ClearCustomPositionPrefs();
         }
 
+        /// <summary>
+        /// Garante o estado padrão minimizado ao iniciar uma sessão de jogo ou trocar de conta
+        /// (barra compacta discreta no canto inferior esquerdo, sem janela aberta cobrindo o gameplay).
+        /// </summary>
+        public void ResetMinimizedForGameStart()
+        {
+            _expandedWide = false;
+            SetCollapsed(DefaultCollapsedOnGameStart);
+        }
+
         public static GlobalOnlineChatOverlay EnsureActive(GameSession session = null, OnlineSocialService service = null)
         {
             if (_instance != null)
             {
+                bool isNewSession = session != null && !ReferenceEquals(session, _instance._session);
                 if (service != null) _instance.BindService(service);
                 if (session != null) _instance.BindSession(session);
+                if (isNewSession) _instance.ResetMinimizedForGameStart();
                 _instance.SetExternallySuppressed(false);
                 return _instance;
             }
@@ -188,6 +203,8 @@ namespace PlanetDiscover.Presentation.UI
             var host = new GameObject("GlobalOnlineChatOverlay_Host");
             if (Application.isPlaying) DontDestroyOnLoad(host);
             _instance = host.AddComponent<GlobalOnlineChatOverlay>();
+            _instance._collapsed = DefaultCollapsedOnGameStart;
+            _instance._expandedWide = false;
             _instance.BindService(service ?? OnlineSocialService.Instance);
             if (session != null) _instance.BindSession(session);
             _instance.EnsureUi();
@@ -200,13 +217,24 @@ namespace PlanetDiscover.Presentation.UI
             if (_service == service) return;
             UnhookService();
             _service = service ?? OnlineSocialService.Instance;
+            _lastBoundAccountKey = _service != null ? _service.ActiveAccountContextKey : "";
             HookService();
         }
 
         public void BindSession(GameSession session)
         {
+            bool sessionChanged = session != null && !ReferenceEquals(_session, session);
             _session = session;
             _service?.BindSession(session);
+            string currentAcc = _service != null ? _service.ActiveAccountContextKey : "";
+            bool accountChanged = !string.Equals(_lastBoundAccountKey, currentAcc, StringComparison.Ordinal);
+            _lastBoundAccountKey = currentAcc;
+
+            if (sessionChanged || accountChanged)
+            {
+                ResetMinimizedForGameStart();
+                if (_built) RefreshAllVisuals();
+            }
         }
 
         public void SetExternallySuppressed(bool suppressed)
@@ -323,6 +351,12 @@ namespace PlanetDiscover.Presentation.UI
                 return false;
             }
             if (!dockVisible || _dock == null) return false;
+            // O chat começa sempre minimizado por padrão: nunca expande automaticamente sem ação do jogador.
+            if (_collapsed)
+            {
+                _tutorialCalmSeconds = 0f;
+                return false;
+            }
 
             bool calm = !UIInputBlocker.IsModalOpen
                         && !_isInputFocused
@@ -384,6 +418,12 @@ namespace PlanetDiscover.Presentation.UI
         private void Update()
         {
             if (!_built || _service == null) return;
+            if (_service.EnsureAccountContextCurrent())
+            {
+                _lastBoundAccountKey = _service.ActiveAccountContextKey;
+                ResetMinimizedForGameStart();
+                RefreshAllVisuals();
+            }
             UpdateDockVisibility();
 
             bool dockVisible = _dock != null && _dock.style.display == DisplayStyle.Flex;

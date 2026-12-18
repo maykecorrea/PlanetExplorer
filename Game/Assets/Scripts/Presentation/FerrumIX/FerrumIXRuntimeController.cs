@@ -189,6 +189,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private void OnDestroy()
         {
+            _combatService?.Dispose();
             CleanupUnifiedFerrumHudSubscriptions();
             if (_session != null && _session.LiveWorldPoseSync == SyncLiveHeroPoseToSession)
                 _session.LiveWorldPoseSync = null;
@@ -269,7 +270,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             }
             else
             {
-                var fb = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                var fb = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Capsule);
                 fb.name = "Hero_FerrumIX";
                 fb.transform.position = spawnPos + Vector3.up;
                 _heroActor = fb.transform;
@@ -438,7 +439,8 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     _hasMoveTarget = false;
             }
 
-            float speed = HeroMoveSpeed * (sprint ? 1.42f : 1.0f);
+            float castMoveMult = _combatService != null ? _combatService.CurrentCastMoveSpeedMultiplier : 1f;
+            float speed = HeroMoveSpeed * (sprint ? 1.42f : 1.0f) * castMoveMult;
             Vector3 cur = _heroActor.position;
             if (wishDir.sqrMagnitude > 0.001f)
             {
@@ -748,32 +750,48 @@ namespace PlanetDiscover.Presentation.FerrumIX
             ShowToast(msg, 4.5f);
         }
 
+        private readonly FerrumManometerEnigma _manometerEnigma = new FerrumManometerEnigma();
+
         private void HandleManometerInteraction(FerrumIXInteractKind kind)
         {
-            bool already = (kind == FerrumIXInteractKind.ManometerAlpha && _progress.ManometerAlphaEqualized)
-                        || (kind == FerrumIXInteractKind.ManometerBeta && _progress.ManometerBetaEqualized)
-                        || (kind == FerrumIXInteractKind.ManometerGamma && _progress.ManometerGammaEqualized);
-            if (already)
+            if (_progress.PressureGridSolved || (_session != null && _session.IsPhaseEnigmaSolved(FerrumManometerEnigma.SolvedFlagId)))
             {
-                ShowToast(IsEnglish ? "This pressure manometer is already equalized." : "Este manômetro já está equalizado em equilíbrio ciano.", 2.6f);
+                ShowToast(IsEnglish ? "The pressure grid is already equalized at 60/60/60 bar." : "A malha de pressão já está equalizada em 60/60/60 bar.", 2.8f);
                 return;
             }
 
-            if (kind == FerrumIXInteractKind.ManometerAlpha) _progress.ManometerAlphaEqualized = true;
-            else if (kind == FerrumIXInteractKind.ManometerBeta) _progress.ManometerBetaEqualized = true;
-            else if (kind == FerrumIXInteractKind.ManometerGamma) _progress.ManometerGammaEqualized = true;
+            int valveIdx = kind == FerrumIXInteractKind.ManometerAlpha ? 0
+                : (kind == FerrumIXInteractKind.ManometerBeta ? 1 : 2);
 
-            UpdateManometerBeaconColor(kind, true);
+            bool ok = _manometerEnigma.TryApplyValveStep(valveIdx);
+            _progress.ManometerAlphaEqualized = _manometerEnigma.IsValveLocked(0);
+            _progress.ManometerBetaEqualized = _manometerEnigma.IsValveLocked(1);
+            _progress.ManometerGammaEqualized = _manometerEnigma.IsValveLocked(2);
+
+            UpdateManometerBeaconColor(FerrumIXInteractKind.ManometerAlpha, _progress.ManometerAlphaEqualized);
+            UpdateManometerBeaconColor(FerrumIXInteractKind.ManometerBeta, _progress.ManometerBetaEqualized);
+            UpdateManometerBeaconColor(FerrumIXInteractKind.ManometerGamma, _progress.ManometerGammaEqualized);
+
+            if (_manometerEnigma.IsSolved)
+            {
+                _session?.MarkPhaseEnigmaSolved(FerrumManometerEnigma.SolvedFlagId);
+            }
             PersistProgress();
 
-            string toast = FerrumIXDialogueCatalog.GetManometerSuccessToast(kind, _progress.ManometersEqualizedCount, IsEnglish);
+            if (!ok)
+            {
+                ShowToast(_manometerEnigma.CurrentHint, 4.6f);
+                return;
+            }
+
+            string toast = _manometerEnigma.CurrentHint;
             if (_progress.PressureGridSolved)
             {
                 toast += IsEnglish
                     ? " · PRESSURE GRID SOLVED! Return to Dr. Neda for the Third Way or breach the Refinery Gate!"
                     : " · MALHA DE PRESSÃO EQUALIZADA! Fale com Dra. Neda para a Terceira Via ou destrave o Portão!";
             }
-            ShowToast(toast, 4.5f);
+            ShowToast(toast, 4.8f);
         }
 
         private void HandleRefineryBlastGateInteraction()

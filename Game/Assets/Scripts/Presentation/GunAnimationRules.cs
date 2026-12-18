@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace PlanetDiscover.Presentation
 {
@@ -42,6 +43,40 @@ namespace PlanetDiscover.Presentation
         public const string RifleFireClip = "Rifle_Fire";
         public const string BowCombatIdleClip = "Bow_Idle_Combate";
         public const string BowShootClip = "Bow_Shoot";
+
+        // ===== Combos de disparo (M2): 3 ataques básicos visualmente distintos por família, por gênero =====
+        // Passo 0 = clip Mixamo original do Mayke; passos 1/2 = variações autoradas no Blender (WeaponAnim_*).
+        public static readonly string[] RifleFireClips = new string[] { "Rifle_Fire", "WeaponAnim_Rifle_Burst_M", "WeaponAnim_Rifle_Snipe_M" };
+        public static readonly string[] RifleFemaleFireClips = new string[] { "Rifle_Fire", "WeaponAnim_Rifle_Burst_F", "WeaponAnim_Rifle_Snipe_F" };
+        public static readonly string[] PistolFireClips = new string[] { "Pistol_Fire", "WeaponAnim_Pistol_Snap_M", "WeaponAnim_Pistol_Fan_M" };
+        public static readonly string[] PistolFemaleFireClips = new string[] { "Pistol_Fire", "WeaponAnim_Pistol_Snap_F", "WeaponAnim_Pistol_Fan_F" };
+        public static readonly string[] DualPistolFireClips = new string[] { "DualPistol_Fire", "WeaponAnim_DualPistol_Cross_M", "WeaponAnim_DualPistol_Spin_M" };
+        public static readonly string[] DualPistolFemaleFireClips = new string[] { "DualPistol_Fire", "WeaponAnim_DualPistol_Cross_F", "WeaponAnim_DualPistol_Spin_F" };
+        public static readonly string[] BowShootClips = new string[] { "Bow_Shoot", "WeaponAnim_Bow_RapidShot_M", "WeaponAnim_Bow_PowerShot_M" };
+        public static readonly string[] BowFemaleShootClips = new string[] { "Bow_Shoot", "WeaponAnim_Bow_RapidShot_F", "WeaponAnim_Bow_PowerShot_F" };
+
+        /// <summary>Os 3 disparos básicos da família (por gênero); vazio se não for arma à distância.</summary>
+        public static IReadOnlyList<string> GetFireComboClips(GunFamily f, bool isFemale)
+        {
+            switch (f)
+            {
+                case GunFamily.Rifle: return isFemale ? RifleFemaleFireClips : RifleFireClips;
+                case GunFamily.Pistol: return isFemale ? PistolFemaleFireClips : PistolFireClips;
+                case GunFamily.DualPistol: return isFemale ? DualPistolFemaleFireClips : DualPistolFireClips;
+                case GunFamily.Bow: return isFemale ? BowFemaleShootClips : BowShootClips;
+                default: return Array.Empty<string>();
+            }
+        }
+
+        /// <summary>Disparo do passo visual (cicla 0→1→2); null se não for arma à distância.</summary>
+        public static string ResolveFireComboClip(GunFamily f, int visualStep, bool isFemale)
+        {
+            var clips = GetFireComboClips(f, isFemale);
+            if (clips.Count == 0) return null;
+            int i = visualStep % clips.Count;
+            if (i < 0) i += clips.Count;
+            return clips[i];
+        }
 
         /// <summary>Fração do "Rifle_Run_Stop" em que a corrida termina e começa a desaceleração (medido: ~quadro 22 de 62).</summary>
         public const float RunStopRunEndNormalized = 0.34f;

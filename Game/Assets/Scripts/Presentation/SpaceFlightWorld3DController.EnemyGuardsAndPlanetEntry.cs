@@ -4,6 +4,7 @@ using PlanetDiscover.Core;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Cosmos;
 using PlanetDiscover.Core.Items;
+using PlanetDiscover.Core.Monsters;
 using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Vfx;
 using UnityEngine;
@@ -173,7 +174,9 @@ namespace PlanetDiscover.Presentation
         private readonly List<TransientSpaceVfx> _transientVfx = new List<TransientSpaceVfx>();
         private readonly List<ScheduledPhaseFx> _scheduledFx = new List<ScheduledPhaseFx>();
         private readonly List<SpaceDamagePopup> _damagePopups = new List<SpaceDamagePopup>();
-        private readonly HashSet<string> _colonizedMockPlanets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _fallbackColonizedExplorationPlanets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private string _lastPlanetGateBlockReasonPt = "";
+        private string _lastPlanetGateBlockReasonEn = "";
 
         private Transform _enemyGuardsContainer;
         private System.Random _enemyPatrolRng;
@@ -219,8 +222,20 @@ namespace PlanetDiscover.Presentation
         public bool IsPlanetColonized(string planetId)
         {
             if (string.IsNullOrEmpty(planetId)) return false;
-            if (_colonizedMockPlanets.Contains(planetId)) return true;
-            return _session?.PlanetConquest?.GetRecord(planetId)?.IsConquered ?? false;
+            if (_session != null)
+            {
+                if (_session.ColonizedExplorationPlanetIds != null && _session.IsExplorationPlanetColonized(planetId))
+                    return true;
+                return _session.PlanetConquest?.GetRecord(planetId)?.IsConquered ?? false;
+            }
+            return _fallbackColonizedExplorationPlanets.Contains(planetId);
+        }
+
+        private int ResolveMainHeroLevel()
+        {
+            if (_session?.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
+                return Mathf.Clamp(_session.PlayerSquad[0].Level, 1, 105);
+            return 1;
         }
 
         public int CountAliveEnemiesNearPlanet(string planetId)
@@ -693,6 +708,7 @@ namespace PlanetDiscover.Presentation
 
         private GameObject _mockPlanetRoot;
         private GameObject _dropletColonizerObj;
+        private readonly List<Material> _mockPlanetRuntimeMaterials = new List<Material>();
         private float _dropletColonizeAnimTime = -1f;
         private bool _mockColonizedThisVisit;
         private UIDocument _mockOverlayDoc;
@@ -900,19 +916,24 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                model = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                SafeDestroy(model.GetComponent<Collider>());
-                model.transform.SetParent(shipRoot.transform, false);
-                model.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                model.transform.localScale = new Vector3(1.5f, 2.4f, 1.5f) * (isBoss ? 1.65f : 1f);
-                var mr = model.GetComponent<MeshRenderer>();
-                if (mr != null && _litTemplate != null)
+                string fallbackShipPath = isBoss
+                    ? "Models/Ships/Enemies/enemy_leviathan_dreadnought"
+                    : (variant == 1 ? "Models/Ships/Enemies/enemy_archon_cruiser" : "Models/Ships/Enemies/enemy_void_interceptor");
+                model = InstantiateSpacePropOrSmoothFallback(
+                    fallbackShipPath,
+                    $"EnemyGuardFallback_{variant}",
+                    shipRoot.transform,
+                    fitTargetRadius: visualScale,
+                    secondaryResourcePath: "Models/SpaceProps/space_orbital_turret");
+                var mrList = model.GetComponentsInChildren<Renderer>(true);
+                if (mrList.Length > 0 && _litTemplate != null)
                 {
                     var mat = new Material(_litTemplate);
                     mat.SetColor("_BaseColor", isBoss ? new Color(0.95f, 0.24f, 0.55f) : new Color(0.86f, 0.22f, 0.24f));
                     mat.EnableKeyword("_EMISSION");
                     mat.SetColor("_EmissionColor", new Color(0.95f, 0.18f, 0.14f) * 1.4f);
-                    mr.sharedMaterial = mat;
+                    for (int ri = 0; ri < mrList.Length; ri++)
+                        mrList[ri].sharedMaterial = mat;
                 }
             }
 
@@ -1830,19 +1851,16 @@ namespace PlanetDiscover.Presentation
                     : new Color(1.00f, 0.20f, 0.16f);
                 Color coreColor = Color.Lerp(outerColor, Color.white, 0.78f);
 
-                // Núcleo branco-quente + envelope aditivo (dual-core plasma bolt para lasers)
-                var coreGo = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                SafeDestroy(coreGo.GetComponent<Collider>());
-                coreGo.transform.SetParent(boltRoot.transform, false);
-                coreGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                coreGo.transform.localScale = fromPlayer ? new Vector3(0.14f, 2.05f, 0.14f) : new Vector3(0.16f, 1.65f, 0.16f);
+                // Núcleo branco-quente + envelope aditivo (dual-core plasma bolt procedural AAA sem primitivas)
+                Mesh boltMesh = GetOrCreateCachedLaserBoltMesh();
+                var coreGo = CreateMeshVisualObject("LaserBoltCore", boltRoot.transform, boltMesh);
+                coreGo.transform.localRotation = Quaternion.identity;
+                coreGo.transform.localScale = fromPlayer ? new Vector3(0.28f, 0.28f, 2.05f) : new Vector3(0.32f, 0.32f, 1.65f);
                 ApplyAdditiveGlowMat(coreGo.GetComponent<MeshRenderer>(), coreColor, 3.6f);
 
-                var sheathGo = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                SafeDestroy(sheathGo.GetComponent<Collider>());
-                sheathGo.transform.SetParent(boltRoot.transform, false);
-                sheathGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                sheathGo.transform.localScale = fromPlayer ? new Vector3(0.32f, 2.45f, 0.32f) : new Vector3(0.34f, 1.95f, 0.34f);
+                var sheathGo = CreateMeshVisualObject("LaserBoltSheath", boltRoot.transform, boltMesh);
+                sheathGo.transform.localRotation = Quaternion.identity;
+                sheathGo.transform.localScale = fromPlayer ? new Vector3(0.64f, 0.64f, 2.45f) : new Vector3(0.68f, 0.68f, 1.95f);
                 ApplyAdditiveGlowMat(sheathGo.GetComponent<MeshRenderer>(), new Color(outerColor.r, outerColor.g, outerColor.b, 0.55f), 2.4f);
 
                 var tr = boltRoot.AddComponent<TrailRenderer>();
@@ -2747,10 +2765,22 @@ namespace PlanetDiscover.Presentation
 
         private void GrantSpaceKillRewards(EnemyGuardShip guard, Vector3 boomPos, bool wasCrit)
         {
-            int gold = guard.IsBoss ? 420 : (guard.MaxShield > 0f ? 140 : 85);
-            int xp = guard.IsBoss ? 180 : 55;
-            int jp = guard.IsBoss ? 45 : 15;
-            int dust = guard.IsBoss ? 28 : 8;
+            int heroLevel = ResolveMainHeroLevel();
+            int enemyLevel = TerraNovaOrbitalEntryRules.ResolveSpaceEnemyLevel(
+                guard != null ? guard.PlanetId : string.Empty,
+                _session?.Galaxy,
+                heroLevel,
+                guard != null && guard.IsBoss,
+                guard != null && guard.IsSectorRoamer);
+            MonsterCombatRank enemyRank = (guard != null && guard.IsBoss)
+                ? MonsterCombatRank.UniqueBoss
+                : ((guard != null && guard.MaxShield > 0f) ? MonsterCombatRank.General : MonsterCombatRank.Soldier);
+
+            BalancedEnemySnapshot snap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(enemyLevel, enemyRank);
+            int gold = snap.SovereignsReward;
+            int xp = snap.XpReward;
+            int jp = snap.JobPointsReward;
+            int dust = snap.CrystalDustReward;
             int leaderLevelsGained = 0;
 
             if (_session != null)
@@ -2778,7 +2808,7 @@ namespace PlanetDiscover.Presentation
                 float luck = 1f;
                 if (_session.PlayerSquad != null && _session.PlayerSquad.Count > 0 && _session.PlayerSquad[0] != null)
                     luck = _session.PlayerSquad[0].DropLuckMultiplier;
-                int planetTier = guard.IsBoss ? 4 : (guard.MaxShield > 0f ? 2 : 1);
+                int planetTier = Mathf.Clamp(snap.RecommendedGearTier, 1, 6);
                 var bpDrop = ShipBlueprintDropRules.RollOrbitalShipBlueprintDrop(
                     guard.IsBoss,
                     guard.MaxShield > 0f,
@@ -2833,19 +2863,11 @@ namespace PlanetDiscover.Presentation
         {
             if (_worldRoot == null) return;
             EnsureSpaceCombatTextures();
-            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            quad.name = "SpaceShockwaveRingVfx";
-            SafeDestroy(quad.GetComponent<Collider>());
-            quad.transform.SetParent(_worldRoot, true);
+            var mat = CreateBillboardAdditiveMat(_shockwaveRingTex, color * 2.2f);
+            var quad = CreateMeshVisualObject("SpaceShockwaveRingVfx", _worldRoot, GetOrCreateUnitQuadMesh(), mat);
             quad.transform.position = worldPos;
             quad.transform.rotation = rot;
             quad.transform.localScale = Vector3.one * startScale;
-
-            var mat = CreateBillboardAdditiveMat(_shockwaveRingTex, color * 2.2f);
-            var mr = quad.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
 
             _transientVfx.Add(new TransientSpaceVfx
             {
@@ -2865,18 +2887,10 @@ namespace PlanetDiscover.Presentation
         {
             if (_worldRoot == null) return;
             EnsureSpaceCombatTextures();
-            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            quad.name = "SpaceStarFlashVfx";
-            SafeDestroy(quad.GetComponent<Collider>());
-            quad.transform.SetParent(_worldRoot, true);
+            var mat = CreateBillboardAdditiveMat(_impactStarTex, color * 2.8f);
+            var quad = CreateMeshVisualObject("SpaceStarFlashVfx", _worldRoot, GetOrCreateUnitQuadMesh(), mat);
             quad.transform.position = worldPos;
             quad.transform.localScale = Vector3.one * (scale * 0.45f);
-
-            var mat = CreateBillboardAdditiveMat(_impactStarTex, color * 2.8f);
-            var mr = quad.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
 
             Light pt = null;
             if (lightIntensity > 0.05f)
@@ -2910,18 +2924,11 @@ namespace PlanetDiscover.Presentation
             if (_worldRoot == null) return;
             EnsureSpaceCombatTextures();
 
-            // 1. Bola de fogo expansiva branco-ouro -> laranja ígneo
-            var coreSphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            coreSphere.name = "SpaceExplosionCore";
-            SafeDestroy(coreSphere.GetComponent<Collider>());
-            coreSphere.transform.SetParent(_worldRoot, true);
+            // 1. Bola de fogo expansiva branco-ouro -> laranja ígneo (malha suave cacheada, zero primitivas)
+            var fireMat = CreateBillboardAdditiveMat(CreateSoftSpaceDustTexture(), new Color(3.6f, 2.2f, 0.7f, 1f));
+            var coreSphere = CreateMeshVisualObject("SpaceExplosionCore", _worldRoot, GetOrCreateCachedSmoothSphereMesh(20, 14), fireMat);
             coreSphere.transform.position = worldPos;
             coreSphere.transform.localScale = Vector3.one * (0.8f * scale);
-            var fireMat = CreateBillboardAdditiveMat(CreateSoftSpaceDustTexture(), new Color(3.6f, 2.2f, 0.7f, 1f));
-            var mr = coreSphere.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = fireMat;
-            mr.shadowCastingMode = ShadowCastingMode.Off;
-            mr.receiveShadows = false;
 
             var flashLight = coreSphere.AddComponent<Light>();
             flashLight.type = LightType.Point;
@@ -3216,14 +3223,199 @@ namespace PlanetDiscover.Presentation
 
         public event Action<string> OnRequestPlanetaryConquestBattle;
 
-        // Planetas com mapa jogável já implementado (Terra Nova, Khar-Dûn, Vael-Mora) entram no fluxo padrão;
-        // Planetas colonizáveis do cosmos ainda não conquistados abrem direto o Modo Conquista Planetária (StarCraft)!
+        /// <summary>
+        /// Valida todos os portões oficiais de progressão (História Cap. I..V + Nível do Herói + Motor de Dobra + Escudo
+        /// Planetário via <see cref="StarGalaxySystem"/>) para os mundos mapeados das Fases 2–6 antes do pouso.
+        /// Declarado ACIMA de <see cref="RoutePlanetEntryOrConquest"/> para análise estática e clareza.
+        /// </summary>
+        private bool IsMappedPlanetOpenNow(string planetId)
+        {
+            _lastPlanetGateBlockReasonPt = string.Empty;
+            _lastPlanetGateBlockReasonEn = string.Empty;
+            if (string.IsNullOrWhiteSpace(planetId))
+                return false;
+            if (DevModeController.IsDevModeEnabled)
+                return true;
+
+            int heroLevel = ResolveMainHeroLevel();
+            int warpDockLevel = _session?.Upgrades != null ? _session.Upgrades.WarpDockLevel : 1;
+            int shieldLevel = _session?.Upgrades != null ? _session.Upgrades.PlanetaryShieldLevel : 0;
+            var galaxy = _session?.Galaxy;
+
+            // Fase 2 — Vael-Mora (Oceania Prime / planet_oceania): exige Capítulo I + requisitos StarGalaxySystem
+            if (string.Equals(planetId, TerraNovaOrbitalEntryRules.VaelMoraSpacePlanetId, StringComparison.OrdinalIgnoreCase))
+            {
+                bool ch1Done = _session?.Journey != null && _session.Journey.Chapter01Completed;
+                if (!PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.IsUnlockedByStory(ch1Done))
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Vael-Mora / Cap. II): Conclua o Capítulo I (Khar-Dûn) antes de pousar em Vael-Mora.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Vael-Mora / Ch. II): Complete Chapter I (Khar-Dûn) before landing on Vael-Mora.";
+                    return false;
+                }
+                if (galaxy != null && !galaxy.CanLandOnPlanet(TerraNovaOrbitalEntryRules.VaelMoraSpacePlanetId, warpDockLevel, shieldLevel, heroLevel, out _lastPlanetGateBlockReasonPt, out _lastPlanetGateBlockReasonEn))
+                    return false;
+                return true;
+            }
+
+            // Fase 3 — Ferrum-IX (planet_ferrum): exige Capítulo II + Nível/Dobra/Escudo via StarGalaxySystem
+            if (TerraNovaOrbitalEntryRules.IsFerrumPlanetId(planetId)
+                || string.Equals(planetId, "planet_ferrum", StringComparison.OrdinalIgnoreCase))
+            {
+                bool ch2Done = _session?.Journey != null && _session.Journey.Chapter02Completed;
+                if (!ch2Done)
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Ferrum-IX / Cap. III): Conclua o Capítulo II (Vael-Mora) para liberar o pouso em Ferrum-IX.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Ferrum-IX / Ch. III): Complete Chapter II (Vael-Mora) to unlock landing on Ferrum-IX.";
+                    return false;
+                }
+                var ferrumNode = galaxy?.GetPlanet("planet_ferrum");
+                if (ferrumNode != null && heroLevel < ferrumNode.RequiredMinLevel)
+                {
+                    _lastPlanetGateBlockReasonPt = $"BLOQUEADO (Ferrum-IX): Exige Herói Nível {ferrumNode.RequiredMinLevel} (atual: Lv. {heroLevel}).";
+                    _lastPlanetGateBlockReasonEn = $"LOCKED (Ferrum-IX): Requires Hero Level {ferrumNode.RequiredMinLevel} (current: Lv. {heroLevel}).";
+                    return false;
+                }
+                if (galaxy != null && !galaxy.CanLandOnPlanet("planet_ferrum", warpDockLevel, shieldLevel, heroLevel, out _lastPlanetGateBlockReasonPt, out _lastPlanetGateBlockReasonEn))
+                    return false;
+                return true;
+            }
+
+            // Fase 4 — Nó-Zero (Aetherion / planet_cristal): exige Capítulo III + Nível/Dobra/Escudo via StarGalaxySystem
+            if (TerraNovaOrbitalEntryRules.IsNoZeroPlanetId(planetId)
+                || string.Equals(planetId, "planet_cristal", StringComparison.OrdinalIgnoreCase))
+            {
+                bool ch3Done = _session?.Journey != null && _session.Journey.Chapter03Completed;
+                if (!ch3Done)
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Nó-Zero / Cap. IV): Conclua o Capítulo III (Ferrum-IX) para liberar o pouso em Nó-Zero.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (No-Zero / Ch. IV): Complete Chapter III (Ferrum-IX) to unlock landing on No-Zero.";
+                    return false;
+                }
+                var noZeroNode = galaxy?.GetPlanet("planet_cristal");
+                if (noZeroNode != null && heroLevel < noZeroNode.RequiredMinLevel)
+                {
+                    _lastPlanetGateBlockReasonPt = $"BLOQUEADO (Nó-Zero): Exige Herói Nível {noZeroNode.RequiredMinLevel} (atual: Lv. {heroLevel}).";
+                    _lastPlanetGateBlockReasonEn = $"LOCKED (No-Zero): Requires Hero Level {noZeroNode.RequiredMinLevel} (current: Lv. {heroLevel}).";
+                    return false;
+                }
+                if (galaxy != null && !galaxy.CanLandOnPlanet("planet_cristal", warpDockLevel, shieldLevel, heroLevel, out _lastPlanetGateBlockReasonPt, out _lastPlanetGateBlockReasonEn))
+                    return false;
+                return true;
+            }
+
+            // Fase 5 — Miragem de Vidro (Kharak Duna / planet_duna): exige Capítulo IV + Nível/Warp/Shield via StarGalaxySystem
+            if (TerraNovaOrbitalEntryRules.IsMiragemPlanetId(planetId)
+                || string.Equals(planetId, "planet_duna", StringComparison.OrdinalIgnoreCase))
+            {
+                bool ch4Done = _session?.Journey != null && _session.Journey.Chapter04Completed;
+                if (!ch4Done)
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Miragem de Vidro / Cap. V): Conclua o Capítulo IV (Nó-Zero) para liberar o pouso em Miragem de Vidro.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Glass Mirage / Ch. V): Complete Chapter IV (No-Zero) to unlock landing on Glass Mirage.";
+                    return false;
+                }
+                var miragemNode = galaxy?.GetPlanet("planet_duna");
+                if (miragemNode != null && heroLevel < miragemNode.RequiredMinLevel)
+                {
+                    _lastPlanetGateBlockReasonPt = $"BLOQUEADO (Miragem de Vidro): Exige Herói Nível {miragemNode.RequiredMinLevel} (atual: Lv. {heroLevel}).";
+                    _lastPlanetGateBlockReasonEn = $"LOCKED (Glass Mirage): Requires Hero Level {miragemNode.RequiredMinLevel} (current: Lv. {heroLevel}).";
+                    return false;
+                }
+                int warpTier = galaxy?.Ship != null ? galaxy.Ship.WarpTier(warpDockLevel) : 1;
+                if (miragemNode != null && warpTier < miragemNode.RequiredWarpTier)
+                {
+                    _lastPlanetGateBlockReasonPt = $"BLOQUEADO (Miragem de Vidro): Exige Motor de Dobra Tier {miragemNode.RequiredWarpTier} na Base.";
+                    _lastPlanetGateBlockReasonEn = $"LOCKED (Glass Mirage): Requires Warp Drive Tier {miragemNode.RequiredWarpTier} at Base.";
+                    return false;
+                }
+                if (galaxy != null && !galaxy.CanLandOnPlanet("planet_duna", warpDockLevel, shieldLevel, heroLevel, out _lastPlanetGateBlockReasonPt, out _lastPlanetGateBlockReasonEn))
+                    return false;
+                return true;
+            }
+
+            // Fase 6 — Selva de Vyr (planet_vyr): exige Capítulo V + Nível/Warp/Shield via StarGalaxySystem
+            if (TerraNovaOrbitalEntryRules.IsSelvaVyrPlanetId(planetId)
+                || string.Equals(planetId, "planet_vyr", StringComparison.OrdinalIgnoreCase))
+            {
+                bool ch5Done = _session?.Journey != null && _session.Journey.Chapter05Completed;
+                if (!ch5Done)
+                {
+                    _lastPlanetGateBlockReasonPt = "BLOQUEADO (Selva de Vyr / Cap. VI): Conclua o Capítulo V (Miragem de Vidro) para liberar o pouso em Selva de Vyr.";
+                    _lastPlanetGateBlockReasonEn = "LOCKED (Vyr Jungle / Ch. VI): Complete Chapter V (Glass Mirage) to unlock landing on Vyr Jungle.";
+                    return false;
+                }
+                var vyrNode = galaxy?.GetPlanet("planet_vyr");
+                if (vyrNode != null && heroLevel < vyrNode.RequiredMinLevel)
+                {
+                    _lastPlanetGateBlockReasonPt = $"BLOQUEADO (Selva de Vyr): Exige Herói Nível {vyrNode.RequiredMinLevel} (atual: Lv. {heroLevel}).";
+                    _lastPlanetGateBlockReasonEn = $"LOCKED (Vyr Jungle): Requires Hero Level {vyrNode.RequiredMinLevel} (current: Lv. {heroLevel}).";
+                    return false;
+                }
+                int warpTier = galaxy?.Ship != null ? galaxy.Ship.WarpTier(warpDockLevel) : 1;
+                int shieldTier = galaxy?.Ship != null ? galaxy.Ship.ShieldTier(shieldLevel) : 0;
+                if (vyrNode != null && (warpTier < vyrNode.RequiredWarpTier || shieldTier < vyrNode.RequiredShieldTier))
+                {
+                    _lastPlanetGateBlockReasonPt = $"BLOQUEADO (Selva de Vyr): Exige Motor de Dobra Tier {vyrNode.RequiredWarpTier} e Escudo Planetário Tier {vyrNode.RequiredShieldTier}.";
+                    _lastPlanetGateBlockReasonEn = $"LOCKED (Vyr Jungle): Requires Warp Drive Tier {vyrNode.RequiredWarpTier} and Planetary Shield Tier {vyrNode.RequiredShieldTier}.";
+                    return false;
+                }
+                if (galaxy != null && !galaxy.CanLandOnPlanet("planet_vyr", warpDockLevel, shieldLevel, heroLevel, out _lastPlanetGateBlockReasonPt, out _lastPlanetGateBlockReasonEn))
+                    return false;
+                return true;
+            }
+
+            return true;
+        }
+
+        /// <summary>Consulta pública dos portões de progressão para HUD/testes EditMode.</summary>
+        public bool CanLandOnMappedPlanetNow(string planetId, out string blockReasonPt, out string blockReasonEn)
+        {
+            bool open = IsMappedPlanetOpenNow(planetId);
+            blockReasonPt = _lastPlanetGateBlockReasonPt;
+            blockReasonEn = _lastPlanetGateBlockReasonEn;
+            return open;
+        }
+
+        // Planetas com mapa jogável já implementado (Terra Nova, Khar-Dûn, Vael-Mora, Ferrum-IX, Nó-Zero, Miragem, Selva Vyr)
+        // entram no fluxo oficial (com portões de progressão); Planeta Secreto abre o Santuário do Éter jogável!
         private void RoutePlanetEntryOrConquest(CelestialBodyPhysicsState body)
         {
-            bool isPlayableMapped = IsPlayableMappedPlanet(body.BodyId) && IsMappedPlanetOpenNow(body.BodyId);
-            if (isPlayableMapped)
+            if (body == null) return;
+
+            // Planeta Secreto oficial (planet_secret_aether -> Santuário do Éter -> desbloqueia arconte_eter)
+            if (TerraNovaOrbitalEntryRules.IsSecretPlanetAetherId(body.BodyId))
             {
-                OnRequestLandOrConquerPlanet?.Invoke(body.BodyId);
+                bool secretUnlocked = (_session != null && _session.SecretPlanetAetherUnlocked) || DevModeController.IsDevModeEnabled;
+                if (secretUnlocked)
+                {
+                    OpenSecretPlanetSanctuary();
+                }
+                else
+                {
+                    int pieces = _session != null ? _session.CosmicMapMinigamePiecesCollected : 0;
+                    OnToastMessage?.Invoke(TLocal(
+                        $"Santuário do Éter selado! Reúna 5/5 pedaços do Mapa Cósmico em Baús do Tesouro (atual: {pieces}/5).",
+                        $"Aether Sanctuary sealed! Gather 5/5 Cosmic Map pieces from Treasure Chests (current: {pieces}/5)."));
+                }
+                return;
+            }
+
+            if (IsPlayableMappedPlanet(body.BodyId))
+            {
+                if (IsMappedPlanetOpenNow(body.BodyId))
+                {
+                    OnRequestLandOrConquerPlanet?.Invoke(body.BodyId);
+                }
+                else
+                {
+                    string pt = !string.IsNullOrEmpty(_lastPlanetGateBlockReasonPt)
+                        ? _lastPlanetGateBlockReasonPt
+                        : $"Acesso orbital bloqueado para {body.Name}. Complete o capítulo anterior e evolua sua Nave-Mãe.";
+                    string en = !string.IsNullOrEmpty(_lastPlanetGateBlockReasonEn)
+                        ? _lastPlanetGateBlockReasonEn
+                        : $"Orbital landing locked for {body.Name}. Complete the previous chapter and upgrade your Mothership.";
+                    OnToastMessage?.Invoke(TLocal(pt, en));
+                }
                 return;
             }
 
@@ -3243,22 +3435,13 @@ namespace PlanetDiscover.Presentation
             return TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId(planetId);
         }
 
-        /// <summary>Vael-Mora (Oceania Prime) só abre a cena real depois do Capítulo I (ou no Dev Mode); antes disso segue o interior mock.</summary>
-        private bool IsMappedPlanetOpenNow(string planetId)
-        {
-            if (!string.Equals(planetId, TerraNovaOrbitalEntryRules.VaelMoraSpacePlanetId, StringComparison.OrdinalIgnoreCase))
-                return true;
-            bool ch1Done = _session?.Journey != null && _session.Journey.Chapter01Completed;
-            return PlanetDiscover.Core.VaelMora.VaelMoraFeatureRules.IsUnlockedByStory(ch1Done) || DevModeController.IsDevModeEnabled;
-        }
-
         private void OpenMockPlanetInterior(CelestialBodyPhysicsState body)
         {
             IsInsideMockPlanet = true;
             ActiveMockPlanetId = body.BodyId;
             ActiveMockPlanetName = body.Name;
             _dropletColonizeAnimTime = -1f;
-            _mockColonizedThisVisit = _session?.PlanetConquest?.GetRecord(body.BodyId)?.IsConquered ?? false;
+            _mockColonizedThisVisit = IsPlanetColonized(body.BodyId);
 
             if (_worldRoot != null)
                 _worldRoot.gameObject.SetActive(false);
@@ -3294,6 +3477,7 @@ namespace PlanetDiscover.Presentation
                 _mockPlanetRoot = null;
                 _dropletColonizerObj = null;
             }
+            ClearMockPlanetRuntimeMaterials();
 
             if (_mockOverlayRoot != null)
                 _mockOverlayRoot.style.display = DisplayStyle.None;
@@ -3306,10 +3490,18 @@ namespace PlanetDiscover.Presentation
             OnToastMessage?.Invoke(TLocal("Retornou ao Espaço 3D na Nave Base.", "Returned to 3D Space in the Base Ship."));
         }
 
+        private void ClearMockPlanetRuntimeMaterials()
+        {
+            for (int i = 0; i < _mockPlanetRuntimeMaterials.Count; i++)
+                SafeDestroy(_mockPlanetRuntimeMaterials[i]);
+            _mockPlanetRuntimeMaterials.Clear();
+        }
+
         private void BuildMockPlanetScene(CelestialBodyPhysicsState body)
         {
             if (_mockPlanetRoot != null)
                 SafeDestroy(_mockPlanetRoot);
+            ClearMockPlanetRuntimeMaterials();
 
             _mockPlanetRoot = new GameObject($"MockPlanetInterior_{body.BodyId}");
             _mockPlanetRoot.transform.SetParent(transform, false);
@@ -3317,20 +3509,32 @@ namespace PlanetDiscover.Presentation
 
             Color themeTint = Color.HSVToRGB((Mathf.Abs(body.VisualPlanetIndex) * 0.137f) % 1f, 0.36f, 0.42f);
 
-            // Plataforma circular planetária mock
-            var ground = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            ground.name = "MockPlanetSurfacePad";
-            SafeDestroy(ground.GetComponent<Collider>());
-            ground.transform.SetParent(_mockPlanetRoot.transform, false);
-            ground.transform.localPosition = new Vector3(0f, -0.5f, 0f);
-            ground.transform.localScale = new Vector3(44f, 0.5f, 44f);
-            var gMr = ground.GetComponent<MeshRenderer>();
-            if (gMr != null && _litTemplate != null)
+            // Plataforma circular planetária AAA (space_sanctum_platform 16m < 24m + space_colony_beacon, zero primitivas!)
+            var platform = InstantiateSpacePropOrSmoothFallback(
+                "Models/SpaceProps/space_sanctum_platform",
+                "MockPlanetSurfacePad",
+                _mockPlanetRoot.transform,
+                fitTargetRadius: 0f);
+            platform.transform.localPosition = new Vector3(0f, -1.25f, 0f);
+            platform.transform.localScale = Vector3.one;
+            if (_litTemplate != null)
             {
                 var mat = new Material(_litTemplate);
                 mat.SetColor("_BaseColor", themeTint);
-                gMr.sharedMaterial = mat;
+                _mockPlanetRuntimeMaterials.Add(mat);
+                foreach (var pr in platform.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (pr != null) pr.sharedMaterial = mat;
+                }
             }
+
+            var colonyBeacon = InstantiateSpacePropOrSmoothFallback(
+                "Models/SpaceProps/space_colony_beacon",
+                "MockPlanetColonyBeacon",
+                _mockPlanetRoot.transform,
+                fitTargetRadius: 0f);
+            colonyBeacon.transform.localPosition = new Vector3(3.4f, 0f, 2.8f);
+            colonyBeacon.transform.localScale = Vector3.one * 0.85f;
 
             // Anel holográfico de pouso / setor em construção
             BuildRingLine(_mockPlanetRoot.transform, "MockLandingRing", 11.5f, new Color(0.22f, 0.90f, 1.00f, 0.80f), 0.22f);
@@ -3374,18 +3578,21 @@ namespace PlanetDiscover.Presentation
             }
             else
             {
-                var fallback = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                SafeDestroy(fallback.GetComponent<Collider>());
-                fallback.transform.SetParent(_dropletColonizerObj.transform, false);
-                fallback.transform.localScale = new Vector3(3.0f, 5.2f, 3.0f);
-                var mr = fallback.GetComponent<MeshRenderer>();
-                if (mr != null && _litTemplate != null)
+                var fallback = InstantiateSpacePropOrSmoothFallback(
+                    "Models/SpaceProps/space_colony_beacon",
+                    "DropletColonizationFallbackBeacon",
+                    _dropletColonizerObj.transform,
+                    fitTargetRadius: 3.2f);
+                var renderers = fallback.GetComponentsInChildren<Renderer>(true);
+                if (renderers.Length > 0 && _litTemplate != null)
                 {
                     var mat = new Material(_litTemplate);
                     mat.SetColor("_BaseColor", new Color(0.84f, 0.92f, 1.00f));
                     mat.EnableKeyword("_EMISSION");
                     mat.SetColor("_EmissionColor", new Color(0.24f, 0.85f, 1.00f) * 0.9f);
-                    mr.sharedMaterial = mat;
+                    _mockPlanetRuntimeMaterials.Add(mat);
+                    for (int ri = 0; ri < renderers.Length; ri++)
+                        renderers[ri].sharedMaterial = mat;
                 }
             }
         }
@@ -3395,7 +3602,12 @@ namespace PlanetDiscover.Presentation
             if (!IsInsideMockPlanet || _mockColonizedThisVisit) return;
             _mockColonizedThisVisit = true;
             if (!string.IsNullOrEmpty(ActiveMockPlanetId))
-                _colonizedMockPlanets.Add(ActiveMockPlanetId);
+            {
+                if (_session != null)
+                    _session.MarkExplorationPlanetColonized(ActiveMockPlanetId);
+                else
+                    _fallbackColonizedExplorationPlanets.Add(ActiveMockPlanetId);
+            }
             _dropletColonizeAnimTime = 0f;
 
             SpawnDropletColonizerShip(landedImmediately: false);

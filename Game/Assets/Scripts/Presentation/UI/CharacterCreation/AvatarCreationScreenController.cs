@@ -23,7 +23,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         public const string ResourceDir = "UI/CharacterCreation/";
         public const string StyleSheetResource = "UI/CharacterCreation/AvatarCreationScreen";
 
-        private enum FocusedColumn { Bodies = 0, Classes = 1 }
+        private enum FocusedColumn { Bodies = 0, Skills = 1, Classes = 2 }
 
         private VisualElement _root;
         private Hero3DInspectionStage _stage;
@@ -56,6 +56,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         // Referências de UI
         private VisualElement _leftModal;
         private VisualElement _rightModal;
+        private AvatarCreationSkillAlertView _skillAlertView;
         private Button _slotBadgeBtn;
         private Button _maleToggleBtn;
         private Button _femaleToggleBtn;
@@ -88,6 +89,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         private Label _kitWeaponValueLbl;
         private Label _kitSkillValueLbl;
         private Label _evoStripLbl;
+        private Label _statsSkillsPointerLbl;
         private float _uiPulseTime;
         private TextField _nameField;
         private Label _nameStatusLbl;
@@ -126,6 +128,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         public AvatarCustomizationData CurrentDraft => _draft;
         public AvatarPreviewAttireMode CurrentAttireMode => _attireMode;
         public bool IsConfirmPopupOpen => _isConfirmPopupOpen;
+        public AvatarCreationSkillAlertView SkillAlertView => _skillAlertView;
 
         private static string T(string ptBr) => LocalizationCatalog.TranslateText(ptBr);
 
@@ -241,14 +244,23 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             hintLbl.AddToClassList("cc-controls-hint");
             _root.Add(hintLbl);
 
+            // 4.5 Dock Externa Vertical de Habilidades (FORA do Modal Direito) + Modal Alert Cósmico AAA no Hover
+            _skillAlertView = new AvatarCreationSkillAlertView(_root);
+
             // 5. Popups: Modal de Confirmação
             _confirmScrim = BuildConfirmationPopup();
             _confirmScrim.style.display = DisplayStyle.None;
             _root.Add(_confirmScrim);
 
-            _root.RegisterCallback<GeometryChangedEvent>(_ => ApplyPedestalFraming());
+            _root.RegisterCallback<GeometryChangedEvent>(_ =>
+            {
+                ApplyPedestalFraming();
+                _skillAlertView?.SyncDockLayout(_rightModal);
+            });
+            _rightModal?.RegisterCallback<GeometryChangedEvent>(_ => _skillAlertView?.SyncDockLayout(_rightModal));
 
             RefreshAllVisuals(respawnStage: false);
+            _skillAlertView?.SyncDockLayout(_rightModal);
             return _root;
         }
 
@@ -354,6 +366,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         {
             _isConfirmPopupOpen = false;
             if (_confirmScrim != null) _confirmScrim.style.display = DisplayStyle.None;
+            _skillAlertView?.HideSkillAlert();
 
             if (_stage != null)
             {
@@ -366,12 +379,14 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             {
                 RefreshAllVisuals(respawnStage: false);
             }
+            _skillAlertView?.SyncDockLayout(_rightModal);
         }
 
         public void OnPanelClosed()
         {
             _isDraggingStage = false;
             _isDraggingSlider = false;
+            _skillAlertView?.HideSkillAlert();
             _stage?.ResetDefaultViewportFraming();
             _stage?.ResetCameraOrbit();
             _stage?.SetZoomOutLimit(Hero3DInspectionStage.MaxZoomFactor);
@@ -445,6 +460,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
                 return;
             _draft.DisplayName = clean;
             _draft.Sanitize();
+            _skillAlertView?.HideSkillAlert();
 
             var bodySpec = AvatarPresetCatalog.Get(_draft.BodyPresetId);
             var classSpec = AvatarPresetCatalog.GetStarterClass(_draft.ArcanaClassId);
@@ -517,6 +533,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             _uiPulseTime += dt;
             for (int i = 0; i < _statEnergyBars.Count; i++)
                 _statEnergyBars[i]?.TickPulse(_uiPulseTime);
+            _skillAlertView?.TickFx(_uiPulseTime);
             if (_gamepadNavCooldown > 0f)
                 _gamepadNavCooldown = Mathf.Max(0f, _gamepadNavCooldown - dt);
 
@@ -551,12 +568,24 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
                 return;
             }
 
-            // LB / RB ou TAB alterna foco entre Modal Esquerdo (14 Corpos) e Modal Direito (Classes)
-            if ((gp != null && (gp.leftShoulder.wasPressedThisFrame || gp.rightShoulder.wasPressedThisFrame))
-                || (!typingName && kb != null && kb.tabKey.wasPressedThisFrame))
+            // LB / RB ou TAB alterna foco entre Modal Esquerdo (14 Corpos), Dock de Habilidades e Modal Direito (Classes)
+            bool lbPressed = gp != null && gp.leftShoulder.wasPressedThisFrame;
+            bool rbOrTabPressed = (gp != null && gp.rightShoulder.wasPressedThisFrame)
+                || (!typingName && kb != null && kb.tabKey.wasPressedThisFrame);
+            if (lbPressed || rbOrTabPressed)
             {
-                _focusedCol = _focusedCol == FocusedColumn.Bodies ? FocusedColumn.Classes : FocusedColumn.Bodies;
+                int dir = lbPressed ? -1 : 1;
+                _focusedCol = (FocusedColumn)(((int)_focusedCol + dir + 3) % 3);
                 RefreshFocusHighlight();
+            }
+
+            // Navegação por teclado (Setas Cima/Baixo) na Dock Externa de Habilidades
+            if (!typingName && kb != null && _focusedCol == FocusedColumn.Skills)
+            {
+                if (kb.upArrowKey.wasPressedThisFrame)
+                    _skillAlertView?.StepSelectedSkillIndex(-1);
+                else if (kb.downArrowKey.wasPressedThisFrame)
+                    _skillAlertView?.StepSelectedSkillIndex(+1);
             }
 
             // X (Quadrado): gera nome cósmico sugerido
@@ -567,7 +596,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             if (gp != null && gp.startButton.wasPressedThisFrame)
                 OpenConfirmationModal();
 
-            // D-Pad / Analógico Esquerdo navega pelos 14 corpos ou pelas 2 classes G1
+            // D-Pad / Analógico Esquerdo navega pelos 14 corpos, pela lista externa de habilidades ou pelas 2 classes G1
             if (gp != null && _gamepadNavCooldown <= 0f)
             {
                 Vector2 nav = DesktopInputRouter.ApplyRadialDeadzone(gp.leftStick.ReadValue(), 0.35f);
@@ -581,6 +610,11 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
                     {
                         StepBodyGridSelection(Mathf.Abs(nav.x) > Mathf.Abs(nav.y) ? (nav.x > 0 ? 1 : -1) : 0,
                                               Mathf.Abs(nav.y) >= Mathf.Abs(nav.x) ? (nav.y > 0 ? -1 : 1) : 0);
+                    }
+                    else if (_focusedCol == FocusedColumn.Skills)
+                    {
+                        int dy = nav.y > 0.15f ? -1 : (nav.y < -0.15f ? 1 : 0);
+                        if (dy != 0) _skillAlertView?.StepSelectedSkillIndex(dy);
                     }
                     else
                     {
@@ -970,6 +1004,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         {
             _rightModal = new VisualElement { name = "cc_right_class_modal" };
             _rightModal.AddToClassList("cc-side-modal");
+            _rightModal.AddToClassList("cc-side-modal--right");
             if (_texSideModal != null)
             {
                 _rightModal.style.backgroundImage = new StyleBackground(_texSideModal);
@@ -994,6 +1029,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
 
             var body = new VisualElement { name = "cc_right_modal_body" };
             body.AddToClassList("cc-modal-body");
+            body.AddToClassList("cc-modal-body--right");
             body.style.overflow = Overflow.Visible;
 
             // 1.5 Seletor AAA dos 3 Caminhos da Raiz de Habilidades do Personagem Principal (Sol · Vazio · Eterno)
@@ -1072,11 +1108,9 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             classHdr.AddToClassList("cc-subpanel-title");
             body.Add(classHdr);
 
-            // 2. Cartões Tarô Full-Bleed AAA das 2 Classes Iniciais (Sucateiro & Bio-Alquimista)
+            // 2. Cartões Tarô Full-Bleed AAA das 2 Classes Iniciais (proporção 2:3 ampliada, ZERO corte na moldura!)
             var cardsRow = new VisualElement { name = "cc_class_cards_row" };
             cardsRow.AddToClassList("cc-class-cards-row");
-            cardsRow.style.height = 186;
-            cardsRow.style.minHeight = 162;
             _classCardButtons.Clear();
             _classCardFrameOverlays.Clear();
 
@@ -1226,7 +1260,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             hairline.AddToClassList("cc-hairline");
             statsBox.Add(hairline);
 
-            // Arsenal & Habilidade Inicial em 2 linhas com emblemas visuais limpos (glifo verificado ★ e ✦)
+            // Arsenal Principal com emblema visual limpo (as habilidades reais da classe ficam na Dock Externa à esquerda!)
             var wpnRow = new VisualElement { name = "cc_kit_weapon_row" };
             wpnRow.AddToClassList("cc-kit-row");
             var wpnBadge = new Label("★") { pickingMode = PickingMode.Ignore };
@@ -1243,30 +1277,25 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
             wpnRow.Add(wpnCol);
             statsBox.Add(wpnRow);
 
-            var skillRow = new VisualElement { name = "cc_kit_skill_row" };
-            skillRow.AddToClassList("cc-kit-row");
-            var skillBadge = CosmicUi.CosmicOurosIcon(22f, "cc_kit_skill_ouros");
-            skillBadge.AddToClassList("cc-kit-badge");
-            skillBadge.AddToClassList("cc-kit-badge--skill");
-            var skillCol = new VisualElement();
-            skillCol.AddToClassList("cc-kit-text-col");
-            var skillTag = new Label(T("HABILIDADE INICIAL")) { pickingMode = PickingMode.Ignore };
-            skillTag.AddToClassList("cc-kit-tag");
-            skillTag.AddToClassList("cc-kit-tag--skill");
-            _kitSkillValueLbl = new Label("") { name = "cc_kit_skill_val", pickingMode = PickingMode.Ignore };
-            _kitSkillValueLbl.AddToClassList("cc-kit-value");
-            skillCol.Add(skillTag);
-            skillCol.Add(_kitSkillValueLbl);
-            skillRow.Add(skillBadge);
-            skillRow.Add(skillCol);
-            statsBox.Add(skillRow);
-
-            // Trilha rápida de evolução da classe selecionada (preenche o painel com informação tática real)
+            // Trilha rápida de evolução da classe selecionada (em linha limpa e bem espaçada)
             _evoStripLbl = new Label("") { name = "cc_evolution_path_strip", pickingMode = PickingMode.Ignore };
             _evoStripLbl.AddToClassList("cc-evo-strip");
             statsBox.Add(_evoStripLbl);
 
-            // Mantido oculto apenas para integridade de referência legada
+            // Apontador discreto conectando o console de atributos à Dock Externa de Habilidades ao lado
+            _statsSkillsPointerLbl = new Label(AvatarCreationSkillCatalogHelper.TranslateUi("stats_skills_pointer"))
+            {
+                name = "cc_stats_skills_pointer",
+                pickingMode = PickingMode.Ignore
+            };
+            _statsSkillsPointerLbl.AddToClassList("cc-stats-skills-pointer");
+            statsBox.Add(_statsSkillsPointerLbl);
+
+            // Mantidos ocultos apenas para integridade de referências/testes legados (habilidades agora vivem na Dock Externa!)
+            _kitSkillValueLbl = new Label("") { name = "cc_kit_skill_val", pickingMode = PickingMode.Ignore };
+            _kitSkillValueLbl.AddToClassList("cc-class-summary");
+            statsBox.Add(_kitSkillValueLbl);
+
             _classSummaryLbl = new Label("") { name = "cc_class_summary_lbl" };
             _classSummaryLbl.AddToClassList("cc-class-summary");
             statsBox.Add(_classSummaryLbl);
@@ -1414,10 +1443,11 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
                     for (int si = 0; si < clonePath.Skills.Count; si++)
                     {
                         var sk = clonePath.Skills[si];
+                        int slot1Based = si + 1;
                         var slotEl = new VisualElement
                         {
                             name = "cc_clone_path_skill_icon_" + si,
-                            tooltip = $"{T(sk.TitlePt)} (Nv.{sk.RequiredLevel} · {sk.MpCost} MP · CD {sk.CooldownSeconds:0}s)\n{T(sk.ExclusiveTagPt)}\n{T(sk.DescriptionPt)}"
+                            focusable = true
                         };
                         slotEl.AddToClassList("cc-path-skill-mini");
                         if (sk.IsCapstone)
@@ -1428,6 +1458,20 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
                             slotEl.style.backgroundImage = new StyleBackground(skTex);
                             slotEl.style.backgroundSize = new BackgroundSize(Length.Percent(100), Length.Percent(100));
                         }
+                        var capturedPath = clonePath;
+                        var capturedSk = sk;
+                        slotEl.RegisterCallback<PointerEnterEvent>(_ =>
+                        {
+                            var cardData = AvatarCreationSkillCatalogHelper.BuildClonePathSkillData(capturedPath, capturedSk, slot1Based);
+                            _skillAlertView?.ShowSkillAlert(cardData, slotEl);
+                        });
+                        slotEl.RegisterCallback<PointerLeaveEvent>(_ => _skillAlertView?.HideSkillAlert(capturedSk.SkillId));
+                        slotEl.RegisterCallback<FocusInEvent>(_ =>
+                        {
+                            var cardData = AvatarCreationSkillCatalogHelper.BuildClonePathSkillData(capturedPath, capturedSk, slot1Based);
+                            _skillAlertView?.ShowSkillAlert(cardData, slotEl);
+                        });
+                        slotEl.RegisterCallback<FocusOutEvent>(_ => _skillAlertView?.HideSkillAlert(capturedSk.SkillId));
                         _clonePathSkillsStrip.Add(slotEl);
                     }
                 }
@@ -1481,6 +1525,12 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
                     ? T("G1 Sucateiro  ▸  G2 Vanguarda · Saqueador  ▸  G5 Núcleo")
                     : T("G1 Bio-Alquimista  ▸  G2 Luminar · Terraformador  ▸  G5 Oráculo");
             }
+            if (_statsSkillsPointerLbl != null)
+                _statsSkillsPointerLbl.text = AvatarCreationSkillCatalogHelper.TranslateUi("stats_skills_pointer");
+
+            // Atualiza a Dock Externa Vertical de Habilidades com as skills reais da classe selecionada
+            _skillAlertView?.RefreshForClass(classSpec.ClassId);
+            _skillAlertView?.SyncDockLayout(_rightModal);
 
             RefreshNameValidation();
             RefreshFocusHighlight();
@@ -1522,6 +1572,7 @@ namespace PlanetDiscover.Presentation.UI.CharacterCreation
         {
             _leftModal?.EnableInClassList("cc-side-modal--focused", _focusedCol == FocusedColumn.Bodies);
             _rightModal?.EnableInClassList("cc-side-modal--focused", _focusedCol == FocusedColumn.Classes);
+            _skillAlertView?.SetDockFocused(_focusedCol == FocusedColumn.Skills);
         }
 
         private void ApplySliderPointerX(float localX)

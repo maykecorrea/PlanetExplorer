@@ -134,6 +134,9 @@ namespace PlanetDiscover.Backend
         public Chapter01TrilogyProgressState Chapter01Trilogy { get; private set; } = new Chapter01TrilogyProgressState();
         public string VaelMoraProgressSerialized { get; private set; } = "";
         public string FerrumIXProgressSerialized { get; private set; } = "";
+        public string NoZeroProgressSerialized { get; private set; } = "";
+        public string MiragemProgressSerialized { get; private set; } = "";
+        public string SelvaVyrProgressSerialized { get; private set; } = "";
         public event Action<KharDunCenarioCBossDilemmaState> OnCenarioCSlowMoDilemmaStarted;
         public event Action<List<DialogueTurn>> OnDwarfShipGratitudeDialogueTriggered;
         public event Action<CenarioCDilemmaChoice, string> OnCenarioCDilemmaResolved;
@@ -157,6 +160,18 @@ namespace PlanetDiscover.Backend
         public bool PendingRestoreExactSavedPose { get; private set; }
         /// <summary>Chaves normalizadas dos planetas em que a 1ª entrada já disparou auto-save na campanha atual.</summary>
         public List<string> AutoSavedFirstEntryPlanets { get; private set; } = new List<string>();
+        public const int CosmicMapMinigameRequiredPieces = 5;
+        /// <summary>IDs normalizados dos planetas de exploração colonizados no Modo Espaço (substitui _colonizedMockPlanets não salvo).</summary>
+        public List<string> ColonizedExplorationPlanetIds { get; private set; } = new List<string>();
+        /// <summary>IDs dos contratos concluídos em Áurea-Nexo por sessão/save (substitui HashSet estático vazando entre contas/saves).</summary>
+        public List<string> CompletedAureaNexoContractIds { get; private set; } = new List<string>();
+        /// <summary>Pedaços do Mapa Cósmico coletados no minigame de baús 5% (0..5).</summary>
+        public int CosmicMapMinigamePiecesCollected { get; private set; }
+        /// <summary>True quando 5/5 pedaços do Mapa Cósmico foram coletados e o Planeta Secreto (planet_secret_aether) foi desbloqueado.</summary>
+        public bool SecretPlanetAetherUnlocked { get; private set; }
+        /// <summary>Flags de conclusão dos enigmas multi-etapas das Fases 3–6 (Ferrum-IX, Nó-Zero, Miragem de Vidro, Selva Vyr).</summary>
+        public Dictionary<string, bool> PhaseEnigmaSolvedFlags { get; private set; } =
+            new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Vitals explícitos do último JSON carregado (Version 4+). Pode ser nulo em saves antigos.</summary>
         public List<PartyVitalSnapshot> LastLoadedPartyVitals { get; set; }
         private string _lastCheckpointPlainJson;
@@ -232,6 +247,15 @@ namespace PlanetDiscover.Backend
             PendingRestoreExactSavedPose = false;
             if (AutoSavedFirstEntryPlanets == null) AutoSavedFirstEntryPlanets = new List<string>();
             else AutoSavedFirstEntryPlanets.Clear();
+            if (ColonizedExplorationPlanetIds == null) ColonizedExplorationPlanetIds = new List<string>();
+            else ColonizedExplorationPlanetIds.Clear();
+            if (CompletedAureaNexoContractIds == null) CompletedAureaNexoContractIds = new List<string>();
+            else CompletedAureaNexoContractIds.Clear();
+            CosmicMapMinigamePiecesCollected = 0;
+            SecretPlanetAetherUnlocked = false;
+            Galaxy?.SetSecretPlanetAetherUnlocked(false);
+            if (PhaseEnigmaSolvedFlags == null) PhaseEnigmaSolvedFlags = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            else PhaseEnigmaSolvedFlags.Clear();
             _lastCheckpointPlainJson = null;
             _allowCampaignDiskAutoCheckpointRewind = false;
             _lastCheckpointWorldX = 0f;
@@ -1709,6 +1733,75 @@ namespace PlanetDiscover.Backend
             OnStateChanged?.Invoke();
         }
 
+        public void RestoreNoZeroProgress(string serialized)
+        {
+            NoZeroProgressSerialized = serialized ?? "";
+        }
+
+        public void SaveNoZeroProgress(string serialized)
+        {
+            NoZeroProgressSerialized = serialized ?? "";
+            if (!string.IsNullOrWhiteSpace(NoZeroProgressSerialized) && MainStory != null)
+            {
+                var nz = PlanetDiscover.Core.NoZero.NoZeroProgress.FromSaveString(NoZeroProgressSerialized);
+                if (nz != null)
+                {
+                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                    if (nz.RheaRecruited && !MainStory.RecruitedLegendaryIds.Contains(PlanetDiscover.Core.NoZero.NoZeroIds.RheaLegendaryClassId))
+                        MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.NoZero.NoZeroIds.RheaLegendaryClassId);
+                    if (nz.SymphonySolved && MainStory.CurrentChapterIndex == 4)
+                        MainStory.ChapterPuzzleSolved = true;
+                }
+            }
+            OnStateChanged?.Invoke();
+        }
+
+        public void RestoreMiragemProgress(string serialized)
+        {
+            MiragemProgressSerialized = serialized ?? "";
+        }
+
+        public void SaveMiragemProgress(string serialized)
+        {
+            MiragemProgressSerialized = serialized ?? "";
+            if (!string.IsNullOrWhiteSpace(MiragemProgressSerialized) && MainStory != null)
+            {
+                var mg = PlanetDiscover.Core.MiragemDeVidro.MiragemProgress.FromSaveString(MiragemProgressSerialized);
+                if (mg != null)
+                {
+                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                    if (mg.LucienRecruited && !MainStory.RecruitedLegendaryIds.Contains(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LucienLegendaryClassId))
+                        MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LucienLegendaryClassId);
+                    if (mg.ChessPuzzleSolved && MainStory.CurrentChapterIndex == 5)
+                        MainStory.ChapterPuzzleSolved = true;
+                }
+            }
+            OnStateChanged?.Invoke();
+        }
+
+        public void RestoreSelvaVyrProgress(string serialized)
+        {
+            SelvaVyrProgressSerialized = serialized ?? "";
+        }
+
+        public void SaveSelvaVyrProgress(string serialized)
+        {
+            SelvaVyrProgressSerialized = serialized ?? "";
+            if (!string.IsNullOrWhiteSpace(SelvaVyrProgressSerialized) && MainStory != null)
+            {
+                var sv = PlanetDiscover.Core.SelvaVyr.SelvaVyrProgress.FromSaveString(SelvaVyrProgressSerialized);
+                if (sv != null)
+                {
+                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                    if (sv.NyraRecruited && !MainStory.RecruitedLegendaryIds.Contains(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.NyraLegendaryClassId))
+                        MainStory.RecruitedLegendaryIds.Add(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.NyraLegendaryClassId);
+                    if (sv.CanopyBreathSolved && MainStory.CurrentChapterIndex == 6)
+                        MainStory.ChapterPuzzleSolved = true;
+                }
+            }
+            OnStateChanged?.Invoke();
+        }
+
         /// <summary>
         /// Sincroniza em ordem cronológica estrita todas as máquinas de estado de missão do backend
         /// (<see cref="MainStory"/>, <see cref="Journey"/>, <see cref="Chapter01Trilogy"/>,
@@ -1826,11 +1919,17 @@ namespace PlanetDiscover.Backend
             Journey.Chapter01Completed = false;
             Journey.Chapter02Completed = false;
             Journey.Chapter03Completed = false;
+            Journey.Chapter04Completed = false;
+            Journey.Chapter05Completed = false;
+            Journey.Chapter06Completed = false;
             Journey.DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
             WeaponEnchants = new WeaponEnchantProgressState();
             SyncSquadWeaponMasteryBonuses();
             VaelMoraProgressSerialized = "";
             FerrumIXProgressSerialized = "";
+            NoZeroProgressSerialized = "";
+            MiragemProgressSerialized = "";
+            SelvaVyrProgressSerialized = "";
             Journey.MotherShipUnlocked = false;
             Journey.FirstPlanetConquered = false;
             Journey.ConqueredPlanetIds = new List<string>();
@@ -1913,11 +2012,17 @@ namespace PlanetDiscover.Backend
             Journey.Chapter01Completed = false;
             Journey.Chapter02Completed = false;
             Journey.Chapter03Completed = false;
+            Journey.Chapter04Completed = false;
+            Journey.Chapter05Completed = false;
+            Journey.Chapter06Completed = false;
             Journey.DwarfForgeMission = DwarfForgeMissionStage.NotStarted;
             WeaponEnchants = new WeaponEnchantProgressState();
             SyncSquadWeaponMasteryBonuses();
             VaelMoraProgressSerialized = "";
             FerrumIXProgressSerialized = "";
+            NoZeroProgressSerialized = "";
+            MiragemProgressSerialized = "";
+            SelvaVyrProgressSerialized = "";
             Journey.MotherShipUnlocked = false;
             Journey.FirstPlanetConquered = false;
             Journey.ConqueredPlanetIds = new List<string>();
@@ -2961,6 +3066,432 @@ namespace PlanetDiscover.Backend
         }
 
         /// <summary>
+        /// Garante que Rhea Voss (Quebradora de Sistemas · Cap. IV Nó-Zero) esteja recrutada na equipe
+        /// ou reserva com sua arma única <c>wpn_leg_quebradora</c> (Desmontadora Vulcânica Divina).
+        /// </summary>
+        public CombatUnitState EnsureRheaVossInPlayerSquad()
+        {
+            string unitId = PlanetDiscover.Core.NoZero.NoZeroIds.RheaPartyUnitId;
+            string classId = PlanetDiscover.Core.NoZero.NoZeroIds.RheaLegendaryClassId;
+            CombatUnitState existing = FindRosterUnit(unitId) ?? FindRosterUnit("party_" + classId);
+            if (existing != null)
+            {
+                EnsureRheaUniqueWeapon(existing);
+                if (MainStory != null)
+                {
+                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                    if (!MainStory.RecruitedLegendaryIds.Contains(classId))
+                        MainStory.RecruitedLegendaryIds.Add(classId);
+                }
+                OnStateChanged?.Invoke();
+                return existing;
+            }
+
+            int leaderLv = PlayerSquad != null && PlayerSquad.Count > 0 && PlayerSquad[0] != null
+                ? Math.Max(30, PlayerSquad[0].Level)
+                : 30;
+            var rhea = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(leaderLv);
+            rhea.UnitId = unitId;
+            rhea.Name = "Rhea Voss";
+            rhea.IsPlayerTeam = true;
+            rhea.IsCanonicalAlly = true;
+            rhea.IsSeasonalEventMember = false;
+            rhea.BaseLineageId = classId;
+            rhea.ArcanaClassId = classId;
+            EnsureRheaUniqueWeapon(rhea);
+
+            if (PlayerSquad != null && PlayerSquad.Count < 5)
+                PlayerSquad.Add(rhea);
+            else if (ReserveSquad != null)
+                ReserveSquad.Add(rhea);
+
+            if (MainStory != null)
+            {
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                if (!MainStory.RecruitedLegendaryIds.Contains(classId))
+                    MainStory.RecruitedLegendaryIds.Add(classId);
+            }
+
+            Log("✦ Rhea Voss (Quebradora de Sistemas) juntou-se ao Esquadrão com a Desmontadora Vulcânica Divina!");
+            OnStateChanged?.Invoke();
+            return rhea;
+        }
+
+        public void EnsureRheaUniqueWeapon(CombatUnitState rhea)
+        {
+            if (rhea == null) return;
+            string weaponId = PlanetDiscover.Core.NoZero.NoZeroIds.RheaUniqueWeaponId;
+            if (ItemCatalog.Get(weaponId) == null) return;
+            if (string.IsNullOrEmpty(rhea.EquippedWeaponId) && !rhea.WeaponManuallyUnequipped)
+            {
+                rhea.EquippedWeaponId = weaponId;
+                rhea.EquippedShieldOrOffhandId = null;
+            }
+        }
+
+        /// <summary>
+        /// Conclui oficialmente a 4ª Fase (Capítulo IV — Nó-Zero): marca Chapter04Completed,
+        /// registra conquista de Nó-Zero (<c>planet_cristal</c>), recruta Rhea Voss, concede idempotentemente o
+        /// Fragmento 4/7 — Cristal do Passado (<c>crystal_04_passado</c>) e avança para o Cap. V (Miragem de Vidro).
+        /// </summary>
+        public ActionResult CompleteChapter04NoZero() => CompleteChapter04NoZero(out _);
+
+        public ActionResult CompleteChapter04NoZero(out bool crystalNewlyGranted)
+        {
+            crystalNewlyGranted = false;
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            bool firstCompletion = !Journey.Chapter04Completed;
+            Journey.PrologueCompleted = true;
+            Journey.Chapter01Completed = true;
+            Journey.Chapter02Completed = true;
+            Journey.Chapter03Completed = true;
+            Journey.Chapter04Completed = true;
+            Journey.MotherShipUnlocked = true;
+            Journey.RegisterConqueredPlanet(PlanetDiscover.Core.NoZero.NoZeroIds.SpacePlanetId);
+            PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.NoZero.NoZeroIds.SpacePlanetId, Galaxy);
+
+            EnsureRheaVossInPlayerSquad();
+
+            if (MainStory != null)
+            {
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                string canonical = PlanetDiscover.Core.NoZero.NoZeroIds.DestinyCrystalCanonicalName;
+                if (!MainStory.CollectedSwordFragmentNames.Contains(canonical))
+                    MainStory.CollectedSwordFragmentNames.Add(canonical);
+                MainStory.SwordFragmentsCollected = Math.Max(MainStory.SwordFragmentsCollected, 4);
+                if (!MainStory.CompletedChapterIds.Contains(PlanetDiscover.Core.NoZero.NoZeroIds.ChapterId))
+                    MainStory.CompletedChapterIds.Add(PlanetDiscover.Core.NoZero.NoZeroIds.ChapterId);
+                if (MainStory.CurrentChapterIndex < 5)
+                    MainStory.CurrentChapterIndex = 5;
+            }
+
+            var sync = SyncDestinyCrystalGems();
+            crystalNewlyGranted = sync != null && sync.Granted.Contains(PlanetDiscover.Core.NoZero.NoZeroIds.DestinyCrystalItemId);
+            if (!crystalNewlyGranted && Inventory != null)
+            {
+                var units = new List<CombatUnitState>();
+                if (PlayerSquad != null) units.AddRange(PlayerSquad);
+                if (ReserveSquad != null) units.AddRange(ReserveSquad);
+                crystalNewlyGranted = DestinyCrystalGems.GrantIfMissing(
+                    PlanetDiscover.Core.NoZero.NoZeroIds.DestinyCrystalItemId, Inventory, units);
+            }
+
+            if (firstCompletion)
+            {
+                if (Inventory != null)
+                {
+                    Inventory.Gold += 1100;
+                    Inventory.TryAddItemWithReason("pot_haste_t1", 2, out _);
+                }
+                CrystalDust += 220;
+                if (PlayerSquad != null)
+                {
+                    for (int i = 0; i < PlayerSquad.Count; i++)
+                    {
+                        var u = PlayerSquad[i];
+                        if (u == null) continue;
+                        ExperienceSystem.AwardExperience(u, 4200, 160);
+                        u.CurrentHp = u.MaxHp;
+                        u.CurrentMp = u.MaxMp;
+                    }
+                }
+                AwardCombatKillWeaponMasteryXp(4200);
+            }
+
+            CurrentSaveSceneName = PlanetDiscover.Core.NoZero.NoZeroIds.SceneName;
+            CurrentSaveLocationLabel = "Nó-Zero — Torre do Metrônomo (Concluído)";
+            string msg = "💎 FRAGMENTO 4/7 (CRISTAL DO PASSADO) CONQUISTADO! +1.100 SOB · +220 Pó de Estrela · Capítulo IV (Nó-Zero) concluído!";
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        /// <summary>
+        /// Garante que Lucien Vey (Inquisidor Psiônico · Cap. V Miragem de Vidro) esteja recrutado na equipe
+        /// ou reserva com sua arma única <c>wpn_leg_inquisidor</c> (Rapieira Neural do Inquisidor).
+        /// </summary>
+        public CombatUnitState EnsureLucienVeyInPlayerSquad()
+        {
+            string unitId = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LucienPartyUnitId;
+            string classId = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LucienLegendaryClassId;
+            CombatUnitState existing = FindRosterUnit(unitId) ?? FindRosterUnit("party_" + classId);
+            if (existing != null)
+            {
+                EnsureLucienUniqueWeapon(existing);
+                if (MainStory != null)
+                {
+                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                    if (!MainStory.RecruitedLegendaryIds.Contains(classId))
+                        MainStory.RecruitedLegendaryIds.Add(classId);
+                }
+                OnStateChanged?.Invoke();
+                return existing;
+            }
+
+            int leaderLv = PlayerSquad != null && PlayerSquad.Count > 0 && PlayerSquad[0] != null
+                ? Math.Max(54, PlayerSquad[0].Level)
+                : 54;
+            var lucien = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(leaderLv);
+            lucien.UnitId = unitId;
+            lucien.Name = "Lucien Vey";
+            lucien.IsPlayerTeam = true;
+            lucien.IsCanonicalAlly = true;
+            lucien.IsSeasonalEventMember = false;
+            lucien.BaseLineageId = classId;
+            lucien.ArcanaClassId = classId;
+            EnsureLucienUniqueWeapon(lucien);
+
+            if (PlayerSquad != null && PlayerSquad.Count < 5)
+                PlayerSquad.Add(lucien);
+            else if (ReserveSquad != null)
+                ReserveSquad.Add(lucien);
+
+            if (MainStory != null)
+            {
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                if (!MainStory.RecruitedLegendaryIds.Contains(classId))
+                    MainStory.RecruitedLegendaryIds.Add(classId);
+            }
+
+            Log("✦ Lucien Vey (Inquisidor Psiônico) juntou-se ao Esquadrão com a Rapieira Neural do Inquisidor!");
+            OnStateChanged?.Invoke();
+            return lucien;
+        }
+
+        public void EnsureLucienUniqueWeapon(CombatUnitState lucien)
+        {
+            if (lucien == null) return;
+            string weaponId = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LucienUniqueWeaponId;
+            if (ItemCatalog.Get(weaponId) == null) return;
+            if (string.IsNullOrEmpty(lucien.EquippedWeaponId) && !lucien.WeaponManuallyUnequipped)
+            {
+                lucien.EquippedWeaponId = weaponId;
+                lucien.EquippedShieldOrOffhandId = null;
+            }
+        }
+
+        /// <summary>
+        /// Conclui oficialmente a 5ª Fase (Capítulo V — Miragem de Vidro): marca Chapter05Completed,
+        /// registra conquista de Miragem de Vidro (<c>planet_duna</c>), recruta Lucien Vey, concede idempotentemente o
+        /// Fragmento 5/7 — Cristal do Futuro (<c>crystal_05_futuro</c>) e avança para o Cap. VI (Selva de Vyr).
+        /// </summary>
+        public ActionResult CompleteChapter05MiragemDeVidro() => CompleteChapter05MiragemDeVidro(out _);
+
+        public ActionResult CompleteChapter05MiragemDeVidro(out bool crystalNewlyGranted)
+        {
+            crystalNewlyGranted = false;
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            bool firstCompletion = !Journey.Chapter05Completed;
+            Journey.PrologueCompleted = true;
+            Journey.Chapter01Completed = true;
+            Journey.Chapter02Completed = true;
+            Journey.Chapter03Completed = true;
+            Journey.Chapter04Completed = true;
+            Journey.Chapter05Completed = true;
+            Journey.MotherShipUnlocked = true;
+            Journey.RegisterConqueredPlanet(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SpacePlanetId);
+            PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SpacePlanetId, Galaxy);
+
+            EnsureLucienVeyInPlayerSquad();
+
+            if (MainStory != null)
+            {
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                string canonical = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.DestinyCrystalCanonicalName;
+                if (!MainStory.CollectedSwordFragmentNames.Contains(canonical))
+                    MainStory.CollectedSwordFragmentNames.Add(canonical);
+                MainStory.SwordFragmentsCollected = Math.Max(MainStory.SwordFragmentsCollected, 5);
+                if (!MainStory.CompletedChapterIds.Contains(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.ChapterId))
+                    MainStory.CompletedChapterIds.Add(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.ChapterId);
+                if (MainStory.CurrentChapterIndex < 6)
+                    MainStory.CurrentChapterIndex = 6;
+            }
+
+            var sync = SyncDestinyCrystalGems();
+            crystalNewlyGranted = sync != null && sync.Granted.Contains(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.DestinyCrystalItemId);
+            if (!crystalNewlyGranted && Inventory != null)
+            {
+                var units = new List<CombatUnitState>();
+                if (PlayerSquad != null) units.AddRange(PlayerSquad);
+                if (ReserveSquad != null) units.AddRange(ReserveSquad);
+                crystalNewlyGranted = DestinyCrystalGems.GrantIfMissing(
+                    PlanetDiscover.Core.MiragemDeVidro.MiragemIds.DestinyCrystalItemId, Inventory, units);
+            }
+
+            if (firstCompletion)
+            {
+                if (Inventory != null)
+                {
+                    Inventory.Gold += 1350;
+                    Inventory.TryAddItemWithReason("pot_arcane_t2", 2, out _);
+                }
+                CrystalDust += 260;
+                if (PlayerSquad != null)
+                {
+                    for (int i = 0; i < PlayerSquad.Count; i++)
+                    {
+                        var u = PlayerSquad[i];
+                        if (u == null) continue;
+                        ExperienceSystem.AwardExperience(u, 5800, 200);
+                        u.CurrentHp = u.MaxHp;
+                        u.CurrentMp = u.MaxMp;
+                    }
+                }
+                AwardCombatKillWeaponMasteryXp(5800);
+            }
+
+            CurrentSaveSceneName = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SceneName;
+            CurrentSaveLocationLabel = "Miragem de Vidro — Labirinto Psíquico (Concluído)";
+            string msg = "💎 FRAGMENTO 5/7 (CRISTAL DO FUTURO) CONQUISTADO! +1.350 SOB · +260 Pó de Estrela · Capítulo V (Miragem de Vidro) concluído!";
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        /// <summary>
+        /// Garante que Nyra Astria (Híbrida Dracônica · Cap. VI Selva Venenosa de Vyr) esteja recrutada na equipe
+        /// ou reserva com sua arma única <c>wpn_leg_hibrida</c> (Chicote Vivo Dracônico Estelar).
+        /// </summary>
+        public CombatUnitState EnsureNyraAstriaInPlayerSquad()
+        {
+            string unitId = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.NyraPartyUnitId;
+            string classId = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.NyraLegendaryClassId;
+            CombatUnitState existing = FindRosterUnit(unitId) ?? FindRosterUnit("party_" + classId);
+            if (existing != null)
+            {
+                EnsureNyraUniqueWeapon(existing);
+                if (MainStory != null)
+                {
+                    MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                    if (!MainStory.RecruitedLegendaryIds.Contains(classId))
+                        MainStory.RecruitedLegendaryIds.Add(classId);
+                }
+                OnStateChanged?.Invoke();
+                return existing;
+            }
+
+            int leaderLv = PlayerSquad != null && PlayerSquad.Count > 0 && PlayerSquad[0] != null
+                ? Math.Max(65, PlayerSquad[0].Level)
+                : 65;
+            var nyra = CombatEarlyGameBalanceSystem.CreateBalancedHeroForLevel(leaderLv);
+            nyra.UnitId = unitId;
+            nyra.Name = "Nyra Astria";
+            nyra.IsPlayerTeam = true;
+            nyra.IsCanonicalAlly = true;
+            nyra.IsSeasonalEventMember = false;
+            nyra.BaseLineageId = classId;
+            nyra.ArcanaClassId = classId;
+            EnsureNyraUniqueWeapon(nyra);
+
+            if (PlayerSquad != null && PlayerSquad.Count < 5)
+                PlayerSquad.Add(nyra);
+            else if (ReserveSquad != null)
+                ReserveSquad.Add(nyra);
+
+            if (MainStory != null)
+            {
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                if (!MainStory.RecruitedLegendaryIds.Contains(classId))
+                    MainStory.RecruitedLegendaryIds.Add(classId);
+            }
+
+            Log("✦ Nyra Astria (Híbrida Dracônica) juntou-se ao Esquadrão com o Chicote Vivo Dracônico Estelar!");
+            OnStateChanged?.Invoke();
+            return nyra;
+        }
+
+        public void EnsureNyraUniqueWeapon(CombatUnitState nyra)
+        {
+            if (nyra == null) return;
+            string weaponId = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.NyraUniqueWeaponId;
+            if (ItemCatalog.Get(weaponId) == null) return;
+            if (string.IsNullOrEmpty(nyra.EquippedWeaponId) && !nyra.WeaponManuallyUnequipped)
+            {
+                nyra.EquippedWeaponId = weaponId;
+                nyra.EquippedShieldOrOffhandId = null;
+            }
+        }
+
+        /// <summary>
+        /// Conclui oficialmente a 6ª Fase (Capítulo VI — Selva Venenosa de Vyr): marca Chapter06Completed,
+        /// registra conquista de Selva de Vyr (<c>planet_vyr</c>), recruta Nyra Astria, concede idempotentemente o
+        /// Fragmento 6/7 — Cristal da Vida (<c>crystal_06_vida</c>) e avança para o Cap. VII (Fenda dos Destroços).
+        /// </summary>
+        public ActionResult CompleteChapter06SelvaVyr() => CompleteChapter06SelvaVyr(out _);
+
+        public ActionResult CompleteChapter06SelvaVyr(out bool crystalNewlyGranted)
+        {
+            crystalNewlyGranted = false;
+            if (Journey == null) Journey = new PlayerJourneyProgressState();
+            bool firstCompletion = !Journey.Chapter06Completed;
+            Journey.PrologueCompleted = true;
+            Journey.Chapter01Completed = true;
+            Journey.Chapter02Completed = true;
+            Journey.Chapter03Completed = true;
+            Journey.Chapter04Completed = true;
+            Journey.Chapter05Completed = true;
+            Journey.Chapter06Completed = true;
+            Journey.MotherShipUnlocked = true;
+            Journey.RegisterConqueredPlanet(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SpacePlanetId);
+            PlanetConquest?.SyncExternalConqueredPlanet(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SpacePlanetId, Galaxy);
+
+            EnsureNyraAstriaInPlayerSquad();
+
+            if (MainStory != null)
+            {
+                MainStoryChroniclesCatalog.EnsureStateLists(MainStory);
+                string canonical = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.DestinyCrystalCanonicalName;
+                if (!MainStory.CollectedSwordFragmentNames.Contains(canonical))
+                    MainStory.CollectedSwordFragmentNames.Add(canonical);
+                MainStory.SwordFragmentsCollected = Math.Max(MainStory.SwordFragmentsCollected, 6);
+                if (!MainStory.CompletedChapterIds.Contains(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.ChapterId))
+                    MainStory.CompletedChapterIds.Add(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.ChapterId);
+                if (MainStory.CurrentChapterIndex < 7)
+                    MainStory.CurrentChapterIndex = 7;
+            }
+
+            var sync = SyncDestinyCrystalGems();
+            crystalNewlyGranted = sync != null && sync.Granted.Contains(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.DestinyCrystalItemId);
+            if (!crystalNewlyGranted && Inventory != null)
+            {
+                var units = new List<CombatUnitState>();
+                if (PlayerSquad != null) units.AddRange(PlayerSquad);
+                if (ReserveSquad != null) units.AddRange(ReserveSquad);
+                crystalNewlyGranted = DestinyCrystalGems.GrantIfMissing(
+                    PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.DestinyCrystalItemId, Inventory, units);
+            }
+
+            if (firstCompletion)
+            {
+                if (Inventory != null)
+                {
+                    Inventory.Gold += 1650;
+                    Inventory.TryAddItemWithReason("pot_panacea", 2, out _);
+                }
+                CrystalDust += 320;
+                if (PlayerSquad != null)
+                {
+                    for (int i = 0; i < PlayerSquad.Count; i++)
+                    {
+                        var u = PlayerSquad[i];
+                        if (u == null) continue;
+                        ExperienceSystem.AwardExperience(u, 7600, 240);
+                        u.CurrentHp = u.MaxHp;
+                        u.CurrentMp = u.MaxMp;
+                    }
+                }
+                AwardCombatKillWeaponMasteryXp(7600);
+            }
+
+            CurrentSaveSceneName = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName;
+            CurrentSaveLocationLabel = "Selva de Vyr — Santuário da Draga (Concluído)";
+            string msg = "💎 FRAGMENTO 6/7 (CRISTAL DA VIDA) CONQUISTADO! +1.650 SOB · +320 Pó de Estrela · Capítulo VI (Selva de Vyr) concluído!";
+            Log(msg);
+            OnStateChanged?.Invoke();
+            return ActionResult.Success(msg);
+        }
+
+        /// <summary>
         /// Garante que o Anão Comerciante &amp; Ferreiro esteja ativo na Sala de Máquinas da Nave-Mãe
         /// sempre que o jogador embarcar na Nave sem ter abandonado a Cidade do Korr no Cenário C.
         /// Se `KorrCityAbandoned == true`, o Anão permanece permanentemente ausente.
@@ -3744,6 +4275,156 @@ namespace PlanetDiscover.Backend
                 string key = (savedKeys[i] ?? string.Empty).Trim().ToLowerInvariant();
                 if (!string.IsNullOrEmpty(key) && !HasAutoSavedFirstPlanetEntry(key))
                     AutoSavedFirstEntryPlanets.Add(key);
+            }
+        }
+
+        public bool IsExplorationPlanetColonized(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId) || ColonizedExplorationPlanetIds == null) return false;
+            string normalized = planetId.Trim();
+            for (int i = 0; i < ColonizedExplorationPlanetIds.Count; i++)
+            {
+                if (string.Equals(ColonizedExplorationPlanetIds[i], normalized, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        public bool MarkExplorationPlanetColonized(string planetId)
+        {
+            if (string.IsNullOrWhiteSpace(planetId)) return false;
+            if (ColonizedExplorationPlanetIds == null) ColonizedExplorationPlanetIds = new List<string>();
+            string normalized = planetId.Trim();
+            if (IsExplorationPlanetColonized(normalized)) return false;
+            ColonizedExplorationPlanetIds.Add(normalized);
+            OnStateChanged?.Invoke();
+            return true;
+        }
+
+        public void RestoreColonizedExplorationPlanetIds(List<string> savedIds)
+        {
+            if (ColonizedExplorationPlanetIds == null) ColonizedExplorationPlanetIds = new List<string>();
+            ColonizedExplorationPlanetIds.Clear();
+            if (savedIds == null) return;
+            for (int i = 0; i < savedIds.Count; i++)
+            {
+                string id = (savedIds[i] ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(id) && !IsExplorationPlanetColonized(id))
+                    ColonizedExplorationPlanetIds.Add(id);
+            }
+        }
+
+        public bool IsAureaNexoContractCompleted(string contractId)
+        {
+            if (string.IsNullOrWhiteSpace(contractId) || CompletedAureaNexoContractIds == null) return false;
+            string normalized = contractId.Trim();
+            for (int i = 0; i < CompletedAureaNexoContractIds.Count; i++)
+            {
+                if (string.Equals(CompletedAureaNexoContractIds[i], normalized, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        public bool MarkAureaNexoContractCompleted(string contractId)
+        {
+            if (string.IsNullOrWhiteSpace(contractId)) return false;
+            if (CompletedAureaNexoContractIds == null) CompletedAureaNexoContractIds = new List<string>();
+            string normalized = contractId.Trim();
+            if (IsAureaNexoContractCompleted(normalized)) return false;
+            CompletedAureaNexoContractIds.Add(normalized);
+            OnStateChanged?.Invoke();
+            return true;
+        }
+
+        public void ClearCompletedAureaNexoContracts()
+        {
+            if (CompletedAureaNexoContractIds == null) CompletedAureaNexoContractIds = new List<string>();
+            else CompletedAureaNexoContractIds.Clear();
+            OnStateChanged?.Invoke();
+        }
+
+        public void RestoreCompletedAureaNexoContractIds(List<string> savedIds)
+        {
+            if (CompletedAureaNexoContractIds == null) CompletedAureaNexoContractIds = new List<string>();
+            CompletedAureaNexoContractIds.Clear();
+            if (savedIds == null) return;
+            for (int i = 0; i < savedIds.Count; i++)
+            {
+                string id = (savedIds[i] ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(id) && !IsAureaNexoContractCompleted(id))
+                    CompletedAureaNexoContractIds.Add(id);
+            }
+        }
+
+        public int RecordCosmicMapPieceCollected()
+        {
+            return RecordCosmicMapPieceCollected(out _);
+        }
+
+        public int RecordCosmicMapPieceCollected(out bool newlyUnlockedSecretPlanet)
+        {
+            newlyUnlockedSecretPlanet = false;
+            int clampedCurrent = Math.Max(0, Math.Min(CosmicMapMinigameRequiredPieces, CosmicMapMinigamePiecesCollected));
+            CosmicMapMinigamePiecesCollected = Math.Min(CosmicMapMinigameRequiredPieces, clampedCurrent + 1);
+            if (CosmicMapMinigamePiecesCollected >= CosmicMapMinigameRequiredPieces)
+            {
+                newlyUnlockedSecretPlanet = !SecretPlanetAetherUnlocked;
+                SecretPlanetAetherUnlocked = true;
+            }
+            if (SecretPlanetAetherUnlocked)
+                Galaxy?.SetSecretPlanetAetherUnlocked(true);
+            OnStateChanged?.Invoke();
+            return CosmicMapMinigamePiecesCollected;
+        }
+
+        public void RestoreCosmicMapMinigameProgress(int piecesCollected, bool secretPlanetAetherUnlocked)
+        {
+            CosmicMapMinigamePiecesCollected = Math.Max(0, Math.Min(CosmicMapMinigameRequiredPieces, piecesCollected));
+            SecretPlanetAetherUnlocked = secretPlanetAetherUnlocked
+                || CosmicMapMinigamePiecesCollected >= CosmicMapMinigameRequiredPieces;
+            Galaxy?.SetSecretPlanetAetherUnlocked(SecretPlanetAetherUnlocked);
+        }
+
+        public bool IsPhaseEnigmaSolved(string enigmaId)
+        {
+            if (string.IsNullOrWhiteSpace(enigmaId) || PhaseEnigmaSolvedFlags == null) return false;
+            string key = enigmaId.Trim();
+            return PhaseEnigmaSolvedFlags.TryGetValue(key, out bool solved) && solved;
+        }
+
+        public bool MarkPhaseEnigmaSolved(string enigmaId)
+        {
+            if (string.IsNullOrWhiteSpace(enigmaId)) return false;
+            if (PhaseEnigmaSolvedFlags == null)
+                PhaseEnigmaSolvedFlags = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            string key = enigmaId.Trim();
+            bool wasSolved = PhaseEnigmaSolvedFlags.TryGetValue(key, out bool existing) && existing;
+            PhaseEnigmaSolvedFlags[key] = true;
+            OnStateChanged?.Invoke();
+            return !wasSolved;
+        }
+
+        public void SetPhaseEnigmaSolved(string enigmaId, bool solved)
+        {
+            if (string.IsNullOrWhiteSpace(enigmaId)) return;
+            if (PhaseEnigmaSolvedFlags == null)
+                PhaseEnigmaSolvedFlags = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            PhaseEnigmaSolvedFlags[enigmaId.Trim()] = solved;
+            OnStateChanged?.Invoke();
+        }
+
+        public void RestorePhaseEnigmaSolvedFlags(List<PhaseEnigmaSolvedFlagDto> savedEntries)
+        {
+            if (PhaseEnigmaSolvedFlags == null)
+                PhaseEnigmaSolvedFlags = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            PhaseEnigmaSolvedFlags.Clear();
+            if (savedEntries == null) return;
+            for (int i = 0; i < savedEntries.Count; i++)
+            {
+                var entry = savedEntries[i];
+                if (entry == null || string.IsNullOrWhiteSpace(entry.EnigmaId)) continue;
+                PhaseEnigmaSolvedFlags[entry.EnigmaId.Trim()] = entry.Solved;
             }
         }
 
@@ -6592,6 +7273,18 @@ namespace PlanetDiscover.Backend
                     Journey.Chapter02Completed = true;
                     Journey.MotherShipUnlocked = true;
                     Journey.EnsureDwarfForgeMissionStartedAfterChapter02();
+                    if (Chapter01Trilogy != null) Chapter01Trilogy.Phase1Completed = true;
+                }
+                else if (ch.ChapterIndex >= 3 && ch.ChapterIndex <= 6)
+                {
+                    Journey.PrologueCompleted = true;
+                    Journey.Chapter01Completed = true;
+                    Journey.Chapter02Completed = true;
+                    Journey.Chapter03Completed = true;
+                    if (ch.ChapterIndex >= 4) Journey.Chapter04Completed = true;
+                    if (ch.ChapterIndex >= 5) Journey.Chapter05Completed = true;
+                    if (ch.ChapterIndex >= 6) Journey.Chapter06Completed = true;
+                    Journey.MotherShipUnlocked = true;
                     if (Chapter01Trilogy != null) Chapter01Trilogy.Phase1Completed = true;
                 }
             }

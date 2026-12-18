@@ -58,10 +58,18 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (e.IsResource)
             {
                 bool metal = e.DefId == SquadCatalog.ResMetal;
-                var prefab = Resources.Load<GameObject>(metal ? "Models/Props/ore_pile_unit" : "Models/Props/CrystalCluster");
+                var prefab = Resources.Load<GameObject>(metal ? "Models/Props/ore_pile_unit" : "Models/Props/CrystalCluster")
+                          ?? Resources.Load<GameObject>("Models/TerraNova/tn_ore_crystal_node");
                 GameObject m;
-                if (prefab != null) m = Instantiate(prefab, transform);
-                else m = SquadVisualKit.Prim(PrimitiveType.Capsule, "Crystal", transform, Vector3.up, new Vector3(0.8f, 1.2f, 0.8f), SquadVisualKit.Lit(SquadVisualKit.CrystalColor, 0f, 0.9f, SquadVisualKit.CrystalColor * 1.5f));
+                if (prefab != null)
+                {
+                    m = Instantiate(prefab, transform);
+                    foreach (var col in m.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                }
+                else
+                {
+                    m = SquadVisualKit.CreateFallbackMeshObject("Crystal", transform, Vector3.zero, new Vector3(0.8f, 1.6f, 0.8f), SquadVisualKit.Lit(SquadVisualKit.CrystalColor, 0f, 0.9f, SquadVisualKit.CrystalColor * 1.5f));
+                }
                 _model = m.transform;
                 SquadVisualKit.FitToHeight(_model, metal ? 1.1f : 2.2f);
                 _model.localRotation = Quaternion.Euler(0f, e.Id * 47f, 0f);
@@ -116,14 +124,20 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 }
                 else
                 {
-                    m = new GameObject("Placeholder");
-                    m.transform.SetParent(transform, false);
-                    var body = SquadVisualKit.Lit(Color.Lerp(team, Color.gray, 0.5f), 0.4f, 0.5f);
-                    SquadVisualKit.Prim(def.IsFlying ? PrimitiveType.Cube : PrimitiveType.Capsule, "Body", m.transform,
-                        new Vector3(0f, def.ModelHeight * 0.5f, 0f),
-                        def.IsFlying ? new Vector3(def.Radius * 1.8f, def.ModelHeight * 0.45f, def.Radius * 2.6f) : new Vector3(def.Radius * 1.4f, def.ModelHeight * 0.5f, def.Radius * 1.4f),
-                        body);
-                    SquadVisualKit.Prim(PrimitiveType.Cube, "Visor", m.transform, new Vector3(0f, def.ModelHeight * 0.8f, def.Radius * 0.6f), new Vector3(def.Radius, 0.15f, 0.2f), SquadVisualKit.Lit(team, 0f, 0.9f, team * 2f));
+                    var chassisPrefab = Resources.Load<GameObject>("Models/TerraNova/tn_rts_unit_chassis");
+                    if (chassisPrefab != null)
+                    {
+                        m = Instantiate(chassisPrefab, transform);
+                        foreach (var col in m.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                        SquadVisualKit.FitToHeight(m.transform, def.ModelHeight);
+                        TintEmissive(m.transform, team, 1.15f);
+                    }
+                    else
+                    {
+                        var bodyMat = SquadVisualKit.Lit(Color.Lerp(team, Color.gray, 0.5f), 0.4f, 0.5f, team * 0.45f);
+                        m = SquadVisualKit.CreateFallbackMeshObject("UnitChassisFallback", transform, Vector3.zero,
+                            new Vector3(def.Radius * 1.5f, Mathf.Max(0.8f, def.ModelHeight), def.Radius * 1.5f), bodyMat);
+                    }
                 }
                 _model = m.transform;
                 if (FlightAltitude > 0.1f)
@@ -140,9 +154,15 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private static void TintEmissive(Transform t, Color c, float k)
         {
-            foreach (var r in t.GetComponentsInChildren<Renderer>())
-                foreach (var m in r.materials)
-                    if (m != null && m.HasProperty("_EmissionColor")) { m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", c * k); }
+            if (t == null) return;
+            var mpb = new MaterialPropertyBlock();
+            foreach (var r in t.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r == null) continue;
+                r.GetPropertyBlock(mpb);
+                mpb.SetColor("_EmissionColor", c * k);
+                r.SetPropertyBlock(mpb);
+            }
         }
 
         public void SetSelected(bool on)

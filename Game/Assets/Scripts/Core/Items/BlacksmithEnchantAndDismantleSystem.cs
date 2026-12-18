@@ -64,6 +64,11 @@ namespace PlanetDiscover.Core.Items
         public int MasteryNextXp;
         public bool WeaponLeveledUp => NewWeaponLevel > PreviousWeaponLevel;
         public bool MasteryLeveledUp => NewMasteryLevel > PreviousMasteryLevel;
+        public bool ReachedCombatAutoEnhanceCap =>
+            NewWeaponLevel >= BlacksmithEnchantAndDismantleSystem.MaxCombatAutoEnhanceLevel
+            && NewWeaponLevel < BlacksmithEnchantAndDismantleSystem.MaxEnhanceLevel;
+        public bool ReadyForBlacksmithForge =>
+            ReachedCombatAutoEnhanceCap && WeaponNextXp > 0 && WeaponCurrentXp >= WeaponNextXp;
     }
 
     public struct WeaponMasterySnapshot
@@ -233,6 +238,14 @@ namespace PlanetDiscover.Core.Items
     public static class BlacksmithEnchantAndDismantleSystem
     {
         public const int MaxEnhanceLevel = 17;
+        /// <summary>
+        /// Nível máximo que o combate gratuito evolui automaticamente (+0 → +3).
+        /// De +3 em diante, o combate continua enchendo CurrentXp até 100% do próximo degrau e
+        /// evoluindo a Maestria compartilhada do tipo (WeaponKind) até Nv. 17; elevar a arma para +4..+17
+        /// exige a Forja do Anão (ou evolução com Pó de Estrela).
+        /// </summary>
+        public const int MaxCombatAutoEnhanceLevel = 3;
+        public const double ForgeSovereignTierScaleBase = 2.05;
         public const int MaxRuneSlotsFromEnhance = 6;
         public const int BaseLevel1XpRequired = 350;
         public const double LevelXpStepPercentIncrease = 1.50; // +150%, +300%, +450%, ...
@@ -497,8 +510,10 @@ namespace PlanetDiscover.Core.Items
         /// <summary>
         /// Concede XP de Maestria &amp; Evolução de Arma ao abater um monstro em combate:
         /// - Taxa exata: 10 XP de mob = 1 XP de arma (com resto acumulado para zero perda).
-        /// - Ao atingir a meta (350 → +150% → +300% → +450% ... até +17), a arma sobe de nível automaticamente
-        ///   e a Maestria compartilhada do tipo (WeaponKind) evolui junto!
+        /// - Auto-encantamento gratuito em combate evolui automaticamente +0 → +1 → +2 → +3 (<see cref="MaxCombatAutoEnhanceLevel"/>).
+        /// - A partir de +3, a arma continua acumulando <c>CurrentXp</c> até 100% do próximo degrau sem subir
+        ///   automaticamente de nível (exigindo a Forja do Anão para +4..+17), enquanto a Maestria compartilhada
+        ///   do tipo (<c>WeaponKind</c>) segue evoluindo continuamente de 0 até Nv. 17!
         /// </summary>
         public static WeaponKillXpResult AwardMonsterKillWeaponXp(
             WeaponEnchantProgressState state,
@@ -519,46 +534,68 @@ namespace PlanetDiscover.Core.Items
             int prevWpnLv = wpnRec.EnhanceLevel;
             int prevMasteryLv = typeRec != null ? typeRec.MasteryLevel : 0;
 
-            // Taxa exata 10:1 (se mob dá 10 XP, arma ganha 1 XP; resto 0..9 preservado)
-            int wpnNum = wpnRec.PendingMobXpRemainder + mobXp;
-            int wpnGain = wpnNum / MobXpPerWeaponXp;
-            wpnRec.PendingMobXpRemainder = wpnNum % MobXpPerWeaponXp;
+            // Taxa exata 10:1 (se mob dá 10 XP, arma ganha 1 XP; resto 0..9 preservado) — cálculo em long evita overflow de Int32
+            int safeWpnRem = Math.Max(0, wpnRec.PendingMobXpRemainder);
+            long wpnNum = (long)safeWpnRem + mobXp;
+            long wpnGainLong = wpnNum / MobXpPerWeaponXp;
+            wpnRec.PendingMobXpRemainder = (int)(wpnNum % MobXpPerWeaponXp);
+            int wpnGain = wpnGainLong > int.MaxValue ? int.MaxValue : (int)wpnGainLong;
 
-            if (wpnGain > 0 && wpnRec.EnhanceLevel < MaxEnhanceLevel)
+            if (wpnGainLong > 0 && wpnRec.EnhanceLevel < MaxEnhanceLevel)
             {
-                wpnRec.CurrentXp += wpnGain;
-                while (wpnRec.EnhanceLevel < MaxEnhanceLevel)
+                long wpnCurXp = Math.Max(0L, (long)wpnRec.CurrentXp) + wpnGainLong;
+                while (wpnRec.EnhanceLevel < MaxCombatAutoEnhanceLevel)
                 {
                     int req = GetRequiredXpForTargetLevel(wpnRec.EnhanceLevel + 1);
-                    if (req <= 0 || wpnRec.CurrentXp < req) break;
-                    wpnRec.CurrentXp -= req;
+                    if (req <= 0 || wpnCurXp < req) break;
+                    wpnCurXp -= req;
                     wpnRec.EnhanceLevel++;
                     wpnRec.TotalSuccesses++;
                 }
+
                 if (wpnRec.EnhanceLevel >= MaxEnhanceLevel)
+                {
                     wpnRec.CurrentXp = 0;
+                }
+                else if (wpnRec.EnhanceLevel >= MaxCombatAutoEnhanceLevel)
+                {
+                    int nextReq = GetRequiredXpForTargetLevel(wpnRec.EnhanceLevel + 1);
+                    wpnRec.CurrentXp = nextReq > 0
+                        ? (int)Math.Min((long)nextReq, wpnCurXp)
+                        : (int)Math.Min((long)int.MaxValue, wpnCurXp);
+                }
+                else
+                {
+                    wpnRec.CurrentXp = (int)Math.Min((long)int.MaxValue, wpnCurXp);
+                }
             }
 
             if (typeRec != null)
             {
-                typeRec.TotalKills++;
-                int typeNum = typeRec.PendingMobXpRemainder + mobXp;
-                int typeGain = typeNum / MobXpPerWeaponXp;
-                typeRec.PendingMobXpRemainder = typeNum % MobXpPerWeaponXp;
-                typeRec.TotalMasteryXp += typeGain;
+                if (typeRec.TotalKills < int.MaxValue)
+                    typeRec.TotalKills++;
+                int safeTypeRem = Math.Max(0, typeRec.PendingMobXpRemainder);
+                long typeNum = (long)safeTypeRem + mobXp;
+                long typeGainLong = typeNum / MobXpPerWeaponXp;
+                typeRec.PendingMobXpRemainder = (int)(typeNum % MobXpPerWeaponXp);
+                long safeTotalMastery = Math.Max(0L, typeRec.TotalMasteryXp);
+                typeRec.TotalMasteryXp = typeGainLong > long.MaxValue - safeTotalMastery
+                    ? long.MaxValue
+                    : safeTotalMastery + typeGainLong;
 
-                if (typeGain > 0 && typeRec.MasteryLevel < MaxEnhanceLevel)
+                if (typeGainLong > 0 && typeRec.MasteryLevel < MaxEnhanceLevel)
                 {
-                    typeRec.CurrentXp += typeGain;
+                    long typeCurXp = Math.Max(0L, (long)typeRec.CurrentXp) + typeGainLong;
                     while (typeRec.MasteryLevel < MaxEnhanceLevel)
                     {
                         int req = GetRequiredXpForTargetLevel(typeRec.MasteryLevel + 1);
-                        if (req <= 0 || typeRec.CurrentXp < req) break;
-                        typeRec.CurrentXp -= req;
+                        if (req <= 0 || typeCurXp < req) break;
+                        typeCurXp -= req;
                         typeRec.MasteryLevel++;
                     }
-                    if (typeRec.MasteryLevel >= MaxEnhanceLevel)
-                        typeRec.CurrentXp = 0;
+                    typeRec.CurrentXp = typeRec.MasteryLevel >= MaxEnhanceLevel
+                        ? 0
+                        : (int)Math.Min((long)int.MaxValue, typeCurXp);
                 }
 
                 // Garante que subir o nível da arma sempre eleva a Maestria daquele tipo de arma
@@ -589,24 +626,30 @@ namespace PlanetDiscover.Core.Items
             };
         }
 
-        private static void AddSymbolicTypeMasteryXp(WeaponEnchantProgressState state, WeaponKind kind, int xpGain, int minLevelFloor)
+        private static void AddSymbolicTypeMasteryXp(WeaponEnchantProgressState state, WeaponKind kind, long xpGain, int minLevelFloor)
         {
             if (state == null || kind == WeaponKind.None) return;
             var typeRec = state.GetOrCreateTypeMastery(kind);
             if (typeRec == null) return;
             if (xpGain > 0)
             {
-                typeRec.TotalMasteryXp += xpGain;
+                long safeTotal = Math.Max(0L, typeRec.TotalMasteryXp);
+                typeRec.TotalMasteryXp = xpGain > long.MaxValue - safeTotal
+                    ? long.MaxValue
+                    : safeTotal + xpGain;
                 if (typeRec.MasteryLevel < MaxEnhanceLevel)
                 {
-                    typeRec.CurrentXp += xpGain;
+                    long typeCurXp = Math.Max(0L, (long)typeRec.CurrentXp) + xpGain;
                     while (typeRec.MasteryLevel < MaxEnhanceLevel)
                     {
                         int req = GetRequiredXpForTargetLevel(typeRec.MasteryLevel + 1);
-                        if (req <= 0 || typeRec.CurrentXp < req) break;
-                        typeRec.CurrentXp -= req;
+                        if (req <= 0 || typeCurXp < req) break;
+                        typeCurXp -= req;
                         typeRec.MasteryLevel++;
                     }
+                    typeRec.CurrentXp = typeRec.MasteryLevel >= MaxEnhanceLevel
+                        ? 0
+                        : (int)Math.Min((long)int.MaxValue, typeCurXp);
                 }
             }
             if (typeRec.MasteryLevel < minLevelFloor)
@@ -637,23 +680,23 @@ namespace PlanetDiscover.Core.Items
 
         /// <summary>
         /// Multiplicador oficial de custo em Pó de Estrela por Tier de arma (T1..T6):
-        /// acompanha a curva de raridade (T1=1.0x, T2=1.5x, T3=2.5x, T4=3.5x, T5=6.0x, T6=8.0x).
+        /// re-curvado para economia sustentável do early ao endgame (T1=1.0x, T2=1.3x, T3=1.7x, T4=2.2x, T5=2.8x, T6=3.5x).
         /// </summary>
         public static double GetCrystalDustTierMultiplier(int tier)
         {
             switch (Math.Max(1, Math.Min(6, tier)))
             {
                 case 1: return 1.0;
-                case 2: return 1.5;
-                case 3: return 2.5;
-                case 4: return 3.5;
-                case 5: return 6.0;
-                case 6: return 8.0;
+                case 2: return 1.3;
+                case 3: return 1.7;
+                case 4: return 2.2;
+                case 5: return 2.8;
+                case 6: return 3.5;
                 default: return 1.0;
             }
         }
 
-        /// <summary>Calcula custo completo (Pó de Estrela + Soberanos 3,2x/Tier + Metais 3x/Tier + Minerais 3x/Tier) e XP da curva 350→+150%→+300%...</summary>
+        /// <summary>Calcula custo completo (Pó de Estrela + Soberanos 2,05x/Tier + Metais 3x/Tier + Minerais 3x/Tier) e XP da curva 350→+150%→+300%...</summary>
         public static BlacksmithUpgradeCost GetUpgradeCost(string weaponItemId, int currentEnhanceLevel)
         {
             var def = ItemCatalog.Get(weaponItemId);
@@ -662,7 +705,7 @@ namespace PlanetDiscover.Core.Items
             var rule = GetRuleForTargetLevel(targetLevel);
             if (rule == null) return null;
 
-            double sovTierScale = Math.Pow(3.2, tier - 1);
+            double sovTierScale = Math.Pow(ForgeSovereignTierScaleBase, tier - 1);
             int matTierScale = (int)Math.Round(Math.Pow(3.0, tier - 1));
             double dustTierScale = GetCrystalDustTierMultiplier(tier);
 
@@ -718,12 +761,13 @@ namespace PlanetDiscover.Core.Items
             if (cost == null) return 0;
 
             int remainingXp = Math.Max(0, cost.XpRequired - curXp);
+            int floorDust = Math.Max(1, cost.CrystalDustCost);
             if (remainingXp == 0)
-                return Math.Max(1, cost.CrystalDustCost);
+                return floorDust;
 
             double tierMult = GetCrystalDustTierMultiplier(cost.Tier);
             int dustForRemainingXp = (int)Math.Ceiling((remainingXp / (double)WeaponXpPerCrystalDust) * tierMult);
-            return Math.Max(1, dustForRemainingXp);
+            return Math.Max(floorDust, dustForRemainingXp);
         }
 
         public const float FervorBonusPerFail = 0.10f; // +10% de chance acumulada a cada falha consecutiva (até 100% garantido)
@@ -843,8 +887,11 @@ namespace PlanetDiscover.Core.Items
         }
 
         /// <summary>
-        /// Infunde uma quantidade específica de Pó de Estrela como XP na arma; se a barra encher,
-        /// a arma sobe de nível automaticamente (+0 → +17) e sincroniza a Maestria do tipo (`WeaponKind`).
+        /// Infunde uma quantidade específica de Pó de Estrela como XP na arma:
+        /// - De +0 até +3 (<see cref="MaxCombatAutoEnhanceLevel"/>), encher a barra promove automaticamente a arma;
+        /// - A partir de +3 (+4..+17), apenas preenche <c>CurrentXp</c> até 100% do próximo degrau (exigindo a
+        ///   Forja do Anão ou a evolução direta completa em <see cref="LevelUpWeaponWithCrystalDust"/>) e sincroniza
+        ///   a Maestria compartilhada do tipo (`WeaponKind`).
         /// </summary>
         public static BlacksmithUpgradeResult InfuseCrystalDustWeaponXp(
             WeaponEnchantProgressState state,
@@ -863,30 +910,57 @@ namespace PlanetDiscover.Core.Items
             if (rec.EnhanceLevel >= MaxEnhanceLevel)
                 return Fail($"{targetDef.Name} já atingiu o nível máximo (+{MaxEnhanceLevel})!");
 
+            if (rec.EnhanceLevel >= MaxCombatAutoEnhanceLevel)
+            {
+                int capReq = GetRequiredXpForTargetLevel(rec.EnhanceLevel + 1);
+                if (capReq > 0 && rec.CurrentXp >= capReq)
+                {
+                    return Fail(
+                        $"{targetDef.Name} (+{rec.EnhanceLevel}) já está com XP em 100% ({capReq:N0}/{capReq:N0}). " +
+                        $"Para evoluir de +{rec.EnhanceLevel} para +{rec.EnhanceLevel + 1} (+4..+{MaxEnhanceLevel}), use a Forja do Anão ou a evolução direta com Pó de Estrela.");
+                }
+            }
+
             if (playerCrystalDust < dustAmount)
                 return Fail($"Pó de Estrela insuficiente ({playerCrystalDust:N0}/{dustAmount:N0} Pó de Estrela).");
 
             int tier = Math.Max(1, Math.Min(6, (int)targetDef.RarityTier));
             double tierMult = GetCrystalDustTierMultiplier(tier);
-            int xpGain = Math.Max(1, (int)Math.Round((dustAmount * WeaponXpPerCrystalDust) / tierMult));
+            double xpGainRaw = Math.Round(((double)dustAmount * WeaponXpPerCrystalDust) / tierMult);
+            long xpGainLong = xpGainRaw < 1.0 ? 1L : (xpGainRaw >= int.MaxValue ? (long)int.MaxValue : (long)xpGainRaw);
+            int xpGain = (int)xpGainLong;
 
             int prevLv = rec.EnhanceLevel;
             playerCrystalDust -= dustAmount;
-            rec.CurrentXp += xpGain;
+            long curXp = Math.Max(0L, (long)rec.CurrentXp) + xpGainLong;
             rec.TotalAttempts++;
 
-            while (rec.EnhanceLevel < MaxEnhanceLevel)
+            while (rec.EnhanceLevel < MaxCombatAutoEnhanceLevel)
             {
                 int req = GetRequiredXpForTargetLevel(rec.EnhanceLevel + 1);
-                if (req <= 0 || rec.CurrentXp < req) break;
-                rec.CurrentXp -= req;
+                if (req <= 0 || curXp < req) break;
+                curXp -= req;
                 rec.EnhanceLevel++;
                 rec.TotalSuccesses++;
             }
-            if (rec.EnhanceLevel >= MaxEnhanceLevel)
-                rec.CurrentXp = 0;
 
-            AddSymbolicTypeMasteryXp(state, ResolveWeaponKind(targetDef), xpGain, rec.EnhanceLevel);
+            if (rec.EnhanceLevel >= MaxEnhanceLevel)
+            {
+                rec.CurrentXp = 0;
+            }
+            else if (rec.EnhanceLevel >= MaxCombatAutoEnhanceLevel)
+            {
+                int capReq = GetRequiredXpForTargetLevel(rec.EnhanceLevel + 1);
+                rec.CurrentXp = capReq > 0
+                    ? (int)Math.Min((long)capReq, curXp)
+                    : (int)Math.Min((long)int.MaxValue, curXp);
+            }
+            else
+            {
+                rec.CurrentXp = (int)Math.Min((long)int.MaxValue, curXp);
+            }
+
+            AddSymbolicTypeMasteryXp(state, ResolveWeaponKind(targetDef), xpGainLong, rec.EnhanceLevel);
 
             bool leveledUp = rec.EnhanceLevel > prevLv;
             int nextReq = rec.EnhanceLevel < MaxEnhanceLevel ? GetRequiredXpForTargetLevel(rec.EnhanceLevel + 1) : 0;
@@ -946,9 +1020,11 @@ namespace PlanetDiscover.Core.Items
             if (!inventory.RemoveItem(sacrificeWeaponId, quantity))
                 return Fail("Falha ao remover arma sacrificada do inventário.");
 
-            int xpGained = GetSacrificeXpForTier(targetTier) * quantity;
-            rec.CurrentXp = Math.Min(cost.XpRequired, rec.CurrentXp + xpGained);
-            AddSymbolicTypeMasteryXp(state, ResolveWeaponKind(targetDef), xpGained, rec.EnhanceLevel);
+            long xpGainedLong = (long)GetSacrificeXpForTier(targetTier) * quantity;
+            int xpGained = xpGainedLong > int.MaxValue ? int.MaxValue : (int)xpGainedLong;
+            long newCurXp = Math.Max(0L, (long)rec.CurrentXp) + xpGainedLong;
+            rec.CurrentXp = (int)Math.Min((long)cost.XpRequired, newCurXp);
+            AddSymbolicTypeMasteryXp(state, ResolveWeaponKind(targetDef), xpGainedLong, rec.EnhanceLevel);
 
             bool ready = rec.CurrentXp >= cost.XpRequired;
             return new BlacksmithUpgradeResult
@@ -1045,6 +1121,7 @@ namespace PlanetDiscover.Core.Items
             if (rollSuccess < effectiveChance)
             {
                 rec.EnhanceLevel = cost.TargetLevel;
+                rec.CurrentXp = 0;
                 rec.ConsecutiveFails = 0;
                 rec.TotalSuccesses++;
                 AddSymbolicTypeMasteryXp(state, kind, 0, rec.EnhanceLevel);
@@ -1093,6 +1170,9 @@ namespace PlanetDiscover.Core.Items
             if (cost.RegressionChance > 0f && rollReg < cost.RegressionChance)
             {
                 rec.EnhanceLevel = Math.Max(0, cost.RegressionTargetLevel);
+                int regNextReq = GetRequiredXpForTargetLevel(rec.EnhanceLevel + 1);
+                if (regNextReq > 0 && rec.CurrentXp > regNextReq)
+                    rec.CurrentXp = regNextReq;
                 rec.TotalRegressions++;
                 return new BlacksmithUpgradeResult
                 {

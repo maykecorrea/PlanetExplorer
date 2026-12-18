@@ -218,6 +218,24 @@ namespace PlanetDiscover.Presentation
                         tr.localPosition = new Vector3(0f, 0.12f + hop, 0.42f);
                         break;
 
+                    case StatusEffectType.Poison:
+                        tr.Rotate(0f, 24f * dt, 0f, Space.Self);
+                        break;
+
+                    case StatusEffectType.Burn:
+                        tr.Rotate(0f, -42f * dt, 0f, Space.Self);
+                        break;
+
+                    case StatusEffectType.Berserk:
+                        float ragePulse = 1.0f + Mathf.Sin(_animClock * 6.2f) * 0.08f;
+                        tr.localScale = new Vector3(ragePulse, 1f, ragePulse);
+                        tr.Rotate(0f, 68f * dt, 0f, Space.Self);
+                        break;
+
+                    case StatusEffectType.Pressagio:
+                        tr.Rotate(0f, -32f * dt, 0f, Space.Self);
+                        break;
+
                     default:
                         break;
                 }
@@ -342,22 +360,29 @@ namespace PlanetDiscover.Presentation
                 // ==================== 16 DEBUFFS (UPGRADE AAA — MESMA TRANSPARÊNCIA 25% NAS AURAS) ====================
                 case StatusEffectType.Poison:
                 {
-                    // Vórtice de névoa tóxica verde-ácido (Smoke Dissolve) + partículas
-                    root.transform.localPosition = new Vector3(0f, 0.12f, 0f);
-                    Color col = new Color(0.46f, 1.00f, 0.22f, 0.88f);
-                    CreateAaaStatusMesh(root.transform, "PoisonVortex", VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.SmokeDissolve, VfxTextureKind.SmokeDissolve, Vector3.zero, new Vector3(0.55f, 0.55f, 0.55f), Quaternion.identity, col, 2.2f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
-                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * auraAlphaScale), 20f, 0.22f, 0.75f, 0.45f);
+                    // Névoa tóxica baixa rente ao chão (0.2..1.5 m) com anel de corrosão e bolhas/esporos esmeralda (ZERO cone/tornadinho!)
+                    root.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+                    Color col = new Color(0.32f, 0.96f, 0.40f, 0.86f);
+                    Color acidRim = new Color(0.62f, 1.00f, 0.24f, 0.72f);
+                    CreateAaaStatusMesh(root.transform, "PoisonVortex", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
+                        VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.86f, 0.86f, 0.86f), Quaternion.identity, col, 1.85f * auraEmissionScale, 0.35f, 0f, auraAlphaScale);
+                    CreateAaaStatusMesh(root.transform, "PoisonSporeHalo", VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing,
+                        VfxTextureKind.FluidWisps, VfxTextureKind.SmokeDissolve, new Vector3(0f, 0.12f, 0f), new Vector3(0.46f, 0.22f, 0.46f), Quaternion.identity, acidRim, 1.55f * auraEmissionScale, -0.45f, 0f, auraAlphaScale * 0.75f);
+                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * auraAlphaScale), 16f, 0.24f, 0.62f, 0.52f, microShapeMode: 4);
                     break;
                 }
 
                 case StatusEffectType.Burn:
                 {
-                    root.transform.localPosition = new Vector3(0f, 0.16f, 0f);
-                    Color col = new Color(1.00f, 0.38f, 0.10f, 0.90f);
-                    CreateAaaStatusMesh(root.transform, "BurnFunnel", VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.58f, 0.62f, 0.58f), Quaternion.identity, col, 2.8f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
-                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * auraAlphaScale), 22f, 0.20f, 1.15f, 0.38f);
+                    // Brasa incandescente baixa no solo + fita fina de calor (ZERO cone/funil gigante!)
+                    root.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+                    Color col = new Color(1.00f, 0.42f, 0.12f, 0.88f);
+                    Color goldFlame = new Color(1.00f, 0.78f, 0.24f, 0.78f);
+                    CreateAaaStatusMesh(root.transform, "BurnFunnel", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
+                        VfxTextureKind.GroundCrack, VfxTextureKind.SmokeDissolve, Vector3.zero, new Vector3(0.84f, 0.84f, 0.84f), Quaternion.identity, col, 2.2f * auraEmissionScale, 0.25f, 0f, auraAlphaScale);
+                    CreateAaaStatusMesh(root.transform, "BurnEmberRibbon", VfxMeshKind.RibbonSpiral, VfxShaderKind.EnergyFresnel,
+                        VfxTextureKind.FluidWisps, VfxTextureKind.SmokeDissolve, new Vector3(0f, 0.06f, 0f), new Vector3(0.46f, 0.34f, 0.46f), Quaternion.identity, goldFlame, 1.9f * auraEmissionScale, 0.85f, 3.4f, auraAlphaScale * 0.80f, useEnergyRibbon: true);
+                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * auraAlphaScale), 20f, 0.18f, 0.92f, 0.42f, microShapeMode: 1);
                     break;
                 }
 
@@ -449,11 +474,12 @@ namespace PlanetDiscover.Presentation
 
                 case StatusEffectType.Berserk:
                 {
-                    root.transform.localPosition = new Vector3(0f, 0.16f, 0f);
-                    Color col = new Color(0.98f, 0.16f, 0.18f, 0.92f);
-                    CreateAaaStatusMesh(root.transform, "BerserkAura", VfxMeshKind.VortexFunnel, VfxShaderKind.EnergyFresnel,
-                        VfxTextureKind.SmokeDissolve, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.65f, 0.72f, 0.65f), Quaternion.identity, col, 3.0f * auraEmissionScale, 0.6f, 0f, auraAlphaScale);
-                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * auraAlphaScale), 26f, 0.22f, 1.35f, 0.35f);
+                    // Anel pulsante carmesim rente ao chão + faíscas de fúria (ZERO cone invertido!)
+                    root.transform.localPosition = new Vector3(0f, 0.10f, 0f);
+                    Color col = new Color(0.98f, 0.18f, 0.20f, 0.90f);
+                    CreateAaaStatusMesh(root.transform, "BerserkAura", VfxMeshKind.ShockwaveTorus, VfxShaderKind.ShockwaveRing,
+                        VfxTextureKind.ShockwaveRing, VfxTextureKind.FluidWisps, Vector3.zero, new Vector3(0.56f, 0.30f, 0.56f), Quaternion.identity, col, 2.4f * auraEmissionScale, 0.8f, 0f, auraAlphaScale);
+                    AddSoftParticles(root.transform, new Color(col.r, col.g, col.b, col.a * auraAlphaScale), 22f, 0.18f, 1.10f, 0.38f, microShapeMode: 1);
                     break;
                 }
 
@@ -504,6 +530,16 @@ namespace PlanetDiscover.Presentation
                     break;
                 }
 
+                case StatusEffectType.Pressagio:
+                {
+                    // Selo estelar índigo-dourado invertido sob os pés (nunca cone vertical!)
+                    root.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+                    Color col = new Color(0.71f, 0.43f, 1.00f, 0.84f);
+                    CreateAaaStatusMesh(root.transform, "PressagioSeal", VfxMeshKind.GroundDisc, VfxShaderKind.GroundRuneDecal,
+                        VfxTextureKind.AnuCircle, VfxTextureKind.CausticsFine, Vector3.zero, Vector3.one * 0.86f, Quaternion.identity, col, 1.9f * auraEmissionScale, -0.55f, 0f, auraAlphaScale * 0.88f);
+                    break;
+                }
+
                 default:
                     SafeDestroy(root);
                     return null;
@@ -526,10 +562,24 @@ namespace PlanetDiscover.Presentation
             float emission = 2.4f,
             float spinSpeed = 0.6f,
             float fresnelPower = 0f,
-            float alphaScale = 1f)
+            float alphaScale = 1f,
+            bool useEnergyRibbon = false)
         {
+            // Trava absoluta anti-tornadinho: nenhuma aura de status pode instanciar o cone invertido VortexFunnel!
+            if (meshKind == VfxMeshKind.VortexFunnel)
+            {
+                meshKind = VfxMeshKind.RibbonSpiral;
+                useEnergyRibbon = true;
+                localScale = new Vector3(
+                    Mathf.Min(localScale.x, 0.56f),
+                    Mathf.Min(localScale.y, 0.36f),
+                    Mathf.Min(localScale.z, 0.56f));
+                if (fresnelPower <= 0f) fresnelPower = 3.4f;
+            }
+
             var mesh = VfxObjectPoolAndLibrary.GetMesh(meshKind);
-            var mat = VfxObjectPoolAndLibrary.GetTemplateMaterial(shaderKind);
+            var mat = (useEnergyRibbon ? SkillWorldVfx.EnergyRibbonMaterial() : null)
+                ?? VfxObjectPoolAndLibrary.GetTemplateMaterial(shaderKind);
             if (mesh == null || mat == null)
                 return CreateGlowingPrimitive(parent, PrimitiveType.Sphere, name, localPos, localScale * 0.5f, localRot, new Color(col.r, col.g, col.b, col.a * alphaScale));
 
@@ -556,7 +606,7 @@ namespace PlanetDiscover.Presentation
             mpb.SetColor("_RimColor", new Color(col.r * 1.8f + 0.30f, col.g * 1.8f + 0.30f, col.b * 1.8f + 0.30f, 1f));
             mpb.SetColor("_AccentColor", new Color(col.r * 1.6f + 0.25f, col.g * 1.6f + 0.25f, col.b * 1.6f + 0.25f, 1f));
             mpb.SetFloat("_EmissionPower", emission);
-            mpb.SetFloat("_Alpha", Mathf.Clamp01(col.a * alphaScale));
+            mpb.SetFloat("_Alpha", Mathf.Clamp(col.a * alphaScale, 0f, SkillVfxArchetypeCatalog.MaxStatusAuraAlpha));
             mpb.SetFloat("_SpinSpeed", spinSpeed);
             if (fresnelPower > 0f) mpb.SetFloat("_FresnelPower", fresnelPower);
             mr.SetPropertyBlock(mpb);
@@ -586,7 +636,7 @@ namespace PlanetDiscover.Presentation
             return go;
         }
 
-        private static void AddSoftParticles(Transform parent, Color col, float rate, float size, float speed, float radius)
+        private static void AddSoftParticles(Transform parent, Color col, float rate, float size, float speed, float radius, int microShapeMode = 0)
         {
             var psGo = new GameObject("Particles");
             psGo.transform.SetParent(parent, false);
@@ -595,7 +645,7 @@ namespace PlanetDiscover.Presentation
             var main = ps.main;
             main.loop = true;
             main.playOnAwake = true;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.4f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.35f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.6f, speed);
             main.startSize = new ParticleSystem.MinMaxCurve(size * 0.7f, size * 1.2f);
             main.startColor = col;
@@ -619,7 +669,7 @@ namespace PlanetDiscover.Presentation
             colLife.color = new ParticleSystem.MinMaxGradient(grad);
 
             var psr = psGo.GetComponent<ParticleSystemRenderer>();
-            psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(0)
+            psr.sharedMaterial = VfxObjectPoolAndLibrary.GetMicroParticleMaterial(microShapeMode)
                 ?? SkillWorldVfx.MaterialFor(GetSoftGlowTexture(), additive: true);
             psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             psr.receiveShadows = false;

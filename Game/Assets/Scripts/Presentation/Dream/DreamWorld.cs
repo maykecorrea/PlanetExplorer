@@ -22,6 +22,27 @@ namespace PlanetDiscover.Presentation.Dream
         public bool Consumed;
     }
 
+    public enum DreamInteractableKind
+    {
+        Chest = 0,
+        AbyssChest = 1,
+        Cocoon = 2,
+        TalkingVase = 3,
+        LooseDoor = 4,
+        EndlessArch = 5,
+        RandomPortal = 6,
+        FakeWall = 7
+    }
+
+    /// <summary>Marcador oficial <see cref="IWorldInteractable"/> dos interagíveis/portais do Mundo dos Sonhos.</summary>
+    public sealed class DreamInteractableStation : MonoBehaviour, IWorldInteractable
+    {
+        public string StationId = "";
+        public DreamInteractableKind Kind;
+        public float SearchRadiusMeters = 2.4f;
+        public float VisualSearchRadiusMeters => Mathf.Max(0.8f, SearchRadiusMeters);
+    }
+
     /// <summary>Portal "aleatório": instável (salta entre âncoras) até o Anel Lúcido estabilizá-lo.</summary>
     public sealed class DreamRandomPortal
     {

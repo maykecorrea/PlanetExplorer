@@ -285,10 +285,14 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    rockObj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    SafeDestroy(rockObj.GetComponent<Collider>());
-                    rockObj.transform.SetParent(rockPivot, false);
-                    rockObj.transform.localScale = new Vector3(body.Radius * 2.1f, body.Radius * 1.75f, body.Radius * 2.25f);
+                    rockObj = InstantiateSpacePropOrSmoothFallback(
+                        "Models/SpaceProps/space_gravity_well_core",
+                        "CometBlackRockMesh",
+                        rockPivot,
+                        fitTargetRadius: body.Radius,
+                        fallbackLonSegs: 16,
+                        fallbackLatSegs: 12);
+                    rockObj.transform.localScale = Vector3.Scale(rockObj.transform.localScale, new Vector3(1.05f, 0.88f, 1.12f));
                 }
 
                 var rockRenderers = rockObj.GetComponentsInChildren<Renderer>(true);

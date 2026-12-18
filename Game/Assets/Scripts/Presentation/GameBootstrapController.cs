@@ -989,13 +989,14 @@ namespace PlanetDiscover.Presentation
             string pid = planetId.Trim().ToLowerInvariant();
             if (pid.Contains("khardun"))
                 return GameBgmTrack.KharDunDesert;
-            if (pid.Contains("vaelmora") || pid.Contains("oceania"))
+            if (pid.Contains("vaelmora") || pid.Contains("oceania") || pid.Contains("vyr"))
                 return GameBgmTrack.VaelMora;
             if (pid.Contains("ferrum") || pid.Contains("vulcan"))
                 return GameBgmTrack.FerrumIX;
             if (pid.Contains("miragem") || pid.Contains("duna") || pid.Contains("kharak"))
                 return GameBgmTrack.MiragemDeVidro;
-            if (pid.Contains("no_zero") || pid.Contains("cristal") || pid.Contains("fenda") || pid.Contains("anu_core"))
+            if (pid.Contains("no_zero") || pid.Contains("no-zero") || pid.Contains("nozero") || pid.Contains("aetherion")
+                || pid.Contains("cristal") || pid.Contains("fenda") || pid.Contains("anu_core"))
                 return GameBgmTrack.NoZero;
             return GameBgmTrack.TerraNovaBase;
         }
@@ -3170,10 +3171,40 @@ namespace PlanetDiscover.Presentation
                     loadingMapId = PlanetDiscover.Core.FerrumIX.FerrumIXIds.LoadingMapId;
                     return true;
                 }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.NoZero.NoZeroIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Core.NoZero.NoZeroIds.SceneName;
+                    loadingMapId = PlanetDiscover.Core.NoZero.NoZeroIds.LoadingMapId;
+                    return true;
+                }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SceneName;
+                    loadingMapId = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LoadingMapId;
+                    return true;
+                }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName;
+                    loadingMapId = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.LoadingMapId;
+                    return true;
+                }
                 if (string.Equals(explicitScene, "Scene_MotherShip_Base", StringComparison.OrdinalIgnoreCase))
                 {
                     targetScene = "Scene_MotherShip_Base";
                     loadingMapId = "mothership_hub";
+                    return true;
+                }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.World.AureaNexoWorldData.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Core.World.AureaNexoWorldData.SceneName;
+                    loadingMapId = PlanetDiscover.Core.World.AureaNexoWorldData.MapLoadingId;
+                    return true;
+                }
+                if (string.Equals(explicitScene, PlanetDiscover.Core.World.HangarInteriorGridData.SceneName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetScene = PlanetDiscover.Core.World.HangarInteriorGridData.SceneName;
+                    loadingMapId = PlanetDiscover.Core.World.HangarInteriorGridData.LoadingMapId;
                     return true;
                 }
                 if (string.Equals(explicitScene, "PlanetDiscover", StringComparison.OrdinalIgnoreCase))
@@ -3226,6 +3257,62 @@ namespace PlanetDiscover.Presentation
             {
                 targetScene = PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName;
                 loadingMapId = PlanetDiscover.Core.FerrumIX.FerrumIXIds.LoadingMapId;
+                return true;
+            }
+
+            bool savedInNoZero = !string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                                 && (session.CurrentSaveLocationLabel.IndexOf("Nó-Zero", StringComparison.OrdinalIgnoreCase) >= 0
+                                     || session.CurrentSaveLocationLabel.IndexOf("No-Zero", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (savedInNoZero)
+            {
+                targetScene = PlanetDiscover.Core.NoZero.NoZeroIds.SceneName;
+                loadingMapId = PlanetDiscover.Core.NoZero.NoZeroIds.LoadingMapId;
+                return true;
+            }
+
+            bool savedInMiragem = !string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                                  && session.CurrentSaveLocationLabel.IndexOf("Miragem de Vidro", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (savedInMiragem)
+            {
+                targetScene = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SceneName;
+                loadingMapId = PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LoadingMapId;
+                return true;
+            }
+
+            bool savedInSelvaVyr = !string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                                   && (session.CurrentSaveLocationLabel.IndexOf("Selva de Vyr", StringComparison.OrdinalIgnoreCase) >= 0
+                                       || session.CurrentSaveLocationLabel.IndexOf("Selva Venenosa de Vyr", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (savedInSelvaVyr)
+            {
+                targetScene = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName;
+                loadingMapId = PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.LoadingMapId;
+                return true;
+            }
+
+            bool savedInAureaNexo = !string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                                    && (session.CurrentSaveLocationLabel.IndexOf("Áurea-Nexo", StringComparison.OrdinalIgnoreCase) >= 0
+                                        || session.CurrentSaveLocationLabel.IndexOf("Áurea Nexo", StringComparison.OrdinalIgnoreCase) >= 0
+                                        || session.CurrentSaveLocationLabel.IndexOf("Aurea-Nexo", StringComparison.OrdinalIgnoreCase) >= 0
+                                        || session.CurrentSaveLocationLabel.IndexOf("Aurea Nexo", StringComparison.OrdinalIgnoreCase) >= 0
+                                        || session.CurrentSaveLocationLabel.IndexOf(PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetNamePt, StringComparison.OrdinalIgnoreCase) >= 0
+                                        || session.CurrentSaveLocationLabel.IndexOf(PlanetDiscover.Core.World.AureaNexoWorldData.ConfederatedPlanetNameEn, StringComparison.OrdinalIgnoreCase) >= 0);
+            if (savedInAureaNexo)
+            {
+                targetScene = PlanetDiscover.Core.World.AureaNexoWorldData.SceneName;
+                loadingMapId = PlanetDiscover.Core.World.AureaNexoWorldData.MapLoadingId;
+                return true;
+            }
+
+            bool savedInHangar360 = !string.IsNullOrWhiteSpace(session.CurrentSaveLocationLabel)
+                                    && (session.CurrentSaveLocationLabel.IndexOf("Hangar 360", StringComparison.OrdinalIgnoreCase) >= 0
+                                        || session.CurrentSaveLocationLabel.IndexOf("Hangar Espacial", StringComparison.OrdinalIgnoreCase) >= 0
+                                        || session.CurrentSaveLocationLabel.IndexOf("Space Hangar", StringComparison.OrdinalIgnoreCase) >= 0
+                                        || session.CurrentSaveLocationLabel.IndexOf("Hangar das Naves", StringComparison.OrdinalIgnoreCase) >= 0
+                                        || session.CurrentSaveLocationLabel.IndexOf("Ship Hangar", StringComparison.OrdinalIgnoreCase) >= 0);
+            if (savedInHangar360)
+            {
+                targetScene = PlanetDiscover.Core.World.HangarInteriorGridData.SceneName;
+                loadingMapId = PlanetDiscover.Core.World.HangarInteriorGridData.LoadingMapId;
                 return true;
             }
 
@@ -4161,6 +4248,63 @@ namespace PlanetDiscover.Presentation
                 {
                     UnityEngine.SceneManagement.SceneManager.LoadScene(
                         PlanetDiscover.Core.FerrumIX.FerrumIXIds.SceneName,
+                        UnityEngine.SceneManagement.LoadSceneMode.Single);
+                }
+                return;
+            }
+
+            // Capítulo IV — Nó-Zero (planet_cristal): Megaestrutura dos Loops · Rhea Voss · Sentinela do Ontem · Cristal do Passado 4/7
+            if (TerraNovaOrbitalEntryRules.IsNoZeroPlanetId(planetId)
+                && Application.CanStreamedLevelBeLoaded(PlanetDiscover.Core.NoZero.NoZeroIds.SceneName))
+            {
+                Session?.NotifyWorldPlanetVisited(PlanetDiscover.Core.NoZero.NoZeroIds.SpacePlanetId);
+                Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (!MapTransitionLoadingController.TransitionToScene(
+                    PlanetDiscover.Core.NoZero.NoZeroIds.SceneName,
+                    PlanetDiscover.Core.NoZero.NoZeroIds.LoadingMapId,
+                    Session))
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(
+                        PlanetDiscover.Core.NoZero.NoZeroIds.SceneName,
+                        UnityEngine.SceneManagement.LoadSceneMode.Single);
+                }
+                return;
+            }
+
+            // Capítulo V — Miragem de Vidro (planet_duna): Oráculo Silencioso · Lucien Vey · Parasita Psíquico · Cristal do Futuro 5/7
+            if (TerraNovaOrbitalEntryRules.IsMiragemPlanetId(planetId)
+                && Application.CanStreamedLevelBeLoaded(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SceneName))
+            {
+                Session?.NotifyWorldPlanetVisited(PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SpacePlanetId);
+                Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (!MapTransitionLoadingController.TransitionToScene(
+                    PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SceneName,
+                    PlanetDiscover.Core.MiragemDeVidro.MiragemIds.LoadingMapId,
+                    Session))
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(
+                        PlanetDiscover.Core.MiragemDeVidro.MiragemIds.SceneName,
+                        UnityEngine.SceneManagement.LoadSceneMode.Single);
+                }
+                return;
+            }
+
+            // Capítulo VI — Selva Venenosa de Vyr (planet_vyr): Copa-Mãe · Nyra Astria · Alquimista Corrompido · Cristal da Vida 6/7
+            if (TerraNovaOrbitalEntryRules.IsSelvaVyrPlanetId(planetId)
+                && Application.CanStreamedLevelBeLoaded(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName))
+            {
+                Session?.NotifyWorldPlanetVisited(PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SpacePlanetId);
+                Session?.KoorDwarfMerchant?.ClearBuybackOnLeaveShip();
+                KharDunSceneRuntimeController.SharedPhase1Session = Session;
+                if (!MapTransitionLoadingController.TransitionToScene(
+                    PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName,
+                    PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.LoadingMapId,
+                    Session))
+                {
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(
+                        PlanetDiscover.Core.SelvaVyr.SelvaVyrIds.SceneName,
                         UnityEngine.SceneManagement.LoadSceneMode.Single);
                 }
                 return;

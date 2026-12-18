@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using PlanetDiscover.Backend;
+using PlanetDiscover.Core.Characters;
 using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Monsters;
 using UnityEngine;
@@ -120,7 +121,7 @@ namespace PlanetDiscover.Presentation
             // Combate Fisico, Classes & Armas
             { HeroMotionState.StrikeObject,           "batendoemobjeto" },
             { HeroMotionState.MeleeDownwardAttack,    "Standing Melee Attack Downward" },
-            { HeroMotionState.CriticalStepBackAttack, "ataquecriticalandaumacasapratras" },
+            { HeroMotionState.CriticalStepBackAttack, "Sword_and_Shield_Pack_sword and shield slash (5)" },
             { HeroMotionState.MonkClassStrike,        "golpedaclassemonk" },
             { HeroMotionState.CapoeiraStrike,         "Capoeira_Pack_armada" },
             { HeroMotionState.ArcherShootArrow,       "Shooting Arrow" },
@@ -328,6 +329,7 @@ namespace PlanetDiscover.Presentation
         private void Awake()
         {
             CacheBindPoseArmRotations();
+            CaptureCervicalBindPose();
             LoadAllClipsFromResources();
             InitializePlayableGraph();
         }
@@ -379,6 +381,7 @@ namespace PlanetDiscover.Presentation
                 ApplyStanceBodyYawCorrection();
                 if (_idleDriver != null && _idleDriver.enabled) _idleDriver.ApplyNow(step);
                 if (_footPlanting != null && _footPlanting.enabled) _footPlanting.ApplyNow(step);
+                ApplyPhysiologicalCervicalClamp();
             }
         }
 
@@ -404,6 +407,7 @@ namespace PlanetDiscover.Presentation
             ApplyStanceBodyYawCorrection();
             if (_idleDriver != null && _idleDriver.enabled)
                 _idleDriver.ApplyNow(0f);
+            ApplyPhysiologicalCervicalClamp();
         }
 
         /// <summary>Liga ou desliga o IK de adaptação ao terreno (<see cref="HumanoidFootPlanting"/>) nesta instância (palcos 3D de UI mantêm desligado).</summary>
@@ -615,12 +619,34 @@ namespace PlanetDiscover.Presentation
             if (IsInCombatStance == inCombat) return;
             IsInCombatStance = inCombat;
 
-            if (ActiveWeaponPreset != null && !_isMonsterHumanoidLocomotion)
+            if (!_isMonsterHumanoidLocomotion)
             {
-                OverrideStateClip(HeroMotionState.IdleOrStop, inCombat ? ActiveWeaponPreset.CombatIdleClip : ResolveRelaxedIdleClipName());
-                OverrideStateClip(HeroMotionState.HeroWalk1, inCombat ? ActiveWeaponPreset.WalkForwardClip : (ActiveProfile?.WalkClip ?? "ANDARDOHEROI1"));
-                OverrideStateClip(HeroMotionState.RunForward, inCombat ? ActiveWeaponPreset.RunForwardClip : (ActiveProfile?.RunClip ?? "Running"));
-                OverrideStateClip(HeroMotionState.SprintForward, inCombat ? ActiveWeaponPreset.RunForwardClip : (ActiveProfile?.RunClip ?? "Running"));
+                string combatIdleClip = null;
+                if (_arcanaPersonalityActive && _activeArcanaGenderSet != null)
+                {
+                    combatIdleClip = _activeArcanaGenderSet.CombatStanceClip;
+                }
+                else if (ActiveWeaponStyle == WeaponMotionStyle.ArcaneStaffOrOrb)
+                {
+                    combatIdleClip = ArcanaClassAnimationProfileCatalog.ResolveSafeUprightStaffCombatStance(
+                        ActiveArcanaClassId, ResolveEffectiveIsFemale());
+                }
+                else if (ActiveWeaponPreset != null)
+                {
+                    combatIdleClip = ActiveWeaponPreset.CombatIdleClip;
+                }
+
+                if (inCombat && !string.IsNullOrEmpty(combatIdleClip))
+                    OverrideStateClip(HeroMotionState.IdleOrStop, combatIdleClip);
+                else if (!inCombat)
+                    OverrideStateClip(HeroMotionState.IdleOrStop, ResolveRelaxedIdleClipName());
+
+                if (ActiveWeaponPreset != null)
+                {
+                    OverrideStateClip(HeroMotionState.HeroWalk1, inCombat ? ActiveWeaponPreset.WalkForwardClip : (ActiveProfile?.WalkClip ?? "ANDARDOHEROI1"));
+                    OverrideStateClip(HeroMotionState.RunForward, inCombat ? ActiveWeaponPreset.RunForwardClip : (ActiveProfile?.RunClip ?? "Running"));
+                    OverrideStateClip(HeroMotionState.SprintForward, inCombat ? ActiveWeaponPreset.RunForwardClip : (ActiveProfile?.RunClip ?? "Running"));
+                }
             }
             EnsureFastGaitClip();
 
@@ -646,11 +672,17 @@ namespace PlanetDiscover.Presentation
 
             _comboWindowTimer = ComboWindowSeconds;
 
-            // Prioridade 100% para a assinatura única do personagem (Lendário / Arcano / Protagonista)
-            // — garantindo que NENHUM personagem copie o jeito de bater de outro!
+            // Prioridade 1: Combo 3-Tempos exclusivo da Classe Arcana (Job Class) ativa!
+            // Prioridade 2: Assinatura do perfil (Lendário / Protagonista) ou preset da arma equipada.
             string clipName = null;
             float profileBaseSpeed = _comboStepIndex == 2 ? 1.05f : 1.16f;
-            if (ActiveProfile != null)
+            string arcanaComboClip = ResolveArcanaComboClipForStep(_comboStepIndex, out var arcanaStep);
+            if (!string.IsNullOrEmpty(arcanaComboClip) && arcanaStep != null)
+            {
+                clipName = arcanaComboClip;
+                profileBaseSpeed = arcanaStep.PlaybackSpeed;
+            }
+            else if (ActiveProfile != null)
             {
                 clipName = _comboStepIndex == 0 ? ActiveProfile.Attack1Clip
                     : (_comboStepIndex == 1 ? ActiveProfile.Attack2Clip : ActiveProfile.Attack3Clip);
@@ -975,6 +1007,12 @@ namespace PlanetDiscover.Presentation
 
         private string ResolveRelaxedIdleClipName()
         {
+            if (_arcanaPersonalityActive && _activeArcanaGenderSet != null)
+            {
+                string arcanaIdle = ResolveArcanaExplorationIdleClipName();
+                if (!string.IsNullOrEmpty(arcanaIdle) && LoadClipByResourceName(arcanaIdle) != null)
+                    return arcanaIdle;
+            }
             if (!string.IsNullOrEmpty(_preferredIdleClipOverride) && LoadClipByResourceName(_preferredIdleClipOverride) != null)
                 return _preferredIdleClipOverride;
             if (ActiveProfile != null && !string.IsNullOrEmpty(ActiveProfile.IdleClip))
@@ -1063,6 +1101,8 @@ namespace PlanetDiscover.Presentation
             ActiveProfile = CharacterActionProfileCatalog.GetProfile(profileId);
             IsInCombatStance = combatStance;
             _armBindResolved = false;
+            _arcanaPersonalityActive = false;
+            UpdateProtagonistAutoSyncEligibility(profileId);
             // Limpa override antigo ao trocar de perfil para jamais vazar gênero do personagem anterior,
             // ou aplica imediatamente o override explícito informado (ex.: gênero do Avatar Customizado).
             _preferredIdleClipOverride = string.IsNullOrWhiteSpace(preferredIdleClipOverride)
@@ -1130,18 +1170,37 @@ namespace PlanetDiscover.Presentation
                 return;
             }
 
-            // Para golpe básico, alterna os 3 hits do combo personalizado da classe/herói!
+            // Para golpe básico, alterna os 3 hits do combo personalizado da Classe Arcana / herói!
             string clipName = spec.AnimationClip;
-            if (string.Equals(skillId, "skill_basic_strike", StringComparison.OrdinalIgnoreCase) && ActiveProfile != null)
+            float animSpeed = spec.AnimSpeed;
+            if (string.Equals(skillId, "skill_basic_strike", StringComparison.OrdinalIgnoreCase))
             {
                 _comboStepIndex = (_comboStepIndex + 1) % 3;
-                clipName = _comboStepIndex == 0 ? ActiveProfile.Attack1Clip
-                    : (_comboStepIndex == 1 ? ActiveProfile.Attack2Clip : ActiveProfile.Attack3Clip);
+                string arcanaCombo = ResolveArcanaComboClipForStep(_comboStepIndex, out var stepSpec);
+                if (!string.IsNullOrEmpty(arcanaCombo) && stepSpec != null)
+                {
+                    clipName = arcanaCombo;
+                    animSpeed = stepSpec.PlaybackSpeed;
+                }
+                else if (ActiveProfile != null)
+                {
+                    clipName = _comboStepIndex == 0 ? ActiveProfile.Attack1Clip
+                        : (_comboStepIndex == 1 ? ActiveProfile.Attack2Clip : ActiveProfile.Attack3Clip);
+                }
+            }
+            else if (_arcanaPersonalityActive || ArcanaClassAnimationProfileCatalog.IsForbiddenCombatOrSpellClip(clipName))
+            {
+                string spellClip = ResolveArcanaSpellClipForSkill(skillId, out var spellSpec);
+                if (!string.IsNullOrEmpty(spellClip) && spellSpec != null)
+                {
+                    clipName = spellClip;
+                    animSpeed = spellSpec.PlaybackSpeed;
+                }
             }
 
             var clip = LoadClipByResourceName(clipName);
             float dur = clip != null
-                ? Mathf.Clamp(clip.length / Mathf.Max(0.4f, spec.AnimSpeed), 0.55f, 2.2f)
+                ? Mathf.Clamp(clip.length / Mathf.Max(0.4f, animSpeed), 0.55f, 2.2f)
                 : fallbackDuration;
 
             CurrentState = HeroMotionState.MagicCast1;
@@ -1151,8 +1210,8 @@ namespace PlanetDiscover.Presentation
             if (clip != null)
             {
                 _activeDynamicClipName = clipName;
-                PlaySpecificClip(clip, spec.AnimSpeed, instant: false, loop: false, blendSeconds: 0.10f);
-                BeginRealisticSwingInertiaCurve(spec.AnimSpeed, dur);
+                PlaySpecificClip(clip, animSpeed, instant: false, loop: false, blendSeconds: 0.10f);
+                BeginRealisticSwingInertiaCurve(animSpeed, dur);
             }
             else
             {
@@ -1224,6 +1283,17 @@ namespace PlanetDiscover.Presentation
         public TimedActionInfo CurrentTimedAction => _timed;
         public string CurrentTimedActionTag => _timedTag;
 
+        private static ClipMotionData ResolveMotionDataForTimedAction(string clipName, float len)
+        {
+            if (ClipMotionTable.TryGet(clipName, out var d) && d.ImpactT > 0.01f)
+                return d;
+            if (ArcanaClassAnimationProfileCatalog.TryGetAuthoredClipThreePhaseTiming(clipName, out var authored))
+            {
+                return new ClipMotionData(len, 0f, -1f, authored.AnticipationEnd01, authored.ImpactOrPeak01, authored.RecoveryStart01, "RightHand");
+            }
+            return new ClipMotionData(len, 0f, -1f, 0.25f, 0.40f, 0.60f, "");
+        }
+
         /// <summary>Calcula o tempo de um clip para que o impacto caia em <paramref name="desiredImpactSeconds"/>.</summary>
         public static TimedActionInfo ComputeTimedAction(string clipName, AnimationClip clip, float desiredImpactSeconds,
             float minPlayback = 0.8f, float maxPlayback = 2.2f, float maxTotalSeconds = 1.4f)
@@ -1231,11 +1301,7 @@ namespace PlanetDiscover.Presentation
             var info = new TimedActionInfo { ClipName = clipName, Playback = 1f, Valid = clip != null };
             if (clip == null) return info;
             float len = clip.length;
-            if (!ClipMotionTable.TryGet(clipName, out var d) || d.ImpactT <= 0.01f)
-            {
-                // Sem medida: impacto em 40% (meio típico de um golpe Mixamo), recuperação em 60%
-                d = new ClipMotionData(len, 0f, -1f, 0.25f, 0.40f, 0.60f, "");
-            }
+            var d = ResolveMotionDataForTimedAction(clipName, len);
             float start = StartNormalizedFor(d, len);
             float toImpactClip = Mathf.Max(0.02f, (d.ImpactT - start) * len);
             float pb = Mathf.Clamp(toImpactClip / Mathf.Max(0.05f, desiredImpactSeconds), minPlayback, maxPlayback);
@@ -1260,6 +1326,33 @@ namespace PlanetDiscover.Presentation
             return Mathf.Clamp(d.WindupEndT - lead, 0f, Mathf.Max(0f, d.ImpactT - 0.02f));
         }
 
+        private string RemapActionClipForArcanaIfApplicable(string clipName, HeroMotionState state, string tag)
+        {
+            if (!_isMonsterHumanoidLocomotion)
+            {
+                if (state == HeroMotionState.MagicCast1
+                    && (_arcanaPersonalityActive || ArcanaClassAnimationProfileCatalog.IsForbiddenCombatOrSpellClip(clipName)))
+                {
+                    string spellClip = ResolveArcanaSpellClipForSkill(tag, out _);
+                    if (!string.IsNullOrEmpty(spellClip))
+                        return spellClip;
+                }
+
+                if (_arcanaPersonalityActive && !string.IsNullOrEmpty(tag)
+                    && tag.StartsWith("basic_", StringComparison.OrdinalIgnoreCase)
+                    && _gunFamily == GunFamily.None)
+                {
+                    int stepIdx = 0;
+                    if (tag.Length > 6 && int.TryParse(tag.Substring(6), out int parsed) && parsed >= 1)
+                        stepIdx = parsed - 1;
+                    string comboClip = ResolveArcanaComboClipForStep(stepIdx, out _);
+                    if (!string.IsNullOrEmpty(comboClip))
+                        return comboClip;
+                }
+            }
+            return clipName;
+        }
+
         /// <summary>
         /// Toca um golpe/habilidade com tempo medido. Retorna os tempos para o combate aplicar o dano no impacto.
         /// </summary>
@@ -1267,6 +1360,7 @@ namespace PlanetDiscover.Presentation
             Vector3? faceTarget = null, float blendSeconds = 0.07f, float minPlayback = 0.8f, float maxPlayback = 2.2f, float maxTotalSeconds = 1.4f)
         {
             if (IsDead) return default;
+            clipName = RemapActionClipForArcanaIfApplicable(clipName, state, tag);
             var clip = LoadClipByResourceName(clipName);
             if (clip == null && _loadedClips.TryGetValue(state, out var stClip) && stClip != null)
             {
@@ -1285,8 +1379,7 @@ namespace PlanetDiscover.Presentation
             var info = new TimedActionInfo { ClipName = clipName, Playback = 1f, Valid = clip != null };
             if (clip == null) return info;
             float len = clip.length;
-            if (!ClipMotionTable.TryGet(clipName, out var d) || d.ImpactT <= 0.01f)
-                d = new ClipMotionData(len, 0f, -1f, 0.25f, 0.40f, 0.60f, "");
+            var d = ResolveMotionDataForTimedAction(clipName, len);
             float start = StartNormalizedFor(d, len);
             var t = PlanetDiscover.Core.Combat.AttackTimingRules.FitClip(len, start, d.ImpactT, d.RecoveryStartT, cycleSeconds, desiredImpactSeconds);
             if (!t.Valid) { info.Valid = false; return info; }
@@ -1304,6 +1397,7 @@ namespace PlanetDiscover.Presentation
             Vector3? faceTarget = null, float blendSeconds = 0.07f)
         {
             if (IsDead) return default;
+            clipName = RemapActionClipForArcanaIfApplicable(clipName, state, tag);
             var clip = LoadClipByResourceName(clipName);
             if (clip == null && _loadedClips.TryGetValue(state, out var stClip) && stClip != null)
             {
@@ -1427,6 +1521,7 @@ namespace PlanetDiscover.Presentation
             UpdateCrossfadeAndLoop(dt);
             TickTimedAction(dt);
             UpdateGunUpperBodyAimLayer(dt);
+            TickArcanaClassSessionAutoSync(dt);
 
             if (_comboWindowTimer > 0f)
                 _comboWindowTimer = Mathf.Max(0f, _comboWindowTimer - dt);
@@ -1448,8 +1543,8 @@ namespace PlanetDiscover.Presentation
 
         private void LateUpdate()
         {
-            // Mantém a pose limpa do Animator Humanoid Mixamo, girando o corpo inteiro no Hips quando necessário (StanceYaw.cs)
-            // e aplicando a camada AAA de ergonomia de punho/antebraço + curvatura/empunhadura real dos 10 dedos.
+            // Mantém a pose limpa do Animator Humanoid Mixamo, girando o corpo inteiro no Hips quando necessário (StanceYaw.cs),
+            // aplicando a camada AAA de ergonomia de punho/antebraço + dedos e o clamp fisiológico cervical.
             ApplyStanceBodyYawCorrection();
 
             if (EnableAnatomicalHandAndArmPose && !IsDead && !_playbackFrozen && _animator != null)
@@ -1470,6 +1565,8 @@ namespace PlanetDiscover.Presentation
                 float dt = _useUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
                 _anatomicalHandPose.ApplyLateUpdate(isFreeSwingAction, IsDead, dt, preserveUnarmedHands);
             }
+
+            ApplyPhysiologicalCervicalClamp();
         }
 
         private void ResolveArmBindRotationsIfNeeded()
@@ -1877,19 +1974,40 @@ namespace PlanetDiscover.Presentation
 
         public void TriggerActionById(string actionOrSkillId, float durationSeconds = 1.15f)
         {
-            if (!string.IsNullOrEmpty(actionOrSkillId) &&
-                CharacterActionProfileCatalog.AllSkillChoreographies.TryGetValue(actionOrSkillId, out var spec))
+            if (!string.IsNullOrEmpty(actionOrSkillId))
             {
-                var clip = LoadClipByResourceName(spec.AnimationClip);
-                if (clip != null)
+                if (_arcanaPersonalityActive)
                 {
-                    float dur = Mathf.Clamp(clip.length / Mathf.Max(0.4f, spec.AnimSpeed), 0.55f, 2.1f);
-                    CurrentState = HeroMotionState.MagicCast1;
-                    _actionOverrideTimer = dur;
-                    IdleElapsedSeconds = 0f;
-                    _activeDynamicClipName = spec.AnimationClip;
-                    PlaySpecificClip(clip, spec.AnimSpeed, instant: false, loop: false, blendSeconds: 0.10f);
-                    return;
+                    string arcanaSpellClip = ResolveArcanaSpellClipForSkill(actionOrSkillId, out var arcanaSpell);
+                    var spellClipObj = LoadClipByResourceName(arcanaSpellClip);
+                    if (spellClipObj != null && arcanaSpell != null)
+                    {
+                        float dur = Mathf.Clamp(spellClipObj.length / Mathf.Max(0.4f, arcanaSpell.PlaybackSpeed), 0.55f, 2.1f);
+                        CurrentState = HeroMotionState.MagicCast1;
+                        _actionOverrideTimer = dur;
+                        IdleElapsedSeconds = 0f;
+                        _activeDynamicClipName = arcanaSpellClip;
+                        PlaySpecificClip(spellClipObj, arcanaSpell.PlaybackSpeed, instant: false, loop: false, blendSeconds: 0.10f);
+                        return;
+                    }
+                }
+
+                if (CharacterActionProfileCatalog.AllSkillChoreographies.TryGetValue(actionOrSkillId, out var spec))
+                {
+                    string chosenName = ArcanaClassAnimationProfileCatalog.IsForbiddenCombatOrSpellClip(spec.AnimationClip)
+                        ? ResolveArcanaSpellClipForSkill(actionOrSkillId, out _)
+                        : spec.AnimationClip;
+                    var clip = LoadClipByResourceName(chosenName);
+                    if (clip != null)
+                    {
+                        float dur = Mathf.Clamp(clip.length / Mathf.Max(0.4f, spec.AnimSpeed), 0.55f, 2.1f);
+                        CurrentState = HeroMotionState.MagicCast1;
+                        _actionOverrideTimer = dur;
+                        IdleElapsedSeconds = 0f;
+                        _activeDynamicClipName = chosenName;
+                        PlaySpecificClip(clip, spec.AnimSpeed, instant: false, loop: false, blendSeconds: 0.10f);
+                        return;
+                    }
                 }
             }
             TriggerActionAnimation(ResolveActionMotionState(actionOrSkillId), durationSeconds);

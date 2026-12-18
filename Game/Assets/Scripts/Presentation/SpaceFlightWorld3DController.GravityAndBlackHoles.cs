@@ -364,19 +364,12 @@ namespace PlanetDiscover.Presentation
                 coreMr.sharedMaterial = coreMat;
 
                 // 2) Halo de Lenteamento Gravitacional (Billboard Gargantua: luz curvando acima e abaixo da esfera negra!)
-                var lensGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
-                lensGo.name = "EinsteinGravitationalLensHalo";
-                SafeDestroy(lensGo.GetComponent<Collider>());
-                lensGo.transform.SetParent(rootGo.transform, false);
-                lensGo.transform.localPosition = Vector3.zero;
-                lensGo.transform.localScale = Vector3.one * (bh.EventHorizonRadius * 4.55f);
-                var lensMr = lensGo.GetComponent<MeshRenderer>();
-                lensMr.shadowCastingMode = ShadowCastingMode.Off;
-                lensMr.receiveShadows = false;
                 var lensMat = CreateAccretionMaterial(accretionShader, spiralTex, $"Mat_BH_Lens_{bh.BodyId}",
                     diskInnerHdr * 1.15f, diskMidHdr * 0.92f, diskOuterHdr * 1.10f,
                     spinSpeed: 0.48f, innerR: 0.22f, outerFade: 0.95f, doppler: 0.24f, intensity: 1.18f);
-                lensMr.sharedMaterial = lensMat;
+                var lensGo = CreateMeshVisualObject("EinsteinGravitationalLensHalo", rootGo.transform, GetOrCreateUnitQuadMesh(), lensMat);
+                lensGo.transform.localPosition = Vector3.zero;
+                lensGo.transform.localScale = Vector3.one * (bh.EventHorizonRadius * 4.55f);
 
                 // 3) Disco de Acreção Relativístico Equatorial (malha circular radial de alta resolução)
                 var diskGo = new GameObject("EquatorialAccretionDisk");

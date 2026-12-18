@@ -5,6 +5,7 @@ using PlanetDiscover.Core.Combat;
 using PlanetDiscover.Core.Items;
 using PlanetDiscover.Core.VaelMora;
 using PlanetDiscover.Core.World;
+using PlanetDiscover.Presentation.Audio;
 using PlanetDiscover.Presentation.Input;
 using PlanetDiscover.Presentation.UI;
 using PlanetDiscover.Presentation.Vfx;
@@ -21,6 +22,7 @@ namespace PlanetDiscover.Presentation.VaelMora
     ///    fila de habilidade (_queuedSkillSlot) e retarget automático ao abater (CombatLogicSettings.Active.AutoTargetNextEnemyOnKill);
     ///  • Entrega real por tipo de habilidade (SkillDeliveryRules): Projétil com voo e impacto, Área com telegraph no chão, Cone, Feixe,
     ///    Investida (Dash), Passo Dimensional (BlinkBehind), Suporte (cura grupo + buffs reais MapStatusRules + remove debuffs);
+    ///  • Casting Time real (SkillCastRules + PlayerCastBarHud + CastAnim Channel/Release) e VFX de 24 arquétipos (SkillWorldVfx.SpawnArchetypeImpact);
     ///  • Impacto visceral completo: VisceralCombatImpactController, TargetHitFlash, Hit-Stop, WeaponSwingTrail, Knockback e números flutuantes;
     ///  • Tick global de PotionBuffSystem, mana passiva e cooldowns/status de toda a party;
     ///  • Mantém 100% da compatibilidade com o Abismo 2.5D e os 4 Bosses de Vael-Mora.
@@ -66,6 +68,20 @@ namespace PlanetDiscover.Presentation.VaelMora
         private System.Func<int, bool> _vmHotbarCaster;
         private bool _lastHitWasCrit;
         private bool _pendingMouseAttack;
+
+        // Estado da Máquina de Casting Time de Vael-Mora (SkillCastRules + PlayerCastBarHud + SfxBus + SkillVfxLayers)
+        private ActiveCastState _activeVmCast;
+        private ClassSkillBarSlotData _activeVmCastSlot;
+        private int _activeVmCastSlotIndex = -1;
+        private SurfaceMob _activeVmCastMob;
+        private VmBossTargetKind _activeVmCastBossKind = VmBossTargetKind.None;
+        private int _activeVmCastBossIndex = -1;
+        private bool _activeVmCastIsSupport;
+        private bool _activeVmCastIsFreeCast;
+        private bool _activeVmCastIsAbyssLegacy;
+        private bool _activeVmCastMoveHeldAtStart;
+        private bool _vmHeroTookHitDuringCast;
+        public bool IsVmHeroCastingActive => _activeVmCast != null && _activeVmCast.IsActive;
 
         public string LastCastSkillId { get; private set; } = "";
         public int LastHitDamage { get; private set; }
@@ -232,6 +248,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
             }
 
+            TickVmActiveCast(dt);
             TickVmPendingHits(dt);
             TickVmProjectiles(dt);
         }
@@ -281,6 +298,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private void ResetVmSkillRuntimeOnDeath()
         {
+            CancelVmActiveCast("death", silent: true);
             _queuedSkillSlot = -1;
             _queuedSupportSlot = null;
             _bufferedAttack = false;
@@ -296,6 +314,269 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             _vmProjectiles.Clear();
             GetComponent<WeaponBasicProjectileRunner>()?.ClearAll();
+        }
+
+        // ================================================================ Casting Time (SkillCastRules) + VFX de 24 Arquétipos
+        private PlayerCastBarHud ResolveVmCastBarHud()
+        {
+            if (_unifiedCompactHud != null && _unifiedCompactHud.CastBarHud != null)
+                return _unifiedCompactHud.CastBarHud;
+            return CompactSceneVitalsAndClassBarHud.ActiveInstance != null
+                ? CompactSceneVitalsAndClassBarHud.ActiveInstance.CastBarHud
+                : null;
+        }
+
+        private SkillVfxLayers ResolveVmHeroVfxLayers()
+        {
+            if (_hero == null) return null;
+            var layers = _hero.GetComponent<SkillVfxLayers>();
+            if (layers == null && Application.isPlaying)
+                layers = _hero.gameObject.AddComponent<SkillVfxLayers>();
+            return layers;
+        }
+
+        private bool ResolveVmHeroIsFemale()
+        {
+            if (_heroAnim != null) return _heroAnim.ResolveEffectiveIsFemale();
+            if (Session?.Avatar != null && Session.Avatar.IsConfigured) return Session.Avatar.IsFemale;
+            return Session?.Journey != null && Session.Journey.HeroIsFemale;
+        }
+
+        private float ResolveVmCastMoveSpeedMultiplier()
+        {
+            if (!IsVmHeroCastingActive || _activeVmCast.Spec == null) return 1f;
+            return SkillCastRules.ResolveMovementSpeedMultiplier(_activeVmCast.Spec.MovementMode);
+        }
+
+        private void NotifyVmHeroHitDuringCast()
+        {
+            if (IsVmHeroCastingActive) _vmHeroTookHitDuringCast = true;
+        }
+
+        private void ClearVmCastState()
+        {
+            _activeVmCast = null;
+            _activeVmCastSlot = null;
+            _activeVmCastSlotIndex = -1;
+            _activeVmCastMob = null;
+            _activeVmCastBossKind = VmBossTargetKind.None;
+            _activeVmCastBossIndex = -1;
+            _activeVmCastIsSupport = false;
+            _activeVmCastIsFreeCast = false;
+            _activeVmCastIsAbyssLegacy = false;
+            _activeVmCastMoveHeldAtStart = false;
+            _vmHeroTookHitDuringCast = false;
+        }
+
+        private void CancelVmActiveCast(string reason, bool silent = false)
+        {
+            if (_activeVmCast == null) return;
+            string sid = _activeVmCastSlot != null ? _activeVmCastSlot.SkillId : _activeVmCast.SkillId;
+            string school = _activeVmCast.Spec != null ? _activeVmCast.Spec.CastAnimationSchool : "";
+            if (_activeVmCast.IsActive)
+                SkillCastRules.TryCancelCast(_activeVmCast, reason ?? "cancel", out _);
+            if (!silent)
+            {
+                Vector3 pos = _hero != null ? _hero.position : Vector3.zero;
+                SfxBus.RaiseCastInterrupt(sid ?? "", school, pos, reason ?? "");
+                ResolveVmCastBarHud()?.InterruptCastDisplay(reason ?? "");
+            }
+            else
+            {
+                ResolveVmCastBarHud()?.Hide();
+            }
+            ResolveVmHeroVfxLayers()?.CancelCastChannelLoop();
+            _heroAnim?.CancelCastAnimation();
+            ClearVmCastState();
+        }
+
+        private bool TryStartVmSkillCast(
+            int slotIndex,
+            ClassSkillBarSlotData s,
+            SurfaceMob targetMob,
+            VmBossTargetKind bossKind,
+            int bossIndex,
+            bool isSupport,
+            bool isFreeCast,
+            bool isAbyssLegacy)
+        {
+            if (s == null || _heroUnit == null || IsVmHeroCastingActive) return false;
+            if (SkillCastRules.HasHardCcInterruptingCast(_heroUnit)) return false;
+
+            string deliveryKind = SkillCastRules.InferDeliveryKind(s.SkillId, s.Description, s.RangeMax, s.IsHeal, s.IsSelfOrPartyBuff, s.IsAreaOfEffect);
+            var spec = SkillCastRules.ResolveSpec(s.SkillId, s.RequiredLevel, s.MpCost, deliveryKind);
+            float effectiveCast = SkillCastRules.ComputeEffectiveCastSeconds(_heroUnit, spec.BaseCastSeconds);
+            if (spec.BaseCastSeconds <= 0f || effectiveCast <= 0f) return false;
+
+            // Regra absoluta de Casting Time: NUNCA deduzir MP, CD ou GCD no início — somente em CastStatePhase.Completed!
+            _activeVmCast = SkillCastRules.BeginCast(spec, _heroUnit, releaseDurationSeconds: 0f);
+            _activeVmCastSlot = s;
+            _activeVmCastSlotIndex = slotIndex;
+            _activeVmCastMob = targetMob;
+            _activeVmCastBossKind = bossKind;
+            _activeVmCastBossIndex = bossIndex;
+            _activeVmCastIsSupport = isSupport;
+            _activeVmCastIsFreeCast = isFreeCast;
+            _activeVmCastIsAbyssLegacy = isAbyssLegacy;
+            _activeVmCastMoveHeldAtStart = !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.GetMoveVector().sqrMagnitude > 0.04f;
+            _vmHeroTookHitDuringCast = false;
+
+            _clickMoveGoal = null;
+            SkillVfxLayers.NoteSkillElement(s.SkillId, s.Element);
+            SkillVfxLayers.NoteSkillArchetype(s.SkillId, SkillVfxArchetypeCatalog.ResolveForSkill(s.SkillId, s.Element, s.IsHeal, s.IsSelfOrPartyBuff));
+
+            float circleRadius = s.IsAreaOfEffect ? Mathf.Clamp(SkillDeliveryRules.ForSlot(s).VisualRadiusMeters, 1.4f, 4.2f) : 1.5f;
+            ResolveVmHeroVfxLayers()?.StartCastChannelLoop(s.SkillId, spec.CastAnimationSchool, s.Element, _activeVmCast.TotalCastSeconds, circleRadius);
+            ResolveVmCastBarHud()?.BeginCastDisplay(_activeVmCast, s.DisplayName, s.OwnerClassId);
+            SfxBus.RaiseCastStart(s.SkillId, spec.CastAnimationSchool, _hero != null ? _hero.position : Vector3.zero, _activeVmCast.TotalCastSeconds);
+            _heroAnim?.PlayCastChannelLoop(s.SkillId, spec.CastAnimationSchool, ResolveVmHeroIsFemale());
+            return true;
+        }
+
+        private void TickVmActiveCast(float dt)
+        {
+            if (_activeVmCast == null || !_activeVmCast.IsActive) return;
+
+            if (_heroUnit == null || _hero == null || Mode == VmMode.Dead || Mode == VmMode.Dialogue || Mode == VmMode.Tribunal || IsVaelMoraMenuOpen || BossVideoBlocking)
+            {
+                CancelVmActiveCast("aborted", silent: true);
+                return;
+            }
+
+            var gp = Gamepad.current;
+            bool explicitCancel = GameInputBindings.WasPressed(GameInputAction.Cancel)
+                || (gp != null && gp.buttonEast.wasPressedThisFrame);
+            if (explicitCancel)
+            {
+                CancelVmActiveCast("cancel", silent: false);
+                return;
+            }
+
+            Vector2 moveVec = UIInputBlocker.AreGameplayKeysBlocked ? Vector2.zero : DesktopInputRouter.GetMoveVector();
+            bool hasMoveInput = moveVec.sqrMagnitude > 0.04f;
+            if (!hasMoveInput) _activeVmCastMoveHeldAtStart = false;
+            bool jumpPressed = !UIInputBlocker.AreGameplayKeysBlocked && DesktopInputRouter.WasJumpPressed();
+            bool moved = jumpPressed || (hasMoveInput && (!_activeVmCastMoveHeldAtStart || _activeVmCast.ElapsedSeconds >= 0.14f));
+
+            if (_activeVmCastMob != null && _activeVmCastMob.Alive && _activeVmCastMob.T != null)
+            {
+                var to = Flat(_activeVmCastMob.T.position - _hero.position);
+                if (to.sqrMagnitude > 0.001f) _hero.rotation = Quaternion.LookRotation(to.normalized, Vector3.up);
+            }
+
+            bool hardCc = SkillCastRules.HasHardCcInterruptingCast(_heroUnit);
+            bool tookHit = _vmHeroTookHitDuringCast;
+            _vmHeroTookHitDuringCast = false;
+
+            int prevPushbacks = _activeVmCast.PushbacksApplied;
+            SkillCastRules.TryAdvanceCast(_activeVmCast, dt, moved, hardCc, tookHit, out CastStatePhase nextPhase);
+
+            if (_activeVmCast.PushbacksApplied > prevPushbacks)
+            {
+                float pbSec = _activeVmCast.Spec != null ? _activeVmCast.Spec.PushbackPerHitSeconds : SkillCastRules.DefaultPushbackSeconds;
+                ResolveVmCastBarHud()?.NotifyPushback(pbSec, _activeVmCast.PushbacksApplied);
+            }
+
+            switch (nextPhase)
+            {
+                case CastStatePhase.Channeling:
+                case CastStatePhase.Releasing:
+                    ResolveVmCastBarHud()?.UpdateCastDisplay(_activeVmCast);
+                    ResolveVmHeroVfxLayers()?.UpdateCastChannelLoop(_activeVmCast.Progress01, dt);
+                    break;
+                case CastStatePhase.Interrupted:
+                    CancelVmActiveCast(_activeVmCast.CancelReason, silent: false);
+                    break;
+                case CastStatePhase.Completed:
+                    CompleteAndDispatchVmActiveCast();
+                    break;
+            }
+        }
+
+        private void CompleteAndDispatchVmActiveCast()
+        {
+            var slot = _activeVmCastSlot;
+            var cast = _activeVmCast;
+            int slotIndex = _activeVmCastSlotIndex;
+            var mob = _activeVmCastMob;
+            var bossKind = _activeVmCastBossKind;
+            int bossIndex = _activeVmCastBossIndex;
+            bool isSupport = _activeVmCastIsSupport;
+            bool isFreeCast = _activeVmCastIsFreeCast;
+            bool isAbyssLegacy = _activeVmCastIsAbyssLegacy;
+
+            if (slot == null || cast == null || _heroUnit == null)
+            {
+                CancelVmActiveCast("aborted", silent: true);
+                return;
+            }
+
+            bool committedOk = SkillCastRules.TryCommitCastCompletionResources(
+                _heroUnit, cast, slot.MpCost, slot.CooldownTotalSeconds, triggerGlobalCooldown: true);
+            if (!committedOk)
+            {
+                CancelVmActiveCast("insufficient_mp", silent: false);
+                _hud?.Toast(LocalizationCatalog.T($"MP insuficiente para concluir {slot.DisplayName}!", $"Not enough MP to finish {slot.DisplayName}!", Lang), 1.5f);
+                return;
+            }
+
+            float cd = Mathf.Max(0.5f, slot.CooldownTotalSeconds);
+            if (slotIndex >= 0 && slotIndex < _skillCd.Length) _skillCd[slotIndex] = cd;
+            for (int k = 0; k < _skillCd.Length; k++)
+                _skillCd[k] = Mathf.Max(_skillCd[k], CombatUnitState.GlobalCooldownSeconds);
+            LastCastSkillId = slot.SkillId;
+            if (slot.InflictsStatus != StatusEffectType.None && MapStatusRules.IsPositive(slot.InflictsStatus) && MapStatusRules.IsSupportedOnMap(slot.InflictsStatus))
+                ApplyPartyPositiveStatus(slot.SkillId, slot.InflictsStatus);
+
+            string school = cast.Spec != null ? cast.Spec.CastAnimationSchool : "";
+            SfxBus.RaiseCastRelease(slot.SkillId, school, _hero != null ? _hero.position : Vector3.zero);
+            ResolveVmCastBarHud()?.CompleteCastDisplay();
+            ResolveVmHeroVfxLayers()?.CompleteCastChannelLoop();
+            _heroAnim?.PlayCastRelease(slot.SkillId, school, ResolveVmHeroIsFemale());
+            ClearVmCastState();
+
+            if (isAbyssLegacy)
+            {
+                DispatchLegacySkillPayload(slotIndex, slot, alreadyPaid: true);
+                return;
+            }
+            if (isSupport)
+            {
+                ExecuteSupportSkill(slot, alreadyPaid: true);
+                return;
+            }
+            if (isFreeCast)
+            {
+                ExecuteFreeCastSurfaceSkill(slotIndex, slot, SkillDeliveryRules.ForSlot(slot), alreadyPaid: true);
+                return;
+            }
+            if (bossKind != VmBossTargetKind.None && IsBossTargetValid(bossKind, bossIndex))
+            {
+                ExecuteTypedSurfaceSkillOnBoss(slotIndex, slot, bossKind, bossIndex, alreadyPaid: true);
+                return;
+            }
+            if (mob != null && mob.Alive && mob.T != null)
+            {
+                ExecuteTypedSurfaceSkill(slotIndex, slot, mob, alreadyPaid: true);
+                return;
+            }
+            ExecuteFreeCastSurfaceSkill(slotIndex, slot, SkillDeliveryRules.ForSlot(slot), alreadyPaid: true);
+        }
+
+        private void SpawnVmArchetypeSkillVfx(ClassSkillBarSlotData s, Vector3 impactPos, float radius = 2.6f, float intensity = 1.0f)
+        {
+            if (s == null || !Application.isPlaying) return;
+            var archetype = SkillVfxArchetypeCatalog.ResolveForSkill(s.SkillId, s.Element, s.IsHeal, s.IsSelfOrPartyBuff);
+            SkillVfxLayers.NoteSkillElement(s.SkillId, s.Element);
+            SkillVfxLayers.NoteSkillArchetype(s.SkillId, archetype);
+            var chor = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
+            Color primary = chor != null ? chor.PrimaryColor : new Color(0.35f, 0.92f, 1f);
+            Color secondary = chor != null ? chor.SecondaryColor : Color.white;
+            float scale = chor != null ? chor.Scale : 1.0f;
+            Vector3 heroPos = _hero != null ? _hero.position : impactPos;
+            float gy = ProbeGround(impactPos + Vector3.up * 2.5f, out bool hit);
+            float groundY = hit ? gy : impactPos.y;
+            SkillWorldVfx.SpawnArchetypeImpact(s.SkillId, heroPos, impactPos, groundY, primary, secondary, scale, radius, intensity, s.Element);
         }
 
         // ================================================================ Escalamento de monstros (curva oficial + profundidade)
@@ -694,7 +975,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 bool bPressedAgain = !keysBlocked && (UIInputBlocker.WorldLeftPressedThisFrame() || _clickedEnemyThisFrame
                     || (!bMouseLeftNow && (DesktopInputRouter.WasPrimaryAttackPressed() || GameInputBindings.WasPressed(GameInputAction.Attack))));
 
-                if (_heroAnim != null && _heroAnim.IsActionCommitted)
+                if (IsVmHeroCastingActive || (_heroAnim != null && _heroAnim.IsActionCommitted))
                 {
                     if (bPressedAgain || bAttackHeld) _bufferedAttack = true;
                     return Vector3.zero;
@@ -708,7 +989,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                     {
                         if (bQueuedSlot.IsBasicFreeSkill)
                             StartSurfaceBasicStrikeOnBoss(_lockedBossKind, _lockedBossIndex);
-                        else
+                        else if (!TryStartVmSkillCast(bSlotIdx, bQueuedSlot, null, _lockedBossKind, _lockedBossIndex, isSupport: false, isFreeCast: false, isAbyssLegacy: false))
                             ExecuteTypedSurfaceSkillOnBoss(bSlotIdx, bQueuedSlot, _lockedBossKind, _lockedBossIndex);
                     }
                     if (movingWithKeys) ClearLockedBossTarget();
@@ -770,7 +1051,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             bool pressedAgain = !keysBlocked && (UIInputBlocker.WorldLeftPressedThisFrame() || _clickedEnemyThisFrame
                 || (!mouseLeftNow && (DesktopInputRouter.WasPrimaryAttackPressed() || GameInputBindings.WasPressed(GameInputAction.Attack))));
 
-            if (_heroAnim != null && _heroAnim.IsActionCommitted)
+            if (IsVmHeroCastingActive || (_heroAnim != null && _heroAnim.IsActionCommitted))
             {
                 if (pressedAgain || attackHeld) _bufferedAttack = true;
                 return Vector3.zero;
@@ -784,7 +1065,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 {
                     if (queuedSlot.IsBasicFreeSkill)
                         StartSurfaceBasicStrike(_lockedTarget);
-                    else
+                    else if (!TryStartVmSkillCast(slotIdx, queuedSlot, _lockedTarget, VmBossTargetKind.None, -1, isSupport: false, isFreeCast: false, isAbyssLegacy: false))
                         ExecuteTypedSurfaceSkill(slotIdx, queuedSlot, _lockedTarget);
                 }
                 if (movingWithKeys) _lockedTarget = null;
@@ -855,6 +1136,7 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private bool TryUseSurfaceSkillSlot(int slotIndex)
         {
+            if (IsVmHeroCastingActive) return false;
             var slots = GetLiveSkillSlots();
             if (slots == null || slotIndex < 0 || slotIndex >= slots.Count) return false;
             var s = slots[slotIndex];
@@ -865,19 +1147,21 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             if (!CanPayAndCastSlot(s)) return false;
 
-            // 1) Suporte (cura/buff): sai na hora (ou na recuperação do golpe atual) sem precisar de inimigo
+            // 1) Suporte (cura/buff): sai na hora (ou inicia canalização via SkillCastRules) sem precisar de inimigo
             if (IsSupportSlot(s))
             {
                 if (_heroAnim != null && _heroAnim.IsActionCommitted) { _queuedSupportSlot = s; return true; }
-                ExecuteSupportSkill(s);
+                if (!TryStartVmSkillCast(slotIndex, s, null, VmBossTargetKind.None, -1, isSupport: true, isFreeCast: false, isAbyssLegacy: false))
+                    ExecuteSupportSkill(s);
                 return true;
             }
 
-            // 2) Área em volta de si ou mira no chão: free-cast imediato (atinge mobs E bosses!)
+            // 2) Área em volta de si ou mira no chão: free-cast imediato (ou canalizado via SkillCastRules)
             var spec = SkillDeliveryRules.ForSlot(s);
             if (!s.IsBasicFreeSkill && (spec.Type == SkillDeliveryType.AreaAroundSelf || spec.Type == SkillDeliveryType.GroundTarget))
             {
-                ExecuteFreeCastSurfaceSkill(slotIndex, s, spec);
+                if (!TryStartVmSkillCast(slotIndex, s, null, VmBossTargetKind.None, -1, isSupport: false, isFreeCast: true, isAbyssLegacy: false))
+                    ExecuteFreeCastSurfaceSkill(slotIndex, s, spec);
                 return true;
             }
 
@@ -946,9 +1230,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             return false;
         }
 
-        private void ExecuteSupportSkill(ClassSkillBarSlotData s)
+        private void ExecuteSupportSkill(ClassSkillBarSlotData s, bool alreadyPaid = false)
         {
-            PaySkillCostAndCooldown(-1, s);
+            if (!alreadyPaid) PaySkillCostAndCooldown(-1, s);
             _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.35f);
             float impact = 0.25f;
             if (_heroAnim != null)
@@ -984,6 +1268,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                         var spec = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
                         if (spec != null) AetherMagicArtEffect3DController.SpawnNow(spec, _hero.position, _hero.position, _hero);
                         else AetherMagicArtEffect3DController.PlaySkillEffect(s.SkillId, _hero.position + Vector3.up, _hero.position + Vector3.up, this, _hero);
+                        SpawnVmArchetypeSkillVfx(s, _hero.position, 2.4f, 0.95f);
                     }
                     _audio?.Play(_audio.Chime, 0.65f, 1.15f);
 
@@ -1090,9 +1375,9 @@ namespace PlanetDiscover.Presentation.VaelMora
             return impact;
         }
 
-        private void ExecuteFreeCastSurfaceSkill(int slotIndex, ClassSkillBarSlotData s, SkillDeliverySpec spec)
+        private void ExecuteFreeCastSurfaceSkill(int slotIndex, ClassSkillBarSlotData s, SkillDeliverySpec spec, bool alreadyPaid = false)
         {
-            PaySkillCostAndCooldown(slotIndex, s);
+            if (!alreadyPaid) PaySkillCostAndCooldown(slotIndex, s);
             _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.35f);
             Vector3 feet = _hero.position - Vector3.up * _heroFoot;
             Vector3 center = feet;
@@ -1145,10 +1430,10 @@ namespace PlanetDiscover.Presentation.VaelMora
             });
         }
 
-        private void ExecuteTypedSurfaceSkill(int slotIndex, ClassSkillBarSlotData s, SurfaceMob target)
+        private void ExecuteTypedSurfaceSkill(int slotIndex, ClassSkillBarSlotData s, SurfaceMob target, bool alreadyPaid = false)
         {
             if (target == null || !target.Alive || target.T == null) return;
-            PaySkillCostAndCooldown(slotIndex, s);
+            if (!alreadyPaid) PaySkillCostAndCooldown(slotIndex, s);
             _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.35f);
 
             var spec = SkillDeliveryRules.ForSlot(s);
@@ -1160,7 +1445,10 @@ namespace PlanetDiscover.Presentation.VaelMora
 
             float impact = PlayVmSkillGesture(s.SkillId, tp, s.Element);
             if (Application.isPlaying)
+            {
                 AetherMagicArtEffect3DController.PlaySkillEffect(s.SkillId, _hero.position + Vector3.up, tp + Vector3.up * 0.9f, this);
+                SpawnVmArchetypeSkillVfx(s, tp + Vector3.up * 0.6f, Mathf.Max(1.8f, spec.VisualRadiusMeters), 1.0f);
+            }
 
             bool isHeavy = VaelMoraCombatRules.IsHeavySkill(s.PowerMultiplier) || s.AppliesKnockback;
 
@@ -1403,11 +1691,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (m.Alive) ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
             }
             ApplySurfaceBossAreaDamage(s, spec, center);
-            var chor = CharacterActionProfileCatalog.GetSkillChoreography(s.SkillId);
-            Color primary = chor != null ? chor.PrimaryColor : new Color(0.35f, 0.92f, 1f);
-            Color secondary = chor != null ? chor.SecondaryColor : Color.white;
-            if (Application.isPlaying)
-                SkillWorldVfx.GroundShockwave(center, spec.VisualRadiusMeters, primary, secondary, 0.35f);
+            SpawnVmArchetypeSkillVfx(s, center + Vector3.up * 0.25f, Mathf.Max(2.2f, spec.VisualRadiusMeters), 1.05f);
             _audio?.Play(_audio.Impact, 0.85f, 0.85f);
         }
 
@@ -1424,6 +1708,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 if (m.Alive) ApplySurfaceHeroStrikeOnMob(m, Mathf.Max(0.75f, s.PowerMultiplier), true, heavy, s.Element, s.SkillId, s.InflictsStatus);
             }
             ApplySurfaceBossConeDamage(s, spec, origin, dir);
+            SpawnVmArchetypeSkillVfx(s, origin + dir * Mathf.Min(spec.RangeMeters * 0.65f, 4.5f) + Vector3.up * 0.35f, Mathf.Max(2.2f, spec.RangeMeters * 0.45f), 1.0f);
             _audio?.Play(_audio.Impact, 0.8f, 0.9f);
         }
 
@@ -1441,6 +1726,7 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             ApplySurfaceBossLineDamage(s, spec, origin, dir);
             ShowVmLineTelegraph(s.SkillId, origin, origin + dir * spec.RangeMeters, spec.HalfWidthMeters, 0.18f, secondary: true);
+            SpawnVmArchetypeSkillVfx(s, origin + dir * Mathf.Min(spec.RangeMeters * 0.55f, 5.5f) + Vector3.up * 0.4f, Mathf.Max(2.0f, spec.HalfWidthMeters * 2.2f), 1.0f);
             _audio?.Play(_audio.Impact, 0.8f, 1.0f);
         }
 
@@ -1693,20 +1979,35 @@ namespace PlanetDiscover.Presentation.VaelMora
 
         private bool BeginSkill(int i)
         {
+            if (IsVmHeroCastingActive) return false;
             var slots = GetLiveSkillSlots();
             if (slots == null || i < 0 || i >= slots.Count) return false;
             var s = slots[i];
             if (!CanPayAndCastSlot(s)) return false;
 
             FaceNearestCombatTargetForAttack();
-            PaySkillCostAndCooldown(i, s);
+            if (TryStartVmSkillCast(i, s, null, VmBossTargetKind.None, -1, IsSupportSlot(s), isFreeCast: false, isAbyssLegacy: true))
+                return true;
+
+            DispatchLegacySkillPayload(i, s, alreadyPaid: false);
+            return true;
+        }
+
+        private void DispatchLegacySkillPayload(int i, ClassSkillBarSlotData s, bool alreadyPaid)
+        {
+            if (s == null) return;
+            FaceNearestCombatTargetForAttack();
+            if (!alreadyPaid) PaySkillCostAndCooldown(i, s);
 
             Vector3 targetPos = ResolveAttackAimPoint(4.0f);
             float impact = PlayVmSkillGesture(s.SkillId, targetPos, s.Element);
             _skillImpactOverride = impact;
 
             if (_hero != null && Application.isPlaying)
+            {
                 AetherMagicArtEffect3DController.PlaySkillEffect(s.SkillId, _hero.position + Vector3.up * 1.0f, targetPos, this);
+                SpawnVmArchetypeSkillVfx(s, targetPos, 2.6f, 1.0f);
+            }
 
             if (IsSupportSlot(s))
             {
@@ -1714,7 +2015,7 @@ namespace PlanetDiscover.Presentation.VaelMora
                 HealUnitWithFeedback(_heroUnit, Mathf.RoundToInt(heal), _hero, isHero: true);
                 _audio?.Play(_audio.Chime, 0.6f, 1.2f);
                 _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.35f);
-                return true;
+                return;
             }
             var spec = SkillDeliveryRules.ForSlot(s);
             _curPower = Mathf.Max(0.5f, s.PowerMultiplier);
@@ -1728,7 +2029,6 @@ namespace PlanetDiscover.Presentation.VaelMora
             }
             _atkCd = CombatFluidityRules.ComputePostSkillBasicCooldown(LightCooldown, 0.20f) + 0.12f;
             _atkImpactT = _skillImpactOverride > 0f ? _skillImpactOverride : HeavyImpact;
-            return true;
         }
 
         private void RegenMp(float dt)

@@ -55,14 +55,18 @@ namespace PlanetDiscover.Core.Monsters
             return 0f;
         }
 
-        /// <summary>Faixa de raridade (1..6) esperada para o nível do monstro quando a espécie não tem tabela própria.</summary>
+        /// <summary>
+        /// Faixa de raridade (1..6) esperada para o nível do monstro quando a espécie não tem tabela própria.
+        /// Alinhada a <c>SixTierEquipmentCatalog.RequiredLevel</c> [1, 15, 35, 55, 75, 90] com janela de preview antecipado:
+        /// T1: &lt;=12 | T2: 13–31 | T3: 32–51 | T4: 52–71 | T5: 72–85 | T6: 86+.
+        /// </summary>
         public static int ResolveTierForLevel(int level)
         {
-            if (level <= 4) return 1;
-            if (level <= 19) return 2;
-            if (level <= 39) return 3;
-            if (level <= 59) return 4;
-            if (level <= 79) return 5;
+            if (level <= 12) return 1;
+            if (level <= 31) return 2;
+            if (level <= 51) return 3;
+            if (level <= 71) return 4;
+            if (level <= 85) return 5;
             return 6;
         }
 

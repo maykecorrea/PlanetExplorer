@@ -31,6 +31,7 @@ namespace PlanetDiscover.Presentation.UI
             public Text CdText;
             public Text Label;
             public Text CostText;
+            public Text CastText;
             public RectTransform Root;
             public Image Flash;
             public Image HoverGlow;
@@ -42,6 +43,8 @@ namespace PlanetDiscover.Presentation.UI
             public string LastSkillId = "";
             public readonly SkillCooldownRadialModel Cd = new SkillCooldownRadialModel();
         }
+
+        public static CompactSceneVitalsAndClassBarHud ActiveInstance { get; private set; }
 
         private GameSession _session;
         private Font _font;
@@ -110,6 +113,10 @@ namespace PlanetDiscover.Presentation.UI
 
         private CosmicExpBarView _expBarView;
         public CosmicExpBarView ExpBarView => _expBarView;
+        private RectTransform _bottomDockRt;
+        private PlayerCastBarHud _castBarHud;
+        public RectTransform BottomDockRect => _bottomDockRt;
+        public PlayerCastBarHud CastBarHud => _castBarHud;
         private readonly List<MiniSkillSlot> _slots = new List<MiniSkillSlot>(8);
         private float _frameDt;
 
@@ -126,6 +133,23 @@ namespace PlanetDiscover.Presentation.UI
         private int _hoveredSlot = -1;
         private float _tooltipAlpha;
         private static readonly Color ReadyFlashColor = new Color(1f, 0.86f, 0.46f, 1f);
+
+        private void OnEnable()
+        {
+            ActiveInstance = this;
+        }
+
+        private void OnDisable()
+        {
+            if (ActiveInstance == this)
+                ActiveInstance = null;
+        }
+
+        private void OnDestroy()
+        {
+            if (ActiveInstance == this)
+                ActiveInstance = null;
+        }
 
         public void Initialize(Transform canvasRoot, GameSession session, Font font = null, bool showSkillSlots = true)
         {
@@ -145,6 +169,7 @@ namespace PlanetDiscover.Presentation.UI
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var tl = new System.Text.StringBuilder();
             void M(string k) { tl.Append(k).Append('=').Append(sw.Elapsed.TotalMilliseconds.ToString("0")).Append(' '); sw.Restart(); PlanetDiscover.Presentation.Loading.FrameTag.Init = "vitals." + k; }
+            ActiveInstance = this;
             _session = session;
             _font = font ?? PartyUiKit.BodyFont ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             _showSkillSlots = showSkillSlots;
@@ -397,6 +422,7 @@ namespace PlanetDiscover.Presentation.UI
                     ui.Icon.color = new Color(1f, 1f, 1f, 0f);
                     ui.Label.text = "";
                     ui.CostText.text = "";
+                    if (ui.CastText != null) ui.CastText.text = "";
                     ui.CdFill.fillAmount = 0f;
                     ui.CdText.text = "";
                     if (ui.EmptyGlyph != null) ui.EmptyGlyph.color = new Color(0.62f, 0.84f, 1f, 0.16f + 0.5f * ui.HoverT);
@@ -410,6 +436,10 @@ namespace PlanetDiscover.Presentation.UI
                 if (ui.LockIcon != null)
                     ui.LockIcon.enabled = false;
 
+                int effMpCost = hero != null && d.MpCost > 0
+                    ? AetherChroniclesCatalog.ComputePassiveEffectiveMpCost(hero, d.MpCost)
+                    : d.MpCost;
+
                 if (!d.IsUnlocked)
                 {
                     // Skill sem direito de uso (não deveria entrar na barra): cadeado desenhado + nível, nunca glifo de fonte nem "JP".
@@ -417,6 +447,7 @@ namespace PlanetDiscover.Presentation.UI
                     ui.CdFill.fillAmount = 1f;
                     ui.CdText.text = string.Format(LocalizationCatalog.Get("hotbar.slot.lock", LocalizationCatalog.ActiveLanguage), d.RequiredLevel);
                     ui.CostText.text = "";
+                    if (ui.CastText != null) ui.CastText.text = "";
                     if (ui.LockIcon != null)
                     {
                         ui.LockIcon.enabled = true;
@@ -428,18 +459,22 @@ namespace PlanetDiscover.Presentation.UI
                     ui.Icon.color = new Color(0.50f, 0.52f, 0.60f, 0.90f);
                     ui.CdFill.fillAmount = ui.Cd.Fill; // véu radial: some no sentido horário a partir do topo
                     ui.CdText.text = SkillCooldownRadialModel.FormatRemaining(d.CooldownRemainingSeconds);
-                    ui.CostText.text = d.MpCost > 0 ? $"{d.MpCost}m" : "";
-                    ui.CostText.color = (hero != null && d.MpCost > 0 && hero.CurrentMp < d.MpCost)
+                    ui.CostText.text = effMpCost > 0 ? $"{effMpCost}m" : "";
+                    ui.CostText.color = (hero != null && effMpCost > 0 && hero.CurrentMp < effMpCost)
                         ? new Color(1f, 0.42f, 0.42f) : new Color(0.45f, 0.88f, 1f);
+                    if (ui.CastText != null)
+                        ui.CastText.text = d.HasCastTime ? (d.CastTimeSeconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "s") : "";
                 }
                 else
                 {
-                    bool lowMp = hero != null && d.MpCost > 0 && hero.CurrentMp < d.MpCost;
+                    bool lowMp = hero != null && effMpCost > 0 && hero.CurrentMp < effMpCost;
                     ui.Icon.color = lowMp ? new Color(0.46f, 0.52f, 0.68f, 0.82f) : Color.white;
                     ui.CdFill.fillAmount = 0f;
                     ui.CdText.text = "";
-                    ui.CostText.text = d.TpCost > 0 ? $"{d.TpCost / 1000f:0.#}k" : (d.MpCost > 0 ? $"{d.MpCost}m" : "");
+                    ui.CostText.text = d.TpCost > 0 ? $"{d.TpCost / 1000f:0.#}k" : (effMpCost > 0 ? $"{effMpCost}m" : "");
                     ui.CostText.color = lowMp ? new Color(1f, 0.36f, 0.38f) : new Color(0.45f, 0.88f, 1f);
+                    if (ui.CastText != null)
+                        ui.CastText.text = d.HasCastTime ? (d.CastTimeSeconds.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "s") : "";
                 }
             }
         }
@@ -575,6 +610,12 @@ namespace PlanetDiscover.Presentation.UI
                     int tipDmg = SkillDamageTypeRules.PreviewBaseDamage(tipHero, d.SkillId, d.Element, tipRank);
                     string dmgLine = SkillTooltipFormatter.DamageTypeLine(d, tipDmg, en);
                     meta = string.IsNullOrEmpty(dmgLine) ? meta : (dmgLine + "\n" + meta);
+                    if (d.HasCastTime)
+                    {
+                        string castLine = FormatCastTooltipLine(d, en);
+                        if (!string.IsNullOrEmpty(castLine))
+                            meta = meta + "\n" + castLine;
+                    }
                     _ttMeta.text = string.IsNullOrEmpty(cine) ? meta : (meta + "\n" + cine);
                     string desc = d.Description ?? "";
                     if (en) desc = LocalizationCatalog.TranslateText(desc);
@@ -624,6 +665,29 @@ namespace PlanetDiscover.Presentation.UI
                 float s = 0.96f + 0.04f * _tooltipAlpha; // leve "pop" ao abrir
                 _tooltipRt.localScale = new Vector3(s, s, 1f);
             }
+        }
+
+        private static string FormatCastTooltipLine(ClassSkillBarSlotData d, bool en)
+        {
+            if (d == null || !d.HasCastTime) return "";
+            string sec = d.CastTimeSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "s";
+            string modeLabel;
+            switch (d.CastMovementMode)
+            {
+                case CastMovementMode.Rooted:
+                    modeLabel = en ? "Rooted" : "Enraizado";
+                    break;
+                case CastMovementMode.SuperArmorRooted:
+                    modeLabel = en ? "Super Armor" : "Super Armadura";
+                    break;
+                case CastMovementMode.SlowWalk35:
+                    modeLabel = en ? "35% Move" : "35% Vel.";
+                    break;
+                default:
+                    modeLabel = en ? "Mobile" : "Livre";
+                    break;
+            }
+            return en ? ("Cast " + sec + " (" + modeLabel + ")") : ("Conjuração " + sec + " (" + modeLabel + ")");
         }
 
         private void BuildSkillTooltip(Transform dock)
@@ -1184,6 +1248,7 @@ namespace PlanetDiscover.Presentation.UI
             dockRt.pivot = new Vector2(0.5f, 0f);
             dockRt.anchoredPosition = new Vector2(0f, dockY);
             dockRt.sizeDelta = new Vector2(dockW, dockH);
+            _bottomDockRt = dockRt;
 
             // Asas ornamentadas atrás do card (arte já existente; RawImage, sem Sprite.Create)
             var wing = HudUiKit.CreateFramedRect(dock.transform, "DockWingArt",
@@ -1218,6 +1283,7 @@ namespace PlanetDiscover.Presentation.UI
 
             if (!_showSkillSlots)
             {
+                _castBarHud = PlayerCastBarHud.Build(_bottomDockRt, _font);
                 BuildSkillTooltip(dock.transform);
                 return;
             }
@@ -1298,6 +1364,8 @@ namespace PlanetDiscover.Presentation.UI
                     new Color(1f, 0.92f, 0.55f), TextAnchor.UpperLeft, Vector2.zero, Vector2.one, new Vector2(2f, 0f), new Vector2(0f, -1f));
                 var cost = CreateLabel(iconHost, "Cost", "", 8, FontStyle.Bold,
                     new Color(0.45f, 0.88f, 1f), TextAnchor.UpperRight, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-2f, -1f));
+                var castTxt = CreateLabel(iconHost, "CastTime", "", 8, FontStyle.Bold,
+                    new Color(1.00f, 0.85f, 0.48f), TextAnchor.LowerRight, Vector2.zero, Vector2.one, new Vector2(0f, 1f), new Vector2(-2f, 0f));
                 var cdTxt = CreateLabel(iconHost, "CdTxt", "", 11, FontStyle.Bold,
                     new Color(1f, 0.88f, 0.42f), TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
                 var lbl = CreateLabel(slotGo.transform, "Lbl", "", 8, FontStyle.Bold,
@@ -1317,12 +1385,13 @@ namespace PlanetDiscover.Presentation.UI
 
                 _slots.Add(new MiniSkillSlot
                 {
-                    Icon = ico, CdFill = cdImg, CdText = cdTxt, Label = lbl, CostText = cost,
+                    Icon = ico, CdFill = cdImg, CdText = cdTxt, Label = lbl, CostText = cost, CastText = castTxt,
                     Root = (RectTransform)slotGo.transform, Flash = flImg,
                     HoverGlow = glImg, EmptyGlyph = emptyGlyph, LockIcon = lockImg
                 });
             }
 
+            _castBarHud = PlayerCastBarHud.Build(_bottomDockRt, _font);
             BuildSkillTooltip(dock.transform);
         }
 

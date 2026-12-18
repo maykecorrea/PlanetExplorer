@@ -64,3 +64,13 @@ Portal/src/PlanetDiscoverPortal/obj/
 Portal/src/PlanetDiscoverPortal/bin/
 Portal/tests/DeltaE2E/obj/
 Portal/tests/DeltaE2E/bin/
+Portal/tests/PortalSelfUpdaterTests/obj/
+Portal/tests/PortalSelfUpdaterTests/bin/
+
+# Python caches
+**/__pycache__/
+*.pyc
+
+# Internal agent orchestration logs
+.agents/
+

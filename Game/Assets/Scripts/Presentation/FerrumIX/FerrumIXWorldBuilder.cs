@@ -279,7 +279,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             CreateLavaPlane(acidHost.transform, "AcidTrench_South", new Vector3(-115f, -1.8f, -32f), new Vector3(125f, 0.35f, 22f), acidMat);
 
             // Cúpula Holográfica Translúcida protegendo a Cúpula Sul (Dra. Neda & 400 Operários)
-            var shieldGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            var shieldGo = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Sphere);
             shieldGo.name = "Vfx_SouthCivicDomeEnergyShield";
             DestroySafe(shieldGo.GetComponent<Collider>());
             shieldGo.transform.SetParent(acidHost.transform, false);
@@ -412,7 +412,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     case FerrumIXInteractKind.ManometerBeta:
                     case FerrumIXInteractKind.ManometerGamma:
                     {
-                        var beacon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                        var beacon = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Sphere);
                         beacon.name = "PressureGaugeBeacon";
                         DestroySafe(beacon.GetComponent<Collider>());
                         beacon.transform.SetParent(pop.RootObject.transform, false);
@@ -431,7 +431,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
                     {
                         built.BlastGateVisualRoot = pop.RootObject;
                         // Barreira energética vermelha bloqueando a passagem até destravar o Portão
-                        var barrier = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        var barrier = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
                         barrier.name = "RefineryBlastGate_EnergyLock";
                         barrier.transform.SetParent(pop.RootObject.transform, false);
                         barrier.transform.localPosition = new Vector3(0f, 4.5f, 0f);
@@ -469,7 +469,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private static void CreateDeckPlate(Transform parent, string name, Vector3 center, Vector3 size, Material deckMat, Material hazardMat)
         {
-            var plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var plate = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
             plate.name = name;
             plate.transform.SetParent(parent, false);
             plate.transform.position = center;
@@ -478,7 +478,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             plate.GetComponent<MeshRenderer>().receiveShadows = true;
 
             // Friso de segurança amarelo-industrial na borda
-            var trim = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var trim = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
             trim.name = name + "_Trim";
             DestroySafe(trim.GetComponent<Collider>());
             trim.transform.SetParent(parent, false);
@@ -489,7 +489,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private static void CreateCylinderDeck(Transform parent, string name, Vector3 center, float radius, float height, Material deckMat, Material hazardMat)
         {
-            var cyl = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            var cyl = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
             cyl.name = name;
             cyl.transform.SetParent(parent, false);
             cyl.transform.position = center;
@@ -497,7 +497,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             cyl.GetComponent<MeshRenderer>().sharedMaterial = deckMat;
             cyl.GetComponent<MeshRenderer>().receiveShadows = true;
 
-            var rim = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            var rim = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cylinder);
             rim.name = name + "_HazardRim";
             DestroySafe(rim.GetComponent<Collider>());
             rim.transform.SetParent(parent, false);
@@ -514,7 +514,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             Vector3 mid = (start + end) * 0.5f - new Vector3(0f, 0.5f, 0f);
             Quaternion rot = Quaternion.LookRotation(delta.normalized, Vector3.up);
 
-            var deck = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var deck = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
             deck.name = name;
             deck.transform.SetParent(parent, false);
             deck.transform.SetPositionAndRotation(mid, rot);
@@ -524,7 +524,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             // Duas vigas laterais de aço rebitado (guard-rails industriais)
             for (int side = -1; side <= 1; side += 2)
             {
-                var rail = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                var rail = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
                 rail.name = $"{name}_Girder{(side < 0 ? "L" : "R")}";
                 DestroySafe(rail.GetComponent<Collider>());
                 rail.transform.SetParent(deck.transform, false);
@@ -536,7 +536,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private static void CreateLavaPlane(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var go = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
             go.name = name;
             DestroySafe(go.GetComponent<Collider>());
             go.transform.SetParent(parent, false);
@@ -550,7 +550,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
 
         private static void CreateLavaWaterfall(Transform parent, string name, Vector3 pos, Vector3 scale, float yaw, Material mat)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var go = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
             go.name = name;
             DestroySafe(go.GetComponent<Collider>());
             go.transform.SetParent(parent, false);
@@ -575,7 +575,7 @@ namespace PlanetDiscover.Presentation.FerrumIX
             for (int i = 0; i < segments; i++)
             {
                 float ang = (i / (float)segments) * Mathf.PI * 2f;
-                var seg = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                var seg = PlanetDiscover.Presentation.Combat.WorldSculptedPrimitiveUtility.CreateSculptedUnit(PrimitiveType.Cube);
                 seg.name = $"Seg_{i:00}";
                 DestroySafe(seg.GetComponent<Collider>());
                 seg.transform.SetParent(ringRoot.transform, false);

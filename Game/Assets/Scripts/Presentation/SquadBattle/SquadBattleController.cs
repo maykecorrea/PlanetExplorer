@@ -20,12 +20,22 @@ namespace PlanetDiscover.Presentation.SquadBattle
         private SquadBattleSim Sim => Session.Sim;
         private SquadFaction Human => Session.Human;
 
+        private const string TnRtsLaneTilePath = "Models/TerraNova/tn_rts_lane_tile";
+        private const string TnRtsCliffRidgePath = "Models/TerraNova/tn_rts_cliff_ridge";
+        private const string TnRtsBoulderClusterPath = "Models/TerraNova/tn_rts_boulder_cluster";
+        private const string TnRtsCommandMarkerPath = "Models/TerraNova/tn_rts_command_marker";
+        private const string TnRtsEnergyBoltPath = "Models/TerraNova/tn_rts_energy_bolt";
+        private const string TnRtsAscensionPillarPath = "Models/TerraNova/tn_rts_ascension_pillar";
+
         private SquadRtsCamera _cam;
         private SquadHud _hud;
         private PlanetaryConquestBaseUpgradeModalView _conquestModal;
+        private bool _conquestModalWasOpen;
         private SquadFogAndMinimap _fog;
         private Transform _world, _unitsRoot, _fxRoot, _decorRoot;
         private Texture2D _groundTex;
+        private bool _ownsGroundTex;
+        private Material _groundMat;
         private readonly Dictionary<int, SquadEntityView> _views = new Dictionary<int, SquadEntityView>();
         private readonly List<SquadEntityView> _dying = new List<SquadEntityView>();
         private readonly List<(GameObject go, int tx, int tz)> _decor = new List<(GameObject, int, int)>();
@@ -88,6 +98,8 @@ namespace PlanetDiscover.Presentation.SquadBattle
             _hud.PushAlert("Use [U] Upgrades Nv.1→5 · [T] 22 Classes & Únicos · [Y] Monstros & Naves · [G] Base Arconde!", new Color(0.65f, 1f, 0.85f));
             if (Session.HeroIds.Count > 0) Session.Selection.SetSingle(Session.HeroIds[0]);
             SetLayerRecursive(gameObject, WorldLayer, includeUi: false);
+            if (Application.isPlaying)
+                InteractableVisualGuard.VerifyRuntimeScene(gameObject.scene, "SquadBattleController.Conquest");
         }
 
         public void OpenConquestCommandModal(int tabIndex)
@@ -96,9 +108,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (_hud != null && _hud.ModalOpen) _hud.HideModal();
             var tab = (ConquestCommandModalTab)Mathf.Clamp(tabIndex, 0, 3);
             _conquestModal.Open(Sim, Human, tab);
+            _conquestModalWasOpen = true;
         }
 
-        private void OnDestroy() { if (Active == this) Active = null; }
+        private void OnDestroy()
+        {
+            if (Active == this) Active = null;
+            if (_conquestModal != null && _conquestModal.IsOpen)
+                _conquestModal.Close();
+            DestroyGhost();
+            if (_fog != null)
+            {
+                _fog.Dispose();
+                _fog = null;
+            }
+            if (_groundMat != null)
+            {
+                SquadVisualKit.SafeDestroy(_groundMat);
+                _groundMat = null;
+            }
+            if (_ownsGroundTex && _groundTex != null)
+            {
+                SquadVisualKit.SafeDestroy(_groundTex);
+            }
+            _groundTex = null;
+            _ownsGroundTex = false;
+        }
 
         private static void EnsureEventSystem()
         {
@@ -125,27 +160,36 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
             // Terreno: textura dedicada se existir (Resources/Textures/SquadBattle/Ground_FendaDeAurora), senão procedural.
             var custom = Resources.Load<Texture2D>("Textures/SquadBattle/Ground_FendaDeAurora");
-            _groundTex = BuildGroundTextureSafe(custom);
-            var ground = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            ground.name = "Ground";
-            Destroy(ground.GetComponent<Collider>());
-            ground.transform.SetParent(_world, false);
-            ground.transform.position = new Vector3(size * 0.5f, 0f, size * 0.5f);
-            ground.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-            ground.transform.localScale = new Vector3(size, size, 1f);
-            var gm = new Material(SquadVisualKit.LitShader) { name = "SquadGround" };
-            gm.SetTexture("_BaseMap", custom != null ? custom : _groundTex); gm.mainTexture = custom != null ? custom : _groundTex;
-            gm.SetColor("_BaseColor", Color.white);
-            if (gm.HasProperty("_Smoothness")) gm.SetFloat("_Smoothness", 0.12f);
-            ground.GetComponent<MeshRenderer>().sharedMaterial = gm;
+            _groundTex = BuildGroundTextureSafe(custom, out _ownsGroundTex);
+            _groundMat = new Material(SquadVisualKit.LitShader) { name = "SquadGround" };
+            var groundTexToUse = custom != null ? custom : _groundTex;
+            _groundMat.SetTexture("_BaseMap", groundTexToUse);
+            _groundMat.mainTexture = groundTexToUse;
+            _groundMat.SetColor("_BaseColor", Color.white);
+            if (_groundMat.HasProperty("_Smoothness")) _groundMat.SetFloat("_Smoothness", 0.12f);
+            SquadVisualKit.CreateQuadObject(
+                "Ground",
+                _world,
+                new Vector3(size * 0.5f, -0.008f, size * 0.5f),
+                Quaternion.Euler(90f, 0f, 0f),
+                new Vector3(size, size, 1f),
+                _groundMat,
+                castShadows: false,
+                receiveShadows: true);
+
             // Saia escura além do mapa
-            var skirt = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            skirt.name = "Skirt"; Destroy(skirt.GetComponent<Collider>());
-            skirt.transform.SetParent(_world, false);
-            skirt.transform.position = new Vector3(size * 0.5f, -0.05f, size * 0.5f);
-            skirt.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
-            skirt.transform.localScale = new Vector3(size * 4f, size * 4f, 1f);
-            skirt.GetComponent<MeshRenderer>().sharedMaterial = SquadVisualKit.Lit(new Color(0.05f, 0.07f, 0.08f), 0f, 0.05f);
+            SquadVisualKit.CreateQuadObject(
+                "Skirt",
+                _world,
+                new Vector3(size * 0.5f, -0.05f, size * 0.5f),
+                Quaternion.Euler(90f, 0f, 0f),
+                new Vector3(size * 4f, size * 4f, 1f),
+                SquadVisualKit.Lit(new Color(0.05f, 0.07f, 0.08f), 0f, 0.05f),
+                castShadows: false,
+                receiveShadows: false);
+
+            // Lajes de estrada AAA (tn_rts_lane_tile, topo rigorosamente em Y <= 0.00m para nunca ocluir anéis Y=0.04m nem névoa Y=0.35m)
+            SpawnRtsLaneFlagstones();
 
             // Luz e atmosfera
             var sun = new GameObject("Sun").AddComponent<Light>();
@@ -176,11 +220,12 @@ namespace PlanetDiscover.Presentation.SquadBattle
             RenderSettings.fogEndDistance = 220f;
             RenderSettings.skybox = null;
 
-            // Decoração (árvores, rochas, cordilheiras de cristal)
+            // Decoração AAA (árvores, cordilheiras de basalto tn_rts_cliff_ridge, afloramentos tn_rts_boulder_cluster e cristais)
             var tree = Resources.Load<GameObject>("Models/Props/tree");
             var crystal = Resources.Load<GameObject>("Models/Props/CrystalCluster");
+            var cliffPrefab = Resources.Load<GameObject>(TnRtsCliffRidgePath);
+            var boulderPrefab = Resources.Load<GameObject>(TnRtsBoulderClusterPath);
             var rockMat = SquadVisualKit.Lit(new Color(0.24f, 0.23f, 0.27f), 0.05f, 0.18f);
-            var rockMat2 = SquadVisualKit.Lit(new Color(0.32f, 0.29f, 0.30f), 0.05f, 0.22f);
             int k = 0;
             foreach (var d in Session.Map.Decor)
             {
@@ -188,44 +233,106 @@ namespace PlanetDiscover.Presentation.SquadBattle
                 if (d.Kind == "tree" && tree != null)
                 {
                     go = Instantiate(tree, _decorRoot);
+                    foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
                     go.transform.position = new Vector3(d.Pos.X, 0f, d.Pos.Z);
                     go.transform.rotation = Quaternion.Euler(0f, d.YawDeg, 0f);
                     SquadVisualKit.FitToHeight(go.transform, 5.5f * d.Scale);
                 }
                 else
                 {
-                    go = new GameObject(d.Kind);
-                    go.transform.SetParent(_decorRoot, false);
-                    go.transform.position = new Vector3(d.Pos.X, 0f, d.Pos.Z);
-                    float s = d.Scale;
-                    var m = (k++ % 2 == 0) ? rockMat : rockMat2;
-                    SquadVisualKit.Prim(PrimitiveType.Sphere, "R0", go.transform, new Vector3(0f, s * 0.35f, 0f), new Vector3(s * 2.2f, s * 1.3f, s * 1.9f), m, new Vector3(8f, d.YawDeg, 4f));
-                    SquadVisualKit.Prim(PrimitiveType.Sphere, "R1", go.transform, new Vector3(s * 0.6f, s * 0.25f, s * 0.3f), new Vector3(s * 1.3f, s * 0.9f, s * 1.2f), m, new Vector3(-6f, d.YawDeg + 40f, 10f));
-                    if (d.Kind == "cliff")
+                    k++;
+                    var propPrefab = d.Kind == "cliff" ? (cliffPrefab ?? boulderPrefab) : (boulderPrefab ?? cliffPrefab);
+                    if (propPrefab != null)
                     {
-                        SquadVisualKit.Prim(PrimitiveType.Cube, "Spire", go.transform, new Vector3(-s * 0.3f, s * 0.9f, 0f), new Vector3(s * 0.7f, s * 1.9f, s * 0.8f), m, new Vector3(6f, d.YawDeg, -8f));
-                        if (crystal != null && (k % 3 == 0))
-                        {
-                            var c = Instantiate(crystal, go.transform);
-                            c.transform.localPosition = new Vector3(s * 0.5f, s * 0.6f, -s * 0.4f);
-                            SquadVisualKit.FitToHeight(c.transform, 1.6f);
-                        }
+                        go = Instantiate(propPrefab, _decorRoot);
+                        go.name = d.Kind + "_" + k;
+                        foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                        go.transform.position = new Vector3(d.Pos.X, 0f, d.Pos.Z);
+                        go.transform.rotation = Quaternion.Euler(0f, d.YawDeg, 0f);
+                        float targetH = (d.Kind == "cliff" ? 3.8f : 2.0f) * Mathf.Clamp(d.Scale, 0.6f, 2.2f);
+                        SquadVisualKit.FitToHeight(go.transform, targetH);
+                    }
+                    else
+                    {
+                        float s = d.Scale;
+                        go = SquadVisualKit.CreateFallbackMeshObject(
+                            d.Kind + "_" + k,
+                            _decorRoot,
+                            new Vector3(d.Pos.X, 0f, d.Pos.Z),
+                            new Vector3(s * 2.0f, s * (d.Kind == "cliff" ? 2.6f : 1.3f), s * 1.8f),
+                            rockMat);
+                        go.transform.rotation = Quaternion.Euler(0f, d.YawDeg, 0f);
+                    }
+
+                    if (d.Kind == "cliff" && crystal != null && (k % 3 == 0))
+                    {
+                        var c = Instantiate(crystal, go.transform);
+                        foreach (var col in c.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                        c.transform.localPosition = new Vector3(0.45f, 0.45f, -0.35f);
+                        SquadVisualKit.FitToHeight(c.transform, 1.6f);
                     }
                 }
+                SetLayerRecursive(go, WorldLayer);
                 _decor.Add((go, Sim.Grid.TileX(d.Pos.X), Sim.Grid.TileZ(d.Pos.Z)));
             }
 
             _fog = new SquadFogAndMinimap(Sim, Human, custom != null && custom.isReadable ? custom : _groundTex, _world);
-            _rallyMarker = new GameObject("RallyMarker");
-            _rallyMarker.transform.SetParent(_world, false);
-            SquadVisualKit.Prim(PrimitiveType.Cylinder, "Pole", _rallyMarker.transform, new Vector3(0f, 1f, 0f), new Vector3(0.08f, 1f, 0.08f), SquadVisualKit.Lit(Color.white, 0.6f, 0.6f));
-            SquadVisualKit.Prim(PrimitiveType.Cube, "Flag", _rallyMarker.transform, new Vector3(0.35f, 1.75f, 0f), new Vector3(0.7f, 0.45f, 0.04f), SquadVisualKit.Lit(SquadVisualKit.ExpeditionColor, 0f, 0.6f, SquadVisualKit.ExpeditionColor));
+            var markerPrefab = Resources.Load<GameObject>(TnRtsCommandMarkerPath);
+            if (markerPrefab != null)
+            {
+                _rallyMarker = Instantiate(markerPrefab, _world);
+                _rallyMarker.name = "RallyMarker";
+                foreach (var col in _rallyMarker.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+            }
+            else
+            {
+                _rallyMarker = SquadVisualKit.CreateFallbackMeshObject("RallyMarker", _world, Vector3.zero, new Vector3(0.35f, 2.2f, 0.35f),
+                    SquadVisualKit.Lit(SquadVisualKit.ExpeditionColor, 0f, 0.6f, SquadVisualKit.ExpeditionColor));
+            }
+            SetLayerRecursive(_rallyMarker, WorldLayer);
             _rallyMarker.SetActive(false);
         }
 
-        private Texture2D BuildGroundTextureSafe(Texture2D custom)
+        private void SpawnRtsLaneFlagstones()
         {
-            if (custom != null && custom.isReadable) return custom;
+            var lanePrefab = Resources.Load<GameObject>(TnRtsLaneTilePath);
+            if (lanePrefab == null || Session == null || Session.Map == null) return;
+
+            var laneRoot = new GameObject("RtsLaneFlagstones").transform;
+            laneRoot.SetParent(_world, false);
+            float world = Session.Map.WorldSize;
+            var a = Session.Map.ExpeditionStart;
+            var b = Session.Map.VoidStart;
+            var waypoints = new[]
+            {
+                new Vector3(a.X, 0f, a.Z),
+                new Vector3(b.X, 0f, b.Z),
+                new Vector3(world * 0.5f, 0f, world * 0.5f),
+                new Vector3(Mathf.Lerp(a.X, b.X, 0.25f), 0f, Mathf.Lerp(a.Z, b.Z, 0.25f)),
+                new Vector3(Mathf.Lerp(a.X, b.X, 0.75f), 0f, Mathf.Lerp(a.Z, b.Z, 0.75f)),
+                new Vector3(world * 0.18f, 0f, world * 0.78f),
+                new Vector3(world * 0.78f, 0f, world * 0.18f),
+            };
+            for (int i = 0; i < waypoints.Length; i++)
+            {
+                var tile = Instantiate(lanePrefab, laneRoot);
+                tile.name = "LaneFlagstone_" + i;
+                foreach (var col in tile.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                // tn_rts_lane_tile tem topo rigorosamente em Y = 0.00m (Y ∈ [-0.12, 0.00]) -> +8 mm acima do Ground (-0.008m) e abaixo dos anéis (0.025m/0.04m)
+                tile.transform.position = new Vector3(waypoints[i].x, 0.000f, waypoints[i].z);
+                tile.transform.rotation = Quaternion.Euler(0f, i < 5 ? 45f : 0f, 0f);
+                SetLayerRecursive(tile, WorldLayer);
+            }
+        }
+
+        private Texture2D BuildGroundTextureSafe(Texture2D custom, out bool ownsTexture)
+        {
+            if (custom != null && custom.isReadable)
+            {
+                ownsTexture = false;
+                return custom;
+            }
+            ownsTexture = true;
             return SquadVisualKit.BuildGroundTexture(Sim, Session.Map, 1024);
         }
 
@@ -253,6 +360,7 @@ namespace PlanetDiscover.Presentation.SquadBattle
             if (!_ended) TickInput(dt);
             _cam.Tick(dt, _hud.IsPointerOverHud(MousePos()), !AnyModalOpen);
             RefreshHud(dt);
+            _conquestModalWasOpen = _conquestModal != null && _conquestModal.IsOpen;
         }
 
         private void SyncViews(float dt)
@@ -445,14 +553,32 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void SpawnProjectile(Vector3 from, Vector3 to, Color c, bool heavy)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Destroy(go.GetComponent<Collider>());
-            go.transform.position = from;
-            float s = heavy ? 0.55f : 0.22f;
-            go.transform.localScale = new Vector3(s, s, s * 3.2f);
-            var mr = go.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = SquadVisualKit.Lit(c, 0f, 0.9f, c * 4f);
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var boltPrefab = Resources.Load<GameObject>(TnRtsEnergyBoltPath);
+            GameObject go;
+            float s = heavy ? 1.55f : 0.75f;
+            if (boltPrefab != null)
+            {
+                go = Instantiate(boltPrefab);
+                go.name = "RtsEnergyBolt";
+                foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                go.transform.position = from;
+                go.transform.localScale = Vector3.one * s;
+                var projMat = SquadVisualKit.Lit(c, 0f, 0.9f, c * 4f);
+                foreach (var r in go.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (r == null) continue;
+                    int slotCount = Math.Max(1, r.sharedMaterials != null ? r.sharedMaterials.Length : 1);
+                    var mats = new Material[slotCount];
+                    for (int mi = 0; mi < slotCount; mi++) mats[mi] = projMat;
+                    r.sharedMaterials = mats;
+                    r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+            else
+            {
+                go = SquadVisualKit.CreateFallbackMeshObject("RtsEnergyBolt", _fxRoot, from, new Vector3(0.28f * s, 0.28f * s, 0.95f * s), SquadVisualKit.Lit(c, 0f, 0.9f, c * 4f));
+                go.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
             float life = Mathf.Clamp(Vector3.Distance(from, to) / (heavy ? 18f : 40f), 0.08f, 0.6f);
             Action onImpact = heavy ? () => SpawnBurst(to, c, 2.5f, 0.45f) : (Action)null;
             var f = AddFx(go, life, (fx, t) =>
@@ -496,15 +622,37 @@ namespace PlanetDiscover.Presentation.SquadBattle
 
         private void SpawnPillar(Vector3 at, Color c)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            Destroy(go.GetComponent<Collider>());
-            go.transform.position = at + Vector3.up * 3f;
-            go.GetComponent<MeshRenderer>().sharedMaterial = SquadVisualKit.Transparent(new Color(c.r, c.g, c.b, 0.55f), SquadVisualKit.GlowTexture, true, 15);
-            AddFx(go, 1.4f, (fx, t) =>
+            var pillarPrefab = Resources.Load<GameObject>(TnRtsAscensionPillarPath);
+            var mat = SquadVisualKit.Transparent(new Color(c.r, c.g, c.b, 0.65f), SquadVisualKit.GlowTexture, true, 15);
+            GameObject go;
+            if (pillarPrefab != null)
             {
-                float w = Mathf.Lerp(1.6f, 0.2f, t);
-                fx.Go.transform.localScale = new Vector3(w, 3f + t * 2f, w);
+                go = Instantiate(pillarPrefab);
+                go.name = "AscensionPillar";
+                foreach (var col in go.GetComponentsInChildren<Collider>(true)) SquadVisualKit.SafeDestroy(col);
+                go.transform.position = at;
+                foreach (var mr in go.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (mr == null) continue;
+                    int slotCount = Math.Max(1, mr.sharedMaterials != null ? mr.sharedMaterials.Length : 1);
+                    var mats = new Material[slotCount];
+                    for (int mi = 0; mi < slotCount; mi++) mats[mi] = mat;
+                    mr.sharedMaterials = mats;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+            }
+            else
+            {
+                go = SquadVisualKit.CreateFallbackMeshObject("AscensionPillar", _fxRoot, at, new Vector3(1.2f, 4.5f, 1.2f), mat);
+            }
+            var f = AddFx(go, 1.4f, (fx, t) =>
+            {
+                float w = Mathf.Lerp(1.1f, 0.25f, t);
+                fx.Go.transform.localScale = new Vector3(w, 1.0f + t * 0.65f, w);
+                fx.Go.transform.Rotate(0f, 95f * Time.unscaledDeltaTime, 0f, Space.Self);
+                ApplyFxAlpha(fx.Renderer, fx.Color, 0.65f * (1f - t));
             });
+            f.Color = c;
             SpawnRing(at, c, 5f, 1f);
         }
 

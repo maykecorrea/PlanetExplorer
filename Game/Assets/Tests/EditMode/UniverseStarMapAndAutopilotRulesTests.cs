@@ -241,7 +241,20 @@ namespace PlanetDiscover.Tests.EditMode
             Assert.IsTrue(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_ferrum"),
                 "Ferrum-IX (3ª Fase · Cap. III) agora abre a cena oficial Scene_FerrumIX.");
             Assert.IsTrue(TerraNovaOrbitalEntryRules.IsFerrumPlanetId("planet_ferrum"));
-            Assert.IsFalse(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_vyr"));
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_cristal"),
+                "Nó-Zero (4ª Fase · Cap. IV) agora abre a cena oficial Scene_NoZero.");
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsNoZeroPlanetId("planet_cristal"));
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsNoZeroPlanetId("planet_no_zero"));
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_duna"),
+                "Miragem de Vidro (5ª Fase · Cap. V) agora abre a cena oficial Scene_MiragemDeVidro.");
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsMiragemPlanetId("planet_duna"));
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsMiragemPlanetId("planet_miragem_vidro"));
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_vyr"),
+                "Selva Venenosa de Vyr (6ª Fase · Cap. VI) agora abre a cena oficial Scene_SelvaVyr.");
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsSelvaVyrPlanetId("planet_vyr"));
+            Assert.IsTrue(TerraNovaOrbitalEntryRules.IsSelvaVyrPlanetId("planet_selva_vyr"));
+            Assert.IsFalse(TerraNovaOrbitalEntryRules.IsPlayableSurfacePlanetId("planet_fenda"),
+                "Fenda dos Destroços (Cap. VII) ainda não possui cena de superfície jogável dedicada.");
         }
 
         [Test]

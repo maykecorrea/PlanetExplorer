@@ -216,15 +216,178 @@ namespace PlanetDiscover.Presentation.Dream
             return go;
         }
 
-        private static GameObject Prim(PrimitiveType type, string name, Transform parent, Material mat, Vector3 pos, Quaternion rot, Vector3 scale, bool keepCollider)
+        public static readonly string[] RequiredDreamAssetNames =
         {
-            var go = GameObject.CreatePrimitive(type);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = pos; go.transform.localRotation = rot; go.transform.localScale = scale;
-            go.GetComponent<MeshRenderer>().sharedMaterial = mat;
-            if (!keepCollider) Kill(go.GetComponent<Collider>());
+            "dream_nightmare_boss",
+            "dream_chest",
+            "dream_floating_tome",
+            "dream_escher_stairway",
+            "dream_lucid_archway_door",
+            "dream_astral_portal",
+            "dream_abyss_pillar",
+            "dream_giant_astral_key",
+            "dream_ethereal_jellyfish",
+            "dream_aura_orb",
+            "dream_veil_membrane",
+            "dream_door_leaf",
+            "dream_labyrinth_wall",
+            "dream_hall_platform",
+            "dream_tome_closed",
+            "dream_stair_step",
+            "dream_crystal_beam",
+            "dream_hourglass_frame",
+            "dream_sky_monolith",
+            "dream_astral_avatar_fallback"
+        };
+
+        private static readonly Dictionary<string, GameObject> DreamAssetCache =
+            new Dictionary<string, GameObject>(System.StringComparer.OrdinalIgnoreCase);
+
+        public static GameObject LoadDreamAssetPrefab(string assetName)
+        {
+            if (string.IsNullOrEmpty(assetName)) return null;
+            if (DreamAssetCache.TryGetValue(assetName, out var cached) && cached != null) return cached;
+            var loaded = Resources.Load<GameObject>("DreamAssets/" + assetName);
+            DreamAssetCache[assetName] = loaded;
+            return loaded;
+        }
+
+        private static Transform FindChildRecursive(Transform root, string exactName)
+        {
+            if (root == null || string.IsNullOrEmpty(exactName)) return null;
+            if (string.Equals(root.name, exactName, System.StringComparison.OrdinalIgnoreCase)) return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var found = FindChildRecursive(root.GetChild(i), exactName);
+                if (found != null) return found;
+            }
+            return null;
+        }
+
+        private static void EnsureDreamAssetMaterials(
+            GameObject inst,
+            Material veilOverride = null,
+            Material opaqueOverride = null,
+            bool replaceAllWithVeil = false,
+            bool shadows = true)
+        {
+            if (inst == null) return;
+            Material safeFallback = opaqueOverride ?? _gold ?? _porcelain;
+            var renderers = inst.GetComponentsInChildren<Renderer>(true);
+            for (int ri = 0; ri < renderers.Length; ri++)
+            {
+                var r = renderers[ri];
+                if (r == null) continue;
+                if (!shadows) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+                if (replaceAllWithVeil && veilOverride != null)
+                {
+                    var mats = r.sharedMaterials;
+                    int count = mats != null && mats.Length > 0 ? mats.Length : 1;
+                    var arr = new Material[count];
+                    for (int i = 0; i < count; i++) arr[i] = veilOverride;
+                    r.sharedMaterials = arr;
+                    continue;
+                }
+
+                var shared = r.sharedMaterials;
+                if (shared == null || shared.Length == 0)
+                {
+                    if (safeFallback != null) r.sharedMaterial = safeFallback;
+                    continue;
+                }
+
+                bool changed = false;
+                for (int mi = 0; mi < shared.Length; mi++)
+                {
+                    var m = shared[mi];
+                    string mname = m != null && m.name != null ? m.name : "";
+                    bool isVeilSlot = mname.IndexOf("Veil", System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || mname.IndexOf("Vortex", System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || mname.IndexOf("Membrane", System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || mname.IndexOf("BellVeil", System.StringComparison.OrdinalIgnoreCase) >= 0
+                        || mname.IndexOf("TentacleVeil", System.StringComparison.OrdinalIgnoreCase) >= 0;
+
+                    if (veilOverride != null && isVeilSlot)
+                    {
+                        shared[mi] = veilOverride;
+                        changed = true;
+                    }
+                    else if (opaqueOverride != null && !isVeilSlot)
+                    {
+                        shared[mi] = opaqueOverride;
+                        changed = true;
+                    }
+                    else if (m == null || InteractableVisualGuard.IsErrorShader(m.shader))
+                    {
+                        shared[mi] = isVeilSlot && veilOverride != null ? veilOverride : safeFallback;
+                        changed = true;
+                    }
+                }
+                if (changed) r.sharedMaterials = shared;
+            }
+        }
+
+        private static GameObject SpawnDreamAsset(
+            string assetName,
+            string instanceName,
+            Transform parent,
+            Vector3 localPos,
+            Quaternion localRot,
+            Vector3 localScale,
+            Material veilOverride = null,
+            Material opaqueOverride = null,
+            bool replaceAllWithVeil = false,
+            bool shadows = true)
+        {
+            var prefab = LoadDreamAssetPrefab(assetName);
+            GameObject go;
+            if (prefab != null)
+            {
+                go = Object.Instantiate(prefab, parent, false);
+                go.name = instanceName;
+                go.transform.localPosition = localPos;
+                go.transform.localRotation = localRot;
+                go.transform.localScale = localScale;
+                foreach (var c in go.GetComponentsInChildren<Collider>(true)) Kill(c);
+                EnsureDreamAssetMaterials(go, veilOverride, opaqueOverride, replaceAllWithVeil, shadows);
+            }
+            else
+            {
+                // Fallback procedural zero-primitivo caso o prefab esteja ausente em teste isolado.
+                go = new GameObject(instanceName);
+                go.transform.SetParent(parent, false);
+                go.transform.localPosition = localPos;
+                go.transform.localRotation = localRot;
+                go.transform.localScale = localScale;
+                go.AddComponent<MeshFilter>().sharedMesh = DreamMeshes.Crystal(1.0f, 0.5f, 6, 7, instanceName + "_Fallback", Color.white);
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = veilOverride ?? opaqueOverride ?? _gold;
+                if (!shadows) mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
             return go;
+        }
+
+        private static void AttachMeshColliderFromVisual(GameObject go)
+        {
+            if (go == null) return;
+            var mf = go.GetComponentInChildren<MeshFilter>(true);
+            if (mf != null && mf.sharedMesh != null && mf.gameObject.GetComponent<Collider>() == null)
+                mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+        }
+
+        private static DreamInteractableStation AttachInteractableStation(
+            GameObject go,
+            string id,
+            DreamInteractableKind kind,
+            float searchRadius)
+        {
+            if (go == null) return null;
+            var st = go.GetComponent<DreamInteractableStation>() ?? go.AddComponent<DreamInteractableStation>();
+            st.StationId = id ?? go.name;
+            st.Kind = kind;
+            st.SearchRadiusMeters = searchRadius;
+            return st;
         }
 
         public enum KitCollider { None, Mesh, Box }
@@ -415,23 +578,65 @@ namespace PlanetDiscover.Presentation.Dream
         {
             var root = new GameObject("DreamChest_" + name).transform; root.SetParent(w.DynamicRoot, false);
             root.position = pos; root.rotation = Quaternion.Euler(0, yaw, 0);
-            var body = rare ? _shadowStone : _pearl;
-            if (Kit("ChestBody", "Body", root, body, new Vector3(0, 0.42f, 0), Quaternion.identity, Vector3.one, KitCollider.Box) == null)
-                Prim(PrimitiveType.Cube, "Body", root, body, new Vector3(0, 0.42f, 0), Quaternion.identity, new Vector3(1.3f, 0.8f, 0.85f), true);
-            var lid = new GameObject("LidPivot").transform; lid.SetParent(root, false); lid.localPosition = new Vector3(0, 0.82f, -0.42f);
-            if (Kit("ChestLid", "Lid", lid, _gold, new Vector3(0, 0.0f, 0.42f), Quaternion.identity, Vector3.one) == null)
-                Prim(PrimitiveType.Cube, "Lid", lid, _gold, new Vector3(0, 0.12f, 0.42f), Quaternion.identity, new Vector3(1.36f, 0.24f, 0.9f), false);
-            var glow = Prim(PrimitiveType.Sphere, "Glow", root, rare ? _veilFissure : _veilGold, new Vector3(0, 0.9f, 0), Quaternion.identity, Vector3.one * 1.1f, false);
+
+            var chestGo = SpawnDreamAsset("dream_chest", "ChestVisual", root, Vector3.zero, Quaternion.identity, Vector3.one);
+            if (rare && chestGo != null)
+            {
+                var renderers = chestGo.GetComponentsInChildren<Renderer>(true);
+                for (int ri = 0; ri < renderers.Length; ri++)
+                {
+                    var r = renderers[ri];
+                    if (r == null) continue;
+                    var mats = r.sharedMaterials;
+                    if (mats == null || mats.Length == 0) continue;
+                    bool changed = false;
+                    for (int mi = 0; mi < mats.Length; mi++)
+                    {
+                        var m = mats[mi];
+                        string mn = m != null && m.name != null ? m.name : "";
+                        if (mn.IndexOf("Body", System.StringComparison.OrdinalIgnoreCase) >= 0 && _shadowStone != null)
+                        {
+                            mats[mi] = _shadowStone;
+                            changed = true;
+                        }
+                        else if (mn.IndexOf("RuneGem", System.StringComparison.OrdinalIgnoreCase) >= 0 && _veilFissure != null)
+                        {
+                            mats[mi] = _veilFissure;
+                            changed = true;
+                        }
+                    }
+                    if (changed) r.sharedMaterials = mats;
+                }
+            }
+
+            var lid = FindChildRecursive(chestGo.transform, "DreamChest_Lid") ?? chestGo.transform;
+            var bc = root.gameObject.AddComponent<BoxCollider>();
+            bc.center = new Vector3(0f, 0.52f, 0f);
+            bc.size = new Vector3(1.42f, 1.04f, 1.00f);
+
+            var glow = SpawnDreamAsset(
+                "dream_aura_orb",
+                "Glow",
+                root,
+                new Vector3(0f, 0.96f, 0f),
+                Quaternion.identity,
+                Vector3.one * 0.95f,
+                veilOverride: rare ? _veilFissure : _veilGold,
+                replaceAllWithVeil: true,
+                shadows: false);
+
             ParticleSystem motes = null;
             if (withParticles)
             {
                 motes = Particles(name + "_motes", root, pos + Vector3.up * 0.9f, rare ? _moteRed : _moteGold, 10f, 2.4f, 0.12f, new Vector3(0, 0.5f, 0),
                     ParticleSystemShapeType.Sphere, Vector3.one * 0.8f, Color.white, new Color(1, 1, 1, 0.6f), 40, 0.3f);
             }
+            AttachInteractableStation(root.gameObject, root.name, rare ? DreamInteractableKind.AbyssChest : DreamInteractableKind.Chest, 2.4f);
+
             var it = new DreamInteractable { T = root, Radius = 2.4f, PromptPt = rare ? DreamLines.ChestRare.Pt : DreamLines.PromptChest.Pt, PromptEn = rare ? DreamLines.ChestRare.En : DreamLines.PromptChest.En };
             it.OnUse = () =>
             {
-                lid.localRotation = Quaternion.Euler(-105f, 0, 0);
+                if (lid != null) lid.localRotation = Quaternion.Euler(-105f, 0f, 0f);
                 if (glow != null) glow.SetActive(false);
                 if (motes != null) motes.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             };
@@ -545,17 +750,20 @@ namespace PlanetDiscover.Presentation.Dream
             w.Log.Add($"[DreamChests] scattered={totalPlaced} total={w.Interactables.FindAll(i => i?.T != null && i.T.name.StartsWith("DreamChest_")).Count} visit={DreamWorldDirector.DreamVisitCount}");
         }
 
-        /// <summary>Livro do kit (capa com cantoneiras/fecho + miolo de páginas). size = (largura, altura, espessura) como o cubo antigo.</summary>
+        /// <summary>Livro do kit (capa com cantoneiras/fecho + miolo de páginas) com reserva AAA dream_tome_closed.</summary>
         private static GameObject Book(Transform parent, Material cover, Vector3 pos, Quaternion rot, Vector3 size, bool collider)
         {
             var root = new GameObject("Book"); root.transform.SetParent(parent, false); root.transform.localPosition = pos; root.transform.localRotation = rot;
             var c = Kit("BookCover", "Cover", root.transform, cover, Vector3.zero, Quaternion.identity, size, collider ? KitCollider.Box : KitCollider.None);
             if (c == null)
             {
-                Kill(root);
-                var go = Prim(PrimitiveType.Cube, "Cover", parent, cover, pos, rot, size, collider);
-                Prim(PrimitiveType.Cube, "Pages", go.transform, _pages, new Vector3(0.03f, 0, 0), Quaternion.identity, new Vector3(0.95f, 0.95f, 1.05f), false);
-                return go;
+                var tome = SpawnDreamAsset("dream_tome_closed", "TomeClosed", root.transform, Vector3.zero, Quaternion.identity, size);
+                if (collider && tome != null)
+                {
+                    var bc = root.AddComponent<BoxCollider>();
+                    bc.size = size;
+                }
+                return root;
             }
             Kit("BookPages", "Pages", root.transform, _pages, Vector3.zero, Quaternion.identity, size);
             return root;
@@ -592,7 +800,7 @@ namespace PlanetDiscover.Presentation.Dream
                 stone.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             Spin(w, fire, Vector3.up, 9f);
-            var flame = Obj("FlameCrystal", fire, DreamMeshes.Crystal(2.2f, 0.55f, 7, 5, "Flame", Color.white), _veilPortal, new Vector3(0, 0.9f, 0), Quaternion.identity, Vector3.one);
+            var flame = SpawnDreamAsset("dream_sky_monolith", "FlameCrystal", fire, new Vector3(0f, 1.15f, 0f), Quaternion.identity, Vector3.one * 0.28f, veilOverride: _veilPortal, replaceAllWithVeil: true, shadows: false);
             Spin(w, flame.transform, Vector3.up, -30f);
             if (VfxOverride("HearthFire", fire, fire.position + Vector3.up * 0.8f) == null)
             Particles("HearthFlames", fire, fire.position + Vector3.up * 0.8f, _moteViolet, 45f, 1.8f, 0.55f, new Vector3(0, 1.4f, 0),
@@ -645,19 +853,15 @@ namespace PlanetDiscover.Presentation.Dream
                 var root = new GameObject("GiantHourglass_" + i).transform; root.SetParent(w.StaticRoot, false); root.position = basePos;
                 root.rotation = Quaternion.Euler(i == 1 ? 8f : 0f, i * 50f, i == 2 ? -12f : 0f); root.localScale = Vector3.one * scales[i];
                 Obj("Glass", root, glass, _veilCyan, Vector3.zero, Quaternion.identity, Vector3.one);
-                var collider = Prim(PrimitiveType.Cylinder, "Blocker", root, _gold, new Vector3(0, 7.5f, 0), Quaternion.identity, new Vector3(6.2f, 7.5f, 6.2f), true);
-                collider.GetComponent<MeshRenderer>().enabled = false;
-                // moldura do kit: placas com molduras e dentículos, 4 colunas torcidas, pés em garra, remates e cinta no gargalo
+                var blockerGo = new GameObject("Blocker");
+                blockerGo.transform.SetParent(root, false);
+                var blockerCol = blockerGo.AddComponent<CapsuleCollider>();
+                blockerCol.center = new Vector3(0f, 7.5f, 0f);
+                blockerCol.radius = 3.1f;
+                blockerCol.height = 15.0f;
+                // moldura do kit ou monumento astronômico AAA dream_hourglass_frame (zero primitivos)
                 if (Kit("HourglassFrame", "Frame", root, _gold, Vector3.zero, Quaternion.identity, Vector3.one) == null)
-                {
-                    Prim(PrimitiveType.Cylinder, "CapBottom", root, _gold, new Vector3(0, 0.2f, 0), Quaternion.identity, new Vector3(8f, 0.2f, 8f), false);
-                    Prim(PrimitiveType.Cylinder, "CapTop", root, _gold, new Vector3(0, 14.8f, 0), Quaternion.identity, new Vector3(8f, 0.2f, 8f), false);
-                    for (int k = 0; k < 4; k++)
-                    {
-                        float a = k * Mathf.PI * 0.5f + 0.4f;
-                        Prim(PrimitiveType.Cylinder, "Post_" + k, root, _gold, new Vector3(Mathf.Cos(a) * 3.7f, 7.5f, Mathf.Sin(a) * 3.7f), Quaternion.identity, new Vector3(0.35f, 7.5f, 0.35f), false);
-                    }
-                }
+                    SpawnDreamAsset("dream_hourglass_frame", "Frame", root, Vector3.zero, Quaternion.identity, Vector3.one);
                 // areia: monte embaixo, cone no topo (invertido: a de cima está cheia)
                 Obj("SandTop", root, DreamMeshes.Lathe(P(0.1f, 9f, 2.4f, 10.2f, 3.0f, 12.5f, 0.1f, 13.6f), 24, "Sand", Color.white, Color.white), _isleWarm, Vector3.zero, Quaternion.identity, Vector3.one);
                 Particles("SandUp_" + i, root, root.position + Vector3.up * 3f * scales[i], _moteGold, 60f, 2.2f, 0.18f, new Vector3(0, 3.2f * scales[i], 0),
@@ -689,7 +893,7 @@ namespace PlanetDiscover.Presentation.Dream
             Island(w, "Isle_Library", Library, 27f, 30f, 31, _isle);
             w.RegionAnchors.Add(Anchor(w, "Library", Library + new Vector3(-18, 0, 0), 90f));
             var books = new[] { _book1, _book2, _book3 };
-            // livros colossais em pé, deitados, abertos, flutuando
+            // livros colossais em pé, deitados, abertos flutuando (dream_floating_tome AAA)
             for (int i = 0; i < 12; i++)
             {
                 if (DreamBudget.Over) yield return null;
@@ -698,9 +902,16 @@ namespace PlanetDiscover.Presentation.Dream
                 bool floating = i % 3 == 0;
                 var root = new GameObject("GiantBook_" + i).transform; root.SetParent(floating ? w.DynamicRoot : w.StaticRoot, false);
                 root.position = p + (floating ? Vector3.up * (7f + i) : Vector3.up * 2.6f);
-                root.rotation = Quaternion.Euler(floating ? 70f + i * 9f : 0f, i * 33f, floating ? i * 11f : (i % 2 == 0 ? 0f : 90f));
-                Book(root, books[i % 3], Vector3.zero, Quaternion.identity, new Vector3(4.2f, 5.2f, 1.1f), !floating);
-                if (floating) { Bob(w, root); Spin(w, root, new Vector3(0.2f, 1f, 0.1f), 4f + i); }
+                root.rotation = Quaternion.Euler(floating ? 18f + (i % 3) * 8f : 0f, i * 33f, floating ? (i % 2 == 0 ? 10f : -10f) : (i % 2 == 0 ? 0f : 90f));
+                if (floating)
+                {
+                    SpawnDreamAsset("dream_floating_tome", "FloatingTome", root, Vector3.zero, Quaternion.identity, Vector3.one * 3.0f);
+                    Bob(w, root); Spin(w, root, new Vector3(0.2f, 1f, 0.1f), 4f + i);
+                }
+                else
+                {
+                    Book(root, books[i % 3], Vector3.zero, Quaternion.identity, new Vector3(4.2f, 5.2f, 1.1f), true);
+                }
             }
             // ESCADA SEM FIM: espiral em volta de uma coluna de livros; no topo, o arco te devolve ao primeiro degrau
             var col = Library + new Vector3(6f, 0f, 4f);
@@ -718,15 +929,19 @@ namespace PlanetDiscover.Presentation.Dream
                 float a = i * 0.21f;
                 var p = col + new Vector3(Mathf.Cos(a) * radius, 0.21f + i * rise, Mathf.Sin(a) * radius);
                 var stepRot = Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0);
-                // degrau do kit (bocel, voluta embaixo, balaústre com orbe na ponta externa); colisor = caixa do degrau
-                var step = Kit("StairStep", "Step_" + i, w.StaticRoot, i % 2 == 0 ? _porcelain : _gold, p, stepRot, Vector3.one);
+                // degrau do kit (preserva LODGroups > 50) com reserva esculpida AAA dream_stair_step
+                var step = Kit("StairStep", "Step_" + i, w.StaticRoot, i % 2 == 0 ? _porcelain : _gold, p, stepRot, Vector3.one)
+                           ?? SpawnDreamAsset("dream_stair_step", "Step_" + i, w.StaticRoot, p, stepRot, Vector3.one);
                 if (step != null) { var bc = step.AddComponent<BoxCollider>(); bc.size = new Vector3(2.6f, 0.36f, 1.25f); }
-                else Prim(PrimitiveType.Cube, "Step_" + i, w.StaticRoot, i % 2 == 0 ? _pages : _gold, p, stepRot, new Vector3(2.6f, 0.36f, 1.25f), true);
             }
             var topA = (steps - 1) * 0.21f;
             var topPos = col + new Vector3(Mathf.Cos(topA + 0.5f) * (radius + 1.2f), steps * rise, Mathf.Sin(topA + 0.5f) * (radius + 1.2f));
-            var landing = Kit("AbyssPillar", "StairLanding", w.StaticRoot, _porcelain, topPos + Vector3.down * 0.18f, Quaternion.identity, new Vector3(2.7f, 0.2f, 2.7f), KitCollider.Mesh)
-                          ?? Prim(PrimitiveType.Cylinder, "StairLanding", w.StaticRoot, _porcelain, topPos, Quaternion.identity, new Vector3(6f, 0.2f, 6f), true);
+            var landing = Kit("AbyssPillar", "StairLanding", w.StaticRoot, _porcelain, topPos + Vector3.down * 0.18f, Quaternion.identity, new Vector3(2.7f, 0.2f, 2.7f), KitCollider.Mesh);
+            if (landing == null)
+            {
+                landing = SpawnDreamAsset("dream_abyss_pillar", "StairLanding", w.StaticRoot, topPos + Vector3.down * 0.18f, Quaternion.identity, new Vector3(2.7f, 0.2f, 2.7f), opaqueOverride: _porcelain);
+                AttachMeshColliderFromVisual(landing);
+            }
             Chest(w, "StairTop", topPos + new Vector3(0, 0.25f, 0), 0f, false);
             var bottom = Anchor(w, "StairBottom", col + new Vector3(Mathf.Cos(-0.35f) * (radius + 0.4f), 0.05f, Mathf.Sin(-0.35f) * (radius + 0.4f)), 0f);
             var archPos = topPos + new Vector3(Mathf.Cos(topA + 1.3f) * 2.6f, 0.2f, Mathf.Sin(topA + 1.3f) * 2.6f);
@@ -734,7 +949,7 @@ namespace PlanetDiscover.Presentation.Dream
             BuildArch(w, "EndlessArch", archPos, archYaw, _gold, _veilGold);
             Teleporter(w, "EndlessStair", archPos, archYaw, SurrealTeleporter.TriggerMode.OnWalkThrough, SurrealTeleporter.CrossingRule.AnyEntry,
                 bottom, new Vector3(1.2f, 1.6f, 0.45f), new Color(1f, 0.95f, 0.8f));
-            // escultura de Escher flutuando (decor): cubo de arestas com escadas em faces de gravidade diferente
+            // escultura de Escher flutuando (decor AAA): vigas cristalinas + 3 conjuntos esculpidos dream_escher_stairway
             var escher = new GameObject("EscherCube").transform; escher.SetParent(w.DynamicRoot, false); escher.position = Library + new Vector3(-6f, 34f, -10f);
             for (int e = 0; e < 12; e++)
             {
@@ -742,17 +957,15 @@ namespace PlanetDiscover.Presentation.Dream
                 Vector3 c = new Vector3((e & 1) == 0 ? -5 : 5, (e & 2) == 0 ? -5 : 5, 0);
                 Quaternion r = e < 4 ? Quaternion.identity : (e < 8 ? Quaternion.Euler(0, 90, 0) : Quaternion.Euler(90, 0, 0));
                 var bar = Kit("Beam", "Edge_" + e, escher, _gold, r * c, r, new Vector3(0.5f, 0.5f, 10.5f))
-                          ?? Prim(PrimitiveType.Cube, "Edge_" + e, escher, _gold, r * c, r, new Vector3(0.5f, 0.5f, 10.5f), false);
+                          ?? SpawnDreamAsset("dream_crystal_beam", "Edge_" + e, escher, r * c, r, new Vector3(0.5f, 0.5f, 10.5f));
                 bar.transform.localRotation = r;
             }
             for (int f = 0; f < 3; f++)
-                for (int s = 0; s < 8; s++)
-                {
-                    if (DreamBudget.Over) yield return null;
-                    var q = Quaternion.Euler(f * 90f, f * 90f, 0);
-                    if (Kit("StairStep", "EscherStep", escher, _porcelain, q * new Vector3(-4 + s, -4 + s * 0.9f, -4.5f), q * Quaternion.Euler(0, 90f, 0), new Vector3(0.77f, 0.7f, 0.8f), KitCollider.None, false) == null)
-                        Prim(PrimitiveType.Cube, "EscherStep", escher, _pages, q * new Vector3(-4 + s, -4 + s * 0.9f, -4.5f), q, new Vector3(1f, 0.25f, 2f), false);
-                }
+            {
+                if (DreamBudget.Over) yield return null;
+                var q = Quaternion.Euler(f * 90f, f * 90f, 0f);
+                SpawnDreamAsset("dream_escher_stairway", "EscherFlight_" + f, escher, q * new Vector3(0f, 0f, -1.6f), q, Vector3.one * 1.45f, shadows: false);
+            }
             Spin(w, escher, new Vector3(0.3f, 1f, 0.2f), 3f);
             PointLight(w, "Library", Library + new Vector3(0, 9, 0), new Color(1.0f, 0.86f, 0.6f), 2.4f, 38f);
             Particles("Pages", w.DynamicRoot, Library + Vector3.up * 10f, _moteGold, 8f, 8f, 0.45f, new Vector3(0.2f, 0.25f, 0f),
@@ -762,13 +975,9 @@ namespace PlanetDiscover.Presentation.Dream
         private static void BuildArch(DreamWorld w, string name, Vector3 pos, float yaw, Material frame, Material membrane)
         {
             var root = new GameObject(name).transform; root.SetParent(w.DynamicRoot, false); root.position = pos; root.rotation = Quaternion.Euler(0, yaw, 0);
-            if (Kit("DoorFrame", "ArchFrame", root, frame, Vector3.zero, Quaternion.identity, new Vector3(1.28f, 1.08f, 1.28f)) == null)
-            {
-                Prim(PrimitiveType.Cube, "PostL", root, frame, new Vector3(-1.35f, 1.7f, 0), Quaternion.identity, new Vector3(0.3f, 3.4f, 0.4f), false);
-                Prim(PrimitiveType.Cube, "PostR", root, frame, new Vector3(1.35f, 1.7f, 0), Quaternion.identity, new Vector3(0.3f, 3.4f, 0.4f), false);
-                Obj("ArchTop", root, DreamMeshes.Torus(1.35f, 0.16f, 24, 8, "Arch", Color.white), frame, new Vector3(0, 3.4f, 0), Quaternion.identity, new Vector3(1, 0.7f, 1));
-            }
-            Prim(PrimitiveType.Quad, "Membrane", root, membrane, new Vector3(0, 1.85f, 0), Quaternion.identity, new Vector3(2.5f, 3.7f, 1f), false);
+            SpawnDreamAsset("dream_lucid_archway_door", "ArchFrame", root, Vector3.zero, Quaternion.identity, new Vector3(1.28f, 1.08f, 1.28f));
+            SpawnDreamAsset("dream_veil_membrane", "Membrane", root, new Vector3(0f, 1.85f, 0f), Quaternion.identity, new Vector3(2.5f, 3.7f, 1f), veilOverride: membrane, replaceAllWithVeil: true, shadows: false);
+            AttachInteractableStation(root.gameObject, name, DreamInteractableKind.EndlessArch, 3.0f);
         }
 
         private static IEnumerator BuildHallOfDoors(DreamWorld w)
@@ -776,11 +985,11 @@ namespace PlanetDiscover.Presentation.Dream
             if (DreamBudget.Over) yield return null;
             Island(w, "Isle_DoorsRim", Doors + new Vector3(0, -0.6f, 0), 36f, 32f, 41, _isleCocoon);
             w.RegionAnchors.Add(Anchor(w, "Doors", Doors + new Vector3(24, 0, 0), -90f));
-            // piso claro do salão (no Pesadelo some e vira abismo — só sobram os pilares)
-            var floor = Kit("AbyssPillar", "BrightHallFloor", w.DynamicRoot, _porcelain, Doors + new Vector3(0, -0.16f, 0), Quaternion.identity, new Vector3(20f, 0.15f, 20f), KitCollider.Mesh)
-                        ?? Prim(PrimitiveType.Cylinder, "BrightHallFloor", w.DynamicRoot, _porcelain, Doors + new Vector3(0, -0.05f, 0), Quaternion.identity, new Vector3(44f, 0.1f, 44f), true);
+            // piso claro ornamentado AAA do salão (no Pesadelo some e vira abismo — só sobram os pilares)
+            var floor = SpawnDreamAsset("dream_hall_platform", "BrightHallFloor", w.DynamicRoot, Doors + new Vector3(0f, -0.02f, 0f), Quaternion.identity, new Vector3(2.2f, 1f, 2.2f));
+            AttachMeshColliderFromVisual(floor);
             w.BrightHallFloors.Add(floor);
-            // labirinto de paredes cor-de-rosa; algumas são falsas (atravessáveis → te levam a outro lugar)
+            // labirinto de paredes ornamentadas; algumas são falsas (atravessáveis → te levam a outro lugar)
             int wallIdx = 0;
             for (int gx = -2; gx <= 2; gx++)
                 for (int gz = -2; gz <= 2; gz++)
@@ -792,16 +1001,17 @@ namespace PlanetDiscover.Presentation.Dream
                     var p = Doors + new Vector3(gx * 7.5f, 0f, gz * 7.5f);
                     float yaw = horizontal ? 0f : 90f;
                     bool fake = (wallIdx % 4) == 1;
-                    // painel ornamentado do kit (plinto, cornija, pilastras, nichos em arco, medalhão) — nada de caixa chapada
-                    var wall = Kit("WallPanel", (fake ? "FakeWall_" : "Wall_") + wallIdx, w.DynamicRoot, _wall, p + Vector3.up * 2.4f, Quaternion.Euler(0, yaw, 0), Vector3.one);
-                    Vector3 shimmerScale = new Vector3(6.2f, 4.2f, 1f);
-                    if (wall != null) { if (!fake) { var bc = wall.AddComponent<BoxCollider>(); bc.size = new Vector3(6.5f, 4.8f, 0.6f); } }
-                    else { wall = Prim(PrimitiveType.Cube, (fake ? "FakeWall_" : "Wall_") + wallIdx, w.DynamicRoot, _wall, p + Vector3.up * 2.4f, Quaternion.Euler(0, yaw, 0), new Vector3(6.5f, 4.8f, 0.6f), !fake); shimmerScale = Vector3.one * 1.01f; }
-                    var shimmer = Prim(PrimitiveType.Quad, "Shimmer", wall.transform, _veilPink, new Vector3(0, 0, wall.transform.localScale.z > 0.9f ? -0.5f : -0.52f), Quaternion.identity, shimmerScale, false);
+                    string wallName = (fake ? "FakeWall_" : "Wall_") + wallIdx;
+                    var wall = Kit("WallPanel", wallName, w.DynamicRoot, _wall, p + Vector3.up * 2.4f, Quaternion.Euler(0, yaw, 0), Vector3.one)
+                               ?? SpawnDreamAsset("dream_labyrinth_wall", wallName, w.DynamicRoot, p + Vector3.up * 2.4f, Quaternion.Euler(0, yaw, 0), Vector3.one);
+                    if (!fake && wall != null) { var bc = wall.AddComponent<BoxCollider>(); bc.size = new Vector3(6.5f, 4.8f, 0.6f); }
+                    var shimmer = SpawnDreamAsset("dream_veil_membrane", "Shimmer", wall.transform, new Vector3(0f, 0f, -0.50f), Quaternion.identity, new Vector3(6.2f, 4.2f, 1f), veilOverride: _veilPink, replaceAllWithVeil: true, shadows: false);
                     w.BrightHallFloors.Add(wall);
                     if (!fake) shimmer.SetActive(false);
                     else
                     {
+                        // Marcador IWorldInteractable no FakeWall visual (desativado junto no Pesadelo — nunca em FakeWallTp_!)
+                        AttachInteractableStation(wall, wallName, DreamInteractableKind.FakeWall, 3.5f);
                         int dest = (wallIdx / 4) % 5; // anel de destinos (Ampulhetas, Biblioteca, Mar, Casulo, Céu)
                         Teleporter(w, "FakeWall_" + wallIdx, p, yaw, SurrealTeleporter.TriggerMode.OnWalkThrough, SurrealTeleporter.CrossingRule.AnyEntry,
                             null, new Vector3(3.25f, 2.4f, 0.5f), new Color(1f, 0.7f, 0.95f)).name = "FakeWallTp_" + dest;
@@ -810,37 +1020,25 @@ namespace PlanetDiscover.Presentation.Dream
                 }
             // PORTA SOLTA no meio do nada: face da frente → Biblioteca, face de trás → Coração do Casulo
             var door = new GameObject("LooseDoor").transform; door.SetParent(w.DynamicRoot, false); door.position = Doors; door.rotation = Quaternion.Euler(0, 20f, 0);
-            // porta ornamentada do kit: colunas caneladas, arco com sol-olho, pedra-chave e remates; folha com almofadas e ferragens
-            var frameGo = Kit("DoorFrame", "Frame", door, _gold, Vector3.zero, Quaternion.identity, Vector3.one);
-            if (frameGo != null)
-            {
-                foreach (float x in new[] { -1.08f, 1.08f }) { var bc = frameGo.AddComponent<BoxCollider>(); bc.center = new Vector3(x, 1.7f, 0); bc.size = new Vector3(0.4f, 3.4f, 0.45f); }
-            }
-            else
-            {
-                Prim(PrimitiveType.Cube, "FrameL", door, _door, new Vector3(-1.05f, 1.6f, 0), Quaternion.identity, new Vector3(0.22f, 3.2f, 0.3f), true);
-                Prim(PrimitiveType.Cube, "FrameR", door, _door, new Vector3(1.05f, 1.6f, 0), Quaternion.identity, new Vector3(0.22f, 3.2f, 0.3f), true);
-                Prim(PrimitiveType.Cube, "FrameTop", door, _door, new Vector3(0, 3.25f, 0), Quaternion.identity, new Vector3(2.32f, 0.22f, 0.3f), false);
-            }
+            var frameGo = SpawnDreamAsset("dream_lucid_archway_door", "Frame", door, Vector3.zero, Quaternion.identity, Vector3.one);
+            foreach (float x in new[] { -1.08f, 1.08f }) { var bc = frameGo.AddComponent<BoxCollider>(); bc.center = new Vector3(x, 1.7f, 0f); bc.size = new Vector3(0.4f, 3.4f, 0.45f); }
             var leaf = new GameObject("LeafPivot").transform; leaf.SetParent(door, false); leaf.localPosition = new Vector3(-0.95f, 0, 0.05f); leaf.localRotation = Quaternion.Euler(0, -112f, 0);
-            if (Kit("DoorLeaf", "Leaf", leaf, _door, new Vector3(0.95f, 1.55f, 0), Quaternion.identity, Vector3.one) == null)
-            {
-                Prim(PrimitiveType.Cube, "Leaf", leaf, _door, new Vector3(0.95f, 1.55f, 0), Quaternion.identity, new Vector3(1.9f, 3.05f, 0.1f), false);
-                Prim(PrimitiveType.Sphere, "Knob", leaf, _gold, new Vector3(1.65f, 1.5f, 0.1f), Quaternion.identity, Vector3.one * 0.16f, false);
-            }
+            SpawnDreamAsset("dream_door_leaf", "Leaf", leaf, new Vector3(0.95f, 1.55f, 0f), Quaternion.identity, Vector3.one);
             // mais portas soltas espalhadas pelo salão (decoração — só a do centro teleporta)
             for (int k = 0; k < 4; k++)
             {
                 float a = k * 1.7f + 0.9f; var dp = Doors + new Vector3(Mathf.Cos(a) * 19f, 0f, Mathf.Sin(a) * 19f);
+                float sc = 0.9f + 0.12f * k;
                 var d2 = new GameObject("StrayDoor_" + k).transform; d2.SetParent(w.DynamicRoot, false); d2.position = dp; d2.rotation = Quaternion.Euler(k == 2 ? 9f : 0f, a * 57f + 40f, k == 1 ? -7f : 0f);
-                if (Kit("DoorFrame", "Frame", d2, _gold, Vector3.zero, Quaternion.identity, Vector3.one * (0.9f + 0.12f * k)) == null) { Kill(d2.gameObject); continue; }
-                var l2 = new GameObject("LeafPivot").transform; l2.SetParent(d2, false); l2.localPosition = new Vector3(-0.95f, 0, 0.05f) * (0.9f + 0.12f * k); l2.localRotation = Quaternion.Euler(0, -30f - k * 25f, 0);
-                Kit("DoorLeaf", "Leaf", l2, _door, new Vector3(0.95f, 1.55f, 0) * (0.9f + 0.12f * k), Quaternion.identity, Vector3.one * (0.9f + 0.12f * k));
-                Prim(PrimitiveType.Quad, "Glow", d2, k % 2 == 0 ? _veilGold : _veilCyan, new Vector3(0, 1.55f, 0) * (0.9f + 0.12f * k), Quaternion.identity, new Vector3(1.9f, 3.05f, 1) * (0.9f + 0.12f * k), false);
+                SpawnDreamAsset("dream_lucid_archway_door", "Frame", d2, Vector3.zero, Quaternion.identity, Vector3.one * sc);
+                var l2 = new GameObject("LeafPivot").transform; l2.SetParent(d2, false); l2.localPosition = new Vector3(-0.95f, 0, 0.05f) * sc; l2.localRotation = Quaternion.Euler(0, -30f - k * 25f, 0);
+                SpawnDreamAsset("dream_door_leaf", "Leaf", l2, new Vector3(0.95f, 1.55f, 0f) * sc, Quaternion.identity, Vector3.one * sc);
+                SpawnDreamAsset("dream_veil_membrane", "Glow", d2, new Vector3(0f, 1.55f, 0f) * sc, Quaternion.identity, new Vector3(1.9f, 3.05f, 1f) * sc, veilOverride: k % 2 == 0 ? _veilGold : _veilCyan, replaceAllWithVeil: true, shadows: false);
                 w.BrightHallFloors.Add(d2.gameObject);
             }
-            Prim(PrimitiveType.Quad, "FrontFace", door, _veilGold, new Vector3(0, 1.55f, 0.02f), Quaternion.identity, new Vector3(1.9f, 3.05f, 1), false);
-            Prim(PrimitiveType.Quad, "BackFace", door, _veilCyan, new Vector3(0, 1.55f, -0.02f), Quaternion.Euler(0, 180, 0), new Vector3(1.9f, 3.05f, 1), false);
+            SpawnDreamAsset("dream_veil_membrane", "FrontFace", door, new Vector3(0f, 1.55f, 0.03f), Quaternion.identity, new Vector3(1.9f, 3.05f, 1f), veilOverride: _veilGold, replaceAllWithVeil: true, shadows: false);
+            SpawnDreamAsset("dream_veil_membrane", "BackFace", door, new Vector3(0f, 1.55f, -0.03f), Quaternion.Euler(0f, 180f, 0f), new Vector3(1.9f, 3.05f, 1f), veilOverride: _veilCyan, replaceAllWithVeil: true, shadows: false);
+            AttachInteractableStation(door.gameObject, "LooseDoor", DreamInteractableKind.LooseDoor, 3.0f);
             Particles("DoorDust", door, Doors + Vector3.up * 1.5f, _moteGold, 14f, 2.5f, 0.12f, new Vector3(0, 0.2f, 0), ParticleSystemShapeType.Box, new Vector3(2, 3, 0.4f), Color.white, new Color(1, 1, 1, 0.5f), 60);
             Teleporter(w, "DoorFront", Doors, 20f, SurrealTeleporter.TriggerMode.OnWalkThrough, SurrealTeleporter.CrossingRule.FrontToBack, null, new Vector3(0.9f, 1.55f, 0.6f), new Color(1f, 0.9f, 0.6f)).name = "DoorFrontTp";
             Teleporter(w, "DoorBack", Doors, 20f, SurrealTeleporter.TriggerMode.OnWalkThrough, SurrealTeleporter.CrossingRule.BackToFront, null, new Vector3(0.9f, 1.55f, 0.6f), new Color(0.6f, 0.95f, 1f)).name = "DoorBackTp";
@@ -850,18 +1048,20 @@ namespace PlanetDiscover.Presentation.Dream
                 DreamMeshes.Lathe(P(0.1f, 0f, 0.7f, 0.05f, 1.1f, 0.6f, 1.25f, 1.3f, 0.9f, 2.0f, 0.45f, 2.4f, 0.55f, 2.7f, 0.1f, 2.65f), 32, "Vase", new Color(0.3f, 0.5f, 1f), new Color(1f, 0.8f, 1f), 0.03f, 4),
                 _porcelain, vasePos, Quaternion.identity, Vector3.one * 1.1f);
             Obj("VaseEye", vase.transform, DreamMeshes.Disc(0.22f, 20, "Eye"), _veilGold, new Vector3(0, 1.55f, -1.27f), Quaternion.identity, Vector3.one);
+            // Marcador IWorldInteractable em TalkingVase (em w.CalmOnly, desativado no Pesadelo — nunca em VaseTp!)
+            AttachInteractableStation(vase, "TalkingVase", DreamInteractableKind.TalkingVase, 2.6f);
             w.CalmOnly.Add(vase);
             var vtp = Teleporter(w, "Vase", vasePos, 0f, SurrealTeleporter.TriggerMode.OnInteractTalk, SurrealTeleporter.CrossingRule.AnyEntry, null, Vector3.one, new Color(0.8f, 0.55f, 1f));
             vtp.name = "VaseTp"; vtp.PromptPt = DreamLines.PromptVase.Pt; vtp.PromptEn = DreamLines.PromptVase.En;
             PointLight(w, "Doors", Doors + new Vector3(0, 6, 0), new Color(1.0f, 0.62f, 0.9f), 2.8f, 36f);
-            // Pesadelo: pilares sobre o abismo com baús raros
+            // Pesadelo: pilares esculpidos AAA sobre o abismo com baús raros
             for (int i = 0; i < 4; i++)
             {
                 if (DreamBudget.Over) yield return null;
                 float a = i * Mathf.PI * 0.5f + 0.6f;
                 var pp = Doors + new Vector3(Mathf.Cos(a) * 13f, 0f, Mathf.Sin(a) * 13f);
-                var pillar = Kit("AbyssPillar", "AbyssPillar_" + i, w.DynamicRoot, _shadowStone, pp + new Vector3(0, -6f, 0), Quaternion.Euler(0, i * 40f, 0), new Vector3(1.6f, 6f, 1.6f), KitCollider.Mesh)
-                             ?? Prim(PrimitiveType.Cylinder, "AbyssPillar_" + i, w.DynamicRoot, _shadowStone, pp + new Vector3(0, -6f, 0), Quaternion.identity, new Vector3(3.2f, 6f, 3.2f), true);
+                var pillar = SpawnDreamAsset("dream_abyss_pillar", "AbyssPillar_" + i, w.DynamicRoot, pp + new Vector3(0f, -6f, 0f), Quaternion.Euler(0f, i * 40f, 0f), new Vector3(1.6f, 6f, 1.6f));
+                AttachMeshColliderFromVisual(pillar);
                 w.AbyssOnly.Add(pillar);
                 if (i % 2 == 0)
                 {
@@ -904,9 +1104,9 @@ namespace PlanetDiscover.Presentation.Dream
                 var p = Sea + new Vector3(Mathf.Cos(a) * 11f, 0.2f, -6f + Mathf.Sin(a) * 11f);
                 Particles("UpFall_" + i, w.DynamicRoot, p, _moteWater, 140f, 3.4f, 0.55f, new Vector3(0, 13f, 0), ParticleSystemShapeType.Box, new Vector3(3f, 0.2f, 0.6f),
                     new Color(0.7f, 1f, 1f, 0.9f), new Color(0.4f, 0.8f, 1f, 0.6f), 600, 0.25f);
-                Prim(PrimitiveType.Quad, "UpFallSheet_" + i, w.DynamicRoot, _veilWater, p + Vector3.up * 7f, Quaternion.Euler(0, -a * Mathf.Rad2Deg + 90f, 0), new Vector3(3f, 14f, 1f), false);
+                SpawnDreamAsset("dream_veil_membrane", "UpFallSheet_" + i, w.DynamicRoot, p + Vector3.up * 7f, Quaternion.Euler(0f, -a * Mathf.Rad2Deg + 90f, 0f), new Vector3(3f, 14f, 1f), veilOverride: _veilWater, replaceAllWithVeil: true, shadows: false);
             }
-            // ilhas de cabeça para baixo no alto, com árvores-água-viva penduradas
+            // ilhas de cabeça para baixo no alto, com águas-vivas etéreas esculpidas AAA penduradas
             for (int i = 0; i < 5; i++)
             {
                 if (DreamBudget.Over) yield return null;
@@ -917,7 +1117,7 @@ namespace PlanetDiscover.Presentation.Dream
                 {
                     var tp = p + new Vector3(Mathf.Cos(j * 2.1f) * 3f, -0.4f, Mathf.Sin(j * 2.1f) * 3f);
                     Obj("HangingStem", w.StaticRoot, DreamMeshes.Lathe(P(0.25f, 0f, 0.18f, -3f, 0.12f, -5f), 8, "Stem", Color.white, Color.white), _isleSea, tp, Quaternion.identity, Vector3.one);
-                    var bell = Prim(PrimitiveType.Sphere, "JellyBell", w.DynamicRoot, _veilJelly, tp + Vector3.down * 6f, Quaternion.identity, new Vector3(2.6f, 1.6f, 2.6f), false);
+                    var bell = SpawnDreamAsset("dream_ethereal_jellyfish", "JellyBell", w.DynamicRoot, tp + Vector3.down * 5.0f, Quaternion.Euler(0f, (i * 53f + j * 119f) % 360f, 0f), Vector3.one, veilOverride: _veilJelly, shadows: false);
                     Bob(w, bell.transform);
                 }
             }
@@ -946,6 +1146,7 @@ namespace PlanetDiscover.Presentation.Dream
                 ?? Obj("GiantCocoon", w.DynamicRoot,
                 DreamMeshes.Lathe(P(0.1f, 0f, 2.5f, 0.6f, 4.6f, 3f, 5.4f, 6.5f, 5.0f, 10f, 3.6f, 13f, 1.6f, 15.5f, 0.15f, 16.5f), 44, "Cocoon", new Color(0.7f, 0.6f, 1f), Color.white, 0.06f, 9),
                 _pearl, Cocoon + new Vector3(0, 0.5f, 4f), Quaternion.Euler(6f, 0, -4f), Vector3.one, true);
+            AttachInteractableStation(cocoon, "GiantCocoon", DreamInteractableKind.Cocoon, 4.0f);
             Spin(w, cocoon.transform, Vector3.up, 2f);
             // asas de borboleta de véu ao redor (Espiral da Borboleta)
             for (int i = 0; i < 6; i++)
@@ -1007,14 +1208,23 @@ namespace PlanetDiscover.Presentation.Dream
             {
                 if (DreamBudget.Over) yield return null;
                 var vis = new GameObject("RandomPortal_" + i).transform; vis.SetParent(w.DynamicRoot, false); vis.position = anchors[i][0];
-                var ring = Obj("Ring", vis, DreamMeshes.Torus(1.6f, 0.14f, 40, 10, "PortalRing", Color.white), _gold, new Vector3(0, 2f, 0), Quaternion.identity, Vector3.one);
-                Obj("Membrane", vis, DreamMeshes.Disc(1.55f, 40, "PortalDisc"), _veilPortal, new Vector3(0, 2f, 0), Quaternion.identity, Vector3.one);
-                Spin(w, ring.transform, Vector3.forward, 25f);
+                var portalVisual = SpawnDreamAsset("dream_astral_portal", "PortalVisual", vis, Vector3.zero, Quaternion.identity, Vector3.one, veilOverride: _veilPortal);
+                var ring = FindChildRecursive(portalVisual.transform, "AstralPortal_Ring");
+                if (ring != null) Spin(w, ring, Vector3.forward, 25f);
+                var mem = FindChildRecursive(portalVisual.transform, "AstralPortal_Membrane");
+                if (mem != null && _veilPortal != null)
+                {
+                    var mr = mem.GetComponent<Renderer>();
+                    if (mr != null) mr.sharedMaterial = _veilPortal;
+                }
+                // Marcador IWorldInteractable no irmão PortalVisual (NUNCA pai de Label TextMesh -> 0 falsos positivos ao pressionar [U]!)
+                AttachInteractableStation(portalVisual, "RandomPortal_" + i, DreamInteractableKind.RandomPortal, 3.0f);
+
                 DreamBudget.CurrentStep = "portals.mesh"; if (DreamBudget.Over) yield return null;
                 Particles("PortalMotes_" + i, vis, vis.position + Vector3.up * 2f, _moteViolet, 25f, 1.6f, 0.15f, Vector3.zero, ParticleSystemShapeType.Circle, Vector3.one * 1.5f,
                     Color.white, new Color(0.8f, 0.6f, 1, 0.6f), 80, 0.8f, false);
                 DreamBudget.CurrentStep = "portals.particles"; if (DreamBudget.Over) yield return null;
-                var labelGo = new GameObject("Label"); labelGo.transform.SetParent(vis, false); labelGo.transform.localPosition = new Vector3(0, 4.2f, 0);
+                var labelGo = new GameObject("Label"); labelGo.transform.SetParent(vis, false); labelGo.transform.localPosition = new Vector3(0, 4.45f, 0);
                 var tm = labelGo.AddComponent<TextMesh>(); tm.anchor = TextAnchor.MiddleCenter; tm.characterSize = 0.18f; tm.fontSize = 48; tm.color = new Color(1f, 0.92f, 0.7f);
                 var font = LabelFont;
                 if (font != null) { tm.font = font; labelGo.GetComponent<MeshRenderer>().sharedMaterial = font.material; }
@@ -1043,18 +1253,12 @@ namespace PlanetDiscover.Presentation.Dream
             Obj("Tail", whale, DreamMeshes.Disc(7f, 20, "Tail"), _veilWhale, new Vector3(0, 0, -20f), Quaternion.Euler(90, 0, 0), new Vector3(1.8f, 0.5f, 1));
             Particles("WhaleTrail", whale, whale.position, _moteCyan, 30f, 6f, 0.9f, Vector3.zero, ParticleSystemShapeType.Sphere, Vector3.one * 8f, Color.white, new Color(0.6f, 0.9f, 1f, 0.5f), 200, 1f);
             w.Whale = whale;
-            // chave gigante flutuando sobre a Fogueira (ninguém sabe o que ela abre)
+            // chave gigante esculpida AAA flutuando sobre a Fogueira (dream_giant_astral_key, <24m)
             var key = new GameObject("GiantKey").transform; key.SetParent(w.DynamicRoot, false); key.position = Hearth + new Vector3(-6f, 34f, 18f);
             key.rotation = Quaternion.Euler(20, 30, 60);
-            if (Kit("Key", "KeyMesh", key, _gold, Vector3.zero, Quaternion.identity, Vector3.one) == null)
-            {
-                Obj("Bow", key, DreamMeshes.Torus(3f, 0.7f, 32, 12, "KeyBow", Color.white), _gold, Vector3.zero, Quaternion.identity, Vector3.one);
-                Prim(PrimitiveType.Cylinder, "Shaft", key, _gold, new Vector3(0, -10f, 0), Quaternion.identity, new Vector3(0.9f, 7f, 0.9f), false);
-                Prim(PrimitiveType.Cube, "Bit1", key, _gold, new Vector3(1.2f, -15.5f, 0), Quaternion.identity, new Vector3(2.4f, 1f, 0.6f), false);
-                Prim(PrimitiveType.Cube, "Bit2", key, _gold, new Vector3(0.9f, -13.8f, 0), Quaternion.identity, new Vector3(1.8f, 0.8f, 0.6f), false);
-            }
+            SpawnDreamAsset("dream_giant_astral_key", "KeyMesh", key, Vector3.zero, Quaternion.identity, Vector3.one);
             Spin(w, key, new Vector3(0.2f, 1f, 0.3f), 5f); Bob(w, key);
-            // rochas orbitando (gravidade estranha), cristais gigantes de cabeça pra baixo
+            // rochas orbitando (gravidade estranha), monólitos cristalinos gigantes de cabeça pra baixo
             for (int i = 0; i < 26; i++)
             {
                 if (DreamBudget.Over) yield return null;
@@ -1069,8 +1273,7 @@ namespace PlanetDiscover.Presentation.Dream
                 if (DreamBudget.Over) yield return null;
                 float a = i * 0.8f + 0.4f;
                 var p = new Vector3(Mathf.Cos(a) * 230f, 60f + i * 6f, Mathf.Sin(a) * 230f);
-                Obj("SkyCrystal_" + i, w.DynamicRoot, DreamMeshes.Crystal(26f, 6f, 6, 200 + i, "SkyCrystal", Color.white), i % 2 == 0 ? _veilCyan : _veilPortal,
-                    p, Quaternion.Euler(180f + i * 9f, i * 30f, 0), Vector3.one);
+                SpawnDreamAsset("dream_sky_monolith", "SkyCrystal_" + i, w.DynamicRoot, p, Quaternion.Euler(180f + i * 9f, i * 30f, 0f), Vector3.one * 2.5f, veilOverride: i % 2 == 0 ? _veilCyan : _veilPortal, replaceAllWithVeil: true, shadows: false);
             }
         }
 
@@ -1083,7 +1286,7 @@ namespace PlanetDiscover.Presentation.Dream
                 if (DreamBudget.Over) yield return null;
                 float a = i * 0.9f + 0.2f;
                 var p = new Vector3(Mathf.Cos(a) * (80f + i * 18f), 10f + i * 4f, Mathf.Sin(a) * (80f + i * 18f));
-                var shard = Obj("AirFissure_" + i, w.DynamicRoot, DreamMeshes.Crystal(18f, 0.8f, 4, 300 + i, "Fissure", Color.white), _veilFissure, p, Quaternion.Euler(i * 17f, i * 50f, 8f), new Vector3(0.35f, 1f, 0.35f));
+                var shard = SpawnDreamAsset("dream_sky_monolith", "AirFissure_" + i, w.DynamicRoot, p, Quaternion.Euler(i * 17f, i * 50f, 8f), new Vector3(0.28f, 2.2f, 0.28f), veilOverride: _veilFissure, replaceAllWithVeil: true, shadows: false);
                 w.FissureObjects.Add(shard);
                 var ps = Particles("FissureSparks_" + i, w.DynamicRoot, p + Vector3.up * 8f, _moteViolet, 22f, 2.4f, 0.22f, new Vector3(0, -1.5f, 0), ParticleSystemShapeType.Box, new Vector3(1.5f, 16f, 1.5f),
                     Color.white, new Color(0.7f, 0.4f, 1f, 0.6f), 90, 0.6f);

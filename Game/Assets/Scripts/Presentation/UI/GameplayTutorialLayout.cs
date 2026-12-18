@@ -207,5 +207,104 @@ namespace PlanetDiscover.Presentation.UI
             }
             return false;
         }
+
+        /// <summary>Converte um retângulo bottom-up do layout para coordenadas top-down do UI Toolkit.</summary>
+        public static UnityEngine.Rect ToTopDownRect(Rect card, float screenHeight)
+        {
+            float top = Mathf.Max(0f, screenHeight - card.Bottom - card.Height);
+            return new UnityEngine.Rect(card.Left, top, card.Width, card.Height);
+        }
+
+        /// <summary>
+        /// Posiciona o cartão do tutorial no quadrante oposto ao alvo focado pelo spotlight,
+        /// sem sobrepor o recorte nítido do alvo nem nenhuma área reservada do HUD.
+        /// </summary>
+        public static Rect ComputeCardAvoidingSpotlight(
+            float screenWidth,
+            float screenHeight,
+            float rightInset,
+            bool summary,
+            UnityEngine.Rect spotlightTopDown,
+            bool hasSpotlight)
+        {
+            Rect fallback = ComputeCard(screenWidth, screenHeight, rightInset, summary);
+            if (summary || !hasSpotlight || spotlightTopDown.width < 8f || spotlightTopDown.height < 8f)
+                return fallback;
+
+            screenWidth = Mathf.Max(1f, screenWidth);
+            screenHeight = Mathf.Max(1f, screenHeight);
+            rightInset = Mathf.Max(0f, rightInset);
+
+            float cardW = fallback.Width;
+            float cardH = fallback.Height;
+            float bottomHud = Mathf.Max(PromptBottom + PromptHeight, SkillDockBottom + SkillDockHeight) + 16f;
+            float topHud = Mathf.Max(ObjectiveTop + ObjectiveHeight, IdentityTop + IdentityHeight) + 14f;
+            float minLeft = Margin;
+            float maxLeft = Mathf.Max(minLeft, screenWidth - rightInset - Margin - cardW);
+            float minBottom = Mathf.Max(Margin, bottomHud);
+            float maxBottom = Mathf.Max(minBottom, screenHeight - topHud - cardH);
+
+            // Converte o spotlight (top-down UI Toolkit) para bottom-up com folga de 28px para o anel + ponteiro
+            const float pad = 28f;
+            float spotLeft = spotlightTopDown.xMin - pad;
+            float spotBottom = (screenHeight - spotlightTopDown.yMax) - pad;
+            float spotW = spotlightTopDown.width + pad * 2f;
+            float spotH = spotlightTopDown.height + pad * 2f;
+            float spotCenterX = spotLeft + spotW * 0.5f;
+            float spotCenterY = spotBottom + spotH * 0.5f;
+
+            // 4 candidatos nos quadrantes opostos ao alvo (Esquerda, Direita, Acima, Abaixo) + cantos limpos
+            float midY = Mathf.Clamp((screenHeight - cardH) * 0.44f, minBottom, maxBottom);
+            var candidates = new Rect[]
+            {
+                // Quadrante Esquerdo (ideal quando o alvo está no centro ou direita, ex.: Herói ou Minimapa)
+                new Rect { Left = Mathf.Clamp(spotLeft - cardW - 14f, minLeft, maxLeft), Bottom = midY, Width = cardW, Height = cardH },
+                // Quadrante Direito (ideal quando o alvo está à esquerda, ex.: Cartão do Herói)
+                new Rect { Left = Mathf.Clamp(spotLeft + spotW + 14f, minLeft, maxLeft), Bottom = midY, Width = cardW, Height = cardH },
+                // Esquerda alta / baixa
+                new Rect { Left = minLeft, Bottom = maxBottom, Width = cardW, Height = cardH },
+                new Rect { Left = minLeft, Bottom = minBottom, Width = cardW, Height = cardH },
+                // Quadrante Superior central-esquerdo (ideal quando o alvo está na barra inferior de skills)
+                new Rect { Left = Mathf.Clamp(screenWidth * 0.14f, minLeft, maxLeft), Bottom = maxBottom, Width = cardW, Height = cardH },
+                // Quadrante Direito baixo/alto
+                new Rect { Left = maxLeft, Bottom = minBottom, Width = cardW, Height = cardH },
+                new Rect { Left = maxLeft, Bottom = maxBottom, Width = cardW, Height = cardH },
+                fallback
+            };
+
+            Rect best = fallback;
+            float bestScore = float.NegativeInfinity;
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                var c = (i == candidates.Length - 1)
+                    ? candidates[i]
+                    : NudgeOutOfReserved(candidates[i], screenWidth, screenHeight, rightInset);
+                bool overlapsSpot = Intersects(c.Left, c.Bottom, c.Width, c.Height, spotLeft, spotBottom, spotW, spotH);
+                bool overlapsHud = OverlapsAnyReserved(c, screenWidth, screenHeight, rightInset);
+
+                float cx = c.Left + c.Width * 0.5f;
+                float cy = c.Bottom + c.Height * 0.5f;
+                float dist = Mathf.Sqrt((cx - spotCenterX) * (cx - spotCenterX) + (cy - spotCenterY) * (cy - spotCenterY));
+
+                float score = 0f;
+                if (!overlapsHud) score += 10000f;
+                if (!overlapsSpot) score += 4000f;
+                // Prefere o lado horizontal oposto ao alvo para leitura natural esquerda <-> direita
+                bool oppositeSide = (spotCenterX >= screenWidth * 0.48f && cx < spotCenterX)
+                                    || (spotCenterX < screenWidth * 0.48f && cx > spotCenterX);
+                if (oppositeSide) score += 350f;
+                // Evita ficar longe demais nem colado demais (distância ideal ~480-760px)
+                score += Mathf.Min(420f, dist * 0.55f);
+
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = c;
+                }
+            }
+
+            return best;
+        }
     }
 }

@@ -233,34 +233,62 @@ namespace PlanetDiscover.Presentation.VaelMora
                 }
                 else World.CrystalGuardian.gameObject.SetActive(false);
             }
-            if (ArenaFight != null && ArenaFight.Mods != null)
-            {
-                foreach (var id in ArenaFight.Mods.CombatDropItemIds) OnItemGranted(id);
-            }
-
-            // Drops completos e aleatórios do Chefe de Vael-Mora no chão da arena (armas, armaduras, acessórios, gemas e BossUnique)
+            // Recompensas de abate do Chefe Único Vael (XP + JP escalado com spillover único + Pó de Estrela + Bestiário + drops no chão)
             if (Session != null)
             {
-                var vaelDrops = PlanetDiscover.Core.Monsters.KillDropRules.Roll(
-                    "vaelmora_glass_hydra",
-                    Session.LootRng ?? Session.Rng,
-                    _heroUnit,
-                    _heroUnit,
-                    24,
-                    PlanetDiscover.Core.Monsters.MonsterCombatRank.UniqueBoss);
+                const string VaelBossSpeciesId = "vaelmora_boss_vael";
+                const int vaelLevel = VaelMoraCombatRules.CrystalGuardianLevel;
+                var bossRank = PlanetDiscover.Core.Monsters.MonsterCombatRank.UniqueBoss;
+                var bossSnap = ProgressionBalanceCurve.EvaluateEnemyStatsForLevel(vaelLevel, bossRank);
                 Vector3 bossPos = World.CrystalGuardian != null
                     ? World.CrystalGuardian.position
                     : (_hero != null ? _hero.position + _hero.forward * 2.5f : Vector3.zero);
+
+                var squad = Session.PlayerSquad;
+                if (squad != null && squad.Count > 0)
+                {
+                    bool spilloverApplied = false;
+                    for (int i = 0; i < squad.Count; i++)
+                    {
+                        var member = squad[i];
+                        if (member == null || !member.IsAlive) continue;
+                        bool grantSpillover = !spilloverApplied && (_heroUnit == null || ReferenceEquals(member, _heroUnit));
+                        if (grantSpillover) spilloverApplied = true;
+                        ExperienceSystem.AwardExperience(member, bossSnap.XpReward, bossSnap.JobPointsReward, grantSpillover ? squad : null);
+                    }
+                }
+
+                Session.AwardCombatKillWeaponMasteryXp(bossSnap.XpReward);
+
+                float dustMult = _heroUnit != null ? _heroUnit.PotionCrystalDustMultiplier : 1.0f;
+                int crystalDust = System.Math.Max(1, Mathf.RoundToInt(bossSnap.CrystalDustReward * dustMult));
+                Session.CrystalDust += crystalDust;
+                if (Application.isPlaying)
+                {
+                    FloatingDamageNumberSystem.SpawnDiscreetNotice(
+                        bossPos + Vector3.up * 3.2f,
+                        $"+{crystalDust} Pó de Estrela");
+                }
+
+                var vaelDrops = PlanetDiscover.Core.Monsters.KillDropRules.Roll(
+                    VaelBossSpeciesId,
+                    Session.LootRng ?? Session.Rng,
+                    _heroUnit,
+                    _heroUnit,
+                    vaelLevel,
+                    bossRank);
+                int bossGold = Mathf.Max(950, bossSnap.SovereignsReward);
                 var lootMgr = WorldLootDropManager.EnsureForScene(gameObject.scene);
                 lootMgr.SpawnMonsterLootDrops(
                     bossPos,
-                    950,
+                    bossGold,
                     vaelDrops,
                     groundYSampler: (pt, defY) =>
                     {
                         float gy = ProbeGround(pt + Vector3.up * 3f, out bool hit);
                         return hit ? gy : defY;
                     });
+                Session.Bestiary?.RecordKill(VaelBossSpeciesId, 1);
             }
 
             // Conclusão oficial do Capítulo II (Vael-Mora): Fragmento 2/7 (Cristal da Chama Solar) + save + portal de extração

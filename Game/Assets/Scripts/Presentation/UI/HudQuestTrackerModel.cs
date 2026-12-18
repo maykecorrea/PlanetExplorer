@@ -325,6 +325,54 @@ namespace PlanetDiscover.Presentation.UI
                 }
             }
 
+            bool chapter04Completed = session.Journey != null && session.Journey.Chapter04Completed;
+            if (!chapter04Completed && !string.IsNullOrWhiteSpace(session.NoZeroProgressSerialized))
+            {
+                var nz = PlanetDiscover.Core.NoZero.NoZeroProgress.FromSaveString(session.NoZeroProgressSerialized);
+                if (nz != null && !nz.Chapter04Completed && !nz.CrystalClaimed)
+                {
+                    entry.SourceId = "chapter04_nozero";
+                    entry.CategoryTag = "HISTÓRIA · CAP. IV";
+                    entry.Title = "Nó-Zero: Megaestrutura dos Loops";
+                    entry.Current = nz.ProgressStepCount;
+                    entry.Required = PlanetDiscover.Core.NoZero.NoZeroProgress.TotalProgressSteps;
+                    entry.Objective = nz.GetChronologicalObjectiveSummaryPt();
+                    return entry;
+                }
+            }
+
+            bool chapter05Completed = session.Journey != null && session.Journey.Chapter05Completed;
+            if (!chapter05Completed && !string.IsNullOrWhiteSpace(session.MiragemProgressSerialized))
+            {
+                var mg = PlanetDiscover.Core.MiragemDeVidro.MiragemProgress.FromSaveString(session.MiragemProgressSerialized);
+                if (mg != null && !mg.Chapter05Completed && !mg.CrystalClaimed)
+                {
+                    entry.SourceId = "chapter05_miragem";
+                    entry.CategoryTag = "HISTÓRIA · CAP. V";
+                    entry.Title = "Miragem de Vidro: Oráculo Silencioso";
+                    entry.Current = mg.ProgressStepCount;
+                    entry.Required = PlanetDiscover.Core.MiragemDeVidro.MiragemProgress.TotalProgressSteps;
+                    entry.Objective = mg.GetChronologicalObjectiveSummaryPt();
+                    return entry;
+                }
+            }
+
+            bool chapter06Completed = session.Journey != null && session.Journey.Chapter06Completed;
+            if (!chapter06Completed && !string.IsNullOrWhiteSpace(session.SelvaVyrProgressSerialized))
+            {
+                var sv = PlanetDiscover.Core.SelvaVyr.SelvaVyrProgress.FromSaveString(session.SelvaVyrProgressSerialized);
+                if (sv != null && !sv.Chapter06Completed && !sv.CrystalClaimed)
+                {
+                    entry.SourceId = "chapter06_selvavyr";
+                    entry.CategoryTag = "HISTÓRIA · CAP. VI";
+                    entry.Title = "Selva de Vyr: Copa-Mãe";
+                    entry.Current = sv.ProgressStepCount;
+                    entry.Required = PlanetDiscover.Core.SelvaVyr.SelvaVyrProgress.TotalProgressSteps;
+                    entry.Objective = sv.GetChronologicalObjectiveSummaryPt();
+                    return entry;
+                }
+            }
+
             if (session.Journey != null && session.Journey.IsDwarfForgeMissionActive)
             {
                 session.Journey.EnsureDwarfForgeMissionStartedAfterChapter02();

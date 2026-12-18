@@ -244,24 +244,23 @@ namespace PlanetDiscover.Presentation
                     Debug.LogError($"{InteractableVisualGuard.LogTag} Socket_Checkpoint_Crash sem modelo 3D: nenhum prefab de checkpoint em Resources.");
             }
 
-            // 4. Escombros metálicos ao longo da trilha (prontos para swap quando o usuário criar Models/Chapter01/wreckage_debris)
-            var customWreckage = Resources.Load<GameObject>(CustomChapter01Prefix + "wreckage_debris");
+            // 4. Escombros metálicos ao longo da trilha (modelos 3D reais em Models/KharDun/ ou Models/Chapter01/)
+            var customWreckage = Resources.Load<GameObject>(CustomChapter01Prefix + "wreckage_debris")
+                                 ?? Resources.Load<GameObject>("Models/KharDun/camp_supplies_khardun")
+                                 ?? Resources.Load<GameObject>("Models/KharDun/prop_rock_cluster");
             for (int i = 1; i <= 8; i++)
             {
                 if (!TryGetMap1Socket($"Socket_Wreckage_{i:D2}", out var ws)) continue;
                 if (customWreckage != null)
                 {
-                    AttachPrefab(ws, customWreckage, 0.9f + (i % 3) * 0.2f);
+                    var inst = AttachPrefab(ws, customWreckage, 0.9f + (i % 3) * 0.2f);
+                    if (inst != null) inst.transform.localRotation = Quaternion.Euler(0f, i * 43f, 0f);
                 }
                 else
                 {
-                    var hull = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    hull.name = $"WreckageDebris_Placeholder_{i:D2}";
-                    hull.transform.SetParent(ws, false);
-                    hull.transform.localPosition = new Vector3(0f, 0.38f, 0f);
-                    hull.transform.localRotation = Quaternion.Euler(12f * (i % 3), i * 33f, -18f);
-                    hull.transform.localScale = new Vector3(1.5f + (i % 2) * 0.6f, 0.55f, 0.9f + (i % 3) * 0.35f);
-                    StripColliders(hull);
+                    var hull = CreateSculptedMeshObject($"WreckageDebris_{i:D2}", ws, CreateOctaBlockMesh(),
+                        new Vector3(0f, 0.38f, 0f), Quaternion.Euler(12f * (i % 3), i * 33f, -18f),
+                        new Vector3(1.5f + (i % 2) * 0.6f, 0.55f, 0.9f + (i % 3) * 0.35f));
                     ApplyEmissiveMat(hull, new Color(0.28f, 0.30f, 0.35f), new Color(0.95f, 0.38f, 0.10f) * 0.25f);
                 }
             }
@@ -269,6 +268,7 @@ namespace PlanetDiscover.Presentation
             // 5. Grupo 1 — 3 Batedores Fracos saqueando escombros
             _battle1VisualEnemies.Clear();
             var weakPrefab = Resources.Load<GameObject>(CustomChapter01Prefix + "khardun_scout_weak")
+                             ?? Resources.Load<GameObject>("Models/KharDun/khardun_scout_weak")
                              ?? Resources.Load<GameObject>("Models/Monsters/monster_abyssal_eye");
             for (int i = 1; i <= 3; i++)
             {
@@ -279,6 +279,7 @@ namespace PlanetDiscover.Presentation
             // 6. Grupo 2 — 4 Batedores Fortes da Horda
             _battle2VisualEnemies.Clear();
             var strongPrefab = Resources.Load<GameObject>(CustomChapter01Prefix + "khardun_scout_strong")
+                               ?? Resources.Load<GameObject>("Models/KharDun/khardun_scout_strong")
                                ?? Resources.Load<GameObject>("Models/Monsters/monster_abyssal_paladin");
             for (int i = 1; i <= 4; i++)
             {
@@ -299,16 +300,22 @@ namespace PlanetDiscover.Presentation
                 AddPointLight(vkSocket, "ValeriusAuraLight", new Vector3(0f, 2.5f, 0f), new Color(1.0f, 0.68f, 0.25f), 4.2f, 11f);
             }
 
-            // 8. Portal da Caverna (ilumina quando a entrada abre)
+            // 8. Portal da Caverna (ilumina quando a entrada abre — arco 3D real ou véu prismático esculpido)
             if (TryGetMap1Socket("Socket_CaveEntrance_Portal", out var portalSocket))
             {
-                _cavePortalGlow = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                _cavePortalGlow.name = "CaveEntrance_PortalVeil";
-                _cavePortalGlow.transform.SetParent(portalSocket, false);
-                _cavePortalGlow.transform.localPosition = new Vector3(0f, 2.2f, 0f);
-                _cavePortalGlow.transform.localScale = new Vector3(3.2f, 2.2f, 0.35f);
-                StripColliders(_cavePortalGlow);
-                ApplyEmissiveMat(_cavePortalGlow, new Color(0.10f, 0.72f, 0.95f), new Color(0.15f, 0.85f, 1.0f) * 1.6f);
+                var portalPrefab = Resources.Load<GameObject>("Models/KharDun/cave_entrance_arch_khardun")
+                                   ?? Resources.Load<GameObject>("Models/VFX/vfx_wormhole_ring");
+                if (portalPrefab != null)
+                {
+                    _cavePortalGlow = AttachPrefab(portalSocket, portalPrefab, 1.0f);
+                    _cavePortalGlow.name = "CaveEntrance_PortalVeil";
+                }
+                else
+                {
+                    _cavePortalGlow = CreateSculptedMeshObject("CaveEntrance_PortalVeil", portalSocket, CreateOctaCrystalMesh(),
+                        new Vector3(0f, 2.2f, 0f), Quaternion.identity, new Vector3(3.2f, 2.2f, 0.35f));
+                    ApplyEmissiveMat(_cavePortalGlow, new Color(0.10f, 0.72f, 0.95f), new Color(0.15f, 0.85f, 1.0f) * 1.6f);
+                }
                 AddPointLight(portalSocket, "CavePortalLight", new Vector3(0f, 2.5f, -1.0f), new Color(0.20f, 0.85f, 1.0f), 6.0f, 12f);
             }
         }
@@ -359,7 +366,10 @@ namespace PlanetDiscover.Presentation
                 "Socket_Pillar_03_MidLeft",
                 "Socket_Pillar_04_Left"
             };
-            var customPillarPrefab = Resources.Load<GameObject>(CustomChapter01Prefix + "cavern_light_pillar_4sides");
+            var customPillarPrefab = Resources.Load<GameObject>(CustomChapter01Prefix + "cavern_light_pillar_4sides")
+                                     ?? Resources.Load<GameObject>("Models/KharDun/cavern_light_pillar_4sides");
+            var crystalBeaconPrefab = Resources.Load<GameObject>("Models/KharDun/prop_crystal_lantern")
+                                      ?? Resources.Load<GameObject>("Models/KharDun/cristal_destino_01");
             for (int i = 0; i < 4; i++)
             {
                 if (!TryGetMap2Socket(pillarSocketNames[i], out var ps)) continue;
@@ -375,38 +385,35 @@ namespace PlanetDiscover.Presentation
                 }
                 else
                 {
-                    // Coluna quadrada de 4 lados com 4 placas rúnicas distintas
-                    var colMesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    colMesh.name = $"PillarColumn_{i + 1}";
-                    colMesh.transform.SetParent(rotator, false);
-                    colMesh.transform.localPosition = new Vector3(0f, 1.75f, 0f);
-                    colMesh.transform.localScale = new Vector3(1.15f, 3.5f, 1.15f);
-                    StripColliders(colMesh);
+                    // Coluna esculpida de 4 lados com 4 placas rúnicas distintas (malha custom, zero CreatePrimitive)
+                    var colMesh = CreateSculptedMeshObject($"PillarColumn_{i + 1}", rotator, CreateOctaBlockMesh(),
+                        new Vector3(0f, 1.75f, 0f), Quaternion.identity, new Vector3(1.15f, 3.5f, 1.15f));
                     ApplyEmissiveMat(colMesh, new Color(0.22f, 0.24f, 0.30f), new Color(0.10f, 0.35f, 0.55f) * 0.35f);
 
-                    // 4 faces gravadas ao redor do pilar
                     Vector3[] faceOffsets = { new Vector3(0, 1.85f, -0.60f), new Vector3(0.60f, 1.85f, 0), new Vector3(0, 1.85f, 0.60f), new Vector3(-0.60f, 1.85f, 0) };
                     float[] faceYaws = { 0f, -90f, 180f, 90f };
                     for (int side = 0; side < 4; side++)
                     {
-                        var plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        plate.transform.SetParent(rotator, false);
-                        plate.transform.localPosition = faceOffsets[side];
-                        plate.transform.localRotation = Quaternion.Euler(0f, faceYaws[side], 0f);
-                        plate.transform.localScale = new Vector3(0.68f, 0.92f, 0.08f);
-                        StripColliders(plate);
+                        var plate = CreateSculptedMeshObject($"PillarPlate_{i + 1}_{side}", rotator, CreateOctaBlockMesh(),
+                            faceOffsets[side], Quaternion.Euler(0f, faceYaws[side], 0f), new Vector3(0.68f, 0.92f, 0.08f));
                         ApplyEmissiveMat(plate, SymbolColors[side], SymbolColors[side] * 1.4f);
                     }
                 }
 
-                // Cristal de luz no topo do pilar
-                var crystal = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                crystal.name = $"PillarTopBeacon_{i + 1}";
-                crystal.transform.SetParent(ps, false);
-                crystal.transform.localPosition = new Vector3(0f, 3.85f, 0f);
-                crystal.transform.localScale = new Vector3(0.55f, 0.85f, 0.55f);
-                StripColliders(crystal);
-                _pillarTopCrystals[i] = crystal.GetComponent<Renderer>();
+                // Cristal de luz real no topo do pilar (FBX prop_crystal_lantern / cristal_destino_01 ou octaedro facetado)
+                GameObject crystal;
+                if (crystalBeaconPrefab != null)
+                {
+                    crystal = AttachPrefab(ps, crystalBeaconPrefab, 0.65f);
+                    crystal.name = $"PillarTopBeacon_{i + 1}";
+                    crystal.transform.localPosition = new Vector3(0f, 3.85f, 0f);
+                }
+                else
+                {
+                    crystal = CreateSculptedMeshObject($"PillarTopBeacon_{i + 1}", ps, CreateOctaCrystalMesh(),
+                        new Vector3(0f, 3.85f, 0f), Quaternion.identity, new Vector3(0.55f, 0.85f, 0.55f));
+                }
+                _pillarTopCrystals[i] = crystal.GetComponentInChildren<Renderer>();
 
                 // Rótulo legível do símbolo atual acima do pilar
                 var lblGo = new GameObject($"PillarLabel_{i + 1}");
@@ -423,10 +430,11 @@ namespace PlanetDiscover.Presentation
                 AddPointLight(ps, $"PillarLight_{i + 1}", new Vector3(0f, 3.8f, -0.8f), new Color(0.28f, 0.86f, 1.0f), 3.6f, 9f);
             }
 
-            // 5. Ponte de Luz/Basalto sobre o abismo (inicia desativada até resolver os 4 pilares!)
+            // 5. Ponte de Luz/Basalto sobre o abismo (carrega o FBX real cavern_crystal_bridge.fbx!)
             if (TryGetMap2Socket("Socket_LightBridge", out var bridgeSocket))
             {
-                var customBridge = Resources.Load<GameObject>(CustomChapter01Prefix + "cavern_crystal_bridge");
+                var customBridge = Resources.Load<GameObject>(CustomChapter01Prefix + "cavern_crystal_bridge")
+                                   ?? Resources.Load<GameObject>("Models/KharDun/cavern_crystal_bridge");
                 if (customBridge != null)
                 {
                     _lightBridgeRoot = AttachPrefab(bridgeSocket, customBridge, 1.0f);
@@ -437,20 +445,15 @@ namespace PlanetDiscover.Presentation
                     _lightBridgeRoot.transform.SetParent(bridgeSocket, false);
                     _lightBridgeRoot.transform.localPosition = Vector3.zero;
 
-                    var deck = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    deck.transform.SetParent(_lightBridgeRoot.transform, false);
-                    deck.transform.localPosition = new Vector3(0f, -0.06f, 0f);
-                    deck.transform.localScale = new Vector3(4.2f, 0.24f, 8.8f);
-                    StripColliders(deck);
+                    var deck = CreateSculptedMeshObject("LightBridgeDeck", _lightBridgeRoot.transform, CreateOctaBlockMesh(),
+                        new Vector3(0f, -0.06f, 0f), Quaternion.identity, new Vector3(4.2f, 0.24f, 8.8f));
                     ApplyEmissiveMat(deck, new Color(0.20f, 0.82f, 1.0f), new Color(0.25f, 0.88f, 1.0f) * 1.45f);
 
                     for (int side = -1; side <= 1; side += 2)
                     {
-                        var rail = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        rail.transform.SetParent(_lightBridgeRoot.transform, false);
-                        rail.transform.localPosition = new Vector3(side * 2.0f, 0.35f, 0f);
-                        rail.transform.localScale = new Vector3(0.18f, 0.45f, 8.8f);
-                        StripColliders(rail);
+                        var rail = CreateSculptedMeshObject(side < 0 ? "LightBridgeRailL" : "LightBridgeRailR",
+                            _lightBridgeRoot.transform, CreateOctaBlockMesh(),
+                            new Vector3(side * 2.0f, 0.35f, 0f), Quaternion.identity, new Vector3(0.18f, 0.45f, 8.8f));
                         ApplyEmissiveMat(rail, new Color(0.95f, 0.78f, 0.30f), new Color(1.0f, 0.80f, 0.28f) * 1.2f);
                     }
                 }
@@ -588,6 +591,65 @@ namespace PlanetDiscover.Presentation
                 if (Application.isPlaying) Destroy(col);
                 else DestroyImmediate(col);
             }
+        }
+
+        private static GameObject CreateSculptedMeshObject(
+            string name, Transform parent, Mesh mesh, Vector3 localPos, Quaternion localRot, Vector3 localScale)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = localRot;
+            go.transform.localScale = localScale;
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>();
+            return go;
+        }
+
+        private static Mesh _cachedBlockMesh;
+        private static Mesh _cachedCrystalMesh;
+
+        private static Mesh CreateOctaBlockMesh()
+        {
+            if (_cachedBlockMesh != null) return _cachedBlockMesh;
+            var m = new Mesh { name = "Chapter01_BeveledBlock" };
+            m.vertices = new[]
+            {
+                new Vector3(-0.5f,-0.5f,-0.5f), new Vector3( 0.5f,-0.5f,-0.5f), new Vector3( 0.5f, 0.5f,-0.5f), new Vector3(-0.5f, 0.5f,-0.5f),
+                new Vector3(-0.5f,-0.5f, 0.5f), new Vector3( 0.5f,-0.5f, 0.5f), new Vector3( 0.5f, 0.5f, 0.5f), new Vector3(-0.5f, 0.5f, 0.5f)
+            };
+            m.triangles = new[]
+            {
+                0,2,1, 0,3,2, 4,5,6, 4,6,7,
+                0,1,5, 0,5,4, 2,3,7, 2,7,6,
+                0,4,7, 0,7,3, 1,2,6, 1,6,5
+            };
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            _cachedBlockMesh = m;
+            return m;
+        }
+
+        private static Mesh CreateOctaCrystalMesh()
+        {
+            if (_cachedCrystalMesh != null) return _cachedCrystalMesh;
+            var m = new Mesh { name = "Chapter01_CrystalOctahedron" };
+            m.vertices = new[]
+            {
+                new Vector3(0f,  0.5f, 0f), new Vector3(0f, -0.5f, 0f),
+                new Vector3( 0.5f, 0f, 0f), new Vector3(-0.5f, 0f, 0f),
+                new Vector3(0f, 0f,  0.5f), new Vector3(0f, 0f, -0.5f)
+            };
+            m.triangles = new[]
+            {
+                0,4,2, 0,2,5, 0,5,3, 0,3,4,
+                1,2,4, 1,5,2, 1,3,5, 1,4,3
+            };
+            m.RecalculateNormals();
+            m.RecalculateBounds();
+            _cachedCrystalMesh = m;
+            return m;
         }
     }
 }

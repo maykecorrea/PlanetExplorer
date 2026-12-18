@@ -101,7 +101,11 @@ namespace PlanetDiscover.Core.Navigation
                 if (FindNearestWalkableWorld(nav, x, z, 5, out float ex, out float ez))
                 {
                     float oldD2 = (x - ex) * (x - ex) + (z - ez) * (z - ez);
-                    float newD2 = (x + dx - ex) * (x + dx - ex) + (z + dz - ez) * (z + dz - ez);
+                    // Compara com a célula andável mais próxima da NOVA posição: em empates (ex.: esquerda/direita
+                    // equidistantes) qualquer direção que aproxime de uma célula andável é válida.
+                    float newD2 = float.MaxValue;
+                    if (FindNearestWalkableWorld(nav, x + dx, z + dz, 5, out float fx, out float fz))
+                        newD2 = (x + dx - fx) * (x + dx - fx) + (z + dz - fz) * (z + dz - fz);
                     if (newD2 < oldD2 - 1e-6f) { nx = x + dx; nz = z + dz; return true; }
                 }
                 return false;
