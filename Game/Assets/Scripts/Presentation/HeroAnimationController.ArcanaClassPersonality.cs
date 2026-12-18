@@ -170,7 +170,7 @@ namespace PlanetDiscover.Presentation
         public bool PreferWeaponCombo => HasEquippedWeapon && ActiveWeaponPreset != null;
 
         /// <summary>Resolve o sexo efetivo desta instância a partir da personalidade ativa, perfil ou override de idle.</summary>
-        internal bool ResolveEffectiveIsFemale()
+        public bool ResolveEffectiveIsFemale()
         {
             if (_arcanaPersonalityActive) return _isFemalePersonality;
             if (!string.IsNullOrEmpty(_preferredIdleClipOverride)
