@@ -24,7 +24,7 @@ jobs:
     steps:
       - name: Free Disk Space (ubuntu-latest)
         run: |
-          df -h /
+          df -h / /mnt || df -h /
           sudo rm -rf \
             /usr/share/dotnet \
             /usr/local/lib/android \
@@ -35,9 +35,17 @@ jobs:
             /usr/local/share/boost \
             /usr/local/share/chromium \
             /usr/share/miniconda \
-            /opt/az
+            /opt/az \
+            /usr/lib/jvm \
+            /usr/local/julia* \
+            /usr/local/share/powershell \
+            /opt/microsoft \
+            /usr/local/aws-cli \
+            /usr/share/gradle* \
+            /usr/share/maven* \
+            /usr/share/sbt
           sudo docker system prune -af || true
-          df -h /
+          df -h / /mnt || df -h /
 
       - name: Checkout (Game + Portal/scripts only)
         uses: actions/checkout@v4
@@ -57,8 +65,17 @@ jobs:
             Library-Game-
             Library-
 
-      - name: Disk Space Before Unity Build
-        run: df -h /
+      - name: Add 10 GB Swap & Check Resources Before Unity Build
+        run: |
+          free -h
+          swapon --show || true
+          sudo fallocate -l 10G /swapfile_unity || sudo dd if=/dev/zero of=/swapfile_unity bs=1M count=10240 status=none
+          sudo chmod 600 /swapfile_unity
+          sudo mkswap /swapfile_unity
+          sudo swapon /swapfile_unity
+          sudo sysctl -w vm.swappiness=20 || true
+          free -h
+          df -h /
 
       - name: Build
         uses: game-ci/unity-builder@v4
@@ -70,6 +87,15 @@ jobs:
           targetPlatform: StandaloneWindows64
           projectPath: Game
           unityVersion: 6000.3.28f1
+
+      - name: Reclaim Swap Space After Unity Build
+        if: always()
+        run: |
+          if [ -f /swapfile_unity ]; then
+            sudo swapoff /swapfile_unity || true
+            sudo rm -f /swapfile_unity
+          fi
+          df -h /
 
       - name: Upload build
         uses: actions/upload-artifact@v4
