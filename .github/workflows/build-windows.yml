@@ -122,11 +122,14 @@ jobs:
           fi
           df -h / /mnt || df -h /
 
-      - name: Upload build
+      - name: Upload build (non-main branch artifact only)
+        if: github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: build-StandaloneWindows64
           path: build
+          retention-days: 3
 
       - name: Setup Node.js for Delta Patch Publisher
         if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
